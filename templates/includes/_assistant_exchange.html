@@ -1,0 +1,47 @@
+{% load i18n components %}
+{% comment %}
+templates/includes/_assistant_exchange.html — one question to an assistant
+and its answer from Snowdesk, drawn as it looks in the chat (SNOW-1606).
+
+The /claude/ page shows what Claude can answer with six of these, each a
+real answer from a dated day, and one more beside the connector address.
+Four parts, top to bottom: the question in a bubble on the right; the
+"Used Snowdesk" line naming the MCP tools the answer called
+(apps/mcp_server); the answer, rendered from ``body_template``; and the
+source line saying which region, day and bulletin it is from, as every
+answer from the MCP server does.
+
+The answer's words and picture differ per example (a danger strip, an
+aspect rose, a region list, a map, a saved trip, snowfall bars), so the
+body is a template path rather than a string. It is included with the
+caller's context, so it reads whatever figures the page passed.
+
+Context:
+  question      — the question, already translated (required).
+  tools         — the MCP tool names the answer called, joined with " · "
+                  (required). Not translated: they are identifiers.
+  body_template — template path of the answer's body (required).
+  source        — the source line, already translated (required).
+  testid        — optional ``data-testid`` on the card.
+  class_extra   — optional extra Tailwind classes on the card ("h-full").
+{% endcomment %}
+<article
+    class="{% card_classes padding='p-4' extra='flex flex-col gap-3' %}{% if class_extra %} {{ class_extra }}{% endif %}"
+    {% if testid %}data-testid="{{ testid }}"{% endif %}
+>
+    <p
+        class="ml-8 self-end rounded-card bg-tag px-3 py-2 text-sm leading-prose text-text-1"
+        data-testid="assistant-exchange-question"
+    >
+        <span class="sr-only">{% trans "Question:" %}</span>
+        {{ question }}
+    </p>
+    <p class="flex flex-wrap items-center gap-x-1.5 font-mono text-meta text-text-3">
+        <span class="size-2 flex-none rounded-full bg-accent" aria-hidden="true"></span>
+        {% trans "Used Snowdesk" %}
+        <span aria-hidden="true">·</span>
+        <span class="break-all">{{ tools }}</span>
+    </p>
+    <div class="flex flex-1 flex-col gap-3 text-sm leading-prose text-text-1">{% include body_template %}</div>
+    <p class="font-mono text-meta text-text-3" data-testid="assistant-exchange-source">{{ source }}</p>
+</article>

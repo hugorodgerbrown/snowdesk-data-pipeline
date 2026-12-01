@@ -1,0 +1,21 @@
+{% load i18n components %}
+{% comment %}
+apps/public/templates/public/claude/_setup_claude_paste.html — step 2 for
+Claude on /claude/ (SNOW-1606): name the connector and paste the address.
+
+The picture is a wireframe of Claude's "Add custom connector" form,
+aria-hidden, with the page's own connector address in the URL field.
+
+Context:
+  mcp_address — the connector address (set by public/claude.html).
+{% endcomment %}
+<div class="{% card_classes padding='p-3' extra='flex flex-col gap-1.5' %}" aria-hidden="true">
+    <p class="font-mono text-meta uppercase tracking-widest text-text-3">{% trans "Add custom connector" %}</p>
+    <span class="text-xs text-text-2">{% trans "Name" %}</span>
+    <span class="rounded-sm border border-border px-2 py-1 text-xs text-text-1">Snowdesk</span>
+    <span class="text-xs text-text-2">{% trans "URL" %}</span>
+    <span
+        class="truncate rounded-sm border border-accent px-2 py-1 font-mono text-xs text-text-1"
+    >{{ mcp_address }}</span>
+</div>
+<p class="text-sm leading-prose text-text-2">{% trans "Name it Snowdesk and paste the address above." %}</p>

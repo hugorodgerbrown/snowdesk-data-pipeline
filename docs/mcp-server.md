@@ -1,8 +1,8 @@
 ---
 name: mcp-server
-description: MCP JSON-RPC /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (find_trip_options, trips scope), MCP Apps, read_doc
+description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-01
 ---
 
 # MCP server
@@ -15,6 +15,25 @@ trip with the skier turn by turn ([Trip planning tools](#trip-planning-tools)).
 Every tool reads, except `create_trip` and `update_trip`, which write only
 on a connection granted the separate `trips` permission. `/llms.txt`
 advertises the endpoint under its own "MCP server" section.
+
+## Where users connect
+
+The public page for connecting is `/claude/` (`public:claude`,
+`apps.public.views.claude_page`, SNOW-1606), which the homepage's Ask Claude
+card opens. It shows six example answers, each a real answer this server gave
+on one dated day (`CLAUDE_EXAMPLES_DAY`, fixed copy in
+`apps/public/templates/public/claude/`, not refreshed), the connector address
+(`SITE_BASE_URL` plus `api:mcp:endpoint`) with a Copy button
+(`static/js/copy_text.js`), and three setup steps for Claude (claude.ai/plugins,
+Add custom connector) and for ChatGPT (Settings, Plugins, Add MCP server),
+behind a switch that needs no JavaScript. Both assistants sign in through the
+same OAuth path ([`docs/oauth.md`](oauth.md)); the approval step's picture
+copies the wording of `mcp_auth/authorize.html`, and a test keeps the two in
+step. Help's "Use Snowdesk in Claude" topic is two sentences pointing there.
+
+When a tool is added or its answers change shape, the examples on `/claude/`
+stay as they were: they are a dated record. Replace them as a set, from one
+day, and change `CLAUDE_EXAMPLES_DAY` with them.
 
 ## Endpoint and transport
 

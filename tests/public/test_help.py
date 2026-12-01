@@ -393,15 +393,16 @@ class TestHelpPage:
         assert b"help-install-network-toggle" in content
 
     @override_settings(SITE_BASE_URL="https://snowdesk.example/")
-    def test_claude_topic_gives_the_connector_address(self, client: Client) -> None:
-        """The address to paste into Claude is absolute, on this site's origin."""
+    def test_claude_topic_links_to_the_claude_page(self, client: Client) -> None:
+        """SNOW-1606: two sentences and a link to /claude/, under its old anchor."""
         content = client.get(reverse("public:help")).content.decode()
-        url = "https://snowdesk.example" + reverse("api:mcp:endpoint")
+        topic = content[content.index('id="help-topic-claude"') :]
         assert re.search(
-            rf'data-testid="help-claude-url"\s*>{re.escape(url)}</code>', content
+            r'href="/claude/"\s+data-testid="help-claude-link"\s*>'
+            r"https://snowdesk\.example/claude/</a>",
+            topic,
         )
-        assert 'data-testid="help-claude-disconnect"' in content
-        assert reverse("accounts:settings") in content
+        assert 'data-testid="help-claude-url"' not in content
 
     def test_links_to_bulletin_guide(self, client: Client) -> None:
         response = client.get(reverse("public:help"))

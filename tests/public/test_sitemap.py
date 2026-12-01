@@ -451,6 +451,10 @@ class TestStaticViewSitemap:
                 f"{route} returned {response.status_code}"
             )
 
+    def test_the_claude_page_is_listed(self, client: Client) -> None:
+        """SNOW-1606: /claude/ is in the static section."""
+        assert f"{reverse('public:claude')}</loc>" in _sitemap(client)
+
     @pytest.mark.parametrize(
         "excluded",
         ["/account/", "/favourites/", "/observations/", "/examples/"],

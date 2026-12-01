@@ -334,11 +334,12 @@ class TestHomepageAskClaudeCard:
         assert "Snowdesk in your AI assistant" in card
         assert "Free with a Snowdesk account." in card
 
-    def test_links_to_the_help_topic(self, client: Client) -> None:
-        """No other public page says how to connect, so the card links there."""
+    def test_links_to_the_claude_page(self, client: Client) -> None:
+        """SNOW-1606: the card opens /claude/, where connecting is explained."""
         body = client.get("/").content.decode()
 
-        assert f'href="{reverse("public:help")}#help-topic-claude"' in body
+        assert f'href="{reverse("public:claude")}"' in body
+        assert "#help-topic-claude" not in body
 
     @pytest.mark.parametrize("name", ["mcp-mobile.jpg", "mcp-desktop.jpg"])
     def test_both_captures_exist(self, name: str) -> None:

@@ -17,6 +17,7 @@ Covers:
   - With an example trip set, the Trips card opens /trips/example/ signed
     out and signed in; with none, Help signed out and My trips signed in.
   - The Routes card falls back to the map with no example route.
+  - The Ask Claude card opens the /claude/ page (SNOW-1606).
   - A second homepage request reads the card targets from the cache.
 """
 
@@ -234,6 +235,13 @@ class TestCardDestinations:
         href = _card_href(client.get("/").content.decode(), "home-feature-trip")
 
         assert href == reverse("trips:example")
+
+    def test_ask_claude_card_opens_the_claude_page(self, client: Client) -> None:
+        """SNOW-1606: the Ask Claude picture opens /claude/, a 200 for anyone."""
+        href = _card_href(client.get("/").content.decode(), "home-feature-mcp")
+
+        assert href == reverse("public:claude")
+        assert client.get(href).status_code == 200
 
 
 class TestCardTargetsAreCached:

@@ -1,0 +1,25 @@
+{% load i18n components %}
+{% comment %}
+apps/public/templates/public/claude/_setup_chatgpt_paste.html — step 2 for
+ChatGPT on /claude/ (SNOW-1606): name the server, paste the address and
+sign in with OAuth.
+
+The picture is a wireframe of ChatGPT's "Add MCP server" form, aria-hidden,
+with the page's own connector address in the URL field. Snowdesk signs an
+assistant in with OAuth (docs/oauth.md), so that is the choice to make.
+
+Context:
+  mcp_address — the connector address (set by public/claude.html).
+{% endcomment %}
+<div class="{% card_classes padding='p-3' extra='flex flex-col gap-1.5' %}" aria-hidden="true">
+    <p class="font-mono text-meta uppercase tracking-widest text-text-3">{% trans "Add MCP server" %}</p>
+    <span class="text-xs text-text-2">{% trans "Name" %}</span>
+    <span class="rounded-sm border border-border px-2 py-1 text-xs text-text-1">Snowdesk</span>
+    <span class="text-xs text-text-2">{% trans "Server URL · Authentication: OAuth" %}</span>
+    <span
+        class="truncate rounded-sm border border-accent px-2 py-1 font-mono text-xs text-text-1"
+    >{{ mcp_address }}</span>
+</div>
+<p class="text-sm leading-prose text-text-2">
+    {% trans "Name it Snowdesk, paste the address above and choose OAuth." %}
+</p>

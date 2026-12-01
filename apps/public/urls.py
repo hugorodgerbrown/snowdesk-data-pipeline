@@ -30,6 +30,10 @@ URL structure:
   /compare/                                     Public comparison of the
                                                avalanche apps in this
                                                category (SNOW-836).
+  /claude/                                      Snowdesk in Claude and other
+                                               assistants: example answers,
+                                               the connector address and
+                                               setup steps (SNOW-1606).
   /observations/                                Permanent 301 redirect to
                                                /map/?panel=reports — the map with
                                                the reports sheet open (SNOW-804).
@@ -160,6 +164,10 @@ urlpatterns = [
     # the generic <region_id:region_id>/ patterns so "help" never resolves
     # as a region id.
     path("help/", views.help_page, name="help"),
+    # SNOW-1606: Snowdesk in Claude and other assistants. Registered here,
+    # ahead of the generic <region_id:region_id>/ patterns, for the same
+    # reason "help" is — so "claude" never resolves as a region id.
+    path("claude/", views.claude_page, name="claude"),
     # SNOW-930: what this device has saved offline. Registered here, ahead
     # of the generic <region_id:region_id>/ patterns, for the same reason
     # "help" is — so "offline" never resolves as a region id. Public: every

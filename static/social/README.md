@@ -48,3 +48,30 @@ card in a headless browser and saved as a progressive JPEG at quality 85
 (about 180 KB). A JPEG rather than a palette PNG: quantising the map to the
 colours a PNG needs to stay under 300 KB lost the leg colours.
 `tests/public/test_og_image.py` holds it to the same spec as `og-default.png`.
+
+## `og-claude.jpg`
+
+The share card of the `/claude/` page (Snowdesk in Claude, SNOW-1606),
+referenced by the `og:image` / `twitter:image` tags in that page's own
+`og_tags` block
+([`apps/public/templates/public/claude.html`](../../apps/public/templates/public/claude.html)).
+
+**What it shows:** the top of the homepage's Ask Claude capture
+(`static/img/home/mcp-desktop.jpg`): the question "What are the conditions
+like in Verbier today?" and the start of Claude's answer from Snowdesk.
+
+**Provenance:** the top 603 px of `mcp-desktop.jpg` (1200×900), so the crop
+ends between two table rows rather than through one, pasted 14 px down onto
+a white 1200×630 canvas and saved with Pillow as a progressive JPEG at
+quality 85 (about 65 KB):
+
+```python
+from PIL import Image
+
+src = Image.open("static/img/home/mcp-desktop.jpg").convert("RGB")
+card = Image.new("RGB", (1200, 630), (255, 255, 255))
+card.paste(src.crop((0, 0, 1200, 603)), (0, 14))
+card.save("static/social/og-claude.jpg", "JPEG", quality=85, progressive=True, optimize=True)
+```
+
+`tests/public/test_og_image.py` holds it to the same spec as `og-explorer.jpg`.

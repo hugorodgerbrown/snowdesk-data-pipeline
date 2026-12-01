@@ -671,6 +671,43 @@ def _band(display: str, bound_type: str, lower: str = "", upper: str = "") -> An
     )
 
 
+# SNOW-1606: one question to an assistant and its answer from Snowdesk, as
+# the /claude/ page draws its examples. The body is a template path; these
+# two use the page's own example bodies, one with a picture fed by figures
+# (the week of danger tiles) and one with only an image.
+_ASSISTANT_TREND_DAYS: list[dict[str, Any]] = [
+    {
+        "date": datetime.date(2026, 11, 25) + datetime.timedelta(days=offset),
+        "rating": {"max_rating": level, "max_subdivision": None},
+    }
+    for offset, level in enumerate(
+        ["considerable", "considerable"] + ["moderate"] * 5,
+    )
+]
+
+ASSISTANT_EXCHANGE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "An answer with a picture: the week's danger tiles",
+        "context": {
+            "question": "Is the danger rising or falling in Verbier?",
+            "tools": "get_danger_trend",
+            "body_template": "public/claude/_example_trend.html",
+            "source": "SLF bulletins · Martigny–Verbier (CH-4115) · 25 Nov – 1 Dec",
+            "trend_days": _ASSISTANT_TREND_DAYS,
+        },
+    },
+    {
+        "caption": "An answer drawn in the chat: the danger map",
+        "context": {
+            "question": "Show me the danger map for the Valais",
+            "tools": "show_danger_map",
+            "body_template": "public/claude/_example_map.html",
+            "source": "Interactive map · SLF bulletins · Valais (CH-4) · 1 Dec",
+        },
+    },
+)
+
+
 ASPECT_ELEVATION_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Five to seven aspects name the gap; above a height",

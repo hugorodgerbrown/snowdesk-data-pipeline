@@ -1,0 +1,29 @@
+{% load i18n %}
+{% comment %}
+apps/public/templates/public/claude/_example_trip.html — the "Plan a trip"
+example on /claude/ (SNOW-1606): a tour from Arolla, planned and saved.
+
+The body of an includes/_assistant_exchange.html. The words are Claude's
+answer from find_trip_options (Arolla, Saturday 5 December) and
+create_trip; the picture is the saved trip as a small card, with the route,
+its day, its climb and time, and who is going.
+{% endcomment %}
+<p>
+    {% blocktrans trimmed %}
+        The <strong>Cabane des Vignettes</strong> from Arolla has the least steep ground of the hut tours nearby: 1,196
+        m up, about 4 hours, and a clear, cold forecast. Saturday's bulletin isn't out yet, so check it on Friday
+        evening. I've saved it to your trips.
+    {% endblocktrans %}
+</p>
+<div
+    class="flex items-start justify-between gap-3 rounded-tag border border-border p-3"
+    data-testid="claude-example-trip-card"
+>
+    <span class="min-w-0">
+        <span class="block font-semibold text-text-1">{% trans "Cabane des Vignettes" %}</span>
+        <span class="block text-xs text-text-2">{% trans "Sat 5 Dec · ↑ 1,196 m · 4 h · 2 people" %}</span>
+    </span>
+    <span
+        class="flex-none rounded-pill bg-status-success-bg px-2 py-0.5 text-chip text-status-success-text"
+    >{% trans "Saved" %}</span>
+</div>

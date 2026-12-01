@@ -226,7 +226,8 @@ Routes and Offline downloads came to have neither.
         {% translate "Accounts" as t_accounts %}
         {% include "includes/_collapsible_panel.html" with title=t_accounts data_testid="help-topic-accounts" anchor_id="help-topic-accounts" body_template="public/help/_topic_accounts.html" %}
 
-        {# The homepage's "Ask Claude" card links here (#help-topic-claude). #}
+        {# SNOW-1606: a pointer to /claude/, which the homepage's "Ask Claude" #}
+        {# card now opens; the anchor stays for links already out there.     #}
         {% translate "Use Snowdesk in Claude" as t_claude %}
         {% include "includes/_collapsible_panel.html" with title=t_claude data_testid="help-topic-claude" anchor_id="help-topic-claude" body_template="public/help/_topic_claude.html" %}
 

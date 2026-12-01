@@ -1,0 +1,29 @@
+{% load i18n %}
+{% comment %}
+apps/public/templates/public/claude/_example_trend.html — the "This week"
+example on /claude/ (SNOW-1606), also the one beside the connector address:
+how the danger has moved in Martigny–Verbier.
+
+The body of an includes/_assistant_exchange.html. The words are Claude's
+answer from get_danger_trend (CH-4115, seven days); the picture is one
+includes/_danger_tile.html per day with its weekday under it. The tiles are
+aria-hidden: the answer says the same in words.
+
+Context (from apps.public.views._claude_examples):
+  trend_days — seven dicts, oldest first: ``date`` and ``rating``
+               (``max_rating``, ``max_subdivision``).
+{% endcomment %}
+<p>
+    {% blocktrans trimmed %}
+        <strong>Falling.</strong> Martigny–Verbier dropped from <strong>Considerable</strong> to
+        <strong>Moderate</strong> on 27 November and has stayed at Moderate for five days.
+    {% endblocktrans %}
+</p>
+<ol class="flex flex-wrap gap-1.5" aria-hidden="true" data-testid="claude-example-trend-days">
+    {% for day in trend_days %}
+        <li class="flex flex-col items-center gap-1">
+            {% include "includes/_danger_tile.html" with day_rating=day.rating size="sm" decorative=True only %}
+            <span class="font-mono text-meta uppercase text-text-3">{{ day.date|date:"D" }}</span>
+        </li>
+    {% endfor %}
+</ol>

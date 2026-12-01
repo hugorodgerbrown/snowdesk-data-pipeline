@@ -45,6 +45,7 @@ from apps.design_system._component_fixtures import (
     APP_TABBAR_VARIANTS,
     ASPECT_ELEVATION_VARIANTS,
     ASPECT_WHEEL_VARIANTS,
+    ASSISTANT_EXCHANGE_VARIANTS,
     BULLETIN_HEADLINE_VARIANTS,
     BUTTON_VARIANTS,
     CALLOUT_VARIANTS,
@@ -1983,6 +1984,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         partial="includes/_snow_strip.html",
         variants=SNOW_STRIP_VARIANTS,
         panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="assistant-exchange",
+        label="Assistant exchange",
+        description=(
+            "One question to an assistant and its answer from Snowdesk, as it "
+            "looks in the chat (SNOW-1606): the question in a bubble, the "
+            "Used Snowdesk line naming the MCP tools it called, the answer "
+            "(a template: words and a picture) and the source line naming "
+            "the region, day and bulletin. The /claude/ page's six examples "
+            "and the one beside its connector address."
+        ),
+        kind="components",
+        partial="includes/_assistant_exchange.html",
+        variants=ASSISTANT_EXCHANGE_VARIANTS,
+        panel_layout="two-col",
     ),
     FoundationCategory(
         slug="aspect-elevation",
