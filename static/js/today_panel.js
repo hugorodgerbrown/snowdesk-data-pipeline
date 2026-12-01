@@ -28,6 +28,19 @@
  *   - THE LAST RENDER STAYS WHILE THE NEXT LOADS. A change of day dims the
  *     cards (`aria-busy`) rather than emptying them; a failed load (offline,
  *     or a refusal) says so, never "you follow nothing".
+ *   - IT OPENS FROM MEMORY, THEN CHECKS. The cards only change when a new
+ *     bulletin lands, so the module keeps the last answer for each day it
+ *     was asked (the alert's day under ""), for as long as the page lives.
+ *     An open shows the kept answer at once and asks the server again in
+ *     the background; the cards are swapped only when the answer differs,
+ *     so an unchanged day is never redrawn (no flash, no lost scroll), and
+ *     a failed check leaves the kept cards up. A kept answer is for the
+ *     device's calendar day it was fetched on: on the next day every one is
+ *     dropped, so a map left open overnight never shows yesterday's cards
+ *     as today's. A changed Saved list drops them too. A signed-in map asks
+ *     for the alert's day once, soon after it loads, so even the first open
+ *     is instant. Memory only: a sign-out loads a new page, and nothing is
+ *     written to the device.
  *   - A CARD OPENS ITS REGION IN PLACE. The card's header link carries
  *     `data-panel-open="region"`; map_panel_trail.js opens the region's
  *     sheet with a back pill naming Today, and this card steps out of the
@@ -62,6 +75,8 @@
 
   const TOGGLE_SELECTOR = '#map-today-panel-toggle';
   const SHOWN_EVENT = 'snowdesk:today-shown';
+  // How long a signed-in map waits before keeping the alert's day ready.
+  const WARM_AFTER_MS = 2000;
 
   var FALLBACKS = {
     error: 'Today could not be loaded. Check your connection and try again.',
@@ -134,8 +149,72 @@
 
   /** @type {AbortController|null} */
   let inFlight = null;
+  /** The day the load under way asked for ("" for the server's choice). */
+  let inFlightDay = '';
   /** The day the cards in the card are for, "" before any has landed. */
   let shownDate = '';
+  /** The HTML now in the card, so an unchanged answer is not redrawn. */
+  let shownHtml = '';
+
+  // ---------------------------------------------------------------------
+  // The kept answers.
+  // ---------------------------------------------------------------------
+
+  /**
+   * @typedef {{ html: string, chosen: string, on: string }} Kept
+   *   ``chosen`` is the day the server named in HX-Trigger ("" for none);
+   *   ``on`` is the device's calendar day the answer was fetched on.
+   */
+
+  /** @type {Map<string, Kept>} The last answer for each day asked, by ``?d``. */
+  const kept = new Map();
+  /** @type {Promise<Kept|null>|null} The signed-in map's first ask, while under way. */
+  let warming = null;
+
+  /** @returns {string} The device's calendar day, ``YYYY-MM-DD``. */
+  function deviceDay() {
+    const now = new Date();
+    const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+    return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+  }
+
+  /**
+   * The kept answer for a day, if it was fetched today. Once the day has
+   * turned, every kept answer is dropped.
+   *
+   * @param {string} day
+   * @returns {Kept|null}
+   */
+  function keptFor(day) {
+    const entry = kept.get(day);
+    if (!entry) return null;
+    if (entry.on !== deviceDay()) {
+      kept.clear();
+      return null;
+    }
+    return entry;
+  }
+
+  /**
+   * Keep an answer.
+   *
+   * @param {string} day
+   * @param {string} html
+   * @param {string} chosen
+   * @returns {Kept}
+   */
+  function keep(day, html, chosen) {
+    const entry = { html: html, chosen: chosen, on: deviceDay() };
+    kept.set(day, entry);
+    return entry;
+  }
+
+  // Following or dropping a place changes the cards: nothing kept holds.
+  for (const name of ['snowdesk:favourites-changed', 'snowdesk:favourited-resorts-changed']) {
+    document.addEventListener(name, function () {
+      kept.clear();
+    });
+  }
 
   const controller = window.MapSheet.attach(sheet, {
     triggerSelector: TOGGLE_SELECTOR,
@@ -143,6 +222,7 @@
       if (inFlight) inFlight.abort();
       inFlight = null;
       shownDate = '';
+      shownHtml = '';
       sheet.replaceChildren();
       if (toggle) toggle.setAttribute('aria-expanded', 'false');
     },
@@ -176,6 +256,7 @@
     p.textContent = STRINGS.error;
     rows.replaceChildren(p);
     rows.removeAttribute('aria-busy');
+    shownHtml = '';
   }
 
   /**
@@ -196,53 +277,28 @@
   }
 
   /**
-   * Load the cards for a day into the card, keeping the last ones up,
-   * dimmed, until the answer lands. With no day the server picks the
-   * alert's, and the map's date row is moved to it.
+   * Put an answer in the card. With no day asked, the server chose it, and
+   * the date row goes there.
    *
-   * @param {string} day ``YYYY-MM-DD``, or "" for the server's choice.
-   * @returns {Promise<void>}
+   * @param {HTMLElement} rows
+   * @param {string} day The day asked, or "".
+   * @param {Kept} entry
+   * @param {boolean} [keepScroll] For a background swap onto the day
+   *   already shown, so the reader keeps their place.
    */
-  async function load(day) {
-    const rows = rowsEl();
-    const base = rows ? rows.dataset.todayUrl || '' : '';
-    if (!rows || !base) return;
-    if (inFlight) inFlight.abort();
-    const ask = new AbortController();
-    inFlight = ask;
-    if (shownDate) rows.setAttribute('aria-busy', 'true');
-    const url = day ? base + '?d=' + encodeURIComponent(day) : base;
-    let res;
-    let html;
-    try {
-      res = await fetch(url, {
-        credentials: 'same-origin',
-        headers: { 'HX-Request': 'true' },
-        signal: ask.signal,
-      });
-      html = res.ok ? await res.text() : '';
-    } catch {
-      if (ask.signal.aborted) return;
-      if (inFlight === ask) inFlight = null;
-      showError(rows);
-      return;
-    }
-    if (ask.signal.aborted || inFlight !== ask) return;
-    inFlight = null;
-    if (!res.ok) {
-      showError(rows);
-      return;
-    }
+  function paint(rows, day, entry, keepScroll) {
+    const before = shownDate;
     // The server's own fragment (public/partials/_today_sheet_body.html),
     // escaped there; nothing in it is built here.
-    rows.innerHTML = html;
+    rows.innerHTML = entry.html;
+    shownHtml = entry.html;
     rows.removeAttribute('aria-busy');
-    rows.scrollTop = 0;
     const body = rows.querySelector('[data-today-date]');
-    shownDate = day || chosenDay(res) || (body && body.getAttribute('data-today-date')) || '';
+    shownDate = day || entry.chosen || (body && body.getAttribute('data-today-date')) || '';
+    if (!keepScroll || shownDate !== before) rows.scrollTop = 0;
     // The server chose the day: the date row goes there. Set first, so the
     // date-changed the commit announces is this day, not a new one.
-    const picked = !day ? chosenDay(res) : '';
+    const picked = !day ? entry.chosen : '';
     if (picked && picked !== mapDate) {
       document.dispatchEvent(
         new CustomEvent('snowdesk:scrub-to', {
@@ -250,6 +306,94 @@
         })
       );
     }
+  }
+
+  /**
+   * Ask the server for a day's cards.
+   *
+   * @param {string} day ``YYYY-MM-DD``, or "" for the server's choice.
+   * @param {AbortSignal} signal
+   * @returns {Promise<Kept|null>} The answer, kept; null for a refusal.
+   */
+  async function ask(day, signal) {
+    const holder = template.content.querySelector('[data-today-rows]');
+    const base = holder instanceof HTMLElement ? holder.dataset.todayUrl || '' : '';
+    const url = day ? base + '?d=' + encodeURIComponent(day) : base;
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: { 'HX-Request': 'true' },
+      signal: signal,
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    if (signal.aborted) return null;
+    return keep(day, html, chosenDay(res));
+  }
+
+  /**
+   * Load the cards for a day into the card. A kept answer shows at once
+   * and the server is asked again behind it; the card changes only if the
+   * answer did, and a failed check leaves the kept cards up. With nothing
+   * kept, the last cards stay up, dimmed, until the answer lands. With no
+   * day the server picks the alert's, and the map's date row is moved to it.
+   *
+   * @param {string} day ``YYYY-MM-DD``, or "" for the server's choice.
+   * @returns {Promise<void>}
+   */
+  async function load(day) {
+    const rows = rowsEl();
+    if (!rows || !rows.dataset.todayUrl) return;
+    if (inFlight) inFlight.abort();
+    const control = new AbortController();
+    inFlight = control;
+    inFlightDay = day;
+    const hit = keptFor(day);
+    if (hit) {
+      if (hit.html !== shownHtml) paint(rows, day, hit);
+    } else if (shownDate) {
+      rows.setAttribute('aria-busy', 'true');
+    }
+    /** @type {Kept|null} */
+    let fresh;
+    try {
+      // The signed-in map's first ask may still be under way: wait for it
+      // rather than asking twice.
+      const early = !day && !hit && warming ? await warming : null;
+      fresh = early || (await ask(day, control.signal));
+    } catch {
+      if (control.signal.aborted) return;
+      if (inFlight === control) inFlight = null;
+      if (!hit) showError(rows);
+      return;
+    }
+    if (control.signal.aborted || inFlight !== control) return;
+    inFlight = null;
+    if (!fresh) {
+      if (!hit) showError(rows);
+      return;
+    }
+    if (fresh.html === shownHtml) {
+      rows.removeAttribute('aria-busy');
+      return;
+    }
+    paint(rows, day, fresh, !!hit);
+  }
+
+  /**
+   * Ask for the alert's day once, soon after a signed-in map loads, so the
+   * first open has it kept. A failure keeps nothing: the open asks itself.
+   *
+   * @returns {void}
+   */
+  function warm() {
+    if (warming || keptFor('')) return;
+    warming = ask('', new AbortController().signal)
+      .catch(function () {
+        return null;
+      })
+      .finally(function () {
+        warming = null;
+      });
   }
 
   /**
@@ -273,7 +417,8 @@
    * @returns {void}
    */
   function cancelLoad() {
-    if (!inFlight) return;
+    // A check behind kept cards, or for the alert's day, is for the day shown.
+    if (!inFlight || !inFlightDay || inFlightDay === shownDate) return;
     inFlight.abort();
     inFlight = null;
     const rows = rowsEl();
@@ -346,6 +491,14 @@
   }
 
   loadAlerts();
+
+  // A signed-in map keeps the alert's day ready for the first open, once
+  // the map has had the network to itself. A visitor's card is the sign-in
+  // prompt, asked on open as before.
+  const principal = document.querySelector('meta[name="pwa-user-id"]');
+  if (principal && principal.getAttribute('content')) {
+    window.setTimeout(warm, WARM_AFTER_MS);
+  }
 
   window.pwaTodayPanel = Object.freeze({
     open: open,

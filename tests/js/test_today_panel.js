@@ -417,3 +417,136 @@ describe('beside the map', () => {
     );
   });
 });
+
+describe('opening from memory', () => {
+  /** Open, land the alert's day, close: the card has kept an answer. */
+  async function openedOnce(text) {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true, text });
+    window.pwaTodayPanel.close();
+  }
+
+  it('shows the kept cards at once on the next open, and checks behind them', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+    expect(rows().querySelector('[data-today-loading]')).toBeNull();
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+    expect(asked()).toEqual([SHEET_URL, SHEET_URL]);
+  });
+
+  it('leaves the card alone when the check answers the same', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    const card = rows().querySelector('[data-card]');
+    await answer('2026-11-02', { chosen: true });
+    expect(rows().querySelector('[data-card]')).toBe(card);
+  });
+
+  it('swaps in a changed answer, keeping the reader’s place', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    rows().scrollTop = 40;
+    await answer('2026-11-02', { chosen: true, text: 'A new bulletin' });
+    expect(rows().textContent).toContain('A new bulletin');
+    expect(rows().scrollTop).toBe(40);
+  });
+
+  it('keeps the kept cards up when the check fails', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    asks.shift().reject(new TypeError('Failed to fetch'));
+    await tick();
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+    expect(rows().textContent).not.toContain('Today could not be loaded.');
+  });
+
+  it('shows a kept day at once when the date row comes back to it', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    const change = (date) => document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date } }));
+    change('2026-10-30');
+    await answer('2026-10-30');
+    change('2026-11-02');
+    change('2026-10-30');
+    expect(rows().textContent).toContain('Cards for 2026-10-30');
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('never shows a day kept before midnight as today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 2, 23, 58));
+    try {
+      await openedOnce();
+      vi.setSystemTime(new Date(2026, 10, 3, 0, 2));
+      window.pwaTodayPanel.open();
+      expect(rows().textContent).not.toContain('Cards for 2026-11-02');
+      expect(rows().querySelector('[data-today-loading]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops what it kept when the Saved list changes', async () => {
+    await openedOnce();
+    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
+    window.pwaTodayPanel.open();
+    expect(rows().querySelector('[data-today-loading]')).not.toBeNull();
+  });
+});
+
+describe('a signed-in map keeps the alert’s day ready', () => {
+  let later;
+
+  beforeEach(() => {
+    later = [];
+    const original = window.setTimeout;
+    vi.spyOn(window, 'setTimeout').mockImplementation((fn, ms, ...rest) => {
+      if (ms === 2000) {
+        later.push(fn);
+        return 0;
+      }
+      return original(fn, ms, ...rest);
+    });
+  });
+
+  /** Sign the page in, as base.html's pwa-user-id meta does. */
+  function signIn() {
+    const meta = document.createElement('meta');
+    meta.name = 'pwa-user-id';
+    meta.content = '42';
+    document.head.append(meta);
+  }
+
+  afterEach(() => {
+    document.head.querySelector('meta[name="pwa-user-id"]')?.remove();
+  });
+
+  it('asks once, soon after the map loads, and the first open is instant', async () => {
+    signIn();
+    await load();
+    expect(asked()).toEqual([]);
+    later.forEach((fn) => fn());
+    expect(asked()).toEqual([SHEET_URL]);
+    await answer('2026-11-02', { chosen: true });
+    window.pwaTodayPanel.open();
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+  });
+
+  it('does not ask twice when opened while that ask is under way', async () => {
+    signIn();
+    await load();
+    later.forEach((fn) => fn());
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    expect(asked()).toEqual([SHEET_URL]);
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+  });
+
+  it('asks nothing ahead for a visitor', async () => {
+    await load();
+    expect(later).toEqual([]);
+  });
+});
