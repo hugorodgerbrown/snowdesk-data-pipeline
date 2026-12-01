@@ -1,8 +1,8 @@
 ---
 name: worktrees
-description: init-worktree seed recipe; migrate, sync_waffle_flags, seed_canonical_routes, set_example_route each session; dev credentials
+description: init-worktree seed recipe; migrate, sync_waffle_flags, seed_canonical_routes, set_example_route, set_example_trip each session; dev credentials
 status: current
-last-reviewed: 2026-11-01
+last-reviewed: 2026-12-01
 ---
 
 # Worktrees and DB seeding
@@ -58,13 +58,14 @@ environment.
 
 The first two commands above run again at every session start; the last
 three never do (SNOW-997). A third command runs after them (SNOW-1023),
-and a fourth after that (SNOW-1273):
+a fourth after that (SNOW-1273) and a fifth last (SNOW-1604):
 
 ```bash
 uv run python manage.py migrate --noinput
 uv run python manage.py sync_waffle_flags --commit
 uv run python manage.py seed_canonical_routes --commit
 uv run python manage.py set_example_route --commit
+uv run python manage.py set_example_trip --commit
 ```
 
 `migrate --noinput` and `sync_waffle_flags --commit` are idempotent and
@@ -104,6 +105,12 @@ synced from production (see
 runs on the seeding path, last, because `seed_test_data` does not set the
 example. It prints `Example route up to date.` (`UP_TO_DATE` in the
 command module) when the example is already set.
+
+`set_example_trip --commit` (SNOW-1604) does the same for the sample shared
+trip the homepage's Trips card opens (`/trips/example/`): the example
+owner's Backside Mont Fort trip, from the canonical `mont-fort-backside.gpx`.
+It runs after `set_example_route` on both paths and prints `Example trip up
+to date.` when the example trip is already set.
 
 Until SNOW-997 the whole recipe was gated on `db.sqlite3` being absent, so
 it ran exactly once in a worktree's life. That is fine for a worktree left

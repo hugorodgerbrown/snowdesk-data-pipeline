@@ -42,6 +42,7 @@ NO_MIGRATIONS = "No migrations to apply."
 NO_FLAG_CHANGES = "Created 0 flag(s), deleted 0 flag(s)."
 NO_ROUTE_CHANGES = "Canonical routes up to date."
 NO_EXAMPLE_CHANGES = "Example route up to date."
+NO_EXAMPLE_TRIP_CHANGES = "Example trip up to date."
 
 # What a run that DID change something looks like, in each command's own
 # output vocabulary.
@@ -49,6 +50,7 @@ MIGRATIONS_APPLIED = "Running migrations:\n  Applying routes.0007_thing... OK"
 FLAGS_CHANGED = "Created 3 flag(s), deleted 0 flag(s)."
 ROUTES_CHANGED = "Created mont-fort-backside.gpx (sampled)"
 EXAMPLE_CHANGED = "Example set: mont-fort-col-de-la-chaux.gpx on 2026-04-10 (share abc)"
+EXAMPLE_TRIP_CHANGED = "Example trip set: Backside Mont Fort (share abc)"
 
 # The data half of the seed recipe: the three commands that must never run
 # against a database that already exists.
@@ -84,6 +86,9 @@ case "$4" in
         ;;
     set_example_route)
         printf '%s\\n' "$STUB_EXAMPLE_OUTPUT"
+        ;;
+    set_example_trip)
+        printf '%s\\n' "$STUB_EXAMPLE_TRIP_OUTPUT"
         ;;
 esac
 # The real commands log to stderr on every run. Emitted here so the tests
@@ -199,6 +204,7 @@ def sandbox(tmp_path: Path) -> Sandbox:
             "STUB_WAFFLE_OUTPUT": NO_FLAG_CHANGES,
             "STUB_ROUTES_OUTPUT": NO_ROUTE_CHANGES,
             "STUB_EXAMPLE_OUTPUT": NO_EXAMPLE_CHANGES,
+            "STUB_EXAMPLE_TRIP_OUTPUT": NO_EXAMPLE_TRIP_CHANGES,
             "HOME": str(tmp_path),
         },
     )
@@ -249,6 +255,7 @@ class TestAFreshWorktree:
             "import_resorts",
             "seed_test_data",
             "set_example_route",
+            "set_example_trip",
         ]
 
     def test_links_the_venv_from_the_main_repo(self, sandbox: Sandbox) -> None:
@@ -328,6 +335,7 @@ class TestAnExistingDatabase:
             "sync_waffle_flags",
             "seed_canonical_routes",
             "set_example_route",
+            "set_example_trip",
         ]
 
     @pytest.mark.parametrize("command", DATA_SEED_COMMANDS)
@@ -385,6 +393,15 @@ class TestAnExistingDatabase:
 
         assert "set the example route" in result.stdout
         assert "mont-fort-col-de-la-chaux.gpx" in result.stdout
+
+    def test_it_announces_setting_the_example_trip(self, sandbox: Sandbox) -> None:
+        """SNOW-1604: a worktree without the example trip gains it, and says so."""
+        result = _run(
+            sandbox, sandbox.worktree, STUB_EXAMPLE_TRIP_OUTPUT=EXAMPLE_TRIP_CHANGED
+        )
+
+        assert "set the example trip" in result.stdout
+        assert "Backside Mont Fort" in result.stdout
 
     def test_unrecognised_output_is_reported_rather_than_swallowed(
         self, sandbox: Sandbox
