@@ -9,6 +9,9 @@ oversized or wrong-ratio PNG) fails CI rather than shipping silently.
 
 The PNG header is parsed with the standard library (``struct``) — no image
 dependency is needed for the four facts under test.
+
+The page-specific JPEG cards — the GPX Explorer's (SNOW-1540) and the
+/claude/ page's (SNOW-1606) — are held to the same spec through Pillow.
 """
 
 from __future__ import annotations
@@ -109,12 +112,17 @@ def test_og_image_under_size_budget(og_image_path: Path) -> None:
 # palette small enough for the budget lost its leg colours.
 EXPLORER_CARD = "og-explorer.jpg"
 
+# SNOW-1606: the /claude/ page's card, cropped from the homepage's Ask Claude
+# capture (static/social/README.md). Held to the explorer card's spec.
+CLAUDE_CARD = "og-claude.jpg"
 
-def test_explorer_card_meets_the_same_spec() -> None:
-    """The explorer's card is a 1200×630 opaque JPEG under 300 KB."""
+
+@pytest.mark.parametrize("card", [EXPLORER_CARD, CLAUDE_CARD])
+def test_jpeg_card_meets_the_same_spec(card: str) -> None:
+    """Each page-specific card is a 1200×630 opaque JPEG under 300 KB."""
     from PIL import Image
 
-    path = Path(settings.STATICFILES_DIRS[0]) / "social" / EXPLORER_CARD
+    path = Path(settings.STATICFILES_DIRS[0]) / "social" / card
     with Image.open(path) as image:
         assert image.format == "JPEG"
         assert image.size == (EXPECTED_WIDTH, EXPECTED_HEIGHT)
