@@ -15,6 +15,8 @@ Two registrations plus one inline:
 * ``PlaceCandidateAdmin`` — the place-candidate review queue (SNOW-1609),
   read-mostly: staff decide in chat through the ops tools, and the admin is
   where a decision is checked or undone by hand.
+* ``PlaceSuggestionAdmin`` — the queue of facts readers suggested for places
+  (SNOW-1610), with who sent each, and Check and Reject actions.
 * ``ResortLocationInline`` — exported for ``apps/regions/admin.py`` to hang
   off ``ResortAdmin``, so a curator opens Verbier and adds its village and
   its top without leaving the page. It lives here, beside the model it
@@ -50,7 +52,7 @@ from django.http import HttpRequest
 from apps.locations.services.prime import enqueue_location_prime
 from apps.weather.services import backfill
 
-from .models import Location, PlaceCandidate, ResortLocation
+from .models import Location, PlaceCandidate, PlaceSuggestion, ResortLocation
 
 logger = logging.getLogger(__name__)
 
@@ -434,3 +436,35 @@ class PlaceCandidateAdmin(admin.ModelAdmin):
         ("Listed as", {"fields": ("location",)}),
         ("Metadata", {"fields": ("id", "uuid", "created_at", "updated_at")}),
     )
+
+
+@admin.register(PlaceSuggestion)
+class PlaceSuggestionAdmin(admin.ModelAdmin):
+    """Admin view for PlaceSuggestion — readers' facts for places (SNOW-1610).
+
+    The one public surface that names a suggestion's sender. ``status`` is
+    read-only: only ``apps.locations.services.place_suggestions`` writes it.
+    """
+
+    list_display = [
+        "location",
+        "field",
+        "value",
+        "source",
+        "user",
+        "status",
+        "created_at",
+    ]
+    list_filter = ["status", "field"]
+    search_fields = ["location__name", "value", "source", "user__email"]
+    list_select_related = ["location", "user"]
+    raw_id_fields = ["location", "user", "checked_by"]
+    readonly_fields = [
+        "status",
+        "checked_by",
+        "checked_at",
+        "id",
+        "uuid",
+        "created_at",
+        "updated_at",
+    ]

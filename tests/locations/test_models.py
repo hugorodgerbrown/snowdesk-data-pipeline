@@ -16,6 +16,8 @@ Covers:
   - WGS-84 range guards (SNOW-714), which reach every pin and report.
   - SNOW-1609: Location.osm_id / alt_names, and the PlaceCandidate model kit
     (factory, to_string, ordering, queryset).
+  - SNOW-1610: the PlaceSuggestion model kit and its three partial unique
+    constraints.
 """
 
 import datetime
@@ -27,7 +29,12 @@ from django.db.models import ProtectedError
 from django.utils import timezone
 from freezegun import freeze_time
 
-from apps.locations.models import Location, PlaceCandidate, ResortLocation
+from apps.locations.models import (
+    Location,
+    PlaceCandidate,
+    PlaceSuggestion,
+    ResortLocation,
+)
 from tests.factories import (
     FavouriteFactory,
     FieldObservationFactory,
@@ -35,6 +42,7 @@ from tests.factories import (
     MajorRegionFactory,
     MicroRegionFactory,
     PlaceCandidateFactory,
+    PlaceSuggestionFactory,
     ResortFactory,
     ResortLocationFactory,
     SubRegionFactory,
@@ -880,3 +888,120 @@ class TestPlaceCandidate:
 
         for region_id in ("CH-4115", "ch-41", "CH-4"):
             assert list(PlaceCandidate.objects.in_region(region_id)) == [inside]
+
+
+@pytest.mark.django_db
+class TestPlaceSuggestion:
+    """The PlaceSuggestion model kit and its constraints (SNOW-1610)."""
+
+    def test_factory_creates_an_open_suggestion_for_a_place(self) -> None:
+        """The factory's default is an open lifts suggestion for a listed place."""
+        suggestion = PlaceSuggestionFactory.create()
+
+        assert suggestion.status == PlaceSuggestion.STATUS.OPEN
+        assert suggestion.field == PlaceSuggestion.FIELD.LIFTS
+        assert suggestion.location.listed is True
+        assert suggestion.user is not None
+
+    def test_to_string(self) -> None:
+        """Place, fact and value, then the status; a removal has no value."""
+        place = LocationFactory.create(place=True, name="Bruson")
+        lifts = PlaceSuggestionFactory.create(location=place, value="12")
+        removal = PlaceSuggestionFactory.create(
+            location=place, field=PlaceSuggestion.FIELD.REMOVAL, value=""
+        )
+
+        assert lifts.to_string() == "Bruson: Lifts = 12 [OPEN]"
+        assert removal.to_string() == "Bruson: Not a ski village [OPEN]"
+        assert str(lifts) == lifts.to_string()
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is ``-created_at``."""
+        older = PlaceSuggestionFactory.create()
+        newer = PlaceSuggestionFactory.create()
+        PlaceSuggestion.objects.filter(pk=older.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=1)
+        )
+
+        assert list(PlaceSuggestion.objects.all()) == [newer, older]
+
+    def test_open_checked_since_and_for_place(self) -> None:
+        """The queryset's four filters."""
+        place = LocationFactory.create(place=True)
+        opened = PlaceSuggestionFactory.create(location=place)
+        checked = PlaceSuggestionFactory.create(
+            location=place,
+            field=PlaceSuggestion.FIELD.TOP_HEIGHT,
+            status=PlaceSuggestion.STATUS.CHECKED,
+        )
+        elsewhere = PlaceSuggestionFactory.create(
+            status=PlaceSuggestion.STATUS.REJECTED
+        )
+        PlaceSuggestion.objects.filter(pk=elsewhere.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=2)
+        )
+
+        assert list(PlaceSuggestion.objects.open()) == [opened]
+        assert list(PlaceSuggestion.objects.checked()) == [checked]
+        assert set(PlaceSuggestion.objects.for_place(place)) == {opened, checked}
+        since = PlaceSuggestion.objects.since(
+            timezone.now() - datetime.timedelta(days=1)
+        )
+        assert set(since) == {opened, checked}
+
+    def test_one_open_suggestion_per_reader_place_and_field(self) -> None:
+        """A second open one for the same fact is refused; a rejected one is not."""
+        first = PlaceSuggestionFactory.create()
+        PlaceSuggestionFactory.create(
+            location=first.location,
+            user=first.user,
+            status=PlaceSuggestion.STATUS.REJECTED,
+        )
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceSuggestionFactory.create(location=first.location, user=first.user)
+
+    def test_one_checked_value_per_place_and_field(self) -> None:
+        """Two readers' values for one fact cannot both be checked."""
+        first = PlaceSuggestionFactory.create(status=PlaceSuggestion.STATUS.CHECKED)
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceSuggestionFactory.create(
+                location=first.location, status=PlaceSuggestion.STATUS.CHECKED
+            )
+
+    def test_one_removal_per_reader_and_place_whatever_its_status(self) -> None:
+        """A rejected "Not a ski village?" still uses the reader's one."""
+        first = PlaceSuggestionFactory.create(
+            field=PlaceSuggestion.FIELD.REMOVAL,
+            value="",
+            status=PlaceSuggestion.STATUS.REJECTED,
+        )
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceSuggestionFactory.create(
+                location=first.location,
+                user=first.user,
+                field=PlaceSuggestion.FIELD.REMOVAL,
+                value="",
+            )
+
+    def test_deleting_a_place_deletes_its_suggestions(self) -> None:
+        """CASCADE on ``location``."""
+        suggestion = PlaceSuggestionFactory.create()
+
+        suggestion.location.delete()
+
+        assert not PlaceSuggestion.objects.exists()
+
+    def test_deleting_the_sender_keeps_a_checked_fact(self) -> None:
+        """SET_NULL on ``user``: the value stays, the sender goes."""
+        suggestion = PlaceSuggestionFactory.create(
+            status=PlaceSuggestion.STATUS.CHECKED
+        )
+        assert suggestion.user is not None
+
+        suggestion.user.delete()
+
+        suggestion.refresh_from_db()
+        assert suggestion.user is None
