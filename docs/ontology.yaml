@@ -70,6 +70,7 @@ concepts:
       public: rows a public feed may publish — the curated ones and the listed places (Location.objects.public()).
       fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()).
       listed: staff listed it as a place (Location.listed); it stays set as provenance once a resort is made of it.
+      imported: a place approved from a PlaceCandidate carries Location.osm_id and alt_names (other names search finds it by).
     rel:
       has_weather: Weather (one per day)
       lies_in: MicroRegion (derived, not stored)
@@ -87,6 +88,20 @@ concepts:
     say: [place, listed place (where "place" could mean any Location)]
     not: [unlisted resort, stub resort, candidate resort]
     why: docs/decisions/a-place-is-listed-before-it-is-curated.md
+
+  PlaceCandidate:
+    is: A village from OpenStreetMap waiting for staff to approve, rename or drop it as a listed place — one row of the bulk import's review queue, with its region, nearest lift and how sure we are it is already one of our resorts.
+    code: apps.locations.models.PlaceCandidate; apps.locations.services.place_candidates; build_place_candidates, import_place_candidates; apps.mcp_server.place_tools (next_place_candidates, list_excluded_place_candidates, review_place_candidates)
+    facets:
+      status: PENDING | APPROVED | DROPPED | MATCHED (scored 90+ against a resort, left out of the batches)
+      match_score: 0–100, with matched_resort and match_reason; 60–89 Likely, 25–59 Possible, below 25 new
+    rel:
+      lies_in: MicroRegion (set at import from its point)
+      becomes: ListedPlace (an approval; Location.osm_id keeps the link)
+    rule: Per-instance operations data, never synced. A dropped candidate is never listed and a refresh never brings it back; an approved one keeps a staff rename.
+    say: [place candidate, candidate]
+    not: [candidate resort, resort candidate, pending resort]
+    why: docs/decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md
 
   Resort:
     is: A curated named area people ski in or tour from, with a pin and curated facts.

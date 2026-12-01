@@ -840,6 +840,9 @@ writes below.
 | `restore_resort` | **Writes.** Brings a retired resort back — preview, then commit |
 | `create_place` | **Writes.** Lists a village as a place at a coordinate — searchable, shown with its region's bulletin and a borrowed forecast, never fetched (SNOW-1608) — preview, then commit — see [Place tools](#place-tools) |
 | `remove_place` | **Writes.** Takes a place off the list; the row and its savers' pins are kept; refused for a place now a resort — preview, then commit |
+| `next_place_candidates` | The next batch (50 by default) of pending place candidates in a micro-, sub- or major region: name, point, region, nearest lift, match score, band and reason, plus the counts still left and left out (SNOW-1609) — see [Place tools](#place-tools) |
+| `list_excluded_place_candidates` | The candidates in a region left out as matching a resort (90+), each with the resort, its score and the reason |
+| `review_place_candidates` | **Writes.** Approves, renames or drops a batch of place candidates; an approval lists the place — preview, then commit |
 
 ### The waffle setters
 
@@ -949,6 +952,30 @@ curates: public and searchable, but it buys no weather fetch.
 - Both writes are audited as `resort_tools` writes are: one admin `LogEntry`
   against the staff account (on the `Location`), with the source, plus a
   `WARNING` line carrying ids only.
+
+**Reviewing the bulk import** (SNOW-1609,
+[why](decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md)).
+`import_place_candidates` loads the villages built from OpenStreetMap into
+`PlaceCandidate`; three tools review them a region at a time.
+
+- **`next_place_candidates`** — `region_id` (micro `CH-4115`, sub `CH-41` or
+  major `CH-4`) and an optional `limit` (50, at most 200). Read-only.
+  Returns the pending candidates, each with `nearest_lift` ("No lift mapped
+  within 10 km" when none), `match_score`, `band`, `band_label` ("Likely
+  already Verbier", "Possibly Saas-Fee", "New"), `match_reason` and a
+  `default_action` (drop for Likely, approve otherwise), and the counts
+  `remaining` and `excluded`.
+- **`list_excluded_place_candidates`** — the same arguments; the candidates
+  scored 90+ against a resort, left out of the batches.
+- **`review_place_candidates`** — `decisions` (a list of `{osm_id, action:
+  approve | rename | drop, name?, override?}`), `source` and `commit`. An
+  approval or rename lists the place through `create_place`'s helper
+  (`_list_place`), with the region check, the candidate's `osm_id` and
+  `alt_names`, and one `LogEntry` on the new `Location`; a drop records a
+  `LogEntry` on the candidate. A candidate already approved is refused, and
+  so is one matched to a resort or dropped unless its decision carries
+  `override: true`. Refused rows are listed with their reason; the rest go
+  ahead, in one transaction.
 
 ### Running commands
 

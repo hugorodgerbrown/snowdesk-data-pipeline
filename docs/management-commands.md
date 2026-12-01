@@ -794,6 +794,58 @@ uv run python manage.py dump_locations_sheets --commit \
     --file /tmp/locations.tsv --links-file /tmp/resort_locations.tsv
 ```
 
+### `build_place_candidates` — build the place-candidate file from OSM and GeoNames
+
+SNOW-1609 ([why](decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md)).
+Offline: it queries Overpass by each `SubRegion`'s bounding box (tiled
+above 1°) for the countries asked for, keeps the settlements that lie in one
+of their `MicroRegion` rows, downloads the GeoNames dump for each country
+and writes `apps/locations/data/place_candidates.tsv`, one row per
+candidate: a town or village within 2 km of a lift or ski area, or a hamlet
+within 500 m of a station, with its alternate names and nearest station
+within 10 km. The rules are in `apps/locations/services/place_candidates.py`.
+
+- **No arguments** builds CH, FR, AT and IT and reports; `--country` (repeatable)
+  narrows it. Writes only with `--commit`; `--output` writes elsewhere.
+- **Offline**: `--osm-file` (an Overpass JSON answer) and `--geonames-file`
+  (a `.zip` as downloaded, or the `.txt`), both repeatable, replace the
+  network. `--delay` paces Overpass (5 s).
+- Not `mcp_runnable`: it calls two outside hosts for minutes and its
+  product is a file to commit. A failed request exits non-zero.
+
+```bash
+uv run python manage.py build_place_candidates --country CH            # report only
+uv run python manage.py build_place_candidates --country CH --commit   # write the file
+```
+
+### `import_place_candidates` — load the place-candidate file into the review queue
+
+SNOW-1609. Upserts one `PlaceCandidate` per row of
+`apps/locations/data/place_candidates.tsv`, keyed by `osm_id`, each in the
+region `regions_for_points` places it in and scored against every live
+resort. Staff then review the queue with the ops tools
+(`next_place_candidates`, `review_place_candidates`; see
+[mcp-server.md](mcp-server.md#place-tools)).
+
+- **A new row** is pending, or matched (left out) at 90+. **A pending or
+  matched one** takes the file's values and is scored again. **A dropped
+  one** stays dropped. **An approved one** keeps its status; its place takes
+  the new point (through `Location.move_to`) and alternate names and keeps
+  its name. A pending candidate the file no longer lists is scored again,
+  streamed with `iterate_rows`.
+- **A point in no region** is skipped and counted (`skipped_no_region`).
+- Read-only unless `--commit`: the run is made in one transaction and rolled
+  back, so a dry run counts exactly what a commit would do. Tallies
+  `created`, `updated`, `unchanged`, `kept_dropped`, `approved_updated`,
+  `approved_unchanged`, `skipped_no_region` and `rescored`.
+- `mcp_runnable`, and not on `enqueue_each`: about 1,000 rows from a
+  committed file, no outside call, one transaction.
+
+```bash
+uv run python manage.py import_place_candidates            # preview
+uv run python manage.py import_place_candidates --commit   # apply
+```
+
 ### `fetch_weather` — today's Open-Meteo forecast for every active location
 
 Rebuilt by SNOW-759. It fetches the curated estate,
