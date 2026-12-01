@@ -1698,15 +1698,6 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-#, python-format
-msgid ""
-"Sent with it: the page you came from (%(page)s) and the version you're on, "
-"so I can see what you saw."
-msgstr ""
-
-msgid "Sent with it: the version you're on, so I can see what you saw."
-msgstr ""
-
 msgid "Thank you · Snowdesk"
 msgstr ""
 

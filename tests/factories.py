@@ -1576,7 +1576,6 @@ class FeedbackMessageFactory(factory.django.DjangoModelFactory[FeedbackMessage])
     message = "The 3D view is brilliant, but the slope colours are hard to read."
     email = factory.Sequence(lambda n: f"reader{n}@example.com")
     user = None
-    page = "/map/"
     release = "v74"
     user_agent = "Mozilla/5.0 (test)"
 

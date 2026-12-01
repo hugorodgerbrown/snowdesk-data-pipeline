@@ -34,7 +34,6 @@ def _submit(**overrides: Any) -> FeedbackMessage:
         "message": "The slope layer is great.",
         "email": "reader@example.com",
         "user": None,
-        "page": "/map/",
         "release": "v74",
         "user_agent": "UA",
     }
@@ -52,7 +51,6 @@ class TestSubmitFeedback:
         feedback = _submit(user_agent="x" * 400)
         feedback.refresh_from_db()
         assert feedback.message == "The slope layer is great."
-        assert feedback.page == "/map/"
         assert feedback.release == "v74"
         assert len(feedback.user_agent) == 300
 
@@ -65,7 +63,7 @@ class TestSubmitFeedback:
         assert message.reply_to == ["reader@example.com"]
         assert message.subject.startswith("Snowdesk feedback: The slope layer")
         assert "The slope layer is great." in message.body
-        assert "Page: /map/" in message.body
+        assert "Page:" not in message.body
         assert f"/admin/feedback/feedbackmessage/{feedback.pk}/change/" in message.body
 
     def test_no_reply_to_without_an_email(self, settings: Any) -> None:
