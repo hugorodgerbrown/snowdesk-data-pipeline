@@ -1,8 +1,8 @@
 ---
 name: oauth
-description: mcp-auth OAuth — /oauth/authorize|token|register, scopes mcp/trips/data, verified_account, disconnect, mint_mcp_token, service clients
+description: mcp-auth OAuth — /oauth/authorize|token|register, ChatGPT callbacks, scopes mcp/trips/data, verified_account, disconnect, service clients
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-01
 ---
 
 # OAuth for the MCP server
@@ -73,6 +73,15 @@ form post. django-csp-plus builds the header in middleware with no
 per-response hook, so `MCP_AUTH["CONSENT_RETURN"] = "page"` makes mcp-auth
 render the returning page instead: a navigation, which `form-action` does
 not govern, plus a link for a browser that ignores the refresh.
+
+**Which callbacks a code may go to.** mcp-auth refuses any `redirect_uri`
+off `MCP_AUTH["REDIRECT_URI_PATTERNS"]` with a 403, whatever the client
+registered or its CIMD document says. Snowdesk allows mcp-auth's defaults
+(claude.ai, claude.com, loopback) plus its ChatGPT patterns (chatgpt.com and
+platform.openai.com, host-wide), and adds those two origins to
+`CONSENT_FORM_ACTION` (SNOW-1606). ChatGPT registers by CIMD with
+`client_id=https://chatgpt.com/oauth/client.json` and authenticates with
+`private_key_jwt`.
 
 ## Scopes
 

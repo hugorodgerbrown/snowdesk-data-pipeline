@@ -14,7 +14,12 @@ from urllib.parse import urlsplit
 
 from decouple import Csv, config
 from django.core.exceptions import ImproperlyConfigured
-from mcp_auth.conf import oauth2_settings
+from mcp_auth.conf import (
+    CHATGPT_REDIRECT_URI_PATTERNS,
+    DEFAULT_CONSENT_FORM_ACTION,
+    DEFAULT_REDIRECT_URI_PATTERNS,
+    oauth2_settings,
+)
 
 # SNOW-1181: Sentry is initialised from settings, as its Django integration
 # expects, so it is active before the first request and in every management
@@ -1885,6 +1890,20 @@ MCP_AUTH = {
     # csp_override cannot widen; its form-action 'self' would block the 302
     # after Allow. A meta-refresh page is a navigation, not a form submission.
     "CONSENT_RETURN": "page",
+    # SNOW-1606: ChatGPT connects too. mcp-auth allows only Claude's and
+    # loopback callbacks by default, so ChatGPT's authorize request
+    # (redirect_uri https://chatgpt.com/connector_platform_oauth_redirect)
+    # was refused with a 403. These are mcp-auth's own opt-in patterns,
+    # host-wide on chatgpt.com and platform.openai.com.
+    "REDIRECT_URI_PATTERNS": [
+        *DEFAULT_REDIRECT_URI_PATTERNS,
+        *CHATGPT_REDIRECT_URI_PATTERNS,
+    ],
+    "CONSENT_FORM_ACTION": [
+        *DEFAULT_CONSENT_FORM_ACTION,
+        "https://chatgpt.com",
+        "https://platform.openai.com",
+    ],
 }
 # Where DOT's consent view (and any login_required view) sends a visitor who
 # is not signed in; sign-in returns them through ?next=.
