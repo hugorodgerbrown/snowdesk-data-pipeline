@@ -84,6 +84,62 @@ class TestParseOverpass:
         assert len(merged.settlements) == len(_osm().settlements)
 
 
+_SQUARE = [(46.0, 7.0), (46.0, 7.1), (46.1, 7.1), (46.1, 7.0), (46.0, 7.0)]
+
+
+def _relation(*members: tuple[str, list[tuple[float, float]]]) -> dict[str, Any]:
+    """Return an Overpass multipolygon whose members are the given ways."""
+    return {
+        "type": "relation",
+        "id": 900,
+        "tags": {"landuse": "winter_sports", "type": "multipolygon"},
+        "members": [
+            {
+                "type": "way",
+                "role": role,
+                "geometry": [{"lat": lat, "lon": lon} for lat, lon in points],
+            }
+            for role, points in members
+        ],
+    }
+
+
+class TestJoinRings:
+    """A multipolygon's outer boundary split over several ways is one ring."""
+
+    def test_two_open_ways_meeting_end_to_end_make_a_ring(self) -> None:
+        """Halves running the same way are joined."""
+        (ring,) = pc.join_rings([tuple(_SQUARE[:3]), tuple(_SQUARE[2:])])
+        assert ring[0] == ring[-1]
+        assert set(ring) == set(_SQUARE)
+        assert len(ring) == len(_SQUARE)
+
+    def test_a_way_running_backwards_is_reversed(self) -> None:
+        """The second half is drawn the other way round."""
+        rings = pc.join_rings([tuple(_SQUARE[:3]), tuple(reversed(_SQUARE[2:]))])
+        assert len(rings) == 1
+        assert rings[0][0] == rings[0][-1]
+        assert len(rings[0]) == 5
+
+    def test_an_end_that_never_closes_is_no_ring(self) -> None:
+        """A lone open way is left out."""
+        assert pc.join_rings([tuple(_SQUARE[:3])]) == ()
+
+    def test_a_village_inside_a_split_relation_is_inside_the_ski_area(
+        self,
+    ) -> None:
+        """The same square as two outer ways holds the point, as a closed way does."""
+        relation = _relation(("outer", _SQUARE[:3]), ("outer", _SQUARE[2:]))
+        area = pc.parse_overpass({"elements": [relation]}).ski_areas["relation/900"]
+        assert area.distance_m((46.05, 7.05)) == 0
+
+    def test_an_inner_ring_is_not_an_outer_boundary(self) -> None:
+        """A hole drawn as an inner way does not make a ring of its own."""
+        relation = _relation(("inner", _SQUARE))
+        area = pc.parse_overpass({"elements": [relation]}).ski_areas["relation/900"]
+        assert area.rings == ()
+
+
 class TestSelectionRule:
     """The settled rule: 2 km of a lift or ski area; a hamlet 500 m of a station."""
 

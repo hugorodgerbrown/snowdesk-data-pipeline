@@ -583,22 +583,87 @@ def _geometry(points: Iterable[dict[str, Any]] | None) -> tuple[Point, ...]:
     )
 
 
+def _is_ring(line: tuple[Point, ...]) -> bool:
+    """Return whether a line is closed: four or more points, first equals last."""
+    return len(line) > 3 and line[0] == line[-1]
+
+
+def join_rings(lines: Iterable[tuple[Point, ...]]) -> tuple[tuple[Point, ...], ...]:
+    """Return the closed rings that a multipolygon's member ways make.
+
+    A relation's outer boundary is often several open ways that meet end to
+    end. Each open way is joined to the next one sharing an end point
+    (reversed where it runs the other way) until it closes. A way that is
+    already closed is a ring on its own; open ends that never close are left
+    out.
+
+    Args:
+        lines: The member ways, as point sequences.
+
+    Returns:
+        The closed rings.
+
+    """
+    rings: list[tuple[Point, ...]] = []
+    open_lines: list[list[Point]] = []
+    for line in lines:
+        if _is_ring(line):
+            rings.append(line)
+        elif len(line) > 1:
+            open_lines.append(list(line))
+    while open_lines:
+        current = open_lines.pop()
+        while current[0] != current[-1] and _extend(current, open_lines):
+            pass
+        ring = tuple(current)
+        if _is_ring(ring):
+            rings.append(ring)
+    return tuple(rings)
+
+
+def _extend(current: list[Point], open_lines: list[list[Point]]) -> bool:
+    """Join to ``current`` the first open way that starts or ends where it ends.
+
+    The way joined is removed from ``open_lines``, reversed first if it runs
+    the other way.
+
+    Returns:
+        Whether a way was joined.
+
+    """
+    for index, other in enumerate(open_lines):
+        if other[0] == current[-1]:
+            current += other[1:]
+        elif other[-1] == current[-1]:
+            current += other[-2::-1]
+        else:
+            continue
+        del open_lines[index]
+        return True
+    return False
+
+
 def _area(element: dict[str, Any]) -> Feature | None:
     """Return a ski area (a way, or a relation's members) as a feature."""
     name = element.get("tags", {}).get("name", "")
     lines: list[tuple[Point, ...]] = []
+    outers: list[tuple[Point, ...]] = []
     if element["type"] == "way":
         lines.append(_geometry(element.get("geometry")))
+        outers = lines[:]
     else:
-        lines += [_geometry(m.get("geometry")) for m in element.get("members", [])]
+        for member in element.get("members", []):
+            line = _geometry(member.get("geometry"))
+            lines.append(line)
+            if member.get("role", "outer") in ("outer", ""):
+                outers.append(line)
     if "center" in element:
         centre = element["center"]
         lines.append(((float(centre["lat"]), float(centre["lon"])),))
     lines = [line for line in lines if line]
     if not lines:
         return None
-    rings = tuple(line for line in lines if len(line) > 3 and line[0] == line[-1])
-    return Feature(name=name, lines=tuple(lines), rings=rings)
+    return Feature(name=name, lines=tuple(lines), rings=join_rings(outers))
 
 
 def parse_overpass(payload: dict[str, Any]) -> OsmData:
