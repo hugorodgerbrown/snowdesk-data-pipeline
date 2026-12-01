@@ -44,10 +44,10 @@ from typing import Any
 
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.db import transaction
-from django.utils import timezone
 
 from apps.locations.models import Location, PlaceCandidate
 from apps.locations.services.place_candidates import band
+from apps.locations.services.places import PlaceIsCurated, unlist_place
 from apps.mcp_server.resort_tools import (
     _COMMIT_SCHEMA,
     _SOURCE_SCHEMA,
@@ -343,21 +343,16 @@ def remove_place(
             ),
         }
     with transaction.atomic():
-        # set_resort_pin(place=…) takes the same row lock to adopt a place, so
-        # re-check under it: a place curated since the check above is refused.
-        locked = Location.objects.select_for_update().get(pk=location.pk)
-        if not Location.objects.places().filter(pk=locked.pk).exists():
+        # The shared step (apps.locations.services.places, SNOW-1610): it
+        # re-checks under the row lock set_resort_pin(place=…) takes, and
+        # drops an approved candidate so a refresh never re-lists it.
+        try:
+            locked = unlist_place(location)
+        except PlaceIsCurated as exc:
             raise ToolError(
-                f"{locked.name} became a resort while this ran; use "
+                f"{location.name} became a resort while this ran; use "
                 "retire_resort to take it off the map."
-            )
-        locked.listed = False
-        locked.save(update_fields=["listed", "updated_at"])
-        # SNOW-1609: a place approved from a candidate stays off the list for
-        # good — its candidate is dropped, so a refresh never re-lists it.
-        PlaceCandidate.objects.filter(
-            location=locked, status=PlaceCandidate.STATUS.APPROVED
-        ).update(status=PlaceCandidate.STATUS.DROPPED, updated_at=timezone.now())
+            ) from exc
         entry = _audit(
             actor,
             locked,
