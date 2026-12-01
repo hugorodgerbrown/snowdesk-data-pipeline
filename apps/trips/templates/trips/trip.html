@@ -158,9 +158,12 @@ the token.
             {# own page NOT for the organiser: their trip is on their agenda   #}
             {# by authorship and their exit is Delete in the "…" menu. On the  #}
             {# share page, which only a reader not on the trip ever sees: Join #}
-            {# this trip is the one act the link asks for.                     #}
-            {% if public_view or not is_organiser %}
-                {% include "trips/partials/_trip_save.html" %}
+            {# this trip is the one act the link asks for. SNOW-1604: not on   #}
+            {# the example trip, which nobody joins (trips:join 404s for it).  #}
+            {% if not trip.is_example %}
+                {% if public_view or not is_organiser %}
+                    {% include "trips/partials/_trip_save.html" %}
+                {% endif %}
             {% endif %}
         </div>
     </main>

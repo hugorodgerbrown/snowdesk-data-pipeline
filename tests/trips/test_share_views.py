@@ -29,6 +29,12 @@ trip_share_page (GET/HEAD /trips/s/<token>/):
     ``tests/trips/test_views.py`` asserts on the organiser's page, because
     one context builder feeds both and the two must not diverge.
 
+The example trip (SNOW-1604):
+  its share page is 200 for an anonymous visitor, dated today rather than
+  its stored day, with the meeting point's stored three words, and no save
+  card or trips:join URL; trips:join for its token is 404;
+  /trips/example/ 302s to its share page, and 404s with no example set.
+
 The rate-limit tests patch ``is_ratelimited`` rather than spending a real
 budget: ``RATELIMIT_ENABLE`` is False under the development settings the
 suite runs on, so a loop of requests would never trip anything. What is
@@ -673,3 +679,92 @@ class TestSharePageMeetingPoint:
         html = response.content.decode()
         assert "6.7 km west of the route&#x27;s start" in html
         assert "46.080012, 7.318197" not in html
+
+
+@freeze_time(_NOW)
+@pytest.mark.django_db
+class TestTheExampleTrip:
+    """The sample shared trip the homepage opens (SNOW-1604)."""
+
+    def _example(self) -> Trip:
+        """Return the example trip, stored on an old day, at Médran.
+
+        Returns:
+            The example trip, shared and marked.
+
+        """
+        meeting_point: Location = LocationFactory.create(
+            anonymous=True,
+            latitude=46.0939,
+            longitude=7.2341,
+            what3words="bead.shout.tailwind",
+            what3words_fetched_at=timezone.now(),
+        )
+        return TripFactory.create(
+            example=True,
+            name="Backside Mont Fort",
+            date=datetime.date(2025, 3, 14),
+            meeting_point=meeting_point,
+        )
+
+    @override_flag("what3words", active=True)
+    def test_an_anonymous_visitor_sees_it_dated_today(self, client: Client) -> None:
+        """Today's day, not the stored one, and the stored three words."""
+        trip = self._example()
+
+        response = client.get(reverse("trips:share_page", args=[trip.share_token]))
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Backside Mont Fort" in html
+        assert 'data-testid="trip-date">Sat 10 Jan 2026<' in html
+        assert "14 Mar 2025" not in html
+        assert response.context["trip"].date == datetime.date(2026, 1, 10)
+        assert "///bead.shout.tailwind" in html
+        trip.refresh_from_db()
+        assert trip.date == datetime.date(2025, 3, 14)
+
+    def test_it_has_no_save_card_and_no_join_url(self, client: Client) -> None:
+        """Nobody joins the example, so the page offers nothing to save."""
+        trip = self._example()
+        client.force_login(UserFactory.create())
+
+        html = _share_page(client, trip)
+
+        assert 'data-testid="trip-save"' not in html
+        assert reverse("trips:join", args=[trip.share_token]) not in html
+        assert "View on the map" in html
+
+    def test_join_is_404_for_its_token(self, client: Client) -> None:
+        """Even a signed-in visitor holding the link cannot join it."""
+        trip = self._example()
+        user = UserFactory.create()
+        client.force_login(user)
+
+        response = client.post(
+            reverse("trips:join", args=[trip.share_token]), HTTP_HX_REQUEST="true"
+        )
+
+        assert response.status_code == 404
+        assert not trip.participants.filter(user=user).exists()
+
+    def test_the_fixed_address_redirects_to_its_share_page(
+        self, client: Client
+    ) -> None:
+        """/trips/example/ opens the share page, with no sign-in."""
+        trip = self._example()
+
+        response = client.get("/trips/example/")
+
+        assert response.status_code == 302
+        assert response["Location"] == reverse(
+            "trips:share_page", args=[trip.share_token]
+        )
+        assert response["Cache-Control"] == "no-store"
+        assert client.get(response["Location"]).status_code == 200
+
+    def test_the_fixed_address_is_404_with_no_example(self, client: Client) -> None:
+        """Like routes:example, nothing to open is a 404, not a guess."""
+        _shared()
+
+        assert client.get(reverse("trips:example")).status_code == 404

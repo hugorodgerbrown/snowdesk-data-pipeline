@@ -34,6 +34,8 @@ URL structure:
                                            Explorer (SNOW-1572)
   trips/<uuid>/track-share/revoke/   POST — stop sharing the track
                                            (SNOW-1596)
+  trips/example/                     GET  — 302 to the example trip's
+                                           share page (SNOW-1604)
   trips/s/<token>/                   GET  — the public page behind the link
   trips/s/<token>/route.geojson      GET  — the same route, for a link-holder
   trips/<uuid>/terrain.json          GET  — a tour's terrain rows (SNOW-1562)
@@ -88,6 +90,13 @@ urlpatterns = [
         "new/",
         views.trip_new,
         name="new",
+    ),
+    # SNOW-1604: the sample trip's fixed address, before every <uuid>
+    # pattern (none of which "example" could match, but the order says so).
+    path(
+        "example/",
+        views.trip_example,
+        name="example",
     ),
     path(
         "partials/create/",
