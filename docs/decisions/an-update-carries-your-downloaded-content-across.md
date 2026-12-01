@@ -1,16 +1,17 @@
 ---
 name: an-update-carries-your-downloaded-content-across
-description: sw.js activate carries downloads into the new shell cache — _carryShellContent, SHELL_CARRY_BUDGET_MS, pwa.sw.content_carried
+description: sw.js carries downloads after activate — _carryShellContent, _settleShell, _openShellCache, SHELL_CARRY_BUDGET_MS, pwa.sw.content_carried
 status: current
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-01
 ---
 
 # An update carries your downloaded content across
 
-**Decision** (SNOW-1311). Before `activate` reaps anything, and before
-`clients.claim()`, `_carryShellContent()` in `static/js/sw.js` copies the
-user's content from every old `snowdesk-shell-*` cache into the
-`CACHE_VERSION` cache:
+**Decision** (SNOW-1311). After an update, `_carryShellContent()` in
+`static/js/sw.js` copies the user's content from every old
+`snowdesk-shell-*` cache into the `CACHE_VERSION` cache, and no old shell
+cache is reaped until it has. Since 1 Dec 2026 this runs **after** the
+activation, not inside it (`_settleShell`, below):
 
 * **What.** Every same-origin entry — bulletin pages, weather sheets
   (`public-json`), trip routes (`private-json`), `STATIC_PATHS` feeds such
@@ -39,6 +40,18 @@ user's content from every old `snowdesk-shell-*` cache into the
 * **Reported.** `_debugLog('shell.carry', …)` and
   `pwa.sw.content_carried` (`cache_version`, `result`, `copied`, `failed`),
   only when there was an old shell cache to carry from.
+
+* **Not on the activation's critical path** (1 Dec 2026). `activate`
+  reaps only what is not a shell cache, claims, and starts `_settleShell`
+  without awaiting it: the carry, then the reap of the old shell caches if
+  the carry completed, then `_rewarmShell`. The fetch and message handlers
+  pass the run to their own `waitUntil` while it lasts. Until it has
+  finished, every read path opens the shell cache through
+  `_openShellCache`, whose `match` falls back to the old shell caches on a
+  miss: the same entries the carry would copy, newest `Date` first, never an
+  old query copy of a shell page. Writes go to `CACHE_VERSION` only.
+  `_heldForOffline` still counts `CACHE_VERSION` alone, so the next sync
+  fetches an uncarried entry into it.
 
 ## Why
 
@@ -73,9 +86,19 @@ another day.
 
 ## Consequences
 
-* An activation can take up to `SHELL_CARRY_BUDGET_MS` longer before it
-  claims. A silent update applies while the page is hidden or as a fresh
-  tab loads, so in practice nobody watches it.
+* The first cut awaited the carry inside `activate`, on the reasoning that
+  a silent update applies while the page is hidden, so nobody watches it.
+  That was wrong, and was corrected on 1 Dec 2026. Every fetch made while a worker is `activating` waits for the
+  activation to finish, and the user who hid the app is the one who opens
+  it again. An installed app launched during the carry sat on the iOS
+  launch screen until the carry and the re-warm were done: one `/map/` load
+  on release 85 waited about 29 s for its first byte, and a local replay
+  with a slow carry held the launch for 12.4 s. The activation now settles
+  at once, and the carry costs a launch nothing (`_settleShell`).
+* A carry the worker is recycled through, or that runs out of budget,
+  leaves the old shell caches on disk, and `_openShellCache` keeps reading
+  them until the next activation finishes the job. One extra `match` per
+  old cache is the price of a miss in the meantime.
 * Disk briefly holds two copies of the carried content, which is also why
   quota can bite here and nowhere else.
 * An old `/map/` page is carried with its old assets. Online, `_rewarmShell`
