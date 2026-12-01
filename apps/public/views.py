@@ -121,6 +121,7 @@ from apps.public.errors import error_response
 from apps.regions.cantons import area_label
 from apps.regions.models import MicroRegion, Resort
 from apps.routes.models import RouteShare
+from apps.trips.models import Trip
 
 from . import competitor_matrix
 from .bulletin_panels import (
@@ -433,29 +434,34 @@ def _home_3d_url() -> str:
 HOME_WEATHER_SHORT_ID = "vtPEc23P-_0"
 
 
-# v2 (SNOW-1603): the cached value is the example-route flag alone.
-HOME_CARD_TARGETS_CACHE_KEY = "home-card-targets:v2"
+# v3 (SNOW-1604): the cached value is the pair of example flags, the
+# example route's and the example trip's. v2 held the route's alone.
+HOME_CARD_TARGETS_CACHE_KEY = "home-card-targets:v3"
 HOME_CARD_TARGETS_CACHE_SECONDS = 5 * 60
 
 
-def _home_card_targets() -> bool:
-    """Say whether an example route is set, cached.
+def _home_card_targets() -> tuple[bool, bool]:
+    """Say whether an example route and an example trip are set, cached.
 
-    One indexed EXISTS, held for five minutes in the process-wide cache so
-    the homepage's query count stays at its baseline
-    (``monitor_query_counts``). Setting or clearing the example route shows
-    on the homepage within that window.
+    Two indexed EXISTS, held together for five minutes in the process-wide
+    cache so the homepage's query count stays at its baseline
+    (``monitor_query_counts``). Setting or clearing either example shows on
+    the homepage within that window.
 
     Returns:
-        True when an example route is set.
+        ``(has_example_route, has_example_trip)``.
 
     """
     hit = cache.get(HOME_CARD_TARGETS_CACHE_KEY)
     if hit is not None:
-        return bool(hit)
-    has_example = RouteShare.objects.example().exists()
-    cache.set(HOME_CARD_TARGETS_CACHE_KEY, has_example, HOME_CARD_TARGETS_CACHE_SECONDS)
-    return has_example
+        has_route, has_trip = hit
+        return bool(has_route), bool(has_trip)
+    targets = (
+        RouteShare.objects.example().exists(),
+        Trip.objects.example().exists(),
+    )
+    cache.set(HOME_CARD_TARGETS_CACHE_KEY, targets, HOME_CARD_TARGETS_CACHE_SECONDS)
+    return targets
 
 
 def _home_card_urls(request: HttpRequest) -> dict[str, str]:
@@ -471,9 +477,12 @@ def _home_card_urls(request: HttpRequest) -> dict[str, str]:
       ``routes:example`` 404s with no example to open.
     * **7-day forecasts** opens the map on the ``HOME_WEATHER_SHORT_ID``
       weather point with its sheet open (SNOW-1603).
-    * **Share trip plans** opens My trips for a signed-in reader and the
-      Help topic on routes and trips for everyone else, since My trips
-      redirects a signed-out visitor to sign in.
+    * **Share trip plans** opens the example trip (``trips:example``, its
+      share page) for every reader while one is set (``set_example_trip``,
+      SNOW-1604). With none set, it opens My trips for a signed-in reader
+      and the Help topic on routes and trips for everyone else, since
+      ``trips:example`` 404s with no example and My trips redirects a
+      signed-out visitor to sign in.
 
     Args:
         request: The incoming homepage request.
@@ -482,15 +491,19 @@ def _home_card_urls(request: HttpRequest) -> dict[str, str]:
         ``route_card_url``, ``forecast_card_url`` and ``trip_card_url``.
 
     """
-    has_example = _home_card_targets()
+    has_example_route, has_example_trip = _home_card_targets()
+    if has_example_trip:
+        trip_card_url = reverse("trips:example")
+    elif request.user.is_authenticated:
+        trip_card_url = reverse("trips:list")
+    else:
+        trip_card_url = f"{reverse('public:help')}#help-topic-routes"
     return {
-        "route_card_url": reverse("routes:example" if has_example else "public:map"),
-        "forecast_card_url": f"{reverse('public:map')}?weather={HOME_WEATHER_SHORT_ID}",
-        "trip_card_url": (
-            reverse("trips:list")
-            if request.user.is_authenticated
-            else f"{reverse('public:help')}#help-topic-routes"
+        "route_card_url": reverse(
+            "routes:example" if has_example_route else "public:map"
         ),
+        "forecast_card_url": f"{reverse('public:map')}?weather={HOME_WEATHER_SHORT_ID}",
+        "trip_card_url": trip_card_url,
     }
 
 
