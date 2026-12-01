@@ -1254,7 +1254,12 @@
       const src = map.getSource(id);
       if (src && src.attribution) seen.add(src.attribution);
     }
-    const html = Array.from(seen).join(' &middot; ');
+    // SNOW-1605: part by part, so a provider two sources both credit
+    // (Mapterhorn, from the 3D elevation and the slope classes) shows once.
+    const legendCore = self.pwaMapLegendCore;
+    const html = legendCore
+      ? legendCore.joinCredits(Array.from(seen))
+      : Array.from(seen).join(' &middot; ');
     if (html === attributionHtml) return;
     attributionHtml = html;
     // Source attribution strings carry trusted HTML (provider links) — we

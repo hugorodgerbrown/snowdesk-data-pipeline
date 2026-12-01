@@ -93,3 +93,27 @@ describe('isRotated', () => {
     expect(core.isRotated(NaN)).toBe(false);
   });
 });
+
+describe('creditsOpen (SNOW-1605)', () => {
+  it('opens on entry, from either state', () => {
+    expect(core.creditsOpen('enter', false)).toBe(true);
+    expect(core.creditsOpen('enter', true)).toBe(true);
+  });
+
+  it('flips on a tap', () => {
+    expect(core.creditsOpen('tap', false)).toBe(true);
+    expect(core.creditsOpen('tap', true)).toBe(false);
+  });
+
+  it("folds on the reader's own move only", () => {
+    expect(core.creditsOpen('move', true, { user: true })).toBe(false);
+    expect(core.creditsOpen('move', true, { user: false })).toBe(true);
+    expect(core.creditsOpen('move', true)).toBe(true);
+    expect(core.creditsOpen('move', false, { user: true })).toBe(false);
+  });
+
+  it('folds on exit', () => {
+    expect(core.creditsOpen('exit', true)).toBe(false);
+    expect(core.creditsOpen('exit', false)).toBe(false);
+  });
+});

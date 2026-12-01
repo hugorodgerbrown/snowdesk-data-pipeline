@@ -271,9 +271,23 @@ Optional context:
     </div>
     {# SNOW-1597: the map data credits while full map is on, when the (i)   #}
     {# card that holds them is hidden with every other control. map.js      #}
-    {# writes the same string it writes there; CSS shows it only under      #}
-    {# html[data-full-map] (static/css/map.css).                            #}
-    <p id="map-full-credits" class="map-full-credits text-caption text-text-3"></p>
+    {# writes the same string it writes there; CSS shows the group only     #}
+    {# under html[data-full-map] (static/css/map.css). SNOW-1605: folded    #}
+    {# behind a small (i) in the corner. map_full_map.js opens them when    #}
+    {# full map turns on or boots on, and folds them at the reader's own    #}
+    {# pan or zoom; the credits show while aria-expanded is "true", drawn   #}
+    {# to the button's left (row-reverse) so CSS can follow the button.     #}
+    <div id="map-full-credits-group" class="map-full-credits-group">
+        <button id="map-full-credits-toggle"
+                type="button"
+                class="map-full-credits-toggle"
+                aria-expanded="false"
+                aria-controls="map-full-credits"
+                aria-label="{% trans "Map credits" %}">
+            {% include "includes/_icon_info.html" with size=16 %}
+        </button>
+        <p id="map-full-credits" class="map-full-credits text-caption text-text-3"></p>
+    </div>
     {# SNOW-1294: search also finds SAC's summits and huts where the      #}
     {# ski-touring layer exists (the route_drawing flag), so it says so.  #}
     {% if route_drawing_enabled %}

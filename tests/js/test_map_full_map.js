@@ -22,6 +22,9 @@ function fakeMap(bearing = 0) {
       listeners[type] = (listeners[type] || []).filter((each) => each !== fn);
     },
     getBearing: () => map.bearing,
+    move: (originalEvent) => {
+      for (const fn of listeners.movestart || []) fn({ originalEvent });
+    },
     easeTo: vi.fn((options) => { if ('bearing' in options) map.turn(options.bearing); }),
     resize: vi.fn(),
     turn: (to) => {
@@ -39,7 +42,8 @@ async function boot(map) {
       <button id="map-full-locate" type="button"></button>
       <button id="map-full-toggle" type="button" aria-pressed="false" aria-label="Full map"></button>
     </div>
-    <button id="locate-toggle" type="button"></button>`;
+    <button id="locate-toggle" type="button"></button>
+    <button id="map-full-credits-toggle" type="button" aria-expanded="false"></button>`;
   window.snowdeskMapState = { map };
   vi.resetModules();
   await import('../../static/js/map_compass.js');
@@ -49,6 +53,7 @@ async function boot(map) {
     toggle: document.getElementById('map-full-toggle'),
     locate: document.getElementById('map-full-locate'),
     compass: document.getElementById('map-full-compass'),
+    credits: document.getElementById('map-full-credits-toggle'),
   };
 }
 
@@ -127,6 +132,40 @@ describe('map_full_map', () => {
   it('boots turned when the stored camera is', async () => {
     const { compass } = await boot(fakeMap(215));
     expect(compass.hasAttribute('data-rotated')).toBe(true);
+  });
+
+  it('opens the credits as full map turns on, and folds them as it turns off', async () => {
+    const { toggle, credits } = await boot(fakeMap());
+    expect(credits.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    expect(credits.getAttribute('aria-expanded')).toBe('true');
+    toggle.click();
+    expect(credits.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('opens the credits when the page boots in full map', async () => {
+    root.setAttribute('data-full-map', '');
+    const { credits } = await boot(fakeMap());
+    expect(credits.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it("folds the credits at the reader's own move, not the map's", async () => {
+    const map = fakeMap();
+    const { toggle, credits } = await boot(map);
+    toggle.click();
+    map.move(undefined);
+    expect(credits.getAttribute('aria-expanded')).toBe('true');
+    map.move(new Event('mousedown'));
+    expect(credits.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('flips the credits on a tap of the (i)', async () => {
+    const { toggle, credits } = await boot(fakeMap());
+    toggle.click();
+    credits.click();
+    expect(credits.getAttribute('aria-expanded')).toBe('false');
+    credits.click();
+    expect(credits.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('does nothing on a page without the toggle', async () => {
