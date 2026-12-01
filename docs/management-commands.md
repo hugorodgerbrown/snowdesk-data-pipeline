@@ -587,8 +587,9 @@ Read-only by default: it says what the example trip is now and tallies what
 `example_set`, each 0 or 1. It writes nothing and asks the terrain origin
 nothing. `--commit` tallies the same names. Prints `Example trip up to
 date.` when nothing would change. Exits non-zero when the route or the trip
-cannot be made. Not `mcp_runnable`, because `create_route` calls the terrain
-origin. Exempt from rule 5: one row, no queryset.
+cannot be made. `mcp_runnable`: one route and one trip, done in seconds, so
+the ops server can run it as a post-deploy step (`--commit` makes one terrain
+lookup). Exempt from rule 5: one row, no queryset.
 
 Run it once per environment after deploy; until it has run, the Trips card
 keeps its fallback (My trips signed in, Help signed out).

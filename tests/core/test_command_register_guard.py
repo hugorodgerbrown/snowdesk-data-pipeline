@@ -151,6 +151,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "reload_meteofrance_from_xml",
         "render_ski_tours",
         "resend_bulletin_alert",
+        "set_example_trip",
         "sync_waffle_flags",
         "sync_waffle_switches",
     ]
