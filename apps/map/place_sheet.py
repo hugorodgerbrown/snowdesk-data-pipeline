@@ -46,6 +46,8 @@ curating it into a resort (``place_sheet_partial``). Its header says
 row for the day, the day's weather borrowed from the nearest curated point,
 and its facts, each with where it came from — "Not known yet" for what we do
 not have. Once a resort is created at it, its sheet is the resort's.
+SNOW-1610: readers suggest its facts (``PlaceSuggestions``); an open one is
+shown tagged unchecked, a checked one lights Described.
 
 Every view reads the day the map is showing (``?d=``, today by default), as
 the region sheet does, so a reader looking at a past day reads that day's
@@ -62,6 +64,7 @@ from typing import Any
 from uuid import UUID
 
 import waffle
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -77,7 +80,12 @@ from apps.core.decorators import require_htmx
 from apps.favourites.models import Favourite
 from apps.favourites.relevance import annotate_problem_relevance
 from apps.ingest.public import problems_at
-from apps.locations.models import Location
+from apps.locations.models import Location, PlaceSuggestion
+from apps.locations.services.place_suggestions import (
+    MAX_TEXT,
+    WHOLE_NUMBER_RANGES,
+    display_value,
+)
 from apps.locations.services.what3words import what3words_map_url
 from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S, PAST_DAY_MAX_AGE_S
 from apps.map.your_location import Ground, read_ground
@@ -98,6 +106,10 @@ from apps.weather.services.weather_display import (
 )
 
 logger = logging.getLogger(__name__)
+
+FIELD_REMOVAL = PlaceSuggestion.FIELD.REMOVAL
+STATUS_OPEN = PlaceSuggestion.STATUS.OPEN
+STATUS_CHECKED = PlaceSuggestion.STATUS.CHECKED
 
 
 def _target_date(request: HttpRequest) -> date | None:
@@ -379,8 +391,143 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
     return attest_principal(response, request)
 
 
+# SNOW-1610: the facts a reader can suggest, in reading order, with the key
+# the row's ``data-testid`` carries and the input the Add form draws.
+_SUGGESTABLE: tuple[tuple[str, str], ...] = (
+    (PlaceSuggestion.FIELD.LIFTS, "lifts"),
+    (PlaceSuggestion.FIELD.BASE_HEIGHT, "base_height"),
+    (PlaceSuggestion.FIELD.TOP_HEIGHT, "top_height"),
+    (PlaceSuggestion.FIELD.WEBSITE, "website"),
+    (PlaceSuggestion.FIELD.WHY_IT_MATTERS, "why_it_matters"),
+)
+
+
+def _suggestion_labels() -> dict[str, str]:
+    """Return each suggestable fact's label, translated for this request."""
+    return {
+        PlaceSuggestion.FIELD.LIFTS: _("Lifts"),
+        PlaceSuggestion.FIELD.BASE_HEIGHT: _("Base lift height"),
+        PlaceSuggestion.FIELD.TOP_HEIGHT: _("Top lift height"),
+        PlaceSuggestion.FIELD.WEBSITE: _("Website"),
+        PlaceSuggestion.FIELD.WHY_IT_MATTERS: _("Why it matters"),
+    }
+
+
+def _input_for(field: str) -> dict[str, Any]:
+    """Return the Add form's input for one fact: its type and bounds."""
+    bounds = WHOLE_NUMBER_RANGES.get(field)
+    if bounds is not None:
+        return {"type": "number", "min": bounds[0], "max": bounds[1]}
+    if field == PlaceSuggestion.FIELD.WEBSITE:
+        return {"type": "url", "maxlength": MAX_TEXT}
+    return {"type": "text", "maxlength": MAX_TEXT}
+
+
+class PlaceSuggestions:
+    """What a place's suggestions say to one reader (SNOW-1610).
+
+    Read in one query. ``checked`` holds each fact's checked suggestion;
+    ``shown`` the open one its row shows — the reader's own if they sent
+    one, otherwise the newest — and ``removal_sent`` whether this reader has
+    said "Not a ski village?". Another reader's removal is never read.
+
+    "You" is decided here, by ``suggestion.user_id == viewer_id``: no
+    sender's identity reaches the template.
+    """
+
+    def __init__(self, location: Location, viewer_id: int | None) -> None:
+        """Read the place's live suggestions for this reader.
+
+        Args:
+            location: The place.
+            viewer_id: The signed-in reader's user id, or None.
+
+        """
+        live = Q(status__in=[STATUS_OPEN, STATUS_CHECKED]) & ~Q(field=FIELD_REMOVAL)
+        if viewer_id is not None:
+            live |= Q(field=FIELD_REMOVAL, user_id=viewer_id)
+        rows = (
+            PlaceSuggestion.objects.for_place(location)
+            .filter(live)
+            .only("field", "value", "status", "user_id", "created_at")
+        )
+        self.checked: dict[str, PlaceSuggestion] = {}
+        self.shown: dict[str, tuple[PlaceSuggestion, bool]] = {}
+        self.removal_sent = False
+        for row in rows.order_by("-created_at"):
+            if row.field == FIELD_REMOVAL:
+                self.removal_sent = True
+            elif row.status == STATUS_CHECKED:
+                self.checked[row.field] = row
+            else:
+                mine = viewer_id is not None and row.user_id == viewer_id
+                held = self.shown.get(row.field)
+                # Newest first, so the first open row is the newest; the
+                # reader's own replaces it wherever it falls.
+                if held is None or (mine and not held[1]):
+                    self.shown[row.field] = (row, mine)
+
+    @property
+    def described(self) -> bool:
+        """Whether any fact has a checked value — the ladder's Described."""
+        return bool(self.checked)
+
+
+def _suggestable_fact(
+    field: str, key: str, label: str, suggestions: PlaceSuggestions
+) -> dict[str, Any]:
+    """Return one suggestable fact's row: checked, unchecked or not known.
+
+    Args:
+        field: The ``PlaceSuggestion.FIELD`` value.
+        key: The row's key.
+        label: Its label.
+        suggestions: The place's suggestions, read for this reader.
+
+    Returns:
+        ``_place_facts``' row shape, plus ``field``, ``suggestable``,
+        ``unchecked`` (None, or ``{"mine": bool}``), ``input`` and ``prose``.
+
+    """
+    checked = suggestions.checked.get(field)
+    shown = suggestions.shown.get(field)
+    row: dict[str, Any] = {
+        "key": key,
+        "label": label,
+        "field": field,
+        "value": _("Not known yet"),
+        "source": "",
+        "missing": True,
+        "suggestable": checked is None,
+        "unchecked": None,
+        "input": _input_for(field),
+        "prose": field == PlaceSuggestion.FIELD.WHY_IT_MATTERS,
+    }
+    if checked is not None:
+        row.update(
+            value=display_value(field, checked.value),
+            source=_("From skiers · checked"),
+            missing=False,
+        )
+        # A checked website links; an unchecked one never does — nobody
+        # has looked at where it goes.
+        if field == PlaceSuggestion.FIELD.WEBSITE:
+            row["href"] = checked.value
+    elif shown is not None:
+        suggestion, mine = shown
+        row.update(
+            value=display_value(field, suggestion.value),
+            missing=False,
+            unchecked={"mine": mine},
+        )
+    return row
+
+
 def _place_facts(
-    region: MicroRegion | None, location: Location, source: Any
+    region: MicroRegion | None,
+    location: Location,
+    source: Any,
+    suggestions: PlaceSuggestions,
 ) -> list[dict[str, Any]]:
     """Return a place's facts, each with where it came from (SNOW-1608).
 
@@ -389,10 +536,16 @@ def _place_facts(
     "Not known yet", with no source. The shape is ``resort_facts``' rows, so
     ``public/partials/_resort_facts_list.html`` draws them.
 
+    SNOW-1610: lifts, the base and top lift heights, the website and why it
+    matters are readers' to suggest. Each shows its checked value ("From
+    skiers · checked"), else the open suggestion the reader should see,
+    tagged unchecked, else "Not known yet" — and an Add while unchecked.
+
     Args:
         region: The region the place lies in, or None.
         location: The place.
         source: The NearestForecast its weather is borrowed from, or None.
+        suggestions: The place's suggestions, read for this reader.
 
     Returns:
         ``{key, label, value, source, missing}`` per fact, in reading order.
@@ -426,13 +579,23 @@ def _place_facts(
             parts.append(f"{source.distance_km:.1f} km")
         forecast = " · ".join(parts)
     point = f"{location.name} · {location.latitude:.4f}, {location.longitude:.4f}"
+    labels = _suggestion_labels()
+    suggestable = {
+        key: _suggestable_fact(field, key, labels[field], suggestions)
+        for field, key in _SUGGESTABLE
+    }
     return [
         fact("point", _("Name and point"), point, named_by),
         fact("region", _("Avalanche region"), region.name if region else "", map_data),
         fact("height", _("Height"), height, map_data),
         fact("forecast", _("Forecast from"), forecast, _("Nearest point")),
-        fact("lifts", _("Lifts"), "", ""),
+        suggestable["lifts"],
+        suggestable["base_height"],
+        suggestable["top_height"],
+        # The Pistes row stays "Not known yet", with no Add (SNOW-1610).
         fact("pistes", _("Pistes"), "", ""),
+        suggestable["website"],
+        suggestable["why_it_matters"],
     ]
 
 
@@ -482,13 +645,30 @@ def place_sheet_partial(request: HttpRequest, short_id: str) -> HttpResponse:
         else None
     )
     country = str(region.subregion.major.country).upper() if region else ""
+    suggestions = PlaceSuggestions(
+        location, request.user.pk if request.user.is_authenticated else None
+    )
     context.update(
         {
             "kind": "place",
             "name": location.name,
             "place": location,
             "place_country": COUNTRY_NAMES.get(country, country),
-            "place_facts": _place_facts(region, location, context["forecast_source"]),
+            "place_facts": _place_facts(
+                region, location, context["forecast_source"], suggestions
+            ),
+            # SNOW-1610: Described lights on a checked fact, never on an
+            # unchecked one; "Not a ski village?" reads as sent for its
+            # sender alone.
+            "place_reached": 2 if suggestions.described else 1,
+            "removal_sent": suggestions.removal_sent,
+            # Empty for a signed-out reader, whose Add is the sign-in link.
+            "suggest_url": reverse(
+                "public:place_suggest", kwargs={"short_id": location.short_id}
+            )
+            if request.user.is_authenticated
+            else "",
+            "removal_field": FIELD_REMOVAL,
             # The forecast's source line names this place, not a pin.
             "forecast_anchor": "place",
             "saved_place": saved,

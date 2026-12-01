@@ -1,0 +1,53 @@
+{% load i18n %}
+{% comment %}
+apps/public/templates/public/partials/_resort_fact_tail.html — what follows a
+fact's value inside its ``<dd>``, for both of ``_resort_facts_list.html``'s
+row layouts.
+
+* ``source`` — where the fact came from, a caption under the value
+  (SNOW-1608: "Map data", "Nearest point"; SNOW-1610: "From skiers ·
+  checked").
+* SNOW-1610, a listed place's suggestable fact only:
+  * ``unchecked`` — the amber tag (includes/_unchecked_tag.html) on the
+    open suggestion the row shows;
+  * ``suggestable`` — no checked value yet, so an **Add**: for a signed-in
+    reader a toggle that opens the inline form
+    (public/partials/_place_suggest_form.html); for a signed-out one the
+    sign-in link (map_place_sheet.js names the live map url as ``next``).
+
+A resort's facts carry none of the SNOW-1610 keys, so they draw the
+caption alone.
+
+Context: ``fact``, and for a place ``suggest_url``, ``signin_url`` and
+``csrf_token`` (empty ``suggest_url`` means the reader is signed out).
+{% endcomment %}
+{% if fact.unchecked %}
+    <span class="mt-0.5 block">{% include "includes/_unchecked_tag.html" with mine=fact.unchecked.mine only %}</span>
+{% endif %}
+{% if fact.source %}
+    <span class="block text-caption text-text-3" data-testid="fact-source">{{ fact.source }}</span>
+{% endif %}
+{% if fact.suggestable %}
+    {% blocktrans trimmed with fact=fact.label asvar add_label %}Suggest {{ fact }}{% endblocktrans %}
+    {% if suggest_url %}
+        <button
+            type="button"
+            data-suggest-toggle
+            aria-controls="place-suggest-{{ fact.key }}"
+            aria-expanded="false"
+            aria-label="{{ add_label }}"
+            class="mt-0.5 text-caption font-semibold text-text-2 underline hover:text-text-1"
+        >
+            {% trans "Add" %}
+        </button>
+        {% include "public/partials/_place_suggest_form.html" with form_id="place-suggest-"|add:fact.key suggest_url=suggest_url field=fact.field label=fact.label input=fact.input csrf_token=csrf_token only %}
+    {% else %}
+        <a
+            href="{{ signin_url }}"
+            data-signin-url="{{ signin_url }}"
+            data-suggest-signin
+            aria-label="{% trans 'Sign in to suggest this' %}"
+            class="mt-0.5 inline-block text-caption font-semibold text-text-2 underline hover:text-text-1"
+        >{% trans "Add" %}</a>
+    {% endif %}
+{% endif %}

@@ -1337,6 +1337,14 @@ PLACE_STATUS_LADDER_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "A curated resort: every step lit", "context": {"reached": 3}},
 )
 
+UNCHECKED_TAG_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Another reader's suggestion: From a skier (SNOW-1610)",
+        "context": {"mine": False},
+    },
+    {"caption": "The reader's own suggestion: You", "context": {"mine": True}},
+)
+
 EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Bulletin section heading", "context": {"text": "Day Risk Profile"}},
     {"caption": "Bulletin section heading", "context": {"text": "Avalanche Problems"}},
