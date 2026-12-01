@@ -5882,6 +5882,13 @@ msgid ""
 msgstr ""
 
 msgid ""
+"<a class=\"underline\" href=\"https://www.geonames.org/\" target=\"_blank\" "
+"rel=\"noopener\">GeoNames</a> — the other names a place is found by in "
+"search, licensed under <a class=\"underline\" href=\"https://creativecommons."
+"org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>"
+msgstr ""
+
+msgid ""
 "<a class=\"underline\" href=\"https://www.sac-cas.ch/\" target=\"_blank\" "
 "rel=\"noopener\">Swiss Alpine Club SAC</a> and <a class=\"underline\" "
 "href=\"https://www.swisstopo.admin.ch/\" target=\"_blank\" "
