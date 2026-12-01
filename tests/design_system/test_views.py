@@ -208,6 +208,24 @@ class TestComponentLibraryPanel:
         ):
             assert caption in body
 
+    def test_the_assistant_exchange_panel_draws_both_answers(
+        self, htmx_staff_client: Client
+    ) -> None:
+        """SNOW-1606: question, tools, body and source, for each variant."""
+        response = htmx_staff_client.get(_panel_url("assistant-exchange"))
+
+        assert response.status_code == 200
+        body = " ".join(response.content.decode().split())
+        # Each variant is drawn and shown as markup, so two or more.
+        assert body.count('data-testid="assistant-exchange-question"') >= 2
+        assert body.count('data-testid="assistant-exchange-source"') >= 2
+        assert "Used Snowdesk" in body
+        assert "get_danger_trend" in body
+        # The trend body's seven tiles, fed by the fixture's days.
+        assert 'class="danger-tile danger-tile--sm flex-none"' in body
+        assert "img/home/conditions-desktop.jpg" in body
+        assert "Interactive map · SLF bulletins · Valais (CH-4) · 1 Dec" in body
+
     def test_the_add_to_panel_shows_a_source_and_a_pending_button(
         self, htmx_staff_client: Client
     ) -> None:
