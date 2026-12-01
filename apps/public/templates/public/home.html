@@ -107,9 +107,10 @@ parameters never reaches this template — views.home 301s it to /map/.
         {# Four cards, one per thing Snowdesk does: conditions, the route,  #}
         {# the weather, the trip. Two rows of two on desktop, stacked on a  #}
         {# phone. A fifth, Ask Claude (the MCP server), spans both columns  #}
-        {# with its image beside the text, like the 3D card (Hugo). Each    #}
-        {# image box holds a fixed ratio (3:4 phone, 4:3 desktop) so a new  #}
-        {# capture at that ratio drops in unchanged.                        #}
+        {# with its image beside the text, like the 3D card (Hugo); its     #}
+        {# image opens /claude/ (SNOW-1606). Each image box holds a fixed   #}
+        {# ratio (3:4 phone, 4:3 desktop) so a new capture at that ratio    #}
+        {# drops in unchanged.                                              #}
         {# ---------------------------------------------------------------- #}
         <div class="grid gap-8 md:grid-cols-2 md:gap-6 items-stretch mb-12" data-testid="home-features">
             <section
@@ -284,7 +285,7 @@ parameters never reaches this template — views.home 301s it to /map/.
                 data-testid="home-feature-mcp"
             >
                 <a
-                    href="{% url 'public:help' %}#help-topic-claude"
+                    href="{% url 'public:claude' %}"
                     class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full md:w-1/2 md:flex-none"
                     data-testid="home-mcp-image"
                 >

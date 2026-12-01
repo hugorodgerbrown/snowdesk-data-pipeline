@@ -233,10 +233,13 @@ class TestRealCorpora:
             assert doc.url.startswith("/help/#help-topic-")
 
     @override_settings(SITE_BASE_URL="https://snowdesk.example/")
-    def test_help_topics_render_with_the_site_base_url(self) -> None:
-        """The Claude topic's connector address is absolute in the corpus too."""
-        doc = docs_corpus.public_corpus().docs["help/claude"]
-        assert "https://snowdesk.example/api/mcp/" in doc.sections[0].text
+    def test_the_claude_topic_points_at_the_claude_page(self) -> None:
+        """SNOW-1606: still public and found for "Claude", it names /claude/."""
+        corpus = docs_corpus.public_corpus()
+        doc = corpus.docs["help/claude"]
+        assert doc.url == "/help/#help-topic-claude"
+        assert "help/claude" in [hit.doc.id for hit in corpus.search("Claude")]
+        assert "https://snowdesk.example/claude/" in doc.sections[0].text
 
     def test_ops_is_a_superset_without_the_dated_folders(self) -> None:
         """Ops adds the builders' docs and never the dated artefacts."""
