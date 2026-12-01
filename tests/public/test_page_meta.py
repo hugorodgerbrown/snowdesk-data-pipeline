@@ -91,6 +91,9 @@ def sharing_pages(db: None) -> dict[str, str]:
         # SNOW-836. Built to be shared — it is the page a link to Snowdesk
         # gets sent alongside — so a full card is the whole point of it.
         "compare": reverse("public:compare"),
+        # SNOW-1606. Snowdesk in Claude: shared to show what an assistant can
+        # answer, with its own card (tests/public/test_claude_page.py).
+        "claude": reverse("public:claude"),
         "privacy": reverse("public:privacy"),
         # ``public:terms`` is deliberately absent: SNOW-770 merged its page
         # into the Terms of Service and left the URL as a permanent
