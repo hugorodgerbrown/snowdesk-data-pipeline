@@ -76,6 +76,8 @@ class TestMirrorReferenceLocations:
             "what3words": "filled.count.soap",
             "what3words_fetched_at": fetched.isoformat(),
             "listed": False,
+            "osm_id": None,
+            "alt_names": [],
             "centroid_of": ["CH-1111", "CH-2222"],
         }
 
@@ -120,6 +122,16 @@ class TestMirrorListedPlaces:
         assert station.document["listed"] is True
         assert station.document["kind"] == "VILLAGE"
         assert list(SourceLocation.objects.fetched()) == []
+
+    def test_an_imported_place_carries_its_osm_id_and_alternates(self) -> None:
+        """SNOW-1609: a client rebuilds the place with both."""
+        LocationFactory.create(
+            place=True, osm_id="node/123", alt_names=["Sankt Anton am Arlberg"]
+        )
+        mirror_reference_locations()
+        document = SourceLocation.objects.get().document
+        assert document["osm_id"] == "node/123"
+        assert document["alt_names"] == ["Sankt Anton am Arlberg"]
 
     def test_a_curated_place_is_fetched(self) -> None:
         """Once a resort pins it, the station is fetched like any other."""

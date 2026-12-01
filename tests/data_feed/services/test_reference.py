@@ -253,6 +253,41 @@ class TestPassesAndResorts:
         assert outcome == UPDATED
         assert not Location.objects.get(pk=location.pk).listed
 
+    def test_an_imported_place_round_trips_its_osm_id_and_alternates(self) -> None:
+        """SNOW-1609: ``osm_id`` and ``alt_names`` ride in the document."""
+        source = uuid.uuid4()
+        apply_reference_location(
+            _place(
+                source,
+                kind="VILLAGE",
+                listed=True,
+                osm_id="node/123",
+                alt_names=["Sankt Anton am Arlberg"],
+            ),
+            commit=True,
+            index=ReferenceIndex.load(),
+        )
+        location = Location.objects.get(source_uuid=source)
+        assert location.osm_id == "node/123"
+        assert location.alt_names == ["Sankt Anton am Arlberg"]
+
+    def test_a_document_without_osm_keys_leaves_them_alone(self) -> None:
+        """A document from before SNOW-1609 carries neither key: no change."""
+        source = uuid.uuid4()
+        apply_reference_location(
+            _place(source, osm_id="node/123", alt_names=["Sankt Anton"]),
+            commit=True,
+            index=ReferenceIndex.load(),
+        )
+        assert (
+            apply_reference_location(
+                _place(source), commit=True, index=ReferenceIndex.load()
+            )
+            == UNCHANGED
+        )
+        location = Location.objects.get(source_uuid=source)
+        assert (location.osm_id, location.alt_names) == ("node/123", ["Sankt Anton"])
+
     def test_a_document_without_listed_leaves_it_alone(self) -> None:
         """A document from before SNOW-1608 carries no key, and is no change."""
         source = uuid.uuid4()
