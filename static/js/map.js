@@ -11347,6 +11347,54 @@
     openResortDeepLink();
 
     /**
+     * Strip ``?weather=`` from the address bar (SNOW-1603).
+     *
+     * Consumed for the reasons ``consumeResortDeepLink`` gives: a parameter
+     * left in the address bar is a standing instruction, not a record. The
+     * rest of the query and the hash stay.
+     *
+     * @returns {void}
+     */
+    const consumeWeatherDeepLink = () => {
+      const params = new URLSearchParams(location.search);
+      if (!params.has('weather')) return;
+      params.delete('weather');
+      const query = params.toString();
+      history.replaceState(
+        null,
+        '',
+        location.pathname + (query ? `?${query}` : '') + location.hash,
+      );
+    };
+
+    /**
+     * Honour a ``/map/?weather=<short_id>`` arrival: fly to that weather
+     * point and open its sheet, as a tap on its symbol does (SNOW-1603).
+     *
+     * The point comes from the server (``#map-weather-deep-link``, read by
+     * ``pwaWeatherCore.readWeatherDeepLink``), not from the weather layer,
+     * which may not be loaded or may be off with Conditions (SNOW-1586).
+     * The sheet opens directly even for a location on a resort pin: a link
+     * names a weather point, and the tap's resort redirect is for a tap
+     * that could mean either. An id the server did not resolve is silent.
+     *
+     * @returns {void}
+     */
+    const openWeatherDeepLink = () => {
+      consumeWeatherDeepLink();
+      const link = window.pwaWeatherCore?.readWeatherDeepLink(
+        document.getElementById('map-weather-deep-link'),
+      );
+      if (!link || !window.pwaWeatherDetail) return;
+      map.flyTo({ center: link.lngLat, zoom: Math.max(map.getZoom(), 11) });
+      // The shown day, exactly as a tap passes it (resolveMapTap's
+      // 'weather' case), so the sheet and the map agree on the day.
+      window.pwaWeatherDetail.open(link.shortId, currentDisplayedDate, link.lngLat);
+    };
+
+    openWeatherDeepLink();
+
+    /**
      * Read ``?route_share=`` and strip it from the address bar in one step.
      *
      * SNOW-764. Consumed rather than merely read, for the same reasons

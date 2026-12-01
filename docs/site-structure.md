@@ -2,7 +2,7 @@
 name: site-structure
 description: Public route map — two documents (bulletin, /weather/<short_id>/), the map, /resorts/ and /resorts/<slug>/; SNOW-795 redirects; partials
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-01
 ---
 
 # Snowdesk site structure
@@ -28,7 +28,7 @@ Snowdesk has two document pages — the bulletin at
 read at length lives on the map as a layer, a pin or a sheet, and the
 routes that used to render those things as pages are permanent redirects
 into the map (`?panel=favourites|routes|reports` opens a sheet,
-`?resort=<slug>` flies to a resort). `/resorts/<slug>/` survives as a
+`?resort=<slug>` flies to a resort, `?weather=<short_id>` opens a weather point, SNOW-1603). `/resorts/<slug>/` survives as a
 search landing page that answers the query — today's danger, read from the
 bulletin's own render model ([`a-resort-page-answers-the-query`](decisions/a-resort-page-answers-the-query.md),
 SNOW-1124) — and routes to the two documents, and

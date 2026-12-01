@@ -22,6 +22,11 @@ the UI moves; recapture at the same ratios and they drop in unchanged.
 The copy argues from what a reader gets, never from how it is built, and
 never implies Snowdesk judges a route safe.
 
+Each picture opens a real page with the picture's structure: the day, place,
+route or trip may differ, the experience may not (Hugo, 1 Dec 2026). The
+bulletin map opens Martigny–Verbier, the forecast a weather point on the map
+(SNOW-1603); the links are built in views._home_card_urls.
+
 For the same reader the 3D picture also sits, faded, behind the top of the
 page (body_class home-3d-backdrop, src/css/main.css; Hugo, 30 Nov 2026).
 
@@ -112,8 +117,10 @@ parameters never reaches this template — views.home 301s it to /map/.
                 aria-labelledby="home-conditions-heading"
                 data-testid="home-feature-conditions"
             >
+                {# SNOW-1603: the picture is Martigny–Verbier open on its bulletin, #}
+                {# so the link opens that region (the map's region hash link).  #}
                 <a
-                    href="{{ map_url }}"
+                    href="{{ map_url }}#CH-4115"
                     class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
                     data-testid="home-map-image"
                 >

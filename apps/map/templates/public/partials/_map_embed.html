@@ -2532,6 +2532,10 @@ Optional context:
     {# static/js/route_rail.js opens it.                                    #}
     {% include "includes/_route_rail.html" %}
 </div>
+{# SNOW-1603: a ?weather=<short_id> arrival, resolved by the view to the   #}
+{# point's coordinates (apps.map.views._weather_deep_link) and read by     #}
+{# map.js's openWeatherDeepLink through pwaWeatherCore.readWeatherDeepLink. #}
+{% if weather_deep_link %}{{ weather_deep_link|json_script:"map-weather-deep-link" }}{% endif %}
 {# SNOW-492: per-overlay "unavailable offline" toasts. Hidden by default;   #}
 {# map.js reveals the matching id (remove `hidden`, add `flex` — see        #}
 {# _toast.html's display note) when an overlay's fetch fails offline AND   #}
