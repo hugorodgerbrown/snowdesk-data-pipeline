@@ -245,6 +245,22 @@ class TestImportLocationsCommit:
 
         assert Location.objects.filter(pk=place.pk).exists()
 
+    def test_an_imported_place_is_skipped_and_kept_whole(self, tmp_path: Path) -> None:
+        """A place approved from the candidates is not the sheet's (SNOW-1609).
+
+        It keeps its row, its OSM id and its alternate names.
+        """
+        place = LocationFactory.create(
+            place=True, osm_id="node/1", alt_names=["Sankt Anton am Arlberg"]
+        )
+        sheets = write_sheets(tmp_path, [], [])
+
+        call_command("import_locations", "--commit", stdout=StringIO(), **sheets)
+
+        place.refresh_from_db()
+        assert (place.listed, place.osm_id) == (True, "node/1")
+        assert place.alt_names == ["Sankt Anton am Arlberg"]
+
     def test_mode_update_creates_and_deletes_nothing(self, tmp_path: Path) -> None:
         """--mode update refreshes existing rows only."""
         LocationFactory.create(uuid=MONT_FORT, name="Mt Fort")
