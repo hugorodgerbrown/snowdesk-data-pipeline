@@ -19,7 +19,9 @@ trip_list (GET /trips/):
   the card's own contents (SNOW-848) — the meeting point, the stat trio,
     the note, and the past section's rows;
   every card and row opens the trip's own page (SNOW-1570), a plan and a
-    trip, upcoming and past, and never the map.
+    trip, upcoming and past, and never the map;
+  the example trip (SNOW-1604) is in no real reader's list, though they
+    have opened its link.
 
 Every date assertion runs under a frozen clock. "A trip dated today is
 upcoming" is a claim about a boundary, and a suite that crossed midnight
@@ -68,6 +70,17 @@ class TestTripListScope:
         html = client.get(reverse("trips:list")).content.decode()
 
         assert "Rosablanche" in html
+
+    def test_the_example_trip_is_in_no_readers_list(self, client: Client) -> None:
+        """SNOW-1604: it belongs to the example owner, whom nobody signs in as."""
+        example = TripFactory.create(example=True, name="Backside Mont Fort")
+        reader = UserFactory.create()
+        client.force_login(reader)
+        client.get(reverse("trips:share_page", args=[example.share_token]))
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        assert "Backside Mont Fort" not in html
 
     def test_lists_a_trip_the_reader_joined(self, client: Client) -> None:
         """A joined trip belongs on their agenda as much as an organised one."""

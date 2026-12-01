@@ -560,6 +560,8 @@ class TestLegacyMapLinksOnRoot:
             "d=2026-02-16",
             "panel=reports",
             "route_share=abc123",
+            # SNOW-1603: a weather point link minted against / still lands.
+            "weather=vtPEc23P-_0",
             "d=2026-02-16&panel=favourites",
             "utm_source=x&d=2026-02-16",
         ],

@@ -1,0 +1,25 @@
+{% comment %}
+public/partials/_today_title.html — the map's Today card's title: the day
+its cards are for, on one line (Hugo, 1 Dec 2026).
+
+"Today Tue 1 Dec", "Tomorrow Wed 2 Dec", "Yesterday Mon 30 Nov", or the
+date alone for any other day: the word in the title's weight, the date in
+the regular one and ``text-text-2``. With ``chevron`` it is the trigger of
+the day dropdown (public/partials/_today_sheet_body.html) and ends in a ▾.
+
+Context:
+  head    — the view's ``day_head`` (apps/public/alert_views.py::_day_head).
+  chevron — optional bool: draw the ▾.
+{% endcomment %}
+<span class="flex min-w-0 items-center gap-1.5 text-lg" data-today-title>
+    {% if head.word %}<span class="flex-none font-semibold text-text-1">{{ head.word }}</span>{% endif %}
+    <span
+        class="truncate {% if head.word %}text-text-2{% else %}font-semibold text-text-1{% endif %}"
+    >{{ head.date }}</span>
+    {% if chevron %}
+        <span
+            class="flex-none text-text-2"
+            aria-hidden="true"
+        >{% include "includes/_icon_chevron.html" with size=18 only %}</span>
+    {% endif %}
+</span>

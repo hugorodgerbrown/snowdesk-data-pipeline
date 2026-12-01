@@ -131,6 +131,7 @@ from apps.routes.services.track_render import current_render
 from apps.trips.forms import TripForm
 from apps.trips.models import Trip, TripQuerySet
 from apps.trips.services import meeting_place
+from apps.trips.services.example import example_trip
 from apps.trips.services.participants import (
     OrganiserCannotLeave,
     display_label_for,
@@ -2080,6 +2081,51 @@ def meeting_point_address(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"words": words, "url": what3words_map_url(words)})
 
 
+def _present_example(trip: Trip) -> None:
+    """Show the example trip as today's (SNOW-1604), in memory only.
+
+    The example is a sample a visitor opens on any day, so its day line,
+    its forecast (``weather.on(trip.date)``) and its danger level are
+    always today's. Sets ``trip.date`` on the instance in hand and never
+    saves it: the stored date is the day ``set_example_trip`` ran, and
+    nothing reads it for display. An ordinary trip is left alone.
+
+    Args:
+        trip: The trip about to be rendered or served.
+
+    """
+    if trip.is_example:
+        trip.date = timezone.localdate()
+
+
+@require_http_methods(["GET", "HEAD"])
+def trip_example(request: HttpRequest) -> HttpResponse:
+    """Open the example trip's share page (SNOW-1604).
+
+    The one address for "the sample trip": the homepage's Trips card links
+    here, so the example can change (``set_example_trip``) without the
+    link changing. The twin of ``routes:example``: a redirect computed from
+    one indexed row, so no rate limit, and ``no-store`` so a cached hop
+    never outlives the example it named.
+
+    Errors:
+        404 — no example trip is set.
+
+    Args:
+        request: The incoming GET or HEAD request.
+
+    Returns:
+        A 302 to the example's share page, or a 404.
+
+    """
+    trip = example_trip()
+    if trip is None:
+        raise Http404("No example trip is set.")
+    response: HttpResponse = redirect("trips:share_page", trip.share_token)
+    response["Cache-Control"] = "no-store"
+    return response
+
+
 @require_http_methods(["GET", "HEAD"])
 @ratelimit(key=_share_page_rate_limit_key, rate=_SHARE_PAGE_RATE, block=False)
 def trip_share_page(request: HttpRequest, token: str) -> HttpResponse:
@@ -2134,6 +2180,8 @@ def trip_share_page(request: HttpRequest, token: str) -> HttpResponse:
         response["Cache-Control"] = "no-store"
         return response
 
+    # SNOW-1604: the example is always today's, before anything reads the day.
+    _present_example(trip)
     context = _trip_context(trip, request)
     # SNOW-1584: the trip's own page, every action stripped.
     context.update(_trip_page_context(trip, context, public_view=True))
@@ -2142,7 +2190,10 @@ def trip_share_page(request: HttpRequest, token: str) -> HttpResponse:
     # holds the link but has not saved the trip must not be handed the
     # identifier the participant-scoped endpoints key on. The routes app's
     # own pending rows follow the same rule.
-    context["save_url"] = reverse("trips:join", args=[token])
+    # SNOW-1604: none for the example trip, which nobody joins.
+    context["save_url"] = (
+        None if trip.is_example else reverse("trips:join", args=[token])
+    )
     # SNOW-828. Token-addressed for the same reason, and answered by the
     # tokenised geojson endpoint rather than the participant-scoped one.
     context["map_url"] = _map_deep_link("trip_share", token)
@@ -2287,6 +2338,8 @@ def trip_share_route_geojson(request: HttpRequest, token: str) -> JsonResponse:
     # link-holder to the surface they are entitled to, and handing them the
     # uuid would hand them the identifier the participant-scoped endpoints
     # key on.
+    # SNOW-1604: the example's ``trip_date`` is today, as its page is.
+    _present_example(trip)
     return _trip_route_response(trip, reverse("trips:share_page", args=[token]))
 
 
@@ -2353,7 +2406,8 @@ def trip_join(request: HttpRequest, token: str) -> HttpResponse:
         403 — anonymous request. Joining needs an account to join WITH;
               the share page draws a sign-in link for that visitor rather
               than a button that posts here.
-        404 — the token matches no live link.
+        404 — the token matches no live link, or is the example trip's
+              (SNOW-1604), which nobody joins.
         429 — rate limit exceeded.
 
     Args:
@@ -2374,7 +2428,9 @@ def trip_join(request: HttpRequest, token: str) -> HttpResponse:
         )
 
     try:
-        trip = Trip.objects.shared().get(share_token=token)
+        # SNOW-1604: nobody joins the example trip, so its token answers as
+        # a dead link does here, as the example route is never claimable.
+        trip = Trip.objects.shared().filter(is_example=False).get(share_token=token)
     except Trip.DoesNotExist:
         return HttpResponse("Trip not found.", status=404)
 
@@ -2523,7 +2579,8 @@ def trip_route_save_shared(request: HttpRequest, token: str) -> HttpResponse:
         400 — non-HTMX request.
         403 — anonymous request. A saved route needs an account to sit on;
               the page draws a sign-in link for that visitor.
-        404 — the token matches no live link.
+        404 — the token matches no live link, or names the example trip,
+              which nobody saves from (SNOW-1604), as with Join.
         409 — the viewer is at ``settings.ROUTES_MAX_PER_USER``.
         429 — rate limit exceeded.
 
@@ -2545,7 +2602,7 @@ def trip_route_save_shared(request: HttpRequest, token: str) -> HttpResponse:
         )
 
     try:
-        trip = Trip.objects.shared().get(share_token=token)
+        trip = Trip.objects.shared().filter(is_example=False).get(share_token=token)
     except Trip.DoesNotExist:
         return HttpResponse("Trip not found.", status=404)
 

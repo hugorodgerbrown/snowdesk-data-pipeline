@@ -445,6 +445,36 @@
     };
   }
 
+  /**
+   * Read the server-resolved ``?weather=<short_id>`` arrival (SNOW-1603).
+   *
+   * ``apps.map.views._weather_deep_link`` renders the point a link names as
+   * ``#map-weather-deep-link`` (``json_script``), so the map can fly to it
+   * and open its sheet without the weather overlay being loaded. Anything
+   * else in that element, or no element, answers null and the map opens as
+   * it otherwise would.
+   *
+   * @param {?Element} el - The ``#map-weather-deep-link`` element, or null.
+   * @returns {?{shortId: string, lngLat: Array<number>}} The point, or null.
+   */
+  function readWeatherDeepLink(el) {
+    if (!el) return null;
+    var payload;
+    try {
+      payload = JSON.parse(el.textContent || '');
+    } catch (_) {
+      return null;
+    }
+    if (!payload || typeof payload !== 'object') return null;
+    var shortId = payload.short_id;
+    var lng = payload.lng;
+    var lat = payload.lat;
+    if (typeof shortId !== 'string' || !shortId) return null;
+    if (typeof lng !== 'number' || typeof lat !== 'number') return null;
+    if (!isFinite(lng) || !isFinite(lat)) return null;
+    return { shortId: shortId, lngLat: [lng, lat] };
+  }
+
   window.pwaWeatherCore = Object.freeze({
     formatTemp: formatTemp,
     formatElevation: formatElevation,
@@ -458,5 +488,6 @@
     iconFilenamesForPayload: iconFilenamesForPayload,
     collapseToLowest: collapseToLowest,
     markResortPins: markResortPins,
+    readWeatherDeepLink: readWeatherDeepLink,
   });
 })();

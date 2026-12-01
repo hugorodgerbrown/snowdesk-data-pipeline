@@ -8,14 +8,15 @@ would click it, and fail on any that does not end on a 200 page or that
 bounces a signed-out visitor to sign in.
 
 Covers:
-  - Signed out, with no example route and no forecast resort: every link
-    ends on a 200, and none redirects to sign-in.
-  - Signed out, with both set: the same, and the cards open the example
-    route, Verbier's forecast and the Help topic on routes and trips.
-  - Signed in: the Trips card opens My trips.
-  - The Routes card falls back to the map with no example route, and the
-    forecast card to the resorts index with no forecast resort, or a
-    retired one.
+  - Signed out, with no example route: every link ends on a 200, and none
+    redirects to sign-in.
+  - Signed out, with the example route and the example trip set: the
+    same, and the cards open the example route, Martigny–Verbier, the Mont
+    Fort weather point on the map (SNOW-1603) and the example trip's share
+    page (SNOW-1604), with no sign-in.
+  - With an example trip set, the Trips card opens /trips/example/ signed
+    out and signed in; with none, Help signed out and My trips signed in.
+  - The Routes card falls back to the map with no example route.
   - A second homepage request reads the card targets from the cache.
 """
 
@@ -31,14 +32,15 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from django.utils import timezone
 
-from apps.public.views import (
-    HOME_CARD_TARGETS_CACHE_KEY,
-    HOME_FORECAST_RESORT_SLUG,
+from apps.public.views import HOME_CARD_TARGETS_CACHE_KEY, HOME_WEATHER_SHORT_ID
+from tests.factories import (
+    LocationFactory,
+    MicroRegionFactory,
+    RouteShareFactory,
+    TripFactory,
+    UserFactory,
 )
-from apps.regions.models import Resort
-from tests.factories import ResortFactory, RouteShareFactory, UserFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -145,14 +147,25 @@ class TestEveryHomepageLinkLands:
     """No homepage link ends on an error or, signed out, on sign-in."""
 
     def test_signed_out_with_nothing_set(self, client: Client) -> None:
-        """With no example route and no forecast resort, every link lands."""
+        """With no example route and no weather point, every link lands."""
         _assert_every_link_lands(client)
 
     def test_signed_out_with_the_examples_set(self, client: Client) -> None:
-        """With the example route and the forecast resort set, every link lands."""
-        RouteShareFactory.create(example=True)
-        ResortFactory.create(name="Verbier")
+        """With the examples and the weather point set, every link lands.
 
+        The example trip's link among them: /trips/example/ lands on its
+        share page, a 200 with no sign-in (SNOW-1604).
+        """
+        RouteShareFactory.create(example=True)
+        TripFactory.create(example=True)
+        MicroRegionFactory.create(
+            region_id="CH-4115",
+            centroid_location=LocationFactory.create(short_id=HOME_WEATHER_SHORT_ID),
+        )
+
+        assert reverse("trips:example") in _internal_links(
+            client.get("/").content.decode()
+        )
         _assert_every_link_lands(client)
 
     def test_signed_in(self, client: Client) -> None:
@@ -179,33 +192,17 @@ class TestCardDestinations:
 
         assert href == reverse("public:map")
 
-    def test_forecast_card_opens_the_forecast_resort(self, client: Client) -> None:
-        """The 7-day forecasts card opens the forecast resort's page."""
-        ResortFactory.create(name="Verbier")
+    def test_conditions_card_opens_martigny_verbier(self, client: Client) -> None:
+        """The bulletin map's picture is CH-4115 open, so its link opens it."""
+        href = _card_href(client.get("/").content.decode(), "home-feature-conditions")
 
+        assert href == f"{reverse('public:map')}#CH-4115"
+
+    def test_forecast_card_opens_the_weather_point(self, client: Client) -> None:
+        """The 7-day forecasts card opens a weather point on the map."""
         href = _card_href(client.get("/").content.decode(), "home-feature-weather")
 
-        assert href == reverse(
-            "public:resort", kwargs={"slug": HOME_FORECAST_RESORT_SLUG}
-        )
-
-    def test_forecast_card_falls_back_to_the_index(self, client: Client) -> None:
-        """With no forecast resort, the card opens the resorts index."""
-        href = _card_href(client.get("/").content.decode(), "home-feature-weather")
-
-        assert href == reverse("public:resorts")
-
-    def test_forecast_card_skips_a_retired_resort(self, client: Client) -> None:
-        """A retired forecast resort 404s, so the card opens the index."""
-        ResortFactory.create(
-            name="Verbier",
-            retired_at=timezone.now(),
-            retired_reason=Resort.RetiredReason.CLOSED,
-        )
-
-        href = _card_href(client.get("/").content.decode(), "home-feature-weather")
-
-        assert href == reverse("public:resorts")
+        assert href == f"{reverse('public:map')}?weather={HOME_WEATHER_SHORT_ID}"
 
     def test_trips_card_opens_help_when_signed_out(self, client: Client) -> None:
         """Signed out, the Trips card opens Help on routes and trips."""
@@ -221,6 +218,23 @@ class TestCardDestinations:
 
         assert href == reverse("trips:list")
 
+    def test_trips_card_opens_the_example_trip_signed_out(self, client: Client) -> None:
+        """SNOW-1604: while an example trip is set, the card opens it."""
+        TripFactory.create(example=True)
+
+        href = _card_href(client.get("/").content.decode(), "home-feature-trip")
+
+        assert href == reverse("trips:example")
+
+    def test_trips_card_opens_the_example_trip_signed_in(self, client: Client) -> None:
+        """The example is for every reader, not My trips, while it is set."""
+        TripFactory.create(example=True)
+        client.force_login(UserFactory.create())
+
+        href = _card_href(client.get("/").content.decode(), "home-feature-trip")
+
+        assert href == reverse("trips:example")
+
 
 class TestCardTargetsAreCached:
     """The homepage keeps its query baseline (monitor_query_counts)."""
@@ -234,4 +248,4 @@ class TestCardTargetsAreCached:
 
         sql = " ".join(q["sql"] for q in queries.captured_queries)
         assert "routes_routeshare" not in sql
-        assert "regions_resort" not in sql
+        assert "trips_trip" not in sql

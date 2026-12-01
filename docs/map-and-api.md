@@ -2,7 +2,7 @@
 name: map-and-api
 description: /map/ (public:map) MapLibre choropleth, scrubber, calendar, overlay registry, /api/ endpoints (ratings, geojson, groupings), routes.geojson
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-01
 ---
 
 # Map page and JSON API
@@ -397,6 +397,18 @@ asked for or the reader is known to have a saved one; the boot reads the
 favourites feed for that even with the favourites overlay off. A weather
 symbol steps aside only for a drawn dot (`resortsDrawnNow`). A stored
 `snowdesk.map.overlay.resorts` is ignored.
+
+**`?weather=<short_id>` (SNOW-1603)** opens a weather point on the map, as a
+tap on its symbol does. The view resolves the id through
+`Location.objects.public()` (`apps.map.views._weather_deep_link`) and renders
+`{short_id, lng, lat}` as `#map-weather-deep-link`, because the weather
+overlay may not be loaded on arrival. `openWeatherDeepLink` reads it through
+`pwaWeatherCore.readWeatherDeepLink`, strips only `weather` from the address
+bar, flies there and calls `pwaWeatherDetail.open` with the shown day. A
+location on a resort pin still opens its weather sheet: the link names a
+weather point. An unknown or private id opens the map as usual. The
+homepage's 7-day forecasts card links to Mont Fort this way
+(`HOME_WEATHER_SHORT_ID`).
 
 **`/verbier` (SNOW-1590)** is the printed Verbier flier's QR address: a
 never-cached 302 (`public:verbier_flier`) to

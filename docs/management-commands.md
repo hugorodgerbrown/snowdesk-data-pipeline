@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*, make_tours
 status: current
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-01
 ---
 
 # Management commands
@@ -565,6 +565,37 @@ card simply leaves the example option out.
 uv run python manage.py set_example_route            # preview (Mont Fort – Col de la Chaux, 2026-04-10)
 uv run python manage.py set_example_route --commit   # apply
 uv run python manage.py set_example_route --track hidden-valley.gpx --date 2026-03-02 --commit
+```
+
+### `set_example_trip` — set the sample shared trip the homepage opens
+
+SNOW-1604. The homepage's Trips card opens one shared trip, Backside Mont
+Fort, meeting at the Médran lift station in Verbier at 09:00, at the fixed
+address `/trips/example/` (`trips:example`). This is the only writer of it
+(`apps.trips.services.example.set_example_trip`). It takes the example
+route's steps: the example owner account (`example-routes@snowdesk.invalid`,
+so the trip sits in nobody's trips list), the canonical
+`mont-fort-backside.gpx` imported through `create_route` unless that account
+already holds it, a trip on it through `create_trip` unless it already has
+one (its meeting point's three words stored, not fetched), and the share,
+minted through `mint_trip_share` and marked `Trip.is_example`. Each step is
+skipped when already in place. The trip's stored day never shows: its page
+always presents it as today's.
+
+Read-only by default: it says what the example trip is now and tallies what
+`--commit` would change, `routes_created`, `trips_created` and
+`example_set`, each 0 or 1. It writes nothing and asks the terrain origin
+nothing. `--commit` tallies the same names. Prints `Example trip up to
+date.` when nothing would change. Exits non-zero when the route or the trip
+cannot be made. Not `mcp_runnable`, because `create_route` calls the terrain
+origin. Exempt from rule 5: one row, no queryset.
+
+Run it once per environment after deploy; until it has run, the Trips card
+keeps its fallback (My trips signed in, Help signed out).
+
+```bash
+uv run python manage.py set_example_trip            # preview
+uv run python manage.py set_example_trip --commit   # apply
 ```
 
 ### `compute_basemap_download` — precompute per-region offline tile coverage

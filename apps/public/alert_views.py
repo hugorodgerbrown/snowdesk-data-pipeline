@@ -53,7 +53,7 @@ from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
 from apps.core.decorators import require_htmx
-from apps.public.today_body import DayChoice, build_today_body
+from apps.public.today_body import DayChoice, TodayBody, build_today_body
 
 logger = logging.getLogger(__name__)
 
@@ -159,18 +159,84 @@ def today(request: HttpRequest, day: str | None = None) -> HttpResponse:
     return render(request, "public/today.html", context)
 
 
+def _day_word(day: datetime.date, real_today: datetime.date) -> str:
+    """
+    Return the word for a day against the server's today, or "".
+
+    Args:
+        day: The day.
+        real_today: The server's today.
+
+    Returns:
+        "Today", "Tomorrow" or "Yesterday", or "" for any other day.
+
+    """
+    words = {
+        real_today: _("Today"),
+        real_today + datetime.timedelta(days=1): _("Tomorrow"),
+        real_today - datetime.timedelta(days=1): _("Yesterday"),
+    }
+    return words.get(day, "")
+
+
+def _day_head(body: TodayBody, real_today: datetime.date) -> dict | None:
+    """
+    Return the Today card's title for its day, and the days it can pick.
+
+    The title names the day the cards are for, on one line: "Today
+    Tue 1 Dec", "Tomorrow Wed 2 Dec", "Yesterday Mon 30 Nov", or the date
+    alone (Hugo, 1 Dec 2026). On the real today or tomorrow, once tomorrow
+    has a bulletin for a followed place, the title is a dropdown offering
+    both days; any other day is the date row's alone.
+
+    Args:
+        body: What the card shows.
+        real_today: The server's today.
+
+    Returns:
+        ``{"word", "date", "choices"}``, each choice ``{"value", "word",
+        "date", "checked"}`` and ``choices`` empty without a pick; None
+        for a visitor, whose title stays "Today".
+
+    """
+    if not body.signed_in:
+        return None
+    choices = []
+    next_out = body.has_next or body.shown == body.next_day
+    if body.as_of == real_today and next_out:
+        choices = [
+            {
+                "value": day.isoformat(),
+                "word": _day_word(day, real_today),
+                "date": date_format(day, "D j M"),
+                "checked": body.shown == day,
+            }
+            for day in (body.as_of, body.next_day)
+        ]
+    return {
+        "word": _day_word(body.shown, real_today),
+        "date": date_format(body.shown, "D j M"),
+        "choices": choices,
+    }
+
+
 @require_htmx
 def today_sheet_partial(request: HttpRequest) -> HttpResponse:
     """
     Render the map's Today card: the Today page's cards for one day.
 
     ``?d=YYYY-MM-DD`` is the map's day. Today and tomorrow read as the page
-    reads them (``/today/`` and ``/today/?day=next``); any other day as the
-    page taking that day as today (``/today/<day>/``), so a day shows the
-    same cards in both containers. Without ``?d`` the alert's rule picks
-    the day (``alerts.today_target``), and a signed-in reader's response
-    names it in ``HX-Trigger`` (``snowdesk:today-shown``), which
-    static/js/today_panel.js moves the map's date row to.
+    reads them (``/today/?day=today`` and ``/today/?day=next``); any other
+    day as the page taking that day as today (``/today/<day>/``), so a day
+    shows the same cards in both containers. Without ``?d`` it is today,
+    whether or not tomorrow's bulletin is out (Hugo, 1 Dec 2026), and a
+    signed-in reader's response names it in ``HX-Trigger``
+    (``snowdesk:today-shown``), which static/js/today_panel.js moves the
+    map's date row to.
+
+    The card's title names the day the cards are for (``day_head``), and
+    once tomorrow's bulletin is out, on today or tomorrow, it is a dropdown
+    of both days; picking one moves the date row, which the card follows.
 
     A visitor gets 200 and the page's own sign-in prompt: the card is drawn
     for every reader.
@@ -189,7 +255,7 @@ def today_sheet_partial(request: HttpRequest) -> HttpResponse:
     asked = request.GET.get("d") or ""
     choice: DayChoice
     if not asked:
-        as_of, choice = real_today, None
+        as_of, choice = real_today, "today"
     else:
         target = _parse_day(asked)
         if target == real_today:
@@ -206,6 +272,7 @@ def today_sheet_partial(request: HttpRequest) -> HttpResponse:
             "body": body,
             "rows": body.rows,
             "target_date": body.shown,
+            "day_head": _day_head(body, real_today),
             # Sign in comes back to the map with this card open, not to
             # this fragment's own URL.
             "sign_in_url": (
