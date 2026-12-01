@@ -1,0 +1,33 @@
+{% comment %}
+templates/includes/_icon_village.html — a place's glyph: a house, the Village (SNOW-1608).
+
+A place is a named village staff listed without curating it into a resort
+(docs/decisions/a-place-is-listed-before-it-is-curated.md). Its round tile
+(includes/_resort_tile.html, kind "place") and its search row
+(public/partials/_map_embed.html) carry this house, so a place reads apart
+from a resort's gondola cabin and a saved pin's placemark.
+
+STYLE — a 24-grid 2px stroke, like every house glyph
+(docs/decisions/ui-icons-are-house-stroke-partials.md). Drawn for this
+project, so there is no third-party attribution to carry.
+
+Parameters (passed via {% include … with … %}):
+  size      (int, optional) — rendered px, both axes. Default 18.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:18 }}"
+    height="{{ size|default:18 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <path d="M3.5 11 12 4l8.5 7" />
+    <path d="M5.5 9.5V20h13V9.5" />
+    <path d="M10 20v-5h4v5" />
+</svg>

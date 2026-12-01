@@ -1322,6 +1322,19 @@ RESORT_TILE_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "A wildlife rest zone: the struck-through ring (SNOW-1524)",
         "context": {"kind": "rest_zone"},
     },
+    {
+        "caption": "A listed place: the village house (SNOW-1608)",
+        "context": {"kind": "place"},
+    },
+)
+
+PLACE_STATUS_LADDER_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A listed place: Located lit (SNOW-1608)",
+        "context": {"reached": 1},
+    },
+    {"caption": "Described: two steps lit", "context": {"reached": 2}},
+    {"caption": "A curated resort: every step lit", "context": {"reached": 3}},
 )
 
 EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (
