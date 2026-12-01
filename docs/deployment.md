@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-01
 ---
 
 # Deployment / path-to-live
@@ -388,6 +388,21 @@ convention, not a dependency: the instance rebuild builds from the
 service's stored CAAML (`SourceBulletin.caaml`, SNOW-1337), never from the
 service's model, and the two write different tables
 ([why](decisions/day-ratings-are-recomputed-inside-each-rebuild-task.md)).
+
+**The examples, once per environment.** The example route (SNOW-1230) and
+the example trip (SNOW-1604) are user data, never synced between
+environments, so each environment sets its own. Run both once on staging
+and once on production after the deploy that ships them, in a Render shell;
+re-running either is a no-op that prints its "up to date" sentence:
+
+```bash
+uv run python manage.py set_example_route --commit
+uv run python manage.py set_example_trip --commit
+```
+
+Production gets the trip's run as a `Deploy-Step:` on the SNOW-1604 commit.
+Staging has no release PR to carry it, so it is run by hand after `main`
+deploys. See [management-commands.md](management-commands.md#set_example_trip--set-the-sample-shared-trip-the-homepage-opens).
 
 **Shipping the list.** The same steps go into a tracked `DEPLOY_STEPS`
 file beside `VERSION`, written into the bump commit by `cut-release` and

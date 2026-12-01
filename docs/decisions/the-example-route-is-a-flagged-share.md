@@ -1,8 +1,8 @@
 ---
 name: the-example-route-is-a-flagged-share
-description: Example route (SNOW-1230): one RouteShare flagged is_example, via /routes/example/, never claimable; its walkthrough never locks the map
+description: Example route and example trip: a RouteShare / Trip flagged is_example, /routes/example/, /trips/example/, never expires or claimed
 status: current
-last-reviewed: 2026-10-25
+last-reviewed: 2026-12-01
 ---
 
 # The example route is a flagged share
@@ -75,6 +75,44 @@ session, scrubs back to today and says so in a toast ("Back to today ·
 25 Oct"). The date jump in is announced first (step one is the only step
 with nothing to do but read), and the date jump out is announced last.
 
+### The example trip is a flagged shared trip (SNOW-1604)
+
+The homepage's Trips card ("Share trip plans") promised a shared trip a
+signed-out first-time visitor could not open: My trips asks them to sign
+in. So they are given one, built the example route's way: **an ordinary
+shared `Trip` with `is_example` set**, opened at `/trips/example/`
+(`trips:example`), which 302s to its share page (`trips:share_page`). What
+a visitor sees is the public share page every trip link opens:
+Backside Mont Fort, its day, meeting time, meeting point and notes, the
+forecast, the danger level and the route.
+
+What the flag changes, and nothing else:
+
+- **It never expires.** `TripQuerySet.shared()` and `Trip.share_is_live`
+  treat the example as live whatever its `share_expires_at`. Nulling its
+  token still stops it.
+- **It can never be joined.** `trips:join` answers 404 for its token, and
+  the share page draws no save card, so nobody saves it to their own trips.
+  "View on the map" stays.
+- **It is always today's.** `apps.trips.views._present_example` sets
+  `trip.date` to today on the instance about to be shown, on the share page
+  (so the day line, `weather.on(trip.date)` and the danger level are
+  today's) and on its route feed (`trip_date`). It never saves: the stored
+  date is the day `set_example_trip` ran and is read by nothing on display.
+  The example route opens on a chosen past day instead, because a route's
+  demonstration needs a full bulletin; a trip's is a plan for a day ahead,
+  and a sample dated last April would read as a dead plan.
+- **There is at most one.** A partial unique constraint
+  (`trips_trip_one_example`) holds it, and `set_example_trip` is the only
+  writer.
+
+The trip belongs to the example route's owner,
+`example-routes@snowdesk.invalid`, on that account's own copy of the
+canonical `mont-fort-backside.gpx`. With an unusable password it is in
+nobody's trips list. While an example trip is set, the homepage's Trips
+card opens `/trips/example/` for every reader, signed in or not; with none,
+it keeps its fallback (My trips signed in, Help signed out).
+
 ## Alternatives considered
 
 - **A model of its own (`ExampleRoute`).** Every surface that reads a route
@@ -86,6 +124,9 @@ with nothing to do but read), and the date jump out is announced last.
   and leg pipeline, so it would show something no upload produces.
 - **Lock the map during the walkthrough.** Rejected by Hugo: the map is the
   lesson, and a locked map teaches nothing about using it.
+- **Store today's date on the example trip each morning.** A scheduled
+  write for a fact the view can compute, and a window around midnight where
+  it is yesterday's. Presenting it as today's in the view needs no job.
 
 ## Consequences
 
@@ -95,3 +136,7 @@ with nothing to do but read), and the date jump out is announced last.
   not link it.
 - Changing the example tour or day is a command run, not a deploy. A link
   already handed out to `/routes/example/` follows the change.
+- Each environment also needs one `set_example_trip --commit` after the
+  deploy that ships SNOW-1604. Until then `/trips/example/` 404s and the
+  homepage's Trips card keeps its fallback. `/trips/example/` follows any
+  later change of the example trip.

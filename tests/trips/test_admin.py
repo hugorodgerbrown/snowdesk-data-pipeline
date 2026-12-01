@@ -116,6 +116,12 @@ class TestEverySnapshotFieldIsReadOnly:
         assert "planned_duration" in trip_admin.readonly_fields
         assert "planned_moving" in trip_admin.readonly_fields
 
+    def test_the_example_flag_is_filtered_and_read_only(self) -> None:
+        """SNOW-1604: set only by set_example_trip, so never typed."""
+        trip_admin = admin.site._registry[Trip]
+        assert "is_example" in trip_admin.list_filter
+        assert "is_example" in trip_admin.readonly_fields
+
 
 def _trip_admin() -> TripAdmin:
     """Return the registered TripAdmin instance."""
