@@ -221,6 +221,23 @@ describe('attach — click-outside', () => {
     expect(sheet.hasAttribute('hidden')).toBe(false);
   });
 
+  it('stays open when the click swaps the clicked node out of the sheet', () => {
+    // The Today card's day menu: picking a day repaints the title, menu
+    // and all, during the click, so the target is gone by the time the
+    // click reaches the document.
+    const { sheet, controller } = attachSheet();
+    controller.open();
+    sheet.innerHTML = '<span id="slot"><button id="pick" type="button">Tomorrow</button></span>';
+    const pick = document.getElementById('pick');
+    pick.addEventListener('click', () => {
+      document.getElementById('slot').replaceChildren('Tomorrow Wed 2 Dec');
+    });
+
+    pick.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+  });
+
   it('stays open for a click on the map or the trigger', () => {
     const { sheet, controller } = attachSheet();
     controller.open();
