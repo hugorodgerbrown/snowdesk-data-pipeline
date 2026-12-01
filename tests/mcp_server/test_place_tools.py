@@ -3,25 +3,33 @@ tests/mcp_server/test_place_tools.py — Tests for apps.mcp_server.place_tools.
 
 The ops MCP server's place tools (SNOW-1608): ``create_place`` lists a
 village at a coordinate, ``remove_place`` takes one off the list, and
-``create_resort`` with ``place`` curates one into a resort. Each previews
+``create_resort`` with ``place`` curates one into a resort. SNOW-1609 adds
+the review of the place-candidate queue: ``next_place_candidates``,
+``list_excluded_place_candidates`` and ``review_place_candidates``. Each previews
 first and writes nothing until committed. Every tool is called through the
 JSON-RPC dispatcher, the way the staff-only endpoint reaches it.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
+from django.test import Client
 
-from apps.locations.models import Location
+from apps.locations.models import Location, PlaceCandidate
 from apps.mcp_server import ops_tools, place_tools, protocol, tools
 from apps.regions.models import Resort
+from apps.weather.models import Weather
 from tests.factories import (
+    AccountFactory,
     FavouriteFactory,
     LocationFactory,
     MicroRegionFactory,
+    OAuthAccessTokenFactory,
+    PlaceCandidateFactory,
     ResortFactory,
     UserFactory,
     non_swiss_micro_region,
@@ -104,12 +112,20 @@ def _create(**overrides: Any) -> dict[str, Any]:
 
 def test_registered_in_the_ops_catalogue_only() -> None:
     """The place tools are staff ops tools, never public ones."""
-    assert set(place_tools.PLACE_TOOLS) == {"create_place", "remove_place"}
+    assert set(place_tools.PLACE_TOOLS) == {
+        "create_place",
+        "remove_place",
+        "next_place_candidates",
+        "list_excluded_place_candidates",
+        "review_place_candidates",
+    }
     assert set(place_tools.PLACE_TOOLS) <= set(ops_tools.OPS_TOOLS)
     assert not set(place_tools.PLACE_TOOLS) & set(tools.TOOLS)
 
 
-@pytest.mark.parametrize("name", ["create_place", "remove_place"])
+@pytest.mark.parametrize(
+    "name", ["create_place", "remove_place", "review_place_candidates"]
+)
 def test_writes_are_refused_without_an_actor(name: str) -> None:
     """Nothing unattributed is ever changed."""
     text = _error(_call(name, {"short_id": "x", "commit": False}))
@@ -299,3 +315,351 @@ class TestCreateResortFromAPlace:
             )
         )
         assert "No listed place" in text
+
+
+# ---------------------------------------------------------------------------
+# The place-candidate review (SNOW-1609)
+# ---------------------------------------------------------------------------
+
+
+def _candidate(region: Any, **overrides: Any) -> PlaceCandidate:
+    """Return a pending candidate in ``region``, inside the square."""
+    return PlaceCandidateFactory.create(micro_region=region, **overrides)
+
+
+def _review(decisions: list[dict[str, Any]], commit: bool = False) -> dict[str, Any]:
+    """Return review_place_candidates' arguments."""
+    return {"decisions": decisions, "source": "Batch CH-41 #1", "commit": commit}
+
+
+class TestNextPlaceCandidates:
+    """next_place_candidates: a region's next pending batch, read-only."""
+
+    @pytest.mark.parametrize("region_id", ["CH-4115", "CH-41", "ch-4"])
+    def test_filters_by_micro_sub_and_major_region(
+        self, region: Any, region_id: str
+    ) -> None:
+        """Any level of the region tree selects the candidates under it."""
+        inside = _candidate(region, name="Bruson")
+        _candidate(MicroRegionFactory.create(region_id="CH-1111"))
+        result = _ok(_call("next_place_candidates", {"region_id": region_id}))
+        assert [c["osm_id"] for c in result["candidates"]] == [inside.osm_id]
+        assert result["remaining"] == 1
+
+    def test_returns_pending_only_and_counts_the_left_out(self, region: Any) -> None:
+        """Matched, dropped and approved candidates are not in the batch."""
+        pending = _candidate(region)
+        _candidate(region, status=PlaceCandidate.STATUS.MATCHED, match_score=95)
+        _candidate(region, status=PlaceCandidate.STATUS.DROPPED)
+        _candidate(region, status=PlaceCandidate.STATUS.APPROVED)
+        result = _ok(_call("next_place_candidates", {"region_id": "CH-4115"}))
+        assert [c["osm_id"] for c in result["candidates"]] == [pending.osm_id]
+        assert (result["remaining"], result["excluded"]) == (1, 1)
+        assert "1 left out" in result["summary"]
+
+    def test_a_row_says_its_lift_band_and_default(self, region: Any) -> None:
+        """Each row carries what the operator decides on."""
+        resort = ResortFactory.create(name="Saas-Fee", region=region)
+        _candidate(
+            region,
+            name="Saas-Almagell",
+            nearest_lift_name="Furggstalden",
+            nearest_lift_m=1250,
+            match_score=40,
+            matched_resort=resort,
+            match_reason="Shares 'Saas', 2.9 km from the Saas-Fee pin",
+        )
+        _candidate(region, name="Zz", nearest_lift_name="", nearest_lift_m=None)
+        rows = _ok(_call("next_place_candidates", {"region_id": "CH-4115"}))[
+            "candidates"
+        ]
+        assert rows[0]["nearest_lift"] == "Furggstalden, 1,250 m"
+        assert rows[0]["band"] == "POSSIBLE"
+        assert rows[0]["band_label"] == "Possibly Saas-Fee"
+        assert rows[0]["default_action"] == "approve"
+        assert rows[0]["matched_resort"]["name"] == "Saas-Fee"
+        assert rows[0]["region_id"] == "CH-4115"
+        assert rows[0]["country"] == "CH"
+        assert rows[1]["nearest_lift"] == "No lift mapped within 10 km"
+        assert rows[1]["band_label"] == "New"
+
+    def test_a_likely_match_defaults_to_drop(self, region: Any) -> None:
+        """60–89 reads "Likely already <resort>"."""
+        resort = ResortFactory.create(name="Thyon", region=region)
+        _candidate(region, match_score=70, matched_resort=resort)
+        (row,) = _ok(_call("next_place_candidates", {"region_id": "CH-4115"}))[
+            "candidates"
+        ]
+        assert (row["band_label"], row["default_action"]) == (
+            "Likely already Thyon",
+            "drop",
+        )
+
+    def test_limit_caps_the_batch(self, region: Any) -> None:
+        """A batch holds at most ``limit`` rows; ``remaining`` counts them all."""
+        for _ in range(3):
+            _candidate(region)
+        result = _ok(_call("next_place_candidates", {"region_id": "CH-41", "limit": 2}))
+        assert (len(result["candidates"]), result["remaining"]) == (2, 3)
+
+    def test_an_unknown_region_is_refused(self) -> None:
+        """A typo is named, not answered with an empty batch."""
+        text = _error(_call("next_place_candidates", {"region_id": "XX-9"}))
+        assert "No avalanche region" in text
+
+    def test_a_bad_limit_is_refused(self, region: Any) -> None:
+        """The limit is a positive whole number."""
+        text = _error(
+            _call("next_place_candidates", {"region_id": "CH-41", "limit": 0})
+        )
+        assert "'limit'" in text
+
+
+class TestListExcludedPlaceCandidates:
+    """list_excluded_place_candidates: the 90+ matches, read-only."""
+
+    def test_lists_the_left_out_with_resort_score_and_reason(self, region: Any) -> None:
+        """Staff can see what was left out, and why."""
+        resort = ResortFactory.create(name="Nendaz", region=region)
+        _candidate(
+            region,
+            name="Haute-Nendaz",
+            status=PlaceCandidate.STATUS.MATCHED,
+            match_score=98,
+            matched_resort=resort,
+            match_reason="'Haute-Nendaz' contains 'Nendaz', 0.3 km from the Nendaz pin",
+        )
+        _candidate(region)
+        result = _ok(_call("list_excluded_place_candidates", {"region_id": "CH-4"}))
+        (row,) = result["candidates"]
+        assert row["name"] == "Haute-Nendaz"
+        assert (row["match_score"], row["band"]) == (98, "MATCHED")
+        assert row["band_label"] == "Matches Nendaz"
+        assert row["match_reason"].startswith("'Haute-Nendaz' contains")
+        assert result["excluded"] == 1
+
+
+class TestReviewPlaceCandidates:
+    """review_place_candidates: approve, rename or drop a batch."""
+
+    def test_preview_writes_nothing(self, staff: Any, region: Any) -> None:
+        """A preview names what would happen and changes no row."""
+        candidate = _candidate(region)
+        result = _ok(
+            _call(
+                "review_place_candidates",
+                _review([{"osm_id": candidate.osm_id, "action": "approve"}]),
+                staff,
+            )
+        )
+        assert (result["committed"], result["approved"]) == (False, 1)
+        assert not Location.objects.exists()
+        assert not LogEntry.objects.exists()
+        candidate.refresh_from_db()
+        assert candidate.status == PlaceCandidate.STATUS.PENDING
+
+    def test_approve_lists_the_place_with_its_osm_id_and_alternates(
+        self, staff: Any, region: Any
+    ) -> None:
+        """An approval is a listed village, audited, and never fetched."""
+        candidate = _candidate(
+            region, name="St. Anton", alt_names=["Sankt Anton am Arlberg"]
+        )
+        result = _ok(
+            _call(
+                "review_place_candidates",
+                _review(
+                    [{"osm_id": candidate.osm_id, "action": "approve"}], commit=True
+                ),
+                staff,
+            )
+        )
+        place = Location.objects.get()
+        assert (place.name, place.kind, place.listed) == ("St. Anton", "VILLAGE", True)
+        assert place.osm_id == candidate.osm_id
+        assert place.alt_names == ["Sankt Anton am Arlberg"]
+        assert (place.latitude, place.longitude) == (46.2, 7.2)
+        assert result["results"][0]["short_id"] == place.short_id
+        candidate.refresh_from_db()
+        assert candidate.status == PlaceCandidate.STATUS.APPROVED
+        assert candidate.location == place
+        entry = LogEntry.objects.get()
+        assert entry.action_flag == ADDITION
+        assert entry.object_id == str(place.pk)
+        assert "Batch CH-41 #1" in entry.get_change_message()
+        assert candidate.osm_id in entry.get_change_message()
+        assert list(Location.objects.places()) == [place]
+        assert not Location.objects.fetched().exists()
+        assert not Weather.objects.exists()
+
+    def test_rename_lists_it_under_the_new_name(self, staff: Any, region: Any) -> None:
+        """A rename is an approval under the operator's name."""
+        candidate = _candidate(region, name="Bruson-Dessus")
+        _ok(
+            _call(
+                "review_place_candidates",
+                _review(
+                    [
+                        {
+                            "osm_id": candidate.osm_id,
+                            "action": "rename",
+                            "name": "Bruson",
+                        }
+                    ],
+                    commit=True,
+                ),
+                staff,
+            )
+        )
+        assert Location.objects.get().name == "Bruson"
+
+    def test_drop_marks_it_dropped_and_audits(self, staff: Any, region: Any) -> None:
+        """A drop lists nothing; the candidate's change is in its History."""
+        candidate = _candidate(region)
+        result = _ok(
+            _call(
+                "review_place_candidates",
+                _review([{"osm_id": candidate.osm_id, "action": "drop"}], commit=True),
+                staff,
+            )
+        )
+        assert result["dropped"] == 1
+        candidate.refresh_from_db()
+        assert candidate.status == PlaceCandidate.STATUS.DROPPED
+        assert not Location.objects.exists()
+        entry = LogEntry.objects.get()
+        assert (entry.action_flag, entry.object_id) == (CHANGE, str(candidate.pk))
+
+    def test_a_refused_row_is_reported_and_the_rest_go_ahead(
+        self, staff: Any, region: Any
+    ) -> None:
+        """An already-approved candidate and an unknown id are refused."""
+        approved = _candidate(
+            region,
+            status=PlaceCandidate.STATUS.APPROVED,
+            location=LocationFactory.create(place=True),
+        )
+        fresh = _candidate(region)
+        result = _ok(
+            _call(
+                "review_place_candidates",
+                _review(
+                    [
+                        {"osm_id": approved.osm_id, "action": "approve"},
+                        {"osm_id": "node/404", "action": "drop"},
+                        {"osm_id": fresh.osm_id, "action": "approve"},
+                    ],
+                    commit=True,
+                ),
+                staff,
+            )
+        )
+        refused = [row["refused"] for row in result["results"]]
+        assert refused[0].startswith("already approved")
+        assert "no candidate" in refused[1]
+        assert refused[2] is None
+        assert (result["approved"], result["refused"]) == (1, 2)
+        assert Location.objects.filter(osm_id=fresh.osm_id).exists()
+
+    def test_a_matched_candidate_needs_override(self, staff: Any, region: Any) -> None:
+        """A 90+ match is refused, unless the decision overrides it."""
+        resort = ResortFactory.create(name="Nendaz", region=region)
+        matched = _candidate(
+            region,
+            status=PlaceCandidate.STATUS.MATCHED,
+            match_score=98,
+            matched_resort=resort,
+        )
+        decision = {"osm_id": matched.osm_id, "action": "approve"}
+        result = _ok(
+            _call("review_place_candidates", _review([decision], commit=True), staff)
+        )
+        assert "matches Nendaz (98)" in result["results"][0]["refused"]
+        assert not Location.objects.exists()
+
+        _ok(
+            _call(
+                "review_place_candidates",
+                _review([{**decision, "override": True}], commit=True),
+                staff,
+            )
+        )
+        matched.refresh_from_db()
+        assert matched.status == PlaceCandidate.STATUS.APPROVED
+
+    def test_a_dropped_candidate_needs_override(self, staff: Any, region: Any) -> None:
+        """Staff said no once; listing it takes saying so again."""
+        dropped = _candidate(region, status=PlaceCandidate.STATUS.DROPPED)
+        result = _ok(
+            _call(
+                "review_place_candidates",
+                _review([{"osm_id": dropped.osm_id, "action": "approve"}]),
+                staff,
+            )
+        )
+        assert "was dropped" in result["results"][0]["refused"]
+
+    def test_a_point_in_no_region_is_refused(self, staff: Any, region: Any) -> None:
+        """The region check of create_place holds for an approval too."""
+        stray = _candidate(region, latitude=47.9, longitude=9.9)
+        result = _ok(
+            _call(
+                "review_place_candidates",
+                _review([{"osm_id": stray.osm_id, "action": "approve"}]),
+                staff,
+            )
+        )
+        assert "No avalanche region" in result["results"][0]["refused"]
+
+    @pytest.mark.parametrize(
+        ("decisions", "message"),
+        [
+            ([], "non-empty list"),
+            ([{"osm_id": "node/1", "action": "list"}], "must be one of"),
+            ([{"osm_id": "node/1", "action": "rename"}], "'name'"),
+            (
+                [
+                    {"osm_id": "node/1", "action": "drop"},
+                    {"osm_id": "node/1", "action": "approve"},
+                ],
+                "more than once",
+            ),
+            ([{"osm_id": "node/1", "action": "drop", "override": "yes"}], "override"),
+            (["node/1"], "must be an object"),
+        ],
+    )
+    def test_malformed_decisions_are_refused(
+        self, staff: Any, decisions: list[Any], message: str
+    ) -> None:
+        """Nothing is decided from a malformed batch."""
+        text = _error(_call("review_place_candidates", _review(decisions), staff))
+        assert message in text
+
+    def test_a_non_staff_account_is_refused(self, client: Client, region: Any) -> None:
+        """The ops server is staff-only: a member's token gets a 403."""
+        candidate = _candidate(region)
+        account = AccountFactory.create(user__is_staff=False)
+        token = OAuthAccessTokenFactory.create(
+            user=account.user, resource=["http://testserver/api/ops/mcp/"]
+        ).raw_token
+        response = client.post(
+            "/api/ops/mcp/",
+            data=json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "review_place_candidates",
+                        "arguments": _review(
+                            [{"osm_id": candidate.osm_id, "action": "approve"}],
+                            commit=True,
+                        ),
+                    },
+                }
+            ),
+            content_type="application/json",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
+        assert not Location.objects.exists()
