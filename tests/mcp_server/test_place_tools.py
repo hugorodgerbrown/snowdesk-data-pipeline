@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
+from django.db import connection
 from django.test import Client
 
 from apps.locations.models import Location, PlaceCandidate
@@ -248,6 +250,21 @@ class TestRemovePlace:
         place.refresh_from_db()
         assert place.listed is True
         assert not LogEntry.objects.exists()
+
+    def test_removing_an_imported_place_drops_its_candidate(
+        self, staff: Any, region: Any
+    ) -> None:
+        """SNOW-1609: a refresh never lists a removed place again."""
+        place = LocationFactory.create(place=True, osm_id="node/7")
+        candidate = PlaceCandidateFactory.create(
+            osm_id="node/7",
+            micro_region=region,
+            status=PlaceCandidate.STATUS.APPROVED,
+            location=place,
+        )
+        _ok(_call("remove_place", self._remove(place, commit=True), staff))
+        candidate.refresh_from_db()
+        assert candidate.status == PlaceCandidate.STATUS.DROPPED
 
     def test_an_unknown_short_id_is_refused(self, staff: Any) -> None:
         """Only a listed place can be removed."""
@@ -587,17 +604,70 @@ class TestReviewPlaceCandidates:
         matched.refresh_from_db()
         assert matched.status == PlaceCandidate.STATUS.APPROVED
 
-    def test_a_dropped_candidate_needs_override(self, staff: Any, region: Any) -> None:
-        """Staff said no once; listing it takes saying so again."""
+    @pytest.mark.parametrize("override", [False, True])
+    def test_a_dropped_candidate_is_never_listed(
+        self, staff: Any, region: Any, override: bool
+    ) -> None:
+        """Staff said no; ``override`` is for a resort match, not a drop."""
         dropped = _candidate(region, status=PlaceCandidate.STATUS.DROPPED)
+        decision = {"osm_id": dropped.osm_id, "action": "approve", "override": override}
         result = _ok(
-            _call(
-                "review_place_candidates",
-                _review([{"osm_id": dropped.osm_id, "action": "approve"}]),
-                staff,
-            )
+            _call("review_place_candidates", _review([decision], commit=True), staff)
         )
         assert "was dropped" in result["results"][0]["refused"]
+        assert not Location.objects.exists()
+        dropped.refresh_from_db()
+        assert dropped.status == PlaceCandidate.STATUS.DROPPED
+
+    def test_a_commit_rechecks_the_batch_under_a_lock(
+        self, staff: Any, region: Any
+    ) -> None:
+        """The commit re-plans inside its transaction, locked; a preview does not."""
+        candidate = _candidate(region)
+        real = place_tools._plan_review
+        locks: list[tuple[bool, bool]] = []
+
+        def spy(decisions: list[dict[str, Any]], *, lock: bool = False) -> Any:
+            """Record whether the plan was locked, and inside a transaction."""
+            locks.append((lock, connection.in_atomic_block))
+            return real(decisions, lock=lock)
+
+        decision = [{"osm_id": candidate.osm_id, "action": "approve"}]
+        with mock.patch.object(place_tools, "_plan_review", spy):
+            _ok(_call("review_place_candidates", _review(decision), staff))
+            _ok(_call("review_place_candidates", _review(decision, True), staff))
+        assert [lock for lock, _ in locks] == [False, True]
+        assert locks[1][1] is True
+
+    def test_an_osm_id_taken_since_the_preview_refuses_one_row(
+        self, staff: Any, region: Any
+    ) -> None:
+        """A place listed meanwhile is refused, not an IntegrityError."""
+        taken = _candidate(region)
+        fresh = _candidate(region)
+        decisions = [
+            {"osm_id": taken.osm_id, "action": "approve"},
+            {"osm_id": fresh.osm_id, "action": "approve"},
+        ]
+        preview = _ok(_call("review_place_candidates", _review(decisions), staff))
+        assert preview["refused"] == 0
+        LocationFactory.create(place=True, osm_id=taken.osm_id)
+
+        result = _ok(_call("review_place_candidates", _review(decisions, True), staff))
+        assert "already listed" in result["results"][0]["refused"]
+        assert (result["approved"], result["refused"]) == (1, 1)
+        assert Location.objects.filter(osm_id=fresh.osm_id).exists()
+
+    def test_a_retried_commit_refuses_what_the_first_approved(
+        self, staff: Any, region: Any
+    ) -> None:
+        """The same batch twice lists the place once."""
+        candidate = _candidate(region)
+        decisions = [{"osm_id": candidate.osm_id, "action": "approve"}]
+        _ok(_call("review_place_candidates", _review(decisions, True), staff))
+        again = _ok(_call("review_place_candidates", _review(decisions, True), staff))
+        assert again["results"][0]["refused"].startswith("already approved")
+        assert Location.objects.count() == 1
 
     def test_a_point_in_no_region_is_refused(self, staff: Any, region: Any) -> None:
         """The region check of create_place holds for an approval too."""

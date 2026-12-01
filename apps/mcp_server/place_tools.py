@@ -44,6 +44,7 @@ from typing import Any
 
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.db import transaction
+from django.utils import timezone
 
 from apps.locations.models import Location, PlaceCandidate
 from apps.locations.services.place_candidates import band
@@ -352,6 +353,11 @@ def remove_place(
             )
         locked.listed = False
         locked.save(update_fields=["listed", "updated_at"])
+        # SNOW-1609: a place approved from a candidate stays off the list for
+        # good — its candidate is dropped, so a refresh never re-lists it.
+        PlaceCandidate.objects.filter(
+            location=locked, status=PlaceCandidate.STATUS.APPROVED
+        ).update(status=PlaceCandidate.STATUS.DROPPED, updated_at=timezone.now())
         entry = _audit(
             actor,
             locked,
@@ -540,23 +546,35 @@ def _refusal(
             f"matches {resort} ({candidate.match_score}); pass override: true "
             "to approve it"
         )
-    if status == PlaceCandidate.STATUS.DROPPED and not decision["override"]:
-        return "was dropped; pass override: true to approve it"
+    if status == PlaceCandidate.STATUS.DROPPED:
+        # The user scope: a dropped candidate is never listed. ``override``
+        # is for a resort match only.
+        return "was dropped, and a dropped candidate is never listed"
     if candidate.osm_id in taken:
         return "a place with that OpenStreetMap id is already listed"
     return None
 
 
 def _plan_review(
-    decisions: list[dict[str, Any]],
+    decisions: list[dict[str, Any]], *, lock: bool = False
 ) -> list[tuple[dict[str, Any], PlaceCandidate | None, MicroRegion | None, str]]:
-    """Resolve each decision: its candidate, its checked region and any refusal."""
-    candidates = {
-        candidate.osm_id: candidate
-        for candidate in PlaceCandidate.objects.filter(
-            osm_id__in=[d["osm_id"] for d in decisions]
-        ).select_related("micro_region__subregion__major", "matched_resort", "location")
-    }
+    """Resolve each decision: its candidate, its checked region and any refusal.
+
+    Args:
+        decisions: The checked decisions.
+        lock: Lock the batch's candidates (``select_for_update``) — the
+            commit path, inside its transaction, so a concurrent or retried
+            commit waits and then sees the status and taken OSM ids the
+            first one wrote, refusing that row rather than failing the
+            whole batch on the unique ``osm_id``.
+
+    """
+    queryset = PlaceCandidate.objects.filter(
+        osm_id__in=[d["osm_id"] for d in decisions]
+    ).select_related("micro_region__subregion__major", "matched_resort", "location")
+    if lock:
+        queryset = queryset.select_for_update(of=("self",))
+    candidates = {candidate.osm_id: candidate for candidate in queryset}
     taken = set(
         Location.objects.filter(osm_id__in=list(candidates)).values_list(
             "osm_id", flat=True
@@ -632,26 +650,25 @@ def review_place_candidates(
         ``committed``, ``log_entry_ids`` and ``summary``.
 
     """
-    plan = _plan_review(decisions)
-    results = [_decision_row(d, c, reason) for d, c, _, reason in plan]
-    approved = sum(1 for d, _, _, r in plan if not r and d["action"] != "drop")
-    dropped = sum(1 for d, _, _, r in plan if not r and d["action"] == "drop")
-    refused = sum(1 for *_, r in plan if r)
-    counts = f"{approved} to list, {dropped} to drop, {refused} refused"
     if not commit:
+        plan = _plan_review(decisions)
+        results = [_decision_row(d, c, reason) for d, c, _, reason in plan]
+        counts = _review_counts(plan)
         return {
             "results": results,
-            "approved": approved,
-            "dropped": dropped,
-            "refused": refused,
+            **counts,
             "committed": False,
             "log_entry_ids": [],
             "summary": (
-                f"Preview: {counts}. Listed places get no weather fetch of their own."
+                f"Preview: {_counts_phrase(counts)}. Listed places get no weather "
+                "fetch of their own."
             ),
         }
     entries: list[int] = []
     with transaction.atomic():
+        # Planned again under the lock: what the preview saw may have changed.
+        plan = _plan_review(decisions, lock=True)
+        results = [_decision_row(d, c, reason) for d, c, _, reason in plan]
         for result, (decision, candidate, region, reason) in zip(
             results, plan, strict=True
         ):
@@ -660,15 +677,33 @@ def review_place_candidates(
             entries.append(
                 _apply_decision(decision, candidate, region, result, source, actor)
             )
+    counts = _review_counts(plan)
     return {
         "results": results,
-        "approved": approved,
-        "dropped": dropped,
-        "refused": refused,
+        **counts,
         "committed": True,
         "log_entry_ids": entries,
-        "summary": f"Reviewed: {counts}.",
+        "summary": f"Reviewed: {_counts_phrase(counts)}.",
     }
+
+
+def _review_counts(
+    plan: list[tuple[dict[str, Any], PlaceCandidate | None, MicroRegion | None, str]],
+) -> dict[str, int]:
+    """Return how many of a plan's decisions list, drop and are refused."""
+    return {
+        "approved": sum(1 for d, _, _, r in plan if not r and d["action"] != "drop"),
+        "dropped": sum(1 for d, _, _, r in plan if not r and d["action"] == "drop"),
+        "refused": sum(1 for *_, r in plan if r),
+    }
+
+
+def _counts_phrase(counts: dict[str, int]) -> str:
+    """Return the counts as the summary reads them."""
+    return (
+        f"{counts['approved']} to list, {counts['dropped']} to drop, "
+        f"{counts['refused']} refused"
+    )
 
 
 def _apply_decision(
@@ -955,9 +990,9 @@ PLACE_TOOLS: dict[str, ToolSpec] = {
             "under its OpenStreetMap name), rename (list it under 'name') or "
             "drop (never list it; a refresh does not bring it back). A listed "
             "place is found by map search and costs no weather request. A "
-            "candidate already approved is refused, and so is one that "
-            "matches a resort (90+) or was dropped unless its decision has "
-            "override: true; refused rows are reported and the rest go ahead. "
+            "candidate already approved or dropped is refused, and so is one "
+            "that matches a resort (90+) unless its decision has override: "
+            "true; refused rows are reported and the rest go ahead. "
             "Always preview first (commit false), show the operator the "
             "result, and commit only when they confirm."
         ),
@@ -982,7 +1017,7 @@ PLACE_TOOLS: dict[str, ToolSpec] = {
                                 "type": "boolean",
                                 "description": (
                                     "Approve a candidate that matches a resort "
-                                    "or was dropped."
+                                    "(90+). A dropped one is never listed."
                                 ),
                             },
                         },

@@ -54,8 +54,13 @@ name alone, capped at 80. The bands:
 **Staff review a region at a time, from chat.** `next_place_candidates`
 returns about fifty pending candidates for a micro-, sub- or major region;
 `review_place_candidates` approves, renames or drops each, preview then
-commit. An approval lists the place through the same helper `create_place`
-uses, with its `osm_id` and `alt_names`. A drop is for good.
+commit, re-planned under a row lock so a concurrent or retried commit
+refuses a row rather than failing the batch. An approval lists the place
+through the same helper `create_place` uses, with its `osm_id` and
+`alt_names`. A drop is for good: `override: true` approves a resort match,
+never a dropped candidate. **Removing an imported place drops its
+candidate**: `remove_place` sets the approved candidate to dropped in the
+same transaction, so a refresh never lists it again.
 
 **The import never undoes a decision.** It upserts by `osm_id`. A pending
 candidate takes the file's values and is scored again, so a resort added

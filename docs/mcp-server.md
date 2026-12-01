@@ -972,10 +972,13 @@ curates: public and searchable, but it buys no weather fetch.
   approval or rename lists the place through `create_place`'s helper
   (`_list_place`), with the region check, the candidate's `osm_id` and
   `alt_names`, and one `LogEntry` on the new `Location`; a drop records a
-  `LogEntry` on the candidate. A candidate already approved is refused, and
-  so is one matched to a resort or dropped unless its decision carries
-  `override: true`. Refused rows are listed with their reason; the rest go
-  ahead, in one transaction.
+  `LogEntry` on the candidate. A candidate already approved or dropped is
+  refused, and so is one matched to a resort unless its decision carries
+  `override: true`. A commit re-reads the batch under `select_for_update` and
+  checks it again, so a row another commit has decided meanwhile is refused.
+  Refused rows are listed with their reason; the rest go ahead, in one
+  transaction. `remove_place` on an imported place drops its candidate, so a
+  refresh never lists it again.
 
 ### Running commands
 
