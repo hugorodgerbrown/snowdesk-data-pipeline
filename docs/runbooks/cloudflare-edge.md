@@ -2,7 +2,7 @@
 name: cloudflare-edge
 description: Cloudflare in front of snowdesk.info — live rules, DNS, apex CNAME to Render, DNSSEC, bot challenge, rate limit, country switch
 status: current
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-01
 ---
 
 # Runbook — Cloudflare in front of snowdesk.info
@@ -17,8 +17,8 @@ Hugo runs every step in the Squarespace, Cloudflare and Render dashboards. A
 nameserver change on production can't be undone quickly, so don't hurry a
 step to save a day. Record the date each step is done on SNOW-1588.
 
-**Status:** live since 30 November 2026. Steps 1–3 and 5–7 are done; step 4
-(DNSSEC) is waiting out the old delegation and is due from 1 December 2026.
+**Status:** live since 30 November 2026, and every step is done. DNSSEC was
+restored on 1 December 2026.
 This file is the record of what is live: change it in the same breath as the
 dashboard. [What is live](#what-is-live) lists every setting and rule.
 
@@ -40,7 +40,7 @@ setting by the name given here.
 | `www` | DNS → Records | CNAME to Render, Proxied |
 | `gpx` | DNS → Records | CNAME to Render, Proxied |
 | Every other record | DNS → Records | DNS only |
-| DNSSEC | DNS → Settings | Off until step 4 |
+| DNSSEC | DNS → Settings | On (DS record at Squarespace) |
 
 Custom rules and the rate-limiting rule are on one page: **Security →
 Security rules**.
@@ -280,8 +280,8 @@ Run every check and paste the results on SNOW-1588. Use a GET with
 - [ ] gpx.snowdesk.info and staging.snowdesk.info resolve and serve, and
       signing in on snowdesk.info still signs you in on the GPX Explorer.
 
-Results on 30 November 2026: every check above passed except DNSSEC, which
-waits for step 4. The rate-limit loop gave twenty `200`s, then `429`.
+Results: every check above passed on 30 November 2026, and DNSSEC on
+1 December. The rate-limit loop gave twenty `200`s, then `429`.
 
 ## 8. Roll back
 
