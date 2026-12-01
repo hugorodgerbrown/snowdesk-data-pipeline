@@ -27,6 +27,8 @@
  *             already opened by map_region_sheet.js, which prevents the
  *             link's default; this module then only records the trail;
  *   weather — `window.pwaWeatherDetail.open(shortId, dateKey)`;
+ *   place   — `snowdesk:place-open` (map.js opens a listed place's sheet
+ *             at its point, SNOW-1608): a Saved › Places row;
  *   today   — `window.pwaTodayPanel.open({ followMap: true })`, the Today
  *             card (SNOW-1366; SNOW-1507): never a row's target, only the
  *             back pill's, for a region reached from it. It reopens on the
@@ -129,6 +131,10 @@
     } else if (kind === 'resort') {
       document.dispatchEvent(new CustomEvent('snowdesk:resort-open', {
         detail: { slug: id, href: href },
+      }));
+    } else if (kind === 'place') {
+      document.dispatchEvent(new CustomEvent('snowdesk:place-open', {
+        detail: { short_id: id, href: href },
       }));
     } else if (kind === 'today') {
       if (window.pwaTodayPanel) window.pwaTodayPanel.open({ followMap: true });

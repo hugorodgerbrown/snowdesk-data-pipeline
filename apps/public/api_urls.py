@@ -77,6 +77,8 @@ urlpatterns = [
     path("rest-zones.geojson", map_api.rest_zones_geojson, name="rest_zones_geojson"),
     # SNOW-1294: every SAC summit and hut as a search row, read once.
     path("ski-summits.json", map_api.ski_summits_json, name="ski_summits_json"),
+    # SNOW-1608: every listed place as a search row, read once.
+    path("places.json", map_api.places_json, name="places_json"),
     path("weather.geojson", map_api.weather_geojson, name="weather_geojson"),
     # SNOW-761: the sheet body behind a tap on a weather symbol. Keyed on
     # Location like the feed it is tapped from, and 404s for anything

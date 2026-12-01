@@ -6,7 +6,12 @@ Shared by the two frames ``_resort_facts.html`` draws: the eyebrow-and-card
 section on the resort page, and the folded "About this resort" panel in
 the map's place sheet. Formatting is ``resort_facts``' (see that partial).
 
-Context: ``facts`` — the list ``{% resort_facts %}`` returned.
+SNOW-1608: a listed place's sheet draws its facts here too. A fact may
+carry ``source`` — where it came from ("Map data", "Nearest point"), drawn
+under the value — and ``missing``, for one we do not have yet, drawn muted.
+
+Context: ``facts`` — the list ``{% resort_facts %}`` returned, or a place's
+(``apps.map.place_sheet._place_facts``).
 {% endcomment %}
 <dl class="divide-y divide-border">
     {% for fact in facts %}
@@ -22,7 +27,7 @@ Context: ``facts`` — the list ``{% resort_facts %}`` returned.
                 data-testid="resort-facts-{{ fact.key }}"
             >
                 {% include "includes/_meta_cell.html" with text=fact.label tag="dt" only %}
-                <dd class="text-right text-label">
+                <dd class="text-right text-label{% if fact.missing %} text-text-3{% endif %}">
                     {% if fact.href %}
                         <a
                             href="{{ fact.href }}"
@@ -35,6 +40,9 @@ Context: ``facts`` — the list ``{% resort_facts %}`` returned.
                         </a>
                     {% else %}
                         {{ fact.value }}
+                    {% endif %}
+                    {% if fact.source %}
+                        <span class="block text-caption text-text-3" data-testid="fact-source">{{ fact.source }}</span>
                     {% endif %}
                 </dd>
             </div>

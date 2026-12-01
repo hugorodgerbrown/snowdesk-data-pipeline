@@ -53,7 +53,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from django.core.cache import cache
-from django.db.models import Prefetch
+from django.db.models import Max, Prefetch
 from django.http import (
     Http404,
     HttpRequest,
@@ -112,6 +112,7 @@ from apps.regions.services.area_content import (
 )
 from apps.regions.services.basemap_tiles import blob_summary
 from apps.regions.services.geometry import rfc7946_rewind
+from apps.regions.services.point_match import regions_for_points
 from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.rest_zones import zone_feature
 from apps.routes.services.ski_network import network_overview
@@ -1862,6 +1863,83 @@ def ski_summits_json(request: HttpRequest) -> HttpResponse:
         for summit in summits().values()
     ]
     return _geojson_response(request, {"summits": rows}, empty=not rows)
+
+
+def _place_rows() -> list[dict[str, Any]]:
+    """Return every listed place nothing has curated, as search rows.
+
+    One query for the places, one scan of the region boundaries for all of
+    them (``regions_for_points``), and one for the regions' countries: a
+    place stores neither (SNOW-1608).
+
+    Returns:
+        ``{short_id, name, lat, lon, region_id, country}`` per place, by name.
+
+    """
+    places = list(
+        Location.objects.places()
+        .only("short_id", "name", "latitude", "longitude")
+        .order_by("name", "id")
+    )
+    regions = regions_for_points([(p.latitude, p.longitude) for p in places])
+    countries = dict(
+        MicroRegion.objects.filter(
+            pk__in={r.pk for r in regions if r is not None}
+        ).values_list("pk", "subregion__major__country")
+    )
+    return [
+        {
+            "short_id": place.short_id,
+            "name": place.name,
+            "lat": place.latitude,
+            "lon": place.longitude,
+            "region_id": region.region_id if region is not None else "",
+            "country": str(countries.get(region.pk, "")).upper()
+            if region is not None
+            else "",
+        }
+        for place, region in zip(places, regions, strict=True)
+    ]
+
+
+@vary_on_headers("Accept-Encoding")
+@require_GET
+def places_json(request: HttpRequest) -> HttpResponse:
+    """
+    Return every listed place as a row for the map's search (SNOW-1608).
+
+    A place is a named village staff listed without curating it into a
+    resort (``Location.objects.places()``): search finds it under Places,
+    and a pick flies to the point and opens its sheet. A place a resort now
+    pins is the resort's, and a removed one is no longer listed, so neither
+    is here. Read once, the first time search is focused, as
+    ``ski_summits_json`` is.
+
+    Response shape::
+
+        {"places": [{"short_id": "Ab3dE_fGh1J", "name": "Bruson",
+                     "lat": 46.06, "lon": 7.22, "region_id": "CH-4115",
+                     "country": "CH"}, ...]}
+
+    The boundary scan is memoised server-side under a key that moves with
+    the set — its size and its newest edit — so a new, curated or removed
+    place reaches search within the cache window. Anonymous and read-only.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        A JsonResponse with the payload above, ETagged.
+
+    """
+    stamp = Location.objects.places().aggregate(newest=Max("updated_at"))["newest"]
+    count = Location.objects.places().count()
+    key = f"places-json:v1:{count}:{stamp.isoformat() if stamp else ''}"
+    rows = cast(
+        "list[dict[str, Any]]",
+        cache.get_or_set(key, _place_rows, timeout=_DYNAMIC_CACHE_MAX_AGE),
+    )
+    return _geojson_response(request, {"places": rows}, empty=not rows)
 
 
 @vary_on_headers("Accept-Encoding")

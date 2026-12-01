@@ -192,6 +192,9 @@
   // first focus of search. Emitted only for an eligible page: picking one
   // opens the ski-touring layer's tours list, which no other page has.
   const SKI_SUMMITS_URL = (SKI_ROUTES_ELIGIBLE && mapEl.dataset.skiSummitsUrl) || null;
+  // SNOW-1608: the listed places — villages staff added without curating
+  // them into a resort — as search rows, read once on the first focus too.
+  const PLACES_URL = mapEl.dataset.placesUrl || null;
 
   // SNOW-672: marker tints, in one place. MapLibre paint properties cannot
   // reference a CSS custom property, so this literal is the JS side of
@@ -11136,6 +11139,17 @@
     const activateFavourite = (feature) => {
       const props = feature.properties;
       const coords = feature.geometry && feature.geometry.coordinates;
+      // SNOW-1608: a saved place opens the place's own sheet, as a pick in
+      // search does — the blue dot is the reader's, the sheet the place's.
+      if (props.kind === 'place' && props.short_id) {
+        openPlace({
+          shortId: props.short_id,
+          name: props.name || '',
+          lngLat: Array.isArray(coords) ? coords.slice(0, 2) : null,
+          fly: false,
+        });
+        return;
+      }
       window.pwaPlaceSheet?.open({
         kind: 'favourite',
         id: props.uuid,
@@ -11242,6 +11256,89 @@
      * @param {string} uuid - The favourite's UUID.
      * @returns {void}
      */
+    // SNOW-1608: the point a place's sheet is open for, marked on the map
+    // while it is — a place has no layer of its own. A DOM marker, so a
+    // basemap swap (which drops every layer) leaves it where it is.
+    /** @type {?maplibregl.Marker} */
+    let placeMarker = null;
+    // The listed places as search rows (search_core.buildPlaceEntries),
+    // filled in place by loadPlaces below, read by search and by the
+    // Saved › Places row's open.
+    /** @type {Array<Object>} */
+    const placeEntries = [];
+
+    /**
+     * Mark one place's point, moving the mark there if one is drawn.
+     *
+     * @param {?Array<number>} lngLat The place's [lng, lat], or null.
+     * @returns {void}
+     */
+    const markPlace = (lngLat) => {
+      if (!Array.isArray(lngLat) || typeof maplibregl === 'undefined') return;
+      if (!placeMarker) {
+        const el = document.createElement('span');
+        el.className = 'place-marker';
+        el.setAttribute('aria-hidden', 'true');
+        el.setAttribute('data-testid', 'place-marker');
+        placeMarker = new maplibregl.Marker({ element: el });
+      }
+      placeMarker.setLngLat(/** @type {[number, number]} */ (lngLat)).addTo(map);
+    };
+
+    // The mark goes when the place sheet moves to anything but a place, or
+    // closes.
+    document.addEventListener('snowdesk:place-sheet-changed', (ev) => {
+      const detail = /** @type {CustomEvent} */ (ev).detail;
+      if (detail && detail.kind === 'place') return;
+      if (placeMarker) placeMarker.remove();
+      placeMarker = null;
+    });
+
+    /**
+     * Take the reader to one listed place: fly to it, mark it and open its
+     * sheet (SNOW-1608). A search pick, a Saved › Places row and a tap on a
+     * saved place's blue dot all land here.
+     *
+     * @param {{shortId: string, name?: string, lngLat?: ?Array<number>,
+     *   fly?: boolean}} which
+     * @returns {boolean} Whether the sheet took it.
+     */
+    const openPlace = (which) => {
+      if (!which || !which.shortId) return false;
+      const lngLat = Array.isArray(which.lngLat) ? which.lngLat.slice(0, 2) : null;
+      if (lngLat && which.fly !== false) {
+        map.flyTo({
+          center: /** @type {[number, number]} */ (lngLat),
+          zoom: Math.max(map.getZoom(), POINT_FOCUS_ZOOM),
+        });
+      }
+      markPlace(lngLat);
+      return !!window.pwaPlaceSheet?.open({
+        kind: 'place', id: which.shortId, name: which.name || '', lngLat: lngLat,
+      });
+    };
+
+    // A Saved › Places row opens a place by short id (map_panel_trail.js).
+    // Its point is the saved feature's, or the search row's once read; a
+    // place the map holds no point for opens its sheet all the same.
+    document.addEventListener('snowdesk:place-open', (ev) => {
+      const shortId = ev.detail && ev.detail.short_id;
+      if (!shortId) return;
+      const features = (favouritesGeojsonCache && favouritesGeojsonCache.features) || [];
+      const saved = features.find((f) => f && f.properties && f.properties.short_id === shortId);
+      const row = placeEntries.find((entry) => entry.shortId === shortId);
+      const lngLat = saved && saved.geometry
+        ? saved.geometry.coordinates
+        : row ? [row.lon, row.lat] : null;
+      openPlace({
+        shortId: shortId,
+        name: (saved && saved.properties.name) || (row && row.primary) || '',
+        lngLat: lngLat,
+        fly: false,
+      });
+      if (lngLat) panIntoView(/** @type {[number, number]} */ (lngLat.slice(0, 2)), 'place-sheet');
+    });
+
     const showFavourite = (uuid) => {
       if (!uuid || !FAVOURITES_ELIGIBLE) return;
 
@@ -12732,6 +12829,32 @@
     let summitEntries = [];
     /** @type {?Promise<void>} */
     let summitsLoading = null;
+
+    // SNOW-1608: the listed places, as rows (search_core.buildPlaceEntries),
+    // read from /api/places.json the first time search is focused, as the
+    // summits are. Empty until then, and when the read fails.
+    /** @type {?Promise<void>} */
+    let placesLoading = null;
+    let placesLoaded = false;
+    const loadPlaces = () => {
+      if (!PLACES_URL) return Promise.resolve();
+      if (!placesLoading) {
+        placesLoading = fetch(PLACES_URL, { credentials: 'same-origin' })
+          .then((resp) => (resp.ok ? resp.json() : null))
+          .then((body) => {
+            placesLoaded = true;
+            placeEntries.splice(0, placeEntries.length, ...searchCore.buildPlaceEntries(
+              (body && body.places) || [],
+              MAP_STRINGS['search-type-place'],
+            ));
+          })
+          .catch(() => {
+            // A failed read is tried again on the next focus.
+            placesLoading = null;
+          });
+      }
+      return placesLoading;
+    };
     // A stored row of any other shape is read as nothing stored.
     const storedSummits = async () => {
       const row = await window.pwaMapOverlayCache?.getOverlay('ski_summits');
@@ -12771,7 +12894,7 @@
     };
 
     const runSearch = (query) => searchCore.runSearch(
-      SEARCH_INDEX.concat(pinEntries(), summitEntries),
+      SEARCH_INDEX.concat(pinEntries(), placeEntries, summitEntries),
       query,
     );
 
@@ -12918,6 +13041,14 @@
           }
         });
       }
+      // So are the places (SNOW-1608), read on the first focus too.
+      if (PLACES_URL && !placesLoaded) {
+        loadPlaces().then(() => {
+          if (inputEl.value && document.activeElement === inputEl) {
+            renderResults(runSearch(inputEl.value));
+          }
+        });
+      }
       // So are the summits (SNOW-1294), read on the first focus; a query
       // typed before they arrive is answered again when they do.
       if (SKI_SUMMITS_URL && !summitEntries.length) {
@@ -12936,6 +13067,7 @@
       // caret appears — avoids a flash of the input at width 0.
       window.requestAnimationFrame(() => inputEl.focus());
       loadSummits();
+      loadPlaces();
       if (inputEl.value) showMatches();
       else showEmptyState();
     };
@@ -12993,7 +13125,9 @@
       const previewItem = currentResults[idx >= 0 ? idx : (previewTop ? 0 : -1)];
       // A pin row previews nothing (SNOW-1264): it goes to a point, not to
       // the region it happens to sit in. Nor does a summit (SNOW-1294).
-      const pointRow = previewItem && (previewItem.type === 'pin' || previewItem.type === 'summit');
+      // Nor does a place (SNOW-1608).
+      const pointRow = previewItem
+        && (previewItem.type === 'pin' || previewItem.type === 'summit' || previewItem.type === 'place');
       setPreview(previewItem && !pointRow ? previewItem.regionID : null);
     };
 
@@ -13013,6 +13147,10 @@
     const pinIconTemplate = /** @type {HTMLTemplateElement|null} */ (
       document.getElementById('search-pin-icon-template')
     );
+    // SNOW-1608: a listed place's glyph, the village house.
+    const placeIconTemplate = /** @type {HTMLTemplateElement|null} */ (
+      document.getElementById('search-place-icon-template')
+    );
 
     /**
      * The leading tile of a result row (SNOW-1173). The shapes and glyphs
@@ -13026,6 +13164,7 @@
       resort: resortIconTemplate,
       region: regionIconTemplate,
       pin: pinIconTemplate,
+      place: placeIconTemplate,
     });
 
     /**
@@ -13063,6 +13202,7 @@
       const GROUP_HEADINGS = {
         pin: MAP_STRINGS['search-group-pinned-places'],
         resort: MAP_STRINGS['search-group-resorts'],
+        place: MAP_STRINGS['search-group-places'],
         region: MAP_STRINGS['search-group-regions'],
         summit: MAP_STRINGS['search-group-summits'],
       };
@@ -13111,6 +13251,7 @@
             pin: MAP_STRINGS['search-type-pin'],
             resort: MAP_STRINGS['search-type-resort'],
             region: MAP_STRINGS['search-type-region'],
+            place: MAP_STRINGS['search-type-place'],
           };
           const typeWord = r.type === 'summit'
             ? MAP_STRINGS[r.hut ? 'search-type-hut' : 'search-type-summit']
@@ -13131,6 +13272,15 @@
           secondary.textContent = placed && r.secondary
             ? self.pwaStrings.interpolate(MAP_STRINGS['search-resort-in'], { region: r.secondary })
             : r.secondary;
+          // SNOW-1608: a place row says what it is and where — "Village ·
+          // in Val de Bagnes", the region named from the map's own regions.
+          if (r.type === 'place' && r.regionID) {
+            const regionName = FEATURE_BY_REGION_ID[r.regionID]?.properties?.name || r.regionID;
+            secondary.textContent = [
+              r.secondary,
+              self.pwaStrings.interpolate(MAP_STRINGS['search-resort-in'], { region: regionName }),
+            ].filter(Boolean).join(' · ');
+          }
           text.append(primary, secondary);
           li.append(resultTile(r), text);
 
@@ -13213,6 +13363,14 @@
         window.pwaSkiTours?.openSummit?.({ key: item.key, lon: item.lon, lat: item.lat });
         return;
       }
+      // SNOW-1608: a place row flies to the place, marks it and opens its
+      // sheet.
+      if (item.type === 'place') {
+        inputEl.value = '';
+        collapseSearch();
+        openPlace({ shortId: item.shortId, name: item.primary, lngLat: [item.lon, item.lat] });
+        return;
+      }
       // SNOW-1264: a pin row goes to the pin and opens what a tap on it
       // opens — the same path as the ?favourite= deep link.
       if (item.type === 'pin') {
@@ -13273,6 +13431,7 @@
         toggleEl.setAttribute('aria-expanded', 'true');
       }
       loadSummits();
+      loadPlaces();
       if (inputEl.value) showMatches();
       else showEmptyState();
     });

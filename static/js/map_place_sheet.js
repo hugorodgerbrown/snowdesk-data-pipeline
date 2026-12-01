@@ -111,6 +111,8 @@
   const RESORT_URL = mapEl.dataset.resortSheetUrl || '';
   const FAVOURITE_URL = mapEl.dataset.favouriteSheetUrl || '';
   const LOCATION_URL = mapEl.dataset.locationSheetUrl || '';
+  // SNOW-1608: a listed place's body, keyed on its short id.
+  const PLACE_URL = mapEl.dataset.placeSheetUrl || '';
   const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
   const STRINGS = self.pwaStrings.read('place-sheet-strings-template', {
@@ -125,6 +127,8 @@
     'location-offline': 'The bulletin and weather need a connection.',
     'location-saved': 'Saved as a pin.',
     'location-save-failed': 'Could not save this spot on this device — please try again.',
+    'place-saved': 'Saved.',
+    'place-save-failed': 'Could not save this place on this device — please try again.',
   });
 
   // SNOW-1313: the header the service worker's offline-miss 504 carries
@@ -282,6 +286,8 @@
       url = RESORT_URL.replace('__SLUG__', encodeURIComponent(place.id));
     } else if (place.kind === 'favourite' && FAVOURITE_URL) {
       url = FAVOURITE_URL.replace(NIL_UUID, encodeURIComponent(place.id));
+    } else if (place.kind === 'place' && PLACE_URL) {
+      url = PLACE_URL.replace('__SHORTID__', encodeURIComponent(place.id));
     } else if (place.kind === 'location' && LOCATION_URL && isFinite(place.lat) && isFinite(place.lon)) {
       url = LOCATION_URL;
       query.push('lat=' + encodeURIComponent(String(place.lat)));
@@ -360,7 +366,8 @@
         paintStar();
         // SNOW-1395: the sign-in star of a reader who cannot save names the
         // live map url as `next`, as a resort's does (SNOW-903).
-        const signIn = /** @type {?HTMLAnchorElement} */ (sheet.querySelector('[data-location-star-signin]'));
+        const signIn = /** @type {?HTMLAnchorElement} */ (
+          sheet.querySelector('[data-location-star-signin], [data-place-star-signin]'));
         if (signIn) window.snowdeskSigninCta?.bindNext?.(signIn, signIn.dataset.signinUrl);
       })
       .catch((err) => {
@@ -382,6 +389,11 @@
         }
         // SNOW-1318: a resort's sheet is kept by a download for each day it
         // took; a day it did not take says so, under the resort's name.
+        // SNOW-1608: a listed place keeps its name offline.
+        if (current && current.kind === 'place') {
+          paintLines(current.name || '', STRINGS.failed);
+          return;
+        }
         if (current && current.kind === 'resort' && err && err.notDownloaded) {
           paintLines(current.name || '', '', STRINGS.notDownloaded);
           return;
@@ -391,14 +403,16 @@
   };
 
   /**
-   * Whether this sheet answers for a kind of place: the three kinds `load`
-   * can read, on every width (SNOW-1161, SNOW-1395, SNOW-1519).
+   * Whether this sheet answers for a kind of place: the four kinds `load`
+   * can read, on every width (SNOW-1161, SNOW-1395, SNOW-1519; a listed
+   * place, SNOW-1608).
    *
    * @param {?{kind: string}} which
    * @returns {boolean}
    */
   const takes = (which) =>
-    !!which && (which.kind === 'resort' || which.kind === 'location' || which.kind === 'favourite');
+    !!which && (which.kind === 'resort' || which.kind === 'location'
+      || which.kind === 'favourite' || which.kind === 'place');
 
   /**
    * Open the sheet for one place.
@@ -514,8 +528,79 @@
     toast(STRINGS['location-saved']);
   };
 
+  /**
+   * SNOW-1608: save a listed place, or unsave it. A save is queued
+   * (`pwaMutationQueue`, as every create is) with the place's short id, so it
+   * survives a dead radio, and the map draws the pending pin at once; the
+   * queue announces the change once it lands, which re-reads the body. An
+   * unsave is the favourite's own online delete, as a resort's star does.
+   *
+   * @param {HTMLButtonElement} star The place sheet's star.
+   * @returns {void}
+   */
+  const togglePlace = (star) => {
+    if (star.getAttribute('data-favourited') === 'true') {
+      const url = star.getAttribute('data-delete-url') || '';
+      if (!url) return;
+      star.disabled = true;
+      fetch(url, {
+        method: 'POST',
+        headers: { 'HX-Request': 'true', 'X-CSRFToken': csrfToken() },
+        credentials: 'same-origin',
+      })
+        .then((resp) => {
+          if (!resp.ok) throw new Error('place delete ' + resp.status);
+          announceChanged();
+        })
+        .catch(() => {
+          star.disabled = false;
+          toast(STRINGS['delete-failed']);
+        });
+      return;
+    }
+    const url = star.getAttribute('data-save-url') || '';
+    if (!url || !window.MapSheet.canQueueMutations?.() || !window.pwaMutationQueue) {
+      toast(STRINGS['place-save-failed']);
+      return;
+    }
+    window.pwaMutationQueue
+      .enqueue({
+        method: 'POST',
+        url: url,
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          // favourite_save_place is @require_htmx; the replay is a plain fetch.
+          'HX-Request': 'true',
+        },
+        body: new URLSearchParams({
+          csrfmiddlewaretoken: csrfToken(),
+          short_id: star.getAttribute('data-short-id') || '',
+        }).toString(),
+      })
+      .catch(() => {});
+    const lat = parseFloat(star.getAttribute('data-lat') || '');
+    const lon = parseFloat(star.getAttribute('data-lon') || '');
+    if (isFinite(lat) && isFinite(lon)) {
+      document.dispatchEvent(new CustomEvent('snowdesk:favourite-pending', {
+        detail: { lat: lat, lon: lon, name: star.getAttribute('data-place-name') || '' },
+      }));
+    }
+    star.setAttribute('data-favourited', 'true');
+    star.setAttribute('aria-pressed', 'true');
+    star.querySelector('svg')?.setAttribute('fill', 'currentColor');
+    star.disabled = true;
+    toast(STRINGS['place-saved']);
+  };
+
   sheet.addEventListener('click', (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
+
+    const placeStar = /** @type {?HTMLButtonElement} */ (target.closest?.('[data-place-star]'));
+    if (placeStar) {
+      ev.preventDefault();
+      if (!placeStar.disabled) togglePlace(placeStar);
+      return;
+    }
 
     const locationStar = /** @type {?HTMLButtonElement} */ (target.closest?.('[data-location-star]'));
     if (locationStar) {
