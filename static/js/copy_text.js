@@ -57,12 +57,16 @@
     var value = button.getAttribute('data-copy-value') || '';
     return window.navigator.clipboard.writeText(value).then(
       function () {
-        if (!button.hasAttribute('data-copy-label')) {
-          button.setAttribute('data-copy-label', button.textContent || '');
+        // The button's own label, kept on it while "Copied" shows, so a
+        // second click in that time does not take "Copied" for the label.
+        var label = button.getAttribute('data-copy-label');
+        if (label === null) {
+          label = button.textContent || '';
+          button.setAttribute('data-copy-label', label);
         }
         button.textContent = strings().copied;
         window.setTimeout(function () {
-          button.textContent = button.getAttribute('data-copy-label') || '';
+          button.textContent = label || '';
           button.removeAttribute('data-copy-label');
         }, RESTORE_MS);
       },
