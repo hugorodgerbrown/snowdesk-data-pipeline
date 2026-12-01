@@ -70,10 +70,16 @@ class TestFeedbackGet:
         assert account.user.email.lower() in html
 
     def test_from_is_carried_into_the_form(self, client: Client) -> None:
-        """A same-site ?from= rides the form and is named in the note."""
+        """A same-site ?from= rides the form as a hidden field only."""
         html = client.get(FEEDBACK, {"from": "/map/?d=2026-12-01"}).content.decode()
         assert 'name="from" value="/map/?d=2026-12-01"' in html
-        assert "(/map/?d=2026-12-01)" in html
+        assert "(/map/?d=2026-12-01)" not in html
+
+    def test_has_no_sent_with_it_note(self, client: Client) -> None:
+        """The form ends at Send: no note on what rides along (SNOW-1602)."""
+        html = client.get(FEEDBACK, {"from": "/map/"}).content.decode()
+        assert "Sent with it" not in html
+        assert 'data-testid="feedback-context-note"' not in html
 
     def test_referer_stands_in_for_from(self, client: Client) -> None:
         """With no ?from=, the Referer's path is used."""
@@ -99,7 +105,7 @@ class TestFeedbackPost:
     """POST stores the message and redirects to the thank-you."""
 
     def test_anonymous_message_is_saved(self, client: Client) -> None:
-        """The message, email, page and release are stored."""
+        """The message and email are stored; the page only steers the redirect."""
         response = client.post(
             FEEDBACK,
             {
@@ -116,7 +122,7 @@ class TestFeedbackPost:
         assert feedback.message == "Love it"
         assert feedback.email == "reader@example.com"
         assert feedback.user is None
-        assert feedback.page == "/map/"
+        assert not hasattr(feedback, "page")
         assert feedback.user_agent == "TestBrowser"
 
     def test_signed_in_message_uses_the_account(self, client: Client) -> None:
@@ -142,7 +148,7 @@ class TestFeedbackPost:
         """Only a same-site path is kept, and the redirect stays on site."""
         response = _post(client, **{"from": unsafe})
         assert response["Location"] == THANKS
-        assert FeedbackMessage.objects.get().page == ""
+        assert FeedbackMessage.objects.exists()
 
     def test_empty_message_rerenders_with_error(self, client: Client) -> None:
         """A blank box comes back 400 with the plain error and nothing saved."""

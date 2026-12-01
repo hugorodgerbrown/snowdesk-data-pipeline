@@ -3,9 +3,9 @@
 apps/feedback/templates/feedback/feedback.html — The feedback page (SNOW-1503).
 
 One box, an email for the reply and Send. Snowdesk is steered by what its
-readers say, so the page asks for nothing it can find out for itself:
-the page the reader came from and the release ride along, and the note
-under the box says so, so nothing is collected that the reader cannot see.
+readers say. The page the reader came from travels only as the hidden
+``from`` field, so the thank-you page can link back to it; it is not stored
+with the message (SNOW-1602).
 
 A signed-in reader is not asked for an email; the page names the address
 a reply goes to instead. ``website`` is the honeypot (apps/feedback/forms.py),
@@ -72,16 +72,6 @@ Context:
                 </div>
                 {% trans "Send" as send_label %}
                 {% include "includes/_button.html" with label=send_label variant="primary" full_width=True %}
-                <p class="mt-3 text-meta text-text-3" data-testid="feedback-context-note">
-                    {% if from_path %}
-                        {% blocktrans trimmed with page=from_path %}
-                            Sent with it: the page you came from ({{ page }}) and the version you're on, so I can see
-                            what you saw.
-                        {% endblocktrans %}
-                    {% else %}
-                        {% trans "Sent with it: the version you're on, so I can see what you saw." %}
-                    {% endif %}
-                </p>
             </form>
             {% endcard %}
         </div>
