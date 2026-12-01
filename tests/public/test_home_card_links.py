@@ -30,7 +30,6 @@ from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from django.utils import timezone
 
 from apps.public.views import HOME_CARD_TARGETS_CACHE_KEY, HOME_WEATHER_SHORT_ID
 from tests.factories import (
