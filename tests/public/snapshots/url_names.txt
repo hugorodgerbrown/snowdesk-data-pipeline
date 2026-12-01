@@ -48,6 +48,7 @@ public:privacy  privacy/  apps.public.views.privacy
 public:terms_of_service  terms-of-service/  apps.public.views.terms_of_service
 public:how_to_read_bulletin  how-to-read-a-bulletin/  apps.public.views.how_to_read_bulletin
 public:help  help/  apps.public.views.help_page
+public:claude  claude/  apps.public.views.claude_page
 public:offline_page  offline/  apps.public.views.offline_page
 public:observations  observations/  django.views.generic.base.RedirectView
 public:resorts  resorts/  apps.public.views.resorts_index
