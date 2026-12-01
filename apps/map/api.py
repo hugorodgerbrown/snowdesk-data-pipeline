@@ -1873,12 +1873,14 @@ def _place_rows() -> list[dict[str, Any]]:
     place stores neither (SNOW-1608).
 
     Returns:
-        ``{short_id, name, lat, lon, region_id, country}`` per place, by name.
+        ``{short_id, name, lat, lon, region_id, country, alt}`` per place, by
+        name. ``alt`` is its other names (SNOW-1609), which search also finds
+        it by.
 
     """
     places = list(
         Location.objects.places()
-        .only("short_id", "name", "latitude", "longitude")
+        .only("short_id", "name", "latitude", "longitude", "alt_names")
         .order_by("name", "id")
     )
     regions = regions_for_points([(p.latitude, p.longitude) for p in places])
@@ -1897,6 +1899,7 @@ def _place_rows() -> list[dict[str, Any]]:
             "country": str(countries.get(region.pk, "")).upper()
             if region is not None
             else "",
+            "alt": list(place.alt_names or []),
         }
         for place, region in zip(places, regions, strict=True)
     ]
@@ -1919,7 +1922,11 @@ def places_json(request: HttpRequest) -> HttpResponse:
 
         {"places": [{"short_id": "Ab3dE_fGh1J", "name": "Bruson",
                      "lat": 46.06, "lon": 7.22, "region_id": "CH-4115",
-                     "country": "CH"}, ...]}
+                     "country": "CH", "alt": []}, ...]}
+
+    ``alt`` (SNOW-1609) is the place's other names — "Sankt Anton am
+    Arlberg" for St. Anton — which search matches but never shows. The
+    cache key's ``v2`` moved with it, so no cached row lacks the member.
 
     The boundary scan is memoised server-side under a key that moves with
     the set — its size and its newest edit — so a new, curated or removed
@@ -1934,7 +1941,7 @@ def places_json(request: HttpRequest) -> HttpResponse:
     """
     stamp = Location.objects.places().aggregate(newest=Max("updated_at"))["newest"]
     count = Location.objects.places().count()
-    key = f"places-json:v1:{count}:{stamp.isoformat() if stamp else ''}"
+    key = f"places-json:v2:{count}:{stamp.isoformat() if stamp else ''}"
     rows = cast(
         "list[dict[str, Any]]",
         cache.get_or_set(key, _place_rows, timeout=_DYNAMIC_CACHE_MAX_AGE),

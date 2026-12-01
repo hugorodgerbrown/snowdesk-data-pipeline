@@ -554,6 +554,31 @@ describe('buildPlaceEntries (SNOW-1608)', () => {
     expect(core.groupResults(found).map((g) => g.type)).toEqual(['resort', 'place']);
   });
 
+  it('finds a place by an alternate name (SNOW-1609)', () => {
+    const rows = core.buildPlaceEntries(
+      [place({ name: 'St. Anton', alt: ['Sankt Anton am Arlberg'] })],
+      'Village',
+    );
+    expect(primaries(core.runSearch(rows, 'Sankt Anton am Arlberg'))).toEqual(['St. Anton']);
+    expect(rows[0].primaryKey).toBe('st. anton');
+    expect(rows[0].searchable).toBe('st. anton sankt anton am arlberg');
+  });
+
+  it('still ranks by the primary name over an alternate match', () => {
+    const rows = core.buildPlaceEntries([
+      place({ short_id: 'a', name: 'Arlberg Hof', alt: [] }),
+      place({ short_id: 'b', name: 'St. Anton', alt: ['Sankt Anton am Arlberg'] }),
+    ], 'Village');
+    expect(primaries(core.runSearch(rows, 'arlberg'))).toEqual(['Arlberg Hof', 'St. Anton']);
+  });
+
+  it('ignores an alt member that is not a list of names', () => {
+    const [row] = core.buildPlaceEntries([place({ alt: 'Brusong' })], 'Village');
+    expect(row.searchable).toBe('bruson');
+    const [other] = core.buildPlaceEntries([place({ alt: ['', 3, 'Brusong'] })], 'Village');
+    expect(other.searchable).toBe('bruson brusong');
+  });
+
   it('ranks a place over a summit of the same name', () => {
     const summits = core.buildSummitEntries(
       [{ key: 'bruson-2000', name: 'Bruson', lon: 7.2, lat: 46.1, kind: 'summit' }],

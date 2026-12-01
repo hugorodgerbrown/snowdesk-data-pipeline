@@ -2677,6 +2677,12 @@ msgstr ""
 msgid "Map data"
 msgstr ""
 
+msgid "Map data · OpenStreetMap"
+msgstr ""
+
+msgid "Name and point"
+msgstr ""
+
 msgid "Avalanche data"
 msgstr ""
 
