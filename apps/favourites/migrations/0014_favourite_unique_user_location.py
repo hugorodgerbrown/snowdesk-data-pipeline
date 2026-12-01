@@ -3,6 +3,12 @@
 from django.conf import settings
 from django.db import migrations, models
 
+# SNOW-1608. No dedupe step is needed before the constraint: until now every
+# placed favourite minted its own Location (a dropped pin through
+# create_favourite, a resort favourite through create_resort_favourite), so
+# no two rows of one user share one. Resort favourites are outside the
+# condition anyway (resort__isnull=True). Only save_place shares a Location.
+
 
 class Migration(migrations.Migration):
     dependencies = [
