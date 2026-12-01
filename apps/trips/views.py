@@ -2579,7 +2579,8 @@ def trip_route_save_shared(request: HttpRequest, token: str) -> HttpResponse:
         400 — non-HTMX request.
         403 — anonymous request. A saved route needs an account to sit on;
               the page draws a sign-in link for that visitor.
-        404 — the token matches no live link.
+        404 — the token matches no live link, or names the example trip,
+              which nobody saves from (SNOW-1604), as with Join.
         409 — the viewer is at ``settings.ROUTES_MAX_PER_USER``.
         429 — rate limit exceeded.
 
@@ -2601,7 +2602,7 @@ def trip_route_save_shared(request: HttpRequest, token: str) -> HttpResponse:
         )
 
     try:
-        trip = Trip.objects.shared().get(share_token=token)
+        trip = Trip.objects.shared().filter(is_example=False).get(share_token=token)
     except Trip.DoesNotExist:
         return HttpResponse("Trip not found.", status=404)
 

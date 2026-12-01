@@ -444,9 +444,9 @@ def _home_card_targets() -> tuple[bool, bool]:
     """Say whether an example route and an example trip are set, cached.
 
     Two indexed EXISTS, held together for five minutes in the process-wide
-    cache so the homepage's query count stays at its baseline
-    (``monitor_query_counts``). Setting or clearing either example shows on
-    the homepage within that window.
+    cache, so only a cold cache pays for them (the ``home`` baseline in
+    ``monitor_query_counts`` is measured cold). Setting or clearing either
+    example shows on the homepage within that window.
 
     Returns:
         ``(has_example_route, has_example_trip)``.
