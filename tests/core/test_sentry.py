@@ -76,9 +76,13 @@ def sent_events() -> Iterator[list[dict[str, object]]]:
     _CapturingTransport.events = events
     sentry_sdk.init(**init.call_args.kwargs, transport=_CapturingTransport)
     try:
-        yield events
+        with sentry_sdk.isolation_scope(), sentry_sdk.new_scope():
+            yield events
     finally:
-        sentry_sdk.init(dsn="")
+        # As tests/conftest.py leaves it: no DSN and no integrations.
+        sentry_sdk.init(
+            dsn="", default_integrations=False, auto_enabling_integrations=False
+        )
 
 
 class TestInitSentry:
