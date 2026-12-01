@@ -154,6 +154,41 @@ class TestCuratingAPlace:
         with pytest.raises(ValueError, match="own coordinate"):
             set_resort_pin(resort, 46.0, 7.0, place=place)
 
+    def test_a_later_write_at_the_same_point_keeps_the_place(self) -> None:
+        """An ordinary save after curation leaves the adopted place as the pin."""
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.3)
+        resort = ResortFactory.create()
+        set_resort_pin(resort, None, None, place=place)
+
+        location = set_resort_pin(resort, place.latitude, place.longitude)
+
+        resort.refresh_from_db()
+        assert location == place
+        assert resort.location == place
+        assert place not in Location.objects.places()
+        assert Location.objects.count() == 1
+
+    def test_a_move_re_anchors_and_the_place_is_listed_again(self) -> None:
+        """A moved pin leaves the place row where it is, a place once more."""
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.3)
+        resort = ResortFactory.create()
+        set_resort_pin(resort, None, None, place=place)
+
+        moved = set_resort_pin(resort, 46.4, 7.1)
+
+        place.refresh_from_db()
+        assert (place.latitude, place.longitude) == (46.2, 7.3)
+        assert moved is not None and moved.pk != place.pk
+        assert place in Location.objects.places()
+
+    def test_a_place_another_resort_took_is_refused(self) -> None:
+        """Re-checked under the lock: one place is never two resorts' pin."""
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.3)
+        set_resort_pin(ResortFactory.create(), None, None, place=place)
+
+        with pytest.raises(ValueError, match="not a listed place"):
+            set_resort_pin(ResortFactory.create(), None, None, place=place)
+
 
 class TestMovingAPin:
     """A moved pin corrects the same row, so its weather stays attached."""

@@ -29,7 +29,13 @@ listed rows nothing curates.
 row to `set_resort_pin(place=…)`, which takes it as the pin by identity, at
 its own point. It is then inside the curated set: fetched, out of
 `places()`, and every surface — search, the sheet, a saver's Saved › Places —
-shows the resort. `listed` stays set as provenance.
+shows the resort. `listed` stays set as provenance. The adopted row is the
+resort's current pin from then on: a later write at the same coordinate —
+every admin and map-editor save calls `set_resort_pin` — keeps it. Moving
+the pin re-anchors, as for any named row: the place row stays where it
+was and, pinned by nothing, is a listed place again (its savers with it);
+`remove_place` takes it off the list if it should not be. The place row
+is locked while it is adopted, so two resorts cannot both take it.
 
 **Removing a place clears `listed` and nothing else.** `remove_place`
 refuses a place a resort now pins (that is `retire_resort`'s job). The row is
