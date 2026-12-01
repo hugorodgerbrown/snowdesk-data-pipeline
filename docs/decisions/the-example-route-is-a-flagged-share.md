@@ -1,6 +1,6 @@
 ---
 name: the-example-route-is-a-flagged-share
-description: Example route (SNOW-1230) and example trip (SNOW-1604): one RouteShare / one Trip flagged is_example, via /routes/example/ and /trips/example/, permanently live, never claimable, the trip always today; the walkthrough never locks the map
+description: Example route and example trip: a RouteShare / Trip flagged is_example, /routes/example/, /trips/example/, never expires or claimed
 status: current
 last-reviewed: 2026-12-01
 ---

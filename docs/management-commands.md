@@ -1,6 +1,6 @@
 ---
 name: management-commands
-description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*, make_tours, set_example_route, set_example_trip
+description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*, make_tours
 status: current
 last-reviewed: 2026-12-01
 ---

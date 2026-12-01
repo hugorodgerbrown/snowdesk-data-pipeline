@@ -1,6 +1,6 @@
 ---
 name: worktrees
-description: init-worktree seed recipe; migrate, sync_waffle_flags, seed_canonical_routes, set_example_route, set_example_trip each session; dev credentials
+description: init-worktree seed recipe; migrate, sync_waffle_flags, seed_canonical_routes, set_example_route/_trip per session; dev credentials
 status: current
 last-reviewed: 2026-12-01
 ---

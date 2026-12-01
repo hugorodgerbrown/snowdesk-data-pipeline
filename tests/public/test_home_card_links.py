@@ -218,9 +218,7 @@ class TestCardDestinations:
 
         assert href == reverse("trips:list")
 
-    def test_trips_card_opens_the_example_trip_signed_out(
-        self, client: Client
-    ) -> None:
+    def test_trips_card_opens_the_example_trip_signed_out(self, client: Client) -> None:
         """SNOW-1604: while an example trip is set, the card opens it."""
         TripFactory.create(example=True)
 
@@ -228,9 +226,7 @@ class TestCardDestinations:
 
         assert href == reverse("trips:example")
 
-    def test_trips_card_opens_the_example_trip_signed_in(
-        self, client: Client
-    ) -> None:
+    def test_trips_card_opens_the_example_trip_signed_in(self, client: Client) -> None:
         """The example is for every reader, not My trips, while it is set."""
         TripFactory.create(example=True)
         client.force_login(UserFactory.create())

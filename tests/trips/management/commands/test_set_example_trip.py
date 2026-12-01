@@ -66,7 +66,10 @@ def _counts() -> dict[str, int]:
         The counts the last run recorded.
 
     """
-    return CommandRun.objects.filter(command=COMMAND).latest("started_at").counts
+    counts: dict[str, int] = (
+        CommandRun.objects.filter(command=COMMAND).latest("started_at").counts
+    )
+    return counts
 
 
 @pytest.fixture
