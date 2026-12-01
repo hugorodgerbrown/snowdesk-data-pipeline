@@ -8,10 +8,11 @@ with an MCP App (apps/mcp_server/ui/danger_map.html), an interactive map
 drawn in the conversation, so there are no words to quote beyond Claude's
 one line. The picture is the homepage's Conditions capture
 (static/img/home/conditions-desktop.jpg) cropped to its map, standing for
-the map the app draws; it is from another day, so its alt text does not
-claim the examples' ratings.
+the map the app draws. It is from 25 October, not the examples' day, so
+neither Claude's line nor the alt text claims its colours, and a caption
+under it says which day it shows.
 {% endcomment %}
-<p>{% trans "Here's today's map. Every region is Moderate; tap one to ask about it." %}</p>
+<p>{% trans "Here's the danger map. Tap a region to ask about it." %}</p>
 <img
     src="{% static 'img/home/conditions-desktop.jpg' %}"
     width="1200"
@@ -20,3 +21,4 @@ claim the examples' ratings.
     class="block aspect-[4/3] w-full rounded-tag border border-border object-cover object-right"
     alt="{% trans 'An example of the danger map in the chat: the Swiss warning regions coloured by danger level.' %}"
 >
+<p class="mt-1 text-caption text-text-3">{% trans "Picture of the map on 25 October." %}</p>
