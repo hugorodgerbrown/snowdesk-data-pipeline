@@ -941,7 +941,8 @@ def read_tsv(text: str) -> list[CandidateRow]:
         Its rows, in file order. A row with no ``osm_id`` is skipped.
 
     Raises:
-        ValueError: A required column is missing, or a cell does not parse.
+        ValueError: A required column is missing, a cell does not parse, or
+            an ``osm_id`` appears twice.
 
     """
     reader = csv.DictReader(text.splitlines(), delimiter="\t", quoting=csv.QUOTE_NONE)
@@ -949,10 +950,16 @@ def read_tsv(text: str) -> list[CandidateRow]:
     if missing:
         raise ValueError(f"missing column(s): {', '.join(sorted(missing))}")
     rows: list[CandidateRow] = []
+    seen: dict[str, int] = {}
     for number, raw in enumerate(reader, start=2):
         osm_id = (raw["osm_id"] or "").strip()
         if not osm_id:
             continue
+        if osm_id in seen:
+            raise ValueError(
+                f"line {number}: {osm_id} is already on line {seen[osm_id]}"
+            )
+        seen[osm_id] = number
         settlement = (raw["settlement"] or "").strip().upper()
         if settlement not in SETTLEMENTS.values():
             raise ValueError(f"line {number}: unknown settlement {settlement!r}")

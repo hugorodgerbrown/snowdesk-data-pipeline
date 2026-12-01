@@ -275,6 +275,15 @@ def test_an_unreadable_file_fails(
         call_command("import_place_candidates", stdout=StringIO())
 
 
+def test_a_repeated_osm_id_fails_cleanly(
+    region: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The same OSM id twice exits non-zero and writes nothing."""
+    with pytest.raises(CommandError, match="node/1 is already on line 2"):
+        _run(monkeypatch, tmp_path, [_row(), _row(name="Twice")], "--commit")
+    assert not PlaceCandidate.objects.exists()
+
+
 def test_the_committed_file_is_readable() -> None:
     """The file in the repo parses, so the deployed import does not fail."""
     rows = pc.read_tsv(command.DEFAULT_PATH.read_text(encoding="utf-8"))

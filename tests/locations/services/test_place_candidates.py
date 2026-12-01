@@ -257,6 +257,13 @@ class TestTsv:
         with pytest.raises(ValueError, match="line 2"):
             pc.read_tsv(f"{header}\nnode/1\tX\tnorth\t7\tVILLAGE\t\t\t\t\n")
 
+    def test_a_repeated_osm_id_is_refused(self) -> None:
+        """One OSM element is one row; a second names both lines."""
+        header = "\t".join(pc.TSV_COLUMNS)
+        row = "node/1\tX\t46\t7\tVILLAGE\t\t\t\t"
+        with pytest.raises(ValueError, match="line 3: node/1 is already on line 2"):
+            pc.read_tsv(f"{header}\n{row}\n{row}\n")
+
     def test_an_unknown_settlement_is_refused(self) -> None:
         """Only towns, villages and hamlets are candidates."""
         header = "\t".join(pc.TSV_COLUMNS)
