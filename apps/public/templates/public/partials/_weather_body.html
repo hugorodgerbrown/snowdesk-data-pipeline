@@ -59,6 +59,9 @@ Context:
     place_resort    — Resort the point stands for, or None.
     place_region    — MicroRegion the point is in, or None.
     place_region_url — str: that region's bulletin page for the day, or "".
+    forecast_source — NearestForecast a listed place's forecast is borrowed
+                      from (SNOW-1608), named under the provenance; None
+                      for a point read for itself.
 
     ``day_strips`` and ``day_figures`` are built for both containers now;
     ``hourly_charts`` (the meteogram) is still read when a caller passes it.
@@ -132,6 +135,11 @@ Context:
 
     <div class="mt-4">
         {% include "includes/_weather_provenance.html" with weather=weather testid_prefix=testid_prefix|add:"-provenance" only %}
+        {% if forecast_source %}
+            <p class="mt-1 text-xs text-text-3" data-testid="{{ testid_prefix }}-forecast-source">
+                {% include "includes/_forecast_source.html" with source=forecast_source anchor="place" only %}
+            </p>
+        {% endif %}
     </div>
 {% else %}
     {# No row for this day. Normal for a past date until the historical #}

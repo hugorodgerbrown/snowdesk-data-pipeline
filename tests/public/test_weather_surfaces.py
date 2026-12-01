@@ -949,3 +949,81 @@ class TestWeatherProvenance:
 
         assert "Open-Meteo" not in html
         assert 'data-testid="p-link"' in html
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1608 — a listed place's page borrows the nearest fetched forecast
+# ---------------------------------------------------------------------------
+
+_SQUARE = {
+    "type": "Polygon",
+    "coordinates": [[[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]]],
+}
+
+
+@pytest.mark.django_db
+class TestPlaceForecastPage:
+    """/weather/<short_id>/ for a listed place: borrowed, named, noindex."""
+
+    def _place(self) -> tuple[Location, Location]:
+        """Return a place and the curated point 1.1 km north of it, with a row."""
+        MicroRegionFactory.create(name="Val de Bagnes", boundary=_SQUARE)
+        point = LocationFactory.create(
+            name="Mont Fort", latitude=46.07, longitude=7.22, elevation_m=3329.0
+        )
+        ResortLocationFactory.create(location=point)
+        WeatherFactory.create(
+            location=point, observed_on=PAGE_DATE, sunrise=SUNRISE, sunset=SUNSET
+        )
+        place = LocationFactory.create(
+            place=True, name="Bruson", latitude=46.06, longitude=7.22
+        )
+        return place, point
+
+    @freeze_time(MIDDAY)
+    def test_the_forecast_is_borrowed_and_named(self) -> None:
+        """The nearest fetched point's row, named with its height and distance."""
+        place, _ = self._place()
+
+        response = Client().get(place.get_absolute_url())
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert 'data-testid="location-weather-empty"' not in content
+        assert 'data-testid="location-weather-provenance"' in content
+        source = re.search(
+            r'data-testid="location-weather-forecast-source">(.*?)</p>', content, re.S
+        )
+        assert source is not None
+        assert " ".join(source.group(1).split()) == (
+            "Forecast for Mont Fort (3329 m), 1.1 km from this place."
+        )
+        # Its region comes from its point: no region's centroid names it.
+        assert 'data-testid="location-weather-region-link"' in content
+
+    @freeze_time(MIDDAY)
+    def test_it_asks_not_to_be_indexed(self) -> None:
+        """A place's page is noindex; a curated point's is not."""
+        place, point = self._place()
+
+        assert Client().get(place.get_absolute_url())["X-Robots-Tag"] == "noindex"
+        assert "X-Robots-Tag" not in Client().get(point.get_absolute_url())
+
+    @freeze_time(MIDDAY)
+    def test_a_curated_point_reads_its_own_row(self) -> None:
+        """No borrowing, and no source line, for a point fetched for itself."""
+        _, point = self._place()
+
+        content = Client().get(point.get_absolute_url()).content.decode()
+
+        assert 'data-testid="location-weather-provenance"' in content
+        assert "location-weather-forecast-source" not in content
+
+    @freeze_time(MIDDAY)
+    def test_a_removed_place_is_a_404(self) -> None:
+        """Off the list, it leaves the public estate."""
+        place, _ = self._place()
+        place.listed = False
+        place.save(update_fields=["listed"])
+
+        assert Client().get(place.get_absolute_url()).status_code == 404

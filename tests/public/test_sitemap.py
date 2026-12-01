@@ -540,6 +540,13 @@ class TestLocationWeatherSitemap:
 
         assert not any("/weather/" in loc for loc in _locs(client))
 
+    def test_a_listed_place_is_excluded(self, client: Client) -> None:
+        """SNOW-1608: a place is public and named, but its page is noindex."""
+        place = LocationFactory.create(place=True, name="Bruson")
+
+        assert place.get_absolute_url()
+        assert not any("/weather/" in loc for loc in _locs(client))
+
     def test_listed_url_resolves_and_lastmod_is_the_weather_fetch(
         self, client: Client
     ) -> None:
