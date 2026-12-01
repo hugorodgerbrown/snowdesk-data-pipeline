@@ -4841,6 +4841,15 @@ async function _carryShellContentRun(tally, state) {
       tally.skipped += 1;
       continue;
     }
+    // 1 Dec 2026: the carry runs beside the read paths now, so what was
+    // missing at plan time may have been written, or revoked, since.
+    if (
+      _shellTouched.has(entry.url.href) ||
+      (await target.match(entry.request, { ignoreVary: true }))
+    ) {
+      tally.skipped += 1;
+      continue;
+    }
     const bytes = _carryResponseBytes(entry.response);
     try {
       await target.put(entry.request, entry.response);
@@ -4967,40 +4976,97 @@ async function _oldShellCacheNames() {
 }
 
 /**
- * ``request``'s copy in an old shell cache, or ``undefined`` (1 Dec 2026).
- *
- * The read-side twin of the carry: the same entries, chosen the same way —
- * the newest ``Date`` wins, and an old query copy of a shell page
- * (``/map/?…``) is never answered, since it names scripts an update has
- * replaced (``_carryIsOldShellPageCopy``). The response is returned as
- * stored, so the caller's principal check applies to it unchanged.
+ * The absolute url a ``Request`` or url string names, or ``null``.
  *
  * @param {Request|string} request
- * @param {CacheQueryOptions} [options]
- * @param {string[]} names
- * @returns {Promise<Response|undefined>}
+ * @returns {URL|null}
  */
-async function _matchOldShell(request, options, names) {
+function _shellCacheUrl(request) {
   try {
-    const url = new URL(typeof request === 'string' ? request : request.url, self.location.origin);
-    if (url.origin !== self.location.origin) return undefined;
-    if (url.search !== '' && SHELL_PAGES.includes(url.pathname)) return undefined;
-    let best;
-    for (const name of names) {
-      const hit = await (await caches.open(name)).match(request, options);
-      if (hit && (!best || _carryResponseDate(hit) > _carryResponseDate(best))) best = hit;
-    }
-    return best;
+    return new URL(typeof request === 'string' ? request : request.url, self.location.origin);
   } catch (_err) {
-    return undefined;
+    return null;
   }
 }
 
 /**
- * The shell cache every read path opens: ``CACHE_VERSION`` itself, or — while
- * an old shell cache is still on disk — a view of it whose ``match`` falls
- * back to the old caches on a miss (1 Dec 2026). Writes always go to
- * ``CACHE_VERSION``.
+ * Whether ``response``, an old query copy of a shell page (``/map/?…``),
+ * has a bare copy stamped for the same principal in the new cache or an old
+ * one (1 Dec 2026): the read-side form of ``_carryIsOldShellPageCopy``. Such
+ * a copy names scripts an update has replaced, so it is not answered; one
+ * with no bare copy for its principal may be that account's last page to
+ * open, so it is.
+ *
+ * @param {URL} url
+ * @param {Response} response
+ * @param {Cache} target The new shell cache.
+ * @param {string[]} names The old shell caches.
+ * @returns {Promise<boolean>}
+ */
+async function _oldShellQueryCopyReplaced(url, response, target, names) {
+  if (url.search === '' || !SHELL_PAGES.includes(url.pathname)) return false;
+  const stamp = response.headers.get(PRINCIPAL_HEADER);
+  if (!stamp || stamp === PRINCIPAL_UNKNOWN) return false;
+  const bare = url.origin + url.pathname;
+  const sameStamp = (copy) => !!copy && copy.headers.get(PRINCIPAL_HEADER) === stamp;
+  if (sameStamp(await target.match(bare, { ignoreVary: true }))) return true;
+  for (const name of names) {
+    if (sameStamp(await (await caches.open(name)).match(bare, { ignoreVary: true }))) return true;
+  }
+  return false;
+}
+
+/**
+ * Every copy of ``request`` the old shell caches hold that a read may be
+ * answered with, newest ``Date`` first (1 Dec 2026).
+ *
+ * The read-side twin of the carry: the same entries, chosen the same way,
+ * and never one a read path has written or deleted since this worker
+ * activated (``_shellTouched``), nor an old query copy of a shell page a
+ * bare copy replaces. Responses are returned as stored, so the caller's
+ * principal check applies to them unchanged.
+ *
+ * @param {Request|string} request
+ * @param {CacheQueryOptions|undefined} options
+ * @param {Cache} target The new shell cache.
+ * @param {string[]} names The old shell caches.
+ * @returns {Promise<Response[]>}
+ */
+async function _matchAllOldShell(request, options, target, names) {
+  const out = [];
+  try {
+    const url = _shellCacheUrl(request);
+    if (!url || url.origin !== self.location.origin) return out;
+    for (const name of names) {
+      for (const hit of await (await caches.open(name)).matchAll(request, options)) {
+        const hitUrl = _shellCacheUrl(hit.url || url.href) || url;
+        if (_shellTouched.has(hitUrl.href) || _shellTouched.has(url.href)) continue;
+        if (await _oldShellQueryCopyReplaced(hitUrl, hit, target, names)) continue;
+        out.push(hit);
+      }
+    }
+  } catch (_err) {
+    return out;
+  }
+  return out.sort((a, b) => _carryResponseDate(b) - _carryResponseDate(a));
+}
+
+// Every url a read path has written to or deleted from the shell cache since
+// this worker started (1 Dec 2026). Its old copy is never answered again and
+// never carried over the newer state: a fresh trip route stays fresh, and a
+// route the server revoked stays gone.
+const _shellTouched = new Set();
+
+/**
+ * The shell cache every read path opens: ``CACHE_VERSION`` itself, or —
+ * while an old shell cache is still on disk — a view of it that also reads
+ * the old caches (1 Dec 2026).
+ *
+ * ``match`` and ``matchAll`` fall back to the old caches on a miss
+ * (``_matchAllOldShell``) and ``keys`` lists their entries too. ``put``
+ * writes to ``CACHE_VERSION`` only and ``delete`` deletes from every shell
+ * cache; both mark the url in ``_shellTouched``, so neither the fallback nor
+ * a carry in flight brings the old copy back.
  *
  * This is what lets ``activate`` stop waiting for the carry: whatever the
  * carry has not reached yet is still found where it was. It also covers a
@@ -5013,12 +5079,49 @@ async function _openShellCache() {
   const cache = await caches.open(CACHE_VERSION);
   const names = await _oldShellCacheNames();
   if (names.length === 0) return cache;
+  const touch = (request) => {
+    const url = _shellCacheUrl(request);
+    if (url) _shellTouched.add(url.href);
+  };
+  const overrides = {
+    async match(request, options) {
+      const hit = await cache.match(request, options);
+      if (hit) return hit;
+      return (await _matchAllOldShell(request, options, cache, names))[0];
+    },
+    async matchAll(request, options) {
+      const own = await cache.matchAll(request, options);
+      return own.concat(await _matchAllOldShell(request, options, cache, names));
+    },
+    async keys(request, options) {
+      const own = await cache.keys(request, options);
+      const seen = new Set(own.map((entry) => entry.url));
+      const out = own.slice();
+      for (const name of names) {
+        for (const entry of await (await caches.open(name)).keys(request, options)) {
+          if (seen.has(entry.url)) continue;
+          seen.add(entry.url);
+          out.push(entry);
+        }
+      }
+      return out;
+    },
+    async put(request, response) {
+      touch(request);
+      return cache.put(request, response);
+    },
+    async delete(request, options) {
+      touch(request);
+      let deleted = await cache.delete(request, options);
+      for (const name of names) {
+        if (await (await caches.open(name)).delete(request, options)) deleted = true;
+      }
+      return deleted;
+    },
+  };
   return new Proxy(cache, {
     get(target, prop) {
-      if (prop === 'match') {
-        return async (request, options) =>
-          (await target.match(request, options)) || _matchOldShell(request, options, names);
-      }
+      if (Object.prototype.hasOwnProperty.call(overrides, prop)) return overrides[prop];
       const value = Reflect.get(target, prop);
       return typeof value === 'function' ? value.bind(target) : value;
     },

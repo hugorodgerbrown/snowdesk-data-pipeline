@@ -47,9 +47,14 @@ activation, not inside it (`_settleShell`, below):
   the carry completed, then `_rewarmShell`. The fetch and message handlers
   pass the run to their own `waitUntil` while it lasts. Until it has
   finished, every read path opens the shell cache through
-  `_openShellCache`, whose `match` falls back to the old shell caches on a
-  miss: the same entries the carry would copy, newest `Date` first, never an
-  old query copy of a shell page. Writes go to `CACHE_VERSION` only.
+  `_openShellCache`, whose `match` and `matchAll` fall back to the old
+  shell caches on a miss: the same entries the carry would copy, newest
+  `Date` first, and an old query copy of a shell page only when no bare copy
+  for its principal replaces it. Its `keys` lists the old entries too.
+  Writes go to `CACHE_VERSION` only, and a delete removes the url from every
+  shell cache. Either marks the url (`_shellTouched`): its old copy is never
+  answered again, and the carry, which re-checks each url before it copies,
+  never puts it back over a fresh route or a revoked one.
   `_heldForOffline` still counts `CACHE_VERSION` alone, so the next sync
   fetches an uncarried entry into it.
 

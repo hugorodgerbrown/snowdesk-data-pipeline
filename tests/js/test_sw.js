@@ -5532,15 +5532,83 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     expect(await response.text()).toBe('{"html":"downloaded"}');
   });
 
-  it('never answers an old query copy of a shell page from the old cache', async () => {
+  it('answers an old query copy of a shell page only when no bare copy replaces it', async () => {
+    const QUERY = `${ORIGIN}/map/?d=2026-01-06`;
     const caches = makeCaches();
-    caches.seed(OLD, `${ORIGIN}/map/?d=2026-01-06`, bulletinPage('acct-a'));
+    caches.seed(OLD, QUERY, bulletinPage('acct-a'));
     const sw = await offlineSw(caches);
 
-    const shell = await sw._openShellCache();
+    // The account's only saved page: answered, as the carry would carry it.
+    expect(await (await sw._openShellCache()).match(QUERY)).toBeTruthy();
 
-    expect(await shell.match(`${ORIGIN}/map/?d=2026-01-06`)).toBeUndefined();
-    expect(await shell.match(PAGE)).toBeUndefined();
+    // A bare copy for the same principal replaces it, as in the carry.
+    caches.seed(OLD, `${ORIGIN}/map/`, bulletinPage('acct-a'));
+    expect(await (await sw._openShellCache()).match(QUERY)).toBeUndefined();
+  });
+
+  it('never carries an old copy over one a read path wrote during the carry', async () => {
+    const FRESH = '{"route":"fresh"}';
+    let sw = null;
+    let first = true;
+    const caches = interceptPuts(makeCaches(), async (request, response, put) => {
+      if (first) {
+        // The carry has planned every entry; a network answer lands now.
+        first = false;
+        const shell = await sw._openShellCache();
+        await shell.put(ROUTE, stored(FRESH, { 'X-SW-Principal': 'acct-a' }));
+      }
+      return put(request, response);
+    });
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    caches.seed(OLD, ROUTE, stored('{"route":"old"}', { 'X-SW-Principal': 'acct-a' }));
+    sw = await offlineSw(caches);
+
+    await activate(sw);
+
+    expect(await (await (await caches.open(SHELL)).match(ROUTE)).text()).toBe(FRESH);
+  });
+
+  it('keeps a revoked entry gone from every cache, even with the carry in flight', async () => {
+    const gate = { release: null };
+    const caches = interceptPuts(makeCaches(), (request, response, put) =>
+      gate.release
+        ? put(request, response)
+        : new Promise((resolve) => {
+            gate.release = () => resolve(put(request, response));
+          }),
+    );
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    caches.seed(OLD, ROUTE, stored('{"route":"a"}', { 'X-SW-Principal': 'acct-a' }));
+    const sw = await offlineSw(caches);
+    let activating = null;
+    sw.__listeners.activate({
+      waitUntil(value) {
+        activating = value;
+      },
+    });
+    await activating;
+    while (!gate.release) await flush();
+
+    // The server said 404: the read path drops the route mid-carry.
+    const shell = await sw._openShellCache();
+    expect(await shell.delete(ROUTE)).toBe(true);
+    expect(await shell.match(ROUTE)).toBeUndefined();
+    gate.release();
+    await sw._settleShell();
+
+    expect(await (await caches.open(SHELL)).match(ROUTE)).toBeUndefined();
+    expect(await (await sw._openShellCache()).match(ROUTE)).toBeUndefined();
+  });
+
+  it('lists the old caches\' entries, so a path-wide drop reaches them', async () => {
+    const caches = makeCaches();
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    caches.seed(SHELL, RATINGS, stored('{"ratings":1}'));
+    const sw = await offlineSw(caches);
+
+    const urls = (await (await sw._openShellCache()).keys()).map((entry) => entry.url);
+
+    expect(urls).toEqual([RATINGS, SHEET]);
   });
 
   it('writes only to the new cache, and stops looking at the old once reaped', async () => {
