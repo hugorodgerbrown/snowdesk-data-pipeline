@@ -152,6 +152,6 @@ class TestSetExampleTrip:
         assert not Trip.objects.exists()
         assert _counts()["failed"] == 1
 
-    def test_it_is_not_runnable_over_mcp(self) -> None:
-        """create_route calls the terrain origin, so it stays off the MCP."""
-        assert Command.mcp_runnable is False
+    def test_it_is_runnable_over_mcp(self) -> None:
+        """A release's post-deploy step, so the ops server can run it."""
+        assert Command.mcp_runnable is True

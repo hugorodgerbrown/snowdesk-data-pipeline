@@ -17,8 +17,12 @@ example route's own steps (``set_example_route``):
 
 Bare, it says what the example is now and tallies what a ``--commit`` run
 would change (``routes_created``, ``trips_created``, ``example_set``, each
-0 or 1); it writes nothing and asks the terrain origin nothing. Not
-``mcp_runnable``: ``create_route`` calls the terrain origin.
+0 or 1); it writes nothing and asks the terrain origin nothing.
+``mcp_runnable``: one route and one trip, finishing in seconds, so the ops
+server can run it as a release's post-deploy step
+(``tests/core/test_remote_commands.py``). ``--commit`` makes one terrain
+lookup through ``create_route``, as ``import_ski_tours`` makes its one
+download.
 
 Usage:
     # Preview.
@@ -80,6 +84,7 @@ class Command(RegisteredCommand):
     track cannot be imported or the trip cannot be made.
     """
 
+    mcp_runnable = True
     help = (
         "Set the sample shared trip the homepage opens (Backside Mont Fort), "
         "creating the example owner's route and trip if absent. Read-only "
