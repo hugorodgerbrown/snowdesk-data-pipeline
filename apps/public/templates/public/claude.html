@@ -201,7 +201,7 @@ block in full, as templates/explorer/base.html does for the explorer.
                         {% trans "Approve on Snowdesk" as step_title %}
                         {% include "public/claude/_setup_step.html" with number=3 title=step_title step_template="public/claude/_setup_approve.html" assistant="Claude" %}
                     </ol>
-                    <p class="mt-6 text-sm leading-prose text-text-2" data-testid="claude-setup-any-assistant">
+                    <p class="mt-6 text-sm leading-prose text-text-2" data-testid="claude-setup-any-assistant-claude">
                         {% trans "Any other assistant that supports MCP connectors connects the same way." %}
                     </p>
                 </div>
@@ -228,7 +228,7 @@ block in full, as templates/explorer/base.html does for the explorer.
                                 data-testid="chatgpt-help-link">OpenAI lists which plans can</a>.
                         {% endblocktrans %}
                     </p>
-                    <p class="mt-2 text-sm leading-prose text-text-2" data-testid="claude-setup-any-assistant">
+                    <p class="mt-2 text-sm leading-prose text-text-2" data-testid="claude-setup-any-assistant-chatgpt">
                         {% trans "Any other assistant that supports MCP connectors connects the same way." %}
                     </p>
                 </div>

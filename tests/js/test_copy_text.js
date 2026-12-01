@@ -5,7 +5,8 @@
  *
  *   - with a clipboard, the hidden button is revealed;
  *   - a click writes data-copy-value, says "Copied" from the strings
- *     <template>, and puts the label back after two seconds;
+ *     <template> on the button and in its status, and puts the label
+ *     back after two seconds;
  *   - a refused write leaves the label alone;
  *   - with no navigator.clipboard the button stays hidden and a click
  *     does nothing.
@@ -21,8 +22,11 @@ const ADDRESS = 'https://snowdesk.example/api/mcp/';
 function render() {
   document.body.innerHTML = `
     <code data-testid="claude-address">${ADDRESS}</code>
-    <button type="button" data-action="copy-text"
-            data-copy-value="${ADDRESS}" hidden>Copy</button>
+    <div>
+      <button type="button" data-action="copy-text"
+              data-copy-value="${ADDRESS}" hidden>Copy</button>
+      <span role="status" data-copy-status></span>
+    </div>
     <template id="copy-text-strings-template">
       <span data-string="copied">Kopiert</span>
     </template>`;
@@ -45,6 +49,11 @@ async function load(writeText) {
 /** @returns {HTMLButtonElement} the copy button */
 function button() {
   return /** @type {HTMLButtonElement} */ (document.querySelector('[data-action="copy-text"]'));
+}
+
+/** @returns {HTMLElement} the visually hidden status beside the button */
+function status() {
+  return /** @type {HTMLElement} */ (document.querySelector('[data-copy-status]'));
 }
 
 /** Let the clipboard promise settle. */
@@ -76,9 +85,11 @@ describe('copy_text', () => {
 
     expect(window.navigator.clipboard.writeText).toHaveBeenCalledWith(ADDRESS);
     expect(button().textContent).toBe('Kopiert');
+    expect(status().textContent).toBe('Kopiert');
 
     vi.advanceTimersByTime(2000);
     expect(button().textContent).toBe('Copy');
+    expect(status().textContent).toBe('');
   });
 
   it('leaves the label alone when the write is refused', async () => {

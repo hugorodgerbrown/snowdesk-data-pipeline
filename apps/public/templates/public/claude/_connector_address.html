@@ -9,6 +9,9 @@ outside the button, so it can be copied by hand with no JavaScript. The
 button is rendered ``hidden``; static/js/copy_text.js reveals it where the
 browser has a clipboard, writes ``data-copy-value`` on a click and says
 "Copied" for a moment, the word read from the page's strings <template>.
+The same word goes into the visually hidden status beside the button, so a
+screen reader announces it; the button's own name says what it copies,
+because the page has two of them.
 
 button_classes rather than includes/_button.html: the partial carries no
 ``hidden`` and no ``data-copy-value``.
@@ -27,8 +30,10 @@ Context:
         class="{% button_classes variant='primary' size='compact' %} flex-none"
         data-action="copy-text"
         data-copy-value="{{ mcp_address }}"
+        aria-label="{% trans 'Copy the connector address' %}"
         hidden
     >
         {% trans "Copy" %}
     </button>
+    <span class="sr-only" role="status" data-copy-status></span>
 </div>

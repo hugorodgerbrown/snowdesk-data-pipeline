@@ -64,9 +64,18 @@
           label = button.textContent || '';
           button.setAttribute('data-copy-label', label);
         }
-        button.textContent = strings().copied;
+        var copied = strings().copied;
+        button.textContent = copied;
+        // The visually hidden status beside the button, so a screen
+        // reader hears "Copied" too: the button's aria-label does not
+        // change with its text.
+        var status = button.parentElement
+          ? button.parentElement.querySelector('[data-copy-status]')
+          : null;
+        if (status) status.textContent = copied;
         window.setTimeout(function () {
           button.textContent = label || '';
+          if (status) status.textContent = '';
           button.removeAttribute('data-copy-label');
         }, RESTORE_MS);
       },
