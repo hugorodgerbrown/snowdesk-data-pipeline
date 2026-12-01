@@ -47,9 +47,8 @@ def reader(client: Client) -> Any:
 def _post(client: Client, place: Location, htmx: bool = True, **data: str) -> Any:
     """POST a suggestion as the sheet script does."""
     payload = {"field": "LIFTS", "value": "12", "source": "Lift map", **data}
-    headers = {"HTTP_HX_REQUEST": "true"} if htmx else {}
     url = reverse("public:place_suggest", kwargs={"short_id": place.short_id})
-    return client.post(url, payload, **headers)
+    return client.post(url, payload, headers={"HX-Request": "true"} if htmx else None)
 
 
 def test_a_plain_request_is_a_400(client: Client, place: Location, reader: Any) -> None:
