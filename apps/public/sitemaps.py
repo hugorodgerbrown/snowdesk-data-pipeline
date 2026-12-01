@@ -417,6 +417,8 @@ class StaticViewSitemap(OriginSitemap):
         "public:how_to_read_bulletin": ("monthly", 0.5),
         "public:help": ("monthly", 0.5),
         "public:compare": ("monthly", 0.5),
+        # SNOW-1606: Snowdesk in Claude and other assistants.
+        "public:claude": ("monthly", 0.5),
         "public:privacy": ("yearly", 0.3),
         "public:terms_of_service": ("yearly", 0.3),
         "public:colophon": ("yearly", 0.3),

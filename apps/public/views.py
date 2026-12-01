@@ -932,6 +932,97 @@ def help_page(request: HttpRequest) -> HttpResponse:
 
 
 # ---------------------------------------------------------------------------
+# claude_page — Snowdesk in Claude and other assistants (SNOW-1606)
+# ---------------------------------------------------------------------------
+
+# The day every example answer on /claude/ was fetched from the production
+# MCP server. The page names it, so a reader can tell the answers are a
+# dated record rather than today's conditions.
+CLAUDE_EXAMPLES_DAY = datetime.date(2026, 12, 1)
+
+# Martigny–Verbier (CH-4115) over the seven days to the examples' day, as
+# get_danger_trend answered: Considerable for two days, then Moderate.
+_CLAUDE_TREND_LEVELS = (
+    "considerable",
+    "considerable",
+    "moderate",
+    "moderate",
+    "moderate",
+    "moderate",
+    "moderate",
+)
+
+# Snowfall at Ruinettes (2,177 m) over the same seven days, in cm, as
+# get_location_weather answered.
+_CLAUDE_SNOW_CM = (1, 5, 0, 0, 0, 0, 0)
+
+
+def _claude_examples() -> dict[str, Any]:
+    """
+    Return the figures the /claude/ page's example answers draw.
+
+    The words of each answer are in the templates under
+    ``public/claude/``; this is only what their pictures need in a shape
+    the shared partials take: the danger tiles' ratings
+    (``includes/_danger_tile.html``), the aspect rose and band
+    (``includes/_aspect_elevation.html``) and the snowfall bars. Every
+    figure is fixed: they are the answers Snowdesk gave on
+    ``CLAUDE_EXAMPLES_DAY``, not a reading of the database.
+
+    Returns:
+        The context the example partials read.
+
+    """
+    start = CLAUDE_EXAMPLES_DAY - datetime.timedelta(days=6)
+    days = [start + datetime.timedelta(days=offset) for offset in range(7)]
+    tallest = max(_CLAUDE_SNOW_CM)
+    return {
+        "examples_day": CLAUDE_EXAMPLES_DAY,
+        "trend_days": [
+            {"date": day, "rating": {"max_rating": level, "max_subdivision": None}}
+            for day, level in zip(days, _CLAUDE_TREND_LEVELS, strict=True)
+        ],
+        "moderate_rating": {"max_rating": "moderate", "max_subdivision": None},
+        "zermatt_aspects": ["N", "NE", "E", "W", "NW"],
+        "zermatt_elevation": ElevationBounds(
+            lower="2400",
+            upper="",
+            display=gettext("above %(bound)s") % {"bound": "2,400 m"},
+            bound_type=ELEVATION_LOWER,
+        ),
+        "snow_days": [
+            {"date": day, "cm": cm, "height": f"{round(cm * 100 / tallest)}%"}
+            for day, cm in zip(days, _CLAUDE_SNOW_CM, strict=True)
+        ],
+    }
+
+
+def claude_page(request: HttpRequest) -> HttpResponse:
+    """
+    Render the /claude/ page: Snowdesk in Claude, ChatGPT and the like.
+
+    A static public page, like /help/ and /compare/ (SNOW-1606). It shows
+    what an assistant connected to the MCP server (``apps.mcp_server``) can
+    answer, with six real answers from one dated day, gives the connector
+    address to copy, and the three setup steps for Claude and for ChatGPT.
+    The homepage's Ask Claude card opens it, and Help's "Use Snowdesk in
+    Claude" topic points here.
+
+    Nothing here reads the database: the examples are a dated record
+    (``_claude_examples``), and the address is ``SITE_BASE_URL`` plus the
+    MCP endpoint, built in the template so staging shows its own.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        The rendered page.
+
+    """
+    return render(request, "public/claude.html", _claude_examples())
+
+
+# ---------------------------------------------------------------------------
 # offline_page — what this device has saved (SNOW-930)
 # ---------------------------------------------------------------------------
 

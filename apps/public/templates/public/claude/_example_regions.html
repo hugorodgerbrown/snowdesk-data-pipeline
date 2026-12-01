@@ -1,0 +1,47 @@
+{% load i18n %}
+{% comment %}
+apps/public/templates/public/claude/_example_regions.html — the "Where to
+go" example on /claude/ (SNOW-1606): which Valais regions are quietest.
+
+The body of an includes/_assistant_exchange.html. The words are Claude's
+answer from get_regional_snapshot (CH-4) and get_avalanche_problems for
+three of its regions; the picture is those three, each with its danger
+tile (includes/_danger_tile.html) and its problem in a few words.
+
+Context (from apps.public.views._claude_examples):
+  moderate_rating — the Moderate rating every row's tile shows.
+{% endcomment %}
+<p>
+    {% blocktrans trimmed %}
+        All 27 Valais regions are at <strong>Moderate</strong> today, so the rating doesn't pick one out. The problems
+        do: Verbier has no distinct problem up high, only gliding snow on grassy slopes lower down. Saas Fee and
+        Leukerbad both have an old weak layer on shady slopes above 2,400 m.
+    {% endblocktrans %}
+</p>
+<ul class="divide-y divide-border border-y border-border" data-testid="claude-example-regions">
+    <li class="flex items-center gap-3 py-2">
+        {% include "includes/_danger_tile.html" with day_rating=moderate_rating size="sm" decorative=True only %}
+        <span class="min-w-0">
+            <span class="block text-text-1">{% trans "Martigny–Verbier" %}</span>
+            <span
+                class="block text-xs text-text-2"
+            >{% trans "Moderate · no distinct problem up high, gliding snow lower down" %}</span>
+        </span>
+    </li>
+    <li class="flex items-center gap-3 py-2">
+        {% include "includes/_danger_tile.html" with day_rating=moderate_rating size="sm" decorative=True only %}
+        <span class="min-w-0">
+            <span class="block text-text-1">{% trans "Saas Fee" %}</span>
+            <span class="block text-xs text-text-2">{% trans "Moderate · old weak layer above 2,400 m" %}</span>
+        </span>
+    </li>
+    <li class="flex items-center gap-3 py-2">
+        {% include "includes/_danger_tile.html" with day_rating=moderate_rating size="sm" decorative=True only %}
+        <span class="min-w-0">
+            <span class="block text-text-1">{% trans "Leukerbad – Lötschental" %}</span>
+            <span
+                class="block text-xs text-text-2"
+            >{% trans "Moderate · old weak layer, gliding snow lower down" %}</span>
+        </span>
+    </li>
+</ul>

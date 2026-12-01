@@ -1,0 +1,25 @@
+{% load i18n %}
+{% comment %}
+apps/public/templates/public/claude/_example_problem.html — the "Today"
+example on /claude/ (SNOW-1606): Zermatt's one avalanche problem.
+
+The body of an includes/_assistant_exchange.html. The words are Claude's
+answer from get_avalanche_problems (CH-4222) on the examples' day; the
+picture is the problem's aspects and band in includes/_aspect_elevation.html,
+the same as on every problem card.
+
+Context (from apps.public.views._claude_examples):
+  zermatt_aspects   — the problem's aspect tokens.
+  zermatt_elevation — its ElevationBounds ("above 2,400 m").
+{% endcomment %}
+<p>
+    {% blocktrans trimmed %}
+        One problem: <strong>persistent weak layers</strong> in the old snowpack, on shady slopes (north-west round to
+        east) above about 2,400 m. Triggering is rare, but an avalanche can be quite large and the spots are hard to
+        recognise, so the SLF advises defensive route choice.
+    {% endblocktrans %}
+</p>
+<div class="rounded-tag bg-card-subtle p-3">
+    {% trans "Persistent weak layers" as problem_name %}
+    {% include "includes/_aspect_elevation.html" with title=problem_name aspects=zermatt_aspects elevation=zermatt_elevation only %}
+</div>

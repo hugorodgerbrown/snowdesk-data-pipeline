@@ -1,0 +1,27 @@
+{% load i18n components %}
+{% comment %}
+apps/public/templates/public/claude/_setup_claude_open.html — step 1 for
+Claude on /claude/ (SNOW-1606): open claude.ai/plugins, choose Add, then
+Add custom connector.
+
+A link rather than a path through the menus: the desktop app tucks the
+page away, and the link opens it in any of Claude's apps. The picture is a
+wireframe of that page, aria-hidden; the line under it says the same.
+{% endcomment %}
+<div class="{% card_classes padding='p-3' extra='flex flex-col gap-2' %}" aria-hidden="true">
+    <p class="font-mono text-meta uppercase tracking-widest text-text-3">{% trans "Claude · Plugins" %}</p>
+    <span class="self-start rounded-sm border border-border px-2 py-1 text-xs text-text-1">+ {% trans "Add" %}</span>
+    <span class="rounded-sm border border-border text-xs">
+        <span class="block px-2 py-1 text-text-2">{% trans "Browse plugins" %}</span>
+        <span class="block bg-tag px-2 py-1 font-semibold text-text-1">{% trans "Add custom connector" %}</span>
+    </span>
+</div>
+<p class="text-sm leading-prose text-text-2">
+    {% blocktrans trimmed %}
+        Open <a
+            class="underline text-text-1"
+            href="https://claude.ai/plugins"
+            data-testid="claude-plugins-link">claude.ai/plugins</a>, choose Add and then Add custom connector. The link
+        works from Claude's desktop app too, which tucks the page away.
+    {% endblocktrans %}
+</p>

@@ -1,0 +1,34 @@
+{% load i18n components %}
+{% comment %}
+apps/public/templates/public/claude/_connector_address.html — the connector
+address with its Copy button, on /claude/ (SNOW-1606).
+
+Drawn twice on the page: in the opening, and above the setup steps the
+address is pasted in. The address is plain selectable text in a <code>,
+outside the button, so it can be copied by hand with no JavaScript. The
+button is rendered ``hidden``; static/js/copy_text.js reveals it where the
+browser has a clipboard, writes ``data-copy-value`` on a click and says
+"Copied" for a moment, the word read from the page's strings <template>.
+
+button_classes rather than includes/_button.html: the partial carries no
+``hidden`` and no ``data-copy-value``.
+
+Context:
+  mcp_address — the connector address (set by public/claude.html).
+  testid      — ``data-testid`` on the address.
+{% endcomment %}
+<div class="flex max-w-xl items-center gap-1 rounded-pill border border-border bg-card p-1 pl-4">
+    <code
+        class="min-w-0 flex-1 break-all py-1.5 font-mono text-xs sm:text-sm text-text-1 select-all"
+        data-testid="{{ testid }}"
+    >{{ mcp_address }}</code>
+    <button
+        type="button"
+        class="{% button_classes variant='primary' size='compact' %} flex-none"
+        data-action="copy-text"
+        data-copy-value="{{ mcp_address }}"
+        hidden
+    >
+        {% trans "Copy" %}
+    </button>
+</div>

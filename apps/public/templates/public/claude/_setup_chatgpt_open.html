@@ -1,0 +1,24 @@
+{% load i18n components %}
+{% comment %}
+apps/public/templates/public/claude/_setup_chatgpt_open.html — step 1 for
+ChatGPT on /claude/ (SNOW-1606): Settings, then Plugins, then Add, then
+Add MCP server.
+
+The menu names are the ones Hugo saw on 1 December 2026; if ChatGPT renames
+them before the page ships, this follows what he sees (the user scope). The
+picture is a wireframe of that menu, aria-hidden; the line under it says the
+same.
+{% endcomment %}
+<div class="{% card_classes padding='p-3' extra='flex flex-col gap-2' %}" aria-hidden="true">
+    <p class="font-mono text-meta uppercase tracking-widest text-text-3">{% trans "ChatGPT · Settings · Plugins" %}</p>
+    <span class="self-start rounded-sm border border-border px-2 py-1 text-xs text-text-1">+ {% trans "Add" %}</span>
+    <span class="rounded-sm border border-border text-xs">
+        <span class="block px-2 py-1 text-text-2">{% trans "Browse plugins" %}</span>
+        <span class="block bg-tag px-2 py-1 font-semibold text-text-1">{% trans "Add MCP server" %}</span>
+    </span>
+</div>
+<p class="text-sm leading-prose text-text-2" data-testid="chatgpt-open-steps">
+    {% blocktrans trimmed %}
+        In ChatGPT, open Settings, then Plugins, choose Add and then Add MCP server.
+    {% endblocktrans %}
+</p>

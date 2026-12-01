@@ -1,0 +1,279 @@
+{% extends "public/base.html" %}
+{% comment %}
+apps/public/templates/public/claude.html — Snowdesk in Claude and other
+assistants (SNOW-1606).
+
+What an assistant connected to Snowdesk's MCP server (apps/mcp_server) can
+answer, and how to connect one. Four parts, from mockup B:
+
+1. The opening: what you can ask, the connector address with a Copy
+   button, and one example answer beside it (below it on a phone).
+2. "What you can ask": six example answers, each a real answer the
+   production MCP server gave on one day, which the page names
+   (apps.public.views.CLAUDE_EXAMPLES_DAY). Each is an
+   includes/_assistant_exchange.html; their bodies are under
+   public/claude/_example_*.html. They are a dated record, not today's
+   conditions, and are not refreshed.
+3. "Set up in a minute": a Claude · ChatGPT switch over three numbered
+   steps for each (public/claude/_setup_*.html). The switch is two real
+   radios (includes/_segmented_option.html) and CSS shows the panel whose
+   radio is checked (the group-has variants below), so it needs no
+   JavaScript; with CSS off both panels show, Claude first.
+4. A closing row: where answers come from, the bulletin is the authority,
+   and where to disconnect.
+
+The connector address is SITE_BASE_URL plus the MCP endpoint, as Help's
+Claude topic builds it, so staging shows its own. The Copy buttons are
+static/js/copy_text.js; their "Copied" comes from the strings <template>
+at the end of the content block.
+
+The share card is the page's own (static/social/og-claude.jpg, provenance
+in static/social/README.md), so this page overrides base.html's og_tags
+block in full, as templates/explorer/base.html does for the explorer.
+{% endcomment %}
+{% load i18n og_tags static %}
+
+{% block page_meta %}
+    {% trans "Ask Claude about the snow · Snowdesk" as page_title %}
+    {% trans "Connect Snowdesk to Claude or ChatGPT and ask about avalanche danger, avalanche problems, new snow and your trips in your own words. Real example answers, the connector address and three setup steps." as page_description %}
+    {% include "includes/_page_meta.html" with title=page_title description=page_description %}
+{% endblock page_meta %}
+
+{% block og_tags %}
+    <meta property="og:site_name" content="{{ SITE_NAME_DISPLAY }}">
+    <meta property="og:locale" content="{{ LANGUAGE_CODE|og_locale }}">
+    <meta property="og:image" content="{{ SITE_BASE_URL }}{% static 'social/og-claude.jpg' %}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta
+        property="og:image:alt"
+        content="{% trans 'Claude answering “What are the conditions like in Verbier today?” from Snowdesk.' %}"
+    >
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="{{ SITE_BASE_URL }}{% static 'social/og-claude.jpg' %}">
+    <meta
+        name="twitter:image:alt"
+        content="{% trans 'Claude answering “What are the conditions like in Verbier today?” from Snowdesk.' %}"
+    >
+{% endblock og_tags %}
+
+{% block content %}
+    {% url "api:mcp:endpoint" as mcp_path %}
+    {% url "accounts:settings" as settings_url %}
+    {% with mcp_address=SITE_BASE_URL|add:mcp_path %}
+        <main class="font-sans w-full max-w-grid-max mx-auto px-4 py-8 md:py-12 flex-1">
+            {# -------------------------------------------------------------- #}
+            {# The opening                                                    #}
+            {# -------------------------------------------------------------- #}
+            <section
+                class="grid gap-8 md:grid-cols-2 md:items-center md:gap-10"
+                aria-labelledby="claude-heading"
+                data-testid="claude-hero"
+            >
+                <div class="min-w-0">
+                    {% trans "Snowdesk in Claude" as hero_eyebrow %}
+                    {% include "includes/_eyebrow.html" with text=hero_eyebrow tag="p" class_extra="mb-3" only %}
+                    <h1
+                        id="claude-heading"
+                        class="text-3xl md:text-5xl font-semibold tracking-tight text-text-1 mb-4"
+                    >
+                        {% trans "Ask Claude about the snow." %}
+                    </h1>
+                    <p class="text-base leading-prose text-text-2 mb-6">
+                        {% blocktrans trimmed %}
+                            Danger, avalanche problems, new snow, the forecast and your trips, for every region Snowdesk
+                            covers in Switzerland, Austria, Italy and France. In your own words, with the source in
+                            every answer.
+                        {% endblocktrans %}
+                    </p>
+                    {% include "public/claude/_connector_address.html" with testid="claude-address" %}
+                    <p class="mt-3 text-sm text-text-2">
+                        {% trans "Free with a Snowdesk account." %}
+                        <a
+                            class="underline underline-offset-2 text-text-1"
+                            href="#setup"
+                        >{% trans "Set up in a minute" %}&nbsp;↓</a>
+                    </p>
+                </div>
+                <div class="min-w-0 rounded-card bg-accent-tint p-3 md:p-6">
+                    {% trans "Is the danger rising or falling in Verbier?" as hero_question %}
+                    {% trans "SLF bulletins · Martigny–Verbier (CH-4115) · 25 Nov – 1 Dec" as hero_source %}
+                    {% include "includes/_assistant_exchange.html" with question=hero_question tools="get_danger_trend" body_template="public/claude/_example_trend.html" source=hero_source testid="claude-hero-exchange" %}
+                </div>
+            </section>
+
+            {# -------------------------------------------------------------- #}
+            {# What you can ask                                               #}
+            {# -------------------------------------------------------------- #}
+            <section class="mt-14 md:mt-20" aria-labelledby="claude-examples-heading">
+                <h2 id="claude-examples-heading" class="text-2xl font-semibold tracking-tight text-text-1">
+                    {% trans "What you can ask" %}
+                </h2>
+                <p class="mt-1 text-sm text-text-2" data-testid="claude-examples-day">
+                    {% blocktrans trimmed with day=examples_day|date:"l j F Y" %}
+                        Real answers from {{ day }}.
+                    {% endblocktrans %}
+                </p>
+                <ol class="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-3" data-testid="claude-examples">
+                    <li class="flex min-w-0 flex-col gap-2" data-testid="claude-example">
+                        {% trans "Today" as label %}
+                        {% include "includes/_eyebrow.html" with text=label tag="p" only %}
+                        {% trans "What should I watch for in Zermatt today?" as question %}
+                        {% trans "SLF bulletin · Zermatt (CH-4222) · 1 Dec" as source %}
+                        {% include "includes/_assistant_exchange.html" with question=question tools="get_avalanche_problems" body_template="public/claude/_example_problem.html" source=source class_extra="flex-1" %}
+                    </li>
+                    <li class="flex min-w-0 flex-col gap-2" data-testid="claude-example">
+                        {% trans "This week" as label %}
+                        {% include "includes/_eyebrow.html" with text=label tag="p" only %}
+                        {% trans "Is the danger rising or falling in Verbier?" as question %}
+                        {% trans "SLF bulletins · Martigny–Verbier (CH-4115) · 25 Nov – 1 Dec" as source %}
+                        {% include "includes/_assistant_exchange.html" with question=question tools="get_danger_trend" body_template="public/claude/_example_trend.html" source=source class_extra="flex-1" %}
+                    </li>
+                    <li class="flex min-w-0 flex-col gap-2" data-testid="claude-example">
+                        {% trans "Where to go" as label %}
+                        {% include "includes/_eyebrow.html" with text=label tag="p" only %}
+                        {% trans "Which Valais regions are quietest today?" as question %}
+                        {% trans "SLF bulletins · Valais (CH-4) · 1 Dec" as source %}
+                        {% include "includes/_assistant_exchange.html" with question=question tools="get_regional_snapshot · get_avalanche_problems" body_template="public/claude/_example_regions.html" source=source class_extra="flex-1" %}
+                    </li>
+                    <li class="flex min-w-0 flex-col gap-2" data-testid="claude-example">
+                        {% trans "On a map" as label %}
+                        {% include "includes/_eyebrow.html" with text=label tag="p" only %}
+                        {% trans "Show me the danger map for the Valais" as question %}
+                        {% trans "Interactive map · SLF bulletins · Valais (CH-4) · 1 Dec" as source %}
+                        {% include "includes/_assistant_exchange.html" with question=question tools="show_danger_map" body_template="public/claude/_example_map.html" source=source class_extra="flex-1" %}
+                    </li>
+                    <li class="flex min-w-0 flex-col gap-2" data-testid="claude-example">
+                        {% trans "Plan a trip" as label %}
+                        {% include "includes/_eyebrow.html" with text=label tag="p" only %}
+                        {% trans "Plan a tour from Arolla on Saturday for two of us" as question %}
+                        {% trans "SAC route · Snowdesk forecast · Arolla · 5 Dec · your trips" as source %}
+                        {% include "includes/_assistant_exchange.html" with question=question tools="find_trip_options · create_trip" body_template="public/claude/_example_trip.html" source=source class_extra="flex-1" %}
+                    </li>
+                    <li class="flex min-w-0 flex-col gap-2" data-testid="claude-example">
+                        {% trans "New snow" as label %}
+                        {% include "includes/_eyebrow.html" with text=label tag="p" only %}
+                        {% trans "How much snow has fallen at Verbier this week?" as question %}
+                        {% trans "Open-Meteo · Ruinettes, 2,177 m · 25 Nov – 1 Dec" as source %}
+                        {% include "includes/_assistant_exchange.html" with question=question tools="get_location_weather" body_template="public/claude/_example_snow.html" source=source class_extra="flex-1" %}
+                    </li>
+                </ol>
+            </section>
+
+            {# -------------------------------------------------------------- #}
+            {# Set up in a minute                                             #}
+            {# -------------------------------------------------------------- #}
+            <section
+                id="setup"
+                class="group/setup mt-14 md:mt-20 scroll-mt-20 rounded-card border border-border bg-card p-5 md:p-8"
+                aria-labelledby="claude-setup-heading"
+                data-testid="claude-setup"
+            >
+                <h2 id="claude-setup-heading" class="text-2xl font-semibold tracking-tight text-text-1">
+                    {% trans "Set up in a minute" %}
+                </h2>
+                <p class="mt-1 mb-5 text-sm leading-prose text-text-2">
+                    {% blocktrans trimmed %}
+                        Works in Claude on the web, desktop and phone, in ChatGPT, and in any assistant that supports
+                        MCP connectors.
+                    {% endblocktrans %}
+                </p>
+                {% include "public/claude/_connector_address.html" with testid="claude-setup-address" %}
+                <fieldset class="mt-6">
+                    <legend class="sr-only">{% trans "Your assistant" %}</legend>
+                    <div class="inline-flex rounded-pill border border-border bg-card p-0.5">
+                        {% include "includes/_segmented_option.html" with name="assistant" value="claude" label="Claude" checked=True only %}
+                        {% include "includes/_segmented_option.html" with name="assistant" value="chatgpt" label="ChatGPT" only %}
+                    </div>
+                </fieldset>
+
+                {# Shown unless ChatGPT is chosen; with CSS off, both panels show. #}
+                <div
+                    class="mt-6 group-has-[[value=chatgpt]:checked]/setup:hidden"
+                    data-setup-panel="claude"
+                    data-testid="claude-setup-panel-claude"
+                >
+                    <ol class="grid gap-8 md:grid-cols-3 md:gap-6">
+                        {% trans "Open Claude's plugins" as step_title %}
+                        {% include "public/claude/_setup_step.html" with number=1 title=step_title step_template="public/claude/_setup_claude_open.html" %}
+                        {% trans "Paste the Snowdesk address" as step_title %}
+                        {% include "public/claude/_setup_step.html" with number=2 title=step_title step_template="public/claude/_setup_claude_paste.html" %}
+                        {% trans "Approve on Snowdesk" as step_title %}
+                        {% include "public/claude/_setup_step.html" with number=3 title=step_title step_template="public/claude/_setup_approve.html" assistant="Claude" %}
+                    </ol>
+                    <p class="mt-6 text-sm leading-prose text-text-2" data-testid="claude-setup-any-assistant">
+                        {% trans "Any other assistant that supports MCP connectors connects the same way." %}
+                    </p>
+                </div>
+                <div
+                    class="mt-6 hidden group-has-[[value=chatgpt]:checked]/setup:block"
+                    data-setup-panel="chatgpt"
+                    data-testid="claude-setup-panel-chatgpt"
+                >
+                    <ol class="grid gap-8 md:grid-cols-3 md:gap-6">
+                        {% trans "Open ChatGPT's plugins" as step_title %}
+                        {% include "public/claude/_setup_step.html" with number=1 title=step_title step_template="public/claude/_setup_chatgpt_open.html" %}
+                        {% trans "Paste the Snowdesk address" as step_title %}
+                        {% include "public/claude/_setup_step.html" with number=2 title=step_title step_template="public/claude/_setup_chatgpt_paste.html" %}
+                        {% trans "Approve on Snowdesk" as step_title %}
+                        {% include "public/claude/_setup_step.html" with number=3 title=step_title step_template="public/claude/_setup_approve.html" assistant="ChatGPT" %}
+                    </ol>
+                    <p class="mt-6 text-sm leading-prose text-text-2" data-testid="chatgpt-plan-caveat">
+                        {% blocktrans trimmed %}
+                            Adding your own MCP server depends on your ChatGPT plan.
+                            <a
+                                class="underline text-text-1"
+                                href="https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt"
+                                rel="noopener"
+                                data-testid="chatgpt-help-link">OpenAI lists which plans can</a>.
+                        {% endblocktrans %}
+                    </p>
+                    <p class="mt-2 text-sm leading-prose text-text-2" data-testid="claude-setup-any-assistant">
+                        {% trans "Any other assistant that supports MCP connectors connects the same way." %}
+                    </p>
+                </div>
+            </section>
+
+            {# -------------------------------------------------------------- #}
+            {# Closing row                                                    #}
+            {# -------------------------------------------------------------- #}
+            <section
+                class="mt-14 md:mt-20 grid gap-6 border-t border-border pt-8 md:grid-cols-3"
+                aria-label="{% trans 'About the answers' %}"
+                data-testid="claude-closing"
+            >
+                <div>
+                    <h2 class="text-sm font-semibold text-text-1">{% trans "Every answer says where it's from" %}</h2>
+                    <p class="mt-1 text-sm leading-prose text-text-2" data-testid="claude-closing-source">
+                        {% trans "The region, the day and the bulletin, so you can check it." %}
+                    </p>
+                </div>
+                <div>
+                    <h2 class="text-sm font-semibold text-text-1">{% trans "The bulletin is the authority" %}</h2>
+                    <p class="mt-1 text-sm leading-prose text-text-2" data-testid="claude-closing-authority">
+                        {% trans "An assistant summarises it. Read the bulletin itself before you decide on the mountain." %}
+                    </p>
+                </div>
+                <div>
+                    <h2 class="text-sm font-semibold text-text-1">{% trans "Disconnect any time" %}</h2>
+                    <p class="mt-1 text-sm leading-prose text-text-2" data-testid="claude-closing-disconnect">
+                        {% blocktrans trimmed %}
+                            Every assistant you connect is listed under Connected apps in
+                            <a
+                                class="underline text-text-1"
+                                href="{{ settings_url }}"
+                                data-testid="claude-settings-link">your settings</a>, where you can disconnect it.
+                        {% endblocktrans %}
+                    </p>
+                </div>
+            </section>
+        </main>
+    {% endwith %}
+    <template id="copy-text-strings-template">
+        <span data-string="copied">{% trans "Copied" %}</span>
+    </template>
+{% endblock content %}
+
+{% block extra_js %}
+    <script defer src="{% static 'js/copy_text.js' %}"></script>
+{% endblock extra_js %}

@@ -1,0 +1,39 @@
+{% load i18n components %}
+{% comment %}
+apps/public/templates/public/claude/_setup_approve.html — step 3 for every
+assistant on /claude/ (SNOW-1606): approve the connection on Snowdesk.
+
+The picture is a wireframe of Snowdesk's own consent page
+(apps/oauth/templates/mcp_auth/authorize.html), and copies its words: the
+same heading message and the same Allow and Cancel labels, so a
+translation or a rewording of the real page reaches this one.
+tests/public/test_claude_page.py renders both and compares them, so the
+two cannot drift apart silently.
+
+Who may approve is apps.oauth.policy.verified_account: an active account
+with a confirmed address. The line under the picture says so.
+
+Context:
+  assistant — the assistant's name ("Claude", "ChatGPT").
+{% endcomment %}
+<div class="{% card_classes padding='p-3' extra='flex flex-col gap-2' %}" aria-hidden="true">
+    <p class="font-mono text-meta uppercase tracking-widest text-text-3">Snowdesk</p>
+    <p class="text-sm font-semibold text-text-1" data-testid="claude-approve-heading">
+        {% blocktrans trimmed with name=assistant %}
+            Connect {{ name }} to Snowdesk?
+        {% endblocktrans %}
+    </p>
+    <span class="flex gap-2 text-xs">
+        <span
+            class="rounded-pill bg-text-1 px-3 py-1 text-card"
+            data-testid="claude-approve-allow"
+        >{% trans "Allow" %}</span>
+        <span class="rounded-pill px-3 py-1 text-text-2" data-testid="claude-approve-cancel">{% trans "Cancel" %}</span>
+    </span>
+</div>
+<p class="text-sm leading-prose text-text-2" data-testid="claude-setup-account">
+    {% blocktrans trimmed with name=assistant %}
+        {{ name }} sends you to Snowdesk to sign in and approve. You need a free Snowdesk account with a confirmed email
+        address.
+    {% endblocktrans %}
+</p>
