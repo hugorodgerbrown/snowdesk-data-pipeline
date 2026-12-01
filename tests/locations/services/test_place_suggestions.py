@@ -19,7 +19,9 @@ from typing import Any
 
 import pytest
 from django.contrib.admin.models import LogEntry
+from django.contrib.auth import get_user_model
 from django.core import mail
+from django.db import connection
 from django.utils import timezone
 from freezegun import freeze_time
 
@@ -277,6 +279,37 @@ class TestDailyCap:
                 _suggest(place, reader)
         with freeze_time("2026-12-02 09:00:01+00:00"):
             assert _suggest(place, reader).status == STATUS.OPEN
+
+    def test_the_readers_row_is_locked_before_the_count(
+        self, place: Location, reader: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Two sends at once queue on the reader's row, so neither reads a stale nine.
+
+        The suite runs on SQLite, where ``select_for_update`` is a no-op and
+        a two-thread race cannot be staged, so this pins the order instead:
+        the lock on the reader's row is taken inside the transaction before
+        the cap is counted.
+        """
+        calls: list[str] = []
+        manager = type(get_user_model().objects)
+        real_lock = manager.select_for_update
+        real_count = type(PlaceSuggestion.objects.all()).count
+
+        def lock(self: Any, *args: Any, **kwargs: Any) -> Any:
+            calls.append(f"lock in_atomic={connection.in_atomic_block}")
+            return real_lock(self, *args, **kwargs)
+
+        def count(self: Any) -> int:
+            calls.append("count")
+            return int(real_count(self))
+
+        monkeypatch.setattr(manager, "select_for_update", lock)
+        monkeypatch.setattr(type(PlaceSuggestion.objects.all()), "count", count)
+
+        _suggest(place, reader)
+
+        assert calls[0] == "lock in_atomic=True"
+        assert "count" in calls[1:]
 
     def test_another_readers_suggestions_do_not_count(
         self, place: Location, reader: Any
