@@ -566,6 +566,35 @@ class TestPlaceSuggestionAdmin:
             reverse("admin:locations_placesuggestion_changelist"), data, follow=True
         )
 
+    def test_a_suggestion_cannot_be_added_here(self, staff_client: Client) -> None:
+        """A suggestion comes only from a reader, so the add view is refused."""
+        response = staff_client.get(reverse("admin:locations_placesuggestion_add"))
+
+        assert response.status_code == 403
+
+    def test_an_edit_cannot_change_a_suggestion(self, staff_client: Client) -> None:
+        """Every field is read-only, so a post cannot publish an unvalidated value."""
+        suggestion = PlaceSuggestionFactory.create(
+            location=LocationFactory.create(place=True),
+            field=PlaceSuggestion.FIELD.WEBSITE,
+            value="https://bruson.ch",
+            status=PlaceSuggestion.STATUS.CHECKED,
+        )
+        url = reverse("admin:locations_placesuggestion_change", args=[suggestion.pk])
+
+        staff_client.post(
+            url,
+            {
+                "field": PlaceSuggestion.FIELD.WEBSITE,
+                "value": "javascript:alert(1)",
+                "source": "edited",
+            },
+        )
+
+        suggestion.refresh_from_db()
+        assert suggestion.value == "https://bruson.ch"
+        assert suggestion.source != "edited"
+
     def test_the_queue_names_the_place_fact_value_source_and_sender(
         self, staff_client: Client
     ) -> None:

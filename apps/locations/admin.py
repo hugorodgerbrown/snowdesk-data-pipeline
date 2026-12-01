@@ -449,8 +449,10 @@ class PlaceCandidateAdmin(admin.ModelAdmin):
 class PlaceSuggestionAdmin(admin.ModelAdmin):
     """Admin view for PlaceSuggestion — readers' facts for places (SNOW-1610).
 
-    The one public surface that names a suggestion's sender. ``status`` is
-    read-only: only ``apps.locations.services.place_suggestions`` writes it.
+    The one public surface that names a suggestion's sender. Every field is
+    read-only and nothing can be added here: a suggestion's payload is
+    validated only by ``place_suggestions.suggest``, and only that module
+    writes its status, so an admin edit cannot publish an unvalidated value.
     """
 
     list_display = [
@@ -465,8 +467,12 @@ class PlaceSuggestionAdmin(admin.ModelAdmin):
     list_filter = ["status", "field"]
     search_fields = ["location__name", "value", "source", "user__email"]
     list_select_related = ["location", "user"]
-    raw_id_fields = ["location", "user", "checked_by"]
     readonly_fields = [
+        "location",
+        "user",
+        "field",
+        "value",
+        "source",
         "status",
         "checked_by",
         "checked_at",
@@ -476,6 +482,10 @@ class PlaceSuggestionAdmin(admin.ModelAdmin):
         "updated_at",
     ]
     actions = ["check_suggestions", "reject_suggestions"]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse adding: a suggestion comes only from a reader, through ``suggest``."""
+        return False
 
     def _review(
         self,
