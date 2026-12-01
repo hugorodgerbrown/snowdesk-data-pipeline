@@ -27,6 +27,18 @@ loaded by ``import_place_candidates``), in batches of about fifty a region:
   candidate of a batch. An approval lists the place through the same helper
   as ``create_place`` (``_list_place``), with its OSM id and alternate names.
 
+SNOW-1610 adds the review of readers' suggestions for places
+(``PlaceSuggestion``, sent from a place's sheet), through
+``apps.locations.services.place_suggestions`` as the admin does:
+
+* ``list_place_suggestions`` — **reads.** The open suggestions (or those of
+  another status), newest first, each with its place, fact, value, source
+  and sender — staff-only, so the sender is named.
+* ``check_place_suggestion`` — **writes.** Accept one: the fact's checked
+  value; a "Not a ski village?" takes the place off the list.
+* ``reject_place_suggestion`` — **writes.** Turn one down; its sender is
+  emailed.
+
 All follow ``apps.mcp_server.resort_tools``: preview first (``commit``
 false writes nothing), then commit; a ``source`` is required and every
 write records one admin ``LogEntry`` against the staff account, plus a
@@ -44,10 +56,11 @@ from typing import Any
 
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.db import transaction
-from django.utils import timezone
 
-from apps.locations.models import Location, PlaceCandidate
+from apps.locations.models import Location, PlaceCandidate, PlaceSuggestion
+from apps.locations.services import place_suggestions
 from apps.locations.services.place_candidates import band
+from apps.locations.services.places import PlaceIsCurated, unlist_place
 from apps.mcp_server.resort_tools import (
     _COMMIT_SCHEMA,
     _SOURCE_SCHEMA,
@@ -343,21 +356,16 @@ def remove_place(
             ),
         }
     with transaction.atomic():
-        # set_resort_pin(place=…) takes the same row lock to adopt a place, so
-        # re-check under it: a place curated since the check above is refused.
-        locked = Location.objects.select_for_update().get(pk=location.pk)
-        if not Location.objects.places().filter(pk=locked.pk).exists():
+        # The shared step (apps.locations.services.places, SNOW-1610): it
+        # re-checks under the row lock set_resort_pin(place=…) takes, and
+        # drops an approved candidate so a refresh never re-lists it.
+        try:
+            locked = unlist_place(location)
+        except PlaceIsCurated as exc:
             raise ToolError(
-                f"{locked.name} became a resort while this ran; use "
+                f"{location.name} became a resort while this ran; use "
                 "retire_resort to take it off the map."
-            )
-        locked.listed = False
-        locked.save(update_fields=["listed", "updated_at"])
-        # SNOW-1609: a place approved from a candidate stays off the list for
-        # good — its candidate is dropped, so a refresh never re-lists it.
-        PlaceCandidate.objects.filter(
-            location=locked, status=PlaceCandidate.STATUS.APPROVED
-        ).update(status=PlaceCandidate.STATUS.DROPPED, updated_at=timezone.now())
+            ) from exc
         entry = _audit(
             actor,
             locked,
@@ -754,6 +762,158 @@ def _apply_decision(
 
 
 # ---------------------------------------------------------------------------
+# Readers' suggestions (SNOW-1610)
+# ---------------------------------------------------------------------------
+
+SUGGESTION_STATUSES = tuple(status.lower() for status in PlaceSuggestion.STATUS.values)
+
+
+def _suggestion_row(suggestion: PlaceSuggestion) -> dict[str, Any]:
+    """Return one suggestion as the list tool shows it, its sender named."""
+    return {
+        "suggestion_id": suggestion.pk,
+        "place": suggestion.location.name,
+        "short_id": suggestion.location.short_id,
+        "field": suggestion.field,
+        "fact": suggestion.get_field_display(),
+        "value": place_suggestions.display_value(suggestion.field, suggestion.value),
+        "source": suggestion.source,
+        "sender": suggestion.user.email if suggestion.user else None,
+        "status": suggestion.status,
+        "created_at": suggestion.created_at.isoformat(),
+    }
+
+
+def list_place_suggestions(status: str, limit: int) -> dict[str, Any]:
+    """Return readers' suggestions of one status, newest first.
+
+    Args:
+        status: ``open``, ``checked`` or ``rejected``.
+        limit: How many to return.
+
+    Returns:
+        ``status``, ``total`` (of that status), ``suggestions`` and
+        ``summary``.
+
+    """
+    found = PlaceSuggestion.objects.filter(status=status.upper()).select_related(
+        "location", "user"
+    )
+    total = found.count()
+    rows = [_suggestion_row(suggestion) for suggestion in found[:limit]]
+    return {
+        "status": status,
+        "total": total,
+        "suggestions": rows,
+        "summary": f"{total} {status} place suggestion(s); showing {len(rows)}.",
+    }
+
+
+def _suggestion(suggestion_id: int) -> PlaceSuggestion:
+    """Return a suggestion by id, its place and sender loaded.
+
+    Raises:
+        ToolError: No suggestion has that id.
+
+    """
+    found = (
+        PlaceSuggestion.objects.select_related("location", "user")
+        .filter(pk=suggestion_id)
+        .first()
+    )
+    if found is None:
+        raise ToolError(f"No place suggestion has id {suggestion_id}.")
+    return found
+
+
+def _review_suggestion(
+    suggestion_id: int,
+    source: str,
+    commit: bool,
+    actor: Any,
+    *,
+    checking: bool,
+) -> dict[str, Any]:
+    """Preview or commit checking or rejecting one suggestion.
+
+    Raises:
+        ToolError: No such suggestion, or the service refuses the decision.
+
+    """
+    suggestion = _suggestion(suggestion_id)
+    refusal = (
+        place_suggestions.check_refusal(suggestion)
+        if checking
+        else place_suggestions.reject_refusal(suggestion)
+    )
+    if refusal is not None:
+        raise ToolError(refusal)
+    preview = (
+        place_suggestions.preview_check(suggestion)
+        if checking
+        else place_suggestions.preview_reject(suggestion)
+    )
+    row = _suggestion_row(suggestion)
+    if not commit:
+        return {
+            **row,
+            "committed": False,
+            "log_entry_id": None,
+            "summary": f"Preview: {preview}",
+        }
+    apply = place_suggestions.check if checking else place_suggestions.reject
+    try:
+        decided, entry = apply(suggestion, actor=actor, note=source)
+    except place_suggestions.ReviewRefused as refused:
+        raise ToolError(str(refused)) from refused
+    return {
+        **row,
+        "status": decided.status,
+        "committed": True,
+        "log_entry_id": entry.pk,
+        "summary": f"{'Checked' if checking else 'Rejected'}: {preview}",
+    }
+
+
+def check_place_suggestion(
+    suggestion_id: int, source: str, commit: bool, actor: Any
+) -> dict[str, Any]:
+    """Preview or commit checking one reader's suggestion for a place.
+
+    Args:
+        suggestion_id: The suggestion's id, as list_place_suggestions gave it.
+        source: Why; recorded with the decision.
+        commit: False to preview, True to write.
+        actor: The staff user deciding.
+
+    Returns:
+        The suggestion's row, with ``committed``, ``log_entry_id`` and a
+        ``summary`` saying what the sheet will show.
+
+    """
+    return _review_suggestion(suggestion_id, source, commit, actor, checking=True)
+
+
+def reject_place_suggestion(
+    suggestion_id: int, source: str, commit: bool, actor: Any
+) -> dict[str, Any]:
+    """Preview or commit rejecting one reader's suggestion for a place.
+
+    Args:
+        suggestion_id: The suggestion's id, as list_place_suggestions gave it.
+        source: Why; recorded with the decision, never sent to the reader.
+        commit: False to preview, True to write.
+        actor: The staff user deciding.
+
+    Returns:
+        The suggestion's row, with ``committed``, ``log_entry_id`` and a
+        ``summary``.
+
+    """
+    return _review_suggestion(suggestion_id, source, commit, actor, checking=False)
+
+
+# ---------------------------------------------------------------------------
 # JSON-RPC adapters
 # ---------------------------------------------------------------------------
 
@@ -784,6 +944,40 @@ def _handle_remove_place(arguments: dict[str, Any], actor: Any) -> dict[str, Any
         _source(arguments),
         _commit(arguments),
         actor,
+    )
+
+
+def _suggestion_id(arguments: dict[str, Any]) -> int:
+    """Return the required ``suggestion_id`` argument, a positive whole number."""
+    value = arguments.get("suggestion_id")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ToolError("'suggestion_id' must be a positive whole number.")
+    return value
+
+
+def _handle_list_place_suggestions(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Validate ``list_place_suggestions`` arguments and call it."""
+    status = str(arguments.get("status", "open")).strip().lower()
+    if status not in SUGGESTION_STATUSES:
+        raise ToolError(f"'status' must be one of {', '.join(SUGGESTION_STATUSES)}.")
+    return list_place_suggestions(status, _limit(arguments))
+
+
+def _handle_check_place_suggestion(
+    arguments: dict[str, Any], actor: Any
+) -> dict[str, Any]:
+    """Validate ``check_place_suggestion`` arguments and call it."""
+    return check_place_suggestion(
+        _suggestion_id(arguments), _source(arguments), _commit(arguments), actor
+    )
+
+
+def _handle_reject_place_suggestion(
+    arguments: dict[str, Any], actor: Any
+) -> dict[str, Any]:
+    """Validate ``reject_place_suggestion`` arguments and call it."""
+    return reject_place_suggestion(
+        _suggestion_id(arguments), _source(arguments), _commit(arguments), actor
     )
 
 
@@ -881,6 +1075,11 @@ _LIMIT_SCHEMA: dict[str, Any] = {
     "description": (
         f"How many to return (default {DEFAULT_BATCH}, at most {MAX_BATCH})."
     ),
+}
+
+_SUGGESTION_ID_SCHEMA: dict[str, Any] = {
+    "type": "integer",
+    "description": "The suggestion's id, as list_place_suggestions gave it.",
 }
 
 
@@ -1032,5 +1231,73 @@ PLACE_TOOLS: dict[str, ToolSpec] = {
         handler=_handle_review_place_candidates,
         writes=True,
         idempotent=False,
+    ),
+    "list_place_suggestions": ToolSpec(
+        name="list_place_suggestions",
+        description=(
+            "List readers' suggestions for places on this environment, newest "
+            "first: facts (lifts, base lift height, top lift height, website, "
+            "why it matters) or 'Not a ski village', each with its place, "
+            "value, source and the sender's email (staff only; readers never "
+            "see a sender). Open ones show on the place's sheet as unchecked. "
+            "Decide each with check_place_suggestion or "
+            "reject_place_suggestion. Writes nothing."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": list(SUGGESTION_STATUSES),
+                    "description": "Which to list (default open).",
+                },
+                "limit": _LIMIT_SCHEMA,
+            },
+        },
+        handler=_handle_list_place_suggestions,
+    ),
+    "check_place_suggestion": ToolSpec(
+        name="check_place_suggestion",
+        description=(
+            "Check one reader's suggestion for a place: its value becomes the "
+            "fact's checked one, read 'From skiers · checked' with no Add, "
+            "and the place's status line lights Described. A checked 'Not a "
+            "ski village' takes the place off the list as remove_place does. "
+            "Refused when the fact already has a checked value, the place is "
+            "now a resort or has been removed, or the suggestion is decided. "
+            "Preview first (commit false), show the operator the summary, and "
+            "commit only when they confirm."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "suggestion_id": _SUGGESTION_ID_SCHEMA,
+                "source": _SOURCE_SCHEMA,
+                "commit": _COMMIT_SCHEMA,
+            },
+            "required": ["suggestion_id", "source", "commit"],
+        },
+        handler=_handle_check_place_suggestion,
+        writes=True,
+    ),
+    "reject_place_suggestion": ToolSpec(
+        name="reject_place_suggestion",
+        description=(
+            "Reject one reader's suggestion for a place: it leaves the sheet, "
+            "and its sender is emailed that it was not accepted (the source "
+            "given here is recorded, never sent). Preview first (commit "
+            "false), and commit only when the operator confirms."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "suggestion_id": _SUGGESTION_ID_SCHEMA,
+                "source": _SOURCE_SCHEMA,
+                "commit": _COMMIT_SCHEMA,
+            },
+            "required": ["suggestion_id", "source", "commit"],
+        },
+        handler=_handle_reject_place_suggestion,
+        writes=True,
     ),
 }

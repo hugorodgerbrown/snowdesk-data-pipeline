@@ -1,0 +1,59 @@
+{% load i18n components %}
+{% comment %}
+public/partials/_place_suggest_form.html — the inline form a reader sends a
+suggestion for a place with (SNOW-1610): a fact's value and its source, or,
+for "Not a ski village?", the source alone.
+
+Hidden until its toggle ([data-suggest-toggle], aria-controls this form's
+id) opens it. The sheet's body arrives over fetch, so htmx never sees it:
+map_place_sheet.js takes the submit, posts it with ``HX-Request: true`` to
+``place_suggest.place_suggest_partial`` and re-reads the sheet on success,
+or toasts the refusal's message.
+
+Context:
+    form_id     : str  — the form's id, the toggle's aria-controls.
+    suggest_url : str  — where it posts.
+    field       : str  — the PlaceSuggestion.FIELD value.
+    label       : str  — the fact's label, for the value's accessible name.
+    input       : dict or None — ``{type, min, max, maxlength}`` for the
+                  value; None for a removal, which has no value.
+    csrf_token  : the page's token.
+{% endcomment %}
+<form
+    id="{{ form_id }}"
+    action="{{ suggest_url }}"
+    method="post"
+    hidden
+    data-place-suggest-form
+    class="mt-2 grid gap-2 text-left"
+>
+    {% csrf_token %}
+    <input type="hidden" name="field" value="{{ field }}">
+    {% if input %}
+        <input
+            name="value"
+            type="{{ input.type }}"
+            required
+            {% if input.min is not None %}min="{{ input.min }}"{% endif %}
+            {% if input.max %}max="{{ input.max }}" step="1" inputmode="numeric"{% endif %}
+            {% if input.maxlength %}maxlength="{{ input.maxlength }}"{% endif %}
+            aria-label="{{ label }}"
+            placeholder="{{ label }}"
+            class="{% input_classes size='compact' extra='text-base' %}"
+        >
+    {% endif %}
+    {% trans "Where is this from?" as source_label %}
+    <input
+        name="source"
+        type="text"
+        required
+        maxlength="255"
+        aria-label="{{ source_label }}"
+        placeholder="{% trans 'Source, e.g. the lift map' %}"
+        class="{% input_classes size='compact' extra='text-base' %}"
+    >
+    <div class="flex justify-end">
+        {% trans "Send" as send_label %}
+        {% include "includes/_button.html" with label=send_label size="compact" only %}
+    </div>
+</form>

@@ -65,7 +65,12 @@ from apps.ingest.models import (
     SourceWeather,
     content_hash,
 )
-from apps.locations.models import Location, PlaceCandidate, ResortLocation
+from apps.locations.models import (
+    Location,
+    PlaceCandidate,
+    PlaceSuggestion,
+    ResortLocation,
+)
 from apps.map.models import Map3dDeviceTest
 from apps.observations.models import FieldObservation
 from apps.regions.models import (
@@ -730,6 +735,33 @@ class PlaceCandidateFactory(factory.django.DjangoModelFactory[PlaceCandidate]):
     status = PlaceCandidate.STATUS.PENDING
     match_score = 0
     match_reason = ""
+
+
+class PlaceSuggestionFactory(factory.django.DjangoModelFactory[PlaceSuggestion]):
+    """
+    Factory for PlaceSuggestion instances (SNOW-1610).
+
+    Defaults to an open "Lifts = 12" suggestion from a fresh reader for a
+    fresh listed place. Pass ``field=PlaceSuggestion.FIELD.REMOVAL`` with
+    ``value=""`` for a "Not a ski village?".
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = PlaceSuggestion
+
+    location = factory.SubFactory(LocationFactory, place=True)
+    # UserFactory is defined further down, so it is named by path.
+    user = factory.SubFactory(
+        "tests.factories.UserFactory",
+        is_staff=False,
+        email=factory.Sequence(lambda n: f"skier{n}@example.com"),
+    )
+    field = PlaceSuggestion.FIELD.LIFTS
+    value = "12"
+    source = "The lift map at the station"
+    status = PlaceSuggestion.STATUS.OPEN
 
 
 class ResortLocationFactory(factory.django.DjangoModelFactory[ResortLocation]):

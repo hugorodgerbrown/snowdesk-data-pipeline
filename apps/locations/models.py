@@ -15,6 +15,9 @@ Defines the two models that make ``Location`` the domain primitive
 * ``PlaceCandidate`` — a village from OpenStreetMap waiting for staff to
   approve or drop it as a listed place (SNOW-1609). Operations data, never
   synced; an approved one points at the ``Location`` it became.
+* ``PlaceSuggestion`` — a fact a signed-in reader suggested for a listed
+  place, or their "Not a ski village?" (SNOW-1610). Shown unchecked until
+  staff check or reject it; user data, never synced.
 
 **A row exists for a place we keep.** A transient coordinate — a live GPS
 fix, a GPX trackpoint — is resolved *against* locations without minting one.
@@ -47,10 +50,13 @@ import logging
 import secrets
 from typing import TYPE_CHECKING
 
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
 
@@ -1033,6 +1039,191 @@ class PlaceCandidate(BaseModel):
             f"{self.name} {self.osm_id} ({self.get_settlement_display()}) "
             f"[{self.status} {self.match_score}]"
         )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# PlaceSuggestion
+# ---------------------------------------------------------------------------
+
+
+class PlaceSuggestionQuerySet(models.QuerySet["PlaceSuggestion"]):
+    """Custom queryset for PlaceSuggestion."""
+
+    def open(self) -> "PlaceSuggestionQuerySet":
+        """Return the suggestions waiting for staff."""
+        return self.filter(status=PlaceSuggestion.STATUS.OPEN)
+
+    def checked(self) -> "PlaceSuggestionQuerySet":
+        """Return the suggestions staff checked."""
+        return self.filter(status=PlaceSuggestion.STATUS.CHECKED)
+
+    def since(self, when: "datetime") -> "PlaceSuggestionQuerySet":
+        """Return the suggestions made at or after ``when``.
+
+        Args:
+            when: An aware datetime.
+
+        Returns:
+            The suggestions created at or after it.
+
+        """
+        return self.filter(created_at__gte=when)
+
+    def for_place(self, location: Location) -> "PlaceSuggestionQuerySet":
+        """Return the suggestions made for one place.
+
+        Args:
+            location: The listed place.
+
+        Returns:
+            Its suggestions, of every status and field.
+
+        """
+        return self.filter(location=location)
+
+
+class PlaceSuggestion(BaseModel):
+    """A fact a reader suggested for a listed place (SNOW-1610).
+
+    A place starts with a name and a point (SNOW-1608). A signed-in reader
+    who skis there can suggest a fact — how many lifts, the base and top
+    lift heights, the website, one sentence on why it matters — each with
+    its source, or say it is not a ski village at all (``REMOVAL``). Every
+    reader sees an open suggestion at once, marked unchecked; staff check
+    or reject every one through ``apps.locations.services.place_suggestions``,
+    the only writer of ``status``.
+
+    Three partial unique constraints hold the rules the service also checks,
+    so a race cannot break them: one OPEN suggestion per reader, place and
+    field; one CHECKED value per place and field; one REMOVAL per reader and
+    place, whatever became of it.
+
+    **User data, never synced.** Like a ``FieldObservation``, a suggestion
+    stays on the instance it was made on; see
+    docs/decisions/place-suggestions-are-unchecked-until-staff-check-them.md.
+    """
+
+    class FIELD(models.TextChoices):
+        """Which fact a suggestion is for.
+
+        ``REMOVAL`` is "Not a ski village?": no value, and checking it takes
+        the place off the list as ``remove_place`` does.
+        """
+
+        LIFTS = "LIFTS", "Lifts"
+        BASE_HEIGHT = "BASE_HEIGHT", "Base lift height"
+        TOP_HEIGHT = "TOP_HEIGHT", "Top lift height"
+        WEBSITE = "WEBSITE", "Website"
+        WHY_IT_MATTERS = "WHY_IT_MATTERS", "Why it matters"
+        REMOVAL = "REMOVAL", "Not a ski village"
+
+    class STATUS(models.TextChoices):
+        """Where a suggestion is in review.
+
+        ``OPEN``     — shown unchecked, waiting for staff.
+        ``CHECKED``  — staff accepted it; the fact's value.
+        ``REJECTED`` — staff turned it down; gone from the sheet.
+        """
+
+        OPEN = "OPEN", "Open"
+        CHECKED = "CHECKED", "Checked"
+        REJECTED = "REJECTED", "Rejected"
+
+    location = models.ForeignKey(
+        Location,
+        on_delete=models.CASCADE,
+        related_name="suggestions",
+        help_text="The listed place the suggestion is for.",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_suggestions",
+        help_text=(
+            "Who sent it. Shown to staff only; null once the account is "
+            "deleted, when a checked fact stays."
+        ),
+    )
+    field = models.CharField(
+        max_length=16,
+        choices=FIELD.choices,
+        help_text="Which fact it is for.",
+    )
+    value = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text=(
+            "The suggested value, as text: a whole number for lifts and "
+            "heights, a web address, or a sentence. Blank for REMOVAL."
+        ),
+    )
+    source = models.CharField(
+        max_length=255,
+        help_text="Where the reader says the value comes from.",
+    )
+    status = models.CharField(
+        max_length=8,
+        choices=STATUS.choices,
+        default=STATUS.OPEN,
+        help_text="Where it is in review. Written only by the service.",
+    )
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_suggestions_checked",
+        help_text="The staff account that checked or rejected it.",
+    )
+    checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When it was checked or rejected.",
+    )
+
+    objects = PlaceSuggestionQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "location", "field"],
+                condition=models.Q(status="OPEN"),
+                name="placesuggestion_one_open_per_reader_field",
+            ),
+            models.UniqueConstraint(
+                fields=["location", "field"],
+                condition=models.Q(status="CHECKED"),
+                name="placesuggestion_one_checked_per_field",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "location"],
+                condition=models.Q(field="REMOVAL"),
+                name="placesuggestion_one_removal_per_reader",
+            ),
+        ]
+
+    def to_string(self) -> str:
+        """Return a concise human-readable description of this suggestion.
+
+        Format: ``Bruson: Lifts = 12 [OPEN]``; a removal reads
+        ``Bruson: Not a ski village [OPEN]``.
+
+        Returns:
+            The description.
+
+        """
+        label = self.get_field_display()
+        shown = f"{label} = {self.value}" if self.value else label
+        return f"{self.location.name}: {shown} [{self.status}]"
 
     def __str__(self) -> str:
         """Return a human-readable representation."""

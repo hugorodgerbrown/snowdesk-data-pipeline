@@ -1,0 +1,28 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_unchecked_tag.html — the amber tag on a reader's
+suggestion for a place that staff have not checked yet (SNOW-1610).
+
+A listed place's facts are readers' to suggest
+(docs/decisions/place-suggestions-are-unchecked-until-staff-check-them.md).
+Every reader sees an open suggestion at once, and this tag says it is
+unchecked and whose it is: "You · unchecked" for its sender, "From a skier ·
+unchecked" for everyone else. It never names the sender — the server
+decides ``mine`` by comparing the suggestion's user with the reader.
+
+The status-warning tokens: unchecked is a caution, not an error.
+
+Context:
+    mine : bool — whether the reader sent this suggestion.
+{% endcomment %}
+<span
+    class="inline-block rounded-tag bg-status-warning-bg px-1.5 text-chip font-semibold text-status-warning-text"
+    data-testid="unchecked-tag"
+    {% if mine %}data-mine{% endif %}
+>
+    {% if mine %}
+        {% trans "You · unchecked" %}
+    {% else %}
+        {% trans "From a skier · unchecked" %}
+    {% endif %}
+</span>

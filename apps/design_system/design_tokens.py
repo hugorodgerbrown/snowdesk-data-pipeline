@@ -152,6 +152,7 @@ from apps.design_system._component_fixtures import (
     UGC_PANEL_GROUP_VARIANTS,
     UGC_PANEL_ROW_VARIANTS,
     UGC_PANEL_VARIANTS,
+    UNCHECKED_TAG_VARIANTS,
     WEATHER_DAY_LINE_VARIANTS,
     WEATHER_DAY_PICKER_VARIANTS,
     WEATHER_DAY_SUMMARY_VARIANTS,
@@ -2321,6 +2322,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_place_status_ladder.html",
         variants=PLACE_STATUS_LADDER_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="unchecked-tag",
+        label="Unchecked tag",
+        description=(
+            "The amber tag on a reader's suggestion for a place's fact that "
+            "staff have not checked yet (SNOW-1610): 'You · unchecked' for "
+            "its sender, 'From a skier · unchecked' for everyone else. It "
+            "never names the sender. A checked fact drops it for the caption "
+            "'From skiers · checked'. In a place sheet's facts."
+        ),
+        kind="components",
+        partial="includes/_unchecked_tag.html",
+        variants=UNCHECKED_TAG_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
