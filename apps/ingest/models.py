@@ -234,6 +234,19 @@ class SourceLocationQuerySet(models.QuerySet["SourceLocation"]):
         """
         return self.filter(deleted_at__isnull=True)
 
+    def fetched(self) -> SourceLocationQuerySet:
+        """Return the live places the fetch walks — those with weather of their own.
+
+        SNOW-1608: a host's listed place is mirrored so a client learns of
+        it, but it borrows the nearest curated forecast, so it is sent with
+        ``fetched=False`` and never costs a request.
+
+        Returns:
+            The filtered queryset.
+
+        """
+        return self.live().filter(fetched=True)
+
     def tombstoned(self) -> SourceLocationQuerySet:
         """Return the places that were removed, kept so a client learns of it.
 
@@ -283,6 +296,12 @@ class SourceLocation(models.Model):
         help_text="What else the host curates about the place (its kind, "
         "what3words address, the regions it is the centre of), stored as "
         "handed over and never read here (SNOW-1271).",
+    )
+    fetched = models.BooleanField(
+        default=True,
+        help_text="Whether the service fetches this place's weather. False "
+        "for a host's listed place nothing curates (SNOW-1608): it is "
+        "reference data a client shows, but it borrows a forecast.",
     )
     deleted_at = models.DateTimeField(
         null=True,

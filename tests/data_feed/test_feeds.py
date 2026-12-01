@@ -64,6 +64,13 @@ class TestAllowlist:
         served = {i["uuid"] for i in _all("locations")}
         assert served == {str(linked.uuid), str(centroid.uuid)}
 
+    def test_a_listed_place_is_served_with_its_flag(self) -> None:
+        """SNOW-1608: a place is public, so it is served, ``listed`` and all."""
+        place = LocationFactory.create(place=True)
+        (item,) = _all("locations")
+        assert item["uuid"] == str(place.uuid)
+        assert item["fields"]["listed"] is True
+
 
 @pytest.mark.django_db
 class TestItems:

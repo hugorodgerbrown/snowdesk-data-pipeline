@@ -189,7 +189,7 @@ def sweep_budget(active_locations: int) -> float:
 
     Args:
         active_locations: How many stations the live fetch walks —
-            ``SourceLocation.objects.live().count()``.
+            ``SourceLocation.objects.fetched().count()``.
 
     Returns:
         The per-run budget, never negative.

@@ -78,7 +78,8 @@ def _station(station_pk: int, kind: str) -> SourceLocation | None:
             station_pk,
         )
         return None
-    return SourceLocation.objects.live().filter(pk=station_pk).first()
+    # SNOW-1608: a listed place is mirrored but never fetched.
+    return SourceLocation.objects.fetched().filter(pk=station_pk).first()
 
 
 def _throttled(station_pk: int, kind: str, why: str) -> OpenMeteoThrottled:

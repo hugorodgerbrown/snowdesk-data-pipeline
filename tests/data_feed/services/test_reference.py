@@ -233,6 +233,40 @@ class TestPassesAndResorts:
             apply_reference_resort(item, commit=True, index=ReferenceIndex.load())
         assert not Resort.objects.exists()
 
+    def test_a_listed_place_round_trips(self) -> None:
+        """SNOW-1608: ``listed`` rides in the document and rebuilds the place."""
+        source = uuid.uuid4()
+        apply_reference_location(
+            _place(source, kind="VILLAGE", listed=True),
+            commit=True,
+            index=ReferenceIndex.load(),
+        )
+        location = Location.objects.get(source_uuid=source)
+        assert location.listed is True
+        assert list(Location.objects.places()) == [location]
+
+        outcome = apply_reference_location(
+            _place(source, kind="VILLAGE", listed=False),
+            commit=True,
+            index=ReferenceIndex.load(),
+        )
+        assert outcome == UPDATED
+        assert not Location.objects.get(pk=location.pk).listed
+
+    def test_a_document_without_listed_leaves_it_alone(self) -> None:
+        """A document from before SNOW-1608 carries no key, and is no change."""
+        source = uuid.uuid4()
+        apply_reference_location(
+            _place(source, listed=True), commit=True, index=ReferenceIndex.load()
+        )
+        assert (
+            apply_reference_location(
+                _place(source), commit=True, index=ReferenceIndex.load()
+            )
+            == UNCHANGED
+        )
+        assert Location.objects.get(source_uuid=source).listed is True
+
 
 @pytest.mark.django_db
 class TestTombstones:
@@ -274,6 +308,21 @@ class TestTombstones:
         location.refresh_from_db()
         assert location.source_uuid is None
         assert not Location.objects.reference_data().exists()
+
+    def test_a_saved_removed_place_is_detached_and_unlisted(self) -> None:
+        """SNOW-1608: a reader's saved place stays theirs, as an ordinary pin."""
+        location = LocationFactory.create(place=True, source_uuid=uuid.uuid4())
+        FavouriteFactory.create(location=location)
+        outcome = apply_tombstone(
+            "locations",
+            {"uuid": str(location.source_uuid)},
+            commit=True,
+            index=ReferenceIndex.load(),
+        )
+        assert outcome == DETACHED
+        location.refresh_from_db()
+        assert location.listed is False
+        assert not Location.objects.public().filter(pk=location.pk).exists()
 
     def test_a_favourited_resort_is_detached_and_another_deleted(self) -> None:
         """A favourite keeps its resort; an unfavourited resort is deleted."""

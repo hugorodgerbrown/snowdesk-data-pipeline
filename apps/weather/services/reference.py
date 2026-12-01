@@ -15,6 +15,11 @@ does around it:
       kind, short id, what3words address and the regions it is the centre
       of, SNOW-1271), which the service stores and never reads.
 
+      SNOW-1608: a listed place is public, so it is mirrored too — a
+      client must learn of it — but it is sent with ``fetched=False``: it
+      borrows the nearest curated forecast and costs the service no
+      request. Its ``listed`` flag rides in the document.
+
   apply_source_weather(row)
       Copy one ``SourceWeather`` row into the ``Weather`` row of the
       location carrying its uuid, through ``upsert_weather`` and so under
@@ -55,6 +60,8 @@ DOCUMENT_FIELDS: tuple[str, ...] = (
     "kind",
     "what3words",
     "what3words_fetched_at",
+    # SNOW-1608: a client rebuilds a place from it.
+    "listed",
 )
 
 
@@ -108,6 +115,9 @@ def mirror_reference_locations() -> dict[str, int]:
     records: list[LocationRecord] = []
     with transaction.atomic():
         centroids = _centroids()
+        # SNOW-1608: the public rows whose weather is fetched; a listed
+        # place outside it is mirrored with ``fetched=False``.
+        fetched = set(Location.objects.fetched().values_list("pk", flat=True))
         for location in Location.objects.public().only(
             "uuid",
             "source_uuid",
@@ -131,6 +141,7 @@ def mirror_reference_locations() -> dict[str, int]:
                     document=location_document(
                         location, centroids.get(location.pk, [])
                     ),
+                    fetched=location.pk in fetched,
                 )
             )
         counts = sync_source_locations(records)
