@@ -278,12 +278,14 @@ Optional context:
     {# pan or zoom; the credits show while aria-expanded is "true", drawn   #}
     {# to the button's left (row-reverse) so CSS can follow the button.     #}
     <div id="map-full-credits-group" class="map-full-credits-group">
-        <button id="map-full-credits-toggle"
-                type="button"
-                class="map-full-credits-toggle"
-                aria-expanded="false"
-                aria-controls="map-full-credits"
-                aria-label="{% trans "Map credits" %}">
+        <button
+            id="map-full-credits-toggle"
+            type="button"
+            class="map-full-credits-toggle"
+            aria-expanded="false"
+            aria-controls="map-full-credits"
+            aria-label="{% trans "Map credits" %}"
+        >
             {% include "includes/_icon_info.html" with size=16 %}
         </button>
         <p id="map-full-credits" class="map-full-credits text-caption text-text-3"></p>
