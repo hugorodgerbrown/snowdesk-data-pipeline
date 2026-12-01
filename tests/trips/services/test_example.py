@@ -94,7 +94,7 @@ class TestSetExampleTrip:
         trip.meeting_point.refresh_from_db()
         assert trip.meeting_point.latitude == pytest.approx(EXAMPLE_MEETING_LATITUDE)
         assert trip.meeting_point.longitude == pytest.approx(EXAMPLE_MEETING_LONGITUDE)
-        assert trip.meeting_point.what3words == "bead.shout.tailwind"
+        assert trip.meeting_point.what3words == "metals.tango.jeeps"
         assert trip.meeting_point.what3words == EXAMPLE_MEETING_WHAT3WORDS
         assert trip.meeting_point.what3words_fetched_at is not None
 

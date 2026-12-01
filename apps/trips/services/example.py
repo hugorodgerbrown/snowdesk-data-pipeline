@@ -29,8 +29,8 @@ station, "Verbier (télécabine)" (TLM_HALTESTELLE), from
 checked on 1 December 2026.
 
 **The three words are stored, not fetched.** A cloud session holds no
-what3words key, so ``bead.shout.tailwind`` was written as given in the
-ticket and has not been checked against what3words.com. Storing it means
+what3words key, so ``metals.tango.jeeps`` was looked up for these
+coordinates on what3words.com by Hugo (1 December 2026). Storing it means
 the page never asks what3words for it either (``fill_what3words`` returns
 a stored address as it is).
 """
@@ -72,7 +72,7 @@ EXAMPLE_TRIP_START_TIME = time(9, 0)
 EXAMPLE_MEETING_LATITUDE = 46.0939
 EXAMPLE_MEETING_LONGITUDE = 7.2341
 # Stored as given, never fetched; see the module docstring.
-EXAMPLE_MEETING_WHAT3WORDS = "bead.shout.tailwind"
+EXAMPLE_MEETING_WHAT3WORDS = "metals.tango.jeeps"
 
 
 @dataclass(frozen=True)

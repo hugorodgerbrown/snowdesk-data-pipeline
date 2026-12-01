@@ -698,7 +698,7 @@ class TestTheExampleTrip:
             anonymous=True,
             latitude=46.0939,
             longitude=7.2341,
-            what3words="bead.shout.tailwind",
+            what3words="metals.tango.jeeps",
             what3words_fetched_at=timezone.now(),
         )
         return TripFactory.create(
@@ -721,7 +721,7 @@ class TestTheExampleTrip:
         assert 'data-testid="trip-date">Sat 10 Jan 2026<' in html
         assert "14 Mar 2025" not in html
         assert response.context["trip"].date == datetime.date(2026, 1, 10)
-        assert "///bead.shout.tailwind" in html
+        assert "///metals.tango.jeeps" in html
         trip.refresh_from_db()
         assert trip.date == datetime.date(2025, 3, 14)
 
