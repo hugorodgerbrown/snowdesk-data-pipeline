@@ -7512,8 +7512,10 @@ body.map-framing #map-legend {
      header draws only the toggle.
    - On a phone a signed-out reader's Sign in goes too, so the row fits;
      a signed-in reader's avatar stays.
-   - The map data credits, which live in the hidden (i) card, show in the
-     bottom-right corner instead (#map-full-credits, written by map.js).
+   - The map data credits, which live in the hidden (i) card, sit behind
+     a small (i) in the bottom-right corner instead (#map-full-credits,
+     written by map.js; SNOW-1605). They show while the button's
+     aria-expanded is "true", which map_full_map.js sets.
    The [data-demo-*] attributes are the component library's: it has no
    script and its <html> never carries data-full-map. */
 .map-header-roundel {
@@ -7554,21 +7556,55 @@ html[data-full-map] .map-full-glyph--exit,
     display: block;
 }
 
-.map-full-credits {
+/* SNOW-1605: the credits fold into a 28px (i) in the corner. The card
+   opens to the button's left and keeps clear of it, so the (i) always
+   reads as the thing to tap. */
+.map-full-credits-group {
     display: none;
 }
 
-html[data-full-map] .map-full-credits {
-    display: block;
+html[data-full-map] .map-full-credits-group {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 6px;
     position: absolute;
-    right: 0;
-    bottom: 0;
+    right: calc(env(safe-area-inset-right, 0px) + var(--map-edge-gap));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--map-edge-gap));
+    left: calc(env(safe-area-inset-left, 0px) + var(--map-edge-gap));
     z-index: 1;
-    max-width: calc(100% - 2 * var(--map-edge-gap));
-    margin: 0;
-    padding: 2px 6px calc(2px + env(safe-area-inset-bottom, 0px));
+    pointer-events: none;
+}
+
+.map-full-credits-toggle {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
     background-color: var(--color-glass);
-    border-top-left-radius: var(--radius-sm);
+    border: 0.5px solid var(--color-border);
+    border-radius: 999px;
+    box-shadow: var(--shadow-glass);
+    color: var(--color-text-2);
+    pointer-events: auto;
+}
+
+.map-full-credits {
+    display: none;
+    margin: 0;
+    padding: 6px 10px;
+    background-color: var(--color-glass);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-glass);
+    pointer-events: auto;
+}
+
+.map-full-credits-toggle[aria-expanded="true"] + .map-full-credits:not(:empty) {
+    display: block;
 }
 
 .map-full-credits a {

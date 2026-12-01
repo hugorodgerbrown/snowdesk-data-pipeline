@@ -15,6 +15,9 @@
  * - #map-full-compass is a second compass on the same map
  *   (self.pwaMapCompass.attach), marked `data-rotated` while the map is
  *   turned; CSS draws it only then, and only in full map.
+ * - #map-full-credits-toggle, the (i) in the map's corner (SNOW-1605),
+ *   shows the map data credits beside it: open when full map turns on or
+ *   boots on, folded by the reader's own pan or zoom, flipped by a tap.
  *
  * The state is restored before the first paint by map.html's inline head
  * script, so this only puts the toggle's name and aria-pressed right at
@@ -70,6 +73,23 @@
     toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
   };
 
+  // SNOW-1605: the corner (i) that holds the map data credits in full map.
+  // Its aria-expanded is the state; CSS shows the credits beside it.
+  const credits = document.getElementById('map-full-credits-toggle');
+
+  /**
+   * Move the credits on by one event (map_full_map_core.js's creditsOpen).
+   *
+   * @param {'enter'|'tap'|'move'|'exit'} event What happened.
+   * @param {{user?: boolean}} [detail] For a move, whether the reader made it.
+   */
+  const creditsOn = (event, detail) => {
+    if (!credits) return;
+    const open = credits.getAttribute('aria-expanded') === 'true';
+    const next = core.creditsOpen(event, open, detail);
+    if (next !== open) credits.setAttribute('aria-expanded', next ? 'true' : 'false');
+  };
+
   /**
    * Turn full map on or off, and keep the choice.
    *
@@ -78,12 +98,23 @@
   const set = (on) => {
     root.toggleAttribute(core.ATTRIBUTE, on);
     render(on);
+    creditsOn(on ? 'enter' : 'exit');
     core.write(storage(), on);
     if (map) window.requestAnimationFrame(() => map.resize());
   };
 
   toggle.addEventListener('click', () => set(core.next(isOn())));
   render(isOn());
+  if (isOn()) creditsOn('enter');
+
+  if (credits) credits.addEventListener('click', () => creditsOn('tap'));
+  if (map) {
+    // A move carries originalEvent only when the reader made it (a drag, a
+    // pinch, a wheel); Locate me, the compass and a search's fly-to don't.
+    map.on('movestart', (/** @type {{originalEvent?: Event}} */ e) => {
+      creditsOn('move', { user: !!(e && e.originalEvent) });
+    });
+  }
 
   const locate = document.getElementById('map-full-locate');
   if (locate) {

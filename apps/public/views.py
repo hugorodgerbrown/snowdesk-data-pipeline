@@ -120,6 +120,7 @@ from apps.locations.models import Location
 from apps.public.errors import error_response
 from apps.regions.cantons import area_label
 from apps.regions.models import MicroRegion, Resort
+from apps.routes.models import RouteShare
 
 from . import competitor_matrix
 from .bulletin_panels import (
@@ -423,6 +424,77 @@ def _home_3d_url() -> str:
     return f"{reverse('public:map')}?mode=terrain&view=3d&at={at}"
 
 
+# The resort whose page the homepage's forecast card opens: a CORE resort
+# with Base, Mid and Top forecast points, and the Ask Claude card's example.
+HOME_FORECAST_RESORT_SLUG = "verbier"
+
+
+HOME_CARD_TARGETS_CACHE_KEY = "home-card-targets:v1"
+HOME_CARD_TARGETS_CACHE_SECONDS = 5 * 60
+
+
+def _home_card_targets() -> tuple[bool, bool]:
+    """Say whether an example route and the forecast resort exist, cached.
+
+    Two indexed EXISTS, held for five minutes in the process-wide cache so
+    the homepage's query count stays at its baseline
+    (``monitor_query_counts``). Setting or clearing the example route shows
+    on the homepage within that window.
+
+    Returns:
+        ``(has_example_route, has_forecast_resort)``.
+
+    """
+    hit = cache.get(HOME_CARD_TARGETS_CACHE_KEY)
+    if hit is not None:
+        return bool(hit[0]), bool(hit[1])
+    targets = (
+        RouteShare.objects.example().exists(),
+        Resort.objects.filter(slug=HOME_FORECAST_RESORT_SLUG).exists(),
+    )
+    cache.set(HOME_CARD_TARGETS_CACHE_KEY, targets, HOME_CARD_TARGETS_CACHE_SECONDS)
+    return targets
+
+
+def _home_card_urls(request: HttpRequest) -> dict[str, str]:
+    """Build the links behind the homepage's Routes, forecast and Trips cards.
+
+    Each card opens a page a signed-out visitor can use straight away, and
+    none opens a 404 or a sign-in wall (``tests/public/test_home_card_links.py``):
+
+    * **Routes** opens the example route (``routes:example``) while one is
+      set (``set_example_route``) and the map otherwise, since
+      ``routes:example`` 404s with no example to open.
+    * **7-day forecasts** opens the forecast resort's page, which carries the
+      seven-day strip at Base, Mid and Top, and the resorts index if that
+      resort is missing or retired.
+    * **Share trip plans** opens My trips for a signed-in reader and the
+      Help topic on routes and trips for everyone else, since My trips
+      redirects a signed-out visitor to sign in.
+
+    Args:
+        request: The incoming homepage request.
+
+    Returns:
+        ``route_card_url``, ``forecast_card_url`` and ``trip_card_url``.
+
+    """
+    has_example, has_forecast_resort = _home_card_targets()
+    return {
+        "route_card_url": reverse("routes:example" if has_example else "public:map"),
+        "forecast_card_url": (
+            reverse("public:resort", kwargs={"slug": HOME_FORECAST_RESORT_SLUG})
+            if has_forecast_resort
+            else reverse("public:resorts")
+        ),
+        "trip_card_url": (
+            reverse("trips:list")
+            if request.user.is_authenticated
+            else f"{reverse('public:help')}#help-topic-routes"
+        ),
+    }
+
+
 # The same shape as the /observations/ redirect in urls.py: Django appends
 # the incoming query string unchanged to a target it resolves itself.
 _MAP_REDIRECT = RedirectView.as_view(
@@ -475,6 +547,7 @@ def home(request: HttpRequest) -> HttpResponseBase:
             # coverage follows the same flag as the map's own strings.
             "map_beyond_switzerland": show_3d
             and map_beyond_switzerland_enabled(request),
+            **_home_card_urls(request),
         },
     )
 

@@ -37,7 +37,6 @@ def submit_feedback(
     message: str,
     email: str,
     user: "User | None",
-    page: str,
     release: str,
     user_agent: str,
 ) -> FeedbackMessage:
@@ -48,7 +47,6 @@ def submit_feedback(
         email: Where a reply goes; the account's address for a signed-in
             reader, else what they typed, else blank.
         user: The signed-in reader, or None.
-        page: The same-site path they came from, already checked.
         release: The release label they were on.
         user_agent: Their browser's User-Agent.
 
@@ -60,11 +58,10 @@ def submit_feedback(
         message=message,
         email=email,
         user=user,
-        page=page,
         release=release,
         user_agent=user_agent[:_USER_AGENT_MAX],
     )
-    logger.info("Feedback %s received from %s", feedback.pk, page or "(no page)")
+    logger.info("Feedback %s received", feedback.pk)
     if settings.FEEDBACK_NOTIFY_EMAIL:
         # On commit, so the worker never looks for a row that rolled back.
         transaction.on_commit(lambda: send_feedback_notification.enqueue(feedback.pk))

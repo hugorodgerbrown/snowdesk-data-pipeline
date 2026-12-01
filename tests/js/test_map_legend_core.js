@@ -276,3 +276,33 @@ describe('shortSources', () => {
     expect(core.shortSources([''])).toBe('');
   });
 });
+
+describe('joinCredits (SNOW-1605)', () => {
+  it('names a part two sources share once, in first-seen order', () => {
+    expect(core.joinCredits([
+      '© Mapterhorn · Terrain Tiles',
+      'swisstopo — swissALTI3D · © Mapterhorn',
+    ])).toBe('© Mapterhorn &middot; Terrain Tiles &middot; swisstopo — swissALTI3D');
+  });
+
+  it('splits on an &middot; separator too', () => {
+    expect(core.joinCredits(['© swisstopo &middot; © BAFU', '© BAFU']))
+      .toBe('© swisstopo &middot; © BAFU');
+  });
+
+  it('treats a linked credit and a bare one as the same, keeping the first', () => {
+    const linked = '<a href="https://mapterhorn.com/attribution">© Mapterhorn</a>';
+    expect(core.joinCredits([`${linked} · Terrain Tiles`, '© Mapterhorn · BAFU']))
+      .toBe(`${linked} &middot; Terrain Tiles &middot; BAFU`);
+  });
+
+  it('keeps a lone credit, links and all', () => {
+    const credit = '<a href="https://www.swisstopo.admin.ch/">© swisstopo</a>';
+    expect(core.joinCredits([credit])).toBe(credit);
+  });
+
+  it('is empty when nothing is credited', () => {
+    expect(core.joinCredits([])).toBe('');
+    expect(core.joinCredits(['', null])).toBe('');
+  });
+});

@@ -518,6 +518,12 @@ interface Window {
     write: (storage: Storage | null, on: boolean) => boolean;
     next: (on: boolean) => boolean;
     isRotated: (bearing: number) => boolean;
+    /** SNOW-1605: whether full map's corner credits show after an event. */
+    creditsOpen: (
+      event: 'enter' | 'tap' | 'move' | 'exit',
+      open: boolean,
+      detail?: { user?: boolean },
+    ) => boolean;
   };
   /** static/js/map_full_map.js — full map on /map/: isOn() and set(on) (SNOW-1597). */
   pwaMapFullMap?: {
