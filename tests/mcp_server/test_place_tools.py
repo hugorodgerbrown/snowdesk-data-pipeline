@@ -5,7 +5,9 @@ The ops MCP server's place tools (SNOW-1608): ``create_place`` lists a
 village at a coordinate, ``remove_place`` takes one off the list, and
 ``create_resort`` with ``place`` curates one into a resort. SNOW-1609 adds
 the review of the place-candidate queue: ``next_place_candidates``,
-``list_excluded_place_candidates`` and ``review_place_candidates``. Each previews
+``list_excluded_place_candidates`` and ``review_place_candidates``. SNOW-1610
+adds the review of readers' suggestions: ``list_place_suggestions``,
+``check_place_suggestion`` and ``reject_place_suggestion``. Each previews
 first and writes nothing until committed. Every tool is called through the
 JSON-RPC dispatcher, the way the staff-only endpoint reaches it.
 """
@@ -21,7 +23,7 @@ from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.db import connection
 from django.test import Client
 
-from apps.locations.models import Location, PlaceCandidate
+from apps.locations.models import Location, PlaceCandidate, PlaceSuggestion
 from apps.mcp_server import ops_tools, place_tools, protocol, tools
 from apps.regions.models import Resort
 from apps.weather.models import Weather
@@ -32,6 +34,7 @@ from tests.factories import (
     MicroRegionFactory,
     OAuthAccessTokenFactory,
     PlaceCandidateFactory,
+    PlaceSuggestionFactory,
     ResortFactory,
     UserFactory,
     non_swiss_micro_region,
@@ -120,13 +123,23 @@ def test_registered_in_the_ops_catalogue_only() -> None:
         "next_place_candidates",
         "list_excluded_place_candidates",
         "review_place_candidates",
+        "list_place_suggestions",
+        "check_place_suggestion",
+        "reject_place_suggestion",
     }
     assert set(place_tools.PLACE_TOOLS) <= set(ops_tools.OPS_TOOLS)
     assert not set(place_tools.PLACE_TOOLS) & set(tools.TOOLS)
 
 
 @pytest.mark.parametrize(
-    "name", ["create_place", "remove_place", "review_place_candidates"]
+    "name",
+    [
+        "create_place",
+        "remove_place",
+        "review_place_candidates",
+        "check_place_suggestion",
+        "reject_place_suggestion",
+    ],
 )
 def test_writes_are_refused_without_an_actor(name: str) -> None:
     """Nothing unattributed is ever changed."""
@@ -733,3 +746,158 @@ class TestReviewPlaceCandidates:
         )
         assert response.status_code == 403
         assert not Location.objects.exists()
+
+
+class TestPlaceSuggestionTools:
+    """The review of readers' suggestions for places (SNOW-1610)."""
+
+    def test_list_names_the_sender_and_defaults_to_open(self) -> None:
+        """Staff see who sent each; decided ones are left out by default."""
+        open_one = PlaceSuggestionFactory.create(
+            value="12",
+            user=UserFactory.create(is_staff=False, email="sender@example.com"),
+        )
+        PlaceSuggestionFactory.create(status=PlaceSuggestion.STATUS.REJECTED)
+
+        result = _ok(_call("list_place_suggestions", {}))
+
+        assert result["total"] == 1
+        (row,) = result["suggestions"]
+        assert row["suggestion_id"] == open_one.pk
+        assert row["sender"] == "sender@example.com"
+        assert row["value"] == "12"
+        rejected = _ok(_call("list_place_suggestions", {"status": "rejected"}))
+        assert rejected["total"] == 1
+
+    def test_list_refuses_an_unknown_status(self) -> None:
+        """Open, checked or rejected."""
+        assert "status" in _error(_call("list_place_suggestions", {"status": "x"}))
+
+    def _args(self, suggestion: Any, **overrides: Any) -> dict[str, Any]:
+        """Return a decision's arguments."""
+        return {
+            "suggestion_id": suggestion.pk,
+            "source": "Checked the resort site",
+            "commit": False,
+            **overrides,
+        }
+
+    def test_check_preview_writes_nothing(self, staff: Any) -> None:
+        """The preview says what the sheet will show."""
+        suggestion = PlaceSuggestionFactory.create(
+            field=PlaceSuggestion.FIELD.BASE_HEIGHT, value="1050"
+        )
+
+        result = _ok(_call("check_place_suggestion", self._args(suggestion), staff))
+
+        assert result["committed"] is False
+        assert "1,050 m" in result["summary"]
+        suggestion.refresh_from_db()
+        assert suggestion.status == PlaceSuggestion.STATUS.OPEN
+        assert not LogEntry.objects.exists()
+
+    def test_check_commit_checks_and_audits(self, staff: Any) -> None:
+        """One LogEntry, against the staff account, with the source."""
+        suggestion = PlaceSuggestionFactory.create()
+
+        result = _ok(
+            _call("check_place_suggestion", self._args(suggestion, commit=True), staff)
+        )
+
+        assert result["committed"] is True
+        assert result["status"] == PlaceSuggestion.STATUS.CHECKED
+        entry = LogEntry.objects.get(pk=result["log_entry_id"])
+        assert entry.user_id == staff.pk
+        assert entry.action_flag == CHANGE
+        assert "Checked the resort site" in entry.change_message
+
+    def test_a_refused_check_is_an_error(self, staff: Any) -> None:
+        """A fact already checked cannot take a second value."""
+        checked = PlaceSuggestionFactory.create(status=PlaceSuggestion.STATUS.CHECKED)
+        second = PlaceSuggestionFactory.create(location=checked.location, value="3")
+
+        text = _error(
+            _call("check_place_suggestion", self._args(second, commit=True), staff)
+        )
+
+        assert "already checked" in text
+
+    def test_a_check_lost_under_the_lock_is_an_error(
+        self, staff: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The service's own refusal, made under its lock, is reported."""
+        suggestion = PlaceSuggestionFactory.create()
+        monkeypatch.setattr(
+            place_tools.place_suggestions,
+            "check_refusal",
+            mock.Mock(side_effect=[None, "It changed."]),
+        )
+
+        text = _error(
+            _call("check_place_suggestion", self._args(suggestion, commit=True), staff)
+        )
+
+        assert "It changed." in text
+
+    def test_checking_a_removal_takes_the_place_off_the_list(self, staff: Any) -> None:
+        """As remove_place does: the row stays."""
+        removal = PlaceSuggestionFactory.create(
+            field=PlaceSuggestion.FIELD.REMOVAL, value=""
+        )
+
+        _ok(_call("check_place_suggestion", self._args(removal, commit=True), staff))
+
+        removal.location.refresh_from_db()
+        assert removal.location.listed is False
+
+    def test_reject_commit_rejects(
+        self, staff: Any, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """Rejected and audited; the email is the service's (tested there)."""
+        suggestion = PlaceSuggestionFactory.create()
+
+        with django_capture_on_commit_callbacks(execute=True):
+            result = _ok(
+                _call(
+                    "reject_place_suggestion",
+                    self._args(suggestion, commit=True),
+                    staff,
+                )
+            )
+
+        assert result["status"] == PlaceSuggestion.STATUS.REJECTED
+        assert LogEntry.objects.filter(pk=result["log_entry_id"]).exists()
+
+    def test_reject_preview_and_a_decided_one(self, staff: Any) -> None:
+        """A preview writes nothing; a decided suggestion is refused."""
+        suggestion = PlaceSuggestionFactory.create()
+        preview = _ok(_call("reject_place_suggestion", self._args(suggestion), staff))
+        assert "emailed" in preview["summary"]
+
+        decided = PlaceSuggestionFactory.create(status=PlaceSuggestion.STATUS.CHECKED)
+        assert "already checked" in _error(
+            _call("reject_place_suggestion", self._args(decided), staff)
+        )
+
+    @pytest.mark.parametrize("value", [None, 0, "3", True])
+    def test_a_bad_suggestion_id_is_refused(self, staff: Any, value: Any) -> None:
+        """A positive whole number."""
+        text = _error(
+            _call(
+                "check_place_suggestion",
+                {"suggestion_id": value, "source": "x", "commit": False},
+                staff,
+            )
+        )
+        assert "suggestion_id" in text
+
+    def test_an_unknown_suggestion_is_refused(self, staff: Any) -> None:
+        """No such id."""
+        text = _error(
+            _call(
+                "check_place_suggestion",
+                {"suggestion_id": 999, "source": "x", "commit": False},
+                staff,
+            )
+        )
+        assert "No place suggestion" in text
