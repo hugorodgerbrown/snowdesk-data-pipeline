@@ -14,17 +14,71 @@ on its stage, reason and kind (SNOW-1582), and the receiver forwards
 from __future__ import annotations
 
 import json
+import logging
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 import pytest
+import sentry_sdk
+from django.http import HttpRequest, HttpResponse
 from django.test import Client
+from django.urls import include, path
+from sentry_sdk.envelope import Envelope
 from sentry_sdk.integrations.logging import LoggingIntegration
+from sentry_sdk.transport import Transport
 
 from apps.core import sentry
+from tests.factories import UserFactory
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from sentry_sdk.types import Event
+
+
+logger = logging.getLogger(__name__)
+
+
+class _CapturingTransport(Transport):
+    """A transport that keeps each outgoing event instead of sending it."""
+
+    events: list[dict[str, object]] = []
+
+    def capture_envelope(self, envelope: Envelope) -> None:
+        """Keep the envelope's events."""
+        for item in envelope.items:
+            if item.type == "event" and item.payload.json is not None:
+                self.events.append(item.payload.json)
+
+
+def _failing_view(request: HttpRequest, token: str) -> HttpResponse:
+    """Log a token at INFO, then raise with a secret in scope, as a view might."""
+    # Secrets are built at run time, so the source lines Sentry sends with
+    # each frame do not hold them.
+    logger.info("share token %s", "-".join(["info", "secret"]))
+    secret_local = "-".join(["frame", "local", "secret"])
+    raise RuntimeError(f"boom {len(secret_local)}")
+
+
+# The project's routes too: middleware (CSP's report URI) reverses them.
+urlpatterns = [
+    path("boom/<str:token>/", _failing_view),
+    path("", include("config.urls")),
+]
+
+
+@pytest.fixture
+def sent_events() -> Iterator[list[dict[str, object]]]:
+    """Initialise the real SDK with ``init_sentry``'s options, capturing events."""
+    with patch("sentry_sdk.init") as init:
+        sentry.init_sentry("https://k@o1.ingest.de.sentry.io/2", "test", "abc")
+    events: list[dict[str, object]] = []
+    _CapturingTransport.events = events
+    sentry_sdk.init(**init.call_args.kwargs, transport=_CapturingTransport)
+    try:
+        yield events
+    finally:
+        sentry_sdk.init(dsn="")
 
 
 class TestInitSentry:
@@ -38,7 +92,7 @@ class TestInitSentry:
         init.assert_not_called()
 
     def test_dsn_initialises_with_the_privacy_options(self) -> None:
-        """PII, locals and request bodies are all off; traces are off."""
+        """User, cookies, query, bodies and locals are off; so are traces."""
         with patch("sentry_sdk.init") as init:
             assert sentry.init_sentry(
                 " https://k@o1.ingest.de.sentry.io/2 ", "staging", "abc"
@@ -47,15 +101,57 @@ class TestInitSentry:
         assert kwargs["dsn"] == "https://k@o1.ingest.de.sentry.io/2"
         assert kwargs["environment"] == "staging"
         assert kwargs["release"] == "abc"
-        assert kwargs["send_default_pii"] is False
-        assert kwargs["include_local_variables"] is False
-        assert kwargs["max_request_body_size"] == "never"
+        assert kwargs["data_collection"] == {
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+            "http_bodies": [],
+            "stack_frame_variables": False,
+            "database_query_data": False,
+        }
         assert kwargs["traces_sample_rate"] == 0.0
         assert kwargs["before_send"] is sentry._before_send
         logging_integration = next(
             i for i in kwargs["integrations"] if isinstance(i, LoggingIntegration)
         )
         assert logging_integration._breadcrumb_handler is None
+        assert logging_integration._logs_handler is None
+        assert logging_integration._event_handler is not None
+
+
+@pytest.mark.django_db
+@pytest.mark.urls("tests.core.test_sentry")
+def test_a_view_error_reaches_sentry_without_private_data(
+    sent_events: list[dict[str, object]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Against the real SDK, a crash sends no user, cookie, body, token or local.
+
+    SDK 3 collects all of these by default, so this guards the options
+    rather than their spelling.
+    """
+    caplog.set_level(logging.INFO, logger=__name__)
+    client = Client(raise_request_exception=False)
+    client.force_login(UserFactory.create(email="skier@example.com"))
+    client.cookies["share_note"] = "cookie-secret"
+    client.post("/boom/url-secret/?trip_share=query-secret", {"note": "body-secret"})
+    sentry_sdk.flush()
+
+    assert sent_events
+    sent = json.dumps(sent_events)
+    for secret in (
+        "skier@example.com",
+        "cookie-secret",
+        "body-secret",
+        "url-secret",
+        "query-secret",
+        "info-secret",
+        "frame-local-secret",
+    ):
+        assert secret not in sent, (secret, sent)
+    event = sent_events[-1]
+    assert "user" not in event
+    assert event["transaction"] == "/boom/{token}/"
 
 
 class TestBeforeSend:

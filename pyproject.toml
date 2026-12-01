@@ -35,7 +35,7 @@ dependencies = [
     "shapely>=2.1.2,<3",
     "rapidfuzz>=3.14.5,<4",
     "django-persistent-messages>=0.5",
-    "sentry-sdk[django]>=2,<4",
+    "sentry-sdk[django]>=3,<4",
     "mcp-auth",
     # mint_vapid_keypair imports py_vapid directly, and its from_pem()
     # workaround (Vapid.from_string) is specific to 1.9 — don't rely on

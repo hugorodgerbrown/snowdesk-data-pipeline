@@ -19,22 +19,31 @@ Two entry points:
   issue per stage, reason and failure kind, with the failed paths (never a
   query string) as extras.
 
-Privacy, by configuration rather than by convention:
+Privacy, by configuration rather than by convention (Sentry SDK 3's
+``data_collection``, whose defaults collect more than SDK 2's did):
 
-* ``send_default_pii=False`` — no user, IP address or cookies. It also
-  means the integration never reads ``request.user``, so it never touches
-  the session and never adds ``Vary: Cookie`` to a CDN-cacheable response.
-* ``include_local_variables=False`` — no frame locals, which can hold
+* ``user_info: False`` — no user, IP address or email. It also means the
+  integration never reads ``request.user``, so it never touches the
+  session and never adds ``Vary: Cookie`` to a CDN-cacheable response.
+* ``cookies`` and ``url_query_params`` off — no cookie or query parameter,
+  sensitive name or not.
+* ``stack_frame_variables: False`` — no frame locals, which can hold
   anything in scope at the crash.
-* ``max_request_body_size="never"`` — no POST bodies.
+* ``http_bodies: []`` — no POST bodies, nor any outgoing request or
+  response body.
+* ``database_query_data: False`` — no SQL parameters in query
+  breadcrumbs, where a login's lookup would carry an email address.
 * ``_before_send`` drops the request URL, query string and ``Referer``.
   Account-access and share URLs carry tokens, and a token is a capability;
   the event's transaction is the route pattern, which says where it
   happened without them. A browser report's ``pathname`` is reduced to its
   route pattern the same way (``_route_of``).
-* Log records become events at ERROR and above, but never breadcrumbs:
-  some INFO lines name a share token, and a breadcrumb would carry it into
-  the next error's event.
+* Log records become events at ERROR and above, but never breadcrumbs
+  (``breadcrumb_level=None``; SDK 3 records INFO breadcrumbs by default)
+  nor Sentry logs (``level=None``): some INFO lines name a share token,
+  and a breadcrumb would carry it into the next error's event.
+* SDK 3 names a request's transaction by its route pattern, which is what
+  ``_before_send`` relies on once it has dropped the URL.
 
 Any Sentry-compatible host (GlitchTip, Better Stack) works by changing
 ``SENTRY_DSN`` alone.
@@ -100,12 +109,19 @@ def init_sentry(dsn: str, environment: str, release: str) -> bool:
         environment=environment,
         release=release,
         integrations=[
-            DjangoIntegration(transaction_style="url"),
-            LoggingIntegration(level=None, event_level=logging.ERROR),
+            DjangoIntegration(),
+            LoggingIntegration(
+                level=None, event_level=logging.ERROR, breadcrumb_level=None
+            ),
         ],
-        send_default_pii=False,
-        include_local_variables=False,
-        max_request_body_size="never",
+        data_collection={
+            "user_info": False,
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+            "http_bodies": [],
+            "stack_frame_variables": False,
+            "database_query_data": False,
+        },
         traces_sample_rate=0.0,
         before_send=_before_send,
     )

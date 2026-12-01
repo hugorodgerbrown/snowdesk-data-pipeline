@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.14, <4"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -3038,7 +3038,7 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.3,<7" },
     { name = "rapidfuzz", specifier = ">=3.14.5,<4" },
     { name = "requests", specifier = ">=2.32.3,<3" },
-    { name = "sentry-sdk", extras = ["django"], specifier = ">=2,<4" },
+    { name = "sentry-sdk", extras = ["django"], specifier = ">=3,<4" },
     { name = "shapely", specifier = ">=2.1.2,<3" },
     { name = "webauthn", specifier = ">=3.0.0,<4" },
     { name = "whitenoise", specifier = ">=6.12.0,<7" },
