@@ -12,6 +12,8 @@
  *     (``snowdesk:scrub-to``), once, and not when the map is there already;
  *   - ``snowdesk:date-changed`` while open asks again with ``?d=``, keeping
  *     the last cards up, dimmed, until the answer lands;
+ *   - the title names the day the cards are for, from the body's label,
+ *     changing with the cards and never before them;
  *   - a failed load says so;
  *   - closing, by Map, the × or a drag, never moves the map, and an answer
  *     landing after a close is dropped;
@@ -39,6 +41,7 @@ const MARKUP = `
   <div id="today-sheet" hidden></div>
   <div id="season-scrubber" data-today="2026-11-02"></div>
   <template id="today-sheet-template">
+    <span>Today <span data-sheet-title-date></span></span>
     <button data-action="dismiss">×</button>
     <div data-today-rows data-today-url="${SHEET_URL}"><p data-today-loading>Loading today…</p></div>
   </template>
@@ -58,11 +61,13 @@ let asks;
 const $ = (id) => document.getElementById(id);
 const dot = () => document.querySelector('[data-today-dot]');
 const rows = () => document.querySelector('#today-sheet [data-today-rows]');
+const titleDate = () => document.querySelector('#today-sheet [data-sheet-title-date]').textContent;
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** The fragment for a day, as public:today_sheet_partial renders it. */
 function fragment(day, text = `Cards for ${day}`) {
-  return `<div data-panel-key="today:${day}" data-panel-label="Today" data-today-date="${day}">
+  return `<div data-panel-key="today:${day}" data-panel-label="Today" data-today-date="${day}"
+              data-today-day-label="label ${day}">
     <p data-card>${text}</p>
     <a href="/map/?d=${day}#CH-4115" data-panel-open="region" data-panel-id="CH-4115">Martigny-Verbier</a>
   </div>`;
@@ -292,6 +297,37 @@ describe('following the date row', () => {
     expect(asked()).toEqual([`${SHEET_URL}?d=2026-10-30`]);
     await answer('2026-10-30');
     expect(scrubs).toEqual([]);
+  });
+});
+
+describe('the title date', () => {
+  it("names the cards' day once they land", async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    expect(titleDate()).toBe('');
+    await answer('2026-11-03', { chosen: true });
+    expect(titleDate()).toBe('label 2026-11-03');
+  });
+
+  it('keeps the shown day while the next loads, then follows it', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    await tick();
+    expect(titleDate()).toBe('label 2026-11-02');
+    await answer('2026-11-05');
+    expect(titleDate()).toBe('label 2026-11-05');
+  });
+
+  it('is cleared when the cards cannot be loaded', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    await tick();
+    await answer('2026-11-05', { status: 500 });
+    expect(titleDate()).toBe('');
   });
 });
 

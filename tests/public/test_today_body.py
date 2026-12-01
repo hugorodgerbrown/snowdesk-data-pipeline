@@ -34,6 +34,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from freezegun import freeze_time
 
 from apps.public.today_body import TodayBody, build_today_body
@@ -241,6 +242,21 @@ class TestSheetFragment:
         content = _sheet(client, f"?d={yesterday.isoformat()}").content.decode()
         assert "Moderate" in content
         assert f'data-today-date="{yesterday.isoformat()}"' in content
+
+    def test_the_title_date_is_the_cards_day(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """The day label the card's title shows is the cards' day, not today's."""
+        client.force_login(account.user)
+        yesterday = _today() - datetime.timedelta(days=1)
+        content = _sheet(client, f"?d={yesterday.isoformat()}").content.decode()
+        assert f'data-today-day-label="{date_format(yesterday, "D j M")}"' in content
+        content = _sheet(client, f"?d={_today().isoformat()}").content.decode()
+        assert f'data-today-day-label="{date_format(_today(), "D j M")}"' in content
+
+    def test_a_visitor_has_no_title_date(self, client: Client, db: Any) -> None:
+        """The sign-in prompt is for no day: the title stays "Today"."""
+        assert "data-today-day-label" not in _sheet(client).content.decode()
 
     def test_a_bad_day_is_404(self, client: Client, account: Any) -> None:
         """A malformed ?d= is not a day."""

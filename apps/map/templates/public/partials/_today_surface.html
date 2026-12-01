@@ -22,13 +22,19 @@ Saved and Help, and by the date row's sun on the web
 (#map-today-panel-toggle in _map_embed.html, signed in only). Rendered for
 every reader: a visitor's card is the page's own sign-in prompt.
 
+The title reads "Today" and then the day the cards are for ("Today
+Tue 1 Dec"), which today_panel.js copies from the body's
+``data-today-day-label`` as each day lands: a card left open overnight
+says which day it shows, and the date is always the cards' own, never the
+clock's. Same line, so the peek is every sheet's height.
+
 Context expected: none.
 {% endcomment %}
 {% trans "Today" as today_title %}
 {% include "includes/_overlay_sheet.html" with id="today-sheet" aria_label=today_title scroll_body=True side="left" detents="peek,half,full" initial="full" card=True %}
 <template id="today-sheet-template">
     <div data-sheet-drag>
-        {% include "includes/_sheet_header.html" with title=today_title icon_template="includes/_icon_sun.html" close_action="dismiss" title_class="text-lg font-semibold" %}
+        {% include "includes/_sheet_header.html" with title=today_title icon_template="includes/_icon_sun.html" close_action="dismiss" title_class="text-lg font-semibold" date_slot=True %}
     </div>
     {% comment %}
     The scroll box is the card's one flex child that grows; the cards keep

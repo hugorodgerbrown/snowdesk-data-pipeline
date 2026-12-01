@@ -77,6 +77,15 @@ Parameters (passed via ``{% include … with … %}``):
   close_label  (string, optional) — the ×'s accessible name, for a panel
                            that names what it closes ("Close map key").
                            "Close" without it.
+  date_slot    (bool, optional) — draw an empty
+                           ``[data-sheet-title-date]`` after the title, on
+                           its line and at its size, in the regular weight
+                           and ``text-text-2``, for the owning sheet's
+                           script to fill with the day its body is for.
+                           The Today card is the one user: it reads
+                           "Today Tue 1 Dec", so a card left open overnight
+                           says which day it shows. One line, so the peek
+                           (the title line only) is every sheet's height.
   heading_id   (string, optional) — rendered as the title's ``id``, so
                            the owning panel can name itself with
                            ``aria-labelledby`` (SNOW-1523: the "?" menu,
@@ -191,6 +200,11 @@ one keyed to the glyph's text.
                 class="truncate {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
             >
                 {{ title }}
+                {% if date_slot %}
+                    {# Filled by the sheet's script; inside the title so it  #}
+                    {# keeps its size and truncates with it.                 #}
+                    <span data-sheet-title-date class="ml-1 font-normal text-text-2"></span>
+                {% endif %}
             </span>
         </span>
         {% if actions_template %}

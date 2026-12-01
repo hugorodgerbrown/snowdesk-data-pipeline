@@ -25,6 +25,10 @@
  *   - CLOSING NEVER MOVES THE MAP. Map, the ×, Escape or a drag below the
  *     card's one detent close it, and the date row stays on the day the
  *     cards were showing.
+ *   - THE TITLE NAMES THE CARDS' DAY. "Today" and then the day the cards
+ *     are for ("Today Tue 1 Dec"), from the body's `data-today-day-label`
+ *     as each day lands; it changes with the cards, never before them, so
+ *     a card left open overnight says which day it is showing.
  *   - THE LAST RENDER STAYS WHILE THE NEXT LOADS. A change of day dims the
  *     cards (`aria-busy`) rather than emptying them; a failed load (offline,
  *     or a refusal) says so, never "you follow nothing".
@@ -165,6 +169,18 @@
   }
 
   /**
+   * Show the day the cards are for after the title ("Today Tue 1 Dec"),
+   * or nothing. The label is the server's (``data-today-day-label``), so a
+   * card left open overnight names the day it shows, not the clock's.
+   *
+   * @param {string} label
+   */
+  function paintDay(label) {
+    const slot = sheet.querySelector('[data-sheet-title-date]');
+    if (slot) slot.textContent = label;
+  }
+
+  /**
    * Say the cards could not be loaded, in place of whatever is there.
    *
    * @param {HTMLElement} rows
@@ -176,6 +192,7 @@
     p.textContent = STRINGS.error;
     rows.replaceChildren(p);
     rows.removeAttribute('aria-busy');
+    paintDay('');
   }
 
   /**
@@ -240,6 +257,7 @@
     rows.scrollTop = 0;
     const body = rows.querySelector('[data-today-date]');
     shownDate = day || chosenDay(res) || (body && body.getAttribute('data-today-date')) || '';
+    paintDay((body && body.getAttribute('data-today-day-label')) || '');
     // The server chose the day: the date row goes there. Set first, so the
     // date-changed the commit announces is this day, not a new one.
     const picked = !day ? chosenDay(res) : '';
