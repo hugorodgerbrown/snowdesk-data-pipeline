@@ -3,7 +3,7 @@
  *
  * The "?" (#map-help-toggle) turned help mode on (SNOW-1119). It opens
  * #map-help-menu now (public/partials/_map_help_menu.html), so the welcome
- * a first visit offers is always one press away:
+ * "What's the plan?" is always one press away (its only way in):
  *
  *   Where to start                 → 'snowdesk:map-welcome-requested',
  *                                    which map_tour_offer.js answers with

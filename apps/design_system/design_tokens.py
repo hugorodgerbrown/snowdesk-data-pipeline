@@ -73,6 +73,7 @@ from apps.design_system._component_fixtures import (
     LIFT_POINT_CARD_VARIANTS,
     MAP_3D_TEST_PANEL_VARIANTS,
     MAP_COMPASS_VARIANTS,
+    MAP_HEADER_CONTROLS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
     MAP_LAYER_TUNING_PANEL_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
@@ -145,6 +146,7 @@ from apps.design_system._component_fixtures import (
     TRIP_ROUTE_PICKER_VARIANTS,
     TRIP_SAVE_TO_ROUTES_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
+    TRIP_SHARE_BAND_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
     UGC_PANEL_ROW_VARIANTS,
     UGC_PANEL_VARIANTS,
@@ -589,6 +591,16 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
             _PANEL_HEADER,
             {"caption": "18 · filled", "context": {"filled": True}},
         ),
+    ),
+    _icon(
+        "full_map_enter",
+        "Full map — arrows out to the corners, the map header's roundel",
+        20,
+    ),
+    _icon(
+        "full_map_exit",
+        "Full map on — arrows in from the corners, the way back",
+        20,
     ),
     _icon("help", "Help — a question mark, the phone app's Help tab", 18),
     _icon("info", "Map key — an i in a circle, the (i) roundel", 18),
@@ -1784,6 +1796,23 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
+        slug="map-header-controls",
+        label="Map header controls",
+        description=(
+            "The full map roundels at the head of /map/'s header (SNOW-1597): "
+            "three matching 40px card roundels with a 20px glyph. The full "
+            "map toggle is always there and always named 'Full map' — arrows "
+            "out while the map's controls show, arrows in while full map "
+            "hides them, aria-pressed alone saying which. Full map on, Locate me "
+            "joins it, and the compass too while the map is turned. Driven on "
+            "/map/ by static/js/map_full_map.js. Static here."
+        ),
+        kind="components",
+        partial="public/partials/_map_header_controls.html",
+        variants=MAP_HEADER_CONTROLS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
         slug="map-view-toggle",
         label="Map 3D switch",
         description=(
@@ -2478,7 +2507,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Resort forecast strip",
         description=(
             "The resort page's Forecast section (SNOW-1157): an h2 eyebrow, "
-            "then a card with one chip per point — Base, Mid, Summit, each "
+            "then a card with one chip per point — Base, Mid, Top, each "
             "with its elevation — choosing that point's seven-day strip. "
             "The chips are visually hidden radios and labels; the "
             "selection is CSS-only (:checked ~ rules paired on data-point in "
@@ -2819,6 +2848,23 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_recap_card.html",
         variants=TRIP_RECAP_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-share-band",
+        label="Shared trip band",
+        description=(
+            "Full width under the site bar on the trip's own page, the "
+            "organiser's alone (SNOW-1596): a 'Shared trip' row while the "
+            "trip's link is live and a 'Shared track' row while the track's "
+            "is, each with its own Stop sharing, a text button because it "
+            "carries the uuid the handler reads. Stop sharing turns that "
+            "link off and hides its row; the band hides once no row shows. "
+            "Status-info palette by meaning, as the another-day strip."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_share_band.html",
+        variants=TRIP_SHARE_BAND_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

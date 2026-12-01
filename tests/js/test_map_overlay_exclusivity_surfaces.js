@@ -12,9 +12,10 @@
  *
  * The welcome panel (#home-intro) was a ninth surface until SNOW-1117
  * removed it. The tour offer that replaced it (#map-tour-offer) registers
- * too, but no control opens it — it appears by itself once the map settles
- * — so it sits outside the matrix; tests/js/test_map_tour_offer.js covers
- * both of its directions through the registry. SNOW-1378's slopes notice
+ * too, but only the "?" menu's "Where to start" opens it, and that menu is
+ * not in this fixture, so it sits outside the matrix;
+ * tests/js/test_map_tour_offer.js covers its directions through the
+ * registry. SNOW-1378's slopes notice
  * (#map-slopes-notice) is the same kind of card, shown by the map rather
  * than by a control, so it is registered and outside the matrix too, with
  * its one direction — another overlay opening closes it — asserted below.
@@ -329,9 +330,6 @@ beforeEach(async () => {
   // Saved reopens on the tab last chosen (SNOW-1518: signed out too), so
   // each cell starts from Places, as a fresh session does.
   sessionStorage.clear();
-  // The tour offer shows itself once the map settles, which could leave a
-  // surface open that no cell asked for. An answered offer never appears.
-  localStorage.setItem('snowdesk.map.tour-offer', 'dismissed');
   // The picker reads these from the shared classic-script scope; under
   // Vitest each file is a module, so they have to be globals.
   globalThis.BASEMAP_STORAGE_KEY = 'snowdesk.map.basemap';

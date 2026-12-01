@@ -1416,6 +1416,16 @@ class TripFactory(factory.django.DjangoModelFactory[Trip]):
         # relation rather than a union that happens to include created_by.
         without_organiser = factory.Trait(organiser_participation=False)
 
+        # SNOW-1604: the sample shared trip the homepage opens —
+        # ``TripFactory.create(example=True)``. Shared, with a link that
+        # never expires whatever ``share_expires_at`` says, and joinable by
+        # nobody. The window is set in the past to make that visible.
+        example = factory.Trait(
+            is_example=True,
+            share_token=factory.Sequence(lambda n: f"example{n:04d}"),
+            share_expires_at=datetime.datetime(2026, 1, 1, tzinfo=UTC),
+        )
+
         # SNOW-1562: a tour made from a timed upload — closed at its finish,
         # with the recording on the row and no source route.
         tour = factory.Trait(
@@ -1576,7 +1586,6 @@ class FeedbackMessageFactory(factory.django.DjangoModelFactory[FeedbackMessage])
     message = "The 3D view is brilliant, but the slope colours are hard to read."
     email = factory.Sequence(lambda n: f"reader{n}@example.com")
     user = None
-    page = "/map/"
     release = "v74"
     user_agent = "Mozilla/5.0 (test)"
 

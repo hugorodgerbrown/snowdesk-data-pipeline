@@ -16,6 +16,10 @@ Python 3.14 / Django 6.1, pinned in `pyproject.toml`.
   and code symbol. Search it before changing an area, and read what it names.
 - [`docs/architecture.md`](docs/architecture.md) — diagrams of how it runs and
   how the code is layered, then what each app owns.
+- [`docs/ontology.yaml`](docs/ontology.yaml) — what each domain thing is, how
+  it relates to the others, and the words to use and avoid. Read it whole
+  before reasoning about the domain
+  ([why](docs/decisions/the-ontology-grounds-every-agent.md)).
 - [`docs/glossary.md`](docs/glossary.md) — domain term → code symbol.
 - [`docs/decisions/`](docs/decisions/) — accepted decisions, the "why".
 - [`apps/bulletins/CLAUDE.md`](apps/bulletins/CLAUDE.md) — per-provider APIs,

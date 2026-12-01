@@ -36,9 +36,53 @@ because the upload decides between them for the reader. The anchor stays
 ``help-topic-routes`` so every link to it still lands, the Trips row in the
 map's help mode among them. Supersedes SNOW-1562's "Routes, plans and
 tours".
+
+PICTURES FIRST (Hugo, 2026-11-30). The homepage's Share trip plans card
+lands a signed-out visitor here, so the topic opens on what a route and a
+trip look like before any text: the homepage's own captures of each, side
+by side from a tablet up and stacked on a phone. They are content, not an
+illustration, so they sit in the body rather than the inert
+``illustration`` slot. They link nowhere: the view issues no queries (its
+test pins that), so it cannot ask whether an example route is set. The
+Routes panel mock that used to fill
+that slot now sits beside the paragraph that describes the panel.
 {% endcomment %}
-{% load i18n site_urls %}
+{% load i18n site_urls static %}
 <div class="text-sm leading-prose text-text-2">
+    <div class="grid gap-4 sm:grid-cols-2 mb-5" data-testid="help-routes-pictures">
+        <figure class="m-0">
+            <img
+                src="{% static 'img/home/route-desktop.jpg' %}"
+                width="1200"
+                height="900"
+                loading="lazy"
+                class="block w-full h-auto aspect-[4/3] object-cover object-top rounded-card border border-border"
+                alt="{% trans 'A route on the Snowdesk map: the Verbier Backside line off Mont Fort coloured by slope angle over the day’s problem terrain, with its elevation profile.' %}"
+            >
+            <figcaption class="mt-2">
+                <span class="block font-semibold text-text-1">{% trans "A route is a line" %}</span>
+                <span
+                    class="block text-caption text-text-3"
+                >{% trans "Where you could go, with the slope under every metre of it." %}</span>
+            </figcaption>
+        </figure>
+        <figure class="m-0">
+            <img
+                src="{% static 'img/home/trip-desktop.jpg' %}"
+                width="1200"
+                height="900"
+                loading="lazy"
+                class="block w-full h-auto aspect-[4/3] object-cover object-top rounded-card border border-border"
+                alt="{% trans 'A shared Snowdesk trip: its notes, the day, the meeting time and point, and the forecast for the day.' %}"
+            >
+            <figcaption class="mt-2">
+                <span class="block font-semibold text-text-1">{% trans "A trip is a day" %}</span>
+                <span
+                    class="block text-caption text-text-3"
+                >{% trans "The route, the day and a meeting point, with that day’s forecast. Send the link and anyone can save it." %}</span>
+            </figcaption>
+        </figure>
+    </div>
     {# SNOW-1568: a route is a line, a trip is a day; every trip action on #}
     {# any day, from the trip itself (Hugo, 2026-11-26).                  #}
     <p class="mb-3 last:mb-0" data-testid="help-routes-kinds">
@@ -98,7 +142,24 @@ tours".
                 the same map, needs no account, and never keeps your file.
             {% endblocktrans %}
         </p>
+        {# SNOW-1596: Share track, offered only where the Explorer is served. #}
+        <p class="mb-3 last:mb-0" data-testid="help-routes-share-track">
+            {% blocktrans trimmed %}
+                Share track, in a recorded trip&apos;s &hellip; menu, gives a link to its line and times on GPX
+                Explorer. Anyone with it can see the track until you stop sharing it or delete the trip.
+            {% endblocktrans %}
+        </p>
     {% endif %}
+    {# The Routes panel mock, beside the paragraph about it. Inert for the #}
+    {# reason includes/_collapsible_panel.html gives for its illustrations. #}
+    <div
+        class="mb-4 overflow-x-auto rounded-sm bg-bg p-3"
+        inert
+        aria-hidden="true"
+        data-testid="help-topic-routes-illustration"
+    >
+        {% include "public/help/illustrations/_panel.html" %}
+    </div>
     <p class="mb-3 last:mb-0" data-testid="help-routes-panel">
         {% blocktrans trimmed %}
             The Routes panel lists your routes, each row with its distance and, where the file recorded them, its ascent

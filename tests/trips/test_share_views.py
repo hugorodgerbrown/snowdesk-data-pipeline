@@ -6,11 +6,14 @@ trip_share_create (POST, JSON):
   minting twice rotates, so the first URL stops working;
   403 anonymous, 404 for another user's trip, 429 past the rate limit.
 
-Stop sharing is gone (SNOW-1584): trips:share_revoke does not resolve.
+trip_share_revoke (POST, JSON, SNOW-1596):
+  the organiser turns the link off and it answers as a dead link does;
+  idempotent; a GET is 405; 403 anonymous, 404 for a participant or a
+  stranger (the link stays live), 429 past the rate limit.
 
 trip_share_page (GET/HEAD /trips/s/<token>/):
   200 for a live token, for an ANONYMOUS visitor — that is the point;
-  404 for an unknown, rotated or expired token, all three identically;
+  404 for an unknown, rotated, revoked or expired token, all identically;
   SNOW-1584: trips/trip.html with ``public_view``: the meeting card, trip
     notes, observations and the review, with no "…", Edit, + Add or
     Download GPX, and no trip uuid anywhere for a reader not on the trip;
@@ -25,6 +28,12 @@ trip_share_page (GET/HEAD /trips/s/<token>/):
     the conversion failing — the same three states
     ``tests/trips/test_views.py`` asserts on the organiser's page, because
     one context builder feeds both and the two must not diverge.
+
+The example trip (SNOW-1604):
+  its share page is 200 for an anonymous visitor, dated today rather than
+  its stored day, with the meeting point's stored three words, and no save
+  card or trips:join URL; trips:join and trips:save_route_shared for its token are 404;
+  /trips/example/ 302s to its share page, and 404s with no example set.
 
 The rate-limit tests patch ``is_ratelimited`` rather than spending a real
 budget: ``RATELIMIT_ENABLE`` is False under the development settings the
@@ -44,7 +53,7 @@ from unittest.mock import patch
 import pytest
 import requests
 from django.test import Client, override_settings
-from django.urls import NoReverseMatch, reverse
+from django.urls import reverse
 from django.utils import timezone
 from freezegun import freeze_time
 from pytest_django.fixtures import Settings
@@ -52,6 +61,7 @@ from waffle.testutils import override_flag
 
 from apps.locations.models import Location
 from apps.public.sitemaps import SITEMAP_FILES
+from apps.routes.models import Route
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share
@@ -134,27 +144,85 @@ class TestTripShareCreate:
         mint.assert_not_called()
 
 
+def _revoke(client: Client, trip: Trip) -> Any:
+    """POST Stop sharing for a trip."""
+    return client.post(reverse("trips:share_revoke", args=[trip.uuid]))
+
+
 @freeze_time(_NOW)
 @pytest.mark.django_db
-class TestStopSharingIsGone:
-    """SNOW-1584: a link runs out on its own, and sharing again rotates it."""
+class TestTripShareRevoke:
+    """POST /trips/<uuid>/share/revoke/ (SNOW-1596)."""
 
-    def test_the_revoke_url_no_longer_resolves(self) -> None:
-        """The endpoint is removed, not just unlinked."""
-        with pytest.raises(NoReverseMatch):
-            reverse("trips:share_revoke", args=[TripFactory.create().uuid])
-
-    def test_the_old_path_is_a_404(self, client: Client) -> None:
-        """A stale client posting to it finds nothing there."""
+    def test_turns_the_link_off(self, client: Client) -> None:
+        """The old link then answers as any dead trip link does."""
         trip = TripFactory.create()
         mint_trip_share(trip.created_by, trip.uuid)
+        trip.refresh_from_db()
+        old_link = reverse("trips:share_page", args=[trip.share_token])
         client.force_login(trip.created_by)
 
-        response = client.post(f"/trips/{trip.uuid}/share/revoke/")
+        response = _revoke(client, trip)
 
-        assert response.status_code == 404
+        assert response.status_code == 200
+        assert response.json() == {"revoked": True}
+        trip.refresh_from_db()
+        assert trip.share_token is None
+        client.logout()
+        assert client.get(old_link).status_code == 404
+
+    def test_is_idempotent(self, client: Client) -> None:
+        """Revoking an unshared trip is a 200, not an error."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        assert _revoke(client, trip).status_code == 200
+        assert _revoke(client, trip).status_code == 200
+
+    def test_405_for_a_get(self, client: Client) -> None:
+        """A write: a GET changes nothing."""
+        trip = _shared()
+        client.force_login(trip.created_by)
+
+        response = client.get(reverse("trips:share_revoke", args=[trip.uuid]))
+
+        assert response.status_code == 405
         trip.refresh_from_db()
         assert trip.share_is_live
+
+    def test_403_for_an_anonymous_request(self, client: Client) -> None:
+        """Stopping a link is the organiser's, and needs an account."""
+        trip = _shared()
+
+        assert _revoke(client, trip).status_code == 403
+        trip.refresh_from_db()
+        assert trip.share_is_live
+
+    def test_404_for_anyone_but_the_organiser(self, client: Client) -> None:
+        """A participant and a stranger alike; the link stays live."""
+        trip = _shared()
+        participant = UserFactory.create()
+        join_trip(participant, trip)
+
+        for user in (participant, UserFactory.create()):
+            client.force_login(user)
+            assert _revoke(client, trip).status_code == 404
+        trip.refresh_from_db()
+        assert trip.share_is_live
+
+    def test_the_rate_limited_branch_returns_429(self, client: Client) -> None:
+        """As the mint."""
+        trip = _shared()
+        client.force_login(trip.created_by)
+
+        with (
+            patch("apps.trips.views.revoke_trip_share") as revoke,
+            patch("django_ratelimit.decorators.is_ratelimited", return_value=True),
+        ):
+            response = _revoke(client, trip)
+
+        assert response.status_code == 429
+        revoke.assert_not_called()
 
 
 def _share_page(client: Client, trip: Trip) -> str:
@@ -405,20 +473,14 @@ class TestOrganiserShareControls:
         assert f'data-trip-share="{trip.uuid}"' in menu
         assert 'data-testid="trip-share-action"' not in html
 
-    def test_no_stop_sharing_while_a_link_is_live(self, client: Client) -> None:
-        """SNOW-1584: no "Shared trip" line, Stop sharing or rotation note."""
-        trip = _shared()
+    def test_the_root_carries_the_revoke_url_template(self, client: Client) -> None:
+        """SNOW-1596: the band's Stop sharing posts to trips:share_revoke."""
+        trip = TripFactory.create()
         client.force_login(trip.created_by)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
-        for absent in (
-            "data-trip-share-revoke",
-            'data-testid="trip-share-note"',
-            'data-testid="trip-share-rotates"',
-            "Stop sharing",
-        ):
-            assert absent not in html, absent
+        assert 'data-trip-share-revoke-url="/trips/__UUID__/share/revoke/"' in html
 
 
 @freeze_time(_NOW)
@@ -618,3 +680,106 @@ class TestSharePageMeetingPoint:
         html = response.content.decode()
         assert "6.7 km west of the route&#x27;s start" in html
         assert "46.080012, 7.318197" not in html
+
+
+@freeze_time(_NOW)
+@pytest.mark.django_db
+class TestTheExampleTrip:
+    """The sample shared trip the homepage opens (SNOW-1604)."""
+
+    def _example(self) -> Trip:
+        """Return the example trip, stored on an old day, at Médran.
+
+        Returns:
+            The example trip, shared and marked.
+
+        """
+        meeting_point: Location = LocationFactory.create(
+            anonymous=True,
+            latitude=46.0939,
+            longitude=7.2341,
+            what3words="metals.tango.jeeps",
+            what3words_fetched_at=timezone.now(),
+        )
+        return TripFactory.create(
+            example=True,
+            name="Backside Mont Fort",
+            date=datetime.date(2025, 3, 14),
+            meeting_point=meeting_point,
+        )
+
+    @override_flag("what3words", active=True)
+    def test_an_anonymous_visitor_sees_it_dated_today(self, client: Client) -> None:
+        """Today's day, not the stored one, and the stored three words."""
+        trip = self._example()
+
+        response = client.get(reverse("trips:share_page", args=[trip.share_token]))
+
+        assert response.status_code == 200
+        html = response.content.decode()
+        assert "Backside Mont Fort" in html
+        assert 'data-testid="trip-date">Sat 10 Jan 2026<' in html
+        assert "14 Mar 2025" not in html
+        assert response.context["trip"].date == datetime.date(2026, 1, 10)
+        assert "///metals.tango.jeeps" in html
+        trip.refresh_from_db()
+        assert trip.date == datetime.date(2025, 3, 14)
+
+    def test_it_has_no_save_card_and_no_join_url(self, client: Client) -> None:
+        """Nobody joins the example, so the page offers nothing to save."""
+        trip = self._example()
+        client.force_login(UserFactory.create())
+
+        html = _share_page(client, trip)
+
+        assert 'data-testid="trip-save"' not in html
+        assert reverse("trips:join", args=[trip.share_token]) not in html
+        assert "View on the map" in html
+
+    def test_join_is_404_for_its_token(self, client: Client) -> None:
+        """Even a signed-in visitor holding the link cannot join it."""
+        trip = self._example()
+        user = UserFactory.create()
+        client.force_login(user)
+
+        response = client.post(
+            reverse("trips:join", args=[trip.share_token]), HTTP_HX_REQUEST="true"
+        )
+
+        assert response.status_code == 404
+        assert not trip.participants.filter(user=user).exists()
+
+    def test_its_route_cannot_be_saved_from_its_token(self, client: Client) -> None:
+        """The route-save endpoint answers the example's token with a 404."""
+        trip = self._example()
+        user = UserFactory.create()
+        client.force_login(user)
+
+        response = client.post(
+            reverse("trips:save_route_shared", args=[trip.share_token]),
+            HTTP_HX_REQUEST="true",
+        )
+
+        assert response.status_code == 404
+        assert not Route.objects.for_user(user).exists()
+
+    def test_the_fixed_address_redirects_to_its_share_page(
+        self, client: Client
+    ) -> None:
+        """/trips/example/ opens the share page, with no sign-in."""
+        trip = self._example()
+
+        response = client.get("/trips/example/")
+
+        assert response.status_code == 302
+        assert response["Location"] == reverse(
+            "trips:share_page", args=[trip.share_token]
+        )
+        assert response["Cache-Control"] == "no-store"
+        assert client.get(response["Location"]).status_code == 200
+
+    def test_the_fixed_address_is_404_with_no_example(self, client: Client) -> None:
+        """Like routes:example, nothing to open is a 404, not a guess."""
+        _shared()
+
+        assert client.get(reverse("trips:example")).status_code == 404

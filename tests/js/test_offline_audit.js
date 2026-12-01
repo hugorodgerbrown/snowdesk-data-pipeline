@@ -212,6 +212,36 @@ describe('the shell-cache reading', () => {
     ]);
   });
 
+  it('reads the modules of the copy the app opens, not an older query copy', async () => {
+    // 30 Nov 2026, Hugo's phone: "The app opens: No (scripts)" over five
+    // scripts named by a /map/?… copy saved before 5 Nov, listed first in
+    // the cache. The /map/ the app opens had every script it needs.
+    const origin = window.location.origin;
+    const read = [];
+    installCachesStub({
+      'snowdesk-shell-abc': [
+        {
+          url: `${origin}/map/?d=2026-11-01`,
+          headers: { 'X-SW-Principal': 'anonymous' },
+          body: '<script src="/static/js/db.1bd46e376baa.js"></script>',
+          onText: () => read.push('old'),
+        },
+        {
+          url: `${origin}/map/`,
+          headers: { 'X-SW-Principal': 'anonymous' },
+          body: '<script src="/static/js/db.1f02f4fb0774.js"></script>',
+          onText: () => read.push('current'),
+        },
+      ],
+    });
+
+    const readings = await audit.collect();
+
+    expect(readings.mapDependencies).toEqual([`${origin}/static/js/db.1f02f4fb0774.js`]);
+    // Still one body read.
+    expect(read).toEqual(['current']);
+  });
+
   it('reads no body but the map page’s', async () => {
     // One extra body read, on one entry. A device holding hundreds of
     // cached pages must not pay a read for each.

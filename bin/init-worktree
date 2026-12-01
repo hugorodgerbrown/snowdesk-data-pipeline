@@ -55,13 +55,16 @@
 #                    which reconciles the one part of step 5 a worktree
 #                    must never be without — the dev user's four canonical
 #                    routes, created if absent and sampled if unsampled
-#                    (SNOW-1023). And a fourth:
+#                    (SNOW-1023). And a fourth and a fifth:
 #                      7. set_example_route --commit
-#                    which loads the onboarding example route from its
+#                      8. set_example_trip --commit
+#                    which load the onboarding example route from its
 #                    canonical fixture, so "Explore an example route" works
-#                    in every worktree (SNOW-1273). The example is user
-#                    data, never synced from production, so each instance
-#                    loads its own. It runs on the seeding path too.
+#                    in every worktree (SNOW-1273), and the sample shared
+#                    trip the homepage's Trips card opens (SNOW-1604). The
+#                    examples are user data, never synced from production,
+#                    so each instance loads its own. Both run on the
+#                    seeding path too.
 #                    See docs/worktrees.md for credentials and reseed steps.
 #   - output.css   → compiled from src/css/main.css with the Tailwind CLI
 #                    (gitignored build artifact, not shared across worktrees).
@@ -179,6 +182,7 @@ seed_db() {
     # print its no-op sentence. A route whose sampling failed on this run
     # is picked up by update_db on the next session.
     uv run python manage.py set_example_route --commit
+    uv run python manage.py set_example_trip --commit
     echo "init-worktree: db.sqlite3 seeded"
     actions=$((actions + 1))
 }
@@ -275,6 +279,13 @@ update_db() {
     if ! quiet_when_unchanged "Example route up to date." \
         set_example_route --commit; then
         echo "init-worktree: set the example route"
+        actions=$((actions + 1))
+    fi
+    # SNOW-1604: the sample shared trip, on the same terms. The sentence is
+    # UP_TO_DATE in apps/trips/management/commands/set_example_trip.py.
+    if ! quiet_when_unchanged "Example trip up to date." \
+        set_example_trip --commit; then
+        echo "init-worktree: set the example trip"
         actions=$((actions + 1))
     fi
 }

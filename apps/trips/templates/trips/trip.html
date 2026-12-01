@@ -37,6 +37,11 @@ track, Upload GPX, Save to my routes, Rename and Delete; a participant's
 Plan again. Under it, _trip_actions.html's status line and the in-page
 notes form, with nothing visible until an action fills them.
 
+THE SHARED TRIP BAND (SNOW-1596, _trip_share_band.html): above the page
+shell, full width, the organiser's alone. A "Shared trip" row while the
+trip's link is live and a "Shared track" row while the track's is, each
+with its own Stop sharing; the band is hidden while neither is.
+
 ONE ORDER FOR A PLAN AND A TRIP (SNOW-1584): the meeting card
 (_trip_details_card.html; a trip's recap once the day has happened),
 with the meeting note in it; Trip notes and Observations
@@ -89,6 +94,11 @@ the token.
 {% endblock extra_head %}
 
 {% block content %}
+    {# SNOW-1596: the Shared trip band, full width under the site bar, for #}
+    {# the organiser alone; a participant and the share page get none.     #}
+    {% if can_edit %}
+        {% include "trips/partials/_trip_share_band.html" with trip=trip trip_share_live=trip_share_live track_share_live=track_share_live only %}
+    {% endif %}
     {# SNOW-1584: less room above the title than an account page's shell. #}
     {# A recorded trip's review runs wider on a desktop (Hugo, 29 Nov     #}
     {# 2026): the map, profile and timeline at the GPX Explorer's share   #}
@@ -148,9 +158,12 @@ the token.
             {# own page NOT for the organiser: their trip is on their agenda   #}
             {# by authorship and their exit is Delete in the "…" menu. On the  #}
             {# share page, which only a reader not on the trip ever sees: Join #}
-            {# this trip is the one act the link asks for.                     #}
-            {% if public_view or not is_organiser %}
-                {% include "trips/partials/_trip_save.html" %}
+            {# this trip is the one act the link asks for. SNOW-1604: not on   #}
+            {# the example trip, which nobody joins (trips:join 404s for it).  #}
+            {% if not trip.is_example %}
+                {% if public_view or not is_organiser %}
+                    {% include "trips/partials/_trip_save.html" %}
+                {% endif %}
             {% endif %}
         </div>
     </main>

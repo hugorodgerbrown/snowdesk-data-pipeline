@@ -1,8 +1,8 @@
 ---
 name: a-track-share-is-its-own-revocable-row
-description: Share track — TrackShare, /t/<token>/ on the GPX Explorer — a row revoked apart from Trip.share_token; a revoked link is a 410
+description: Share track — TrackShare, /t/<token>/ on the GPX Explorer; revoked apart from Trip.share_token in the Shared trip band; a 410
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-11-30
 ---
 
 # A track share is its own revocable row (SNOW-1572)
@@ -20,12 +20,14 @@ and Save to Snowdesk.
 - One live share per trip, by a partial unique constraint on `trip` where
   `revoked_at` is null. `mint_track_share` answers the live row while
   there is one, so Share track hands out the same link every time.
-- **Stop sharing the track** stamped `revoked_at` and kept the row. After
+- **Stop sharing the track** stamps `revoked_at` and keeps the row. After
   a revoke, minting writes a new row with a new token, so the revoked
   link stays dead. SNOW-1584 removed the control, its endpoint
   (`trips:track_share_revoke`) and `revoke_track_share` (Hugo: nobody would
-  find a Stop sharing link). Rows revoked before then keep answering 410;
-  no control turns a track link off any more.
+  find a Stop sharing link). SNOW-1596 brings all three back as the
+  "Shared track" row of the trip page's Shared trip band
+  (`trips/partials/_trip_share_band.html`), which shows only while the
+  link is live, beside the trip's own "Shared trip" row.
 - **A revoked link answers 410**, "This track is no longer shared.", in
   the Explorer's shell (`track_share_gone.html`). A token that matches no
   row answers 404, and so does a deleted trip's link, because its rows

@@ -1,8 +1,8 @@
-"""tests/e2e/test_map_tour_offer.py — A first-time visitor is asked "What's the plan?" once the map settles, and finds the tour behind "?".
+"""tests/e2e/test_map_tour_offer.py — The map opens clean; "What's the plan?" and the tour are behind "?".
 
-A first visit opens on "What's the plan?" (SNOW-1573; from 18 Nov 2026 it
-landed on help mode, and before that on the "Explore Snowdesk" card,
-SNOW-1230). "Just show me the map" leaves the plain map. The coachmark tour
+"What's the plan?" (SNOW-1573) opens only from the "?" menu's "Where to
+start": since 30 Nov 2026 a first visit no longer lands on it, even once the
+map has settled. "Just show me the map" leaves the plain map. The coachmark tour
 is help mode's "Walkthrough", reached through "?". The tour's second step selects a region on the real map
 (SNOW-1118), which only a browser running map.js can show, and lets it go on
 the step after.
@@ -18,18 +18,16 @@ from __future__ import annotations
 
 import re
 
-import pytest
 from playwright.sync_api import Page, expect
 from pytest_django.live_server_helper import LiveServer
 
 
-@pytest.mark.shows_tour_offer
-def test_first_visit_asks_whats_the_plan_and_the_tour_is_behind_help(
+def test_whats_the_plan_and_the_tour_are_behind_help(
     live_server: LiveServer,
     page: Page,
     _load_test_data: None,
 ) -> None:
-    """The map opens clean; the card follows it; "?" reaches the tour."""
+    """The map opens clean and stays so; "?" reaches the card and the tour."""
     page_errors: list[str] = []
     page.on("pageerror", lambda err: page_errors.append(str(err)))
     # No service worker: one cannot intercept the load or outlive the test.
@@ -42,9 +40,10 @@ def test_first_visit_asks_whats_the_plan_and_the_tour_is_behind_help(
     bar = page.locator("#map-help-mode-bar")
     expect(card).to_be_hidden()
 
-    expect(card).to_be_visible(timeout=15_000)
+    page.locator("#map-help-toggle").click()
+    page.locator('[data-help-menu="welcome"]').click()
+    expect(card).to_be_visible()
     expect(card).to_contain_text("What’s the plan?")
-    expect(bar).to_be_hidden()
     page.locator("#map-tour-offer-close").click()
     expect(card).to_be_hidden()
     expect(bar).to_be_hidden()
@@ -61,6 +60,4 @@ def test_first_visit_asks_whats_the_plan_and_the_tour_is_behind_help(
     expect(page).to_have_url(re.compile(r"#\w"))
     page.locator("#map-help-next").click()
     expect(page).not_to_have_url(re.compile(r"#\w"))
-    stored = page.evaluate("() => localStorage.getItem('snowdesk.map.tour-offer')")
-    assert stored == "dismissed"
     assert page_errors == [], f"JS errors: {page_errors}"

@@ -4,8 +4,8 @@
 apps/map/templates/public/map.html — the interactive map at /map/ (the app).
 
 SNOW-314: the full-frame map. The map surface uses the _map_embed.html partial
-(show_tour_offer=True adds the one-time tour offer inside #map, SNOW-1117 — it
-replaced the #home-intro welcome panel). The offmap-banner, edit panels and
+(show_tour_offer=True adds the "?" menu and its "What's the plan?" card inside
+#map, SNOW-1117 and SNOW-1573 — it replaced the #home-intro welcome panel). The offmap-banner, edit panels and
 edit JS are included here too.
 
 The map lived at / (as public/home.html) from SNOW-344 until the marketing
@@ -14,6 +14,9 @@ parameters (views.home).
 
 This template owns the page metadata (page_meta) and loads map_tour_offer.js
 in addition to the shared map assets.
+
+SNOW-1597: it also hands the header its full map roundels (block nav) and
+restores full map from localStorage in the head, before the first paint.
 {% endcomment %}
 
 {# SNOW-553: title and description now feed the share card as well as the #}
@@ -32,7 +35,26 @@ in addition to the shared map assets.
 {# in Safari and in the home-screen app alike.                              #}
 {% block body_class %}bg-bg text-text-1 font-sans flex flex-col map-fullscreen{% endblock %}
 
+{# SNOW-1597: the header carries the full map roundels on this page only. #}
+{% block nav %}
+    {% include "includes/nav.html" with map_controls=True %}
+{% endblock %}
+
 {% block extra_head %}
+    {# SNOW-1597: full map, as the reader left it. Inline and parser-blocking #}
+    {# so <html> carries data-full-map before the body paints, and the map's #}
+    {# controls never flash on and off. The key and the attribute are        #}
+    {# static/js/map_full_map_core.js's; keep the two in step. The read is   #}
+    {# wrapped: private browsing and blocked site data throw on access.      #}
+    <script nonce="{{ request.csp_nonce }}">
+        try {
+          if (localStorage.getItem('snowdesk.map.full_map') === '1') {
+            document.documentElement.setAttribute('data-full-map', '');
+          }
+        } catch (_e) {
+          // No stored choice reachable: the controls stay on show.
+        }
+    </script>
     {# Warm the basemap connection before anything asks for it. MapLibre only #}
     {# requests the style JSON once map.js has been fetched, parsed and run,  #}
     {# so the DNS + TCP + TLS handshake to the tile host would otherwise      #}
@@ -102,10 +124,10 @@ in addition to the shared map assets.
     {# keep taking part in the body's flex column exactly as before, and     #}
     {# custom properties still inherit through it.                           #}
     <div class="map-surface-light contents">
-        {# SNOW-1117: show_tour_offer renders the hidden #map-tour-offer card, #}
-        {# and map_help_autostart=False stops the tour starting by itself: on  #}
-        {# this page it opens from the offer's "Start the tour" or the "?"     #}
-        {# roundel, never over a map the visitor has not seen yet.            #}
+        {# SNOW-1117: show_tour_offer renders the hidden #map-tour-offer card  #}
+        {# ("?" → "Where to start" opens it), and map_help_autostart=False     #}
+        {# stops the tour starting by itself: on this page it opens from the   #}
+        {# "?" menu, never over a map the visitor has not seen yet.           #}
         {% include "public/partials/_map_embed.html" with show_tour_offer=True map_help_autostart=False %}
         {# SNOW-344: edit-resorts panel (moved from map.html).               #}
         {% if edit_target == "resorts" %}{% include "public/partials/edit_resorts_panel.html" %}{% endif %}

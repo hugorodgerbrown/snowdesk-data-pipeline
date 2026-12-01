@@ -29,7 +29,8 @@ Covers:
     with times becomes a trip named by place and date, offers Save to my
     routes and Add to, names observations, keeps its anchor, and the map's
     help mode sends Trips to it; trip notes are saved with Save and
-    nothing closes a trip (SNOW-1569).
+    nothing closes a trip (SNOW-1569); it explains Share track where the
+    GPX Explorer is served (SNOW-1596).
   * The bulletin-guide cross-link is present in the page content.
   * The footer and top nav (both rendered on the homepage) independently
     link to /help/.
@@ -42,6 +43,7 @@ banners landed, every page extending ``public/base.html`` looks them up
 
 from __future__ import annotations
 
+import html as html_module
 import re
 from html.parser import HTMLParser
 from typing import Any
@@ -246,6 +248,21 @@ class TestHelpPage:
         """With no explorer to point at, the paragraph is left out."""
         body = client.get(reverse("public:help")).content.decode()
         assert 'data-testid="help-routes-editing"' not in body
+        assert 'data-testid="help-routes-share-track"' not in body
+
+    @override_settings(
+        SITE_BASE_URL="https://snowdesk.example", EXPLORER_HOST=EXPLORER_HOST
+    )
+    def test_routes_topic_explains_share_track(self, client: Client) -> None:
+        """SNOW-1596: Share track, word for word, where the Explorer is served."""
+        body = client.get(reverse("public:help")).content.decode()
+        paragraph = body[body.index('data-testid="help-routes-share-track"') :]
+        paragraph = paragraph[paragraph.index(">") + 1 : paragraph.index("</p>")]
+        assert html_module.unescape(_text(paragraph)) == (
+            "Share track, in a recorded trip's \u2026 menu, gives a link to its "
+            "line and times on GPX Explorer. Anyone with it can see the track "
+            "until you stop sharing it or delete the trip."
+        )
 
     def test_routes_topic_is_routes_and_trips(self, client: Client) -> None:
         """One topic tells a route and a trip apart (SNOW-1568).
@@ -894,8 +911,11 @@ def _alternatives(target: str) -> list[str]:
 class TestTheMapTour:
     """SNOW-1525: steps in four chapters, each pointing at something drawn."""
 
-    def test_ten_steps_in_the_order_the_screen_reads(self, client: Client) -> None:
-        """18 Nov 2026: one pass over the screen, "Find your way" split."""
+    def test_eleven_steps_in_the_order_the_screen_reads(self, client: Client) -> None:
+        """18 Nov 2026: one pass over the screen, "Find your way" split.
+
+        SNOW-1597: eleven, full map's header roundel closing "move".
+        """
         page = _tour(client)
         assert page.chapters == ["read", "find", "move", "help"]
         assert [(s["chapter"], s["title"]) for s in page.steps] == [
@@ -908,6 +928,7 @@ class TestTheMapTour:
             ("move", "Locate me"),
             ("move", "Layers"),
             ("move", "3D"),
+            ("move", "Full map"),
             ("help", "Help is always here"),
         ]
 
@@ -938,7 +959,7 @@ class TestTheMapTour:
         self, client: Client
     ) -> None:
         page = _tour(client)
-        saved, help_step = page.steps[4], page.steps[9]
+        saved, help_step = page.steps[4], page.steps[10]
         assert saved["target"].split(" | ") == [
             "#map-saved-row",
             "#map-saved-star",
@@ -952,7 +973,7 @@ class TestTheMapTour:
         assert {"saved", "help"} <= tabs
 
     def test_the_help_step_names_no_control_the_app_hides(self, client: Client) -> None:
-        body = _tour(client).steps[9]["body"]
+        body = _tour(client).steps[10]["body"]
         assert body
         assert "?" not in body
         assert "Tap ?" not in body

@@ -149,8 +149,13 @@ def pytest_configure(config: pytest.Config) -> None:
     # bare ``pytest`` run picks that up from a developer's ``.env``.
     # Re-initialising with an explicit empty DSN (``None`` would fall back
     # to the environment variable) leaves a client that sends nothing.
-    # ``tox.ini`` also blanks SENTRY_DSN for the test env.
-    sentry_sdk.init(dsn="")
+    # ``tox.ini`` also blanks SENTRY_DSN for the test env. With no
+    # integrations either: SDK 3 runs them without a DSN, and its Django
+    # integration would set each signed-in test request's user on the
+    # thread's scope, where a later test's event picks it up.
+    sentry_sdk.init(
+        dsn="", default_integrations=False, auto_enabling_integrations=False
+    )
 
 
 @pytest.fixture(autouse=True)

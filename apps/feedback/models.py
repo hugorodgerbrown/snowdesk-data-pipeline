@@ -6,9 +6,10 @@ Defines ``FeedbackMessage``: one message a reader sent from ``/feedback/``
 and ``email`` is optional: a signed-out reader who leaves it blank has sent
 a message nobody can reply to, which is their choice.
 
-``page`` and ``release`` are the context the reader did not have to type.
-"The 3D view is wrong" means little without knowing which page it was said
-about and which build that page came from, so the form carries both.
+``release`` is the context the reader did not have to type: "the 3D view
+is wrong" means little without knowing which build it was said about. The
+page the reader came from is not kept (SNOW-1602): it was too often the
+service worker's path to say anything.
 
 ``status`` is Hugo's triage, New → Read → Done, set from the admin's
 changelist. It is a working state, not an audit trail: nothing records who
@@ -62,8 +63,7 @@ class FeedbackMessage(BaseModel):
     """One message a reader sent from the feedback page.
 
     ``email`` is stored lowercased (invariant 2), whether the reader typed
-    it or it came from their account. ``page`` is a same-site path, never
-    a full URL: the view drops anything else before it gets here.
+    it or it came from their account.
     """
 
     class STATUS(models.TextChoices):
@@ -91,11 +91,6 @@ class FeedbackMessage(BaseModel):
         blank=True,
         related_name="feedback_messages",
         help_text="The signed-in reader who sent it, if any.",
-    )
-    page = models.CharField(
-        max_length=500,
-        blank=True,
-        help_text="The same-site path the reader came from, e.g. /map/?d=2026-12-01.",
     )
     release = models.CharField(
         max_length=20,

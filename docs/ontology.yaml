@@ -1,0 +1,407 @@
+# docs/ontology.yaml — Snowdesk ontology v1 (2026-11-30)
+#
+# The shared world view of Snowdesk, for every agent and LLM working on it.
+# It says what things ARE and how they RELATE. It does not map terms to code
+# symbols in depth: docs/glossary.md does that, and this file links into it.
+#
+# Read this file whole before reasoning about the domain. It is kept small on
+# purpose (target < 25 KB) so that it can be.
+#
+# Rules for agents:
+#   1. Use the `say` term for a concept. Never use a term listed under `not`.
+#   2. A word in `ambiguous_words` is never used bare: qualify it as shown.
+#   3. If the code, a doc and this file disagree, this file states the intended
+#      meaning; raise the disagreement rather than picking one silently.
+#   4. A concept or word this file does not settle is a question for Hugo:
+#      ask, do not assume, then add the answer here.
+#
+# Why this file exists: docs/decisions/the-ontology-grounds-every-agent.md
+
+meta:
+  name: snowdesk
+  version: 1
+  status: current
+  last_reviewed: 2026-11-30
+  owner: Hugo
+  sources:
+    - snowdesk-data-pipeline @ 53e8de5 (models, docs/glossary.md, docs/decisions/)
+    - snowdesk-tiles @ 9bd5adf (README, scripts/terrain_class.py)
+  standards:
+    EAWS: danger scale, avalanche problem types, aspects, region ids (CH-4115)
+    CAAML_v6: bulletin interchange format every provider is normalised to
+    schema_org: Place, GeoCoordinates, Trip, Event — used for alignment only
+    GPX: trk (recorded) vs rte (planned) — kept as provenance on a Route
+
+# ---------------------------------------------------------------------------
+# Five axioms. Most mangled conversations break one of these.
+# ---------------------------------------------------------------------------
+axioms:
+  - id: A1
+    rule: A Location is a point and the primitive. Everything that is somewhere reaches a Location.
+    why: docs/decisions/location-is-the-primitive.md
+  - id: A2
+    rule: Avalanche danger belongs to a MicroRegion on a day. A Resort, Location, Route or Trip has no danger of its own; it borrows its region's, named as the region's.
+    why: docs/decisions/a-resort-has-no-avalanche-danger.md
+  - id: A3
+    rule: A Route is a line, about where. A Trip is a day, about when. A route shows no time; a trip names its day.
+    why: docs/decisions/a-trip-is-a-day-a-route-is-a-line.md
+  - id: A4
+    rule: A bulletin belongs to the day it forecasts (target day), never the day it was issued or the window it touches.
+    why: docs/decisions/a-bulletin-belongs-to-the-day-it-forecasts.md
+  - id: A5
+    rule: Reference data (what a signed-out visitor sees) has one source of truth, the ingest service; user data never leaves its instance.
+    why: docs/decisions/reference-data-has-one-source-of-truth.md
+
+# ---------------------------------------------------------------------------
+# Concepts. `is` = definition in one sentence. `code` = the model or symbol.
+# `rel` = relations to other concepts (predicate: Target). `say`/`not` =
+# preferred and disallowed words. `align` = nearest standard term.
+# ---------------------------------------------------------------------------
+concepts:
+
+  # ---- Places ------------------------------------------------------------
+  Location:
+    is: A point on the map that Snowdesk keeps — latitude, longitude, height.
+    code: apps.locations.models.Location
+    facets:
+      named: a curated place (has a name). Naming is a curation act.
+      anonymous: no name, no kind — minted for a favourite, an observation or a trip's meeting point.
+      kind: VILLAGE | MID | PEAK — what the place is, whoever looks at it.
+      public: curated rows a public feed may publish, and the only ones whose weather is fetched.
+    rel:
+      has_weather: Weather (one per day)
+      lies_in: MicroRegion (derived, not stored)
+    say: [location, place (in UI copy), point]
+    not: [NamedLocation, ForecastPoint, ForecastCell, ResortLocation (as a synonym)]
+    align: schema:Place + schema:GeoCoordinates
+
+  Resort:
+    is: A curated named area people ski in or tour from, with a pin and curated facts.
+    code: apps.regions.models.Resort
+    facets:
+      kind: RESORT ("Ski resort") | TOURING_TERRAIN (a pass or basin with no lifts)
+      tier: CORE | STANDARD | MINOR — curated map prominence, not size
+      retired: a state with a reason, never a deletion
+    rel:
+      pinned_at: Location (Resort.location — the resort pin)
+      has_point: Location via ResortLocation (role BASE | MID | TOP)
+      in_region: MicroRegion (exactly one)
+      sold_on: Pass (many)
+      has_danger: NONE — see A2
+    say: [resort, ski resort]
+    not: ["resort's danger level", "danger at <resort> (without naming the region)"]
+    align: schema:SkiResort
+
+  ResortLocation:
+    is: What one Location is to one Resort — its base, mid-station or top.
+    code: apps.locations.models.ResortLocation
+    note: Role is relative to a resort; kind is absolute. Attelas can be one resort's TOP and another's MID.
+    ui_labels: {BASE: Base, MID: Mid, TOP: Top}
+    rule: The reader's label is the role's word. "Summit" is a summit (a PEAK, or an SAC tour's target), never a resort's TOP.
+
+  Pass:
+    is: A season pass sold across several resorts (e.g. Magic Pass). Groups resorts; never decides which exist.
+    code: apps.regions.models.Pass
+
+  MicroRegion:
+    is: The EAWS warning region a bulletin rates — the unit danger, day ratings, region pins and alerts attach to.
+    code: apps.regions.models.MicroRegion (region_id e.g. CH-4115, FR-68, AT-07-23-02)
+    rel:
+      part_of: SubRegion
+      neighbour_of: MicroRegion (shares a boundary)
+      centred_on: Location (centroid_location, anonymous)
+      also_called: RegionAlias (exonyms, e.g. Sitten / Sion)
+      rated_by: Bulletin (via RegionBulletin), per target day
+    say: [avalanche region (UI), micro-region (code/docs), region (only when unambiguous)]
+    not: [zone, sector, area, massif (except Météo-France's own unit)]
+    align: EAWS micro-region
+
+  SubRegion:
+    is: EAWS level-2 grouping of micro-regions (e.g. CH-41 Lower Valais). Level 3 is skipped on purpose.
+    code: apps.regions.models.SubRegion
+    rel: {part_of: MajorRegion}
+
+  MajorRegion:
+    is: EAWS level-1 region (e.g. CH-4 Valais); its name is a non-Swiss resort's "area".
+    code: apps.regions.models.MajorRegion
+
+  # ---- Avalanche bulletins ------------------------------------------------
+  Provider:
+    is: The avalanche warning service a bulletin came from.
+    values: [SLF (Switzerland), ALBINA (Tyrol, South Tyrol, Trentino), METEOFRANCE (France, DPBRA XML)]
+    code: Bulletin.Source
+    say: [provider]
+    not: [source (see ambiguous_words.source)]
+
+  Bulletin:
+    is: One issue of one provider's avalanche forecast, covering one or more micro-regions for one validity window and forecasting one target day.
+    code: apps.bulletins.models.Bulletin (identity + render_model); raw CAAML lives only in ingest's SourceBulletin
+    rel:
+      issued_by: Provider
+      covers: MicroRegion (many, via RegionBulletin)
+      forecasts: TargetDay (Bulletin.target_date)
+      interpreted_as: RenderModel
+      outlined_by: BulletinGrouping (only where the provider aggregated regions)
+    note: The reader's "bulletin" is narrower — one region on one day (the bulletin page). See ambiguous_words.bulletin.
+    align: CAAML v6 bulletin
+
+  Issue:
+    is: One publication of a bulletin. A day can have an evening issue (the night before) and a morning update.
+    rule: A day shows the latest issue that forecasts it and whose render model built (issue selection).
+    code: apps.bulletins.services.selection
+    say: [issue, evening issue, morning update]
+
+  TargetDay:
+    is: The calendar day a bulletin forecasts. An issue whose window starts from 12:00 UTC forecasts the next day.
+    code: Bulletin.target_date, target_day_for_valid_from
+    not: [issue day, publication day, valid day — when you mean the target day]
+
+  SettledDay:
+    is: A target day no future ingest run can still change; its ratings and groupings are immutable.
+
+  RenderModel:
+    is: The service's versioned interpretation of one bulletin — three providers' CAAML made to look like one. Interpretation, not presentation, despite its name.
+    code: apps/ingest/normalise/render_model.py (RENDER_MODEL_VERSION)
+
+  DangerLevel:
+    is: A value on the EAWS 1–5 scale — low, moderate, considerable, high, very high — or no_rating / no_snow.
+    facets:
+      subdivision: SLF's + / = / − refinement (e.g. 4−). Blank is not "=".
+      elevation_band: a level that applies above / below a height (ALBINA, Météo-France only)
+      am_pm: a split day carries two levels
+    rel: {applies_to: MicroRegion on a TargetDay, from: Bulletin}
+    say: [danger level, level]
+    not: [risk, risk level, grade, score, danger of a resort]
+    align: EAWS danger level
+
+  DayRating:
+    is: A region's danger range (min, max, with AM/PM and subdivisions) for one day, taken from the selected issue.
+    code: RegionDayRating (instance) ← SourceDayRating (service)
+    feeds: [map choropleth, season calendar, CSV export]
+    note: Peak rating is the one level a compressed view shows for a split day.
+
+  AvalancheProblem:
+    is: An EAWS problem type in a bulletin — new snow, wind slab, persistent weak layer, wet snow, gliding snow, favourable situation — with its level, aspects and elevations.
+    code: render_model.traits[].problems[]
+    rel: {in: Bulletin, located_by: [Aspect, ElevationRange]}
+    say: [avalanche problem, problem]
+    not: [hazard, threat, avalanche type]
+    align: EAWS avalanche problem
+
+  Aspect:
+    is: The compass direction a slope faces, in eight octants N…NW.
+    rule: Written as up to four listed, five to seven as the gap ("All but S, SW"), eight as "All aspects".
+
+  DayCharacter:
+    is: Snowdesk's five-way reading of a bulletin day — stable, manageable, hard_to_read, widespread, dangerous.
+    note: Snowdesk's own interpretation; never attributed to the provider.
+
+  ProblemTerrain:
+    is: Steep ground (30° and over) in a region painted by that region's bulletin for the day — described, undecided, or undescribed.
+    rel: {derived_from: [AvalancheProblem, SlopeAngle, Aspect]}
+
+  Exposure:
+    is: How many metres of a line's steep ground fall inside the day's problem aspects and heights.
+    rel: {of: [Route, Trip, SkiTour], on: TargetDay}
+
+  # ---- Weather -------------------------------------------------------------
+  Weather:
+    is: What was known about one Location on one day, including the forecast for the days after it as known on it. Immutable once the day is past.
+    code: apps.weather.models.Weather (location, observed_on)
+    rel: {about: Location}
+    note: Fetched only for public (curated) locations. Anything else borrows one.
+
+  BorrowedForecast:
+    is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a meeting point, a route's start — always named with its height and distance.
+
+  SnowEvent:
+    is: One snowfall, known by its onset, that a powder alert is about.
+
+  # ---- Lines ---------------------------------------------------------------
+  Route:
+    is: A line someone might ski, owned by one account — about where, with no day and no time.
+    code: apps.routes.models.Route
+    facets:
+      source: GPX (uploaded, untimed) | DRAWN (waypoints on the map) | SKI_TOUR (a saved copy of an SAC tour)
+      estimate: a drawn or SAC route carries an estimate (≈), never a duration
+    rel:
+      owned_by: Account
+      crosses: MicroRegion (ordered, stored once)
+      made_of: Leg (derived on read)
+      sampled_as: SlopeSegment
+      skied_on: Trip (Route.skied_on_trip — only a skied route)
+      shared_as: RouteShare (a share is a copy, the recipient owns theirs)
+    say: [route]
+    not: [track (for the saved thing), tour, plan, itinerary]
+    align: GPX rte; schema:Trip has no line equivalent
+
+  SkiTour:
+    is: One of the Swiss Alpine Club's named ski tours as swisstopo publishes it — reference data nobody owns; a template for a Route.
+    code: apps.routes.models.SkiTour
+    rule: It becomes a Route only when a reader saves it, as a copy (source SKI_TOUR). SAC's points are never edited.
+    say: [SAC tour, SAC route (UI)]
+    not: [tour (bare), route (bare) — until saved]
+
+  SkiSegment:
+    is: One edge of swisstopo's ski-touring network, ~20,000 unnamed segments that meet at shared ends.
+    code: apps.routes.models.SkiSegment
+    say: [ski-touring network, network segment]
+
+  RestZone:
+    is: A wildlife rest zone, imported whole — ground the reader is asked or required to avoid.
+
+  Leg:
+    is: A stretch of a line that is consistently climbing or consistently descending, between two transitions.
+    code: track/legs.py (detect_legs)
+    note: Direction only. Skinning vs bootpacking is not inferred.
+
+  SlopeAngle:
+    is: How steep the ground is at one place, 0–90°, from the terrain model — never from the track's own heights.
+  SlopeSegment:
+    is: One 25 m stride of a saved line with the slope angle and aspect of the ground it crosses (or a reason it is unknown).
+  SlopeClass:
+    is: One of six fixed buckets an angle falls in — <30, 30–35, 35–40, 40–45, 45–50, >50.
+  SlopeBand:
+    is: A run of consecutive slope segments sharing one slope class — what a reader sees as one colour.
+  SlopeStep:
+    is: One of eighteen 5° buckets (0..17) a slope angle falls in — the terrain-class tiles' pixel unit, read by the terrain filter, problem terrain and the your-location sheet.
+    note: The code still names it band (BAND_DEG, band_for, STEEP_BAND, tiles.json band_deg) until SNOW-1599 lands; read those identifiers as slope step.
+    not: [band, slope band (for this)]
+
+  # ---- Days ---------------------------------------------------------------
+  Trip:
+    is: One day on the mountain — one place, one time, one group — authored by an organiser and joined by others.
+    code: apps.trips.models.Trip
+    facets:
+      planned: has_happened is false — reads "Planned trip · Sat 5 Dec"
+      happened: has notes, a timed recording or an observation — reads "Trip · Fri 13 Mar"
+      recorded: carries a recording (an uploaded GPX with times)
+    rel:
+      organised_by: Account (Trip.created_by; organiser is derived, never stored twice)
+      has_participant: TripParticipant (the organiser is one too)
+      meets_at: Location (minted for this trip alone)
+      planned_from: Route (Trip.route — provenance only; the line is a snapshot copy)
+      crosses: MicroRegion (copied from the route)
+      has_observation: FieldObservation
+      saved_as: Route (the skied route)
+    rule: A trip is one row with a roster, never copied per person. A trip's line never changes under the people who joined it.
+    say: [trip, planned trip, recorded trip]
+    not: [tour, plan (as a noun for a trip), outing, excursion]
+    align: schema:Trip / schema:Event
+
+  TripParticipant:
+    is: One account on a trip's roster.
+
+  Recording:
+    is: The timed points of an uploaded GPX, copied onto a trip in Route's field names.
+    not: [track (as a model), activity]
+
+  FieldObservation:
+    is: A field report an account files from the map — one row per observation type, at a Location, matched to a region.
+    facets:
+      family: warning signs | snow surface | on the trail — ranked in that order
+    rel: {at: Location, in: MicroRegion, on: Trip (optional), by: Account}
+    say: [observation, field report, report (UI: community reports)]
+
+  # ---- People and what they keep -------------------------------------------
+  Account:
+    is: The one public-user identity, a profile on Django's auth.User.
+    code: apps.accounts.models.Account
+    not: [Subscriber, Subscription (both retired)]
+
+  Favourite:
+    is: A place an account has saved — a dropped pin, a saved resort, or a region pin.
+    code: apps.favourites.models.Favourite
+    facets:
+      pin: has a Location; its name is the user's own label
+      saved_resort: points at a Resort
+      region_pin: points at a MicroRegion; one per (account, region)
+    say: [saved place (UI), favourite (code)]
+    rule: Say "saved place" in product talk, matching Saved › Places. Say Favourite only when naming the model.
+
+  DownloadArea:
+    is: The definition of one offline basemap download on an account — a region or a bbox, a basemap and a name. Never the bytes, which live per browser.
+
+  BulletinAlert:
+    is: A message telling an account what is new or changed in its places' bulletins; also its send-log row.
+  PowderAlert:
+    is: A push when 20 cm or more is forecast at a saved place in the next 48 hours; one per snow event.
+
+  # ---- Data lifecycle -------------------------------------------------------
+  ReferenceData:
+    is: Everything a signed-out visitor sees on the map — provider data, curated places and resorts, and what is derived from them.
+    rule: Written only in the ingest service (Source* rows), synced one way into each instance's read-only tables.
+    members: [Bulletin, RenderModel, DayRating, Weather, curated Location, Resort, Pass, SkiTour, SkiSegment]
+  UserData:
+    is: Accounts, favourites, routes and shares, trips, downloads, observations, user-minted Locations. Never leaves its instance.
+
+# ---------------------------------------------------------------------------
+# Words that mean more than one thing here. Never use them bare.
+# ---------------------------------------------------------------------------
+ambiguous_words:
+  tour:
+    meanings:
+      - SAC tour (SkiTour, reference data)
+      - a trip that has happened (legacy code: create_tour, write_tour, apps/trips/services/tours.py)
+      - canonical tours (the committed GPX test corpus, loaded as Routes)
+      - touring terrain (Resort.Kind.TOURING_TERRAIN)
+    rule: Say "SAC tour", "recorded trip", "canonical track" or "touring terrain". "Tour" alone is banned in copy, docs and conversation. The legacy code names (create_tour, write_tour, tours.py) are renamed under SNOW-1598; read them as recorded trip until then.
+  plan:
+    meanings: [a planned trip, the Plan page / form, plan week (five day tiles), a download's content plan, an implementation plan]
+    rule: Say "planned trip". "Plan" as a noun for a Trip is retired (SNOW-1568).
+  band:
+    meanings:
+      - slope band — a run of segments sharing a slope class (pipeline)
+      - a 5° slope bucket 0..17 in the terrain-class tiles, both repos (now: slope step)
+      - elevation band — the height a danger level applies above / below
+    rule: Slope band is a run of segments. A 5° bucket is a slope step; a six-way bucket is a slope class. A danger level's height split is an elevation band.
+  area:
+    meanings:
+      - download area (an offline download's definition)
+      - supported area (two things: the map's pan frame bbox, and the 3-D elevation copy's tile area)
+      - a resort's area label (its canton in Switzerland, its EAWS major region elsewhere)
+    rule: Always qualify. Never use "area" for a MicroRegion.
+  pin:
+    meanings: [resort pin (Resort.location), dropped/saved pin (Favourite with a Location), region pin (Favourite on a region), pinned download bucket]
+    rule: Qualify every time.
+  region:
+    rule: Bare "region" means MicroRegion. Say "major region" / "sub-region" for the others, "bulletin grouping" for the outline a provider aggregated.
+  bulletin:
+    meanings:
+      - Bulletin model — one issue, many regions, one window
+      - the bulletin page — one region on one day, the document a reader reads
+    rule: In code talk say "Bulletin row" or "issue"; in product talk "the region's bulletin for <day>".
+  source:
+    meanings: [Provider (Bulletin.source), the ingest service's Source* rows, Route.Source (GPX / DRAWN / SKI_TOUR)]
+    rule: Say "provider" for the first, "service row" for the second, "route source" for the third.
+  danger / rating / level:
+    rule: A danger level is one value on the scale. A day rating is a region's range for a day. A resort has neither.
+  day:
+    meanings: [target day (what a bulletin forecasts), issue time, wall-clock day in Europe/Zurich (a trip's date), observed_on (a weather row's day)]
+    rule: Name which.
+  forecast:
+    meanings: [the avalanche bulletin (an avalanche forecast), the weather forecast on a Weather row]
+    rule: 'Forecast alone means weather. The avalanche one is "the bulletin".'
+  track:
+    meanings: [the points of a route or recording, a GPX trk element, Track maths package track/]
+    rule: Fine for points and maths; never the name of a saved object (that is a Route or a Trip).
+
+# ---------------------------------------------------------------------------
+# Competency questions. An agent grounded in this file can answer each by
+# walking the relations above. Use them as tests of the ontology.
+# ---------------------------------------------------------------------------
+competency_questions:
+  - q: What is the avalanche danger at Verbier tomorrow?
+    path: Resort → in_region MicroRegion → DayRating for TargetDay (tomorrow), from the selected Issue. Answer names the region, not the resort.
+  - q: Which bulletin does the map show for today at 18:00?
+    path: TargetDay = today → latest built Issue that forecasts today. Tonight's evening issue belongs to tomorrow.
+  - q: What will the weather be on my trip?
+    path: Trip → meets_at Location (anonymous, unfetched) → BorrowedForecast from the nearest public Location.
+  - q: Is this uploaded GPX a route or a trip?
+    path: Has times → recorded Trip. No times → Route (source GPX).
+  - q: If I rename the route my friends' trip was planned from, does their trip change?
+    path: No. Trip.route is provenance; the line is a snapshot copy.
+  - q: Where does a staging instance get today's bulletins?
+    path: ReferenceData → ingest service → synced feed. Instances never call providers.
+  - q: Which avalanche regions does this route cross, and how much of it is in problem terrain today?
+    path: Route → crosses MicroRegion → DayRating; SlopeSegment × AvalancheProblem aspects/heights → Exposure.

@@ -2,7 +2,7 @@
 name: map-and-api
 description: /map/ (public:map) MapLibre choropleth, scrubber, calendar, overlay registry, /api/ endpoints (ratings, geojson, groupings), routes.geojson
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-01
 ---
 
 # Map page and JSON API
@@ -299,18 +299,12 @@ Nothing covers the map on load. The "Welcome to Snowdesk" panel
 (`#home-intro`) that did is gone (SNOW-1117): the homepage says what
 Snowdesk is. In its place `map.html` passes `show_tour_offer=True`, which
 renders `#map-tour-offer` hidden: "What's the plan?" (SNOW-1573).
-`static/js/map_tour_offer.js` reveals it once per device, after the colours
-have painted and the map has settled, and never on a deep link
-(`?route_share=`, `?trip=`, `?resort=`, `?panel=` and the like) or over a
-sheet or an open route. "Check the danger" turns help mode on and opens the
+`static/js/map_tour_offer.js` shows it only when the "?" menu's "Where to
+start" asks; since 30 Nov 2026 a first visit no longer lands on it.
+"Check the danger" turns help mode on and opens the
 first popular resort's region, numbered; "Find my resort" starts the "Find
 a resort" walkthrough; "See an example route" is the `routes:example` link to the
-example walkthrough; "Just show me the map" and Escape only close it. The
-"?" menu's "Where to start" opens it again. Showing it records
-`snowdesk.map.tour-offer = dismissed`, and a finished tour
-(`snowdesk.map.help = seen`) or a dismissed welcome panel
-(`snowdesk.home.intro = dismissed`) counts as offered too. `?tour-offer=1`
-shows it whatever was recorded, for QA.
+example walkthrough; "Just show me the map" and Escape only close it.
 
 **Basemap layer picker (SNOW-58)**: a Google-Maps-style stacked-layers
 pill (`#basemap-pill`, in the bottom-right control column since SNOW-664)
@@ -403,6 +397,18 @@ asked for or the reader is known to have a saved one; the boot reads the
 favourites feed for that even with the favourites overlay off. A weather
 symbol steps aside only for a drawn dot (`resortsDrawnNow`). A stored
 `snowdesk.map.overlay.resorts` is ignored.
+
+**`?weather=<short_id>` (SNOW-1603)** opens a weather point on the map, as a
+tap on its symbol does. The view resolves the id through
+`Location.objects.public()` (`apps.map.views._weather_deep_link`) and renders
+`{short_id, lng, lat}` as `#map-weather-deep-link`, because the weather
+overlay may not be loaded on arrival. `openWeatherDeepLink` reads it through
+`pwaWeatherCore.readWeatherDeepLink`, strips only `weather` from the address
+bar, flies there and calls `pwaWeatherDetail.open` with the shown day. A
+location on a resort pin still opens its weather sheet: the link names a
+weather point. An unknown or private id opens the map as usual. The
+homepage's 7-day forecasts card links to Mont Fort this way
+(`HOME_WEATHER_SHORT_ID`).
 
 **`/verbier` (SNOW-1590)** is the printed Verbier flier's QR address: a
 never-cached 302 (`public:verbier_flier`) to

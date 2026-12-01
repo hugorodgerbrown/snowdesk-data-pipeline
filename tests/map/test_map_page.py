@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import html
+import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -34,6 +35,7 @@ from apps.regions.models import MicroRegion
 from tests.factories import (
     AccountFactory,
     BulletinFactory,
+    LocationFactory,
     MicroRegionFactory,
     RegionDayRatingFactory,
     RouteShareFactory,
@@ -744,6 +746,8 @@ def test_help_tour_reads_the_map_in_four_chapters() -> None:
         ("#locate-toggle", "move"),
         ("#basemap-toggle", "move"),
         ("#map-view-toggle", "move"),
+        # SNOW-1597: full map, the header roundel, after the right-hand stack.
+        ("#map-full-toggle", "move"),
         ("#map-help-toggle | [data-app-tab='help']", "help"),
     ]
     chapters = re.findall(r'<li data-chapter="([a-z]+)">', content)
@@ -4812,3 +4816,167 @@ def test_open_layers_menu_lifts_its_column_over_the_saved_rail() -> None:
     )
     assert rule is not None, "the open-menu lift has gone from map.css"
     assert "z-index: calc(var(--z-popup) + 2)" in rule.group(1)
+
+
+# ── Full map (SNOW-1597) ─────────────────────────────────────────────────────
+# The header's three roundels, in the order the header reads them.
+FULL_MAP_ROUNDELS = ("map-full-compass", "map-full-locate", "map-full-toggle")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("signed_in", [True, False])
+def test_the_header_carries_the_full_map_roundels(signed_in: bool) -> None:
+    """SNOW-1597: compass, Locate me and the toggle, in #nav-controls.
+
+    Signed in or out, all three are in the header's controls ahead of the
+    network menu, the toggle rendered off (not pressed) and named "Full map"
+    for good, with both glyphs for CSS to choose between. The map draws the
+    corner credits full map shows, folded behind an (i) (SNOW-1605).
+    """
+    client = Client()
+    if signed_in:
+        client.force_login(UserFactory.create())
+    content = client.get(reverse("public:map")).content.decode()
+
+    for roundel in FULL_MAP_ROUNDELS:
+        assert "nav-controls" in _ancestor_ids(content, roundel), roundel
+    order = [content.index(f'id="{roundel}"') for roundel in FULL_MAP_ROUNDELS]
+    assert order == sorted(order), "the header's roundels are out of order"
+    assert order[-1] < content.index('id="network-indicator-toggle"')
+
+    toggle = _button_open_tag(content, "map-full-toggle")
+    assert 'aria-pressed="false"' in toggle
+    assert re.search(r"aria-label=['\"]Full map['\"]", toggle)
+    assert "map-full-glyph--enter" in content
+    assert "map-full-glyph--exit" in content
+    assert "Show controls" not in content
+    assert "map-full-credits" in _one(
+        r'(<p[^>]*id="map-full-credits"[^>]*>)', content, "the corner credits"
+    )
+    # SNOW-1605: folded behind a small (i), closed until map_full_map.js opens it.
+    credits_toggle = _button_open_tag(content, "map-full-credits-toggle")
+    assert 'aria-controls="map-full-credits"' in credits_toggle
+    assert 'aria-expanded="false"' in credits_toggle
+    assert re.search(r"aria-label=['\"]Map credits['\"]", credits_toggle)
+    group = _one(
+        r'(<div[^>]*id="map-full-credits-group".*?</div>)', content, "the credits group"
+    )
+    assert '<circle cx="12" cy="12" r="10"' in group, "the (i) glyph"
+    assert "js/map_full_map_core.js" in content
+    assert "js/map_full_map.js" in content
+
+
+@pytest.mark.django_db
+def test_the_head_restores_full_map_before_the_body() -> None:
+    """SNOW-1597: the stored choice is read in <head>, so nothing flashes."""
+    content = Client().get(reverse("public:map")).content.decode()
+    head = content[: content.index("<body")]
+    assert "localStorage.getItem('snowdesk.map.full_map') === '1'" in head
+    assert "setAttribute('data-full-map', '')" in head
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("page", ["public:home", "public:help"])
+def test_other_pages_have_no_full_map_roundels(page: str) -> None:
+    """SNOW-1597: only the map's header carries them."""
+    content = Client().get(reverse(page)).content.decode()
+    for roundel in FULL_MAP_ROUNDELS:
+        assert f'id="{roundel}"' not in content
+    assert "snowdesk.map.full_map" not in content
+
+
+def test_full_map_hides_every_map_control_and_keeps_the_header() -> None:
+    """SNOW-1597: under html[data-full-map] the map's controls go.
+
+    The search pill, the Saved rail, both stacks (the date row and scrubber
+    are in the left one), the footer, the app's tab bar and the install
+    cards; the header's Locate me shows, and its compass only while turned.
+    On a phone a signed-out reader's Sign in goes so the row fits.
+    """
+    css = _uncommented_css("static", "css", "map.css")
+    hidden = _rule_body(
+        css,
+        ",\n".join(
+            f"html[data-full-map] {s}"
+            for s in (
+                "#map-utility-cluster",
+                "#map-saved-rail",
+                "#map-controls-br",
+                "#map-legend",
+                "body > footer",
+                "[data-app-tabbar]",
+                "#pwa-install-card",
+                "#pwa-first-launch",
+            )
+        ),
+    )
+    assert "display: none !important" in hidden
+    assert "html[data-full-map] #map-full-compass[data-rotated]" in css
+    assert "html[data-full-map] #map-full-locate" in css
+    assert re.search(
+        r"@media \(max-width: 639\.98px\) \{\s*html\[data-full-map\] #nav-sign-in"
+        r" \{\s*display: none;",
+        css,
+    )
+
+
+class TestWeatherDeepLink:
+    """SNOW-1603: ``?weather=<short_id>`` hands the map the point to open."""
+
+    @staticmethod
+    def _payload(content: str) -> dict[str, object] | None:
+        """Return the ``#map-weather-deep-link`` payload, or None.
+
+        Args:
+            content: The rendered map page.
+
+        Returns:
+            The parsed JSON, or None when the element is absent.
+
+        """
+        match = re.search(
+            r'<script id="map-weather-deep-link" type="application/json">(.*?)</script>',
+            content,
+            re.S,
+        )
+        return json.loads(match.group(1)) if match else None
+
+    @pytest.mark.django_db
+    def test_a_public_location_renders_its_point(self, client: Client) -> None:
+        """A region centroid is public, so its short id and point render."""
+        location = LocationFactory.create(latitude=46.08, longitude=7.31)
+        MicroRegionFactory.create(region_id="CH-4115", centroid_location=location)
+
+        response = client.get(reverse("public:map"), {"weather": location.short_id})
+
+        assert response.status_code == 200
+        assert self._payload(response.content.decode()) == {
+            "short_id": location.short_id,
+            "lng": 7.31,
+            "lat": 46.08,
+        }
+
+    @pytest.mark.django_db
+    def test_an_unknown_id_renders_nothing(self, client: Client) -> None:
+        """An id no location carries opens the map as usual."""
+        response = client.get(reverse("public:map"), {"weather": "AAAAAAAAAAA"})
+
+        assert response.status_code == 200
+        assert self._payload(response.content.decode()) is None
+
+    @pytest.mark.django_db
+    def test_a_private_location_renders_nothing(self, client: Client) -> None:
+        """A location nothing curated (a favourite's, say) is not public."""
+        location = LocationFactory.create(anonymous=True)
+
+        response = client.get(reverse("public:map"), {"weather": location.short_id})
+
+        assert response.status_code == 200
+        assert self._payload(response.content.decode()) is None
+
+    @pytest.mark.django_db
+    def test_no_parameter_renders_nothing(self, client: Client) -> None:
+        """A plain map request carries no weather deep link."""
+        response = client.get(reverse("public:map"))
+
+        assert self._payload(response.content.decode()) is None

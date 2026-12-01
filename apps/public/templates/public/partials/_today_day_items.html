@@ -1,0 +1,26 @@
+{% comment %}
+public/partials/_today_day_items.html — the Today card's day dropdown's
+items (includes/_overflow_menu.html's ``items_template``): one per day it
+offers, today and tomorrow, each with its date (Hugo, 1 Dec 2026).
+
+A ``menuitemradio``: the day shown is ``aria-checked`` and filled. Each
+carries ``data-today-day``, which static/js/today_panel.js turns into a
+move of the map's date row; overflow_menu.js closes the menu on the click.
+
+Context:
+  head — the view's ``day_head`` (apps/public/alert_views.py::_day_head).
+{% endcomment %}
+{% for choice in head.choices %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitemradio"
+            aria-checked="{% if choice.checked %}true{% else %}false{% endif %}"
+            data-today-day="{{ choice.value }}"
+            class="hover-affordance flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm {% if choice.checked %}bg-chip-strong{% endif %}"
+        >
+            <span class="font-semibold text-text-1">{{ choice.word }}</span>
+            <span class="text-text-2">{{ choice.date }}</span>
+        </button>
+    </li>
+{% endfor %}

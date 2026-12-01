@@ -7,9 +7,9 @@ The Today page's own cards (public/partials/_today_body.html, one body in
 two containers: docs/decisions/today-is-one-body-in-two-shells.md), over
 the map. static/js/today_panel.js loads them from
 public:today_sheet_partial into [data-today-rows] on every open, for the
-day the map's date row shows; the date row is the card's only day
-control, so the card has no Today · Tomorrow switch of its own. Opening
-it moves the date row to the alert's day, which the server names.
+day the map's date row shows. Opening it moves the date row to today,
+which the server names. Once tomorrow has a bulletin the body opens with
+Today | Tomorrow tabs, which move the date row too (Hugo, 1 Dec 2026).
 
 A card (``card=True``, includes/_overlay_sheet.html) on every sheet's
 one mechanic (static/css/map.css, "One sheet design on a phone"): it opens
@@ -22,13 +22,20 @@ Saved and Help, and by the date row's sun on the web
 (#map-today-panel-toggle in _map_embed.html, signed in only). Rendered for
 every reader: a visitor's card is the page's own sign-in prompt.
 
+The title names the day the cards are for, on one line (Hugo,
+1 Dec 2026): "Today Tue 1 Dec", "Tomorrow Wed 2 Dec", or the date alone
+for another day. Once tomorrow's bulletin is out, on today or tomorrow, it
+is a dropdown of both days, which moves the date row. today_panel.js puts
+it in from each landed body; "Today" until then, and for a visitor. One
+line, so the peek is every sheet's height.
+
 Context expected: none.
 {% endcomment %}
 {% trans "Today" as today_title %}
 {% include "includes/_overlay_sheet.html" with id="today-sheet" aria_label=today_title scroll_body=True side="left" detents="peek,half,full" initial="full" card=True %}
 <template id="today-sheet-template">
     <div data-sheet-drag>
-        {% include "includes/_sheet_header.html" with title=today_title icon_template="includes/_icon_sun.html" close_action="dismiss" title_class="text-lg font-semibold" %}
+        {% include "includes/_sheet_header.html" with title=today_title icon_template="includes/_icon_sun.html" close_action="dismiss" title_class="text-lg font-semibold" title_slot=True %}
     </div>
     {% comment %}
     The scroll box is the card's one flex child that grows; the cards keep

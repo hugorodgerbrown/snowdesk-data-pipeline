@@ -1215,6 +1215,11 @@
   // SNOW-640: the whole section, so an empty union collapses the heading
   // along with the text instead of leaving "Map data" over a blank line.
   const attributionSection = document.getElementById('map-attribution-section');
+  // SNOW-1597: the same credits in the map's corner while full map is on,
+  // which hides the (i) card above with every other control. CSS shows it
+  // only under html[data-full-map]; it is written whatever the state, so a
+  // press on the toggle never waits for the next basemap swap.
+  const fullMapCredits = document.getElementById('map-full-credits');
 
   // SNOW-614: the source-id list for the current style, and the last string
   // written to the panel.
@@ -1249,7 +1254,12 @@
       const src = map.getSource(id);
       if (src && src.attribution) seen.add(src.attribution);
     }
-    const html = Array.from(seen).join(' &middot; ');
+    // SNOW-1605: part by part, so a provider two sources both credit
+    // (Mapterhorn, from the 3D elevation and the slope classes) shows once.
+    const legendCore = self.pwaMapLegendCore;
+    const html = legendCore
+      ? legendCore.joinCredits(Array.from(seen))
+      : Array.from(seen).join(' &middot; ');
     if (html === attributionHtml) return;
     attributionHtml = html;
     // Source attribution strings carry trusted HTML (provider links) — we
@@ -1257,6 +1267,7 @@
     // MapLibre's stock AttributionControl renders stay clickable. The
     // basemap URLs are server-controlled, so the trust boundary matches.
     attributionTarget.innerHTML = html;
+    if (fullMapCredits) fullMapCredits.innerHTML = html;
 
     // SNOW-640: no source carried an attribution, so there is nothing to
     // put under the heading. Collapse the section rather than paint an
@@ -11334,6 +11345,54 @@
     };
 
     openResortDeepLink();
+
+    /**
+     * Strip ``?weather=`` from the address bar (SNOW-1603).
+     *
+     * Consumed for the reasons ``consumeResortDeepLink`` gives: a parameter
+     * left in the address bar is a standing instruction, not a record. The
+     * rest of the query and the hash stay.
+     *
+     * @returns {void}
+     */
+    const consumeWeatherDeepLink = () => {
+      const params = new URLSearchParams(location.search);
+      if (!params.has('weather')) return;
+      params.delete('weather');
+      const query = params.toString();
+      history.replaceState(
+        null,
+        '',
+        location.pathname + (query ? `?${query}` : '') + location.hash,
+      );
+    };
+
+    /**
+     * Honour a ``/map/?weather=<short_id>`` arrival: fly to that weather
+     * point and open its sheet, as a tap on its symbol does (SNOW-1603).
+     *
+     * The point comes from the server (``#map-weather-deep-link``, read by
+     * ``pwaWeatherCore.readWeatherDeepLink``), not from the weather layer,
+     * which may not be loaded or may be off with Conditions (SNOW-1586).
+     * The sheet opens directly even for a location on a resort pin: a link
+     * names a weather point, and the tap's resort redirect is for a tap
+     * that could mean either. An id the server did not resolve is silent.
+     *
+     * @returns {void}
+     */
+    const openWeatherDeepLink = () => {
+      consumeWeatherDeepLink();
+      const link = window.pwaWeatherCore?.readWeatherDeepLink(
+        document.getElementById('map-weather-deep-link'),
+      );
+      if (!link || !window.pwaWeatherDetail) return;
+      map.flyTo({ center: link.lngLat, zoom: Math.max(map.getZoom(), 11) });
+      // The shown day, exactly as a tap passes it (resolveMapTap's
+      // 'weather' case), so the sheet and the map agree on the day.
+      window.pwaWeatherDetail.open(link.shortId, currentDisplayedDate, link.lngLat);
+    };
+
+    openWeatherDeepLink();
 
     /**
      * Read ``?route_share=`` and strip it from the address bar in one step.

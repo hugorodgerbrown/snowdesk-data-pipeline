@@ -1,8 +1,8 @@
 ---
 name: a-trip-link-lasts-until-the-day-after
-description: Trip link lifetime — share_expiry_for, end of the day after the trip or now + 24h; no Stop sharing; TRIP_SHARE_MAX_AGE_DAYS gone
+description: Trip link lifetime — share_expiry_for, end of the day after or now + 24h; Stop sharing in the Shared trip band (revoke_trip_share)
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-11-30
 ---
 
 # A trip link lasts until the day after (SNOW-1584)
@@ -23,11 +23,16 @@ rule from the new moment, so a link shared after the day can be renewed.
 The trip's date is anchored to UTC, as before: the trip records no
 timezone, and the worst a fixed anchor costs is a few hours at one end.
 
-**There is no Stop sharing.** The control, `trips:share_revoke` and
-`revoke_trip_share` are gone, and so are Stop sharing the track,
-`trips:track_share_revoke` and `revoke_track_share`. Rotating is the way to
-kill a trip link early. `TRIP_SHARE_MAX_AGE_DAYS` is removed: there is
-nothing left to configure.
+**Stop sharing is back, as a band (SNOW-1596).** SNOW-1584 removed the
+control, `trips:share_revoke` and `revoke_trip_share`, with Stop sharing
+the track. SNOW-1596 restores both revokes behind the **Shared trip band**
+(`trips/partials/_trip_share_band.html`): full width under the site bar
+on the trip page, the organiser's alone, with a "Shared trip" row while
+the trip's link is live and a "Shared track" row while the track's is,
+each with its own Stop sharing. `revoke_trip_share` nulls `share_token`
+and `share_expires_at`, so the old link answers as any dead trip link
+does. Rotating still kills a link too. `TRIP_SHARE_MAX_AGE_DAYS` is
+removed: there is nothing left to configure.
 
 A track link (Share track, a `TrackShare` row) keeps its lifetime: it has
 no expiry
@@ -37,7 +42,10 @@ no expiry
 
 **Nobody finds a Stop sharing link** (Hugo). A control that is never used
 is chrome on every trip page, and a link that dies on its own does not
-need one.
+need one. SNOW-1596 brings the control back where it can be found: a
+full-width band at the top of the trip page, shown only while a link is
+live, so the organiser sees at a glance that a link is out and can turn it
+off (the approved option A of the 29 November 2026 page audit).
 
 **The day after is when a trip link stops being useful.** The group opens
 it before the day to see where and when to meet, on the day to find the
@@ -56,6 +64,6 @@ share on or after the day lasts 24 hours from the share.
   backfilled. The migration (`0013_trip_share_help_text`) rewords help text
   only.
 - A dead link is still one 404, whether its token never existed, was
-  rotated or ran out (`TripQuerySet.shared()`).
-- Track shares revoked before SNOW-1584 keep answering 410 on the GPX
-  Explorer; no new revoke can happen.
+  rotated, revoked or ran out (`TripQuerySet.shared()`).
+- A revoked track share answers 410 on the GPX Explorer; since SNOW-1596
+  the band's Shared track row revokes one again (`revoke_track_share`).

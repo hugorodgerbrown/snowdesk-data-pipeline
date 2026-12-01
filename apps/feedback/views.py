@@ -9,7 +9,8 @@ Where the reader came from travels as ``?from=`` on every link to the page
 (the footer and menus add it), then as a hidden field. It is kept only when
 it is a same-site path; otherwise the Referer's path stands in, and
 otherwise nothing. The thank-you page links back to it, so sending
-feedback never strands anyone.
+feedback never strands anyone. It is navigation only: it is not stored
+with the message (SNOW-1602).
 
 Spam: a filled-in honeypot or a missing or forged ``started`` token gets
 the same redirect as a real message and stores nothing; a form sent faster
@@ -41,7 +42,7 @@ logger = logging.getLogger(__name__)
 FEEDBACK_RATE: str = "5/m"
 FEEDBACK_HOURLY_RATE: str = "20/h"
 
-# The longest ``from`` path kept; the column is this wide.
+# The longest ``from`` path kept.
 _PAGE_MAX: int = 500
 
 # Paths that are never a page a reader was on. A request the service worker
@@ -140,7 +141,6 @@ def feedback(request: HttpRequest) -> HttpResponse:
                     message=form.cleaned_data["message"],
                     email=form.cleaned_data["email"],
                     user=request.user if request.user.is_authenticated else None,
-                    page=from_path,
                     release=release_label(),
                     user_agent=request.headers.get("User-Agent", ""),
                 )

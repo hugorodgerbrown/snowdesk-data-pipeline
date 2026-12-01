@@ -5,7 +5,6 @@ Plain text: it is read in a mail client and answered with Reply.
 
 ---
 From: {{ feedback.email|default:"anonymous (no email given)" }}{% if feedback.user_id %} (signed in){% endif %}
-Page: {{ feedback.page|default:"(not known)" }}
 Release: {{ feedback.release|default:"(not known)" }}
 Browser: {{ feedback.user_agent|default:"(not known)" }}
 

@@ -12,6 +12,9 @@
  *     (``snowdesk:scrub-to``), once, and not when the map is there already;
  *   - ``snowdesk:date-changed`` while open asks again with ``?d=``, keeping
  *     the last cards up, dimmed, until the answer lands;
+ *   - the title is the body's, naming the cards' day and changing with
+ *     them; its dropdown's items move the date row; a new day since the
+ *     cards landed reloads them;
  *   - a failed load says so;
  *   - closing, by Map, the × or a drag, never moves the map, and an answer
  *     landing after a close is dropped;
@@ -39,6 +42,7 @@ const MARKUP = `
   <div id="today-sheet" hidden></div>
   <div id="season-scrubber" data-today="2026-11-02"></div>
   <template id="today-sheet-template">
+    <span data-sheet-title-slot><span data-title>Today</span></span>
     <button data-action="dismiss">×</button>
     <div data-today-rows data-today-url="${SHEET_URL}"><p data-today-loading>Loading today…</p></div>
   </template>
@@ -58,11 +62,22 @@ let asks;
 const $ = (id) => document.getElementById(id);
 const dot = () => document.querySelector('[data-today-dot]');
 const rows = () => document.querySelector('#today-sheet [data-today-rows]');
+const slot = () => document.querySelector('#today-sheet [data-sheet-title-slot]');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** The fragment for a day, as public:today_sheet_partial renders it. */
-function fragment(day, text = `Cards for ${day}`) {
+function fragment(day, text = `Cards for ${day}`, tabs = true) {
+  const head = tabs
+    ? `<template data-today-head><div data-overflow-menu>
+        <button data-overflow-trigger>Title ${day}</button>
+        <ul role="menu" hidden>
+          <li><button role="menuitemradio" data-today-day="2026-11-02">Today</button></li>
+          <li><button role="menuitemradio" data-today-day="2026-11-03">Tomorrow</button></li>
+        </ul>
+      </div></template>`
+    : '';
   return `<div data-panel-key="today:${day}" data-panel-label="Today" data-today-date="${day}">
+    ${head}
     <p data-card>${text}</p>
     <a href="/map/?d=${day}#CH-4115" data-panel-open="region" data-panel-id="CH-4115">Martigny-Verbier</a>
   </div>`;
@@ -74,12 +89,12 @@ function fragment(day, text = `Cards for ${day}`) {
  * @param {string} day The day the answer is for.
  * @param {{ chosen?: boolean, status?: number, text?: string }} [opts]
  */
-async function answer(day, { chosen = false, status = 200, text } = {}) {
+async function answer(day, { chosen = false, status = 200, text, tabs = true } = {}) {
   const ask = asks.shift();
   const headers = chosen
     ? { 'HX-Trigger': JSON.stringify({ 'snowdesk:today-shown': { date: day } }) }
     : {};
-  ask.resolve(new Response(fragment(day, text), { status, headers }));
+  ask.resolve(new Response(fragment(day, text, tabs), { status, headers }));
   await tick();
   await tick();
 }
@@ -295,6 +310,96 @@ describe('following the date row', () => {
   });
 });
 
+describe('the title', () => {
+  it('reads Today until the cards land', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    expect(slot().textContent.trim()).toBe('Today');
+  });
+
+  it("takes the body's title, naming the cards' day", async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    expect(slot().textContent).toContain('Title 2026-11-02');
+    expect(slot().querySelector('[data-title]')).toBeNull();
+  });
+
+  it('keeps the shown day while the next loads, then follows it', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    await tick();
+    expect(slot().textContent).toContain('Title 2026-11-02');
+    await answer('2026-11-05');
+    expect(slot().textContent).toContain('Title 2026-11-05');
+  });
+
+  it('is plain Today again for a body without a title', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    await tick();
+    await answer('2026-11-05', { tabs: false });
+    expect(slot().textContent.trim()).toBe('Today');
+  });
+
+  it('is plain Today again when the cards cannot be loaded', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    await tick();
+    await answer('2026-11-05', { status: 500 });
+    expect(slot().textContent.trim()).toBe('Today');
+  });
+
+  it('moves the date row when a day is picked from the dropdown', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    slot().querySelector('[data-today-day="2026-11-03"]').click();
+    expect(scrubs).toContainEqual({ date: '2026-11-03', source: 'today-panel' });
+  });
+
+  it('does not move the date row for the day it is on', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    const before = scrubs.length;
+    slot().querySelector('[data-today-day="2026-11-02"]').click();
+    expect(scrubs.length).toBe(before);
+  });
+});
+
+describe('a new day', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('reloads on today when the tab comes back after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 2, 18, 0));
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-03');
+    vi.setSystemTime(new Date(2026, 10, 3, 9, 0));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(asked()).toEqual([SHEET_URL, SHEET_URL]);
+  });
+
+  it('does not reload on the same day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 2, 9, 0));
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    vi.setSystemTime(new Date(2026, 10, 2, 23, 0));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(asked()).toEqual([SHEET_URL]);
+  });
+});
+
 describe('a failed load', () => {
   it('says so when offline', async () => {
     await load();
@@ -415,5 +520,175 @@ describe('beside the map', () => {
       'today-sheet',
       expect.objectContaining({ roundelPanel: true }),
     );
+  });
+});
+
+describe('opening from memory', () => {
+  /** Open, land the alert's day, close: the card has kept an answer. */
+  async function openedOnce(text) {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true, text });
+    window.pwaTodayPanel.close();
+  }
+
+  it('shows the kept cards at once on the next open, and checks behind them', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+    expect(rows().querySelector('[data-today-loading]')).toBeNull();
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+    expect(asked()).toEqual([SHEET_URL, SHEET_URL]);
+  });
+
+  it('names the kept day in the title at once', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    expect(slot().textContent).toContain('Title 2026-11-02');
+  });
+
+  it('leaves the card alone when the check answers the same', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    const card = rows().querySelector('[data-card]');
+    const title = slot().firstElementChild;
+    await answer('2026-11-02', { chosen: true });
+    expect(rows().querySelector('[data-card]')).toBe(card);
+    expect(slot().firstElementChild).toBe(title);
+  });
+
+  it('swaps in a changed answer, keeping the reader’s place', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    rows().scrollTop = 40;
+    await answer('2026-11-02', { chosen: true, text: 'A new bulletin' });
+    expect(rows().textContent).toContain('A new bulletin');
+    expect(rows().scrollTop).toBe(40);
+  });
+
+  it('keeps the kept cards up when the check fails', async () => {
+    await openedOnce();
+    window.pwaTodayPanel.open();
+    asks.shift().reject(new TypeError('Failed to fetch'));
+    await tick();
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+    expect(rows().textContent).not.toContain('Today could not be loaded.');
+  });
+
+  it('shows a kept day at once when the date row comes back to it', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    const change = (date) => document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date } }));
+    change('2026-10-30');
+    await answer('2026-10-30');
+    change('2026-11-02');
+    change('2026-10-30');
+    expect(rows().textContent).toContain('Cards for 2026-10-30');
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('never shows a day kept before midnight as today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 2, 23, 58));
+    try {
+      await openedOnce();
+      vi.setSystemTime(new Date(2026, 10, 3, 0, 2));
+      window.pwaTodayPanel.open();
+      expect(rows().textContent).not.toContain('Cards for 2026-11-02');
+      expect(rows().querySelector('[data-today-loading]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops what it kept when the Saved list changes', async () => {
+    await openedOnce();
+    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
+    window.pwaTodayPanel.open();
+    expect(rows().querySelector('[data-today-loading]')).not.toBeNull();
+  });
+});
+
+describe('a signed-in map keeps the alert’s day ready', () => {
+  let later;
+
+  beforeEach(() => {
+    later = [];
+    const original = window.setTimeout;
+    vi.spyOn(window, 'setTimeout').mockImplementation((fn, ms, ...rest) => {
+      if (ms === 2000) {
+        later.push(fn);
+        return 0;
+      }
+      return original(fn, ms, ...rest);
+    });
+  });
+
+  /** Sign the page in, as base.html's pwa-user-id meta does. */
+  function signIn() {
+    const meta = document.createElement('meta');
+    meta.name = 'pwa-user-id';
+    meta.content = '42';
+    document.head.append(meta);
+  }
+
+  afterEach(() => {
+    document.head.querySelector('meta[name="pwa-user-id"]')?.remove();
+  });
+
+  it('asks once, soon after the map loads, and the first open is instant', async () => {
+    signIn();
+    await load();
+    expect(asked()).toEqual([]);
+    later.forEach((fn) => fn());
+    expect(asked()).toEqual([SHEET_URL]);
+    await answer('2026-11-02', { chosen: true });
+    window.pwaTodayPanel.open();
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+  });
+
+  it('does not ask twice when opened while that ask is under way', async () => {
+    signIn();
+    await load();
+    later.forEach((fn) => fn());
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    expect(asked()).toEqual([SHEET_URL]);
+    expect(rows().textContent).toContain('Cards for 2026-11-02');
+  });
+
+  it('asks nothing ahead for a visitor', async () => {
+    await load();
+    expect(later).toEqual([]);
+  });
+});
+
+describe('kept answers stay true', () => {
+  it('asks again, rather than keep, an answer begun before a Saved change', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
+    await answer('2026-11-02', { chosen: true, text: 'The old places' });
+    expect(asked()).toEqual([SHEET_URL, SHEET_URL]);
+    await answer('2026-11-02', { chosen: true, text: 'The new places' });
+    expect(rows().textContent).toContain('The new places');
+    window.pwaTodayPanel.close();
+    window.pwaTodayPanel.open();
+    expect(rows().textContent).toContain('The new places');
+  });
+
+  it("moves the date row back to the kept day even when its cards are already up", async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-03', { chosen: true });
+    // The date row commits the day the card asked for.
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-03' } }));
+    // The reader picks another day; before it lands, a tapped alert reopens the alert's day.
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    scrubs.length = 0;
+    swListeners.message({ data: { type: 'open-today' } });
+    expect(rows().hasAttribute('aria-busy')).toBe(false);
+    expect(scrubs).toEqual([{ date: '2026-11-03', source: 'today-panel' }]);
   });
 });

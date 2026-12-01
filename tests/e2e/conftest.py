@@ -134,37 +134,6 @@ def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-# Seeds a device that has already landed on help mode. Fixtures that build
-# their own browser context (``map_3d_page``) add it to that context too.
-_LANDED = (
-    "try { localStorage.setItem('snowdesk.map.tour-offer', 'dismissed'); } catch (_) {}"
-)
-
-
-@pytest.fixture(autouse=True)
-def _suppress_tour_offer(request: pytest.FixtureRequest) -> None:
-    """Start every e2e test as a device that has already landed.
-
-    A first visit opens on "What's the plan?" once the map settles
-    (``#map-tour-offer``, static/js/map_tour_offer.js, SNOW-1573; help mode
-    from 18 Nov 2026 until then), which sits over the controls a test taps a
-    few seconds in. A returning visitor has long since landed, so seeding that is
-    both the realistic default and the one that keeps these tests testing
-    what they claim to. (Its predecessor, the
-    ``#home-intro`` welcome panel, needed the same treatment.)
-
-    Tests whose subject *is* the offer opt out with
-    ``@pytest.mark.shows_tour_offer`` (see tests/e2e/test_map_tour_offer.py).
-
-    The write is wrapped because init scripts also run on ``about:blank``,
-    where the origin is opaque and ``localStorage`` access throws.
-    """
-    if "shows_tour_offer" in request.keywords:
-        return
-    page = request.getfixturevalue("page")
-    page.add_init_script(_LANDED)
-
-
 @pytest.fixture()
 def _load_test_data(django_db_blocker: Any) -> None:
     """Seed the navigable test dataset before each e2e test.
@@ -621,7 +590,6 @@ def map_3d_page(
         re.compile(r"^https://glyphs\.invalid/"),
         lambda route: route.fulfill(body=b"", content_type="application/x-protobuf"),
     )
-    context.add_init_script(_LANDED)
     page = context.new_page()
     try:
         yield Map3dPage(page=page, live_server_url=live_server.url, account=account)

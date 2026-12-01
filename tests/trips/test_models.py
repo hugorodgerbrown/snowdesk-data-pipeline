@@ -20,6 +20,9 @@ apps.trips.models.Trip:
 
   share_is_live is asserted equivalent to shared(), the pair being the
     Python and SQL statements of one predicate.
+  The example trip (SNOW-1604): example() returns it alone, shared() and
+    share_is_live keep it live past its share_expires_at, and the partial
+    unique constraint refuses a second one.
 
 apps.trips.models.TripParticipant:
   to_string();
@@ -230,6 +233,58 @@ class TestShareIsLive:
         in_queryset = Trip.objects.shared().filter(pk=trip.pk).exists()
 
         assert trip.share_is_live == in_queryset
+
+    def test_an_expired_example_agrees_too(self) -> None:
+        """SNOW-1604: the example is live in both halves, window or not."""
+        trip = TripFactory.create(example=True)
+
+        in_queryset = Trip.objects.shared().filter(pk=trip.pk).exists()
+
+        assert trip.share_is_live is True
+        assert in_queryset is True
+
+
+@freeze_time("2026-01-10T09:00:00+00:00")
+@pytest.mark.django_db
+class TestExampleTrip:
+    """The sample shared trip the homepage opens (SNOW-1604)."""
+
+    def test_example_returns_only_the_example(self) -> None:
+        """Ordinary shared trips are left out."""
+        example = TripFactory.create(example=True)
+        TripFactory.create(
+            share_token="ordinary001",
+            share_expires_at=datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC),
+        )
+
+        assert list(Trip.objects.example()) == [example]
+
+    def test_shared_keeps_an_example_whose_window_has_passed(self) -> None:
+        """Its link never expires, as the example route's never does."""
+        example = TripFactory.create(example=True)
+
+        assert example.share_expires_at is not None
+        assert example.share_expires_at < datetime.datetime(
+            2026, 1, 10, tzinfo=datetime.UTC
+        )
+        assert Trip.objects.shared().filter(pk=example.pk).exists()
+
+    def test_an_example_without_a_token_is_not_shared(self) -> None:
+        """Nulling the token still stops the link."""
+        TripFactory.create(is_example=True, share_token=None)
+
+        assert not Trip.objects.example().exists()
+
+    def test_the_constraint_refuses_a_second_example(self) -> None:
+        """One example, ever."""
+        TripFactory.create(example=True)
+
+        with pytest.raises(IntegrityError):
+            TripFactory.create(example=True)
+
+    def test_a_trip_is_not_the_example_by_default(self) -> None:
+        """Every ordinary trip carries the flag off."""
+        assert TripFactory.create().is_example is False
 
 
 @pytest.mark.django_db

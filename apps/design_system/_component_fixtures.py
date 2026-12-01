@@ -2657,6 +2657,37 @@ TRIP_RECAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Shared trip band --------------------------------------------------------------
+# SNOW-1596: the organiser's band above the trip page, a row per live link.
+# No "neither live" variant: the band renders hidden then, so it would show
+# an empty panel.
+TRIP_SHARE_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "The trip's link is live",
+        "context": {
+            "trip": _page_trip(),
+            "trip_share_live": True,
+            "track_share_live": False,
+        },
+    },
+    {
+        "caption": "The trip's and the track's links are both live",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "trip_share_live": True,
+            "track_share_live": True,
+        },
+    },
+    {
+        "caption": "The track's link alone is live",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "trip_share_live": False,
+            "track_share_live": True,
+        },
+    },
+)
+
 # Since strip -----------------------------------------------------------------
 # SNOW-1328: what moved in a region's bulletin since the day before.
 SINCE_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -4888,6 +4919,23 @@ def _compass_variant(caption: str, bearing: float) -> dict[str, Any]:
     }
 
 
+# ── Map header controls (SNOW-1597) ─────────────────────────────────────────
+# The full map roundels at the head of the map's header. No script runs in
+# the library, so each variant says which state to draw.
+
+MAP_HEADER_CONTROLS_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Controls on show — the toggle alone", "context": {}},
+    {
+        "caption": "Full map on, north up — Locate me and the pressed toggle",
+        "context": {"full_map_on": True},
+    },
+    {
+        "caption": "Full map on, turned 40° — the compass joins them",
+        "context": {"full_map_on": True, "rotated": True, "compass_needle": -40},
+    },
+)
+
+
 # ── 3D test panel (SNOW-1456) ───────────────────────────────────────────────
 # The panel's states, rendered static: the partial shows the one ``state``
 # names, and each pass's status from ``pass_0`` / ``pass_1``.
@@ -5786,11 +5834,11 @@ def _build_resort_forecast_variants() -> tuple[dict[str, Any], ...]:
     autumn = datetime.date(2026, 10, 20)
 
     def points(week: _ForecastWeek, anchor: datetime.date) -> list[dict[str, Any]]:
-        """Return Base / Mid / Summit, each colder than the one below."""
+        """Return Base / Mid / Top, each colder than the one below."""
         return [
             _forecast_point("base", "Base", 1494, week, anchor=anchor),
             _forecast_point("mid", "Mid", 2200, week, anchor=anchor, shift=-3.0),
-            _forecast_point("top", "Summit", 3330, week, anchor=anchor, shift=-8.0),
+            _forecast_point("top", "Top", 3330, week, anchor=anchor, shift=-8.0),
         ]
 
     sparse_week: _ForecastWeek = (
@@ -5846,13 +5894,13 @@ def _build_resort_forecast_variants() -> tuple[dict[str, Any], ...]:
         {
             "caption": (
                 "Missing data — a three-day window with dropped values, and a "
-                "Summit with no row today"
+                "Top with no row today"
             ),
             "solo": True,
             "context": {
                 "forecast_points": [
                     _forecast_point("base", "Base", 1494, sparse_week, anchor=winter),
-                    _forecast_point("top", "Summit", 3330, None, anchor=winter),
+                    _forecast_point("top", "Top", 3330, None, anchor=winter),
                 ],
                 "target_date": winter,
                 "is_today": True,
