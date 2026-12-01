@@ -136,11 +136,13 @@
  * A new version string changes the bytes of this script, which is what
  * makes the browser detect the update and surface the banner. On
  * ``activate``, every cache key not matching the current version is
- * deleted so old SW deploys leave nothing behind — but only after
- * ``_carryShellContent`` (SNOW-1311) has copied the user's downloaded
- * content (bulletin pages, weather sheets, trip routes, feeds) out of the
- * old ``snowdesk-shell-*`` caches into the new one, and an old shell cache
- * is kept whole whenever that carry did not complete. The version is also
+ * deleted so old SW deploys leave nothing behind — except the old
+ * ``snowdesk-shell-*`` caches, which ``_settleShell`` reaps after the
+ * activation, once ``_carryShellContent`` (SNOW-1311) has copied the
+ * user's downloaded content (bulletin pages, weather sheets, trip routes,
+ * feeds) into the new one. An old shell cache is kept whole whenever that
+ * carry did not complete, and the read paths keep finding its entries
+ * (``_openShellCache``). The version is also
  * surfaced via a ``message`` handler so devtools can confirm which SW
  * version is in control.
  *
@@ -1473,14 +1475,18 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       try {
-        // SNOW-1311: carry the user's content out of every old shell cache
-        // BEFORE anything is reaped, and before the claim, so the first
-        // fetch this worker answers already finds it. Never rejects — its
-        // own errors are an ``incomplete`` result, not an activation
-        // failure — and an incomplete carry keeps every old shell cache
-        // for the next activation to finish (see _carryShellContent).
-        const carry = await _carryShellContent();
-        const keepOldShell = carry.result !== 'complete';
+        // 1 Dec 2026: nothing slow runs in here. Every fetch a page makes
+        // while this worker is ``activating`` is held until this promise
+        // settles, a launch's navigation included, so the carry and the
+        // re-warm that used to be awaited here (up to 30 s each) kept the
+        // iOS launch screen up for as long as they took. They run after
+        // the activation now, in ``_settleShell``, and every read path
+        // finds what the carry has not reached yet in the old shell cache
+        // that still holds it (``_openShellCache``). An old shell cache is
+        // never reaped here: ``_settleShell`` reaps it once the carry is
+        // complete. See
+        // docs/decisions/an-update-carries-your-downloaded-content-across.md.
+        //
         // Reap caches from earlier SW versions so disk doesn't grow.
         // Use ``startsWith('snowdesk-shell-')`` rather than a strict
         // equality check so legacy ``map-shell-*`` caches from the
@@ -1513,11 +1519,11 @@ self.addEventListener('activate', (event) => {
           .filter((name) => {
             if (name === CACHE_VERSION || name === BASEMAP_CACHE) return false;
             // SNOW-1311: complete-or-keep. An old shell cache is the only
-            // copy of whatever the carry did not reach, so it survives an
-            // incomplete carry whole; legacy ``map-shell-*`` caches, old
-            // basemap versions and the legacy pinned cache are reaped as
-            // before.
-            if (keepOldShell && name.startsWith('snowdesk-shell-')) return false;
+            // copy of whatever the carry has not reached, so it is left to
+            // ``_settleShell``, which reaps it once the carry completes;
+            // legacy ``map-shell-*`` caches, old basemap versions and the
+            // legacy pinned cache are reaped here as before.
+            if (name.startsWith('snowdesk-shell-')) return false;
             if (name.startsWith(BASEMAP_PINNED_CACHE_PREFIX) && name !== LEGACY_BASEMAP_PINNED_CACHE) {
               return false; // a live per-area pinned bucket — keep it.
             }
@@ -1542,11 +1548,13 @@ self.addEventListener('activate', (event) => {
         // SNOW-384: the browser fires 'activate' exactly once per SW
         // instance — no extra gating needed for idempotency here.
         _postTelemetry('pwa.sw.activated', { cache_version: CACHE_VERSION });
-        // SNOW-912: put the map page back. AFTER the claim, so the reload
-        // a claiming worker triggers is never waiting on a fetch, and
-        // inside the same waitUntil so the worker is not recycled
-        // mid-warm. Never throws — see _rewarmShell.
-        await _rewarmShell();
+        // SNOW-1311 and SNOW-912: carry the user's content across, reap the
+        // old shell caches once that is complete, and put the map page back
+        // — started here and NOT awaited, for the reason at the top of this
+        // handler. ``_settleShell`` keeps the worker alive through the
+        // fetches and messages that arrive meanwhile, and resumes on the
+        // next start of a worker that was recycled part way.
+        _settleShell({ rewarm: true });
       } catch (err) {
         // SNOW-384: pwa.sw.activation_failed is a critical event
         // (telemetry.js CRITICAL_EVENTS) — fires sendBeacon immediately
@@ -2092,7 +2100,7 @@ async function _staleWhileRevalidate(request) {
       return bypassed;
     }
   }
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await _openShellCache();
   const cached = await cache.match(request);
   const url = new URL(request.url);
   // SNOW-742: with no route to try, answer from what is on disk and stop.
@@ -3243,7 +3251,7 @@ async function _probeNetwork() {
  */
 async function _canOpenOffline() {
   try {
-    const cache = await caches.open(CACHE_VERSION);
+    const cache = await _openShellCache();
     const current = await _currentPrincipal();
     const request = new Request(new URL(SHELL_PAGE, self.location.origin).toString());
     // The offline fallback is deliberately not a hit: it is precached,
@@ -3280,6 +3288,9 @@ async function _canOpenOffline() {
  * @returns {Promise<string[]>} The held ones, in the order given.
  */
 async function _heldForOffline(hrefs) {
+  // CACHE_VERSION alone, not ``_openShellCache``: an entry only an old shell
+  // cache holds is served, but reading it as not held has the next sync
+  // fetch it into this cache, which is where it has to end up anyway.
   const cache = await caches.open(CACHE_VERSION);
   const current = await _currentPrincipal();
   const signedIn = await _signedInPrincipal();
@@ -3937,7 +3948,7 @@ async function _attestedPrincipal(response) {
  */
 async function _privateJsonNetworkFirst(request) {
   const startedAt = Date.now();
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await _openShellCache();
   const fromCache = async () => {
     const principal = await _signedInPrincipal();
     const cached = principal ? await cache.match(request) : null;
@@ -3995,7 +4006,7 @@ async function _privateJsonNetworkFirst(request) {
  */
 async function _publicJsonNetworkFirst(request) {
   const startedAt = Date.now();
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await _openShellCache();
   const fromCache = async () => {
     const cached = await cache.match(request);
     if (cached) {
@@ -4106,7 +4117,7 @@ function _offlineMissResponse() {
 async function _publicPartialNetworkFirst(request) {
   const startedAt = Date.now();
   const key = _publicPartialKey(new URL(request.url));
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await _openShellCache();
   const fromCache = async () => {
     // `ignoreVary`: the entry is keyed on a bare url, and the sheet's own
     // request carries `HX-Request`, which a `Vary` on the answer could
@@ -4188,7 +4199,7 @@ async function _dropPathEntries(cache, url) {
 async function _privatePartialNetworkFirst(request) {
   const startedAt = Date.now();
   const key = _publicPartialKey(new URL(request.url));
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await _openShellCache();
   const fromCache = async () => {
     const principal = await _signedInPrincipal();
     // `ignoreVary`, as for the region sheet: the entry is keyed on a bare
@@ -4830,6 +4841,15 @@ async function _carryShellContentRun(tally, state) {
       tally.skipped += 1;
       continue;
     }
+    // 1 Dec 2026: the carry runs beside the read paths now, so what was
+    // missing at plan time may have been written, or revoked, since.
+    if (
+      _shellTouched.has(entry.url.href) ||
+      (await target.match(entry.request, { ignoreVary: true }))
+    ) {
+      tally.skipped += 1;
+      continue;
+    }
     const bytes = _carryResponseBytes(entry.response);
     try {
       await target.put(entry.request, entry.response);
@@ -4914,6 +4934,256 @@ async function _carryShellContent() {
     });
   }
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// 1 Dec 2026 — the carry runs after the activation, not inside it
+// ---------------------------------------------------------------------------
+//
+// A fetch made while this worker is ``activating`` waits for the activation
+// to finish, and that includes the navigation of an app launched in the
+// meantime. With the carry and the re-warm awaited inside ``activate``, a
+// launch just after an update sat on the iOS launch screen for as long as
+// they took: one /map/ load on release 85 waited about 29 s for its first
+// byte. So ``activate`` claims at once and ``_settleShell`` does the slow
+// part afterwards, while ``_openShellCache`` answers every read from the
+// old shell cache that still holds what the carry has not copied yet.
+
+// The old ``snowdesk-shell-*`` caches still on disk, read once per worker
+// lifetime, or ``null`` until the first read asks. Reset to ``[]`` by
+// ``_reapOldShellCaches``.
+let _oldShellNames = null;
+
+// The settle in flight, or ``null``. One at a time.
+let _shellSettling = null;
+
+/**
+ * The names of the old ``snowdesk-shell-*`` caches still on disk, newest
+ * listed last, memoised for this worker's lifetime (1 Dec 2026).
+ *
+ * @returns {Promise<string[]>}
+ */
+async function _oldShellCacheNames() {
+  if (!_oldShellNames) {
+    _oldShellNames = caches
+      .keys()
+      .then((names) =>
+        names.filter((name) => name.startsWith('snowdesk-shell-') && name !== CACHE_VERSION),
+      )
+      .catch(() => []);
+  }
+  return _oldShellNames;
+}
+
+/**
+ * The absolute url a ``Request`` or url string names, or ``null``.
+ *
+ * @param {Request|string} request
+ * @returns {URL|null}
+ */
+function _shellCacheUrl(request) {
+  try {
+    return new URL(typeof request === 'string' ? request : request.url, self.location.origin);
+  } catch (_err) {
+    return null;
+  }
+}
+
+/**
+ * Whether ``response``, an old query copy of a shell page (``/map/?…``),
+ * has a bare copy stamped for the same principal in the new cache or an old
+ * one (1 Dec 2026): the read-side form of ``_carryIsOldShellPageCopy``. Such
+ * a copy names scripts an update has replaced, so it is not answered; one
+ * with no bare copy for its principal may be that account's last page to
+ * open, so it is.
+ *
+ * @param {URL} url
+ * @param {Response} response
+ * @param {Cache} target The new shell cache.
+ * @param {string[]} names The old shell caches.
+ * @returns {Promise<boolean>}
+ */
+async function _oldShellQueryCopyReplaced(url, response, target, names) {
+  if (url.search === '' || !SHELL_PAGES.includes(url.pathname)) return false;
+  const stamp = response.headers.get(PRINCIPAL_HEADER);
+  if (!stamp || stamp === PRINCIPAL_UNKNOWN) return false;
+  const bare = url.origin + url.pathname;
+  const sameStamp = (copy) => !!copy && copy.headers.get(PRINCIPAL_HEADER) === stamp;
+  if (sameStamp(await target.match(bare, { ignoreVary: true }))) return true;
+  for (const name of names) {
+    if (sameStamp(await (await caches.open(name)).match(bare, { ignoreVary: true }))) return true;
+  }
+  return false;
+}
+
+/**
+ * Every copy of ``request`` the old shell caches hold that a read may be
+ * answered with, newest ``Date`` first (1 Dec 2026).
+ *
+ * The read-side twin of the carry: the same entries, chosen the same way,
+ * and never one a read path has written or deleted since this worker
+ * activated (``_shellTouched``), nor an old query copy of a shell page a
+ * bare copy replaces. Responses are returned as stored, so the caller's
+ * principal check applies to them unchanged.
+ *
+ * @param {Request|string} request
+ * @param {CacheQueryOptions|undefined} options
+ * @param {Cache} target The new shell cache.
+ * @param {string[]} names The old shell caches.
+ * @returns {Promise<Response[]>}
+ */
+async function _matchAllOldShell(request, options, target, names) {
+  const out = [];
+  try {
+    const url = _shellCacheUrl(request);
+    if (!url || url.origin !== self.location.origin) return out;
+    for (const name of names) {
+      for (const hit of await (await caches.open(name)).matchAll(request, options)) {
+        const hitUrl = _shellCacheUrl(hit.url || url.href) || url;
+        if (_shellTouched.has(hitUrl.href) || _shellTouched.has(url.href)) continue;
+        if (await _oldShellQueryCopyReplaced(hitUrl, hit, target, names)) continue;
+        out.push(hit);
+      }
+    }
+  } catch (_err) {
+    return out;
+  }
+  return out.sort((a, b) => _carryResponseDate(b) - _carryResponseDate(a));
+}
+
+// Every url a read path has written to or deleted from the shell cache since
+// this worker started (1 Dec 2026). Its old copy is never answered again and
+// never carried over the newer state: a fresh trip route stays fresh, and a
+// route the server revoked stays gone.
+const _shellTouched = new Set();
+
+/**
+ * The shell cache every read path opens: ``CACHE_VERSION`` itself, or —
+ * while an old shell cache is still on disk — a view of it that also reads
+ * the old caches (1 Dec 2026).
+ *
+ * ``match`` and ``matchAll`` fall back to the old caches on a miss
+ * (``_matchAllOldShell``) and ``keys`` lists their entries too. ``put``
+ * writes to ``CACHE_VERSION`` only and ``delete`` deletes from every shell
+ * cache; both mark the url in ``_shellTouched``, so neither the fallback nor
+ * a carry in flight brings the old copy back.
+ *
+ * This is what lets ``activate`` stop waiting for the carry: whatever the
+ * carry has not reached yet is still found where it was. It also covers a
+ * carry that ran out of budget, whose old caches are kept until the next
+ * activation finishes the job.
+ *
+ * @returns {Promise<Cache>}
+ */
+async function _openShellCache() {
+  const cache = await caches.open(CACHE_VERSION);
+  const names = await _oldShellCacheNames();
+  if (names.length === 0) return cache;
+  const touch = (request) => {
+    const url = _shellCacheUrl(request);
+    if (url) _shellTouched.add(url.href);
+  };
+  const overrides = {
+    async match(request, options) {
+      const hit = await cache.match(request, options);
+      if (hit) return hit;
+      return (await _matchAllOldShell(request, options, cache, names))[0];
+    },
+    async matchAll(request, options) {
+      const own = await cache.matchAll(request, options);
+      return own.concat(await _matchAllOldShell(request, options, cache, names));
+    },
+    async keys(request, options) {
+      const own = await cache.keys(request, options);
+      const seen = new Set(own.map((entry) => entry.url));
+      const out = own.slice();
+      for (const name of names) {
+        for (const entry of await (await caches.open(name)).keys(request, options)) {
+          if (seen.has(entry.url)) continue;
+          seen.add(entry.url);
+          out.push(entry);
+        }
+      }
+      return out;
+    },
+    async put(request, response) {
+      touch(request);
+      return cache.put(request, response);
+    },
+    async delete(request, options) {
+      touch(request);
+      let deleted = await cache.delete(request, options);
+      for (const name of names) {
+        if (await (await caches.open(name)).delete(request, options)) deleted = true;
+      }
+      return deleted;
+    },
+  };
+  return new Proxy(cache, {
+    get(target, prop) {
+      if (Object.prototype.hasOwnProperty.call(overrides, prop)) return overrides[prop];
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+/**
+ * Delete every old ``snowdesk-shell-*`` cache (1 Dec 2026). Called only
+ * after a complete carry: an old shell cache is the only copy of what an
+ * incomplete one did not reach.
+ *
+ * @returns {Promise<void>}
+ */
+async function _reapOldShellCaches() {
+  const names = await caches.keys();
+  await Promise.all(
+    names
+      .filter((name) => name.startsWith('snowdesk-shell-') && name !== CACHE_VERSION)
+      .map((name) => caches.delete(name)),
+  );
+  _oldShellNames = Promise.resolve([]);
+}
+
+/**
+ * What ``activate`` used to await (1 Dec 2026): carry the user's content
+ * out of the old shell caches (``_carryShellContent``), reap them once that
+ * is complete, then re-warm the shell pages (``_rewarmShell``).
+ *
+ * Never rejects. Returns the run in flight when one is, so a second caller
+ * joins it. The fetch and message handlers pass the promise to their own
+ * ``waitUntil`` while it runs, so the worker is not recycled under it.
+ *
+ * @param {{rewarm?: boolean}} [options]
+ * @returns {Promise<void>}
+ */
+function _settleShell(options) {
+  if (_shellSettling) return _shellSettling;
+  const rewarm = !!(options && options.rewarm);
+  _shellSettling = (async () => {
+    try {
+      const carry = await _carryShellContent();
+      if (carry.result === 'complete') await _reapOldShellCaches();
+    } catch (_err) {
+      // The old caches stay, and the reads keep finding them.
+    }
+    if (rewarm) await _rewarmShell();
+  })().finally(() => {
+    _shellSettling = null;
+  });
+  return _shellSettling;
+}
+
+/**
+ * Keep the worker alive through ``event`` while a settle runs (1 Dec 2026).
+ *
+ * @param {ExtendableEvent} event
+ * @returns {void}
+ */
+function _extendForSettle(event) {
+  if (_shellSettling && event && typeof event.waitUntil === 'function') {
+    event.waitUntil(_shellSettling);
+  }
 }
 
 /**
@@ -5097,7 +5367,7 @@ async function _networkFirst(request) {
   // _networkFirstFallback, which is the only place that knows whether the
   // page itself or offline.html answered.
   const startedAt = Date.now();
-  const cache = await caches.open(CACHE_VERSION);
+  const cache = await _openShellCache();
   // SNOW-742: latched offline — go straight to the cache branch rather than
   // spending a 5s budget re-proving there is no route. This is the difference
   // between a day in the backcountry costing five seconds per navigation and
@@ -5231,6 +5501,9 @@ async function _guardedRespond(responsePromise, request, clientId) {
 // answer 504 rather than spending a connection the user asked the app not
 // to use.
 self.addEventListener('fetch', (event) => {
+  // 1 Dec 2026: a settle after an activation outlives the activation, so
+  // the fetches that arrive meanwhile keep the worker alive under it.
+  _extendForSettle(event);
   const request = event.request;
   const url = new URL(request.url);
   const sync = _classifySync(request, url);
@@ -5404,6 +5677,8 @@ self.addEventListener('fetch', (event) => {
 // ---------------------------------------------------------------------------
 
 self.addEventListener('message', (event) => {
+  // 1 Dec 2026: see the fetch handler.
+  _extendForSettle(event);
   if (event.data === 'version') {
     event.source?.postMessage({ type: 'version', version: CACHE_VERSION });
   }
