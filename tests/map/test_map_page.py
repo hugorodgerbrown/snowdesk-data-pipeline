@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import html
+import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -34,6 +35,7 @@ from apps.regions.models import MicroRegion
 from tests.factories import (
     AccountFactory,
     BulletinFactory,
+    LocationFactory,
     MicroRegionFactory,
     RegionDayRatingFactory,
     RouteShareFactory,
@@ -4916,3 +4918,65 @@ def test_full_map_hides_every_map_control_and_keeps_the_header() -> None:
         r" \{\s*display: none;",
         css,
     )
+
+
+class TestWeatherDeepLink:
+    """SNOW-1603: ``?weather=<short_id>`` hands the map the point to open."""
+
+    @staticmethod
+    def _payload(content: str) -> dict[str, object] | None:
+        """Return the ``#map-weather-deep-link`` payload, or None.
+
+        Args:
+            content: The rendered map page.
+
+        Returns:
+            The parsed JSON, or None when the element is absent.
+
+        """
+        match = re.search(
+            r'<script id="map-weather-deep-link" type="application/json">(.*?)</script>',
+            content,
+            re.S,
+        )
+        return json.loads(match.group(1)) if match else None
+
+    @pytest.mark.django_db
+    def test_a_public_location_renders_its_point(self, client: Client) -> None:
+        """A region centroid is public, so its short id and point render."""
+        location = LocationFactory.create(latitude=46.08, longitude=7.31)
+        MicroRegionFactory.create(region_id="CH-4115", centroid_location=location)
+
+        response = client.get(reverse("public:map"), {"weather": location.short_id})
+
+        assert response.status_code == 200
+        assert self._payload(response.content.decode()) == {
+            "short_id": location.short_id,
+            "lng": 7.31,
+            "lat": 46.08,
+        }
+
+    @pytest.mark.django_db
+    def test_an_unknown_id_renders_nothing(self, client: Client) -> None:
+        """An id no location carries opens the map as usual."""
+        response = client.get(reverse("public:map"), {"weather": "AAAAAAAAAAA"})
+
+        assert response.status_code == 200
+        assert self._payload(response.content.decode()) is None
+
+    @pytest.mark.django_db
+    def test_a_private_location_renders_nothing(self, client: Client) -> None:
+        """A location nothing curated (a favourite's, say) is not public."""
+        location = LocationFactory.create(anonymous=True)
+
+        response = client.get(reverse("public:map"), {"weather": location.short_id})
+
+        assert response.status_code == 200
+        assert self._payload(response.content.decode()) is None
+
+    @pytest.mark.django_db
+    def test_no_parameter_renders_nothing(self, client: Client) -> None:
+        """A plain map request carries no weather deep link."""
+        response = client.get(reverse("public:map"))
+
+        assert self._payload(response.content.decode()) is None

@@ -40,6 +40,7 @@ from apps.accounts.models import user_is_verified
 from apps.bulletins.models import (
     RegionDayRating,
 )
+from apps.locations.models import Location
 from apps.map import resort_guide
 from apps.map.models import MAP_3D_TEST_OVERLAYS
 from apps.map.problem_terrain import problem_terrain_key
@@ -157,6 +158,43 @@ def _edit_target(request: HttpRequest) -> str:
     return ""
 
 
+def _weather_deep_link(request: HttpRequest) -> dict[str, Any] | None:
+    """Resolve a ``?weather=<short_id>`` arrival to the point it names.
+
+    SNOW-1603: a link can open a weather point on the map, as ``?resort=``
+    opens a resort. The coordinates come from here rather than from the
+    map's weather layer, because that overlay may not be loaded on arrival,
+    or Conditions may have switched it off (SNOW-1586). Scoped by
+    ``Location.objects.public()``, the boundary the weather feed and
+    ``api:weather_detail`` share, so a private or unknown id resolves to
+    nothing and the map opens as it otherwise would.
+
+    Args:
+        request: The incoming map request.
+
+    Returns:
+        ``{"short_id", "lng", "lat"}``, or None when the parameter is absent
+        or names no public location.
+
+    """
+    short_id = request.GET.get("weather", "").strip()
+    if not short_id:
+        return None
+    location = (
+        Location.objects.public()
+        .filter(short_id=short_id)
+        .only("short_id", "latitude", "longitude")
+        .first()
+    )
+    if location is None:
+        return None
+    return {
+        "short_id": location.short_id,
+        "lng": location.longitude,
+        "lat": location.latitude,
+    }
+
+
 def map_page(request: HttpRequest) -> HttpResponse:
     """
     Render the interactive map at ``/map/``.
@@ -213,6 +251,10 @@ def map_page(request: HttpRequest) -> HttpResponse:
       ``example_route_url``   — ``routes:example`` while an example route is
                                 set, else "" (SNOW-1230): the welcome card
                                 offers it only when there is one.
+      ``weather_deep_link``   — ``{short_id, lng, lat}`` for a
+                                ``?weather=<short_id>`` arrival naming a
+                                public location, else None (SNOW-1603;
+                                see ``_weather_deep_link``).
       ``resort_guide_popular`` — the "Find a resort" guide's popular
                                 resorts (SNOW-1231, ``resort_guide``).
       ``resort_guide_date``   — the day that guide moves the map to on a
@@ -304,6 +346,7 @@ def map_page(request: HttpRequest) -> HttpResponse:
         request,
         "public/map.html",
         {
+            "weather_deep_link": _weather_deep_link(request),
             **base_ctx,
             **edit_context,
             **fake_location_ctx,

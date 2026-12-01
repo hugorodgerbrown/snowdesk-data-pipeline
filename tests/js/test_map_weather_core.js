@@ -461,3 +461,37 @@ describe('markResortPins', () => {
     expect(feature.properties).not.toHaveProperty('at_resort');
   });
 });
+
+describe('readWeatherDeepLink (SNOW-1603)', () => {
+  /** Build the json_script element the map view renders. */
+  const element = (text) => {
+    const el = document.createElement('script');
+    el.type = 'application/json';
+    el.textContent = text;
+    return el;
+  };
+
+  it('reads the short id and the point', () => {
+    const el = element('{"short_id": "vtPEc23P-_0", "lng": 7.31855, "lat": 46.08009}');
+    expect(core.readWeatherDeepLink(el)).toEqual({
+      shortId: 'vtPEc23P-_0',
+      lngLat: [7.31855, 46.08009],
+    });
+  });
+
+  it('answers null with no element', () => {
+    expect(core.readWeatherDeepLink(null)).toBeNull();
+  });
+
+  it('answers null for JSON that does not parse', () => {
+    expect(core.readWeatherDeepLink(element('{short_id'))).toBeNull();
+  });
+
+  it('answers null for coordinates that are not numbers', () => {
+    expect(core.readWeatherDeepLink(element('{"short_id": "x", "lng": "7.3", "lat": 46}'))).toBeNull();
+  });
+
+  it('answers null with no short id', () => {
+    expect(core.readWeatherDeepLink(element('{"lng": 7.3, "lat": 46}'))).toBeNull();
+  });
+});

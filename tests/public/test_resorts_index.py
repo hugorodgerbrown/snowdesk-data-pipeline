@@ -513,16 +513,11 @@ class TestPageMeta:
 
 @pytest.mark.django_db
 class TestDiscovery:
-    """The index is linked from the homepage, every resort page and llms.txt."""
+    """The index is linked from every resort page and llms.txt.
 
-    @freeze_time(OFF_SEASON)
-    def test_the_homepage_weather_card_links_to_the_index(self) -> None:
-        """The homepage's weather card links to the resorts index."""
-        content = Client().get(reverse("public:home")).content.decode()
-
-        card = content[content.index('data-testid="home-feature-weather"') :]
-        card = card[: card.index("</section>")]
-        assert f'href="{reverse("public:resorts")}"' in card
+    The homepage's weather card opens a weather point on the map since
+    SNOW-1603 (tests/public/test_home_card_links.py), so it no longer links here.
+    """
 
     @freeze_time(OFF_SEASON)
     def test_the_footer_does_not_link_to_the_index(self) -> None:
