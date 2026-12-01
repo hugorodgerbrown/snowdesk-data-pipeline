@@ -2677,6 +2677,12 @@ msgstr ""
 msgid "Map data"
 msgstr ""
 
+msgid "Map data · OpenStreetMap"
+msgstr ""
+
+msgid "Name and point"
+msgstr ""
+
 msgid "Avalanche data"
 msgstr ""
 
@@ -5873,6 +5879,13 @@ msgid ""
 "forecasts for every weather point, and the elevation of a place, licensed "
 "under <a class=\"underline\" href=\"https://creativecommons.org/licenses/"
 "by/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>"
+msgstr ""
+
+msgid ""
+"<a class=\"underline\" href=\"https://www.geonames.org/\" target=\"_blank\" "
+"rel=\"noopener\">GeoNames</a> — the other names a place is found by in "
+"search, licensed under <a class=\"underline\" href=\"https://creativecommons."
+"org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>"
 msgstr ""
 
 msgid ""

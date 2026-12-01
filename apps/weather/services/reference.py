@@ -62,6 +62,9 @@ DOCUMENT_FIELDS: tuple[str, ...] = (
     "what3words_fetched_at",
     # SNOW-1608: a client rebuilds a place from it.
     "listed",
+    # SNOW-1609: and its OSM id and alternate names.
+    "osm_id",
+    "alt_names",
 )
 
 

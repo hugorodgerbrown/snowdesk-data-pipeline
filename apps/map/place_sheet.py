@@ -400,6 +400,9 @@ def _place_facts(
     """
     not_known = _("Not known yet")
     map_data = _("Map data")
+    # SNOW-1609: a place imported from OpenStreetMap credits it for its name
+    # and point; one listed by hand from a map says only "Map data".
+    named_by = _("Map data · OpenStreetMap") if location.osm_id else map_data
 
     def fact(key: str, label: str, value: str, origin: str) -> dict[str, Any]:
         """Return one fact, or its "Not known yet" form for an empty value."""
@@ -422,7 +425,9 @@ def _place_facts(
         if not source.is_same_place:
             parts.append(f"{source.distance_km:.1f} km")
         forecast = " · ".join(parts)
+    point = f"{location.name} · {location.latitude:.4f}, {location.longitude:.4f}"
     return [
+        fact("point", _("Name and point"), point, named_by),
         fact("region", _("Avalanche region"), region.name if region else "", map_data),
         fact("height", _("Height"), height, map_data),
         fact("forecast", _("Forecast from"), forecast, _("Nearest point")),

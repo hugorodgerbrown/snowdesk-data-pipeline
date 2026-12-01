@@ -3,18 +3,21 @@ tests/map/test_places_api.py — /api/places.json (SNOW-1608).
 
 Every listed place as a search row: its shape, that only
 ``Location.objects.places()`` is listed (a curated or removed place drops
-out), and that it is anonymous and cacheable.
+out), and that it is anonymous and cacheable. SNOW-1609: each row carries
+the place's alternate names as ``alt``, under the ``v2`` cache key.
 """
 
 from __future__ import annotations
 
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
+from apps.map import api
 from tests.factories import (
     LocationFactory,
     MajorRegionFactory,
@@ -66,6 +69,7 @@ def test_a_place_is_a_row_with_its_region_and_country(client: Client) -> None:
                 "lon": 7.22,
                 "region_id": "CH-4115",
                 "country": "CH",
+                "alt": [],
             }
         ]
     }
@@ -109,3 +113,24 @@ def test_no_places_is_an_empty_list_with_no_stale_window(client: Client) -> None
     response = _get(client)
     assert response.json() == {"places": []}
     assert "stale-while-revalidate" not in response["Cache-Control"]
+
+
+def test_a_row_carries_its_alternate_names(client: Client) -> None:
+    """SNOW-1609: search finds a place by its other names too."""
+    LocationFactory.create(
+        place=True, name="St. Anton", alt_names=["Sankt Anton am Arlberg"]
+    )
+
+    (row,) = _get(client).json()["places"]
+
+    assert row["alt"] == ["Sankt Anton am Arlberg"]
+
+
+def test_rows_are_cached_under_the_v2_key(client: Client) -> None:
+    """The key moved with the shape, so no cached v1 row lacks ``alt``."""
+    LocationFactory.create(place=True, alt_names=["Other"])
+
+    with mock.patch.object(api.cache, "get_or_set", wraps=api.cache.get_or_set) as memo:
+        _get(client)
+
+    assert memo.call_args.args[0].startswith("places-json:v2:")

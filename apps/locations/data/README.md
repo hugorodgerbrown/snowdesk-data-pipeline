@@ -1,7 +1,8 @@
 # Curated location sheets
 
 Two tab-separated exports, reconciled into `Location` and `ResortLocation`
-by `import_locations` (dry-run by default; `--commit` to apply):
+by `import_locations` (dry-run by default; `--commit` to apply), and the
+place-candidate file (below):
 
 | File | One row per | Keyed by |
 |---|---|---|
@@ -56,3 +57,29 @@ which is the state SNOW-701 exists to end, one verified row at a time.
 Adding a peak means: pin it, run `fill_location_elevations --report`, and
 check the resolved height against the resort sheet before committing
 anything.
+
+## `place_candidates.tsv` — the bulk village import (SNOW-1609)
+
+One row per Alpine ski village that may become a listed place, built by
+`build_place_candidates` from OpenStreetMap (Overpass) and the GeoNames
+dumps, and loaded into the `PlaceCandidate` review queue by
+`import_place_candidates`. **Never edit it by hand**: rebuild it, and review
+the diff.
+
+| Column | Holds |
+|---|---|
+| `osm_id` | The OSM element, `node/123` — the upsert key |
+| `name` | The OSM `name` tag |
+| `latitude`, `longitude` | The OSM point, 7 decimals |
+| `settlement` | `TOWN`, `VILLAGE` or `HAMLET` |
+| `alt_names` | Other names, `|`-separated: OSM `alt_name` / `name:*` and the GeoNames place of the same name within about 1 km |
+| `nearest_lift_name`, `nearest_lift_m` | The nearest aerialway station within 10 km, or both empty |
+| `qualified_by` | Why it is a candidate: "lift within 340 m", "ski area within 1200 m", "inside a ski area", "station within 120 m" |
+
+**The file currently holds its header row only**, so the import is a no-op.
+Overpass reset the connection from the cloud session that first built it
+(see `docs/environment-network-allowlist.md`); rebuild it from a machine that
+reaches `overpass-api.de` with
+`uv run python manage.py build_place_candidates --commit`. Why it is a
+committed file:
+[`docs/decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md`](../../../docs/decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md).

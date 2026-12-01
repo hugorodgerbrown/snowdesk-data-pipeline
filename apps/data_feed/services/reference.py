@@ -77,6 +77,9 @@ _PLACE_DOCUMENT_FIELDS: tuple[str, ...] = (
     # SNOW-1608: a listed place is rebuilt as one. A document from before
     # it carries no key, and ``load_fields`` leaves the column alone.
     "listed",
+    # SNOW-1609: an imported place's OSM id and alternate names, the same way.
+    "osm_id",
+    "alt_names",
 )
 # A resort's document ``fields``: every curated column but its uuid.
 _RESORT_FIELDS: tuple[str, ...] = tuple(

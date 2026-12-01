@@ -109,6 +109,20 @@ class TestColophonPage:
         assert "Weather data by Open-Meteo.com</a>" in content
         assert 'href="https://open-meteo.com/"' in content
 
+    def test_geonames_credited_under_its_licence(self, client: Client) -> None:
+        """SNOW-1609: GeoNames' CC BY 4.0 asks for a credit, linked to its site."""
+        content = client.get(reverse("public:colophon")).content.decode()
+        start = content.index('data-testid="colophon-geonames"')
+        item = content[start : content.index("</li>", start)]
+        assert 'href="https://www.geonames.org/"' in item
+        assert "GeoNames</a>" in item
+        assert 'href="https://creativecommons.org/licenses/by/4.0/"' in item
+
+    def test_openstreetmap_still_credited(self, client: Client) -> None:
+        """SNOW-1609: OSM contributors stay credited beside GeoNames."""
+        content = client.get(reverse("public:colophon")).content.decode()
+        assert "© OpenStreetMap contributors</a>" in content
+
     def test_openmaptiles_credited(self, client: Client) -> None:
         """The self-hosted Liberty tiles are built in the OpenMapTiles schema."""
         response = client.get(reverse("public:colophon"))

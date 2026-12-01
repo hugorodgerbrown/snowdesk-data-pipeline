@@ -120,6 +120,36 @@ class TestApplyLocation:
         assert location.listed is True
         assert apply_location(item, commit=True) is Outcome.UNCHANGED
 
+    def test_an_imported_place_round_trips(self) -> None:
+        """SNOW-1609: ``osm_id`` and ``alt_names`` are served columns."""
+        item = _location_item(
+            kind="VILLAGE",
+            listed=True,
+            osm_id="node/123",
+            alt_names=["Sankt Anton am Arlberg"],
+        )
+        assert apply_location(item, commit=True) is Outcome.CREATED
+        location = Location.objects.get(uuid=item["uuid"])
+        assert location.osm_id == "node/123"
+        assert location.alt_names == ["Sankt Anton am Arlberg"]
+        assert apply_location(item, commit=True) is Outcome.UNCHANGED
+
+    def test_an_item_without_the_osm_columns_leaves_them_alone(self) -> None:
+        """An item from a producer before SNOW-1609 changes neither column."""
+        item = _location_item(osm_id="node/123", alt_names=["Sankt Anton"])
+        apply_location(item, commit=True)
+        older = {
+            **item,
+            "fields": {
+                k: v
+                for k, v in item["fields"].items()
+                if k not in ("osm_id", "alt_names")
+            },
+        }
+        assert apply_location(older, commit=True) is Outcome.UNCHANGED
+        location = Location.objects.get(uuid=item["uuid"])
+        assert (location.osm_id, location.alt_names) == ("node/123", ["Sankt Anton"])
+
     def test_a_moved_pin_is_updated(self) -> None:
         """A corrected coordinate updates the same row."""
         item = _location_item()

@@ -18,6 +18,7 @@ Covers:
   - A location's changelist row shows its resolved-out-of-band columns.
   - The weather coverage column, the gaps filter, and the backfill action —
     including that the per-run cap says what it skipped.
+  - SNOW-1609: the PlaceCandidate changelist and change form render.
 """
 
 import datetime
@@ -36,6 +37,7 @@ from apps.weather.services import backfill
 from apps.weather.services.reference import mirror_reference_locations
 from tests.factories import (
     LocationFactory,
+    PlaceCandidateFactory,
     ResortFactory,
     ResortLocationFactory,
     UserFactory,
@@ -518,3 +520,26 @@ class TestPrimeOnAdminSave:
 
         assert response.status_code == 302
         prime.assert_called_once_with(moved_to)
+
+
+@pytest.mark.django_db
+class TestPlaceCandidateAdmin:
+    """PlaceCandidateAdmin — the place review queue (SNOW-1609)."""
+
+    def test_changelist_renders(self, staff_client: Client) -> None:
+        """The changelist lists a candidate by name."""
+        PlaceCandidateFactory.create(name="Bruson")
+        response = staff_client.get(
+            reverse("admin:locations_placecandidate_changelist")
+        )
+        assert response.status_code == 200
+        assert "Bruson" in response.content.decode()
+
+    def test_change_form_renders(self, staff_client: Client) -> None:
+        """One candidate's page renders, its match fields with it."""
+        candidate = PlaceCandidateFactory.create(match_reason="Shares 'Saas'")
+        response = staff_client.get(
+            reverse("admin:locations_placecandidate_change", args=[candidate.pk])
+        )
+        assert response.status_code == 200
+        assert "Shares" in response.content.decode()

@@ -64,7 +64,7 @@
  *   buildPlaceEntries(places, villageLabel)
  *     Listed places — villages staff added without curating them into a
  *     resort (SNOW-1608) — as rows, from /api/places.json, listed under
- *     "Places" and matched by name. Each carries the place's ``shortId``,
+ *     "Places" and matched by name or, SNOW-1609, an alternate name. Each carries the place's ``shortId``,
  *     ``lon`` and ``lat``. Ranked under a resort that matches as well, and
  *     over a summit (TYPE_RANK).
  *   runSearch(index, query, maxResults)
@@ -428,8 +428,14 @@
    * region): it is what the row's region line names, not what it selects —
    * a pick goes to the place, as a pin row does.
    *
+   * SNOW-1609: a place's other names (``alt`` — "Sankt Anton am Arlberg"
+   * for St. Anton) go into ``searchable`` only. They find the row, but the
+   * row still reads and ranks by its name: ``primary`` and ``primaryKey``
+   * stay the name, so a name match outranks an alternate-name match.
+   *
    * @param {Array<{short_id?: string, name?: string, lat?: number,
-   *   lon?: number, region_id?: string, region_name?: string}>} places
+   *   lon?: number, region_id?: string, region_name?: string,
+   *   alt?: string[]}>} places
    *   The feed's rows.
    * @param {string} villageLabel The kind word, from the strings template.
    * @returns {SearchEntry[]} Possibly empty; a row with no id, name or
@@ -442,13 +448,16 @@
       if (!row || !row.short_id || !row.name) return;
       if (typeof row.lon !== 'number' || typeof row.lat !== 'number') return;
       var primaryKey = normalise(row.name);
+      var alternates = Array.isArray(row.alt)
+        ? row.alt.filter(function (name) { return typeof name === 'string' && name; })
+        : [];
       entries.push({
         type: 'place',
         primary: row.name,
         secondary: villageLabel || '',
         primaryKey: primaryKey,
         regionID: row.region_id || '',
-        searchable: primaryKey,
+        searchable: normalise([row.name].concat(alternates).join(' ')),
         shortId: row.short_id,
         lon: row.lon,
         lat: row.lat,

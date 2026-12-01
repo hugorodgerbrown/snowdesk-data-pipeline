@@ -14,6 +14,8 @@ Covers:
   - unique_together (resort, location).
   - three_word_address: the 30-day licence cap on the what3words cache.
   - WGS-84 range guards (SNOW-714), which reach every pin and report.
+  - SNOW-1609: Location.osm_id / alt_names, and the PlaceCandidate model kit
+    (factory, to_string, ordering, queryset).
 """
 
 import datetime
@@ -25,13 +27,14 @@ from django.db.models import ProtectedError
 from django.utils import timezone
 from freezegun import freeze_time
 
-from apps.locations.models import Location, ResortLocation
+from apps.locations.models import Location, PlaceCandidate, ResortLocation
 from tests.factories import (
     FavouriteFactory,
     FieldObservationFactory,
     LocationFactory,
     MajorRegionFactory,
     MicroRegionFactory,
+    PlaceCandidateFactory,
     ResortFactory,
     ResortLocationFactory,
     SubRegionFactory,
@@ -789,3 +792,91 @@ class TestListedPlace:
 
         assert place.place_region() is None
         assert place.place_country == ""
+
+
+@pytest.mark.django_db
+class TestLocationOsmColumns:
+    """``osm_id`` and ``alt_names`` on a place (SNOW-1609)."""
+
+    def test_defaults_are_null_and_an_empty_list(self) -> None:
+        """A row from anywhere but the candidate list carries neither."""
+        location = LocationFactory.create()
+
+        location.refresh_from_db()
+        assert location.osm_id is None
+        assert location.alt_names == []
+
+    def test_many_rows_may_carry_no_osm_id(self) -> None:
+        """Unique only when set: nulls do not collide."""
+        LocationFactory.create()
+        LocationFactory.create()
+
+        assert Location.objects.filter(osm_id__isnull=True).count() == 2
+
+    def test_an_osm_id_is_unique_when_set(self) -> None:
+        """One OSM element lists one place."""
+        LocationFactory.create(osm_id="node/1")
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            LocationFactory.create(osm_id="node/1")
+
+
+@pytest.mark.django_db
+class TestPlaceCandidate:
+    """The PlaceCandidate model kit (SNOW-1609)."""
+
+    def test_factory_creates_a_pending_village(self) -> None:
+        """The factory's default is a village waiting for review."""
+        candidate = PlaceCandidateFactory.create()
+
+        assert candidate.pk is not None
+        assert candidate.status == PlaceCandidate.STATUS.PENDING
+        assert candidate.settlement == PlaceCandidate.SETTLEMENT.VILLAGE
+        assert candidate.location is None
+
+    def test_to_string(self) -> None:
+        """Name, OSM id, settlement, status and score."""
+        candidate = PlaceCandidateFactory.create(
+            name="Bruson", osm_id="node/123", match_score=12
+        )
+
+        assert candidate.to_string() == "Bruson node/123 (Village) [PENDING 12]"
+        assert str(candidate) == candidate.to_string()
+
+    def test_osm_id_is_unique(self) -> None:
+        """The upsert key is unique."""
+        PlaceCandidateFactory.create(osm_id="node/9")
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceCandidateFactory.create(osm_id="node/9")
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is ``-created_at``."""
+        older = PlaceCandidateFactory.create()
+        newer = PlaceCandidateFactory.create()
+        PlaceCandidate.objects.filter(pk=older.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=1)
+        )
+
+        assert list(PlaceCandidate.objects.all()) == [newer, older]
+
+    def test_pending_and_excluded(self) -> None:
+        """``pending()`` is the queue; ``excluded()`` the 90+ matches."""
+        pending = PlaceCandidateFactory.create()
+        matched = PlaceCandidateFactory.create(status=PlaceCandidate.STATUS.MATCHED)
+        PlaceCandidateFactory.create(status=PlaceCandidate.STATUS.DROPPED)
+
+        assert list(PlaceCandidate.objects.pending()) == [pending]
+        assert list(PlaceCandidate.objects.excluded()) == [matched]
+
+    def test_in_region_reads_micro_sub_and_major_ids(self) -> None:
+        """A micro-, sub- or major-region id selects the candidates under it."""
+        inside = PlaceCandidateFactory.create(
+            micro_region=MicroRegionFactory.create(region_id="CH-4115")
+        )
+        PlaceCandidateFactory.create(
+            micro_region=MicroRegionFactory.create(region_id="CH-1111")
+        )
+
+        for region_id in ("CH-4115", "ch-41", "CH-4"):
+            assert list(PlaceCandidate.objects.in_region(region_id)) == [inside]

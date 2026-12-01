@@ -64,6 +64,13 @@ class TestAllowlist:
         served = {i["uuid"] for i in _all("locations")}
         assert served == {str(linked.uuid), str(centroid.uuid)}
 
+    def test_an_imported_place_is_served_with_its_osm_columns(self) -> None:
+        """SNOW-1609: the OSM id and alternate names are served."""
+        LocationFactory.create(place=True, osm_id="node/1", alt_names=["Sankt Anton"])
+        (item,) = _all("locations")
+        assert item["fields"]["osm_id"] == "node/1"
+        assert item["fields"]["alt_names"] == ["Sankt Anton"]
+
     def test_a_listed_place_is_served_with_its_flag(self) -> None:
         """SNOW-1608: a place is public, so it is served, ``listed`` and all."""
         place = LocationFactory.create(place=True)

@@ -79,5 +79,8 @@ constraint on `(user, location)`).
   data feed, so staging rebuilds places from production.
 - Places are not on the weather layer, the `/resorts/` page or a region's
   resort list: none of those reads `places()`.
-- The bulk import of villages is a separate ticket; this one lists places
-  one at a time.
+- The bulk import of villages is SNOW-1609: a committed file of candidates
+  from OpenStreetMap and GeoNames, reviewed in batches of about fifty a
+  region and listed through the same helper as `create_place`, with the
+  place's `osm_id` and `alt_names`
+  ([why](place-candidates-are-a-committed-file-reviewed-in-batches.md)).

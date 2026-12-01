@@ -1,0 +1,5 @@
+1	Sankt Anton am Arlberg	Sankt Anton am Arlberg	St. Anton am Arlberg,San Antonio,https://example.org/x,AT-7,Санкт-Антон	46.2105	7.2155	P	PPL	CH		VS				2500	1300	1300	Europe/Zurich	2024-01-01
+2	Sankt Anton am Arlberg	Sankt Anton am Arlberg	Wrong Name	46.25	7.215	P	PPL	CH		VS				10	1300	1300	Europe/Zurich	2024-01-01
+3	Liftdorf	Liftdorf	Le Liftdorf	46.2	7.2	T	MT	CH		VS				0	2000	2000	Europe/Zurich	2024-01-01
+4	Liftdorf	Liftdorf	Liftdorf-Dorf	46.2	7.2	P	PPL	FR		74				0	2000	2000	Europe/Paris	2024-01-01
+5	Liftdorf	Liftdorf	Liftdorf im Tal	46.2001	7.2001	P	PPLX	CH		VS				0	2000	2000	Europe/Zurich	2024-01-01

@@ -15,7 +15,19 @@ its region's bulletin and a borrowed forecast — and take one away again:
   same name and point. A place a resort now pins is refused — it is the
   resort's, and ``retire_resort`` is the way to take that away.
 
-Both follow ``apps.mcp_server.resort_tools``: preview first (``commit``
+SNOW-1609 adds the review of the bulk import's queue (``PlaceCandidate``,
+loaded by ``import_place_candidates``), in batches of about fifty a region:
+
+* ``next_place_candidates`` — **reads.** The next pending candidates in a
+  micro-, sub- or major region, each with its point, region, nearest lift
+  and resort match (score, band and reason), and how many are left and how
+  many were left out as matching a resort.
+* ``list_excluded_place_candidates`` — **reads.** Those left out (90+).
+* ``review_place_candidates`` — **writes.** Approve, rename or drop each
+  candidate of a batch. An approval lists the place through the same helper
+  as ``create_place`` (``_list_place``), with its OSM id and alternate names.
+
+All follow ``apps.mcp_server.resort_tools``: preview first (``commit``
 false writes nothing), then commit; a ``source`` is required and every
 write records one admin ``LogEntry`` against the staff account, plus a
 WARNING log line carrying ids only. Curating a place into a resort is
@@ -32,8 +44,10 @@ from typing import Any
 
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.db import transaction
+from django.utils import timezone
 
-from apps.locations.models import Location
+from apps.locations.models import Location, PlaceCandidate
+from apps.locations.services.place_candidates import band
 from apps.mcp_server.resort_tools import (
     _COMMIT_SCHEMA,
     _SOURCE_SCHEMA,
@@ -42,8 +56,8 @@ from apps.mcp_server.resort_tools import (
     _source,
 )
 from apps.mcp_server.tools import ToolError, ToolSpec, _require_str
-from apps.regions.models import MicroRegion
-from apps.regions.services.point_match import region_for_point
+from apps.regions.models import MajorRegion, MicroRegion, SubRegion
+from apps.regions.services.point_match import region_for_point, regions_for_points
 from apps.regions.services.resort_edit import nearby_resorts
 
 logger = logging.getLogger(__name__)
@@ -89,7 +103,23 @@ def _region(latitude: float, longitude: float, country: str) -> MicroRegion:
         ToolError: No region contains the point, or it is in another country.
 
     """
-    found = region_for_point(latitude, longitude)
+    return _check_region(
+        region_for_point(latitude, longitude), latitude, longitude, country
+    )
+
+
+def _check_region(
+    found: MicroRegion | None, latitude: float, longitude: float, country: str
+) -> MicroRegion:
+    """Return the region a point was found in, its country checked.
+
+    Shared by ``create_place`` (one point) and ``review_place_candidates``
+    (a batch, resolved at once with ``regions_for_points``).
+
+    Raises:
+        ToolError: No region contains the point, or it is in another country.
+
+    """
     if found is None:
         raise ToolError(
             f"No avalanche region contains ({latitude:.5f}, {longitude:.5f}); "
@@ -128,6 +158,57 @@ def _similar(name: str, latitude: float, longitude: float) -> list[dict[str, Any
         for place in Location.objects.places().filter(name__iexact=name)
     ]
     return found
+
+
+def _list_place(
+    name: str,
+    latitude: float,
+    longitude: float,
+    region: MicroRegion,
+    *,
+    source: str,
+    actor: Any,
+    osm_id: str | None = None,
+    alt_names: list[str] | None = None,
+) -> tuple[Location, LogEntry]:
+    """Create a listed village at a checked point and audit it.
+
+    The one way a place is listed, by ``create_place`` and by an approval in
+    ``review_place_candidates``. The caller holds the transaction and has
+    checked the region (``_check_region``).
+
+    Args:
+        name: The place's name.
+        latitude: Its latitude.
+        longitude: Its longitude.
+        region: The region it lies in, already checked.
+        source: Where it comes from; recorded with it.
+        actor: The staff user listing it.
+        osm_id: The OpenStreetMap element it was imported from, if any.
+        alt_names: Other names search finds it by.
+
+    Returns:
+        The new place and its ``LogEntry``.
+
+    """
+    place = Location.objects.create(
+        name=name,
+        kind=Location.KIND.VILLAGE,
+        listed=True,
+        latitude=latitude,
+        longitude=longitude,
+        osm_id=osm_id,
+        alt_names=list(alt_names or []),
+    )
+    imported = f" OpenStreetMap {osm_id}." if osm_id else ""
+    entry = _audit(
+        actor,
+        place,
+        ADDITION,
+        f"Listed as a place via the ops MCP server in {region.region_id} at "
+        f"({latitude}, {longitude}).{imported} Source: {source}",
+    )
+    return place, entry
 
 
 def create_place(
@@ -189,19 +270,8 @@ def create_place(
             ),
         }
     with transaction.atomic():
-        place = Location.objects.create(
-            name=name,
-            kind=Location.KIND.VILLAGE,
-            listed=True,
-            latitude=latitude,
-            longitude=longitude,
-        )
-        entry = _audit(
-            actor,
-            place,
-            ADDITION,
-            f"Listed as a place via the ops MCP server in {region.region_id} at "
-            f"({latitude}, {longitude}). Source: {source}",
+        place, entry = _list_place(
+            name, latitude, longitude, region, source=source, actor=actor
         )
     return {
         **preview,
@@ -283,6 +353,11 @@ def remove_place(
             )
         locked.listed = False
         locked.save(update_fields=["listed", "updated_at"])
+        # SNOW-1609: a place approved from a candidate stays off the list for
+        # good — its candidate is dropped, so a refresh never re-lists it.
+        PlaceCandidate.objects.filter(
+            location=locked, status=PlaceCandidate.STATUS.APPROVED
+        ).update(status=PlaceCandidate.STATUS.DROPPED, updated_at=timezone.now())
         entry = _audit(
             actor,
             locked,
@@ -295,6 +370,387 @@ def remove_place(
         "log_entry_id": entry.pk,
         "summary": f"Removed {location.name} from the places list.{kept}",
     }
+
+
+# ---------------------------------------------------------------------------
+# The place-candidate review (SNOW-1609)
+# ---------------------------------------------------------------------------
+
+# How many candidates one batch may hold, and how many by default.
+MAX_BATCH = 200
+DEFAULT_BATCH = 50
+# The actions a decision may take.
+ACTIONS = ("approve", "rename", "drop")
+NO_LIFT = "No lift mapped within 10 km"
+
+
+def _region_name(region_id: str) -> str:
+    """Return the name of a micro-, sub- or major region, by its id.
+
+    Raises:
+        ToolError: No region has that id.
+
+    """
+    micro = MicroRegion.objects.filter(region_id__iexact=region_id).first()
+    if micro is not None:
+        return micro.name
+    for model in (SubRegion, MajorRegion):
+        found = model.objects.filter(prefix__iexact=region_id).first()
+        if found is not None:
+            return str(found.name_en or found.name_native)
+    raise ToolError(
+        f"No avalanche region has id {region_id!r}; give a micro-region "
+        "(CH-4115), sub-region (CH-41) or major region (CH-4)."
+    )
+
+
+def _band_label(candidate: PlaceCandidate) -> str:
+    """Return how a candidate's band reads in a batch."""
+    resort = candidate.matched_resort.name if candidate.matched_resort else ""
+    return {
+        "MATCHED": f"Matches {resort}",
+        "LIKELY": f"Likely already {resort}",
+        "POSSIBLE": f"Possibly {resort}",
+    }.get(band(candidate.match_score), "New")
+
+
+def _candidate_row(candidate: PlaceCandidate) -> dict[str, Any]:
+    """Return one candidate as a batch shows it."""
+    region = candidate.micro_region
+    resort = candidate.matched_resort
+    lift = (
+        f"{candidate.nearest_lift_name}, {candidate.nearest_lift_m:,} m"
+        if candidate.nearest_lift_m is not None
+        else NO_LIFT
+    )
+    candidate_band = band(candidate.match_score)
+    return {
+        "osm_id": candidate.osm_id,
+        "name": candidate.name,
+        "alt_names": candidate.alt_names,
+        "latitude": candidate.latitude,
+        "longitude": candidate.longitude,
+        "settlement": candidate.settlement,
+        "region_id": region.region_id,
+        "region_name": region.name,
+        "country": str(region.subregion.major.country).upper(),
+        "nearest_lift": lift,
+        "qualified_by": candidate.qualified_by,
+        "match_score": candidate.match_score,
+        "band": candidate_band,
+        "band_label": _band_label(candidate),
+        "matched_resort": (
+            {"name": resort.name, "slug": resort.slug} if resort is not None else None
+        ),
+        "match_reason": candidate.match_reason,
+        "default_action": "drop"
+        if candidate_band in ("MATCHED", "LIKELY")
+        else "approve",
+    }
+
+
+def _in_region(region_id: str) -> Any:
+    """Return the candidates under a region, their region and resort joined."""
+    return PlaceCandidate.objects.in_region(region_id).select_related(
+        "micro_region__subregion__major", "matched_resort"
+    )
+
+
+def next_place_candidates(region_id: str, limit: int) -> dict[str, Any]:
+    """Return the next batch of pending candidates in a region. Writes nothing.
+
+    Args:
+        region_id: A micro-, sub- or major-region id.
+        limit: How many to return.
+
+    Returns:
+        ``region_id``, ``region_name``, ``candidates``, ``remaining`` (every
+        pending one in the region, this batch included), ``excluded`` (left
+        out as matching a resort) and ``summary``.
+
+    Raises:
+        ToolError: No region has that id.
+
+    """
+    name = _region_name(region_id)
+    candidates = _in_region(region_id)
+    pending = candidates.filter(status=PlaceCandidate.STATUS.PENDING)
+    batch = list(pending.order_by("micro_region__region_id", "name", "osm_id")[:limit])
+    remaining = pending.count()
+    excluded = candidates.filter(status=PlaceCandidate.STATUS.MATCHED).count()
+    left_out = (
+        f" {excluded} left out as matching a resort; "
+        "list_excluded_place_candidates lists them."
+        if excluded
+        else ""
+    )
+    return {
+        "region_id": region_id,
+        "region_name": name,
+        "candidates": [_candidate_row(candidate) for candidate in batch],
+        "remaining": remaining,
+        "excluded": excluded,
+        "summary": (
+            f"{len(batch)} of {remaining} pending candidate(s) in {name} "
+            f"({region_id}).{left_out}"
+        ),
+    }
+
+
+def list_excluded_place_candidates(region_id: str, limit: int) -> dict[str, Any]:
+    """Return the candidates left out of a region's batches. Writes nothing.
+
+    Args:
+        region_id: A micro-, sub- or major-region id.
+        limit: How many to return.
+
+    Returns:
+        ``region_id``, ``region_name``, ``candidates`` (each with its matched
+        resort, score and reason), ``excluded`` and ``summary``.
+
+    Raises:
+        ToolError: No region has that id.
+
+    """
+    name = _region_name(region_id)
+    matched = _in_region(region_id).filter(status=PlaceCandidate.STATUS.MATCHED)
+    batch = list(matched.order_by("-match_score", "name", "osm_id")[:limit])
+    excluded = matched.count()
+    return {
+        "region_id": region_id,
+        "region_name": name,
+        "candidates": [_candidate_row(candidate) for candidate in batch],
+        "excluded": excluded,
+        "summary": (
+            f"{excluded} candidate(s) in {name} ({region_id}) left out as matching "
+            "a resort. Approve one with override: true in review_place_candidates."
+        ),
+    }
+
+
+def _refusal(
+    candidate: PlaceCandidate, decision: dict[str, Any], taken: set[str]
+) -> str | None:
+    """Return why a decision cannot be made, or None when it can."""
+    status = candidate.status
+    if status == PlaceCandidate.STATUS.APPROVED:
+        listed = candidate.location.short_id if candidate.location else "a place"
+        return f"already approved, as {listed}"
+    if decision["action"] == "drop":
+        return None
+    if status == PlaceCandidate.STATUS.MATCHED and not decision["override"]:
+        resort = (
+            candidate.matched_resort.name if candidate.matched_resort else "a resort"
+        )
+        return (
+            f"matches {resort} ({candidate.match_score}); pass override: true "
+            "to approve it"
+        )
+    if status == PlaceCandidate.STATUS.DROPPED:
+        # The user scope: a dropped candidate is never listed. ``override``
+        # is for a resort match only.
+        return "was dropped, and a dropped candidate is never listed"
+    if candidate.osm_id in taken:
+        return "a place with that OpenStreetMap id is already listed"
+    return None
+
+
+def _plan_review(
+    decisions: list[dict[str, Any]], *, lock: bool = False
+) -> list[tuple[dict[str, Any], PlaceCandidate | None, MicroRegion | None, str]]:
+    """Resolve each decision: its candidate, its checked region and any refusal.
+
+    Args:
+        decisions: The checked decisions.
+        lock: Lock the batch's candidates (``select_for_update``) — the
+            commit path, inside its transaction, so a concurrent or retried
+            commit waits and then sees the status and taken OSM ids the
+            first one wrote, refusing that row rather than failing the
+            whole batch on the unique ``osm_id``.
+
+    """
+    queryset = PlaceCandidate.objects.filter(
+        osm_id__in=[d["osm_id"] for d in decisions]
+    ).select_related("micro_region__subregion__major", "matched_resort", "location")
+    if lock:
+        queryset = queryset.select_for_update(of=("self",))
+    candidates = {candidate.osm_id: candidate for candidate in queryset}
+    taken = set(
+        Location.objects.filter(osm_id__in=list(candidates)).values_list(
+            "osm_id", flat=True
+        )
+    )
+    found = regions_for_points(
+        [
+            (c.latitude, c.longitude)
+            for c in (candidates.get(d["osm_id"]) for d in decisions)
+            if c is not None
+        ]
+    )
+    regions = iter(found)
+    plan: list[
+        tuple[dict[str, Any], PlaceCandidate | None, MicroRegion | None, str]
+    ] = []
+    for decision in decisions:
+        candidate = candidates.get(decision["osm_id"])
+        if candidate is None:
+            plan.append(
+                (decision, None, None, "no candidate has that OpenStreetMap id")
+            )
+            continue
+        point_region = next(regions)
+        reason = _refusal(candidate, decision, {str(t) for t in taken})
+        region: MicroRegion | None = None
+        if reason is None and decision["action"] != "drop":
+            country = str(candidate.micro_region.subregion.major.country).upper()
+            try:
+                region = _check_region(
+                    point_region, candidate.latitude, candidate.longitude, country
+                )
+            except ToolError as exc:
+                reason = str(exc)
+        plan.append((decision, candidate, region, reason or ""))
+    return plan
+
+
+def _decision_row(
+    decision: dict[str, Any], candidate: PlaceCandidate | None, reason: str
+) -> dict[str, Any]:
+    """Return one decision as the review reports it."""
+    name = decision.get("name") or (candidate.name if candidate else "")
+    return {
+        "osm_id": decision["osm_id"],
+        "action": decision["action"],
+        "name": name,
+        "refused": reason or None,
+        "short_id": None,
+    }
+
+
+def review_place_candidates(
+    decisions: list[dict[str, Any]], source: str, commit: bool, actor: Any
+) -> dict[str, Any]:
+    """Preview or commit a batch of decisions on place candidates.
+
+    An approval (or a rename, which is an approval under another name) lists
+    the candidate as a village through ``_list_place``, with its OSM id and
+    alternate names, and marks it approved; a drop marks it dropped, for
+    good. A row that cannot be decided is refused with its reason and the
+    rest go ahead. A commit is one transaction.
+
+    Args:
+        decisions: ``{osm_id, action, name, override}`` per candidate.
+        source: Where the decision comes from; recorded with each write.
+        commit: False to preview, True to write.
+        actor: The staff user deciding.
+
+    Returns:
+        ``results`` (one per decision, with ``refused`` and, once committed,
+        the place's ``short_id``), ``approved``, ``dropped``, ``refused``,
+        ``committed``, ``log_entry_ids`` and ``summary``.
+
+    """
+    if not commit:
+        plan = _plan_review(decisions)
+        results = [_decision_row(d, c, reason) for d, c, _, reason in plan]
+        counts = _review_counts(plan)
+        return {
+            "results": results,
+            **counts,
+            "committed": False,
+            "log_entry_ids": [],
+            "summary": (
+                f"Preview: {_counts_phrase(counts)}. Listed places get no weather "
+                "fetch of their own."
+            ),
+        }
+    entries: list[int] = []
+    with transaction.atomic():
+        # Planned again under the lock: what the preview saw may have changed.
+        plan = _plan_review(decisions, lock=True)
+        results = [_decision_row(d, c, reason) for d, c, _, reason in plan]
+        for result, (decision, candidate, region, reason) in zip(
+            results, plan, strict=True
+        ):
+            if reason or candidate is None:
+                continue
+            entries.append(
+                _apply_decision(decision, candidate, region, result, source, actor)
+            )
+    counts = _review_counts(plan)
+    return {
+        "results": results,
+        **counts,
+        "committed": True,
+        "log_entry_ids": entries,
+        "summary": f"Reviewed: {_counts_phrase(counts)}.",
+    }
+
+
+def _review_counts(
+    plan: list[tuple[dict[str, Any], PlaceCandidate | None, MicroRegion | None, str]],
+) -> dict[str, int]:
+    """Return how many of a plan's decisions list, drop and are refused."""
+    return {
+        "approved": sum(1 for d, _, _, r in plan if not r and d["action"] != "drop"),
+        "dropped": sum(1 for d, _, _, r in plan if not r and d["action"] == "drop"),
+        "refused": sum(1 for *_, r in plan if r),
+    }
+
+
+def _counts_phrase(counts: dict[str, int]) -> str:
+    """Return the counts as the summary reads them."""
+    return (
+        f"{counts['approved']} to list, {counts['dropped']} to drop, "
+        f"{counts['refused']} refused"
+    )
+
+
+def _apply_decision(
+    decision: dict[str, Any],
+    candidate: PlaceCandidate,
+    region: MicroRegion | None,
+    result: dict[str, Any],
+    source: str,
+    actor: Any,
+) -> int:
+    """Write one decision and return its log entry's id."""
+    if decision["action"] == "drop":
+        candidate.status = PlaceCandidate.STATUS.DROPPED
+        candidate.save(update_fields=["status", "updated_at"])
+        entry: LogEntry = LogEntry.objects.log_actions(
+            user_id=actor.pk,
+            queryset=[candidate],
+            action_flag=CHANGE,
+            change_message=(
+                f"Dropped as a place candidate via the ops MCP server. Source: {source}"
+            ),
+            single_object=True,
+        )
+        logger.warning(
+            "ops_mcp: user id=%s dropped place candidate %s (admin log entry %s)",
+            actor.pk,
+            candidate.osm_id,
+            entry.pk,
+        )
+        return int(entry.pk)
+    if region is None:  # _plan_review checks one for every approval
+        raise ToolError(f"{candidate.osm_id} has no checked region.")
+    place, entry = _list_place(
+        result["name"],
+        candidate.latitude,
+        candidate.longitude,
+        region,
+        source=source,
+        actor=actor,
+        osm_id=candidate.osm_id,
+        alt_names=candidate.alt_names,
+    )
+    candidate.status = PlaceCandidate.STATUS.APPROVED
+    candidate.location = place
+    candidate.save(update_fields=["status", "location", "updated_at"])
+    result["short_id"] = place.short_id
+    return int(entry.pk)
 
 
 # ---------------------------------------------------------------------------
@@ -329,6 +785,103 @@ def _handle_remove_place(arguments: dict[str, Any], actor: Any) -> dict[str, Any
         _commit(arguments),
         actor,
     )
+
+
+def _limit(arguments: dict[str, Any]) -> int:
+    """Return the optional ``limit`` argument, 1 to ``MAX_BATCH``."""
+    value = arguments.get("limit", DEFAULT_BATCH)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ToolError("'limit' must be a positive whole number.")
+    return min(value, MAX_BATCH)
+
+
+def _handle_next_place_candidates(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Validate ``next_place_candidates`` arguments and call it."""
+    return next_place_candidates(
+        _require_str(arguments, "region_id").strip(), _limit(arguments)
+    )
+
+
+def _handle_list_excluded_place_candidates(
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    """Validate ``list_excluded_place_candidates`` arguments and call it."""
+    return list_excluded_place_candidates(
+        _require_str(arguments, "region_id").strip(), _limit(arguments)
+    )
+
+
+def _decisions(arguments: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the ``decisions`` argument, each one checked.
+
+    Raises:
+        ToolError: Not a list of decisions, or one is malformed or repeated.
+
+    """
+    raw = arguments.get("decisions")
+    if not isinstance(raw, list) or not raw:
+        raise ToolError("'decisions' must be a non-empty list.")
+    if len(raw) > MAX_BATCH:
+        raise ToolError(f"'decisions' may hold at most {MAX_BATCH} entries.")
+    decisions = [_decision(index, item) for index, item in enumerate(raw)]
+    osm_ids = [decision["osm_id"] for decision in decisions]
+    repeated = sorted({osm_id for osm_id in osm_ids if osm_ids.count(osm_id) > 1})
+    if repeated:
+        raise ToolError(f"{', '.join(repeated)} decided more than once.")
+    return decisions
+
+
+def _decision(index: int, item: Any) -> dict[str, Any]:
+    """Return one decision, checked: ``{osm_id, action, name, override}``.
+
+    Raises:
+        ToolError: It is not an object, or a member is missing or malformed.
+
+    """
+    if not isinstance(item, dict):
+        raise ToolError(f"decisions[{index}] must be an object.")
+    action = _require_str(item, "action").strip().lower()
+    if action not in ACTIONS:
+        raise ToolError(
+            f"decisions[{index}].action must be one of {', '.join(ACTIONS)}."
+        )
+    name = item.get("name")
+    if action == "rename" or name is not None:
+        name = _require_str(item, "name").strip()
+        if len(name) > MAX_NAME_LENGTH:
+            raise ToolError(f"'name' must be at most {MAX_NAME_LENGTH} characters.")
+    override = item.get("override", False)
+    if not isinstance(override, bool):
+        raise ToolError(f"decisions[{index}].override must be true or false.")
+    return {
+        "osm_id": _require_str(item, "osm_id").strip(),
+        "action": action,
+        "name": name,
+        "override": override,
+    }
+
+
+def _handle_review_place_candidates(
+    arguments: dict[str, Any], actor: Any
+) -> dict[str, Any]:
+    """Validate ``review_place_candidates`` arguments and call it."""
+    return review_place_candidates(
+        _decisions(arguments), _source(arguments), _commit(arguments), actor
+    )
+
+
+_REGION_SCHEMA: dict[str, Any] = {
+    "type": "string",
+    "description": (
+        "A micro-region (CH-4115), sub-region (CH-41) or major region (CH-4) id."
+    ),
+}
+_LIMIT_SCHEMA: dict[str, Any] = {
+    "type": "integer",
+    "description": (
+        f"How many to return (default {DEFAULT_BATCH}, at most {MAX_BATCH})."
+    ),
+}
 
 
 PLACE_TOOLS: dict[str, ToolSpec] = {
@@ -395,5 +948,89 @@ PLACE_TOOLS: dict[str, ToolSpec] = {
         },
         handler=_handle_remove_place,
         writes=True,
+    ),
+    "next_place_candidates": ToolSpec(
+        name="next_place_candidates",
+        description=(
+            "Read the next batch of place candidates in a region: villages "
+            "imported from OpenStreetMap waiting to be listed as places. Each "
+            "shows its name, point, avalanche region, nearest lift and any "
+            "resort it may already be, as a band: 'Likely already <resort>' "
+            "(60-89, default drop), 'Possibly <resort>' (25-59, default "
+            "approve) or 'New'. Show the operator the batch, with the counts "
+            "still left and left out (90+), then decide with "
+            "review_place_candidates. Writes nothing."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {"region_id": _REGION_SCHEMA, "limit": _LIMIT_SCHEMA},
+            "required": ["region_id"],
+        },
+        handler=_handle_next_place_candidates,
+    ),
+    "list_excluded_place_candidates": ToolSpec(
+        name="list_excluded_place_candidates",
+        description=(
+            "List the place candidates in a region that were left out of the "
+            "batches because they match a resort (score 90+), each with the "
+            "resort, its score and the reason. One can still be approved with "
+            "override: true in review_place_candidates. Writes nothing."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {"region_id": _REGION_SCHEMA, "limit": _LIMIT_SCHEMA},
+            "required": ["region_id"],
+        },
+        handler=_handle_list_excluded_place_candidates,
+    ),
+    "review_place_candidates": ToolSpec(
+        name="review_place_candidates",
+        description=(
+            "Decide a batch of place candidates: approve (list it as a place "
+            "under its OpenStreetMap name), rename (list it under 'name') or "
+            "drop (never list it; a refresh does not bring it back). A listed "
+            "place is found by map search and costs no weather request. A "
+            "candidate already approved or dropped is refused, and so is one "
+            "that matches a resort (90+) unless its decision has override: "
+            "true; refused rows are reported and the rest go ahead. "
+            "Always preview first (commit false), show the operator the "
+            "result, and commit only when they confirm."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "decisions": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "osm_id": {
+                                "type": "string",
+                                "description": "The candidate, e.g. 'node/123'.",
+                            },
+                            "action": {"type": "string", "enum": list(ACTIONS)},
+                            "name": {
+                                "type": "string",
+                                "description": "The name to list it under (rename).",
+                            },
+                            "override": {
+                                "type": "boolean",
+                                "description": (
+                                    "Approve a candidate that matches a resort "
+                                    "(90+). A dropped one is never listed."
+                                ),
+                            },
+                        },
+                        "required": ["osm_id", "action"],
+                    },
+                },
+                "source": _SOURCE_SCHEMA,
+                "commit": _COMMIT_SCHEMA,
+            },
+            "required": ["decisions", "source", "commit"],
+        },
+        handler=_handle_review_place_candidates,
+        writes=True,
+        idempotent=False,
     ),
 }

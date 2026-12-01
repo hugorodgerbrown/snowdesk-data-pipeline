@@ -134,6 +134,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "fetch_weather",
         "fill_location_elevations",
         "fill_what3words",
+        "import_place_candidates",
         "import_rest_zones",
         "import_ski_tours",
         "link_region_centroid_locations",

@@ -6,7 +6,8 @@ The sheet a search pick on a listed village opens: the "Village" kind line,
 the name, region and country, the status ladder with Located lit, the
 region's bulletin row, the weather borrowed from the nearest curated point
 (named with its height and distance), and its facts with their sources —
-"Not known yet" for what a place does not have. Once a resort is created
+"Not known yet" for what a place does not have. SNOW-1609: the "Name and
+point" fact credits OpenStreetMap for a place imported from it. Once a resort is created
 at it the sheet is the resort's; a removed place is a 404.
 
 Kept apart from tests/map/test_place_sheet.py, which covers the resort and
@@ -159,7 +160,32 @@ def test_each_fact_names_its_source(client: Client, place: Location) -> None:
     assert "Nearest point" in facts["forecast"]
     assert "Not known yet" in facts["lifts"]
     assert "Not known yet" in facts["pistes"]
-    assert content.count('data-testid="fact-source"') == 3
+    assert "Bruson · 46.0600, 7.2200" in facts["point"]
+    assert content.count('data-testid="fact-source"') == 4
+
+
+def _point_source(client: Client, place: Location) -> str:
+    """Return the "Name and point" fact's text."""
+    content = _get(client, place.short_id).content.decode()
+    match = re.search(r'data-testid="resort-facts-point"(.*?)</dd>', content, re.S)
+    assert match is not None
+    return _text(match.group(1))
+
+
+def test_a_hand_listed_place_credits_map_data(client: Client, place: Location) -> None:
+    """With no OSM id, the name and point are "Map data" (SNOW-1609)."""
+    text = _point_source(client, place)
+    assert "Map data" in text
+    assert "OpenStreetMap" not in text
+
+
+def test_an_imported_place_credits_openstreetmap(
+    client: Client, place: Location
+) -> None:
+    """With an OSM id, the source is "Map data · OpenStreetMap" (SNOW-1609)."""
+    place.osm_id = "node/123"
+    place.save(update_fields=["osm_id"])
+    assert "Map data · OpenStreetMap" in _point_source(client, place)
 
 
 def test_a_curated_place_answers_with_the_resort(

@@ -2,7 +2,7 @@
 name: environment-network-allowlist
 description: Canonical egress allowlist (bare + *. pairs) for Claude Code on the web — EGRESS_BLOCKED hosts, provider APIs, basemaps, scan sites
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-01
 ---
 
 # Environment network allow-list
@@ -126,6 +126,16 @@ cannot run an ALBINA or Météo-France ingest end to end.
 | `maxmind.com`, `*.maxmind.com` | GeoLite2 database download (`download.maxmind.com`, `bin/fetch-geoip-data`) | blocked |
 | `mm-prod-geoip-databases.a2649acb697e2c09b632799562c076f2.r2.cloudflarestorage.com` (exact host) | Where `download.maxmind.com` 302s the archive to, per MaxMind's own [updating-databases](https://dev.maxmind.com/geoip/updating-databases/) docs; `fetch-geoip-data` follows it with `curl --location`. Exact host only: `*.r2.cloudflarestorage.com` would open every Cloudflare R2 bucket | open, and in the policy since 2026-09-29 (before that it was reachable only through a platform default) |
 
+### Place data (SNOW-1609)
+
+What `build_place_candidates` calls to build
+`apps/locations/data/place_candidates.tsv`. Both are keyless.
+
+| Allow | Hosts actually used | Status 2026-12-01 |
+|---|---|---|
+| `overpass-api.de`, `*.overpass-api.de` | `overpass-api.de/api/interpreter` — towns, villages, hamlets, lifts and ski areas from OpenStreetMap | **in the policy, but the connection is reset**: the proxy answers `200 Connection Established` and the TLS exchange is then dropped (`Connection reset by peer`) on every attempt from a cloud session, so the first file was committed with its header only |
+| `geonames.org`, `*.geonames.org` | `download.geonames.org/export/dump/<CC>.zip` — the per-country dumps the alternate names come from | `download.` open |
+
 ### Basemaps and map overlays
 
 From `csp_defaults` in `config/settings/base.py` — regenerate this group
@@ -188,10 +198,11 @@ listings for version history instead.
 
 ### Paste-ready
 
-The 83 entries above, one per line, in the same group order — all
-applied: the `playwright.dev` pair on 2026-09-30, the other 81 on
-2026-09-29 (the MaxMind R2 host in a second pass the same day, after
-review caught the redirect):
+The 87 entries above, one per line, in the same group order — all
+applied: the place-data pairs (SNOW-1609) by 2026-12-01, the
+`playwright.dev` pair on 2026-09-30, the other 81 on 2026-09-29 (the
+MaxMind R2 host in a second pass the same day, after review caught the
+redirect):
 
 ```text
 snowdesk.info
@@ -215,6 +226,10 @@ w3w.co
 maxmind.com
 *.maxmind.com
 mm-prod-geoip-databases.a2649acb697e2c09b632799562c076f2.r2.cloudflarestorage.com
+overpass-api.de
+*.overpass-api.de
+geonames.org
+*.geonames.org
 geo.admin.ch
 *.geo.admin.ch
 openfreemap.org
