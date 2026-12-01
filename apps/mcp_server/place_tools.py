@@ -273,7 +273,14 @@ def remove_place(
             ),
         }
     with transaction.atomic():
+        # set_resort_pin(place=…) takes the same row lock to adopt a place, so
+        # re-check under it: a place curated since the check above is refused.
         locked = Location.objects.select_for_update().get(pk=location.pk)
+        if not Location.objects.places().filter(pk=locked.pk).exists():
+            raise ToolError(
+                f"{locked.name} became a resort while this ran; use "
+                "retire_resort to take it off the map."
+            )
         locked.listed = False
         locked.save(update_fields=["listed", "updated_at"])
         entry = _audit(

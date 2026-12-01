@@ -173,6 +173,8 @@
   });
   const toast = window.MapSheet.toast || function () {};
 
+  // The path favourites:save_place serves (the star's data-save-url).
+  const PLACE_SAVE_PATH = '/favourites/partials/place/save/';
   /** @type {?{kind: string, id: string, name?: string, createdAt?: string,
    *   lat?: number, lon?: number, altitude?: ?number}} */
   let place = null;
@@ -691,6 +693,19 @@
         close();
       })
       .catch(() => toast(STRINGS['delete-failed']));
+  });
+
+  // SNOW-1608: a queued place save the server refused for good (the 409 at
+  // the favourites cap, say) saved nothing. Announce the change, as
+  // favourites.js does for a refused pin, so map.js re-reads the favourites
+  // and drops the pending dot, and an open place sheet re-reads its body and
+  // gives the star back.
+  document.addEventListener('pwa:mutation-failed-permanent', (ev) => {
+    const detail = /** @type {CustomEvent} */ (ev).detail || {};
+    const url = String(detail.url || '');
+    if (url.indexOf(PLACE_SAVE_PATH) === -1) return;
+    toast(STRINGS['place-save-failed']);
+    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
   });
 
   // A pin changes elsewhere: re-read — when the timeline stops, if it is

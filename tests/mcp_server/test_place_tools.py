@@ -211,6 +211,28 @@ class TestRemovePlace:
         place.refresh_from_db()
         assert place.listed is True
 
+    def test_a_place_curated_after_the_check_is_refused_under_the_lock(
+        self, staff: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A resort adopting the place mid-call wins; the flag is left alone."""
+        place = LocationFactory.create(place=True)
+        real_places = Location.objects.places
+        calls = {"n": 0}
+
+        def places_then_curated() -> Any:
+            """Answer the first check as a place, then curate it."""
+            calls["n"] += 1
+            if calls["n"] == 2:
+                ResortFactory.create(name="Bruson", slug="bruson", location=place)
+            return real_places()
+
+        monkeypatch.setattr(Location.objects, "places", places_then_curated)
+        text = _error(_call("remove_place", self._remove(place, commit=True), staff))
+        assert "retire_resort" in text
+        place.refresh_from_db()
+        assert place.listed is True
+        assert not LogEntry.objects.exists()
+
     def test_an_unknown_short_id_is_refused(self, staff: Any) -> None:
         """Only a listed place can be removed."""
         text = _error(

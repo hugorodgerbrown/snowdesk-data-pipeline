@@ -885,6 +885,20 @@ describe('a listed place (SNOW-1608)', () => {
     canQueue.mockRestore();
   });
 
+  it('gives the star back when the server refuses the save for good', async () => {
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:favourites-changed', changed);
+    document.dispatchEvent(new CustomEvent('pwa:mutation-failed-permanent', {
+      detail: { url: '/favourites/partials/place/save/', status: 409 },
+    }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new CustomEvent('pwa:mutation-failed-permanent', {
+      detail: { url: '/favourites/partials/location/save/' },
+    }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    document.removeEventListener('snowdesk:favourites-changed', changed);
+  });
+
   it('saves nothing on a device that cannot queue it', async () => {
     const canQueue = vi.spyOn(window.MapSheet, 'canQueueMutations').mockReturnValue(false);
     const enqueue = vi.fn(() => Promise.resolve());
