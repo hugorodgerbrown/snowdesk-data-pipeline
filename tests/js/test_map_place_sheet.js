@@ -14,6 +14,9 @@
  * SNOW-1313: a pin's sheet asks with the map's day (the offline key), says
  * when that day is not downloaded, and its "Full forecast" link opens the
  * map's weather sheet for the map's day instead of navigating.
+ * SNOW-1610: a listed place's Add opens its inline form, the form posts
+ * with `HX-Request` and re-reads the sheet on success, a refusal toasts the
+ * server's message, and a signed-out Add is bound as a sign-in link.
  *
  * The module wires itself at import, so the page is built and the modules
  * imported ONCE; each test starts from a closed sheet instead. jsdom's
@@ -931,5 +934,127 @@ describe('a listed place (SNOW-1608)', () => {
     await settle();
     expect(changed).toHaveBeenCalled();
     document.removeEventListener('snowdesk:favourites-changed', changed);
+  });
+});
+
+
+// SNOW-1610: a listed place's facts, with an Add and its inline form, and a
+// signed-out reader's Add as the sign-in link.
+const SUGGEST_BODY = `
+  <div data-testid="place-sheet-body" data-place-kind="place">
+    <div data-sheet-peek><h2>Bruson</h2></div>
+    <dl>
+      <div data-testid="resort-facts-lifts"><dt>Lifts</dt><dd>Not known yet
+        <button type="button" data-suggest-toggle aria-controls="place-suggest-lifts"
+                aria-expanded="false">Add</button>
+        <form id="place-suggest-lifts" action="/partials/place-sheet/place/Br5sN/suggest/"
+              method="post" hidden data-place-suggest-form>
+          <input type="hidden" name="field" value="LIFTS">
+          <input name="value" type="number">
+          <input name="source" type="text">
+          <button type="submit">Send</button>
+        </form>
+      </dd></div>
+    </dl>
+  </div>
+`;
+
+const SIGNED_OUT_BODY = `
+  <div data-testid="place-sheet-body" data-place-kind="place">
+    <div data-sheet-peek><h2>Bruson</h2></div>
+    <a href="/accounts/sign-in/" data-signin-url="/accounts/sign-in/" data-suggest-signin>Add</a>
+  </div>
+`;
+
+describe('suggestions for a place (SNOW-1610)', () => {
+  /** @type {HTMLElement} */
+  let toastEl;
+
+  beforeEach(() => {
+    toastEl = document.createElement('div');
+    toastEl.id = 'map-sheet-toast';
+    toastEl.className = 'hidden';
+    toastEl.innerHTML = '<span data-toast-body></span>';
+    document.body.appendChild(toastEl);
+  });
+
+  afterEach(() => {
+    toastEl.remove();
+  });
+
+  /** Open the place and return its form once the body has painted. */
+  const openForm = async () => {
+    fetchMock.mockImplementation(() => answer(SUGGEST_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' });
+    await settle();
+    return /** @type {HTMLFormElement} */ (sheet.querySelector('[data-place-suggest-form]'));
+  };
+
+  it('opens and closes the form with Add', async () => {
+    const form = await openForm();
+    const toggle = /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-suggest-toggle]'));
+    expect(form.hidden).toBe(true);
+    toggle.click();
+    expect(form.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(form.querySelector('input[name="value"]'));
+    toggle.click();
+    expect(form.hidden).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('posts the form with HX-Request and re-reads the sheet on success', async () => {
+    const form = await openForm();
+    /** @type {HTMLInputElement} */ (form.querySelector('input[name="value"]')).value = '12';
+    /** @type {HTMLInputElement} */ (form.querySelector('input[name="source"]')).value = 'Lift map';
+    fetchMock.mockClear();
+    fetchMock
+      .mockImplementationOnce(() => Promise.resolve({ ok: true, status: 201, json: () => Promise.resolve({ ok: true }) }))
+      .mockImplementationOnce(() => answer(SUGGEST_BODY.replace('Not known yet', '12 You · unchecked')));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    await settle();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/partials/place-sheet/place/Br5sN/suggest/');
+    expect(init.method).toBe('POST');
+    expect(init.headers['HX-Request']).toBe('true');
+    const body = new URLSearchParams(init.body);
+    expect([body.get('field'), body.get('value'), body.get('source')]).toEqual(['LIFTS', '12', 'Lift map']);
+    expect(fetchMock.mock.calls[1][0]).toBe('/partials/place-sheet/place/Br5sN/');
+    expect(sheet.textContent).toContain('You · unchecked');
+  });
+
+  it("toasts the server's message on a refusal and re-reads nothing", async () => {
+    const form = await openForm();
+    fetchMock.mockClear();
+    fetchMock.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 429,
+      json: () => Promise.resolve({ error: 'limit', message: 'Try again tomorrow.' }),
+    }));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(toastEl.textContent).toContain('Try again tomorrow.');
+    expect(/** @type {HTMLButtonElement} */ (form.querySelector('button[type="submit"]')).disabled).toBe(false);
+  });
+
+  it('toasts its own line when the network fails', async () => {
+    const form = await openForm();
+    fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(toastEl.textContent).toContain('Could not send this');
+  });
+
+  it("binds a signed-out reader's Add to the live map url", async () => {
+    const bindNext = vi.fn();
+    window.snowdeskSigninCta = { bindNext };
+    fetchMock.mockImplementation(() => answer(SIGNED_OUT_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' });
+    await settle();
+    const link = sheet.querySelector('[data-suggest-signin]');
+    expect(bindNext).toHaveBeenCalledWith(link, '/accounts/sign-in/');
+    delete window.snowdeskSigninCta;
   });
 });
