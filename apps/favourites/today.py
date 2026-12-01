@@ -362,12 +362,12 @@ def build_places(
     for favourite in favourites:
         if favourite.pk in states and favourite.region is not None:
             # SNOW-1608: a saved place, or the resort made of it since.
-            region, row = _saved_place_row(favourite, states[favourite.pk])
-            regions_by_pk.setdefault(region.pk, region)
+            home, row = _saved_place_row(favourite, states[favourite.pk])
+            regions_by_pk.setdefault(home.pk, home)
             if isinstance(row, PlaceResort):
-                resorts_by_region.setdefault(region.pk, []).append(row)
+                resorts_by_region.setdefault(home.pk, []).append(row)
             else:
-                places_by_region.setdefault(region.pk, []).append(row)
+                places_by_region.setdefault(home.pk, []).append(row)
             continue
         if _is_pin(favourite):
             # A dropped pin, or a retired resort (listed as a pin).
