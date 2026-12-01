@@ -2,7 +2,7 @@
 name: today-is-one-body-in-two-shells
 description: Today page and map Today card share one body (build_today_body, _today_body.html, today_panel.js); cards fold (details)
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-01
 ---
 
 # Today is one body in two shells
@@ -21,18 +21,28 @@ and drawn by one body** (SNOW-1507, Hugo, 15 Nov 2026), on the pattern of
 | Card | `public/partials/_today_sheet_body.html` (`public:today_sheet_partial`, `/partials/today/`), in `#today-sheet` (`public/partials/_today_surface.html`, `static/js/today_panel.js`) |
 
 - **The page keeps its frame**: the another-day strip, the Today · Tomorrow
-  switch and the title. The card has none of them. **The map's date row is
-  the card's only day control**: the card shows the day the date row
-  shows, and follows it while open.
-- **Opening the card moves the date row to the alert's day.** The card asks
-  for the fragment with no `?d`; the server applies the page's rule
-  (`alerts.today_target`: today, or tomorrow once any followed place has
-  tomorrow's bulletin) and names the day it chose in `HX-Trigger`
-  (`snowdesk:today-shown`); the card then dispatches `snowdesk:scrub-to`.
-  A `?d=` for today or tomorrow reads as `/today/` and `/today/?day=next`
-  do; any other day as `/today/<day>/`. **Closing never moves the map**: it
-  stays on the day the cards were showing. A back pill reopens the card on
-  the map's day as it stands.
+  switch and the title. **The map's date row is the card's day**: the card
+  shows the day the date row shows, and follows it while open.
+- **Opening the card moves the date row to today** (Hugo, 1 Dec 2026; until
+  then the alert's day, which was tomorrow once its bulletin was out). The
+  card asks for the fragment with no `?d`; the server answers today and
+  names it in `HX-Trigger` (`snowdesk:today-shown`); the card then
+  dispatches `snowdesk:scrub-to`. A `?d=` for today or tomorrow reads as
+  `/today/?day=today` and `/today/?day=next` do; any other day as
+  `/today/<day>/`. **Closing never moves the map**: it stays on the day the
+  cards were showing. A back pill reopens the card on the map's day as it
+  stands.
+- **The title names the cards' day, and picks it** (Hugo, 1 Dec 2026, so a
+  card left open overnight says which day it shows): "Today Tue 1 Dec",
+  "Tomorrow Wed 2 Dec", "Yesterday Mon 30 Nov", or the date alone, on one
+  line so the peek keeps every sheet's height. Once tomorrow's bulletin is
+  out, on today or tomorrow, the title is a dropdown of both days
+  (`includes/_overflow_menu.html` with `trigger_template`), whose items move
+  the date row. Each body carries its title (`alert_views._day_head`,
+  `<template data-today-head>`), so it changes with the cards. "Today ·
+  <tomorrow's date>" and Today | Tomorrow tabs were tried and turned down.
+  A card whose cards landed on an earlier day reloads on the new today when
+  its tab comes back or at the minute's check.
 - **Over the map (`in_map`) only the card's link changes**: it carries
   `data-panel-open="region"`, so `map_panel_trail.js` opens the region's
   sheet in place with a back pill naming Today. A trip's card still opens

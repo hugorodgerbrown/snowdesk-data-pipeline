@@ -12,8 +12,9 @@
  *     (``snowdesk:scrub-to``), once, and not when the map is there already;
  *   - ``snowdesk:date-changed`` while open asks again with ``?d=``, keeping
  *     the last cards up, dimmed, until the answer lands;
- *   - the title names the day the cards are for, from the body's label,
- *     changing with the cards and never before them;
+ *   - the title is the body's, naming the cards' day and changing with
+ *     them; its dropdown's items move the date row; a new day since the
+ *     cards landed reloads them;
  *   - a failed load says so;
  *   - closing, by Map, the × or a drag, never moves the map, and an answer
  *     landing after a close is dropped;
@@ -41,7 +42,7 @@ const MARKUP = `
   <div id="today-sheet" hidden></div>
   <div id="season-scrubber" data-today="2026-11-02"></div>
   <template id="today-sheet-template">
-    <span>Today <span data-sheet-title-date></span></span>
+    <span data-sheet-title-slot><span data-title>Today</span></span>
     <button data-action="dismiss">×</button>
     <div data-today-rows data-today-url="${SHEET_URL}"><p data-today-loading>Loading today…</p></div>
   </template>
@@ -61,13 +62,22 @@ let asks;
 const $ = (id) => document.getElementById(id);
 const dot = () => document.querySelector('[data-today-dot]');
 const rows = () => document.querySelector('#today-sheet [data-today-rows]');
-const titleDate = () => document.querySelector('#today-sheet [data-sheet-title-date]').textContent;
+const slot = () => document.querySelector('#today-sheet [data-sheet-title-slot]');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** The fragment for a day, as public:today_sheet_partial renders it. */
-function fragment(day, text = `Cards for ${day}`) {
-  return `<div data-panel-key="today:${day}" data-panel-label="Today" data-today-date="${day}"
-              data-today-day-label="label ${day}">
+function fragment(day, text = `Cards for ${day}`, tabs = true) {
+  const head = tabs
+    ? `<template data-today-head><div data-overflow-menu>
+        <button data-overflow-trigger>Title ${day}</button>
+        <ul role="menu" hidden>
+          <li><button role="menuitemradio" data-today-day="2026-11-02">Today</button></li>
+          <li><button role="menuitemradio" data-today-day="2026-11-03">Tomorrow</button></li>
+        </ul>
+      </div></template>`
+    : '';
+  return `<div data-panel-key="today:${day}" data-panel-label="Today" data-today-date="${day}">
+    ${head}
     <p data-card>${text}</p>
     <a href="/map/?d=${day}#CH-4115" data-panel-open="region" data-panel-id="CH-4115">Martigny-Verbier</a>
   </div>`;
@@ -79,12 +89,12 @@ function fragment(day, text = `Cards for ${day}`) {
  * @param {string} day The day the answer is for.
  * @param {{ chosen?: boolean, status?: number, text?: string }} [opts]
  */
-async function answer(day, { chosen = false, status = 200, text } = {}) {
+async function answer(day, { chosen = false, status = 200, text, tabs = true } = {}) {
   const ask = asks.shift();
   const headers = chosen
     ? { 'HX-Trigger': JSON.stringify({ 'snowdesk:today-shown': { date: day } }) }
     : {};
-  ask.resolve(new Response(fragment(day, text), { status, headers }));
+  ask.resolve(new Response(fragment(day, text, tabs), { status, headers }));
   await tick();
   await tick();
 }
@@ -300,13 +310,19 @@ describe('following the date row', () => {
   });
 });
 
-describe('the title date', () => {
-  it("names the cards' day once they land", async () => {
+describe('the title', () => {
+  it('reads Today until the cards land', async () => {
     await load();
     window.pwaTodayPanel.open();
-    expect(titleDate()).toBe('');
-    await answer('2026-11-03', { chosen: true });
-    expect(titleDate()).toBe('label 2026-11-03');
+    expect(slot().textContent.trim()).toBe('Today');
+  });
+
+  it("takes the body's title, naming the cards' day", async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02', { chosen: true });
+    expect(slot().textContent).toContain('Title 2026-11-02');
+    expect(slot().querySelector('[data-title]')).toBeNull();
   });
 
   it('keeps the shown day while the next loads, then follows it', async () => {
@@ -315,19 +331,72 @@ describe('the title date', () => {
     await answer('2026-11-02');
     document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
     await tick();
-    expect(titleDate()).toBe('label 2026-11-02');
+    expect(slot().textContent).toContain('Title 2026-11-02');
     await answer('2026-11-05');
-    expect(titleDate()).toBe('label 2026-11-05');
+    expect(slot().textContent).toContain('Title 2026-11-05');
   });
 
-  it('is cleared when the cards cannot be loaded', async () => {
+  it('is plain Today again for a body without a title', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
+    await tick();
+    await answer('2026-11-05', { tabs: false });
+    expect(slot().textContent.trim()).toBe('Today');
+  });
+
+  it('is plain Today again when the cards cannot be loaded', async () => {
     await load();
     window.pwaTodayPanel.open();
     await answer('2026-11-02');
     document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-11-05' } }));
     await tick();
     await answer('2026-11-05', { status: 500 });
-    expect(titleDate()).toBe('');
+    expect(slot().textContent.trim()).toBe('Today');
+  });
+
+  it('moves the date row when a day is picked from the dropdown', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    slot().querySelector('[data-today-day="2026-11-03"]').click();
+    expect(scrubs).toContainEqual({ date: '2026-11-03', source: 'today-panel' });
+  });
+
+  it('does not move the date row for the day it is on', async () => {
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    const before = scrubs.length;
+    slot().querySelector('[data-today-day="2026-11-02"]').click();
+    expect(scrubs.length).toBe(before);
+  });
+});
+
+describe('a new day', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('reloads on today when the tab comes back after midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 2, 18, 0));
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-03');
+    vi.setSystemTime(new Date(2026, 10, 3, 9, 0));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(asked()).toEqual([SHEET_URL, SHEET_URL]);
+  });
+
+  it('does not reload on the same day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 2, 9, 0));
+    await load();
+    window.pwaTodayPanel.open();
+    await answer('2026-11-02');
+    vi.setSystemTime(new Date(2026, 10, 2, 23, 0));
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(asked()).toEqual([SHEET_URL]);
   });
 });
 

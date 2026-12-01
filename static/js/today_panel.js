@@ -14,21 +14,26 @@
  *     pill from a region opened from it (static/js/map_panel_trail.js);
  *     `?panel=today` (app_tabbar.js); and a tapped alert while the map is
  *     open (static/js/sw.js posts `{type: 'open-today'}`).
- *   - THE DAY IS THE DATE ROW'S. The card has no day switch: it shows the
- *     day the map's date row shows. On open it asks public:today_sheet_partial
- *     with no `?d`, and the server applies the alert's rule (today, or
- *     tomorrow once any followed place has tomorrow's bulletin) and names
- *     the day it chose in HX-Trigger (`snowdesk:today-shown`); this module
- *     then moves the date row there (`snowdesk:scrub-to`). While open it
- *     follows `snowdesk:date-changed`, asking again with `?d=`. A back pill
- *     reopens it on the map's day as it stands, without moving it.
+ *   - THE DAY IS THE DATE ROW'S. The card shows the day the map's date row
+ *     shows. On open it asks public:today_sheet_partial with no `?d`: the
+ *     server answers today (Hugo, 1 Dec 2026: even once tomorrow's
+ *     bulletin is out) and names it in HX-Trigger (`snowdesk:today-shown`);
+ *     this module then moves the date row there (`snowdesk:scrub-to`).
+ *     While open it follows `snowdesk:date-changed`, asking again with
+ *     `?d=`. A back pill reopens it on the map's day as it stands.
+ *   - A NEW DAY RELOADS. Back in a tab after midnight, or at the minute's
+ *     check while it stays in view, a card whose cards landed on an earlier
+ *     day reloads as an open does, on the new today.
  *   - CLOSING NEVER MOVES THE MAP. Map, the ×, Escape or a drag below the
  *     card's one detent close it, and the date row stays on the day the
  *     cards were showing.
- *   - THE TITLE NAMES THE CARDS' DAY. "Today" and then the day the cards
- *     are for ("Today Tue 1 Dec"), from the body's `data-today-day-label`
- *     as each day lands; it changes with the cards, never before them, so
- *     a card left open overnight says which day it is showing.
+ *   - THE TITLE NAMES THE CARDS' DAY (Hugo, 1 Dec 2026). "Today Tue 1 Dec",
+ *     "Tomorrow Wed 2 Dec", or the date alone for another day: each landed
+ *     body carries its title (`<template data-today-head>`), which goes in
+ *     the header's slot, so it changes with the cards, never before them.
+ *     Once tomorrow's bulletin is out the title is a dropdown of both days
+ *     (includes/_overflow_menu.html); an item (`data-today-day`) moves the
+ *     date row, and the card follows it like any other move.
  *   - THE LAST RENDER STAYS WHILE THE NEXT LOADS. A change of day dims the
  *     cards (`aria-busy`) rather than emptying them; a failed load (offline,
  *     or a refusal) says so, never "you follow nothing".
@@ -147,6 +152,10 @@
       if (inFlight) inFlight.abort();
       inFlight = null;
       shownDate = '';
+      titleNodes = [];
+      loadedOn = '';
+      if (clock) clearInterval(clock);
+      clock = null;
       sheet.replaceChildren();
       if (toggle) toggle.setAttribute('aria-expanded', 'false');
     },
@@ -169,16 +178,60 @@
   }
 
   /**
-   * Show the day the cards are for after the title ("Today Tue 1 Dec"),
-   * or nothing. The label is the server's (``data-today-day-label``), so a
-   * card left open overnight names the day it shows, not the clock's.
+   * The device's own date, as ``YYYY-MM-DD``.
    *
-   * @param {string} label
+   * @returns {string}
    */
-  function paintDay(label) {
-    const slot = sheet.querySelector('[data-sheet-title-date]');
-    if (slot) slot.textContent = label;
+  function localDay() {
+    const d = new Date();
+    const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
+
+  /** The header's own title, kept to put back for a body without one. */
+  /** @type {Node[]} */
+  let titleNodes = [];
+  // The device's day when the cards last landed, "" before any has.
+  let loadedOn = '';
+
+  /**
+   * Put a landed body's title in the header: the day its cards are for,
+   * and the dropdown of days when it offers one; the header's own "Today"
+   * back for a body without one (a visitor, a failure).
+   *
+   * @param {Element|null} body The landed body, or null for none.
+   * @returns {void}
+   */
+  function paintHead(body) {
+    const slot = sheet.querySelector('[data-sheet-title-slot]');
+    if (!slot) return;
+    if (!titleNodes.length) titleNodes = Array.from(slot.childNodes);
+    const head = body && body.querySelector('template[data-today-head]');
+    if (head instanceof HTMLTemplateElement) {
+      slot.replaceChildren(head.content.cloneNode(true));
+    } else {
+      slot.replaceChildren(...titleNodes);
+    }
+  }
+
+  /**
+   * The clock moved on under an open card. A new day since the cards
+   * landed (a tab left open overnight) reloads on the new today, as an
+   * open does.
+   *
+   * @returns {void}
+   */
+  function checkClock() {
+    if (!controller.isOpen()) return;
+    if (loadedOn && loadedOn !== localDay()) load('');
+  }
+
+  // Each minute while open (clock), and whenever the tab comes back.
+  /** @type {ReturnType<typeof setInterval>|null} */
+  let clock = null;
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') checkClock();
+  });
 
   /**
    * Say the cards could not be loaded, in place of whatever is there.
@@ -192,7 +245,7 @@
     p.textContent = STRINGS.error;
     rows.replaceChildren(p);
     rows.removeAttribute('aria-busy');
-    paintDay('');
+    paintHead(null);
   }
 
   /**
@@ -257,7 +310,8 @@
     rows.scrollTop = 0;
     const body = rows.querySelector('[data-today-date]');
     shownDate = day || chosenDay(res) || (body && body.getAttribute('data-today-date')) || '';
-    paintDay((body && body.getAttribute('data-today-day-label')) || '');
+    loadedOn = localDay();
+    paintHead(body);
     // The server chose the day: the date row goes there. Set first, so the
     // date-changed the commit announces is this day, not a new one.
     const picked = !day ? chosenDay(res) : '';
@@ -317,6 +371,7 @@
     }
     sheet.replaceChildren(template.content.cloneNode(true));
     controller.open();
+    if (!clock) clock = setInterval(checkClock, 60 * 1000);
     if (toggle) toggle.setAttribute('aria-expanded', 'true');
     load(followMap ? mapDate : '');
   }
@@ -344,6 +399,21 @@
       return;
     }
     load(mapDate);
+  });
+
+  // The title's dropdown (once tomorrow has a bulletin) moves the date
+  // row; the card follows it, as it follows any move of the date row.
+  // overflow_menu.js closes the menu on the same click.
+  sheet.addEventListener('click', function (event) {
+    const target = /** @type {HTMLElement} */ (event.target);
+    const item = target && target.closest ? target.closest('[data-today-day]') : null;
+    const day = item ? item.getAttribute('data-today-day') || '' : '';
+    if (!day || day === mapDate) return;
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:scrub-to', {
+        detail: { date: day, source: 'today-panel' },
+      })
+    );
   });
 
   // A followed card hands over to its region: map_panel_trail.js read the

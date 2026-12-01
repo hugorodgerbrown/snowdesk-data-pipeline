@@ -12,13 +12,20 @@ page's own body, public/partials/_today_body.html, over the map
 The root names the panel for static/js/map_panel_trail.js: the sheet a
 card opens gets a back pill naming Today, which reopens this card.
 ``data-today-date`` is the day the cards are for, which today_panel.js
-compares with the map's; ``data-today-day-label`` is that day as the
-card's title shows it after "Today" ("Tue 1 Dec"), localised here so the
-script builds no date text of its own. A visitor's body (the sign-in
-prompt) carries none: it is for no day.
+compares with the map's.
+
+The body carries the card's title (``day_head``, Hugo, 1 Dec 2026) in a
+``<template data-today-head>`` that today_panel.js puts in the header:
+the day the cards are for ("Today Tue 1 Dec",
+public/partials/_today_title.html), and, once tomorrow's bulletin is out,
+on today or tomorrow, a dropdown of both days
+(public/partials/_today_day_items.html) that moves the map's date row.
+A visitor's body carries none: its title stays "Today".
 
 Context:
   body        — apps.public.today_body.TodayBody.
+  day_head    — the title and its choices (alert_views._day_head), or
+                None for a visitor.
   sign_in_url — where Sign in goes: back to the map with Today open.
 {% endcomment %}
 {% trans "Today" as today_label %}
@@ -26,8 +33,20 @@ Context:
     data-panel-key="today:{{ body.shown|date:'Y-m-d' }}"
     data-panel-label="{{ today_label }}"
     data-today-date="{{ body.shown|date:'Y-m-d' }}"
-    {% if body.signed_in %}data-today-day-label="{{ body.shown|date:'D j M' }}"{% endif %}
     data-testid="today-sheet-body"
 >
+    {% if day_head %}
+        {# The card's title, put in the header by today_panel.js: a       #}
+        {# <template>, so nothing renders in the body.                    #}
+        <template data-today-head>
+            {% if day_head.choices %}
+                {% blocktrans with word=day_head.word date=day_head.date trimmed asvar pick_label %}{{ word }}
+                    {{ date }}, choose the day{% endblocktrans %}
+                {% include "includes/_overflow_menu.html" with trigger_id="today-day-trigger" menu_id="today-day-menu" trigger_label=pick_label trigger_template="public/partials/_today_title.html" trigger_class="hover-affordance -ml-1 flex min-w-0 items-center rounded-tag px-1 py-0.5" items_template="public/partials/_today_day_items.html" head=day_head chevron=True %}
+            {% else %}
+                {% include "public/partials/_today_title.html" with head=day_head only %}
+            {% endif %}
+        </template>
+    {% endif %}
     {% include "public/partials/_today_body.html" with body=body in_map=True sign_in_url=sign_in_url %}
 </div>

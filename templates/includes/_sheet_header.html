@@ -77,15 +77,12 @@ Parameters (passed via ``{% include … with … %}``):
   close_label  (string, optional) — the ×'s accessible name, for a panel
                            that names what it closes ("Close map key").
                            "Close" without it.
-  date_slot    (bool, optional) — draw an empty
-                           ``[data-sheet-title-date]`` after the title, on
-                           its line and at its size, in the regular weight
-                           and ``text-text-2``, for the owning sheet's
-                           script to fill with the day its body is for.
-                           The Today card is the one user: it reads
-                           "Today Tue 1 Dec", so a card left open overnight
-                           says which day it shows. One line, so the peek
-                           (the title line only) is every sheet's height.
+  title_slot   (bool, optional) — wrap the title in
+                           ``[data-sheet-title-slot]``, for the owning
+                           sheet's script to put its own title in: the
+                           Today card's names the day its cards are for,
+                           and picks it ("Today Tue 1 Dec ▾"; Hugo,
+                           1 Dec 2026). The title until it does.
   heading_id   (string, optional) — rendered as the title's ``id``, so
                            the owning panel can name itself with
                            ``aria-labelledby`` (SNOW-1523: the "?" menu,
@@ -195,17 +192,25 @@ one keyed to the glyph's text.
                     {% include icon_template with size=22 only %}
                 </span>
             {% endif %}
-            <span
-                {% if heading_id %}id="{{ heading_id }}"{% endif %}
-                class="truncate {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
-            >
-                {{ title }}
-                {% if date_slot %}
-                    {# Filled by the sheet's script; inside the title so it  #}
-                    {# keeps its size and truncates with it.                 #}
-                    <span data-sheet-title-date class="ml-1 font-normal text-text-2"></span>
-                {% endif %}
-            </span>
+            {% if title_slot %}
+                {# The sheet's script swaps the title for its own (the Today #}
+                {# card's day and its dropdown); the title until it does.    #}
+                <span data-sheet-title-slot class="flex min-w-0 items-center">
+                    <span
+                        {% if heading_id %}id="{{ heading_id }}"{% endif %}
+                        class="truncate {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
+                    >
+                        {{ title }}
+                    </span>
+                </span>
+            {% else %}
+                <span
+                    {% if heading_id %}id="{{ heading_id }}"{% endif %}
+                    class="truncate {% if title_class %}{{ title_class }}{% else %}text-sm font-semibold{% endif %} text-text-1"
+                >
+                    {{ title }}
+                </span>
+            {% endif %}
         </span>
         {% if actions_template %}
             {# The group takes the ×'s own -12px trim, so the × sits where it   #}
