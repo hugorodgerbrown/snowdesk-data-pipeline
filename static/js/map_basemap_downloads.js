@@ -6725,7 +6725,17 @@ async function _addBeyondPart(areaId, found, options) {
   let addedBytes = 0;
   let fellBack = [];
   if (urls.length > 0) {
-    const deltaMb = Math.ceil((urls.length * core.ELEVATION_BYTES_PER_TILE) / (1024 * 1024));
+    // Each url at its own figure: an OSM tile at OpenFreeMap's, every
+    // elevation tile (relief and contour) at the elevation tiles'. The two
+    // OSM documents fall to the second, which overstates them: on the
+    // budget's safe side.
+    const osm = new Set(planned.osm);
+    const bytes = urls.reduce(
+      (sum, url) =>
+        sum + (osm.has(url) ? core.bytesPerTileForBasemap(core.FALLBACK_BASEMAP_KEY) : core.ELEVATION_BYTES_PER_TILE),
+      0,
+    );
+    const deltaMb = Math.ceil(bytes / (1024 * 1024));
     const refused = await _additionRefusal(areaId, record, deltaMb, urls.length);
     if (refused) return refused;
     const outcome = await _repairInto(areaId, urls, {
