@@ -627,3 +627,28 @@ class TestApplyRetiredResort:
         """v1's resorts feed carries a retired row, so it can reach the client."""
         resort = ResortFactory.create(retired=True)
         assert _resort_item(resort)["fields"]["retired_reason"] == "CLOSED"
+
+
+@pytest.mark.django_db
+class TestApplyCuratedResort:
+    """SNOW-1510: ``curated`` round-trips through v1; an old item is curated."""
+
+    def test_curated_round_trips(self) -> None:
+        """A listed resort's item lists it here; applying again is unchanged."""
+        resort = ResortFactory.create(name="Valloire")
+        item = _resort_item(resort)
+        assert item["fields"]["curated"] is True
+        item["fields"]["curated"] = False
+
+        assert apply_resort(item, commit=True) is Outcome.UPDATED
+        assert Resort.objects.get(pk=resort.pk).curated is False
+        assert apply_resort(item, commit=True) is Outcome.UNCHANGED
+
+    def test_an_item_without_the_field_is_curated(self) -> None:
+        """An older producer's item curates a row listed here."""
+        resort = ResortFactory.create(name="Valloire", curated=False)
+        item = _resort_item(resort)
+        del item["fields"]["curated"]
+
+        assert apply_resort(item, commit=True) is Outcome.UPDATED
+        assert Resort.objects.get(pk=resort.pk).curated is True

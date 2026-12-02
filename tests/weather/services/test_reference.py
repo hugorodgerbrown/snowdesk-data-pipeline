@@ -205,3 +205,20 @@ class TestApplySourceWeather:
         row = SourceWeatherFactory.create(location=station, observed_on=yesterday)
         with pytest.raises(ImmutableWeatherRowError):
             apply_source_weather(row)
+
+
+class TestMirrorUncuratedResortPoints:
+    """SNOW-1510: an uncurated resort's points are mirrored, never fetched."""
+
+    def test_an_uncurated_resort_pin_is_mirrored_unfetched(self) -> None:
+        """The service holds the pin; it fetches nothing for it."""
+        pin = LocationFactory.create(anonymous=True)
+        resort = ResortFactory.create(location=pin, curated=False)
+        mirror_reference_locations()
+        assert SourceLocation.objects.get().fetched is False
+
+        resort.curated = True
+        resort.save(update_fields=["curated"])
+        mirror_reference_locations()
+
+        assert SourceLocation.objects.get().fetched is True

@@ -474,3 +474,49 @@ class TestRetiredResorts:
             apply_reference_resort(
                 self._item(uuid.uuid4()), commit=True, index=ReferenceIndex.load()
             )
+
+
+@pytest.mark.django_db
+class TestCuratedResorts:
+    """SNOW-1510: v2 carries ``curated``; a document without it is curated."""
+
+    def _item(self, source: uuid.UUID, **fields: Any) -> dict[str, Any]:
+        """Return a v2 resort item for Valloire in CH-4115."""
+        return {
+            "uuid": str(source),
+            "slug": "valloire",
+            "document": {
+                "fields": {"name": "Valloire", **fields},
+                "region": "CH-4115",
+            },
+        }
+
+    def test_an_uncurated_document_lists_the_resort(self) -> None:
+        """``curated: false`` reaches the row, and a re-pull is unchanged."""
+        MicroRegionFactory.create(region_id="CH-4115")
+        source = uuid.uuid4()
+        item = self._item(source, curated=False)
+
+        apply_reference_resort(item, commit=True, index=ReferenceIndex.load())
+
+        assert Resort.objects.get(source_uuid=source).curated is False
+        assert (
+            apply_reference_resort(item, commit=True, index=ReferenceIndex.load())
+            == UNCHANGED
+        )
+
+    def test_a_document_without_the_field_is_curated(self) -> None:
+        """A document from before SNOW-1510 curates a row listed here."""
+        MicroRegionFactory.create(region_id="CH-4115")
+        source = uuid.uuid4()
+        apply_reference_resort(
+            self._item(source, curated=False),
+            commit=True,
+            index=ReferenceIndex.load(),
+        )
+
+        apply_reference_resort(
+            self._item(source), commit=True, index=ReferenceIndex.load()
+        )
+
+        assert Resort.objects.get(source_uuid=source).curated is True

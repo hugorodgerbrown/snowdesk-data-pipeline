@@ -127,7 +127,14 @@ RESORT_FIELDS: tuple[str, ...] = (
     "retired_at",
     "retired_reason",
     "retired_note",
+    # SNOW-1510: a resort listed before it is curated borrows its forecast.
+    # Additive: an item without it is curated (RESORT_CURATED below).
+    "curated",
 )
+# What an item from a producer that predates SNOW-1510 means: every resort
+# it sends is curated, as every resort then was. Merged under the loaded
+# fields, as RESORT_LIVE is.
+RESORT_CURATED: dict[str, Any] = {"curated": True}
 # What an item from a producer that predates SNOW-1404 means: it carries none
 # of the retirement fields, and every resort it sends is live. Merged under
 # the loaded fields, so an old-shape item restores a row retired here rather
