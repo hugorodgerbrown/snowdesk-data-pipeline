@@ -1,8 +1,8 @@
 ---
 name: offline-assurance
-description: Offline-maps suite (release-PR gate) — tests/offline/, tox -e offline, RecordingProxy, SNOWDESK_OFFLINE_SEED
+description: Offline-maps suite (release-PR gate) — tests/offline/, tox -e offline, RecordingProxy, SNOWDESK_OFFLINE_SEED and _SHARD, four CI shards
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-02
 ---
 
 # Offline-maps assurance
@@ -169,10 +169,33 @@ measured separation are in the test module's own comment. Drawn states
 sit at 28–57%, blank states at a constant 3.3%; the thresholds sit in the
 middle of that order-of-magnitude gap.
 
+## How CI runs it: four shards
+
+A whole run is about 32 minutes of tests, one at a time. CI runs it as four
+`Offline maps shard N/4` jobs side by side, each with
+`SNOWDESK_OFFLINE_SHARD=N/4`. `tests/offline/shards.py` gives each collected
+test to exactly one shard, longest first, balanced on the minutes each test
+took on the v85 run (`MINUTES`); a test the table does not name counts as one
+minute, so it still runs. The required `Offline maps assurance` check is a
+last job that passes only when all four shards passed, so the ruleset needs
+no change. Each shard is about 8 minutes of tests; with setup, a release PR's
+check takes about 10.
+
+Locally, leave the variable unset to run the whole suite, or set it to run
+one shard exactly as CI did:
+
+```bash
+SNOWDESK_OFFLINE_SHARD=2/4 SNOWDESK_OFFLINE_SEED=2026-W49 uv run tox -e offline
+```
+
+When the shards drift apart (a shard's job summary shows it, and so do the
+per-test timestamps in its log), update `MINUTES`.
+
 ## When a run goes red
 
-On a release PR it blocks the release. The job summary carries
-the seed; failures carry the console, the unhandled rejections and
+On a release PR it blocks the release. Open the red shard: its job summary
+carries the seed and its shard, and its artefact is
+`offline-assurance-artefacts-shard-N`; failures carry the console, the unhandled rejections and
 MapLibre's own errors, because "the map was blank" on its own is not
 actionable.
 

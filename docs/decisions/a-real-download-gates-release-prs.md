@@ -1,8 +1,8 @@
 ---
 name: a-real-download-gates-release-prs
-description: Why tests/offline (tox -e offline, Offline maps assurance) runs only on release PRs (release-vNN), no cron; service-worker race
+description: Why tests/offline (tox -e offline, Offline maps assurance) runs only on release PRs (release-vNN) as four shards; no cron; SW race
 status: current
-last-reviewed: 2026-11-24
+last-reviewed: 2026-12-02
 ---
 
 # A real download gates every release PR
@@ -35,6 +35,22 @@ caught at the next release PR, not at its own PR. Release PRs are frequent
 enough that the gap is a day or two, and production is still protected. To
 check a risky download-path change before then, dispatch the workflow on
 its branch.
+
+**Four shards (2 December 2026).** Hugo: the suite was holding up releases.
+On release PRs v81 to v85 a run took 20 to 32 minutes, and it was the only
+check still running: every other check finished in under 2 minutes. The 24
+tests ran one at a time, and the 11 Martigny-Verbier journeys took 22 of the
+32 minutes. Skipping releases that change no download code would have saved
+nothing, because every release since v80 changed 2 to 116 such files. So the
+workflow now runs four `Offline maps shard N/4` jobs side by side
+(`tests/offline/shards.py`), and `Offline maps assurance`, still the required
+check, passes only when all four did. Every release still runs every test on
+the same subject with every flag on. Each job is about 10 minutes, so a
+release waits about 10 minutes instead of about 32. It costs about 8 more
+billed minutes a run (four setups instead of one,
+[ci-jobs-are-billed-by-the-whole-minute](ci-jobs-are-billed-by-the-whole-minute.md)).
+The tiles fetched are the same in total, but up to four browsers fetch them
+at once. Inside a job, tests still run one at a time.
 
 **Supersedes** [a-real-download-gates-download-prs](a-real-download-gates-download-prs.md)
 (12 November 2026), which ran the suite on every PR touching the download

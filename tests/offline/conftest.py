@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import io
 import logging
+import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -64,6 +65,7 @@ from apps.regions.services.basemap_tiles import MICRO_BAND, lon_lat_to_tile
 from tests.factories import AccountFactory
 from tests.offline.fuzz import OfflineSubject, default_seed, draw_subject
 from tests.offline.proxy import NetworkRecorder, RecordingProxy
+from tests.offline.shards import SHARD_ENV, assign, parse_shard
 from tests.seeding import seed_test_dataset
 
 logger = logging.getLogger(__name__)
@@ -83,7 +85,8 @@ def pytest_configure(config: pytest.Config) -> None:
 def pytest_collection_modifyitems(
     config: pytest.Config, items: list[pytest.Item]
 ) -> None:
-    """Run each test on Chromium only, unless it is marked ``webkit``.
+    """Run each test on Chromium only, unless it is marked ``webkit``,
+    then keep this job's shard when ``SNOWDESK_OFFLINE_SHARD`` is set.
 
     pytest-playwright parametrises ``browser_name`` over every
     ``--browser`` given, so ``tox -e offline``'s ``--browser webkit`` would
@@ -104,6 +107,15 @@ def pytest_collection_modifyitems(
             dropped.append(item)
         else:
             kept.append(item)
+    shard = os.environ.get(SHARD_ENV, "").strip()
+    if shard:
+        # CI runs the suite as parallel jobs (tests/offline/shards.py); this
+        # job keeps its share of what the browser rule above kept.
+        index, total = parse_shard(shard)
+        mine = set(assign([item.nodeid for item in kept], total)[index - 1])
+        dropped.extend(item for item in kept if item.nodeid not in mine)
+        kept = [item for item in kept if item.nodeid in mine]
+        logger.info("Offline shard %s: %d tests", shard, len(kept))
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = kept

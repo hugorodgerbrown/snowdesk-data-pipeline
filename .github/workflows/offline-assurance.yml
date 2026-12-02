@@ -16,6 +16,12 @@
 #   * No cron and no push run: from 12 to 24 Nov nearly every red run was the
 #     same service-worker race, not a code change.
 #
+# Four jobs side by side (2 December 2026). Each `Offline maps shard N/4`
+# job runs its quarter of the suite (SNOWDESK_OFFLINE_SHARD,
+# tests/offline/shards.py, balanced on recorded test times), and
+# `Offline maps assurance`, the required check, passes only when all four
+# did. Same tests, same subject: about 10 minutes instead of about 32.
+#
 # The subject is fuzzed from the ISO week, so two release PRs in the same week
 # test the same ground; tests/offline/test_martigny_verbier_downloads.py is
 # fixed and runs every time. To reproduce a red run exactly, locally or via
@@ -47,16 +53,22 @@ permissions:
   contents: read
 
 jobs:
-  offline:
-    name: Offline maps assurance
+  shard:
+    name: Offline maps shard ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
+    strategy:
+      # Let every shard finish: a red run's other shards are still evidence.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     # Release PRs and manual runs only. No gate job: a job-level `if` skips
     # without a runner, so the skip is free.
     if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-v')
     # Generous: a fuzzed draw can pick a 220-tile region, and every tile is
     # a real request to a live origin. Well under the 6h default, so a hung
     # run still frees the runner in reasonable time.
-    timeout-minutes: 45
+    # A shard is about 8 minutes of tests.
+    timeout-minutes: 30
 
     steps:
       - name: Check out the repository
@@ -115,6 +127,7 @@ jobs:
         id: run
         env:
           SNOWDESK_OFFLINE_SEED: ${{ inputs.seed }}
+          SNOWDESK_OFFLINE_SHARD: ${{ matrix.shard }}/4
         run: tox -e offline
 
       # Runs whether the suite passed or failed: on a red run these are how
@@ -127,7 +140,7 @@ jobs:
         run: |
           seed="${SNOWDESK_OFFLINE_SEED:-$(date -u +%G-W%V)}"
           {
-            echo "## Offline maps assurance"
+            echo "## Offline maps assurance, shard ${{ matrix.shard }}/4"
             echo
             echo "Seed: \`${seed}\`"
             echo
@@ -142,9 +155,26 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: offline-assurance-artefacts
+          name: offline-assurance-artefacts-shard-${{ matrix.shard }}
           path: |
             test-results/
             logs/
           if-no-files-found: ignore
           retention-days: 30
+
+  # The required check. One name whatever the shard count, so the "Main
+  # branch rules" ruleset keeps requiring `Offline maps assurance`. Skipped,
+  # like the shards, on every PR that is not a release PR; otherwise green
+  # only when all four shards passed.
+  offline:
+    name: Offline maps assurance
+    needs: shard
+    if: always() && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-v'))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every shard to pass
+        env:
+          RESULT: ${{ needs.shard.result }}
+        run: |
+          echo "Shards: ${RESULT}"
+          test "${RESULT}" = "success"
