@@ -432,6 +432,47 @@ class TestUpdateTrip:
         with pytest.raises(Trip.DoesNotExist):
             update_trip(stranger, trip.uuid, date=_DATE, start_time=datetime.time(9, 0))
 
+    def test_a_new_date_re_times_the_share_link(self) -> None:
+        """SNOW-1584: the link's life follows the trip's day."""
+        stale = datetime.datetime(2030, 1, 11, 23, 59, tzinfo=datetime.UTC)
+        trip = TripFactory.create(
+            date=datetime.date(2030, 1, 10),
+            share_token="tok-redate",
+            share_expires_at=stale,
+        )
+
+        update_trip(
+            trip.created_by,
+            trip.uuid,
+            date=datetime.date(2030, 2, 20),
+            start_time=_TIME,
+        )
+
+        trip.refresh_from_db()
+        assert trip.share_expires_at == datetime.datetime.combine(
+            datetime.date(2030, 2, 21), datetime.time.max, tzinfo=datetime.UTC
+        )
+
+    def test_an_unchanged_date_leaves_the_share_link_alone(self) -> None:
+        """Renaming a shared trip does not move its link's expiry."""
+        stale = datetime.datetime(2030, 1, 11, 23, 59, tzinfo=datetime.UTC)
+        trip = TripFactory.create(
+            date=datetime.date(2030, 1, 10),
+            share_token="tok-same-day",
+            share_expires_at=stale,
+        )
+
+        update_trip(
+            trip.created_by,
+            trip.uuid,
+            date=datetime.date(2030, 1, 10),
+            start_time=_TIME,
+            name="Renamed",
+        )
+
+        trip.refresh_from_db()
+        assert trip.share_expires_at == stale
+
 
 @pytest.mark.django_db
 class TestDeleteTrip:
@@ -1204,6 +1245,39 @@ class TestReplaceTripLine:
         assert trip.started_at is None
         assert trip.has_happened
 
+    def test_a_route_saved_from_the_old_line_is_unlinked(self) -> None:
+        """The saved route no longer answers "Route saved" for the new line."""
+        tour = TripFactory.create(tour=True)
+        route = save_recorded_route(tour.created_by, tour)
+
+        with patch(_SLOPE_WORKER):
+            replace_trip_line(tour, parse_gpx(_untimed_gpx()))
+
+        route.refresh_from_db()
+        assert route.skied_on_trip_id is None
+
+    def test_a_restamped_date_re_times_the_share_link(self) -> None:
+        """SNOW-1584: a plan dated by its recording's start re-times its link."""
+        stale = datetime.datetime(2030, 6, 2, 23, 59, tzinfo=datetime.UTC)
+        plan = TripFactory.create(
+            date=datetime.date(2030, 6, 1),
+            share_token="tok-restamp",
+            share_expires_at=stale,
+        )
+        # 23:30 UTC on the 13th is 00:30 on the 14th in Zurich.
+        parsed = parse_gpx(_timed_gpx(start="2030-03-13T23:30:00Z"))
+
+        with (
+            patch(_SLOPE_WORKER),
+            patch("apps.trips.services.trips.enqueue_tour_lift_kinds"),
+        ):
+            trip = replace_trip_line(plan, parsed)
+
+        assert trip.date == datetime.date(2030, 3, 14)
+        assert trip.share_expires_at == datetime.datetime.combine(
+            datetime.date(2030, 3, 15), datetime.time.max, tzinfo=datetime.UTC
+        )
+
 
 @pytest.mark.django_db
 class TestAttachRecording:
@@ -1350,6 +1424,39 @@ class TestAttachRecording:
             trip = attach_recording(plan.created_by, source, plan)
         walk.assert_called_once_with(trip)
         lifts.assert_called_once_with(trip)
+
+    def test_a_source_with_notes_is_refused(self) -> None:
+        """Deleting it would lose the notes, so it is not taken."""
+        plan, source = self._pair()
+        Trip.objects.filter(pk=source.pk).update(notes="Wind slab")
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(plan.created_by, source, plan)
+
+        plan.refresh_from_db()
+        assert plan.started_at is None
+        assert Trip.objects.filter(pk=source.pk).exists()
+
+    def test_a_source_with_another_participant_is_refused(self) -> None:
+        """Deleting it would drop a group member's trip."""
+        plan, source = self._pair()
+        TripParticipant.objects.create(trip=source, user=UserFactory.create())
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(plan.created_by, source, plan)
+
+        assert Trip.objects.filter(pk=source.pk).exists()
+        assert source.participants.count() == 2
+
+    def test_a_shared_source_is_refused(self) -> None:
+        """Deleting it would break a link already sent."""
+        plan, source = self._pair()
+        Trip.objects.filter(pk=source.pk).update(share_token="tok-source")
+
+        with pytest.raises(RecordingTargetRefused):
+            attach_recording(plan.created_by, source, plan)
+
+        assert Trip.objects.filter(pk=source.pk).exists()
 
 
 @pytest.mark.django_db

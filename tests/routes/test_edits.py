@@ -45,16 +45,18 @@ edit_recording / restore_recording (SNOW-1562): a tour (a Trip carrying a
   Route's recorded fields) is cut and restored exactly as its twin route
   is, its stored duration follows its times, the walk goes to the sampler
   the caller passes, and editing one tour leaves a second tour made from
-  the same file unchanged.
+  the same file unchanged; cutting its start moves its day and start time
+  to the new start in Zurich wall-clock.
 """
 
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.test import Client
@@ -873,3 +875,27 @@ class TestTourParity:
         second.refresh_from_db()
         assert second.points == before
         assert second.original is None
+
+    def test_cutting_the_start_moves_the_day_and_start_time(self) -> None:
+        """The tour's day and start are its new start in Zurich wall-clock.
+
+        It starts at 23:58 in Zurich on the 13th, so a cut of a few minutes
+        crosses midnight and the day moves with it.
+        """
+        route = _timed_route()
+        tour = _tour_like(route)
+        Trip.objects.filter(pk=tour.pk).update(
+            started_at=datetime(2026, 3, 13, 22, 58, tzinfo=UTC),
+            finished_at=datetime(2026, 3, 13, 23, 8, tzinfo=UTC),
+        )
+
+        edit_recording(
+            Trip, tour.pk, enqueue_walk=lambda _: None, side="start", cut_m=300.0
+        )
+
+        tour.refresh_from_db()
+        assert tour.started_at is not None
+        local_start = tour.started_at.astimezone(ZoneInfo("Europe/Zurich"))
+        assert tour.date == date(2026, 3, 14)
+        assert tour.date == local_start.date()
+        assert tour.start_time == local_start.time().replace(microsecond=0)

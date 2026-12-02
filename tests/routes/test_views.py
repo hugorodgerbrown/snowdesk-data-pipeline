@@ -2743,6 +2743,17 @@ class TestRoutesGeojsonPendingShares:
 
         assert "skied_on_trip" not in props
 
+    def test_a_shared_skied_route_reads_as_its_source(self, client: Client) -> None:
+        """The sharer's trip day is the owner's alone; the recipient sees "Uploaded"."""
+        route = RouteFactory.create(skied=True)
+        share = RouteShareFactory.create(route=route)
+        _follow(client, share.token)
+
+        props = client.get(GEOJSON_URL).json()["features"][0]["properties"]
+
+        assert route.skied_on_trip is not None
+        assert props["provenance"] == {"kind": "uploaded"}
+
     def test_owned_features_still_carry_a_uuid_and_no_flag(
         self, client: Client
     ) -> None:
