@@ -61,6 +61,7 @@ from apps.design_system._component_fixtures import (
     DAY_STRIPS_VARIANTS,
     DAY_WINDOWS_VARIANTS,
     DOWNLOADS_INVENTORY_VARIANTS,
+    EDIT_PLACE_SHEET_VARIANTS,
     EXPLORER_DAY_HEADER_VARIANTS,
     EXPLORER_LEG_CARD_VARIANTS,
     EXPLORER_STOP_CARD_VARIANTS,
@@ -1899,6 +1900,28 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_map_layer_tuning_panel.html",
         variants=MAP_LAYER_TUNING_PANEL_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="edit-place-sheet",
+        label="Place review sheet",
+        description=(
+            "Review a place (superusers only, SNOW-1616): the object sheet a "
+            "place candidate's dot opens on /map/?edit=places. Docked on the "
+            "left on a desktop, peek, half and full on a phone. It names the "
+            "candidate, its band, settlement, avalanche region, nearest lift, "
+            "alternate names and the resort it may already be, with its "
+            "score; a resort with no pin reads 'No pin on the map'. Approve, "
+            "Rename and Drop are three buttons, each one click — a deliberate "
+            "exception to design rule 5 for a staff tool of some 3,000 "
+            "reviews (docs/design-system.md). Rename swaps the title for a "
+            "name field and Save. Filled on /map/ by "
+            "static/js/map_edit_places.js from the body's <template>. Static "
+            "here."
+        ),
+        kind="components",
+        partial="public/partials/_edit_place_sheet.html",
+        variants=EDIT_PLACE_SHEET_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

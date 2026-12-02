@@ -49,7 +49,7 @@ Included by public/map.html when ``edit_target == "places"``.
                 class="{% input_classes size='compact' %}"
             >
             {% trans "Save" as save_label %}
-            {% include "includes/_button.html" with label=save_label button_type="button" size="compact" data_action="place-save-name" %}
+            {% include "includes/_button.html" with label=save_label button_type="button" variant="primary" size="compact" data_action="place-save-name" %}
         </div>
         <p data-place-field="band" class="px-2 text-meta text-text-2">{{ band_label|default:"—" }}</p>
         <dl class="flex flex-col gap-2 px-2 pt-3 text-sm">
@@ -91,7 +91,7 @@ Included by public/map.html when ``edit_target == "places"``.
         </p>
         <div class="flex flex-wrap gap-2 px-2 pt-4">
             {% trans "Approve" as approve_label %}
-            {% include "includes/_button.html" with label=approve_label button_type="button" size="compact" data_action="place-approve" %}
+            {% include "includes/_button.html" with label=approve_label button_type="button" variant="primary" size="compact" data_action="place-approve" %}
             {% trans "Rename" as rename_label %}
             {% include "includes/_button.html" with label=rename_label button_type="button" variant="secondary" size="compact" data_action="place-rename" %}
             {% trans "Drop" as drop_label %}

@@ -5044,6 +5044,42 @@ MAP_LAYER_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# ── Map place review (SNOW-1616) ────────────────────────────────────────────
+# The sheet a place candidate's dot opens on /map/?edit=places (superusers
+# only): one candidate likely to be a resort already, whose resort has a pin,
+# and one possibly a resort with no pin on the map.
+
+EDIT_PLACE_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Likely already a resort — its resort has a pin",
+        "context": {
+            "static": True,
+            "name": "Le Châble",
+            "band_label": "Likely already Verbier",
+            "settlement": "Village",
+            "region": "Martigny-Verbier (CH-4115)",
+            "nearest_lift": "Le Châble – Verbier, 120 m",
+            "alt_names": "Chable",
+            "matched_resort": "Verbier, score 72",
+        },
+    },
+    {
+        "caption": "Possibly a resort — no pin on the map, so no leader line",
+        "context": {
+            "static": True,
+            "name": "Bruson",
+            "band_label": "Possibly Bruson",
+            "settlement": "Hamlet",
+            "region": "Martigny-Verbier (CH-4115)",
+            "nearest_lift": "Bruson, 340 m",
+            "alt_names": "None",
+            "matched_resort": "Bruson, score 41",
+            "no_pin": True,
+        },
+    },
+)
+
+
 MAP_COMPASS_VARIANTS: tuple[dict[str, Any], ...] = (
     _compass_variant("North-up, as the map boots", 0),
     _compass_variant("Turned 40° east — the needle swings back west", 40),
