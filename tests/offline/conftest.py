@@ -834,7 +834,7 @@ class OfflineMapPage:
         longitude: float,
         latitude: float,
         zoom: float,
-        idle_timeout: int = 20_000,
+        idle_timeout: int = 60_000,
     ) -> None:
         """Move the camera and wait for MapLibre to settle.
 
@@ -847,9 +847,12 @@ class OfflineMapPage:
             longitude: Target longitude.
             latitude: Target latitude.
             zoom: Target zoom.
-            idle_timeout: How long the map may take to settle, in ms. The
-                Winter map past the border draws through three workers,
-                and the first view of a place reads every tile cold.
+            idle_timeout: How long the map may take to settle, in ms. With
+                ``map_beyond_switzerland`` on, the Winter map draws past the
+                border through three workers, and the first view of a place
+                reads every tile cold: 20 s timed out on CI (2 Dec 2026) for
+                a view that settled in time on the next journey. 60 s still
+                catches a hang.
 
         """
         self.page.evaluate(
@@ -880,7 +883,7 @@ class OfflineMapPage:
 
     # -- Driving the product's own controls ----------------------------------
 
-    def choose_basemap(self, key: str, idle_timeout: int = 20_000) -> None:
+    def choose_basemap(self, key: str, idle_timeout: int = 60_000) -> None:
         """Pick a basemap from the map's own picker.
 
         Coverage is per basemap — an area stored under OpenFreeMap is not

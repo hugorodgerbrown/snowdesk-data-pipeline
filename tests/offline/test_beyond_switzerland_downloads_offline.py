@@ -63,12 +63,6 @@ _REGION_ID = "AT-07-29-03"
 # A frame across the border at Col de Balme, between Trient and Chamonix.
 _BORDER = (6.97, 46.03)
 
-# How long the Winter map may take to settle past the border. Its three
-# workers read every tile cold on the first view of a place, and the
-# conftest's 20 s timed out on the first journey of the run (2 Dec 2026),
-# though the same choice settled in time in every later one.
-_SETTLE_MS = 60_000
-
 # The share of the canvas that must differ from the background for a view
 # to count as drawn: test_downloaded_area_renders_offline.py's `_DREW`,
 # measured there.
@@ -190,7 +184,7 @@ def _start_download(page: Any) -> str:
 
 def _download_region(surface: OfflineMapPage) -> dict[str, Any]:
     """Download the subject on the Winter map and return its record."""
-    surface.choose_basemap("swisstopo_winter", idle_timeout=_SETTLE_MS)
+    surface.choose_basemap("swisstopo_winter")
     surface.select_region(surface.subject.region_name)
     surface.download_selected_region()
     record: dict[str, Any] = surface.page.evaluate(
@@ -249,13 +243,13 @@ def test_a_custom_area_across_the_border_saves_the_map_past_it(
 ) -> None:
     """A frame over Col de Balme saves Swisstopo and the map past the border."""
     page = offline_map_page.page
-    offline_map_page.choose_basemap("swisstopo_winter", idle_timeout=_SETTLE_MS)
+    offline_map_page.choose_basemap("swisstopo_winter")
     longitude, latitude = _BORDER
     plus = '#map-downloads-sheet [data-saved-tab-row] [data-testid="saved-add-roundel"]'
     page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
     page.wait_for_load_state("load")
     page.wait_for_selector(plus, state="visible")
-    offline_map_page.jump_to(longitude, latitude, 13, idle_timeout=_SETTLE_MS)
+    offline_map_page.jump_to(longitude, latitude, 13)
     page.click(plus)
     confirm = page.locator("#map-frame-confirm")
     confirm.wait_for(state="visible", timeout=15_000)
