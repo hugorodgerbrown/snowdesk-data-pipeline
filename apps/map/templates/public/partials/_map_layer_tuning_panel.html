@@ -27,7 +27,8 @@ placeholder until the script reads the map's level.
 Rendered three ways, by ``part``: the panel (the empty sheet plus the
 template), ``part="body"``, and ``part="slider"`` (one row: ``name``,
 ``label``, ``min``, ``max``, ``value``, ``step`` (5 by default), and
-``zoom=True`` for a zoom, which steps in halves and reads "z11"; a zoom
+``zoom=True`` for a zoom, which steps in halves, reads "z11" and ticks
+its default (``value``) on the track; a zoom
 with ``up_to=True`` reads "up to"). ``static`` renders the body inline
 in a static card for the component library.
 
@@ -62,7 +63,14 @@ staff reader, apps/map/views.py).
             max="{{ max }}"
             step="{% if zoom %}0.5{% else %}{{ step|default:5 }}{% endif %}"
             value="{{ value }}"
+            {% if zoom %}list="map-layer-tuning-{{ name }}-default"{% endif %}
         >
+        {% if zoom %}
+            {# The map's own zoom as a tick on the track, so a moved slider shows where it starts: a zoom row's value is its default. #}
+            <datalist id="map-layer-tuning-{{ name }}-default">
+                <option value="{{ value }}"></option>
+            </datalist>
+        {% endif %}
     </div>
 {% elif part == "body" %}
     <div data-map-layer-tuning class="flex flex-col">
@@ -106,7 +114,7 @@ staff reader, apps/map/views.py).
             <h3 class="text-label text-text-3">{% trans "When they appear" %}</h3>
             <p class="text-summary text-text-3">{% trans "The zoom scale's rows. The scale follows them." %}</p>
             {% trans "Region selector" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="regionSelectUpTo" label=label min=6 max=16 value=10 zoom=True up_to=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="regionSelectUpTo" label=label min=4 max=16 value=10 zoom=True up_to=True %}
             {% trans "SAC ski touring" as label %}
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="skiToursFrom" label=label min=4 max=16 value=9 zoom=True %}
             {% trans "Wildlife rest zones" as label %}
@@ -114,18 +122,18 @@ staff reader, apps/map/views.py).
             {% trans "Steep and problem terrain" as label %}
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="terrainFrom" label=label min=11 max=16 value=11 zoom=True %}
             {% trans "Route slope angle" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeSlopesFrom" label=label min=10 max=16 value=14 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeSlopesFrom" label=label min=4 max=16 value=14 zoom=True %}
             <p class="text-summary text-text-3">{% trans "Labels and marks, from the zoom each first shows." %}</p>
             {% trans "Danger levels" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="dangerLevelsFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="dangerLevelsFrom" label=label min=4 max=16 value=10 zoom=True %}
             {% trans "Route numbers" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeNumbersFrom" label=label min=6 max=16 value=11 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeNumbersFrom" label=label min=4 max=16 value=11 zoom=True %}
             {% trans "Route start and finish" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeEndsFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="routeEndsFrom" label=label min=4 max=16 value=10 zoom=True %}
             {% trans "Resort names" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="resortNamesFrom" label=label min=6 max=16 value=10 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="resortNamesFrom" label=label min=4 max=16 value=10 zoom=True %}
             {% trans "Favourite names" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="favouriteNamesFrom" label=label min=6 max=16 value=8 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="favouriteNamesFrom" label=label min=4 max=16 value=8 zoom=True %}
             <p class="text-summary text-text-3">{% trans "Staff only. Saved on this device." %}</p>
             <div>
                 {% trans "Reset" as reset_label %}

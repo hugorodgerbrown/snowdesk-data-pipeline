@@ -55,11 +55,12 @@ Route slope angle also moves the opacity `step` at `ROUTE_SLOPE_MINZOOM` in
 the legs' paint (`retarget`), so the legs give way where the slope line starts.
 Terrain is only loaded from its own zoom, so it can come in later, not
 earlier: it starts no earlier than z11, where its 256 px tiles are first asked
-for. The rest zones and the SAC tours load from their slider's zoom, so those
-two sliders reach the map's own minimum, z4, for staff to judge where each stops
-being readable (2 Dec 2026). A rest-zone load is clipped to Switzerland, which
-the endpoint answers in one rectangle; the tours' overview already holds every
-tour. The remaining sliders move label and mark
+for. Every other zoom slider reaches the map's own minimum, z4, for staff to
+judge where each mark stops being readable, and ticks its default on the track
+(2 Dec 2026). The rest zones and the SAC tours load from their slider's zoom: a
+rest-zone load is clipped to Switzerland, which the endpoint answers in one
+rectangle, and the tours' overview already holds every tour. The others are
+minzooms over data the map already has. The remaining sliders move label and mark
 zooms: danger levels, route numbers, route start and finish, resort names and
 favourite names.
 
