@@ -2,7 +2,7 @@
 name: dependency-audits-run-on-a-schedule-not-on-every-pr
 description: Why dependency-audit.yml runs pip-audit and npm audit daily and on dependency diffs, not every PR; VERSION, bin/npm-audit ignores
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-12-02
 ---
 
 # Dependency audits run on a schedule, not on every PR
@@ -13,7 +13,8 @@ pip-audit gate, and `Dependency audit (dev + npm)`) live in
 UTC, on manual dispatch, and on any PR or push whose diff touches `uv.lock`,
 `pyproject.toml`, `package.json`, `package-lock.json`, `tox.ini`,
 `bin/npm-audit` or the workflow itself. A diff touching `VERSION` (a release)
-runs `Security audit` only (SNOW-1528). Any other PR runs the workflow, but
+ran `Security audit` until 2 December 2026, and now skips both audits
+([only-smoke-tests-fail-a-release](only-smoke-tests-fail-a-release.md)). Any other PR runs the workflow, but
 its audit jobs skip. A failed scheduled or dispatched run opens one GitHub issue labelled
 `dependency-audit` (or comments on the open one), and the next green run
 closes it. SAST and gitleaks stay per-PR in `security-audit.yml`.
@@ -28,13 +29,14 @@ failure there belongs to that PR.
 
 A job-level skip reports a skipped check run, which satisfies a required
 context exactly as the docs-only skip does (SNOW-481). So `Security audit`
-stays required on both rulesets, and no ruleset edit was needed. `VERSION`
-is in the trigger list so that a release PR and its merge push audit the
+stays required on both rulesets, and no ruleset edit was needed. Until 2 December 2026 `VERSION`
+was in the trigger list so that a release PR and its merge push audited the
 tree being shipped: the "Release branch" ruleset still reads a fresh runtime
 audit, never a skip. It used to start the dev + npm audit too, and so every
 dev-only npm advisory turned the next release PR red for a fix that was never
 the release's (SNOW-1528). That job is detection only, and the daily run
-already reports what it finds, so it now leaves releases alone.
+already reports what it finds, so it left releases alone first. Since 2 December the runtime audit does
+too: only the smoke tests fail a release.
 
 `npm audit` has no ignore list, so `tox -e audit-dev` runs it through
 `bin/npm-audit`, which takes `--ignore GHSA-…` and fails on any other
