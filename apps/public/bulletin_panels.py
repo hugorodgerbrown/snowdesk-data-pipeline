@@ -60,6 +60,7 @@ from apps.bulletins.services.selection import (
     IssuePick,
     select_default_pick,
 )
+from apps.core.admin_urls import admin_url
 from apps.ingest.public import (
     derived_of,
     period_transition_of,
@@ -2511,7 +2512,7 @@ def _build_panel_context(bulletin: Bulletin) -> dict[str, Any]:
         "footer_date_to": bulletin.valid_to,
         "footer_next_update": bulletin.next_update,
         "footer_date_source": "Bulletin.valid_from / valid_to",
-        "admin_url": reverse("admin:bulletins_bulletin_change", args=[bulletin.pk]),
+        "admin_url": admin_url("admin:bulletins_bulletin_change", bulletin.pk),
         "render_model": render_model,
         "is_time_variable": is_time_variable,
         # Per-half danger fields feed the AM/PM split headline band.

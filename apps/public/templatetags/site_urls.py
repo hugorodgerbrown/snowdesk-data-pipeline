@@ -21,6 +21,12 @@ production, ``/gpx/`` on ``SITE_BASE_URL`` where ``EXPLORER_AT_PATH``
 serves it (staging), and "" where neither does (development and tests by
 default), so a caller renders no link rather than a dead one. SNOW-1572
 moved the rule to ``apps.core.explorer_urls``, which this tag calls.
+
+``{% admin_url %}`` (SNOW-1612) is a link into the Django admin: absolute on
+``ADMIN_HOST`` when that is set, ``/admin/…`` on the main site otherwise
+(``apps.core.admin_urls.admin_url``). ``{% url "admin:…" %}`` would fail on
+the main site once the admin has its own host. ``{% admin_has_own_host %}``
+tells the admin's own base template which of the two it is on.
 """
 
 from __future__ import annotations
@@ -31,6 +37,8 @@ from django import template
 from django.conf import settings
 from django.urls import reverse
 
+from apps.core.admin_host import admin_host
+from apps.core.admin_urls import admin_url as core_admin_url
 from apps.core.explorer_urls import explorer_url as core_explorer_url
 
 logger = logging.getLogger(__name__)
@@ -71,3 +79,33 @@ def explorer_url() -> str:
 
     """
     return core_explorer_url()
+
+
+@register.simple_tag
+def admin_url(name: str, *args: object) -> str:
+    """Return the URL of a Django admin page, wherever the admin is served.
+
+    Args:
+        name: An admin URL name (``"admin:index"``).
+        *args: Positional URL arguments (an object's pk).
+
+    Returns:
+        The absolute URL on ``ADMIN_HOST`` when it is set, else the
+        ``/admin/…`` path on the main site.
+
+    """
+    return core_admin_url(name, *args)
+
+
+@register.simple_tag
+def admin_has_own_host() -> bool:
+    """Return whether the admin is served on ``ADMIN_HOST`` (SNOW-1612).
+
+    ``templates/admin/base_site.html`` reads it to leave the service-worker
+    scripts out where the admin is another origin from the site.
+
+    Returns:
+        True when ``ADMIN_HOST`` is set.
+
+    """
+    return bool(admin_host())

@@ -1,4 +1,4 @@
-{% load i18n static snowdesk_html snowdesk_time %}
+{% load i18n static snowdesk_html snowdesk_time site_urls %}
 {% comment %}
 public/partials/_region_body.html — a region's bulletin for one day, the body
 both the bulletin page and the map's region sheet render (SNOW-1164).
@@ -57,11 +57,8 @@ Context:
                 {% blocktrans with bulletin_id=panel.bulletin.bulletin_id asvar staff_body %}Bulletin ID: <span
                             class="font-mono"
                         >{{ bulletin_id }}</span>{% endblocktrans %}
-                {% with pk_str=panel.bulletin.pk|stringformat:"d" %}
-                    {% with admin_href="/admin/bulletins/bulletin/"|add:pk_str|add:"/change/" %}
-                        {% include "includes/_callout.html" with kind="warning" heading=heading body=staff_body code_block=panel.render_model.error cta_label=_("Inspect in admin →") cta_href=admin_href only %}
-                    {% endwith %}
-                {% endwith %}
+                {% admin_url "admin:bulletins_bulletin_change" panel.bulletin.pk as admin_href %}
+                {% include "includes/_callout.html" with kind="warning" heading=heading body=staff_body code_block=panel.render_model.error cta_label=_("Inspect in admin →") cta_href=admin_href only %}
             {% else %}
                 {% include "includes/_callout.html" with kind="warning" heading=heading body=_("We are sorry for the inconvenience. Please try again later or check back for an updated bulletin.") only %}
             {% endif %}

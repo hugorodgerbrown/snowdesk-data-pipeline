@@ -18,9 +18,9 @@ from django.conf import settings
 from django.core.mail import EmailMessage
 from django.db import transaction
 from django.template.loader import render_to_string
-from django.urls import reverse
 from django_tasks import task
 
+from apps.core.admin_urls import admin_url
 from apps.feedback.models import FeedbackMessage
 
 if TYPE_CHECKING:
@@ -87,10 +87,11 @@ def send_feedback_notification(feedback_id: int) -> None:
     recipient = settings.FEEDBACK_NOTIFY_EMAIL
     if not recipient:
         return
-    admin_path = reverse("admin:feedback_feedbackmessage_change", args=[feedback.pk])
     context = {
         "feedback": feedback,
-        "admin_url": f"{settings.SITE_BASE_URL.rstrip('/')}{admin_path}",
+        "admin_url": admin_url(
+            "admin:feedback_feedbackmessage_change", feedback.pk, absolute=True
+        ),
     }
     body = render_to_string("feedback/emails/feedback_notification.txt", context)
     email = EmailMessage(
