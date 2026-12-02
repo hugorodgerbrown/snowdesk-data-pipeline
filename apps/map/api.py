@@ -1725,10 +1725,12 @@ def ski_tours_geojson(request: HttpRequest) -> HttpResponse:
 
 
 # SNOW-1384: the widest rectangle /api/rest-zones.geojson answers, in degrees
-# each way. The layer is drawn from z10, where a 2,000 px desktop view is
-# about 1.4 degrees across; a wider ask is refused rather than truncated, as
-# ski-network's. All of Switzerland's zones fit REST_ZONES_MAX_FEATURES.
-REST_ZONES_MAX_SPAN_DEG = 2.0
+# each way; a wider ask is refused rather than truncated, as ski-network's.
+# Enough for the whole of Switzerland (rest_zones_core.js SWISS_BOX, 4.8 by
+# 2.2 degrees), which the map clips every load to, so the staff "Tune the
+# overlays" panel can draw the layer from as far out as z4. All of
+# Switzerland's zones fit REST_ZONES_MAX_FEATURES.
+REST_ZONES_MAX_SPAN_DEG = 5.0
 
 # The most zones one answer carries. All of Switzerland holds about 1,040.
 REST_ZONES_MAX_FEATURES = 1500

@@ -435,13 +435,26 @@
   }
 
   /**
+   * The zoom the tours are drawn and loaded from: the zoom control's
+   * `ski_routes` gate, which the staff "Tune the overlays" panel can move
+   * earlier or later, or MINZOOM.
+   *
+   * @returns {number}
+   */
+  function fromZoom() {
+    const gates = /** @type {any} */ (window).pwaZoomGates;
+    const gate = gates ? gates.list().find((/** @type {{key: string}} */ g) => g.key === 'ski_routes') : null;
+    return gate && typeof gate.zoom === 'number' ? gate.zoom : core.MINZOOM;
+  }
+
+  /**
    * Load what the zoom asks for, when either part is on: every tour thinned
    * out to z12, the view's own detail from it, and nothing past z9.
    */
   function load() {
     const map = getMap();
     if (!map || !GEOJSON_URL || !shown() || focused()) return;
-    const mode = core.loadMode(map.getZoom());
+    const mode = core.loadMode(map.getZoom(), fromZoom());
     if (mode === 'none') return;
     if (mode === 'overview') {
       if (state.mode === 'overview') return;
@@ -571,7 +584,7 @@
     const map = getMap();
     const text = hint.querySelector('[data-ski-tours-hint-text]');
     if (!text || !map) return;
-    text.textContent = map.getZoom() < core.MINZOOM ? STRINGS['hint-zoom'] : STRINGS.hint;
+    text.textContent = map.getZoom() < fromZoom() ? STRINGS['hint-zoom'] : STRINGS.hint;
   }
 
   /** @param {boolean} visible */
@@ -762,7 +775,7 @@
    */
   function tourAt(point) {
     const map = getMap();
-    if (!map || !shown() || core.loadMode(map.getZoom()) === 'none' || !map.getLayer(LINE)) {
+    if (!map || !shown() || core.loadMode(map.getZoom(), fromZoom()) === 'none' || !map.getLayer(LINE)) {
       return null;
     }
     const px = core.TAP_PX;
@@ -881,6 +894,9 @@
       applyVisibility();
       scheduleLoad();
     });
+    // The staff "Tune the overlays" panel moved the zoom the tours start
+    // at: load for it without waiting for the map to move.
+    document.addEventListener('snowdesk:zoom-gates-changed', scheduleLoad);
     ready();
   }
   bindMap();

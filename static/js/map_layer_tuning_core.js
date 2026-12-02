@@ -81,35 +81,38 @@
     // The first five are the zoom control's own gates (window.pwaZoomGates,
     // map.js): `gates` names the keys whose zoom follows the slider, so the
     // scale and the map's own rules (the region tap, the danger fill's
-    // drop-out under problem terrain) move with the layers. The terrain,
-    // the rest zones and the SAC tours are only loaded from their zoom, so
-    // those can come in later, not earlier.
+    // drop-out under problem terrain) move with the layers. The terrain is
+    // only loaded from z11, so its slider can only move it later. Every
+    // other zoom reaches the map's own minimum (z4), for staff to see where
+    // each mark stops being readable (Hugo, 2 Dec 2026): the rest zones
+    // clip each load to Switzerland, the tours' overview already holds
+    // every tour, and the rest are minzooms over data already loaded.
     Object.freeze({
       name: 'terrainFrom', kind: 'zoom', min: 11, max: 16, initial: 11,
       gates: Object.freeze(['terrain_filter', 'problem_terrain']),
     }),
     Object.freeze({
-      name: 'routeSlopesFrom', kind: 'zoom', min: 10, max: 16, initial: 14,
+      name: 'routeSlopesFrom', kind: 'zoom', min: 4, max: 16, initial: 14,
       gates: Object.freeze(['route_slopes']),
     }),
     Object.freeze({
-      name: 'restZonesFrom', kind: 'zoom', min: 10, max: 16, initial: 10,
+      name: 'restZonesFrom', kind: 'zoom', min: 4, max: 16, initial: 10,
       gates: Object.freeze(['rest_zones']),
     }),
     Object.freeze({
-      name: 'skiToursFrom', kind: 'zoom', min: 9, max: 16, initial: 9,
+      name: 'skiToursFrom', kind: 'zoom', min: 4, max: 16, initial: 9,
       gates: Object.freeze(['ski_routes']),
     }),
     Object.freeze({
       // An upper bound: a tap selects a region up to this zoom.
-      name: 'regionSelectUpTo', kind: 'zoom', min: 6, max: 16, initial: 10,
+      name: 'regionSelectUpTo', kind: 'zoom', min: 4, max: 16, initial: 10,
       gates: Object.freeze(['region_select']),
     }),
-    Object.freeze({ name: 'dangerLevelsFrom', kind: 'zoom', min: 6, max: 16, initial: 10 }),
-    Object.freeze({ name: 'routeNumbersFrom', kind: 'zoom', min: 6, max: 16, initial: 11 }),
-    Object.freeze({ name: 'routeEndsFrom', kind: 'zoom', min: 6, max: 16, initial: 10 }),
-    Object.freeze({ name: 'resortNamesFrom', kind: 'zoom', min: 6, max: 16, initial: 10 }),
-    Object.freeze({ name: 'favouriteNamesFrom', kind: 'zoom', min: 6, max: 16, initial: 8 }),
+    Object.freeze({ name: 'dangerLevelsFrom', kind: 'zoom', min: 4, max: 16, initial: 10 }),
+    Object.freeze({ name: 'routeNumbersFrom', kind: 'zoom', min: 4, max: 16, initial: 11 }),
+    Object.freeze({ name: 'routeEndsFrom', kind: 'zoom', min: 4, max: 16, initial: 10 }),
+    Object.freeze({ name: 'resortNamesFrom', kind: 'zoom', min: 4, max: 16, initial: 10 }),
+    Object.freeze({ name: 'favouriteNamesFrom', kind: 'zoom', min: 4, max: 16, initial: 8 }),
   ]);
 
   /** @type {Readonly<Record<string, number|boolean|null>>} */

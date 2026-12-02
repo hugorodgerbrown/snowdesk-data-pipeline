@@ -2,7 +2,7 @@
  * tests/js/test_rest_zones_core.js — the pure half of the wildlife rest
  * zones layer (static/js/rest_zones_core.js, SNOW-1384).
  *
- * The rectangle a view loads, whether a loaded one still holds the view,
+ * The rectangle a view loads, the view clipped to Switzerland, whether a loaded one still holds the view,
  * the endpoint URL, the paint over `binding` and `in_force`, and which
  * zone a tap opens.
  */
@@ -14,9 +14,16 @@ import '../../static/js/rest_zones_core.js';
 const core = self.pwaRestZonesCore;
 
 describe('the limits', () => {
-  it('draws from z10 and loads at most two degrees each way', () => {
+  it('draws from z10 and loads at most five degrees each way', () => {
     expect(core.MINZOOM).toBe(10);
-    expect(core.MAX_SPAN_DEG).toBe(2.0);
+    expect(core.MAX_SPAN_DEG).toBe(5.0);
+  });
+
+  it('answers the whole of Switzerland, padded, in one load', () => {
+    const box = core.loadBox(core.clip(core.SWISS_BOX));
+    expect(box).not.toBeNull();
+    expect(box[0]).toBeLessThanOrEqual(core.SWISS_BOX[0]);
+    expect(box[3]).toBeGreaterThanOrEqual(core.SWISS_BOX[3]);
   });
 });
 
@@ -26,16 +33,32 @@ describe('loadBox', () => {
   });
 
   it('drops the padding before refusing a view near the limit', () => {
-    const box = core.loadBox([10.0, 46.0, 11.98, 46.5]);
+    const box = core.loadBox([6.0, 46.0, 10.98, 46.5]);
     expect(box).not.toBeNull();
     expect(box[2] - box[0]).toBeLessThanOrEqual(core.MAX_SPAN_DEG);
-    expect(box[0]).toBeLessThanOrEqual(10.0);
-    expect(box[2]).toBeGreaterThanOrEqual(11.98);
+    expect(box[0]).toBeLessThanOrEqual(6.0);
+    expect(box[2]).toBeGreaterThanOrEqual(10.98);
   });
 
   it('loads nothing for a view wider than the limit', () => {
-    expect(core.loadBox([8.0, 46.0, 10.5, 46.5])).toBeNull();
-    expect(core.loadBox([9.0, 45.5, 9.5, 47.6])).toBeNull();
+    expect(core.loadBox([4.0, 46.0, 9.5, 46.5])).toBeNull();
+    expect(core.loadBox([9.0, 42.0, 9.5, 47.6])).toBeNull();
+  });
+});
+
+describe('clip', () => {
+  it('keeps the part of a view over Switzerland', () => {
+    // The whole Alps at z4: only Switzerland's box is asked for.
+    expect(core.clip([0.9, 42.0, 19.7, 50.0])).toEqual([...core.SWISS_BOX]);
+    expect(core.clip([10.0, 46.0, 12.0, 47.0])).toEqual([10.0, 46.0, core.SWISS_BOX[2], 47.0]);
+  });
+
+  it('leaves a view inside Switzerland as it is', () => {
+    expect(core.clip([10.02, 46.81, 10.13, 46.88])).toEqual([10.02, 46.81, 10.13, 46.88]);
+  });
+
+  it('is null for a view that misses Switzerland', () => {
+    expect(core.clip([12.0, 46.0, 13.0, 47.0])).toBeNull();
   });
 });
 
