@@ -91,7 +91,7 @@ concepts:
 
   PlaceCandidate:
     is: A village from OpenStreetMap waiting for staff to approve, rename or drop it as a listed place — one row of the bulk import's review queue, with its region, nearest lift and how sure we are it is already one of our resorts.
-    code: apps.locations.models.PlaceCandidate; apps.locations.services.place_candidates; build_place_candidates, import_place_candidates; apps.mcp_server.place_tools (next_place_candidates, list_excluded_place_candidates, review_place_candidates)
+    code: apps.locations.models.PlaceCandidate; apps.locations.services.place_candidates; build_place_candidates, import_place_candidates; apps.mcp_server.place_tools (next_place_candidates, list_excluded_place_candidates, review_place_candidates); apps.locations.services.place_review (the review behind the chat tools and the map's ?edit=places)
     facets:
       status: PENDING | APPROVED | DROPPED | MATCHED (scored 90+ against a resort, left out of the batches)
       match_score: 0–100, with matched_resort and match_reason; 60–89 Likely, 25–59 Possible, below 25 new

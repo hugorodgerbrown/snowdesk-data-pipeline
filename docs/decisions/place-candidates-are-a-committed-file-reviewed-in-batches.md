@@ -1,8 +1,8 @@
 ---
 name: place-candidates-are-a-committed-file-reviewed-in-batches
-description: PlaceCandidate bulk import from OSM and GeoNames — place_candidates.tsv, match score bands, review_place_candidates, osm_id, alt_names
+description: PlaceCandidate import from OSM and GeoNames — place_candidates.tsv, score bands, review_place_candidates, map review (?edit=places), osm_id
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-02
 ---
 
 # Place candidates are a committed file, reviewed in batches
@@ -77,6 +77,31 @@ since moves it. A dropped one stays dropped. An approved one keeps its
 status; its place takes the new point (through `Location.move_to`) and
 alternate names, and keeps a staff rename. A point in no region is skipped
 and counted.
+
+## Review on the map
+
+SNOW-1616. **The map is now the main review surface; the chat tools
+remain.** A superuser opening `/map/?edit=places` sees every candidate still
+to decide as a dot coloured by band (New, Possibly, Likely; 90+ left out),
+from z9, with a leader line to its matched resort's pin when that resort has
+one. Tapping a dot opens an object sheet with Approve, Rename and Drop, one
+click each (a deliberate exception to design rule 5,
+[recorded](../design-system.md)); a decision takes the dot off the map and
+an Undo shows for six seconds. The editors' bar counts what is left,
+approved and dropped.
+
+**One workflow behind both surfaces.** The review moved out of
+`apps/mcp_server/place_tools.py` into
+`apps/locations/services/place_review.py`, so the map never imports
+`apps.mcp_server`. The chat tools turn its `PlaceReviewError` into their
+`ToolError` and answer as before; each write's audit names the surface it
+came through ("via the ops MCP server", "via the map editor"). The map adds
+an **undo** the chat tools never had: undoing an approval takes the place off
+the list through `unlist_place` (the row is kept for any reader who saved
+it) and releases its `osm_id`, so the candidate can be approved again;
+undoing a drop makes it pending. An undo of a place a resort now pins is
+refused. On the map an approval always lists the candidate as its own place,
+never merged into its matched resort.
 
 ## Why
 

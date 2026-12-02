@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-02
 ---
 
 
@@ -285,6 +285,14 @@ question's own answers. The map's slow prompt, "3D is running slowly here ·
 Switch to 2D · Keep 3D" (SNOW-1463, Hugo's wording), is the first; the
 "Test this device" link on the `why-slow` line is the one-action case of
 the same shape.
+
+**A third exception: the place review's sheet (SNOW-1616).** On
+`/map/?edit=places` a place candidate's object sheet carries Approve, Rename
+and Drop as three buttons, not a bare icon and a "…" menu. Hugo chose this
+on 2 Dec 2026: the sheet is a superuser tool for some 3,000 reviews, where
+speed matters and each decision should be one click. The order is the Routes
+row's (rule 4): Approve first, as the primary action, and Drop, the
+destructive one, last.
 
 ### Map panels: what opened it decides its shape
 
