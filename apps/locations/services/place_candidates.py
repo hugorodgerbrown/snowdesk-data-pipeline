@@ -12,14 +12,18 @@ a database:
 * **The selection rule** (``qualify``), settled with Hugo on 1 Dec 2026: a
   town or village within ``LIFT_OR_AREA_M`` (2 km) of a lift or a mapped ski
   area, or a hamlet with an aerialway station within ``HAMLET_STATION_M``
-  (500 m).
+  (500 m). Only lifts and stations that serve skiing count
+  (``skiing_lifts``, 2 Dec 2026): a cable car or gondola counts only where
+  it reaches a ski area or another lift, so a city cable car qualifies
+  nothing.
 * **The nearest lift** (``nearest_station``): the nearest aerialway station
   within ``NEAREST_LIFT_M`` (10 km), whatever qualified the candidate, or
   none.
 * **Alternate names** (``merge_alt_names``): OSM's ``alt_name`` and
   ``name:*`` tags, merged with the names of the GeoNames populated place of
   the same name within ``GEONAMES_MATCH_M`` (about 1 km). Short codes,
-  links and names outside the Latin script are dropped.
+  links, names outside the Latin script and names with no capital letter
+  (GeoNames romanisations such as pinyin) are dropped.
 * **The resort match** (``match_score`` and ``band``): a 0–100 score of how
   sure we are a candidate is already one of our resorts, with its reason in
   words. Name similarity (exact, containment, a shared word) is weighed with
@@ -81,6 +85,15 @@ LIFT_KINDS: frozenset[str] = frozenset(
     rope_tow magic_carpet
     """.split()
 )
+
+# The lifts that only carry people up a hill. A town beside one is a ski
+# village only when the lift reaches skiing: it counts when its line comes
+# within ``CARRIER_REACH_M`` of a ski area or of a lift of another kind.
+# Otherwise it is a city or valley cable car (Bregenz, Locarno, Kriens).
+CARRIER_KINDS: frozenset[str] = frozenset({"cable_car", "gondola"})
+CARRIER_REACH_M: float = 1000.0
+# How near its lift a station must be to share the lift's standing.
+STATION_ON_LIFT_M: float = 100.0
 
 # GeoNames feature codes for a populated place (feature class P).
 POPULATED_PLACE_CODES: frozenset[str] = frozenset(
@@ -192,7 +205,9 @@ def is_useful_alt_name(name: str) -> bool:
 
     Drops links, short codes (``ZRH``, ``CH-VS``), numbers, names under three
     characters and names outside the Latin script, which a reader of an
-    Alpine map does not type.
+    Alpine map does not type. Also drops a name with no capital letter: in
+    GeoNames those are romanisations of other scripts, such as the pinyin
+    "a er shan lu sheng an dong" for St. Anton.
 
     Args:
         name: One alternate name.
@@ -208,6 +223,8 @@ def is_useful_alt_name(name: str) -> bool:
     if not letters:
         return False
     if " " not in text and len(text) <= 5 and text.upper() == text:
+        return False
+    if not any(c.isupper() for c in letters):
         return False
     return all("LATIN" in unicodedata.name(c, "") for c in letters)
 
@@ -341,12 +358,14 @@ class Feature:
         name: Its name, or "".
         lines: Each line's points; a single point is a line of one.
         rings: Closed rings a point inside is at distance 0 from.
+        kind: A lift's ``aerialway`` value; "" for a ski area.
 
     """
 
     name: str
     lines: tuple[tuple[Point, ...], ...]
     rings: tuple[tuple[Point, ...], ...] = ()
+    kind: str = ""
 
     def distance_m(self, point: Point) -> float:
         """Return the distance in metres from a point to this feature."""
@@ -500,7 +519,8 @@ def qualify(
 
     The settled rule: a town or village within 2 km of a lift (an aerialway
     line or station) or a mapped ski area; a hamlet with an aerialway station
-    within 500 m.
+    within 500 m. The lifts and stations passed in are those that serve
+    skiing (``skiing_lifts``).
 
     Args:
         settlement: ``TOWN``, ``VILLAGE`` or ``HAMLET``.
@@ -701,7 +721,9 @@ def _read_lift(
     tags: dict[str, str] = element.get("tags", {})
     line = _geometry(element.get("geometry"))
     if line:
-        data.lifts[key] = Feature(name=tags.get("name", ""), lines=(line,))
+        data.lifts[key] = Feature(
+            name=tags.get("name", ""), lines=(line,), kind=tags.get("aerialway", "")
+        )
     if tags.get("name"):
         for node in element.get("nodes", []):
             lift_names.setdefault(int(node), tags["name"])
@@ -895,6 +917,56 @@ def _osm_sort_key(osm_id: str) -> tuple[str, int]:
     return (kind, int(number) if number.isdigit() else 0)
 
 
+def _reaches(feature: Feature, grid: Grid[Feature], radius_m: float) -> bool:
+    """Return whether any point of a feature's lines is within ``radius_m``."""
+    return any(
+        _nearest_feature(point, grid, radius_m) is not None
+        for line in feature.lines
+        for point in line
+    )
+
+
+def skiing_lifts(
+    lifts: Iterable[Feature],
+    ski_areas: Iterable[Feature],
+    stations: Iterable[Station],
+) -> tuple[list[Feature], list[Station]]:
+    """Return the lifts and stations that serve skiing.
+
+    Every lift that is not a carrier (``CARRIER_KINDS``) serves skiing. A cable
+    car or gondola serves skiing when its line comes within
+    ``CARRIER_REACH_M`` of a ski area or of another skiing lift. A station
+    serves skiing when it is within ``STATION_ON_LIFT_M`` of a lift that does.
+
+    Args:
+        lifts: Every lift read.
+        ski_areas: Every ski area read.
+        stations: Every aerialway station read.
+
+    Returns:
+        ``(lifts, stations)`` that serve skiing.
+
+    """
+    lifts = list(lifts)
+    ski = [lift for lift in lifts if lift.kind not in CARRIER_KINDS]
+    near_skiing = feature_grid([*ski, *ski_areas])
+    kept = ski + [
+        lift
+        for lift in lifts
+        if lift.kind in CARRIER_KINDS and _reaches(lift, near_skiing, CARRIER_REACH_M)
+    ]
+    kept_grid = feature_grid(kept)
+    kept_stations = [
+        station
+        for station in stations
+        if _nearest_feature(
+            (station.latitude, station.longitude), kept_grid, STATION_ON_LIFT_M
+        )
+        is not None
+    ]
+    return kept, kept_stations
+
+
 def build_candidates(
     osm: OsmData,
     geonames: Iterable[GeoName],
@@ -917,9 +989,12 @@ def build_candidates(
         osm.settlements.values(), key=lambda s: _osm_sort_key(s.osm_id)
     )
     inside = in_extent([(s.latitude, s.longitude) for s in settlements])
-    lifts = feature_grid(osm.lifts.values())
+    ski_lifts, ski_stations = skiing_lifts(
+        osm.lifts.values(), osm.ski_areas.values(), osm.stations.values()
+    )
+    lifts = feature_grid(ski_lifts)
     areas = feature_grid(osm.ski_areas.values())
-    stations = station_grid(osm.stations.values())
+    stations = station_grid(ski_stations)
     places = geoname_grid(geonames)
     rows: list[CandidateRow] = []
     for settlement, kept in zip(settlements, inside, strict=True):
