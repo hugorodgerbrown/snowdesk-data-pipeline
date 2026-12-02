@@ -129,7 +129,9 @@ def _regions(
     """
     del django_db_setup
     with django_db_blocker.unblock():
-        call_command("loaddata", "eaws_CH", verbosity=0)
+        call_command(
+            "loaddata", "eaws_CH", "eaws_AT", "eaws_IT", "eaws_FR", verbosity=0
+        )
         call_command("import_resorts", commit=True, verbosity=0)
 
     yield

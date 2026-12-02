@@ -1005,3 +1005,42 @@ class TestPlaceSuggestion:
 
         suggestion.refresh_from_db()
         assert suggestion.user is None
+
+
+@pytest.mark.django_db
+class TestUncuratedResortPoints:
+    """SNOW-1510: an uncurated resort's points are public but never fetched."""
+
+    def test_an_uncurated_resort_pin_is_public_but_not_fetched(self) -> None:
+        """Anyone may see the pin; nobody pays to fetch it."""
+        pin = LocationFactory.create(anonymous=True)
+        ResortFactory.create(location=pin, curated=False)
+
+        assert pin in Location.objects.public()
+        assert pin not in Location.objects.fetched()
+        assert pin not in Location.objects.active()
+
+    def test_an_uncurated_resort_link_is_public_but_not_fetched(self) -> None:
+        """A ResortLocation of an uncurated resort is not fetched either."""
+        link = ResortLocationFactory.create(resort__curated=False)
+
+        assert link.location in Location.objects.public()
+        assert link.location in Location.objects.named()
+        assert link.location not in Location.objects.fetched()
+
+    def test_a_curated_resort_sharing_the_point_fetches_it(self) -> None:
+        """A point a curated resort also reaches is fetched, once."""
+        link = ResortLocationFactory.create(resort__curated=False)
+        ResortLocationFactory.create(location=link.location)
+
+        assert list(Location.objects.fetched()) == [link.location]
+
+    def test_curating_the_resort_starts_the_fetch(self) -> None:
+        """Flipping ``curated`` is the only change needed."""
+        pin = LocationFactory.create(anonymous=True)
+        resort = ResortFactory.create(location=pin, curated=False)
+
+        resort.curated = True
+        resort.save(update_fields=["curated"])
+
+        assert pin in Location.objects.fetched()

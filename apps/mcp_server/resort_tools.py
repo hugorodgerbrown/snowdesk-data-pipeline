@@ -8,7 +8,8 @@ time — on the environment the connector points at:
 * ``get_resort`` — one resort in full, found by uuid, slug or name, with its
   last few changes from the admin History.
 * ``find_resorts`` — a worklist: resorts filtered by region, country, kind,
-  a field that is still empty, or ``needs_review``, prominent ones first.
+  a field that is still empty, ``needs_review`` or ``curated`` (SNOW-1510),
+  prominent ones first.
 * ``update_resort`` — **writes.** Corrects editorial fields.
 * ``create_resort`` — **writes.** Adds a resort at a coordinate, or curates
   a listed place into one (``place``, SNOW-1608).
@@ -79,9 +80,11 @@ logger = logging.getLogger(__name__)
 MAX_SOURCE_LENGTH: int = 500
 
 # The editable fields a resort can lack — every one but the name, which is
-# never blank, and needs_review, which is a flag rather than a value.
+# never blank, and needs_review and curated, which are flags, not values.
 MISSABLE_FIELDS: tuple[str, ...] = tuple(
-    field for field in RESORT_EDIT_FIELDS if field not in ("name", "needs_review")
+    field
+    for field in RESORT_EDIT_FIELDS
+    if field not in ("name", "needs_review", "curated")
 )
 
 # How close to the best fuzzy score a second resort must come for a name
@@ -145,7 +148,8 @@ def _brief(resort: Resort) -> dict[str, Any]:
 
     Returns:
         ``uuid``, ``slug``, ``name``, ``region_id``, ``region_name``,
-        ``kind``, ``tier`` and ``retired_reason`` (None for a live resort).
+        ``kind``, ``tier``, ``curated`` (SNOW-1510) and ``retired_reason``
+        (None for a live resort).
 
     """
     return {
@@ -156,6 +160,7 @@ def _brief(resort: Resort) -> dict[str, Any]:
         "region_name": resort.region.name,
         "kind": resort.kind,
         "tier": resort.tier,
+        "curated": resort.curated,
         "retired_reason": resort.retired_reason or None,
     }
 
@@ -302,6 +307,10 @@ def _changes(arguments: dict[str, Any], key: str, *, required: bool) -> dict[str
             f"Not editable here: {', '.join(unknown)}. "
             f"Editable fields: {', '.join(RESORT_EDIT_FIELDS)}."
         )
+    # A form's BooleanField reads any non-empty string as True, so a stray
+    # "no" would curate a resort and start its weather fetch (SNOW-1510).
+    if "curated" in value and not isinstance(value["curated"], bool):
+        raise ToolError("'curated' must be a boolean.")
     return value
 
 
@@ -529,6 +538,7 @@ def _filtered(
     missing: str | None,
     needs_review: bool | None,
     retired: str,
+    curated: bool | None = None,
 ) -> QuerySet[Resort]:
     """Return the resorts matching every filter given.
 
@@ -542,16 +552,16 @@ def _filtered(
         resorts = resorts.live()
     elif retired == "retired":
         resorts = resorts.retired()
-    if region_id is not None:
-        resorts = resorts.filter(region__region_id=region_id)
-    if country is not None:
-        resorts = resorts.filter(region__subregion__major__country=country.upper())
-    if kind is not None:
-        resorts = resorts.filter(kind=kind)
+    exact = {
+        "region__region_id": region_id,
+        "region__subregion__major__country": country.upper() if country else None,
+        "kind": kind,
+        "needs_review": needs_review,
+        "curated": curated,
+    }
+    resorts = resorts.filter(**{k: v for k, v in exact.items() if v is not None})
     if missing is not None:
         resorts = resorts.filter(_empty(missing))
-    if needs_review is not None:
-        resorts = resorts.filter(needs_review=needs_review)
     return resorts
 
 
@@ -563,6 +573,7 @@ def find_resorts(
     missing: str | None = None,
     needs_review: bool | None = None,
     retired: str = "live",
+    curated: bool | None = None,
     limit: int = DEFAULT_LIMIT,
 ) -> dict[str, Any]:
     """Return a worklist of resorts, the prominent ones first.
@@ -574,6 +585,8 @@ def find_resorts(
         missing: Only resorts where this field is blank or null.
         needs_review: Only resorts with this ``needs_review`` value.
         retired: ``live`` (the default), ``retired`` or ``all``.
+        curated: Only resorts with this ``curated`` value (SNOW-1510):
+            False is the worklist of resorts listed before they are curated.
         limit: Most rows to return.
 
     Returns:
@@ -582,7 +595,7 @@ def find_resorts(
 
     """
     resorts = (
-        _filtered(region_id, country, kind, missing, needs_review, retired)
+        _filtered(region_id, country, kind, missing, needs_review, retired, curated)
         .annotate(tier_order=_TIER_ORDER)
         .order_by("tier_order", "name")
     )
@@ -1151,6 +1164,9 @@ def _handle_find_resorts(arguments: dict[str, Any]) -> dict[str, Any]:
     needs_review = arguments.get("needs_review")
     if needs_review is not None and not isinstance(needs_review, bool):
         raise ToolError("'needs_review' must be a boolean.")
+    curated = arguments.get("curated")
+    if curated is not None and not isinstance(curated, bool):
+        raise ToolError("'curated' must be a boolean.")
     return find_resorts(
         region_id=_optional_str(arguments, "region_id"),
         country=_optional_str(arguments, "country"),
@@ -1158,6 +1174,7 @@ def _handle_find_resorts(arguments: dict[str, Any]) -> dict[str, Any]:
         missing=_optional_str(arguments, "missing"),
         needs_review=needs_review,
         retired=_optional_str(arguments, "retired") or "live",
+        curated=curated,
         limit=_limit(arguments),
     )
 
@@ -1280,7 +1297,10 @@ _FIELDS_DESCRIPTION: str = (
     f"Editable fields: {', '.join(RESORT_EDIT_FIELDS)}. Elevations in metres, "
     "total_piste_km in km, season dates as MM-DD, tier CORE/STANDARD/MINOR. "
     f"why_it_matters is at most {WHY_IT_MATTERS_MAX} characters: "
-    f"{WHY_IT_MATTERS_RULE}"
+    f"{WHY_IT_MATTERS_RULE} curated is a boolean: false lists a resort "
+    "before it is curated — on the map and search, its forecast borrowed "
+    "from the nearest fetched point — and true curates it, so its own "
+    "points are fetched."
 )
 
 
@@ -1306,9 +1326,11 @@ RESORT_TOOLS: dict[str, ToolSpec] = {
         description=(
             "List resorts as a worklist, CORE tier first then by name: "
             "filter by region_id, country, kind, a field still empty "
-            "('missing', e.g. why_it_matters or num_runs), needs_review or "
+            "('missing', e.g. why_it_matters or num_runs), needs_review, "
+            "curated (false lists the resorts not yet curated) or "
             "retired (live by default, or retired / all). Returns uuid, "
-            "slug, name, region, kind, tier and retired_reason for each."
+            "slug, name, region, kind, tier, curated and retired_reason for "
+            "each."
         ),
         input_schema={
             "type": "object",
@@ -1318,6 +1340,7 @@ RESORT_TOOLS: dict[str, ToolSpec] = {
                 "kind": {"type": "string", "enum": list(Resort.Kind.values)},
                 "missing": {"type": "string", "enum": list(MISSABLE_FIELDS)},
                 "needs_review": {"type": "boolean"},
+                "curated": {"type": "boolean"},
                 "retired": {"type": "string", "enum": list(RETIRED_FILTERS)},
                 "limit": {
                     "type": "integer",

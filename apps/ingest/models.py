@@ -449,6 +449,11 @@ class SourceResort(SourceDocument):
     The document names its places by ``SourceLocation.uuid`` and its passes
     by ``SourcePass.uuid``, so a client resolves every relation through
     ``source_uuid`` and never needs the host's own ids.
+
+    SNOW-1510: the document's ``fields`` carry ``curated``; a client reads
+    a document without it as a curated resort, as every resort before it
+    was. The service holds the flag and nothing more: which points are
+    fetched travels on ``SourceLocation.fetched``.
     """
 
     class Meta(SourceDocument.Meta):

@@ -25,12 +25,13 @@ def _data(resort: Resort, **changes: Any) -> dict[str, Any]:
     }
 
 
-def test_fields_are_the_details_plus_three() -> None:
-    """The edit form adds exactly name, notes and needs_review."""
+def test_fields_are_the_details_plus_four() -> None:
+    """The edit form adds exactly name, notes, needs_review and curated."""
     assert set(RESORT_EDIT_FIELDS) - set(RESORT_DETAIL_FIELDS) == {
         "name",
         "notes",
         "needs_review",
+        "curated",
     }
 
 

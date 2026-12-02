@@ -9,9 +9,10 @@ Provides:
     rendered. Using a ModelForm keeps every constraint (max_length, the
     MM-DD ``MONTH_DAY_VALIDATOR``, URL syntax, PositiveSmallInteger range)
     in one place: the model.
-  - ResortEditForm: ResortDetailsForm plus ``name``, ``notes`` and
-    ``needs_review`` — the fields the ops MCP server's ``update_resort``
-    and ``create_resort`` may write (SNOW-1401). Also never rendered.
+  - ResortEditForm: ResortDetailsForm plus ``name``, ``notes``,
+    ``needs_review`` and ``curated`` (SNOW-1510) — the fields the ops MCP
+    server's ``update_resort`` and ``create_resort`` may write (SNOW-1401).
+    Also never rendered.
 """
 
 from typing import Any
@@ -92,6 +93,9 @@ RESORT_EDIT_FIELDS: tuple[str, ...] = (
     *RESORT_DETAIL_FIELDS,
     "notes",
     "needs_review",
+    # SNOW-1510: curating a listed resort is a flag flip, made as any
+    # other correction is — previewed, sourced and audited.
+    "curated",
 )
 
 
@@ -100,7 +104,8 @@ class ResortEditForm(ResortDetailsForm):
 
     Inherits every rule ``ResortDetailsForm`` holds (the model's column
     constraints, the non-negative piste length, top at or above base) and
-    adds ``name``, ``notes`` and ``needs_review``. Bound the same way:
+    adds ``name``, ``notes``, ``needs_review`` and ``curated``. Bound the
+    same way:
     the caller merges the changes over the instance's current values, so
     an absent key leaves a field alone.
     """

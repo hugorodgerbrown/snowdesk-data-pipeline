@@ -115,6 +115,18 @@ _CURATED = (
     | models.Q(pinned_resorts__isnull=False)
 )
 
+# SNOW-1510: the rows with weather of their own — ``_CURATED`` narrowed to
+# the points of a *curated* resort. A resort listed before it is curated
+# (``Resort.curated`` False) is public, and so are its pin and links, but
+# Snowdesk pays for no forecast at them: they borrow the nearest fetched
+# point (docs/decisions/a-resort-is-listed-before-it-is-curated.md). Region
+# centroids are always fetched.
+_FETCHED = (
+    models.Q(resort_locations__resort__curated=True)
+    | models.Q(micro_regions__isnull=False)
+    | models.Q(pinned_resorts__curated=True)
+)
+
 
 class LocationQuerySet(models.QuerySet["Location"]):
     """Custom queryset for Location."""
@@ -216,12 +228,15 @@ class LocationQuerySet(models.QuerySet["Location"]):
         choose a forecast to borrow ask this — ``fetch_weather``, the map's
         weather feed, ``nearest.forecast_candidates``.
 
+        SNOW-1510: only a *curated* resort's pin and links count. An
+        uncurated resort is public, but its points borrow too.
+
         Returns:
-            Filtered queryset of locations reachable from a resort or a
-            region centroid.
+            Filtered queryset of locations reachable from a curated resort
+            or a region centroid.
 
         """
-        return self.filter(_CURATED).distinct()
+        return self.filter(_FETCHED).distinct()
 
     def places(self) -> "LocationQuerySet":
         """Return the listed places nothing has curated yet.

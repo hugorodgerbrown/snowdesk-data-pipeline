@@ -507,6 +507,7 @@ def apply_resort(
     lookups = lookups or lookups_for("resorts", [item])
     fields = {
         **contract.RESORT_LIVE,
+        **contract.RESORT_CURATED,
         **contract.load_fields(Resort, contract.RESORT_FIELDS, item["fields"]),
     }
     region, by_uuid = _resolve_resort(item, lookups)

@@ -158,3 +158,17 @@ def test_a_retired_resort_is_mirrored_with_its_state_not_tombstoned() -> None:
         "DUPLICATE",
         "same as Verbier",
     )
+
+
+@pytest.mark.django_db
+def test_an_uncurated_resort_is_mirrored_with_the_flag() -> None:
+    """SNOW-1510: ``curated`` travels in the resort document."""
+    resort = _resort_with_everything()
+    mirror_reference_data()
+    assert SourceResort.objects.get().document["fields"]["curated"] is True
+
+    resort.curated = False
+    resort.save()
+
+    assert mirror_reference_data()["resorts"]["updated"] == 1
+    assert SourceResort.objects.get().document["fields"]["curated"] is False

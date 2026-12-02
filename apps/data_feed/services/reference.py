@@ -426,6 +426,7 @@ def apply_reference_resort(
     document = item.get("document") or {}
     fields = {
         **contract.RESORT_LIVE,
+        **contract.RESORT_CURATED,
         **contract.load_fields(Resort, _RESORT_FIELDS, document.get("fields") or {}),
     }
     region, places, passes = _resolve(document, index, commit=commit)

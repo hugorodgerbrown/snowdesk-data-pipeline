@@ -71,6 +71,7 @@ from apps.observations.services.ground import ground_for_region
 from apps.regions.models import MicroRegion, Resort
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
+from apps.weather.services.nearest import NearestForecast, nearest_forecast
 from apps.weather.services.weather_display import build_point_forecast_panel
 
 from .guidance import load_field_guidance
@@ -988,6 +989,9 @@ def build_resort_body(
         link_date=None if target_date == today else target_date,
     )
     bulletin = _resort_bulletin_context(region, target_date)
+    # SNOW-1510: an uncurated resort says how far Snowdesk has got with it
+    # (the ladder), and names the point its forecast is borrowed from.
+    described = _resort_is_described(resort)
 
     return {
         **bulletin,
@@ -1016,7 +1020,51 @@ def build_resort_body(
             (p["weather"].fetched_at for p in forecast_points if p["weather"]),
             default=None,
         ),
+        # Listed before it is curated: the body leads with the ladder. A
+        # positive flag, so a caller that never set it draws no ladder.
+        "listed": not resort.curated,
+        "described": described,
+        # The ladder's steps reached (includes/_place_status_ladder.html):
+        # Located, then Described once a fact is set; Curated resort is the
+        # third, which a curated resort reaches and draws no ladder for.
+        "ladder_reached": 3 if resort.curated else 2 if described else 1,
+        "forecast_source": next(
+            (p["source"] for p in forecast_points if p["source"] is not None),
+            None,
+        ),
     }
+
+
+# SNOW-1510: the facts whose presence makes a resort "Described" on the
+# ladder — what a reader could not have known from its pin and region alone.
+_DESCRIBING_FIELDS: tuple[str, ...] = (
+    "num_lifts",
+    "num_runs",
+    "total_piste_km",
+    "base_elevation_m",
+    "top_elevation_m",
+    "typical_season_open",
+    "website",
+    "why_it_matters",
+)
+
+
+def _resort_is_described(resort: Resort) -> bool:
+    """Return whether any of a resort's describing facts is set (SNOW-1510).
+
+    Args:
+        resort: The resort.
+
+    Returns:
+        True when any field in ``_DESCRIBING_FIELDS`` holds a value: a
+        number (zero included) or a non-blank string.
+
+    """
+    for field in _DESCRIBING_FIELDS:
+        value = getattr(resort, field)
+        if value is not None and value != "":
+            return True
+    return False
 
 
 def _resort_bulletin_context(
@@ -1126,6 +1174,11 @@ def _resort_forecast_points(
     ``select_related("location")``). A point with no row today keeps its
     chip and its link with ``panel=None``.
 
+    SNOW-1510: an uncurated resort has a Base point only, and with no row
+    of its own the Base borrows the nearest fetched point's week
+    (``_borrowed_base``); the point's height, link and short id are then
+    the lender's, and ``source`` names it.
+
     Args:
         resort: The resort whose links to walk, with ``location`` loaded.
         today: The server's local date — the ``Weather.observed_on`` read.
@@ -1139,18 +1192,13 @@ def _resort_forecast_points(
         One dict per point: ``role`` (``"base"``/``"mid"``/``"top"``),
         ``label``, ``elevation_m`` (a rounded ``int`` or ``None``), ``url``
         (the location's ``/weather/<short_id>/`` page, ``""`` without a
-        short id), ``weather`` (the row or ``None``) and ``panel`` (a
-        ``ForecastPanel`` or ``None``). Empty when no role has a location.
+        short id), ``weather`` (the row or ``None``), ``panel`` (a
+        ``ForecastPanel`` or ``None``) and ``source`` (the
+        ``NearestForecast`` a borrowed Base is read from, else ``None``).
+        Empty when no role has a location.
 
     """
-    by_role: dict[str, Location] = {}
-    links = resort.resort_locations.filter(
-        role__in=[role for role, _label in _RESORT_FORECAST_ROLES]
-    ).select_related("location")
-    for link in links.order_by("-is_primary", "location__name"):
-        by_role.setdefault(link.role, link.location)
-    if ResortLocation.ROLE.BASE not in by_role and resort.location is not None:
-        by_role[ResortLocation.ROLE.BASE] = resort.location
+    by_role = _resort_points_by_role(resort)
     if not by_role:
         return []
     week_by_location: dict[int, list[Weather]] = defaultdict(list)
@@ -1158,11 +1206,18 @@ def _resort_forecast_points(
         location_id__in=[location.pk for location in by_role.values()]
     ).window(today, FORECAST_DAYS):
         week_by_location[row.location_id].append(row)
+    source = None
+    if not resort.curated:
+        source = _borrowed_base(by_role, week_by_location, today)
     points: list[dict[str, Any]] = []
     for role, label in _RESORT_FORECAST_ROLES:
         location = by_role.get(role)
         if location is None:
             continue
+        point_source = source if role == ResortLocation.ROLE.BASE else None
+        if point_source is not None:
+            # The borrowed point stands in: its week, its height, its page.
+            location = point_source.location
         week = week_by_location.get(location.pk, [])
         weather = week[0] if week and week[0].observed_on == today else None
         panel = build_point_forecast_panel(weather, week[1:])
@@ -1181,9 +1236,84 @@ def _resort_forecast_points(
                 "short_id": location.short_id or "",
                 "weather": weather,
                 "panel": panel,
+                # SNOW-1510: the NearestForecast an uncurated resort's Base
+                # is borrowed from, or None for a point read for itself.
+                "source": point_source,
             }
         )
     return points
+
+
+def _resort_points_by_role(resort: Resort) -> dict[str, Location]:
+    """Return a resort's forecast point for each role it has one for.
+
+    The primary link first within a role, then by name; the pin stands in
+    for Base when no link has that role. SNOW-1510: an uncurated resort has
+    no Mid or Top — its links are not fetched, and a borrowed Mid would
+    only be the Base's lender again.
+
+    Args:
+        resort: The resort, with ``location`` loaded.
+
+    Returns:
+        ``{role: Location}``; empty when no role has a location.
+
+    """
+    roles = (
+        [role for role, _label in _RESORT_FORECAST_ROLES]
+        if resort.curated
+        else [ResortLocation.ROLE.BASE]
+    )
+    by_role: dict[str, Location] = {}
+    links = resort.resort_locations.filter(role__in=roles).select_related("location")
+    for link in links.order_by("-is_primary", "location__name"):
+        by_role.setdefault(link.role, link.location)
+    if ResortLocation.ROLE.BASE not in by_role and resort.location is not None:
+        by_role[ResortLocation.ROLE.BASE] = resort.location
+    return by_role
+
+
+def _borrowed_base(
+    by_role: dict[str, Location],
+    week_by_location: dict[int, list[Weather]],
+    today: datetime.date,
+) -> NearestForecast | None:
+    """Borrow an uncurated resort's Base forecast from the nearest fetched point.
+
+    SNOW-1510. An uncurated resort buys no weather fetch, so its Base point
+    (its BASE link, else its pin) usually has no row; it then reads the
+    nearest fetched point's, as a listed place does
+    (``apps.weather.services.nearest``). A Base with a row of its own today
+    — one a curated resort also reaches, or fetched before the resort was
+    listed — reads that instead.
+
+    The lender's week is added to ``week_by_location`` in one more query.
+
+    Args:
+        by_role: The resort's points by role; only Base is read.
+        week_by_location: The batched rows by location id, extended here.
+        today: The server's local date.
+
+    Returns:
+        The NearestForecast lent, or None when the Base has its own row or
+        nothing has a row to lend.
+
+    """
+    base = by_role.get(ResortLocation.ROLE.BASE)
+    if base is None:
+        return None
+    own = week_by_location.get(base.pk, [])
+    if own and own[0].observed_on == today:
+        return None
+    source = nearest_forecast(base.latitude, base.longitude, today)
+    if source is None:
+        return None
+    lender = source.location
+    if lender.pk not in week_by_location:
+        week_by_location[lender.pk] = list(
+            Weather.objects.filter(location=lender).window(today, FORECAST_DAYS)
+        )
+    return source
 
 
 # Per-level display metadata used by the compact panel card. Keys match the

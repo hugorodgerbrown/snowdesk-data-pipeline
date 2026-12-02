@@ -1027,3 +1027,54 @@ class TestPlaceForecastPage:
         place.save(update_fields=["listed"])
 
         assert Client().get(place.get_absolute_url()).status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1510 — an uncurated resort's pin borrows the nearest fetched forecast
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestUncuratedResortPinPage:
+    """/weather/<short_id>/ for an uncurated resort's pin: borrowed and named."""
+
+    def _pin(self, *, curated: bool = False) -> tuple[Location, Location]:
+        """Return a resort pin and the fetched point 1.1 km north of it."""
+        MicroRegionFactory.create(name="Val de Bagnes", boundary=_SQUARE)
+        point = LocationFactory.create(
+            name="Mont Fort", latitude=46.07, longitude=7.22, elevation_m=3329.0
+        )
+        ResortLocationFactory.create(location=point)
+        WeatherFactory.create(
+            location=point, observed_on=PAGE_DATE, sunrise=SUNRISE, sunset=SUNSET
+        )
+        resort = ResortFactory.create(
+            name="Bruson", latitude=46.06, longitude=7.22, curated=curated
+        )
+        assert resort.location is not None
+        return resort.location, point
+
+    @freeze_time(MIDDAY)
+    def test_the_pin_borrows_and_names_its_source(self) -> None:
+        """The pin has no row; its page reads the nearest fetched point's."""
+        pin, _ = self._pin()
+
+        content = Client().get(pin.get_absolute_url()).content.decode()
+
+        assert 'data-testid="location-weather-empty"' not in content
+        source = re.search(
+            r'data-testid="location-weather-forecast-source">(.*?)</p>', content, re.S
+        )
+        assert source is not None
+        assert " ".join(source.group(1).split()) == (
+            "Forecast for Mont Fort (3329 m), 1.1 km from this place."
+        )
+
+    @freeze_time(MIDDAY)
+    def test_a_curated_resort_pin_does_not_borrow(self) -> None:
+        """A curated resort's pin is fetched: no row means no forecast."""
+        pin, _ = self._pin(curated=True)
+
+        content = Client().get(pin.get_absolute_url()).content.decode()
+
+        assert "location-weather-forecast-source" not in content

@@ -52,7 +52,7 @@ PR so reviewers can sanity-check the new number.
 
 CI builds the database the check runs against in
 [`.github/workflows/lighthouse.yml`](../.github/workflows/lighthouse.yml):
-`migrate`, then `sync_waffle_flags --commit`, then `loaddata eaws_CH`,
+`migrate`, then `sync_waffle_flags --commit`, then `loaddata eaws_CH eaws_AT eaws_FR eaws_IT`,
 `import_resorts --commit` and `seed_test_data --all --commit`. That second
 step mirrors
 [`bin/build.sh`](../bin/build.sh) and is load-bearing, not decorative.

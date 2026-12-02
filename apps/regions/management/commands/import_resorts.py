@@ -10,7 +10,9 @@ back from the database.
 
 The sheet carries ``Resort``'s editorial columns (operator, website, the
 ``why_it_matters`` line, the map ``tier``, the ``passes`` it is sold on,
-elevations, lift/run counts, piste length, typical season dates, ``notes``),
+elevations, lift/run counts, piste length, typical season dates, ``notes``,
+and whether it is ``curated`` — blank or ``true`` for curated, ``false`` for a
+resort listed before it is curated, SNOW-1510),
 the coordinate pair, and the provenance of that coordinate. This command
 reconciles the database against it in up to three modes, selected with
 ``--mode`` (all three by default):
@@ -494,6 +496,7 @@ def _read_sheet(path: Path, modes: set[Mode]) -> list[dict[str, str]]:
         *INT_FIELDS,
         *FLOAT_FIELDS,
         "passes",
+        "curated",
         "region",
         "canton",
         *COORDINATE_COLUMNS,
@@ -1000,6 +1003,38 @@ def _tier_from_row(row: dict[str, str]) -> str:
     return raw
 
 
+def _curated_from_row(row: dict[str, str]) -> bool:
+    """
+    Read the sheet's ``curated`` cell, defaulting to curated (SNOW-1510).
+
+    A blank or absent cell means curated — every resort before SNOW-1510
+    was, and an export that predates the column still imports. ``false``
+    lists the resort without curating it: on every resort surface, but its
+    pin buys no weather fetch and borrows the nearest fetched forecast
+    (``docs/decisions/a-resort-is-listed-before-it-is-curated.md``).
+
+    Anything but blank, ``true`` or ``false`` is an error, for the reason
+    ``_kind_from_row`` rejects an unknown kind: a typo resolving quietly to
+    either value would start or stop a paid weather fetch unnoticed.
+
+    Args:
+        row: One sheet row.
+
+    Returns:
+        Whether the resort is curated.
+
+    Raises:
+        ValueError: If the cell is not blank, ``true`` or ``false``.
+
+    """
+    raw = (row.get("curated") or "").strip().lower()
+    if raw in ("", "true"):
+        return True
+    if raw == "false":
+        return False
+    raise ValueError(f"unknown curated {raw!r} (expected blank, true or false)")
+
+
 def _passes_from_row(
     row: dict[str, str], passes_by_slug: dict[str, Pass]
 ) -> list[Pass]:
@@ -1067,6 +1102,7 @@ def _apply_row(resort: Resort, row: dict[str, str]) -> dict[str, tuple[Any, Any]
     values: dict[str, Any] = {field: row[field].strip() for field in TEXT_FIELDS}
     values["kind"] = _kind_from_row(row)
     values["tier"] = _tier_from_row(row)
+    values["curated"] = _curated_from_row(row)
     for field in INT_FIELDS:
         raw = row[field].strip()
         values[field] = int(raw) if raw else None

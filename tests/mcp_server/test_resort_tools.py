@@ -875,3 +875,101 @@ class TestRetiredResortsInTheReadTools:
         [duplicate] = result["duplicates"]
         assert duplicate["name"] == "Old Hill"
         assert duplicate["retired_reason"] == "CLOSED"
+
+
+@pytest.mark.django_db
+class TestCuratedInTheResortTools:
+    """SNOW-1510: the resort tools read and write ``curated``."""
+
+    def test_get_resort_reads_it(self) -> None:
+        """``curated`` is one of the editable fields, and on the brief row."""
+        resort = ResortFactory.create(name="Valloire", curated=False)
+        result = _ok(_call("get_resort", {"ref": resort.slug}))
+        assert result["fields"]["curated"] is False
+        assert result["curated"] is False
+
+    def test_find_resorts_filters_on_it(self) -> None:
+        """``curated: false`` is the worklist of resorts not yet curated."""
+        ResortFactory.create(name="Verbier")
+        ResortFactory.create(name="Valloire", curated=False)
+        listed = _ok(_call("find_resorts", {"curated": False}))
+        assert [row["name"] for row in listed["resorts"]] == ["Valloire"]
+        assert listed["resorts"][0]["curated"] is False
+        assert _ok(_call("find_resorts", {"curated": True}))["total"] == 1
+
+    def test_find_resorts_refuses_a_non_boolean(self) -> None:
+        """A string is not a flag."""
+        _error(_call("find_resorts", {"curated": "no"}))
+
+    def test_missing_refuses_the_flag(self) -> None:
+        """A flag is never "missing"."""
+        _error(_call("find_resorts", {"missing": "curated"}))
+
+    def test_update_resort_curates_and_audits(self, staff: Any) -> None:
+        """Flipping the flag is previewed, committed and logged like any edit."""
+        resort = ResortFactory.create(name="Valloire", curated=False)
+        preview = _ok(
+            _call(
+                "update_resort",
+                {
+                    "ref": resort.slug,
+                    "changes": {"curated": True},
+                    "source": "Checked the lift map",
+                    "commit": False,
+                },
+                staff,
+            )
+        )
+        assert preview["diff"] == {"curated": {"from": False, "to": True}}
+        _ok(
+            _call(
+                "update_resort",
+                {
+                    "ref": resort.slug,
+                    "changes": {"curated": True},
+                    "source": "Checked the lift map",
+                    "commit": True,
+                    "expected_updated_at": preview["updated_at"],
+                },
+                staff,
+            )
+        )
+        resort.refresh_from_db()
+        assert resort.curated is True
+        assert LogEntry.objects.get().action_flag == CHANGE
+
+    def test_update_resort_refuses_a_non_boolean(self, staff: Any) -> None:
+        """A stray string must not curate a resort and start its fetch."""
+        resort = ResortFactory.create(name="Valloire", curated=False)
+        _error(
+            _call(
+                "update_resort",
+                {
+                    "ref": resort.slug,
+                    "changes": {"curated": "no"},
+                    "source": "x",
+                    "commit": False,
+                },
+                staff,
+            )
+        )
+
+    def test_create_resort_can_list_without_curating(self, staff: Any) -> None:
+        """``fields.curated: false`` creates a listed resort."""
+        _region_with_square_boundary()
+        _ok(
+            _call(
+                "create_resort",
+                {
+                    "name": "Ovronnaz",
+                    "latitude": 46.2,
+                    "longitude": 7.2,
+                    "canton": "VS",
+                    "fields": {"curated": False},
+                    "source": "Guide p.9",
+                    "commit": True,
+                },
+                staff,
+            )
+        )
+        assert Resort.objects.get().curated is False

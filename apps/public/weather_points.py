@@ -153,12 +153,18 @@ def _borrowed_forecast(
         target_date: The day asked for.
         now: The reference instant for each day/night icon decision.
 
+    SNOW-1510: an uncurated resort's pin borrows the same way. It is
+    public — the resort is on the map — but not ``fetched()``.
+
     Returns:
         ``(forecast context, source)``, or None for anything but a place
-        with no row of its own and a point to borrow from.
+        or an uncurated resort's pin with no row of its own and a point to
+        borrow from.
 
     """
-    if not location.listed or not location.is_place:
+    if not (
+        (location.listed and location.is_place) or _is_uncurated_resort_pin(location)
+    ):
         return None
     row_date = min(target_date, timezone.localdate())
     if Weather.objects.filter(location=location, observed_on=row_date).exists():
@@ -170,6 +176,25 @@ def _borrowed_forecast(
         source.location, target_date, now, strips=True
     )
     return forecast, source
+
+
+def _is_uncurated_resort_pin(location: Location) -> bool:
+    """Return whether an uncurated resort pins this point, and nothing fetches it.
+
+    SNOW-1510. Two queries at most, and only on a point's own page or
+    sheet.
+
+    Args:
+        location: The weather point.
+
+    Returns:
+        True for the pin of a resort listed before it is curated, when no
+        curated resort or region centroid fetches the point too.
+
+    """
+    if not Resort.all_objects.filter(location=location, curated=False).exists():
+        return False
+    return not Location.objects.fetched().filter(pk=location.pk).exists()
 
 
 def _weather_point_places(

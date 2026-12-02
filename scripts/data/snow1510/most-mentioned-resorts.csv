@@ -1,0 +1,172 @@
+country,name,mentions,sources,status,region_id,region_name,lat,lon,our_name,source_list
+FR,Val d'Isère,13,13,core shortlist,FR-06,Haute-Tarentaise,45.4475,6.97926,,alpineanswers clubmed-alps easyjet-fr fwt igluski-fr lonelyplanet-fr natgeo-fr powderhounds skiresort-adv1 sno-fr-offpiste snowmag-fr snowtrex-freeride which-europe
+AT,St Anton,12,12,core shortlist,AT-07-07,Lechtaler Alpen West,47.13094,10.26462,St. Anton am Arlberg,alpineanswers clubmed-alps easyjet-at fwt planetware-at powderhounds skiresort-adv1 snowtrex-freeride telegraph-at timeout-europe travelawaits-at which-europe
+FR,Chamonix,12,12,core shortlist,FR-03,Mont-Blanc,45.93176,6.87568,,alpineanswers clubmed-alps easyjet-fr fwt igluski-fr lonelyplanet-fr powderhounds skiresort-adv1 sno-fr-offpiste snowmag-fr snowtrex-freeride which-europe
+AT,Kitzbühel,10,10,core shortlist,AT-07-18,Kitzbüheler Alpen Wildseeloder,47.4528,12.3925,,clubmed-alps easyjet-at planetware-at skiresort-adv1 snowmag-at telegraph-at timeout-europe travelawaits-at tripcom-at which-europe
+CH,Verbier,10,10,on Snowdesk,,,,,,alpineanswers clubmed-alps easyjet-ch fwt hoppa-ch powderhounds skiresort-adv1 snowmag-offpiste timeout-ch tripcom-ch
+FR,Val Thorens,10,10,core shortlist,FR-10,Vanoise,45.29818,6.58345,,clubmed-alps easyjet-fr fwt igluski-fr powderhounds skiresort-adv1 sno-fr-offpiste snowmag-fr snowtrex-freeride timeout-europe
+AT,Ischgl,9,9,core shortlist,AT-07-12,Silvretta Ost,47.01197,10.29007,,easyjet-at fwt planetware-at powderhounds skiresort-adv1 snowmag-at snowtrex-freeride telegraph-at travelawaits-at
+AT,Lech,9,9,core shortlist,AT-08-03,Lechtaler Alpen,47.20907,10.14163,Lech am Arlberg,clubmed-alps easyjet-at planetware-at powderhounds skiresort-adv1 snowmag-at snowtrex-freeride telegraph-at travelawaits-at
+CH,Zermatt,8,8,on Snowdesk,,,,,,clubmed-alps easyjet-ch fwt hoppa-ch powderhounds snowtrex-freeride timeout-ch timeout-europe
+FR,Alpe d'Huez,8,8,core shortlist,FR-12,Grandes-Rousses,45.09233,6.07009,,igluski-fr lonelyplanet-fr natgeo-fr powderhounds skiresort-adv2 sno-fr-offpiste snowmag-fr which-europe
+FR,Courchevel,8,8,core shortlist,FR-10,Vanoise,45.41196,6.6345,Courchevel 1850,clubmed-alps easyjet-fr powderhounds skiresort-adv1 sno-fr-offpiste snowmag-fr snowtrex-freeride timeout-europe
+FR,Méribel,8,8,core shortlist,FR-10,Vanoise,45.39841,6.56963,,clubmed-alps easyjet-fr igluski-fr natgeo-fr powderhounds skiresort-adv1 snowmag-fr snowtrex-freeride
+IT,Cortina d'Ampezzo,8,8,core shortlist,IT-34-BL-02,Dolomiti di Ampezzo,46.53871,12.13649,,clubmed-alps kayak-it lonelyplanet-it luxurylondon-it natgeo-it onthesnow-it skiresort-adv1 telegraph-it
+IT,Courmayeur,8,8,core shortlist,IT-23-AO-14,Val Ferret,45.79157,6.97081,,fwt kayak-it lonelyplanet-it luxurylondon-it natgeo-it onthesnow-it powderhounds telegraph-it
+AT,Saalbach,7,7,core shortlist,AT-05-14,Kitzbüheler Alpen Glemmtal,47.39194,12.63853,,easyjet-at planetware-at powderhounds snowmag-at snowtrex-freeride telegraph-at travelawaits-at
+FR,La Plagne,7,7,full list,FR-10,Vanoise,45.50798,6.70723,Belle Plagne,easyjet-fr igluski-fr natgeo-fr skiresort-adv2 sno-fr-offpiste snowmag-fr which-europe
+FR,Tignes,7,7,core shortlist,FR-06,Haute-Tarentaise,45.47014,6.90799,Tignes Le Lac,alpineanswers lonelyplanet-fr powderhounds skiresort-adv1 sno-fr-offpiste snowmag-fr snowtrex-freeride
+IT,Livigno,7,7,core shortlist,IT-25-SO-03,Alpi Retiche Orientali,46.53315,10.13366,,kayak-it lonelyplanet-it onthesnow-it powderhounds skiresort-adv1 telegraph-it which-europe
+AT,Mayrhofen,6,6,core shortlist,AT-07-23,Nördliche Zillertaler Alpen,47.16478,11.85972,,easyjet-at planetware-at skiresort-adv1 snowmag-at telegraph-at travelawaits-at
+AT,Zell am See,6,6,core shortlist,AT-05-14,Kitzbüheler Alpen Glemmtal,47.32384,12.79199,,easyjet-at planetware-at skiresort-adv1 snowmag-at telegraph-at travelawaits-at
+AT,Zürs,6,6,core shortlist,AT-08-03,Lechtaler Alpen,47.17171,10.16266,,easyjet-at planetware-at powderhounds skiresort-adv1 telegraph-at travelawaits-at
+CH,St. Moritz,6,6,on Snowdesk,,,,,,easyjet-ch hoppa-ch skiresort-adv1 snowtrex-freeride timeout-ch which-europe
+FR,Avoriaz,6,6,core shortlist,FR-01,Chablais,46.19176,6.77529,,lonelyplanet-fr natgeo-fr powderhounds skiresort-adv2 sno-fr-offpiste snowmag-fr
+FR,Morzine,6,6,core shortlist,FR-01,Chablais,46.1823,6.70181,,easyjet-fr igluski-fr lonelyplanet-fr powderhounds skiresort-adv2 timeout-europe
+IT,Cervinia,6,6,core shortlist,IT-23-AO-20,Cervinia e Alta Valpelline,45.93589,7.63291,Breuil-Cervinia,kayak-it lonelyplanet-it luxurylondon-it natgeo-it telegraph-it timeout-europe
+IT,Champoluc,6,6,core shortlist,IT-23-AO-07,Media Val d'Ayas-Brusson,45.83355,7.72731,,kayak-it lonelyplanet-it powderhounds skiresort-adv2 snowtrex-freeride telegraph-it
+IT,Selva di Val Gardena,6,6,core shortlist,IT-32-BZ-18,Dolomiti di Gardena,46.55725,11.75675,Selva (Wolkenstein),kayak-it lonelyplanet-it luxurylondon-it onthesnow-it skiresort-adv2 which-europe
+AT,Obergurgl,5,5,core shortlist,AT-07-21,Gurgler Gruppe,46.87174,11.02881,,easyjet-at planetware-at skiresort-adv1 snowmag-at telegraph-at
+AT,Sölden,5,5,core shortlist,AT-07-22,Stubaier Alpen Mitte,46.96496,11.01135,,planetware-at powderhounds skiresort-adv1 snowmag-at telegraph-at
+CH,Andermatt,5,5,on Snowdesk,,,,,,easyjet-ch fwt hoppa-ch powderhounds snowtrex-freeride
+CH,Davos,5,5,on Snowdesk,,,,,,alpineanswers clubmed-alps hoppa-ch powderhounds skiresort-adv2
+CH,Engelberg,5,5,on Snowdesk,,,,,,easyjet-ch powderhounds snowtrex-freeride timeout-ch tripcom-ch
+CH,Grindelwald,5,5,on Snowdesk,,,,,,easyjet-ch hoppa-ch powderhounds timeout-ch which-europe
+FR,La Rosière,5,5,core shortlist,FR-06,Haute-Tarentaise,45.62656,6.85005,,easyjet-fr igluski-fr natgeo-fr powderhounds skiresort-adv1
+FR,Les 2 Alpes,5,5,core shortlist,FR-15,Oisans,45.01248,6.12425,Les Deux Alpes,igluski-fr skiresort-adv2 sno-fr-offpiste snowmag-fr which-europe
+IT,Alagna,5,5,core shortlist,IT-21-VB-01,Alpi Pennine di Confine,45.85147,7.93826,Alagna - Valsesia,powderhounds skiresort-adv2 snowmag-offpiste snowtrex-freeride telegraph-it
+IT,La Thuile,5,5,core shortlist,IT-23-AO-15,Val di La Thuile,45.71209,6.94764,,kayak-it natgeo-it powderhounds skiresort-adv1 telegraph-it
+IT,Madonna di Campiglio,5,5,core shortlist,IT-32-TN-04,Brenta settentrionale - Peller,46.22612,10.82701,,kayak-it lonelyplanet-it luxurylondon-it natgeo-it skiresort-adv1
+AT,Fieberbrunn,4,4,core shortlist,AT-07-18,Kitzbüheler Alpen Wildseeloder,47.47741,12.54175,,fwt powderhounds snowtrex-freeride telegraph-at
+AT,Neustift im Stubaital,4,4,core shortlist,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.11099,11.30588,Neustift,skiresort-adv1 snowmag-at telegraph-at tripcom-at
+AT,Serfaus,4,4,core shortlist,AT-07-13,Samnaungruppe,47.03892,10.60606,,skiresort-adv1 snowmag-at telegraph-at travelawaits-at
+CH,Arosa,4,4,on Snowdesk,,,,,,hoppa-ch powderhounds skiresort-adv1 snowtrex-freeride
+CH,Laax,4,4,on Snowdesk,,,,,,easyjet-ch hoppa-ch snowtrex-freeride timeout-ch
+CH,Mürren,4,4,on Snowdesk,,,,,,easyjet-ch hoppa-ch powderhounds skiresort-adv1
+CH,Saas-Fee,4,4,on Snowdesk,,,,,,clubmed-alps easyjet-ch fwt hoppa-ch
+FR,Les Arcs,4,4,core shortlist,FR-06,Haute-Tarentaise,45.57291,6.78174,Arc 1800,powderhounds skiresort-adv2 sno-fr-offpiste snowmag-fr
+FR,Serre Chevalier,4,4,core shortlist,FR-13,Thabor,44.93257,6.58903,Chantemerle,easyjet-fr natgeo-fr skiresort-adv2 snowmag-fr
+IT,Sestriere,4,4,core shortlist,IT-21-TO-02,Valli Susa e Chisone,44.9579,6.87673,,lonelyplanet-it onthesnow-it skiresort-adv2 snowtrex-freeride
+AT,Bad Gastein,3,3,core shortlist,AT-05-05,Goldberggruppe Mitte,47.11026,13.13377,,planetware-at powderhounds telegraph-at
+AT,Ellmau,3,3,core shortlist,AT-07-17,Westliche Kitzbüheler Alpen,47.51076,12.301,,skiresort-adv1 snowmag-at telegraph-at
+AT,Innsbruck,3,3,core shortlist,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.26857,11.40176,,easyjet-at snowmag-at telegraph-at
+AT,Kaprun,3,3,core shortlist,AT-05-10,Glocknergruppe Nord,47.26763,12.75367,,skiresort-adv1 snowtrex-freeride telegraph-at
+AT,Obertauern,3,3,core shortlist,AT-05-04,Niedere Tauern Alpenhauptkamm,47.24656,13.55576,,skiresort-adv2 telegraph-at travelawaits-at
+AT,Schladming,3,3,core shortlist,AT-06-04,Schladminger Tauern,47.39535,13.68849,Schladming am Dachstein,snowmag-at travelawaits-at tripcom-at
+AT,Söll,3,3,full list,AT-07-17,Westliche Kitzbüheler Alpen,47.50287,12.19328,,easyjet-at snowmag-at telegraph-at
+AT,Warth,3,3,core shortlist,AT-08-03,Lechtaler Alpen,47.25982,10.18042,,alpineanswers powderhounds skiresort-adv1
+CH,Crans-Montana,3,3,on Snowdesk,,,,,,easyjet-ch hoppa-ch skiresort-adv1
+CH,Gstaad,3,3,on Snowdesk,,,,,,clubmed-alps easyjet-ch hoppa-ch
+CH,Klosters,3,3,on Snowdesk,,,,,,alpineanswers hoppa-ch skiresort-adv2
+CH,Lenzerheide,3,3,on Snowdesk,,,,,,powderhounds skiresort-adv1 snowtrex-freeride
+CH,Riederalp,3,3,on Snowdesk,,,,,,skiresort-adv2 timeout-ch tripcom-ch
+CH,Wengen,3,3,on Snowdesk,,,,,,easyjet-ch hoppa-ch powderhounds
+FR,Bonneval-sur-Arc,3,3,core shortlist,FR-11,Haute-Maurienne,45.37172,7.05093,,powderhounds snowmag-fr snowmag-offpiste
+FR,La Grave,3,3,core shortlist,FR-12,Grandes-Rousses,45.04516,6.30746,,fwt snowmag-fr snowmag-offpiste
+FR,Les Gets,3,3,core shortlist,FR-01,Chablais,46.15525,6.66627,,igluski-fr skiresort-adv2 snowmag-fr
+FR,Megève,3,3,core shortlist,FR-03,Mont-Blanc,45.85574,6.61787,,lonelyplanet-fr natgeo-fr skiresort-adv2
+IT,Alta Badia,3,3,core shortlist,IT-32-BZ-18,Dolomiti di Gardena,46.55228,11.8743,Corvara (Kurfar),kayak-it lonelyplanet-it onthesnow-it
+IT,Gressoney,3,3,core shortlist,IT-23-AO-08,Media Valle del Lys,45.82872,7.82376,Gressoney-La-Trinité,natgeo-it powderhounds skiresort-adv2
+IT,Sauze d'Oulx,3,3,core shortlist,IT-21-TO-02,Valli Susa e Chisone,45.02571,6.8557,,natgeo-it skiresort-adv2 telegraph-it
+AT,Alpbach,2,2,core shortlist,AT-07-17,Westliche Kitzbüheler Alpen,47.39997,11.94686,,skiresort-adv2 telegraph-at
+AT,Axams,2,2,full list,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.23016,11.28022,,skiresort-adv1 telegraph-at
+AT,Damüls,2,2,core shortlist,AT-08-01,Bregenzerwaldgebirge,47.28069,9.8904,,skiresort-adv1 snowmag-at
+AT,Gerlos,2,2,full list,AT-07-17,Westliche Kitzbüheler Alpen,47.226,12.03892,,skiresort-adv1 tripcom-at
+AT,Hintertux,2,2,core shortlist,AT-07-15,Tuxer Alpen West,47.11204,11.6798,,powderhounds telegraph-at
+AT,Kaunertal,2,2,full list,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.03074,10.74736,Feichten im Kaunertal,powderhounds tripcom-at
+AT,Leogang,2,2,full list,AT-05-18,Loferer und Leoganger Steinberge,47.44123,12.75179,,powderhounds telegraph-at
+AT,Lermoos,2,2,full list,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,47.40095,10.87939,,skiresort-adv2 telegraph-at
+AT,Maria Alm,2,2,full list,AT-05-13,Dientner Grasberge,47.40505,12.89924,,skiresort-adv2 telegraph-at
+AT,Nauders,2,2,core shortlist,AT-07-19,Glockturmgruppe,46.89122,10.50169,,powderhounds skiresort-adv2
+AT,Pitztal,2,2,full list,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.06211,10.8493,St. Leonhard im Pitztal,powderhounds tripcom-at
+AT,Schruns,2,2,core shortlist,AT-08-04,Verwallgruppe West,47.07538,9.91529,,powderhounds skiresort-adv1
+AT,Seefeld,2,2,core shortlist,AT-07-03,Mieminger Gebirge,47.33075,11.1879,,telegraph-at timeout-europe
+AT,Zell am Ziller,2,2,full list,AT-07-23,Nördliche Zillertaler Alpen,47.23236,11.88457,,telegraph-at tripcom-at
+CH,Champéry,2,2,on Snowdesk,,,,,,skiresort-adv2 tripcom-ch
+CH,Disentis,2,2,on Snowdesk,,,,,,powderhounds skiresort-adv2
+CH,Flumserberg,2,2,on Snowdesk,,,,,,skiresort-adv1 tripcom-ch
+CH,Lauchernalp,2,2,on Snowdesk,,,,,Lötschental,powderhounds skiresort-adv1
+CH,Les Diablerets,2,2,on Snowdesk,,,,,,powderhounds tripcom-ch
+CH,Pontresina,2,2,on Snowdesk,,,,,,powderhounds skiresort-adv2
+CH,Silvaplana,2,2,on Snowdesk,,,,,,skiresort-adv2 snowtrex-freeride
+FR,Argentière,2,2,core shortlist,FR-03,Mont-Blanc,45.97592,6.92186,,alpineanswers skiresort-adv2
+FR,Les Menuires,2,2,core shortlist,FR-10,Vanoise,45.32947,6.53363,,easyjet-fr skiresort-adv1
+FR,Sainte-Foy-Tarentaise,2,2,core shortlist,FR-06,Haute-Tarentaise,45.57722,6.89472,Sainte-Foy en Tarentaise,natgeo-fr powderhounds
+FR,St Gervais,2,2,core shortlist,FR-03,Mont-Blanc,45.89187,6.71209,Saint Gervais les Bains,easyjet-fr skiresort-adv2
+IT,Bormio,2,2,core shortlist,IT-25-SO-03,Alpi Retiche Orientali,46.46592,10.37107,,lonelyplanet-it skiresort-adv1
+IT,Canazei,2,2,core shortlist,IT-32-TN-16,Valle di Fassa,46.47521,11.76961,,kayak-it natgeo-it
+IT,Madesimo,2,2,core shortlist,IT-25-SO-01,Alpi Retiche Occidentali,46.43724,9.35881,,kayak-it telegraph-it
+IT,Ortisei,2,2,core shortlist,IT-32-BZ-18,Dolomiti di Gardena,46.57377,11.66567,Ortisei (St. Ulrich),natgeo-it telegraph-it
+IT,Pila,2,2,core shortlist,IT-23-AO-04,Pollein e Saint-Marcel,45.68859,7.30762,Pila 1800,kayak-it telegraph-it
+IT,Ponte di Legno,2,2,core shortlist,IT-25-BS-01,Adamello,46.25838,10.51186,,skiresort-adv1 telegraph-it
+IT,San Vigilio di Marebbe,2,2,full list,IT-32-BZ-19,Dolomiti di Braies,46.70003,11.93318,St. Vigil (San Vigilio),skiresort-adv2 telegraph-it
+AT,Altaussee,1,1,full list,AT-06-02,Totes Gebirge Süd,47.63927,13.76356,,skiresort-adv2
+AT,Bad Hofgastein,1,1,core shortlist,AT-05-09,Goldberggruppe Nord,47.17092,13.106,,telegraph-at
+AT,Bad Kleinkirchheim,1,1,full list,AT-02-04,Nockberge,46.81341,13.78845,,telegraph-at
+AT,Flachau,1,1,core shortlist,AT-05-08,Niedere Tauern Nord,47.34942,13.38938,,telegraph-at
+AT,Flattach,1,1,full list,AT-02-01,Glocknergruppe,46.93467,13.11903,,tripcom-at
+AT,Fulpmes,1,1,full list,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.15438,11.34995,,skiresort-adv2
+AT,Galtür,1,1,core shortlist,AT-07-10,Verwallgruppe Mitte,46.96833,10.18866,,telegraph-at
+AT,Gargellen,1,1,core shortlist,AT-08-05,Rätikon,46.96748,9.91924,,powderhounds
+AT,Going,1,1,full list,AT-07-06,Kaisergebirge - Waidringer Alpen,47.51461,12.32628,,telegraph-at
+AT,Haus im Ennstal,1,1,full list,AT-06-04,Schladminger Tauern,47.40908,13.7693,,tripcom-at
+AT,Hinterglemm,1,1,core shortlist,AT-05-14,Kitzbüheler Alpen Glemmtal,47.37875,12.59329,,telegraph-at
+AT,Hochfügen,1,1,full list,AT-07-16,Tuxer Alpen Ost,47.26972,11.777,,skiresort-adv1
+AT,Hopfgarten,1,1,full list,AT-07-17,Westliche Kitzbüheler Alpen,47.45017,12.15607,,telegraph-at
+AT,Igls,1,1,full list,AT-07-15,Tuxer Alpen West,47.23173,11.40931,,telegraph-at
+AT,Kals am Großglockner,1,1,core shortlist,AT-07-26,Glocknergruppe,47.00474,12.64128,,skiresort-adv1
+AT,Kirchberg,1,1,full list,AT-07-17,Westliche Kitzbüheler Alpen,47.4442,12.31911,Kirchberg in Tirol,telegraph-at
+AT,Kreischberg,1,1,full list,AT-06-18,"Murberge, Gurktaler Alpen",47.10294,14.09748,St. Georgen ob Murau,tripcom-at
+AT,Kühtai,1,1,core shortlist,AT-07-09,Grieskogelgruppe,47.21309,11.02015,,powderhounds
+AT,Mellau,1,1,core shortlist,AT-08-01,Bregenzerwaldgebirge,47.3496,9.88405,,skiresort-adv1
+AT,Nassfeld,1,1,core shortlist,AT-02-15,Karnische Alpen Mitte,46.56538,13.27498,Sonnenalpe Nassfeld,telegraph-at
+AT,Neukirchen am Großvenediger,1,1,full list,AT-05-15,Kitzbüheler Alpen Oberpinzgau,47.25202,12.2789,,skiresort-adv2
+AT,Niederau,1,1,full list,AT-07-17,Westliche Kitzbüheler Alpen,47.45076,12.08741,,telegraph-at
+AT,Oetz,1,1,full list,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.20236,10.89674,,skiresort-adv2
+AT,Scheffau,1,1,full list,AT-07-06,Kaisergebirge - Waidringer Alpen,47.52576,12.24898,Scheffau am Wilden Kaiser,telegraph-at
+AT,Semmering,1,1,full list,AT-06-12,Mürztaler Alpen,47.63366,15.82804,,tripcom-at
+AT,St Christoph,1,1,core shortlist,AT-07-07,Lechtaler Alpen West,47.12737,10.21355,St. Christoph am Arlberg,telegraph-at
+AT,St Johann in Tirol,1,1,full list,AT-07-06,Kaisergebirge - Waidringer Alpen,47.52475,12.41996,,telegraph-at
+AT,St. Jakob im Defereggental,1,1,full list,AT-07-25,Lasörlinggruppe,46.91663,12.32851,St. Jakob in Defereggen,skiresort-adv2
+AT,Tauplitz,1,1,full list,AT-06-02,Totes Gebirge Süd,47.56386,14.0159,,skiresort-adv1
+AT,Wagrain,1,1,full list,AT-05-08,Niedere Tauern Nord,47.33168,13.29998,,telegraph-at
+AT,Westendorf,1,1,full list,AT-07-17,Westliche Kitzbüheler Alpen,47.43371,12.21719,,telegraph-at
+CH,Adelboden,1,1,on Snowdesk,,,,,,skiresort-adv2
+CH,Atzmännig,1,1,missing,,,,,,tripcom-ch
+CH,Elm,1,1,on Snowdesk,,,,,,skiresort-adv2
+CH,Grimentz,1,1,on Snowdesk,,,,,,snowmag-offpiste
+CH,Hoch-Ybrig,1,1,on Snowdesk,,,,,,tripcom-ch
+CH,Lenk,1,1,on Snowdesk,,,,,,skiresort-adv2
+CH,Nendaz,1,1,on Snowdesk,,,,,,skiresort-adv1
+CH,Rigi,1,1,on Snowdesk,,,,,,tripcom-ch
+CH,Samnaun,1,1,on Snowdesk,,,,,,skiresort-adv1
+CH,Sedrun,1,1,on Snowdesk,,,,,,powderhounds
+CH,Villars-sur-Ollon,1,1,on Snowdesk,,,,,,timeout-ch
+FR,Châtel,1,1,core shortlist,FR-01,Chablais,46.2656,6.83103,,skiresort-adv2
+FR,Flaine,1,1,core shortlist,FR-01,Chablais,46.00617,6.68442,,skiresort-adv2
+FR,Flumet,1,1,full list,FR-02,Aravis,45.81799,6.51352,,easyjet-fr
+FR,Hirmentaz-Bellevaux,1,1,full list,FR-01,Chablais,46.24663,6.50587,Bellevaux-Hirmentaz,lonelyplanet-fr
+FR,La Clusaz,1,1,core shortlist,FR-02,Aravis,45.9046,6.42583,,easyjet-fr
+FR,La Norma,1,1,full list,FR-11,Haute-Maurienne,45.20159,6.69778,,powderhounds
+FR,Les Saisies,1,1,core shortlist,FR-05,Beaufortain,45.75547,6.54118,,easyjet-fr
+FR,Montgenèvre,1,1,core shortlist,FR-13,Thabor,44.93136,6.71915,,skiresort-adv2
+FR,Métabief,1,1,full list,,,46.77105,6.34894,,lonelyplanet-fr
+FR,Notre-Dame-de-Bellecombe,1,1,full list,FR-05,Beaufortain,45.80918,6.51658,,easyjet-fr
+FR,Praz-sur-Arly,1,1,full list,FR-03,Mont-Blanc,45.8368,6.56747,,easyjet-fr
+FR,Saint-Martin-de-Belleville,1,1,full list,FR-10,Vanoise,45.37869,6.50394,,lonelyplanet-fr
+FR,Samoëns,1,1,core shortlist,FR-01,Chablais,46.0827,6.723,,skiresort-adv2
+FR,Val Cenis,1,1,full list,FR-11,Haute-Maurienne,45.29062,6.91218,Lanslevillard,snowmag-fr
+FR,Valloire,1,1,core shortlist,FR-09,Maurienne,45.16687,6.4298,,natgeo-fr
+IT,Arabba,1,1,core shortlist,IT-34-BL-01,Dolomiti Agordine e Zoldano,46.49688,11.87439,,telegraph-it
+IT,Bardonecchia,1,1,core shortlist,IT-21-TO-02,Valli Susa e Chisone,45.075,6.70095,,telegraph-it
+IT,Carezza,1,1,full list,IT-32-BZ-18,Dolomiti di Gardena,46.40984,11.58789,Carezza (Karersee),skiresort-adv2
+IT,Castelrotto,1,1,full list,IT-32-BZ-18,Dolomiti di Gardena,46.56686,11.56174,Castelrotto (Kastelruth),kayak-it
+IT,Cavalese,1,1,full list,IT-32-TN-09,Latemar,46.28939,11.45805,,lonelyplanet-it
+IT,Corvara,1,1,core shortlist,IT-32-BZ-18,Dolomiti di Gardena,46.55228,11.8743,Corvara (Kurfar),natgeo-it
+IT,Folgarida,1,1,full list,IT-32-TN-04,Brenta settentrionale - Peller,46.30007,10.86657,,telegraph-it
+IT,La Villa,1,1,full list,IT-32-BZ-18,Dolomiti di Gardena,46.58526,11.90281,La Villa (Stern),telegraph-it
+IT,Marilleva,1,1,full list,IT-32-TN-19,"Sole, Pejo e Rabbi",46.31484,10.81421,,telegraph-it
+IT,Obereggen,1,1,full list,IT-32-BZ-18-02,Dolomiti di Gardena,46.38419,11.52825,,skiresort-adv2
+IT,Racines,1,1,full list,IT-32-BZ-04,Alpi dello Stubai meridionali,46.86527,11.30738,Bichl (Colle),kayak-it
+IT,San Cassiano,1,1,full list,IT-32-BZ-19,Dolomiti di Braies,46.57083,11.93656,San Cassiano (St. Kassian),telegraph-it
+IT,Valtournenche,1,1,core shortlist,IT-23-AO-24,Valtournenche,45.88029,7.6248,,kayak-it

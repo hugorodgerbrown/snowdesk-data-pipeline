@@ -285,7 +285,20 @@ class TestResortSheet:
         """Every live sheet row becomes a Resort when its region exists."""
         rows = live_sheet_rows()
         for region_id in {row["region"] for row in rows}:
-            MicroRegionFactory.create(region_id=region_id, name=f"Region {region_id}")
+            if region_id.startswith("CH-"):
+                MicroRegionFactory.create(
+                    region_id=region_id, name=f"Region {region_id}"
+                )
+            else:
+                # SNOW-1510: a resort outside Switzerland carries no canton,
+                # so its region must be under a non-Swiss major region.
+                non_swiss_micro_region(
+                    country=region_id[:2],
+                    major_prefix=region_id[:2] + "-X",
+                    name_en=region_id[:2],
+                    region_id=region_id,
+                    name=f"Region {region_id}",
+                )
 
         call_command("import_resorts", commit=True, verbosity=0)
         assert Resort.objects.count() == len(rows)
@@ -378,9 +391,12 @@ class TestResortTier:
         region's bulletin — the one failure mode that is invisible on the
         map but wrong in the product.
         """
-        from apps.regions.services.point_match import region_for_point
+        from apps.regions.services.point_match import point_in_polygon
 
-        call_command("loaddata", "eaws_CH", verbosity=0)
+        # SNOW-1510: the sheet lists resorts in Austria, France and Italy too.
+        for fixture in ("eaws_CH", "eaws_AT", "eaws_FR", "eaws_IT"):
+            call_command("loaddata", fixture, verbosity=0)
+        boundaries = dict(MicroRegion.objects.values_list("region_id", "boundary"))
 
         imported = [
             row
@@ -389,17 +405,21 @@ class TestResortTier:
         ]
         assert imported, "expected the sheet to carry sheet-imported rows"
 
-        mismatched = []
-        for row in imported:
-            matched = region_for_point(float(row["latitude"]), float(row["longitude"]))
-            expected = row["region"]
-            if matched is None or matched.region_id != expected:
-                found = matched.region_id if matched else None
-                mismatched.append(f"{row['name']}: {expected} != {found}")
+        # The named region's own boundary must hold the pin. Not "the first
+        # region containing it": ALBINA publishes a parent region beside the
+        # finer ones it splits into (AT-07-17 and AT-07-17-01), so a point
+        # lies inside both, and either is a region with a bulletin.
+        mismatched = [
+            f"{row['name']}: {row['region']}"
+            for row in imported
+            if not point_in_polygon(
+                float(row["longitude"]),
+                float(row["latitude"]),
+                boundaries.get(row["region"]),
+            )
+        ]
 
-        assert not mismatched, "coordinate/region disagreement: " + "; ".join(
-            mismatched
-        )
+        assert not mismatched, "pin outside its own region: " + "; ".join(mismatched)
 
 
 class TestResortGeocodeSource:
@@ -479,3 +499,21 @@ class TestResortRetirement:
         """A new resort of the same name gets a suffix, not the retired slug."""
         ResortFactory.create(name="Aigle", retired=True)
         assert ResortFactory.create(name="Aigle").slug == "aigle-2"
+
+
+@pytest.mark.django_db
+class TestResortCuration:
+    """SNOW-1510: a resort is listed before it is curated."""
+
+    def test_a_new_resort_is_curated_by_default(self) -> None:
+        """Every resort before SNOW-1510 was curated, so the default is True."""
+        resort = ResortFactory.create()
+        resort.refresh_from_db()
+        assert resort.curated is True
+
+    def test_curated_and_listed_split_the_table(self) -> None:
+        """``curated()`` and ``listed()`` are each other's complement."""
+        curated = ResortFactory.create(name="Verbier")
+        listed = ResortFactory.create(name="Valloire", curated=False)
+        assert list(Resort.objects.curated()) == [curated]
+        assert list(Resort.objects.listed()) == [listed]

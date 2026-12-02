@@ -303,6 +303,9 @@ class ResortFactory(factory.django.DjangoModelFactory[Resort]):
     website = ""
     why_it_matters = ""
     tier = Resort.Tier.STANDARD
+    # SNOW-1510: every resort before it was curated; pass curated=False
+    # for a listed one.
+    curated = True
     num_lifts = None
     num_runs = None
     total_piste_km = None

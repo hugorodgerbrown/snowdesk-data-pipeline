@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>SNOW-1510 resort list</title>
+<style>
+/* VOICE work. IDEA a gazetteer sheet: the map, then the register.
+   PICTURE every FR/AT/IT avalanche region, new resorts as pins.
+   COLOUR white ground, ink, one blue for pins, pale grey regions.
+   TYPE system sans. LAYOUT map full width, table under it. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141618);--ink:light-dark(#15191c,#e8eaec);--quiet:light-dark(#5d656c,#9aa3ab);--line:light-dark(#e2e5e8,#2c3136);--region:light-dark(#eef1f3,#1d2125);--used:light-dark(#dbe7f6,#1f3048);--pin:light-dark(#1f5fbf,#7fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding-block:28px 64px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(26px,4vw,36px);line-height:1.1;letter-spacing:-.02em;margin:0 0 8px}
+p{margin:0 0 20px;color:var(--quiet);max-width:70ch}
+.fig{position:relative;height:min(62vh,560px);min-height:320px;margin:0 0 28px;border-bottom:1px solid var(--line)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-size:12px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:3px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+.alt{color:var(--quiet)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+</style></head><body><main>
+<h1>{{COUNT}} new resorts for France, Austria and Italy</h1>
+<p>{{SPLIT}}. Each goes in listed, not curated: a pin, its avalanche region and a borrowed forecast. Shaded regions hold at least one new resort; hover or tap a pin for its name.</p>
+<div class="fig" id="fig"><svg id="map" role="img" aria-label="Map of the new resort pins over the avalanche regions"></svg></div>
+<div class="scroll"><table><thead><tr><th>Resort · other name</th><th>Country</th><th>Avalanche region</th><th>Tier</th><th>Source</th></tr></thead>
+<tbody>
+{{ROWS}}
+</tbody></table></div>
+</main>
+<script>
+{
+const pins={{PINS}};const regions={{OUTLINES}};
+const s=document.getElementById('map');const box=document.getElementById('fig');
+const rings=g=>g.type==='Polygon'?[g.coordinates]:g.coordinates;
+let x0=180,x1=-180,y0=90,y1=-90;
+for(const f of regions.features)for(const poly of rings(f.geometry))for(const [x,y] of poly[0]){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+const k=Math.cos((y0+y1)/2*Math.PI/180);
+const draw=()=>{const W=box.clientWidth,H=box.clientHeight,m=8;
+const sc=Math.min((W-2*m)/((x1-x0)*k),(H-2*m)/(y1-y0));
+const ox=(W-(x1-x0)*k*sc)/2,oy=(H-(y1-y0)*sc)/2;
+const P=([x,y])=>[(ox+(x-x0)*k*sc).toFixed(1),(oy+(y1-y)*sc).toFixed(1)];
+const path=g=>rings(g).map(poly=>poly.map(r=>'M'+r.map(p=>P(p).join(',')).join('L')+'Z').join('')).join('');
+const reg=regions.features.map(f=>`<path d="${path(f.geometry)}" fill="var(${f.properties.used?'--used':'--region'})" stroke="var(--line)" stroke-width="0.6"/>`).join('');
+const dots=pins.map(p=>{const [x,y]=P([p.lon,p.lat]);return `<circle cx="${x}" cy="${y}" r="4" fill="var(--pin)" stroke="var(--bg)" stroke-width="1.2"><title></title></circle>`}).join('');
+s.innerHTML=reg+dots;
+s.querySelectorAll('circle title').forEach((t,i)=>{t.textContent=pins[i].name});};
+const ro=new ResizeObserver(draw);ro.observe(box);
+}
+</script></body></html>

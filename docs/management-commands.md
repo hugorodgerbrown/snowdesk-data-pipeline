@@ -383,7 +383,7 @@ against a live DB exercises them as a side benefit.
 Load the region/resort reference data first, then seed:
 
 ```bash
-uv run python manage.py loaddata eaws_CH
+uv run python manage.py loaddata eaws_CH eaws_AT eaws_FR eaws_IT
 uv run python manage.py import_resorts --commit
 uv run python manage.py seed_test_data --all --commit
 ```
@@ -2402,7 +2402,7 @@ Martigny-Verbier region for April 2026 plus map-coverage bulletins and is
 suitable for most UI work:
 
 ```bash
-uv run python manage.py loaddata eaws_CH
+uv run python manage.py loaddata eaws_CH eaws_AT eaws_FR eaws_IT
 uv run python manage.py import_resorts --commit
 uv run python manage.py seed_test_data --all --commit
 ```

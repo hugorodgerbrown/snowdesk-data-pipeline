@@ -61,7 +61,9 @@ class TestRoundTrip:
         source: if a column were dropped, mis-rendered or reordered by the
         dumper, this test fails with the exact diff.
         """
-        call_command("loaddata", "eaws_CH", verbosity=0)
+        # SNOW-1510: the sheet lists resorts in Austria, France and Italy too.
+        for fixture in ("eaws_CH", "eaws_AT", "eaws_FR", "eaws_IT"):
+            call_command("loaddata", fixture, verbosity=0)
         call_command("import_resorts", commit=True, verbosity=0)
 
         assert render_resorts_sheet(COMMITTED_SHEET) == COMMITTED_SHEET.read_text(
@@ -295,3 +297,21 @@ class TestRenderedValues:
 
         row = _rows(render_resorts_sheet(sheet))[0]
         assert (row["status"], row["retired_at"], row["retired_note"]) == ("", "", "")
+
+    def test_curated_is_blank_and_uncurated_is_false(self, tmp_path: Path) -> None:
+        """SNOW-1510: ``curated`` is blank for the default and ``false`` otherwise."""
+        region = MicroRegionFactory.create(region_id="CH-4115")
+        curated = ResortFactory.create(name="Verbier", region=region)
+        listed = ResortFactory.create(name="Bruson", region=region, curated=False)
+        sheet = tmp_path / "resorts.tsv"
+        _write_sheet(
+            sheet,
+            [
+                {"uuid": str(curated.uuid), "name": "Verbier"},
+                {"uuid": str(listed.uuid), "name": "Bruson"},
+            ],
+        )
+
+        rows = _rows(render_resorts_sheet(sheet))
+        assert [row["curated"] for row in rows] == ["", "false"]
+        assert SHEET_COLUMNS[-1] == "curated"

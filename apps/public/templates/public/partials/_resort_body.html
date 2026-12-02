@@ -43,12 +43,24 @@ Context (beyond what each included partial documents):
   target_date     — the day shown; ``is_today`` — whether it is today.
   forecast_points — the forecast's (``_resort_forecast.html``).
   in_map          — bool: rendered inside the map's place sheet.
+  listed          — bool: the resort is not curated (SNOW-1510). A resort
+                    listed before it is curated
+                    (docs/decisions/a-resort-is-listed-before-it-is-curated.md)
+                    — leads with the status ladder
+                    (includes/_place_status_ladder.html, ``ladder_reached``
+                    steps lit: Described once a fact is set).
+  forecast_source — the NearestForecast an uncurated resort's Base forecast
+                    is borrowed from, named under the forecast; None for a
+                    point read for itself.
   section_day, another_day — the place sheet only: the day the bulletin
                     and weather eyebrows name (includes/_dated_eyebrow.html,
                     Hugo, 29 Oct 2026). Absent on the page.
 {% endcomment %}
 <div class="flex flex-col gap-8{% if not in_map %} lg:flex-row lg:items-start lg:gap-10{% endif %}">
     <div class="flex min-w-0 flex-col {% if in_map %}gap-6{% else %}gap-12 lg:flex-1{% endif %}">
+        {% if listed %}
+            {% include "includes/_place_status_ladder.html" with reached=ladder_reached only %}
+        {% endif %}
         {# The way to the region's bulletin leads: the danger is the region's. #}
         <section aria-labelledby="resort-region-heading" data-testid="resort-region">
             {% if bulletin_source_label %}
@@ -84,7 +96,15 @@ Context (beyond what each included partial documents):
                 {% endif %}
             </div>
         </section>
-        {% if forecast_points %}
+        {% if forecast_points and forecast_source %}
+            {# SNOW-1510: a borrowed forecast names its point, under the card. #}
+            <div>
+                {% include "public/partials/_resort_forecast.html" %}
+                <p class="mt-2 text-meta text-text-3" data-testid="resort-forecast-source">
+                    {% include "includes/_forecast_source.html" with source=forecast_source anchor="resort" only %}
+                </p>
+            </div>
+        {% elif forecast_points %}
             {% include "public/partials/_resort_forecast.html" %}
         {% endif %}
         {% if in_map %}

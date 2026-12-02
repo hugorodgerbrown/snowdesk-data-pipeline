@@ -342,7 +342,7 @@ else
     if seed_log=$(
         "${DJANGO_ENV[@]}" .venv/bin/python manage.py migrate --noinput 2>&1 &&
         "${DJANGO_ENV[@]}" .venv/bin/python manage.py sync_waffle_flags --commit 2>&1 &&
-        "${DJANGO_ENV[@]}" .venv/bin/python manage.py loaddata eaws_CH 2>&1 &&
+        "${DJANGO_ENV[@]}" .venv/bin/python manage.py loaddata eaws_CH eaws_AT eaws_FR eaws_IT 2>&1 &&
         "${DJANGO_ENV[@]}" .venv/bin/python manage.py import_resorts --commit 2>&1 &&
         "${DJANGO_ENV[@]}" .venv/bin/python manage.py seed_test_data --all --commit 2>&1
     ); then
