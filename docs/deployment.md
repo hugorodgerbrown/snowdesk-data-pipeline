@@ -477,9 +477,12 @@ code was tested. [`bin/ci-release-already-tested`](../bin/ci-release-already-tes
 answers "tested" only for a push to `main` of a one-parent commit that changes
 `VERSION` and at most `DEPLOY_STEPS`, whose parent's latest `Static analysis`,
 `Run tests`, `Playwright smoke tests` and `JS unit tests and type check` runs
-all concluded `success`. `Static analysis` and `Run tests` then skip through
-`Detect skippable diff`; the e2e and JS jobs skip their steps and report
-success. A failed, cancelled, skipped or unfinished parent run, or any API
+all concluded `success`. `Static analysis` then skips through
+`Detect skippable diff`, and `Run tests` runs only
+`tests/core/test_remote_commands.py`, the one test that reads `DEPLOY_STEPS`:
+the release PR ran it against the PR's base, and `main` may have moved since,
+renaming a command a deploy step names. The e2e and JS jobs skip their steps
+and report success. A failed, cancelled, skipped or unfinished parent run, or any API
 error, means the suites run as before. So the "Release branch" ruleset still
 reads a check that stands for a full green run of the same code, and
 `release-sync.yml` advances `release` in about a minute instead of the

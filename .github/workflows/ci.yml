@@ -64,9 +64,12 @@ jobs:
       # bin/ci-release-already-tested). Anything else falls through to "true".
       code: ${{ steps.filter.outputs.code || (steps.tested.outputs.tested == 'true' && 'false') || 'true' }}
       # "true" for a release PR (bin/cut-release): its diff is VERSION and
-      # DEPLOY_STEPS and nothing else. `Run tests` then runs only the test
-      # that reads DEPLOY_STEPS; see the test job.
-      release: ${{ steps.filter.outputs.release || 'false' }}
+      # DEPLOY_STEPS and nothing else, or a PR whose only code-like change is
+      # DEPLOY_STEPS. `Run tests` then runs only the test that reads
+      # DEPLOY_STEPS; see the test job. Also "true" for the merged release
+      # commit on main that skips the suites: the PR's run checked its
+      # DEPLOY_STEPS against the PR's base, which main may have moved past.
+      release: ${{ steps.filter.outputs.release || steps.tested.outputs.tested || 'false' }}
     steps:
       - name: Check the PR diff for non-docs files
         id: filter
@@ -88,15 +91,22 @@ jobs:
             case "$f" in
               # `VERSION` and `DEPLOY_STEPS` are a release PR
               # (bin/cut-release): the same tree main was tested on, plus the
-              # release ordinal and its deploy steps, neither of which any
-              # test reads from the checkout. The push run on the merged
-              # commit tests it again, and that is the run the "Release
-              # branch" ruleset actually reads. tests/bin/test_cut_release.py
-              # holds this list to the files the script commits.
+              # release ordinal and its deploy steps. No test reads VERSION;
+              # DEPLOY_STEPS is read by one, which runs alone (release=true,
+              # below). The push run on the merged commit usually skips the
+              # suites (bin/ci-release-already-tested) and runs that one test
+              # again. tests/bin/test_cut_release.py holds this list to the
+              # files the script commits.
               "" | *.md | docs/* | .claude/* | VERSION | DEPLOY_STEPS) ;;
               *) code=true ;;
             esac
           done <<< "$files"
+          # DEPLOY_STEPS is read by tests/core/test_remote_commands.py, so a
+          # diff that changes it never runs nothing: with no code beside it,
+          # it runs that test alone, as a release PR does.
+          if [ "$code" = false ] && grep -qx DEPLOY_STEPS <<< "$files"; then
+            release=true
+          fi
           echo "skippable-diff filter -> code=$code release=$release"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
@@ -228,7 +238,7 @@ jobs:
 
       - name: Choose the full suite or the affected tests
         id: select
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || needs.changes.outputs.release == 'true'
         env:
           MATCHED_KEY: ${{ steps.map.outputs.cache-matched-key }}
           RELEASE: ${{ needs.changes.outputs.release }}

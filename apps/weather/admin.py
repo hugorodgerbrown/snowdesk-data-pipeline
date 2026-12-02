@@ -231,6 +231,7 @@ class SnowOutlookAdmin(admin.ModelAdmin):
     """Admin view for SnowOutlook, one fetch's next 48 hours of snow (SNOW-1575)."""
 
     list_display = ["location", "fetched_at", "total_48h_cm", "onset_at"]
+    list_select_related = ["location"]
     list_filter = ["fetched_at"]
     search_fields = ["location__name", "location__short_id"]
     raw_id_fields = ["location"]

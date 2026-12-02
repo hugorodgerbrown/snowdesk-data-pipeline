@@ -155,10 +155,14 @@
     const parts = {};
     const kinds = [];
     const gone = [];
-    const partByUrl = new Map();
+    // Every part a url was posted under: a document two parts share
+    // (a sprite, a glyph range) fails for each of them.
+    const partsByUrl = new Map();
     entries.forEach((entry) => {
       if (!parts[entry.part]) parts[entry.part] = { ok: 0, failed: 0 };
-      if (!partByUrl.has(entry.url)) partByUrl.set(entry.url, entry.part);
+      const owners = partsByUrl.get(entry.url) || [];
+      if (!owners.includes(entry.part)) owners.push(entry.part);
+      partsByUrl.set(entry.url, owners);
     });
     const finished =
       !!result && !result.cancelled && (Number(result.ok) || 0) + (Number(result.failed) || 0) > 0;
@@ -166,8 +170,10 @@
       const failures = Array.isArray(result.failures) ? result.failures : [];
       const failedBy = {};
       failures.forEach((failure) => {
-        const part = partByUrl.get(String(failure && failure.url)) || 'map';
-        failedBy[part] = (failedBy[part] || 0) + 1;
+        const owners = partsByUrl.get(String(failure && failure.url)) || ['map'];
+        owners.forEach((part) => {
+          failedBy[part] = (failedBy[part] || 0) + 1;
+        });
         const kind = kindOf(failure);
         kinds.push(kind);
         if (kind === 'not-found' && failure && failure.url) gone.push(String(failure.url));
@@ -843,7 +849,13 @@
             return null;
           },
         )
-        .then((result) => countAndSettle(result, held));
+        .then((result) => countAndSettle(result, held))
+        .catch(() => {
+          // A throw while counting or inside `finish` must still settle
+          // the run, or its control stays painted busy.
+          held.release();
+          return settle(null, { parts: {}, retryable: false, gone: [] });
+        });
     } else {
       // No active worker at all — nothing ran and nothing was cached.
       log.exit(areaId, 'warm', 'no-worker');
@@ -954,7 +966,10 @@
       if (typeof deps.finishBaseLayer === 'function') {
         await deps.finishBaseLayer(baseResult, plan);
       }
-      if (!baseResult) return null;
+      // A cancelled top-up (the run's Cancel, or going offline) has not
+      // checked the base layer, which is not the same as it failing:
+      // counting every url as failed would mark a whole map unusable.
+      if (!baseResult || baseResult.cancelled) return null;
       const counted = countParts(entriesOf(plan.urls, 'map'), new Set(), baseResult);
       const map = counted.parts.map || { ok: 0, failed: 0 };
       return { ok: map.ok, failed: map.failed, kinds: counted.kinds };
@@ -1071,22 +1086,33 @@
           : counted.kinds.length > 0;
       return finish(result, { core, parts: counted.parts, retryable: retryable, gone: counted.gone });
     };
+    // A repair may run inside another run's log entry (a Sync's), which
+    // it does not own: a missing worker is a failed `warm` stage here,
+    // never an exit, which would end the owner's run part-way.
+    const noWorker = () =>
+      log.stage(areaId, 'warm', {
+        planned: list.length,
+        ok: 0,
+        failed: list.length,
+        reason: 'no-worker',
+      });
     if (warming) {
       warming
         .then(
           async (result) => {
-            await warmStage(log, areaId, list.length, result);
+            if (result) await warmStage(log, areaId, list.length, result);
+            else await noWorker();
             return result;
           },
           async () => {
-            await log.exit(areaId, 'warm', 'no-worker');
+            await noWorker();
             return null;
           },
         )
         .then(settle);
     } else {
       // No active worker at all — nothing ran and nothing was cached.
-      log.exit(areaId, 'warm', 'no-worker');
+      noWorker();
       settle(null);
     }
   }

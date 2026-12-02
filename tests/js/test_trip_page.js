@@ -145,14 +145,20 @@ describe('the status line is hidden while empty', () => {
 
   it("shows Save to my routes' out-of-band fill", () => {
     line().textContent = 'Saved to your routes.';
-    line().dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true }));
+    // As htmx 2 fires it: on the request's swap target (another element),
+    // naming the out-of-band element in its detail.
+    document.querySelector('[data-other]').dispatchEvent(
+      new CustomEvent('htmx:oobAfterSwap', { bubbles: true, detail: { target: line() } }),
+    );
 
     expect(line().hidden).toBe(false);
   });
 
   it('stays hidden for an out-of-band swap elsewhere', () => {
     const other = document.querySelector('[data-other]');
-    other.dispatchEvent(new CustomEvent('htmx:oobAfterSwap', { bubbles: true }));
+    other.dispatchEvent(
+      new CustomEvent('htmx:oobAfterSwap', { bubbles: true, detail: { target: other } }),
+    );
 
     expect(line().hidden).toBe(true);
   });

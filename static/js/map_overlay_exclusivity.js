@@ -168,12 +168,32 @@
     // an open panel inverts its roundel, so sparing Today beside them
     // would leave two roundels inverted at once.
     var spareRoundelPanels = !!(options && options.spareObjectSheets === true);
-    overlays.forEach(function (controller, registered) {
-      if (registered === name) return;
-      if (controller.roundelPanel ? spareRoundelPanels : spare && controller.objectSheet) return;
-      if (!controller.isOpen()) return;
-      controller.close();
-    });
+    // While a surface opening closes the others, each close can ask
+    // ``displacing()`` and tell it apart from a close the reader chose.
+    displacingNow = name != null;
+    try {
+      overlays.forEach(function (controller, registered) {
+        if (registered === name) return;
+        if (controller.roundelPanel ? spareRoundelPanels : spare && controller.objectSheet) return;
+        if (!controller.isOpen()) return;
+        controller.close();
+      });
+    } finally {
+      displacingNow = false;
+    }
+  }
+
+  /** @type {boolean} Whether ``opening`` is closing the others now. */
+  var displacingNow = false;
+
+  /**
+   * Whether the overlay closing now is being closed because another one
+   * is opening over it, not by the reader (×, Escape, a click away).
+   *
+   * @returns {boolean}
+   */
+  function displacing() {
+    return displacingNow;
   }
 
   /**
@@ -211,5 +231,6 @@
     closeAll: closeAll,
     openNames: openNames,
     names: names,
+    displacing: displacing,
   });
 }());
