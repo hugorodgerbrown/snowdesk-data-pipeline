@@ -108,9 +108,9 @@ staff reader, apps/map/views.py).
             {% trans "Region selector" as label %}
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="regionSelectUpTo" label=label min=6 max=16 value=10 zoom=True up_to=True %}
             {% trans "SAC ski touring" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="skiToursFrom" label=label min=9 max=16 value=9 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="skiToursFrom" label=label min=4 max=16 value=9 zoom=True %}
             {% trans "Wildlife rest zones" as label %}
-            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="restZonesFrom" label=label min=10 max=16 value=10 zoom=True %}
+            {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="restZonesFrom" label=label min=4 max=16 value=10 zoom=True %}
             {% trans "Steep and problem terrain" as label %}
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="terrainFrom" label=label min=11 max=16 value=11 zoom=True %}
             {% trans "Route slope angle" as label %}

@@ -4556,6 +4556,19 @@ def test_layer_tuning_is_offered_to_staff() -> None:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("name", ["skiToursFrom", "restZonesFrom"])
+def test_layer_tuning_brings_sac_and_rest_zones_in_from_z4(name: str) -> None:
+    """The SAC and rest-zone sliders reach the map's minimum zoom, z4, so staff
+    can judge where each stops being readable; their default stays put.
+    """
+    content = _layer_tuning_map(staff=True)
+    start = content.index(f'id="map-layer-tuning-{name}"')
+    tag = content[start : content.index(">", start)]
+    assert 'min="4"' in tag
+    assert 'value="9"' in tag or 'value="10"' in tag
+
+
+@pytest.mark.django_db
 def test_layer_tuning_is_hidden_from_a_reader_who_is_not_staff() -> None:
     """A signed-in reader who is not staff sees none of it."""
     content = _layer_tuning_map(staff=False)
