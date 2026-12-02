@@ -596,11 +596,28 @@ def undo(
 
     """
     with transaction.atomic():
+        # Lock the place before the candidate, the order remove_place and a
+        # checked removal take, so an undo racing a removal cannot deadlock.
+        place_id = (
+            PlaceCandidate.objects.filter(pk=candidate.pk)
+            .values_list("location_id", flat=True)
+            .get()
+        )
+        if place_id is not None:
+            list(
+                Location.objects.select_for_update()
+                .filter(pk=place_id)
+                .values_list("pk", flat=True)
+            )
         locked = (
             PlaceCandidate.objects.select_for_update(of=("self",))
             .select_related("location")
             .get(pk=candidate.pk)
         )
+        if locked.location_id != place_id:
+            raise PlaceReviewError(
+                f"{locked.name} changed while it was being undone; try again."
+            )
         if locked.status == PlaceCandidate.STATUS.APPROVED:
             place = locked.location
             if place is not None:

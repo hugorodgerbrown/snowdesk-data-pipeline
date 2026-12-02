@@ -275,6 +275,39 @@ describe('deciding', () => {
   });
 });
 
+describe('a decision still in flight', () => {
+  /** A decide answer the test releases by hand. */
+  const held = () => {
+    let release;
+    const pending = new Promise((resolve) => { release = resolve; });
+    return { pending, release: (value) => release(value) };
+  };
+
+  it('leaves the sheet of a dot tapped meanwhile open', async () => {
+    const reply = held();
+    await boot(() => reply.pending);
+    await tapDot(UUID_A);
+    click('[data-action="place-approve"]');
+    await tapDot(UUID_B);
+    reply.release(decided({ to_review: 1, approved: 1, dropped: 0 }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(dotIds()).toEqual([UUID_B]);
+    expect(sheet().hidden).toBe(false);
+  });
+
+  it('tells a refusal in a toast, not on the other dot\'s sheet', async () => {
+    const reply = held();
+    await boot(() => reply.pending);
+    await tapDot(UUID_A);
+    click('[data-action="place-approve"]');
+    await tapDot(UUID_B);
+    reply.release(answer(409, { error: 'refused', reason: 'Bruson was dropped.' }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sheet().querySelector('[data-place-error]').hidden).toBe(true);
+    expect(toast().textContent).toContain('Bruson was dropped.');
+  });
+});
+
 describe('undo', () => {
   const respond = (url) =>
     url.endsWith('/undo/')

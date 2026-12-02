@@ -287,19 +287,24 @@
     try {
       const body = action === 'rename' ? { action: action, name: name } : { action: action };
       const answer = await post(DECIDE_URL_TEMPLATE.replace('__UUID__', uuid), body);
+      // The operator may have tapped another dot while this was in
+      // flight: the sheet is then that candidate's, so leave it alone.
+      const stillShown = selected === feature;
       if (!answer.ok) {
-        showError(refusal(answer));
+        if (stillShown) showError(refusal(answer));
+        else window.MapSheet.toast(refusal(answer));
         return;
       }
       features = core.withoutFeature(features, uuid);
       paint();
       showCounts(answer.data.counts);
-      sheet.close();
+      if (stillShown) sheet.close();
       const listedAs = (answer.data.result && answer.data.result.name) || feature.properties.name;
       const message = core.fill(action === 'drop' ? STRINGS.dropped : STRINGS.approved, { name: listedAs });
       window.MapSheet.toast(message, { action: { label: STRINGS.undo, onPress: () => undo(feature) } });
     } catch (_err) {
-      showError(STRINGS.failed);
+      if (selected === feature) showError(STRINGS.failed);
+      else window.MapSheet.toast(STRINGS.failed);
     } finally {
       busy = false;
     }
