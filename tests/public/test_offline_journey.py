@@ -96,6 +96,15 @@ class TestOfflinePage:
                 assert audit < at, name
         assert html.count("js/offline_journey_core.js") == 1
 
+    def test_the_page_loads_the_swisstopo_extent_before_the_panels(
+        self, client: Client
+    ) -> None:
+        """SNOW-1473: the tile reading rebuilds the urls past the border."""
+        html = client.get(reverse("public:offline_page")).content.decode()
+
+        extent = html.find("js/swisstopo_extent.js")
+        assert -1 < extent < html.find("js/offline_journey.js")
+
     def test_the_page_renders_the_last_download_strings(self, client: Client) -> None:
         """SNOW-1582: the log View log opens is painted in this page's words."""
         html = client.get(reverse("public:offline_page")).content.decode()
