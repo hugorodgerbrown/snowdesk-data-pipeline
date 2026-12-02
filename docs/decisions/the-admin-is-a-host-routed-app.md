@@ -59,7 +59,10 @@ applied to the admin: one setting, one middleware, one URL conf.
 - **Anything a middleware reverses must exist in both URL confs.**
   django-csp-plus reverses `csp:report_uri` on every response, so
   `config/admin_urls.py` includes `csp.urls` at `csp/`, the path it has on
-  the main site. The error handlers are the main site's.
+  the main site. The error handlers are the main site's, but a 403 or 404
+  under `config.admin_urls` goes straight to the standalone shell
+  (`apps.public.errors._negotiate`): the full-site page reverses main-site
+  names this URL conf lacks, and would log a failed render every time.
 - **No service worker on the admin host.** `templates/admin/base_site.html`
   loads `sw_register.js` and `i18n_strings.js` only while the admin is on
   the main site (`{% admin_has_own_host %}`). admin.snowdesk.info is
