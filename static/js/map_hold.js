@@ -119,7 +119,9 @@
     // Every close of the bar (×, Escape, a click outside it, another
     // overlay opening) runs this, after MapSheet has deactivated the picker.
     onTeardown: function () {
-      end('cancel');
+      // Another overlay opening over the bar is not the
+      // reader cancelling, so it must not send them back where they were.
+      end(window.pwaMapOverlays?.displacing?.() ? 'displaced' : 'cancel');
     },
   });
 
@@ -130,9 +132,12 @@
 
   /**
    * Leave the hold, once. ``cancel`` puts the camera back where it was
-   * before the hold; ``handoff`` leaves it where the reader fine-tuned it.
+   * before the hold and calls ``onCancel``; ``displaced`` (another overlay
+   * opened over the bar) puts the camera back but calls nothing, since the
+   * reader has gone elsewhere; ``handoff`` leaves the camera where the
+   * reader fine-tuned it.
    *
-   * @param {'cancel'|'handoff'} reason
+   * @param {'cancel'|'displaced'|'handoff'} reason
    * @returns {void}
    */
   function end(reason) {
@@ -145,7 +150,7 @@
     if (controller.isOpen()) controller.close();
     // The placing step cleared the map itself, with no picker to undo it.
     window.PlacementFocus?.exit();
-    if (reason === 'cancel' && boundMap) restoreCamera(boundMap, ending.camera);
+    if (reason !== 'handoff' && boundMap) restoreCamera(boundMap, ending.camera);
     if (reason === 'cancel' && ending.onCancel) ending.onCancel();
   }
 

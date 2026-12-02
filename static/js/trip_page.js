@@ -146,9 +146,12 @@
     openEdit();
   });
   document.addEventListener('htmx:responseError', onRefusal);
-  // Save to my routes fills the line out of band; show it.
+  // Save to my routes fills the line out of band; show it. htmx 2 fires
+  // this event on the request's own swap target, so the swapped element
+  // is read from the detail, not from the event's target.
   document.addEventListener('htmx:oobAfterSwap', function (event) {
-    var target = /** @type {CustomEvent} */ (event).target;
+    var detail = /** @type {CustomEvent} */ (event).detail;
+    var target = detail && detail.target;
     if (target instanceof HTMLElement && target.id === 'trip-page-status') {
       target.hidden = !target.textContent;
     }

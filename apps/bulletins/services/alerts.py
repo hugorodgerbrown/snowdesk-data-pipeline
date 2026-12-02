@@ -98,6 +98,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import Truncator
 from django.utils.translation import gettext as _
 from django_tasks import task
 
@@ -163,6 +164,9 @@ STALE_PENDING = datetime.timedelta(minutes=30)
 # in the 48-hour outlook, and how soon it must start.
 POWDER_MIN_CM: float = 20.0
 POWDER_ONSET_WITHIN = datetime.timedelta(hours=24)
+# A place's newest outlook older than this (two fetch cycles) is too stale
+# to alert on: the weather fetch has stopped.
+POWDER_OUTLOOK_MAX_AGE = datetime.timedelta(hours=12)
 # A forecast belongs to an open event whose logged onset is this close to
 # its own; an event closes this long after its logged onset.
 POWDER_EVENT_MATCH = datetime.timedelta(hours=24)
@@ -1033,6 +1037,7 @@ def evaluate_powder(
         for place in places
         if len(latest := outlooks.get(place.location_id, [])) == 2
         and all(_qualifies(o, now) for o in latest)
+        and now - max(o.fetched_at for o in latest) <= POWDER_OUTLOOK_MAX_AGE
     ]
     if not qualifying:
         return []
@@ -1379,14 +1384,15 @@ def _claim_powder_rows(
     if not run.powder:
         return pending, won
     stale_before = claimed_at - STALE_PENDING
-    send_day = _claim_send_day(
+    claim = _claim_send_day(
         run.account,
         run.today or local_now(claimed_at).date(),
         stale_before,
         run.evaluated_at,
     )
-    if send_day is None:
+    if claim is None:
         return pending, won
+    send_day, previous = claim
     for prow in run.powder:
         alert = _claim_powder(
             run.account, prow, send_day, stale_before, run.evaluated_at
@@ -1396,8 +1402,12 @@ def _claim_powder_rows(
             won.add(prow.place.location_id)
     if not pending:
         # Every place lost: nothing goes under this claim, so it must not
-        # hold the day from the next run.
-        send_day.delete()
+        # hold the day from the next run. A reclaimed row keeps its history
+        # (earlier attempts' rows point at it) and gets its old time back.
+        if previous is None:
+            send_day.delete()
+        else:
+            PowderSendDay.objects.filter(pk=send_day.pk).update(updated_at=previous)
     return pending, won
 
 
@@ -1406,15 +1416,16 @@ def _claim_send_day(
     day: datetime.date,
     stale_before: datetime.datetime,
     evaluated_at: datetime.datetime | None,
-) -> PowderSendDay | None:
+) -> tuple[PowderSendDay, datetime.datetime | None] | None:
     """
     Claim the account's one powder message for a day, or lose it (SNOW-1575).
 
     The row is unique on account and day, so of two overlapping runs one
     creates it and the other's create fails: that run claims no powder row,
     whichever places it found. An existing row is lost when its message was
-    delivered, when another run claimed it within ``STALE_PENDING``, or when
-    it was written since this run was evaluated; otherwise (a failed or lost
+    delivered, when another run claimed it within ``STALE_PENDING`` and a
+    row it holds is still ``PENDING``, or when it was written since this
+    run was evaluated; otherwise (a failed or lost
     delivery) it is claimed again. Must run inside a transaction.
 
     Args:
@@ -1424,7 +1435,8 @@ def _claim_send_day(
         evaluated_at: When the run was evaluated; None skips that check.
 
     Returns:
-        The claimed day, or None when the run lost it.
+        The claimed day and, for an existing row claimed again, its
+        ``updated_at`` before the claim; None when the run lost it.
 
     """
     existing = (
@@ -1433,17 +1445,27 @@ def _claim_send_day(
         .first()
     )
     if existing is not None:
+        # A fresh claim is lost only while one of its rows is still
+        # PENDING: a claim whose delivery already settled FAILED holds
+        # nothing, and the next run may retry it at once.
+        held = (
+            existing.updated_at >= stale_before
+            and existing.alerts.filter(outcome=PowderAlert.Outcome.PENDING).exists()
+        )
         if (
             existing.delivered
-            or existing.updated_at >= stale_before
+            or held
             or (evaluated_at is not None and existing.updated_at > evaluated_at)
         ):
             return None
+        # Returned so a run that then loses every place can hand the row
+        # back as it was rather than delete its history.
+        previous = existing.updated_at
         existing.save()
-        return existing
+        return existing, previous
     try:
         with transaction.atomic():
-            return PowderSendDay.objects.create(account=account, day=day)
+            return PowderSendDay.objects.create(account=account, day=day), None
     except IntegrityError:
         logger.info(
             "Powder send day for account %s, %s claimed by another run",
@@ -1492,7 +1514,12 @@ def _claim_powder(
         "send_day": send_day,
         "sent_push": False,
         "sent_email": False,
-        "title": snow_title([prow.snow]),
+        # A place's label joins every name read at its forecast point, with
+        # no cap, so the title is cut to the column rather than failing the
+        # whole account's delivery on a DataError.
+        "title": Truncator(snow_title([prow.snow])).chars(
+            PowderAlert._meta.get_field("title").max_length or 255
+        ),
         "body": snow_line(prow.snow),
         "url": prow.place.url,
     }

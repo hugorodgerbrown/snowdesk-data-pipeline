@@ -884,7 +884,7 @@
     };
     const step = window.pwaMapHold;
     if (step) {
-      step.place({
+      const opened = step.place({
         onPlaced: placed,
         onCancel: opts.onCancel,
         frame: opts.frame || null,
@@ -892,6 +892,9 @@
         // A trip's observation is placed on the trip's line: keep it drawn.
         keepTripLine: !!trip,
       });
+      // The step refuses while another hold or placement is under way.
+      // Nothing opened, so the caller gets back what it closed for this.
+      if (!opened && opts.onCancel) opts.onCancel();
       return;
     }
     const map = window.snowdeskMapState && window.snowdeskMapState.map;

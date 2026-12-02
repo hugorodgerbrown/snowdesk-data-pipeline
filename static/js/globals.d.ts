@@ -202,6 +202,7 @@ interface Window {
     closeAll(): void;
     openNames(): string[];
     names(): string[];
+    displacing(): boolean;
   };
   /** static/js/hatch_core.js — the downloaded-areas hatch image. */
   pwaHatchCore: any;

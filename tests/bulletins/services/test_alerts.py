@@ -2131,6 +2131,22 @@ class TestPowderQualifies:
         assert row.total_cm == 35.0 and row.outcome == PowderAlert.Outcome.SENT
         assert row.sent_push
 
+    @pytest.mark.parametrize(("newest_age_h", "sends"), [(11.0, True), (13.0, False)])
+    def test_a_stale_outlook_sends_nothing(
+        self, powder: tuple, newest_age_h: float, sends: bool
+    ) -> None:
+        """A newest outlook older than POWDER_OUTLOOK_MAX_AGE: the fetch has stopped."""
+        account, _, location = powder
+        onset = NOW + timedelta_h(4)
+        for age in (newest_age_h + 6, newest_age_h):
+            SnowOutlookFactory.create(
+                location=location,
+                fetched_at=NOW - timedelta_h(age),
+                total_48h_cm=30.0,
+                onset_at=onset,
+            )
+        assert bool(evaluate_account(account, NOW).powder) is sends
+
 
 @pytest.mark.django_db
 class TestPowderEvents:
@@ -2542,6 +2558,23 @@ class TestPowderMessage:
         assert "Verbier: 35 cm by Saturday. Danger today: 2." in email.body
         assert PowderAlert.objects.get().sent_email
 
+    def test_a_long_label_is_cut_to_the_title_column(self, powder: tuple) -> None:
+        """Pins merging at one forecast point: the stored title fits its column."""
+        account, _, _ = powder
+        account.user.favourites.all().delete()
+        point = centred(MicroRegionFactory.create(name="Far away"))
+        WeatherFactory.create(location=point, observed_on=TODAY)
+        for letter in "ABCD":
+            FavouriteFactory.create(user=account.user, name=letter * 100)
+        snowfall(point)
+        send(account)
+        title = PowderAlert.objects.get(location=point).title
+        max_length = PowderAlert._meta.get_field("title").max_length
+        assert max_length is not None
+        assert len("New snow at " + ", ".join(c * 100 for c in "ABCD")) > max_length
+        assert len(title) == max_length
+        assert title.startswith("New snow at AAAA")
+
 
 @pytest.mark.django_db
 class TestPowderClaims:
@@ -2665,6 +2698,93 @@ class TestPowderClaims:
         worker.enqueue.assert_not_called()
         # Nothing went under the day's claim, so it does not hold the day.
         assert not PowderSendDay.objects.exists()
+
+    def test_a_reclaimed_day_that_loses_every_place_keeps_its_history(
+        self, powder: tuple
+    ) -> None:
+        """An existing day row is handed back with its old time, not deleted."""
+        account, _, location = powder
+        earlier = NOW - timedelta_h(2)
+        day = PowderSendDayFactory.create(account=account, day=TODAY, delivered=False)
+        PowderSendDay.objects.filter(pk=day.pk).update(updated_at=earlier)
+        event = PowderAlertFactory.create(
+            account=account,
+            location=location,
+            onset_at=NOW + timedelta_h(12),
+            outcome=PowderAlert.Outcome.FAILED,
+            send_day=day,
+        )
+        snowfall(location, onset_in=12.0)
+        run = evaluate_account(account, NOW)
+        PowderAlert.objects.filter(pk=event.pk).update(
+            outcome=PowderAlert.Outcome.PENDING, updated_at=NOW
+        )
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            deliver(run)
+        worker.enqueue.assert_not_called()
+        day.refresh_from_db()
+        assert day.updated_at == earlier
+        event.refresh_from_db()
+        assert event.send_day_id == day.pk
+
+    def test_a_settled_day_is_claimed_again_at_once(self, powder: tuple) -> None:
+        """A FAILED delivery holds nothing: a run minutes later may send."""
+        account, _, location = powder
+        account.alert_email = Account.AlertEmail.NEVER
+        account.save(update_fields=["alert_email"])
+        snowfall(location)
+        with patch.object(alerts, "dispatch_push", return_value=GONE):
+            deliver(evaluate_account(account, NOW))
+        assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.FAILED
+        later = NOW + datetime.timedelta(minutes=10)
+        with freeze_time(later, tick=True):
+            assert send(account, later).message is not None
+        assert PowderSendDay.objects.get().delivered
+
+
+@pytest.mark.django_db
+class TestClaimSendDay:
+    """_claim_send_day: when an existing day row is lost, and what it returns."""
+
+    STALE_BEFORE = NOW - alerts.STALE_PENDING
+
+    def _day(self, account: Account, outcome: str) -> PowderSendDay:
+        """Return a fresh, undelivered day row holding one powder row at ``outcome``."""
+        day = PowderSendDayFactory.create(account=account, day=TODAY, delivered=False)
+        PowderSendDay.objects.filter(pk=day.pk).update(updated_at=NOW)
+        PowderAlertFactory.create(account=account, outcome=outcome, send_day=day)
+        day.refresh_from_db()
+        return day
+
+    def test_a_fresh_day_whose_rows_settled_is_reclaimed(self, powder: tuple) -> None:
+        """No row PENDING: claimed again inside STALE_PENDING, its old time returned."""
+        account, _, _ = powder
+        day = self._day(account, PowderAlert.Outcome.FAILED)
+
+        claim = alerts._claim_send_day(account, TODAY, self.STALE_BEFORE, None)
+
+        assert claim is not None
+        claimed, previous = claim
+        assert claimed.pk == day.pk
+        assert previous == NOW
+
+    def test_a_fresh_day_with_a_pending_row_is_lost(self, powder: tuple) -> None:
+        """Another run's delivery is still in flight."""
+        account, _, _ = powder
+        self._day(account, PowderAlert.Outcome.PENDING)
+
+        assert alerts._claim_send_day(account, TODAY, self.STALE_BEFORE, None) is None
+
+    def test_a_new_day_returns_no_previous_time(self, powder: tuple) -> None:
+        """A row this run created has nothing to hand back."""
+        account, _, _ = powder
+
+        claim = alerts._claim_send_day(account, TODAY, self.STALE_BEFORE, None)
+
+        assert claim is not None
+        assert claim[1] is None
+        assert PowderSendDay.objects.filter(account=account, day=TODAY).exists()
 
     def test_no_channel_writes_nothing(self, powder: tuple) -> None:
         """No device and email off: the snow stays untold."""

@@ -113,6 +113,19 @@ class TestSaveTripRoute:
         assert route.finished_at is None
         assert route.source_filename == ""
 
+    def test_a_recorded_trips_copy_drops_the_point_times(self) -> None:
+        """A recorded trip's ``[lon, lat, ele, t]`` line is saved time-free.
+
+        The copy nulls its timing, so a ``t`` left on each point would be
+        a time with nothing to read it against.
+        """
+        trip = TripFactory.create(tour=True)
+        assert all(len(point) == 4 for point in trip.points)
+
+        route = save_trip_route(UserFactory.create(), trip)
+
+        assert route.points == [point[:3] for point in trip.points]
+
     def test_the_name_seeds_from_the_trip(self) -> None:
         """The organiser's own words, not ours."""
         trip = TripFactory.create(name="Rosablanche", route_name="track.gpx")

@@ -99,6 +99,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.db import models, transaction
 
@@ -477,11 +478,17 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+# Where a tour's wall-clock day and start are read, as write_tour reads them.
+_TOUR_ZONE = ZoneInfo("Europe/Zurich")
+
+
 def _write(route: models.Model, fields: dict[str, Any]) -> None:
     """Write ``fields`` onto ``route`` and save exactly those columns.
 
     A Route derives its ``duration`` from the two timestamps; a Trip
     stores one (SNOW-995), so a tour's is written beside them (SNOW-1562).
+    A tour's ``date`` and ``start_time`` are its start in Swiss wall-clock
+    (docs/decisions/a-tour-is-a-closed-trip.md), so they move with it.
     """
     if not isinstance(route, Route) and "started_at" in fields:
         started, finished = fields["started_at"], fields["finished_at"]
@@ -489,6 +496,12 @@ def _write(route: models.Model, fields: dict[str, Any]) -> None:
             **fields,
             "duration": finished - started if started and finished else None,
         }
+        if started is not None:
+            local_start = started.astimezone(_TOUR_ZONE)
+            fields["date"] = local_start.date()
+            fields["start_time"] = local_start.time().replace(
+                microsecond=0, tzinfo=None
+            )
     for name, value in fields.items():
         setattr(route, name, value)
     route.save(update_fields=[*fields, "updated_at"])

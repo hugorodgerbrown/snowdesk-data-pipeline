@@ -140,7 +140,7 @@ def _snapshot_fields(trip: Trip) -> dict[str, Any]:
     return {
         "name": _copy_name_for(trip),
         "source_filename": "",
-        "points": trip.points,
+        "points": strip_time(trip.points),
         # SNOW-945: the trip's own list, so the saved route crosses what
         # the trip page said it crossed. None resolves in write_route_copy.
         "crossed_regions": trip.crossed_regions,

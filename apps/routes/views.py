@@ -479,7 +479,7 @@ def _with_sac(
     return feature
 
 
-def _provenance(route: Route) -> dict[str, str]:
+def _provenance(route: Route, *, owner: bool = True) -> dict[str, str]:
     """Return where a route came from, for the route panel's label.
 
     SNOW-1537, reworded by SNOW-1568: everything on the map is a route, so
@@ -494,12 +494,14 @@ def _provenance(route: Route) -> dict[str, str]:
     Args:
         route: The route to describe. Its ``skied_on_trip`` is read, so a
             caller listing many selects it.
+        owner: Whether the reader owns it. A share's recipient never sees
+            the sharer's trip, so for them a skied route reads as uploaded.
 
     Returns:
         ``{"kind": str}``, plus ``day`` for ``skied``.
 
     """
-    trip = route.skied_on_trip if route.skied_on_trip_id else None
+    trip = route.skied_on_trip if owner and route.skied_on_trip_id else None
     if trip is not None:
         return {"kind": "skied", "day": date_format(trip.date, "D j M")}
     if route.source == Route.Source.SKI_TOUR:
@@ -567,8 +569,9 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
             # SNOW-1255/1258: how the route arrived.
             "source": route.source,
             # SNOW-1537/1568: the panel's eyebrow, "Route · Uploaded" and
-            # the rest (``_provenance``).
-            "provenance": _provenance(route),
+            # the rest (``_provenance``). The sharer's trip day is the
+            # owner's alone, like the uuid below.
+            "provenance": _provenance(route, owner="uuid" in identity),
             # SNOW-1568: "Skied on Fri 13 Mar", linking to the trip, for
             # the owner alone — the identity says so by carrying the uuid.
             **(

@@ -85,6 +85,7 @@ from apps.routes.services.pending_uploads import (
 from apps.routes.services.track_render import stamped_fields
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.happened import recompute_has_happened
+from apps.trips.services.shares import share_expiry_for
 from apps.trips.services.slope import enqueue_trip_slope_sampling
 from apps.trips.services.tours import enqueue_tour_lift_kinds
 from apps.trips.services.trip_naming import plan_again_name, trip_name
@@ -748,9 +749,17 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
         local_start = started.astimezone(_TOUR_ZONE)
         fields["date"] = local_start.date()
         fields["start_time"] = local_start.time().replace(microsecond=0, tzinfo=None)
+    if "date" in fields and fields["date"] != trip.date and trip.share_token:
+        # The link's life follows the trip's day (SNOW-1584). The instance
+        # is re-read below, so its date is set here only to price the link.
+        trip.date = fields["date"]
+        fields["share_expires_at"] = share_expiry_for(trip, timezone.now())
     stamped = stamped_fields(fields)
     with transaction.atomic():
         Trip.objects.filter(pk=trip.pk).update(**stamped, updated_at=timezone.now())
+        # A route saved from the old line is no longer this trip's line,
+        # so it stops answering "Route saved" for it.
+        Route.objects.filter(skied_on_trip=trip).update(skied_on_trip=None)
         recompute_has_happened(trip.pk)
     trip.refresh_from_db()
     logger.info(
@@ -938,6 +947,26 @@ _RECORDING_FIELDS = (
 )
 
 
+def _holds_more_than_its_recording(trip: Trip) -> bool:
+    """Return whether ``trip`` holds anything Add to would lose by deleting it.
+
+    Args:
+        trip: The source trip, locked.
+
+    Returns:
+        True when it has notes, a share link, a live track share, observations
+        or a participant other than its organiser.
+
+    """
+    return bool(
+        trip.notes.strip()
+        or trip.share_token
+        or trip.track_shares.live().exists()
+        or trip.observations.exists()
+        or trip.participants.exclude(user_id=trip.created_by_id).exists()
+    )
+
+
 def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
     """Add a recorded trip's line to a same-day trip, then delete it (SNOW-1568).
 
@@ -978,6 +1007,13 @@ def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
         if locked is None:
             raise RecordingTargetRefused(
                 f"Trip {source.uuid} was added elsewhere or has no recording."
+            )
+        if _holds_more_than_its_recording(locked):
+            # Add to takes a fresh upload's trip, which holds nothing else.
+            # Deleting one with notes, a group, a link or observations would
+            # lose them, so it is refused.
+            raise RecordingTargetRefused(
+                f"Trip {source.uuid} holds more than a recording."
             )
         fields = {field: getattr(locked, field) for field in _RECORDING_FIELDS}
         _write_recording(target, fields)
@@ -1124,13 +1160,18 @@ def update_trip(
                 # and skipped for any field absent from update_fields.
                 location.save(update_fields=[*moved_fields, "updated_at"])
 
+        redated = trip.date != date
         trip.date = date
         trip.start_time = start_time
         trip.name = name[:_NAME_MAX_LENGTH]
         trip.description = description
-        trip.save(
-            update_fields=["date", "start_time", "name", "description", "updated_at"]
-        )
+        update_fields = ["date", "start_time", "name", "description", "updated_at"]
+        if redated and trip.share_token:
+            # The link's life follows the trip's day (SNOW-1584), so a
+            # re-dated trip's link is re-timed with it.
+            trip.share_expires_at = share_expiry_for(trip, timezone.now())
+            update_fields.append("share_expires_at")
+        trip.save(update_fields=update_fields)
 
     logger.info("Trip updated: user=%s uuid=%s", user.pk, uuid)
     return trip

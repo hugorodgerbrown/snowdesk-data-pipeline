@@ -634,10 +634,27 @@ def test_ci_runs_everything_when_a_release_diff_carries_code(
     assert outputs == {"code": "true", "release": "false"}
 
 
-def test_ci_does_not_call_deploy_steps_alone_a_release(tmp_path: Path) -> None:
-    """DEPLOY_STEPS without a VERSION bump is not a release PR."""
-    outputs = _run_ci_filter(tmp_path, ["DEPLOY_STEPS"])
-    assert outputs == {"code": "false", "release": "false"}
+@pytest.mark.parametrize(
+    "files",
+    [["DEPLOY_STEPS"], ["DEPLOY_STEPS", "VERSION", "docs/deployment.md"]],
+)
+def test_ci_runs_the_deploy_steps_test_whenever_they_change(
+    tmp_path: Path, files: list[str]
+) -> None:
+    """A diff that changes DEPLOY_STEPS and no code runs the test that reads it."""
+    outputs = _run_ci_filter(tmp_path, files)
+    assert outputs == {"code": "false", "release": "true"}
+
+
+def test_ci_tests_a_merged_release_commits_deploy_steps() -> None:
+    """The merged release commit that skips the suites still runs the one test."""
+    workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
+    release = workflow["jobs"]["changes"]["outputs"]["release"]
+    assert "steps.tested.outputs.tested" in release
+    select = next(
+        s for s in workflow["jobs"]["test"]["steps"] if s.get("id") == "select"
+    )
+    assert "needs.changes.outputs.release == 'true'" in select["if"]
 
 
 @pytest.mark.parametrize("name", ["e2e.yml", "js.yml", "lighthouse.yml"])

@@ -484,6 +484,29 @@ describe('the placing step', () => {
     delete window.pwaMapFocus;
   });
 
+  it("calls the caller's onCancel when the reader cancels", () => {
+    const onCancel = vi.fn();
+    window.pwaMapHold.place({ onPlaced: vi.fn(), onCancel });
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+    expect(bar.hidden).toBe(true);
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  it('calls no onCancel when another overlay opens over it, and still puts the map back', () => {
+    const onCancel = vi.fn();
+    window.pwaMapHold.place({ onPlaced: vi.fn(), onCancel });
+    map.pan(0.5, -0.25);
+
+    other.open();
+
+    expect(bar.hidden).toBe(true);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(map.jumpTo).toHaveBeenCalledOnce();
+    other.close();
+  });
+
   it('opens the bar over a cleared map with no pin yet', () => {
     const onPlaced = vi.fn();
 
