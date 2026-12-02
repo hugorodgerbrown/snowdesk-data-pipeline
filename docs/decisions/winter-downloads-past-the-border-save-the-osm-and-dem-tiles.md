@@ -41,8 +41,18 @@ Vitest pins the two equal.
 download, so a rotated OpenFreeMap build leaves a stored area whole: it is
 read back with the urls it was saved under. `relief.fallbackCells` names the
 cells whose relief came from AWS. `beyondExpectedUrls` rebuilds the urls a
-record should hold, which is what the tile reading on `/offline/` and the
-Downloads sheet check.
+record should hold.
+
+Every download now stamps its primary entry with what it knew of the part,
+`beyondChecked: {flag, active}`: whether the flag was on and which map was on
+screen. A Swiss map a Sync adds is stamped with the map the area was saved on.
+So a record with no part tells "saved before the part existed" from "the part
+did not apply" (see Areas saved before this).
+
+A url planned for two parts of a run (a relief tile that is also a 3D
+elevation tile, say) is posted once and counted to the first part that named
+it. The part past the border comes before terrain, so such a tile counts to
+the map, and its failure reads red.
 
 **Two sources for the relief, one for the contours.** The relief worker asks
 our DEM first and AWS on a 204, a 404, a failure or a throw, so a download
@@ -58,6 +68,10 @@ draws below a download's z10 floor. Past the border it is OSM z0–7 and relief
 z6–7 over the gate, in the bucket `base-swisstopo_winter-beyond`, topped up on
 the tail of the download and on every Sync from the record's `beyond`, whatever
 map is on screen. The Swiss bucket's band and staleness check do not change.
+Both top-ups share the run log's one `base-layer` stage, their counts summed.
+In the Downloads sheet the overview, like every overview, is not a row;
+wherever it is named (`basemapLabel`, the budget segments, a row's focus), it
+is named as the Winter map (`pickerBasemapKey`).
 
 Measured on 2 Dec 2026 over `ALPINE_GATE` (5.0–16.6°E, 43.7–48.3°N):
 
@@ -75,14 +89,42 @@ tile, softer, as it does for OpenFreeMap
 **Pricing.** A cell past the border costs `beyondDownloadPerCell`: two
 near-empty Swisstopo tiles outside the extent (4 KB each), or two full ones
 across it, plus an OSM tile (50 KB), a relief tile (192 KB) and, with
-contours, half a ring of neighbours (96 KB). The roundel, the framed area and
-the drop zone show that figure, and the device ceiling judges it.
+contours, half a ring of neighbours (96 KB). Until this device holds the
+overview past the border whole (its base-layer record marked `complete`), a
+download also adds `BEYOND_OVERVIEW_MB`, 19 MB: the measured 12.7 MB of OSM
+and 4.2 MB of relief, plus 1.8 MB in case every relief tile falls back to AWS.
+The roundel, the framed area and the drop zone show that figure. The device
+ceiling judges it, and so do the runner's quota and budget pre-flights. A
+Sync that adds the part prices each OSM tile at OpenFreeMap's figure and each
+elevation tile at the elevation tiles'.
 
 **Areas saved before this.** A Winter area past the border with no `beyond`
 reads red (`beyondMapMissing`, `recordOutcome`'s `beyondMissing`), since it
-draws nothing there offline. Sync adds the part (`_addBeyondPart`), fetching
-only the urls the bucket lacks, under the download's budget checks; a stored
-part whose OSM template has since rotated is re-planned under today's.
+draws nothing there offline. That covers two kinds of record:
+- an unstamped record whose primary map is Winter, alone or with the
+  OpenFreeMap a cross-border download then added;
+- a stamped record made with the flag off and the Winter map on screen.
+
+A stamped record made with the flag on, or with another map on screen, never
+reads as missing it. Sync adds the part (`_addBeyondPart`), fetching only the
+urls the bucket lacks, under the download's budget checks. A stored part whose
+OSM template has since rotated is re-planned under today's.
+
+A Winter download wholly past the border made before this saved OpenFreeMap
+alone. It never reads as missing the part and never gets it. Offline under
+the Winter map it draws blank past the border. That is the product rule: old
+OpenFreeMap downloads are left as they are, with no work to keep them.
+
+**Which surfaces check it.**
+
+| surface | the area's part (`beyondExpectedUrls`, `beyondMapMissing`) | the overview bucket |
+|---|---|---|
+| Downloads sheet: dot and row | yes | yes (`beyondOverviewMissing`) |
+| region roundel (`_probeDone`, `beyondPartWhole`) | yes | no |
+| `/offline/` and `static/offline.html` (`tileReading`) | the urls only | no |
+
+The roundel and `/offline/` read only the area's own urls. A short overview
+shows on the sheet alone.
 
 **Why.** The flag puts the Winter map past the border for every reader, and a
 download that saves something other than the map on screen breaks the promise
@@ -95,9 +137,11 @@ ground against the 500 MB budget, for a map the reader did not choose.
 
 - With IGN, basemap.at or OpenFreeMap on screen, a download past the border
   saves what it did before ([swiss-downloads-save-the-swisstopo-map.md](swiss-downloads-save-the-swisstopo-map.md)).
-- With the flag off, nothing changes.
-- `/offline/` loads `swisstopo_extent.js` so its tile reading can rebuild the
-  urls. `static/offline.html` does not, and reads such an area as "Can't tell".
+- With the flag off, a download saves what it did before, and stamps its
+  record with `beyondChecked`.
+- `/offline/` and `static/offline.html` load `swisstopo_extent.js` so their
+  tile reading can rebuild the urls. The service worker precaches it with the
+  other audit scripts.
 - The offline assurance suite downloads a fixed Austrian region and a framed
   area across the border with every flag on
   (`tests/offline/test_beyond_switzerland_downloads_offline.py`).
