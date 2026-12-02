@@ -319,10 +319,19 @@ def test_a_tour_that_503s_leaves_the_area_amber(
 def test_with_the_flag_off_nothing_past_the_border_is_saved(
     flags_on_but_beyond: None, offline_map_page: OfflineMapPage
 ) -> None:
-    """Flag off, the Winter map draws no OSM past the border, and none is saved."""
+    """Flag off, a download past the border saves no part past it.
+
+    With the flag off the Winter map declares Switzerland alone, so the
+    page never loads Austria's regions and search cannot find one. They
+    are loaded the way the download's own content plan loads them
+    (``pwaMapCountries.ensureAllLoaded``). The region then saves the map
+    it saved before this ticket, OpenFreeMap, and nothing from the DEM
+    hosts the part past the border reads.
+    """
     page = offline_map_page.page
     subject = offline_map_page.subject
     offline_map_page.choose_basemap("swisstopo_winter")
+    page.evaluate("() => window.pwaMapCountries.ensureAllLoaded()")
     offline_map_page.select_region(subject.region_name)
     _start_download(page)
     record = page.evaluate(_REGION_RECORD_JS, subject.region_id)
@@ -330,7 +339,7 @@ def test_with_the_flag_off_nothing_past_the_border_is_saved(
     assert not any(entry.get("beyond") for entry in record.get("basemaps") or [])
     hosts = page.evaluate(_BUCKET_HOSTS_JS, f"region-{subject.region_id}")
     assert _host(settings.MAP_3D_DEM_TILE_URL) not in hosts, hosts
-    assert _host(settings.OPENFREEMAP_STYLE_URL) not in hosts, hosts
+    assert not any("amazonaws" in host for host in hosts), hosts
 
 
 def test_the_area_stays_green_after_a_worker_update(

@@ -829,7 +829,13 @@ class OfflineMapPage:
 
     # -- Camera ---------------------------------------------------------------
 
-    def jump_to(self, longitude: float, latitude: float, zoom: float) -> None:
+    def jump_to(
+        self,
+        longitude: float,
+        latitude: float,
+        zoom: float,
+        idle_timeout: int = 60_000,
+    ) -> None:
         """Move the camera and wait for MapLibre to settle.
 
         ``jumpTo`` rather than ``flyTo``: an animated move fires a stream of
@@ -841,6 +847,12 @@ class OfflineMapPage:
             longitude: Target longitude.
             latitude: Target latitude.
             zoom: Target zoom.
+            idle_timeout: How long the map may take to settle, in ms. With
+                ``map_beyond_switzerland`` on, the Winter map draws past the
+                border through three workers, and the first view of a place
+                reads every tile cold: 20 s timed out on CI (2 Dec 2026) for
+                a view that settled in time on the next journey. 60 s still
+                catches a hang.
 
         """
         self.page.evaluate(
@@ -849,7 +861,7 @@ class OfflineMapPage:
             }""",
             [longitude, latitude, zoom],
         )
-        self.wait_for_map_idle()
+        self.wait_for_map_idle(timeout=idle_timeout)
 
     def wait_for_map_idle(self, timeout: int = 20_000) -> None:
         """Wait until MapLibre reports it has finished what it can.
@@ -871,7 +883,7 @@ class OfflineMapPage:
 
     # -- Driving the product's own controls ----------------------------------
 
-    def choose_basemap(self, key: str) -> None:
+    def choose_basemap(self, key: str, idle_timeout: int = 60_000) -> None:
         """Pick a basemap from the map's own picker.
 
         Coverage is per basemap — an area stored under OpenFreeMap is not
@@ -882,6 +894,8 @@ class OfflineMapPage:
 
         Args:
             key: A basemap the picker offers, e.g. ``"swisstopo_winter"``.
+            idle_timeout: How long the new style may take to settle, in ms
+                (see ``jump_to``).
 
         """
         self.page.click("#basemap-toggle")
@@ -909,7 +923,7 @@ class OfflineMapPage:
         # The picker swaps the whole MapLibre style. Wait for the new one
         # to settle before returning: a download started mid-swap would
         # fetch against the outgoing style's sources.
-        self.wait_for_map_idle()
+        self.wait_for_map_idle(timeout=idle_timeout)
 
     def select_region(self, name: str) -> None:
         """Find a region through the map's search and select it.
