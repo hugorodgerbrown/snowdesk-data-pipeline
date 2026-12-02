@@ -48,6 +48,13 @@ class TestAdminUrl:
             "https://admin.snowdesk.example/"
         )
 
+    def test_keeps_the_site_port(self, settings: Settings) -> None:
+        """A local run on :8000 links to the admin host on :8000 too."""
+        settings.ADMIN_HOST = "admin.localhost"
+        settings.SITE_BASE_URL = "http://localhost:8000"
+
+        assert admin_url("admin:index") == "http://admin.localhost:8000/"
+
 
 class TestSiteLink:
     """``site_link``: a main-site path as the admin links to it."""

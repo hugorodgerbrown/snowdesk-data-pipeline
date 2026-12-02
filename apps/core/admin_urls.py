@@ -5,7 +5,8 @@ Where the admin is served decides the answer:
 
 * production: the root of ``ADMIN_HOST`` (admin.snowdesk.info), so a link
   is absolute — ``https://admin.snowdesk.info/bulletins/bulletin/42/change/``
-  — reversed against ``config.admin_urls``, on ``SITE_BASE_URL``'s scheme;
+  — reversed against ``config.admin_urls``, on ``SITE_BASE_URL``'s scheme
+  and port;
 * development, tests and staging by default: ``/admin/`` on the main site,
   so a link is the path reversed against ``ROOT_URLCONF``, or that path on
   ``SITE_BASE_URL`` when the caller asks for an absolute one (an email).
@@ -41,7 +42,8 @@ def admin_url(name: str, *args: Any, absolute: bool = False) -> str:
             set the answer is always absolute.
 
     Returns:
-        ``<scheme>://<ADMIN_HOST><path>`` when ``ADMIN_HOST`` is set,
+        ``<scheme>://<ADMIN_HOST>[:<port>]<path>`` when ``ADMIN_HOST`` is
+        set (scheme and port are ``SITE_BASE_URL``'s),
         otherwise the ``ROOT_URLCONF`` path (``/admin/…``), on
         ``SITE_BASE_URL`` when ``absolute`` is true.
 
@@ -50,8 +52,12 @@ def admin_url(name: str, *args: Any, absolute: bool = False) -> str:
     host = admin_host()
     if host:
         path = reverse(name, urlconf=ADMIN_URLCONF, args=args or None)
-        scheme = urlsplit(base).scheme or "https"
-        return f"{scheme}://{host}{path}"
+        parts = urlsplit(base)
+        scheme = parts.scheme or "https"
+        # The admin host shares the site's port: a local run at
+        # http://localhost:8000 serves admin.localhost on :8000 too.
+        port = f":{parts.port}" if parts.port else ""
+        return f"{scheme}://{host}{port}{path}"
     path = reverse(name, urlconf=settings.ROOT_URLCONF, args=args or None)
     return f"{base}{path}" if absolute else path
 
