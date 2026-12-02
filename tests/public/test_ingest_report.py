@@ -394,7 +394,9 @@ class TestStrip:
         assert strip[18]["state"] == "ok"
         assert strip[0] == {"state": "none", "url": ""}
 
-    @override_settings(ADMIN_HOST="admin.example.test")
+    @override_settings(
+        ADMIN_HOST="admin.example.test", SITE_BASE_URL="https://snowdesk.example"
+    )
     def test_a_run_links_to_the_admin_host(self) -> None:
         """SNOW-1612: with ADMIN_HOST set, a cell's link is on that host."""
         failed = _run(
@@ -405,8 +407,8 @@ class TestStrip:
 
         strip = _rows(build_report("24h", now=NOW))["mirror"]["strip"]
 
-        assert strip[23]["url"].endswith(
-            f"://admin.example.test/core/commandrun/{failed.pk}/change/"
+        assert strip[23]["url"] == (
+            f"https://admin.example.test/core/commandrun/{failed.pk}/change/"
         )
 
     def test_running(self) -> None:
