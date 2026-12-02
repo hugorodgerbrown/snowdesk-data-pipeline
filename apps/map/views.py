@@ -101,11 +101,37 @@ def _edit_locations_context() -> dict[str, str]:
     }
 
 
+def _edit_places_context() -> dict[str, str]:
+    """Return the URL context the place review is wired with (SNOW-1616).
+
+    Decide and undo take the candidate's uuid, so they are reversed with the
+    nil uuid and swapped for ``__UUID__``, as ``_edit_locations_context``
+    does for unlink.
+
+    Returns:
+        The three URLs the place review's data attributes carry.
+
+    """
+    nil_uuid = str(uuid.UUID(int=0))
+
+    def keyed(name: str) -> str:
+        """Return a candidate-keyed URL with the uuid placeholder."""
+        return reverse(name, args=[nil_uuid]).replace(nil_uuid, "__UUID__")
+
+    return {
+        "edit_places_queue_url": reverse("api:edit_places_queue"),
+        "edit_place_decide_url_template": keyed("api:edit_place_decide"),
+        "edit_place_undo_url_template": keyed("api:edit_place_undo"),
+    }
+
+
 # The estates the in-map editors can curate. ``?edit=`` names one of these
 # or the page is the ordinary map — an unrecognised value is not an error,
 # it is simply not an editor, so the URL stays safe to bookmark and safe to
 # share (SNOW-755).
-_EDIT_TARGETS: frozenset[str] = frozenset({"resorts", "locations"})
+# SNOW-1616: "places" is the review of the place-candidate queue, not an
+# estate in the same sense, but it is a superuser editor on the same map.
+_EDIT_TARGETS: frozenset[str] = frozenset({"resorts", "locations", "places"})
 
 
 def _fake_location_allowed(request: HttpRequest) -> bool:
@@ -149,7 +175,8 @@ def _edit_target(request: HttpRequest) -> str:
         request: The incoming HTTP request.
 
     Returns:
-        ``"resorts"``, ``"locations"``, or ``""`` for the normal map.
+        ``"resorts"``, ``"locations"``, ``"places"``, or ``""`` for the
+        normal map.
 
     """
     target = request.GET.get("edit", "")
@@ -207,7 +234,8 @@ def map_page(request: HttpRequest) -> HttpResponse:
     user is a superuser, the page renders that estate's edit panel —
     ``resorts`` for the resort-coordinate editor (SNOW-74 / SNOW-86;
     superuser check since SNOW-724), ``locations`` for the curated
-    location estate (SNOW-755). For everyone else the query string is
+    location estate (SNOW-755), ``places`` for the review of the
+    place-candidate queue (SNOW-1616). For everyone else the query string is
     silently ignored.
 
     CH-4115 (Martigny / Verbier) is pre-selected so the readout chip and
@@ -238,6 +266,9 @@ def map_page(request: HttpRequest) -> HttpResponse:
       ``edit_locations_*``     — the five location-editor URLs, present only
                                 when ``edit_target == "locations"``
                                 (see ``_edit_locations_context``).
+      ``edit_place*_url*``     — the three place-review URLs, present only
+                                when ``edit_target == "places"``
+                                (see ``_edit_places_context``).
       ``weather_geojson_url`` — URL for the map's Weather overlay feed
         (SNOW-761). Ungated: the feed is public.
       ``community_reports_geojson_url`` — URL for the community-reports
@@ -314,6 +345,8 @@ def map_page(request: HttpRequest) -> HttpResponse:
         )
     elif edit_target == "locations":
         edit_context.update(_edit_locations_context())
+    elif edit_target == "places":
+        edit_context.update(_edit_places_context())
 
     report_ctx = _report_context(request)
     fake_location_ctx = {

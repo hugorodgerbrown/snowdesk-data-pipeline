@@ -1,0 +1,129 @@
+{% load i18n components %}
+{% comment %}
+public/partials/_edit_place_sheet.html — one place candidate, to approve, rename or drop (SNOW-1616).
+
+The sheet of the map's place review (/map/?edit=places, superusers only):
+tapping a candidate's dot opens it. It shows the candidate's name, its
+settlement (town, village or hamlet), its avalanche region, its nearest
+lift and how far, its alternate names and the resort it may already be,
+with its score; a matched resort with no pin reads "No pin on the map",
+since it has no leader line to point at.
+
+AN OBJECT SHEET (AGENTS.md design rule 6): includes/_overlay_sheet.html
+with ``peek,half,full`` detents, docked on the left on a desktop
+(``side="left"``), because a dot tapped on the map is what opens it.
+
+THREE BUTTONS IN THE SHEET, NOT A "…" MENU — a deliberate exception to
+design rule 5, chosen by Hugo on 2 Dec 2026: a staff-only tool for about
+3,000 reviews, where each decision is one click. In the Routes order
+(rule 4): Approve (primary), Rename, Drop (destructive, last). Rename
+swaps the title for an input and Save. Recorded in docs/design-system.md
+beside the other rule-5 exceptions.
+
+Filled by static/js/map_edit_places.js: MapSheet.attach empties the sheet
+on every close, so the body is a <template> the script clones on every
+open and fills from the candidate's queue row through the
+``data-place-field`` hooks. The strings the script writes itself are in
+#edit-place-strings-template, read with window.pwaStrings.read().
+
+Rendered three ways, by ``part``: the sheet plus its two templates (no
+``part``), ``part="body"``, and ``static`` for the component library,
+which renders the body inline in a static card with these optional
+values: ``name``, ``band_label``, ``settlement``, ``region``,
+``nearest_lift``, ``alt_names``, ``matched_resort`` and ``no_pin``.
+
+Included by public/map.html when ``edit_target == "places"``.
+{% endcomment %}
+{% trans "Review a place" as sheet_label %}
+{% if part == "body" %}
+    <div data-edit-place class="flex flex-col">
+        {% include "includes/_sheet_header.html" with title=name|default:"—" close_action="dismiss" title_slot=True title_class="text-lg font-semibold" %}
+        {# Rename swaps the title for this: the name to list it under, and Save. #}
+        <div data-place-rename hidden class="flex items-center gap-2 px-2 pb-3">
+            <label for="edit-place-name" class="sr-only">{% trans "Name to list it under" %}</label>
+            <input
+                id="edit-place-name"
+                type="text"
+                maxlength="120"
+                autocomplete="off"
+                class="{% input_classes size='compact' %}"
+            >
+            {% trans "Save" as save_label %}
+            {% include "includes/_button.html" with label=save_label button_type="button" size="compact" data_action="place-save-name" %}
+        </div>
+        <p data-place-field="band" class="px-2 text-meta text-text-2">{{ band_label|default:"—" }}</p>
+        <dl class="flex flex-col gap-2 px-2 pt-3 text-sm">
+            <div class="flex justify-between gap-3">
+                <dt class="text-text-3">{% trans "Settlement" %}</dt>
+                <dd data-place-field="settlement" class="text-right text-text-1">{{ settlement|default:"—" }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+                <dt class="text-text-3">{% trans "Avalanche region" %}</dt>
+                <dd data-place-field="region" class="text-right text-text-1">{{ region|default:"—" }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+                <dt class="text-text-3">{% trans "Nearest lift" %}</dt>
+                <dd data-place-field="lift" class="text-right text-text-1">{{ nearest_lift|default:"—" }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+                <dt class="text-text-3">{% trans "Alternate names" %}</dt>
+                <dd data-place-field="alt-names" class="text-right text-text-1">{{ alt_names|default:"—" }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+                <dt class="text-text-3">{% trans "Matched resort" %}</dt>
+                <dd data-place-field="match" class="text-right text-text-1">{{ matched_resort|default:"—" }}</dd>
+            </div>
+        </dl>
+        <p
+            data-place-field="no-pin"
+            class="px-2 pt-1 text-right text-meta text-text-3"
+            {% if not no_pin %}hidden{% endif %}
+        >
+            {% trans "No pin on the map" %}
+        </p>
+        {# A refused decision or undo, with the server's reason. #}
+        <p
+            data-place-error
+            role="alert"
+            hidden
+            class="mx-2 mt-3 rounded-sm bg-status-error-bg px-2 py-1 text-meta text-status-error-text"
+        >
+        </p>
+        <div class="flex flex-wrap gap-2 px-2 pt-4">
+            {% trans "Approve" as approve_label %}
+            {% include "includes/_button.html" with label=approve_label button_type="button" size="compact" data_action="place-approve" %}
+            {% trans "Rename" as rename_label %}
+            {% include "includes/_button.html" with label=rename_label button_type="button" variant="secondary" size="compact" data_action="place-rename" %}
+            {% trans "Drop" as drop_label %}
+            {% include "includes/_button.html" with label=drop_label button_type="button" variant="destructive" size="compact" data_action="place-drop" %}
+        </div>
+    </div>
+{% elif static %}
+    <div
+        class="relative rounded-card border border-border bg-card px-4 pb-8 pt-4 shadow-glass"
+        aria-label="{{ sheet_label }}"
+    >
+        {% include "public/partials/_edit_place_sheet.html" with part="body" %}
+    </div>
+{% else %}
+    {% include "includes/_overlay_sheet.html" with id="edit-place-sheet" aria_label=sheet_label side="left" detents="peek,half,full" %}
+    <template id="edit-place-sheet-template">
+        {% include "public/partials/_edit_place_sheet.html" with part="body" %}
+    </template>
+    {# The words map_edit_places.js writes itself, read back with window.pwaStrings.read(). #}
+    <template id="edit-place-strings-template">
+        <span data-string="none">{% trans "None" %}</span>
+        <span data-string="no-match">{% trans "No resort matched" %}</span>
+        <span data-string="match">{% blocktrans %}%(resort)s, score %(score)s{% endblocktrans %}</span>
+        <span
+            data-string="counter"
+        >{% blocktrans %}%(to_review)s to review · %(approved)s approved · %(dropped)s dropped{% endblocktrans %}</span>
+        <span data-string="approved">{% blocktrans %}%(name)s approved{% endblocktrans %}</span>
+        <span data-string="dropped">{% blocktrans %}%(name)s dropped{% endblocktrans %}</span>
+        <span data-string="undone">{% blocktrans %}%(name)s is back in the queue{% endblocktrans %}</span>
+        <span data-string="undo">{% trans "Undo" %}</span>
+        <span data-string="name-required">{% trans "Give it a name." %}</span>
+        <span data-string="failed">{% trans "That couldn't be saved. Try again." %}</span>
+        <span data-string="queue-failed">{% trans "The places to review couldn't be loaded." %}</span>
+    </template>
+{% endif %}

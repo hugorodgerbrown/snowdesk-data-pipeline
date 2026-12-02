@@ -15,9 +15,15 @@
     case the design system's "reuse first, extract second" rule names.
 
     Parameters (passed via {% include … with … %}):
-      active (string) — "resorts" or "locations": which editor is open.
-                        Marks that item aria-current="page" and gives it
-                        the filled state; the other becomes the link out.
+      active (string) — "resorts", "locations" or "places": which editor is
+                        open. Marks that item aria-current="page" and gives
+                        it the filled state; the others become the links out.
+
+    SNOW-1616: "places" is the review of the place-candidate queue on the
+    map (?edit=places). It has no side panel, so this bar is its whole
+    chrome, and it carries the queue's counter (#edit-places-count, "2,412
+    to review · 312 approved · 307 dropped"), which
+    static/js/map_edit_places.js fills from the queue and every decision.
 
     PLAIN LINKS, NOT JS — deliberately. Edit mode is query-string state
     (apps/public/views.py::_edit_target), so switching editors is a link
@@ -61,7 +67,18 @@
             >
                 {% trans "Locations" %}
             </a>
+            <a
+                href="{% url 'public:map' %}?edit=places"
+                {% if active == "places" %}aria-current="page"{% endif %}
+                class="rounded-pill px-2 py-0.5 text-xs {% if active == 'places' %}{{ on }}{% else %}{{ off }}{% endif %}"
+            >
+                {% trans "Places" %}
+            </a>
         </nav>
+        {% if active == "places" %}
+            {# The queue's counter, filled by map_edit_places.js; a dash until the queue loads. #}
+            <span id="edit-places-count" class="text-meta tabular-nums text-text-2" aria-live="polite">—</span>
+        {% endif %}
         {# The stroke-based cross the map sheets already close with            #}
         {# (includes/_sheet_header.html), in an <a> rather than a <button>     #}
         {# because this one navigates. The glyph is aria-hidden and the name   #}

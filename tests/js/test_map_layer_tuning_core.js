@@ -350,6 +350,19 @@ describe('the zoom scale', () => {
     ]);
   });
 
+  it('moves the place review\'s dots and leader lines together (SNOW-1616)', () => {
+    const places = [
+      { id: 'edit_places_leaders', type: 'line', minzoom: 9 },
+      { id: 'edit_places_dots', type: 'circle', minzoom: 9 },
+    ];
+    expect(core.TUNING_DEFAULTS.editPlacesFrom).toBe(9);
+    expect(core.reconcileZoom(places, core.TUNING_DEFAULTS, new Map())).toEqual([]);
+    expect(core.reconcileZoom(places, tuned({ editPlacesFrom: 6.5 }), new Map())).toEqual([
+      ['edit_places_leaders', 6.5, 24],
+      ['edit_places_dots', 6.5, 24],
+    ]);
+  });
+
   it('gives the zoom control\'s gates the tuned zooms, and null at the default', () => {
     expect(core.gateZooms(core.TUNING_DEFAULTS)).toEqual({
       terrain_filter: null, problem_terrain: null, route_slopes: null,

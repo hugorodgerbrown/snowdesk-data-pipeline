@@ -8,7 +8,8 @@ terrain quieter, the base map faded back. Each opacity runs from 0 to
 fades the casing, the halo and the lifts with it. The route width is in %
 of the map as drawn, the base map's fade in % (0 % is none). "When they
 appear" holds the zoom control's rows (the scale follows them) and the
-labels' and marks' first zooms. One switch smooths the terrain cells,
+labels' and marks' first zooms (and, on the place review, ?edit=places,
+its dots'). One switch smooths the terrain cells,
 which the map draws blocky on purpose. Moving a control repaints the map at once
 (static/js/map_layer_tuning.js, its maths in map_layer_tuning_core.js) and
 keeps the tuning on this device (localStorage), where it holds on every
@@ -134,6 +135,11 @@ staff reader, apps/map/views.py).
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="resortNamesFrom" label=label min=4 max=16 value=10 zoom=True %}
             {% trans "Favourite names" as label %}
             {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="favouriteNamesFrom" label=label min=4 max=16 value=8 zoom=True %}
+            {# SNOW-1616: the place review's dots and leader lines, on ?edit=places only. #}
+            {% if edit_target == "places" %}
+                {% trans "Places to review" as label %}
+                {% include "public/partials/_map_layer_tuning_panel.html" with part="slider" name="editPlacesFrom" label=label min=4 max=16 value=9 zoom=True %}
+            {% endif %}
             <p class="text-summary text-text-3">{% trans "Staff only. Saved on this device." %}</p>
             <div>
                 {% trans "Reset" as reset_label %}

@@ -133,6 +133,22 @@ restores full map from localStorage in the head, before the first paint.
         {% if edit_target == "resorts" %}{% include "public/partials/edit_resorts_panel.html" %}{% endif %}
         {# SNOW-755: edit-locations panel — the same surface for the curated Location estate. #}
         {% if edit_target == "locations" %}{% include "public/partials/edit_locations_panel.html" %}{% endif %}
+        {# SNOW-1616: the place review — the editors' bar with the queue's counter, #}
+        {# carrying the three endpoints, and the sheet a candidate's dot opens.     #}
+        {% if edit_target == "places" %}
+            <aside
+                id="edit-places-panel"
+                class="fixed right-0 top-0 z-30 w-[360px] border-b border-l border-border bg-card px-4 pt-3 pb-1 [box-shadow:var(--shadow-glass)]"
+                aria-label="{% trans 'Review places' %}"
+                data-queue-url="{{ edit_places_queue_url }}"
+                data-decide-url-template="{{ edit_place_decide_url_template }}"
+                data-undo-url-template="{{ edit_place_undo_url_template }}"
+            >
+                {% csrf_token %}
+                {% include "public/partials/_edit_mode_bar.html" with active="places" only %}
+            </aside>
+            {% include "public/partials/_edit_place_sheet.html" %}
+        {% endif %}
         {# The one toast instance MapSheet.toast() reveals — server-rendered   #}
         {# and hidden, so the markup, tokens and ARIA roles have a single      #}
         {# owner and the "×" is handled by overlays.js like every other toast. #}
@@ -277,5 +293,10 @@ restores full map from localStorage in the head, before the first paint.
     {% if edit_target == "locations" %}
         <script defer src="{% static 'js/map_edit_locations_core.js' %}"></script>
         <script defer src="{% static 'js/map_edit_locations.js' %}"></script>
+    {% endif %}
+    {# SNOW-1616: the place review's JS, its core first for the same reason. #}
+    {% if edit_target == "places" %}
+        <script defer src="{% static 'js/map_edit_places_core.js' %}"></script>
+        <script defer src="{% static 'js/map_edit_places.js' %}"></script>
     {% endif %}
 {% endblock %}

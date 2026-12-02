@@ -567,6 +567,8 @@ interface Window {
   pwaAlpineReliefCore: any;
   /** static/js/map_layer_tuning_core.js — the staff overlay tuning's maths: FIELDS, TUNING_DEFAULTS, TARGETS, scale, normaliseTuning, reconcile, fadeAnchor, fadeOpacity. Loaded for staff only. */
   pwaMapLayerTuningCore: any;
+  /** static/js/map_edit_places_core.js — the map's place review: dots, leader lines, band colours, the sheet's text and the counter (SNOW-1616). Loaded on ?edit=places only. */
+  pwaEditPlacesCore: any;
   /** static/js/contour_core.js — contour lines traced from the DEM tiles past the border: parseUrl, demTile, interval, heights, stitch, isolines, labels, layers (SNOW-1533). Imported by contour_worker.js only. */
   pwaContourCore: any;
   /** static/js/map_beyond_switzerland.js — the winter map past the border on /map/: splice(), and the relief's tune(values) / tuning() for the staff tuning panel (SNOW-1460). Absent off the flag. */

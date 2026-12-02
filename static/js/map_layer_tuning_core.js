@@ -113,6 +113,9 @@
     Object.freeze({ name: 'routeEndsFrom', kind: 'zoom', min: 4, max: 16, initial: 10 }),
     Object.freeze({ name: 'resortNamesFrom', kind: 'zoom', min: 4, max: 16, initial: 10 }),
     Object.freeze({ name: 'favouriteNamesFrom', kind: 'zoom', min: 4, max: 16, initial: 8 }),
+    // SNOW-1616: the place review's dots and leader lines (?edit=places),
+    // drawn from z9 by map_edit_places.js. Its row renders on that page only.
+    Object.freeze({ name: 'editPlacesFrom', kind: 'zoom', min: 4, max: 16, initial: 9 }),
   ]);
 
   /** @type {Readonly<Record<string, number|boolean|null>>} */
@@ -499,6 +502,7 @@
     Object.freeze({ field: 'routeEndsFrom', match: new RegExp(`^${ROUTE}-endpoints$`) }),
     Object.freeze({ field: 'resortNamesFrom', match: /^resorts-label$/ }),
     Object.freeze({ field: 'favouriteNamesFrom', match: /^favourites-label$/ }),
+    Object.freeze({ field: 'editPlacesFrom', match: /^edit_places_(?:dots|leaders)$/ }),
   ]);
 
   /**
