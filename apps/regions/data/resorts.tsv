@@ -234,51 +234,51 @@ d54da587-f93b-5745-b85e-10d4bf95e92f	Tramelan	RESORT	STANDARD	magic-pass	BE	CH-8
 779e9dea-9272-5a10-b2d1-75e2595ad90b	Vallée de Joux	RESORT	STANDARD	magic-pass	VD	CH-8112	46.64776	6.31726			https://www.myvalleedejoux.ch/en/Z14955/alpine-skiing		1437	1010		7	21.7						Three sites: L'Abbaye (4 lifts, pin), Le Brassus (2), L'Orient (1). Piste km summed from skiresort.info. Dent de Vaulion not included.	IMPORT		true	
 13e30115-b570-5954-904a-e86950bab56f	Visperterminen	RESORT	STANDARD	magic-pass	VS	CH-4221	46.25831	7.90441		Bergbahnen GIW AG	https://www.heidadorf.ch/freizeit/bergbahnen/bergbahnen		2309	1381	13	5	19.8						Giw area. Top 2309 (skiresort.info) vs ~2000 (resort site). Pin: chairlift valley station.	IMPORT		true	
 905cd695-dac7-5496-a3d7-ad7ef95485f2	Wilerallmi	RESORT	MINOR	magic-pass	BE	CH-1213	46.72446	7.73887		Skilift Wilerallmi Sigriswil AG	https://www.wilerallmi.ch		1462	1182	4	1							Sigriswil. Elevations read from the terrain model at the lift ends (none published). Neighbours Schwanden.	IMPORT		true	
-50a44f5a-f17b-520f-a350-cbcc519b71f9	Alpbach	RESORT	CORE			AT-07-17	47.39997	11.94686															SNOW-1510: core shortlist	IMPORT		true	false
-fa53d19d-2376-5cc9-ac17-dac74709b2f9	Axamer Lizum	RESORT	CORE			AT-07-14	47.19477	11.30288															SNOW-1510: core shortlist	IMPORT		true	false
+50a44f5a-f17b-520f-a350-cbcc519b71f9	Alpbach	RESORT	CORE			AT-07-17-01	47.39997	11.94686															SNOW-1510: core shortlist	IMPORT		true	false
+fa53d19d-2376-5cc9-ac17-dac74709b2f9	Axamer Lizum	RESORT	CORE			AT-07-14-04	47.19477	11.30288															SNOW-1510: core shortlist	IMPORT		true	false
 e1599628-fa38-53fe-851d-2f9314c23ab3	Bad Gastein	RESORT	CORE			AT-05-05	47.11026	13.13377															SNOW-1510: core shortlist	IMPORT		true	false
 4272d230-1d3c-53e8-a9e6-19ff2d3923db	Bad Hofgastein	RESORT	CORE			AT-05-09	47.17092	13.106															SNOW-1510: core shortlist	IMPORT		true	false
 9a78cb8b-2186-587b-a305-4bdcbef22e00	Damüls	RESORT	CORE			AT-08-01	47.28069	9.8904															SNOW-1510: core shortlist	IMPORT		true	false
 45f6488f-718f-52d4-8200-c1470e9d70d6	Ehrwald	RESORT	CORE			AT-07-03	47.40188	10.92127															SNOW-1510: core shortlist	IMPORT		true	false
-dcac7480-1b7c-5f25-b5ab-012dc817ca32	Ellmau	RESORT	CORE			AT-07-17	47.51076	12.301															SNOW-1510: core shortlist	IMPORT		true	false
+dcac7480-1b7c-5f25-b5ab-012dc817ca32	Ellmau	RESORT	CORE			AT-07-17-02	47.51076	12.301															SNOW-1510: core shortlist	IMPORT		true	false
 57a80414-acd3-5daf-97ab-de639c18a641	Fieberbrunn	RESORT	CORE			AT-07-18	47.47741	12.54175															SNOW-1510: core shortlist	IMPORT		true	false
 dae0d01c-ae93-5be3-9c82-f106120b526d	Fiss	RESORT	CORE			AT-07-13	47.05537	10.61702															SNOW-1510: core shortlist	IMPORT		true	false
 7d5ba0cf-31c2-5c33-b3af-46c3b8def4e2	Flachau	RESORT	CORE			AT-05-08	47.34942	13.38938															SNOW-1510: core shortlist	IMPORT		true	false
 a4786d83-93c8-5846-bb2f-6cf45599b896	Galtür	RESORT	CORE			AT-07-10	46.96833	10.18866															SNOW-1510: core shortlist	IMPORT		true	false
-874d452a-2cff-580e-a5d0-e3d9fa8bd78f	Gargellen	RESORT	CORE			AT-08-05	46.96748	9.91924															SNOW-1510: core shortlist	IMPORT		true	false
+874d452a-2cff-580e-a5d0-e3d9fa8bd78f	Gargellen	RESORT	CORE			AT-08-05-01	46.96748	9.91924															SNOW-1510: core shortlist	IMPORT		true	false
 8a6156a0-a7f3-5dd1-8fbd-6bc18b10a89a	Heiligenblut	RESORT	CORE			AT-02-02	47.03851	12.84014															SNOW-1510: core shortlist	IMPORT		true	false
 1522eb6f-9f54-5d5c-a24c-36f6e2e64bd5	Hinterglemm	RESORT	CORE			AT-05-14	47.37875	12.59329															SNOW-1510: core shortlist	IMPORT		true	false
 f511e803-be58-59df-8fba-4b653ef239a0	Hintertux	RESORT	CORE			AT-07-15	47.11204	11.6798															SNOW-1510: core shortlist	IMPORT		true	false
 6e9e00a6-df3c-5386-825f-e0c4f8199485	Hochgurgl	RESORT	CORE			AT-07-21	46.90024	11.05038															SNOW-1510: core shortlist	IMPORT		true	false
-d5fdc158-a4f4-55e8-ae6c-49291833fb76	Innsbruck	RESORT	CORE			AT-07-14	47.26857	11.40176															SNOW-1510: core shortlist	IMPORT		true	false
+d5fdc158-a4f4-55e8-ae6c-49291833fb76	Innsbruck	RESORT	CORE			AT-07-14-04	47.26857	11.40176															SNOW-1510: core shortlist	IMPORT		true	false
 88d06ceb-497e-5582-ab2c-827ba9907129	Ischgl	RESORT	CORE			AT-07-12	47.01197	10.29007															SNOW-1510: core shortlist	IMPORT		true	false
-834b9cf1-ef1c-591f-90b2-17191e347946	Kals am Großglockner	RESORT	CORE			AT-07-26	47.00474	12.64128															SNOW-1510: core shortlist	IMPORT		true	false
+834b9cf1-ef1c-591f-90b2-17191e347946	Kals am Großglockner	RESORT	CORE			AT-07-26-02	47.00474	12.64128															SNOW-1510: core shortlist	IMPORT		true	false
 5c4edd0e-4d61-5e9e-b7f1-9527aa0b62be	Kaprun	RESORT	CORE			AT-05-10	47.26763	12.75367															SNOW-1510: core shortlist	IMPORT		true	false
 e235a693-df67-5236-8b4b-6fb3d92f1685	Kitzbühel	RESORT	CORE			AT-07-18	47.4528	12.3925															SNOW-1510: core shortlist	IMPORT		true	false
 ed49db10-e102-5773-b890-afaf872424b8	Kühtai	RESORT	CORE			AT-07-09	47.21309	11.02015															SNOW-1510: core shortlist	IMPORT		true	false
-92cadf16-fa4a-57b9-9d99-1557e48fde80	Lech	RESORT	CORE			AT-08-03	47.20907	10.14163	Lech am Arlberg														SNOW-1510: core shortlist (WePowder: Lech am Arlberg)	IMPORT		true	false
+92cadf16-fa4a-57b9-9d99-1557e48fde80	Lech	RESORT	CORE			AT-08-03-02	47.20907	10.14163	Lech am Arlberg														SNOW-1510: core shortlist (WePowder: Lech am Arlberg)	IMPORT		true	false
 c976c8a8-3c96-5b39-b493-a5d8d1059e1a	Lienz	RESORT	CORE			AT-07-28	46.83081	12.77427															SNOW-1510: core shortlist	IMPORT		true	false
-12bf5991-2c11-5a02-a918-afe6fd0fcd94	Matrei in Osttirol	RESORT	CORE			AT-07-26	46.99757	12.53776															SNOW-1510: core shortlist	IMPORT		true	false
-8901c492-68a5-558b-8f52-863a3be30d8a	Mayrhofen	RESORT	CORE			AT-07-23	47.16478	11.85972															SNOW-1510: core shortlist	IMPORT		true	false
+12bf5991-2c11-5a02-a918-afe6fd0fcd94	Matrei in Osttirol	RESORT	CORE			AT-07-26-02	46.99757	12.53776															SNOW-1510: core shortlist	IMPORT		true	false
+8901c492-68a5-558b-8f52-863a3be30d8a	Mayrhofen	RESORT	CORE			AT-07-23-01	47.16478	11.85972															SNOW-1510: core shortlist	IMPORT		true	false
 36a303ef-b0dd-51ec-aa3a-55c2a8a55eea	Mellau	RESORT	CORE			AT-08-01	47.3496	9.88405															SNOW-1510: core shortlist	IMPORT		true	false
-4e2735e9-4d2e-5184-b63a-a28065695c6e	Nassfeld	RESORT	CORE			AT-02-15	46.56538	13.27498															SNOW-1510: core shortlist (WePowder: Sonnenalpe Nassfeld)	IMPORT		true	false
+4e2735e9-4d2e-5184-b63a-a28065695c6e	Nassfeld	RESORT	CORE			AT-02-15-02	46.56538	13.27498															SNOW-1510: core shortlist (WePowder: Sonnenalpe Nassfeld)	IMPORT		true	false
 24ae1e4b-fc61-5df3-9194-e95f6854b503	Nauders	RESORT	CORE			AT-07-19	46.89122	10.50169															SNOW-1510: core shortlist	IMPORT		true	false
-55f72dc6-ac5e-5098-8898-566d40a21972	Neustift im Stubaital	RESORT	CORE			AT-07-14	47.11099	11.30588															SNOW-1510: core shortlist (WePowder: Neustift)	IMPORT		true	false
+55f72dc6-ac5e-5098-8898-566d40a21972	Neustift im Stubaital	RESORT	CORE			AT-07-14-04	47.11099	11.30588															SNOW-1510: core shortlist (WePowder: Neustift)	IMPORT		true	false
 5cd3437e-eb04-5f5b-8406-d998377b2c16	Obergurgl	RESORT	CORE			AT-07-21	46.87174	11.02881															SNOW-1510: core shortlist	IMPORT		true	false
 457e3996-c3d2-56b0-a608-ceb957574d99	Obertauern	RESORT	CORE			AT-05-04	47.24656	13.55576															SNOW-1510: core shortlist	IMPORT		true	false
 4f7eea85-6e81-5ef8-94bc-58e8d197fcfb	Saalbach	RESORT	CORE			AT-05-14	47.39194	12.63853															SNOW-1510: core shortlist	IMPORT		true	false
-421c702e-4887-567a-b8da-43614cc3bb96	Schladming	RESORT	CORE			AT-06-04	47.39535	13.68849															SNOW-1510: core shortlist (WePowder: Schladming am Dachstein)	IMPORT		true	false
+421c702e-4887-567a-b8da-43614cc3bb96	Schladming	RESORT	CORE			AT-06-04-01	47.39535	13.68849															SNOW-1510: core shortlist (WePowder: Schladming am Dachstein)	IMPORT		true	false
 710bf195-2cea-5d28-978f-a9208a515f3d	Schruns	RESORT	CORE			AT-08-04	47.07538	9.91529															SNOW-1510: core shortlist	IMPORT		true	false
 5236bcc9-262d-52b3-a0a7-5cc0ef2f5d66	Seefeld	RESORT	CORE			AT-07-03	47.33075	11.1879															SNOW-1510: core shortlist	IMPORT		true	false
 2f1a5d73-93b2-55d4-b059-4d6b84c175bb	Serfaus	RESORT	CORE			AT-07-13	47.03892	10.60606															SNOW-1510: core shortlist	IMPORT		true	false
 e2a331e8-fdad-56b0-a3c4-1f5d0c79702f	St. Anton	RESORT	CORE			AT-07-07	47.13094	10.26462	St. Anton am Arlberg														SNOW-1510: core shortlist (WePowder: St. Anton am Arlberg)	IMPORT		true	false
 531badb9-66f2-5c0e-807d-f9d68dd76e89	St. Christoph	RESORT	CORE			AT-07-07	47.12737	10.21355	St. Christoph am Arlberg														SNOW-1510: core shortlist (WePowder: St. Christoph am Arlberg)	IMPORT		true	false
-182b22b0-14e6-50ac-b771-1730814b8be9	Stuben	RESORT	CORE			AT-08-03	47.13896	10.15824															SNOW-1510: core shortlist	IMPORT		true	false
+182b22b0-14e6-50ac-b771-1730814b8be9	Stuben	RESORT	CORE			AT-08-03-02	47.13896	10.15824															SNOW-1510: core shortlist	IMPORT		true	false
 4f876af6-7024-558a-b230-97bfeab5b0f9	Sölden	RESORT	CORE			AT-07-22	46.96496	11.01135															SNOW-1510: core shortlist	IMPORT		true	false
-d500791d-bffb-52da-87db-8dce42994cbb	Söll	RESORT	STANDARD			AT-07-17	47.50287	12.19328															SNOW-1510: web lists: 3 mentions	IMPORT		true	false
-57adb8ef-f826-5d5a-b524-4f3b5d8c920b	Warth	RESORT	CORE			AT-08-03	47.25982	10.18042															SNOW-1510: core shortlist	IMPORT		true	false
+d500791d-bffb-52da-87db-8dce42994cbb	Söll	RESORT	STANDARD			AT-07-17-02	47.50287	12.19328															SNOW-1510: web lists: 3 mentions	IMPORT		true	false
+57adb8ef-f826-5d5a-b524-4f3b5d8c920b	Warth	RESORT	CORE			AT-08-03-02	47.25982	10.18042															SNOW-1510: core shortlist	IMPORT		true	false
 34f94b81-d73e-5668-a4f0-f375eb521760	Zell am See	RESORT	CORE			AT-05-14	47.32384	12.79199															SNOW-1510: core shortlist	IMPORT		true	false
-3c8f5bd5-034a-5f89-89da-97bfd710b980	Zürs	RESORT	CORE			AT-08-03	47.17171	10.16266															SNOW-1510: core shortlist	IMPORT		true	false
+3c8f5bd5-034a-5f89-89da-97bfd710b980	Zürs	RESORT	CORE			AT-08-03-02	47.17171	10.16266															SNOW-1510: core shortlist	IMPORT		true	false
 f5d41209-e6eb-5897-9028-6656e9f20c81	Alpe d'Huez	RESORT	CORE			FR-12	45.09233	6.07009															SNOW-1510: core shortlist	IMPORT		true	false
 dc2ad6c4-f50f-5888-b46a-e9eec1d150d6	Argentière	RESORT	CORE			FR-03	45.97592	6.92186															SNOW-1510: core shortlist	IMPORT		true	false
 0fd63b9c-8269-532b-9a09-7e61e6a3c1d9	Arêches	RESORT	CORE			FR-05	45.6883	6.56833															SNOW-1510: core shortlist	IMPORT		true	false
@@ -333,7 +333,7 @@ f1e6914d-11ca-5c3f-b2f4-8ad2b63a9e14	Cervinia	RESORT	CORE			IT-23-AO-20	45.93589
 c976fd51-950c-59c4-8f34-4e4e189538df	Champoluc	RESORT	CORE			IT-23-AO-07	45.83355	7.72731															SNOW-1510: core shortlist	IMPORT		true	false
 c52291d1-06aa-5294-a879-c3c6f9f5e611	Cogne	RESORT	CORE			IT-23-AO-12	45.608	7.35575															SNOW-1510: core shortlist	IMPORT		true	false
 9c640c45-ccd5-5549-a514-24d0cefa10d2	Cortina d'Ampezzo	RESORT	CORE			IT-34-BL-02	46.53871	12.13649															SNOW-1510: core shortlist	IMPORT		true	false
-0738f64d-d901-52a7-b13d-49c0c5244ec5	Corvara	RESORT	CORE			IT-32-BZ-18	46.55228	11.8743	Kurfar														SNOW-1510: core shortlist (WePowder: Corvara (Kurfar))	IMPORT		true	false
+0738f64d-d901-52a7-b13d-49c0c5244ec5	Corvara	RESORT	CORE			IT-32-BZ-18-02	46.55228	11.8743	Kurfar														SNOW-1510: core shortlist (WePowder: Corvara (Kurfar))	IMPORT		true	false
 7bebe40a-4a39-535b-ac55-9cfbccddda63	Courmayeur	RESORT	CORE			IT-23-AO-14	45.79157	6.97081															SNOW-1510: core shortlist	IMPORT		true	false
 d5bf0877-a3ac-5af7-b6ba-dfae2f7db00a	Gressoney	RESORT	CORE			IT-23-AO-08	45.82872	7.82376	Gressoney-La-Trinité														SNOW-1510: core shortlist (WePowder: Gressoney-La-Trinité)	IMPORT		true	false
 b4c3688b-bef2-594a-bc52-5ba0f2d41cda	La Thuile	RESORT	CORE			IT-23-AO-15	45.71209	6.94764															SNOW-1510: core shortlist	IMPORT		true	false
@@ -343,7 +343,7 @@ ded4399a-f62e-5192-8552-bdec8cf4ac3e	Livigno	RESORT	CORE			IT-25-SO-03	46.53315	
 94d10d25-29e3-556f-9607-297dd25901d7	Madesimo	RESORT	CORE			IT-25-SO-01	46.43724	9.35881															SNOW-1510: core shortlist	IMPORT		true	false
 deaccc15-5654-54dc-8b81-c98f10a8b19e	Madonna di Campiglio	RESORT	CORE			IT-32-TN-04	46.22612	10.82701															SNOW-1510: core shortlist	IMPORT		true	false
 1fa6958b-0acb-5e10-acf1-4a5628185eaf	Maso Corto	RESORT	CORE			IT-32-BZ-03	46.7567	10.78262	Kurzras														SNOW-1510: core shortlist (WePowder: Kurzras (Maso Corto))	IMPORT		true	false
-2630e7f2-4571-57e4-807c-7b3c495ee244	Ortisei	RESORT	CORE			IT-32-BZ-18	46.57377	11.66567	St. Ulrich														SNOW-1510: core shortlist (WePowder: Ortisei (St. Ulrich))	IMPORT		true	false
+2630e7f2-4571-57e4-807c-7b3c495ee244	Ortisei	RESORT	CORE			IT-32-BZ-18-02	46.57377	11.66567	St. Ulrich														SNOW-1510: core shortlist (WePowder: Ortisei (St. Ulrich))	IMPORT		true	false
 726c70f1-680d-5567-9e08-97c1a37da987	Passo del Tonale	RESORT	CORE			IT-32-TN-19	46.25974	10.58662															SNOW-1510: core shortlist	IMPORT		true	false
 6e8010c1-e28c-542b-b0db-7aa384bc6965	Pila	RESORT	CORE			IT-23-AO-04	45.68859	7.30762															SNOW-1510: core shortlist (WePowder: Pila 1800)	IMPORT		true	false
 f24bee26-e650-55fc-8d01-f22664cb610c	Ponte di Legno	RESORT	CORE			IT-25-BS-01	46.25838	10.51186															SNOW-1510: core shortlist	IMPORT		true	false
@@ -352,7 +352,7 @@ f24bee26-e650-55fc-8d01-f22664cb610c	Ponte di Legno	RESORT	CORE			IT-25-BS-01	46
 c978751f-4235-5a03-9bec-c69eb097e4f2	Sappada	RESORT	CORE			IT-36-UD-01	46.56715	12.69184															SNOW-1510: core shortlist	IMPORT		true	false
 f4019109-5d00-5d7d-8cf6-d639a721d715	Sauze d'Oulx	RESORT	CORE			IT-21-TO-02	45.02571	6.8557															SNOW-1510: core shortlist	IMPORT		true	false
 40d18a2f-b9e8-598d-bfe4-19587516c15c	Sella Nevea	RESORT	CORE			IT-36-UD-04	46.38946	13.47507															SNOW-1510: core shortlist	IMPORT		true	false
-4c55d9ad-442f-5b2d-bb93-36c1cb89da78	Selva	RESORT	CORE			IT-32-BZ-18	46.55725	11.75675	Wolkenstein														SNOW-1510: core shortlist (WePowder: Selva (Wolkenstein))	IMPORT		true	false
+4c55d9ad-442f-5b2d-bb93-36c1cb89da78	Selva	RESORT	CORE			IT-32-BZ-18-02	46.55725	11.75675	Wolkenstein														SNOW-1510: core shortlist (WePowder: Selva (Wolkenstein))	IMPORT		true	false
 2a20234b-da7b-5a1c-bede-d0fbb3e170c8	Sesto	RESORT	CORE			IT-32-BZ-20	46.70048	12.35257	Sexten														SNOW-1510: core shortlist (WePowder: Sexten (Sesto))	IMPORT		true	false
 ee24d45b-7755-5e16-8d9d-082583dd13fd	Sestriere	RESORT	CORE			IT-21-TO-02	44.9579	6.87673															SNOW-1510: core shortlist (WePowder: Sestrière)	IMPORT		true	false
 8c051f12-d59e-577f-9720-8587c480c1a9	Solda	RESORT	CORE			IT-32-BZ-14	46.52242	10.59035	Sulden														SNOW-1510: core shortlist (WePowder: Sulden (Solda))	IMPORT		true	false

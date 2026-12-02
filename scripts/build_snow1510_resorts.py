@@ -227,6 +227,47 @@ def check_regions(rows: list[Row]) -> list[str]:
     return problems
 
 
+def refine_regions(rows: list[Row]) -> None:
+    """Move a row named after a parent region to the child its pin falls in.
+
+    The ALBINA fixtures hold both a parent (``AT-07-17``) and its children
+    (``AT-07-17-01``). Bulletins are filed under the children, so a resort
+    on the parent would show none.
+
+    Args:
+        rows: The rows to refine, changed in place.
+
+    """
+    shapes = region_shapes()
+    names = _region_names()
+    for r in rows:
+        pt = Point(r.longitude, r.latitude)
+        kids = [k for k in shapes if k.startswith(r.region_id + "-")]
+        if not kids:
+            continue
+        inside = [k for k in kids if shapes[k].contains(pt)] or [
+            min(kids, key=lambda k: shapes[k].distance(pt))  # type: ignore[attr-defined]
+        ]
+        logger.info("%s: %s -> %s", r.name, r.region_id, inside[0])
+        r.region_id, r.region_name = inside[0], names[inside[0]]
+
+
+def _region_names() -> dict[str, str]:
+    """Return region id → native name for every FR/AT/IT MicroRegion.
+
+    Returns:
+        The names, from the EAWS fixtures.
+
+    """
+    out: dict[str, str] = {}
+    for country in ("FR", "AT", "IT"):
+        for obj in json.loads((FIXTURES / f"eaws_{country}.json").read_text()):
+            if obj["model"] == "regions.microregion":
+                f = obj["fields"]
+                out[f["region_id"]] = f.get("name") or f.get("name_native") or ""
+    return out
+
+
 def write_sheet(rows: list[Row]) -> None:
     """Append the rows to the resort sheet, replacing an earlier run's rows.
 
@@ -376,6 +417,7 @@ def main() -> None:
     parser.add_argument("--write", action="store_true", help="write sheet and page")
     args = parser.parse_args()
     rows = build_rows()
+    refine_regions(rows)
     problems = check_regions(rows)
     for r in rows:
         logger.info("%s  %-28s %-12s %s", r.country, r.name, r.region_id, r.source)
