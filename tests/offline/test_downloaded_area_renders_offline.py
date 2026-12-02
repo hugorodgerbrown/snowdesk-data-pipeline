@@ -330,3 +330,14 @@ def test_a_swiss_region_saved_under_another_map_draws_swisstopo_offline(
         f"Reproduce with SNOWDESK_OFFLINE_SEED={subject.seed}.\n  "
         + offline_map_page.diagnostics()
     )
+    # SNOW-1473: the part past the border is the Winter map's alone, on
+    # screen; under another map the record still names Swisstopo first.
+    keys = offline_map_page.page.evaluate(
+        """async (regionId) => {
+            const row = await window.pwaDb.get('meta:app', 'basemap.regions');
+            const entry = ((row && row.value) || []).find((e) => e.region_id === regionId);
+            return entry ? (entry.basemaps || []).map((b) => b.key) : [];
+        }""",
+        subject.region_id,
+    )
+    assert keys and keys[0] == "swisstopo_winter", keys
