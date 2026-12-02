@@ -30,10 +30,19 @@ within 2 km of a lift (an aerialway line or station) or a mapped ski area,
 or a hamlet with an aerialway station within 500 m. Each candidate carries
 its nearest station within 10 km, whatever qualified it.
 
+**Only lifts that serve skiing count** (2 Dec 2026). The first real build
+gave 3,501 candidates, many of them towns such as Bregenz, Locarno and
+Kriens that a city or valley cable car qualified. So a cable car or gondola
+counts only where its line comes within 1 km of a ski area or of another
+lift, and a station only where it is within 100 m of a lift that counts
+(`skiing_lifts`). Every other aerialway kind always counts.
+
 **Alternate names** are OSM's `alt_name` and `name:*` tags, merged with the
 names of the GeoNames populated place of the same name within about 1 km.
-Links, short codes, names under three characters and names outside the
-Latin script are dropped. They land on the place as `Location.alt_names`,
+Links, short codes, names under three characters, names outside the
+Latin script and names with no capital letter are dropped. The last are
+GeoNames romanisations of other scripts, such as the pinyin "a er shan lu
+sheng an dong" for St. Anton. They land on the place as `Location.alt_names`,
 search matches them (`alt` in `/api/places.json`), and a row still shows and
 ranks by its name.
 

@@ -5,12 +5,12 @@ Pure functions over fixture Overpass and GeoNames payloads
 (``tests/locations/fixtures/place_candidates/``):
 
   - The selection rule: a town or village within 2 km of a lift or ski area,
-    a hamlet with a station within 500 m.
+    a hamlet with a station within 500 m; a city cable car qualifies nobody.
   - The nearest lift: the nearest station within 10 km, or none — including
     for a candidate a ski area alone qualified.
   - The alternate-name merge: OSM ``alt_name`` / ``name:*`` with the
-    GeoNames place of the same name within 1 km; codes, links and non-Latin
-    names dropped.
+    GeoNames place of the same name within 1 km; codes, links, non-Latin
+    and all-lowercase names dropped.
   - The match score on the scope's five worked examples (Haute-Nendaz,
     Thyon 2000, Saas-Almagell, Le Châble, Mayens-de-Riddes) and the band
     edges.
@@ -70,8 +70,8 @@ class TestParseOverpass:
         assert stations[201].name == "Gipfel"
 
     def test_only_lifts_a_skier_rides_are_lifts(self) -> None:
-        """A goods lift qualifies nobody."""
-        assert set(_osm().lifts) == {"way/100"}
+        """A goods lift is not read as a lift."""
+        assert set(_osm().lifts) == {"way/100", "way/102", "way/103"}
 
     def test_ski_areas_are_ways_relations_and_piste_sites(self) -> None:
         """A winter-sports way, a multipolygon and a piste site's centre."""
@@ -148,7 +148,7 @@ class TestSelectionRule:
         assert _rows()["node/1"].qualified_by.startswith("lift within 15")
 
     def test_a_village_far_from_everything_does_not(self) -> None:
-        """Fernweiler has only a goods lift near it."""
+        """Fernweiler has only a goods lift and a city cable car near it."""
         assert "node/2" not in _rows()
 
     def test_a_town_inside_a_ski_area_qualifies(self) -> None:
@@ -187,6 +187,76 @@ class TestSelectionRule:
             stations=pc.station_grid([]),
         )
         assert (found is not None) is expected
+
+
+class TestSkiingLifts:
+    """Only lifts and stations that serve skiing count (2 Dec 2026)."""
+
+    @staticmethod
+    def _line(name: str, kind: str, lon: float) -> pc.Feature:
+        """Return a north-south lift 500 m long at a longitude."""
+        return pc.Feature(name=name, lines=(((46.2, lon), (46.2045, lon)),), kind=kind)
+
+    def test_a_ski_lift_always_serves_skiing(self) -> None:
+        """A drag lift far from everything still counts."""
+        drag = self._line("Drag", "drag_lift", 7.0)
+        lifts, _ = pc.skiing_lifts([drag], [], [])
+        assert lifts == [drag]
+
+    def test_a_city_cable_car_does_not(self) -> None:
+        """A cable car with no ski area or lift within 1 km is left out."""
+        city = self._line("City", "cable_car", 7.0)
+        far = self._line("Drag", "drag_lift", 7.1)
+        lifts, _ = pc.skiing_lifts([city, far], [], [])
+        assert lifts == [far]
+
+    def test_a_gondola_up_to_a_ski_lift_does(self) -> None:
+        """A gondola whose top is 500 m from a drag lift serves skiing."""
+        gondola = self._line("Up", "gondola", 7.0)
+        drag = pc.Feature(
+            name="Top", lines=(((46.209, 7.0), (46.212, 7.0)),), kind="drag_lift"
+        )
+        lifts, _ = pc.skiing_lifts([gondola, drag], [], [])
+        assert gondola in lifts
+
+    def test_a_long_span_is_measured_along_its_length(self) -> None:
+        """A 4.4 km span crossing a drag lift counts, though both ends are far."""
+        span = pc.Feature(
+            name="Span", lines=(((46.18, 7.0), (46.22, 7.0)),), kind="cable_car"
+        )
+        drag = pc.Feature(
+            name="Drag", lines=(((46.2, 7.0), (46.2, 7.004)),), kind="drag_lift"
+        )
+        lifts, _ = pc.skiing_lifts([span, drag], [], [])
+        assert span in lifts
+
+    def test_a_cable_car_into_a_ski_area_does(self) -> None:
+        """A cable car that ends inside a winter-sports area serves skiing."""
+        car = self._line("Up", "cable_car", 7.0)
+        area = pc.Feature(
+            name="Area",
+            lines=(
+                ((46.204, 6.999), (46.204, 7.001), (46.206, 7.001), (46.204, 6.999)),
+            ),
+            rings=(
+                ((46.204, 6.999), (46.204, 7.001), (46.206, 7.001), (46.204, 6.999)),
+            ),
+        )
+        lifts, _ = pc.skiing_lifts([car], [area], [])
+        assert lifts == [car]
+
+    def test_a_station_follows_its_lift(self) -> None:
+        """A station on the city cable car is left out; one on a ski lift is kept."""
+        city = self._line("City", "cable_car", 7.0)
+        drag = self._line("Drag", "drag_lift", 7.1)
+        on_city = pc.Station("City", 46.2, 7.0)
+        on_drag = pc.Station("Drag", 46.2, 7.1)
+        _, stations = pc.skiing_lifts([city, drag], [], [on_city, on_drag])
+        assert stations == [on_drag]
+
+    def test_a_town_by_a_city_cable_car_is_no_candidate(self) -> None:
+        """Fernweiler is 380 m from the Stadtbahn, which reaches no skiing."""
+        assert "node/2" not in _rows()
 
 
 class TestNearestLift:
@@ -240,6 +310,8 @@ class TestAlternateNames:
             ("www.example.org", False),
             ("1234", False),
             ("Санкт-Антон", False),
+            ("a er shan lu sheng an dong", False),
+            ("la Thuile", True),
         ],
     )
     def test_is_useful_alt_name(self, name: str, useful: bool) -> None:
