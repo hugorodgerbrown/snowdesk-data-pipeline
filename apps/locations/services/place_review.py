@@ -283,6 +283,10 @@ def candidate_row(candidate: PlaceCandidate) -> dict[str, Any]:
 def queue() -> PlaceCandidateQuerySet:
     """Return every candidate still to decide, those left out (90+) aside.
 
+    Only the fields a row reads are loaded. The region chain carries three
+    boundary polygons per row, and loading them for every candidate of a
+    3,000-strong queue ran the web instance out of memory (2 Dec 2026).
+
     Returns:
         The pending candidates scoring under ``MATCHED_FROM``, their region
         chain and matched resort's pin loaded.
@@ -292,7 +296,35 @@ def queue() -> PlaceCandidateQuerySet:
         PlaceCandidate.objects.pending()
         .filter(match_score__lt=MATCHED_FROM)
         .select_related("micro_region__subregion__major", "matched_resort__location")
+        .only(*QUEUE_FIELDS)
     )
+
+
+# What ``candidate_row`` and the map's feature read, and nothing more.
+QUEUE_FIELDS = (
+    "uuid",
+    "osm_id",
+    "name",
+    "alt_names",
+    "latitude",
+    "longitude",
+    "settlement",
+    "qualified_by",
+    "nearest_lift_name",
+    "nearest_lift_m",
+    "match_score",
+    "match_reason",
+    "status",
+    "micro_region__region_id",
+    "micro_region__name",
+    "micro_region__subregion__major__country",
+    "matched_resort__name",
+    "matched_resort__slug",
+    "matched_resort__latitude",
+    "matched_resort__longitude",
+    "matched_resort__location__latitude",
+    "matched_resort__location__longitude",
+)
 
 
 def queue_counts() -> dict[str, int]:

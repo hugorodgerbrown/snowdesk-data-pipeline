@@ -15,6 +15,7 @@ from unittest import mock
 import pytest
 from django.contrib.admin.models import ADDITION, CHANGE, LogEntry
 from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.locations.models import Location, PlaceCandidate
 from apps.locations.services import place_review
@@ -203,6 +204,25 @@ class TestQueue:
         _candidate(region, status=PlaceCandidate.STATUS.DROPPED)
         _candidate(region, status=PlaceCandidate.STATUS.APPROVED)
         assert list(queue()) == [pending]
+
+    def test_the_queue_leaves_the_region_polygons_unloaded(self, region: Any) -> None:
+        """No boundary is read, and a row still needs no query of its own.
+
+        Loading three polygons per candidate ran production out of memory.
+        """
+        resort = ResortFactory.create(name="Verbier", slug="verbier")
+        _candidate(region, match_score=40, matched_resort=resort)
+        (loaded,) = queue()
+        chain = loaded.micro_region
+        assert "boundary" in chain.get_deferred_fields()
+        assert "boundary" in chain.subregion.get_deferred_fields()
+        assert "boundary" in chain.subregion.major.get_deferred_fields()
+        with CaptureQueriesContext(connection) as captured:
+            row = candidate_row(loaded)
+            assert loaded.matched_resort is not None
+            loaded.matched_resort.pin_coordinates  # noqa: B018 - reads the joined pin
+        assert len(captured) == 0
+        assert row["region_id"] == "CH-4115"
 
     def test_the_counts_leave_out_the_matched(self, region: Any) -> None:
         """Approved and dropped count only under 90, as the queue does."""
