@@ -413,6 +413,24 @@ class TestResortPeek:
 
 
 @pytest.mark.django_db
+class TestUncuratedResortSheet:
+    """SNOW-1510: the sheet shares the body, so it carries the ladder too."""
+
+    def test_an_uncurated_resort_sheet_leads_with_the_ladder(
+        self, client: Client
+    ) -> None:
+        """A listed resort's sheet draws the ladder; a curated one's does not."""
+        listed = _resort(curated=False)
+        curated = _resort()
+
+        listed_html = _get(client, _resort_url(listed.slug)).content.decode()
+        curated_html = _get(client, _resort_url(curated.slug)).content.decode()
+
+        assert 'data-testid="place-status-ladder"' in listed_html
+        assert 'data-testid="place-status-ladder"' not in curated_html
+
+
+@pytest.mark.django_db
 class TestFavouritePeek:
     """A saved pin's peek row: the name and the panel row's own menu."""
 

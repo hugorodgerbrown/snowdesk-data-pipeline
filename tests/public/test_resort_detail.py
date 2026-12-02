@@ -1650,3 +1650,130 @@ class TestResortDatedPage:
         resort = ResortFactory.create()
         content = Client().get(resort.get_absolute_url()).content.decode()
         assert 'data-testid="another-day-strip"' not in content
+
+
+@pytest.mark.django_db
+@freeze_time(MIDDAY)
+class TestUncuratedResortBody:
+    """SNOW-1510: a resort listed before it is curated.
+
+    It is promised its pin, its region and a forecast borrowed from the
+    nearest fetched point, named under the card; it has no Mid or Top, and
+    the body leads with the status ladder.
+    """
+
+    def _lender(self) -> Any:
+        """Return a curated resort's point 1.1 km north of 46.1, 7.4, with a row."""
+        point = LocationFactory.create(
+            name="Mont Fort", latitude=46.11, longitude=7.4, elevation_m=3329.0
+        )
+        ResortLocationFactory.create(location=point, role="TOP")
+        _todays_weather(point)
+        return point
+
+    def test_the_base_forecast_is_borrowed_and_named(self) -> None:
+        """No row of its own: the nearest fetched point's week, named."""
+        lender = self._lender()
+        resort = ResortFactory.create(name="Bruson", geocoded=True, curated=False)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert 'data-testid="resort-forecast-chip-base"' in content
+        source = _section(content, "resort-forecast-source")
+        assert " ".join(re.sub(r"<[^>]+>", "", source).split()) == (
+            "Forecast for Mont Fort (3329 m), 1.1 km from the resort."
+        )
+        link = _section(content, "resort-forecast-provenance-base")
+        assert f'href="{lender.get_absolute_url()}"' in link
+
+    def test_an_uncurated_resort_shows_no_mid_or_top(self) -> None:
+        """Its MID and TOP links are not points: they are not fetched."""
+        self._lender()
+        resort = ResortFactory.create(geocoded=True, curated=False)
+        _todays_weather(_role_link(resort, "MID", elevation_m=2200.0))
+        _role_link(resort, "TOP", elevation_m=3000.0)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert 'data-testid="resort-forecast-chip-base"' in content
+        assert 'data-testid="resort-forecast-chip-mid"' not in content
+        assert 'data-testid="resort-forecast-chip-top"' not in content
+
+    def test_a_base_with_its_own_row_reads_it(self) -> None:
+        """A row of its own wins over borrowing, and names no source."""
+        self._lender()
+        resort = ResortFactory.create(geocoded=True, curated=False)
+        assert resort.location is not None
+        _todays_weather(resort.location)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert 'data-testid="resort-forecast-chip-base"' in content
+        assert "resort-forecast-source" not in content
+
+    def test_a_curated_resort_never_borrows(self) -> None:
+        """A curated resort with no row says so, rather than borrowing."""
+        self._lender()
+        resort = ResortFactory.create(geocoded=True)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert "resort-forecast-source" not in content
+        assert 'data-testid="place-status-ladder"' not in content
+
+    def test_the_ladder_lights_located_alone_with_no_facts(self) -> None:
+        """An undescribed resort has reached Located, and nothing more."""
+        resort = ResortFactory.create(geocoded=True, curated=False)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        ladder = _section(content, "place-status-ladder")
+        assert re.findall(r'data-step="(\w+)"\s+data-reached', ladder) == ["located"]
+
+    def test_a_fact_lights_described(self) -> None:
+        """One describing fact set reaches Described; Curated stays dim."""
+        resort = ResortFactory.create(geocoded=True, curated=False, num_lifts=4)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        ladder = _section(content, "place-status-ladder")
+        assert re.findall(r'data-step="(\w+)"\s+data-reached', ladder) == [
+            "located",
+            "described",
+        ]
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("num_lifts", 0),
+            ("num_runs", 12),
+            ("total_piste_km", 30.0),
+            ("base_elevation_m", 1500),
+            ("top_elevation_m", 2500),
+            ("typical_season_open", "12-01"),
+            ("website", "https://example.com/"),
+            ("why_it_matters", "Steep north faces above the village."),
+        ],
+    )
+    def test_each_describing_fact_counts(self, field: str, value: Any) -> None:
+        """Any one of the eight facts makes the resort described."""
+        from apps.public.bulletin_panels import build_resort_body
+
+        resort = ResortFactory.create(curated=False, **{field: value})
+
+        body = build_resort_body(resort, TODAY)
+
+        assert body["described"] is True
+        assert body["ladder_reached"] == 2
+
+    def test_typical_season_close_alone_does_not_describe(self) -> None:
+        """The close date is not on the list; the open date is."""
+        from apps.public.bulletin_panels import build_resort_body
+
+        resort = ResortFactory.create(curated=False, typical_season_close="04-30")
+
+        body = build_resort_body(resort, TODAY)
+
+        assert body["described"] is False
+        assert body["ladder_reached"] == 1
+        assert body["listed"] is True
