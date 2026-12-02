@@ -104,7 +104,7 @@
  *   beyondExpectedUrls(beyond, blob, extent, gate) /
  *   beyondOverviewPlan(beyond, gate, extent) / beyondBytesPerCell(contours) /
  *   beyondScaledMb(count, contours) / beyondDownloadPerCell(place, contours) /
- *   BEYOND_GATE, BEYOND_RELIEF_FALLBACK, BEYOND_OVERVIEW_ID, BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
+ *   BEYOND_GATE, BEYOND_RELIEF_FALLBACK, BEYOND_OVERVIEW_ID, BEYOND_OVERVIEW_MB, BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
  *   BEYOND_AREA_BAND, BEYOND_CONTOUR_MIN_ZOOM, BEYOND_RING_SHARE,
  *   BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE
  *     SNOW-1473: a Winter download past the Swiss border saves the map
@@ -4597,6 +4597,12 @@
           // SNOW-1473: the Winter map's part past the border, where the
           // download saved one. A record without it has none.
           if (entry.beyond && typeof entry.beyond === 'object') out.beyond = entry.beyond;
+          // And what the run that wrote it knew of that part, so a record
+          // from before the part existed can be told from one it did not
+          // apply to (`beyondMapMissing` in map_basemap_downloads.js).
+          if (entry.beyondChecked && typeof entry.beyondChecked === 'object') {
+            out.beyondChecked = entry.beyondChecked;
+          }
           return out;
         });
     }
@@ -4824,6 +4830,12 @@
   // it does under OpenFreeMap's own base layer (`BASE_LAYER_BAND`).
   var BEYOND_OSM_BAND = Object.freeze([0, 7]);
   var BEYOND_RELIEF_BAND = Object.freeze([6, 7]);
+
+  // What that overview costs a device that does not hold it yet, in MB:
+  // the measured 12.7 MB of OpenFreeMap and 4.2 MB of our relief, plus the
+  // 1.8 MB AWS's relief costs if every tile fell back, rounded up — 19 MB.
+  // A one-off: once the overview is held, a download pays nothing for it.
+  var BEYOND_OVERVIEW_MB = Math.ceil(12.7 + 4.2 + 1.8);
 
   /** The band an area's part past the border covers: the download's own. */
   var BEYOND_AREA_BAND = MICRO_BAND;
@@ -5376,6 +5388,7 @@
     beyondDownloadPerCell: beyondDownloadPerCell,
     BEYOND_GATE: BEYOND_GATE,
     BEYOND_RELIEF_FALLBACK: BEYOND_RELIEF_FALLBACK,
+    BEYOND_OVERVIEW_MB: BEYOND_OVERVIEW_MB,
     BEYOND_OVERVIEW_ID: BEYOND_OVERVIEW_ID,
     BEYOND_OSM_BAND: BEYOND_OSM_BAND,
     BEYOND_RELIEF_BAND: BEYOND_RELIEF_BAND,

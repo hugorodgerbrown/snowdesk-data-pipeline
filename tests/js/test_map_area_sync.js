@@ -2579,6 +2579,74 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     expect(bridge.beyondMapMissing({ ...winterArea(null), bbox: [7.0, 46.0, 7.2, 46.2] })).toBe(false);
   });
 
+  it('leaves a fresh download made with another map on screen whole, and Sync adds nothing past the border', async () => {
+    // With the flag on and OpenFreeMap on screen, a download across the
+    // border saves Swisstopo and OpenFreeMap, and no part: none applied.
+    const fresh = winterArea(null);
+    fresh.bbox = [6.95, 46.0, 7.05, 46.06];
+    fresh.basemaps[0].beyondChecked = { flag: true, active: 'openfreemap_liberty' };
+    fresh.basemaps.push({ key: 'openfreemap_liberty', template: [['https://ofm/{z}/{x}/{y}.pbf']], deps: [] });
+    const bridge = window.pwaBasemapDownloads;
+    expect(bridge.beyondMapMissing(fresh)).toBe(false);
+    expect(bridge.beyondMissing(fresh, new Set())).toBe(false);
+
+    await seedArea(fresh);
+    await bridge.syncArea(AREA_ID);
+
+    for (const [urls, opts] of window.pwaWarmCache.mock.calls) {
+      expect(opts.areaId).not.toBe('base-swisstopo_winter-beyond');
+      expect(urls.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
+        false,
+      );
+    }
+    expect((await storedArea()).basemaps[0].beyond).toBeUndefined();
+  });
+
+  it('adds Swisstopo to an old OpenFreeMap download across the border, and nothing past it', async () => {
+    const old = {
+      bbox: [6.95, 46.0, 7.05, 46.06],
+      basemapKey: 'openfreemap_liberty',
+      template: [['https://ofm/{z}/{x}/{y}.pbf']],
+      deps: [],
+    };
+    await seedArea(old);
+    // Swisstopo on the picker, as /map/ offers it.
+    const li = document.createElement('li');
+    li.innerHTML = `<button type="button" class="basemap-menu-item"
+      data-basemap-key="swisstopo_winter" data-basemap-url="${SWISS_STYLE_URL}"
+      data-basemap-countries="ch" aria-checked="false">Swisstopo (CH)</button>`;
+    document.getElementById('basemap-menu').appendChild(li);
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      li.remove();
+    }
+
+    const record = await storedArea();
+    const [winter] = window.pwaBasemapDownloadCore.recordBasemaps(record);
+    expect(winter.key).toBe('swisstopo_winter');
+    expect(winter.beyondChecked).toEqual({ flag: true, active: 'openfreemap_liberty' });
+    expect(winter.beyond).toBeUndefined();
+    expect(window.pwaBasemapDownloads.beyondMapMissing(record)).toBe(false);
+  });
+
+  it('reads a stamped record by what its run knew', () => {
+    const bridge = window.pwaBasemapDownloads;
+    const stamped = (stamp) => {
+      const area = { ...winterArea(null), id: AREA_ID };
+      area.basemaps[0].beyondChecked = stamp;
+      return area;
+    };
+    // Flag on and Winter on screen, yet no part: it did not apply.
+    expect(bridge.beyondMapMissing(stamped({ flag: true, active: 'swisstopo_winter' }))).toBe(false);
+    // Flag off with Winter on screen: today's run would have saved it.
+    expect(bridge.beyondMapMissing(stamped({ flag: false, active: 'swisstopo_winter' }))).toBe(true);
+    // Flag off with another map on screen: never the Winter map's to draw.
+    expect(bridge.beyondMapMissing(stamped({ flag: false, active: 'openfreemap_liberty' }))).toBe(false);
+    // Unstamped, saved before the part existed: missing until a Sync.
+    expect(bridge.beyondMapMissing({ ...winterArea(null), id: AREA_ID })).toBe(true);
+  });
+
   it('adds the part to an area saved without it, and records it with the cells that fell back', async () => {
     await seedArea(winterArea(null));
     const worker = window.pwaWarmCache.getMockImplementation();

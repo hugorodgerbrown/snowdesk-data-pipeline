@@ -909,6 +909,54 @@ function _swisstopoExtent() {
 }
 
 /**
+ * SNOW-1473: whether this device holds the overview past the border whole
+ * — its base-layer record written by a top-up that fetched every url it
+ * planned (`recordBaseLayer`'s `complete`). Null until first read; read
+ * on the first ask and again after every top-up of it, so a price read
+ * before the answer assumes it is not held, the dearer side.
+ *
+ * @type {boolean|null}
+ */
+let _beyondOverviewHeld = null;
+let _beyondOverviewReading = null;
+
+/**
+ * SNOW-1473: read `_beyondOverviewHeld` from the base-layer records.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function refreshBeyondOverviewHeld() {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || !window.pwaDb) return false;
+  try {
+    const layers = await _readBaseLayers();
+    _beyondOverviewHeld = layers.some(
+      (layer) => layer && layer.basemapKey === core.BEYOND_OVERVIEW_ID && layer.complete === true,
+    );
+  } catch (_err) {
+    _beyondOverviewHeld = false;
+  }
+  return _beyondOverviewHeld;
+}
+
+/**
+ * SNOW-1473: what the overview past the border adds to a download that
+ * saves the part — `BEYOND_OVERVIEW_MB` once per device, 0 once held.
+ *
+ * @returns {number}
+ */
+function beyondOverviewMb() {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || !Number.isFinite(core.BEYOND_OVERVIEW_MB)) return 0;
+  if (_beyondOverviewHeld === null && !_beyondOverviewReading) {
+    _beyondOverviewReading = refreshBeyondOverviewHeld().finally(() => {
+      _beyondOverviewReading = null;
+    });
+  }
+  return _beyondOverviewHeld === true ? 0 : core.BEYOND_OVERVIEW_MB;
+}
+
+/**
  * SNOW-1473: whether the Winter map draws past the Swiss border on this
  * page — the `map_beyond_switzerland` flag, as `#map` carries it.
  *
@@ -998,7 +1046,9 @@ function downloadTilePrice(keys, beyond) {
  * them, each at its own price.
  *
  * SNOW-1473: with `beyond`, a Winter download past the border is priced
- * per cell (`downloadTilePrice`), its part past the border included.
+ * per cell (`downloadTilePrice`), its part past the border included, plus
+ * the overview past the border while this device does not hold it
+ * (`beyondOverviewMb`).
  *
  * @param {number} mb The blob's own estimate.
  * @param {string[]|null|undefined} keys
@@ -1010,9 +1060,9 @@ function downloadScaledMb(mb, keys, count, beyond) {
   const core = self.pwaBasemapDownloadCore;
   if (beyond && typeof core.beyondDownloadPerCell === 'function' && Number.isFinite(mb)) {
     const perCell = downloadTilePrice(keys, beyond).bytesPerTile;
-    const docs = core.DOWNLOAD_DOCUMENTS_MB;
+    const docs = core.DOWNLOAD_DOCUMENTS_MB + beyondOverviewMb();
     if (Number.isFinite(count) && count >= 0) return Math.ceil((count * perCell) / (1024 * 1024)) + docs;
-    return Math.ceil((Math.max(0, mb - docs) * perCell) / core.WORST_CASE_BYTES_PER_TILE) + docs;
+    return Math.ceil((Math.max(0, mb - core.DOWNLOAD_DOCUMENTS_MB) * perCell) / core.WORST_CASE_BYTES_PER_TILE) + docs;
   }
   const live = activeBasemapTileSources(MAP);
   if (_onlyActiveBasemap(keys)) return core.sourceScaledMb(mb, live, count);
@@ -1208,10 +1258,21 @@ function _winterEntry(record) {
 
 /**
  * SNOW-1473: whether a stored Winter area past the border lacks the part
- * that draws there — saved before this ticket, on the Winter map alone or
- * with the OpenFreeMap a Winter download across the border then added.
- * An area saved beside IGN or basemap.at is not: the Winter map was never
- * what drew its foreign half. Sync adds it (`_addBeyondPart`).
+ * that draws there, and Sync should add it (`_addBeyondPart`).
+ *
+ * A record a download wrote since this ticket says what that run knew
+ * (`beyondChecked` on its primary entry: the flag, and the map on
+ * screen). Such a record lacks the part only when the flag was off and the
+ * Winter map on screen, so the run would have saved it today; one made
+ * with the flag on and no part is whole — the part did not apply, as for
+ * a download made with OpenFreeMap, IGN or basemap.at on screen.
+ *
+ * An unstamped record was saved before this ticket. It is a candidate
+ * when the Winter map is its primary map, alone or with the OpenFreeMap a
+ * Winter download across the border then added; beside IGN or basemap.at
+ * the Winter map never drew its foreign half. A Winter download wholly
+ * past the border then saved OpenFreeMap alone, which is never a
+ * candidate: old OpenFreeMap downloads are left as they are.
  *
  * @param {Object|null|undefined} record A record or a sheet row.
  * @returns {boolean}
@@ -1222,6 +1283,8 @@ function beyondMapMissing(record) {
   const entries = core.recordBasemaps(record);
   const winter = entries.find((entry) => entry.key === core.ELEVATION_BASEMAP_KEY);
   if (!winter || winter.beyond || entries[0] !== winter) return false;
+  const stamp = winter.beyondChecked;
+  if (stamp && !(stamp.flag === false && stamp.active === core.ELEVATION_BASEMAP_KEY)) return false;
   if (entries.some((entry) => entry.key !== core.ELEVATION_BASEMAP_KEY && entry.key !== core.FALLBACK_BASEMAP_KEY)) {
     return false;
   }
@@ -3097,6 +3160,9 @@ async function recordBaseLayer(result, plan) {
       deps: Array.isArray(plan.deps) ? plan.deps : [],
       bytes: (Number(previous && previous.bytes) || 0) + (Number(result.bytes) || 0),
       savedAt: new Date().toISOString(),
+      // SNOW-1473: whether this top-up fetched everything it planned, so
+      // a download can tell an overview it need not price again.
+      complete: !Number(result.failed),
     });
     await window.pwaDb.put('meta:app', {
       key: window.pwaBasemapAreas.BASE_LAYERS_KEY,
@@ -3106,6 +3172,7 @@ async function recordBaseLayer(result, plan) {
     console.warn('base layer record write failed', err);
   }
   forgetPinnedBucketMeasurement(plan.areaId);
+  if (core.BEYOND_OVERVIEW_ID && plan.basemapKey === core.BEYOND_OVERVIEW_ID) await refreshBeyondOverviewHeld();
 }
 
 /**
@@ -4059,6 +4126,9 @@ window.pwaBasemapDownloads = Object.freeze({
    * @returns {boolean}
    */
   beyondMissing: (record, cached) => beyondMapMissing(record) || beyondOverviewMissing(record, cached),
+  // SNOW-1473: what the overview past the border adds to a download's
+  // price on this device — read by the surfaces' tests.
+  beyondOverviewMb: () => beyondOverviewMb(),
 
   /**
    * SNOW-844: every URL held across every pinned bucket — see
@@ -5188,8 +5258,12 @@ async function runPinnedDownload(options) {
           beyondExtent: () => _swisstopoExtent(),
           beyondPlace: () => options.beyond.place || null,
           beyondBaseLayer: (/** @type {Object} */ stored) => resolveBeyondBaseLayerPlan(stored),
+          beyondOverviewMb: () => beyondOverviewMb(),
         }
       : {}),
+    // SNOW-1473: every run says what it knew of the part past the border,
+    // so its record is never read as one saved before the part existed.
+    beyondStamp: () => ({ flag: beyondOn(), active: activeBasemapKey() || null }),
     warmCache: (urls, opts) => {
       warmStarted = true;
       return PINNED_DOWNLOAD_DEPS.warmCache(urls, opts);
@@ -6516,8 +6590,17 @@ async function _addMissingBasemaps(areaId, found, options) {
     addedBytes = outcome.bytes;
   }
   await _rewriteAreaRecord(areaId, found.regionId, (entry) => {
-    const added = plans.map((plan) => ({ key: plan.key, template: plan.tileSources, deps: plan.renderDeps }));
     const kept = core.recordBasemaps(entry).filter((existing) => toAdd.indexOf(existing.key) < 0);
+    // SNOW-1473: stamped with the map the area was saved on, so a Swiss
+    // map added to an old OpenFreeMap download never reads as missing the
+    // part past the border (`beyondMapMissing`).
+    const stamp = { flag: beyondOn(), active: kept.length ? kept[0].key || null : null };
+    const added = plans.map((plan) => ({
+      key: plan.key,
+      template: plan.tileSources,
+      deps: plan.renderDeps,
+      beyondChecked: stamp,
+    }));
     const list = [...added, ...kept];
     return {
       ...entry,

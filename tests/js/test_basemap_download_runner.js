@@ -1684,6 +1684,27 @@ describe('the part past the border (SNOW-1473)', () => {
     expect(d.planBudget).toHaveBeenCalledWith('region:ch-4115', 12);
   });
 
+  it('adds the overview past the border to the pre-flights while it is not held', async () => {
+    const d = withBeyond({ beyondOverviewMb: vi.fn(() => 19) });
+
+    await runAndSettle(d, options({ mb: 12, count: 10 }));
+
+    expect(d.fitsQuota).toHaveBeenCalledWith(31);
+    expect(d.planBudget).toHaveBeenCalledWith('region:ch-4115', 31);
+  });
+
+  it("stamps the primary map with what the run knew of the part past the border", async () => {
+    const stamp = { flag: true, active: 'openfreemap_liberty' };
+    const d = withBeyond({ beyond: vi.fn(() => null), beyondStamp: vi.fn(() => stamp) });
+    const o = options();
+
+    await runAndSettle(d, o);
+
+    const [primary] = o.finish.mock.calls[0][2].basemaps;
+    expect(primary.beyondChecked).toEqual(stamp);
+    expect(primary.beyond).toBeUndefined();
+  });
+
   it("tops up the overview past the border into its own bucket, counted with the base layer", async () => {
     const plan = {
       areaId: 'base-swisstopo_winter-beyond',

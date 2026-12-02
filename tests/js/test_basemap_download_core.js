@@ -3642,4 +3642,16 @@ describe("the Winter map's part past the border (SNOW-1473)", () => {
     expect('beyond' in ofm).toBe(false);
     expect('beyond' in core.recordBasemaps({ basemapKey: 'swisstopo_winter', template: 'T' })[0]).toBe(false);
   });
+
+  it('carries what the run knew of the part, and nothing on an unstamped entry', () => {
+    const stamp = { flag: true, active: 'openfreemap_liberty' };
+    const [winter, ofm] = core.recordBasemaps({
+      basemaps: [
+        { key: 'swisstopo_winter', template: [['s']], deps: [], beyondChecked: stamp },
+        { key: 'openfreemap_liberty', template: [['o']], deps: [] },
+      ],
+    });
+    expect(winter.beyondChecked).toEqual(stamp);
+    expect('beyondChecked' in ofm).toBe(false);
+  });
 });

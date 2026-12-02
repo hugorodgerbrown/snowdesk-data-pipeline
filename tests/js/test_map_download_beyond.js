@@ -487,10 +487,13 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     );
     await waitFor(() => btn.dataset.downloadState === 'idle');
     // Per cell: two near-empty Swisstopo tiles, an OSM tile, a relief tile
-    // and the contour ring; plus the documents allowance.
+    // and the contour ring; plus the documents allowance, and the overview
+    // past the border this device does not hold yet.
     const perCell = core.beyondDownloadPerCell('outside', true);
-    const expected = Math.ceil((400 * perCell) / (1024 * 1024)) + core.DOWNLOAD_DOCUMENTS_MB;
+    const expected =
+      Math.ceil((400 * perCell) / (1024 * 1024)) + core.DOWNLOAD_DOCUMENTS_MB + core.BEYOND_OVERVIEW_MB;
     expect(btn.getAttribute('aria-label')).toBe(`${expected} MB`);
+    expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(19);
     // Not the Swiss tiles' price alone.
     const swissOnly = core.sourceScaledMb(1, [SWISS_TILES[0]], 400);
     expect(Number.isFinite(swissOnly)).toBe(true);
@@ -519,6 +522,7 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
   it("records the part on the Winter entry, with today's template", async () => {
     const record = await recordedRegion();
     expect(record.basemaps.map((entry) => entry.key)).toEqual(['swisstopo_winter']);
+    expect(record.basemaps[0].beyondChecked).toEqual({ flag: true, active: 'swisstopo_winter' });
     expect(record.basemaps[0].beyond).toEqual({
       osm: { template: OSM_TEMPLATE, deps: [OSM_STYLE, OSM_TILEJSON] },
       relief: { primary: DEM, fallback: AWS, fallbackCells: [] },
@@ -535,5 +539,12 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     expect(overview[0].some((url) => url.startsWith('https://dem.example.invalid/dem/6/'))).toBe(true);
     const keys = bucketKeys(cachesStub, 'base-swisstopo_winter-beyond');
     expect(keys.length).toBe(overview[0].length);
+  });
+
+  it('prices the overview once: a device that holds it is not charged again', async () => {
+    const layers = (await window.pwaDb.get('meta:app', 'basemap.baseLayers')).value;
+    expect(layers.find((layer) => layer.basemapKey === 'swisstopo_winter-beyond').complete).toBe(true);
+    await waitFor(() => window.pwaBasemapDownloads.beyondOverviewMb() === 0);
+    expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(0);
   });
 });

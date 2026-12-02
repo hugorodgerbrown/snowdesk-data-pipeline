@@ -272,6 +272,8 @@
    *   beyondPlace?: function(): (string|null),
    *   beyondBaseLayer?: function(Object): Promise<{areaId: string, urls: string[],
    *     fallbacks?: Object<string, string>, basemapKey: string, bbox: number[]}|null>,
+   *   beyondOverviewMb?: function(): number,
+   *   beyondStamp?: function(): ({flag: boolean, active: (string|null)}|null),
    * }} deps `map.js`'s helpers, bound once at its module level.
    *   SNOW-856: `baseLayer` resolves the shared base layer's bucket
    *   id and the subset of its urls NOT already cached — so a second
@@ -315,6 +317,12 @@
    *   wholly past the border (`'outside'`) or across it, which prices the
    *   Swisstopo tiles (`core.beyondDownloadPerCell`). `beyondBaseLayer`
    *   plans the overview past the border, topped up beside the base layer.
+   *   `beyondOverviewMb` is what that overview costs on a device that does
+   *   not hold it yet (0 once held), added to the pre-flights' estimate.
+   *   `beyondStamp` is what the run knew of the part past the border — the
+   *   flag and the map on screen — stored on the primary entry as
+   *   `beyondChecked`, so a record written by this shell is never read as
+   *   one saved before the part existed (`beyondMapMissing`).
    * @param {{
    *   areaId: string,
    *   mb: number,
@@ -470,7 +478,10 @@
               (core.WORST_CASE_BYTES_PER_TILE || 50 * 1024),
             !!beyond.contours,
           );
-    const estimateMb = primaryMb + extraMb + terrainMb;
+    // SNOW-1473: and the overview past the border, once per device.
+    const overviewMb =
+      beyond && typeof deps.beyondOverviewMb === 'function' ? Number(deps.beyondOverviewMb()) || 0 : 0;
+    const estimateMb = primaryMb + extraMb + terrainMb + overviewMb;
 
     // Refuse a download that cannot fit in the origin's storage quota
     // before spending a single fetch on it (SNOW-568). Without this the run
@@ -696,6 +707,8 @@
     // SNOW-1473: the Winter map's part past the border — the OSM
     // documents and tiles, the relief tiles and the contour tiles — is the
     // map, after the other maps' so the grid's offset still holds.
+    // SNOW-1473: what this run knew of the part past the border.
+    const beyondStamp = typeof deps.beyondStamp === 'function' ? deps.beyondStamp() || null : null;
     const beyondUrls =
       beyond && typeof core.beyondAreaUrls === 'function'
         ? core.beyondAreaUrls(
@@ -844,6 +857,7 @@
             template: tileSources,
             deps: renderDeps,
             ...(beyondUrls ? { beyond: storedBeyond(beyond, beyondUrls, result) } : {}),
+            ...(beyondStamp ? { beyondChecked: beyondStamp } : {}),
           },
           ...extraBasemaps.map((entry) => ({
             key: entry.key || null,
