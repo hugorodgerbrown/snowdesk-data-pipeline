@@ -34,6 +34,9 @@ api:edit_location_create  api/edit/locations/create/  apps.map.editor.edit_locat
 api:edit_location_unlink  api/edit/locations/links/<uuid:link_uuid>/unlink/  apps.map.editor.edit_location_unlink
 api:edit_location_save  api/edit/locations/<short_id:short_id>/save/  apps.map.editor.edit_location_save
 api:edit_location_link  api/edit/locations/<short_id:short_id>/link/  apps.map.editor.edit_location_link
+api:edit_places_queue  api/edit/places/queue/  apps.map.editor.edit_places_queue
+api:edit_place_decide  api/edit/places/<uuid:candidate_uuid>/decide/  apps.map.editor.edit_place_decide
+api:edit_place_undo  api/edit/places/<uuid:candidate_uuid>/undo/  apps.map.editor.edit_place_undo
 public:verbier_flier  ^verbier/?$  django.views.generic.base.RedirectView
 public:home    apps.public.views.home
 public:map  map/  apps.map.views.map_page

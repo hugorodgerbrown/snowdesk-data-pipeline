@@ -209,6 +209,23 @@ urlpatterns = [
         editor.edit_location_link,
         name="edit_location_link",
     ),
+    # SNOW-1616 — the place review (``?edit=places``), gated the same way.
+    # A candidate is addressed by its uuid: its OSM id carries a slash.
+    path(
+        "edit/places/queue/",
+        editor.edit_places_queue,
+        name="edit_places_queue",
+    ),
+    path(
+        "edit/places/<uuid:candidate_uuid>/decide/",
+        editor.edit_place_decide,
+        name="edit_place_decide",
+    ),
+    path(
+        "edit/places/<uuid:candidate_uuid>/undo/",
+        editor.edit_place_undo,
+        name="edit_place_undo",
+    ),
     # SNOW-391: hosted MCP (Model Context Protocol) JSON-RPC endpoint.
     # Final URLs: POST /api/mcp/ (canonical, reverses as api:mcp:endpoint)
     # and POST /api/mcp (slash-less alias). Mounted at "" so apps.mcp_server.urls
