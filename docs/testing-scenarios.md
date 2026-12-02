@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-02
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -1003,9 +1003,9 @@ online at least once so the timestamp is primed.
 | 5 | In the same menu, switch **Offline mode** on | The switch is the first control under the rule, below the explanations; the symbol goes struck-through while `navigator.onLine` is still true, and the menu now reads "Offline mode — last synced …" with "You asked the app to stay offline" and a **Use the network again** button |
 | 6 | Sign out entirely and repeat step 5 | The switch is still there (SNOW-921 — it is a device preference, not an account feature), and still works. This is the step that would have been impossible before: a signed-out reader could only escape a mode the worker chose for them, never choose one |
 | 7 | Sign out and reach step 5's state via the worker's own latch (three failed reads) | The menu offers **Try reconnecting** as well as the switch; both return to `auto` |
-| 8 | With the menu open, press its "×" (top-right), then reopen it and press Escape | Each closes the menu and returns focus to the symbol; the "×" is a full 44×44 target, not a hairline glyph |
+| 8 | With the menu open, click outside it, then reopen it and press Escape | Each closes the menu and returns focus to the symbol. The menu has no "×" (Hugo, 2 Dec 2026) |
 | 9 | Watch the two small arrows beside the wifi mark while the page loads and while panning the map | The up arrow lights as requests go out and the down arrow as responses land, each for about half a second; a burst holds them lit. Leave the tab idle for a minute: they stay dark — the telemetry flush is excluded on purpose |
-| 10 | As a GRP_DEBUG member, open the menu and press **Debug log** | The menu closes and the on-device trace panel opens bottom-left. Pressing it again with the trace already open leaves it open — the row opens, it does not toggle |
+| 10 | As a GRP_DEBUG member, open the menu and switch **Debug log** on, then off | On: the trace drawer docks under the footer and the map shrinks to make room; nothing floats over the map and there is no handle. Off (or the drawer's ×): the drawer goes and the switch follows it. Signed out, the row is absent and **Offline report · View** opens /offline/ |
 
 ### Scenario P9: Offline navigation to a URL never visited
 

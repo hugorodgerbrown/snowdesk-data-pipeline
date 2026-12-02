@@ -11,19 +11,22 @@ state. SNOW-1420 moved all three to the map's Downloads sheet, the one home
 for offline (docs/decisions/downloads-is-the-home-for-offline.md). This menu
 now holds:
 
-  * the state line — "Online", "Offline" or "Offline mode" — and no
-    explanation under it (Hugo, in the SNOW-1415 PR: the line says it);
+  * "Network status: Online | Offline" (Hugo, 2 Dec 2026: a label and a
+    value per row; before, the bare state line also said "Offline mode");
   * the Offline mode switch, moved back from /offline/;
-  * "Try reconnecting", while the service worker has latched.
-
-/offline/ is unlisted: it is still served, but nothing links to it.
+  * "Try reconnecting", while the service worker has latched;
+  * "Offline report", a link to /offline/ (everyone), and a "Debug log"
+    switch (GRP_DEBUG only), so both are
+    always reachable, the installed app included (Hugo, 2 Dec 2026). This
+    ended SNOW-1420's rule that nothing links to /offline/.
 
 Still an ANCHORED POPOVER, not a toast, and still NOT ``role="menu"``: a
 disclosure holding a small form. Structure and dismissal come from the
 wrapper — the ``<details data-network-panel>`` in nav.html whose
 ``<summary>`` IS the connectivity symbol — and nav.html's shared
-``enhanceDisclosure`` adds outside-click and Escape and closes on every
-``[data-disclosure-close]`` control below.
+``enhanceDisclosure`` adds outside-click and Escape, which are its only
+dismissal since Hugo dropped the "×" (2 Dec 2026): it pushed the first
+row's value out of line with the switches below.
 
 Height-bounded and scrollable, because it floats over the map:
 ``max-h-[60dvh] overflow-y-auto``, ``dvh`` because ``vh`` ignores mobile
@@ -51,35 +54,20 @@ in the PR.
 <div
     id="pwa-connection-panel"
     data-testid="connection-panel"
-    class="absolute right-0 top-full mt-1.5 z-50 w-72 max-w-[calc(100dvw-2rem)] max-h-[60dvh] overflow-y-auto rounded-card border border-border bg-card p-3 text-sm text-text-1 shadow-md"
+    class="absolute right-0 top-full mt-1.5 z-50 w-72 max-w-[calc(100dvw-2rem)] max-h-[60dvh] overflow-y-auto rounded-card border border-border bg-card px-3 py-1 text-sm text-text-1 shadow-md"
 >
-    <div class="flex items-start justify-between gap-2">
-        <span class="min-w-0 font-medium">
+    {# Hugo, 2 Dec 2026: one label and one value per row — Network status, #}
+    {# Offline mode, Offline report, Debug log — so the menu reads as a    #}
+    {# short status list with one rule, above Debug log. A forced or       #}
+    {# latched mode reads "Offline" here;                                  #}
+    {# the Offline mode row below says which.                              #}
+    <div class="flex min-h-11 items-center gap-3">
+        <span class="grow text-sm text-text-1">{% trans "Network status" %}</span>
+        <span class="text-sm text-text-2">
             <span data-role="online-message">{% trans "Online" %}</span>
             <span data-role="offline-message" class="hidden">{% trans "Offline" %}</span>
-            <span data-role="latched-message" class="hidden">{% trans "Offline mode" %}</span>
+            <span data-role="latched-message" class="hidden">{% trans "Offline" %}</span>
         </span>
-        <button
-            type="button"
-            data-disclosure-close
-            aria-label="{% trans 'Dismiss' %}"
-            class="{% icon_button_classes extra='-mt-2 -mr-2' %}"
-        >
-            <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-            >
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-            </svg>
-        </button>
     </div>
     {% comment %}
         SNOW-1420: the Offline mode switch, back from /offline/. It tells the
@@ -94,7 +82,7 @@ in the PR.
     <div
         data-network-toggle
         data-testid="network-toggle"
-        class="mt-2 hidden items-center gap-3 border-t border-border pt-2"
+        class="hidden min-h-11 items-center gap-3"
     >
         <label for="nav-offline-mode" class="grow cursor-pointer text-sm text-text-1">{% trans "Offline mode" %}</label>
         {% include "includes/_switch.html" with id="nav-offline-mode" %}
@@ -106,8 +94,43 @@ in the PR.
     <button
         type="button"
         data-network-reconnect
-        class="mt-3 hidden {% button_classes variant='secondary' size='compact' %}"
+        class="my-2 hidden {% button_classes variant='secondary' size='compact' %}"
     >
         <span data-role="reconnect-label">{% trans "Try reconnecting" %}</span>
     </button>
+    {% comment %}
+        Hugo, 2 Dec 2026: Offline report and Debug log, here so they are always
+        reachable, the installed app included, which has no address bar.
+        "Debug log" is for GRP_DEBUG (the ``debug_log`` flag, as the drawer
+        it shows): a switch, and the ONLY on/off for the drawer under the
+        footer; Hugo had its corner handle removed as the most annoying
+        part. static/js/debug_log_panel.js binds ``#nav-debug-log`` and keeps
+        it in step with the drawer. "Offline report" links /offline/, for everyone. The
+        label is a sibling of the switch include, never a wrapper, as for
+        Offline mode above: labels must not nest.
+    {% endcomment %}
+    <div data-network-debug-links>
+        <a
+            href="{% url 'public:offline_page' %}"
+            data-network-report-link
+            data-testid="network-offline-page"
+            class="flex min-h-11 items-center gap-3 text-sm text-text-1"
+        >
+            <span class="grow">{% trans "Offline report" %}</span>
+            <span class="text-text-2 underline">{% trans "View" %}</span>
+        </a>
+        {% if debug_log_visible %}
+            <div
+                data-network-debug-log
+                data-testid="network-debug-log"
+                class="mt-1 flex min-h-11 items-center gap-3 border-t border-border"
+            >
+                <label
+                    for="nav-debug-log"
+                    class="grow cursor-pointer text-sm text-text-1"
+                >{% trans "Debug log" %}</label>
+                {% include "includes/_switch.html" with id="nav-debug-log" %}
+            </div>
+        {% endif %}
+    </div>
 </div>
