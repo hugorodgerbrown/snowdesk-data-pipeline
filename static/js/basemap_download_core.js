@@ -98,6 +98,19 @@
  *     (its ``basemaps`` list, or one entry from its legacy fields), and a
  *     map's tile sources and render dependencies from its documents, for
  *     a map that is not on screen.
+ *   groundPlace(ground, extent) / beyondApplies(ground, keys, extent, on) /
+ *   tileWhollyInside(z, x, y, extent) /
+ *   beyondAreaUrls(beyond, blob, extent, gate) /
+ *   beyondExpectedUrls(beyond, blob, extent, gate) /
+ *   beyondOverviewPlan(beyond, gate, extent) / beyondBytesPerCell(contours) /
+ *   beyondScaledMb(count, contours) / beyondDownloadPerCell(place, contours) /
+ *   BEYOND_GATE, BEYOND_OVERVIEW_ID, BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
+ *   BEYOND_AREA_BAND, BEYOND_CONTOUR_MIN_ZOOM, BEYOND_RING_SHARE,
+ *   BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE
+ *     SNOW-1473: a Winter download past the Swiss border saves the map
+ *     that draws there — OpenFreeMap's tiles, our elevation tiles for the
+ *     relief and contours — as the "beyond part" of its Winter entry, and
+ *     an overview of it below z10. See the block above the export.
  *   rangesToTileURLs(spec, blob)
  *     Expands a full basemap_download blob's ``z`` tile-index ranges
  *     (as fetched from ``/api/region-basemap-tiles/?id=...`` OR produced
@@ -4245,6 +4258,7 @@
    *   | A legacy record with                                | Is read as |
    *   |-----------------------------------------------------|------------|
    *   | probes that find a render dependency or tiles gone  | unusable   |
+   *   | a Winter map with no part past the border it needs  | unusable   |
    *   | `contentIncomplete`, missing terrain or Swiss map   | usable     |
    *   | everything present                                  | complete   |
    *   | no record at all (an orphaned pinned bucket)        | unusable   |
@@ -4252,7 +4266,11 @@
    * `probes` are what the caller has read: `depsMissing` (the sheet's
    * `markIncompleteRows`, over the map's own documents), `partsMissing`
    * (the same, over another part's), `tilesHeld` (a tile reading, null
-   * unread), `terrainMissing` and `swissMissing`. The record's own `verified` map
+   * unread), `terrainMissing` and `swissMissing`. SNOW-1473 adds
+   * `beyondMissing`: a Winter area past the border saved without the map
+   * that draws there (a download from before the ticket), or whose overview
+   * past the border is short. That is the map, so it reads red, as
+   * `depsMissing` does. The record's own `verified` map
    * answer stands in for a tile probe the caller did not take. With
    * nothing read at all, a legacy record has no outcome (null): the
    * honest answer for an area nothing has checked.
@@ -4264,7 +4282,8 @@
    *
    * @param {Object|null|undefined} record
    * @param {{depsMissing?: boolean, tilesHeld?: (boolean|null),
-   *   terrainMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean}} [probes]
+   *   terrainMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean,
+   *   beyondMissing?: boolean}} [probes]
    * @returns {'complete'|'usable'|'unusable'|null}
    */
   function recordOutcome(record, probes) {
@@ -4273,7 +4292,9 @@
     // A probe's evidence outranks what was stored: a map the device has
     // since lost part of does not draw, whatever the run that saved it
     // found, and a Swiss map or terrain still to add is still missing.
-    if (p.depsMissing === true || p.tilesHeld === false) return 'unusable';
+    // SNOW-1473: and a Winter map short of its part past the border is a
+    // map that does not draw there.
+    if (p.depsMissing === true || p.tilesHeld === false || p.beyondMissing === true) return 'unusable';
     // SNOW-1583 review: and a part's documents the bucket lacks — the
     // Swiss map's, the terrain's — leave the map drawing: amber.
     var addition = p.terrainMissing === true || p.swissMissing === true || p.partsMissing === true;
@@ -4485,9 +4506,15 @@
    * @param {Object<string, string[]> | null | undefined} countriesByKey
    *   Each map's countries, lower case (``BASEMAP_COUNTRIES``).
    * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
+   * @param {{beyond?: boolean} | null} [options] SNOW-1473: ``beyond`` is
+   *   the ``map_beyond_switzerland`` flag. With it on and the Winter map on
+   *   screen, ground outside or across the border saves the Winter map
+   *   alone, past the border included (``beyondAreaUrls``): it draws
+   *   OpenStreetMap there itself. Off, or with any other map on screen,
+   *   nothing changes.
    * @returns {string[]} Never empty.
    */
-  function basemapsForGround(ground, activeKey, countriesByKey, extent) {
+  function basemapsForGround(ground, activeKey, countriesByKey, extent, options) {
     var country =
       ground && typeof ground.country === 'string' && ground.country
         ? ground.country.toLowerCase()
@@ -4507,15 +4534,39 @@
       .filter(function (code, index, all) {
         return SWISS_COUNTRIES.indexOf(code) < 0 && all.indexOf(code) === index;
       });
-    var place;
-    if (country) place = SWISS_COUNTRIES.indexOf(country) >= 0 ? 'inside' : 'outside';
-    else place = groundInSwitzerland(ground ? ground.bbox : null, extent);
+    var place = groundPlace(ground, extent);
+    // SNOW-1473: the Winter map draws past the border itself, flag on.
+    var beyond = !!(options && options.beyond) && activeKey === ELEVATION_BASEMAP_KEY;
     if (place === 'inside') return [ELEVATION_BASEMAP_KEY];
     if (place === 'cross') {
+      if (beyond) return [ELEVATION_BASEMAP_KEY];
       return [ELEVATION_BASEMAP_KEY, foreignBasemapKey(activeKey, foreign, countriesByKey)];
     }
-    if (place === 'outside') return [foreignBasemapKey(activeKey, foreign, countriesByKey)];
+    if (place === 'outside') {
+      if (beyond) return [ELEVATION_BASEMAP_KEY];
+      return [foreignBasemapKey(activeKey, foreign, countriesByKey)];
+    }
     return [activeKey || FALLBACK_BASEMAP_KEY];
+  }
+
+  /**
+   * SNOW-1473: where some ground sits against Switzerland — a region by
+   * its country, a drawn box placed against ``extent``
+   * (``groundInSwitzerland``). Lifted out of ``basemapsForGround`` so the
+   * beyond part asks the same question the map choice does.
+   *
+   * @param {{country?: string | null, bbox?: number[] | null} | null | undefined} ground
+   * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
+   * @returns {'inside' | 'outside' | 'cross' | null} Null for ground it
+   *   cannot place.
+   */
+  function groundPlace(ground, extent) {
+    var country =
+      ground && typeof ground.country === 'string' && ground.country
+        ? ground.country.toLowerCase()
+        : null;
+    if (country) return SWISS_COUNTRIES.indexOf(country) >= 0 ? 'inside' : 'outside';
+    return groundInSwitzerland(ground ? ground.bbox : null, extent);
   }
 
   /**
@@ -4526,8 +4577,9 @@
    *
    * @param {Object | null | undefined} record A ``basemap.regions`` /
    *   ``basemap.customAreas`` entry, or a row normalised from one.
-   * @returns {Array<{key: string | null, template: *, deps: string[]}>}
-   *   Empty for a record that names no map and no template.
+   * @returns {Array<{key: string | null, template: *, deps: string[], beyond?: Object}>}
+   *   Empty for a record that names no map and no template. ``beyond``
+   *   (SNOW-1473) is carried only on an entry that has one.
    */
   function recordBasemaps(record) {
     if (!record || typeof record !== 'object') return [];
@@ -4537,11 +4589,15 @@
           return entry && typeof entry === 'object';
         })
         .map(function (entry) {
-          return {
+          var out = {
             key: typeof entry.key === 'string' && entry.key ? entry.key : null,
             template: entry.template || null,
             deps: Array.isArray(entry.deps) ? entry.deps : [],
           };
+          // SNOW-1473: the Winter map's part past the border, where the
+          // download saved one. A record without it has none.
+          if (entry.beyond && typeof entry.beyond === 'object') out.beyond = entry.beyond;
+          return out;
         });
     }
     var key = typeof record.basemapKey === 'string' && record.basemapKey ? record.basemapKey : null;
@@ -4714,6 +4770,479 @@
     return brace > 0 ? glyphs.slice(0, brace) : '';
   }
 
+  /* ------------------------------------------------------------------ *
+   * SNOW-1473: the Winter map's part past the Swiss border.
+   *
+   * Online, past the border the Winter style is spliced with three
+   * page-side protocol sources (static/js/beyond_switzerland_core.js),
+   * each answered by a worker that fetches real URLs: `osmclip://`
+   * (OpenFreeMap's tiles, static/js/osm_clip_worker.js), `alpinerelief://`
+   * (our elevation tiles, AWS Terrarium where ours have none,
+   * static/js/alpine_relief_worker.js) and `dem-contours://` (our
+   * elevation tiles only, static/js/contour_worker.js). A download on the
+   * Winter map saves those URLs, so the workers find them offline. What is
+   * saved is the "beyond part", stored on the Winter entry of the record's
+   * `basemaps` list:
+   *
+   *   {osm: {template, deps}, relief: {primary, fallback, fallbackCells},
+   *    contours: boolean, overview: {osmBand, reliefBand}}
+   *
+   * Everything below reads that stored part, never the live style:
+   * OpenFreeMap's build id in the tile template rotates, and an area saved
+   * under last month's is still whole.
+   * docs/decisions/winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md
+   * has the why.
+   * ------------------------------------------------------------------ */
+
+  /**
+   * The Alpine gate the contour worker draws inside — a copy of
+   * `beyond_switzerland_core.js`'s `ALPINE_GATE`, which loads only with
+   * the flag and never on /offline/. A Vitest holds the two equal.
+   */
+  var BEYOND_GATE = Object.freeze([
+    Object.freeze([5.0, 43.7]),
+    Object.freeze([16.6, 43.7]),
+    Object.freeze([16.6, 48.3]),
+    Object.freeze([5.0, 48.3]),
+    Object.freeze([5.0, 43.7]),
+  ]);
+
+  /** The base layer id the overview past the border is filed under. */
+  var BEYOND_OVERVIEW_ID = 'swisstopo_winter-beyond';
+
+  // The overview's bands, over the gate. Measured on 2 Dec 2026: OpenFreeMap
+  // z0-7 is 12.7 MB (z8 adds 14.5, z9 38.1); our relief z6-7 is 4.2 MB
+  // (z8 adds 9.5, z9 25.6), AWS's 1.8 MB. z8-9 would cost 35 MB of relief
+  // alone, so both stop at z7 and MapLibre draws z8-9 from the z7 tile, as
+  // it does under OpenFreeMap's own base layer (`BASE_LAYER_BAND`).
+  var BEYOND_OSM_BAND = Object.freeze([0, 7]);
+  var BEYOND_RELIEF_BAND = Object.freeze([6, 7]);
+
+  /** The band an area's part past the border covers: the download's own. */
+  var BEYOND_AREA_BAND = MICRO_BAND;
+
+  /** The shallowest zoom the contour worker draws (`CONTOUR_MIN_ZOOM`). */
+  var BEYOND_CONTOUR_MIN_ZOOM = 11;
+
+  // The contour worker reads each tile's eight neighbours as well as the
+  // tile. The tile itself is a relief tile already, so only the ring adds:
+  // an a-by-b block of cells gains 2a + 2b + 4 tiles, which is at most half
+  // the block for any block of 8 by 8 or more. z14 dominates every area's
+  // count, and an area too small for that is priced mostly by its
+  // documents allowance anyway.
+  var BEYOND_RING_SHARE = 0.5;
+
+  // What one Swisstopo tile costs over ground wholly past the border: the
+  // two sources answer near-empty tiles there (209 bytes over St Anton at
+  // z12). Priced at the full 96 KB, a Chamonix region would read about 2.5
+  // times its real size and the ceiling would refuse it.
+  var BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE = 4 * 1024;
+
+  /** Points per side when a tile is placed against the extent. */
+  var TILE_SAMPLES = 5;
+
+  /** Per extent, which tiles are wholly inside it, by `z/x/y`. */
+  var WHOLLY_INSIDE = new WeakMap();
+
+  /**
+   * Whether a download over this ground saves the Winter map's part past
+   * the border: the flag is on, the Winter map is the only map saved, and
+   * the ground is outside Switzerland or across its border.
+   *
+   * @param {{country?: string | null, bbox?: number[] | null} | null | undefined} ground
+   * @param {string[] | null | undefined} keys The maps the download saves.
+   * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
+   * @param {boolean} beyondOn The ``map_beyond_switzerland`` flag.
+   * @returns {boolean}
+   */
+  function beyondApplies(ground, keys, extent, beyondOn) {
+    if (!beyondOn || !Array.isArray(keys) || keys.length !== 1) return false;
+    if (keys[0] !== ELEVATION_BASEMAP_KEY) return false;
+    var place = groundPlace(ground, extent);
+    return place === 'outside' || place === 'cross';
+  }
+
+  /**
+   * Whether a tile lies wholly inside the extent, where the OSM worker
+   * answers it empty without a fetch.
+   *
+   * Conservative: every point of a five-by-five grid over the tile is
+   * inside, and no vertex of the extent (a hole's included) lies inside the
+   * tile. A tile on the border is never "inside", so a tile the worker
+   * would fetch is never skipped; the cost of erring is a few bytes. A tile
+   * whose parent is wholly inside is too. Remembered per extent.
+   *
+   * @param {number} z
+   * @param {number} x
+   * @param {number} y
+   * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
+   * @returns {boolean} False without an extent.
+   */
+  function tileWhollyInside(z, x, y, extent) {
+    if (!Array.isArray(extent) || extent.length === 0) return false;
+    var memo = WHOLLY_INSIDE.get(extent);
+    if (!memo) {
+      memo = new Map();
+      WHOLLY_INSIDE.set(extent, memo);
+    }
+    var key = z + '/' + x + '/' + y;
+    if (memo.has(key)) return memo.get(key);
+    var inside;
+    if (z > 0 && tileWhollyInside(z - 1, Math.floor(x / 2), Math.floor(y / 2), extent)) {
+      inside = true;
+    } else {
+      inside = _tileWhollyInside(tileBounds(z, x, y), extent);
+    }
+    memo.set(key, inside);
+    return inside;
+  }
+
+  /**
+   * `tileWhollyInside`'s test, for one tile's bounds.
+   *
+   * @param {number[]} bounds ``[west, south, east, north]``.
+   * @param {Array} extent
+   * @returns {boolean}
+   */
+  function _tileWhollyInside(bounds, extent) {
+    var west = bounds[0];
+    var south = bounds[1];
+    var east = bounds[2];
+    var north = bounds[3];
+    for (var i = 0; i < TILE_SAMPLES; i += 1) {
+      for (var j = 0; j < TILE_SAMPLES; j += 1) {
+        var px = west + ((east - west) * i) / (TILE_SAMPLES - 1);
+        var py = south + ((north - south) * j) / (TILE_SAMPLES - 1);
+        if (!inPolygons(extent, px, py)) return false;
+      }
+    }
+    return !extent.some(function (polygon) {
+      return polygon.some(function (ring) {
+        return ring.some(function (point) {
+          return point[0] > west && point[0] < east && point[1] > south && point[1] < north;
+        });
+      });
+    });
+  }
+
+  /**
+   * One tile's URL under a template, built as the workers build it
+   * (`osm_clip_core.tileUrl`, `alpine_relief_core.tileUrl`): one
+   * `replace` per placeholder.
+   *
+   * @param {string} template
+   * @param {number} z
+   * @param {number} x
+   * @param {number} y
+   * @returns {string}
+   */
+  function _beyondTileURL(template, z, x, y) {
+    return _overlayTileURL(template, z, x, y);
+  }
+
+  /**
+   * Every tile of a blob inside the area band, once each.
+   *
+   * @param {Object | null | undefined} blob
+   * @returns {Array<number[]>} ``[z, x, y]`` triples.
+   */
+  function _beyondCells(blob) {
+    var cells = [];
+    var seen = new Set();
+    _eachOverlayTile(blob, null, BEYOND_AREA_BAND[0], BEYOND_AREA_BAND[1], null, function (z, x, y) {
+      var key = z + '/' + x + '/' + y;
+      if (seen.has(key)) return;
+      seen.add(key);
+      cells.push([z, x, y]);
+    });
+    return cells;
+  }
+
+  /**
+   * Whether a tile touches a gate's box — `contour_core.intersectsGate`'s
+   * test, strict on every edge as it is.
+   *
+   * @param {number} z
+   * @param {number} x
+   * @param {number} y
+   * @param {Array | null | undefined} gate A closed ring of ``[lng, lat]``.
+   * @returns {boolean}
+   */
+  function _tileIntersectsGate(z, x, y, gate) {
+    if (!Array.isArray(gate) || gate.length === 0) return false;
+    var box = _gateBBox(gate);
+    var b = tileBounds(z, x, y);
+    return b[2] > box[0] && b[0] < box[2] && b[3] > box[1] && b[1] < box[3];
+  }
+
+  /**
+   * A gate ring's bounding box.
+   *
+   * @param {Array} gate
+   * @returns {number[]} ``[west, south, east, north]``.
+   */
+  function _gateBBox(gate) {
+    var lngs = gate.map(function (point) {
+      return point[0];
+    });
+    var lats = gate.map(function (point) {
+      return point[1];
+    });
+    return [
+      Math.min.apply(null, lngs),
+      Math.min.apply(null, lats),
+      Math.max.apply(null, lngs),
+      Math.max.apply(null, lats),
+    ];
+  }
+
+  /**
+   * A tile's 3x3 block, the tile in the middle, as
+   * `contour_core.neighbours` builds it: wrapped east and west, cut at the
+   * poles.
+   *
+   * @param {number} z
+   * @param {number} x
+   * @param {number} y
+   * @returns {Array<number[]>} ``[z, x, y]`` triples.
+   */
+  function _neighbourTiles(z, x, y) {
+    var n = Math.pow(2, z);
+    var out = [];
+    for (var dy = -1; dy <= 1; dy += 1) {
+      for (var dx = -1; dx <= 1; dx += 1) {
+        var ny = y + dy;
+        if (ny < 0 || ny >= n) continue;
+        out.push([z, (((x + dx) % n) + n) % n, ny]);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Whether a stored beyond part names the templates the URLs are built
+   * from.
+   *
+   * @param {*} beyond
+   * @returns {boolean}
+   */
+  function _beyondReadable(beyond) {
+    return (
+      !!beyond &&
+      typeof beyond === 'object' &&
+      !!beyond.osm &&
+      typeof beyond.osm.template === 'string' &&
+      !!beyond.osm.template &&
+      !!beyond.relief &&
+      typeof beyond.relief.primary === 'string' &&
+      !!beyond.relief.primary &&
+      typeof beyond.relief.fallback === 'string' &&
+      !!beyond.relief.fallback
+    );
+  }
+
+  /**
+   * The URLs one area's part past the border is made of, over its blob.
+   *
+   *   - `osm` — OpenFreeMap's tile for every cell not wholly inside the
+   *     extent (the OSM worker answers those empty without a fetch).
+   *   - `relief` — one elevation tile per cell, ours first (`url`) and
+   *     AWS's where ours has none (`fallback`), as the relief worker reads
+   *     them. Inside the extent too: the worker fetches there and erases.
+   *   - `contours` — with contours on, for each cell at z11 and deeper that
+   *     touches the gate and is not wholly inside: the cell and its eight
+   *     neighbours, ours only (the contour worker never asks AWS).
+   *   - `deps` — the OSM style and TileJSON the OSM worker reads its
+   *     template from.
+   *
+   * @param {Object | null | undefined} beyond The stored part.
+   * @param {Object | null | undefined} blob The area's tile blob.
+   * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
+   * @param {Array | null | undefined} gate ``BEYOND_GATE``.
+   * @returns {{osm: string[], relief: Array<{url: string, fallback: string, cell: string}>,
+   *   contours: string[], deps: string[]}} Every list empty for a part it
+   *   cannot read.
+   */
+  function beyondAreaUrls(beyond, blob, extent, gate) {
+    var out = { osm: [], relief: [], contours: [], deps: [] };
+    if (!_beyondReadable(beyond) || !blob) return out;
+    var osmTemplate = beyond.osm.template;
+    var primary = beyond.relief.primary;
+    var fallback = beyond.relief.fallback;
+    var contourSeen = new Set();
+    _beyondCells(blob).forEach(function (cell) {
+      var z = cell[0];
+      var x = cell[1];
+      var y = cell[2];
+      var inside = tileWhollyInside(z, x, y, extent);
+      if (!inside) out.osm.push(_beyondTileURL(osmTemplate, z, x, y));
+      out.relief.push({
+        url: _beyondTileURL(primary, z, x, y),
+        fallback: _beyondTileURL(fallback, z, x, y),
+        cell: z + '/' + x + '/' + y,
+      });
+      if (!beyond.contours || z < BEYOND_CONTOUR_MIN_ZOOM || inside) return;
+      if (!_tileIntersectsGate(z, x, y, gate)) return;
+      _neighbourTiles(z, x, y).forEach(function (tile) {
+        var url = _beyondTileURL(primary, tile[0], tile[1], tile[2]);
+        if (contourSeen.has(url)) return;
+        contourSeen.add(url);
+        out.contours.push(url);
+      });
+    });
+    out.deps = Array.isArray(beyond.osm.deps) ? beyond.osm.deps.slice() : [];
+    return out;
+  }
+
+  /**
+   * Every URL an area's bucket must hold for its part past the border to
+   * draw: the OSM tiles, each relief cell under the template that answered
+   * it (AWS for the cells in `relief.fallbackCells`, ours otherwise), the
+   * contour tiles and the OSM documents, once each.
+   *
+   * @param {Object | null | undefined} beyond The stored part.
+   * @param {Object | null | undefined} blob
+   * @param {Array | null | undefined} extent
+   * @param {Array | null | undefined} gate
+   * @returns {string[] | null} `[]` for no part; null for a part it cannot
+   *   read, or no blob or extent to read it over, which every caller reads
+   *   as UNKNOWN, never as complete.
+   */
+  function beyondExpectedUrls(beyond, blob, extent, gate) {
+    if (!beyond) return [];
+    if (!_beyondReadable(beyond) || !blob || !blob.z) return null;
+    if (!Array.isArray(extent) || extent.length === 0) return null;
+    var parts = beyondAreaUrls(beyond, blob, extent, gate);
+    var fellBack = new Set(Array.isArray(beyond.relief.fallbackCells) ? beyond.relief.fallbackCells : []);
+    var urls = parts.osm.concat(
+      parts.relief.map(function (entry) {
+        return fellBack.has(entry.cell) ? entry.fallback : entry.url;
+      }),
+      parts.contours,
+      parts.deps,
+    );
+    return urls.filter(function (url, index) {
+      return urls.indexOf(url) === index;
+    });
+  }
+
+  /**
+   * The overview past the border: the zoomed-out OSM and relief tiles over
+   * the gate, which the area's own tiles stop short of. Filed in its own
+   * base-layer bucket (`BEYOND_OVERVIEW_ID`) and shared by every area past
+   * the border. Built from the stored part alone, never the live style.
+   *
+   * @param {Object | null | undefined} beyond The stored part.
+   * @param {Array | null | undefined} gate ``BEYOND_GATE``.
+   * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
+   * @returns {{osm: string[], relief: Array<{url: string, fallback: string, cell: string}>,
+   *   deps: string[], bbox: number[]} | null} Null for a part it cannot read.
+   */
+  function beyondOverviewPlan(beyond, gate, extent) {
+    if (!_beyondReadable(beyond) || !Array.isArray(gate) || gate.length === 0) return null;
+    var overview = beyond.overview && typeof beyond.overview === 'object' ? beyond.overview : {};
+    var osmBand = _band(overview.osmBand, BEYOND_OSM_BAND);
+    var reliefBand = _band(overview.reliefBand, BEYOND_RELIEF_BAND);
+    var bbox = _gateBBox(gate);
+    var osm = [];
+    var relief = [];
+    _eachRange(tileRangesForBBox(bbox, osmBand[0], osmBand[1]), function (z, x, y) {
+      if (!tileWhollyInside(z, x, y, extent)) osm.push(_beyondTileURL(beyond.osm.template, z, x, y));
+    });
+    _eachRange(tileRangesForBBox(bbox, reliefBand[0], reliefBand[1]), function (z, x, y) {
+      relief.push({
+        url: _beyondTileURL(beyond.relief.primary, z, x, y),
+        fallback: _beyondTileURL(beyond.relief.fallback, z, x, y),
+        cell: z + '/' + x + '/' + y,
+      });
+    });
+    return {
+      osm: osm,
+      relief: relief,
+      deps: Array.isArray(beyond.osm.deps) ? beyond.osm.deps.slice() : [],
+      bbox: bbox,
+    };
+  }
+
+  /**
+   * A stored band, or the default.
+   *
+   * @param {*} band
+   * @param {number[]} fallback
+   * @returns {number[]}
+   */
+  function _band(band, fallback) {
+    return Array.isArray(band) && band.length === 2 && band.every(Number.isFinite) ? band : fallback;
+  }
+
+  /**
+   * Visit every tile of rectangle ranges.
+   *
+   * @param {Object<string, number[]>} ranges ``tileRangesForBBox``'s shape.
+   * @param {function(number, number, number): void} visit
+   * @returns {void}
+   */
+  function _eachRange(ranges, visit) {
+    Object.keys(ranges).forEach(function (zKey) {
+      var z = Number(zKey);
+      var r = ranges[zKey];
+      for (var y = r[2]; y <= r[3]; y += 1) {
+        for (var x = r[0]; x <= r[1]; x += 1) visit(z, x, y);
+      }
+    });
+  }
+
+  /**
+   * What one cell of the part past the border costs: an OpenFreeMap tile
+   * (`bytesPerTileForBasemap('openfreemap_liberty')`), an elevation tile
+   * for the relief (`ELEVATION_BYTES_PER_TILE`) and, with contours on, the
+   * share of the neighbour ring the contour tiles add
+   * (`BEYOND_RING_SHARE`). The contour tiles themselves are the relief's.
+   *
+   * @param {boolean} contours
+   * @returns {number} Bytes.
+   */
+  function beyondBytesPerCell(contours) {
+    return (
+      bytesPerTileForBasemap(FALLBACK_BASEMAP_KEY) +
+      ELEVATION_BYTES_PER_TILE +
+      (contours ? ELEVATION_BYTES_PER_TILE * BEYOND_RING_SHARE : 0)
+    );
+  }
+
+  /**
+   * What the part past the border costs over a blob of ``count`` tiles, in
+   * MB, rounded up. No documents allowance: the run's own covers the two
+   * OSM documents.
+   *
+   * @param {number} count
+   * @param {boolean} contours
+   * @returns {number} 0 for no tiles.
+   */
+  function beyondScaledMb(count, contours) {
+    var n = Number(count);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.ceil((n * beyondBytesPerCell(!!contours)) / (1024 * 1024));
+  }
+
+  /**
+   * What one cell of a Winter download past the border costs, its part
+   * past the border included: Swisstopo's two sources (near-empty tiles
+   * over ground wholly outside, `BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE`) and
+   * `beyondBytesPerCell`.
+   *
+   * @param {'outside' | 'cross' | string | null} place `groundPlace`'s answer.
+   * @param {boolean} contours
+   * @returns {number} Bytes.
+   */
+  function beyondDownloadPerCell(place, contours) {
+    var swissPerTile =
+      place === 'outside'
+        ? BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE
+        : bytesPerTileForBasemap(ELEVATION_BASEMAP_KEY);
+    return basemapSourceCount(ELEVATION_BASEMAP_KEY) * swissPerTile + beyondBytesPerCell(!!contours);
+  }
+
   self.pwaBasemapDownloadCore = Object.freeze({
     // SNOW-1583: what a downloaded area holds, part by part.
     AREA_PARTS: AREA_PARTS,
@@ -4828,6 +5357,24 @@
     tileSourcesFromStyleDocuments: tileSourcesFromStyleDocuments,
     renderDependencyUrlsFromStyle: renderDependencyUrlsFromStyle,
     glyphPrefixFromStyle: glyphPrefixFromStyle,
+    // SNOW-1473: the Winter map's part past the Swiss border.
+    groundPlace: groundPlace,
+    beyondApplies: beyondApplies,
+    tileWhollyInside: tileWhollyInside,
+    beyondAreaUrls: beyondAreaUrls,
+    beyondExpectedUrls: beyondExpectedUrls,
+    beyondOverviewPlan: beyondOverviewPlan,
+    beyondBytesPerCell: beyondBytesPerCell,
+    beyondScaledMb: beyondScaledMb,
+    beyondDownloadPerCell: beyondDownloadPerCell,
+    BEYOND_GATE: BEYOND_GATE,
+    BEYOND_OVERVIEW_ID: BEYOND_OVERVIEW_ID,
+    BEYOND_OSM_BAND: BEYOND_OSM_BAND,
+    BEYOND_RELIEF_BAND: BEYOND_RELIEF_BAND,
+    BEYOND_AREA_BAND: BEYOND_AREA_BAND,
+    BEYOND_CONTOUR_MIN_ZOOM: BEYOND_CONTOUR_MIN_ZOOM,
+    BEYOND_RING_SHARE: BEYOND_RING_SHARE,
+    BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE: BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE,
     STORAGE_HEADROOM_FACTOR: STORAGE_HEADROOM_FACTOR,
     DOWNLOAD_BUDGET_MB: DOWNLOAD_BUDGET_MB,
     PINNED_CACHE_PREFIX: PINNED_CACHE_PREFIX,
