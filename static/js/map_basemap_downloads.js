@@ -7326,14 +7326,30 @@ function _syncPartOf(record) {
  * @returns {Promise<{ok: boolean, parts: Object, retryable: boolean}|null>}
  */
 async function _topUpBaseLayerFor(areaId, record) {
-  const shown = await _topUpOneBaseLayerFor(areaId, () =>
-    record && record.basemapKey && record.basemapKey === activeBasemapKey() ? resolveBaseLayerPlan() : null,
+  // SNOW-1473: one `base-layer` stage on the log for both overviews, their
+  // counts summed: the log names a stage by its kind.
+  const stage = { ran: false, planned: 0, ok: 0, failed: 0, reason: null, failures: [] };
+  const shown = await _topUpOneBaseLayerFor(
+    areaId,
+    () => (record && record.basemapKey && record.basemapKey === activeBasemapKey() ? resolveBaseLayerPlan() : null),
+    stage,
   );
   // SNOW-1473: and the overview past the border, from the record's own
   // part, whichever map is on screen (Codex, scope review).
   const winter = _winterEntry(record);
-  if (!winter || !winter.beyond) return shown;
-  const past = await _topUpOneBaseLayerFor(areaId, () => resolveBeyondBaseLayerPlan(winter.beyond));
+  const past =
+    winter && winter.beyond
+      ? await _topUpOneBaseLayerFor(areaId, () => resolveBeyondBaseLayerPlan(winter.beyond), stage)
+      : null;
+  if (stage.ran) {
+    self.pwaDownloadRunLog?.stage(areaId, 'base-layer', {
+      planned: stage.planned,
+      ok: stage.ok,
+      failed: stage.failed,
+      reason: stage.reason,
+      failures: stage.failures,
+    });
+  }
   if (!past) return shown;
   if (!shown) return past;
   const a = shown.parts.base || { ok: 0, failed: 0 };
@@ -7347,14 +7363,17 @@ async function _topUpBaseLayerFor(areaId, record) {
 
 /**
  * One base layer's top-up for `_topUpBaseLayerFor`: warmed straight into
- * its own bucket, its stage on the area's sync log, counted to `base`.
+ * its own bucket, counted to `base`, its counts summed into `stage` for the
+ * area's sync log.
  *
  * @param {string} areaId The area whose sync this is, for its log.
  * @param {function(): (Promise<Object|null>|null)} resolve The plan.
+ * @param {{ran: boolean, planned: number, ok: number, failed: number,
+ *   reason: (string|null), failures: Object[]}} stage
  * @returns {Promise<{ok: boolean, parts: Object, retryable: boolean}|null>}
  *   Null when it was not checked.
  */
-async function _topUpOneBaseLayerFor(areaId, resolve) {
+async function _topUpOneBaseLayerFor(areaId, resolve, stage) {
   try {
     const plan = await resolve();
     if (!plan || !Array.isArray(plan.urls)) return null;
@@ -7370,13 +7389,12 @@ async function _topUpOneBaseLayerFor(areaId, resolve) {
     });
     const result = warming ? await warming : null;
     const failures = result && Array.isArray(result.failures) ? result.failures : [];
-    self.pwaDownloadRunLog?.stage(areaId, 'base-layer', {
-      planned: plan.urls.length,
-      ok: result ? Number(result.ok) || 0 : 0,
-      failed: result ? Number(result.failed) || 0 : plan.urls.length,
-      reason: result ? result.reason || null : 'no-worker',
-      failures: failures,
-    });
+    stage.ran = true;
+    stage.planned += plan.urls.length;
+    stage.ok += result ? Number(result.ok) || 0 : 0;
+    stage.failed += result ? Number(result.failed) || 0 : plan.urls.length;
+    stage.reason = stage.reason || (result ? result.reason || null : 'no-worker');
+    stage.failures.push(...failures);
     await recordBaseLayer(result, plan);
     const ok = result ? Number(result.ok) || 0 : 0;
     const failed = Math.max(0, plan.urls.length - ok);

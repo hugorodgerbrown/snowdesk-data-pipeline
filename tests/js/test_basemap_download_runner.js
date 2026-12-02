@@ -1705,6 +1705,40 @@ describe('the part past the border (SNOW-1473)', () => {
     expect(primary.beyond).toBeUndefined();
   });
 
+  it('logs both overviews as one base-layer stage, their counts summed', async () => {
+    const swiss = { areaId: 'base-swisstopo_winter', basemapKey: 'swisstopo_winter', bbox: [0, 0, 1, 1], urls: ['/base/1'] };
+    const past = {
+      areaId: 'base-swisstopo_winter-beyond',
+      basemapKey: 'swisstopo_winter-beyond',
+      bbox: [5, 43.7, 16.6, 48.3],
+      urls: ['https://ofm/b1/7/66/45.pbf', 'https://dem/7/66/45.png'],
+      fallbacks: {},
+    };
+    const held = { open: vi.fn(), stage: vi.fn(async () => {}), release: vi.fn() };
+    const runLog = {
+      open: () => {},
+      stage: async () => {},
+      exit: async () => {},
+      end: async () => {},
+      hold: vi.fn(() => held),
+    };
+    const d = withBeyond({
+      runLog,
+      baseLayer: vi.fn(async () => swiss),
+      beyondBaseLayer: vi.fn(async () => past),
+      finishBaseLayer: vi.fn(async () => {}),
+    });
+    const o = options();
+
+    await runAndSettle(d, o);
+    await vi.waitFor(() => expect(held.release).toHaveBeenCalledTimes(1));
+
+    expect(held.open.mock.calls.filter(([name]) => name === 'base-layer')).toHaveLength(1);
+    const staged = held.stage.mock.calls.filter(([name]) => name === 'base-layer');
+    expect(staged).toHaveLength(1);
+    expect(staged[0][1]).toEqual(expect.objectContaining({ planned: 3, ok: 3, failed: 0 }));
+  });
+
   it("tops up the overview past the border into its own bucket, counted with the base layer", async () => {
     const plan = {
       areaId: 'base-swisstopo_winter-beyond',

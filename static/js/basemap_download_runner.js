@@ -1065,15 +1065,37 @@
    * SNOW-1473: `beyond`, the part past the border the run just stored,
    * tops up its overview too (`deps.beyondBaseLayer`) into its own bucket,
    * counted with the base layer: below z10 past the border, it is the map.
+   * The two are one `base-layer` stage on the run log, their counts summed,
+   * since the log names a stage by its kind and the overview is one.
    *
    * @returns {Promise<{ok: number, failed: number, kinds: string[]}|null>}
    *   What the top-up fetched, or null when it fetched nothing.
    */
   async function topUpBaseLayer(deps, held, beyond) {
+    const log = held || NO_HOLD;
+    const stage = { opened: false, ran: false, planned: 0, ok: 0, failed: 0, reason: null, failures: [] };
+    const openOnce = () => {
+      if (stage.opened) return;
+      stage.opened = true;
+      log.open('base-layer');
+    };
     const swiss =
-      typeof deps.baseLayer === 'function' ? await topUpOneBaseLayer(deps, held, () => deps.baseLayer()) : null;
-    if (!beyond || typeof deps.beyondBaseLayer !== 'function') return swiss;
-    const past = await topUpOneBaseLayer(deps, held, () => deps.beyondBaseLayer(beyond));
+      typeof deps.baseLayer === 'function'
+        ? await topUpOneBaseLayer(deps, () => deps.baseLayer(), openOnce, stage)
+        : null;
+    const past =
+      beyond && typeof deps.beyondBaseLayer === 'function'
+        ? await topUpOneBaseLayer(deps, () => deps.beyondBaseLayer(beyond), openOnce, stage)
+        : null;
+    if (stage.ran) {
+      await log.stage('base-layer', {
+        planned: stage.planned,
+        ok: stage.ok,
+        failed: stage.failed,
+        reason: stage.reason,
+        failures: stage.failures,
+      });
+    }
     if (!past) return swiss;
     if (!swiss) return past;
     return { ok: swiss.ok + past.ok, failed: swiss.failed + past.failed, kinds: [...swiss.kinds, ...past.kinds] };
@@ -1084,12 +1106,15 @@
    * `plan()` resolves.
    *
    * @param {Object} deps
-   * @param {Object} [held]
    * @param {function(): Promise<Object|null>} plan
+   * @param {function(): void} openStage Opens the run log's `base-layer`
+   *   stage, once for every top-up of the run.
+   * @param {{ran: boolean, planned: number, ok: number, failed: number,
+   *   reason: (string|null), failures: Object[]}} stage The stage's counts,
+   *   summed here and written by `topUpBaseLayer`.
    * @returns {Promise<{ok: number, failed: number, kinds: string[]}|null>}
    */
-  async function topUpOneBaseLayer(deps, held, plan) {
-    const log = held || NO_HOLD;
+  async function topUpOneBaseLayer(deps, plan, openStage, stage) {
     try {
       const layer = await plan();
       // No plan is a style whose bounds do not meet the map's own extent;
@@ -1106,7 +1131,7 @@
       // SNOW-929 is where the two paths were made to agree; a third one
       // has to pass it too.
       const glyphPrefix = typeof deps.glyphPrefix === 'function' ? deps.glyphPrefix() : '';
-      log.open('base-layer');
+      openStage();
       const warming = deps.warmCache(layer.urls, {
         pinned: true,
         areaId: layer.areaId,
@@ -1117,13 +1142,12 @@
       if (!warming) return null;
       const baseResult = await warming;
       if (baseResult) {
-        await log.stage('base-layer', {
-          planned: layer.urls.length,
-          ok: Number(baseResult.ok) || 0,
-          failed: Number(baseResult.failed) || 0,
-          reason: baseResult.reason || null,
-          failures: Array.isArray(baseResult.failures) ? baseResult.failures : [],
-        });
+        stage.ran = true;
+        stage.planned += layer.urls.length;
+        stage.ok += Number(baseResult.ok) || 0;
+        stage.failed += Number(baseResult.failed) || 0;
+        stage.reason = stage.reason || baseResult.reason || null;
+        if (Array.isArray(baseResult.failures)) stage.failures.push(...baseResult.failures);
       }
       if (typeof deps.finishBaseLayer === 'function') {
         await deps.finishBaseLayer(baseResult, layer);

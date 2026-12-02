@@ -2712,6 +2712,31 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     expect(window.caches.delete.mock.calls.filter(([name]) => String(name).includes('base-'))).toEqual([]);
   });
 
+  it('logs the overview top-ups of a sync as one base-layer stage', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const staged = [];
+    // Every other member of the log answers nothing: only the stages matter.
+    const stage = (areaId, name, fields) => {
+      staged.push([name, fields]);
+      return Promise.resolve();
+    };
+    window.pwaDownloadRunLog = new Proxy({}, { get: (_t, key) => (key === 'stage' ? stage : () => undefined) });
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      delete window.pwaDownloadRunLog;
+    }
+
+    const base = staged.filter(([name]) => name === 'base-layer');
+    expect(base).toHaveLength(1);
+    const overview = window.pwaWarmCache.mock.calls
+      .filter(([, opts]) => String(opts.areaId).startsWith('base-'))
+      .reduce((sum, [urls]) => sum + urls.length, 0);
+    expect(base[0][1].planned).toBe(overview);
+  });
+
   it('fetches nothing past the border for a whole area, beyond its overview', async () => {
     const part = storedPart();
     await seedArea(winterArea(part));
