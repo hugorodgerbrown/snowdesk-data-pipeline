@@ -114,6 +114,13 @@ CLEAR_ONLY=(
     trips_tripparticipant
     trips_trackshare
     trips_trip
+    # SNOW-1609. The place-candidate review queue is each instance's own
+    # operations data and points at locations and resorts; it is never
+    # copied. Re-run import_place_candidates on staging to refill it.
+    locations_placecandidate
+    # SNOW-1610. Readers' suggestions for places are user data, kept on the
+    # instance they were made on; staging's own are cleared and never reloaded.
+    locations_placesuggestion
 )
 
 # Only rows a ResortLocation references are curated. apps/favourites/services.py

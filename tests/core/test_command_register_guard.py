@@ -134,6 +134,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "fetch_weather",
         "fill_location_elevations",
         "fill_what3words",
+        "import_place_candidates",
         "import_rest_zones",
         "import_ski_tours",
         "link_region_centroid_locations",
@@ -151,6 +152,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "reload_meteofrance_from_xml",
         "render_ski_tours",
         "resend_bulletin_alert",
+        "set_example_trip",
         "sync_waffle_flags",
         "sync_waffle_switches",
     ]

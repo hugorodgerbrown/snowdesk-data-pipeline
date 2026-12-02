@@ -65,8 +65,8 @@
  * The installed app's first launch for a signed-in reader with alerts on
  * shows "Turn on alerts?" while Notification.permission is ``default``,
  * or ``granted`` with no ``push.subscribed_before`` (a registration that
- * failed after the dialog). On a map page it waits for <html
- * data-map-welcome-settled> from map_tour_offer.js.
+ * failed after the dialog). It waits while the "What's the plan?" card
+ * (#map-tour-offer) is open.
  * "Turn on" is window.pwaAlertsOptin.enable() (alerts_optin.js).
  * ``first_launch_done`` is written on Skip, on success and on ``denied``;
  * an unanswered dialog or a failed registration leaves it unwritten.
@@ -502,12 +502,9 @@
     });
     const show = () => card.classList.remove('hidden');
     const welcome = document.getElementById('map-tour-offer');
-    const root = document.documentElement;
-    // Never with the welcome card: on a page that has one, wait until
-    // map_tour_offer.js has settled this visit's offer (not offered,
-    // skipped, or answered). It is revealed only after load, the ratings
-    // and a settle delay, so its visibility now says nothing.
-    const ready = () => !welcome || (root.hasAttribute('data-map-welcome-settled') && !isShown(welcome));
+    // Never over the "What's the plan?" card: it opens only from the "?"
+    // menu, so it is up only if the reader opened it; wait for it to close.
+    const ready = () => !welcome || !isShown(welcome);
     if (ready()) {
       show();
       return;
@@ -517,7 +514,6 @@
       observer.disconnect();
       show();
     });
-    observer.observe(root, { attributes: true, attributeFilter: ['data-map-welcome-settled'] });
     observer.observe(welcome, { attributes: true, attributeFilter: ['hidden', 'class'] });
   }
 

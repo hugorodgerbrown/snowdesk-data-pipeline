@@ -178,6 +178,10 @@ export const SW_EXPORTS = [
   // old shell caches, and its budget.
   '_carryShellContent',
   'SHELL_CARRY_BUDGET_MS',
+  // 1 Dec 2026: the carry runs after the activation, and the read paths
+  // fall back to the old shell caches while it does.
+  '_settleShell',
+  '_openShellCache',
   // SNOW-1314: the two install-time lists, so the offline guard can hold
   // each to its own install semantics, and the fallback the first of them
   // is read through.

@@ -3,12 +3,17 @@
  * (SNOW-812).
  *
  * Paints ``#debug-log-list`` (templates/includes/_debug_log_panel.html)
- * from the recorder in static/js/debug_log.js, and owns the four controls
- * beside it: Record, the source filter, Copy and Clear.
+ * from the recorder in static/js/debug_log.js, and owns the controls
+ * beside it: Record, the source filter, Copy and Clear, and the top edge
+ * that resizes the drawer (drag, or the arrow keys; remembered per device).
  *
- * It also owns both ways IN. The pill in the bottom-left corner is one;
- * the /offline/ debug page's "Open debug log" button is the other
- * (SNOW-1415; it was the network menu's "Debug log" row from SNOW-921).
+ * It also owns every way IN: the network menu's "Debug log" switch
+ * (includes/_connection_panel.html), which turns the drawer on and off, and
+ * the /offline/ debug page's "Open debug log" button. Since 2 Dec 2026
+ * (Hugo) the panel is a drawer docked under the footer, like a browser
+ * console, rather than a card floating bottom-left over the map's controls,
+ * and it has no handle of its own: Hugo called the corner pill "the most
+ * annoying part".
  *
  * Loaded only where that partial is rendered — behind the ``debug_log``
  * waffle flag, i.e. for GRP_DEBUG — so it self-guards on the markup being
@@ -23,8 +28,8 @@
  * --------------
  * The recorder notifies on every line, and a burst emits hundreds. Each
  * notification schedules a repaint on the next animation frame rather
- * than painting inline, so a burst costs one render. Nothing repaints at
- * all while the panel is collapsed except the pill's count — the reader
+ * than painting inline, so a burst costs one render. Nothing repaints
+ * at all while the panel is collapsed — the reader
  * is not looking, and the point of this module is to observe the page's
  * behaviour without changing it.
  */
@@ -35,10 +40,11 @@
   const root = document.getElementById('debug-log');
   if (!root || !window.pwaDebugLog) return;
 
-  const handle = document.getElementById('debug-log-handle');
+  // The network menu's switch. Absent where nav.html renders no network
+  // menu (the GPX Explorer), so every use is optional.
+  const toggle = document.getElementById('nav-debug-log');
   const body = document.getElementById('debug-log-body');
   const list = document.getElementById('debug-log-list');
-  const countEl = document.getElementById('debug-log-count');
   const statusEl = document.getElementById('debug-log-status');
   const enabledBox = document.getElementById('debug-log-enabled');
   const filterEl = document.getElementById('debug-log-filter');
@@ -122,12 +128,11 @@
   }
 
   /**
-   * Repaint the list and the pill's count.
+   * Repaint the list.
    */
   function paint() {
     rafToken = null;
     const rows = visibleRows();
-    if (countEl) countEl.textContent = String(rows.length);
     if (statusEl) {
       statusEl.textContent = window.pwaDebugLog.isEnabled() ? '' : STRINGS.off;
     }
@@ -164,7 +169,7 @@
    */
   function setOpen(open) {
     body.hidden = !open;
-    handle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (toggle) toggle.checked = open;
     try {
       localStorage.setItem(OPEN_KEY, open ? '1' : '0');
     } catch (_err) {
@@ -173,17 +178,91 @@
     if (open) schedulePaint();
   }
 
-  handle.addEventListener('click', () => setOpen(body.hidden));
+  toggle?.addEventListener('change', () => setOpen(toggle.checked));
+
+  // Resizing, from the drawer's top edge (Hugo, 2 Dec 2026). Dragging up
+  // makes the drawer taller, as a console's edge does. The height lives on
+  // the list, which is what scrolls, and is remembered per device. Clamped
+  // so the drawer can neither vanish nor push the page off the screen.
+  const resizer = document.getElementById('debug-log-resize');
+  const HEIGHT_KEY = 'pwa.debugLog.height';
+  const MIN_HEIGHT = 80;
+  const KEY_STEP = 24;
+  // The height the reader chose. Kept apart from the one applied so a
+  // viewport that shrinks (a phone turned to landscape) re-clamps the
+  // drawer, and one that grows again gives the chosen height back.
+  let desiredHeight = 0;
+
+  /**
+   * Set the list's height in pixels, clamped to the viewport.
+   *
+   * @param {number} px
+   * @returns {number} the height applied.
+   */
+  function setHeight(px) {
+    const max = Math.max(MIN_HEIGHT, Math.round(window.innerHeight * 0.8));
+    const height = Math.round(Math.min(max, Math.max(MIN_HEIGHT, px)));
+    list.style.height = `${height}px`;
+    return height;
+  }
+
+  /** Remember the list's current height on this device. */
+  function saveHeight() {
+    try {
+      localStorage.setItem(HEIGHT_KEY, String(Math.round(desiredHeight)));
+    } catch (_err) {
+      // Storage unavailable — the height just won't be remembered.
+    }
+  }
+
+  if (resizer) {
+    let startY = 0;
+    let startHeight = 0;
+    resizer.addEventListener('pointerdown', (event) => {
+      startY = event.clientY;
+      startHeight = list.getBoundingClientRect().height;
+      resizer.setPointerCapture?.(event.pointerId);
+      event.preventDefault();
+    });
+    resizer.addEventListener('pointermove', (event) => {
+      if (!resizer.hasPointerCapture?.(event.pointerId)) return;
+      desiredHeight = setHeight(startHeight + (startY - event.clientY));
+    });
+    resizer.addEventListener('pointerup', (event) => {
+      resizer.releasePointerCapture?.(event.pointerId);
+      saveHeight();
+    });
+    resizer.addEventListener('keydown', (event) => {
+      const step = { ArrowUp: KEY_STEP, ArrowDown: -KEY_STEP }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      desiredHeight = setHeight(list.getBoundingClientRect().height + step);
+      saveHeight();
+    });
+    try {
+      const saved = Number(localStorage.getItem(HEIGHT_KEY));
+      if (saved > 0) {
+        desiredHeight = saved;
+        setHeight(saved);
+      }
+    } catch (_err) {
+      // Storage unavailable — keep the template's 35dvh.
+    }
+    // The drawer is a non-shrinking flex item on the map's 100dvh page, so
+    // a height that outgrows a smaller viewport would squeeze the map to
+    // nothing. Re-clamp whenever the viewport changes.
+    window.addEventListener('resize', () => {
+      if (desiredHeight > 0) setHeight(desiredHeight);
+    });
+  }
   document.getElementById('debug-log-close')?.addEventListener('click', () => setOpen(false));
 
-  // SNOW-1415: the /offline/ debug page's "Open debug log" button
-  // (public/offline.html) is the second way in. It was the network menu's
-  // "Debug log" row from SNOW-921 until the menu became the per-area answer
-  // and the debug controls moved to that page.
+  // The other way in: the /offline/ debug page's "Open debug log" button
+  // (public/offline.html, SNOW-1415).
   //
   // Bound HERE rather than on that page, because the surface that owns a
-  // panel owns every way into it — the same rule that keeps this file's own
-  // handle and "×" together. Both are gated on the ``debug_log`` waffle
+  // panel owns every way into it — the same rule that keeps the switch
+  // and the "×" together. Both are gated on the ``debug_log`` waffle
   // flag, and the module-level ``window.pwaDebugLog`` guard at the top of
   // this file covers a cached page that renders one without the other.
   //
@@ -250,6 +329,5 @@
     const frag = document.createDocumentFragment();
     for (const row of rows) frag.appendChild(renderRow(row));
     if (!body.hidden) list.appendChild(frag);
-    if (countEl) countEl.textContent = String(rows.length);
   });
 })();

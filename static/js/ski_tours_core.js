@@ -122,10 +122,13 @@
    * What a zoom loads: nothing, every tour thinned, or the view's detail.
    *
    * @param {number} zoom
+   * @param {number} [from] The zoom the tours are drawn from: MINZOOM, or
+   *   the staff "Tune the overlays" panel's earlier one. The overview holds
+   *   every tour, so it is what any zoom under DETAIL_MINZOOM loads.
    * @returns {'none'|'overview'|'detail'}
    */
-  function loadMode(zoom) {
-    if (zoom < MINZOOM) return 'none';
+  function loadMode(zoom, from) {
+    if (zoom < (typeof from === 'number' ? from : MINZOOM)) return 'none';
     return zoom < DETAIL_MINZOOM ? 'overview' : 'detail';
   }
 

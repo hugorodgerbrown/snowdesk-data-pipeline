@@ -36,13 +36,13 @@ owns. The rules that bind them are in [`AGENTS.md`](../AGENTS.md).
   ([`runbooks/self-hosted-tiles.md`](runbooks/self-hosted-tiles.md),
   [`runbooks/terrain-tileset.md`](runbooks/terrain-tileset.md)).
 
-- **The edge.** Requests for snowdesk.info and www pass through our own
+- **The edge.** Requests for snowdesk.info, www and gpx pass through our own
   Cloudflare zone, which challenges suspected bots on `/account/sign-in/`
   and `/feedback/*` and rate-limits those paths, then on through Render's
   own edge to `snowdesk-website`. The API, MCP, OAuth and verified crawlers
   are never challenged (SNOW-1588,
-  [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md), whose
-  Status line says whether the switch has been made;
+  [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md), which
+  lists what is live;
   [why](decisions/bot-control-lives-at-the-edge.md)).
 
 Deploys and the release flow: [`deployment.md`](deployment.md). Service

@@ -87,15 +87,20 @@
  * altitude reading (when it gave one) and a line saying the rest needs a
  * connection (Hugo, 3 Nov 2026: degrade gracefully).
  *
- * TERRAIN (SNOW-1422, behind map_modes). Terrain has no day of its own, so
- * there the sheet asks for TODAY (`#season-scrubber[data-today]`, the
- * page's today, never the browser's) whatever day Conditions was left on,
- * and the body's Today row (`[data-place-sheet-today]`, shown by map.css
- * in place of the `data-dated` sections) is always today's. A mode change
- * refetches an open sheet when the day it needs changed. A tap on the row
- * calls `window.pwaMapMode.toConditionsToday()` and leaves the sheet open,
- * so it repaints in full on today. Off the flag `window.pwaMapMode` is
- * absent and the sheet reads the map's day, as ever.
+ * CONDITIONS ON OR OFF. The Conditions switch changes the map, not the
+ * sheet (Hugo, 30 Nov 2026: "the toggle is the map, not the data"). The
+ * sheet reads the map's day and shows the same body either way, and a
+ * mode change asks for nothing. SNOW-1422's Terrain Today row, which read
+ * today and stood in for the day's sections, is gone.
+ *
+ * SUGGESTIONS (SNOW-1610). A listed place's facts carry an Add
+ * ([data-suggest-toggle]) that opens the inline form under it, and so does
+ * "Not a ski village?". The body arrives over fetch, so htmx never sees the
+ * form: its submit is taken here, posted with `HX-Request: true` (the view
+ * is @require_htmx), and on success the sheet re-reads its body, where the
+ * suggestion now shows as the reader's own. A refusal toasts the server's
+ * translated message. A signed-out reader's Add is the sign-in link, bound
+ * to the live map url as `next` as the star's is.
  *
  * PAUSED DURING PLAYBACK (SNOW-1239). While the timeline plays the sheet
  * stays open under a "Playback in progress" band
@@ -115,6 +120,8 @@
   const RESORT_URL = mapEl.dataset.resortSheetUrl || '';
   const FAVOURITE_URL = mapEl.dataset.favouriteSheetUrl || '';
   const LOCATION_URL = mapEl.dataset.locationSheetUrl || '';
+  // SNOW-1608: a listed place's body, keyed on its short id.
+  const PLACE_URL = mapEl.dataset.placeSheetUrl || '';
   const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
   const STRINGS = self.pwaStrings.read('place-sheet-strings-template', {
@@ -129,6 +136,10 @@
     'location-offline': 'The bulletin and weather need a connection.',
     'location-saved': 'Saved as a pin.',
     'location-save-failed': 'Could not save this spot on this device — please try again.',
+    'place-saved': 'Saved.',
+    'place-save-failed': 'Could not save this place on this device — please try again.',
+    'suggest-sent': 'Thanks — staff will check it.',
+    'suggest-failed': 'Could not send this — please try again.',
   });
 
   // SNOW-1313: the header the service worker's offline-miss 504 carries
@@ -173,29 +184,13 @@
   });
   const toast = window.MapSheet.toast || function () {};
 
+  // The path favourites:save_place serves (the star's data-save-url).
+  const PLACE_SAVE_PATH = '/favourites/partials/place/save/';
   /** @type {?{kind: string, id: string, name?: string, createdAt?: string,
    *   lat?: number, lon?: number, altitude?: ?number}} */
   let place = null;
   /** @type {?string} */
   let dateKey = null;
-  /** @type {string} The URL the last load asked for (SNOW-1422). */
-  let lastUrl = '';
-
-  /** @returns {boolean} Whether the map is in Terrain (SNOW-1422). */
-  const inTerrain = () => !!window.pwaMapMode?.isTerrain?.();
-
-  /**
-   * The day the sheet reads: the map's, or in Terrain today, which is the
-   * page's (`#season-scrubber[data-today]`). With no today on the page,
-   * the map's day.
-   *
-   * @returns {?string}
-   */
-  const sheetDate = () => {
-    if (!inTerrain()) return dateKey;
-    const scrubber = document.getElementById('season-scrubber');
-    return (scrubber && scrubber.dataset.today) || dateKey;
-  };
 
   /**
    * Replace the sheet's body with a heading and an optional line, both
@@ -304,6 +299,8 @@
       url = RESORT_URL.replace('__SLUG__', encodeURIComponent(place.id));
     } else if (place.kind === 'favourite' && FAVOURITE_URL) {
       url = FAVOURITE_URL.replace(NIL_UUID, encodeURIComponent(place.id));
+    } else if (place.kind === 'place' && PLACE_URL) {
+      url = PLACE_URL.replace('__SHORTID__', encodeURIComponent(place.id));
     } else if (place.kind === 'location' && LOCATION_URL && isFinite(place.lat) && isFinite(place.lon)) {
       url = LOCATION_URL;
       query.push('lat=' + encodeURIComponent(String(place.lat)));
@@ -312,8 +309,7 @@
         query.push('alt=' + encodeURIComponent(String(Math.round(place.altitude))));
       }
     }
-    const day = sheetDate();
-    if (url && day) query.push('d=' + encodeURIComponent(day));
+    if (url && dateKey) query.push('d=' + encodeURIComponent(dateKey));
     return url && query.length ? url + '?' + query.join('&') : url;
   };
 
@@ -342,7 +338,6 @@
   const load = () => {
     const url = urlFor();
     if (!url) return Promise.resolve();
-    lastUrl = url;
     const ask = guard.begin();
     const current = place;
     if (!sheet.querySelector('[data-testid="place-sheet-body"]')) {
@@ -384,8 +379,13 @@
         paintStar();
         // SNOW-1395: the sign-in star of a reader who cannot save names the
         // live map url as `next`, as a resort's does (SNOW-903).
-        const signIn = /** @type {?HTMLAnchorElement} */ (sheet.querySelector('[data-location-star-signin]'));
-        if (signIn) window.snowdeskSigninCta?.bindNext?.(signIn, signIn.dataset.signinUrl);
+        // SNOW-1610: so do a place's signed-out Add links.
+        sheet.querySelectorAll(
+          '[data-location-star-signin], [data-place-star-signin], [data-suggest-signin]',
+        ).forEach((link) => {
+          const signIn = /** @type {HTMLAnchorElement} */ (link);
+          window.snowdeskSigninCta?.bindNext?.(signIn, signIn.dataset.signinUrl);
+        });
       })
       .catch((err) => {
         settled();
@@ -406,6 +406,11 @@
         }
         // SNOW-1318: a resort's sheet is kept by a download for each day it
         // took; a day it did not take says so, under the resort's name.
+        // SNOW-1608: a listed place keeps its name offline.
+        if (current && current.kind === 'place') {
+          paintLines(current.name || '', STRINGS.failed);
+          return;
+        }
         if (current && current.kind === 'resort' && err && err.notDownloaded) {
           paintLines(current.name || '', '', STRINGS.notDownloaded);
           return;
@@ -415,14 +420,16 @@
   };
 
   /**
-   * Whether this sheet answers for a kind of place: the three kinds `load`
-   * can read, on every width (SNOW-1161, SNOW-1395, SNOW-1519).
+   * Whether this sheet answers for a kind of place: the four kinds `load`
+   * can read, on every width (SNOW-1161, SNOW-1395, SNOW-1519; a listed
+   * place, SNOW-1608).
    *
    * @param {?{kind: string}} which
    * @returns {boolean}
    */
   const takes = (which) =>
-    !!which && (which.kind === 'resort' || which.kind === 'location' || which.kind === 'favourite');
+    !!which && (which.kind === 'resort' || which.kind === 'location'
+      || which.kind === 'favourite' || which.kind === 'place');
 
   /**
    * Open the sheet for one place.
@@ -538,8 +545,146 @@
     toast(STRINGS['location-saved']);
   };
 
+  /**
+   * SNOW-1608: save a listed place, or unsave it. A save is queued
+   * (`pwaMutationQueue`, as every create is) with the place's short id, so it
+   * survives a dead radio, and the map draws the pending pin at once; the
+   * queue announces the change once it lands, which re-reads the body. An
+   * unsave is the favourite's own online delete, as a resort's star does.
+   *
+   * @param {HTMLButtonElement} star The place sheet's star.
+   * @returns {void}
+   */
+  const togglePlace = (star) => {
+    if (star.getAttribute('data-favourited') === 'true') {
+      const url = star.getAttribute('data-delete-url') || '';
+      if (!url) return;
+      star.disabled = true;
+      fetch(url, {
+        method: 'POST',
+        headers: { 'HX-Request': 'true', 'X-CSRFToken': csrfToken() },
+        credentials: 'same-origin',
+      })
+        .then((resp) => {
+          if (!resp.ok) throw new Error('place delete ' + resp.status);
+          announceChanged();
+        })
+        .catch(() => {
+          star.disabled = false;
+          toast(STRINGS['delete-failed']);
+        });
+      return;
+    }
+    const url = star.getAttribute('data-save-url') || '';
+    if (!url || !window.MapSheet.canQueueMutations?.() || !window.pwaMutationQueue) {
+      toast(STRINGS['place-save-failed']);
+      return;
+    }
+    window.pwaMutationQueue
+      .enqueue({
+        method: 'POST',
+        url: url,
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          // favourite_save_place is @require_htmx; the replay is a plain fetch.
+          'HX-Request': 'true',
+        },
+        body: new URLSearchParams({
+          csrfmiddlewaretoken: csrfToken(),
+          short_id: star.getAttribute('data-short-id') || '',
+        }).toString(),
+      })
+      .catch(() => {});
+    const lat = parseFloat(star.getAttribute('data-lat') || '');
+    const lon = parseFloat(star.getAttribute('data-lon') || '');
+    if (isFinite(lat) && isFinite(lon)) {
+      document.dispatchEvent(new CustomEvent('snowdesk:favourite-pending', {
+        detail: { lat: lat, lon: lon, name: star.getAttribute('data-place-name') || '' },
+      }));
+    }
+    star.setAttribute('data-favourited', 'true');
+    star.setAttribute('aria-pressed', 'true');
+    star.querySelector('svg')?.setAttribute('fill', 'currentColor');
+    star.disabled = true;
+    toast(STRINGS['place-saved']);
+  };
+
+  /**
+   * SNOW-1610: open or close a fact's inline suggestion form, and put the
+   * caret in its first field when it opens.
+   *
+   * @param {HTMLElement} toggle The Add (or "Not a ski village?") button.
+   * @returns {void}
+   */
+  const toggleSuggest = (toggle) => {
+    const form = document.getElementById(toggle.getAttribute('aria-controls') || '');
+    if (!form || !sheet.contains(form)) return;
+    const opening = form.hidden;
+    form.hidden = !opening;
+    toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) {
+      const first = /** @type {?HTMLInputElement} */ (
+        form.querySelector('input:not([type="hidden"])'));
+      first?.focus();
+    }
+  };
+
+  /**
+   * SNOW-1610: send a suggestion, then re-read the sheet so it shows as the
+   * reader's own; a refusal toasts the server's message.
+   *
+   * @param {HTMLFormElement} form The inline suggestion form.
+   * @returns {void}
+   */
+  const sendSuggestion = (form) => {
+    const button = /** @type {?HTMLButtonElement} */ (form.querySelector('button[type="submit"]'));
+    if (button) button.disabled = true;
+    const body = new URLSearchParams();
+    new FormData(form).forEach((value, key) => body.append(key, String(value)));
+    fetch(form.getAttribute('action') || '', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'HX-Request': 'true',
+        'X-CSRFToken': csrfToken(),
+      },
+      credentials: 'same-origin',
+      body: body.toString(),
+    })
+      .then((resp) => {
+        if (resp.ok) {
+          toast(STRINGS['suggest-sent']);
+          return load();
+        }
+        return Promise.resolve(resp.json ? resp.json() : {})
+          .catch(() => ({}))
+          .then((data) => {
+            if (button) button.disabled = false;
+            toast((data && data.message) || STRINGS['suggest-failed']);
+          });
+      })
+      .catch(() => {
+        if (button) button.disabled = false;
+        toast(STRINGS['suggest-failed']);
+      });
+  };
+
   sheet.addEventListener('click', (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
+
+    const suggestToggle = /** @type {?HTMLElement} */ (target.closest?.('[data-suggest-toggle]'));
+    if (suggestToggle) {
+      ev.preventDefault();
+      toggleSuggest(suggestToggle);
+      return;
+    }
+
+    const placeStar = /** @type {?HTMLButtonElement} */ (target.closest?.('[data-place-star]'));
+    if (placeStar) {
+      ev.preventDefault();
+      if (!placeStar.disabled) togglePlace(placeStar);
+      return;
+    }
 
     const locationStar = /** @type {?HTMLButtonElement} */ (target.closest?.('[data-location-star]'));
     if (locationStar) {
@@ -576,18 +721,9 @@
       const shortId = forecast.getAttribute('data-forecast-short-id');
       if (shortId) {
         ev.preventDefault();
-        window.pwaWeatherDetail.open(shortId, sheetDate() || undefined);
+        window.pwaWeatherDetail.open(shortId, dateKey || undefined);
         return;
       }
-    }
-
-    // SNOW-1422: the Terrain Today row goes to Conditions on today. The
-    // sheet stays open, and the mode change and the day it moves to
-    // repaint it in full.
-    if (target.closest?.('[data-place-sheet-today]')) {
-      ev.preventDefault();
-      window.pwaMapMode?.toConditionsToday?.();
-      return;
     }
 
     const share = target.closest?.('[data-favourite-share]');
@@ -623,6 +759,11 @@
   // form's own question, post, then close — the pin is gone.
   sheet.addEventListener('submit', (ev) => {
     const form = /** @type {HTMLFormElement} */ (ev.target);
+    if (form.matches && form.matches('[data-place-suggest-form]')) {
+      ev.preventDefault();
+      sendSuggestion(form);
+      return;
+    }
     if (!form.matches || !form.matches('[data-row-remove]')) return;
     ev.preventDefault();
     const question = form.getAttribute('hx-confirm');
@@ -639,6 +780,19 @@
         close();
       })
       .catch(() => toast(STRINGS['delete-failed']));
+  });
+
+  // SNOW-1608: a queued place save the server refused for good (the 409 at
+  // the favourites cap, say) saved nothing. Announce the change, as
+  // favourites.js does for a refused pin, so map.js re-reads the favourites
+  // and drops the pending dot, and an open place sheet re-reads its body and
+  // gives the star back.
+  document.addEventListener('pwa:mutation-failed-permanent', (ev) => {
+    const detail = /** @type {CustomEvent} */ (ev).detail || {};
+    const url = String(detail.url || '');
+    if (url.indexOf(PLACE_SAVE_PATH) === -1) return;
+    toast(STRINGS['place-save-failed']);
+    document.dispatchEvent(new CustomEvent('snowdesk:favourites-changed'));
   });
 
   // A pin changes elsewhere: re-read — when the timeline stops, if it is
@@ -672,9 +826,6 @@
     const detail = /** @type {CustomEvent} */ (ev).detail || {};
     dateKey = detail.date || null;
     if (!controller.isOpen()) return;
-    // SNOW-1422: in Terrain the sheet reads today whatever the map's day,
-    // so a day change that leaves its URL as it was asks for nothing.
-    if (inTerrain() && urlFor() === lastUrl) return;
     // SNOW-1239: a timelapse frame during playback only records the day.
     if (!playback.shouldReload(detail.source, playback.isPlaying())) {
       pendingRefresh = true;
@@ -687,23 +838,6 @@
     pendingRefresh = false;
     playback.markPaused(sheet, false);
     load();
-  });
-
-  // SNOW-1422: a mode change can change the day the sheet reads (Terrain
-  // reads today), so an open sheet asks again when its URL moved. After
-  // the event's other listeners, in a microtask: toConditionsToday() moves
-  // the day straight after the mode, and when that day change has already
-  // loaded today there is nothing left to ask for.
-  document.addEventListener('snowdesk:map-mode-changed', () => {
-    if (!controller.isOpen() || !place) return;
-    queueMicrotask(() => {
-      if (!controller.isOpen() || !place || urlFor() === lastUrl) return;
-      if (playback.isPlaying()) {
-        pendingRefresh = true;
-        return;
-      }
-      load();
-    });
   });
 
   // SNOW-1239: playback starting pauses the open sheet; stopping lifts the

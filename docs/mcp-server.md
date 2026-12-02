@@ -1,8 +1,8 @@
 ---
 name: mcp-server
-description: MCP JSON-RPC /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (find_trip_options, trips scope), MCP Apps, read_doc
+description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-01
 ---
 
 # MCP server
@@ -15,6 +15,25 @@ trip with the skier turn by turn ([Trip planning tools](#trip-planning-tools)).
 Every tool reads, except `create_trip` and `update_trip`, which write only
 on a connection granted the separate `trips` permission. `/llms.txt`
 advertises the endpoint under its own "MCP server" section.
+
+## Where users connect
+
+The public page for connecting is `/claude/` (`public:claude`,
+`apps.public.views.claude_page`, SNOW-1606), which the homepage's Ask Claude
+card opens. It shows six example answers, each a real answer this server gave
+on one dated day (`CLAUDE_EXAMPLES_DAY`, fixed copy in
+`apps/public/templates/public/claude/`, not refreshed), the connector address
+(`SITE_BASE_URL` plus `api:mcp:endpoint`) with a Copy button
+(`static/js/copy_text.js`), and three setup steps for Claude (claude.ai/plugins,
+Add custom connector) and for ChatGPT (Settings, Plugins, Add MCP server),
+behind a switch that needs no JavaScript. Both assistants sign in through the
+same OAuth path ([`docs/oauth.md`](oauth.md)); the approval step's picture
+copies the wording of `mcp_auth/authorize.html`, and a test keeps the two in
+step. Help's "Use Snowdesk in Claude" topic is two sentences pointing there.
+
+When a tool is added or its answers change shape, the examples on `/claude/`
+stay as they were: they are a dated record. Replace them as a set, from one
+day, and change `CLAUDE_EXAMPLES_DAY` with them.
 
 ## Endpoint and transport
 
@@ -819,6 +838,14 @@ writes below.
 | `create_resort` | **Writes.** Adds a resort at a coordinate, region from the point, flagged `needs_review` — preview (with likely duplicates), then commit |
 | `retire_resort` | **Writes.** Retires one resort — a soft delete: off every public surface, page 410 Gone, row and favourites kept (SNOW-1404) — preview, then commit |
 | `restore_resort` | **Writes.** Brings a retired resort back — preview, then commit |
+| `create_place` | **Writes.** Lists a village as a place at a coordinate — searchable, shown with its region's bulletin and a borrowed forecast, never fetched (SNOW-1608) — preview, then commit — see [Place tools](#place-tools) |
+| `remove_place` | **Writes.** Takes a place off the list; the row and its savers' pins are kept; refused for a place now a resort — preview, then commit |
+| `next_place_candidates` | The next batch (50 by default) of pending place candidates in a micro-, sub- or major region: name, point, region, nearest lift, match score, band and reason, plus the counts still left and left out (SNOW-1609) — see [Place tools](#place-tools) |
+| `list_excluded_place_candidates` | The candidates in a region left out as matching a resort (90+), each with the resort, its score and the reason |
+| `review_place_candidates` | **Writes.** Approves, renames or drops a batch of place candidates; an approval lists the place — preview, then commit |
+| `list_place_suggestions` | Readers' suggestions for places (open by default, or checked / rejected), newest first, each with its place, fact, value, source and sender (SNOW-1610) — see [Place tools](#place-tools) |
+| `check_place_suggestion` | **Writes.** Checks one suggestion: the fact's checked value, or a "Not a ski village?" that takes the place off the list — preview, then commit |
+| `reject_place_suggestion` | **Writes.** Rejects one suggestion; it leaves the sheet and its sender is emailed — preview, then commit |
 
 ### The waffle setters
 
@@ -906,6 +933,80 @@ tools, not for staging data.
   with `updated_at` and the live row count, and `mirror_reference_data`
   copies the edit — a retirement included, as fields — into the
   reference-data service within the hour.
+
+### Place tools
+
+`create_place` and `remove_place` live in `apps/mcp_server/place_tools.py`
+(SNOW-1608, [why](decisions/a-place-is-listed-before-it-is-curated.md)). A
+place is a `Location` of kind `VILLAGE` with `listed` set that nothing
+curates: public and searchable, but it buys no weather fetch.
+
+- **Creating.** `name`, `latitude`, `longitude`, `country` (ISO alpha-2),
+  `source` and `commit`. The region is `region_for_point`'s; a point in no
+  region, or in a region of another country, is refused. The preview lists
+  resorts within 2 km and places of the same name, for the operator to
+  judge; neither is refused.
+- **Removing.** `short_id`, `source` and `commit`. Clears `listed` and never
+  deletes the row, so a reader who saved the place keeps it as their own
+  pin. A place a resort now pins is refused, naming `retire_resort`.
+- **Curating.** `create_resort` with `place` (a short id) and no coordinate
+  makes that very row the resort's pin (`set_resort_pin(place=…)`): it is
+  then fetched, and search, its sheet and its savers show the resort.
+- Both writes are audited as `resort_tools` writes are: one admin `LogEntry`
+  against the staff account (on the `Location`), with the source, plus a
+  `WARNING` line carrying ids only.
+
+**Reviewing the bulk import** (SNOW-1609,
+[why](decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md)).
+`import_place_candidates` loads the villages built from OpenStreetMap into
+`PlaceCandidate`; three tools review them a region at a time.
+
+- **`next_place_candidates`** — `region_id` (micro `CH-4115`, sub `CH-41` or
+  major `CH-4`) and an optional `limit` (50, at most 200). Read-only.
+  Returns the pending candidates, each with `nearest_lift` ("No lift mapped
+  within 10 km" when none), `match_score`, `band`, `band_label` ("Likely
+  already Verbier", "Possibly Saas-Fee", "New"), `match_reason` and a
+  `default_action` (drop for Likely, approve otherwise), and the counts
+  `remaining` and `excluded`.
+- **`list_excluded_place_candidates`** — the same arguments; the candidates
+  scored 90+ against a resort, left out of the batches.
+- **`review_place_candidates`** — `decisions` (a list of `{osm_id, action:
+  approve | rename | drop, name?, override?}`), `source` and `commit`. An
+  approval or rename lists the place through `create_place`'s helper
+  (`_list_place`), with the region check, the candidate's `osm_id` and
+  `alt_names`, and one `LogEntry` on the new `Location`; a drop records a
+  `LogEntry` on the candidate. A candidate already approved or dropped is
+  refused, and so is one matched to a resort unless its decision carries
+  `override: true`. A commit re-reads the batch under `select_for_update` and
+  checks it again, so a row another commit has decided meanwhile is refused.
+  Refused rows are listed with their reason; the rest go ahead, in one
+  transaction. `remove_place` on an imported place drops its candidate, so a
+  refresh never lists it again.
+
+**Reviewing readers' suggestions** (SNOW-1610,
+[why](decisions/place-suggestions-are-unchecked-until-staff-check-them.md)).
+A signed-in reader suggests a place's lifts, base or top lift height,
+website or why it matters from its sheet, or says it is not a ski village;
+the suggestion shows at once as unchecked. Three tools decide them, through
+`apps.locations.services.place_suggestions` as the admin's Check and Reject
+actions do.
+
+- **`list_place_suggestions`** — an optional `status` (`open`, the default;
+  `checked`; `rejected`) and `limit`. Read-only. Each row has its
+  `suggestion_id`, `place`, `short_id`, `field` and `fact`, `value` as the
+  sheet shows it, `source`, `sender` (the account's email; staff only) and
+  `status`.
+- **`check_place_suggestion`** — `suggestion_id`, `source` and `commit`.
+  The preview says what the sheet will show ("From skiers · checked",
+  Described lit for a first fact; for a removal, that the place leaves
+  search and the map, and how many readers keep it as a pin). Refused when
+  the fact already has a checked value, the place is now a resort or has
+  been removed, or the suggestion is decided. A checked removal clears
+  `listed` through `unlist_place`, the step `remove_place` takes.
+- **`reject_place_suggestion`** — the same arguments. The suggestion leaves
+  the sheet and its sender is emailed; the `source` is recorded, never sent.
+- Each decision records one `LogEntry` on the suggestion against the staff
+  account, with the source; a checked removal records one on the place too.
 
 ### Running commands
 

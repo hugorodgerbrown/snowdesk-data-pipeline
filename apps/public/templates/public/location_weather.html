@@ -81,7 +81,7 @@ selected_index, hourly_charts, day_strips, day_figures), plus:
             </div>
             {# 3. The body the map's weather sheet renders too (the sheet #}
             {# is the page, Hugo, 24 Oct 2026).                           #}
-            {% include "public/partials/_weather_body.html" with weather=weather panel=panel show_day_picker=show_day_picker selected_index=selected_index hourly_charts=hourly_charts day_strips=day_strips day_figures=day_figures testid_prefix="location-weather" selector_name="location-weather-day" day=day is_forecast=is_forecast issued_at=issued_at place_resort=place_resort place_region=place_region place_region_url=place_region_url only %}
+            {% include "public/partials/_weather_body.html" with weather=weather panel=panel show_day_picker=show_day_picker selected_index=selected_index hourly_charts=hourly_charts day_strips=day_strips day_figures=day_figures testid_prefix="location-weather" selector_name="location-weather-day" day=day is_forecast=is_forecast issued_at=issued_at place_resort=place_resort place_region=place_region place_region_url=place_region_url forecast_source=forecast_source only %}
         </div>
     </main>
 {% endblock content %}

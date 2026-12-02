@@ -2,54 +2,27 @@
 apps/public/templates/public/help/_topic_claude.html — "Use Snowdesk in Claude" panel body.
 
 Content partial for the help page (SNOW-456); included via the
-body_template parameter of includes/_collapsible_panel.html. The homepage's
-"Ask Claude" card links here, because no other public page says how to
-connect an assistant to the MCP server (apps/mcp_server).
-
-The connector address is built from SITE_BASE_URL, so staging shows its own.
-The docs corpus (apps/mcp_server/docs_corpus.help_topics) renders this body
-with SITE_BASE_URL in its context for the same reason. Who may connect is
-apps.oauth.policy.verified_account: an active account with a confirmed
-address. Disconnecting lives in the settings page's "Connected apps" list.
+body_template parameter of includes/_collapsible_panel.html. Since
+SNOW-1606 the whole story — example answers, the connector address and the
+setup steps for Claude and ChatGPT — is on its own page, /claude/
+(public:claude), so this topic says what it is in two sentences and links
+there. The link's text is the page's absolute address, so it survives
+the docs corpus, which keeps text and drops href, and an assistant reading
+the topic can give it to the reader. Its anchor, title and place in the MCP server's docs corpus
+(apps/mcp_server/docs_corpus.help_topics) stay, so Help's filter and
+``search_docs`` still find it.
 {% endcomment %}
 {% load i18n %}
-{% url "api:mcp:endpoint" as mcp_path %}
-{% url "accounts:settings" as settings_url %}
+{% url "public:claude" as claude_url %}
 <div class="text-sm leading-prose text-text-2">
-    <p class="mb-3 last:mb-0">
+    <p class="mb-3 last:mb-0" data-testid="help-claude-summary">
         {% blocktrans trimmed %}
-            You can ask Claude about conditions in your own words, such as "What are the conditions like in Verbier
-            today?" or "How has the danger moved in the Valais this week?". Claude answers from the same bulletins and
-            forecasts as the map, and says which region and day the answer is from.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-claude-connect">
-        {% blocktrans trimmed %}
-            To connect, open Claude's settings, go to Connectors and add a custom connector with this address:
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0">
-        <code
-            class="block rounded-tag bg-tag px-3 py-2 font-mono text-xs text-text-1 break-all"
-            data-testid="help-claude-url"
-        >{{ SITE_BASE_URL }}{{ mcp_path }}</code>
-    </p>
-    <p class="mb-3 last:mb-0">
-        {% blocktrans trimmed %}
-            Claude sends you to Snowdesk to sign in and approve the connection. You need a free Snowdesk account with a
-            confirmed email address. Any other assistant that supports MCP connectors connects the same way.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-claude-disconnect">
-        {% blocktrans trimmed %}
-            Every assistant you connect is listed under "Connected apps" in
-            <a class="underline" href="{{ settings_url }}">your account settings</a>, where you can disconnect it.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0">
-        {% blocktrans trimmed %}
-            The bulletin is still the authority. An assistant can summarise it, but check the bulletin itself before you
-            make a decision on the mountain.
+            Connect Snowdesk to Claude, ChatGPT or another assistant that supports MCP connectors, and ask about
+            conditions in your own words. Example answers, the address to paste and the setup steps are at
+            <a
+                class="underline break-all"
+                href="{{ claude_url }}"
+                data-testid="help-claude-link">{{ SITE_BASE_URL }}{{ claude_url }}</a>.
         {% endblocktrans %}
     </p>
 </div>

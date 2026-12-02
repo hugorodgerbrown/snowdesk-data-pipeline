@@ -86,6 +86,12 @@ LOCATION_FIELDS: tuple[str, ...] = (
     # SNOW-1253: the weather service's id for a reference place. Sent so a
     # pulled location carries the key /api/data/v2/weather/ is matched on.
     "source_uuid",
+    # SNOW-1608: a listed place is public, so it is served and rebuilt.
+    "listed",
+    # SNOW-1609: an imported place's OpenStreetMap id and the other names
+    # search finds it by. Additive; an item without them leaves both alone.
+    "osm_id",
+    "alt_names",
 )
 LOCATION_NOT_SENT = frozenset({"id", "uuid", "created_at", "updated_at"})
 

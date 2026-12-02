@@ -960,8 +960,9 @@
     // Several entries can share the path (``/map/`` and a ``/map/?…`` link
     // that was navigated to), each with its own stamp. The worker serves
     // any of them that was rendered for this account (``_searchlessMatch``
-    // in sw.js), so the one judged is the first that would be served, and
-    // only when none would is it the searchless page, or else the first.
+    // in sw.js), so the one judged is the one that would be served — the
+    // searchless page first, as there — and only when none would is it the
+    // searchless page, or else the first.
     // Taking the first in cache order judged the oldest, and a page cached
     // signed out stood in front of a fresh ``/map/`` for good.
     var wanted = r.mapPath || '/map/';
@@ -977,8 +978,40 @@
     var bare = atPath.filter(function (entry) {
       return !searchOf(entry.url);
     });
-    var mapEntry = /** @type {ShellEntry|null} */ (served[0] || bare[0] || atPath[0] || null);
+    // The order `_searchlessMatch` asks in: the bare page when it was
+    // rendered for this account, then any copy that was. Taking the first
+    // servable copy in cache order judged an old `/map/?…` copy ahead of
+    // the `/map/` the app opens (30 Nov 2026).
+    var bareServed = served.filter(function (entry) {
+      return !searchOf(entry.url);
+    });
+    var mapEntry = /** @type {ShellEntry|null} */ (
+      bareServed[0] || served[0] || bare[0] || atPath[0] || null
+    );
     return { usable: usable, mapEntry: mapEntry };
+  }
+
+  /**
+   * The copy of the map page the report judges, out of a list of shell
+   * entries (30 Nov 2026).
+   *
+   * ``pages``'s own choice, exported so the collector reads the scripts,
+   * day and picker off the same copy the "The app opens" row names. It
+   * used to read the first copy in cache order, which is the oldest.
+   *
+   * @param {ShellEntry[]} entries
+   * @param {string} mapPath
+   * @param {string|null} currentPrincipal
+   * @returns {ShellEntry|null}
+   */
+  function mapPageEntry(entries, mapPath, currentPrincipal) {
+    return pages(
+      /** @type {AuditReadings} */ ({
+        shellEntries: entries,
+        mapPath: mapPath,
+        currentPrincipal: currentPrincipal,
+      }),
+    ).mapEntry;
   }
 
   /**
@@ -2536,6 +2569,7 @@
     // SNOW-1308: which cached urls need a matching stamp to be served.
     isPrincipalScoped: isPrincipalScoped,
     pageDependencies: pageDependencies,
+    mapPageEntry: mapPageEntry,
     pageDay: pageDay,
     pageBasemaps: pageBasemaps,
     // SNOW-1058: the passive browsing cache's reading, for the collector.

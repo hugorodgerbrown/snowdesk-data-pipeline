@@ -1,11 +1,20 @@
 ---
 name: a-first-visit-asks-whats-the-plan
-description: First-run map onboarding — a first visit opens on "What's the plan?"; "Where to start" in the "?" menu; settled-signal hand-offs; tour order
+description: Map onboarding card "What's the plan?" — opens only from "?" → "Where to start" since 30 Nov 2026, no first-visit landing
 status: current
-last-reviewed: 2026-11-27
+last-reviewed: 2026-11-30
 ---
 
 # A first visit asks "What's the plan?"
+
+> **Amended 30 Nov 2026: the card no longer opens by itself.** Hugo: the Help
+> menu is more useful than a card that opens on arrival, so "What's the plan?"
+> opens only from "?" → "Where to start". A first visit lands on the plain
+> map. Points 1 and 4 below are history: the landing, its gates
+> (`snowdesk.map.tour-offer`, `?tour-offer=1`) and the settled signal
+> (`data-map-welcome-settled`, `snowdesk:resort-guide-ended`,
+> `snowdesk:example-guide-ended`) are gone. The installed app's "Turn on
+> alerts?" card waits only while the card is open. Points 2, 3 and 5 stand.
 
 ## Context
 

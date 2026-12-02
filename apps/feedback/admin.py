@@ -21,17 +21,16 @@ logger = logging.getLogger(__name__)
 class FeedbackMessageAdmin(admin.ModelAdmin):
     """The feedback inbox."""
 
-    list_display = ["excerpt", "email", "page", "release", "status", "created_at"]
+    list_display = ["excerpt", "email", "release", "status", "created_at"]
     list_display_links = ["excerpt"]
     list_editable = ["status"]
     list_filter = ["status", "release", "created_at"]
-    search_fields = ["message", "email", "page"]
+    search_fields = ["message", "email"]
     date_hierarchy = "created_at"
     readonly_fields = [
         "message",
         "email",
         "user",
-        "page",
         "release",
         "user_agent",
         "created_at",
@@ -42,7 +41,6 @@ class FeedbackMessageAdmin(admin.ModelAdmin):
         "message",
         "email",
         "user",
-        "page",
         "release",
         "user_agent",
         "created_at",

@@ -39,11 +39,7 @@
  * (routes:share_dismiss — it stops being drawn and listed), close the rail,
  * commit today through 'snowdesk:scrub-to' as map_today.js does, and toast
  * "Back to today · <date>". Back to today then shows the finish card.
- *
- * It sends 'snowdesk:example-guide-ended' when it leaves the screen: on Exit,
- * and when the finish card closes (Done, or one of its hand-offs) — for
- * map_tour_offer.js's settled signal (SNOW-1573).
- *
+ * *
  * Telemetry: map.example.opened, map.example.step_completed {step},
  * map.example.show_me, map.example.exited {step}, map.example.finished
  * {kept}, and map.example.left (Back to today after keeping exploring). A finished or exited walk
@@ -408,19 +404,10 @@
     }
   };
 
-  /**
-   * Say the guide is off the screen, so the first visit's card
-   * (map_tour_offer.js) can settle its landing (SNOW-1573).
-   */
-  const announceEnded = () => {
-    document.dispatchEvent(new CustomEvent('snowdesk:example-guide-ended'));
-  };
-
   const exit = () => {
     if (phase !== 'running') return;
     emit('map.example.exited', { step: step });
     end();
-    announceEnded();
   };
 
   /**
@@ -464,7 +451,6 @@
 
   const hideFinish = () => {
     finishCard.hidden = true;
-    announceEnded();
   };
 
   // ---- wiring ----

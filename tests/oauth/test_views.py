@@ -152,6 +152,49 @@ def test_a_loopback_callback_carries_the_warning(client: Client) -> None:
     assert b'data-testid="oauth-loopback-warning"' in response.content
 
 
+@pytest.mark.parametrize(
+    "callback",
+    [
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+        "https://platform.openai.com/apps-manage/oauth",
+    ],
+)
+def test_chatgpts_callback_reaches_the_consent_page(
+    client: Client, callback: str
+) -> None:
+    """ChatGPT's callbacks are allowlisted, so its request gets consent, not a 403."""
+    app = OAuthApplicationFactory.create(redirect_uris=callback)
+    client.force_login(AccountFactory.create().user)
+    response = client.get("/oauth/authorize/", _params(app, callback))
+    assert response.status_code == 200
+    assert b'name="allow"' in response.content
+
+
+def test_an_unlisted_callback_is_still_refused(client: Client) -> None:
+    """Opening ChatGPT's hosts leaves every other callback refused."""
+    callback = "https://example.com/callback"
+    app = OAuthApplicationFactory.create(redirect_uris=callback)
+    client.force_login(AccountFactory.create().user)
+    response = client.get("/oauth/authorize/", _params(app, callback))
+    assert response.status_code == 403
+
+
+def test_allow_returns_to_chatgpt(client: Client) -> None:
+    """Allow sends the code back to ChatGPT through the returning page."""
+    callback = "https://chatgpt.com/connector_platform_oauth_redirect"
+    app = OAuthApplicationFactory.create(redirect_uris=callback)
+    client.force_login(AccountFactory.create().user)
+    page = client.get("/oauth/authorize/", _params(app, callback))
+    fields = {
+        bound.name: bound.value() or ""
+        for bound in page.context["form"]
+        if bound.is_hidden
+    }
+    response = client.post("/oauth/authorize/", {**fields, "allow": "Authorize"})
+    assert response.context["target"].startswith(f"{callback}?code=")
+    assert b"Returning to chatgpt.com" in response.content
+
+
 def test_a_bad_request_shows_the_error_state(client: Client) -> None:
     """An unknown client has no form to show, only the reason."""
     client.force_login(AccountFactory.create().user)

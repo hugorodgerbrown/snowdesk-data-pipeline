@@ -216,6 +216,25 @@ Reviewing this page: the browser-facing third parties are enumerated by
                         usually goes, not a judgement of whether it is safe today
                     {% endblocktrans %}
                 </li>
+                {# SNOW-1609: a place imported from OpenStreetMap is found  #}
+                {# by its other names too, merged from GeoNames, whose      #}
+                {# CC BY 4.0 licence asks for the credit. OSM itself is     #}
+                {# credited under Basemap below.                            #}
+                <li data-testid="colophon-geonames">
+                    {% blocktrans trimmed %}
+                        <a
+                            class="underline"
+                            href="https://www.geonames.org/"
+                            target="_blank"
+                            rel="noopener">GeoNames</a>
+                        — the other names a place is found by in search, licensed under
+                        <a
+                            class="underline"
+                            href="https://creativecommons.org/licenses/by/4.0/"
+                            target="_blank"
+                            rel="noopener">CC BY 4.0</a>
+                    {% endblocktrans %}
+                </li>
                 <li>
                     <a class="underline" href="https://www.avalanches.org/" target="_blank" rel="noopener"
                     >European Avalanche Warning Services (EAWS)</a>

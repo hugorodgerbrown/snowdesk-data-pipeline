@@ -14,6 +14,9 @@
  * SNOW-1313: a pin's sheet asks with the map's day (the offline key), says
  * when that day is not downloaded, and its "Full forecast" link opens the
  * map's weather sheet for the map's day instead of navigating.
+ * SNOW-1610: a listed place's Add opens its inline form, the form posts
+ * with `HX-Request` and re-reads the sheet on success, a refusal toasts the
+ * server's message, and a signed-out Add is bound as a sign-in link.
  *
  * The module wires itself at import, so the page is built and the modules
  * imported ONCE; each test starts from a closed sheet instead. jsdom's
@@ -46,8 +49,22 @@ const RESORT_BODY = `
   </div>
 `;
 
+// SNOW-1608: a listed place, with the star that saves it by its short id.
+const PLACE_BODY = `
+  <div data-testid="place-sheet-body" data-place-kind="place">
+    <div data-sheet-peek>
+      <h2>Bruson</h2>
+      <button type="button" data-place-star data-short-id="Br5sN" data-place-name="Bruson"
+              data-lat="46.060000" data-lon="7.220000"
+              data-save-url="/favourites/partials/place/save/" data-delete-url=""
+              data-favourited="false" aria-pressed="false"><svg fill="none"></svg></button>
+    </div>
+  </div>
+`;
+
 document.body.innerHTML = `
   <div id="map"
+       data-place-sheet-url="/partials/place-sheet/place/__SHORTID__/"
        data-resort-sheet-url="/partials/place-sheet/resort/__SLUG__/"
        data-favourite-sheet-url="/partials/place-sheet/favourite/00000000-0000-0000-0000-000000000000/"></div>
   <div id="place-sheet" data-overlay hidden tabindex="-1"
@@ -721,17 +738,11 @@ describe("the resort star, painted from the map's favourites (SNOW-1318)", () =>
   });
 });
 
-describe('in Terrain (SNOW-1422)', () => {
+// The Conditions switch is the map, not the data (Hugo, 30 Nov 2026): the
+// sheet reads the map's day in either mode, and a mode change asks it for
+// nothing. SNOW-1422 read today in Terrain; that is gone.
+describe('with Conditions off', () => {
   const TODAY = '2026-02-12';
-  const TODAY_ROW_BODY = `
-    <div data-testid="place-sheet-body" data-place-kind="resort">
-      <div data-sheet-peek>
-        <h2>Verbier</h2>
-        <button type="button" data-terrain-only data-place-sheet-today>Today</button>
-      </div>
-      <section data-dated>Avalanche bulletin</section>
-    </div>
-  `;
   let terrain;
   let scrubber;
 
@@ -747,17 +758,10 @@ describe('in Terrain (SNOW-1422)', () => {
     scrubber.id = 'season-scrubber';
     scrubber.dataset.today = TODAY;
     document.body.appendChild(scrubber);
-    window.pwaMapMode = {
-      isTerrain: () => terrain,
-      // What map_mode.js does: the mode, then the day.
-      toConditionsToday: vi.fn(() => {
-        enterMode('dated');
-        document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: TODAY } }));
-      }),
-    };
-    // The map was left on another day in Conditions.
+    window.pwaMapMode = { isTerrain: () => terrain, toConditionsToday: vi.fn() };
+    // The map shows another day than today.
     document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-02-10' } }));
-    fetchMock.mockImplementation(() => answer(TODAY_ROW_BODY));
+    fetchMock.mockImplementation(() => answer(RESORT_BODY));
   });
 
   afterEach(() => {
@@ -765,45 +769,27 @@ describe('in Terrain (SNOW-1422)', () => {
     delete window.pwaMapMode;
   });
 
-  it("asks for today's body, not the day Conditions was left on", () => {
-    window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
-    expect(fetchMock.mock.calls[0][0]).toBe(`/partials/place-sheet/resort/verbier/?d=${TODAY}`);
-  });
-
-  it('asks for the map day in Conditions, as ever', () => {
-    terrain = false;
+  it("asks for the map's day, not today", () => {
     window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
     expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/resort/verbier/?d=2026-02-10');
   });
 
-  it('asks again for today when the map enters Terrain with the sheet open', async () => {
-    terrain = false;
+  it('asks nothing when Conditions is switched with the sheet open', async () => {
     window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc' });
     await settle();
     fetchMock.mockClear();
 
+    enterMode('dated');
+    await settle();
     enterMode('terrain');
     await settle();
 
     expect(window.pwaPlaceSheet.isOpen()).toBe(true);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe(`/partials/place-sheet/favourite/abc/?d=${TODAY}`);
-  });
-
-  it('asks nothing on a mode change that leaves the day as it was', async () => {
-    terrain = false;
-    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: TODAY } }));
-    window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
-    await settle();
-    fetchMock.mockClear();
-
-    enterMode('terrain');
-    await settle();
-
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(window.pwaMapMode.toConditionsToday).not.toHaveBeenCalled();
   });
 
-  it('asks nothing for a day change in Terrain, which reads today', async () => {
+  it("follows the map's day, as with Conditions on", async () => {
     window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
     await settle();
     fetchMock.mockClear();
@@ -811,25 +797,8 @@ describe('in Terrain (SNOW-1422)', () => {
     document.dispatchEvent(new CustomEvent('snowdesk:date-changed', { detail: { date: '2026-02-11' } }));
     await settle();
 
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('goes to Conditions on today from the Today row, with the sheet left open', async () => {
-    window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
-    await settle();
-    fetchMock.mockClear();
-
-    sheet.querySelector('[data-place-sheet-today]').click();
-    await settle();
-
-    expect(window.pwaMapMode.toConditionsToday).toHaveBeenCalledTimes(1);
-    expect(window.pwaPlaceSheet.isOpen()).toBe(true);
-    // It repaints on today, never on the day Conditions was left on: the
-    // mode change asks nothing (the URL is the one it read), and the day
-    // change to today reads today again.
-    for (const [url] of fetchMock.mock.calls) {
-      expect(url).toBe(`/partials/place-sheet/resort/verbier/?d=${TODAY}`);
-    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/resort/verbier/?d=2026-02-11');
   });
 });
 
@@ -879,5 +848,213 @@ describe('snowdesk:place-sheet-changed', () => {
   it('says nothing for a place it declines', () => {
     window.pwaPlaceSheet.open({ kind: 'observation', id: 'abc-123' });
     expect(seen).toEqual([]);
+  });
+});
+
+describe('a listed place (SNOW-1608)', () => {
+  it('fetches the place by its short id', () => {
+    expect(window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' })).toBe(true);
+    expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/place/Br5sN/');
+  });
+
+  it('keeps the place\'s name offline', async () => {
+    fetchMock.mockImplementation(() => Promise.reject(new Error('offline')));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' });
+    await settle();
+    expect(sheet.textContent).toContain('Bruson');
+  });
+
+  it('queues the save with the short id and turns the star', async () => {
+    const canQueue = vi.spyOn(window.MapSheet, 'canQueueMutations').mockReturnValue(true);
+    const enqueue = vi.fn(() => Promise.resolve());
+    window.pwaMutationQueue = { enqueue };
+    const pending = vi.fn();
+    document.addEventListener('snowdesk:favourite-pending', pending);
+    fetchMock.mockImplementation(() => answer(PLACE_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN' });
+    await settle();
+    const star = /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-place-star]'));
+    star.click();
+    expect(enqueue).toHaveBeenCalledTimes(1);
+    const [request] = enqueue.mock.calls[0];
+    expect(request.url).toBe('/favourites/partials/place/save/');
+    expect(request.headers['HX-Request']).toBe('true');
+    expect(new URLSearchParams(request.body).get('short_id')).toBe('Br5sN');
+    expect(pending.mock.calls[0][0].detail).toEqual({ lat: 46.06, lon: 7.22, name: 'Bruson' });
+    expect(star.getAttribute('aria-pressed')).toBe('true');
+    expect(star.disabled).toBe(true);
+    document.removeEventListener('snowdesk:favourite-pending', pending);
+    delete window.pwaMutationQueue;
+    canQueue.mockRestore();
+  });
+
+  it('gives the star back when the server refuses the save for good', async () => {
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:favourites-changed', changed);
+    document.dispatchEvent(new CustomEvent('pwa:mutation-failed-permanent', {
+      detail: { url: '/favourites/partials/place/save/', status: 409 },
+    }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new CustomEvent('pwa:mutation-failed-permanent', {
+      detail: { url: '/favourites/partials/location/save/' },
+    }));
+    expect(changed).toHaveBeenCalledTimes(1);
+    document.removeEventListener('snowdesk:favourites-changed', changed);
+  });
+
+  it('saves nothing on a device that cannot queue it', async () => {
+    const canQueue = vi.spyOn(window.MapSheet, 'canQueueMutations').mockReturnValue(false);
+    const enqueue = vi.fn(() => Promise.resolve());
+    window.pwaMutationQueue = { enqueue };
+    fetchMock.mockImplementation(() => answer(PLACE_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN' });
+    await settle();
+    const star = /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-place-star]'));
+    star.click();
+    expect(enqueue).not.toHaveBeenCalled();
+    expect(star.getAttribute('aria-pressed')).toBe('false');
+    delete window.pwaMutationQueue;
+    canQueue.mockRestore();
+  });
+
+  it('unsaves through the favourite\'s delete, then announces', async () => {
+    const saved = PLACE_BODY
+      .replace('data-delete-url=""', 'data-delete-url="/favourites/partials/abc/delete/"')
+      .replace('data-favourited="false"', 'data-favourited="true"');
+    fetchMock.mockImplementation(() => answer(saved));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN' });
+    await settle();
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:favourites-changed', changed);
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
+    /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-place-star]')).click();
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/favourites/partials/abc/delete/', expect.objectContaining({ method: 'POST' }),
+    );
+    await settle();
+    expect(changed).toHaveBeenCalled();
+    document.removeEventListener('snowdesk:favourites-changed', changed);
+  });
+});
+
+
+// SNOW-1610: a listed place's facts, with an Add and its inline form, and a
+// signed-out reader's Add as the sign-in link.
+const SUGGEST_BODY = `
+  <div data-testid="place-sheet-body" data-place-kind="place">
+    <div data-sheet-peek><h2>Bruson</h2></div>
+    <dl>
+      <div data-testid="resort-facts-lifts"><dt>Lifts</dt><dd>Not known yet
+        <button type="button" data-suggest-toggle aria-controls="place-suggest-lifts"
+                aria-expanded="false">Add</button>
+        <form id="place-suggest-lifts" action="/partials/place-sheet/place/Br5sN/suggest/"
+              method="post" hidden data-place-suggest-form>
+          <input type="hidden" name="field" value="LIFTS">
+          <input name="value" type="number">
+          <input name="source" type="text">
+          <button type="submit">Send</button>
+        </form>
+      </dd></div>
+    </dl>
+  </div>
+`;
+
+const SIGNED_OUT_BODY = `
+  <div data-testid="place-sheet-body" data-place-kind="place">
+    <div data-sheet-peek><h2>Bruson</h2></div>
+    <a href="/accounts/sign-in/" data-signin-url="/accounts/sign-in/" data-suggest-signin>Add</a>
+  </div>
+`;
+
+describe('suggestions for a place (SNOW-1610)', () => {
+  /** @type {HTMLElement} */
+  let toastEl;
+
+  beforeEach(() => {
+    toastEl = document.createElement('div');
+    toastEl.id = 'map-sheet-toast';
+    toastEl.className = 'hidden';
+    toastEl.innerHTML = '<span data-toast-body></span>';
+    document.body.appendChild(toastEl);
+  });
+
+  afterEach(() => {
+    toastEl.remove();
+  });
+
+  /** Open the place and return its form once the body has painted. */
+  const openForm = async () => {
+    fetchMock.mockImplementation(() => answer(SUGGEST_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' });
+    await settle();
+    return /** @type {HTMLFormElement} */ (sheet.querySelector('[data-place-suggest-form]'));
+  };
+
+  it('opens and closes the form with Add', async () => {
+    const form = await openForm();
+    const toggle = /** @type {HTMLButtonElement} */ (sheet.querySelector('[data-suggest-toggle]'));
+    expect(form.hidden).toBe(true);
+    toggle.click();
+    expect(form.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(form.querySelector('input[name="value"]'));
+    toggle.click();
+    expect(form.hidden).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('posts the form with HX-Request and re-reads the sheet on success', async () => {
+    const form = await openForm();
+    /** @type {HTMLInputElement} */ (form.querySelector('input[name="value"]')).value = '12';
+    /** @type {HTMLInputElement} */ (form.querySelector('input[name="source"]')).value = 'Lift map';
+    fetchMock.mockClear();
+    fetchMock
+      .mockImplementationOnce(() => Promise.resolve({ ok: true, status: 201, json: () => Promise.resolve({ ok: true }) }))
+      .mockImplementationOnce(() => answer(SUGGEST_BODY.replace('Not known yet', '12 You · unchecked')));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    await settle();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe('/partials/place-sheet/place/Br5sN/suggest/');
+    expect(init.method).toBe('POST');
+    expect(init.headers['HX-Request']).toBe('true');
+    const body = new URLSearchParams(init.body);
+    expect([body.get('field'), body.get('value'), body.get('source')]).toEqual(['LIFTS', '12', 'Lift map']);
+    expect(fetchMock.mock.calls[1][0]).toBe('/partials/place-sheet/place/Br5sN/');
+    expect(sheet.textContent).toContain('You · unchecked');
+  });
+
+  it("toasts the server's message on a refusal and re-reads nothing", async () => {
+    const form = await openForm();
+    fetchMock.mockClear();
+    fetchMock.mockImplementationOnce(() => Promise.resolve({
+      ok: false,
+      status: 429,
+      json: () => Promise.resolve({ error: 'limit', message: 'Try again tomorrow.' }),
+    }));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(toastEl.textContent).toContain('Try again tomorrow.');
+    expect(/** @type {HTMLButtonElement} */ (form.querySelector('button[type="submit"]')).disabled).toBe(false);
+  });
+
+  it('toasts its own line when the network fails', async () => {
+    const form = await openForm();
+    fetchMock.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle();
+    expect(toastEl.textContent).toContain('Could not send this');
+  });
+
+  it("binds a signed-out reader's Add to the live map url", async () => {
+    const bindNext = vi.fn();
+    window.snowdeskSigninCta = { bindNext };
+    fetchMock.mockImplementation(() => answer(SIGNED_OUT_BODY));
+    window.pwaPlaceSheet.open({ kind: 'place', id: 'Br5sN', name: 'Bruson' });
+    await settle();
+    const link = sheet.querySelector('[data-suggest-signin]');
+    expect(bindNext).toHaveBeenCalledWith(link, '/accounts/sign-in/');
+    delete window.snowdeskSigninCta;
   });
 });

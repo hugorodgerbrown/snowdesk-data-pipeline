@@ -23,7 +23,7 @@ function buildFixture() {
         <button type="button" data-action="help-menu-close">×</button>
       </div>
       <button type="button" data-help-menu="welcome">Where to start</button>
-      <button type="button" data-help-menu="help-mode">What is everything?</button>
+      <button type="button" data-help-menu="help-mode">Map tour</button>
       <button type="button" data-help-menu="test-3d">Test 3D on this device</button>
       <button type="button" data-help-menu="relief-tuning">Tune the relief</button>
       <button type="button" data-help-menu="layer-tuning">Tune the overlays</button>
@@ -145,7 +145,7 @@ describe('the items', () => {
     document.removeEventListener('snowdesk:map-welcome-requested', welcome);
   });
 
-  it('"What is everything" asks for help mode', () => {
+  it('"Map tour" asks for help mode', () => {
     const helpMode = vi.fn();
     document.addEventListener('snowdesk:map-help-mode-requested', helpMode);
     request();

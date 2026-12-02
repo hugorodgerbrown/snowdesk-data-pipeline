@@ -188,7 +188,7 @@ beforeAll(async () => {
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   loadMapBundle();
-  // The words the age is rendered in. home.html loads this after the map
+  // The words the age is rendered in. map.html loads this after the map
   // bundle, exactly as here.
   await import('../../static/js/relative_time.js');
   for (const handler of mapStub.handlers.load || []) await handler();

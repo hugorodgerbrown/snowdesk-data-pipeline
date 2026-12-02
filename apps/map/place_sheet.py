@@ -35,12 +35,19 @@ the day, one warning row when the fix stands in that day's problem terrain
 day's weather borrowed from the nearest curated point, as a saved pin's is.
 The star saves the spot as a dropped pin.
 
-TERRAIN (SNOW-1422, behind ``map_modes``). Every kind also renders one
-Today row (``_place_sheet_today_row.html``): the region's level and one
-weather reading, built by ``_today_row_weather`` from what each view already
-holds, so the row costs no query. map.css shows it in Terrain in place of
-the sections marked ``data-dated``, and ``map_place_sheet.js`` asks for
-today there, so the row is always today's.
+The Conditions switch changes the map, not the sheet (Hugo, 30 Nov 2026):
+every kind renders the same body for the map's day whether Conditions is
+on or off. SNOW-1422's Terrain Today row is gone.
+
+SNOW-1608 adds a fourth kind: a PLACE, a named village staff listed without
+curating it into a resort (``place_sheet_partial``). Its header says
+"Village", its name, and its region and country; under it a status ladder
+(Located · Described · Curated resort, Located lit), the region's bulletin
+row for the day, the day's weather borrowed from the nearest curated point,
+and its facts, each with where it came from — "Not known yet" for what we do
+not have. Once a resort is created at it, its sheet is the resort's.
+SNOW-1610: readers suggest its facts (``PlaceSuggestions``); an open one is
+shown tagged unchecked, a checked one lights Described.
 
 Every view reads the day the map is showing (``?d=``, today by default), as
 the region sheet does, so a reader looking at a past day reads that day's
@@ -52,17 +59,18 @@ to peek and half.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from datetime import date
 from typing import Any
 from uuid import UUID
 
 import waffle
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
+from django.utils.translation import gettext as _
 
 from apps.accounts.identity import attest_principal
 from apps.bulletins.models import RegionDayRating
@@ -72,11 +80,17 @@ from apps.core.decorators import require_htmx
 from apps.favourites.models import Favourite
 from apps.favourites.relevance import annotate_problem_relevance
 from apps.ingest.public import problems_at
-from apps.locations.models import Location
+from apps.locations.models import Location, PlaceSuggestion
+from apps.locations.services.place_suggestions import (
+    MAX_TEXT,
+    WHOLE_NUMBER_RANGES,
+    display_value,
+)
 from apps.locations.services.what3words import what3words_map_url
 from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S, PAST_DAY_MAX_AGE_S
 from apps.map.your_location import Ground, read_ground
 from apps.public.bulletin_panels import (
+    COUNTRY_NAMES,
     DANGER_PANEL_META,
     PROBLEM_LABELS,
     build_resort_body,
@@ -92,6 +106,10 @@ from apps.weather.services.weather_display import (
 )
 
 logger = logging.getLogger(__name__)
+
+FIELD_REMOVAL = PlaceSuggestion.FIELD.REMOVAL
+STATUS_OPEN = PlaceSuggestion.STATUS.OPEN
+STATUS_CHECKED = PlaceSuggestion.STATUS.CHECKED
 
 
 def _target_date(request: HttpRequest) -> date | None:
@@ -112,52 +130,6 @@ def _target_date(request: HttpRequest) -> date | None:
         return date.fromisoformat(raw)
     except ValueError:
         return None
-
-
-def _today_row_weather(day: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """Pick the one weather reading the Terrain Today row states.
-
-    Args:
-        day: A ``WeatherDisplay`` or a ``ForecastPanelDay`` for the day, or
-            None.
-
-    Returns:
-        ``icon_filename``, ``condition_label`` and ``temp_max`` (the day's
-        high, or None), or None with no reading.
-
-    """
-    if not day:
-        return None
-    return {
-        "icon_filename": day["icon_filename"],
-        "condition_label": day["condition_label"],
-        "temp_max": day["temp_max"],
-    }
-
-
-def _resort_today_weather(
-    forecast_points: list[dict[str, Any]], target_date: date
-) -> dict[str, Any] | None:
-    """Read a resort's Today-row weather off its forecast points.
-
-    The first point with a forecast is the one the sheet's forecast opens
-    on (Base when there is one), so the row and the strip agree.
-
-    Args:
-        forecast_points: ``build_resort_body``'s ``forecast_points``.
-        target_date: The day the sheet shows.
-
-    Returns:
-        The reading, as ``_today_row_weather`` shapes it, or None.
-
-    """
-    for point in forecast_points:
-        panel = point["panel"]
-        if not panel:
-            continue
-        day = next((d for d in panel["days"] if d["date"] == target_date), None)
-        return _today_row_weather(day)
-    return None
 
 
 def _peek_context(region: MicroRegion | None, target_date: date) -> dict[str, Any]:
@@ -265,8 +237,6 @@ def _place_context(
         "forecast_source": source,
         "weather_display": weather_display,
         "forward_day": forward_day,
-        # SNOW-1422: the Terrain Today row's one reading, from the row above.
-        "today_weather": _today_row_weather(weather_display or forward_day),
         # The page opens a forward day inside today's row with that day
         # selected (SNOW-1105), so the link names the day itself.
         "forecast_url": f"{base_url}?date={target_date.isoformat()}"
@@ -322,9 +292,6 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
     context = {
         # The body states the region's level itself (its bulletin callout).
         **body,
-        # SNOW-1422: the Terrain Today row's reading, off the forecast the
-        # body already read.
-        "today_weather": _resort_today_weather(body["forecast_points"], target_date),
         # The day the body's dated eyebrows name (includes/_dated_eyebrow.html;
         # Hugo, 29 Oct 2026) — the sheet's only, since the page's title names it.
         "section_day": target_date,
@@ -402,7 +369,6 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
         {
             "kind": "favourite",
             "name": favourite.name,
-            "another_day": target_date != timezone.localdate(),
             "favourite": favourite,
             "resort": favourite.resort,
             # A resort with no slug (from before SNOW-796) has no page yet,
@@ -421,6 +387,298 @@ def favourite_sheet_partial(request: HttpRequest, uuid: UUID) -> HttpResponse:
     # out of every shared cache; ``no-cache`` makes an online read
     # revalidate, so a pin deleted elsewhere stops opening the moment the
     # network can say so (its 404 drops the kept copy).
+    response["Cache-Control"] = "private, no-cache"
+    return attest_principal(response, request)
+
+
+# SNOW-1610: the facts a reader can suggest, in reading order, with the key
+# the row's ``data-testid`` carries and the input the Add form draws.
+_SUGGESTABLE: tuple[tuple[str, str], ...] = (
+    (PlaceSuggestion.FIELD.LIFTS, "lifts"),
+    (PlaceSuggestion.FIELD.BASE_HEIGHT, "base_height"),
+    (PlaceSuggestion.FIELD.TOP_HEIGHT, "top_height"),
+    (PlaceSuggestion.FIELD.WEBSITE, "website"),
+    (PlaceSuggestion.FIELD.WHY_IT_MATTERS, "why_it_matters"),
+)
+
+
+def _suggestion_labels() -> dict[str, str]:
+    """Return each suggestable fact's label, translated for this request."""
+    return {
+        PlaceSuggestion.FIELD.LIFTS: _("Lifts"),
+        PlaceSuggestion.FIELD.BASE_HEIGHT: _("Base lift height"),
+        PlaceSuggestion.FIELD.TOP_HEIGHT: _("Top lift height"),
+        PlaceSuggestion.FIELD.WEBSITE: _("Website"),
+        PlaceSuggestion.FIELD.WHY_IT_MATTERS: _("Why it matters"),
+    }
+
+
+def _input_for(field: str) -> dict[str, Any]:
+    """Return the Add form's input for one fact: its type and bounds."""
+    bounds = WHOLE_NUMBER_RANGES.get(field)
+    if bounds is not None:
+        return {"type": "number", "min": bounds[0], "max": bounds[1]}
+    if field == PlaceSuggestion.FIELD.WEBSITE:
+        return {"type": "url", "maxlength": MAX_TEXT}
+    return {"type": "text", "maxlength": MAX_TEXT}
+
+
+class PlaceSuggestions:
+    """What a place's suggestions say to one reader (SNOW-1610).
+
+    Read in one query. ``checked`` holds each fact's checked suggestion;
+    ``shown`` the open one its row shows — the reader's own if they sent
+    one, otherwise the newest — and ``removal_sent`` whether this reader has
+    said "Not a ski village?". Another reader's removal is never read.
+
+    "You" is decided here, by ``suggestion.user_id == viewer_id``: no
+    sender's identity reaches the template.
+    """
+
+    def __init__(self, location: Location, viewer_id: int | None) -> None:
+        """Read the place's live suggestions for this reader.
+
+        Args:
+            location: The place.
+            viewer_id: The signed-in reader's user id, or None.
+
+        """
+        live = Q(status__in=[STATUS_OPEN, STATUS_CHECKED]) & ~Q(field=FIELD_REMOVAL)
+        if viewer_id is not None:
+            live |= Q(field=FIELD_REMOVAL, user_id=viewer_id)
+        rows = (
+            PlaceSuggestion.objects.for_place(location)
+            .filter(live)
+            .only("field", "value", "status", "user_id", "created_at")
+        )
+        self.checked: dict[str, PlaceSuggestion] = {}
+        self.shown: dict[str, tuple[PlaceSuggestion, bool]] = {}
+        self.removal_sent = False
+        for row in rows.order_by("-created_at"):
+            if row.field == FIELD_REMOVAL:
+                self.removal_sent = True
+            elif row.status == STATUS_CHECKED:
+                self.checked[row.field] = row
+            else:
+                mine = viewer_id is not None and row.user_id == viewer_id
+                held = self.shown.get(row.field)
+                # Newest first, so the first open row is the newest; the
+                # reader's own replaces it wherever it falls.
+                if held is None or (mine and not held[1]):
+                    self.shown[row.field] = (row, mine)
+
+    @property
+    def described(self) -> bool:
+        """Whether any fact has a checked value — the ladder's Described."""
+        return bool(self.checked)
+
+
+def _suggestable_fact(
+    field: str, key: str, label: str, suggestions: PlaceSuggestions
+) -> dict[str, Any]:
+    """Return one suggestable fact's row: checked, unchecked or not known.
+
+    Args:
+        field: The ``PlaceSuggestion.FIELD`` value.
+        key: The row's key.
+        label: Its label.
+        suggestions: The place's suggestions, read for this reader.
+
+    Returns:
+        ``_place_facts``' row shape, plus ``field``, ``suggestable``,
+        ``unchecked`` (None, or ``{"mine": bool}``), ``input`` and ``prose``.
+
+    """
+    checked = suggestions.checked.get(field)
+    shown = suggestions.shown.get(field)
+    row: dict[str, Any] = {
+        "key": key,
+        "label": label,
+        "field": field,
+        "value": _("Not known yet"),
+        "source": "",
+        "missing": True,
+        "suggestable": checked is None,
+        "unchecked": None,
+        "input": _input_for(field),
+        "prose": field == PlaceSuggestion.FIELD.WHY_IT_MATTERS,
+    }
+    if checked is not None:
+        row.update(
+            value=display_value(field, checked.value),
+            source=_("From skiers · checked"),
+            missing=False,
+        )
+        # A checked website links; an unchecked one never does — nobody
+        # has looked at where it goes.
+        if field == PlaceSuggestion.FIELD.WEBSITE:
+            row["href"] = checked.value
+    elif shown is not None:
+        suggestion, mine = shown
+        row.update(
+            value=display_value(field, suggestion.value),
+            missing=False,
+            unchecked={"mine": mine},
+        )
+    return row
+
+
+def _place_facts(
+    region: MicroRegion | None,
+    location: Location,
+    source: Any,
+    suggestions: PlaceSuggestions,
+) -> list[dict[str, Any]]:
+    """Return a place's facts, each with where it came from (SNOW-1608).
+
+    A place promises nothing beyond its point, its region's bulletin and a
+    borrowed forecast, so what we do not have is said rather than left out:
+    "Not known yet", with no source. The shape is ``resort_facts``' rows, so
+    ``public/partials/_resort_facts_list.html`` draws them.
+
+    SNOW-1610: lifts, the base and top lift heights, the website and why it
+    matters are readers' to suggest. Each shows its checked value ("From
+    skiers · checked"), else the open suggestion the reader should see,
+    tagged unchecked, else "Not known yet" — and an Add while unchecked.
+
+    Args:
+        region: The region the place lies in, or None.
+        location: The place.
+        source: The NearestForecast its weather is borrowed from, or None.
+        suggestions: The place's suggestions, read for this reader.
+
+    Returns:
+        ``{key, label, value, source, missing}`` per fact, in reading order.
+
+    """
+    not_known = _("Not known yet")
+    map_data = _("Map data")
+    # SNOW-1609: a place imported from OpenStreetMap credits it for its name
+    # and point; one listed by hand from a map says only "Map data".
+    named_by = _("Map data · OpenStreetMap") if location.osm_id else map_data
+
+    def fact(key: str, label: str, value: str, origin: str) -> dict[str, Any]:
+        """Return one fact, or its "Not known yet" form for an empty value."""
+        return {
+            "key": key,
+            "label": label,
+            "value": value or not_known,
+            "source": origin if value else "",
+            "missing": not value,
+        }
+
+    height = (
+        f"{round(location.elevation_m):,} m" if location.elevation_m is not None else ""
+    )
+    forecast = ""
+    if source is not None:
+        parts = [source.label or _("Forecast point")]
+        if source.elevation_m is not None:
+            parts.append(f"{source.elevation_m:,} m")
+        if not source.is_same_place:
+            parts.append(f"{source.distance_km:.1f} km")
+        forecast = " · ".join(parts)
+    point = f"{location.name} · {location.latitude:.4f}, {location.longitude:.4f}"
+    labels = _suggestion_labels()
+    suggestable = {
+        key: _suggestable_fact(field, key, labels[field], suggestions)
+        for field, key in _SUGGESTABLE
+    }
+    return [
+        fact("point", _("Name and point"), point, named_by),
+        fact("region", _("Avalanche region"), region.name if region else "", map_data),
+        fact("height", _("Height"), height, map_data),
+        fact("forecast", _("Forecast from"), forecast, _("Nearest point")),
+        suggestable["lifts"],
+        suggestable["base_height"],
+        suggestable["top_height"],
+        # The Pistes row stays "Not known yet", with no Add (SNOW-1610).
+        fact("pistes", _("Pistes"), "", ""),
+        suggestable["website"],
+        suggestable["why_it_matters"],
+    ]
+
+
+@require_htmx
+def place_sheet_partial(request: HttpRequest, short_id: str) -> HttpResponse:
+    """Render the place sheet's body for one listed place (SNOW-1608).
+
+    A place is a named village staff listed without curating it into a
+    resort (``Location.objects.places()``). Its body is the "Your location"
+    sheet's region row and borrowed weather, under a status ladder, with its
+    facts. Public; the star alone reads the reader — saved or not, or the
+    sign-in link — so the answer is ``private, no-cache``.
+
+    Once a resort is created at the place, it is the resort's: the answer is
+    the resort's sheet. A removed place (``listed`` cleared) is a 404.
+
+    Args:
+        request: The incoming HTMX GET request.
+        short_id: The place's ``Location.short_id``.
+
+    Returns:
+        The rendered ``public/partials/_place_sheet_body.html`` fragment, the
+        resort's when the place is now one; 404 for an unknown or removed
+        place, 400 for a malformed date.
+
+    """
+    target_date = _target_date(request)
+    if target_date is None:
+        return JsonResponse({"error": "bad_date"}, status=400)
+    location = get_object_or_404(
+        Location.objects.filter(listed=True), short_id=short_id
+    )
+    if not Location.objects.places().filter(pk=location.pk).exists():
+        resort = Resort.objects.standing_at(location).first()
+        if resort is not None and resort.slug:
+            return resort_sheet_partial(request, resort.slug)
+    region = location.place_region()
+    context = _place_context(
+        region=region,
+        location=location,
+        target_date=target_date,
+        elevation=location.elevation_m,
+    )
+    saved = (
+        Favourite.objects.filter(user=request.user, location=location).first()
+        if request.user.is_authenticated
+        else None
+    )
+    country = str(region.subregion.major.country).upper() if region else ""
+    suggestions = PlaceSuggestions(
+        location, request.user.pk if request.user.is_authenticated else None
+    )
+    context.update(
+        {
+            "kind": "place",
+            "name": location.name,
+            "place": location,
+            "place_country": COUNTRY_NAMES.get(country, country),
+            "place_facts": _place_facts(
+                region, location, context["forecast_source"], suggestions
+            ),
+            # SNOW-1610: Described lights on a checked fact, never on an
+            # unchecked one; "Not a ski village?" reads as sent for its
+            # sender alone.
+            "place_reached": 2 if suggestions.described else 1,
+            "removal_sent": suggestions.removal_sent,
+            # Empty for a signed-out reader, whose Add is the sign-in link.
+            "suggest_url": reverse(
+                "public:place_suggest", kwargs={"short_id": location.short_id}
+            )
+            if request.user.is_authenticated
+            else "",
+            "removal_field": FIELD_REMOVAL,
+            # The forecast's source line names this place, not a pin.
+            "forecast_anchor": "place",
+            "saved_place": saved,
+            "favourites_eligible": request.user.is_authenticated,
+            "signin_url": reverse("accounts:sign_in"),
+            "section_day": target_date,
+            "another_day": target_date != timezone.localdate(),
+        }
+    )
+    response = render(request, "public/partials/_place_sheet_body.html", context)
     response["Cache-Control"] = "private, no-cache"
     return attest_principal(response, request)
 

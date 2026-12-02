@@ -22,6 +22,11 @@ a pin in, in name order, never by urgency (Hugo, 2 Nov 2026):
     is read again;
   * the saved resorts in it, each a link to the
     resort sheet and the same Share / Delete menu;
+  * the saved places in it (SNOW-1608) — listed villages, each led by the
+    Village tile (includes/_resort_tile.html, kind "place"), a link that
+    opens the place's sheet on the map and the resorts' Share / Delete
+    menu. A saved place a resort has since been created at is listed with
+    the resorts; one staff removed, with the pins;
   * the dropped pins in it, through the one saved-pin row
     (favourites/partials/_favourite.html) — Share, Rename, Delete as on the
     Favourites panel — with the pin's height on the meta line. Its list is
@@ -104,6 +109,38 @@ Context:
                                             {{ name }}{% endblocktrans %}
                                         <span class="flex-none" data-testid="places-resort-menu">
                                             {% include "includes/_overflow_menu.html" with trigger_id="place-actions-"|add:resort.uuid menu_id="place-actions-menu-"|add:resort.uuid trigger_label=resort_actions_label items_template="favourites/partials/_favourite_row_menu_items.html" place_uuid=resort.uuid place_share_url=resort.url label=resort.name row_target="#"|add:resort_dom_id %}
+                                        </span>
+                                    </li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                        {% if group.places %}
+                            <ul class="border-t border-border py-1" data-testid="places-places">
+                                {% for place in group.places %}
+                                    {% firstof "place-saved-"|add:place.uuid as saved_dom_id %}
+                                    <li
+                                        id="{{ saved_dom_id }}"
+                                        class="flex min-w-0 items-center"
+                                        data-testid="places-place"
+                                        data-place-uuid="{{ place.uuid }}"
+                                    >
+                                        <a
+                                            href="{{ place.url }}"
+                                            data-panel-open="place"
+                                            data-panel-id="{{ place.short_id }}"
+                                            data-testid="places-place-link"
+                                            class="flex min-w-0 flex-1 items-center gap-3 px-3 py-1.5 hover:bg-card-hover"
+                                        >
+                                            {% include "includes/_resort_tile.html" with kind="place" size="sm" only %}
+                                            <span
+                                                class="min-w-0 flex-1 truncate text-sm text-text-1"
+                                            >{{ place.name }}</span>
+                                        </a>
+                                        {% blocktrans trimmed with name=place.name asvar saved_place_actions_label %}Actions
+                                            for
+                                            {{ name }}{% endblocktrans %}
+                                        <span class="flex-none" data-testid="places-place-menu">
+                                            {% include "includes/_overflow_menu.html" with trigger_id="place-actions-"|add:place.uuid menu_id="place-actions-menu-"|add:place.uuid trigger_label=saved_place_actions_label items_template="favourites/partials/_favourite_row_menu_items.html" place_uuid=place.uuid place_share_url=place.url label=place.name row_target="#"|add:saved_dom_id %}
                                         </span>
                                     </li>
                                 {% endfor %}

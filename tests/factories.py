@@ -65,7 +65,12 @@ from apps.ingest.models import (
     SourceWeather,
     content_hash,
 )
-from apps.locations.models import Location, ResortLocation
+from apps.locations.models import (
+    Location,
+    PlaceCandidate,
+    PlaceSuggestion,
+    ResortLocation,
+)
 from apps.map.models import Map3dDeviceTest
 from apps.observations.models import FieldObservation
 from apps.regions.models import (
@@ -690,11 +695,73 @@ class LocationFactory(factory.django.DjangoModelFactory[Location]):
         anonymous = factory.Trait(name="", kind="")
         # Elevation filled in, as after an out-of-band resolution pass.
         resolved = factory.Trait(elevation_m=1500.0)
+        # SNOW-1608: a listed place — a named village staff added without
+        # curating it into a resort.
+        place = factory.Trait(kind=Location.KIND.VILLAGE, listed=True)
 
     name = factory.Sequence(lambda n: f"Location {n}")
     kind = Location.KIND.PEAK
     latitude = 46.1
     longitude = 7.4
+    # SNOW-1609: set on a place approved from the candidate list only.
+    osm_id = None
+    alt_names = factory.LazyFunction(list)
+
+
+class PlaceCandidateFactory(factory.django.DjangoModelFactory[PlaceCandidate]):
+    """
+    Factory for PlaceCandidate instances (SNOW-1609).
+
+    Defaults to a pending village with no resort match, in a fresh Swiss
+    micro-region. The point is inside ``_SQUARE``-style test polygons
+    (46.2 N, 7.2 E) so a test that gives its region a boundary can reuse it.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = PlaceCandidate
+
+    osm_id = factory.Sequence(lambda n: f"node/{1000 + n}")
+    name = factory.Sequence(lambda n: f"Village {n}")
+    alt_names = factory.LazyFunction(list)
+    latitude = 46.2
+    longitude = 7.2
+    settlement = PlaceCandidate.SETTLEMENT.VILLAGE
+    qualified_by = "lift within 300 m"
+    nearest_lift_name = "Télécabine"
+    nearest_lift_m = 300
+    micro_region = factory.SubFactory(MicroRegionFactory)
+    status = PlaceCandidate.STATUS.PENDING
+    match_score = 0
+    match_reason = ""
+
+
+class PlaceSuggestionFactory(factory.django.DjangoModelFactory[PlaceSuggestion]):
+    """
+    Factory for PlaceSuggestion instances (SNOW-1610).
+
+    Defaults to an open "Lifts = 12" suggestion from a fresh reader for a
+    fresh listed place. Pass ``field=PlaceSuggestion.FIELD.REMOVAL`` with
+    ``value=""`` for a "Not a ski village?".
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = PlaceSuggestion
+
+    location = factory.SubFactory(LocationFactory, place=True)
+    # UserFactory is defined further down, so it is named by path.
+    user = factory.SubFactory(
+        "tests.factories.UserFactory",
+        is_staff=False,
+        email=factory.Sequence(lambda n: f"skier{n}@example.com"),
+    )
+    field = PlaceSuggestion.FIELD.LIFTS
+    value = "12"
+    source = "The lift map at the station"
+    status = PlaceSuggestion.STATUS.OPEN
 
 
 class ResortLocationFactory(factory.django.DjangoModelFactory[ResortLocation]):
@@ -1416,6 +1483,16 @@ class TripFactory(factory.django.DjangoModelFactory[Trip]):
         # relation rather than a union that happens to include created_by.
         without_organiser = factory.Trait(organiser_participation=False)
 
+        # SNOW-1604: the sample shared trip the homepage opens —
+        # ``TripFactory.create(example=True)``. Shared, with a link that
+        # never expires whatever ``share_expires_at`` says, and joinable by
+        # nobody. The window is set in the past to make that visible.
+        example = factory.Trait(
+            is_example=True,
+            share_token=factory.Sequence(lambda n: f"example{n:04d}"),
+            share_expires_at=datetime.datetime(2026, 1, 1, tzinfo=UTC),
+        )
+
         # SNOW-1562: a tour made from a timed upload — closed at its finish,
         # with the recording on the row and no source route.
         tour = factory.Trait(
@@ -1576,7 +1653,6 @@ class FeedbackMessageFactory(factory.django.DjangoModelFactory[FeedbackMessage])
     message = "The 3D view is brilliant, but the slope colours are hard to read."
     email = factory.Sequence(lambda n: f"reader{n}@example.com")
     user = None
-    page = "/map/"
     release = "v74"
     user_agent = "Mozilla/5.0 (test)"
 

@@ -12,6 +12,12 @@ Defines the two models that make ``Location`` the domain primitive
   sharing falls out of the model rather than needing a table to express it.
 * ``ResortLocation`` — the explicit through model joining a ``Resort`` to its
   locations, carrying the ``role`` each plays *for that resort*.
+* ``PlaceCandidate`` — a village from OpenStreetMap waiting for staff to
+  approve or drop it as a listed place (SNOW-1609). Operations data, never
+  synced; an approved one points at the ``Location`` it became.
+* ``PlaceSuggestion`` — a fact a signed-in reader suggested for a listed
+  place, or their "Not a ski village?" (SNOW-1610). Shown unchecked until
+  staff check or reject it; user data, never synced.
 
 **A row exists for a place we keep.** A transient coordinate — a live GPS
 fix, a GPX trackpoint — is resolved *against* locations without minting one.
@@ -44,12 +50,17 @@ import logging
 import secrets
 from typing import TYPE_CHECKING
 
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from django.contrib.auth.base_user import AbstractBaseUser
     from django.contrib.auth.models import AnonymousUser
+
+    from apps.regions.models import MicroRegion
 
 from apps.core.models import BaseModel
 
@@ -160,7 +171,7 @@ class LocationQuerySet(models.QuerySet["Location"]):
         return self.filter(name="")
 
     def public(self) -> "LocationQuerySet":
-        """Return the locations anyone may see — the curated estate.
+        """Return the locations anyone may see — the curated estate and the places.
 
         A location is public when a ``ResortLocation``, a resort's pin
         (``Resort.location``, SNOW-1144) or a
@@ -177,8 +188,33 @@ class LocationQuerySet(models.QuerySet["Location"]):
         favourite-only points for exactly this reason, and that contract
         survives here.
 
+        SNOW-1608: **a listed place is public too** (``listed``). A place
+        is a named point — a village search finds — that staff added
+        without curating it into a resort, so it is reference data anyone
+        may see, but it is not ``fetched()``: it borrows the nearest
+        curated forecast (docs/decisions/a-place-is-listed-before-it-is-
+        curated.md). So this set is now wider than ``fetched()``, and the
+        two answer different questions.
+
         ``.distinct()`` because a location reached from both sides — a
         resort's village that is also a region centroid — joins twice.
+
+        Returns:
+            Filtered queryset of locations reachable from a resort or a
+            region centroid, or listed as a place.
+
+        """
+        return self.filter(_CURATED | models.Q(listed=True)).distinct()
+
+    def fetched(self) -> "LocationQuerySet":
+        """Return the locations that have weather of their own — the curated estate.
+
+        SNOW-1608 split this from ``public()``: a ``ResortLocation``, a
+        resort's pin or a region centroid reaches the row, so Snowdesk pays
+        to fetch its forecast. A listed place that nothing curates is
+        public but not fetched; it borrows. Callers that start a fetch or
+        choose a forecast to borrow ask this — ``fetch_weather``, the map's
+        weather feed, ``nearest.forecast_candidates``.
 
         Returns:
             Filtered queryset of locations reachable from a resort or a
@@ -186,6 +222,26 @@ class LocationQuerySet(models.QuerySet["Location"]):
 
         """
         return self.filter(_CURATED).distinct()
+
+    def places(self) -> "LocationQuerySet":
+        """Return the listed places nothing has curated yet.
+
+        SNOW-1608. A place is a named ``Location`` staff listed
+        (``listed``) that no resort, resort link or region centroid
+        reaches. Once a resort is created at it, it is ``fetched()`` and
+        leaves this set — search then shows the resort, not the place —
+        and ``listed`` stays True as provenance.
+
+        Returns:
+            Filtered queryset of listed, uncurated locations.
+
+        """
+        return self.filter(
+            listed=True,
+            resort_locations__isnull=True,
+            micro_regions__isnull=True,
+            pinned_resorts__isnull=True,
+        )
 
     def active(self) -> "LocationQuerySet":
         """Return the locations worth spending an upstream call on.
@@ -215,12 +271,15 @@ class LocationQuerySet(models.QuerySet["Location"]):
         ``tests/locations/test_models.py`` rather than left to this
         docstring.
 
+        SNOW-1608: since a listed place joined ``public()`` the two sets
+        differ, and this is ``fetched()``: a place buys no fetch.
+
         Returns:
             Filtered queryset of locations reachable from a resort or a
             region centroid.
 
         """
-        return self.public()
+        return self.fetched()
 
     def visible_to(
         self, user: "AbstractBaseUser | AnonymousUser"
@@ -251,7 +310,9 @@ class LocationQuerySet(models.QuerySet["Location"]):
         """
         if not user.is_authenticated:
             return self.public()
-        return self.filter(_CURATED | models.Q(favourites__user=user)).distinct()
+        return self.filter(
+            _CURATED | models.Q(listed=True) | models.Q(favourites__user=user)
+        ).distinct()
 
     def unresolved(self) -> "LocationQuerySet":
         """Return locations still missing their elevation.
@@ -303,6 +364,9 @@ class LocationQuerySet(models.QuerySet["Location"]):
 
         """
         return self.anonymous().filter(
+            # SNOW-1608: a listed place is reference data, never an orphan,
+            # even if a hand edit ever left it unnamed.
+            listed=False,
             resort_locations__isnull=True,
             micro_regions__isnull=True,
             # SNOW-1144: a resort's pin. Its FK is PROTECT, so leaving this
@@ -404,6 +468,15 @@ class Location(BaseModel):
         default="",
         help_text="What sort of place this is. Empty alongside an empty name.",
     )
+    listed = models.BooleanField(
+        default=False,
+        help_text=(
+            "Listed as a place (SNOW-1608): a named point search finds and "
+            "anyone may see, added by staff without curating it into a "
+            "resort. Public, but buys no weather fetch until a resort is "
+            "created at it; stays True after that as provenance."
+        ),
+    )
     latitude = models.FloatField(
         help_text=(
             "Exact WGS-84 latitude. Corrected only here or in the location "
@@ -444,6 +517,27 @@ class Location(BaseModel):
             "When what3words above was converted. Provenance, not an "
             "expiry clock — the address does not go stale, because the "
             "square it names cannot move."
+        ),
+    )
+    osm_id = models.CharField(
+        max_length=32,
+        null=True,
+        blank=True,
+        unique=True,
+        help_text=(
+            "The OpenStreetMap element this place was imported from, e.g. "
+            "'node/123' (SNOW-1609). Set on a place approved from the "
+            "candidate list, so a refresh updates it rather than listing it "
+            "twice; null on every other row."
+        ),
+    )
+    alt_names = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Other names search finds this place by — 'Sankt Anton am "
+            "Arlberg' for St. Anton — from OpenStreetMap and GeoNames "
+            "(SNOW-1609). A list of strings; empty for most rows."
         ),
     )
     objects = LocationQuerySet.as_manager()
@@ -555,6 +649,57 @@ class Location(BaseModel):
             self.elevation_m = None
             fields.append("elevation_m")
         return fields
+
+    @property
+    def is_place(self) -> bool:
+        """Whether this row is a listed place nothing has curated (SNOW-1608).
+
+        The row-level twin of ``LocationQuerySet.places()``. Reads the three
+        curating relations, so a caller testing many rows filters with the
+        queryset instead.
+        """
+        return (
+            self.listed
+            and self.pk is not None
+            and Location.objects.places().filter(pk=self.pk).exists()
+        )
+
+    def place_region(self) -> "MicroRegion | None":
+        """Return the avalanche region this point lies in, or None outside coverage.
+
+        A place stores no region and no country (SNOW-1608): both are read
+        from the point, through ``region_for_point``.
+
+        Returns:
+            The containing MicroRegion, with its major region joined, or None.
+
+        """
+        from apps.regions.services.point_match import (  # noqa: PLC0415 — regions imports locations
+            region_for_point,
+        )
+
+        region = region_for_point(self.latitude, self.longitude)
+        if region is None:
+            return None
+        return (
+            type(region)
+            .objects.select_related("subregion__major")
+            .filter(pk=region.pk)
+            .first()
+        )
+
+    @property
+    def place_country(self) -> str:
+        """Return the ISO country code of the region this point lies in, or "".
+
+        A place's country is its region's — ``MicroRegion → SubRegion →
+        MajorRegion.country``, as ``Resort.country`` reads it — so it is
+        never stored (SNOW-1608).
+        """
+        region = self.place_region()
+        if region is None:
+            return ""
+        return str(region.subregion.major.country).upper()
 
     def get_absolute_url(self) -> str:
         """Return the location's weather page — ``/weather/<short_id>/``.
@@ -714,6 +859,371 @@ class ResortLocation(BaseModel):
 
         """
         return f"{self.resort} -> {self.location} [{self.role}]"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# PlaceCandidate
+# ---------------------------------------------------------------------------
+
+
+class PlaceCandidateQuerySet(models.QuerySet["PlaceCandidate"]):
+    """Custom queryset for PlaceCandidate."""
+
+    def pending(self) -> "PlaceCandidateQuerySet":
+        """Return the candidates waiting for a decision."""
+        return self.filter(status=PlaceCandidate.STATUS.PENDING)
+
+    def excluded(self) -> "PlaceCandidateQuerySet":
+        """Return the candidates left out because they match a resort (90+)."""
+        return self.filter(status=PlaceCandidate.STATUS.MATCHED)
+
+    def in_region(self, region_id: str) -> "PlaceCandidateQuerySet":
+        """Return the candidates in a micro-, sub- or major region.
+
+        Args:
+            region_id: A micro-region id (``CH-4115``), a sub-region prefix
+                (``CH-41``) or a major-region prefix (``CH-4``).
+
+        Returns:
+            The candidates whose ``micro_region`` lies in it.
+
+        """
+        return self.filter(
+            models.Q(micro_region__region_id__iexact=region_id)
+            | models.Q(micro_region__subregion__prefix__iexact=region_id)
+            | models.Q(micro_region__subregion__major__prefix__iexact=region_id)
+        )
+
+
+class PlaceCandidate(BaseModel):
+    """A village from OpenStreetMap, waiting to be listed as a place (SNOW-1609).
+
+    The review queue behind the bulk import of ski villages. Each row is one
+    OpenStreetMap settlement from ``apps/locations/data/place_candidates.tsv``
+    (built offline by ``build_place_candidates``, loaded by
+    ``import_place_candidates``), with its avalanche region, the nearest
+    lift and how sure we are that it is already one of our resorts. Staff
+    approve, rename or drop it from chat with the ops tools in
+    ``apps.mcp_server.place_tools``; an approved one becomes a listed
+    ``Location`` and keeps a link to it.
+
+    **Operations data, never synced.** The queue is this instance's own; the
+    places it produces travel in the feeds as any listed ``Location`` does.
+
+    The country is the region's (``micro_region → subregion → major``), as
+    ``Location.place_country`` reads it, so it is not stored.
+
+    See docs/decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md.
+    """
+
+    class SETTLEMENT(models.TextChoices):
+        """The OpenStreetMap ``place`` value the candidate carries."""
+
+        TOWN = "TOWN", "Town"
+        VILLAGE = "VILLAGE", "Village"
+        HAMLET = "HAMLET", "Hamlet"
+
+    class STATUS(models.TextChoices):
+        """Where the candidate is in review.
+
+        ``PENDING``  — waiting for staff; shown in a batch.
+        ``APPROVED`` — listed as a place; ``location`` is the row it became.
+        ``DROPPED``  — staff said no. Never listed, and a refresh keeps it so.
+        ``MATCHED``  — scored 90 or above against a resort, so left out of
+        the batches; staff can still approve it with an override.
+        """
+
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        DROPPED = "DROPPED", "Dropped"
+        MATCHED = "MATCHED", "Matched resort"
+
+    osm_id = models.CharField(
+        max_length=32,
+        unique=True,
+        help_text="The OpenStreetMap element, e.g. 'node/123'. The upsert key.",
+    )
+    name = models.CharField(
+        max_length=120,
+        help_text="The OpenStreetMap name, as the file carries it.",
+    )
+    alt_names = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Alternate names from OpenStreetMap and GeoNames.",
+    )
+    latitude = models.FloatField(help_text="WGS-84 latitude of the OSM point.")
+    longitude = models.FloatField(help_text="WGS-84 longitude of the OSM point.")
+    settlement = models.CharField(
+        max_length=8,
+        choices=SETTLEMENT.choices,
+        help_text="Town, village or hamlet, from the OSM place tag.",
+    )
+    qualified_by = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="Why it is a candidate, e.g. 'lift within 340 m'.",
+    )
+    nearest_lift_name = models.CharField(
+        max_length=120,
+        blank=True,
+        help_text="The nearest aerialway station within 10 km; blank for none.",
+    )
+    nearest_lift_m = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="How far that station is, in metres; null for none.",
+    )
+    micro_region = models.ForeignKey(
+        "regions.MicroRegion",
+        on_delete=models.PROTECT,
+        related_name="place_candidates",
+        help_text="The avalanche region the point lies in, set at import.",
+    )
+    status = models.CharField(
+        max_length=8,
+        choices=STATUS.choices,
+        default=STATUS.PENDING,
+        help_text="Where the candidate is in review.",
+    )
+    match_score = models.PositiveSmallIntegerField(
+        default=0,
+        help_text=(
+            "0–100: how sure we are it is already one of our resorts. 90+ is "
+            "left out; 60–89 is Likely; 25–59 Possible; below 25 new."
+        ),
+    )
+    matched_resort = models.ForeignKey(
+        "regions.Resort",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_candidates",
+        help_text="The resort the score is against; null below any match.",
+    )
+    match_reason = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="The score's reason in words, e.g. \"Shares 'Saas', 2.9 km …\".",
+    )
+    location = models.ForeignKey(
+        Location,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_candidates",
+        help_text="The listed place an approved candidate became.",
+    )
+
+    objects = PlaceCandidateQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+
+    def to_string(self) -> str:
+        """Return a concise human-readable description of this candidate.
+
+        Format: ``Bruson node/123 (Village) [PENDING 12]``
+
+        Returns:
+            The description.
+
+        """
+        return (
+            f"{self.name} {self.osm_id} ({self.get_settlement_display()}) "
+            f"[{self.status} {self.match_score}]"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# PlaceSuggestion
+# ---------------------------------------------------------------------------
+
+
+class PlaceSuggestionQuerySet(models.QuerySet["PlaceSuggestion"]):
+    """Custom queryset for PlaceSuggestion."""
+
+    def open(self) -> "PlaceSuggestionQuerySet":
+        """Return the suggestions waiting for staff."""
+        return self.filter(status=PlaceSuggestion.STATUS.OPEN)
+
+    def checked(self) -> "PlaceSuggestionQuerySet":
+        """Return the suggestions staff checked."""
+        return self.filter(status=PlaceSuggestion.STATUS.CHECKED)
+
+    def since(self, when: "datetime") -> "PlaceSuggestionQuerySet":
+        """Return the suggestions made at or after ``when``.
+
+        Args:
+            when: An aware datetime.
+
+        Returns:
+            The suggestions created at or after it.
+
+        """
+        return self.filter(created_at__gte=when)
+
+    def for_place(self, location: Location) -> "PlaceSuggestionQuerySet":
+        """Return the suggestions made for one place.
+
+        Args:
+            location: The listed place.
+
+        Returns:
+            Its suggestions, of every status and field.
+
+        """
+        return self.filter(location=location)
+
+
+class PlaceSuggestion(BaseModel):
+    """A fact a reader suggested for a listed place (SNOW-1610).
+
+    A place starts with a name and a point (SNOW-1608). A signed-in reader
+    who skis there can suggest a fact — how many lifts, the base and top
+    lift heights, the website, one sentence on why it matters — each with
+    its source, or say it is not a ski village at all (``REMOVAL``). Every
+    reader sees an open suggestion at once, marked unchecked; staff check
+    or reject every one through ``apps.locations.services.place_suggestions``,
+    the only writer of ``status``.
+
+    Three partial unique constraints hold the rules the service also checks,
+    so a race cannot break them: one OPEN suggestion per reader, place and
+    field; one CHECKED value per place and field; one REMOVAL per reader and
+    place, whatever became of it.
+
+    **User data, never synced.** Like a ``FieldObservation``, a suggestion
+    stays on the instance it was made on; see
+    docs/decisions/place-suggestions-are-unchecked-until-staff-check-them.md.
+    """
+
+    class FIELD(models.TextChoices):
+        """Which fact a suggestion is for.
+
+        ``REMOVAL`` is "Not a ski village?": no value, and checking it takes
+        the place off the list as ``remove_place`` does.
+        """
+
+        LIFTS = "LIFTS", "Lifts"
+        BASE_HEIGHT = "BASE_HEIGHT", "Base lift height"
+        TOP_HEIGHT = "TOP_HEIGHT", "Top lift height"
+        WEBSITE = "WEBSITE", "Website"
+        WHY_IT_MATTERS = "WHY_IT_MATTERS", "Why it matters"
+        REMOVAL = "REMOVAL", "Not a ski village"
+
+    class STATUS(models.TextChoices):
+        """Where a suggestion is in review.
+
+        ``OPEN``     — shown unchecked, waiting for staff.
+        ``CHECKED``  — staff accepted it; the fact's value.
+        ``REJECTED`` — staff turned it down; gone from the sheet.
+        """
+
+        OPEN = "OPEN", "Open"
+        CHECKED = "CHECKED", "Checked"
+        REJECTED = "REJECTED", "Rejected"
+
+    location = models.ForeignKey(
+        Location,
+        on_delete=models.CASCADE,
+        related_name="suggestions",
+        help_text="The listed place the suggestion is for.",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_suggestions",
+        help_text=(
+            "Who sent it. Shown to staff only; null once the account is "
+            "deleted, when a checked fact stays."
+        ),
+    )
+    field = models.CharField(
+        max_length=16,
+        choices=FIELD.choices,
+        help_text="Which fact it is for.",
+    )
+    value = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text=(
+            "The suggested value, as text: a whole number for lifts and "
+            "heights, a web address, or a sentence. Blank for REMOVAL."
+        ),
+    )
+    source = models.CharField(
+        max_length=255,
+        help_text="Where the reader says the value comes from.",
+    )
+    status = models.CharField(
+        max_length=8,
+        choices=STATUS.choices,
+        default=STATUS.OPEN,
+        help_text="Where it is in review. Written only by the service.",
+    )
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="place_suggestions_checked",
+        help_text="The staff account that checked or rejected it.",
+    )
+    checked_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When it was checked or rejected.",
+    )
+
+    objects = PlaceSuggestionQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "location", "field"],
+                condition=models.Q(status="OPEN"),
+                name="placesuggestion_one_open_per_reader_field",
+            ),
+            models.UniqueConstraint(
+                fields=["location", "field"],
+                condition=models.Q(status="CHECKED"),
+                name="placesuggestion_one_checked_per_field",
+            ),
+            models.UniqueConstraint(
+                fields=["user", "location"],
+                condition=models.Q(field="REMOVAL"),
+                name="placesuggestion_one_removal_per_reader",
+            ),
+        ]
+
+    def to_string(self) -> str:
+        """Return a concise human-readable description of this suggestion.
+
+        Format: ``Bruson: Lifts = 12 [OPEN]``; a removal reads
+        ``Bruson: Not a ski village [OPEN]``.
+
+        Returns:
+            The description.
+
+        """
+        label = self.get_field_display()
+        shown = f"{label} = {self.value}" if self.value else label
+        return f"{self.location.name}: {shown} [{self.status}]"
 
     def __str__(self) -> str:
         """Return a human-readable representation."""

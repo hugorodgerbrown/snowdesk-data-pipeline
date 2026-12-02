@@ -671,6 +671,43 @@ def _band(display: str, bound_type: str, lower: str = "", upper: str = "") -> An
     )
 
 
+# SNOW-1606: one question to an assistant and its answer from Snowdesk, as
+# the /claude/ page draws its examples. The body is a template path; these
+# two use the page's own example bodies, one with a picture fed by figures
+# (the week of danger tiles) and one with only an image.
+_ASSISTANT_TREND_DAYS: list[dict[str, Any]] = [
+    {
+        "date": datetime.date(2026, 11, 25) + datetime.timedelta(days=offset),
+        "rating": {"max_rating": level, "max_subdivision": None},
+    }
+    for offset, level in enumerate(
+        ["considerable", "considerable"] + ["moderate"] * 5,
+    )
+]
+
+ASSISTANT_EXCHANGE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "An answer with a picture: the week's danger tiles",
+        "context": {
+            "question": "Is the danger rising or falling in Verbier?",
+            "tools": "get_danger_trend",
+            "body_template": "public/claude/_example_trend.html",
+            "source": "SLF bulletins · Martigny–Verbier (CH-4115) · 25 Nov – 1 Dec",
+            "trend_days": _ASSISTANT_TREND_DAYS,
+        },
+    },
+    {
+        "caption": "An answer drawn in the chat: the danger map",
+        "context": {
+            "question": "Show me the danger map for the Valais",
+            "tools": "show_danger_map",
+            "body_template": "public/claude/_example_map.html",
+            "source": "Interactive map · SLF bulletins · Valais (CH-4) · 1 Dec",
+        },
+    },
+)
+
+
 ASPECT_ELEVATION_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Five to seven aspects name the gap; above a height",
@@ -1232,20 +1269,11 @@ DANGER_TILE_EMPTY_VARIANTS: tuple[dict[str, Any], ...] = (
 NAV_WORDMARK_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Text wordmark", "context": {}},
     {"caption": "Beside a back link", "context": {"back_url": "/"}},
-    {"caption": "Wearing 3D specs", "context": {"wears_specs": True}},
-    {
-        "caption": "Wearing 3D specs, beside a back link",
-        "context": {"wears_specs": True, "back_url": "/"},
-    },
     # SNOW-1540: the GPX Explorer's wordmark, "GPX by Snowdesk".
     {
         "caption": "GPX Explorer — GPX by Snowdesk",
         "context": {"brand_prefix": "GPX by", "brand_href": "/"},
     },
-)
-
-WORDMARK_3D_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Homepage hero size", "context": {"class_extra": "h-28"}},
 )
 
 DATED_EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -1285,6 +1313,27 @@ RESORT_TILE_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "A wildlife rest zone: the struck-through ring (SNOW-1524)",
         "context": {"kind": "rest_zone"},
     },
+    {
+        "caption": "A listed place: the village house (SNOW-1608)",
+        "context": {"kind": "place"},
+    },
+)
+
+PLACE_STATUS_LADDER_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A listed place: Located lit (SNOW-1608)",
+        "context": {"reached": 1},
+    },
+    {"caption": "Described: two steps lit", "context": {"reached": 2}},
+    {"caption": "A curated resort: every step lit", "context": {"reached": 3}},
+)
+
+UNCHECKED_TAG_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Another reader's suggestion: From a skier (SNOW-1610)",
+        "context": {"mine": False},
+    },
+    {"caption": "The reader's own suggestion: You", "context": {"mine": True}},
 )
 
 EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -1865,38 +1914,6 @@ DANGER_TILE_VARIANTS: tuple[dict[str, Any], ...] = (
     },
 )
 
-
-# Place sheet Today row (SNOW-1422) ------------------------------------------
-# ``public/partials/_place_sheet_today_row.html``: Terrain's one row for the
-# day in the place sheet. ``data-terrain-only`` hides it only inside
-# ``#place-sheet``, so the library draws it as it is.
-
-PLACE_SHEET_TODAY_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "A rated day, with the day's weather",
-        "context": {
-            "day_rating": {"max_rating": "considerable", "max_subdivision": ""},
-            "level_label": "Considerable",
-            "weather": {
-                "icon_filename": "clear-day.svg",
-                "condition_label": "Clear",
-                "temp_max": -4.0,
-            },
-            "day": datetime.date(2026, 2, 12),
-            "another_day": False,
-        },
-    },
-    {
-        "caption": "No bulletin and no weather",
-        "context": {
-            "day_rating": None,
-            "level_label": "",
-            "weather": None,
-            "day": datetime.date(2026, 2, 12),
-            "another_day": False,
-        },
-    },
-)
 
 # Overlay primitives (SNOW-486) -----------------------------------------------
 # The four consolidated overlay shapes — banner, modal, sheet — each with a
@@ -2688,6 +2705,37 @@ TRIP_RECAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
     },
 )
 
+
+# Shared trip band --------------------------------------------------------------
+# SNOW-1596: the organiser's band above the trip page, a row per live link.
+# No "neither live" variant: the band renders hidden then, so it would show
+# an empty panel.
+TRIP_SHARE_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "The trip's link is live",
+        "context": {
+            "trip": _page_trip(),
+            "trip_share_live": True,
+            "track_share_live": False,
+        },
+    },
+    {
+        "caption": "The trip's and the track's links are both live",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "trip_share_live": True,
+            "track_share_live": True,
+        },
+    },
+    {
+        "caption": "The track's link alone is live",
+        "context": {
+            "trip": _page_trip(tour=True),
+            "trip_share_live": False,
+            "track_share_live": True,
+        },
+    },
+)
 
 # Since strip -----------------------------------------------------------------
 # SNOW-1328: what moved in a region's bulletin since the day before.
@@ -4920,6 +4968,23 @@ def _compass_variant(caption: str, bearing: float) -> dict[str, Any]:
     }
 
 
+# ── Map header controls (SNOW-1597) ─────────────────────────────────────────
+# The full map roundels at the head of the map's header. No script runs in
+# the library, so each variant says which state to draw.
+
+MAP_HEADER_CONTROLS_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Controls on show — the toggle alone", "context": {}},
+    {
+        "caption": "Full map on, north up — Locate me and the pressed toggle",
+        "context": {"full_map_on": True},
+    },
+    {
+        "caption": "Full map on, turned 40° — the compass joins them",
+        "context": {"full_map_on": True, "rotated": True, "compass_needle": -40},
+    },
+)
+
+
 # ── 3D test panel (SNOW-1456) ───────────────────────────────────────────────
 # The panel's states, rendered static: the partial shows the one ``state``
 # names, and each pass's status from ``pass_0`` / ``pass_1``.
@@ -5818,11 +5883,11 @@ def _build_resort_forecast_variants() -> tuple[dict[str, Any], ...]:
     autumn = datetime.date(2026, 10, 20)
 
     def points(week: _ForecastWeek, anchor: datetime.date) -> list[dict[str, Any]]:
-        """Return Base / Mid / Summit, each colder than the one below."""
+        """Return Base / Mid / Top, each colder than the one below."""
         return [
             _forecast_point("base", "Base", 1494, week, anchor=anchor),
             _forecast_point("mid", "Mid", 2200, week, anchor=anchor, shift=-3.0),
-            _forecast_point("top", "Summit", 3330, week, anchor=anchor, shift=-8.0),
+            _forecast_point("top", "Top", 3330, week, anchor=anchor, shift=-8.0),
         ]
 
     sparse_week: _ForecastWeek = (
@@ -5878,13 +5943,13 @@ def _build_resort_forecast_variants() -> tuple[dict[str, Any], ...]:
         {
             "caption": (
                 "Missing data — a three-day window with dropped values, and a "
-                "Summit with no row today"
+                "Top with no row today"
             ),
             "solo": True,
             "context": {
                 "forecast_points": [
                     _forecast_point("base", "Base", 1494, sparse_week, anchor=winter),
-                    _forecast_point("top", "Summit", 3330, None, anchor=winter),
+                    _forecast_point("top", "Top", 3330, None, anchor=winter),
                 ],
                 "target_date": winter,
                 "is_today": True,

@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*, make_tours
 status: current
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-01
 ---
 
 # Management commands
@@ -567,6 +567,38 @@ uv run python manage.py set_example_route --commit   # apply
 uv run python manage.py set_example_route --track hidden-valley.gpx --date 2026-03-02 --commit
 ```
 
+### `set_example_trip` — set the sample shared trip the homepage opens
+
+SNOW-1604. The homepage's Trips card opens one shared trip, Backside Mont
+Fort, meeting at the Médran lift station in Verbier at 09:00, at the fixed
+address `/trips/example/` (`trips:example`). This is the only writer of it
+(`apps.trips.services.example.set_example_trip`). It takes the example
+route's steps: the example owner account (`example-routes@snowdesk.invalid`,
+so the trip sits in nobody's trips list), the canonical
+`mont-fort-backside.gpx` imported through `create_route` unless that account
+already holds it, a trip on it through `create_trip` unless it already has
+one (its meeting point's three words stored, not fetched), and the share,
+minted through `mint_trip_share` and marked `Trip.is_example`. Each step is
+skipped when already in place. The trip's stored day never shows: its page
+always presents it as today's.
+
+Read-only by default: it says what the example trip is now and tallies what
+`--commit` would change, `routes_created`, `trips_created` and
+`example_set`, each 0 or 1. It writes nothing and asks the terrain origin
+nothing. `--commit` tallies the same names. Prints `Example trip up to
+date.` when nothing would change. Exits non-zero when the route or the trip
+cannot be made. `mcp_runnable`: one route and one trip, done in seconds, so
+the ops server can run it as a post-deploy step (`--commit` makes one terrain
+lookup). Exempt from rule 5: one row, no queryset.
+
+Run it once per environment after deploy; until it has run, the Trips card
+keeps its fallback (My trips signed in, Help signed out).
+
+```bash
+uv run python manage.py set_example_trip            # preview
+uv run python manage.py set_example_trip --commit   # apply
+```
+
 ### `compute_basemap_download` — precompute per-region offline tile coverage
 
 Populates `basemap_download` on every `MicroRegion` via
@@ -760,6 +792,58 @@ uv run python manage.py dump_locations_sheets            # preview diff only
 uv run python manage.py dump_locations_sheets --commit   # write both sheets
 uv run python manage.py dump_locations_sheets --commit \
     --file /tmp/locations.tsv --links-file /tmp/resort_locations.tsv
+```
+
+### `build_place_candidates` — build the place-candidate file from OSM and GeoNames
+
+SNOW-1609 ([why](decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md)).
+Offline: it queries Overpass by each `SubRegion`'s bounding box (tiled
+above 1°) for the countries asked for, keeps the settlements that lie in one
+of their `MicroRegion` rows, downloads the GeoNames dump for each country
+and writes `apps/locations/data/place_candidates.tsv`, one row per
+candidate: a town or village within 2 km of a lift or ski area, or a hamlet
+within 500 m of a station, with its alternate names and nearest station
+within 10 km. The rules are in `apps/locations/services/place_candidates.py`.
+
+- **No arguments** builds CH, FR, AT and IT and reports; `--country` (repeatable)
+  narrows it. Writes only with `--commit`; `--output` writes elsewhere.
+- **Offline**: `--osm-file` (an Overpass JSON answer) and `--geonames-file`
+  (a `.zip` as downloaded, or the `.txt`), both repeatable, replace the
+  network. `--delay` paces Overpass (5 s).
+- Not `mcp_runnable`: it calls two outside hosts for minutes and its
+  product is a file to commit. A failed request exits non-zero.
+
+```bash
+uv run python manage.py build_place_candidates --country CH            # report only
+uv run python manage.py build_place_candidates --country CH --commit   # write the file
+```
+
+### `import_place_candidates` — load the place-candidate file into the review queue
+
+SNOW-1609. Upserts one `PlaceCandidate` per row of
+`apps/locations/data/place_candidates.tsv`, keyed by `osm_id`, each in the
+region `regions_for_points` places it in and scored against every live
+resort. Staff then review the queue with the ops tools
+(`next_place_candidates`, `review_place_candidates`; see
+[mcp-server.md](mcp-server.md#place-tools)).
+
+- **A new row** is pending, or matched (left out) at 90+. **A pending or
+  matched one** takes the file's values and is scored again. **A dropped
+  one** stays dropped. **An approved one** keeps its status; its place takes
+  the new point (through `Location.move_to`) and alternate names and keeps
+  its name. A pending candidate the file no longer lists is scored again,
+  streamed with `iterate_rows`.
+- **A point in no region** is skipped and counted (`skipped_no_region`).
+- Read-only unless `--commit`: the run is made in one transaction and rolled
+  back, so a dry run counts exactly what a commit would do. Tallies
+  `created`, `updated`, `unchanged`, `kept_dropped`, `approved_updated`,
+  `approved_unchanged`, `skipped_no_region` and `rescored`.
+- `mcp_runnable`, and not on `enqueue_each`: about 1,000 rows from a
+  committed file, no outside call, one transaction.
+
+```bash
+uv run python manage.py import_place_candidates            # preview
+uv run python manage.py import_place_candidates --commit   # apply
 ```
 
 ### `fetch_weather` — today's Open-Meteo forecast for every active location

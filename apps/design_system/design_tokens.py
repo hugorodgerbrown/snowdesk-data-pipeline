@@ -45,6 +45,7 @@ from apps.design_system._component_fixtures import (
     APP_TABBAR_VARIANTS,
     ASPECT_ELEVATION_VARIANTS,
     ASPECT_WHEEL_VARIANTS,
+    ASSISTANT_EXCHANGE_VARIANTS,
     BULLETIN_HEADLINE_VARIANTS,
     BUTTON_VARIANTS,
     CALLOUT_VARIANTS,
@@ -73,6 +74,7 @@ from apps.design_system._component_fixtures import (
     LIFT_POINT_CARD_VARIANTS,
     MAP_3D_TEST_PANEL_VARIANTS,
     MAP_COMPASS_VARIANTS,
+    MAP_HEADER_CONTROLS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
     MAP_LAYER_TUNING_PANEL_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
@@ -92,7 +94,7 @@ from apps.design_system._component_fixtures import (
     PANEL_ADD_BUTTON_VARIANTS,
     PLACE_LINK_ROW_VARIANTS,
     PLACE_PIN_VARIANTS,
-    PLACE_SHEET_TODAY_ROW_VARIANTS,
+    PLACE_STATUS_LADDER_VARIANTS,
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
     PWA_FIRST_LAUNCH_VARIANTS,
@@ -146,16 +148,17 @@ from apps.design_system._component_fixtures import (
     TRIP_ROUTE_PICKER_VARIANTS,
     TRIP_SAVE_TO_ROUTES_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
+    TRIP_SHARE_BAND_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
     UGC_PANEL_ROW_VARIANTS,
     UGC_PANEL_VARIANTS,
+    UNCHECKED_TAG_VARIANTS,
     WEATHER_DAY_LINE_VARIANTS,
     WEATHER_DAY_PICKER_VARIANTS,
     WEATHER_DAY_SUMMARY_VARIANTS,
     WEATHER_MASTHEAD_VARIANTS,
     WEATHER_PANEL_VARIANTS,
     WEATHER_PROVENANCE_VARIANTS,
-    WORDMARK_3D_VARIANTS,
 )
 from apps.weather.icon_sets import icon_set_dir
 
@@ -591,6 +594,16 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
             {"caption": "18 · filled", "context": {"filled": True}},
         ),
     ),
+    _icon(
+        "full_map_enter",
+        "Full map — arrows out to the corners, the map header's roundel",
+        20,
+    ),
+    _icon(
+        "full_map_exit",
+        "Full map on — arrows in from the corners, the way back",
+        20,
+    ),
     _icon("help", "Help — a question mark, the phone app's Help tab", 18),
     _icon("info", "Map key — an i in a circle, the (i) roundel", 18),
     _icon(
@@ -725,6 +738,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         "Back to today",
         14,
         why="the size the date row draws it at",
+    ),
+    _icon(
+        "village",
+        "A listed place — a house, the Village tile and search row (SNOW-1608)",
+        18,
     ),
     _icon(
         "wifi",
@@ -1785,6 +1803,23 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
+        slug="map-header-controls",
+        label="Map header controls",
+        description=(
+            "The full map roundels at the head of /map/'s header (SNOW-1597): "
+            "three matching 40px card roundels with a 20px glyph. The full "
+            "map toggle is always there and always named 'Full map' — arrows "
+            "out while the map's controls show, arrows in while full map "
+            "hides them, aria-pressed alone saying which. Full map on, Locate me "
+            "joins it, and the compass too while the map is turned. Driven on "
+            "/map/ by static/js/map_full_map.js. Static here."
+        ),
+        kind="components",
+        partial="public/partials/_map_header_controls.html",
+        variants=MAP_HEADER_CONTROLS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
         slug="map-view-toggle",
         label="Map 3D switch",
         description=(
@@ -1911,7 +1946,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Home 3D card",
         description=(
             "The homepage's 3D card (SNOW-1454): a picture of the 3D map up "
-            "the Mattertal, the coverage line and a primary CTA into /map/ in 3D, "
+            "the Mattertal filling the card, its heading and a primary CTA into /map/ "
+            "in 3D over the picture's foot (option A2, 2026-11-30), "
             "framed on HOME_3D_CAMERA. Only for readers in map_3d."
         ),
         kind="components",
@@ -1954,6 +1990,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         partial="includes/_snow_strip.html",
         variants=SNOW_STRIP_VARIANTS,
         panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="assistant-exchange",
+        label="Assistant exchange",
+        description=(
+            "One question to an assistant and its answer from Snowdesk, as it "
+            "looks in the chat (SNOW-1606): the question in a bubble, the "
+            "Used Snowdesk line naming the MCP tools it called, the answer "
+            "(a template: words and a picture) and the source line naming "
+            "the region, day and bulletin. The /claude/ page's six examples "
+            "and the one beside its connector address."
+        ),
+        kind="components",
+        partial="includes/_assistant_exchange.html",
+        variants=ASSISTANT_EXCHANGE_VARIANTS,
+        panel_layout="two-col",
     ),
     FoundationCategory(
         slug="aspect-elevation",
@@ -2199,29 +2251,14 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Nav wordmark",
         description=(
             "The Snowdesk wordmark link at the left of the nav, opening the "
-            "map. Smaller beside a back link. With wears_specs it is the "
-            "temporary 3D wordmark, opening the map in its 3D mode; nav.html "
-            "gives it to readers who can open the map in 3D. With brand_prefix "
+            "flat map, the logo mark before it. Smaller beside a back link. "
+            "With brand_prefix "
             'it is the GPX Explorer\'s "GPX by Snowdesk", the prefix in '
             "text-text-2, linking to brand_href."
         ),
         kind="components",
         partial="includes/_nav_wordmark.html",
         variants=NAV_WORDMARK_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
-        slug="wordmark-3d",
-        label="Wordmark wearing 3-D specs",
-        description=(
-            "Temporary homepage branding for the 3-D map: the Snowdesk "
-            "wordmark wearing red/cyan 3-D specs pushed up on its head. "
-            "Drawn in the nav for map_3d readers. "
-            "Shown inside the map_3d flag."
-        ),
-        kind="components",
-        partial="includes/_wordmark_3d.html",
-        variants=WORDMARK_3D_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -2254,6 +2291,36 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_resort_tile.html",
         variants=RESORT_TILE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="place-status-ladder",
+        label="Place status ladder",
+        description=(
+            "How far Snowdesk has got with a place (SNOW-1608): three steps, "
+            "Located · Described · Curated resort, with the steps reached "
+            "lit. A listed village is Located; it is Described once its facts "
+            "are known, and a Curated resort once staff make it one — when it "
+            "stops being a place. Under a place sheet's header."
+        ),
+        kind="components",
+        partial="includes/_place_status_ladder.html",
+        variants=PLACE_STATUS_LADDER_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="unchecked-tag",
+        label="Unchecked tag",
+        description=(
+            "The amber tag on a reader's suggestion for a place's fact that "
+            "staff have not checked yet (SNOW-1610): 'You · unchecked' for "
+            "its sender, 'From a skier · unchecked' for everyone else. It "
+            "never names the sender. A checked fact drops it for the caption "
+            "'From skiers · checked'. In a place sheet's facts."
+        ),
+        kind="components",
+        partial="includes/_unchecked_tag.html",
+        variants=UNCHECKED_TAG_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -2474,27 +2541,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
-        slug="place-sheet-today-row",
-        label="Place sheet Today row",
-        description=(
-            "Terrain's one row for the day in the place sheet (SNOW-1422, "
-            "behind map_modes): the region's level tile, 'Today', and under "
-            "it the level's name and one weather reading, the day's icon "
-            "and high. It stands in for every section marked data-dated, "
-            "and map.css shows it in Terrain only. A tap switches the map "
-            "to Conditions on today with the sheet left open."
-        ),
-        kind="components",
-        partial="public/partials/_place_sheet_today_row.html",
-        variants=PLACE_SHEET_TODAY_ROW_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
         slug="resort-forecast",
         label="Resort forecast strip",
         description=(
             "The resort page's Forecast section (SNOW-1157): an h2 eyebrow, "
-            "then a card with one chip per point — Base, Mid, Summit, each "
+            "then a card with one chip per point — Base, Mid, Top, each "
             "with its elevation — choosing that point's seven-day strip. "
             "The chips are visually hidden radios and labels; the "
             "selection is CSS-only (:checked ~ rules paired on data-point in "
@@ -2835,6 +2886,23 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_recap_card.html",
         variants=TRIP_RECAP_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="trip-share-band",
+        label="Shared trip band",
+        description=(
+            "Full width under the site bar on the trip's own page, the "
+            "organiser's alone (SNOW-1596): a 'Shared trip' row while the "
+            "trip's link is live and a 'Shared track' row while the track's "
+            "is, each with its own Stop sharing, a text button because it "
+            "carries the uuid the handler reads. Stop sharing turns that "
+            "link off and hides its row; the band hides once no row shows. "
+            "Status-info palette by meaning, as the another-day strip."
+        ),
+        kind="components",
+        partial="trips/partials/_trip_share_band.html",
+        variants=TRIP_SHARE_BAND_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

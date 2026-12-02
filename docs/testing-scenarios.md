@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-02
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -48,7 +48,7 @@ SNOW-314 until the marketing page took the root — see
 | 1a | SNOW-1454: sign in as `admin@snowdesk.dev` (in `map_3d`) and reload | A full-width card sits between the daily read and the feature cards: a picture of the 3D map, "New · 3D", "3D visualisations (Switzerland only)", one line, "3D covers Switzerland for now" and an "Open the map in 3D" button. Pressing it opens /map/ tilted up the Mattertal, looking past Zermatt to the Matterhorn, with `view=3d` in the address bar |
 | 2 | Look at the page chrome | A thin top nav bar with a "Snowdesk" wordmark (no back link) sits above the page |
 | 3 | Clear `localStorage` for the site, then click "Open the map" | http://localhost:8000/map/ loads: the full-frame map, with no card or panel over it |
-| 4 | Wait for the danger colours to paint, then a moment more | "What’s the plan?" opens: Check the danger, Find my resort, See an example route (once an example is set), and "Just show me the map" (Scenario MS7) |
+| 4 | Wait for the danger colours to paint, then a moment more | Nothing opens over the map; "What’s the plan?" is under "?" → "Where to start" (Scenario MS7) |
 | 5 | Note the pre-selected region | CH-4115 (Martigny/Verbier) is already selected, so the readout chip and breadcrumb are populated on first paint (SNOW-342) |
 | 6 | Navigate to http://localhost:8000/?d=2026-04-08 | A 301 to `http://localhost:8000/map/?d=2026-04-08` — map state on `/` is forwarded with its query string |
 
@@ -301,34 +301,24 @@ follow the scrubbed date.
 | 1 | Click into the search input and clear any existing text | Dropdown is hidden |
 | 2 | Type `xyznonexistent` | Dropdown does not open (no results, no error message shown) |
 
-### Scenario MS7: A first visit asks "What’s the plan?", after the map
+### Scenario MS7: "Where to start" in Help opens "What’s the plan?"
 
-**Goal**: Verify the map opens clean, that a first visit opens on "What’s
-the plan?" once the map has settled and only once per device, that each row
-hands off to its guide, that it stays away from a visit that came for
-something in particular, and that the "?" menu's "Where to start" opens it
-again (SNOW-1573; before it the help-mode landing of 18 Nov 2026, and the
-"Explore Snowdesk" card of SNOW-1117 and SNOW-1230 —
+**Goal**: Verify the map opens clean and stays clean — "What’s the plan?"
+never opens by itself — and that the "?" menu's "Where to start" opens it,
+each row handing off to its guide (SNOW-1573; a first visit landed on it
+until 30 Nov 2026 —
 [why](decisions/a-first-visit-asks-whats-the-plan.md)).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ | The map loads with nothing over it. A moment after the colours paint, "What’s the plan?" opens at the bottom left (full width at the bottom on a phone): "Check the danger" (once a popular resort is pinned), "Find my resort", "See an example route" (only once `set_example_route --commit` has run), then "Just show me the map". No corner "×", and help mode is off |
-| 2 | Inspect `localStorage` | `snowdesk.map.tour-offer` is `dismissed` |
-| 3 | Click "Just show me the map", then reload the page | The card closes on the plain map, with no help-mode names; after the reload it does not come back |
-| 4 | Clear `localStorage` and open http://localhost:8000/map/?resort=verbier | The resort opens and the card never shows: a deep link came for that |
-| 5 | Clear `localStorage`, reload, and tap a region before the card shows | The region sheet opens and the card does not show over it this visit; `snowdesk.map.tour-offer` is still unset |
-| 6 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "What is everything on the map?", "Where to start", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14). No "Show me the panels" |
-| 7 | Click "Where to start" | "What’s the plan?" opens again |
-| 8 | Click "Check the danger" | Help mode comes on and Martigny-Verbier's sheet opens with its parts numbered and the key card beside them |
-| 9 | Click "Done", then "?", "Where to start", "Find my resort" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
-| 10 | Exit it, then "?", "Where to start", "See an example route" | The example route opens with its walkthrough (Scenario MS7a) |
-| 11 | Click "?", then "What is everything on the map?", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
-
-To land again without clearing `localStorage`, load
-`http://localhost:8000/map/?tour-offer=1` — it shows the card whatever was
-recorded, after the same wait, and is stripped from the address bar as it
-does. It is the handle to use in QA, screenshots and bug reports.
+| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ and wait well past the colours painting | The map loads with nothing over it, and nothing opens by itself |
+| 2 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Where to start", "Map tour", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14) |
+| 3 | Click "Where to start" | "What’s the plan?" opens at the bottom left (full width at the bottom on a phone): "Check the danger" (once a popular resort is pinned), "Find my resort", "See an example route" (only once `set_example_route --commit` has run), then "Just show me the map" |
+| 4 | Click "Just show me the map", then reload the page | The card closes on the plain map; after the reload it does not come back |
+| 5 | Click "?", "Where to start", "Check the danger" | Help mode comes on and Martigny-Verbier's sheet opens with its parts numbered and the key card beside them |
+| 6 | Click "Done", then "?", "Where to start", "Find my resort" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
+| 7 | Exit it, then "?", "Where to start", "See an example route" | The example route opens with its walkthrough (Scenario MS7a) |
+| 8 | Click "?", then "Map tour", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
 
 ### Scenario MS7a: Explore the example route
 
@@ -339,7 +329,7 @@ Prerequisite: `uv run python manage.py set_example_route --commit`.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Open http://localhost:8000/map/?tour-offer=1 and click "See an example route" | The map reloads on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
+| 1 | Open http://localhost:8000/map/, click "?", "Where to start", then "See an example route" | The map reloads on 10 April 2026 with Mont Fort – Col de la Chaux open and framed. The date row carries an "Example day" badge ("Example" on a phone). A dark bar under the route panel (on top of the sheet on a phone) reads "Example route · 1 of 4" and says the map was moved to 10 April 2026 and nothing is today's conditions |
 | 2 | Click "Got it", then drag along the profile across about a fifth of it | Step 2 names the route and asks for the drag; the dot follows on the map, and after a beat the bar moves to step 3 |
 | 3 | Zoom in on the route | The bar's meter fills; at zoom 14 the line changes to slope colours and the bar moves to step 4, a swatch key from "<30°" to "45°+" |
 | 4 | Close the route panel, then click Resume on the pill | Closing folds the bar into a pill under search, "Example route · paused", with Resume and Exit. Resume reopens the route and the bar comes back on step 4, the camera kept |
@@ -398,7 +388,7 @@ comes back to today.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a day with no bulletin, open http://localhost:8000/map/?tour-offer=1 and click "Find my resort" | The map moves to 10 April 2026 with the "Example day" badge on the date. Search opens: a dark lead, "Find a resort · 1 of 3", says to type or pick, and that the map is on 10 April 2026; under it "Popular resorts" lists Verbier, Zermatt, Davos and St. Moritz, above any resorts and regions you have pinned |
+| 1 | On a day with no bulletin, open http://localhost:8000/map/, click "?", "Where to start", then "Find my resort" | The map moves to 10 April 2026 with the "Example day" badge on the date. Search opens: a dark lead, "Find a resort · 1 of 3", says to type or pick, and that the map is on 10 April 2026; under it "Popular resorts" lists Verbier, Zermatt, Davos and St. Moritz, above any resorts and regions you have pinned |
 | 2 | Pick Verbier (or type any resort and pick it) | The map flies to the resort and its sheet opens. On a desktop a dark bar beside the sheet reads "Find a resort · 2 of 3": Verbier has no danger level of its own, it sits in the Martigny-Verbier region, tap it. The "Martigny-Verbier" row under "Avalanche bulletin" is ringed and scrolled into view. On a phone the sheet rises to full and the bar lies over its top |
 | 3 | Close the sheet, then click Resume on the pill | A pill reads "Find a resort · paused" with Resume and Exit; Resume reopens Verbier and the bar comes back on step 2 |
 | 4 | Tap the ringed region row | The region's sheet opens: "3 of 3" says how to read it (the danger level first, then each problem) with a Finish button. On a phone the bar sits along the foot of the map |
@@ -406,9 +396,9 @@ comes back to today.
 | 6 | Click "Finish" | The region sheet closes, the map returns to today with the toast "Back to today · <date>", and a card reads "Keep Verbier one tap away" with "Continue with email to save Verbier" (signed in: "Save Verbier", which saves it and turns to "Verbier is saved"), "Try the example route" (once one is set) and "Done" |
 | 7 | On a day with a bulletin, repeat from step 1 | The map stays on today: no badge, no move, no toast at the end |
 
-### Scenario MS8: The tour reads the map in ten steps, in screen order
+### Scenario MS8: The tour reads the map in eleven steps, in screen order
 
-**Goal**: Verify the tour explains the map and not only its buttons: ten
+**Goal**: Verify the tour explains the map and not only its buttons: eleven
 steps in four chapters (Read the map, Find, Move, Help), the second of
 which shows a real region, each ringed to its target's shape, following
 the screen rather than jumping across it, and every one pointing at
@@ -418,14 +408,15 @@ SNOW-1525; screen order and fitted rings on 18 Nov 2026).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "What is everything on the map?", then "Walkthrough" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
+| 1 | On a phone-sized window with no region selected, click the "?" roundel, then "Map tour", then "Walkthrough" | The tour opens with no ring, its card across the foot of the screen: "Colour is the day's danger", with the five danger levels as numbered tiles. The progress bar reads Read the map · Find · Move · Help, with the first segment filled |
 | 2 | Click "Next" | A region near the middle of the map is selected and its sheet opens at mid height, ringed with the sheet's own rounded corners (no oval past its sides); the card ("Tap a region") sits above it, clear of it, and says Save, Download and Share are in the sheet's "…" menu. The tour stays open |
 | 3 | Click "Next" | The region sheet closes and the selection is dropped (the address bar loses its `#` region). The date control is ringed: "Choose the day" |
 | 4 | Click "Next" | "Search" rings the search control alone. The progress bar's current chapter is Find |
 | 5 | Click "Next" | "Saved" rings the column of five Saved roundels and lists Places, Routes, Trips, Observations and Downloads, each with its roundel's icon. Signed out, the copy ends "Sign in to keep them." |
 | 6 | Click "Next" | "Zoom and north" rings the zoom number and the compass, stacked together. The current chapter is Move |
 | 7 | Click "Next" three times | "Locate me", "Layers" and "3D" ring the right-hand stack from the top down; "3D" says that when it is greyed out a tap says why |
-| 7a | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
+| 7a | Click "Next" | SNOW-1597: "Full map" rings the full map roundel in the header |
+| 7b | Click "Next" | "Help is always here" rings the "?" roundel; its copy says to open Help, and names no button. The button reads "Done" |
 | 8 | Select a region yourself, then repeat steps 1–3 | Step 2 rings that region's sheet rather than choosing another, and on step 3 the region stays selected |
 | 9 | At desktop width, repeat steps 1–3 | Step 2 rings the region's sheet docked on the left under the search pill, or the search pill itself when no sheet opens |
 | 10 | In a window 600px high or less (a laptop with the browser shrunk, or a phone on its side), run the tour to "Saved" | The Saved column is folded behind its star, and the step unfolds the star's row of five and rings it. "Next" or "Back" folds the row again |
@@ -451,7 +442,7 @@ the "?" only replayed the tour).
 | 9 | Enter help mode and click "Walkthrough" | Help mode ends and the tour opens on step 1 |
 | 10 | At desktop width, enter help mode | No two names overlap; each sits beside its control, above or below it where the side is taken. No name is for a control you cannot see (no "Region", "Pin region" or "Save offline") |
 | 11 | At 1280×800, click the "?" roundel | The Help panel opens beside the "?", bottom-left, its "Help" title below the search pill. Shrink the window's height: the title stays below the pill and the rows scroll inside the panel |
-| 12 | In the installed app on a phone, tap the Help tab, then "What is everything on the map?" | The four tabs (Map, Today, Saved, Help) are named. Tapping one opens its card instead of its panel; the card's button opens it |
+| 12 | In the installed app on a phone, tap the Help tab, then "Map tour" | The four tabs (Map, Today, Saved, Help) are named. Tapping one opens its card instead of its panel; the card's button opens it |
 
 ### Scenario MS10: Tilt the map into 3D, in Terrain and in Conditions
 
@@ -479,7 +470,7 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 7 | Zoom out to z9 and keep scrolling out | The zoom stops, and one line reads "3D stops here. Switch to 2D to zoom out." |
 | 8 | Tap "2D" | The relief and the tilt go, the bearing stays, OpenFreeMap comes back and `view=3d` leaves the address bar |
 | 9 | Tilt the flat map with two fingers (or ctrl-drag) | The map enters 3-D again |
-| 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark wears the 3D specs |
+| 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark is the plain text wordmark and opens the flat `/map/` |
 | 10 | In 3D, switch to Conditions | The map stays in 3D with no line; the danger colour is a light wash with a stronger coloured edge, from z9, and the rock hachures show through it |
 | 11 | Turn on "Sync with map terrain" and zoom to Saas-Fee (z12.6) | Problem terrain is painted on the slopes of the relief; at a steep pitch, check whether distant ground shows neither fill nor slopes |
 | 12 | Tap a region on the tilted map | Its sheet opens; weather symbols stand upright over the relief |
@@ -499,6 +490,24 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 25 | Tap "Keep 3D", then keep panning for another 15 s | The line goes; the map stays in 3D and is not asked again on this visit (reload to be asked again) |
 | 26 | Reload, return to 3D and repeat step 24, then tap "Switch to 2D"; then tap "3D" | The map goes flat with "Back in 2D: 3D is too slow on this device."; tapping "3D" says "3D is too slow on this device" with "Test this device". Set CPU back to no throttling |
 | 27 | SNOW-1470: reload `/map/?view=3d`; switch to 2D, then back to 3D; close the banner with its ×, then switch 2D and 3D again; reload | "3D is experimental" shows at the top in 3D and goes in 2D. Once closed it stays away for the visit, in either view; the reload brings it back |
+
+### Scenario MS11: Full map hides every map control, and brings them back
+
+**Goal**: Verify the full map roundel in the map's header (SNOW-1597): one
+press leaves only the header and the map, the header keeps Locate me and,
+while the map is turned, the compass, and the choice is remembered on this
+device. Three matching roundels, 40px with a 20px glyph.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | On a phone-sized window, signed out, open http://localhost:8000/map/ | At the right of the header, before the connection symbol, one roundel with two arrows pointing out, named "Full map". The map's own controls are all there |
+| 2 | Tap it | Search, the Saved rail, both roundel stacks, the date row and the footer go; the map fills the screen below the header. The header shows Locate me and the roundel, now arrows in; it is still named "Full map" and reads as pressed. "Sign in" is hidden so the row fits. In the bottom-right corner a small (i) shows the map data credits beside it. Drag the map: the credits fold away, leaving the (i); tap it and they show again. Reload the page: full map is still on and the credits show again |
+| 3 | Tap Locate me in the header | The map centres on you, as the map's own Locate me does |
+| 4 | Turn the map with two fingers | A compass joins the header, left of Locate me, its needle pointing north; tap it and the map turns back to north and the compass goes |
+| 5 | Reload the page | It opens in full map, with no flash of the controls |
+| 6 | Tap the full map roundel again | Every control comes back, with "Sign in" and the footer |
+| 7 | Signed in, at desktop width, repeat step 2 | The avatar menu and the connection symbol stay in the header; "Sign in" is not shown because you are signed in |
+| 8 | In the installed app on a phone, repeat step 2 | The tab bar goes too, and the map runs to the bottom of the screen |
 
 ---
 
@@ -994,9 +1003,9 @@ online at least once so the timestamp is primed.
 | 5 | In the same menu, switch **Offline mode** on | The switch is the first control under the rule, below the explanations; the symbol goes struck-through while `navigator.onLine` is still true, and the menu now reads "Offline mode — last synced …" with "You asked the app to stay offline" and a **Use the network again** button |
 | 6 | Sign out entirely and repeat step 5 | The switch is still there (SNOW-921 — it is a device preference, not an account feature), and still works. This is the step that would have been impossible before: a signed-out reader could only escape a mode the worker chose for them, never choose one |
 | 7 | Sign out and reach step 5's state via the worker's own latch (three failed reads) | The menu offers **Try reconnecting** as well as the switch; both return to `auto` |
-| 8 | With the menu open, press its "×" (top-right), then reopen it and press Escape | Each closes the menu and returns focus to the symbol; the "×" is a full 44×44 target, not a hairline glyph |
+| 8 | With the menu open, click outside it, then reopen it and press Escape | Each closes the menu and returns focus to the symbol. The menu has no "×" (Hugo, 2 Dec 2026) |
 | 9 | Watch the two small arrows beside the wifi mark while the page loads and while panning the map | The up arrow lights as requests go out and the down arrow as responses land, each for about half a second; a burst holds them lit. Leave the tab idle for a minute: they stay dark — the telemetry flush is excluded on purpose |
-| 10 | As a GRP_DEBUG member, open the menu and press **Debug log** | The menu closes and the on-device trace panel opens bottom-left. Pressing it again with the trace already open leaves it open — the row opens, it does not toggle |
+| 10 | As a GRP_DEBUG member, open the menu and switch **Debug log** on, then off | On: the trace drawer docks under the footer and the map shrinks to make room; nothing floats over the map and there is no handle. Off (or the drawer's ×): the drawer goes and the switch follows it. Signed out, the row is absent and **Offline report · View** opens /offline/ |
 
 ### Scenario P9: Offline navigation to a URL never visited
 

@@ -24,6 +24,7 @@ covered where the manifest is applied, in
 
 from __future__ import annotations
 
+import re
 from typing import cast
 
 import pytest
@@ -262,3 +263,23 @@ def test_the_debug_page_opens_the_log_with_the_flag(signed_in: Client) -> None:
     assert "data-open-debug-log" in body
     assert "Open debug log" in body
     assert 'data-testid="debug-log-panel"' in body
+
+
+@pytest.mark.django_db
+@override_flag("debug_log", active=True)
+def test_the_log_docks_under_the_footer_with_no_handle(signed_in: Client) -> None:
+    """Hugo, 2 Dec 2026: a drawer under the footer, not a card over the map.
+
+    The panel floated bottom-left (``fixed``) with a pill that sat on the
+    map's own controls. It is now in flow straight after the site footer, so
+    opening it takes its height from the page, and it has no handle: the
+    network menu's Debug log switch turns it on and off.
+    """
+    body = signed_in.get(reverse("public:map")).content.decode()
+
+    after_footer = body.split('data-testid="site-footer"', 1)[1].split("</footer>", 1)
+    assert re.match(r'\s*<div\s+id="debug-log"', after_footer[1])
+    container = body.split('id="debug-log"', 1)[1].split(">", 1)[0]
+    assert "fixed" not in container.split()
+    assert "sticky" in container
+    assert "debug-log-handle" not in body

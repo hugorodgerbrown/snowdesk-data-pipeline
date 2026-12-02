@@ -120,6 +120,8 @@ from apps.locations.models import Location
 from apps.public.errors import error_response
 from apps.regions.cantons import area_label
 from apps.regions.models import MicroRegion, Resort
+from apps.routes.models import RouteShare
+from apps.trips.models import Trip
 
 from . import competitor_matrix
 from .bulletin_panels import (
@@ -423,6 +425,88 @@ def _home_3d_url() -> str:
     return f"{reverse('public:map')}?mode=terrain&view=3d&at={at}"
 
 
+# SNOW-1603: the weather point the homepage's forecast card opens on the
+# map, ``/map/?weather=<short_id>``: Mont Fort (3292 m), in Martigny–Verbier
+# (CH-4115), the region the bulletin-map card opens. The card's picture is a
+# weather point's sheet on the map, so the card opens one. A framing choice
+# like HOME_3D_CAMERA, so a constant: if the location is ever retired, the
+# map opens as it otherwise would (apps.map.views._weather_deep_link).
+HOME_WEATHER_SHORT_ID = "vtPEc23P-_0"
+
+
+# v3 (SNOW-1604): the cached value is the pair of example flags, the
+# example route's and the example trip's. v2 held the route's alone.
+HOME_CARD_TARGETS_CACHE_KEY = "home-card-targets:v3"
+HOME_CARD_TARGETS_CACHE_SECONDS = 5 * 60
+
+
+def _home_card_targets() -> tuple[bool, bool]:
+    """Say whether an example route and an example trip are set, cached.
+
+    Two indexed EXISTS, held together for five minutes in the process-wide
+    cache, so only a cold cache pays for them (the ``home`` baseline in
+    ``monitor_query_counts`` is measured cold). Setting or clearing either
+    example shows on the homepage within that window.
+
+    Returns:
+        ``(has_example_route, has_example_trip)``.
+
+    """
+    hit = cache.get(HOME_CARD_TARGETS_CACHE_KEY)
+    if hit is not None:
+        has_route, has_trip = hit
+        return bool(has_route), bool(has_trip)
+    targets = (
+        RouteShare.objects.example().exists(),
+        Trip.objects.example().exists(),
+    )
+    cache.set(HOME_CARD_TARGETS_CACHE_KEY, targets, HOME_CARD_TARGETS_CACHE_SECONDS)
+    return targets
+
+
+def _home_card_urls(request: HttpRequest) -> dict[str, str]:
+    """Build the links behind the homepage's Routes, forecast and Trips cards.
+
+    Each card opens a page a signed-out visitor can use straight away, and
+    none opens a 404 or a sign-in wall (``tests/public/test_home_card_links.py``).
+    Each picture opens a page with the picture's structure, even if the day
+    or the place differs (Hugo, 1 Dec 2026):
+
+    * **Routes** opens the example route (``routes:example``) while one is
+      set (``set_example_route``) and the map otherwise, since
+      ``routes:example`` 404s with no example to open.
+    * **7-day forecasts** opens the map on the ``HOME_WEATHER_SHORT_ID``
+      weather point with its sheet open (SNOW-1603).
+    * **Share trip plans** opens the example trip (``trips:example``, its
+      share page) for every reader while one is set (``set_example_trip``,
+      SNOW-1604). With none set, it opens My trips for a signed-in reader
+      and the Help topic on routes and trips for everyone else, since
+      ``trips:example`` 404s with no example and My trips redirects a
+      signed-out visitor to sign in.
+
+    Args:
+        request: The incoming homepage request.
+
+    Returns:
+        ``route_card_url``, ``forecast_card_url`` and ``trip_card_url``.
+
+    """
+    has_example_route, has_example_trip = _home_card_targets()
+    if has_example_trip:
+        trip_card_url = reverse("trips:example")
+    elif request.user.is_authenticated:
+        trip_card_url = reverse("trips:list")
+    else:
+        trip_card_url = f"{reverse('public:help')}#help-topic-routes"
+    return {
+        "route_card_url": reverse(
+            "routes:example" if has_example_route else "public:map"
+        ),
+        "forecast_card_url": f"{reverse('public:map')}?weather={HOME_WEATHER_SHORT_ID}",
+        "trip_card_url": trip_card_url,
+    }
+
+
 # The same shape as the /observations/ redirect in urls.py: Django appends
 # the incoming query string unchanged to a target it resolves itself.
 _MAP_REDIRECT = RedirectView.as_view(
@@ -475,6 +559,7 @@ def home(request: HttpRequest) -> HttpResponseBase:
             # coverage follows the same flag as the map's own strings.
             "map_beyond_switzerland": show_3d
             and map_beyond_switzerland_enabled(request),
+            **_home_card_urls(request),
         },
     )
 
@@ -844,6 +929,97 @@ def help_page(request: HttpRequest) -> HttpResponse:
     }
     context.update(help_illustrations())
     return render(request, "public/help.html", context)
+
+
+# ---------------------------------------------------------------------------
+# claude_page — Snowdesk in Claude and other assistants (SNOW-1606)
+# ---------------------------------------------------------------------------
+
+# The day every example answer on /claude/ was fetched from the production
+# MCP server. The page names it, so a reader can tell the answers are a
+# dated record rather than today's conditions.
+CLAUDE_EXAMPLES_DAY = datetime.date(2026, 12, 1)
+
+# Martigny–Verbier (CH-4115) over the seven days to the examples' day, as
+# get_danger_trend answered: Considerable for two days, then Moderate.
+_CLAUDE_TREND_LEVELS = (
+    "considerable",
+    "considerable",
+    "moderate",
+    "moderate",
+    "moderate",
+    "moderate",
+    "moderate",
+)
+
+# Snowfall at Ruinettes (2,177 m) over the same seven days, in cm, as
+# get_location_weather answered.
+_CLAUDE_SNOW_CM = (1, 5, 0, 0, 0, 0, 0)
+
+
+def _claude_examples() -> dict[str, Any]:
+    """
+    Return the figures the /claude/ page's example answers draw.
+
+    The words of each answer are in the templates under
+    ``public/claude/``; this is only what their pictures need in a shape
+    the shared partials take: the danger tiles' ratings
+    (``includes/_danger_tile.html``), the aspect rose and band
+    (``includes/_aspect_elevation.html``) and the snowfall bars. Every
+    figure is fixed: they are the answers Snowdesk gave on
+    ``CLAUDE_EXAMPLES_DAY``, not a reading of the database.
+
+    Returns:
+        The context the example partials read.
+
+    """
+    start = CLAUDE_EXAMPLES_DAY - datetime.timedelta(days=6)
+    days = [start + datetime.timedelta(days=offset) for offset in range(7)]
+    tallest = max(_CLAUDE_SNOW_CM)
+    return {
+        "examples_day": CLAUDE_EXAMPLES_DAY,
+        "trend_days": [
+            {"date": day, "rating": {"max_rating": level, "max_subdivision": None}}
+            for day, level in zip(days, _CLAUDE_TREND_LEVELS, strict=True)
+        ],
+        "moderate_rating": {"max_rating": "moderate", "max_subdivision": None},
+        "zermatt_aspects": ["N", "NE", "E", "W", "NW"],
+        "zermatt_elevation": ElevationBounds(
+            lower="2400",
+            upper="",
+            display=gettext("above %(bound)s") % {"bound": "2,400 m"},
+            bound_type=ELEVATION_LOWER,
+        ),
+        "snow_days": [
+            {"date": day, "cm": cm, "height": f"{round(cm * 100 / tallest)}%"}
+            for day, cm in zip(days, _CLAUDE_SNOW_CM, strict=True)
+        ],
+    }
+
+
+def claude_page(request: HttpRequest) -> HttpResponse:
+    """
+    Render the /claude/ page: Snowdesk in Claude, ChatGPT and the like.
+
+    A static public page, like /help/ and /compare/ (SNOW-1606). It shows
+    what an assistant connected to the MCP server (``apps.mcp_server``) can
+    answer, with six real answers from one dated day, gives the connector
+    address to copy, and the three setup steps for Claude and for ChatGPT.
+    The homepage's Ask Claude card opens it, and Help's "Use Snowdesk in
+    Claude" topic points here.
+
+    Nothing here reads the database: the examples are a dated record
+    (``_claude_examples``), and the address is ``SITE_BASE_URL`` plus the
+    MCP endpoint, built in the template so staging shows its own.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        The rendered page.
+
+    """
+    return render(request, "public/claude.html", _claude_examples())
 
 
 # ---------------------------------------------------------------------------
@@ -2920,6 +3096,11 @@ def location_weather(request: HttpRequest, short_id: str) -> HttpResponse:
     real, citable thing, but it is not what the evergreen URL should point
     at. The sitemap lists only the undated form.
 
+    **A listed place** (SNOW-1608) is public, so its page answers, with the
+    forecast borrowed from the nearest fetched point and named under it
+    (``weather_point_context``). It answers ``X-Robots-Tag: noindex`` and
+    is not in the sitemap: there is nothing of its own to index.
+
     Args:
         request: The incoming HTTP request.
         short_id: The Location's opaque short id (SNOW-797).
@@ -2952,7 +3133,12 @@ def location_weather(request: HttpRequest, short_id: str) -> HttpResponse:
         "canonical_url": _build_location_canonical_url(location, observed_on),
         "today_url": location.get_absolute_url(),
     }
-    return render(request, "public/location_weather.html", context)
+    response = render(request, "public/location_weather.html", context)
+    if location.listed and location.is_place:
+        # SNOW-1608: a place's page is a borrowed forecast, nothing of its
+        # own, so it asks not to be indexed (and is not in the sitemap).
+        response["X-Robots-Tag"] = "noindex"
+    return response
 
 
 def resort_legacy_redirect(
@@ -3270,7 +3456,7 @@ def resort_detail(
     ``docs/decisions/a-resort-has-no-avalanche-danger.md``, which supersedes
     SNOW-1124's ``a-resort-page-answers-the-query.md``). The page is the
     resort's information and its weather: the seven-day strip for each of
-    its Base, Mid and Summit points (SNOW-1157, ``_resort_forecast_points``),
+    its Base, Mid and Top points (SNOW-1157, ``_resort_forecast_points``),
     the curated facts, and one row naming the avalanche region the resort
     sits in, with no level, which links to that region's bulletin. The
     bulletin card, the day's problem cards and the season's danger calendar

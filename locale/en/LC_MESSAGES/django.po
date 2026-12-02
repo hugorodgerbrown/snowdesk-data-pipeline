@@ -1698,15 +1698,6 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-#, python-format
-msgid ""
-"Sent with it: the page you came from (%(page)s) and the version you're on, "
-"so I can see what you saw."
-msgstr ""
-
-msgid "Sent with it: the version you're on, so I can see what you saw."
-msgstr ""
-
 msgid "Thank you · Snowdesk"
 msgstr ""
 
@@ -2684,6 +2675,12 @@ msgid "Sources"
 msgstr ""
 
 msgid "Map data"
+msgstr ""
+
+msgid "Map data · OpenStreetMap"
+msgstr ""
+
+msgid "Name and point"
 msgstr ""
 
 msgid "Avalanche data"
@@ -5885,6 +5882,13 @@ msgid ""
 msgstr ""
 
 msgid ""
+"<a class=\"underline\" href=\"https://www.geonames.org/\" target=\"_blank\" "
+"rel=\"noopener\">GeoNames</a> — the other names a place is found by in "
+"search, licensed under <a class=\"underline\" href=\"https://creativecommons."
+"org/licenses/by/4.0/\" target=\"_blank\" rel=\"noopener\">CC BY 4.0</a>"
+msgstr ""
+
+msgid ""
 "<a class=\"underline\" href=\"https://www.sac-cas.ch/\" target=\"_blank\" "
 "rel=\"noopener\">Swiss Alpine Club SAC</a> and <a class=\"underline\" "
 "href=\"https://www.swisstopo.admin.ch/\" target=\"_blank\" "
@@ -8642,11 +8646,6 @@ msgstr ""
 msgid "3D visualisations (Switzerland only)"
 msgstr ""
 
-msgid ""
-"Tilt the map and the relief stands up: the bowls, ridges and couloirs your "
-"line crosses, with your own routes draped over the ground."
-msgstr ""
-
 msgid "Open the map in 3D"
 msgstr ""
 
@@ -10910,11 +10909,11 @@ msgid "Region outlines"
 msgstr ""
 
 #, python-format
-msgid "%%(name)s map"
+msgid "%%(name)s"
 msgstr ""
 
 #, python-format
-msgid "%%(name)s map (on screen)"
+msgid "%%(name)s (on screen)"
 msgstr ""
 
 msgid "Bulletins you have opened"
@@ -11913,4 +11912,123 @@ msgid "Edit resorts"
 msgstr ""
 
 msgid "Django admin"
+msgstr ""
+
+msgid "Base lift height"
+msgstr ""
+
+msgid "Top lift height"
+msgstr ""
+
+msgid "From skiers · checked"
+msgstr ""
+
+msgid "Enter a whole number."
+msgstr ""
+
+msgid "Enter a web address."
+msgstr ""
+
+msgid "That web address is too long."
+msgstr ""
+
+msgid "Enter a value."
+msgstr ""
+
+msgid "Say where this comes from."
+msgstr ""
+
+msgid "That fact cannot be suggested."
+msgstr ""
+
+msgid "This place is no longer on the map."
+msgstr ""
+
+msgid "You have already told us about this place."
+msgstr ""
+
+msgid "This fact has already been checked."
+msgstr ""
+
+msgid "You have already suggested this. Staff will check it soon."
+msgstr ""
+
+msgid "Sign in to suggest a fact."
+msgstr ""
+
+msgid "That is a lot at once. Wait a minute, then try again."
+msgstr ""
+
+msgid "You · unchecked"
+msgstr ""
+
+msgid "From a skier · unchecked"
+msgstr ""
+
+msgid "Where is this from?"
+msgstr ""
+
+msgid "Source, e.g. the lift map"
+msgstr ""
+
+msgid "Add"
+msgstr ""
+
+msgid "Sign in to suggest this"
+msgstr ""
+
+msgid "Thanks — staff will check whether this is a ski village."
+msgstr ""
+
+msgid "Not a ski village?"
+msgstr ""
+
+msgid "Thanks — staff will check it."
+msgstr ""
+
+msgid "Could not send this — please try again."
+msgstr ""
+
+msgid "You are welcome to suggest it again with another source:"
+msgstr ""
+
+msgid "You get this because you sent a suggestion to Snowdesk."
+msgstr ""
+
+#, python-format
+msgid "Enter a whole number from %(low)s to %(high)s."
+msgstr ""
+
+#, python-format
+msgid "Keep it to %(limit)s characters."
+msgstr ""
+
+#, python-format
+msgid "Keep the source to %(limit)s characters."
+msgstr ""
+
+#, python-format
+msgid ""
+"You have sent %(limit)s suggestions in the last 24 hours. Try again "
+"tomorrow."
+msgstr ""
+
+#, python-format
+msgid "Your suggestion for %(place)s was not accepted"
+msgstr ""
+
+#, python-format
+msgid "Suggest %(fact)s"
+msgstr ""
+
+#, python-format
+msgid ""
+"Thank you for telling us that %(place)s is not a ski village. We looked "
+"into it and are keeping it on the map for now."
+msgstr ""
+
+#, python-format
+msgid ""
+"Thank you for suggesting a fact for %(place)s: %(fact)s, %(value)s. We "
+"looked into it and did not accept it, so it no longer shows on the map."
 msgstr ""

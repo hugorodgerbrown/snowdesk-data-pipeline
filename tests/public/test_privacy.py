@@ -6,6 +6,8 @@ Covers:
   * ``GET /privacy/`` returns HTTP 200 for an anonymous user.
   * The page contains its section ``data-testid`` markers.
   * SNOW-1568 follow-up: section 2d says observations, not reports.
+  * SNOW-1596: section 2i says what a shared track shows, and the version
+    line reads Version 1.8, effective 30 November 2026.
   * SNOW-387: sections 5 and 8 no longer claim "no analytics platforms" /
     "no analytics ... cookies of any kind" — those claims were true before
     the SNOW-381/385 telemetry pipeline shipped but are misleading now.
@@ -17,6 +19,9 @@ static and carries no model queries.
 """
 
 from __future__ import annotations
+
+import html as html_module
+import re
 
 import pytest
 from django.test import Client
@@ -129,14 +134,22 @@ class TestPrivacyGpxExplorer:
         assert 'data-testid="privacy-gpx-explorer"' in html
         assert 'id="gpx-explorer"' in html
 
-    def test_says_the_file_is_discarded_and_nothing_stored(
+    def test_says_the_file_is_discarded_and_an_opened_route_is_held(
         self, client: Client
     ) -> None:
-        """An uploaded file is analysed and thrown away; nothing is stored."""
+        """The file is discarded; a route opened in Snowdesk waits in the session.
+
+        The 29 November 2026 page audit (N22): "Open this route in Snowdesk"
+        holds the parsed route in the session, savable for an hour but kept
+        until the session expires (``apps/routes/services/pending_uploads.py``),
+        so §2h no longer says nothing is stored.
+        """
         html = client.get(reverse("public:privacy")).content.decode()
 
-        assert "analysed when you upload it and then thrown away" in html
-        assert "Nothing from it is stored" in html
+        assert "analysed when you upload it and then discarded" in html
+        assert "held with your session so you can save it within the hour" in html
+        assert "stays in that session record until the session expires" in html
+        assert "Nothing from it is stored" not in html
 
 
 @pytest.mark.django_db
@@ -159,3 +172,34 @@ class TestPrivacyObservationsCopy:
             "remove a report you made",
         ):
             assert phrase not in content
+
+
+def _plain(html: str) -> str:
+    """Return ``html`` with its tags dropped and its whitespace collapsed."""
+    return " ".join(html_module.unescape(re.sub(r"<[^>]+>", " ", html)).split())
+
+
+@pytest.mark.django_db
+class TestPrivacySharedTracks:
+    """SNOW-1596: §2i, on shared tracks, and the version it arrives in."""
+
+    def test_has_section_2i_word_for_word(self, client: Client) -> None:
+        """The signed-off sentence, after §2h."""
+        html = client.get(reverse("public:privacy")).content.decode()
+
+        assert html.index("2h. GPX Explorer") < html.index("2i. Shared tracks")
+        section = html[html.index('data-testid="privacy-shared-tracks"') :]
+        section = section[section.index(">") + 1 : section.index("</p>")]
+        assert _plain(section) == (
+            "If you share a recorded trip's track, anyone with the link sees its "
+            "line and times, the trip's name and date, and your display name. "
+            "Trip notes, your email address and additional trip participants are "
+            "never shared. The link works until you stop sharing it or delete "
+            "the trip."
+        )
+
+    def test_is_version_1_8_effective_30_november(self, client: Client) -> None:
+        """The version line moves with the policy."""
+        text = _plain(client.get(reverse("public:privacy")).content.decode())
+
+        assert "Effective 30 November 2026 · Version 1.8" in text

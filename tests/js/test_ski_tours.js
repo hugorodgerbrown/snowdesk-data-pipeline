@@ -138,6 +138,24 @@ afterEach(() => {
   delete window.snowdeskMapState;
   delete window.pwaSkiRoutes;
   delete window.pwaSkiTours;
+  delete window.pwaZoomGates;
+});
+
+describe('the zoom the tours start at', () => {
+  it('follows the gate the staff tuning panel moved out', async () => {
+    let zoom = 9;
+    window.pwaZoomGates = { list: () => [{ key: 'ski_routes', zoom, upTo: false }] };
+    await boot(lands);
+    window.pwaSkiRoutes.show();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    // At z8, under the map's own z9, nothing loads.
+    expect(tourFetches).toBe(0);
+
+    zoom = 4;
+    document.dispatchEvent(new CustomEvent('snowdesk:zoom-gates-changed'));
+    await settle();
+    expect(tourFetches).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe('a summit picked in search', () => {

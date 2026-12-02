@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-01
 ---
 
 # Deployment / path-to-live
@@ -273,17 +273,18 @@ it is a forced re-login event; the release PR that carries SNOW-1541 says so.
 
 ## Edge: Cloudflare in front of snowdesk.info
 
-snowdesk.info's DNS moves from Squarespace to our own Cloudflare account,
-which proxies the apex and `www` and challenges suspected bots on
+Since 30 November 2026 snowdesk.info's DNS is in our own Cloudflare account,
+which proxies the apex, `www` and `gpx` and challenges suspected bots on
 `/account/sign-in/` and `/feedback/*` before they reach Render (SNOW-1588,
 [why](decisions/bot-control-lives-at-the-edge.md)). Squarespace stays the
-registrar. `gpx`, `staging`, `build` and the mail records stay DNS only.
+registrar. `staging`, `build` and the mail records stay DNS only. The apex
+is a CNAME to `snowdesk-data-pipeline.onrender.com`, never an `A` record to
+Render's IP, or requests skip our rules.
 
 Every step, the three rule expressions, verification and rollback:
 [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md). Its Status line
-says whether the switch has been made. Once it has, a DNS record or a rule
-changes in the Cloudflare dashboard, not at Squarespace, and never by a
-deploy.
+says what is live. A DNS record or a rule changes in the Cloudflare
+dashboard, not at Squarespace, and never by a deploy.
 
 ## Cutting a release
 
@@ -387,6 +388,21 @@ convention, not a dependency: the instance rebuild builds from the
 service's stored CAAML (`SourceBulletin.caaml`, SNOW-1337), never from the
 service's model, and the two write different tables
 ([why](decisions/day-ratings-are-recomputed-inside-each-rebuild-task.md)).
+
+**The examples, once per environment.** The example route (SNOW-1230) and
+the example trip (SNOW-1604) are user data, never synced between
+environments, so each environment sets its own. Run both once on staging
+and once on production after the deploy that ships them, in a Render shell;
+re-running either is a no-op that prints its "up to date" sentence:
+
+```bash
+uv run python manage.py set_example_route --commit
+uv run python manage.py set_example_trip --commit
+```
+
+Production gets the trip's run as a `Deploy-Step:` on the SNOW-1604 commit.
+Staging has no release PR to carry it, so it is run by hand after `main`
+deploys. See [management-commands.md](management-commands.md#set_example_trip--set-the-sample-shared-trip-the-homepage-opens).
 
 **Shipping the list.** The same steps go into a tracked `DEPLOY_STEPS`
 file beside `VERSION`, written into the bump commit by `cut-release` and

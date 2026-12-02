@@ -1772,6 +1772,12 @@
       var target = /** @type {HTMLElement} */ (event.target);
       if (!target || !target.closest) return;
       if (el.contains(target)) return;
+      // A node taken out of the page during this click was replaced by
+      // whatever it did, so where it was cannot be told: the Today card's
+      // day menu swaps its own title, menu and all, when it picks a day
+      // (Hugo, 1 Dec 2026: "When I select tomorrow the sheet closes"). A
+      // swap in place never reads as a tap outside.
+      if (!target.isConnected) return;
       if (opts.triggerSelector && target.closest(opts.triggerSelector)) return;
       if (opts.savedTab && target.closest(SAVED_ROUNDELS)) return;
       if (target.closest('#map')) return;

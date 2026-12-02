@@ -4120,8 +4120,9 @@ describe('_heldForOffline (SNOW-1416)', () => {
   });
 
   it('does not count what only a retired shell cache holds', async () => {
-    // An update that could not carry every entry keeps the old cache, but
-    // the worker reads only CACHE_VERSION.
+    // An update that could not carry every entry keeps the old cache. The
+    // read paths still answer from it (`_openShellCache`), but this counts
+    // CACHE_VERSION alone, so the next sync fetches the entry into it.
     const sw = loadSw({ caches: seeded('snowdesk-shell-retired') });
     await setStoredPrincipal('acct-a');
 
@@ -5121,7 +5122,10 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     return sw;
   }
 
-  /** Dispatch `activate` at the real listener; resolve its waitUntil. */
+  /**
+   * Dispatch `activate` at the real listener; resolve once its waitUntil
+   * and the settle it starts (the carry, then the reap) have both finished.
+   */
   function activate(sw) {
     let promise = null;
     sw.__listeners.activate({
@@ -5129,7 +5133,7 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
         promise = value;
       },
     });
-    return promise;
+    return promise.then(() => sw._settleShell());
   }
 
   beforeEach(async () => {
@@ -5230,6 +5234,99 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
       expect(result).toMatchObject({ result: 'complete', copied: 3, skipped: 1, failed: 0 });
     },
   );
+
+  it('leaves an old query copy of the map page, and its scripts, behind', async () => {
+    // 30 Nov 2026, Hugo's phone: a /map/?… page saved before 5 Nov was
+    // carried across every update, naming scripts that no longer exist.
+    // An exact match is served ahead of the bare page, so that link opened
+    // offline would have opened blank. The bare /map/ still carries.
+    const mapCopy = `${ORIGIN}/map/?d=2026-11-01`;
+    const offlineCopy = `${ORIGIN}/offline/?from=menu`;
+    const bareMap = `${ORIGIN}/map/`;
+    const html = (js) =>
+      stored(`<html><script src="${js}"></script></html>`, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': 'acct-a',
+      });
+    const caches = makeCaches();
+    caches.seed(OLD, mapCopy, html('/static/js/map.0ld999.js'));
+    caches.seed(OLD, offlineCopy, html('/static/js/map.0ld999.js'));
+    caches.seed(OLD, bareMap, html('/static/js/map.abc123.js'));
+    caches.seed(OLD, STALE_JS, stored('old js', { 'Content-Type': 'text/javascript' }));
+    caches.seed(OLD, PAGE_JS, stored('js', { 'Content-Type': 'text/javascript' }));
+    // The new install's own /offline/, stamped for the same account.
+    caches.seed(SHELL, `${ORIGIN}/offline/`, html('/static/js/map.abc123.js'));
+    const sw = await offlineSw(caches);
+
+    const result = await sw._carryShellContent();
+
+    const shell = await caches.open(SHELL);
+    expect(await shell.match(mapCopy)).toBeUndefined();
+    expect(await shell.match(offlineCopy)).toBeUndefined();
+    // Nothing carried names the old script any more, so it goes too.
+    expect(await shell.match(STALE_JS)).toBeUndefined();
+    expect(await shell.match(bareMap)).toBeTruthy();
+    expect(await shell.match(PAGE_JS)).toBeTruthy();
+    expect(result).toMatchObject({ result: 'complete', copied: 2, skipped: 3, failed: 0 });
+  });
+
+  it('keeps a query copy when the new cache holds the bare page for another account', async () => {
+    // Codex, PR #1795: the new install's /map/ is signed out, so the old
+    // signed-in /map/ is not carried (the new cache's copy wins). It must
+    // not count as surviving, or the account's /map/?… goes with nothing
+    // left to open.
+    const mapCopy = `${ORIGIN}/map/?r=CH-4115`;
+    const page = (principal) =>
+      stored('<html></html>', {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': principal,
+      });
+    const caches = makeCaches();
+    caches.seed(OLD, mapCopy, page('acct-a'));
+    caches.seed(OLD, `${ORIGIN}/map/`, page('acct-a'));
+    caches.seed(SHELL, `${ORIGIN}/map/`, page('anonymous'));
+    const sw = await offlineSw(caches);
+
+    await sw._carryShellContent();
+
+    const shell = await caches.open(SHELL);
+    expect(await shell.match(mapCopy)).toBeTruthy();
+    expect((await shell.match(`${ORIGIN}/map/`)).headers.get('X-SW-Principal')).toBe('anonymous');
+  });
+
+  it("keeps a query copy of the map page when no bare copy is this account's", async () => {
+    // Codex, PR #1781: a shared /map/?… link opened signed in, with /map/
+    // cached signed out. An offline activation re-warms nothing, so the
+    // query copy is the account's last page to open, and it carries with
+    // the scripts it names.
+    const mapCopy = `${ORIGIN}/map/?r=CH-4115`;
+    const caches = makeCaches();
+    caches.seed(
+      OLD,
+      mapCopy,
+      stored(`<html><script src="${STALE_JS}"></script></html>`, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': 'acct-a',
+      }),
+    );
+    caches.seed(
+      OLD,
+      `${ORIGIN}/map/`,
+      stored('<html></html>', {
+        'Content-Type': 'text/html; charset=utf-8',
+        'X-SW-Principal': 'anonymous',
+      }),
+    );
+    caches.seed(OLD, STALE_JS, stored('old js', { 'Content-Type': 'text/javascript' }));
+    const sw = await offlineSw(caches);
+
+    const result = await sw._carryShellContent();
+
+    const shell = await caches.open(SHELL);
+    expect(await shell.match(mapCopy)).toBeTruthy();
+    expect(await shell.match(STALE_JS)).toBeTruthy();
+    expect(result).toMatchObject({ result: 'complete', copied: 3, failed: 0 });
+  });
 
   it('never overwrites an entry the new install already wrote', async () => {
     const caches = makeCaches();
@@ -5396,6 +5493,169 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     await flush();
 
     expect(events(client, 'pwa.sw.activation_failed')).toHaveLength(1);
+  });
+
+  /*
+   * 1 Dec 2026. Every fetch made while a worker is `activating` waits for
+   * the activation, a launch's navigation included, so a carry awaited
+   * inside `activate` kept the iOS launch screen up for as long as it took
+   * (one /map/ load on release 85 waited ~29 s for its first byte). The
+   * activation now settles at once, the carry runs after it, and the read
+   * paths find what it has not copied yet in the old cache.
+   */
+  it('settles the activation without waiting for the carry', async () => {
+    const caches = interceptPuts(makeCaches(), () => new Promise(() => {}));
+    caches.seed(OLD, PAGE, bulletinPage('acct-a'));
+    const sw = await offlineSw(caches);
+    let waited = null;
+    sw.__listeners.activate({
+      waitUntil(value) {
+        waited = value;
+      },
+    });
+
+    // The carry's puts never land, and the activation is done regardless.
+    await expect(waited).resolves.toBeUndefined();
+    expect(caches.has(OLD)).toBe(true);
+  });
+
+  it('answers a read from the old cache while the carry has not reached it', async () => {
+    const caches = interceptPuts(makeCaches(), () => new Promise(() => {}));
+    caches.seed(OLD, SHEET, stored('{"html":"downloaded"}', { 'Content-Type': 'application/json' }));
+    const sw = await offlineSw(caches);
+    sw.__listeners.activate({ waitUntil() {} });
+    const request = { url: SHEET, method: 'GET', mode: 'cors', destination: '' };
+
+    const response = await sw._publicJsonNetworkFirst(request);
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('{"html":"downloaded"}');
+  });
+
+  it('answers an old query copy of a shell page only when no bare copy replaces it', async () => {
+    const QUERY = `${ORIGIN}/map/?d=2026-01-06`;
+    const caches = makeCaches();
+    caches.seed(OLD, QUERY, bulletinPage('acct-a'));
+    const sw = await offlineSw(caches);
+
+    // The account's only saved page: answered, as the carry would carry it.
+    expect(await (await sw._openShellCache()).match(QUERY)).toBeTruthy();
+
+    // A bare copy for the same principal replaces it, as in the carry.
+    caches.seed(OLD, `${ORIGIN}/map/`, bulletinPage('acct-a'));
+    expect(await (await sw._openShellCache()).match(QUERY)).toBeUndefined();
+  });
+
+  it('never carries an old copy over one a read path wrote during the carry', async () => {
+    const FRESH = '{"route":"fresh"}';
+    let sw = null;
+    let first = true;
+    const caches = interceptPuts(makeCaches(), async (request, response, put) => {
+      if (first) {
+        // The carry has planned every entry; a network answer lands now.
+        first = false;
+        const shell = await sw._openShellCache();
+        await shell.put(ROUTE, stored(FRESH, { 'X-SW-Principal': 'acct-a' }));
+      }
+      return put(request, response);
+    });
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    caches.seed(OLD, ROUTE, stored('{"route":"old"}', { 'X-SW-Principal': 'acct-a' }));
+    sw = await offlineSw(caches);
+
+    await activate(sw);
+
+    expect(await (await (await caches.open(SHELL)).match(ROUTE)).text()).toBe(FRESH);
+  });
+
+  it('keeps a revoked entry gone from every cache, even with the carry in flight', async () => {
+    const gate = { release: null };
+    const caches = interceptPuts(makeCaches(), (request, response, put) =>
+      gate.release
+        ? put(request, response)
+        : new Promise((resolve) => {
+            gate.release = () => resolve(put(request, response));
+          }),
+    );
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    caches.seed(OLD, ROUTE, stored('{"route":"a"}', { 'X-SW-Principal': 'acct-a' }));
+    const sw = await offlineSw(caches);
+    let activating = null;
+    sw.__listeners.activate({
+      waitUntil(value) {
+        activating = value;
+      },
+    });
+    await activating;
+    while (!gate.release) await flush();
+
+    // The server said 404: the read path drops the route mid-carry.
+    const shell = await sw._openShellCache();
+    expect(await shell.delete(ROUTE)).toBe(true);
+    expect(await shell.match(ROUTE)).toBeUndefined();
+    gate.release();
+    await sw._settleShell();
+
+    expect(await (await caches.open(SHELL)).match(ROUTE)).toBeUndefined();
+    expect(await (await sw._openShellCache()).match(ROUTE)).toBeUndefined();
+  });
+
+  it('lists the old caches\' entries, so a path-wide drop reaches them', async () => {
+    const caches = makeCaches();
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    caches.seed(SHELL, RATINGS, stored('{"ratings":1}'));
+    const sw = await offlineSw(caches);
+
+    const urls = (await (await sw._openShellCache()).keys()).map((entry) => entry.url);
+
+    expect(urls).toEqual([RATINGS, SHEET]);
+  });
+
+  it('writes only to the new cache, and stops looking at the old once reaped', async () => {
+    const caches = makeCaches();
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    const sw = await offlineSw(caches);
+
+    await activate(sw);
+    const shell = await sw._openShellCache();
+    await shell.put(RATINGS, stored('{"ratings":1}'));
+
+    expect(caches.has(OLD)).toBe(false);
+    expect(await (await caches.open(SHELL)).match(RATINGS)).toBeTruthy();
+    expect(await (await caches.open(SHELL)).match(SHEET)).toBeTruthy();
+  });
+
+  it('keeps the worker alive through a fetch that arrives during the carry', async () => {
+    const gate = { release: null };
+    const caches = interceptPuts(makeCaches(), (request, response, put) =>
+      new Promise((resolve) => {
+        gate.release = () => resolve(put(request, response));
+      }),
+    );
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    const sw = await offlineSw(caches);
+    let activating = null;
+    sw.__listeners.activate({
+      waitUntil(value) {
+        activating = value;
+      },
+    });
+    await activating;
+    const extended = [];
+    sw.__listeners.fetch({
+      request: { url: `${ORIGIN}/static/js/map.abc123.js`, method: 'GET', mode: 'no-cors', destination: 'script' },
+      clientId: '',
+      respondWith() {},
+      waitUntil(value) {
+        extended.push(value);
+      },
+    });
+
+    expect(extended).toHaveLength(1);
+    await flush();
+    gate.release();
+    await extended[0];
+    expect(caches.has(OLD)).toBe(false);
   });
 });
 

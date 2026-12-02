@@ -459,6 +459,9 @@ const MAP_STRINGS = self.pwaStrings.read('map-strings-template', {
   'search-summit-altitude': '%(value)s m',
   'search-summit-tours-one': '1 SAC tour',
   'search-summit-tours-other': '%(count)s SAC tours',
+  // SNOW-1608: a listed place's row — its kind word and its group.
+  'search-type-place': 'Village',
+  'search-group-places': 'Places',
   // SNOW-658 removed 'custom-control-idle'/'custom-control-done' — the
   // custom-area roundel's two labels for a state it no longer has (see
   // map_custom_download.js's header). Its label is server-rendered now,

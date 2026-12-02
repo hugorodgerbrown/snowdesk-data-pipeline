@@ -194,7 +194,9 @@ def fetch_all_locations(
     counts: dict[str, int] = {"created": 0, "updated": 0, "failed": 0}
 
     if locations is None:
-        locations = Location.objects.active().iterator()
+        # SNOW-1608: the rows with weather of their own — a listed place
+        # borrows, so it is never a fetch target.
+        locations = Location.objects.fetched().iterator()
 
     for location in locations:
         if on_location is not None:

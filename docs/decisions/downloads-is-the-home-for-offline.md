@@ -2,7 +2,7 @@
 name: downloads-is-the-home-for-offline
 description: Downloads (Saved › Downloads tab) is the home for offline — row verdict dot, inventory (inventoryFor), per-row Sync now, /offline/ unlinked
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-02
 ---
 
 # The Downloads sheet is the one home for offline
@@ -61,16 +61,19 @@ The verdict is the same reading SNOW-1415 gave the connection panel —
 `verified` stamp — so /offline/'s own panels and the sheet cannot disagree
 about one area.
 
-The header's network menu (`includes/_connection_panel.html`) holds only the
-state line and the **Offline mode** switch, which tells the service worker
+The header's network menu (`includes/_connection_panel.html`) holds the
+state line, the **Offline mode** switch and, under a rule, the two debug
+links below, which tells the service worker
 not to try the network when the radio is on and no data moves. Its "Try
 reconnecting" button shows only while the worker itself has latched offline;
 a forced mode is undone by the switch beside it. The header symbol carries
 no readiness mark.
 
-`/offline/` is the debug page. It is not staff-only, but nothing links to it:
-not Help, not settings, not the Downloads sheet. It keeps the per-area
-journey panels and `?sync=all` for that use.
+`/offline/` is the debug page. It is not staff-only. Help, settings and the
+Downloads sheet do not link to it. Since 2 Dec 2026 (Hugo) the network menu
+does, for everyone, beside a **Debug log** row for GRP_DEBUG, so both are
+reachable from the installed app, which has no address bar. It keeps the
+per-area journey panels and `?sync=all` for that use.
 
 ## Why
 

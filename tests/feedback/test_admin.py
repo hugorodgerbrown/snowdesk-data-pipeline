@@ -36,13 +36,14 @@ class TestFeedbackAdmin:
     """The changelist and change page render and refuse adding."""
 
     def test_changelist_lists_messages(self, staff_client: Client) -> None:
-        """The inbox shows the message's start and its page."""
-        FeedbackMessageFactory.create(message="Hello from the map", page="/map/")
+        """The inbox shows the message's start, and no page column."""
+        FeedbackMessageFactory.create(message="Hello from the map")
         response = staff_client.get(
             reverse("admin:feedback_feedbackmessage_changelist")
         )
         assert response.status_code == 200
         assert "Hello from the map" in response.content.decode()
+        assert "column-page" not in response.content.decode()
 
     def test_change_page_renders(self, staff_client: Client) -> None:
         """One message opens, with status editable."""

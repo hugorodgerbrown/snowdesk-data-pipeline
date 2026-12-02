@@ -2,64 +2,56 @@
 apps/public/templates/public/partials/_home_3d_card.html — the homepage's 3D card
 (SNOW-1454).
 
-Full width under the hero and above the daily read (option A, Hugo, 6 Nov
-2026): a picture of the 3D map up the Mattertal to the Matterhorn, then "New · 3D", the heading,
-one line, the coverage line and a primary CTA into the map in 3D. The copy
-promises nothing Terrain-only, because most readers who see the card do not
-have Terrain mode (SNOW-1451). The coverage line is the map's own msgid, so
-the copy change when 3D widens past Switzerland edits one string.
+Full width under the daily read: the card is the picture (option A2, Hugo,
+30 Nov 2026). The 3D map up the Mattertal fills it, and "New · 3D", the
+heading and a primary CTA into the map in 3D sit over its foot on a fade to
+the card colour. The paragraph and the coverage line went, so the first
+thing a reader sees is the relief, not words; the heading still says
+"(Switzerland only)" while 3D stops at the border. The copy promises nothing
+Terrain-only, because most readers who see the card do not have Terrain mode
+(SNOW-1451).
 
 Rendered only for a reader who can open the map in 3D (home.html, behind
-show_3d). The picture sits above the fold, so it is not lazy-loaded; its box
-holds 3:4 on a phone and 2:1 from md, so a recapture at those ratios drops in.
+show_3d). The picture sits above the fold, so it is not lazy-loaded. Its box holds
+4:5 on a phone and 21:9 from md, cropped from the 3:4 and 2:1 captures
+towards Zermatt, so a recapture at those ratios still drops in. The same
+files are home.html's faded backdrop, so the browser fetches each once.
 
 Context:
   map_3d_url — the map URL framed on HOME_3D_CAMERA (apps/public/views.py).
   map_beyond_switzerland — map_beyond_switzerland is on (SNOW-1460), so the
-    heading and coverage line say the Alps, as the map's own strings do.
+    heading says the Alps, as the map's own strings do.
 {% endcomment %}
 {% load i18n static components %}
 <section
-    class="{% card_classes padding='p-4 md:p-5' extra='mb-12 flex flex-col gap-5' %}"
+    class="{% card_classes padding='p-0' extra='mb-12 relative overflow-hidden' %}"
     aria-labelledby="home-3d-heading"
     data-testid="home-3d-card"
 >
-    <a
-        href="{{ map_3d_url }}"
-        class="block rounded-card overflow-hidden border border-border"
-        data-testid="home-3d-card-image"
-    >
+    <a href="{{ map_3d_url }}" class="block" data-testid="home-3d-card-image">
         <picture>
             <source media="(min-width: 768px)" srcset="{% static 'img/home/3d-desktop.jpg' %}">
             <img
                 src="{% static 'img/home/3d-mobile.jpg' %}"
                 width="780"
                 height="1040"
-                class="block w-full h-auto aspect-[3/4] md:aspect-[2/1] object-cover object-top"
+                class="block w-full h-auto aspect-[4/5] md:aspect-[21/9] object-cover object-[45%_58%]"
                 alt="{% trans 'The Snowdesk map in 3D: the Mattertal in relief, from Täsch up past Zermatt to the Matterhorn.' %}"
             >
         </picture>
     </a>
-    <div>
+    {# Over the picture's foot: a fade to the card colour holds the text's #}
+    {# contrast whatever the relief beneath it does.                        #}
+    <div class="absolute inset-x-0 bottom-0 px-4 pt-24 pb-4 md:px-6 md:pt-28 md:pb-6 bg-linear-to-t from-card from-30% via-card/80 via-65% to-transparent">
         {% trans "New · 3D" as card_eyebrow %}
         {% include "includes/_eyebrow.html" with text=card_eyebrow tag="p" class_extra="mb-2" %}
-        <h2 id="home-3d-heading" class="text-xl font-semibold text-text-1 mb-3">
+        <h2 id="home-3d-heading" class="text-xl font-semibold text-text-1 mb-4">
             {% if map_beyond_switzerland %}
                 {% trans "3D visualisations across the Alps" %}
             {% else %}
                 {% trans "3D visualisations (Switzerland only)" %}
             {% endif %}
         </h2>
-        <p class="text-text-2 leading-prose mb-2">
-            {% trans "Tilt the map and the relief stands up: the bowls, ridges and couloirs your line crosses, with your own routes draped over the ground." %}
-        </p>
-        <p class="text-sm text-text-3 mb-4">
-            {% if map_beyond_switzerland %}
-                {% trans "3D covers the Alps for now" %}
-            {% else %}
-                {% trans "3D covers Switzerland for now" %}
-            {% endif %}
-        </p>
         {% trans "Open the map in 3D" as open_3d_label %}
         {% include "includes/_button.html" with label=open_3d_label href=map_3d_url variant="primary" button_id="home-open-3d" %}
     </div>

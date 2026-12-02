@@ -1,0 +1,101 @@
+# Riffle: show this repo's pull requests on a board.
+#
+# Save as .github/workflows/riffle.yml, and add the board's token as the
+# RIFFLE_TOKEN secret (Settings > Secrets and variables > Actions). Whenever a
+# PR changes or CI finishes, this posts the open PRs and their checks to the
+# board. It reads them with the workflow's own GITHUB_TOKEN; Riffle never
+# calls GitHub.
+name: Riffle
+
+on:
+  # pull_request_target, so PRs from forks reach the board too. That's safe
+  # here because this workflow never checks out or runs a PR's code.
+  pull_request_target:
+    types: [opened, reopened, closed, ready_for_review, converted_to_draft, edited, synchronize]
+  # When CI starts and finishes, so each PR's colour follows its checks.
+  # Name your CI workflows here (each workflow's "name:").
+  workflow_run:
+    workflows: ["CI"]
+    types: [requested, completed]
+  # Commit statuses, from CI that runs outside GitHub Actions.
+  status:
+  workflow_dispatch:
+
+permissions:
+  pull-requests: read
+  checks: read
+  statuses: read
+
+jobs:
+  riffle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post the open pull requests to the board
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RIFFLE_URL: https://split-flap.ultraniche.ai/api/boards/ff8c37ca-dbef-4044-be76-d4f85a79584e/github
+          RIFFLE_TOKEN: ${{ secrets.RIFFLE_TOKEN }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          taken_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          # One word for a commit's checks: failing, running, passing or none.
+          checks() {
+            local runs status
+            runs=$(gh api "repos/$REPO/commits/$1/check-runs?per_page=100" --jq '
+              [.check_runs[] | select(.name != "riffle")]
+              | if any(.[]; .conclusion == "failure" or .conclusion == "timed_out"
+                         or .conclusion == "cancelled" or .conclusion == "action_required") then "failing"
+                elif any(.[]; .status != "completed") then "running"
+                elif length > 0 then "passing" else "none" end')
+            status=$(gh api "repos/$REPO/commits/$1/status" --jq '
+              if .total_count == 0 then "none"
+              elif .state == "failure" or .state == "error" then "failing"
+              elif .state == "pending" then "running" else "passing" end')
+            for word in failing running passing; do
+              if [ "$runs" = "$word" ] || [ "$status" = "$word" ]; then echo "$word"; return; fi
+            done
+            echo none
+          }
+
+          # The open PRs, newest first, each with its checks.
+          open=$(gh api "repos/$REPO/pulls?state=open&sort=created&direction=desc&per_page=100" \
+            --jq '[.[] | {sha: .head.sha, draft, title}]')
+          states='{}'
+          for sha in $(jq -r '.[].sha' <<<"$open"); do
+            states=$(jq -c --arg sha "$sha" --arg c "$(checks "$sha")" '. + {($sha): $c}' <<<"$states")
+          done
+          prs=$(jq -c --argjson states "$states" \
+            '[.[] | {title, draft, checks: $states[.sha]}]' <<<"$open")
+
+          # A PR just opened (or ready for review) or merged fills the board for a minute.
+          kind=""
+          if [ "$EVENT_NAME" = pull_request_target ]; then
+            if [ "$ACTION" = closed ] && [ "$MERGED" = true ]; then
+              kind=merged
+            elif [ "$ACTION" = ready_for_review ]; then
+              kind=opened
+            elif [ "$DRAFT" != true ] && { [ "$ACTION" = opened ] || [ "$ACTION" = reopened ]; }; then
+              kind=opened
+            fi
+          fi
+          event=null
+          if [ -n "$kind" ]; then
+            event=$(jq -nc --arg k "$kind" --arg t "$TITLE" --arg a "$AUTHOR" \
+              '{kind: $k, title: $t, author: $a}')
+          fi
+
+          jq -nc --arg repo "$REPO" --arg at "$taken_at" --argjson event "$event" --argjson prs "$prs" \
+            '{repo: $repo, taken_at: $at, event: $event, prs: $prs}' \
+            | curl -fsS --retry 3 -X POST "$RIFFLE_URL" \
+                -H "Authorization: Bearer $RIFFLE_TOKEN" \
+                -H "Content-Type: application/json" \
+                --data-binary @-

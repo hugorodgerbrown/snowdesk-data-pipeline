@@ -10,6 +10,8 @@
  *   pin     a dropped pin: round, with the Places glyph, the placemark
  *           (includes/_icon_pin.html; the favourites star until SNOW-1521,
  *           when every kind of content took one icon everywhere);
+ *   place   a listed village (SNOW-1608): round, with the house glyph
+ *           (includes/_icon_village.html);
  *   summit  an SAC summit or hut: round, with the dot of ink or the ring
  *           the Summits layer draws (SNOW-1294);
  *   region  anything else: the neutral square with the map glyph
@@ -32,7 +34,8 @@
  *   resultTile(row, templates)
  *     The tile for one row, decorative (aria-hidden). ``row`` carries
  *     ``type`` and, for a summit, ``hut``; ``templates`` holds the
- *     ``resort``, ``region`` and ``pin`` <template> elements, each optional.
+ *     ``resort``, ``region``, ``pin`` and ``place`` <template> elements,
+ *     each optional.
  */
 
 // @ts-check
@@ -46,6 +49,7 @@
    *   resort?: HTMLTemplateElement|null,
    *   region?: HTMLTemplateElement|null,
    *   pin?: HTMLTemplateElement|null,
+   *   place?: HTMLTemplateElement|null,
    * }} TileTemplates
    */
 
@@ -92,6 +96,7 @@
       return tile;
     }
     if (row.type === 'pin') return withGlyph(bareTile('pin'), t.pin);
+    if (row.type === 'place') return withGlyph(bareTile('place'), t.place);
     if (row.type === 'resort') return withGlyph(bareTile('resort'), t.resort);
     return withGlyph(bareTile('region'), t.region);
   }

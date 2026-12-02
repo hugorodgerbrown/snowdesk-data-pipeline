@@ -13,6 +13,8 @@ trip_detail (GET /trips/<uuid>/):
   the map payload is emitted inline;
   the edit form prefills the day and time in the ISO shapes an HTML date /
     time input accepts, not the active locale's (SNOW-834).
+  SNOW-1596: the organiser's Shared trip band shows a row per live link,
+    is hidden with none, and a participant gets no band markup at all.
 
 The three fragments (trips:create / trips:edit / trips:delete):
   400 for a plain non-HTMX request (invariant 4);
@@ -56,6 +58,7 @@ from apps.locations.models import Location
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share
+from apps.trips.services.track_shares import mint_track_share
 from tests.factories import (
     DRIFTING_TRACK,
     FieldObservationFactory,
@@ -1649,22 +1652,6 @@ class TestTripPageActions:
         assert f'hx-post="{reverse("trips:delete", args=[uuid])}"' in html
         assert "hx-confirm=" in html
 
-    def test_no_stop_sharing_anywhere(self, client: Client) -> None:
-        """A live link adds no "Shared" line and no Stop sharing."""
-        plan = TripFactory.create()
-        mint_trip_share(plan.created_by, plan.uuid)
-
-        html = _page_html(client, plan)
-
-        for gone in (
-            "Stop sharing",
-            "data-trip-share-revoke",
-            'data-testid="trip-share-note"',
-            'data-testid="trip-share-rotates"',
-            "Shared trip",
-        ):
-            assert gone not in html, gone
-
     def test_no_your_trip_no_time_line(self, client: Client) -> None:
         """Under the title: no attribution for the organiser, no timings."""
         html = _page_html(client, TripFactory.create(tour=True))
@@ -1764,6 +1751,116 @@ class TestTripPageActions:
         ):
             assert absent not in html, absent
         assert 'data-testid="trip-remove-form"' in html
+
+
+def _band_tag(html: str, testid: str) -> str:
+    """Return the opening tag of one part of the Shared trip band."""
+    match = re.search(rf'<div[^>]*data-testid="{testid}"[^>]*>', html)
+    assert match is not None, testid
+    return match.group(0)
+
+
+def _is_hidden(tag: str) -> bool:
+    """Whether an opening tag carries the ``hidden`` attribute."""
+    return re.search(r"\shidden(\s|>|=)", tag) is not None
+
+
+@pytest.mark.django_db
+class TestTripShareBand:
+    """SNOW-1596: the organiser's Shared trip band, a row per live link."""
+
+    def test_hidden_with_no_live_link(self, client: Client, settings: Settings) -> None:
+        """Both rows render, hidden, and so does the band."""
+        _menu_on(settings)
+        html = _page_html(client, TripFactory.create(tour=True))
+
+        assert _is_hidden(_band_tag(html, "trip-share-band"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-trip"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-track"))
+
+    def test_the_trip_row_shows_while_its_link_is_live(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """Shared trip, with its Stop sharing; the track row stays hidden."""
+        _menu_on(settings)
+        trip = TripFactory.create(tour=True)
+        mint_trip_share(trip.created_by, trip.uuid)
+
+        html = _page_html(client, trip)
+
+        assert not _is_hidden(_band_tag(html, "trip-share-band"))
+        assert not _is_hidden(_band_tag(html, "trip-share-band-trip"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-track"))
+        assert f'data-trip-share-revoke="{trip.uuid}"' in html
+        assert "Shared trip" in html
+
+    def test_the_track_row_shows_while_its_link_is_live(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """Shared track, with its own Stop sharing; the trip row hidden."""
+        _menu_on(settings)
+        trip = TripFactory.create(tour=True)
+        mint_track_share(trip.created_by, trip.uuid)
+
+        html = _page_html(client, trip)
+
+        assert not _is_hidden(_band_tag(html, "trip-share-band"))
+        assert _is_hidden(_band_tag(html, "trip-share-band-trip"))
+        assert not _is_hidden(_band_tag(html, "trip-share-band-track"))
+        assert f'data-trip-track-share-revoke="{trip.uuid}"' in html
+        assert "Shared track" in html
+
+    def test_both_rows_show_while_both_links_are_live(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """Two rows, two Stop sharings."""
+        _menu_on(settings)
+        trip = TripFactory.create(tour=True)
+        mint_trip_share(trip.created_by, trip.uuid)
+        mint_track_share(trip.created_by, trip.uuid)
+
+        html = _page_html(client, trip)
+
+        assert not _is_hidden(_band_tag(html, "trip-share-band"))
+        assert not _is_hidden(_band_tag(html, "trip-share-band-trip"))
+        assert not _is_hidden(_band_tag(html, "trip-share-band-track"))
+        assert f'data-trip-share-revoke="{trip.uuid}"' in html
+        assert f'data-trip-track-share-revoke="{trip.uuid}"' in html
+
+    def test_the_band_sits_above_the_page_shell(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """Full width under the site bar, before <main>."""
+        _menu_on(settings)
+        trip = TripFactory.create(tour=True)
+        mint_trip_share(trip.created_by, trip.uuid)
+
+        html = _page_html(client, trip)
+
+        assert html.index('data-testid="trip-share-band"') < html.index("<main")
+
+    def test_a_participant_gets_no_band(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """Not even hidden markup: the band is the organiser's."""
+        _menu_on(settings)
+        trip = TripFactory.create(tour=True)
+        mint_trip_share(trip.created_by, trip.uuid)
+        mint_track_share(trip.created_by, trip.uuid)
+        reader = UserFactory.create()
+        join_trip(reader, trip)
+
+        html = _page_html(client, trip, viewer=reader)
+
+        for absent in (
+            "data-trip-share-band",
+            "data-trip-share-revoke",
+            "data-trip-track-share-revoke",
+            "Stop sharing",
+            "Shared trip",
+            "Shared track",
+        ):
+            assert absent not in html, absent
 
 
 @pytest.mark.django_db

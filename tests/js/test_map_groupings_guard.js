@@ -177,7 +177,7 @@ beforeAll(async () => {
   );
 
   vi.resetModules();
-  // SNOW-618: map.js's search box delegates to this; home.html loads it
+  // SNOW-618: map.js's search box delegates to this; map.html loads it
   // immediately before map.js, and map.js does not guard for its absence.
   await import('../../static/js/search_core.js');
   // SNOW-623: map.js's choropleth paint delegates to this.

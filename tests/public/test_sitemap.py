@@ -451,6 +451,10 @@ class TestStaticViewSitemap:
                 f"{route} returned {response.status_code}"
             )
 
+    def test_the_claude_page_is_listed(self, client: Client) -> None:
+        """SNOW-1606: /claude/ is in the static section."""
+        assert f"{reverse('public:claude')}</loc>" in _sitemap(client)
+
     @pytest.mark.parametrize(
         "excluded",
         ["/account/", "/favourites/", "/observations/", "/examples/"],
@@ -534,6 +538,13 @@ class TestLocationWeatherSitemap:
         favourite.location.name = "Secret col"
         favourite.location.save(update_fields=["name"])
 
+        assert not any("/weather/" in loc for loc in _locs(client))
+
+    def test_a_listed_place_is_excluded(self, client: Client) -> None:
+        """SNOW-1608: a place is public and named, but its page is noindex."""
+        place = LocationFactory.create(place=True, name="Bruson")
+
+        assert place.get_absolute_url()
         assert not any("/weather/" in loc for loc in _locs(client))
 
     def test_listed_url_resolves_and_lastmod_is_the_weather_fetch(

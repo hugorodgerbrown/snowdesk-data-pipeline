@@ -193,16 +193,16 @@ class TestHomepage3dBranding:
     def test_the_card_renders_between_the_daily_read_and_the_features(
         self, client: Client
     ) -> None:
-        """With map_3d alone, signed in: the card, in place, with its copy and CTA.
+        """With map_3d alone, signed in: the card, in place, with its heading and CTA.
 
         Today's conditions lead: the daily read sits above the 3D card (Hugo,
-        2026-11-17).
+        2026-11-17). The card is the picture, so it carries no paragraph and
+        no coverage line (option A2, Hugo, 2026-11-30).
         """
         self._rated_day()
         client.force_login(UserFactory.create())
         body = client.get("/").content.decode()
 
-        assert 'data-testid="wordmark-3d"' in body
         assert (
             body.index('id="home-heading"')
             < body.index('data-testid="home-daily-read"')
@@ -212,11 +212,8 @@ class TestHomepage3dBranding:
         card = self._card(body)
         assert "New · 3D" in card
         assert "3D visualisations (Switzerland only)" in card
-        assert (
-            "Tilt the map and the relief stands up: the bowls, ridges and couloirs "
-            "your line crosses, with your own routes draped over the ground."
-        ) in card
-        assert "3D covers Switzerland for now" in card
+        assert "Tilt the map" not in card
+        assert "3D covers" not in card
         assert f'href="{self.MAP_3D_HREF}"' in card
         assert 'id="home-open-3d"' in card
         assert "3-D" not in card
@@ -229,7 +226,6 @@ class TestHomepage3dBranding:
         card = self._card(client.get("/").content.decode())
 
         assert "3D visualisations across the Alps" in card
-        assert "3D covers the Alps for now" in card
         assert "Switzerland" not in card
 
     @override_flag("map_3d", active=True)
@@ -244,6 +240,20 @@ class TestHomepage3dBranding:
         assert 'height="1040"' in card
         assert 'alt="The Snowdesk map in 3D: the Mattertal' in card
         assert 'loading="lazy"' not in card
+
+    @override_flag("map_3d", active=True)
+    def test_the_faded_backdrop_shows_with_the_card(self, client: Client) -> None:
+        """Inside the flag the body carries the 3D backdrop class (2026-11-30)."""
+        body = client.get("/").content.decode()
+
+        assert re.search(r'<body class="[^"]*\bhome-3d-backdrop\b', body)
+
+    @override_flag("map_3d", active=False)
+    def test_no_backdrop_outside_the_flag(self, client: Client) -> None:
+        """Outside the flag the page keeps its plain background."""
+        body = client.get("/").content.decode()
+
+        assert "home-3d-backdrop" not in body
 
     @pytest.mark.parametrize("flag", [True, False])
     def test_the_old_tilted_hero_image_is_gone(
@@ -262,7 +272,6 @@ class TestHomepage3dBranding:
         client.force_login(UserFactory.create())
         body = client.get("/").content.decode()
 
-        assert 'data-testid="wordmark-3d"' not in body
         assert 'data-testid="home-3d-card"' not in body
         assert "view=3d" not in body
         assert "Stay avi-savvy" in body
@@ -272,7 +281,6 @@ class TestHomepage3dBranding:
         """Since the launch a signed-out visitor inside the flag gets the card."""
         body = client.get("/").content.decode()
 
-        assert 'data-testid="wordmark-3d"' in body
         assert 'data-testid="home-3d-card"' in body
         assert "view=3d" in body
 
@@ -323,11 +331,12 @@ class TestHomepageAskClaudeCard:
         assert "Snowdesk in your AI assistant" in card
         assert "Free with a Snowdesk account." in card
 
-    def test_links_to_the_help_topic(self, client: Client) -> None:
-        """No other public page says how to connect, so the card links there."""
+    def test_links_to_the_claude_page(self, client: Client) -> None:
+        """SNOW-1606: the card opens /claude/, where connecting is explained."""
         body = client.get("/").content.decode()
 
-        assert f'href="{reverse("public:help")}#help-topic-claude"' in body
+        assert f'href="{reverse("public:claude")}"' in body
+        assert "#help-topic-claude" not in body
 
     @pytest.mark.parametrize("name", ["mcp-mobile.jpg", "mcp-desktop.jpg"])
     def test_both_captures_exist(self, name: str) -> None:
@@ -549,6 +558,8 @@ class TestLegacyMapLinksOnRoot:
             "d=2026-02-16",
             "panel=reports",
             "route_share=abc123",
+            # SNOW-1603: a weather point link minted against / still lands.
+            "weather=vtPEc23P-_0",
             "d=2026-02-16&panel=favourites",
             "utm_source=x&d=2026-02-16",
         ],

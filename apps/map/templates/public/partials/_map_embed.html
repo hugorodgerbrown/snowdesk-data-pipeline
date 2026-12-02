@@ -41,9 +41,9 @@ Optional context:
   show_tour_offer     — bool (default False): when True, renders the
                         "?" menu, the walkthroughs and the hidden
                         #map-tour-offer card, "What's the plan?", which
-                        static/js/map_tour_offer.js shows a first visit
-                        once per device, after the map settles, and the
-                        menu's "Where to start" reopens (SNOW-1573).
+                        the menu's "Where to start" opens
+                        (static/js/map_tour_offer.js, SNOW-1573). It no
+                        longer opens by itself (30 Nov 2026).
   terrain_filter_eligible — bool: also renders the hidden
                         #map-slopes-notice card (SNOW-1378), which
                         static/js/map_slopes_notice.js shows once per device
@@ -54,9 +54,9 @@ Optional context:
                         static/js/map_help.js's first-load auto-start is
                         skipped — the tour then only opens on request:
                         help mode's "Walkthrough", from the "?" menu. map.html
-                        passes False: a first visit is asked what it came
-                        to do, after the map has settled, rather than the
-                        tour starting itself over a map not yet seen.
+                        passes False: a first visit lands on the plain
+                        map, with the tour and "What's the plan?" one
+                        press away under "?".
 {% endcomment %}
 {# SNOW-188: Hidden SVG sprite for country flags shown in the search   #}
 {# result badge. Extracted to a shared include (SNOW-162) so the      #}
@@ -92,6 +92,8 @@ Optional context:
     data-resort-sheet-url="{% url 'public:resort_sheet_partial' slug='__SLUG__' %}"
     data-favourite-sheet-url="{% url 'public:favourite_sheet_partial' uuid='00000000-0000-0000-0000-000000000000' %}"
     data-location-sheet-url="{% url 'public:location_sheet_partial' %}"
+    {# SNOW-1608: a listed place's sheet; eleven characters, the short id's. #}
+    data-place-sheet-url="{% url 'public:place_sheet_partial' short_id='__SHORTID__' %}"
     data-bulletin-groupings-url="{% url 'api:bulletin_groupings_geojson' %}"
     data-default-basemap-key="{{ default_basemap_key }}"
     {# SNOW-872: the map's opening view — which providers' bulletins are      #}
@@ -159,6 +161,8 @@ Optional context:
     {# SNOW-1294: SAC's summits and huts as search rows, under the same    #}
     {# flag — picking one opens the ski-touring layer's tours list.        #}
     {% if route_drawing_enabled %}data-ski-summits-url="{% url 'api:ski_summits_json' %}"{% endif %}
+    {# SNOW-1608: the listed places as search rows, for every reader.      #}
+    data-places-url="{% url 'api:places_json' %}"
     {# SNOW-1417: an area download carries the SAC tours inside it — the   #}
     {# boxes ski_tours.js loads, and each tour's Feature and profile. The  #}
     {# two templates carry the nil uuid, which the download replaces.      #}
@@ -269,6 +273,27 @@ Optional context:
         {% url 'public:help' as map_unavailable_cta_href %}
         {% include "includes/_callout.html" with kind="warning" heading=map_unavailable_heading body=map_unavailable_body cta_label=map_unavailable_cta cta_href=map_unavailable_cta_href %}
     </div>
+    {# SNOW-1597: the map data credits while full map is on, when the (i)   #}
+    {# card that holds them is hidden with every other control. map.js      #}
+    {# writes the same string it writes there; CSS shows the group only     #}
+    {# under html[data-full-map] (static/css/map.css). SNOW-1605: folded    #}
+    {# behind a small (i) in the corner. map_full_map.js opens them when    #}
+    {# full map turns on or boots on, and folds them at the reader's own    #}
+    {# pan or zoom; the credits show while aria-expanded is "true", drawn   #}
+    {# to the button's left (row-reverse) so CSS can follow the button.     #}
+    <div id="map-full-credits-group" class="map-full-credits-group">
+        <button
+            id="map-full-credits-toggle"
+            type="button"
+            class="map-full-credits-toggle"
+            aria-expanded="false"
+            aria-controls="map-full-credits"
+            aria-label="{% trans "Map credits" %}"
+        >
+            {% include "includes/_icon_info.html" with size=16 %}
+        </button>
+        <p id="map-full-credits" class="map-full-credits text-caption text-text-3"></p>
+    </div>
     {# SNOW-1294: search also finds SAC's summits and huts where the      #}
     {# ski-touring layer exists (the route_drawing flag), so it says so.  #}
     {% if route_drawing_enabled %}
@@ -353,6 +378,10 @@ Optional context:
         {# placemark (the favourites star until SNOW-1521).                #}
         <template id="search-pin-icon-template">
             {% include "includes/_icon_pin.html" with svg_class="search-result-pin" %}
+        </template>
+        {# SNOW-1608: a listed place's row leads with the village house. #}
+        <template id="search-place-icon-template">
+            {% include "includes/_icon_village.html" with svg_class="search-result-pin" %}
         </template>
     </div>
     {# SNOW-475: fixed centre pin for touch-friendly placement. Shown by     #}
@@ -1898,7 +1927,7 @@ Optional context:
     {# browser, on a short screen and in the app. 18 Nov 2026: ten, in the    #}
     {# order the screen reads — Read the map (colour, a region, the day),     #}
     {# Find (search, Saved), Move (zoom and north, locate, Layers, 3D) and    #}
-    {# Help.                                                                  #}
+    {# Help. SNOW-1597: eleven, full map's header roundel closing Move.       #}
     {# What each attribute does (map_help.js reads all of them):               #}
     {#   data-help-target   one selector, a comma-separated list (one ring     #}
     {#                      each, the card beside the first), "a | b" for the  #}
@@ -2062,6 +2091,12 @@ Optional context:
                 </p>
             </li>
         {% endif %}
+        {# SNOW-1597: full map, the header roundel that clears the screen. #}
+        <li data-help-target="#map-full-toggle" data-help-chapter="move" data-help-title='{% trans "Full map" %}'>
+            <p data-help-body>
+                {% trans "Hide every control and give the whole screen to the map. Tap it again to bring them back." %}
+            </p>
+        </li>
         {# The tour explains its own trigger, and this is where a user who has #}
         {# just been shown it learns how to get back to it: the "?", or in the #}
         {# installed app, which hides the "?", the Help tab. The copy names    #}
@@ -2166,15 +2201,15 @@ Optional context:
         </div>
     </div>
     {% if show_tour_offer %}
-        {# "What's the plan?" (SNOW-1573): the card a first visit opens on,  #}
-        {# and the "?" menu's "Where to start". Each row hands off to a      #}
+        {# "What's the plan?" (SNOW-1573): the card the "?" menu's "Where to #}
+        {# start" opens; never by itself since 30 Nov 2026. Each row hands off to a #}
         {# guide that already exists: the danger row turns help mode on and  #}
         {# opens the first popular resort's region (resort_guide_popular),  #}
         {# the resort row starts the "Find a resort" walkthrough, and the    #}
         {# tour row is the example route's walkthrough while one is set      #}
         {# (example_route_url). "Just show me the map" closes it.            #}
-        {# static/js/map_tour_offer.js runs it; why it replaced the help-    #}
-        {# mode landing: docs/decisions/a-first-visit-asks-whats-the-plan.md. #}
+        {# static/js/map_tour_offer.js runs it; its history:                 #}
+        {# docs/decisions/a-first-visit-asks-whats-the-plan.md.              #}
         {# Rendered HIDDEN; role="region" rather than dialog: it is not      #}
         {# modal and the map stays usable around it. The ids are SNOW-1117's, #}
         {# kept so nothing that reads them moves.                            #}
@@ -2505,6 +2540,10 @@ Optional context:
     {# static/js/route_rail.js opens it.                                    #}
     {% include "includes/_route_rail.html" %}
 </div>
+{# SNOW-1603: a ?weather=<short_id> arrival, resolved by the view to the   #}
+{# point's coordinates (apps.map.views._weather_deep_link) and read by     #}
+{# map.js's openWeatherDeepLink through pwaWeatherCore.readWeatherDeepLink. #}
+{% if weather_deep_link %}{{ weather_deep_link|json_script:"map-weather-deep-link" }}{% endif %}
 {# SNOW-492: per-overlay "unavailable offline" toasts. Hidden by default;   #}
 {# map.js reveals the matching id (remove `hidden`, add `flex` — see        #}
 {# _toast.html's display note) when an overlay's fetch fails offline AND   #}
@@ -2776,6 +2815,9 @@ Optional context:
     <span data-string="search-group-regions">{% trans "Regions" %}</span>
     <span data-string="search-group-pinned">{% trans "Pinned regions" %}</span>
     <span data-string="search-group-pinned-resorts">{% trans "Pinned resorts" %}</span>
+    {# SNOW-1608: a listed place's row — its kind word and its group.     #}
+    <span data-string="search-type-place">{% trans "Village" %}</span>
+    <span data-string="search-group-places">{% trans "Places" %}</span>
     {# SNOW-1294: an SAC summit or hut row — its kind, its group, and its   #}
     {# line, "Summit · 3,159 m · 4 SAC tours".                              #}
     <span data-string="search-type-summit">{% trans "Summit" %}</span>

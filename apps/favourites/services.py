@@ -1,10 +1,11 @@
 """
 apps/favourites/services.py — Business logic for creating and deleting Favourites.
 
-Provides ``create_favourite``, ``create_resort_favourite`` and
-``delete_favourite`` — the mutating entry points used by
-``apps/favourites/views.py`` — plus ``delete_favourites_for_user``, the
-whole-roster variant account erasure calls, and
+Provides ``create_favourite``, ``create_resort_favourite``, ``save_place``
+(SNOW-1608: a listed place, saved as itself) and ``delete_favourite`` —
+the mutating entry points used by ``apps/favourites/views.py`` — plus
+``delete_favourites_for_user``, the whole-roster variant account erasure
+calls, and
 ``delete_favourite_instance``, the one-row delete all of them and
 ``FavouriteAdmin`` share.
 
@@ -52,6 +53,72 @@ class FavouriteLimitReached(Exception):
 
 class ResortNotGeocoded(Exception):
     """Raised when a Resort has no latitude/longitude to favourite from."""
+
+
+class NotAPlace(Exception):
+    """Raised when ``save_place`` is given a Location that is not a listed place."""
+
+
+def save_place(user: "User", location: Location) -> Favourite:
+    """Save a listed place for a user, or return the row already saving it.
+
+    SNOW-1608. Unlike every other create here, nothing is minted: the
+    favourite's ``location`` IS the listed place, so the place's page,
+    sheet and search row are the reader's saved place, and a resort later
+    created at it is what they then see. ``name`` snapshots the place's, so
+    the row still reads right if staff remove the place, when it becomes an
+    ordinary pin. No elevation or address call: the place carries its own.
+
+    Idempotent on an existing ``(user, location)`` favourite, with the
+    partial-unique constraint as the race backstop (as
+    ``create_resort_favourite``).
+
+    Args:
+        user: The authenticated user saving the place.
+        location: A listed place (``Location.objects.places()``).
+
+    Returns:
+        The newly created (or pre-existing) Favourite.
+
+    Raises:
+        NotAPlace: ``location`` is not an uncurated listed place.
+        FavouriteLimitReached: When the user already holds
+            ``settings.FAVOURITES_MAX_PER_USER`` favourites.
+
+    """
+    existing = Favourite.objects.filter(user=user, location=location).first()
+    if existing is not None:
+        return existing
+    if not Location.objects.places().filter(pk=location.pk).exists():
+        raise NotAPlace(f"Location {location.pk} is not a listed place.")
+    region = region_for_point(location.latitude, location.longitude)
+    try:
+        with transaction.atomic():
+            # Lock the user row before the cap check — see create_favourite.
+            get_user_model().objects.select_for_update().get(pk=user.pk)
+            if (
+                Favourite.objects.for_user(user).count()
+                >= settings.FAVOURITES_MAX_PER_USER
+            ):
+                raise FavouriteLimitReached(
+                    f"User {user.pk} has reached the "
+                    f"{settings.FAVOURITES_MAX_PER_USER}-favourite limit."
+                )
+            favourite = Favourite.objects.create(
+                user=user, name=location.name, location=location, region=region
+            )
+    except IntegrityError:
+        existing = Favourite.objects.filter(user=user, location=location).first()
+        if existing is None:
+            raise
+        return existing
+    logger.info(
+        "Place saved: user=%s location=%s region=%s",
+        user.pk,
+        location.pk,
+        region.region_id if region else None,
+    )
+    return favourite
 
 
 def create_favourite(

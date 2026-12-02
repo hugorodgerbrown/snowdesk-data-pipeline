@@ -474,9 +474,9 @@ interface Window {
   /** static/js/map.js — the keys the map mode holds off the map, for the modules that draw their own layers: isSuppressed(key) / hold(key, active) (SNOW-1421). */
   pwaMapModeState: { isSuppressed: (key: string) => boolean; hold: (key: string, active: boolean) => void };
   /**
-   * static/js/map_mode.js — the Dated / Terrain toggle (SNOW-1394). Absent
-   * off the map_modes flag. toConditionsToday() switches to Dated on today
-   * (SNOW-1422).
+   * static/js/map_mode.js — the Conditions switch (SNOW-1394, SNOW-1586).
+   * Absent off the map_modes flag. toConditionsToday() switches Conditions
+   * on, on today (SNOW-1422); the calendar's Today calls it.
    */
   pwaMapMode?: {
     get: () => string;
@@ -509,6 +509,27 @@ interface Window {
   /** static/js/map_compass.js — attach(map, button) binds a compass to one map and returns its detach; /map/ attaches at parse time, the GPX Explorer per map (SNOW-1449, SNOW-1543). */
   pwaMapCompass?: {
     attach: (map: any, button: HTMLElement) => () => void;
+  };
+  /** static/js/map_full_map_core.js — full map's rules: KEY, ATTRIBUTE, read(storage), write(storage, on), next(on), isRotated(bearing) (SNOW-1597). */
+  pwaMapFullMapCore?: {
+    KEY: string;
+    ATTRIBUTE: string;
+    ROTATED_DEGREES: number;
+    read: (storage: Storage | null) => boolean;
+    write: (storage: Storage | null, on: boolean) => boolean;
+    next: (on: boolean) => boolean;
+    isRotated: (bearing: number) => boolean;
+    /** SNOW-1605: whether full map's corner credits show after an event. */
+    creditsOpen: (
+      event: 'enter' | 'tap' | 'move' | 'exit',
+      open: boolean,
+      detail?: { user?: boolean },
+    ) => boolean;
+  };
+  /** static/js/map_full_map.js — full map on /map/: isOn() and set(on) (SNOW-1597). */
+  pwaMapFullMap?: {
+    isOn: () => boolean;
+    set: (on: boolean) => void;
   };
   /** static/js/explorer_3d.js — the GPX Explorer's 3D view: attach(map, options) binds the 3D | 2D switch to one map and returns its detach (SNOW-1543). */
   pwaExplorer3d?: {

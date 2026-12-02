@@ -10,6 +10,9 @@ the map page's saved-pins feature (SNOW-413) and the favourite detail card
 - ``favourite_create_from_resort`` (POST) — SNOW-499: creates a Favourite
   from a public ``regions.Resort`` (the resort-pin popup's star), returns
   the same saved-pin partial as ``favourite_create``.
+- ``favourite_save_place`` (POST) — SNOW-1608: saves a listed place (the
+  place sheet's star, through the client mutation queue) as itself, by its
+  ``short_id``; returns the saved-pin partial, as the two creates above.
 - ``favourite_resort_toggle`` (POST) — SNOW-504: a simple, online-only
   toggle of the ``(user, resort)`` Favourite for the resort detail page's
   favourite button — creates via ``create_resort_favourite`` if absent,
@@ -91,6 +94,7 @@ from apps.favourites.models import Favourite
 from apps.favourites.relevance import annotate_problem_relevance
 from apps.favourites.services import (
     FavouriteLimitReached,
+    NotAPlace,
     ResortNotGeocoded,
     create_favourite,
     create_region_favourite,
@@ -98,9 +102,11 @@ from apps.favourites.services import (
     delete_favourite,
     delete_region_favourite,
     region_alert_switch,
+    save_place,
     set_region_alerts,
 )
-from apps.favourites.today import build_places
+from apps.favourites.today import build_places, place_states
+from apps.locations.models import Location
 from apps.locations.services.what3words import what3words_map_url
 from apps.public.bulletin_panels import problem_cards_for_bulletin
 from apps.public.templatetags.snowdesk_time import danger_level_digit
@@ -357,6 +363,65 @@ def favourite_create_from_resort(request: HttpRequest) -> HttpResponse:
     except ResortNotGeocoded:
         return HttpResponse("This resort has no location set yet.", status=422)
 
+    return render(
+        request,
+        "favourites/partials/_favourite.html",
+        {"favourite": favourite},
+    )
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate="10/m", block=False)
+def favourite_save_place(request: HttpRequest) -> HttpResponse:
+    """Save a listed place for the user and return the saved-pin partial.
+
+    SNOW-1608. Entry point is the place sheet's star on a place
+    (``_place_sheet_body.html``, ``static/js/map_place_sheet.js``), through
+    the client mutation queue, so the error contract is
+    ``favourite_create_from_resort``'s: every permanent failure is a non-retry
+    4xx.
+
+    Request body:
+    - ``short_id`` — the place's ``Location.short_id``.
+
+    Errors:
+        403 — anonymous request.
+        400 — non-HTMX request; missing ``short_id``.
+        404 — no listed place has that short id (a removed one included).
+        409 — the user has reached ``settings.FAVOURITES_MAX_PER_USER``.
+        429 — rate limit exceeded (> 10 creations/min per user).
+
+    Args:
+        request: The incoming HTMX POST request.
+
+    Returns:
+        Rendered saved-pin or limit-reached partial, or an error response.
+
+    """
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before saving another pin.",
+            status=429,
+        )
+    short_id = request.POST.get("short_id", "").strip()
+    if not short_id:
+        return HttpResponse("short_id is required.", status=400)
+    location = Location.objects.filter(short_id=short_id, listed=True).first()
+    if location is None:
+        return HttpResponse("Place not found.", status=404)
+    try:
+        favourite = save_place(request.user, location)
+    except NotAPlace:
+        # Curated since the sheet drew: the resort's own star saves it.
+        return HttpResponse("This place is now a resort.", status=404)
+    except FavouriteLimitReached:
+        logger.info("Place save blocked: user=%s hit the cap", request.user.pk)
+        return render(
+            request, "favourites/partials/_favourite_limit.html", {}, status=409
+        )
     return render(
         request,
         "favourites/partials/_favourite.html",
@@ -1110,10 +1175,12 @@ def places(request: HttpRequest) -> HttpResponse:
     if not request.user.is_authenticated:
         return HttpResponse("Authentication required.", status=403)
 
-    favourites = Favourite.objects.for_user(request.user).select_related(
-        "region", "location", "resort", "resort__region"
+    favourites = list(
+        Favourite.objects.for_user(request.user).select_related(
+            "region", "location", "resort", "resort__region"
+        )
     )
-    listed = build_places(favourites)
+    listed = build_places(favourites, place_states(favourites))
     pins = [pin.favourite for group in listed.regions for pin in group.pins]
     pins += [pin.favourite for pin in listed.elsewhere]
     _attach_share_text(request, pins)
@@ -1144,6 +1211,13 @@ def favourites_geojson(request: HttpRequest) -> JsonResponse:
     match ``resorts.geojson``'s ``id`` (SNOW-796) and because this feed,
     though per-user, is still a feed. Not ``@require_htmx`` — consumed by the map's
     saved-pins layer via a JS ``fetch()`` call, not an HTMX swap.
+
+    SNOW-1608: ``kind`` is ``"place"`` for a saved listed place, with its
+    ``short_id`` (the map opens the place's sheet from it; ``null`` on every
+    other feature), ``"resort"`` for a saved resort and ``"pin"`` for the
+    rest. A saved place a resort has since been created at reads as that
+    resort — ``kind`` and the resort fields — and one staff removed reads as
+    a pin (``apps.favourites.today.place_states``).
 
     SNOW-658: ``created_at`` is an ISO-8601 timestamp, and it is on the
     feature rather than behind a per-pin fetch because the pin popup that
@@ -1176,6 +1250,7 @@ def favourites_geojson(request: HttpRequest) -> JsonResponse:
         .listed()
         .select_related("resort__region", "region", "location")
     )
+    states = place_states(favourites)
 
     features: list[dict[str, Any]] = []
     for favourite in favourites:
@@ -1186,6 +1261,8 @@ def favourites_geojson(request: HttpRequest) -> JsonResponse:
             "uuid": str(favourite.uuid),
             "name": favourite.name,
             "created_at": favourite.created_at.isoformat(),
+            "kind": "pin",
+            "short_id": None,
             "resort_slug": None,
             "resort_name": None,
             "resort_region_id": None,
@@ -1197,7 +1274,13 @@ def favourites_geojson(request: HttpRequest) -> JsonResponse:
             properties["region_id"] = favourite.region.region_id
             properties["region_name"] = favourite.region.name
         resort = favourite.resort
+        if favourite.pk in states:
+            resort = states[favourite.pk]
+            if resort is None:
+                properties["kind"] = "place"
+                properties["short_id"] = location.short_id
         if resort is not None:
+            properties["kind"] = "resort"
             properties["resort_slug"] = resort.slug
             properties["resort_name"] = resort.name
             # The resort's own region, not the favourite's snapshot: search

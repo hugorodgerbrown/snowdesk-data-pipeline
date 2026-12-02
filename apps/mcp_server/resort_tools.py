@@ -10,7 +10,8 @@ time — on the environment the connector points at:
 * ``find_resorts`` — a worklist: resorts filtered by region, country, kind,
   a field that is still empty, or ``needs_review``, prominent ones first.
 * ``update_resort`` — **writes.** Corrects editorial fields.
-* ``create_resort`` — **writes.** Adds a resort at a coordinate.
+* ``create_resort`` — **writes.** Adds a resort at a coordinate, or curates
+  a listed place into one (``place``, SNOW-1608).
 * ``retire_resort`` / ``restore_resort`` — **write.** Retire a resort as a
   soft delete, and bring it back (SNOW-1404). Nothing is deleted: the row,
   its pin, its curated places and every favourite of it are kept.
@@ -57,6 +58,7 @@ from django.db.models import Case, IntegerField, Q, QuerySet, Value, When
 from django.utils import timezone
 from rapidfuzz import fuzz
 
+from apps.locations.models import Location
 from apps.mcp_server import resolvers
 from apps.mcp_server.normalise import normalise
 from apps.mcp_server.tools import ToolError, ToolSpec, _require_str
@@ -741,8 +743,14 @@ def create_resort(
     source: str,
     commit: bool,
     actor: Any,
+    place: Location | None = None,
 ) -> dict[str, Any]:
     """Preview or commit a new resort at a coordinate.
+
+    SNOW-1608: with ``place``, the resort is curated from a listed place —
+    that very row becomes its pin (``set_resort_pin(place=…)``), so the
+    place stops being one: search shows the resort, its sheet is the
+    resort's, and readers who saved it see the resort.
 
     The region comes from the point; the canton, when not given, from the
     region's resorts. A resort outside Switzerland takes no canton
@@ -761,6 +769,8 @@ def create_resort(
         source: Where the resort comes from; recorded with it.
         commit: False to preview, True to write.
         actor: The staff user creating it.
+        place: A listed place to curate into the resort, at its own
+            coordinate (``latitude``/``longitude`` are the place's).
 
     Returns:
         The new resort's fields (``uuid`` and ``slug`` only once
@@ -817,6 +827,7 @@ def create_resort(
         "fields": values,
         "duplicates": duplicates,
         "why_it_matters_check": _sentence_check(values),
+        "place": place.short_id if place is not None else None,
     }
     if same_region:
         existing = same_region[0]
@@ -856,7 +867,7 @@ def create_resort(
         setattr(resort, field, value)
     with transaction.atomic():
         resort.save()
-        set_resort_pin(resort, latitude, longitude)
+        set_resort_pin(resort, latitude, longitude, place=place)
         set_fields = [
             f"{field}: {value!r}"
             for field, value in values.items()
@@ -867,7 +878,9 @@ def create_resort(
             resort,
             ADDITION,
             f"Created via the ops MCP server in {region.region_id} at "
-            f"({latitude}, {longitude}) — {'; '.join(set_fields)}. Source: {source}",
+            f"({latitude}, {longitude})"
+            + (f" from place {place.short_id}" if place is not None else "")
+            + f" — {'; '.join(set_fields)}. Source: {source}",
         )
     return {
         **preview,
@@ -1169,16 +1182,50 @@ def _handle_create_resort(arguments: dict[str, Any], actor: Any) -> dict[str, An
         raise ToolError(
             "Pass the name as 'name'; a created resort always needs review."
         )
+    place = _place(arguments)
+    if place is not None:
+        # SNOW-1608: a place is curated where it is.
+        latitude, longitude = place.latitude, place.longitude
+        for key, value in (("latitude", latitude), ("longitude", longitude)):
+            given = arguments.get(key)
+            if given is not None and given != value:
+                raise ToolError(
+                    f"'{key}' must be omitted with 'place': a place is curated "
+                    "at its own point."
+                )
+    else:
+        latitude = _coordinate(arguments, "latitude", 90)
+        longitude = _coordinate(arguments, "longitude", 180)
     return create_resort(
         _require_str(arguments, "name").strip(),
-        _coordinate(arguments, "latitude", 90),
-        _coordinate(arguments, "longitude", 180),
+        latitude,
+        longitude,
         (_optional_str(arguments, "canton") or "").upper(),
         fields,
         _source(arguments),
         _commit(arguments),
         actor,
+        place=place,
     )
+
+
+def _place(arguments: dict[str, Any]) -> Location | None:
+    """Return the listed place ``create_resort``'s ``place`` names, or None.
+
+    Raises:
+        ToolError: The short id names no uncurated listed place.
+
+    """
+    short_id = _optional_str(arguments, "place")
+    if short_id is None:
+        return None
+    place = Location.objects.places().filter(short_id=short_id).first()
+    if place is None:
+        raise ToolError(
+            f"No listed place has short id {short_id!r}; it may already be a "
+            "resort, or have been removed."
+        )
+    return place
 
 
 def _handle_retire_resort(arguments: dict[str, Any], actor: Any) -> dict[str, Any]:
@@ -1323,7 +1370,9 @@ RESORT_TOOLS: dict[str, ToolSpec] = {
             "committing. A created "
             "resort is flagged needs_review until its pin is confirmed on "
             "the map, and recorded with its source in the admin History. "
-            + _FIELDS_DESCRIPTION
+            "To curate a listed place into a resort, pass its short id as "
+            "'place' and omit the coordinate: the place's own point becomes "
+            "the resort's pin, and it stops being a place. " + _FIELDS_DESCRIPTION
         ),
         input_schema={
             "type": "object",
@@ -1331,6 +1380,13 @@ RESORT_TOOLS: dict[str, ToolSpec] = {
                 "name": {"type": "string", "description": "The resort's name."},
                 "latitude": {"type": "number"},
                 "longitude": {"type": "number"},
+                "place": {
+                    "type": "string",
+                    "description": (
+                        "A listed place's short id, to curate it into this "
+                        "resort; omit latitude and longitude with it."
+                    ),
+                },
                 "canton": {
                     "type": "string",
                     "description": (
@@ -1345,7 +1401,7 @@ RESORT_TOOLS: dict[str, ToolSpec] = {
                 "source": _SOURCE_SCHEMA,
                 "commit": _COMMIT_SCHEMA,
             },
-            "required": ["name", "latitude", "longitude", "source", "commit"],
+            "required": ["name", "source", "commit"],
         },
         handler=_handle_create_resort,
         writes=True,

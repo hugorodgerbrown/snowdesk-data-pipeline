@@ -153,6 +153,37 @@ def test_alert_place_switch(client_for: Client, account: Account) -> None:
 
 
 @pytest.mark.usefixtures("alerts_flag")
+def test_a_dropped_pin_is_listed_with_its_own_switch(
+    client_for: Client, account: Account
+) -> None:
+    """A dropped pin earns snow alerts, so Your places lists it (SNOW-1575)."""
+    account.notify_when = Account.NotifyWhen.CHANGES
+    account.save()
+    pin = FavouriteFactory.create(user=account.user, name="Col des Mines")
+    body = client_for.get("/account/settings/").content.decode()
+    places = body[body.index('data-testid="alert-places"') :]
+    assert places.index("Martigny-Verbier") < places.index("Col des Mines")
+    assert "Pin · snow only" in places
+    assert f'id="alert-place-{pin.uuid}"' in places
+    client_for.post(f"/account/partials/alerts/{pin.uuid}/", {}, **HTMX)
+    pin.refresh_from_db()
+    assert pin.alerts is False
+
+
+@pytest.mark.usefixtures("alerts_flag")
+def test_the_mode_help_names_snow_alerts(client_for: Client, account: Account) -> None:
+    """Each mode's sentence says snow is forecast too (SNOW-1575)."""
+    for mode, words in (
+        (Account.NotifyWhen.NEW_BULLETIN, "Alert when the bulletin is out"),
+        (Account.NotifyWhen.CHANGES, "Alert when the bulletin changes"),
+    ):
+        account.notify_when = mode
+        account.save()
+        body = client_for.get("/account/settings/").content.decode()
+        assert f"{words}, or 20 cm or more of snow is forecast." in body
+
+
+@pytest.mark.usefixtures("alerts_flag")
 def test_alert_place_of_another_user_is_404(client_for: Client) -> None:
     """A favourite belonging to someone else cannot be switched."""
     other = FavouriteFactory.create(region=MicroRegionFactory.create(), region_pin=True)

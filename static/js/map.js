@@ -192,6 +192,9 @@
   // first focus of search. Emitted only for an eligible page: picking one
   // opens the ski-touring layer's tours list, which no other page has.
   const SKI_SUMMITS_URL = (SKI_ROUTES_ELIGIBLE && mapEl.dataset.skiSummitsUrl) || null;
+  // SNOW-1608: the listed places — villages staff added without curating
+  // them into a resort — as search rows, read once on the first focus too.
+  const PLACES_URL = mapEl.dataset.placesUrl || null;
 
   // SNOW-672: marker tints, in one place. MapLibre paint properties cannot
   // reference a CSS custom property, so this literal is the JS side of
@@ -1215,6 +1218,11 @@
   // SNOW-640: the whole section, so an empty union collapses the heading
   // along with the text instead of leaving "Map data" over a blank line.
   const attributionSection = document.getElementById('map-attribution-section');
+  // SNOW-1597: the same credits in the map's corner while full map is on,
+  // which hides the (i) card above with every other control. CSS shows it
+  // only under html[data-full-map]; it is written whatever the state, so a
+  // press on the toggle never waits for the next basemap swap.
+  const fullMapCredits = document.getElementById('map-full-credits');
 
   // SNOW-614: the source-id list for the current style, and the last string
   // written to the panel.
@@ -1249,7 +1257,12 @@
       const src = map.getSource(id);
       if (src && src.attribution) seen.add(src.attribution);
     }
-    const html = Array.from(seen).join(' &middot; ');
+    // SNOW-1605: part by part, so a provider two sources both credit
+    // (Mapterhorn, from the 3D elevation and the slope classes) shows once.
+    const legendCore = self.pwaMapLegendCore;
+    const html = legendCore
+      ? legendCore.joinCredits(Array.from(seen))
+      : Array.from(seen).join(' &middot; ');
     if (html === attributionHtml) return;
     attributionHtml = html;
     // Source attribution strings carry trusted HTML (provider links) — we
@@ -1257,6 +1270,7 @@
     // MapLibre's stock AttributionControl renders stay clickable. The
     // basemap URLs are server-controlled, so the trust boundary matches.
     attributionTarget.innerHTML = html;
+    if (fullMapCredits) fullMapCredits.innerHTML = html;
 
     // SNOW-640: no source carried an attribution, so there is nothing to
     // put under the heading. Collapse the section rather than paint an
@@ -10751,9 +10765,6 @@
         if (href) window.location.assign(href);
         return;
       }
-      // SNOW-1422: a region row asked for in Terrain opens on today's
-      // Conditions.
-      toConditionsFirst();
       if (feature.id === selectedId) window.pwaRegionSheet?.reopen?.();
       selectFeature(feature.id);
       window.pwaMapFocus?.region?.(regionID);
@@ -10842,37 +10853,13 @@
       }));
     };
 
-    // SNOW-1422: Terrain has no regions to choose. A tap there does not
-    // query the fill, and a region chosen any other way (a search pick, a
-    // sheet's region row, a hash) moves the map to Conditions on today
-    // first, so it opens with its day. window.pwaMapMode is map_mode.js's,
-    // which loads after this file and only behind the map_modes flag, so
-    // both are read at the moment of use; off the flag neither acts.
-    const inTerrain = () => !!window.pwaMapMode?.isTerrain?.();
-    const toConditionsFirst = () => {
-      if (inTerrain()) window.pwaMapMode?.toConditionsToday?.();
-    };
-
-    // Entering Terrain drops the region selection and closes the region
-    // sheet, which listens for the null selection. Narrower than
-    // deselectRegion: an open place sheet stays, because a
-    // resort is a Terrain thing too (the place sheet repaints its Today
-    // row). The hash is replaced rather than popped, so the ?mode=terrain
-    // map_mode.js has just written stays in the URL.
-    document.addEventListener('snowdesk:map-mode-changed', (ev) => {
-      if (!(ev.detail && ev.detail.mode === 'terrain') || selectedId === null) return;
-      if (popupHistoryOpen) {
-        // Replaced, not popped (history.back()), to keep ?mode=terrain; the
-        // accepted cost is that Back lands on the entry before the selection.
-        history.replaceState(null, '', location.pathname + location.search);
-        popupHistoryOpen = false;
-        popupHashWasPushed = false;
-      }
-      clearSelectionDom();
-      document.dispatchEvent(new CustomEvent('snowdesk:region-selected', {
-        detail: { region_id: null, region_name: null },
-      }));
-    });
+    // The Conditions switch changes the map, not the sheets (Hugo, 30 Nov
+    // 2026: "the toggle is the map, not the data"). A region is tapped,
+    // searched, linked and kept selected the same way with Conditions on
+    // or off, and its sheet reads the map's day either way. SNOW-1422's
+    // Terrain rules (no region taps, a switch to Conditions on today
+    // before any other way in, entering Terrain dropping the selection)
+    // are gone.
 
     // Re-usable selection logic. Both the map click handler and the search
     // dropdown route through this so "make this region the active one" has
@@ -10959,9 +10946,6 @@
         return;
       }
       if (!map.getLayer('regions-fill')) return;
-      // SNOW-1422: the step shows a region with its day, so in Terrain it
-      // goes to Conditions on today first, as every other way in does.
-      toConditionsFirst();
       const canvas = map.getCanvas();
       const middle = [canvas.clientWidth / 2, canvas.clientHeight / 2];
       const hit =
@@ -11155,6 +11139,17 @@
     const activateFavourite = (feature) => {
       const props = feature.properties;
       const coords = feature.geometry && feature.geometry.coordinates;
+      // SNOW-1608: a saved place opens the place's own sheet, as a pick in
+      // search does — the blue dot is the reader's, the sheet the place's.
+      if (props.kind === 'place' && props.short_id) {
+        openPlace({
+          shortId: props.short_id,
+          name: props.name || '',
+          lngLat: Array.isArray(coords) ? coords.slice(0, 2) : null,
+          fly: false,
+        });
+        return;
+      }
       window.pwaPlaceSheet?.open({
         kind: 'favourite',
         id: props.uuid,
@@ -11261,6 +11256,89 @@
      * @param {string} uuid - The favourite's UUID.
      * @returns {void}
      */
+    // SNOW-1608: the point a place's sheet is open for, marked on the map
+    // while it is — a place has no layer of its own. A DOM marker, so a
+    // basemap swap (which drops every layer) leaves it where it is.
+    /** @type {?maplibregl.Marker} */
+    let placeMarker = null;
+    // The listed places as search rows (search_core.buildPlaceEntries),
+    // filled in place by loadPlaces below, read by search and by the
+    // Saved › Places row's open.
+    /** @type {Array<Object>} */
+    const placeEntries = [];
+
+    /**
+     * Mark one place's point, moving the mark there if one is drawn.
+     *
+     * @param {?Array<number>} lngLat The place's [lng, lat], or null.
+     * @returns {void}
+     */
+    const markPlace = (lngLat) => {
+      if (!Array.isArray(lngLat) || typeof maplibregl === 'undefined') return;
+      if (!placeMarker) {
+        const el = document.createElement('span');
+        el.className = 'place-marker';
+        el.setAttribute('aria-hidden', 'true');
+        el.setAttribute('data-testid', 'place-marker');
+        placeMarker = new maplibregl.Marker({ element: el });
+      }
+      placeMarker.setLngLat(/** @type {[number, number]} */ (lngLat)).addTo(map);
+    };
+
+    // The mark goes when the place sheet moves to anything but a place, or
+    // closes.
+    document.addEventListener('snowdesk:place-sheet-changed', (ev) => {
+      const detail = /** @type {CustomEvent} */ (ev).detail;
+      if (detail && detail.kind === 'place') return;
+      if (placeMarker) placeMarker.remove();
+      placeMarker = null;
+    });
+
+    /**
+     * Take the reader to one listed place: fly to it, mark it and open its
+     * sheet (SNOW-1608). A search pick, a Saved › Places row and a tap on a
+     * saved place's blue dot all land here.
+     *
+     * @param {{shortId: string, name?: string, lngLat?: ?Array<number>,
+     *   fly?: boolean}} which
+     * @returns {boolean} Whether the sheet took it.
+     */
+    const openPlace = (which) => {
+      if (!which || !which.shortId) return false;
+      const lngLat = Array.isArray(which.lngLat) ? which.lngLat.slice(0, 2) : null;
+      if (lngLat && which.fly !== false) {
+        map.flyTo({
+          center: /** @type {[number, number]} */ (lngLat),
+          zoom: Math.max(map.getZoom(), POINT_FOCUS_ZOOM),
+        });
+      }
+      markPlace(lngLat);
+      return !!window.pwaPlaceSheet?.open({
+        kind: 'place', id: which.shortId, name: which.name || '', lngLat: lngLat,
+      });
+    };
+
+    // A Saved › Places row opens a place by short id (map_panel_trail.js).
+    // Its point is the saved feature's, or the search row's once read; a
+    // place the map holds no point for opens its sheet all the same.
+    document.addEventListener('snowdesk:place-open', (ev) => {
+      const shortId = ev.detail && ev.detail.short_id;
+      if (!shortId) return;
+      const features = (favouritesGeojsonCache && favouritesGeojsonCache.features) || [];
+      const saved = features.find((f) => f && f.properties && f.properties.short_id === shortId);
+      const row = placeEntries.find((entry) => entry.shortId === shortId);
+      const lngLat = saved && saved.geometry
+        ? saved.geometry.coordinates
+        : row ? [row.lon, row.lat] : null;
+      openPlace({
+        shortId: shortId,
+        name: (saved && saved.properties.name) || (row && row.primary) || '',
+        lngLat: lngLat,
+        fly: false,
+      });
+      if (lngLat) panIntoView(/** @type {[number, number]} */ (lngLat.slice(0, 2)), 'place-sheet');
+    });
+
     const showFavourite = (uuid) => {
       if (!uuid || !FAVOURITES_ELIGIBLE) return;
 
@@ -11364,6 +11442,54 @@
     };
 
     openResortDeepLink();
+
+    /**
+     * Strip ``?weather=`` from the address bar (SNOW-1603).
+     *
+     * Consumed for the reasons ``consumeResortDeepLink`` gives: a parameter
+     * left in the address bar is a standing instruction, not a record. The
+     * rest of the query and the hash stay.
+     *
+     * @returns {void}
+     */
+    const consumeWeatherDeepLink = () => {
+      const params = new URLSearchParams(location.search);
+      if (!params.has('weather')) return;
+      params.delete('weather');
+      const query = params.toString();
+      history.replaceState(
+        null,
+        '',
+        location.pathname + (query ? `?${query}` : '') + location.hash,
+      );
+    };
+
+    /**
+     * Honour a ``/map/?weather=<short_id>`` arrival: fly to that weather
+     * point and open its sheet, as a tap on its symbol does (SNOW-1603).
+     *
+     * The point comes from the server (``#map-weather-deep-link``, read by
+     * ``pwaWeatherCore.readWeatherDeepLink``), not from the weather layer,
+     * which may not be loaded or may be off with Conditions (SNOW-1586).
+     * The sheet opens directly even for a location on a resort pin: a link
+     * names a weather point, and the tap's resort redirect is for a tap
+     * that could mean either. An id the server did not resolve is silent.
+     *
+     * @returns {void}
+     */
+    const openWeatherDeepLink = () => {
+      consumeWeatherDeepLink();
+      const link = window.pwaWeatherCore?.readWeatherDeepLink(
+        document.getElementById('map-weather-deep-link'),
+      );
+      if (!link || !window.pwaWeatherDetail) return;
+      map.flyTo({ center: link.lngLat, zoom: Math.max(map.getZoom(), 11) });
+      // The shown day, exactly as a tap passes it (resolveMapTap's
+      // 'weather' case), so the sheet and the map agree on the day.
+      window.pwaWeatherDetail.open(link.shortId, currentDisplayedDate, link.lngLat);
+    };
+
+    openWeatherDeepLink();
 
     /**
      * Read ``?route_share=`` and strip it from the address bar in one step.
@@ -11571,12 +11697,9 @@
       // geometry has not loaded, keeps the popup below.
       const regionFeature = props.region_id ? FEATURE_BY_REGION_ID[props.region_id] : null;
       if (regionFeature && regionFeature.id != null && props.submission) {
-        // SNOW-1422: field observations are drawn in both modes, but the
-        // sheet they open is a region's, which is Conditions': in Terrain
-        // the map moves to Conditions on today first. A report the today
-        // body does not list (older than its three recent days) lands on
-        // the section, as any report outside the window does.
-        toConditionsFirst();
+        // A report the today body does not list (older than its three
+        // recent days) lands on the section, as any report outside the
+        // window does.
         document.dispatchEvent(new CustomEvent('snowdesk:observation-focus', {
           detail: { submission: props.submission, region_id: props.region_id },
         }));
@@ -12270,8 +12393,6 @@
       // double-click is the map's own zoom-in rather than a zoom back OUT
       // to the region's bounds.
       if (!regionsSelectableAt(map.getZoom())) return;
-      // SNOW-1422: nor in Terrain, which has no region taps.
-      if (inTerrain()) return;
       e.preventDefault();
       if (!e.features.length) return;
       const feature = FEATURE_BY_ID[e.features[0].id];
@@ -12392,11 +12513,8 @@
       // No marker claimed the tap. Resolve region intent from the fill layer
       // and the resort pins. SNOW-235: both are lazy-installed, so filter to
       // present layers — queryRenderedFeatures throws on an unknown layer id.
-      // SNOW-1422: in Terrain the fill is not asked at all, so a tap reaches
-      // a resort, a rest zone or the empty-map close below, and never a
-      // region.
-      const layers = [inTerrain() ? '' : 'regions-fill', 'resorts-pin']
-        .filter((id) => id && map.getLayer(id));
+      const layers = ['regions-fill', 'resorts-pin']
+        .filter((id) => map.getLayer(id));
       const features = layers.length
         ? map.queryRenderedFeatures(point, { layers })
         : [];
@@ -12600,8 +12718,6 @@
           // in their state; the initial-load entry has null state. Use that
           // to decide whether a later close can safely ``history.back``.
           popupHashWasPushed = !!(event.state && event.state.popup);
-          // SNOW-1422: a region's hash in Terrain opens on today's Conditions.
-          toConditionsFirst();
           selectFeature(numericId, { urlMode: 'mark' });
         } else {
           popupHistoryOpen = false;
@@ -12626,7 +12742,6 @@
         // hash, which is part of the entry the user landed on), so a
         // subsequent close can safely pop it.
         popupHashWasPushed = true;
-        toConditionsFirst();
         selectFeature(numericId, { urlMode: 'mark' });
       } else if (location.hash === '' || location.hash === '#') {
         popupHistoryOpen = false;
@@ -12714,6 +12829,32 @@
     let summitEntries = [];
     /** @type {?Promise<void>} */
     let summitsLoading = null;
+
+    // SNOW-1608: the listed places, as rows (search_core.buildPlaceEntries),
+    // read from /api/places.json the first time search is focused, as the
+    // summits are. Empty until then, and when the read fails.
+    /** @type {?Promise<void>} */
+    let placesLoading = null;
+    let placesLoaded = false;
+    const loadPlaces = () => {
+      if (!PLACES_URL) return Promise.resolve();
+      if (!placesLoading) {
+        placesLoading = fetch(PLACES_URL, { credentials: 'same-origin' })
+          .then((resp) => (resp.ok ? resp.json() : null))
+          .then((body) => {
+            placesLoaded = true;
+            placeEntries.splice(0, placeEntries.length, ...searchCore.buildPlaceEntries(
+              (body && body.places) || [],
+              MAP_STRINGS['search-type-place'],
+            ));
+          })
+          .catch(() => {
+            // A failed read is tried again on the next focus.
+            placesLoading = null;
+          });
+      }
+      return placesLoading;
+    };
     // A stored row of any other shape is read as nothing stored.
     const storedSummits = async () => {
       const row = await window.pwaMapOverlayCache?.getOverlay('ski_summits');
@@ -12753,7 +12894,7 @@
     };
 
     const runSearch = (query) => searchCore.runSearch(
-      SEARCH_INDEX.concat(pinEntries(), summitEntries),
+      SEARCH_INDEX.concat(pinEntries(), placeEntries, summitEntries),
       query,
     );
 
@@ -12900,6 +13041,14 @@
           }
         });
       }
+      // So are the places (SNOW-1608), read on the first focus too.
+      if (PLACES_URL && !placesLoaded) {
+        loadPlaces().then(() => {
+          if (inputEl.value && document.activeElement === inputEl) {
+            renderResults(runSearch(inputEl.value));
+          }
+        });
+      }
       // So are the summits (SNOW-1294), read on the first focus; a query
       // typed before they arrive is answered again when they do.
       if (SKI_SUMMITS_URL && !summitEntries.length) {
@@ -12918,6 +13067,7 @@
       // caret appears — avoids a flash of the input at width 0.
       window.requestAnimationFrame(() => inputEl.focus());
       loadSummits();
+      loadPlaces();
       if (inputEl.value) showMatches();
       else showEmptyState();
     };
@@ -12975,7 +13125,9 @@
       const previewItem = currentResults[idx >= 0 ? idx : (previewTop ? 0 : -1)];
       // A pin row previews nothing (SNOW-1264): it goes to a point, not to
       // the region it happens to sit in. Nor does a summit (SNOW-1294).
-      const pointRow = previewItem && (previewItem.type === 'pin' || previewItem.type === 'summit');
+      // Nor does a place (SNOW-1608).
+      const pointRow = previewItem
+        && (previewItem.type === 'pin' || previewItem.type === 'summit' || previewItem.type === 'place');
       setPreview(previewItem && !pointRow ? previewItem.regionID : null);
     };
 
@@ -12995,6 +13147,10 @@
     const pinIconTemplate = /** @type {HTMLTemplateElement|null} */ (
       document.getElementById('search-pin-icon-template')
     );
+    // SNOW-1608: a listed place's glyph, the village house.
+    const placeIconTemplate = /** @type {HTMLTemplateElement|null} */ (
+      document.getElementById('search-place-icon-template')
+    );
 
     /**
      * The leading tile of a result row (SNOW-1173). The shapes and glyphs
@@ -13008,6 +13164,7 @@
       resort: resortIconTemplate,
       region: regionIconTemplate,
       pin: pinIconTemplate,
+      place: placeIconTemplate,
     });
 
     /**
@@ -13045,6 +13202,7 @@
       const GROUP_HEADINGS = {
         pin: MAP_STRINGS['search-group-pinned-places'],
         resort: MAP_STRINGS['search-group-resorts'],
+        place: MAP_STRINGS['search-group-places'],
         region: MAP_STRINGS['search-group-regions'],
         summit: MAP_STRINGS['search-group-summits'],
       };
@@ -13093,6 +13251,7 @@
             pin: MAP_STRINGS['search-type-pin'],
             resort: MAP_STRINGS['search-type-resort'],
             region: MAP_STRINGS['search-type-region'],
+            place: MAP_STRINGS['search-type-place'],
           };
           const typeWord = r.type === 'summit'
             ? MAP_STRINGS[r.hut ? 'search-type-hut' : 'search-type-summit']
@@ -13113,6 +13272,15 @@
           secondary.textContent = placed && r.secondary
             ? self.pwaStrings.interpolate(MAP_STRINGS['search-resort-in'], { region: r.secondary })
             : r.secondary;
+          // SNOW-1608: a place row says what it is and where — "Village ·
+          // in Val de Bagnes", the region named from the map's own regions.
+          if (r.type === 'place' && r.regionID) {
+            const regionName = FEATURE_BY_REGION_ID[r.regionID]?.properties?.name || r.regionID;
+            secondary.textContent = [
+              r.secondary,
+              self.pwaStrings.interpolate(MAP_STRINGS['search-resort-in'], { region: regionName }),
+            ].filter(Boolean).join(' · ');
+          }
           text.append(primary, secondary);
           li.append(resultTile(r), text);
 
@@ -13195,6 +13363,14 @@
         window.pwaSkiTours?.openSummit?.({ key: item.key, lon: item.lon, lat: item.lat });
         return;
       }
+      // SNOW-1608: a place row flies to the place, marks it and opens its
+      // sheet.
+      if (item.type === 'place') {
+        inputEl.value = '';
+        collapseSearch();
+        openPlace({ shortId: item.shortId, name: item.primary, lngLat: [item.lon, item.lat] });
+        return;
+      }
       // SNOW-1264: a pin row goes to the pin and opens what a tap on it
       // opens — the same path as the ?favourite= deep link.
       if (item.type === 'pin') {
@@ -13228,8 +13404,6 @@
       // empty field is what lists the pinned regions next time.
       inputEl.value = '';
       collapseSearch();
-      // SNOW-1422: a region picked in Terrain opens on today's Conditions.
-      toConditionsFirst();
       // Moves the selection (highlight + ribbon + readout + hash). Picking the
       // region that is already selected changes nothing — the deselect
       // toggle is a map gesture only, so a search pick never clears the
@@ -13257,6 +13431,7 @@
         toggleEl.setAttribute('aria-expanded', 'true');
       }
       loadSummits();
+      loadPlaces();
       if (inputEl.value) showMatches();
       else showEmptyState();
     });
@@ -13307,9 +13482,6 @@
     // history entry. Unknown / malformed hashes are silently ignored.
     const initialFeatureId = featureIdFromHash();
     if (initialFeatureId !== null) {
-      // SNOW-1422: a deep link to a region in Terrain opens it on today's
-      // Conditions.
-      toConditionsFirst();
       selectFeature(initialFeatureId, { urlMode: 'mark' });
     }
 

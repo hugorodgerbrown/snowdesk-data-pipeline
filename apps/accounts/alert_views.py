@@ -106,15 +106,14 @@ def alert_settings_context(request: HttpRequest, account: Account) -> dict[str, 
 
     Returns:
         ``account``, ``alert_places`` (one row per favourite that can alert,
-        with its name and whether it is on), ``notify_choices`` and
-        ``email_choices``.
+        with its name and whether it is on: the region pins and saved
+        resorts, then the dropped pins, which earn snow alerts only,
+        SNOW-1575), ``notify_choices`` and ``email_choices``.
 
     """
+    mine = Favourite.objects.for_user(account.user)
     favourites = (
-        Favourite.objects.for_user(account.user)
-        .alertable()
-        .select_related("region", "resort")
-        .order_by("created_at")
+        mine.alertable().select_related("region", "resort").order_by("created_at")
     )
     places = [
         {
@@ -130,6 +129,17 @@ def alert_settings_context(request: HttpRequest, account: Account) -> dict[str, 
             "switch_id": f"alert-place-{fav.uuid}",
         }
         for fav in favourites
+    ]
+    # A dropped pin's switch governs its snow alerts (SNOW-1575), so it is
+    # listed too, after the places that earn both kinds.
+    places += [
+        {
+            "favourite": fav,
+            "name": fav.name or _("Dropped pin"),
+            "kind": _("Pin · snow only"),
+            "switch_id": f"alert-place-{fav.uuid}",
+        }
+        for fav in mine.dropped_pins().order_by("created_at")
     ]
     return {
         "account": account,

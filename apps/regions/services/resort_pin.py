@@ -31,6 +31,15 @@ below are stated once:
   region centroid, a favourite, an observation or a trip also reaches, is
   someone else's too; the pin is re-anchored instead and the shared row is
   left exactly where it was.
+* **A listed place is adopted by identity, never by coordinate** (SNOW-1608).
+  The one exception to "anonymous rows only": ``place=`` names a listed
+  place (``Location.objects.places()``) and that exact row becomes the pin,
+  so its page, its savers and its search entry become the resort's. Without
+  ``place=`` a place at the same coordinate is never adopted, and a place
+  nearby is never taken. Once adopted it is the resort's current pin like
+  any other: a later write at the same coordinate (every admin and editor
+  save) keeps it. A move re-anchors, as for any named row — the place row
+  is left where it is and, pinned by nothing, is listed as a place again.
 * **Clearing a pin clears the FK only.** The ``Location`` and its weather
   stay; ``prune_orphan_locations`` collects the row if nothing else wants it.
 
@@ -95,16 +104,25 @@ def _current_location(resort: Resort) -> Location | None:
     a separate anonymous pin beside it (``anchor_location`` refuses named
     rows too).
 
+    **And the listed place this resort was curated from** (SNOW-1608): a
+    pin ``set_resort_pin(place=…)`` adopted is named, but it is the
+    resort's pin by identity, so it stays current. Ignoring it would let the
+    next ordinary write — any admin or editor save — re-anchor away from it
+    and hand the place back to search.
+
     Args:
         resort: The resort whose pin is being written.
 
     Returns:
-        The existing anonymous Location, or ``None`` when there is none.
+        The existing anonymous (or adopted listed) Location, or ``None`` when
+        there is none.
 
     """
     if resort.location_id is not None:
         current = resort.location
-        return current if current is not None and not current.name else None
+        if current is None:
+            return None
+        return current if not current.name or current.listed else None
     link = (
         resort.resort_locations.primary()
         .filter(location__name="")
@@ -185,9 +203,85 @@ def _anchor(resort: Resort, latitude: float, longitude: float) -> Location:
     return anchor_location(latitude, longitude, elevation)
 
 
+def _place_point(
+    place: Location, latitude: float | None, longitude: float | None
+) -> tuple[float, float]:
+    """Return the coordinate a listed place is curated at, checking it is one.
+
+    Args:
+        place: The place ``set_resort_pin`` was given.
+        latitude: The caller's latitude, or None for the place's own.
+        longitude: The caller's longitude, or None for the place's own.
+
+    Returns:
+        The place's own ``(latitude, longitude)``.
+
+    Raises:
+        ValueError: The caller named another coordinate.
+
+    """
+    point = (place.latitude, place.longitude)
+    if (latitude, longitude) not in ((None, None), point):
+        raise ValueError("A place is pinned at its own coordinate.")
+    return point
+
+
+def _lock_place(place: Location) -> Location:
+    """Lock a listed place's row and check, under the lock, it is still one.
+
+    Two ``create_resort(place=X)`` for different resorts hold different
+    resort locks, so the place row is what serialises them: the second
+    waits here, then finds the first resort pinning it, and is refused.
+
+    Raises:
+        ValueError: The row is not (or no longer) an uncurated listed place.
+
+    """
+    locked = Location.objects.select_for_update().filter(pk=place.pk).first()
+    if locked is None or not Location.objects.places().filter(pk=place.pk).exists():
+        raise ValueError(f"Location id={place.pk} is not a listed place.")
+    return locked
+
+
+def _pin_at(resort: Resort, latitude: float, longitude: float) -> Location:
+    """Return the anonymous Location a resort's pin at a coordinate uses.
+
+    Its current row when it is already there; that row moved in place when
+    it belongs to this resort alone; otherwise an anchored one.
+
+    Args:
+        resort: The resort being pinned, its current pin read under lock.
+        latitude: The pin's latitude.
+        longitude: The pin's longitude.
+
+    Returns:
+        The pin's Location.
+
+    """
+    current = _current_location(resort)
+    if current is not None and (current.latitude, current.longitude) == (
+        latitude,
+        longitude,
+    ):
+        return current
+    if current is not None and _belongs_to_resort_alone(current, resort):
+        _move_in_place(current, latitude, longitude, resort)
+        logger.info(
+            "set_resort_pin: moved location id=%s for resort id=%s",
+            current.pk,
+            resort.pk,
+        )
+        return current
+    return _anchor(resort, latitude, longitude)
+
+
 @transaction.atomic
 def set_resort_pin(
-    resort: Resort, latitude: float | None, longitude: float | None
+    resort: Resort,
+    latitude: float | None,
+    longitude: float | None,
+    *,
+    place: Location | None = None,
 ) -> Location | None:
     """Place, move or clear a resort's map pin, and persist it.
 
@@ -201,16 +295,22 @@ def set_resort_pin(
         latitude: The pin's latitude, or ``None`` with ``longitude`` to
             clear the pin.
         longitude: The pin's longitude, or ``None`` with ``latitude``.
+        place: A listed place to curate into this resort (SNOW-1608). That
+            row becomes the pin, at its own coordinate; ``latitude`` and
+            ``longitude`` must be ``None`` or the place's own.
 
     Returns:
         The pin's Location, or ``None`` when the pin was cleared.
 
     Raises:
-        ValueError: The resort is unsaved, or only one of the pair is given.
+        ValueError: The resort is unsaved, only one of the pair is given,
+            or ``place`` is not an uncurated listed place at that point.
 
     """
     if resort.pk is None:
         raise ValueError("set_resort_pin needs a saved resort.")
+    if place is not None:
+        latitude, longitude = _place_point(place, latitude, longitude)
     if (latitude is None) != (longitude is None):
         raise ValueError("A resort pin needs both latitude and longitude, or neither.")
 
@@ -226,25 +326,17 @@ def set_resort_pin(
     resort.longitude = locked.longitude
 
     location: Location | None
-    if latitude is None or longitude is None:
+    if place is not None:
+        location = _lock_place(place)
+        logger.info(
+            "set_resort_pin: curated place location id=%s into resort id=%s",
+            place.pk,
+            resort.pk,
+        )
+    elif latitude is None or longitude is None:
         location = None
     else:
-        current = _current_location(resort)
-        if current is not None and (current.latitude, current.longitude) == (
-            latitude,
-            longitude,
-        ):
-            location = current
-        elif current is not None and _belongs_to_resort_alone(current, resort):
-            _move_in_place(current, latitude, longitude, resort)
-            location = current
-            logger.info(
-                "set_resort_pin: moved location id=%s for resort id=%s",
-                current.pk,
-                resort.pk,
-            )
-        else:
-            location = _anchor(resort, latitude, longitude)
+        location = _pin_at(resort, latitude, longitude)
 
     changed = (
         resort.latitude != latitude

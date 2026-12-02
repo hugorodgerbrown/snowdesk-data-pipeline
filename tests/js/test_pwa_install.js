@@ -125,7 +125,6 @@ afterEach(() => {
   delete window.pwaDb;
   delete window.pwaAlertsOptin;
   document.documentElement.removeAttribute('data-route-drawing');
-  document.documentElement.removeAttribute('data-map-welcome-settled');
   window.matchMedia = () => ({ matches: false });
 });
 
@@ -528,18 +527,14 @@ describe('the first-launch card', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(card().classList.contains('hidden')).toBe(true);
     document.getElementById('map-tour-offer').setAttribute('hidden', '');
-    document.documentElement.setAttribute('data-map-welcome-settled', '');
     await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
   });
 
-  it('waits while the welcome card is still pending, hidden but not yet decided', async () => {
+  it('does not wait for a welcome card nobody opened: it never opens by itself', async () => {
     const welcome = '<div id="map-tour-offer" hidden></div>';
     window.pwaDb = fakeDb();
     globalThis.Notification = { permission: 'default' };
     await boot({ standalone: true, extraHtml: CARD + welcome });
-    await new Promise((r) => setTimeout(r, 10));
-    expect(card().classList.contains('hidden')).toBe(true);
-    document.documentElement.setAttribute('data-map-welcome-settled', '');
     await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
   });
 });

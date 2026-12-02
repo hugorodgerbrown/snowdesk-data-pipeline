@@ -1,17 +1,18 @@
 /*
- * tests/js/test_map_terrain_taps.js — what choosing a region does in
- * Terrain (SNOW-1422, static/js/map.js).
+ * tests/js/test_map_terrain_taps.js — choosing a region with Conditions off
+ * (static/js/map.js).
  *
- * Terrain has no regions to choose. What is pinned here:
+ * The Conditions switch is the map, not the data (Hugo, 30 Nov 2026), so a
+ * region is chosen the same way in either mode, and the switch never moves
+ * on its own. SNOW-1422's Terrain rules, which these tests pinned the other
+ * way round, are gone. What is pinned here:
  *
- *   - a tap on a region selects nothing, and a resort under it still opens;
+ *   - a tap on a region selects it in Terrain, with the pointer and the
+ *     double-click zoom of Conditions, and a resort over it still wins;
  *   - a search pick, `snowdesk:region-open`, a hash and a field-observation
- *     pin in Terrain each go to Conditions on today first
- *     (`pwaMapMode.toConditionsToday`), then select — in that order;
- *   - entering Terrain drops the region selection, which closes the region
- *     sheet, and leaves an open place sheet open;
- *   - in Conditions each of these behaves as it did, and with no
- *     `window.pwaMapMode` (off the map_modes flag) nothing changes.
+ *     pin select the region without `pwaMapMode.toConditionsToday`;
+ *   - entering Terrain keeps the region selected, so its sheet stays open;
+ *   - with no `window.pwaMapMode` (off the map_modes flag) nothing changes.
  *
  * map.js is booted on the tests/js/test_map_rest_zone_tap.js harness, with
  * one region in the regions feed so a selection has something to select.
@@ -161,7 +162,7 @@ let terrain = false;
 /**
  * One log, in order: 'to-conditions' for each toConditionsToday(),
  * 'focus:<submission>' for each observation focus, and each region id
- * selected, so a test can pin that the mode moves BEFORE the selection.
+ * selected, so a test can pin that the mode never moves.
  */
 let log = [];
 document.addEventListener('snowdesk:region-selected', (event) => {
@@ -290,13 +291,12 @@ describe('the boot', () => {
 });
 
 describe('a tap in Terrain', () => {
-  it('selects no region, and asks the fill nothing', () => {
+  it('selects the region, as in Conditions', () => {
     terrain = true;
     hitFeatures = [regionHit];
     tapTheMap();
-    expect(asked).not.toContain('regions-fill');
-    // The empty-map close: nothing is selected.
-    expect(selected()).toEqual([null]);
+    expect(asked).toContain('regions-fill');
+    expect(selected()).toEqual([REGION_ID]);
     expect(window.pwaMapMode.toConditionsToday).not.toHaveBeenCalled();
   });
 
@@ -317,22 +317,18 @@ describe('a tap in Terrain', () => {
     expect(selected()).toEqual([REGION_ID]);
   });
 
-  it('gives no pointer and no double-click zoom over a region', () => {
+  it('gives the pointer and the double-click zoom over a region in both modes', () => {
     const canvas = mapStub.getCanvas();
-    canvas.style.cursor = '';
     hitFeatures = [regionHit];
-    terrain = true;
-    hoverTheMap();
-    expect(canvas.style.cursor).toBe('');
-    const dbl = { preventDefault: vi.fn(), features: [regionHit] };
-    for (const fn of mapStub.handlers['dblclick:regions-fill']) fn(dbl);
-    expect(dbl.preventDefault).not.toHaveBeenCalled();
-
-    terrain = false;
-    hoverTheMap();
-    expect(canvas.style.cursor).toBe('pointer');
-    for (const fn of mapStub.handlers['dblclick:regions-fill']) fn(dbl);
-    expect(dbl.preventDefault).toHaveBeenCalled();
+    for (const mode of [true, false]) {
+      terrain = mode;
+      canvas.style.cursor = '';
+      hoverTheMap();
+      expect(canvas.style.cursor).toBe('pointer');
+      const dbl = { preventDefault: vi.fn(), features: [regionHit] };
+      for (const fn of mapStub.handlers['dblclick:regions-fill']) fn(dbl);
+      expect(dbl.preventDefault).toHaveBeenCalled();
+    }
   });
 });
 
@@ -357,46 +353,39 @@ function hoverTheMap() {
 }
 
 describe('a region chosen another way in Terrain', () => {
-  it('goes to Conditions on today, then selects, from search', () => {
+  it('selects from search, leaving the mode alone', () => {
     terrain = true;
     searchPick();
-    expect(log).toEqual(['to-conditions', REGION_ID]);
+    expect(log).toEqual([REGION_ID]);
   });
 
-  it('goes to Conditions on today, then selects, from a region row', () => {
+  it('selects from a region row, leaving the mode alone', () => {
     terrain = true;
     document.dispatchEvent(new CustomEvent('snowdesk:region-open', {
       detail: { region_id: REGION_ID },
     }));
-    expect(log).toEqual(['to-conditions', REGION_ID]);
+    expect(log).toEqual([REGION_ID]);
   });
 
-  it('goes to Conditions on today, then selects, from a hash', () => {
+  it('selects from a hash, leaving the mode alone', () => {
     terrain = true;
     // Pushed, as editing the fragment in the address bar does.
     history.pushState(null, '', `${location.pathname}#${REGION_ID}`);
     window.dispatchEvent(new HashChangeEvent('hashchange'));
-    expect(log).toEqual(['to-conditions', REGION_ID]);
+    expect(log).toEqual([REGION_ID]);
   });
 
-  it('goes to Conditions on today, then focuses and selects, from a field observation', () => {
+  it('focuses and selects from a field observation, leaving the mode alone', () => {
     terrain = true;
     hitFeatures = [REPORT];
     tapTheMap();
-    expect(log).toEqual(['to-conditions', 'focus:sub-1', REGION_ID]);
+    expect(log).toEqual(['focus:sub-1', REGION_ID]);
   });
 
   it('opens a field observation in Conditions without moving the mode', () => {
     hitFeatures = [REPORT];
     tapTheMap();
     expect(log).toEqual(['focus:sub-1', REGION_ID]);
-  });
-
-  it('leaves the mode alone in Conditions', () => {
-    document.dispatchEvent(new CustomEvent('snowdesk:region-open', {
-      detail: { region_id: REGION_ID },
-    }));
-    expect(log).toEqual([REGION_ID]);
   });
 
   it('selects as ever with no map_mode.js (off the flag)', () => {
@@ -406,28 +395,17 @@ describe('a region chosen another way in Terrain', () => {
   });
 });
 
-describe('entering Terrain', () => {
-  it('drops the region, which closes its sheet, and leaves the place sheet open', () => {
+describe('switching Conditions with a region open', () => {
+  it('keeps the region, and its sheet, on entering Terrain', () => {
     hitFeatures = [regionHit];
     tapTheMap();
     window.pwaPlaceSheet.close.mockClear();
     regionEvents = [];
-    // What map_mode.js writes before it announces the change.
-    history.replaceState(history.state, '', `${location.pathname}?mode=terrain${location.hash}`);
-
-    enterMode('terrain');
-
-    expect(regionEvents).toEqual([{ region_id: null, region_name: null }]);
-    expect(window.pwaPlaceSheet.close).not.toHaveBeenCalled();
-    // The hash goes, replaced rather than popped, so ?mode=terrain stays.
-    expect(location.hash).toBe('');
-    expect(location.search).toBe('?mode=terrain');
-    history.replaceState(null, '', location.pathname);
-  });
-
-  it('announces nothing with no region selected', () => {
+    const hash = location.hash;
     enterMode('terrain');
     expect(regionEvents).toEqual([]);
+    expect(location.hash).toBe(hash);
+    expect(window.pwaPlaceSheet.close).not.toHaveBeenCalled();
   });
 
   it('keeps the region on the way back to Conditions', () => {

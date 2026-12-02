@@ -25,7 +25,8 @@ a participant's own copy for a downloaded area (SNOW-965), and
 ``no-store`` on the token endpoint.
 
 SNOW-1579, what the map's trip sheet reads: ``trip_date`` on both
-endpoints, for a plan and for a tour, which the date row moves to; a
+endpoints, for a plan and for a tour, which the date row moves to, and
+today for the example trip (SNOW-1604) whatever its stored day; a
 tour's Feature without ``timing_summary`` or ``duration_s``, so the sheet
 shows no times, while the trip page keeps its own Time line; and
 ``saved_route_uuid`` for the owner of the saved route alone — never a
@@ -478,6 +479,17 @@ class TestTheTripsDay:
         token = _share(trip)
 
         assert _token_props(client, token)["trip_date"] == trip.date.isoformat()
+
+    def test_the_example_names_today(self, client: Client) -> None:
+        """SNOW-1604: the example is always today's, whatever it stores."""
+        trip = TripFactory.create(example=True, date=datetime.date(2025, 3, 14))
+        assert trip.share_token is not None
+
+        props = _token_props(client, trip.share_token)
+
+        assert props["trip_date"] == "2026-01-10"
+        trip.refresh_from_db()
+        assert trip.date == datetime.date(2025, 3, 14)
 
 
 @freeze_time(_NOW)

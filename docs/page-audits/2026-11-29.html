@@ -1,0 +1,472 @@
+<title>Snowdesk page audit — 29 November 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&amp;family=DM+Mono:wght@400;500&amp;display=swap">
+<style>
+:root {
+  --ground:      #F4F6F8;
+  --card:        #FFFFFF;
+  --card-sunk:   #EDF1F4;
+  --text-1:      #0F1519;
+  --text-2:      #48545E;
+  --text-3:      #7A8792;
+  --border:      #DDE3E8;
+  --border-soft: #E9EEF1;
+  --accent:      #0B6273;
+  --accent-soft: #E2F0F3;
+  --sev-broken:  #A32E27;
+  --sev-broken-bg: #F8EAE9;
+  --sev-orphan:  #8A6210;
+  --sev-orphan-bg: #F8F0DF;
+  --sev-thin:    #0B6273;
+  --sev-thin-bg: #E2F0F3;
+  --ok:          #2E6B4F;
+  --ok-bg:       #E4F0EA;
+  --new:         #5B4B9E;
+  --new-bg:      #ECE9F6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:      #0C1013;
+    --card:        #141A1F;
+    --card-sunk:   #10161A;
+    --text-1:      #E7EDF1;
+    --text-2:      #A0ABB5;
+    --text-3:      #6B7781;
+    --border:      #222A31;
+    --border-soft: #1B2229;
+    --accent:      #4FC6DC;
+    --accent-soft: #0E2A31;
+    --sev-broken:  #EC7B72;
+    --sev-broken-bg: #2A1614;
+    --sev-orphan:  #DDA544;
+    --sev-orphan-bg: #271D0D;
+    --sev-thin:    #4FC6DC;
+    --sev-thin-bg: #0E2A31;
+    --ok:          #6FBF95;
+    --ok-bg:       #12241B;
+    --new:         #A99AE0;
+    --new-bg:      #1C1830;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ground:      #0C1013;
+  --card:        #141A1F;
+  --card-sunk:   #10161A;
+  --text-1:      #E7EDF1;
+  --text-2:      #A0ABB5;
+  --text-3:      #6B7781;
+  --border:      #222A31;
+  --border-soft: #1B2229;
+  --accent:      #4FC6DC;
+  --accent-soft: #0E2A31;
+  --sev-broken:  #EC7B72;
+  --sev-broken-bg: #2A1614;
+  --sev-orphan:  #DDA544;
+  --sev-orphan-bg: #271D0D;
+  --sev-thin:    #4FC6DC;
+  --sev-thin-bg: #0E2A31;
+  --ok:          #6FBF95;
+  --ok-bg:       #12241B;
+  --new:         #A99AE0;
+  --new-bg:      #1C1830;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text-1);
+  font-family: 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.wrap { max-width: 61rem; margin: 0 auto; padding: 0 1.5rem 6rem; }
+.col { max-width: 43rem; }
+
+.eyebrow {
+  font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-3);
+  margin: 0;
+}
+
+.masthead { padding: 4.5rem 0 2.5rem; border-bottom: 1px solid var(--border); }
+.masthead h1 {
+  font-size: clamp(2rem, 5vw, 2.9rem);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+  text-wrap: balance;
+  margin: 0.75rem 0 0;
+  max-width: 20ch;
+}
+.standfirst {
+  font-size: 1.125rem;
+  line-height: 1.55;
+  color: var(--text-2);
+  margin: 1.25rem 0 0;
+  max-width: 52ch;
+}
+.masthead-meta { display: flex; flex-wrap: wrap; gap: 0.4rem 1.5rem; margin-top: 2rem; }
+.masthead-meta p { margin: 0; }
+
+section { padding-top: 3.5rem; }
+section > .eyebrow { margin-bottom: 0.6rem; }
+
+h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+  margin: 0 0 1rem;
+  text-wrap: balance;
+}
+h3 { font-size: 1.0625rem; line-height: 1.35; font-weight: 600; margin: 0; text-wrap: balance; }
+p { margin: 0 0 1rem; }
+p:last-child { margin-bottom: 0; }
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+code, .mono { font-family: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.875em; }
+code {
+  background: var(--card-sunk);
+  border: 1px solid var(--border-soft);
+  border-radius: 4px;
+  padding: 0.08em 0.34em;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+strong { font-weight: 600; color: var(--text-1); }
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 2rem 0 0;
+}
+.metric { background: var(--card); padding: 1.05rem 1.15rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.metric .figure {
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 1.6rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-1);
+}
+.metric .label { font-size: 0.8125rem; line-height: 1.35; color: var(--text-3); }
+
+.table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+table { border-collapse: collapse; width: 100%; min-width: 46rem; font-size: 0.875rem; }
+thead th {
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--text-3);
+  text-align: left;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+tbody td { padding: 0.8rem 1rem; border-bottom: 1px solid var(--border-soft); vertical-align: top; color: var(--text-2); }
+tbody tr:last-child td { border-bottom: 0; }
+tbody td:first-child {
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 0.8125rem;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+td.num { font-family: 'DM Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+.pill {
+  display: inline-block;
+  font-family: 'DM Mono', ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.pill-broken { background: var(--sev-broken-bg); color: var(--sev-broken); }
+.pill-orphan { background: var(--sev-orphan-bg); color: var(--sev-orphan); }
+.pill-thin   { background: var(--sev-thin-bg);   color: var(--sev-thin); }
+.pill-ok     { background: var(--ok-bg);         color: var(--ok); }
+.pill-gone   { background: var(--card-sunk);     color: var(--text-3); }
+.pill-new    { background: var(--new-bg);        color: var(--new); }
+
+.findings { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.75rem; }
+.finding {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--stripe, var(--text-3));
+  border-radius: 0 10px 10px 0;
+  padding: 1.25rem 1.4rem;
+}
+.finding.broken { --stripe: var(--sev-broken); }
+.finding.orphan { --stripe: var(--sev-orphan); }
+.finding.thin   { --stripe: var(--sev-thin); }
+.finding.done   { --stripe: var(--ok); }
+.finding.newwork { --stripe: var(--new); }
+
+.finding-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5rem 0.75rem; margin-bottom: 0.7rem; }
+.finding-head .ref { font-family: 'DM Mono', ui-monospace, monospace; font-size: 0.75rem; color: var(--text-3); letter-spacing: 0.02em; }
+.finding p { font-size: 0.9375rem; color: var(--text-2); }
+
+.evidence {
+  margin: 0.9rem 0 0;
+  padding: 0.75rem 0.95rem;
+  background: var(--card-sunk);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--text-2);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.evidence li { padding-left: 1.1rem; position: relative; }
+.evidence li::before { content: ''; position: absolute; left: 0; top: 0.6em; width: 5px; height: 1px; background: var(--text-3); }
+.evidence .k { font-family: 'DM Mono', ui-monospace, monospace; font-size: 0.9em; color: var(--text-1); }
+
+.statement {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 10px 10px 0;
+  padding: 1.5rem 1.6rem;
+  margin-top: 1.75rem;
+}
+.statement p { font-size: 1.0625rem; line-height: 1.55; color: var(--text-1); }
+.statement p + p { color: var(--text-2); font-size: 0.9375rem; }
+
+.qgroups { display: flex; flex-direction: column; gap: 1rem; margin-top: 1.75rem; }
+.qgroup { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.35rem 1.5rem; }
+.qgroup h3 { margin-bottom: 0.65rem; }
+.qgroup p { font-size: 0.9375rem; color: var(--text-2); }
+
+.note { border-left: 2px solid var(--border); padding-left: 1rem; color: var(--text-3); font-size: 0.875rem; margin-top: 1.5rem; }
+
+@media (prefers-reduced-motion: no-preference) { a { transition: color 120ms ease; } }
+</style>
+
+
+<div class="wrap">
+
+  <header class="masthead">
+    <p class="eyebrow">Page audit · 22 – 29 November · 29 November 2026</p>
+    <h1>The Explorer joins the footer, and a trip's GPS line gets a public link nobody can turn off</h1>
+    <p class="standfirst">
+      50 commits, 640 files since the 22 November audit. snowdesk.info now links to the GPX Explorer from every page,
+      which closes last week's orphan. The same week gave the Explorer a public page for a recorded trip's track. The
+      link does not expire and, since 28 November, has no off switch. Snow alerts now arrive by push, while Help, Settings
+      and Privacy still describe alerts as bulletin changes only.
+    </p>
+    <div class="masthead-meta">
+      <p class="eyebrow">Baseline <span class="mono">9500dfa</span> (22 Nov) → now <span class="mono">18a59f7</span></p>
+      <p class="eyebrow">50 commits · 640 files</p>
+    </div>
+  </header>
+
+  <section>
+    <p class="eyebrow">The short version</p>
+    <h2>One orphan closed. Two features now promise less than they do, and one old privacy claim is still wrong.</h2>
+    <div class="col">
+      <p>
+        The GPX Explorer is no longer an orphan. The footer links to it from every page (the ceiling went from five links
+        to six), the homepage links to it under the upload feature, and Help's routes topic names it (#1738). Last week's
+        first-visit finding has changed again. A first visit to the map now opens on a "What's the plan?" card instead of
+        help mode (SNOW-1573), and one of its three tasks is the example route.
+      </p>
+      <p>
+        Two new findings matter. <strong>Share track</strong> (SNOW-1572) publishes a recorded trip's timed GPS line at
+        <code>gpx.snowdesk.info/t/&lt;token&gt;/</code>, with the sharer's display name. The link has no expiry. SNOW-1584
+        then removed "Stop sharing the track", so only deleting the trip ends it. Help says "Nothing is published" and that
+        a shared link lasts "a few weeks", and Privacy does not mention the track page. <strong>Snow alerts</strong>
+        (SNOW-1575) now push "New snow at …" for saved places, including dropped pins, which earn alerts by default.
+        Help, the Settings page and Privacy all describe alerts as bulletin changes, and Settings says a dropped pin "marks a
+        spot, not a subscription". Privacy §2h still says the Explorer stores nothing, a week after last week's top
+        recommendation, and the Terms are still Version 1.2.
+      </p>
+    </div>
+    <div class="metrics">
+      <div class="metric"><span class="figure">1</span><span class="label">tracked finding closed (Explorer unlinked)</span></div>
+      <div class="metric"><span class="figure">2</span><span class="label">new features whose public copy says less than the code does</span></div>
+      <div class="metric"><span class="figure">0</span><span class="label">controls that turn off a shared track link</span></div>
+      <div class="metric"><span class="figure">0</span><span class="label">changes to Privacy §2h or the Terms' clauses since last week</span></div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Closed</p>
+    <h2>Fixed since 22 November</h2>
+    <div class="findings">
+      <article class="finding done">
+        <div class="finding-head"><span class="ref">N23</span><h3>snowdesk.info links to the GPX Explorer</h3><span class="pill pill-ok">#1738 · no ticket</span></div>
+        <ul class="evidence">
+          <li><span class="k">_site_footer_links.html:52-56</span>: a "GPX Explorer" link (<code>data-testid="site-footer-explorer"</code>) between Feedback and the legal links, from <code>{% explorer_url %}</code>. It is left out only where the Explorer is not served (the tag returns ""), and from the "?" menu's legal-only copy.</li>
+          <li><span class="k">home.html:183-192</span> (<code>data-testid="home-explorer-link"</code>): "Drop the GPX in GPX Explorer →" under the upload feature.</li>
+          <li><span class="k">help/_topic_routes.html:86-100</span>: a paragraph that names the Explorer and links to it. The <code>/gpx/</code> staging path is now Done in Linear (SNOW-1554), so the tag has a target on staging as well as production.</li>
+          <li>The footer comment (<span class="k">_site_footer.html:37</span>) records the change: "Six links is the ceiling". The Unchanged row "Footer at five-link ceiling" is updated to match.</li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">New</p>
+    <h2>What the audit didn't anticipate</h2>
+    <div class="findings">
+      <article class="finding broken">
+        <div class="finding-head"><span class="ref">N27</span><h3>Share track: a public, permanent page of a trip's GPS line, which Help and Privacy do not mention</h3><span class="pill pill-broken">SNOW-1572 · 1584 · Done</span></div>
+        <p>
+          A recorded trip's menu now offers Share track next to Share trip. The track page shows the trip's name, date,
+          "Shared by" with the display name, the line with its times, and Download GPX and Save to Snowdesk. The decision
+          record is careful about what does not reach the page (notes, people, meeting point, email). What the public copy
+          does not say is that the page exists at all, or how long it lasts.
+        </p>
+        <ul class="evidence">
+          <li><span class="k">apps/explorer/urls.py:46-48</span>: <code>t/&lt;token&gt;/</code>, <code>track.gpx</code> and <code>save/</code>. <span class="k">apps/trips/models.py:823</span>: "There is no expiry: the user scope names none."</li>
+          <li><span class="k">apps/trips/services/track_shares.py:11</span>: SNOW-1584 "removed Stop sharing the track… no control turns a track's link off any more". <code>apps/trips/urls.py</code> keeps only <code>track_share_create</code>. The decision record <span class="k">a-track-share-is-its-own-revocable-row.md</span> still has "revocable" in its name, and says the control was removed because "nobody would find a Stop sharing link". Deleting the trip is the only way left to end the link (the rows CASCADE).</li>
+          <li><span class="k">help/_topic_routes.html:135-145</span>: "Nothing is published, but you can hand one route to someone else… The link keeps working for anyone you send it to for a few weeks". That describes a route's share, and Help has no text on Share track. A grep for "Share track" over the Help templates returns nothing.</li>
+          <li><span class="k">privacy.html</span>: no mention of a shared track page. §2c says "an uploaded route carries its track", and §5 lists no one the track is shown to. A timed GPS line shows where someone was and when.</li>
+          <li>The page is <code>noindex</code> (<span class="k">templates/explorer/track_share.html:57</span>), and each token endpoint is rate-limited. The token is the only thing protecting it.</li>
+        </ul>
+      </article>
+      <article class="finding broken">
+        <div class="finding-head"><span class="ref">N28</span><h3>Snow alerts push for saved places and dropped pins; the copy describes bulletin alerts only</h3><span class="pill pill-broken">SNOW-1575 · Done</span></div>
+        <p>
+          The hourly alert run now also sends "New snow at Verbier / 35 cm by Saturday" when at least 20 cm is forecast
+          within 48 hours. Consent still holds, because an account with alerts off gets none (<code>notify_when</code> defaults
+          to OFF, <span class="k">apps/accounts/models.py:233</span>). What has changed is which places earn alerts, and the
+          copy has not followed.
+        </p>
+        <ul class="evidence">
+          <li><span class="k">help/_topic_accounts.html:36</span>: "Snowdesk can tell you when the avalanche bulletin changes for a place you have saved". It does not mention snow.</li>
+          <li><span class="k">accounts/partials/_alert_settings.html</span>: the rows are "Bulletin alerts", device, email and "Your places", and the template comment says "A dropped pin is not listed: it marks a spot, not a subscription". But <span class="k">apps/favourites/models.py:229-234</span> has <code>alerts</code> defaulting to True, and <code>powder_pins()</code> (line 131) makes every dropped pin with it on earn a powder alert. This run found no control for a dropped pin's switch in any template. The region sheet's switch applies to region pins only (<code>region_alert_switch</code>). So a reader cannot see or turn off one dropped pin's snow alerts, only all alerts.</li>
+          <li><span class="k">privacy.html:190</span>: "Push notifications and bulletin alerts". This is accurate enough as a legal basis, but it does not name the forecast-snow alert.</li>
+        </ul>
+      </article>
+      <article class="finding newwork">
+        <div class="finding-head"><span class="ref">N29</span><h3>A first visit opens on "What's the plan?"; the example route is now a third of it</h3><span class="pill pill-ok">SNOW-1573 · Done</span></div>
+        <p>
+          <span class="k">a-first-visit-asks-whats-the-plan.md</span> replaces <span class="k">a-first-visit-lands-on-help-mode.md</span>,
+          which is now <code>status: historical</code>. This came from reader feedback that Snowdesk was clear once someone
+          showed them around, but not on their own. The card offers three tasks: check the danger, find your resort, and Plan a
+          tour, which is the example walkthrough. Help mode and the tour stay under "?", and "Where to start" reopens the
+          card. Last week's N25 ("a missing example now hides one row of a menu") has changed again. With no example set, the
+          first card a new visitor sees has two tasks instead of three (decision line 73). The exploded-layers view at
+          <code>?layers=exploded</code> is still unlinked (<span class="k">_map_help_menu.html:20-21</span>).
+        </p>
+      </article>
+      <article class="finding newwork">
+        <div class="finding-head"><span class="ref">N30</span><h3>Cloudflare in front of snowdesk.info: written down, not yet switched on</h3><span class="pill pill-thin">SNOW-1588 · runbook only</span></div>
+        <p>
+          <span class="k">bot-control-lives-at-the-edge.md</span> moves bot challenges and rate limits into Cloudflare, after
+          a residential-proxy scraper on 29 November. <span class="k">docs/runbooks/cloudflare-edge.md:20</span> says
+          "Status: not yet run", so nothing is live and there is no finding yet. The runbook expects challenged visitors to
+          carry a <code>cf_clearance</code> cookie (line 117). <span class="k">privacy.html:443</span> says Snowdesk uses
+          "two strictly necessary cookies", and §5 does not list Cloudflare as a processor. See Consequences.
+        </p>
+      </article>
+      <article class="finding newwork">
+        <div class="finding-head"><span class="ref">N31</span><h3>Other public changes this week, checked and not tracked</h3><span class="pill pill-ok">several</span></div>
+        <p>
+          "Recorded day" is now "trip" everywhere, a plan becomes a trip once it has notes, an observation or a timed GPX, and
+          the trip page is the one home for both (SNOW-1568, 1569, 1570, 1563, 1562). Help's routes, observations and map
+          topics were changed with it. A trip's recorded line is reviewed with the Explorer's legs and timeline (SNOW-1571). The
+          map is terrain-first, with Conditions as one switch, and <span class="k">_topic_map_modes.html</span> follows it
+          (SNOW-1586). Add observation takes one tap (SNOW-1578). Every Today card shows a week of snowfall (SNOW-1574).
+          <code>/verbier</code> is a 302 to the map at Verbier for a printed flier's QR code (SNOW-1590). Sign-in and feedback
+          links no longer nest into endless URLs (SNOW-1587). The Explorer has its own robots.txt, sitemap, favicon and share
+          card (SNOW-1564). A single "Install Snowdesk" card replaces the scattered install nudges (SNOW-1589). Privacy's
+          §2c, 2d and 3 were reworded from "report" to "observation" without a version bump, which is fair for a change of
+          wording only.
+        </p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Unchanged</p>
+    <h2>Re-verified against <span class="mono">18a59f7</span></h2>
+    <div class="table-scroll" style="margin-top:1.75rem">
+      <table>
+        <thead><tr><th>Finding</th><th>Re-verified state</th><th>Ticket</th></tr></thead>
+        <tbody>
+          <tr><td>N22 · Privacy §2h says the Explorer stores nothing</td><td><code>privacy.html:154-162</code> unchanged, still Version 1.6 of 21 November. The only changes to Privacy this week were the observation rewording. Help now repeats the claim: <code>_topic_routes.html:98</code> says the Explorer "keeps nothing". "Open this route in Snowdesk" still writes <code>session["route_upload"]</code>. The Explorer now also serves stored trip lines (N27), which come from <code>apps/trips</code>, not an upload.</td><td><span class="pill pill-broken">No ticket found</span></td></tr>
+          <tr><td>N17 · Terms predate alerts, feedback, assistant trips, the Explorer</td><td><code>terms_of_service.html:37</code>: "Effective 8 September 2026 · Version 1.2". The file was not touched this week. Public track pages and snow alerts add to the gap.</td><td><span class="pill pill-thin">No ticket found</span></td></tr>
+          <tr><td>N24 · Claude topic describes questions only</td><td><code>help/_topic_claude.html</code> has no mention of trips or planning. The consent page still names the trips permission.</td><td><span class="pill pill-thin">No ticket found</span></td></tr>
+          <tr><td>Public explainers unreachable</td><td>Still six pages in <code>docs/explainers/</code>, with one Explorer commit this week. A grep for <code>explainers</code> over <code>templates</code>, <code>apps/*/templates</code> and <code>static/js</code> returns nothing.</td><td>SNOW-977 (Duplicate, carried forward)</td></tr>
+          <tr><td><code>/compare/</code> orphan</td><td>No <code>{% url 'public:compare' %}</code> or literal href anywhere. Still in the sitemap (<code>sitemaps.py:419</code>).</td><td><span class="pill pill-orphan">No ticket</span></td></tr>
+          <tr><td>N15 · 3D has no Help topic</td><td>Unchanged. <code>_topic_map.html:37</code> mentions "a switch to a 3D view" and nothing more.</td><td><span class="pill pill-orphan">No ticket</span></td></tr>
+          <tr><td>Footer ceiling</td><td>Now six links: Help, Feedback, GPX Explorer, Terms, Privacy, Colophon. The ceiling was raised to six (<code>_site_footer.html:37</code>), and the slot is used.</td><td>—</td></tr>
+          <tr><td>C2 · <code>/examples/</code> orphaned</td><td>No template links <code>examples_random</code> or <code>examples_category</code>.</td><td>SNOW-678 (Canceled, carried forward)</td></tr>
+          <tr><td>C3 · no regions index</td><td>No template links one.</td><td>SNOW-674 (Canceled, carried forward)</td></tr>
+          <tr><td>Bulletin guide worked examples SLF-only</td><td><code>bulletin-guide.md:10</code> unchanged. <code>last-reviewed</code> is still 2026-11-01.</td><td><span class="pill pill-orphan">No ticket</span></td></tr>
+          <tr><td>Example route in production</td><td>Now a third of the first-visit card (N29). Whether production has an example set still cannot be checked from code.</td><td>—</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Linear was consulted after the code checks. SNOW-1572 and 1575 are Done, which matches the code. SNOW-1554 (Explorer at <code>/gpx/</code> on staging) moved from In Review to Done. Searches for "privacy" and "terms" over the last two to four weeks found no ticket for N22, N17 or N24. SNOW-977, 674 and 678 are carried forward and were not re-checked.</p>
+  </section>
+
+  <section>
+    <p class="eyebrow">Consequences</p>
+    <h2>What this week changes</h2>
+    <div class="qgroups">
+      <div class="qgroup">
+        <h3>Taking out the off switch changed what the scope approved</h3>
+        <p>SNOW-1572 was scoped and reviewed as a share you could stop. Its decision record is still named for that. SNOW-1584, a tidy-up of the trip page, removed the control as hard to find, so the share is now permanent. Neither ticket's scope covers that result. A track carries more than a route does, because it says when someone was where. If the control does not come back, Help and Privacy should at least say that deleting the trip is how to end the link.</p>
+      </div>
+      <div class="qgroup">
+        <h3>Last week's lesson repeated on a second surface</h3>
+        <p>Last week a later ticket (SNOW-1542) made Privacy §2h untrue, and nothing passed the change back. This week it happened twice more. SNOW-1575 widened alerts beyond what Help, Settings and Privacy describe, and SNOW-1572 published something Help says is never published. All three cases have the same cause: the legal and Help copy belongs to no ticket's touch list unless that ticket first created it. A standing line in the scope contract ("does this change what Help or Privacy says?") would catch each one at scoping.</p>
+      </div>
+      <div class="qgroup">
+        <h3>Cloudflare would put a third claim on the Privacy page in question</h3>
+        <p>When the runbook is run, a challenged visitor gets a <code>cf_clearance</code> cookie, and Cloudflare sees every request's IP. Privacy §8's "two strictly necessary cookies" and §5's processor list would then both be out of date on the day of the switch. This is the one gap this week that can be fixed before it happens, if the Privacy change goes in with the DNS change.</p>
+      </div>
+      <div class="qgroup">
+        <h3>The printed flier raises the stakes of the first card</h3>
+        <p><code>/verbier</code> exists for a printed QR code, so new readers are now being sent in deliberately. They arrive with a <code>?resort=</code> deep link. This run did not check whether a deep-linked first visit shows "What's the plan?". If it does, whether production has an example route decides whether those readers see two tasks or three.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <p class="eyebrow">Recommendation</p>
+    <h2>What I'd do next</h2>
+    <div class="col">
+      <p><strong>1. Decide whether a shared track can be turned off</strong>, then say the answer in Help and Privacy. If the control stays out, both should say the link lasts until the trip is deleted. This is new this week and touches location data.</p>
+      <p><strong>2. Correct Privacy §2h and the Help line that repeats it.</strong> Carried from last week, unchanged in code. "Open this route in Snowdesk" holds the parsed route in the session.</p>
+      <p><strong>3. Describe snow alerts</strong> in Help's accounts topic and in Settings, and give dropped pins a visible switch or a line saying they earn snow alerts.</p>
+      <p><strong>4. Put the Privacy changes for Cloudflare in the same change as the DNS switch</strong> (the processor and the <code>cf_clearance</code> cookie).</p>
+      <p><strong>5. Revise the Terms</strong> for alerts, feedback, assistant-made trips, the Explorer and public track pages. Carried for the third week.</p>
+      <p><strong>6. Carried forward:</strong> trips in the Claude topic, 3D in Help, the SLF-only worked examples, and homes for the explainers and <code>/compare/</code>. The Explorer's footer link shows that the sixth slot is now taken.</p>
+    </div>
+    <p class="note">
+      Re-verified against <span class="mono">18a59f7</span> on 29 November 2026. Nothing was changed, and no tickets were created or edited.
+      This run read templates, models and decision records, not rendered pages. It did not open a track share, the first-visit card or an alert in a running app, and it could not see production state (the example route, or whether Cloudflare is live).
+    </p>
+  </section>
+
+</div>

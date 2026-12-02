@@ -30,6 +30,10 @@ URL structure:
   /compare/                                     Public comparison of the
                                                avalanche apps in this
                                                category (SNOW-836).
+  /claude/                                      Snowdesk in Claude and other
+                                               assistants: example answers,
+                                               the connector address and
+                                               setup steps (SNOW-1606).
   /observations/                                Permanent 301 redirect to
                                                /map/?panel=reports — the map with
                                                the reports sheet open (SNOW-804).
@@ -80,7 +84,13 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import RedirectView
 
 from apps.design_system import views as design_system_views
-from apps.map import map_3d, place_sheet, region_sheet, views as map_views
+from apps.map import (
+    map_3d,
+    place_sheet,
+    place_suggest,
+    region_sheet,
+    views as map_views,
+)
 
 from . import alert_views, debug_views, views
 from .feeds import CountryBulletinFeed
@@ -160,6 +170,10 @@ urlpatterns = [
     # the generic <region_id:region_id>/ patterns so "help" never resolves
     # as a region id.
     path("help/", views.help_page, name="help"),
+    # SNOW-1606: Snowdesk in Claude and other assistants. Registered here,
+    # ahead of the generic <region_id:region_id>/ patterns, for the same
+    # reason "help" is — so "claude" never resolves as a region id.
+    path("claude/", views.claude_page, name="claude"),
     # SNOW-930: what this device has saved offline. Registered here, ahead
     # of the generic <region_id:region_id>/ patterns, for the same reason
     # "help" is — so "offline" never resolves as a region id. Public: every
@@ -326,6 +340,18 @@ urlpatterns += [
         "partials/place-sheet/favourite/<uuid:uuid>/",
         place_sheet.favourite_sheet_partial,
         name="favourite_sheet_partial",
+    ),
+    # SNOW-1608: a listed place's sheet — a village search found.
+    path(
+        "partials/place-sheet/place/<short_id:short_id>/",
+        place_sheet.place_sheet_partial,
+        name="place_sheet_partial",
+    ),
+    # SNOW-1610: a reader's suggestion for a listed place's fact.
+    path(
+        "partials/place-sheet/place/<short_id:short_id>/suggest/",
+        place_suggest.place_suggest_partial,
+        name="place_suggest",
     ),
     # SNOW-1395: the sheet a tap on the locate-me dot opens.
     path(

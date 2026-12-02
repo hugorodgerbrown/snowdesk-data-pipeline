@@ -2,14 +2,14 @@
 name: the-shell-is-rewarmed-after-an-activation
 description: sw.js activate re-warms the map page and its scripts/styles — _rewarmShell, _shellSubresources, SHELL_PAGES; a deploy broke offline open
 status: current
-last-reviewed: 2026-11-03
+last-reviewed: 2026-12-01
 ---
 
 # The shell is re-warmed after an activation
 
 **Decision** (SNOW-912). `activate` puts the map page back in the shell
-cache it has just emptied. `_rewarmShell()` runs after `clients.claim()`, inside the same
-`waitUntil`, and warms `SHELL_PAGES` through `_warmCache` — which, for a
+cache it has just emptied. `_rewarmShell()` runs after `clients.claim()` and
+warms `SHELL_PAGES` through `_warmCache` — which, for a
 same-origin HTML response, now also fetches the page's own same-origin
 scripts and stylesheets (`_shellSubresources`, capped at
 `SHELL_SUBRESOURCE_LIMIT`, cache-checked before each fetch).
@@ -18,6 +18,11 @@ It is bounded by the same offline mode every other network path in this file
 consults: a device the user has switched offline, or one that has latched
 there, spends nothing. It never throws — an activation that fails leaves the
 device with no worker at all, and this is a convenience, not a precondition.
+
+Since 1 Dec 2026 it is the last step of `_settleShell`, after the carry,
+and no longer inside the activation's `waitUntil`: a fetch made while a
+worker is `activating` waits for it, a launch's navigation included
+([an-update-carries-your-downloaded-content-across.md](an-update-carries-your-downloaded-content-across.md)).
 
 ## Why
 
@@ -96,10 +101,10 @@ updated the app at home and opened it on a lift.
   all three the day that changes.
 - The report's "Save the map page" control remains the manual path for a
   device that missed the warm (offline at activation, or a partial run).
-- `activate` stops waiting after `SHELL_REWARM_BUDGET_MS`. The bound is on
+- `_rewarmShell` stops waiting after `SHELL_REWARM_BUDGET_MS`. The bound is on
   this caller rather than on `_warmCache`'s fetches, which must stay
   unbounded for a several-thousand-tile basemap download; a radio that
-  hangs rather than rejecting would otherwise hold the activation open.
+  hangs rather than rejecting would otherwise hold `_settleShell` open.
 
 ## SHELL_PAGE became SHELL_PAGES (SNOW-930)
 

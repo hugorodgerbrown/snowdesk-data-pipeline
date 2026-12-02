@@ -94,7 +94,13 @@ Parameters (passed via {% include … with … %}):
                  compact primary button unless ``trigger_class`` says
                  otherwise.
   trigger_class  (string, optional) — the classes of a ``trigger_text``
-                 trigger: the trips list card's link-weight accent text.
+                 or ``trigger_template`` trigger: the trips list card's
+                 link-weight accent text; the Today card's title.
+  trigger_template (string, optional) — a template path drawn inside the
+                 trigger in place of a glyph or ``trigger_text``, for a
+                 trigger that is more than plain text: the Today card's
+                 title, "Today Tue 1 Dec ▾", which picks the day (Hugo,
+                 1 Dec 2026). It receives this include's full context.
   wide           (bool, optional) — an 18rem menu rather than 11rem, for
                  items that carry a line of description under the label.
   open           (bool, optional) — renders the menu already expanded,
@@ -143,9 +149,11 @@ that is not geometry — the box, the elevation and the stacking order.
         aria-expanded="{% if open %}true{% else %}false{% endif %}"
         aria-controls="{{ menu_id }}"
         aria-label="{{ trigger_label }}"
-        class="{% if trigger_text and trigger_class %}{{ trigger_class }}{% elif trigger_text %}{% button_classes variant='primary' size='compact' %}{% elif roundel and trigger_extra %}{% roundel_classes extra=trigger_extra %}{% elif roundel %}{% roundel_classes %}{% else %}{% icon_button_classes %}{% endif %}"
+        class="{% if trigger_class and trigger_text or trigger_class and trigger_template %}{{ trigger_class }}{% elif trigger_text %}{% button_classes variant='primary' size='compact' %}{% elif roundel and trigger_extra %}{% roundel_classes extra=trigger_extra %}{% elif roundel %}{% roundel_classes %}{% else %}{% icon_button_classes %}{% endif %}"
     >
-        {% if trigger_text %}
+        {% if trigger_template %}
+            {% include trigger_template %}
+        {% elif trigger_text %}
             {{ trigger_text }}
         {% elif trigger_icon %}
             {% include trigger_icon with size=18 only %}

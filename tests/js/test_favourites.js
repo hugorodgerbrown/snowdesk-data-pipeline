@@ -20,7 +20,7 @@
  * the dynamic import below and no test replaces it.
  *
  * SNOW-608: favourites.js attaches its sheet through the shared
- * window.MapSheet, so map_sheet.js is imported first — home.html loads it
+ * window.MapSheet, so map_sheet.js is imported first — map.html loads it
  * ahead of both surface partials for the same reason. Its own behaviour is
  * covered in tests/js/test_map_sheet.js.
  */

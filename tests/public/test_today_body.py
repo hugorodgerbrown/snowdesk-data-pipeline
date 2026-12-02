@@ -34,6 +34,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 from freezegun import freeze_time
 
 from apps.public.today_body import TodayBody, build_today_body
@@ -200,6 +201,24 @@ class TestSignedOut:
         assert "signed out" in body.to_string()
 
 
+def _title(content: str) -> str:
+    """Return the card's title template, spaces collapsed, or ""."""
+    found = re.search(
+        r"<template data-today-head>(.*?)</template>", content, flags=re.S
+    )
+    return " ".join(found.group(1).split()) if found else ""
+
+
+def _picks(content: str) -> list[tuple[str, bool]]:
+    """Return the day dropdown's items: (day, checked) each."""
+    return [
+        (day, checked == "true")
+        for checked, day in re.findall(
+            r'aria-checked="(true|false)"\s+data-today-day="([^"]+)"', content
+        )
+    ]
+
+
 class TestSheetFragment:
     """public:today_sheet_partial, the map's Today card."""
 
@@ -242,26 +261,94 @@ class TestSheetFragment:
         assert "Moderate" in content
         assert f'data-today-date="{yesterday.isoformat()}"' in content
 
+    def test_the_title_names_the_cards_day(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """Today and its date; another day is its date alone."""
+        client.force_login(account.user)
+        title = _title(_sheet(client).content.decode())
+        today_label = date_format(_today(), "D j M")
+        assert re.search(
+            rf"Today</span> <span[^>]*text-text-2[^>]*>{today_label}<", title
+        )
+        past = _today() - datetime.timedelta(days=5)
+        title = _title(_sheet(client, f"?d={past.isoformat()}").content.decode())
+        assert date_format(past, "D j M") in title
+        assert "Today" not in title and "Yesterday" not in title
+
+    def test_yesterday_is_named(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """The day before today reads "Yesterday", with its date."""
+        yesterday = _today() - datetime.timedelta(days=1)
+        client.force_login(account.user)
+        title = _title(_sheet(client, f"?d={yesterday.isoformat()}").content.decode())
+        assert "Yesterday" in title and date_format(yesterday, "D j M") in title
+
+    def test_a_visitor_has_no_title(self, client: Client, db: Any) -> None:
+        """The sign-in prompt is for no day: the header stays "Today"."""
+        assert "data-today-head" not in _sheet(client).content.decode()
+
     def test_a_bad_day_is_404(self, client: Client, account: Any) -> None:
         """A malformed ?d= is not a day."""
         client.force_login(account.user)
         assert _sheet(client, "?d=soon").status_code == 404
 
-    def test_the_server_names_the_alerts_day(
+    def test_opens_on_today_once_tomorrow_is_out(
         self, client: Client, region: Any, account: Any
     ) -> None:
-        """Without ?d=, the rule's day, named in HX-Trigger."""
+        """Without ?d=, today, named in HX-Trigger, with a day dropdown."""
         _publish(region, _tomorrow(), "high")
         client.force_login(account.user)
         response = _sheet(client)
         trigger = json.loads(response["HX-Trigger"])
-        assert trigger == {"snowdesk:today-shown": {"date": _tomorrow().isoformat()}}
-        assert "High · up from Considerable" in response.content.decode()
+        assert trigger == {"snowdesk:today-shown": {"date": _today().isoformat()}}
+        content = response.content.decode()
+        assert "Considerable · up from Moderate" in content
+        assert _picks(content) == [
+            (_today().isoformat(), True),
+            (_tomorrow().isoformat(), False),
+        ]
+        assert 'aria-haspopup="menu"' in _title(content)
+
+    def test_tomorrow_reads_tomorrow(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """?d= tomorrow: tomorrow's cards, titled Tomorrow, checked."""
+        _publish(region, _tomorrow(), "high")
+        client.force_login(account.user)
+        content = _sheet(client, f"?d={_tomorrow().isoformat()}").content.decode()
+        assert "High · up from Considerable" in content
+        assert "Tomorrow</span>" in _title(content)
+        assert _picks(content) == [
+            (_today().isoformat(), False),
+            (_tomorrow().isoformat(), True),
+        ]
+
+    def test_no_dropdown_before_tomorrow_is_out(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """Tomorrow has no bulletin yet: a plain title, nothing to pick."""
+        client.force_login(account.user)
+        content = _sheet(client).content.decode()
+        assert _picks(content) == []
+        assert "aria-haspopup" not in _title(content)
+
+    def test_no_dropdown_on_another_day(
+        self, client: Client, region: Any, account: Any
+    ) -> None:
+        """A past day is the date row's alone."""
+        _publish(region, _tomorrow(), "high")
+        yesterday = _today() - datetime.timedelta(days=1)
+        client.force_login(account.user)
+        assert (
+            _picks(_sheet(client, f"?d={yesterday.isoformat()}").content.decode()) == []
+        )
 
     @pytest.mark.parametrize(
         ("page", "sheet"),
         [
-            ("/today/", ""),
+            ("/today/?day=today", ""),
             ("/today/?day=next", "?d={tomorrow}"),
             ("/today/?day=today", "?d={today}"),
             ("/today/{yesterday}/", "?d={yesterday}"),

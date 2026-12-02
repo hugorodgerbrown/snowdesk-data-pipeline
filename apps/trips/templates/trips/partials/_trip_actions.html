@@ -12,8 +12,10 @@ those controls reach for, and nothing a reader sees until they act:
 
   * the share endpoints' URL templates, on this root, where
     static/js/trip_share.js looks for them (``data-trip-share-url``, and
-    on a recorded trip ``data-trip-track-share-url``). The organiser's
-    alone.
+    on a recorded trip ``data-trip-track-share-url``), and SNOW-1596's
+    revoke endpoints the Shared trip band's Stop sharing posts to
+    (``data-trip-share-revoke-url``, ``data-trip-track-share-revoke-url``).
+    The organiser's alone.
   * THE STATUS LINE (#trip-page-status), saying how an action went: a
     failed upload or Save to my routes (static/js/trip_page.js), a copied
     or failed share link (trip_share.js, by its ``trip-share-state``
@@ -31,17 +33,25 @@ those controls reach for, and nothing a reader sees until they act:
 Not rendered on the share page (trips/trip.html, ``public_view``).
 
 Context:
-    can_edit                 : bool — the reader organised it.
-    share_url_template       : str — ``__UUID__``-templated share path.
-    track_share_url_template : str — likewise, for Share track
-                               (SNOW-1572).
-    offer_track_share        : bool — the menu offers Share track.
+    can_edit                        : bool — the reader organised it.
+    share_url_template              : str — ``__UUID__``-templated share
+                                      path.
+    track_share_url_template        : str — likewise, for Share track
+                                      (SNOW-1572).
+    share_revoke_url_template       : str — likewise, for the Shared trip
+                                      band's Stop sharing (SNOW-1596).
+    track_share_revoke_url_template : str — likewise, for the track's.
+    offer_track_share               : bool — the menu offers Share track.
 {% endcomment %}
 <div
     data-testid="trip-actions"
     {% if can_edit %}
         data-trip-share-url="{{ share_url_template }}"
-        {% if offer_track_share %}data-trip-track-share-url="{{ track_share_url_template }}"{% endif %}
+        data-trip-share-revoke-url="{{ share_revoke_url_template }}"
+        {% if offer_track_share %}
+            data-trip-track-share-url="{{ track_share_url_template }}"
+            data-trip-track-share-revoke-url="{{ track_share_revoke_url_template }}"
+        {% endif %}
     {% endif %}
 >
     <p

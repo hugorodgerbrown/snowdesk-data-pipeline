@@ -2,7 +2,7 @@
 name: location-is-the-primitive
 description: Location is the primitive every place FKs to — Resort.location pin (set_resort_pin), favourites, observations, region centroids
 status: current
-last-reviewed: 2026-10-20
+last-reviewed: 2026-12-01
 ---
 
 # Location is the primitive — supersedes location-first-information-model
@@ -48,6 +48,15 @@ identity opt-in — inverted the model and are withdrawn.
 > `link_resort_locations --commit` became the one-time backfill. The resort
 > page leads its weather list with the pin and skips a curated link to the
 > same row, so a resort with no curated points still shows its weather.
+
+> **Amended by SNOW-1608 (2026-12-01): a named row can be public without
+> being curated.** A listed place — a `Location` of kind `VILLAGE` with
+> `listed` set that nothing curates — is visible (`public()`) but not
+> fetched (`fetched()`, which `active()` now returns); it borrows the
+> nearest curated forecast. `set_resort_pin(place=…)` is the one path by
+> which a resort adopts a named row as its pin: the listed place itself,
+> chosen by identity. See
+> [`a-place-is-listed-before-it-is-curated`](a-place-is-listed-before-it-is-curated.md).
 
 ## Decision
 

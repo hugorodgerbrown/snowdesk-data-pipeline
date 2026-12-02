@@ -6,12 +6,18 @@ Covers:
   - to_string() / __str__() for a named, an anonymous and an unresolved row.
   - Meta.ordering.
   - LocationQuerySet.named() / .anonymous() / .unresolved() / .active().
+  - SNOW-1608: a listed place — public, not fetched, in places() until a
+    resort pins it; place_region / place_country.
   - The sharing the M2M exists for: one location referenced by four
     resorts, holding a different role in each.
   - PROTECT on ResortLocation.location and CASCADE on .resort.
   - unique_together (resort, location).
   - three_word_address: the 30-day licence cap on the what3words cache.
   - WGS-84 range guards (SNOW-714), which reach every pin and report.
+  - SNOW-1609: Location.osm_id / alt_names, and the PlaceCandidate model kit
+    (factory, to_string, ordering, queryset).
+  - SNOW-1610: the PlaceSuggestion model kit and its three partial unique
+    constraints.
 """
 
 import datetime
@@ -23,14 +29,23 @@ from django.db.models import ProtectedError
 from django.utils import timezone
 from freezegun import freeze_time
 
-from apps.locations.models import Location, ResortLocation
+from apps.locations.models import (
+    Location,
+    PlaceCandidate,
+    PlaceSuggestion,
+    ResortLocation,
+)
 from tests.factories import (
     FavouriteFactory,
     FieldObservationFactory,
     LocationFactory,
+    MajorRegionFactory,
     MicroRegionFactory,
+    PlaceCandidateFactory,
+    PlaceSuggestionFactory,
     ResortFactory,
     ResortLocationFactory,
+    SubRegionFactory,
     TripFactory,
     UserFactory,
 )
@@ -469,13 +484,15 @@ class TestLocationQuerySetActive:
         assert ahead.meeting_point not in active
         assert on_the_day.meeting_point not in active
 
-    def test_active_is_public(self) -> None:
-        """What we pay to fetch is exactly the curated estate."""
+    def test_active_is_fetched(self) -> None:
+        """What we pay to fetch is exactly the curated estate (SNOW-1608)."""
         ResortLocationFactory.create()
         FavouriteFactory.create()
         TripFactory.create(date=timezone.localdate())
+        LocationFactory.create(place=True)
 
-        assert set(Location.objects.active()) == set(Location.objects.public())
+        assert set(Location.objects.active()) == set(Location.objects.fetched())
+        assert set(Location.objects.fetched()) < set(Location.objects.public())
 
     def test_an_observation_only_location_is_excluded(self) -> None:
         """A field report must never mint a billable forecast.
@@ -704,3 +721,287 @@ class TestMoveTo:
 
         stored = Location.objects.values("latitude", "what3words").get(pk=location.pk)
         assert stored == {"latitude": 46.1, "what3words": "filled.count.soap"}
+
+
+_SQUARE = {
+    "type": "Polygon",
+    "coordinates": [[[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]]],
+}
+
+
+@pytest.mark.django_db
+class TestListedPlace:
+    """A listed place (SNOW-1608): public, searchable, never fetched."""
+
+    def test_a_listed_place_is_public_but_not_fetched(self) -> None:
+        """Anyone may see it; nobody pays to fetch it."""
+        place = LocationFactory.create(place=True)
+
+        assert place in Location.objects.public()
+        assert place not in Location.objects.fetched()
+        assert place not in Location.objects.active()
+        assert list(Location.objects.places()) == [place]
+        assert place.is_place
+
+    def test_a_place_a_resort_pins_is_fetched_and_leaves_places(self) -> None:
+        """Curated into a resort, the row buys a fetch and is no longer a place."""
+        place = LocationFactory.create(place=True)
+        ResortFactory.create(location=place)
+
+        assert place in Location.objects.fetched()
+        assert place not in Location.objects.places()
+        assert list(Location.objects.public()) == [place]
+        place.refresh_from_db()
+        assert place.listed is True
+        assert not place.is_place
+
+    def test_a_place_linked_to_a_resort_leaves_places(self) -> None:
+        """A resort link curates it as a pin does."""
+        place = LocationFactory.create(place=True)
+        ResortLocationFactory.create(location=place)
+
+        assert place not in Location.objects.places()
+
+    def test_an_unlisted_named_orphan_is_not_public(self) -> None:
+        """A name alone lists nothing: ``listed`` is explicit."""
+        named = LocationFactory.create(kind=Location.KIND.VILLAGE)
+
+        assert named not in Location.objects.public()
+        assert named not in Location.objects.places()
+
+    def test_a_place_is_visible_to_anyone(self) -> None:
+        """A visitor and a signed-in reader may both open a place's page."""
+        place = LocationFactory.create(place=True)
+
+        assert place in Location.objects.visible_to(AnonymousUser())
+        assert place in Location.objects.visible_to(UserFactory.create())
+
+    def test_a_listed_row_is_never_an_orphan(self) -> None:
+        """``prune_orphan_locations`` never collects a listed row."""
+        place = LocationFactory.create(place=True, name="")
+
+        assert place not in Location.objects.orphaned()
+
+    def test_place_country_is_the_regions(self) -> None:
+        """The country is read from the region the point lies in."""
+        major = MajorRegionFactory.create(prefix="CH-4", country="ch")
+        subregion = SubRegionFactory.create(prefix="CH-41", major=major)
+        region = MicroRegionFactory.create(
+            region_id="CH-4115", subregion=subregion, boundary=_SQUARE
+        )
+        place = LocationFactory.create(place=True, latitude=46.2, longitude=7.2)
+
+        assert place.place_region() == region
+        assert place.place_country == "CH"
+
+    def test_place_country_is_empty_outside_coverage(self) -> None:
+        """A point in no region has no country to read."""
+        place = LocationFactory.create(place=True, latitude=60.0, longitude=20.0)
+
+        assert place.place_region() is None
+        assert place.place_country == ""
+
+
+@pytest.mark.django_db
+class TestLocationOsmColumns:
+    """``osm_id`` and ``alt_names`` on a place (SNOW-1609)."""
+
+    def test_defaults_are_null_and_an_empty_list(self) -> None:
+        """A row from anywhere but the candidate list carries neither."""
+        location = LocationFactory.create()
+
+        location.refresh_from_db()
+        assert location.osm_id is None
+        assert location.alt_names == []
+
+    def test_many_rows_may_carry_no_osm_id(self) -> None:
+        """Unique only when set: nulls do not collide."""
+        LocationFactory.create()
+        LocationFactory.create()
+
+        assert Location.objects.filter(osm_id__isnull=True).count() == 2
+
+    def test_an_osm_id_is_unique_when_set(self) -> None:
+        """One OSM element lists one place."""
+        LocationFactory.create(osm_id="node/1")
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            LocationFactory.create(osm_id="node/1")
+
+
+@pytest.mark.django_db
+class TestPlaceCandidate:
+    """The PlaceCandidate model kit (SNOW-1609)."""
+
+    def test_factory_creates_a_pending_village(self) -> None:
+        """The factory's default is a village waiting for review."""
+        candidate = PlaceCandidateFactory.create()
+
+        assert candidate.pk is not None
+        assert candidate.status == PlaceCandidate.STATUS.PENDING
+        assert candidate.settlement == PlaceCandidate.SETTLEMENT.VILLAGE
+        assert candidate.location is None
+
+    def test_to_string(self) -> None:
+        """Name, OSM id, settlement, status and score."""
+        candidate = PlaceCandidateFactory.create(
+            name="Bruson", osm_id="node/123", match_score=12
+        )
+
+        assert candidate.to_string() == "Bruson node/123 (Village) [PENDING 12]"
+        assert str(candidate) == candidate.to_string()
+
+    def test_osm_id_is_unique(self) -> None:
+        """The upsert key is unique."""
+        PlaceCandidateFactory.create(osm_id="node/9")
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceCandidateFactory.create(osm_id="node/9")
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is ``-created_at``."""
+        older = PlaceCandidateFactory.create()
+        newer = PlaceCandidateFactory.create()
+        PlaceCandidate.objects.filter(pk=older.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=1)
+        )
+
+        assert list(PlaceCandidate.objects.all()) == [newer, older]
+
+    def test_pending_and_excluded(self) -> None:
+        """``pending()`` is the queue; ``excluded()`` the 90+ matches."""
+        pending = PlaceCandidateFactory.create()
+        matched = PlaceCandidateFactory.create(status=PlaceCandidate.STATUS.MATCHED)
+        PlaceCandidateFactory.create(status=PlaceCandidate.STATUS.DROPPED)
+
+        assert list(PlaceCandidate.objects.pending()) == [pending]
+        assert list(PlaceCandidate.objects.excluded()) == [matched]
+
+    def test_in_region_reads_micro_sub_and_major_ids(self) -> None:
+        """A micro-, sub- or major-region id selects the candidates under it."""
+        inside = PlaceCandidateFactory.create(
+            micro_region=MicroRegionFactory.create(region_id="CH-4115")
+        )
+        PlaceCandidateFactory.create(
+            micro_region=MicroRegionFactory.create(region_id="CH-1111")
+        )
+
+        for region_id in ("CH-4115", "ch-41", "CH-4"):
+            assert list(PlaceCandidate.objects.in_region(region_id)) == [inside]
+
+
+@pytest.mark.django_db
+class TestPlaceSuggestion:
+    """The PlaceSuggestion model kit and its constraints (SNOW-1610)."""
+
+    def test_factory_creates_an_open_suggestion_for_a_place(self) -> None:
+        """The factory's default is an open lifts suggestion for a listed place."""
+        suggestion = PlaceSuggestionFactory.create()
+
+        assert suggestion.status == PlaceSuggestion.STATUS.OPEN
+        assert suggestion.field == PlaceSuggestion.FIELD.LIFTS
+        assert suggestion.location.listed is True
+        assert suggestion.user is not None
+
+    def test_to_string(self) -> None:
+        """Place, fact and value, then the status; a removal has no value."""
+        place = LocationFactory.create(place=True, name="Bruson")
+        lifts = PlaceSuggestionFactory.create(location=place, value="12")
+        removal = PlaceSuggestionFactory.create(
+            location=place, field=PlaceSuggestion.FIELD.REMOVAL, value=""
+        )
+
+        assert lifts.to_string() == "Bruson: Lifts = 12 [OPEN]"
+        assert removal.to_string() == "Bruson: Not a ski village [OPEN]"
+        assert str(lifts) == lifts.to_string()
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is ``-created_at``."""
+        older = PlaceSuggestionFactory.create()
+        newer = PlaceSuggestionFactory.create()
+        PlaceSuggestion.objects.filter(pk=older.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=1)
+        )
+
+        assert list(PlaceSuggestion.objects.all()) == [newer, older]
+
+    def test_open_checked_since_and_for_place(self) -> None:
+        """The queryset's four filters."""
+        place = LocationFactory.create(place=True)
+        opened = PlaceSuggestionFactory.create(location=place)
+        checked = PlaceSuggestionFactory.create(
+            location=place,
+            field=PlaceSuggestion.FIELD.TOP_HEIGHT,
+            status=PlaceSuggestion.STATUS.CHECKED,
+        )
+        elsewhere = PlaceSuggestionFactory.create(
+            status=PlaceSuggestion.STATUS.REJECTED
+        )
+        PlaceSuggestion.objects.filter(pk=elsewhere.pk).update(
+            created_at=timezone.now() - datetime.timedelta(days=2)
+        )
+
+        assert list(PlaceSuggestion.objects.open()) == [opened]
+        assert list(PlaceSuggestion.objects.checked()) == [checked]
+        assert set(PlaceSuggestion.objects.for_place(place)) == {opened, checked}
+        since = PlaceSuggestion.objects.since(
+            timezone.now() - datetime.timedelta(days=1)
+        )
+        assert set(since) == {opened, checked}
+
+    def test_one_open_suggestion_per_reader_place_and_field(self) -> None:
+        """A second open one for the same fact is refused; a rejected one is not."""
+        first = PlaceSuggestionFactory.create()
+        PlaceSuggestionFactory.create(
+            location=first.location,
+            user=first.user,
+            status=PlaceSuggestion.STATUS.REJECTED,
+        )
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceSuggestionFactory.create(location=first.location, user=first.user)
+
+    def test_one_checked_value_per_place_and_field(self) -> None:
+        """Two readers' values for one fact cannot both be checked."""
+        first = PlaceSuggestionFactory.create(status=PlaceSuggestion.STATUS.CHECKED)
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceSuggestionFactory.create(
+                location=first.location, status=PlaceSuggestion.STATUS.CHECKED
+            )
+
+    def test_one_removal_per_reader_and_place_whatever_its_status(self) -> None:
+        """A rejected "Not a ski village?" still uses the reader's one."""
+        first = PlaceSuggestionFactory.create(
+            field=PlaceSuggestion.FIELD.REMOVAL,
+            value="",
+            status=PlaceSuggestion.STATUS.REJECTED,
+        )
+
+        with pytest.raises(IntegrityError), transaction.atomic():
+            PlaceSuggestionFactory.create(
+                location=first.location,
+                user=first.user,
+                field=PlaceSuggestion.FIELD.REMOVAL,
+                value="",
+            )
+
+    def test_deleting_a_place_deletes_its_suggestions(self) -> None:
+        """CASCADE on ``location``."""
+        suggestion = PlaceSuggestionFactory.create()
+
+        suggestion.location.delete()
+
+        assert not PlaceSuggestion.objects.exists()
+
+    def test_deleting_the_sender_keeps_a_checked_fact(self) -> None:
+        """SET_NULL on ``user``: the value stays, the sender goes."""
+        suggestion = PlaceSuggestionFactory.create(
+            status=PlaceSuggestion.STATUS.CHECKED
+        )
+        assert suggestion.user is not None
+
+        suggestion.user.delete()
+
+        suggestion.refresh_from_db()
+        assert suggestion.user is None

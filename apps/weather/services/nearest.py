@@ -2,7 +2,7 @@
 apps/weather/services/nearest.py — the curated forecast a place borrows.
 
 Hugo, 2026-10-28: Snowdesk decides where a forecast is fetched, because
-Snowdesk pays for it. Only the curated estate (``Location.objects.public()``:
+Snowdesk pays for it. Only the curated estate (``Location.objects.fetched()``:
 resort points and region centroids) is fetched. Everything else — a saved
 pin, a trip's meeting point, a route's start — borrows the nearest curated
 point that has a row for the day, **at any distance**, and says which point
@@ -17,10 +17,10 @@ the caption names the height and the reader judges.
 **One small scan, then one row.** The candidates are every public location
 with a row for the day — the estate is a few hundred points — read as bare
 coordinates, so the heavy ``hourly`` and ``forecast`` columns are loaded for
-the winner only. ``public()`` and never ``active()``: they are the same set
-today, but the borrow is a VISIBILITY question (a stranger's private pin
-must never be named on someone else's page), so it reads the method that
-answers it.
+the winner only. ``fetched()`` (SNOW-1608): a listed place is public but has
+no weather of its own, so it lends nothing; and ``fetched()`` is inside
+``public()``, so a stranger's private pin is never named on someone else's
+page.
 
 **The scan and the choice are separate helpers** (SNOW-965).
 ``forecast_candidates`` reads the day's candidates once and
@@ -159,7 +159,9 @@ def forecast_candidates(observed_on: datetime.date) -> list[ForecastCandidate]:
     """
     rows = (
         Weather.objects.on_date(observed_on)
-        .filter(location__in=Location.objects.public())
+        # SNOW-1608: ``fetched()``, the rows with weather of their own. A
+        # listed place is public but has none; it borrows too.
+        .filter(location__in=Location.objects.fetched())
         .values_list(
             "pk", "location__short_id", "location__latitude", "location__longitude"
         )

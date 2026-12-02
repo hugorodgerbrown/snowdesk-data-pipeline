@@ -1,0 +1,35 @@
+{% load i18n %}
+{% comment %}
+apps/public/templates/public/claude/_example_snow.html — the "New snow"
+example on /claude/ (SNOW-1606): a week of snowfall at Verbier.
+
+The body of an includes/_assistant_exchange.html. The words are Claude's
+answer from get_location_weather (Ruinettes, 2,177 m, seven days); the
+picture is one bar per day, its height an inline percentage of the week's
+largest fall, as includes/_snow_strip.html draws its bars. A day with no
+snow draws only its baseline. The bars are aria-hidden: the answer says
+the same in words.
+
+Context (from apps.public.views._claude_examples):
+  snow_days — seven dicts, oldest first: ``date``, ``cm`` and ``height``
+              (a CSS percentage).
+{% endcomment %}
+<p>
+    {% blocktrans trimmed %}
+        About <strong>6 cm</strong> at Ruinettes (2,177 m), nearly all of it on Thursday 26 November. It has been dry
+        since, with the freezing level up to 3,000 m at the weekend.
+    {% endblocktrans %}
+</p>
+<ol class="grid grid-cols-7 gap-1" aria-hidden="true" data-testid="claude-example-snow-days">
+    {% for day in snow_days %}
+        <li class="flex min-w-0 flex-col items-center">
+            <span class="font-mono text-meta text-text-3">{% if day.cm %}{{ day.cm }}{% endif %}</span>
+            <span class="flex h-14 w-full items-end justify-center border-b border-border-strong">
+                {% if day.cm %}
+                    <span class="w-3/5 rounded-t-sm bg-chart-snow" style="height: {{ day.height }}"></span>
+                {% endif %}
+            </span>
+            <span class="pt-0.5 font-mono text-meta uppercase text-text-3">{{ day.date|date:"D" }}</span>
+        </li>
+    {% endfor %}
+</ol>

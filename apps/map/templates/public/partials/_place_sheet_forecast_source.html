@@ -8,9 +8,11 @@ every borrowing surface uses (includes/_forecast_source.html).
 
 Context:
   forecast_source — the NearestForecast, or None (no line).
+  forecast_anchor — optional: what borrows it, "pin" by default; a listed
+                    place's sheet passes "place" (SNOW-1608).
 {% endcomment %}
 {% if forecast_source %}
     <p class="text-meta text-text-3" data-testid="place-sheet-forecast-source">
-        {% include "includes/_forecast_source.html" with source=forecast_source anchor="pin" only %}
+        {% include "includes/_forecast_source.html" with source=forecast_source anchor=forecast_anchor|default:"pin" only %}
     </p>
 {% endif %}

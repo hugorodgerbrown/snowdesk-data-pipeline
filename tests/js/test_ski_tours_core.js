@@ -29,6 +29,13 @@ describe('loadMode', () => {
     expect(core.DETAIL_MINZOOM).toBe(12);
     expect(core.LABEL_MINZOOM).toBe(10);
   });
+
+  it('starts from a tuned zoom: the overview out to it, nothing past it', () => {
+    expect(core.loadMode(4, 4)).toBe('overview');
+    expect(core.loadMode(3.99, 4)).toBe('none');
+    expect(core.loadMode(9, 10)).toBe('none');
+    expect(core.loadMode(core.DETAIL_MINZOOM, 4)).toBe('detail');
+  });
 });
 
 describe('nearestTour', () => {

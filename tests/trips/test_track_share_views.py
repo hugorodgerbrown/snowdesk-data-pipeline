@@ -6,12 +6,14 @@ trip_track_share_create (POST, JSON):
   403 anonymous, 404 for anyone but the organiser, 409 for a plan, 429
   past the rate limit; with no Explorer served, the mint is a 404.
 
-Stop sharing the track is gone (SNOW-1584): its URL no longer resolves,
-and a row revoked before then still answers 410 on the Explorer.
+trip_track_share_revoke (POST, JSON, SNOW-1596):
+  the organiser turns the link off and its old link answers 410 on the
+  Explorer; a GET is 405; 403 anonymous, 404 for a participant or a
+  stranger (the link stays live), 409 for a plan, 429 past the rate limit.
 
 The trip page (trips:detail):
   on the organiser's recorded trip the "…" menu offers Share trip and
-  Share track, with no "Shared track" line and no Stop sharing;
+  Share track, and the root carries both revoke URL templates;
   a plan's menu offers Share trip alone; a participant has neither.
 
 The rate-limit tests patch ``is_ratelimited``, as tests/trips/test_share_views.py
@@ -25,8 +27,7 @@ from unittest.mock import patch
 
 import pytest
 from django.test import Client
-from django.urls import NoReverseMatch, reverse
-from django.utils import timezone
+from django.urls import reverse
 from pytest_django.fixtures import Settings
 
 from apps.trips.models import TrackShare, Trip
@@ -55,6 +56,12 @@ def _recorded() -> Trip:
 def _create(client: Client, trip: Trip) -> Any:
     """POST Share track for a trip."""
     url = reverse("trips:track_share_create", args=[trip.uuid])
+    return client.post(url)
+
+
+def _revoke(client: Client, trip: Trip) -> Any:
+    """POST Stop sharing the track for a trip."""
+    url = reverse("trips:track_share_revoke", args=[trip.uuid])
     return client.post(url)
 
 
@@ -146,32 +153,74 @@ class TestTrackShareCreate:
 
 
 @pytest.mark.django_db
-class TestStopSharingTheTrackIsGone:
-    """SNOW-1584: no control turns a track's link off any more."""
+class TestTrackShareRevoke:
+    """POST /trips/<uuid>/track-share/revoke/ (SNOW-1596)."""
 
-    def test_the_revoke_url_no_longer_resolves(self) -> None:
-        """The endpoint is removed, not just unlinked."""
-        with pytest.raises(NoReverseMatch):
-            reverse("trips:track_share_revoke", args=[_recorded().uuid])
+    def test_turns_the_link_off(self, client: Client) -> None:
+        """The old link then says the track is no longer shared."""
+        trip = verbier_trip()
+        share = mint_track_share(trip.created_by, trip.uuid)
+        client.force_login(trip.created_by)
 
-    def test_the_old_path_is_a_404(self, client: Client) -> None:
-        """A stale client posting to it finds nothing there."""
+        response = _revoke(client, trip)
+
+        assert response.status_code == 200
+        assert response.json() == {"revoked": True}
+        gone = Client(HTTP_HOST=_EXPLORER).get(f"/t/{share.token}/")
+        assert gone.status_code == 410
+        assert "This track is no longer shared." in gone.content.decode()
+
+    def test_405_for_a_get(self, client: Client) -> None:
+        """A write: a GET changes nothing."""
+        trip = _recorded()
+        mint_track_share(trip.created_by, trip.uuid)
+        client.force_login(trip.created_by)
+
+        response = client.get(reverse("trips:track_share_revoke", args=[trip.uuid]))
+
+        assert response.status_code == 405
+        assert TrackShare.objects.live().filter(trip=trip).exists()
+
+    def test_403_for_an_anonymous_request(self, client: Client) -> None:
+        """Revoking is a signed-in act."""
+        trip = _recorded()
+        mint_track_share(trip.created_by, trip.uuid)
+
+        assert _revoke(client, trip).status_code == 403
+        assert TrackShare.objects.live().filter(trip=trip).exists()
+
+    def test_404_for_anyone_but_the_organiser(self, client: Client) -> None:
+        """A participant and a stranger alike; the link stays live."""
+        trip = _recorded()
+        mint_track_share(trip.created_by, trip.uuid)
+        participant = UserFactory.create()
+        join_trip(participant, trip)
+
+        for user in (participant, UserFactory.create()):
+            client.force_login(user)
+            assert _revoke(client, trip).status_code == 404
+        assert TrackShare.objects.live().filter(trip=trip).exists()
+
+    def test_409_for_a_plan(self, client: Client) -> None:
+        """Both endpoints refuse a plan."""
+        trip = TripFactory.create()
+        client.force_login(trip.created_by)
+
+        assert _revoke(client, trip).status_code == 409
+
+    def test_the_rate_limited_branch_returns_429(self, client: Client) -> None:
+        """As the mint."""
         trip = _recorded()
         client.force_login(trip.created_by)
 
-        response = client.post(f"/trips/{trip.uuid}/track-share/revoke/")
+        with (
+            patch("apps.trips.views.revoke_track_share") as revoke,
+            patch("django_ratelimit.decorators.is_ratelimited", return_value=True),
+        ):
+            response = _revoke(client, trip)
 
-        assert response.status_code == 404
-
-    def test_a_row_revoked_before_still_answers_410(self) -> None:
-        """Links turned off before SNOW-1584 keep saying so."""
-        trip = verbier_trip()
-        share = mint_track_share(trip.created_by, trip.uuid)
-        TrackShare.objects.filter(pk=share.pk).update(revoked_at=timezone.now())
-
-        gone = Client(HTTP_HOST=_EXPLORER).get(f"/t/{share.token}/")
-
-        assert gone.status_code == 410
+        assert response.status_code == 429
+        revoke.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -191,20 +240,10 @@ class TestTripPageShareChoices:
         assert "Share trip" in html
         assert "Share track" in html
         assert 'data-trip-track-share-url="/trips/__UUID__/track-share/"' in html
+        assert (
+            'data-trip-track-share-revoke-url="/trips/__UUID__/track-share/revoke/"'
+        ) in html
         assert 'id="trip-share-choices"' not in html
-        assert "revoke" not in html
-        assert 'data-testid="trip-track-share-note"' not in html
-
-    def test_no_stop_sharing_once_the_track_is_shared(self, client: Client) -> None:
-        """A live track link adds no line and no Stop sharing."""
-        trip = _recorded()
-        mint_track_share(trip.created_by, trip.uuid)
-        client.force_login(trip.created_by)
-
-        html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
-
-        assert "Stop sharing" not in html
-        assert "Shared track" not in html
 
     def test_a_plan_offers_share_trip_alone(self, client: Client) -> None:
         """No recorded track: Share trip in the menu, and no Share track."""
@@ -214,7 +253,8 @@ class TestTripPageShareChoices:
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()
 
         assert 'data-testid="trip-share-trip"' in html
-        assert "data-trip-track-share" not in html
+        assert "data-trip-track-share=" not in html
+        assert "data-trip-track-share-url" not in html
         assert "Share track" not in html
 
     def test_a_participant_has_neither(self, client: Client) -> None:

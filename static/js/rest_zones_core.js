@@ -19,6 +19,8 @@
  *   MINZOOM              — the zoom the zones are drawn and loaded from
  *   MAX_SPAN_DEG         — the widest rectangle the endpoint answers
  *   LOAD_PAD_DEG         — how far past the view a load reaches
+ *   SWISS_BOX            — the rectangle every zone sits inside
+ *   clip(bounds)         — the part of a view over SWISS_BOX, or null
  *   loadBox(bounds)      — the rectangle to load for a view, or null
  *   covers(box, bounds)  — whether a loaded rectangle holds a view
  *   dataUrl(base, box, date) — the endpoint URL for a rectangle and a day
@@ -36,10 +38,19 @@
   const MINZOOM = 10;
 
   /**
-   * The widest rectangle the endpoint answers, in degrees each way. Two, so a
-   * wide desktop view at z10 (about 1.4° across at 2,000 px) still loads.
+   * The widest rectangle the endpoint answers, in degrees each way: enough
+   * for SWISS_BOX padded, so the staff "Tune the overlays" panel can draw
+   * every zone at once from z4. Mirrors REST_ZONES_MAX_SPAN_DEG (api.py).
    */
-  const MAX_SPAN_DEG = 2.0;
+  const MAX_SPAN_DEG = 5.0;
+
+  /**
+   * Switzerland's extent with a margin, west, south, east, north: FOEN's
+   * zones are all inside it, so a load never needs to reach past it.
+   *
+   * @type {Readonly<[number, number, number, number]>}
+   */
+  const SWISS_BOX = Object.freeze([5.8, 45.7, 10.6, 47.9]);
 
   /** A load reaches this far past each edge of the view, in degrees. */
   const LOAD_PAD_DEG = 0.05;
@@ -82,6 +93,24 @@
       if (fits(box)) return box;
     }
     return null;
+  }
+
+  /**
+   * The part of a view over SWISS_BOX, or null when the view misses it.
+   * What is loaded, and what a loaded rectangle must cover, is this part.
+   *
+   * @param {Box} bounds The view, west, south, east, north.
+   * @returns {?Box}
+   */
+  function clip(bounds) {
+    /** @type {Box} */
+    const box = [
+      Math.max(bounds[0], SWISS_BOX[0]),
+      Math.max(bounds[1], SWISS_BOX[1]),
+      Math.min(bounds[2], SWISS_BOX[2]),
+      Math.min(bounds[3], SWISS_BOX[3]),
+    ];
+    return box[0] < box[2] && box[1] < box[3] ? box : null;
   }
 
   /**
@@ -167,6 +196,8 @@
 
   self.pwaRestZonesCore = Object.freeze({
     MINZOOM: MINZOOM,
+    SWISS_BOX: SWISS_BOX,
+    clip: clip,
     MAX_SPAN_DEG: MAX_SPAN_DEG,
     LOAD_PAD_DEG: LOAD_PAD_DEG,
     BINDING_COLOUR: BINDING_COLOUR,

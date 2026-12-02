@@ -161,13 +161,30 @@ class TripQuerySet(models.QuerySet["Trip"]):
         real link and a guesser walking the token space must not be able to
         tell them apart.
 
+        SNOW-1604: the example trip is live whatever its
+        ``share_expires_at``, as ``RouteShareQuerySet.active()`` treats the
+        example route. It still needs a token; nulling it stops the link.
+
         Returns:
             Filtered queryset of live-linked trips.
 
         """
-        return self.filter(
-            share_token__isnull=False, share_expires_at__gt=timezone.now()
+        return self.filter(share_token__isnull=False).filter(
+            models.Q(share_expires_at__gt=timezone.now()) | models.Q(is_example=True)
         )
+
+    def example(self) -> "TripQuerySet":
+        """Return the example trip (SNOW-1604), if one is set and live.
+
+        At most one row is ever marked — the ``trips_trip_one_example``
+        partial unique constraint holds it — and ``set_example_trip`` is
+        the only writer.
+
+        Returns:
+            The live example trip, or an empty queryset.
+
+        """
+        return self.shared().filter(is_example=True)
 
 
 # ---------------------------------------------------------------------------
@@ -534,6 +551,23 @@ class Trip(BaseModel):
         ),
     )
 
+    # --- The example trip (SNOW-1604) --------------------------------------
+    #
+    # The sample shared trip the homepage's Trips card opens. An ordinary
+    # shared trip with one flag, as the example route is an ordinary
+    # RouteShare with one (docs/decisions/the-example-route-is-a-flagged-share.md):
+    # its link never expires, nobody can join it, and its page always shows
+    # it as today's (``apps.trips.views._present_example``).
+    is_example = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text=(
+            "The sample shared trip the homepage opens (SNOW-1604). Its link "
+            "never expires, nobody can join it, and its page always shows "
+            "today. At most one; set only by set_example_trip."
+        ),
+    )
+
     objects = TripQuerySet.as_manager()
 
     class Meta(BaseModel.Meta):
@@ -544,6 +578,16 @@ class Trip(BaseModel):
         # other model in this project orders by ``-created_at``, which for a
         # trip would sort by when it was planned — a fact nobody reads.
         ordering = ["date", "start_time"]
+        constraints = [
+            # One example, ever (SNOW-1604): ``trips:example`` reads a
+            # single row, and two marked rows would make which one a
+            # visitor sees depend on query order.
+            models.UniqueConstraint(
+                fields=["is_example"],
+                condition=models.Q(is_example=True),
+                name="trips_trip_one_example",
+            ),
+        ]
 
     @property
     def share_is_live(self) -> bool:
@@ -556,11 +600,16 @@ class Trip(BaseModel):
         by ``tests/trips/test_models.py``, exactly as ``RouteShare``'s is.
 
         Returns:
-            True when the token is set and has not expired.
+            True when the token is set and has not expired, or the trip is
+            the example (SNOW-1604), which never expires.
 
         """
         return self.share_token is not None and (
-            self.share_expires_at is not None and self.share_expires_at > timezone.now()
+            self.is_example
+            or (
+                self.share_expires_at is not None
+                and self.share_expires_at > timezone.now()
+            )
         )
 
     @property

@@ -33,11 +33,11 @@ turn them on.
     {% url "accounts:settings" as settings_url %}
     <p class="mb-3 last:mb-0" data-testid="help-accounts-alerts">
         {% blocktrans trimmed %}
-            Snowdesk can tell you when the avalanche bulletin changes for a place you have saved: a push notification on
-            a device you allow, with email as the fallback (or always, if you prefer). Alerts are off until you turn
-            them on in <a class="underline" href="{{ settings_url }}">your account settings</a>. Apart from alerts, the
-            only email Snowdesk sends is a sign-in link, a password reset, or a confirmation that you changed your
-            address.
+            Snowdesk can tell you when the avalanche bulletin changes for a place you have saved, or when 20 cm or more
+            of snow is forecast there: a push notification on a device you allow, with email as the fallback (or always,
+            if you prefer). Alerts are off until you turn them on in <a class="underline" href="{{ settings_url }}">your
+                account settings</a>. Apart from alerts, the only email Snowdesk sends is a sign-in link, a password
+            reset, or a confirmation that you changed your address.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-accounts-feeds">

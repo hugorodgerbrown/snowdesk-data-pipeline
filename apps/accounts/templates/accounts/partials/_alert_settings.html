@@ -19,8 +19,8 @@ Rows, in the order a person decides them:
      cannot work.
   3. Email — when an alert also comes by email.
   4. Your places — every region pin and saved resort, each with its own
-     switch. A dropped pin is not listed: it marks a spot, not a
-     subscription.
+     switch, then every dropped pin ("Pin · snow only"): a dropped pin
+     earns powder alerts only (SNOW-1575), and its switch governs them.
 
 Rows 2–4 are hidden while alerts are off; there is nothing for them to
 govern yet.
@@ -42,9 +42,9 @@ govern yet.
             <h3 class="text-sm font-semibold text-text-1">{% trans "Bulletin alerts" %}</h3>
             <p class="text-sm text-text-2" data-testid="alert-mode-help">
                 {% if account.notify_when == "NEW_BULLETIN" %}
-                    {% trans "One message when the next day’s bulletin for your places is out, usually around 17:00, and again if it is updated." %}
+                    {% trans "Alert when the bulletin is out, or 20 cm or more of snow is forecast." %}
                 {% elif account.notify_when == "CHANGES" %}
-                    {% trans "A message only when the bulletin for one of your places moves: the level, or a problem added, removed or shifted." %}
+                    {% trans "Alert when the bulletin changes, or 20 cm or more of snow is forecast." %}
                 {% else %}
                     {% trans "Get the bulletin for your pinned regions and saved resorts when it comes out." %}
                 {% endif %}

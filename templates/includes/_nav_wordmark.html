@@ -1,9 +1,9 @@
 {% comment %}
 templates/includes/_nav_wordmark.html — the nav's Snowdesk wordmark link.
 
-The text wordmark, linking to the map. With wears_specs it is the temporary
-3D wordmark (includes/_wordmark_3d.html) at the same size, linking to the
-map in its 3D mode; includes/nav.html decides who gets it.
+The logo mark and the text wordmark, one link to the flat map (/map/). The
+reader switches to 3D from the map itself. The temporary 3D-specs wordmark
+(SNOW-1451) was retired on 2 Dec 2026.
 
 SNOW-1540: with brand_prefix it is another product's wordmark, "GPX by
 Snowdesk" on the GPX Explorer: the prefix in the quieter text-text-2 before
@@ -14,24 +14,31 @@ must come from the caller. Without brand_prefix nothing changes.
 Context:
     back_url      from nav.html: set, the wordmark takes the smaller size
                   that sits beside the back link.
-    wears_specs   True for the 3D wordmark.
     brand_prefix  optional words before "Snowdesk" ("GPX by").
     brand_href    with brand_prefix, where the wordmark links to.
 {% endcomment %}
 <a
-    href="{% if brand_prefix %}{{ brand_href }}{% else %}{% url 'public:map' %}{% if wears_specs %}?view=3d{% endif %}{% endif %}"
-    class="text-text-1 leading-none font-semibold tracking-tight hover:opacity-80 {% if back_url %}text-label{% else %}text-lg{% endif %}"
+    href="{% if brand_prefix %}{{ brand_href }}{% else %}{% url 'public:map' %}{% endif %}"
+    class="inline-flex items-center gap-2 text-text-1 leading-none font-semibold tracking-tight hover:opacity-80 {% if back_url %}text-label{% else %}text-lg{% endif %}"
     {% if brand_prefix %}data-testid="nav-wordmark-prefixed"{% endif %}
 >
-    {% if brand_prefix %}
-        <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk
-    {% elif wears_specs %}
-        {% if back_url %}
-            {% include "includes/_wordmark_3d.html" with class_extra="h-[19px] relative -top-[3px]" %}
+    <svg
+        viewBox="0 0 32 32"
+        class="block shrink-0 {% if back_url %}size-[18px]{% else %}size-[22px]{% endif %}"
+        aria-hidden="true"
+        data-testid="nav-logo"
+    >
+        {# ds-lint-allow: SVG fill — the logo tile's brand green, as in static/favicon.svg; the mark is the same in both themes. #}
+        <rect width="32" height="32" rx="6" fill="#2d4a3e" />
+        {# ds-lint-allow: SVG fill — the logo's snow-white peaks, as in static/favicon.svg. #}
+        <path d="M3.26 24.5 L12.5 8.5 L19.28 20.25 L22.75 14.25 L28.67 24.5 Z" fill="#f2f0ec" />
+    </svg>
+    <span class="app-hidden" data-testid="nav-wordmark-words">
+        {% if brand_prefix %}
+            <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk
         {% else %}
-            {% include "includes/_wordmark_3d.html" with class_extra="h-[23px] relative -top-[4px]" %}
+            Snowdesk
         {% endif %}
-    {% else %}
-        Snowdesk
-    {% endif %}
+    </span>
+    <span class="sr-only app-only">Snowdesk</span>
 </a>

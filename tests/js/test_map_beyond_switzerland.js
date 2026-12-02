@@ -507,7 +507,8 @@ describe('the attribution, with the map bundle', () => {
         data-resorts-url="/api/resorts.json"
         data-default-basemap-key="swisstopo_winter"
         data-season-end="2026-05-31"`)}
-      <section id="map-attribution-section"><p id="map-attribution-text"></p></section>`;
+      <section id="map-attribution-section"><p id="map-attribution-text"></p></section>
+      <p id="map-full-credits"></p>`;
     bundleMap = bundleStub();
     window.pwaDb = { get: async () => undefined, put: async () => undefined, delete: async () => undefined };
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })));
@@ -516,6 +517,9 @@ describe('the attribution, with the map bundle', () => {
     await import('../../static/js/basemap_download_core.js');
     await import('../../static/js/search_core.js');
     await import('../../static/js/choropleth_core.js');
+    // SNOW-1605: the page loads it ahead of map.js, which joins the credits
+    // through it.
+    await import('../../static/js/map_legend_core.js');
     loadMapBundle();
     const text = () => document.getElementById('map-attribution-text').innerHTML;
 
@@ -531,6 +535,23 @@ describe('the attribution, with the map bundle', () => {
     }
     expect(text()).toContain('OpenStreetMap');
     expect(text()).toContain(SWISSTOPO_CREDIT);
+    // SNOW-1597: full map's corner credits carry the same string.
+    expect(document.getElementById('map-full-credits').innerHTML).toBe(text());
+
+    // SNOW-1605: two sources that both credit Mapterhorn name it once, in
+    // the key's "Map data" and in full map's corner credits alike.
+    bundleMap.addSource('dem-probe', { type: 'raster-dem', attribution: '© Mapterhorn · Terrain Tiles' });
+    bundleMap.addSource('classes-probe', {
+      type: 'raster', attribution: 'swisstopo — swissALTI3D · © Mapterhorn',
+    });
+    for (const id of ['dem-probe', 'classes-probe']) {
+      for (const handler of bundleMap.handlers.sourcedata || []) handler({ sourceId: id });
+    }
+    const times = (html) => html.split('Mapterhorn').length - 1;
+    expect(text()).toContain('Terrain Tiles');
+    expect(text()).toContain('swissALTI3D');
+    expect(times(text())).toBe(1);
+    expect(times(document.getElementById('map-full-credits').innerHTML)).toBe(1);
     delete window.pwaDb;
   });
 });

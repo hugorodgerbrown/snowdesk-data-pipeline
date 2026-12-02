@@ -53,7 +53,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from django.core.cache import cache
-from django.db.models import Prefetch
+from django.db.models import Max, Prefetch
 from django.http import (
     Http404,
     HttpRequest,
@@ -112,6 +112,7 @@ from apps.regions.services.area_content import (
 )
 from apps.regions.services.basemap_tiles import blob_summary
 from apps.regions.services.geometry import rfc7946_rewind
+from apps.regions.services.point_match import regions_for_points
 from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.rest_zones import zone_feature
 from apps.routes.services.ski_network import network_overview
@@ -912,7 +913,9 @@ def _build_weather_payload(
         ``fetched_at`` across the rows, or ``None`` when there are none.
 
     """
-    locations = list(Location.objects.public().order_by("id"))
+    # SNOW-1608: ``fetched()`` — a listed place is public but has no weather
+    # of its own, so it has no symbol on the weather layer.
+    locations = list(Location.objects.fetched().order_by("id"))
     week: dict[int, list[Weather]] = defaultdict(list)
     for row in (
         Weather.objects.filter(location__in=locations)
@@ -1616,7 +1619,7 @@ def _summit_features(chosen: Iterable[Summit]) -> list[dict[str, Any]]:
     ]
 
 
-@vary_on_headers("Accept-Encoding", "Accept-Language", "Cookie")
+@vary_on_headers("Accept-Encoding", "Accept-Language")
 @require_GET
 def ski_tours_geojson(request: HttpRequest) -> HttpResponse:
     """
@@ -1722,10 +1725,12 @@ def ski_tours_geojson(request: HttpRequest) -> HttpResponse:
 
 
 # SNOW-1384: the widest rectangle /api/rest-zones.geojson answers, in degrees
-# each way. The layer is drawn from z10, where a 2,000 px desktop view is
-# about 1.4 degrees across; a wider ask is refused rather than truncated, as
-# ski-network's. All of Switzerland's zones fit REST_ZONES_MAX_FEATURES.
-REST_ZONES_MAX_SPAN_DEG = 2.0
+# each way; a wider ask is refused rather than truncated, as ski-network's.
+# Enough for the whole of Switzerland (rest_zones_core.js SWISS_BOX, 4.8 by
+# 2.2 degrees), which the map clips every load to, so the staff "Tune the
+# overlays" panel can draw the layer from as far out as z4. All of
+# Switzerland's zones fit REST_ZONES_MAX_FEATURES.
+REST_ZONES_MAX_SPAN_DEG = 5.0
 
 # The most zones one answer carries. All of Switzerland holds about 1,040.
 REST_ZONES_MAX_FEATURES = 1500
@@ -1860,6 +1865,90 @@ def ski_summits_json(request: HttpRequest) -> HttpResponse:
         for summit in summits().values()
     ]
     return _geojson_response(request, {"summits": rows}, empty=not rows)
+
+
+def _place_rows() -> list[dict[str, Any]]:
+    """Return every listed place nothing has curated, as search rows.
+
+    One query for the places, one scan of the region boundaries for all of
+    them (``regions_for_points``), and one for the regions' countries: a
+    place stores neither (SNOW-1608).
+
+    Returns:
+        ``{short_id, name, lat, lon, region_id, country, alt}`` per place, by
+        name. ``alt`` is its other names (SNOW-1609), which search also finds
+        it by.
+
+    """
+    places = list(
+        Location.objects.places()
+        .only("short_id", "name", "latitude", "longitude", "alt_names")
+        .order_by("name", "id")
+    )
+    regions = regions_for_points([(p.latitude, p.longitude) for p in places])
+    countries = dict(
+        MicroRegion.objects.filter(
+            pk__in={r.pk for r in regions if r is not None}
+        ).values_list("pk", "subregion__major__country")
+    )
+    return [
+        {
+            "short_id": place.short_id,
+            "name": place.name,
+            "lat": place.latitude,
+            "lon": place.longitude,
+            "region_id": region.region_id if region is not None else "",
+            "country": str(countries.get(region.pk, "")).upper()
+            if region is not None
+            else "",
+            "alt": list(place.alt_names or []),
+        }
+        for place, region in zip(places, regions, strict=True)
+    ]
+
+
+@vary_on_headers("Accept-Encoding")
+@require_GET
+def places_json(request: HttpRequest) -> HttpResponse:
+    """
+    Return every listed place as a row for the map's search (SNOW-1608).
+
+    A place is a named village staff listed without curating it into a
+    resort (``Location.objects.places()``): search finds it under Places,
+    and a pick flies to the point and opens its sheet. A place a resort now
+    pins is the resort's, and a removed one is no longer listed, so neither
+    is here. Read once, the first time search is focused, as
+    ``ski_summits_json`` is.
+
+    Response shape::
+
+        {"places": [{"short_id": "Ab3dE_fGh1J", "name": "Bruson",
+                     "lat": 46.06, "lon": 7.22, "region_id": "CH-4115",
+                     "country": "CH", "alt": []}, ...]}
+
+    ``alt`` (SNOW-1609) is the place's other names — "Sankt Anton am
+    Arlberg" for St. Anton — which search matches but never shows. The
+    cache key's ``v2`` moved with it, so no cached row lacks the member.
+
+    The boundary scan is memoised server-side under a key that moves with
+    the set — its size and its newest edit — so a new, curated or removed
+    place reaches search within the cache window. Anonymous and read-only.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        A JsonResponse with the payload above, ETagged.
+
+    """
+    stamp = Location.objects.places().aggregate(newest=Max("updated_at"))["newest"]
+    count = Location.objects.places().count()
+    key = f"places-json:v2:{count}:{stamp.isoformat() if stamp else ''}"
+    rows = cast(
+        "list[dict[str, Any]]",
+        cache.get_or_set(key, _place_rows, timeout=_DYNAMIC_CACHE_MAX_AGE),
+    )
+    return _geojson_response(request, {"places": rows}, empty=not rows)
 
 
 @vary_on_headers("Accept-Encoding")

@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-01
 ---
 
 # PWA shell
@@ -428,13 +428,16 @@ before the page runs.
 
 ## Cache strategy
 
-Note first what `activate` does before any of this: it **carries** the
+Note first what an activation starts before any of this. Straight after
+`activate` claims, and outside its `waitUntil` so that no launch waits on
+it (`_settleShell`, 1 Dec 2026), the worker **carries** the
 user's content — downloaded bulletin pages, weather sheets, trip routes,
 feeds, and the hashed assets a carried page names — out of every old
 `snowdesk-shell-*` cache into the live one (`_carryShellContent`,
 SNOW-1311), then deletes every shell cache that is not the version now live
 (only if the carry completed; otherwise the old ones are kept for the next
-activation), and then **re-warms the map page**
+activation, and the read paths keep finding their entries through
+`_openShellCache`), and then **re-warms the map page**
 (`_rewarmShell`, SNOW-912) along with the same-origin scripts and
 stylesheets that page references, and — SNOW-912 — the `/api/` feeds its
 own boot will ask for, derived from the `data-today` baked into the page
@@ -864,9 +867,9 @@ completion toast.
 **"Download a region" (SNOW-1414)** was a second way in from the Downloads
 sheet's foot: a pick task over plain region outlines, built while Terrain
 mode held the region sheet. Hugo removed it, with the foot's "Download an
-area", on 18 Nov 2026: a region chosen in Terrain moves the map to
-Conditions (SNOW-1422), where its sheet's button is, and the + beside the
-Saved tabs frames a custom area.
+area", on 18 Nov 2026: a region's own sheet has the button (a region
+opens its sheet with Conditions on or off since 30 Nov 2026), and the +
+beside the Saved tabs frames a custom area.
 
 The control has moved twice. SNOW-521 rendered it into the bottom-right
 control stack (`#map-controls-br`), beside the layers pill — that menu is

@@ -1,0 +1,41 @@
+{
+  "version": 0.6,
+  "generator": "SNOW-1609 test fixture",
+  "elements": [
+    {"type": "node", "id": 1, "lat": 46.2, "lon": 7.2, "tags": {"place": "village", "name": "Liftdorf"}},
+    {"type": "node", "id": 2, "lat": 46.3, "lon": 7.2, "tags": {"place": "village", "name": "Fernweiler"}},
+    {"type": "node", "id": 3, "lat": 46.25, "lon": 7.3, "tags": {"place": "town", "name": "Pistenstadt"}},
+    {"type": "node", "id": 4, "lat": 46.4, "lon": 7.3, "tags": {"place": "village", "name": "Skiwinkel"}},
+    {"type": "node", "id": 5, "lat": 46.2, "lon": 7.2235, "tags": {"place": "hamlet", "name": "Weiler"}},
+    {"type": "node", "id": 6, "lat": 46.2, "lon": 7.235, "tags": {"place": "hamlet", "name": "Einsam"}},
+    {"type": "node", "id": 7, "lat": 46.2, "lon": 7.21, "tags": {"place": "village", "name": "Ausland"}},
+    {"type": "node", "id": 8, "lat": 46.21, "lon": 7.215, "tags": {
+      "place": "village",
+      "name": "St. Anton",
+      "alt_name": "Sankt Anton;STA",
+      "name:de": "Sankt Anton am Arlberg",
+      "name:ru": "Санкт-Антон",
+      "name:etymology:wikidata": "Q1"
+    }},
+    {"type": "node", "id": 9, "lat": 46.2, "lon": 7.21, "tags": {"place": "isolated_dwelling", "name": "Hof"}},
+    {"type": "node", "id": 200, "lat": 46.2, "lon": 7.2195, "tags": {"aerialway": "station"}},
+    {"type": "node", "id": 201, "lat": 46.25, "lon": 7.38, "tags": {"aerialway": "station", "name": "Gipfel"}},
+    {"type": "node", "id": 205, "lat": 46.3, "lon": 7.205, "tags": {"aerialway": "station"}},
+    {"type": "way", "id": 100, "nodes": [200, 202], "tags": {"aerialway": "chair_lift", "name": "Sesselbahn"},
+     "geometry": [{"lat": 46.2, "lon": 7.2195}, {"lat": 46.21, "lon": 7.2195}]},
+    {"type": "way", "id": 101, "nodes": [203, 204], "tags": {"aerialway": "goods"},
+     "geometry": [{"lat": 46.3, "lon": 7.2}, {"lat": 46.301, "lon": 7.2}]},
+    {"type": "way", "id": 102, "nodes": [206, 201], "tags": {"aerialway": "drag_lift", "name": "Gipfellift"},
+     "geometry": [{"lat": 46.245, "lon": 7.38}, {"lat": 46.25, "lon": 7.38}]},
+    {"type": "way", "id": 103, "nodes": [205, 207], "tags": {"aerialway": "cable_car", "name": "Stadtbahn"},
+     "geometry": [{"lat": 46.3, "lon": 7.205}, {"lat": 46.305, "lon": 7.205}]},
+    {"type": "way", "id": 300, "tags": {"landuse": "winter_sports", "name": "Pistenland"},
+     "geometry": [{"lat": 46.245, "lon": 7.295}, {"lat": 46.245, "lon": 7.305}, {"lat": 46.255, "lon": 7.305},
+                  {"lat": 46.255, "lon": 7.295}, {"lat": 46.245, "lon": 7.295}]},
+    {"type": "relation", "id": 301, "tags": {"landuse": "winter_sports", "type": "multipolygon"},
+     "members": [{"type": "way", "ref": 1, "role": "outer",
+                  "geometry": [{"lat": 46.405, "lon": 7.295}, {"lat": 46.405, "lon": 7.305}, {"lat": 46.41, "lon": 7.305},
+                               {"lat": 46.41, "lon": 7.295}, {"lat": 46.405, "lon": 7.295}]}]},
+    {"type": "relation", "id": 302, "tags": {"site": "piste"}, "center": {"lat": 47.0, "lon": 8.0}}
+  ]
+}
