@@ -2635,6 +2635,15 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     expect(opts.glyphPrefix).toBeUndefined();
     expect(cachesStub.openBucket(OVERVIEW_BUCKET).size).toBe(urls.length);
     expect(bridge.beyondMissing(await storedArea(), await bridge.pinnedCacheUrls())).toBe(false);
+    // The on-screen map's own base layer is planned as before: none of the
+    // overview's tiles go into it, and no base bucket is thrown away as stale.
+    for (const [warmed, warmOpts] of window.pwaWarmCache.mock.calls) {
+      if (warmOpts.areaId === 'base-swisstopo_winter-beyond' || !String(warmOpts.areaId).startsWith('base-')) continue;
+      expect(warmed.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
+        false,
+      );
+    }
+    expect(window.caches.delete.mock.calls.filter(([name]) => String(name).includes('base-'))).toEqual([]);
   });
 
   it('fetches nothing past the border for a whole area, beyond its overview', async () => {
