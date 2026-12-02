@@ -922,7 +922,8 @@ class OfflineMapPage:
         tiles and would fail intermittently for a reason that has nothing
         to do with what it is asserting.
 
-        Settles on the bucket's entry count holding steady rather than on a
+        Waits for the region's run log to close its ``base-layer`` stage,
+        then for the bucket's entry count to hold steady rather than for a
         target number: the count depends on the fuzzed basemap (a
         two-source style stores twice as many) and on how much of the layer
         the passive cache had already supplied.
@@ -939,6 +940,24 @@ class OfflineMapPage:
             AssertionError: If no base-layer bucket ever appears.
 
         """
+        # The runner closes the run log's ``base-layer`` stage once the
+        # worker has answered for every planned url (``topUpBaseLayer``).
+        # Wait for that first: a count that merely held still for a second
+        # read a slow origin's pause as the end (2 Dec 2026, a shard drew
+        # 14.8% at z9 under four downloads at once).
+        self.wait_until(
+            """async (areaId) => {
+                const runs = await window.pwaDownloadRunLog.runs(areaId);
+                if (runs.length === 0) return false;
+                const latest = runs[0];
+                return latest.outcome !== 'running' || latest.stages.some(
+                    (s) => s.stage === 'base-layer' && s.endedAt !== null,
+                );
+            }""",
+            f"region-{self.subject.region_id}",
+            timeout=timeout_ms,
+            polling=1000,
+        )
         self.wait_until(
             """async () => {
                 const names = await caches.keys();
