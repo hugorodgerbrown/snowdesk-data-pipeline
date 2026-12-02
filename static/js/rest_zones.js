@@ -21,6 +21,9 @@
  * newer request aborts the one in flight. A failed request leaves the last
  * zones drawn and says so on the console only: the layer is an aid, and a
  * toast for every dropped request in a valley with no signal would be noise.
+ * While the app is offline (no interface, or Offline mode) nothing is
+ * requested at all, since the worker never holds the feed; the zones load
+ * again on `snowdesk:connectivity-changed` once the network is back.
  *
  * THE SWITCH. The layers menu's row (key `rest_zones`) toggles through this
  * module's bridge (map_basemap_picker.js OVERLAY_BRIDGES), which persists
@@ -279,10 +282,25 @@
     return gate && typeof gate.zoom === 'number' ? gate.zoom : core.MINZOOM;
   }
 
+  /**
+   * Whether the app is using the network: pwa_offline.js's effective read
+   * (interface up and no Offline mode), else the interface alone.
+   *
+   * @returns {boolean}
+   */
+  function isOnline() {
+    const connectivity = /** @type {any} */ (window).pwaConnectivity;
+    return connectivity ? connectivity.isOnline() : navigator.onLine !== false;
+  }
+
   /** Load the view's zones when it needs them. */
   function load() {
     const map = getMap();
     if (!map || !GEOJSON_URL || !shown()) return;
+    // Offline the worker refuses this feed (it is never held on the device),
+    // so asking on every pan only repeats a 504. The zones load again when
+    // the network is back (`snowdesk:connectivity-changed`, below).
+    if (!isOnline()) return;
     if (map.getZoom() < fromZoom()) return;
     const b = map.getBounds();
     // Only the part of the view over Switzerland, where the zones are, so
@@ -483,6 +501,13 @@
     state.drawing = !!(detail && detail.active);
     applyVisibility();
     if (state.drawing) scheduleLoad();
+  });
+
+  // The network came back (or Offline mode was switched off): load what
+  // the offline pans skipped.
+  document.addEventListener('snowdesk:connectivity-changed', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    if (detail && detail.online) scheduleLoad();
   });
 
   document.addEventListener('snowdesk:date-changed', function (event) {
