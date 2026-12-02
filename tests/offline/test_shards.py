@@ -71,3 +71,12 @@ def test_this_modules_own_tests_weigh_nothing() -> None:
     """The pure tests here never tip the split of the browser journeys."""
     assert minutes("tests/offline/test_shards.py::test_x") == 0.0
     assert minutes("tests/offline/test_new.py::test_y[chromium]") == DEFAULT_MINUTES
+
+
+def test_every_webkit_run_lands_in_the_last_shard() -> None:
+    """Only the last job needs WebKit's system libraries."""
+    nodeids = [f"tests/offline/{key}" for key in MINUTES]
+    shards = assign(nodeids, 4)
+    webkit = [n for n in nodeids if n.endswith("[webkit]")]
+    assert webkit and all(n in shards[-1] for n in webkit)
+    assert not any(n.endswith("[webkit]") for shard in shards[:-1] for n in shard)

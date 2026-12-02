@@ -90,6 +90,11 @@ def short_id(nodeid: str) -> str:
     return nodeid.split("tests/offline/", 1)[-1]
 
 
+def is_webkit(nodeid: str) -> bool:
+    """Whether a node id is a test's WebKit run (``…[webkit]``)."""
+    return nodeid.endswith("[webkit]")
+
+
 def minutes(nodeid: str) -> float:
     """Return a test's weight: the table's minutes, else the default.
 
@@ -105,8 +110,11 @@ def minutes(nodeid: str) -> float:
 def assign(nodeids: Sequence[str], total: int) -> list[list[str]]:
     """Split node ids into ``total`` shards of about equal minutes.
 
-    Longest first, each to the shard with the fewest minutes so far (the
-    lowest index on a tie). Every id lands in exactly one shard.
+    Every WebKit test goes to the last shard, so only that job installs
+    WebKit's system libraries: on 2 December 2026 that apt step took 7 and
+    15 minutes on two of four runners. The rest go longest first, each to
+    the shard with the fewest minutes so far (the lowest index on a tie).
+    Every id lands in exactly one shard.
 
     Args:
         nodeids: The collected tests' node ids.
@@ -119,7 +127,12 @@ def assign(nodeids: Sequence[str], total: int) -> list[list[str]]:
     order = {nodeid: position for position, nodeid in enumerate(nodeids)}
     loads = [0.0] * total
     shards: list[list[str]] = [[] for _ in range(total)]
-    by_weight = sorted(nodeids, key=lambda nodeid: (-minutes(nodeid), nodeid))
+    for nodeid in nodeids:
+        if is_webkit(nodeid):
+            shards[-1].append(nodeid)
+            loads[-1] += minutes(nodeid)
+    rest = [nodeid for nodeid in nodeids if not is_webkit(nodeid)]
+    by_weight = sorted(rest, key=lambda nodeid: (-minutes(nodeid), nodeid))
     for nodeid in by_weight:
         lightest = loads.index(min(loads))
         shards[lightest].append(nodeid)

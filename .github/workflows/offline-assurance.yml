@@ -120,7 +120,10 @@ jobs:
       # [testenv:e2e] comment gives: apt-get on every local run is a cost
       # and a no-op on macOS. Run from the locked offline group, so the
       # library list matches the Playwright that will launch the browser.
+      # Only the last shard runs WebKit (tests/offline/shards.py); this apt
+      # step took 7 and 15 minutes on two runners on 2 December 2026.
       - name: Install WebKit's system libraries
+        if: matrix.shard == 4
         run: uv run --frozen --only-group offline playwright install-deps webkit
 
       - name: Run the offline assurance suite
