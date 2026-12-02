@@ -552,18 +552,16 @@ def _filtered(
         resorts = resorts.live()
     elif retired == "retired":
         resorts = resorts.retired()
-    if region_id is not None:
-        resorts = resorts.filter(region__region_id=region_id)
-    if country is not None:
-        resorts = resorts.filter(region__subregion__major__country=country.upper())
-    if kind is not None:
-        resorts = resorts.filter(kind=kind)
+    exact = {
+        "region__region_id": region_id,
+        "region__subregion__major__country": country.upper() if country else None,
+        "kind": kind,
+        "needs_review": needs_review,
+        "curated": curated,
+    }
+    resorts = resorts.filter(**{k: v for k, v in exact.items() if v is not None})
     if missing is not None:
         resorts = resorts.filter(_empty(missing))
-    if needs_review is not None:
-        resorts = resorts.filter(needs_review=needs_review)
-    if curated is not None:
-        resorts = resorts.filter(curated=curated)
     return resorts
 
 

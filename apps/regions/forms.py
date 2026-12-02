@@ -10,8 +10,9 @@ Provides:
     MM-DD ``MONTH_DAY_VALIDATOR``, URL syntax, PositiveSmallInteger range)
     in one place: the model.
   - ResortEditForm: ResortDetailsForm plus ``name``, ``notes``,
-    ``needs_review`` and ``curated`` (SNOW-1510) — the fields the ops MCP server's ``update_resort``
-    and ``create_resort`` may write (SNOW-1401). Also never rendered.
+    ``needs_review`` and ``curated`` (SNOW-1510) — the fields the ops MCP
+    server's ``update_resort`` and ``create_resort`` may write (SNOW-1401).
+    Also never rendered.
 """
 
 from typing import Any

@@ -1198,21 +1198,7 @@ def _resort_forecast_points(
         Empty when no role has a location.
 
     """
-    by_role: dict[str, Location] = {}
-    # SNOW-1510: an uncurated resort has no Mid or Top — its links are not
-    # fetched, and a borrowed Mid would only be the Base's lender again.
-    roles = (
-        [role for role, _label in _RESORT_FORECAST_ROLES]
-        if resort.curated
-        else [ResortLocation.ROLE.BASE]
-    )
-    links = resort.resort_locations.filter(role__in=roles).select_related(
-        "location"
-    )
-    for link in links.order_by("-is_primary", "location__name"):
-        by_role.setdefault(link.role, link.location)
-    if ResortLocation.ROLE.BASE not in by_role and resort.location is not None:
-        by_role[ResortLocation.ROLE.BASE] = resort.location
+    by_role = _resort_points_by_role(resort)
     if not by_role:
         return []
     week_by_location: dict[int, list[Weather]] = defaultdict(list)
@@ -1256,6 +1242,35 @@ def _resort_forecast_points(
             }
         )
     return points
+
+
+def _resort_points_by_role(resort: Resort) -> dict[str, Location]:
+    """Return a resort's forecast point for each role it has one for.
+
+    The primary link first within a role, then by name; the pin stands in
+    for Base when no link has that role. SNOW-1510: an uncurated resort has
+    no Mid or Top — its links are not fetched, and a borrowed Mid would
+    only be the Base's lender again.
+
+    Args:
+        resort: The resort, with ``location`` loaded.
+
+    Returns:
+        ``{role: Location}``; empty when no role has a location.
+
+    """
+    roles = (
+        [role for role, _label in _RESORT_FORECAST_ROLES]
+        if resort.curated
+        else [ResortLocation.ROLE.BASE]
+    )
+    by_role: dict[str, Location] = {}
+    links = resort.resort_locations.filter(role__in=roles).select_related("location")
+    for link in links.order_by("-is_primary", "location__name"):
+        by_role.setdefault(link.role, link.location)
+    if ResortLocation.ROLE.BASE not in by_role and resort.location is not None:
+        by_role[ResortLocation.ROLE.BASE] = resort.location
+    return by_role
 
 
 def _borrowed_base(

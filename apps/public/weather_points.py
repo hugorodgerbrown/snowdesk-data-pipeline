@@ -163,8 +163,7 @@ def _borrowed_forecast(
 
     """
     if not (
-        (location.listed and location.is_place)
-        or _is_uncurated_resort_pin(location)
+        (location.listed and location.is_place) or _is_uncurated_resort_pin(location)
     ):
         return None
     row_date = min(target_date, timezone.localdate())
@@ -193,8 +192,6 @@ def _is_uncurated_resort_pin(location: Location) -> bool:
         curated resort or region centroid fetches the point too.
 
     """
-    if location.pk is None:
-        return False
     if not Resort.all_objects.filter(location=location, curated=False).exists():
         return False
     return not Location.objects.fetched().filter(pk=location.pk).exists()

@@ -1624,9 +1624,7 @@ class TestImportResortsCurated:
         resort.refresh_from_db()
         assert resort.curated is True
 
-    def test_unknown_value_is_an_error_and_writes_nothing(
-        self, tmp_path: Path
-    ) -> None:
+    def test_unknown_value_is_an_error_and_writes_nothing(self, tmp_path: Path) -> None:
         """A typo must not start or stop a weather fetch unnoticed."""
         resort = ResortFactory.create(name="Verbier")
         sheet = _sheet(
