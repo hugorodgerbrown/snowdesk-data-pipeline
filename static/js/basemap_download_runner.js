@@ -267,6 +267,11 @@
    *   baseLayer?: function(): Promise<{areaId: string, urls: string[],
    *     basemapKey: string|null, bbox: number[]}|null>,
    *   finishBaseLayer?: function(Object|null, Object): Promise<void>,
+   *   beyond?: function(): (Object|null),
+   *   beyondExtent?: function(): (Array|null),
+   *   beyondPlace?: function(): (string|null),
+   *   beyondBaseLayer?: function(Object): Promise<{areaId: string, urls: string[],
+   *     fallbacks?: Object<string, string>, basemapKey: string, bbox: number[]}|null>,
    * }} deps `map.js`'s helpers, bound once at its module level.
    *   SNOW-856: `baseLayer` resolves the shared base layer's bucket
    *   id and the subset of its urls NOT already cached — so a second
@@ -297,6 +302,19 @@
    *   the same blob and its render dependencies join the URL list, its
    *   price joins the pre-flights, and `finish` is handed every map as
    *   `extras.basemaps`, primary first. Absent, a run saves one map.
+   *   SNOW-1473: `beyond` is the Winter map's part past the Swiss border
+   *   (`resolveBeyondPart` in map_basemap_downloads.js: the OSM template and
+   *   documents, the relief's two templates, whether contours are on, the
+   *   overview's bands), null or absent for a run without one. With it the
+   *   run prices the part, posts its urls (`core.beyondAreaUrls` over the
+   *   blob and `beyondExtent()`, counted to the map) after the other maps',
+   *   with each relief tile's second source (`fallbacks`) and the contour
+   *   tiles' empty answers kept (`storeEmpty`), and stores the part on the
+   *   primary map's entry with the cells answered from the second source
+   *   (`relief.fallbackCells`). `beyondPlace` says whether the ground is
+   *   wholly past the border (`'outside'`) or across it, which prices the
+   *   Swisstopo tiles (`core.beyondDownloadPerCell`). `beyondBaseLayer`
+   *   plans the overview past the border, topped up beside the base layer.
    * @param {{
    *   areaId: string,
    *   mb: number,
@@ -434,7 +452,25 @@
       terrain && Number.isFinite(options.terrainMb) && options.terrainMb > 0
         ? options.terrainMb
         : 0;
-    const estimateMb = basemapMb + extraMb + terrainMb;
+    // SNOW-1473: the Winter map's part past the border, priced with the
+    // primary map: over ground wholly past the border Swisstopo's own
+    // tiles are near-empty, so the primary is priced per cell
+    // (`beyondDownloadPerCell`) where the run knows its count.
+    const beyond = typeof deps.beyond === 'function' ? deps.beyond() || null : null;
+    const beyondPlace = beyond && typeof deps.beyondPlace === 'function' ? deps.beyondPlace() : null;
+    const priced = beyond && core && typeof core.beyondDownloadPerCell === 'function';
+    const primaryMb = !priced
+      ? basemapMb
+      : Number.isFinite(count) && count >= 0
+        ? Math.ceil((count * core.beyondDownloadPerCell(beyondPlace, !!beyond.contours)) / (1024 * 1024)) +
+          (core.DOWNLOAD_DOCUMENTS_MB || 0)
+        : basemapMb +
+          core.beyondScaledMb(
+            (Math.max(0, mb - (core.DOWNLOAD_DOCUMENTS_MB || 0)) * 1024 * 1024) /
+              (core.WORST_CASE_BYTES_PER_TILE || 50 * 1024),
+            !!beyond.contours,
+          );
+    const estimateMb = primaryMb + extraMb + terrainMb;
 
     // Refuse a download that cannot fit in the origin's storage quota
     // before spending a single fetch on it (SNOW-568). Without this the run
@@ -657,20 +693,64 @@
         entry.key === swissKey ? 'swiss' : 'map',
       ),
     );
+    // SNOW-1473: the Winter map's part past the border — the OSM
+    // documents and tiles, the relief tiles and the contour tiles — is the
+    // map, after the other maps' so the grid's offset still holds.
+    const beyondUrls =
+      beyond && typeof core.beyondAreaUrls === 'function'
+        ? core.beyondAreaUrls(
+            beyond,
+            blob,
+            typeof deps.beyondExtent === 'function' ? deps.beyondExtent() : null,
+            core.BEYOND_GATE,
+          )
+        : null;
+    const beyondEntries = beyondUrls
+      ? entriesOf(
+          [
+            ...beyondUrls.deps,
+            ...beyondUrls.osm,
+            ...beyondUrls.relief.map((entry) => entry.url),
+            ...beyondUrls.contours,
+          ],
+          'map',
+        )
+      : [];
     // SNOW-1583: what each posted url is part of, in the order posted —
     // the part array `settled` indices and the worker's failures are
     // counted against.
-    const entries = [
+    const head = [
       ...contentEntries,
       ...feedEntries,
       ...entriesOf(gridPlan ? gridPlan.urls : [], 'map'),
+    ];
+    const tail = [
       // SNOW-1478: the other maps' tiles and documents, after the grid's
       // own tiles so the grid's offset still holds.
       ...extraEntries,
+      ...beyondEntries,
       ...entriesOf(terrainUrls, 'terrain'),
       ...entriesOf(elevationUrls, 'terrain'),
     ];
+    // SNOW-1473: a relief tile is often a contour tile too, and a 3D
+    // elevation tile, so the tail is posted once per url, the first part
+    // kept. Only the tail: the grid's offset is counted over the head.
+    const posted = new Set(beyond ? head.map((entry) => entry.url) : []);
+    const entries = [
+      ...head,
+      ...(beyond
+        ? tail.filter((entry) => {
+            if (posted.has(entry.url)) return false;
+            posted.add(entry.url);
+            return true;
+          })
+        : tail),
+    ];
     const urls = entries.map((entry) => entry.url);
+    // SNOW-1473: each relief tile's second source, and the contour tiles
+    // whose 204 or 404 is the answer the contour worker reads.
+    const fallbacks = {};
+    if (beyondUrls) beyondUrls.relief.forEach((entry) => (fallbacks[entry.url] = entry.fallback));
 
     // SNOW-569: the area's tiles are drawn as an empty grid that fills in
     // as they land. SNOW-924 widened the offset to cover the content that
@@ -756,9 +836,15 @@
         renderDeps,
         glyphPrefix,
         // SNOW-1478: every map this run saved, primary first, as a record's
-        // `basemaps` list stores them.
+        // `basemaps` list stores them. SNOW-1473: the primary carries the
+        // part past the border this run saved.
         basemaps: [
-          { key: basemapKey || null, template: tileSources, deps: renderDeps },
+          {
+            key: basemapKey || null,
+            template: tileSources,
+            deps: renderDeps,
+            ...(beyondUrls ? { beyond: storedBeyond(beyond, beyondUrls, result) } : {}),
+          },
           ...extraBasemaps.map((entry) => ({
             key: entry.key || null,
             template: entry.tileSources,
@@ -812,7 +898,9 @@
       const kinds = [...counted.kinds, ...contentKinds];
       const mapWhole =
         !!result && !result.cancelled && !!counted.parts.map && counted.parts.map.failed === 0;
-      const base = mapWhole ? await topUpBaseLayer(deps, held) : null;
+      const base = mapWhole
+        ? await topUpBaseLayer(deps, held, beyondUrls ? storedBeyond(beyond, beyondUrls, result) : null)
+        : null;
       held.release();
       if (base) {
         addCounts(counted.parts, { base: base });
@@ -831,7 +919,13 @@
     };
 
     log.open(areaId, 'warm');
-    const warming = deps.warmCache(urls, { pinned: true, areaId, onProgress, glyphPrefix });
+    const warming = deps.warmCache(urls, {
+      pinned: true,
+      areaId,
+      onProgress,
+      glyphPrefix,
+      ...(beyondUrls ? { fallbacks: fallbacks, storeEmpty: beyondUrls.contours } : {}),
+    });
     // SNOW-1582: held before `settle` can end the run, so the base
     // layer's stage lands on this run and no other. SNOW-1583: the top-up
     // now runs before `finish`, so its stage lands inside the run anyway;
@@ -861,6 +955,36 @@
       log.exit(areaId, 'warm', 'no-worker');
       countAndSettle(null, held);
     }
+  }
+
+  /**
+   * SNOW-1473: the part past the border as a record stores it — the
+   * resolved part, with the cells whose relief came from the second source
+   * (`result.fellBack`, by primary url).
+   *
+   * @param {Object} beyond The resolved part.
+   * @param {{relief: Array<{url: string, cell: string}>}} planned
+   *   `core.beyondAreaUrls`'s answer for the run.
+   * @param {Object|null} result The worker's report.
+   * @returns {Object}
+   */
+  function storedBeyond(beyond, planned, result) {
+    const fell = new Set(result && Array.isArray(result.fellBack) ? result.fellBack : []);
+    const relief = beyond.relief || {};
+    const overview = beyond.overview || {};
+    return {
+      osm: {
+        template: beyond.osm.template,
+        deps: Array.isArray(beyond.osm.deps) ? beyond.osm.deps : [],
+      },
+      relief: {
+        primary: relief.primary,
+        fallback: relief.fallback,
+        fallbackCells: planned.relief.filter((entry) => fell.has(entry.url)).map((entry) => entry.cell),
+      },
+      contours: !!beyond.contours,
+      overview: { osmBand: overview.osmBand, reliefBand: overview.reliefBand },
+    };
   }
 
   /**
@@ -924,17 +1048,39 @@
    *   stage: function(string, Object=): Promise<void>, release: function(): void}} [held]
    *   SNOW-1582: the area run's hold (`holdRun`), which takes the
    *   `base-layer` stage. The caller releases it.
+   * SNOW-1473: `beyond`, the part past the border the run just stored,
+   * tops up its overview too (`deps.beyondBaseLayer`) into its own bucket,
+   * counted with the base layer: below z10 past the border, it is the map.
+   *
    * @returns {Promise<{ok: number, failed: number, kinds: string[]}|null>}
    *   What the top-up fetched, or null when it fetched nothing.
    */
-  async function topUpBaseLayer(deps, held) {
+  async function topUpBaseLayer(deps, held, beyond) {
+    const swiss =
+      typeof deps.baseLayer === 'function' ? await topUpOneBaseLayer(deps, held, () => deps.baseLayer()) : null;
+    if (!beyond || typeof deps.beyondBaseLayer !== 'function') return swiss;
+    const past = await topUpOneBaseLayer(deps, held, () => deps.beyondBaseLayer(beyond));
+    if (!past) return swiss;
+    if (!swiss) return past;
+    return { ok: swiss.ok + past.ok, failed: swiss.failed + past.failed, kinds: [...swiss.kinds, ...past.kinds] };
+  }
+
+  /**
+   * One base layer's top-up — `topUpBaseLayer`'s body, for the base layer
+   * `plan()` resolves.
+   *
+   * @param {Object} deps
+   * @param {Object} [held]
+   * @param {function(): Promise<Object|null>} plan
+   * @returns {Promise<{ok: number, failed: number, kinds: string[]}|null>}
+   */
+  async function topUpOneBaseLayer(deps, held, plan) {
     const log = held || NO_HOLD;
     try {
-      if (typeof deps.baseLayer !== 'function') return null;
-      const plan = await deps.baseLayer();
+      const layer = await plan();
       // No plan is a style whose bounds do not meet the map's own extent;
       // no urls is the common case — the base layer is already complete.
-      if (!plan || !Array.isArray(plan.urls) || plan.urls.length === 0) return null;
+      if (!layer || !Array.isArray(layer.urls) || layer.urls.length === 0) return null;
       // SNOW-929: `glyphPrefix`, resolved exactly as `run` resolves it
       // above. There are TWO paths that warm a base-layer bucket — this
       // one, after an area download, and `warmBaseLayerWideBand` when a
@@ -947,16 +1093,18 @@
       // has to pass it too.
       const glyphPrefix = typeof deps.glyphPrefix === 'function' ? deps.glyphPrefix() : '';
       log.open('base-layer');
-      const warming = deps.warmCache(plan.urls, {
+      const warming = deps.warmCache(layer.urls, {
         pinned: true,
-        areaId: plan.areaId,
+        areaId: layer.areaId,
         glyphPrefix,
+        // SNOW-1473: the overview past the border's relief tiles.
+        ...(layer.fallbacks ? { fallbacks: layer.fallbacks } : {}),
       });
       if (!warming) return null;
       const baseResult = await warming;
       if (baseResult) {
         await log.stage('base-layer', {
-          planned: plan.urls.length,
+          planned: layer.urls.length,
           ok: Number(baseResult.ok) || 0,
           failed: Number(baseResult.failed) || 0,
           reason: baseResult.reason || null,
@@ -964,13 +1112,13 @@
         });
       }
       if (typeof deps.finishBaseLayer === 'function') {
-        await deps.finishBaseLayer(baseResult, plan);
+        await deps.finishBaseLayer(baseResult, layer);
       }
       // A cancelled top-up (the run's Cancel, or going offline) has not
       // checked the base layer, which is not the same as it failing:
       // counting every url as failed would mark a whole map unusable.
       if (!baseResult || baseResult.cancelled) return null;
-      const counted = countParts(entriesOf(plan.urls, 'map'), new Set(), baseResult);
+      const counted = countParts(entriesOf(layer.urls, 'map'), new Set(), baseResult);
       const map = counted.parts.map || { ok: 0, failed: 0 };
       return { ok: map.ok, failed: map.failed, kinds: counted.kinds };
     } catch (_err) {
@@ -1023,6 +1171,8 @@
    *     warm settles, and on every early return too, with a `null` result.
    *     SNOW-1583: `parts` counts the urls to `options.part` (the map by
    *     default), or to each pair's own part.
+   *   `fallbacks` / `storeEmpty` — SNOW-1473: optional, passed to the
+   *     worker as `run` passes them; `finish`'s extras carry `fellBack`.
    * @returns {Promise<void>} Resolves once the repair has been DISPATCHED,
    *   matching `run`.
    */
@@ -1076,7 +1226,15 @@
     // ticket checks or repairs — see `missingRenderDependencies`'s
     // docstring and SNOW-847.
     log.open(areaId, 'warm');
-    const warming = deps.warmCache(list, { pinned: true, areaId, onProgress });
+    // SNOW-1473: a second source per url, and the empty answers to keep,
+    // as a run passes them for the part past the border.
+    const warming = deps.warmCache(list, {
+      pinned: true,
+      areaId,
+      onProgress,
+      ...(options.fallbacks ? { fallbacks: options.fallbacks } : {}),
+      ...(options.storeEmpty ? { storeEmpty: options.storeEmpty } : {}),
+    });
     // SNOW-1583: and the repair counted part by part, as a run is.
     const settle = (result) => {
       const counted = countParts(repairEntries, landed, result, options.part || 'map');
@@ -1084,7 +1242,14 @@
         core && typeof core.retryableFrom === 'function'
           ? core.retryableFrom(counted.kinds)
           : counted.kinds.length > 0;
-      return finish(result, { core, parts: counted.parts, retryable: retryable, gone: counted.gone });
+      return finish(result, {
+        core,
+        parts: counted.parts,
+        retryable: retryable,
+        gone: counted.gone,
+        // SNOW-1473: the urls answered from their second source.
+        fellBack: result && Array.isArray(result.fellBack) ? result.fellBack : [],
+      });
     };
     // A repair may run inside another run's log entry (a Sync's), which
     // it does not own: a missing worker is a failed `warm` stage here,

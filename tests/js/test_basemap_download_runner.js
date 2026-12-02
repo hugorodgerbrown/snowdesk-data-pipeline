@@ -1554,3 +1554,199 @@ describe('parts (SNOW-1583)', () => {
     expect(o.finish.mock.calls[0][1].retryable).toBe(true);
   });
 });
+
+/* -------------------------------------------------------------------- *
+ * SNOW-1473: the Winter map's part past the Swiss border.
+ *
+ * A run with `deps.beyond` posts the OSM documents and tiles, the relief
+ * tiles and the contour tiles after the grid, each once, with each relief
+ * tile's second source and the contour tiles' empty answers kept, and
+ * stores the part on the primary map with the cells that fell back.
+ * -------------------------------------------------------------------- */
+describe('the part past the border (SNOW-1473)', () => {
+  const PART = {
+    osm: { template: 'https://ofm/b1/{z}/{x}/{y}.pbf', deps: ['https://ofm/style', 'https://ofm/planet'] },
+    relief: { primary: 'https://dem/{z}/{x}/{y}.png', fallback: 'https://aws/{z}/{x}/{y}.png' },
+    contours: true,
+    overview: { osmBand: [0, 7], reliefBand: [6, 7] },
+  };
+  const PLANNED = {
+    osm: ['https://ofm/b1/12/1/1.pbf', 'https://ofm/b1/12/2/1.pbf'],
+    relief: [
+      { url: 'https://dem/12/1/1.png', fallback: 'https://aws/12/1/1.png', cell: '12/1/1' },
+      { url: 'https://dem/12/2/1.png', fallback: 'https://aws/12/2/1.png', cell: '12/2/1' },
+    ],
+    // The first is a relief tile too: posted once.
+    contours: ['https://dem/12/1/1.png', 'https://dem/12/0/1.png'],
+    deps: ['https://ofm/style', 'https://ofm/planet'],
+  };
+
+  /** The fake core with the beyond helpers the runner reads. */
+  function beyondCore(overrides) {
+    return {
+      ...deps().core(),
+      BEYOND_GATE: [[5, 43.7]],
+      DOWNLOAD_DOCUMENTS_MB: 2,
+      WORST_CASE_BYTES_PER_TILE: 50 * 1024,
+      beyondAreaUrls: vi.fn(() => PLANNED),
+      beyondDownloadPerCell: (place) => (place === 'outside' ? 1024 * 1024 : 2 * 1024 * 1024),
+      beyondScaledMb: (count) => Math.ceil(count),
+      ...(overrides || {}),
+    };
+  }
+
+  /** A deps bundle on the Winter map with the part. */
+  function withBeyond(overrides) {
+    const core = beyondCore();
+    return deps(
+      Object.assign(
+        {
+          core: vi.fn(() => core),
+          basemapKey: vi.fn(() => 'swisstopo_winter'),
+          beyond: vi.fn(() => PART),
+          beyondExtent: vi.fn(() => [['extent']]),
+          beyondPlace: vi.fn(() => 'outside'),
+          warmCache: vi.fn(async (list) => ({ ok: list.length, failed: 0, bytes: 1024, fellBack: [] })),
+        },
+        overrides || {},
+      ),
+    );
+  }
+
+  it('posts each url once, after the grid, with second sources and empty answers kept', async () => {
+    const d = withBeyond();
+
+    await runAndSettle(d, options());
+
+    const [urls, opts] = d.warmCache.mock.calls[0];
+    expect(urls).toEqual([
+      '/api/feed',
+      '/tile/1',
+      '/tile/2',
+      'https://ofm/style',
+      'https://ofm/planet',
+      'https://ofm/b1/12/1/1.pbf',
+      'https://ofm/b1/12/2/1.pbf',
+      'https://dem/12/1/1.png',
+      'https://dem/12/2/1.png',
+      'https://dem/12/0/1.png',
+    ]);
+    expect(opts.fallbacks).toEqual({
+      'https://dem/12/1/1.png': 'https://aws/12/1/1.png',
+      'https://dem/12/2/1.png': 'https://aws/12/2/1.png',
+    });
+    expect(opts.storeEmpty).toEqual(PLANNED.contours);
+    expect(d.progressGrid).toHaveBeenCalledWith(expect.anything(), 1);
+    expect(d.core().beyondAreaUrls).toHaveBeenCalledWith(PART, expect.anything(), [['extent']], [[5, 43.7]]);
+  });
+
+  it('stores the part on the primary map, with the cells that fell back', async () => {
+    const d = withBeyond({
+      warmCache: vi.fn(async (list) => ({ ok: list.length, failed: 0, fellBack: ['https://dem/12/2/1.png'] })),
+    });
+    const o = options();
+
+    await runAndSettle(d, o);
+
+    const [primary] = o.finish.mock.calls[0][2].basemaps;
+    expect(primary.key).toBe('swisstopo_winter');
+    expect(primary.beyond).toEqual({
+      osm: PART.osm,
+      relief: { primary: PART.relief.primary, fallback: PART.relief.fallback, fallbackCells: ['12/2/1'] },
+      contours: true,
+      overview: PART.overview,
+    });
+  });
+
+  it('counts a failed url past the border to the map, which is then unusable', async () => {
+    const d = withBeyond({
+      warmCache: vi.fn(async (list) => ({
+        ok: list.length - 1,
+        failed: 1,
+        failures: [{ url: 'https://dem/12/0/1.png', status: 503, why: 'other', detail: 'status' }],
+      })),
+    });
+    const o = options();
+
+    await runAndSettle(d, o);
+
+    const { parts } = o.finish.mock.calls[0][2];
+    expect(parts.map.failed).toBe(1);
+    expect(areaOutcome(parts)).toBe('unusable');
+  });
+
+  it('prices the part with the map, the Swiss tiles cheap past the border', async () => {
+    const d = withBeyond();
+
+    await runAndSettle(d, options({ mb: 12, count: 10 }));
+
+    // 10 cells at the stub's 1 MB a cell outside, plus the documents.
+    expect(d.planBudget).toHaveBeenCalledWith('region:ch-4115', 12);
+  });
+
+  it("tops up the overview past the border into its own bucket, counted with the base layer", async () => {
+    const plan = {
+      areaId: 'base-swisstopo_winter-beyond',
+      basemapKey: 'swisstopo_winter-beyond',
+      bbox: [5, 43.7, 16.6, 48.3],
+      urls: ['https://ofm/b1/7/66/45.pbf', 'https://dem/7/66/45.png'],
+      fallbacks: { 'https://dem/7/66/45.png': 'https://aws/7/66/45.png' },
+    };
+    const d = withBeyond({
+      baseLayer: vi.fn(async () => null),
+      beyondBaseLayer: vi.fn(async () => plan),
+      finishBaseLayer: vi.fn(async () => {}),
+      warmCache: vi.fn(async (list, opts) =>
+        opts.areaId === plan.areaId
+          ? { ok: 1, failed: 1, failures: [{ url: 'https://dem/7/66/45.png', status: 503, why: 'other', detail: 'status' }] }
+          : { ok: list.length, failed: 0, fellBack: [] },
+      ),
+    });
+    const o = options();
+
+    await runAndSettle(d, o);
+
+    expect(d.beyondBaseLayer).toHaveBeenCalledWith(expect.objectContaining({ osm: PART.osm }));
+    const overview = d.warmCache.mock.calls.find(([, opts]) => opts.areaId === plan.areaId);
+    expect(overview[0]).toEqual(plan.urls);
+    expect(overview[1].fallbacks).toEqual(plan.fallbacks);
+    expect(d.finishBaseLayer).toHaveBeenCalledWith(expect.anything(), plan);
+    const { parts } = o.finish.mock.calls[0][2];
+    expect(parts.base).toEqual({ ok: 1, failed: 1 });
+    expect(areaOutcome(parts)).toBe('unusable');
+  });
+
+  it('changes nothing for a run without the part', async () => {
+    const d = deps({ beyond: vi.fn(() => null) });
+    const o = options();
+
+    await runAndSettle(d, o);
+
+    const [urls, opts] = d.warmCache.mock.calls[0];
+    expect(urls).toEqual(['/api/feed', '/tile/1', '/tile/2']);
+    expect('fallbacks' in opts).toBe(false);
+    expect('storeEmpty' in opts).toBe(false);
+    expect('beyond' in o.finish.mock.calls[0][2].basemaps[0]).toBe(false);
+  });
+
+  it('passes second sources through a repair, and hands back what fell back', async () => {
+    const d = deps({
+      warmCache: vi.fn(async () => ({ ok: 1, failed: 0, fellBack: ['https://dem/12/1/1.png'] })),
+    });
+    const finish = vi.fn(async () => {});
+    await self.pwaBasemapDownloadRunner.repair(d, {
+      areaId: 'region-FR-7401',
+      urls: ['https://dem/12/1/1.png'],
+      fallbacks: { 'https://dem/12/1/1.png': 'https://aws/12/1/1.png' },
+      storeEmpty: ['https://dem/12/1/1.png'],
+      paint: vi.fn(),
+      finish,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const opts = d.warmCache.mock.calls[0][1];
+    expect(opts.fallbacks).toEqual({ 'https://dem/12/1/1.png': 'https://aws/12/1/1.png' });
+    expect(opts.storeEmpty).toEqual(['https://dem/12/1/1.png']);
+    expect(finish.mock.calls[0][1].fellBack).toEqual(['https://dem/12/1/1.png']);
+  });
+});
