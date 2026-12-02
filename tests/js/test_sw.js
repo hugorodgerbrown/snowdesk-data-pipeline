@@ -2194,6 +2194,8 @@ describe('warm-cache under the two offline modes (SNOW-748)', () => {
       bytes: 0,
       cancelled: true,
       failures: [],
+      // SNOW-1473: nothing was fetched from a second source either.
+      fellBack: [],
     });
   });
 
@@ -4415,6 +4417,160 @@ describe('terrain-class tiles pinned by a download (SNOW-1072)', () => {
 
     expect(response.status).toBe(204);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("the Winter map's part past the border keeps its second source (SNOW-1473)", () => {
+  /*
+   * The relief worker reads our elevation tile and, where ours answers 204,
+   * 404 or nothing, AWS's; the contour worker reads ours alone and draws
+   * nothing on a 204 or 404. So a download stores AWS's tile under AWS's
+   * url when ours has none, and keeps our 204/404 for a contour tile.
+   */
+  const DEM = 'https://dem.example.invalid/dem/12/2120/1460.png';
+  const AWS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/12/2120/1460.png';
+  const OTHER = 'https://dem.example.invalid/dem/12/2121/1460.png';
+  const AREA_ID = 'region-FR-7401';
+  const BUCKET = `snowdesk-basemap-pinned-${AREA_ID}`;
+
+  /** A cross-origin response, as `fetch` hands the worker one. */
+  function corsResponse(status, body) {
+    const build = () => {
+      const real = new Response(body, { status });
+      return {
+        ok: real.ok,
+        status: real.status,
+        type: 'cors',
+        headers: real.headers,
+        arrayBuffer: () => real.arrayBuffer(),
+        clone: () => build(),
+      };
+    };
+    return build();
+  }
+
+  /** A fetch answering each url from `answers` (a status, or a thrower). */
+  const fetchFrom = (answers) =>
+    vi.fn(async (url) => {
+      const answer = answers[String(url)];
+      if (answer === 'throw') throw new TypeError('Failed to fetch');
+      return answer === 200 || answer === undefined ? corsResponse(200, 'png') : corsResponse(answer, null);
+    });
+
+  /** Whether the area's bucket holds `url`. */
+  const held = async (caches, url) => !!(await (await caches.open(BUCKET)).match(url));
+
+  beforeEach(async () => {
+    await resetDb();
+  });
+
+  it.each([
+    ['a 204', 204],
+    ['a 404', 404],
+    ['a throw', 'throw'],
+    ['a 503', 503],
+  ])('fetches the fallback when ours answers %s, and stores it under its own url', async (_label, answer) => {
+    const caches = makeCaches();
+    const sw = loadSw({ caches, fetch: fetchFrom({ [DEM]: answer }) });
+
+    const result = await sw._warmCache([DEM], { pinned: true, areaId: AREA_ID, fallbacks: { [DEM]: AWS } });
+
+    expect(result).toMatchObject({ ok: 1, failed: 0, fellBack: [DEM] });
+    expect(await held(caches, AWS)).toBe(true);
+    expect(await held(caches, DEM)).toBe(false);
+  });
+
+  it('keeps our tile and reports no fallback when ours answers', async () => {
+    const caches = makeCaches();
+    const fetch = fetchFrom({});
+    const sw = loadSw({ caches, fetch });
+
+    const result = await sw._warmCache([DEM], { pinned: true, areaId: AREA_ID, fallbacks: { [DEM]: AWS } });
+
+    expect(result).toMatchObject({ ok: 1, failed: 0, fellBack: [] });
+    expect(await held(caches, DEM)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports the fallback failing against our url', async () => {
+    const sw = loadSw({ caches: makeCaches(), fetch: fetchFrom({ [DEM]: 204, [AWS]: 503 }) });
+
+    const result = await sw._warmCache([DEM], { pinned: true, areaId: AREA_ID, fallbacks: { [DEM]: AWS } });
+
+    expect(result.failed).toBe(1);
+    expect(result.failures).toEqual([{ url: DEM, status: 503, why: 'other', detail: 'status' }]);
+    expect(result.fellBack).toEqual([]);
+  });
+
+  it('stores a 204 and a 404 named in storeEmpty as landed, and serves the 204 back', async () => {
+    const caches = makeCaches();
+    const sw = loadSw({ caches, fetch: fetchFrom({ [DEM]: 204, [OTHER]: 404 }) });
+
+    const result = await sw._warmCache([DEM, OTHER], {
+      pinned: true,
+      areaId: AREA_ID,
+      storeEmpty: [DEM, OTHER],
+    });
+
+    expect(result).toMatchObject({ ok: 2, failed: 0 });
+    expect(await held(caches, DEM)).toBe(true);
+    expect(await held(caches, OTHER)).toBe(true);
+    const stored = await (await caches.open(BUCKET)).match(DEM);
+    expect(stored.status).toBe(204);
+  });
+
+  it('keeps our 204 and fetches the fallback for a url carrying both', async () => {
+    const caches = makeCaches();
+    const sw = loadSw({ caches, fetch: fetchFrom({ [DEM]: 204 }) });
+
+    const result = await sw._warmCache([DEM], {
+      pinned: true,
+      areaId: AREA_ID,
+      fallbacks: { [DEM]: AWS },
+      storeEmpty: [DEM],
+    });
+
+    expect(result).toMatchObject({ ok: 1, failed: 0, fellBack: [DEM] });
+    expect(await held(caches, DEM)).toBe(true);
+    expect(await held(caches, AWS)).toBe(true);
+  });
+
+  it('still fails a 404 the caller did not name, and stores no 204 for a fallback url', async () => {
+    const caches = makeCaches();
+    const sw = loadSw({ caches, fetch: fetchFrom({ [OTHER]: 404, [DEM]: 204, [AWS]: 204 }) });
+
+    const result = await sw._warmCache([OTHER, DEM], {
+      pinned: true,
+      areaId: AREA_ID,
+      fallbacks: { [DEM]: AWS },
+    });
+
+    expect(result.failed).toBe(2);
+    expect(await held(caches, OTHER)).toBe(false);
+    expect(await held(caches, DEM)).toBe(false);
+    expect(await held(caches, AWS)).toBe(false);
+  });
+
+  it('posts fellBack on warm-cache-done', async () => {
+    const sw = loadSw({ caches: makeCaches(), fetch: fetchFrom({ [DEM]: 204 }) });
+    const done = await new Promise((resolve) => {
+      sw.__listeners.message({
+        data: {
+          type: 'warm-cache',
+          urls: [DEM],
+          requestId: 'req-beyond',
+          pinned: true,
+          areaId: AREA_ID,
+          fallbacks: { [DEM]: AWS },
+        },
+        source: {
+          postMessage: (message) => {
+            if (message.type === 'warm-cache-done') resolve(message);
+          },
+        },
+      });
+    });
+    expect(done.fellBack).toEqual([DEM]);
   });
 });
 

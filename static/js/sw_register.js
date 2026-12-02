@@ -364,6 +364,10 @@
           // detail}``, so a failed download can name what failed. An older
           // worker won't send it — ``[]`` reads as "nothing named".
           failures: Array.isArray(data.failures) ? data.failures : [],
+          // SNOW-1473: the urls the worker answered from their second
+          // source (``opts.fallbacks``). An older worker won't send it, and
+          // took no second source either.
+          fellBack: Array.isArray(data.fellBack) ? data.fellBack : [],
         });
         _warmCacheSlot = null;
       }
@@ -502,6 +506,10 @@
    * Tile-grid rework: ``settled`` is the batch of ``urls`` indices that succeeded
    * since the previous report — see ``_warmCache`` in ``sw.js``.
    *
+   * SNOW-1473: ``opts.fallbacks`` and ``opts.storeEmpty`` are forwarded
+   * verbatim, and the summary's ``fellBack`` lists the urls the worker
+   * answered from their second source — see ``_warmCache`` in ``sw.js``.
+   *
    * SNOW-632: ``opts.onProgress``'s fourth argument, ``bytes``, is the
    * run's on-disk total so far — see ``_warmCache`` in ``sw.js``. The
    * resolved summary's ``cancelled`` field is true when the run stopped
@@ -524,7 +532,7 @@
    * @returns {Promise<{ok: number, failed: number, reason: string|null,
    *   bytes: number, cancelled: boolean,
    *   failures: Array<{url: string, status: number|null, why: string,
-   *   detail: string}>} | null>}
+   *   detail: string}>, fellBack?: string[]} | null>}
    */
   async function warmCache(urls, opts) {
     _warmCacheRunsPending += 1;
@@ -554,12 +562,13 @@
    *
    * @param {string[]} urls
    * @param {{pinned?: boolean, areaId?: string, glyphPrefix?: string,
+   *   fallbacks?: Object<string, string>, storeEmpty?: string[],
    *   onProgress?: (done: number, total: number, settled?: number[],
    *   bytes?: number) => void}} [opts]
    * @returns {Promise<{ok: number, failed: number, reason: string|null,
    *   bytes: number, cancelled: boolean,
    *   failures: Array<{url: string, status: number|null, why: string,
-   *   detail: string}>} | null>}
+   *   detail: string}>, fellBack?: string[]} | null>}
    */
   async function _warmCacheRun(urls, opts) {
     const active = await _activeWorker();
@@ -619,6 +628,10 @@
         // a downloaded area keeps its labels once the passive cache trims its
         // copies. Undefined for a non-pinned call.
         glyphPrefix: options.glyphPrefix,
+        // SNOW-1473: a url's second source and the empty answers to keep,
+        // for the Winter map's part past the border. Undefined otherwise.
+        fallbacks: options.fallbacks,
+        storeEmpty: options.storeEmpty,
       });
     });
   }
