@@ -96,12 +96,25 @@ def test_an_update_keeps_the_downloaded_bulletins_and_sheets(
         monkeypatch.setattr(f"{module}.served_cache_version", lambda: new)
     offline_map_page.apply_worker_update(new)
 
-    names = page.evaluate("() => caches.keys()")
-    assert old not in names, (
-        f"{old} survived the activation of {new}: the carry did not report "
-        "complete, so the old shell cache was kept. The page is still "
-        "readable that way, but a carry this small should finish."
-    )
+    # Since #1812 (1 Dec 2026) the carry runs after the activation, in
+    # ``_settleShell``, which reaps the old shell cache only once the carry
+    # is complete. So "activated" no longer means "carried": wait for the
+    # reap, for a little longer than the carry's own 30 s budget
+    # (``SHELL_CARRY_BUDGET_MS``). Reading caches.keys() at once raced it.
+    try:
+        offline_map_page.wait_until(
+            "async (old) => !(await caches.keys()).includes(old)",
+            old,
+            timeout=40_000,
+        )
+    except TimeoutError:
+        names = page.evaluate("() => caches.keys()")
+        raise AssertionError(
+            f"{old} survived 40 s after the activation of {new}: the carry "
+            "did not report complete, so the old shell cache was kept. The "
+            "page is still readable that way, but a carry this small should "
+            f"finish. Caches: {names}"
+        ) from None
     carried = page.evaluate(_SHELL_KEYS_JS, new)
     carried_paths = {re.sub(r"^https?://[^/]+", "", url) for url in carried}
     missing = [path for path in [bulletins[0], sheets[0]] if path not in carried_paths]
