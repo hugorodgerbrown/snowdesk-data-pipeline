@@ -90,10 +90,13 @@ tile, softer, as it does for OpenFreeMap
 near-empty Swisstopo tiles outside the extent (4 KB each), or two full ones
 across it, plus an OSM tile (50 KB), a relief tile (192 KB) and, with
 contours, half a ring of neighbours (96 KB). Until this device holds the
-overview past the border whole (its base-layer record marked `complete`), a
-download also adds `BEYOND_OVERVIEW_MB`, 19 MB: the measured 12.7 MB of OSM
+overview past the border whole, a download also adds `BEYOND_OVERVIEW_MB`, 19 MB: the measured 12.7 MB of OSM
 and 4.2 MB of relief, plus 1.8 MB in case every relief tile falls back to AWS.
-The roundel, the framed area and the drop zone show that figure. The device
+"Whole" means its base-layer record is marked `complete`. A top-up writes
+that only when it was not cancelled, nothing failed and every url it planned
+landed. A top-up whose plan finds nothing missing marks an existing record
+`complete`. The reading starts as the map page boots, so the first price is
+right. The roundel, the framed area and the drop zone show that figure. The device
 ceiling judges it, and so do the runner's quota and budget pre-flights. A
 Sync that adds the part prices each OSM tile at OpenFreeMap's figure and each
 elevation tile at the elevation tiles'.
@@ -106,7 +109,11 @@ draws nothing there offline. That covers two kinds of record:
 - a stamped record made with the flag off and the Winter map on screen.
 
 A stamped record made with the flag on, or with another map on screen, never
-reads as missing it. Sync adds the part (`_addBeyondPart`), fetching only the
+reads as missing it.
+
+So turning the flag on makes every cross-border Winter area saved with it off
+read red until it is synced. That is the intended rollout: a download made
+today would have saved the part. Sync adds the part (`_addBeyondPart`), fetching only the
 urls the bucket lacks, under the download's budget checks. A stored part whose
 OSM template has since rotated is re-planned under today's.
 
@@ -120,7 +127,7 @@ OpenFreeMap downloads are left as they are, with no work to keep them.
 | surface | the area's part (`beyondExpectedUrls`, `beyondMapMissing`) | the overview bucket |
 |---|---|---|
 | Downloads sheet: dot and row | yes | yes (`beyondOverviewMissing`) |
-| region roundel (`_probeDone`, `beyondPartWhole`) | yes | no |
+| region roundel (`_probeDone`, `beyondPartWhole`) | yes; a short part reads 'incomplete' and the tap runs `_addBeyondPart` | no |
 | `/offline/` and `static/offline.html` (`tileReading`) | the urls only | no |
 
 The roundel and `/offline/` read only the area's own urls. A short overview
