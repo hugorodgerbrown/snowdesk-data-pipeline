@@ -20,7 +20,7 @@ When `db.sqlite3` is absent the script runs five commands in order:
 ```bash
 uv run python manage.py migrate --noinput
 uv run python manage.py sync_waffle_flags --commit
-uv run python manage.py loaddata eaws_CH
+uv run python manage.py loaddata eaws_CH eaws_AT eaws_FR eaws_IT
 uv run python manage.py import_resorts --commit
 uv run python manage.py seed_test_data --all --commit
 ```
@@ -281,7 +281,7 @@ uv run python manage.py seed_canonical_routes --commit
 
 ## Seeded dataset coverage
 
-`seed_test_data --all --commit` (run after `loaddata eaws_CH` and
+`seed_test_data --all --commit` (run after `loaddata eaws_CH eaws_AT eaws_FR eaws_IT` and
 `import_resorts --commit`) is the
 dataset loaded by CI and by every fresh worktree. This section documents what it
 contains so it can be relied on and extended safely.

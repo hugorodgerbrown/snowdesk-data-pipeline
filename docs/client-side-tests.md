@@ -460,7 +460,7 @@ from tests using this fixture:
 ### `_load_test_data` (in `conftest.py`)
 
 Function-scoped fixture that seeds the navigable dataset via
-`seed_test_dataset()` (`loaddata eaws_CH` + `import_resorts --commit` +
+`seed_test_dataset()` (`loaddata eaws_CH eaws_AT eaws_FR eaws_IT` + `import_resorts --commit` +
 `seed_test_data --all
 --commit`) under `django_db_blocker.unblock()`.  It must be function-scoped (not
 session-scoped) because pytest-django's `transactional_db` fixture (which

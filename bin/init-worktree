@@ -33,7 +33,7 @@
 #                    session that finds no database:
 #                      1. migrate --noinput
 #                      2. sync_waffle_flags --commit
-#                      3. loaddata eaws_CH
+#                      3. loaddata eaws_CH eaws_AT eaws_FR eaws_IT
 #                      4. import_resorts --commit
 #                      5. seed_test_data --all --commit  (includes dev users)
 #                    Step 2 mirrors bin/build.sh and lighthouse.yml, and is
@@ -174,7 +174,7 @@ seed_db() {
     echo "init-worktree: seeding db.sqlite3 (migrate + waffle flags + region fixtures + resorts + seed_test_data)"
     uv run python manage.py migrate --noinput
     uv run python manage.py sync_waffle_flags --commit
-    uv run python manage.py loaddata eaws_CH
+    uv run python manage.py loaddata eaws_CH eaws_AT eaws_FR eaws_IT
     uv run python manage.py import_resorts --commit
     uv run python manage.py seed_test_data --all --commit
     # No seed_canonical_routes here: seed_test_data has just created the
