@@ -495,19 +495,23 @@ The middle run is the redundant one, so a release PR skips it:
   branch starts `release-v`, with a job-level `if`. That needs no gate job and
   no runner, so it costs nothing on the PRs that do run them
   ([why that matters](decisions/ci-jobs-are-billed-by-the-whole-minute.md)).
-  It trusts the branch name, as `Offline maps assurance` does; the push run on
+  It trusts the branch name; the push run on
   the merged commit runs `e2e` and `js` in full whatever the branch was called.
 
 A skipped job still reports a check run, which satisfies the "Main branch
-rules" ruleset. `Offline maps assurance` is the one suite that runs *only* on
-a release PR ([why](decisions/a-real-download-gates-release-prs.md)).
-`security-audit` still runs.
+rules" ruleset. `Offline maps assurance` skips every PR, release PRs
+included: it runs weekly on `main` and reports through an issue, because only
+the Playwright smoke tests may fail a release
+([why](decisions/only-smoke-tests-fail-a-release.md)). `security-audit` still
+runs.
 
-[`dependency-audit`](../.github/workflows/dependency-audit.yml) is the one
-inversion: it audits only when a diff touches a dependency file **or
-`VERSION`**, so a release PR and its merge push always produce a fresh
-`Security audit` result for the "Release branch" ruleset rather than a skip.
-Every other PR reports that check as skipped (SNOW-1209, see
+[`dependency-audit`](../.github/workflows/dependency-audit.yml) audits only
+when a diff touches a dependency file, so a release PR and its merge push
+report `Security audit` as skipped. Until 2 December 2026 a `VERSION` diff
+also ran it, so a new advisory could block a release; the daily run now
+reports one through its issue instead
+([why](decisions/only-smoke-tests-fail-a-release.md)). Every other PR reports
+that check as skipped (SNOW-1209, see
 [the decision](decisions/dependency-audits-run-on-a-schedule-not-on-every-pr.md)).
 
 The first run earns its place. `strict_required_status_checks_policy` is

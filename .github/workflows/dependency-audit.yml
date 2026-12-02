@@ -9,10 +9,11 @@
 #     advisory in a lockfile nobody touched;
 #   * on a PR or push whose diff touches a dependency file — the run that
 #     audits a dependency change before it merges;
-#   * on a release (a diff touching VERSION), so production never ships on
-#     a skipped runtime gate. That is the runtime `Security audit` only: the
-#     dev + npm audit skips a release PR, because a dev-only advisory is not
-#     the release's to fix and kept turning release PRs red (SNOW-1528).
+#   * not on a release. A release PR (a diff touching VERSION) and its merge
+#     push skip both audits since 2 Dec 2026: only the Playwright smoke tests
+#     fail a release (docs/decisions/only-smoke-tests-fail-a-release.md), and
+#     the daily run already reports a new advisory through its issue. Until
+#     then a VERSION diff ran the runtime `Security audit`.
 # Any other PR or push still runs the workflow, but its audit jobs skip. A
 # job-level skip reports a (skipped) check run, which satisfies the
 # rulesets' required `Security audit` context exactly as a docs-only skip
@@ -73,8 +74,9 @@ jobs:
     outputs:
       # "true" when this run should audit: always for schedule and dispatch,
       # and for a PR or push only when its diff touches a dependency file.
-      # `deps` gates the runtime `Security audit` and counts VERSION too;
-      # `dev` gates `Dependency audit (dev + npm)` and does not (SNOW-1528).
+      # `deps` gates the runtime `Security audit`, `dev` gates
+      # `Dependency audit (dev + npm)`. Neither counts VERSION: a release
+      # skips both (docs/decisions/only-smoke-tests-fail-a-release.md).
       deps: ${{ steps.filter.outputs.deps }}
       dev: ${{ steps.filter.outputs.dev }}
     steps:
@@ -116,12 +118,6 @@ jobs:
               # npm-audit wrapper.
               uv.lock | pyproject.toml | package.json | package-lock.json | tox.ini | bin/npm-audit | .github/workflows/dependency-audit.yml)
                 deps=true; dev=true ;;
-              # VERSION: a release PR and its merge push audit the tree
-              # being shipped, so the release ruleset's `Security audit`
-              # gate reads a fresh result, never a skip. The dev + npm
-              # audit is not a release gate, so it leaves releases alone.
-              VERSION)
-                deps=true ;;
             esac
           done <<< "$files"
           echo "dependency-file filter -> deps=$deps dev=$dev"
