@@ -1,11 +1,15 @@
 ---
 name: a-real-download-gates-release-prs
 description: Why tests/offline (tox -e offline, Offline maps assurance) runs only on release PRs (release-vNN), no cron; service-worker race
-status: current
+status: historical
 last-reviewed: 2026-11-24
 ---
 
 # A real download gates every release PR
+
+> Superseded on 2 December 2026 by
+> [only-smoke-tests-fail-a-release](only-smoke-tests-fail-a-release.md): the
+> suite now runs weekly on `main` and blocks nothing.
 
 **Decision.** `.github/workflows/offline-assurance.yml` runs `tox -e offline`
 only on a release PR (head branch `release-vNN`, opened by `bin/cut-release`)

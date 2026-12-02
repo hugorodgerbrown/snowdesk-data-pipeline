@@ -5,18 +5,19 @@
 # `webkit`, also runs in WebKit (SNOW-1582), so the job installs WebKit's
 # OS libraries once before the suite; tox.ini installs both browsers.
 #
-# Release PRs only, since 24 Nov 2026
-# (docs/decisions/a-real-download-gates-release-prs.md):
+# Weekly on main, reporting only, since 2 Dec 2026
+# (docs/decisions/only-smoke-tests-fail-a-release.md):
 #
-#   * A release PR (head branch `release-vNN`, opened by bin/cut-release) runs
-#     the suite, and its `Offline maps assurance` check is required by the
-#     "Main branch rules" ruleset, so a broken download cannot ship.
-#   * Every other PR skips the job. A skipped job reports a (skipped) check,
-#     which satisfies the ruleset, and costs no runner minute.
-#   * No cron and no push run: from 12 to 24 Nov nearly every red run was the
-#     same service-worker race, not a code change.
+#   * A Monday cron runs the suite on `main`. A red run opens (or comments on)
+#     an `offline-assurance` issue, which closes itself on the next green run.
+#     It blocks nothing: only the Playwright smoke tests can fail a release.
+#   * Every PR, release PRs included, skips the job. A skipped job reports a
+#     (skipped) check, which satisfies the "Main branch rules" ruleset's
+#     `Offline maps assurance` context, and costs no runner minute.
+#   * A manual dispatch runs it on any branch, to check a risky download-path
+#     change before it merges, or to reproduce a red run with its seed.
 #
-# The subject is fuzzed from the ISO week, so two release PRs in the same week
+# The subject is fuzzed from the ISO week, so two runs in the same week
 # test the same ground; tests/offline/test_martigny_verbier_downloads.py is
 # fixed and runs every time. To reproduce a red run exactly, locally or via
 # workflow_dispatch:
@@ -29,8 +30,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
 
+  # The weekly report on main (docs/decisions/only-smoke-tests-fail-a-release.md).
+  schedule:
+    - cron: "0 5 * * 1" # Mondays 05:00 UTC
+
   # Manual runs, with an optional seed. This is how a red run is reproduced,
-  # and how a download-path change is checked before a release.
+  # and how a download-path change is checked before it merges.
   workflow_dispatch:
     inputs:
       seed:
@@ -50,9 +55,10 @@ jobs:
   offline:
     name: Offline maps assurance
     runs-on: ubuntu-latest
-    # Release PRs and manual runs only. No gate job: a job-level `if` skips
-    # without a runner, so the skip is free.
-    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'release-v')
+    # The cron and manual runs only. Every PR skips: a job-level `if` skips
+    # without a runner, so the skip is free, and the skipped check still
+    # satisfies the "Main branch rules" ruleset.
+    if: github.event_name != 'pull_request'
     # Generous: a fuzzed draw can pick a 220-tile region, and every tile is
     # a real request to a live origin. Well under the 6h default, so a hung
     # run still frees the runner in reasonable time.
@@ -148,3 +154,41 @@ jobs:
             logs/
           if-no-files-found: ignore
           retention-days: 30
+
+  notify:
+    name: Open or close the offline-assurance issue
+    runs-on: ubuntu-latest
+    needs: [offline]
+    # The weekly run on main reports through an issue, since nobody watches
+    # a cron. A manual run reports on its own run page.
+    if: always() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+
+    steps:
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.offline.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          label=offline-assurance
+          gh label create "$label" --color FBCA04 \
+            --description "The weekly offline-maps suite is failing" --force
+          open="$(gh issue list --label "$label" --state open --json number --jq '.[0].number')"
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "Green again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          body="$(printf '%s\n\n%s\n' \
+            "The weekly offline-maps suite ended $RESULT on main on $(date -u +%Y-%m-%d): $RUN_URL" \
+            "It does not block a release. The run summary gives the seed to reproduce it. This issue closes itself on the next green run.")"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --label "$label" --assignee "${{ github.repository_owner }}" \
+              --title "Offline maps suite failing on main" --body "$body"
+          fi

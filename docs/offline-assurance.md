@@ -1,8 +1,8 @@
 ---
 name: offline-assurance
-description: Offline-maps suite (release-PR gate) — tests/offline/, tox -e offline, RecordingProxy, SNOWDESK_OFFLINE_SEED
+description: Offline-maps suite (weekly on main, reports only) — tests/offline/, tox -e offline, RecordingProxy, SNOWDESK_OFFLINE_SEED
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-02
 ---
 
 # Offline-maps assurance
@@ -14,7 +14,7 @@ that none of the other three can answer:
 > If a user downloads a region, switches the network off and opens the map
 > on a mountain, do they see a map?
 
-It runs on every release PR, where its check is required, and on a manual dispatch; other PRs skip it ([why](decisions/a-real-download-gates-release-prs.md)). The subject is fuzzed. `test_martigny_verbier_downloads.py` runs on a fixed subject with every map flag on. Its per-PR complement is `tests/js/test_offline_warm_serves.js` (SNOW-1314): every url family a download warms must be served offline by the worker's real fetch listener — no tiles, no browser, in the default `js` env.
+It runs every Monday on `main` and on a manual dispatch, and blocks nothing; every PR skips it ([why](decisions/only-smoke-tests-fail-a-release.md)). The subject is fuzzed. `test_martigny_verbier_downloads.py` runs on a fixed subject with every map flag on. Its per-PR complement is `tests/js/test_offline_warm_serves.js` (SNOW-1314): every url family a download warms must be served offline by the worker's real fetch listener — no tiles, no browser, in the default `js` env.
 
 ```bash
 uv run tox -e offline                                  # this ISO week's draw
@@ -124,7 +124,7 @@ the switch is measuring the switch.
 the bearing "outside coverage" lies on, from a seed. The seed defaults to
 the ISO week (`2026-W37`), so a run picks new ground each week
 while every re-run within that week is identical — a random default would
-make a red run unreproducible, which in a suite that runs only on releases means unfixable.
+make a red run unreproducible, which in a suite that runs once a week means unfixable.
 
 Two constraints on the draw, both real:
 
@@ -171,7 +171,8 @@ middle of that order-of-magnitude gap.
 
 ## When a run goes red
 
-On a release PR it blocks the release. The job summary carries
+A red Monday run opens an `offline-assurance` issue, which closes itself on
+the next green run; it never blocks a release. The job summary carries
 the seed; failures carry the console, the unhandled rejections and
 MapLibre's own errors, because "the map was blank" on its own is not
 actionable.
