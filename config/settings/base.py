@@ -303,6 +303,9 @@ MIDDLEWARE = [
     # CommonMiddleware, the first middleware whose work depends on the URL
     # conf (its APPEND_SLASH check reads request.urlconf).
     "apps.explorer.middleware.ExplorerHostMiddleware",
+    # SNOW-1612: swaps in config.admin_urls on ADMIN_HOST, before
+    # CommonMiddleware for the same reason.
+    "apps.core.admin_host.AdminHostMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -865,6 +868,8 @@ QUERY_COUNT_HEADER_ENABLED = config(
 # The /admin/ surface is exempted: Django admin relies on many inline
 # scripts and styles that would need per-tag nonces, and hardening admin
 # is outside the scope of this change. Staff-only URL — low blast radius.
+# On production the admin is its own host, ADMIN_HOST (SNOW-1612), and
+# every request to that host is exempted the same way.
 #
 # The {report_uri} placeholder is replaced at request time with the local
 # CSP report endpoint mounted under /csp/ in config/urls.py.
@@ -1169,8 +1174,25 @@ CSP_DEFAULTS = csp_defaults(
 )
 
 
+# SNOW-1612: the admin's own host (``admin.snowdesk.info``), served
+# config.admin_urls by apps.core.admin_host.AdminHostMiddleware. Empty — the
+# default, and every dev/test run — leaves the admin at /admin/ on the main
+# site. Set, the main site no longer mounts /admin/ at all. The host must
+# also be in ALLOWED_HOSTS. See docs/decisions/the-admin-is-a-host-routed-app.md.
+ADMIN_HOST = config("ADMIN_HOST", default="")
+
+
 def _csp_filter_request(request):  # type: ignore[no-untyped-def]
-    """Skip CSP header emission for /admin/ — see note above."""
+    """Skip CSP header emission for the admin — see note above.
+
+    The admin is ``/admin/`` on the main site, or every path on
+    ``ADMIN_HOST`` once it is set (SNOW-1612). The host is read at call
+    time, through ``is_admin_host``, so a test's override holds.
+    """
+    from apps.core.admin_host import is_admin_host
+
+    if is_admin_host(request):
+        return False
     return not request.path.startswith("/admin/")
 
 

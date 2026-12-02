@@ -1504,7 +1504,9 @@ def serve_robots(request: HttpRequest) -> HttpResponse:
         "",
         "User-agent: *",
         "Allow: /",
-        "Disallow: /admin/",
+        # SNOW-1612: once the admin is its own host there is no /admin/ here
+        # to keep a crawler out of; that host serves its own robots.txt.
+        *([] if settings.ADMIN_HOST else ["Disallow: /admin/"]),
         "Disallow: /account/",
         # Legacy prefix — 301-redirects to /account/, but disallow it too so
         # thin crawlers don't fetch it before following the redirect (SNOW-430).

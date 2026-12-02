@@ -5,7 +5,8 @@ Holds shared abstractions used across other apps (notably ``BaseModel``).
 Ships no concrete tables — registered as an installed app so Django
 discovers it cleanly and so future shared queryset / manager utilities
 have an obvious home. Its ``ready()`` hook registers the project-wide
-system checks in ``core/checks.py``.
+system checks in ``core/checks.py`` and sets the admin's "View site"
+link to ``SITE_BASE_URL`` (SNOW-1612).
 
 Also defines ``BootstrapTolerantCSPTrackerConfig`` — a thin subclass of
 the upstream ``csp.apps.CSPTrackerConfig`` that swallows database errors
@@ -48,8 +49,19 @@ class CoreConfig(AppConfig):
     name = "apps.core"
 
     def ready(self) -> None:
-        """Register system checks declared in ``core/checks.py``."""
+        """Register system checks and point the admin's "View site" link.
+
+        SNOW-1612: ``admin.site.site_url`` is ``SITE_BASE_URL``, not the
+        stock "/", because on ``ADMIN_HOST`` "/" is the admin index itself.
+        Set here, not in a URL conf, so it holds whichever URL conf a
+        process happens to load first.
+        """
+        from django.conf import settings
+        from django.contrib import admin
+
         from . import checks  # noqa: F401 — import side-effect: registers checks
+
+        admin.site.site_url = settings.SITE_BASE_URL
 
 
 class BootstrapTolerantCSPTrackerConfig(CSPTrackerConfig):

@@ -405,6 +405,13 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "EXPLORER_HOST",
         note="Host served the GPX Explorer's URL conf (empty: off)",
     ),
+    # SNOW-1612: a bare host (``admin.snowdesk.info``), compared against
+    # ``request.get_host()`` as EXPLORER_HOST is; empty leaves the admin at
+    # /admin/ on the main site.
+    SettingSpec(
+        "ADMIN_HOST",
+        note="Host served the Django admin's URL conf (empty: /admin/)",
+    ),
     # The path form, for staging, which has no explorer host.
     SettingSpec(
         "EXPLORER_AT_PATH",
