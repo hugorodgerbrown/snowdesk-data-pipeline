@@ -248,6 +248,13 @@ extra_js        : scripts loaded at end of <body>. Used by
         {% block site_footer %}
             {% include "public/_site_footer.html" %}
         {% endblock %}
+        {% if debug_log_visible %}
+            {# The debug log drawer (GRP_DEBUG), docked under the footer like #}
+            {# a browser console and in flow, so opening it takes its height  #}
+            {# from the page rather than covering it (Hugo, 2 Dec 2026). Its  #}
+            {# scripts load with the other PWA scripts below.                 #}
+            {% include "includes/_debug_log_panel.html" %}
+        {% endif %}
         {# SNOW-1476: the installed phone app's tab bar. Outside the       #}
         {# site_footer block so a page that moves its footer keeps the bar; #}
         {# drawn only in that app (the standalone block in main.css).       #}
@@ -402,7 +409,7 @@ extra_js        : scripts loaded at end of <body>. Used by
             {# lines of a cold boot and buys not having to reason about a     #}
             {# recorder that runs before db.js — a trade this surface can     #}
             {# afford and the shell cannot.                                   #}
-            {% include "includes/_debug_log_panel.html" %}
+            {# The drawer itself is rendered under the site footer, above.    #}
             <script src="{% static 'js/debug_log.js' %}" defer></script>
             <script src="{% static 'js/debug_log_panel.js' %}" defer></script>
         {% endif %}

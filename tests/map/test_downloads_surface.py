@@ -58,8 +58,9 @@ def _offline_links(html: str) -> list[str]:
     """The data hook of every link on ``html`` to /offline/, in order.
 
     SNOW-1582: the failed-download toast's and the failed row's View log
-    are the only links to the page; anything else would be a new route to
-    it, which Hugo has kept unlisted (SNOW-1420).
+    link to the page, and since 2 Dec 2026 (Hugo) the header's network
+    menu's Offline report row does too. Anything else would be a new route
+    to it, which Hugo kept unlisted from SNOW-1420.
     """
     href = f'href="{reverse("public:offline_page")}"'
     hooks = []
@@ -216,8 +217,12 @@ class TestDownloadsSheetCopy:
 
         assert "See what this device holds" not in html
         assert "See it all in Settings" not in html
-        # SNOW-1582: the only links to it are the two View log links.
-        assert _offline_links(html) == ["data-toast-link", "data-row-log-link"]
+        # The network menu's Offline report, then SNOW-1582's two View logs.
+        assert _offline_links(html) == [
+            "data-network-report-link",
+            "data-toast-link",
+            "data-row-log-link",
+        ]
 
 
 @pytest.mark.django_db
@@ -458,11 +463,16 @@ class TestDownloadsSheetCopyReport:
         """Hugo, 10 Nov 2026: a menu action, not a link to the page.
 
         SNOW-1582: other than the failed download's View log links, which
-        open one area's log on it.
+        open one area's log on it, and the header's network menu (Hugo,
+        2 Dec 2026).
         """
         html = client.get(reverse("public:map")).content.decode()
 
-        assert _offline_links(html) == ["data-toast-link", "data-row-log-link"]
+        assert _offline_links(html) == [
+            "data-network-report-link",
+            "data-toast-link",
+            "data-row-log-link",
+        ]
 
 
 @pytest.mark.django_db

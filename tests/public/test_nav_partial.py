@@ -766,36 +766,26 @@ class TestNavConnectionPanel:
         assert "max-h-[60dvh]" in classes
         assert "overflow-y-auto" in classes
 
-    def test_close_control_is_top_right_and_a_real_tap_target(
-        self, rf: RequestFactory
-    ) -> None:
-        """44×44 minimum, named "Dismiss", first control in the panel.
+    def test_the_panel_has_no_close_control(self, rf: RequestFactory) -> None:
+        """Hugo, 2 Dec 2026: the "×" went; Escape and an outside tap close it.
 
-        The toast's "×" was ``px-1 leading-none`` with no minimum size, and
-        sat after the CTA so it wrapped to the bottom of the panel. This one
-        is drawn with ``icon_button_classes`` — the ``h-11 w-11`` idiom every
-        panel header's close already uses — and is emitted before the
-        explanation and the CTA, so it renders in the top-right corner.
+        It sat at the end of the Network status row and pushed that row's
+        value in from the edge the switches below line up on.
         """
         html = _render_nav_for(rf, AnonymousUser())
-        panel = html.split('id="pwa-connection-panel"', 1)[1]
-        closer = _opening_tag_around(panel, "data-disclosure-close")
-        classes = _class_tokens(closer)
-        assert {"h-11", "w-11"} <= classes
-        assert "Dismiss" in closer
-        assert panel.index("data-disclosure-close") < panel.index(
-            "data-network-reconnect"
-        )
+        panel = html.split('id="pwa-connection-panel"', 1)[1].split("</details>", 1)[0]
+        assert "data-disclosure-close" not in panel
+        assert "Dismiss" not in panel
 
     def test_close_control_uses_the_shared_disclosure_mechanism(
         self, rf: RequestFactory
     ) -> None:
-        """``[data-disclosure-close]``, handled by nav.html's own script.
+        """Outside-click and Escape come from nav.html's own script.
 
         Not a third dismissal mechanism and not ``overlays.js``: the same
-        script that gives all three of this header's disclosures
-        outside-click and Escape closes this control too, so there is one
-        answer to "how does a nav disclosure close".
+        script gives all three of this header's disclosures outside-click
+        and Escape, so there is one answer to "how does a nav disclosure
+        close".
         """
         html = _render_nav_for(rf, AnonymousUser())
         assert "enhanceDisclosure('data-network-panel'" in html
@@ -917,12 +907,6 @@ class TestNavPanelHoldsNoAreas:
             html, "data-network-indicator"
         )
 
-    def test_no_link_to_the_debug_page(self, rf: RequestFactory) -> None:
-        """/offline/ is unlisted (SNOW-1420), and no Debug log here."""
-        panel = self._panel(rf)
-        assert "data-network-debug-log" not in panel
-        assert reverse("public:offline_page") not in panel
-
 
 @pytest.mark.django_db
 class TestNavOfflineModeSwitch:
@@ -978,21 +962,70 @@ class TestNavOfflineModeSwitch:
 
 
 @pytest.mark.django_db
-class TestNavDebugLogEntry:
-    """The Debug log entry left the network menu in SNOW-1415.
+class TestNavDebugLinks:
+    """The network menu's Offline report link and Debug log switch (Hugo, 2 Dec 2026).
 
-    It is the /offline/ debug page's "Open debug log" button now
-    (``tests/public/test_debug_log_panel.py``).
+    SNOW-1415 took Debug log out of this menu and SNOW-1420 left nothing
+    linking to /offline/. Both came back so they are always reachable, the
+    installed app included, which has no address bar and hides the footer.
+    "Offline report" is for everyone (Hugo's pick); the "Debug log" switch
+    follows the ``debug_log`` flag (GRP_DEBUG), as the drawer it shows does,
+    and is the drawer's only on/off: there is no handle on the page.
     """
 
-    @override_flag("debug_log", active=True)
-    def test_absent_even_with_the_flag(
+    def _panel(self, rf: RequestFactory, user: User | AnonymousUser) -> str:
+        """The rendered network menu, up to the end of its disclosure."""
+        html = _render_nav_for(rf, user)
+        return html.split('id="pwa-connection-panel"', 1)[1].split("</details>", 1)[0]
+
+    def test_everyone_gets_the_offline_status_link(
         self, rf: RequestFactory, regular_user: User
     ) -> None:
-        """A GRP_DEBUG member gets no menu row; the page has the button."""
-        html = _render_nav_for(rf, regular_user)
-        assert "data-network-debug-log" not in html
-        assert "data-open-debug-log" not in html
+        """Signed out and signed in alike, with no flag."""
+        offline = reverse("public:offline_page")
+        for user in (AnonymousUser(), regular_user):
+            panel = self._panel(rf, user)
+            link = _opening_tag_around(panel, 'data-testid="network-offline-page"')
+            assert f'href="{offline}"' in link
+            assert "Offline report" in panel
+
+    def test_no_debug_log_row_without_the_flag(
+        self, rf: RequestFactory, regular_user: User
+    ) -> None:
+        """Outside GRP_DEBUG the row would open a drawer that is not there."""
+        with override_flag("debug_log", active=False):
+            panel = self._panel(rf, regular_user)
+        assert "data-network-debug-log" not in panel
+        assert "data-open-debug-log" not in panel
+
+    @override_flag("debug_log", active=True)
+    def test_the_flag_adds_a_debug_log_switch_last(
+        self, rf: RequestFactory, regular_user: User
+    ) -> None:
+        """An on/off switch for the drawer, below Offline report and a rule."""
+        panel = self._panel(rf, regular_user)
+        row = _opening_tag_around(panel, "data-network-debug-log")
+        assert "border-t" in _class_tokens(row)
+        assert 'id="nav-debug-log"' in panel
+        assert 'role="switch"' in panel.split('id="nav-debug-log"', 1)[1][:200]
+        assert 'for="nav-debug-log"' in panel
+        assert panel.index('data-testid="network-offline-page"') < panel.index(
+            "data-network-debug-log"
+        )
+
+    def test_rows_read_label_then_value(self, rf: RequestFactory) -> None:
+        """Hugo, 2 Dec 2026: Network status, Offline mode, Offline report."""
+        panel = self._panel(rf, AnonymousUser())
+        labels = ("Network status", "Offline mode", "Offline report")
+        positions = [panel.index(label) for label in labels]
+        assert positions == sorted(positions)
+
+    @override_flag("debug_log", active=True)
+    def test_an_anonymous_viewer_gets_no_debug_log_row(
+        self, rf: RequestFactory
+    ) -> None:
+        """The flag never reaches a visitor with no session (SNOW-812)."""
+        assert "data-network-debug-log" not in self._panel(rf, AnonymousUser())
 
 
 @pytest.mark.django_db
