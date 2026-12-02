@@ -1,0 +1,125 @@
+country,name,ski_area,region_id,region_name,lat,lon
+FR,Chamonix,Brévent-Flégère,FR-03,Mont-Blanc,45.93176,6.87568
+FR,Argentière,Les Grands Montets,FR-03,Mont-Blanc,45.97592,6.92186
+FR,Les Houches,Domaine des Houches Saint-Gervais,FR-03,Mont-Blanc,45.89896,6.80779
+FR,Vallorcine,Domaine de Balme,FR-03,Mont-Blanc,46.03126,6.92787
+FR,Megève,Megève/Saint Gervais,FR-03,Mont-Blanc,45.85574,6.61787
+FR,Saint Gervais les Bains,Megève/Saint Gervais,FR-03,Mont-Blanc,45.89187,6.71209
+FR,Les Contamines-Montjoie,Les Contamines/Hauteluce,FR-03,Mont-Blanc,45.81762,6.72825
+FR,La Clusaz,Domaine de la Clusaz,FR-02,Aravis,45.9046,6.42583
+FR,Le Grand Bornand,Domaine du Grand Bornand,FR-02,Aravis,45.94415,6.42943
+FR,Flaine,Le Grand Massif,FR-01,Chablais,46.00617,6.68442
+FR,Les Carroz,Le Grand Massif,FR-01,Chablais,46.02573,6.63774
+FR,Samoëns,Le Grand Massif,FR-01,Chablais,46.0827,6.723
+FR,Avoriaz,Avoriaz - Châtel - Morgins - Champéry,FR-01,Chablais,46.19176,6.77529
+FR,Morzine,Morzine - Les Gets,FR-01,Chablais,46.1823,6.70181
+FR,Les Gets,Morzine - Les Gets,FR-01,Chablais,46.15525,6.66627
+FR,Châtel,Avoriaz - Châtel - Morgins - Champéry,FR-01,Chablais,46.2656,6.83103
+FR,Val d'Isère,Tignes/Val d'Isère,FR-06,Haute-Tarentaise,45.4475,6.97926
+FR,Tignes Le Lac,Tignes/Val d'Isère,FR-06,Haute-Tarentaise,45.47014,6.90799
+FR,Arc 1800,Les Arcs,FR-06,Haute-Tarentaise,45.57291,6.78174
+FR,Arc 2000,Les Arcs,FR-06,Haute-Tarentaise,45.57236,6.83242
+FR,Sainte-Foy en Tarentaise,Sainte-Foy-Tarentaise,FR-06,Haute-Tarentaise,45.57722,6.89472
+FR,La Rosière,Espace San Bernardo,FR-06,Haute-Tarentaise,45.62656,6.85005
+FR,Plagne Centre,La Plagne,FR-10,Vanoise,45.50695,6.67668
+FR,Champagny en Vanoise,La Plagne,FR-10,Vanoise,45.45398,6.69453
+FR,Courchevel 1850,Les 3 Vallées,FR-10,Vanoise,45.41196,6.6345
+FR,Méribel,Les 3 Vallées,FR-10,Vanoise,45.39841,6.56963
+FR,Val Thorens,Les 3 Vallées,FR-10,Vanoise,45.29818,6.58345
+FR,Les Menuires,Les 3 Vallées,FR-10,Vanoise,45.32947,6.53363
+FR,Pralognan-la-Vanoise,Pralognan,FR-10,Vanoise,45.38482,6.7219
+FR,Valmorel,Le Grand Domaine,FR-10,Vanoise,45.46348,6.44815
+FR,Arêches,Arêches Beaufort,FR-05,Beaufortain,45.6883,6.56833
+FR,Les Saisies,Espace Diamant,FR-05,Beaufortain,45.75547,6.54118
+FR,Valloire,Galibier Thabor,FR-09,Maurienne,45.16687,6.4298
+FR,Bonneval-sur-Arc,Domaine de Bonneval sur Arc,FR-11,Haute-Maurienne,45.37172,7.05093
+FR,Alpe d'Huez,Alpe d'Huez - Grand Domaine,FR-12,Grandes-Rousses,45.09233,6.07009
+FR,La Grave,La Grave - La Meije,FR-12,Grandes-Rousses,45.04516,6.30746
+FR,Les Deux Alpes,Les 2 Alpes,FR-15,Oisans,45.01248,6.12425
+FR,Chantemerle,Serre Chevalier,FR-13,Thabor,44.93257,6.58903
+FR,Le Monêtier-les-Bains,Serre Chevalier,FR-13,Thabor,44.97659,6.51307
+FR,Montgenèvre,Monts de la Luna,FR-13,Thabor,44.93136,6.71915
+FR,Puy Saint Vincent 1600,Puy Saint Vincent,FR-16,Pelvoux,44.81856,6.48428
+FR,Vars les Claux,La Forêt Blanche,FR-21,Ubaye,44.57357,6.68131
+FR,Risoul 1850,La Forêt Blanche,FR-20,Embrunals-Parpaillon,44.62298,6.63345
+FR,Isola 2000,Domaine d'Isola 2000,FR-23,Mercantour,44.18646,7.1593
+AT,St. Anton am Arlberg,Ski Arlberg,AT-07-07,Lechtaler Alpen West,47.13094,10.26462
+AT,St. Christoph am Arlberg,Ski Arlberg,AT-07-07,Lechtaler Alpen West,47.12737,10.21355
+AT,Stuben,Ski Arlberg,AT-08-03,Lechtaler Alpen,47.13896,10.15824
+AT,Lech am Arlberg,Ski Arlberg,AT-08-03,Lechtaler Alpen,47.20907,10.14163
+AT,Zürs,Ski Arlberg,AT-08-03,Lechtaler Alpen,47.17171,10.16266
+AT,Warth,Ski Arlberg,AT-08-03,Lechtaler Alpen,47.25982,10.18042
+AT,Ischgl,Silvretta Arena Ischgl-Samnaun,AT-07-12,Silvretta Ost,47.01197,10.29007
+AT,Galtür,Silvapark Galtür,AT-07-10,Verwallgruppe Mitte,46.96833,10.18866
+AT,Serfaus,Serfaus-Fiss-Ladis,AT-07-13,Samnaungruppe,47.03892,10.60606
+AT,Fiss,Serfaus-Fiss-Ladis,AT-07-13,Samnaungruppe,47.05537,10.61702
+AT,Nauders,Nauders/Bergkastel,AT-07-19,Glockturmgruppe,46.89122,10.50169
+AT,Sölden,Sölden - Ötztal,AT-07-22,Stubaier Alpen Mitte,46.96496,11.01135
+AT,Obergurgl,Obergurgl - Hochgurgl,AT-07-21,Gurgler Gruppe,46.87174,11.02881
+AT,Hochgurgl,Obergurgl - Hochgurgl,AT-07-21,Gurgler Gruppe,46.90024,11.05038
+AT,Kühtai,Kühtai (Sellraintal),AT-07-09,Grieskogelgruppe,47.21309,11.02015
+AT,Axamer Lizum,Axamer Lizum - Hoadl,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.19477,11.30288
+AT,Innsbruck,Innsbruck/Nordkette,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.26857,11.40176
+AT,Neustift,Elfer,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,47.11099,11.30588
+AT,Hintertux,Hintertuxer Gletscher,AT-07-15,Tuxer Alpen West,47.11204,11.6798
+AT,Mayrhofen,Zillertal 3000,AT-07-23,Nördliche Zillertaler Alpen,47.16478,11.85972
+AT,Kitzbühel,Kitzbüheler Horn,AT-07-18,Kitzbüheler Alpen Wildseeloder,47.4528,12.3925
+AT,Fieberbrunn,Saalbach Hinterglemm Leogang Fieberbrunn,AT-07-18,Kitzbüheler Alpen Wildseeloder,47.47741,12.54175
+AT,Ellmau,SkiWelt Wilder Kaiser-Brixental,AT-07-17,Westliche Kitzbüheler Alpen,47.51076,12.301
+AT,Alpbach,Alpbachtal - Wildschönau,AT-07-17,Westliche Kitzbüheler Alpen,47.39997,11.94686
+AT,Seefeld,Gschwandtkopf,AT-07-03,Mieminger Gebirge,47.33075,11.1879
+AT,Ehrwald,Wetterstein,AT-07-03,Mieminger Gebirge,47.40188,10.92127
+AT,Gargellen,Schafberg Gargellen,AT-08-05,Rätikon,46.96748,9.91924
+AT,Schruns,Silvretta Montafon,AT-08-04,Verwallgruppe West,47.07538,9.91529
+AT,Damüls,Damüls - Mellau,AT-08-01,Bregenzerwaldgebirge,47.28069,9.8904
+AT,Mellau,Damüls - Mellau,AT-08-01,Bregenzerwaldgebirge,47.3496,9.88405
+AT,Kaprun,Maiskogel,AT-05-10,Glocknergruppe Nord,47.26763,12.75367
+AT,Zell am See,Zell am See/Schmittenhöhe,AT-05-14,Kitzbüheler Alpen Glemmtal,47.32384,12.79199
+AT,Saalbach,Saalbach Hinterglemm Leogang Fieberbrunn,AT-05-14,Kitzbüheler Alpen Glemmtal,47.39194,12.63853
+AT,Hinterglemm,Saalbach Hinterglemm Leogang Fieberbrunn,AT-05-14,Kitzbüheler Alpen Glemmtal,47.37875,12.59329
+AT,Bad Gastein,Schlossalm - Angertal - Stubnerkogel,AT-05-05,Goldberggruppe Mitte,47.11026,13.13377
+AT,Bad Hofgastein,Schlossalm - Angertal - Stubnerkogel,AT-05-09,Goldberggruppe Nord,47.17092,13.106
+AT,Obertauern,Obertauern,AT-05-04,Niedere Tauern Alpenhauptkamm,47.24656,13.55576
+AT,Flachau,Flachau - Wagrain - Alpendorf,AT-05-08,Niedere Tauern Nord,47.34942,13.38938
+AT,Schladming am Dachstein,4-Berge-Skischaukel Schladming,AT-06-04,Schladminger Tauern,47.39535,13.68849
+AT,Heiligenblut,Grossglockner/Heiligenblut,AT-02-02,Schobergruppe Ost,47.03851,12.84014
+AT,Kals am Großglockner,Kals - Matrei,AT-07-26,Glocknergruppe,47.00474,12.64128
+AT,Matrei in Osttirol,Kals - Matrei,AT-07-26,Glocknergruppe,46.99757,12.53776
+AT,Lienz,Zettersfeld,AT-07-28,Schobergruppe West,46.83081,12.77427
+AT,Sonnenalpe Nassfeld,Nassfeld,AT-02-15,Karnische Alpen Mitte,46.56538,13.27498
+IT,Courmayeur,Courmayeur/Chécrouit - Val Veny,IT-23-AO-14,Val Ferret,45.79157,6.97081
+IT,Breuil-Cervinia,Zermatt - Cervinia,IT-23-AO-20,Cervinia e Alta Valpelline,45.93589,7.63291
+IT,Valtournenche,Zermatt - Cervinia,IT-23-AO-24,Valtournenche,45.88029,7.6248
+IT,Champoluc,Monte Rosa,IT-23-AO-07,Media Val d'Ayas-Brusson,45.83355,7.72731
+IT,Gressoney-La-Trinité,Monte Rosa,IT-23-AO-08,Media Valle del Lys,45.82872,7.82376
+IT,Alagna - Valsesia,Monte Rosa,IT-21-VB-01,Alpi Pennine di Confine,45.85147,7.93826
+IT,Macugnaga,Macugnaga - Passo Moro,IT-21-VB-01,Alpi Pennine di Confine,45.96934,7.96242
+IT,La Thuile ,Espace San Bernardo,IT-23-AO-15,Val di La Thuile,45.71209,6.94764
+IT,Pila 1800,Pila,IT-23-AO-04,Pollein e Saint-Marcel,45.68859,7.30762
+IT,Cogne,Cogne – Gran Paradiso,IT-23-AO-12,Valle di Cogne,45.608,7.35575
+IT,Sestrière,Via Lattea - Sestrière,IT-21-TO-02,Valli Susa e Chisone,44.9579,6.87673
+IT,Sauze d'Oulx,Via Lattea - Sestrière,IT-21-TO-02,Valli Susa e Chisone,45.02571,6.8557
+IT,Bardonecchia,Bardonnechia - Melezet,IT-21-TO-02,Valli Susa e Chisone,45.075,6.70095
+IT,Limone Piemonte,Riserva Bianca,IT-21-CN-04,Valli Maira e Grana,44.20076,7.58089
+IT,Livigno,Livigno - Mottolino,IT-25-SO-03,Alpi Retiche Orientali,46.53315,10.13366
+IT,Bormio,Bormio 3000,IT-25-SO-03,Alpi Retiche Orientali,46.46592,10.37107
+IT,Santa Caterina di Valfurva,Santa Caterina Valfurva,IT-25-SO-03,Alpi Retiche Orientali,46.41488,10.49066
+IT,Madesimo,Madesimo / Valchiavenna,IT-25-SO-01,Alpi Retiche Occidentali,46.43724,9.35881
+IT,Aprica,Aprica Sci,IT-25-SO-04,Alpi Orobie Valtellinesi,46.15375,10.15633
+IT,Ponte di Legno,Passo Tonale,IT-25-BS-01,Adamello,46.25838,10.51186
+IT,Passo del Tonale,Passo Tonale,IT-32-TN-19,"Sole, Pejo e Rabbi",46.25974,10.58662
+IT,Madonna di Campiglio,Campiglio Dolomiti di Brenta,IT-32-TN-04,Brenta settentrionale - Peller,46.22612,10.82701
+IT,Sulden (Solda),Sulden am Ortler (Solda all'Ortles),IT-32-BZ-14,Gruppo dell'Ortles,46.52242,10.59035
+IT,Kurzras (Maso Corto),Schnalstal (Val Senales),IT-32-BZ-03,Cresta di Senales,46.7567,10.78262
+IT,Selva (Wolkenstein),Saslong - Dantercepies,IT-32-BZ-18,Dolomiti di Gardena,46.55725,11.75675
+IT,Ortisei (St. Ulrich),Alpe di Siusi (Seiser Alm),IT-32-BZ-18,Dolomiti di Gardena,46.57377,11.66567
+IT,Corvara (Kurfar),Alta Badia,IT-32-BZ-18,Dolomiti di Gardena,46.55228,11.8743
+IT,Arabba,Passo Fedaia - Marmolada,IT-34-BL-01,Dolomiti Agordine e Zoldano,46.49688,11.87439
+IT,Canazei,Col Rodella - Passo Pordoi,IT-32-TN-16,Valle di Fassa,46.47521,11.76961
+IT,Cortina d'Ampezzo,Cortina - Monte Cristallo,IT-34-BL-02,Dolomiti di Ampezzo,46.53871,12.13649
+IT,San Martino di Castrozza,San Martino di Castrozza / Rosetta,IT-32-TN-13,Primiero - Pale di S. Martino,46.26221,11.80344
+IT,Sexten (Sesto),Drei Zinnen Sextner Dolomiten,IT-32-BZ-20,Dolomiti di Sesto,46.70048,12.35257
+IT,Alleghe,Ski Civetta,IT-34-BL-01,Dolomiti Agordine e Zoldano,46.40754,12.02401
+IT,Sappada,Sappada Dolomiti,IT-36-UD-01,Alpi Carniche Occidentali,46.56715,12.69184
+IT,Tarvisio,Tarvisio – Monte Lussari,IT-36-UD-03,Alpi Giulie senza Canin,46.50492,13.57564
+IT,Sella Nevea,Sella Nevea - Kanin,IT-36-UD-04,Canin,46.38946,13.47507

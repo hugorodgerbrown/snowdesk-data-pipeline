@@ -1,0 +1,954 @@
+country,name,wepowder_slug,region_id,region_name,bulletin_coverage,ski_area,ski_area_km,lat,lon
+AT,Flattach,flattach,AT-02-01,Glocknergruppe,yes,,,46.93467,13.11903
+AT,Großkirchheim,grokirchheim,AT-02-01,Glocknergruppe,yes,,,46.97368,12.89259
+AT,Heiligenblut,heiligenblut,AT-02-02,Schobergruppe Ost,yes,Grossglockner/Heiligenblut,0.0,47.03851,12.84014
+AT,Katschberghöhe,katschberghohe,AT-02-03,Ankogelgruppe,yes,Katschberg,0.0,47.05734,13.61528
+AT,Mallnitz,mallnitz,AT-02-03,Ankogelgruppe,yes,Ankogel,2.3,46.99093,13.16823
+AT,Annenheim,annenheim,AT-02-04,Nockberge,yes,Gerlitzen,0.0,46.66049,13.8997
+AT,Bad Kleinkirchheim,bad-kleinkirchheim,AT-02-04,Nockberge,yes,Bad Kleinkirchheim/St. Oswald,0.3,46.81341,13.78845
+AT,Bödensdorf,bodensdorf,AT-02-04,Nockberge,yes,Gerlitzen,0.8,46.68221,13.97221
+AT,Falkert,falkert,AT-02-04,Nockberge,yes,Heidi Alm,0.0,46.8613,13.83507
+AT,Innerkrems,innerkrems,AT-02-04,Nockberge,yes,Innerkrems - Kremsbrücke,0.0,46.96975,13.73832
+AT,Klösterle (K),klosterle-k,AT-02-04,Nockberge,yes,Gerlitzen,0.0,46.73093,13.91316
+AT,Rennweg am Katschberg,rennweg-am-katschberg,AT-02-04,Nockberge,yes,,,47.01665,13.61266
+AT,Spittal an der Drau,spittal-an-der-drau,AT-02-04,Nockberge,yes,Goldeck,1.2,46.79563,13.50075
+AT,St. Oswald,st-oswald,AT-02-04,Nockberge,yes,Bad Kleinkirchheim/St. Oswald,0.2,46.83617,13.76547
+AT,Flattnitz,flattnitz,AT-02-05,Gurktaler Alpen,yes,Flattnitz/Hirnkopf,0.7,46.94685,14.02864
+AT,Hochrindl,hochrindl,AT-02-05,Gurktaler Alpen,yes,Sirnitz/Hochrindl,0.0,46.86042,13.99377
+AT,Sirnitz,sirnitz,AT-02-05,Gurktaler Alpen,yes,Sirnitz/Hochrindl,0.9,46.84962,13.99969
+AT,Frantschach - St. Gertraud,frantschach-st-gertraud,AT-02-06,Saualpe,yes,,,46.86719,14.87347
+AT,Klippitztörl (Lavanttal),klippitztorl-lavanttal,AT-02-06,Saualpe,yes,Klippitztörl,0.2,46.94437,14.69757
+AT,Preitenegg,preitenegg,AT-02-08,Koralpe West,yes,,,46.93836,14.92562
+AT,Rieding - Koralpe,rieding-koralpe,AT-02-08,Koralpe West,yes,Koralpe Bahnen,1.3,46.82109,14.92811
+AT,Berg im Drautal,berg-im-drautal,AT-02-09,Kreuzeckgruppe,yes,Emberger Alm,2.7,46.74741,13.13725
+AT,Kötschach,kotschach,AT-02-10,Gailtaler Alpen West,yes,Kötschach - Mauthen,0.4,46.67048,12.99498
+AT,Laas,laas,AT-02-10,Gailtaler Alpen West,yes,Kötschach - Mauthen,0.1,46.69316,12.9893
+AT,Hermagor,hermagor,AT-02-11,Gailtaler Alpen Mitte,yes,,,46.62698,13.3692
+AT,Weissbriach,weissbriach,AT-02-11,Gailtaler Alpen Mitte,yes,Weissbriach (Gitschtal),0.7,46.68617,13.25207
+AT,Techendorf,techendorf,AT-02-12,Gailtaler Alpen Mitte,yes,Weissensee,0.8,46.71757,13.29361
+AT,Sonnenalpe Nassfeld,sonnenalpe-nassfeld,AT-02-15,Karnische Alpen Mitte,yes,Nassfeld,0.0,46.56538,13.27498
+AT,Tröpolach,tropolach,AT-02-15,Karnische Alpen Mitte,yes,Nassfeld,0.2,46.61366,13.27668
+AT,Arnoldstein,arnoldstein,AT-02-17,Karawanken West,yes,Arnoldstein/Dreiländereck,1.3,46.554,13.70665
+AT,Hochkar,hochkar,AT-03-01,Ybbstaler Alpen,yes,Göstling - Hochkar,0.0,47.71877,14.91744
+AT,Hollenstein an der Ybbs,hollenstein-an-der-ybbs,AT-03-01,Ybbstaler Alpen,yes,Königsberg,1.6,47.79971,14.77279
+AT,Lackenhof,lackenhof,AT-03-01,Ybbstaler Alpen,yes,Lackenhof/Ötscher,0.0,47.86952,15.15493
+AT,Lassing,lassing,AT-03-01,Ybbstaler Alpen,yes,Göstling - Hochkar,2.7,47.7445,14.8942
+AT,Mitterbach am Erlaufsee,mitterbach-am-erlaufsee,AT-03-01,Ybbstaler Alpen,yes,Mitterbach/Gemeindealpe,0.3,47.81354,15.29336
+AT,Annaberg,annaberg,AT-03-02,Türnitzer Alpen,yes,Annaberger Lifte,0.0,47.87346,15.37026
+AT,Pernitz,pernitz,AT-03-03,Gutensteiner Alpen,yes,,,47.89475,15.96498
+AT,Losenheim,losenheim,AT-03-04,Rax - Schneeberggebiet,yes,Salamander – Puchberg am Schneeberg,0.1,47.79113,15.84284
+AT,Puchberg am Schneeberg,puchberg-am-schneeberg,AT-03-04,Rax - Schneeberggebiet,yes,,,47.78919,15.90516
+AT,Mariensee,mariensee,AT-03-05,Semmering - Wechselgebiet,yes,Mönichkirchen/Mariensee,1.3,47.5386,15.98451
+AT,Mönichkirchen,monichkirchen,AT-03-05,Semmering - Wechselgebiet,yes,Mönichkirchen/Mariensee,0.4,47.51057,16.03627
+AT,St. Corona am Wechsel,st-corona-am-wechsel,AT-03-05,Semmering - Wechselgebiet,yes,St. Corona am Wechsel - Hannesen,0.1,47.58688,16.00846
+AT,Gosau-Hintertal,gosau-hintertal,AT-04-01,"Dachstein, Gosaukamm",yes,Dachstein-West,0.9,47.55225,13.51113
+AT,Hallstatt,hallstatt,AT-04-01,"Dachstein, Gosaukamm",yes,Krippenstein,2.4,47.55832,13.64764
+AT,Mittertal,mittertal,AT-04-01,"Dachstein, Gosaukamm",yes,Dachstein-West,0.0,47.56807,13.52254
+AT,Obertraun,obertraun,AT-04-01,"Dachstein, Gosaukamm",yes,Krippenstein,0.5,47.55705,13.68622
+AT,Bad Ischl,bad-ischl,AT-04-02,"Kalmberg, Katergebirge",yes,Katrin Alm,1.2,47.70673,13.61798
+AT,Gosau,gosau,AT-04-02,"Kalmberg, Katergebirge",yes,Dachstein-West,1.8,47.58529,13.5325
+AT,Hinterstoder,hinterstoder,AT-04-04,"Phyrgas, Haller Mauern",yes,Hinterstoder/Höss,0.0,47.70074,14.15503
+AT,Spital am Phyrn,spital-am-phyrn,AT-04-04,"Phyrgas, Haller Mauern",yes,,,47.66465,14.34072
+AT,Ebensee,ebensee,AT-04-06,"Traunstein, Eibenberg",yes,Ebensee/Feuerkogel,1.6,47.80472,13.77838
+AT,Grünau im Almtal,grunau-im-almtal,AT-04-07,Kasbergblock,yes,Kasberg/Grünau,0.3,47.85522,13.95994
+AT,Gaflenz,gaflenz,AT-04-09,Ennstaler Voralpen,yes,Forsteralm – Waidhofen an der Ybbs,2.2,47.89423,14.72132
+AT,Sankt Margarethen im Lungau,sankt-margarethen-im-lungau,AT-05-01,Nockberge,yes,Katschberg,0.2,47.08049,13.6936
+AT,Mariapfarr,mariapfarr,AT-05-02,Niedere Tauern Süd,yes,,,47.14909,13.74579
+AT,Mauterndorf,mauterndorf,AT-05-02,Niedere Tauern Süd,yes,Grosseck - Speiereck,1.3,47.13456,13.68257
+AT,Sankt Michael im Lungau,sankt-michael-im-lungau,AT-05-02,Niedere Tauern Süd,yes,Grosseck - Speiereck,0.6,47.09805,13.63871
+AT,Obertauern,obertauern,AT-05-04,Niedere Tauern Alpenhauptkamm,yes,Obertauern,0.0,47.24656,13.55576
+AT,Bad Gastein,bad-gastein,AT-05-05,Goldberggruppe Mitte,yes,Schlossalm - Angertal - Stubnerkogel,0.3,47.11026,13.13377
+AT,Enzingerboden,enzingerboden,AT-05-06,Glocknergruppe Mitte,yes,Weissee Gletscherwelt,0.2,47.17106,12.62613
+AT,Altenmarkt,altenmarkt,AT-05-08,Niedere Tauern Nord,yes,Radstadt-Altenmarkt,1.7,47.37822,13.41938
+AT,Flachau,flachau,AT-05-08,Niedere Tauern Nord,yes,Flachau - Wagrain - Alpendorf,0.6,47.34942,13.38938
+AT,Flachauwinkl,flachauwinkl,AT-05-08,Niedere Tauern Nord,yes,Zauchensee - Flachauwinkl - Kleinarl,0.1,47.29487,13.39678
+AT,Forstau,forstau,AT-05-08,Niedere Tauern Nord,yes,Fägeralm,0.3,47.37818,13.55121
+AT,Großarl,groarl,AT-05-08,Niedere Tauern Nord,yes,Großarltal - Dorfgastein,0.2,47.2406,13.19845
+AT,Kleinarl,kleinarl,AT-05-08,Niedere Tauern Nord,yes,Zauchensee - Flachauwinkl - Kleinarl,0.2,47.27739,13.31878
+AT,Wagrain,wagrain,AT-05-08,Niedere Tauern Nord,yes,Flachau - Wagrain - Alpendorf,0.0,47.33168,13.29998
+AT,Zauchensee,zauchensee,AT-05-08,Niedere Tauern Nord,yes,Zauchensee - Flachauwinkl - Kleinarl,0.0,47.29268,13.45698
+AT,Bad Hofgastein,bad-hofgastein,AT-05-09,Goldberggruppe Nord,yes,Schlossalm - Angertal - Stubnerkogel,0.6,47.17092,13.106
+AT,Dorfgastein,dorfgastein,AT-05-09,Goldberggruppe Nord,yes,Großarltal - Dorfgastein,0.0,47.24276,13.10716
+AT,Embach,embach,AT-05-09,Goldberggruppe Nord,yes,Embach – Hörndl,0.1,47.2903,13.00221
+AT,Rauris,rauris,AT-05-09,Goldberggruppe Nord,yes,Rauris/Hochalmbahnen,0.5,47.22908,12.9952
+AT,Bruck,bruck,AT-05-10,Glocknergruppe Nord,yes,,,47.28148,12.82577
+AT,Kaprun,kaprun,AT-05-10,Glocknergruppe Nord,yes,Maiskogel,0.5,47.26763,12.75367
+AT,Hochkrimml,hochkrimml,AT-05-11,Venedigergruppe Nord,yes,Zillertal Arena,0.0,47.23579,12.14516
+AT,Hollersbach,hollersbach,AT-05-11,Venedigergruppe Nord,yes,Kitzbühel/Kirchberg,0.8,47.27627,12.41533
+AT,Krimml,krimml,AT-05-11,Venedigergruppe Nord,yes,Zillertal Arena,1.8,47.21949,12.17457
+AT,Alpendorf,alpendorf,AT-05-12,Pongauer Grasberge,yes,Flachau - Wagrain - Alpendorf,0.3,47.32307,13.19636
+AT,Eben im Pongau,eben-im-pongau,AT-05-12,Pongauer Grasberge,yes,Eben/Monte Popolo,0.7,47.40847,13.39525
+AT,Filzmoos,filzmoos,AT-05-12,Pongauer Grasberge,yes,Bergbahnen Filzmoos,0.0,47.43258,13.52127
+AT,Radstadt,radstadt,AT-05-12,Pongauer Grasberge,yes,Radstadt-Altenmarkt,1.1,47.38374,13.46306
+AT,Sankt Johann im Pongau,sankt-johann-im-pongau,AT-05-12,Pongauer Grasberge,yes,Hahnbaum,0.4,47.34913,13.19849
+AT,Dienten,dienten,AT-05-13,Dientner Grasberge,yes,Hochkönig,0.0,47.3832,13.00314
+AT,Goldegg im Pongau,goldegg-im-pongau,AT-05-13,Dientner Grasberge,yes,Goldegg/Buchberg,0.0,47.31461,13.08584
+AT,Maria Alm,maria-alm,AT-05-13,Dientner Grasberge,yes,Hochkönig,0.2,47.40505,12.89924
+AT,Mühlbach am Hochkönig,muhlbach-am-hochkonig,AT-05-13,Dientner Grasberge,yes,Hochkönig,0.9,47.37849,13.1239
+AT,Hinterglemm,hinterglemm,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Saalbach Hinterglemm Leogang Fieberbrunn,0.0,47.37875,12.59329
+AT,Maishofen,maishofen,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,,,47.36241,12.80509
+AT,Pass Thurn,pass-thurn,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Kitzbühel/Kirchberg,0.2,47.30065,12.41172
+AT,Piesendorf,piesendorf,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Maiskogel,2.6,47.29186,12.72123
+AT,Saalbach,saalbach,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Saalbach Hinterglemm Leogang Fieberbrunn,0.0,47.39194,12.63853
+AT,Schüttdorf,schuttdorf,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Zell am See/Schmittenhöhe,0.4,47.30314,12.79371
+AT,Uttendorf,uttendorf,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,,,47.28568,12.5742
+AT,Viehhofen,viehhofen,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Saalbach Hinterglemm Leogang Fieberbrunn,0.3,47.36694,12.73479
+AT,Vorderglemm,vorderglemm,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Saalbach Hinterglemm Leogang Fieberbrunn,0.2,47.37815,12.68123
+AT,Zell am See,zell-am-see,AT-05-14,Kitzbüheler Alpen Glemmtal,yes,Zell am See/Schmittenhöhe,0.0,47.32384,12.79199
+AT,Bramberg am Wildkogel,bramberg-am-wildkogel,AT-05-15,Kitzbüheler Alpen Oberpinzgau,yes,Wildkogel Arena,0.3,47.27311,12.34684
+AT,Königsleiten,konigsleiten,AT-05-15,Kitzbüheler Alpen Oberpinzgau,yes,Zillertal Arena,0.1,47.24936,12.12007
+AT,Neukirchen am Großvenediger,neukirchen-am-grovenediger,AT-05-15,Kitzbüheler Alpen Oberpinzgau,yes,Wildkogel Arena,0.4,47.25202,12.2789
+AT,Wald im Pinzgau,wald-im-pinzgau,AT-05-15,Kitzbüheler Alpen Oberpinzgau,yes,Wildkogel Arena,1.8,47.24639,12.22963
+AT,Abtenau,abtenau,AT-05-16,"Tennengebirge, Gosaukamm",yes,Karkogel - Abtenau,0.5,47.56415,13.345
+AT,Annaberg im Lammertal,annaberg-im-lammertal,AT-05-16,"Tennengebirge, Gosaukamm",yes,Dachstein-West,0.2,47.51484,13.43195
+AT,Lungötz,lungotz,AT-05-16,"Tennengebirge, Gosaukamm",yes,Dachstein-West,2.5,47.49417,13.40525
+AT,St. Martin im Tennengebirge,st-martin-im-tennengebirge,AT-05-16,"Tennengebirge, Gosaukamm",yes,Schleppliften St. Martin im Tennengebirge,0.0,47.46354,13.38053
+AT,Werfenweng,werfenweng,AT-05-16,"Tennengebirge, Gosaukamm",yes,Bergbahnen Werfenweng,0.2,47.46198,13.25533
+AT,Bischofshofen,bischofshofen,AT-05-17,"Steinernes Meer, Hochkönig, Hagengebirge, Göllstock",yes,,,47.41796,13.21922
+AT,Hinterthal,hinterthal,AT-05-17,"Steinernes Meer, Hochkönig, Hagengebirge, Göllstock",yes,Hochkönig,0.0,47.41044,12.97608
+AT,Saalfelden,saalfelden,AT-05-17,"Steinernes Meer, Hochkönig, Hagengebirge, Göllstock",yes,,,47.4281,12.84444
+AT,Leogang,leogang,AT-05-18,Loferer und Leoganger Steinberge,yes,Saalbach Hinterglemm Leogang Fieberbrunn,0.5,47.44123,12.75179
+AT,Lofer,lofer,AT-05-18,Loferer und Leoganger Steinberge,yes,Loferer Alm,0.3,47.58432,12.69485
+AT,Gaissau,gaissau,AT-05-19,"Osterhorngruppe, Gamsfeldgruppe",yes,Gaissau - Hintersee,1.1,47.71197,13.19724
+AT,Hintersee,hintersee,AT-05-19,"Osterhorngruppe, Gamsfeldgruppe",yes,Gaissau - Hintersee,1.4,47.71352,13.28818
+AT,Rußbach,rubach,AT-05-19,"Osterhorngruppe, Gamsfeldgruppe",yes,Dachstein-West,0.1,47.59134,13.46366
+AT,St. Gilgen,st-gilgen,AT-05-19,"Osterhorngruppe, Gamsfeldgruppe",yes,Zwölferhorn,0.1,47.76741,13.36122
+AT,Strobl,strobl,AT-05-19,"Osterhorngruppe, Gamsfeldgruppe",yes,,,47.71792,13.48194
+AT,Bad Dürrnberg,bad-durrnberg,AT-05-20,Untersbergstock,yes,Bad Dürrnberg/Zinken,0.4,47.6641,13.0921
+AT,Heutal,heutal,AT-05-21,Chiemgauer Alpen Süd,yes,Unken/Heutal,0.0,47.66124,12.64985
+AT,Unken,unken,AT-05-21,Chiemgauer Alpen Süd,yes,,,47.65242,12.72942
+AT,Gröbming,grobming,AT-06-01,Dachsteingebiet,yes,,,47.4461,13.90329
+AT,Pichl,pichl,AT-06-01,Dachsteingebiet,yes,4-Berge-Skischaukel Schladming,0.5,47.38892,13.6115
+AT,Pruggern,pruggern,AT-06-01,Dachsteingebiet,yes,Galsterberg,2.2,47.42513,13.87316
+AT,Ramsau am Dachstein,ramsau-am-dachstein,AT-06-01,Dachsteingebiet,yes,Rittisberg,1.9,47.42018,13.65339
+AT,Altaussee,altaussee,AT-06-02,Totes Gebirge Süd,yes,Loser - Altaussee,1.4,47.63927,13.76356
+AT,Bad Mitterndorf,bad-mitterndorf,AT-06-02,Totes Gebirge Süd,yes,Die Tauplitz,0.5,47.55624,13.93637
+AT,Tauplitz,tauplitz,AT-06-02,Totes Gebirge Süd,yes,Die Tauplitz,0.2,47.56386,14.0159
+AT,Haus im Ennstal,haus-im-ennstal,AT-06-04,Schladminger Tauern,yes,4-Berge-Skischaukel Schladming,0.1,47.40908,13.7693
+AT,Rohrmoos,rohrmoos,AT-06-04,Schladminger Tauern,yes,4-Berge-Skischaukel Schladming,0.0,47.3767,13.65575
+AT,Schladming am Dachstein,schladming-am-dachstein,AT-06-04,Schladminger Tauern,yes,4-Berge-Skischaukel Schladming,0.5,47.39535,13.68849
+AT,Donnersbach,donnersbach,AT-06-05,Wölzer Tauern Nord,yes,,,47.46519,14.12883
+AT,Donnersbachwald,donnersbachwald,AT-06-05,Wölzer Tauern Nord,yes,Riesneralm,0.2,47.38387,14.11661
+AT,Planneralm,planneralm,AT-06-05,Wölzer Tauern Nord,yes,Donnersbach/Planneralm,0.0,47.40507,14.19994
+AT,Hohentauern,hohentauern,AT-06-06,Rottenmanner Tauern,yes,Ski Hohentauern,0.3,47.43516,14.48157
+AT,Lachtal,lachtal,AT-06-07,Wölzer Tauern Süd,yes,Lachtal Lifte,0.0,47.25377,14.3651
+AT,Gaal,gaal,AT-06-08,Seckauer Tauern,yes,Gaaler Lifte,0.3,47.26889,14.68925
+AT,Aflenz,aflenz,AT-06-10,Hochschwabgebiet,yes,Aflenz/Bürgeralm,1.4,47.54092,15.24061
+AT,Eisenerz,eisenerz,AT-06-10,Hochschwabgebiet,yes,,,47.54355,14.89075
+AT,Präbichl,prabichl,AT-06-10,Hochschwabgebiet,yes,Präbichl Bergbahnen,0.0,47.5197,14.95523
+AT,Seewiesen,seewiesen,AT-06-10,Hochschwabgebiet,yes,Seeberg – Seewiesen (Turnau),0.1,47.62033,15.26992
+AT,Mariazell,mariazell,AT-06-11,Mürzsteger Alpen,yes,Mariazell/Bürgeralpe,0.3,47.772,15.31833
+AT,Niederalpl,niederalpl,AT-06-11,Mürzsteger Alpen,yes,Niederalpl – Mürzsteg,0.0,47.68112,15.37885
+AT,St. Sebastian,st-sebastian,AT-06-11,Mürzsteger Alpen,yes,Mariazell/Bürgeralpe,0.0,47.78226,15.31087
+AT,Turnau,turnau,AT-06-11,Mürzsteger Alpen,yes,Schwabenbergarena,0.6,47.55826,15.33761
+AT,Semmering,semmering,AT-06-12,Mürztaler Alpen,yes,Zauberg Semmering,0.2,47.63366,15.82804
+AT,Spital am Semmering,spital-am-semmering,AT-06-12,Mürztaler Alpen,yes,Stuhleck,0.0,47.61439,15.75463
+AT,Trofaiach,trofaiach,AT-06-12,Mürztaler Alpen,yes,,,47.42566,15.00136
+AT,Veitsch,veitsch,AT-06-12,Mürztaler Alpen,yes,,,47.57854,15.48995
+AT,Langenwang,langenwang,AT-06-13,"Fischbacher Alpen Ost, Wechselgebiet",yes,Lammeralm,2.9,47.56774,15.62359
+AT,Mönichwald,monichwald,AT-06-13,"Fischbacher Alpen Ost, Wechselgebiet",yes,,,47.44833,15.88527
+AT,St. Jakob im Walde,st-jakob-im-walde,AT-06-13,"Fischbacher Alpen Ost, Wechselgebiet",yes,Bergbahnen St. Jakob im Walde,0.8,47.46812,15.78753
+AT,St. Kathrein am Hauenstein,st-kathrein-am-hauenstein,AT-06-13,"Fischbacher Alpen Ost, Wechselgebiet",yes,St. Kathrein am Hauenstein/Hauereck,2.0,47.48976,15.69183
+AT,Hirschegg (ST),hirschegg-st,AT-06-15,Stub- und Gleinalpe,yes,,,47.02019,14.95832
+AT,Obdach,obdach,AT-06-15,Stub- und Gleinalpe,yes,,,47.06657,14.6961
+AT,Modriach,modriach,AT-06-16,Koralpe Ost,yes,Hoislifte,1.4,46.95781,15.05983
+AT,Murau,murau,AT-06-18,"Murberge, Gurktaler Alpen",yes,,,47.11347,14.17743
+AT,St. Georgen ob Murau,st-georgen-ob-murau,AT-06-18,"Murberge, Gurktaler Alpen",yes,Kreischberg,0.7,47.10294,14.09748
+AT,St. Lambrecht,st-lambrecht,AT-06-18,"Murberge, Gurktaler Alpen",yes,Grebenzen,0.3,47.0695,14.30386
+AT,St. Lorenzen ob Murau,st-lorenzen-ob-murau,AT-06-18,"Murberge, Gurktaler Alpen",yes,Kreischberg,0.1,47.09839,14.08984
+AT,Turracher Höhe,turracher-hoehe,AT-06-18,"Murberge, Gurktaler Alpen",yes,Turracher Höhe,0.0,46.92362,13.87048
+AT,Grän,gran,AT-07-01,Allgäuer Alpen Ost,yes,Grän/Füssener Jöchle,0.2,47.50286,10.55443
+AT,Höfen,hofen,AT-07-01,Allgäuer Alpen Ost,yes,Schollenwiesen,0.2,47.47036,10.68434
+AT,Jungholz,jungholz,AT-07-01,Allgäuer Alpen Ost,yes,Jungholz,0.2,47.57397,10.44646
+AT,Nesselwängle,nesselwangle,AT-07-01,Allgäuer Alpen Ost,yes,Nesselwängle/Krinnenalpe,0.5,47.48551,10.60924
+AT,Schattwald,schattwald,AT-07-01,Allgäuer Alpen Ost,yes,Schattwald - Zöblen,0.1,47.51351,10.46113
+AT,Tannheim,tannheim,AT-07-01,Allgäuer Alpen Ost,yes,Tannheim/Neunerköpfle,0.2,47.49675,10.51812
+AT,Zöblen,zoblen,AT-07-01,Allgäuer Alpen Ost,yes,Schattwald - Zöblen,0.3,47.50821,10.47675
+AT,Berwang,berwang,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Berwang - Bichlbach,0.2,47.40914,10.74828
+AT,Biberwier,biberwier,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Marienberg,0.5,47.37878,10.89097
+AT,Bichlbach,bichlbach,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Berwang - Bichlbach,0.1,47.41948,10.78888
+AT,Heiterwang,heiterwang,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Berwang - Bichlbach,2.5,47.44616,10.74455
+AT,Imst,imst,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Hoch-Imst,1.0,47.23902,10.73583
+AT,Lermoos,lermoos,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Grubigstein,0.0,47.40095,10.87939
+AT,Reutte,reutte,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,,,47.48901,10.72214
+AT,Rinnen,rinnen,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Berwang - Bichlbach,0.0,47.40409,10.71794
+AT,Stanzach,stanzach,AT-07-02,Östliche Lechtaler Alpen - Ammergauer Alpen,yes,Steinmandl,0.6,47.38512,10.56396
+AT,Ehrwald,ehrwald,AT-07-03,Mieminger Gebirge,yes,Wetterstein,0.2,47.40188,10.92127
+AT,Leutasch,leutasch,AT-07-03,Mieminger Gebirge,yes,Hochmoos Alm,0.6,47.3709,11.16127
+AT,Obsteig,obsteig,AT-07-03,Mieminger Gebirge,yes,Grünberg,1.0,47.29889,10.92545
+AT,Seefeld,seefeld,AT-07-03,Mieminger Gebirge,yes,Gschwandtkopf,0.7,47.33075,11.1879
+AT,Pertisau,pertisau,AT-07-04,Karwendel,yes,Zwölferkopf,0.2,47.43978,11.6949
+AT,Achenkirch,achenkirch,AT-07-05,Brandenberger Alpen,yes,Christlum,1.9,47.53023,11.70609
+AT,Maurach,maurach,AT-07-05,Brandenberger Alpen,yes,Rofan,0.3,47.42614,11.74685
+AT,Durchholzen,durchholzen,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,Zahmer Kaiser,0.0,47.63716,12.2895
+AT,Going,going,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.3,47.51461,12.32628
+AT,Hochfilzen,hochfilzen,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,Pillersee/Buchsteinwand,1.2,47.46908,12.6263
+AT,Kössen,kossen,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,Kössen/Unterberghorn,1.7,47.66526,12.40554
+AT,Scheffau am Wilden Kaiser,scheffau-am-wilden-kaiser,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.5,47.52576,12.24898
+AT,St. Jakob im Haus,st-jakob-im-haus,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,Pillersee/Buchsteinwand,0.6,47.5008,12.55961
+AT,St. Johann in Tirol,st-johann-in-tirol,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,St. Johann - Oberndorf,0.9,47.52475,12.41996
+AT,Waidring,waidring,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,Steinplatte - Winkelmoosalm,0.6,47.5836,12.57192
+AT,Walchsee,walchsee,AT-07-06,Kaisergebirge - Waidringer Alpen,yes,Zahmer Kaiser,2.7,47.65328,12.31889
+AT,Pettneu ,pettneu,AT-07-07,Lechtaler Alpen West,yes,,,47.1489,10.33994
+AT,Schnann,schnann,AT-07-07,Lechtaler Alpen West,yes,,,47.15252,10.379
+AT,St. Anton am Arlberg,st-anton-am-arlberg,AT-07-07,Lechtaler Alpen West,yes,Ski Arlberg,0.0,47.13094,10.26462
+AT,St. Christoph am Arlberg,st-christoph-am-arlberg,AT-07-07,Lechtaler Alpen West,yes,Ski Arlberg,0.0,47.12737,10.21355
+AT,St. Jakob am Arlberg,st-jakob-am-arlberg,AT-07-07,Lechtaler Alpen West,yes,Ski Arlberg,1.0,47.14001,10.28917
+AT,Stockach,stockach,AT-07-07,Lechtaler Alpen West,yes,Jöchelspitze,0.9,47.26028,10.37747
+AT,Flirsch,flirsch,AT-07-08,Lechtaler Alpen Mitte,yes,,,47.14768,10.40869
+AT,Landeck,landeck,AT-07-08,Lechtaler Alpen Mitte,yes,Venet,1.5,47.14471,10.56065
+AT,Kühtai,kuehtai,AT-07-09,Grieskogelgruppe,yes,Kühtai (Sellraintal),0.0,47.21309,11.02015
+AT,Oberperfuss,oberperfuss,AT-07-09,Grieskogelgruppe,yes,Rangger Köpfl,0.6,47.24497,11.24717
+AT,Ochsengarten,ochsengarten,AT-07-09,Grieskogelgruppe,yes,Oetz/Hochoetz,0.1,47.22836,10.93653
+AT,Galtür,galtur,AT-07-10,Verwallgruppe Mitte,yes,Silvapark Galtür,1.9,46.96833,10.18866
+AT,Mathon,mathon,AT-07-10,Verwallgruppe Mitte,yes,,,46.98868,10.24634
+AT,See im Paznauntal,see-im-pazanauntal,AT-07-11,Verwallgruppe Ost,yes,Bergbahnen See,0.0,47.0844,10.46569
+AT,Ischgl,ischgl,AT-07-12,Silvretta Ost,yes,Silvretta Arena Ischgl-Samnaun,0.2,47.01197,10.29007
+AT,Fiss,fiss,AT-07-13,Samnaungruppe,yes,Serfaus-Fiss-Ladis,0.3,47.05537,10.61702
+AT,Kappl,kappl,AT-07-13,Samnaungruppe,yes,Bergbahnen Kappl,0.4,47.06076,10.37736
+AT,Ladis,ladis,AT-07-13,Samnaungruppe,yes,Serfaus-Fiss-Ladis,0.0,47.07511,10.64794
+AT,Serfaus,serfaus,AT-07-13,Samnaungruppe,yes,Serfaus-Fiss-Ladis,0.2,47.03892,10.60606
+AT,Arzl im Pitztal,arzl-im-pitztal,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,,,47.20988,10.75978
+AT,Axamer Lizum,axamer-lizum,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Axamer Lizum - Hoadl,0.0,47.19477,11.30288
+AT,Axams,axams,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Muttereralmpark,2.3,47.23016,11.28022
+AT,Feichten im Kaunertal,feichten-im-kaunertal,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Bergbahnen Fendels,2.8,47.03074,10.74736
+AT,Fendels,fendels,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Bergbahnen Fendels,0.0,47.05351,10.67717
+AT,Fulpmes,fulpmes,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Schlick 2000,0.5,47.15438,11.34995
+AT,Götzens,gotzens,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Muttereralmpark,0.5,47.23672,11.31352
+AT,Innsbruck,innsbruck,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Innsbruck/Nordkette,1.9,47.26857,11.40176
+AT,Jerzens,jerzens,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Hochzeiger,0.9,47.15,10.74585
+AT,Längenfeld,langenfeld,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,,,47.07286,10.96904
+AT,Mieders,mieders,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Serles,0.4,47.16937,11.38316
+AT,Mutters,mutters,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Muttereralmpark,0.8,47.2262,11.37592
+AT,Neustift,neustift,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Elfer,0.4,47.11099,11.30588
+AT,Oetz,oetz,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Oetz/Hochoetz,0.4,47.20236,10.89674
+AT,Prutz,prutz,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Serfaus-Fiss-Ladis,1.2,47.07707,10.66502
+AT,Ried im Oberinntal,ried-im-oberinntal,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Bergbahnen Fendels,0.4,47.05517,10.65348
+AT,St. Leonhard im Pitztal,st-leonhard-im-pitztal,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,,,47.06211,10.8493
+AT,Umhausen,umhausen,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,,,47.13943,10.92646
+AT,Wenns,wenns,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Hochzeiger,2.7,47.1692,10.72983
+AT,Zams,zams,AT-07-14,Nördliche Ötztaler- und Stubaier Alpen,yes,Venet,0.5,47.15979,10.58722
+AT,Hintertux,hintertux,AT-07-15,Tuxer Alpen West,yes,Hintertuxer Gletscher,0.4,47.11204,11.6798
+AT,Igls,igls,AT-07-15,Tuxer Alpen West,yes,Patscherkofel,0.3,47.23173,11.40931
+AT,Patsch,patsch,AT-07-15,Tuxer Alpen West,yes,Patscherkofel,1.1,47.20478,11.4148
+AT,Steinach am Brenner,steinach-am-brenner,AT-07-15,Tuxer Alpen West,yes,Bergeralm,0.9,47.0922,11.46939
+AT,Tulfes,tulfes,AT-07-15,Tuxer Alpen West,yes,Glungezer,0.1,47.25865,11.53316
+AT,Tux,tux,AT-07-15,Tuxer Alpen West,yes,Zillertal 3000,0.0,47.1563,11.7278
+AT,Vorderlanersbach,vorderlanersbach,AT-07-15,Tuxer Alpen West,yes,Zillertal 3000,0.1,47.16291,11.74389
+AT,Aschau im Zillertal,aschau-im-zillertal,AT-07-16,Tuxer Alpen Ost,yes,Hochzillertal - Hochfügen,2.7,47.26574,11.89332
+AT,Finkenberg,finkenberg,AT-07-16,Tuxer Alpen Ost,yes,Zillertal 3000,0.0,47.15194,11.82114
+AT,Fügen,fugen,AT-07-16,Tuxer Alpen Ost,yes,Fügen - Spieljoch,0.5,47.34485,11.84601
+AT,Hippach,hippach,AT-07-16,Tuxer Alpen Ost,yes,Gerlosstein,0.5,47.20294,11.86584
+AT,Hochfügen,hochfugen,AT-07-16,Tuxer Alpen Ost,yes,Hochzillertal - Hochfügen,0.0,47.26972,11.777
+AT,Hochpillberg,hochpillberg,AT-07-16,Tuxer Alpen Ost,yes,Schwaz/Kellerjoch,0.0,47.31928,11.72035
+AT,Kaltenbach,kaltenbach,AT-07-16,Tuxer Alpen Ost,yes,Hochzillertal - Hochfügen,0.4,47.29167,11.87408
+AT,Ried im Zillertal,ried-im-zillertal,AT-07-16,Tuxer Alpen Ost,yes,Hochzillertal - Hochfügen,1.0,47.30124,11.86806
+AT,Schlitters,schlitters,AT-07-16,Tuxer Alpen Ost,yes,,,47.37735,11.83975
+AT,Schwaz,schwaz,AT-07-16,Tuxer Alpen Ost,yes,Schwaz/Kellerjoch,2.1,47.34736,11.708
+AT,Schwendau,schwendau,AT-07-16,Tuxer Alpen Ost,yes,Zillertal 3000,0.7,47.19777,11.85933
+AT,Uderns,uderns,AT-07-16,Tuxer Alpen Ost,yes,Fügen - Spieljoch,1.9,47.32433,11.85996
+AT,Alpbach,alpbach,AT-07-17,Westliche Kitzbüheler Alpen,yes,Alpbachtal - Wildschönau,1.5,47.39997,11.94686
+AT,Aschau,aschau,AT-07-17,Westliche Kitzbüheler Alpen,yes,Kitzbühel/Kirchberg,1.5,47.38079,12.31005
+AT,Auffach,auffach,AT-07-17,Westliche Kitzbüheler Alpen,yes,Alpbachtal - Wildschönau,0.3,47.41015,12.03683
+AT,Brixen im Thale,brixen-im-thale,AT-07-17,Westliche Kitzbüheler Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.4,47.45098,12.25422
+AT,Ellmau,ellmau,AT-07-17,Westliche Kitzbüheler Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.0,47.51076,12.301
+AT,Gerlos,gerlos,AT-07-17,Westliche Kitzbüheler Alpen,yes,Zillertal Arena,0.2,47.226,12.03892
+AT,Hopfgarten,hopfgarten,AT-07-17,Westliche Kitzbüheler Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.4,47.45017,12.15607
+AT,Inneralpbach,inneralpbach,AT-07-17,Westliche Kitzbüheler Alpen,yes,Alpbachtal - Wildschönau,0.0,47.37678,11.96038
+AT,Itter,itter,AT-07-17,Westliche Kitzbüheler Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.1,47.47085,12.14299
+AT,Jochberg,jochberg,AT-07-17,Westliche Kitzbüheler Alpen,yes,Kitzbühel/Kirchberg,0.0,47.37713,12.41906
+AT,Kelchsau,kelchsau,AT-07-17,Westliche Kitzbüheler Alpen,yes,Kelchsau - Katzenberg,0.2,47.39002,12.13384
+AT,Kirchberg in Tirol,kirchberg-in-tirol,AT-07-17,Westliche Kitzbüheler Alpen,yes,Kitzbühel/Kirchberg,0.0,47.4442,12.31911
+AT,Mühlthal,muhlthal,AT-07-17,Westliche Kitzbüheler Alpen,yes,Alpbachtal - Wildschönau,2.1,47.42851,12.02767
+AT,Niederau,niederau,AT-07-17,Westliche Kitzbüheler Alpen,yes,Niederau - Lanerköpfl/Markbachjoch,0.3,47.45076,12.08741
+AT,Oberau,oberau,AT-07-17,Westliche Kitzbüheler Alpen,yes,Niederau - Lanerköpfl/Markbachjoch,2.1,47.44109,12.0442
+AT,Oberndorf in Tirol,oberndorf-in-tirol,AT-07-17,Westliche Kitzbüheler Alpen,yes,St. Johann - Oberndorf,0.4,47.4989,12.38657
+AT,Reith im Alpbachtal,reith-im-alpbachtal,AT-07-17,Westliche Kitzbüheler Alpen,yes,Reither Kogel,0.2,47.41707,11.87803
+AT,Söll,soll,AT-07-17,Westliche Kitzbüheler Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.3,47.50287,12.19328
+AT,Thierbach,thierbach,AT-07-17,Westliche Kitzbüheler Alpen,yes,Alpbachtal - Wildschönau,1.9,47.42303,11.99317
+AT,Westendorf,westendorf,AT-07-17,Westliche Kitzbüheler Alpen,yes,SkiWelt Wilder Kaiser-Brixental,0.3,47.43371,12.21719
+AT,Aurach bei Kitzbühel,aurach-bei-kitzbuhel,AT-07-18,Kitzbüheler Alpen Wildseeloder,yes,Kitzbühel/Kirchberg,1.8,47.41606,12.4349
+AT,Fieberbrunn,fieberbrunn,AT-07-18,Kitzbüheler Alpen Wildseeloder,yes,Saalbach Hinterglemm Leogang Fieberbrunn,1.1,47.47741,12.54175
+AT,Kitzbühel,kitzbuhel,AT-07-18,Kitzbüheler Alpen Wildseeloder,yes,Kitzbüheler Horn,0.0,47.4528,12.3925
+AT,Nauders,nauders,AT-07-19,Glockturmgruppe,yes,Nauders/Bergkastel,1.8,46.89122,10.50169
+AT,Hochsölden,hochsolden,AT-07-20,Weißkugelgruppe,yes,Sölden - Ötztal,0.0,46.97765,10.98386
+AT,Mandarfen,mandarfen,AT-07-20,Weißkugelgruppe,yes,Rifflsee,0.0,46.96872,10.87026
+AT,Vent,vent,AT-07-20,Weißkugelgruppe,yes,Vent - Ötztal,0.0,46.86039,10.91432
+AT,Zwieselstein,zwieselstein,AT-07-20,Weißkugelgruppe,yes,Sölden - Ötztal,1.3,46.94015,11.02781
+AT,Hochgurgl,hochgurgl,AT-07-21,Gurgler Gruppe,yes,Obergurgl - Hochgurgl,0.0,46.90024,11.05038
+AT,Obergurgl,obergurgl,AT-07-21,Gurgler Gruppe,yes,Obergurgl - Hochgurgl,0.1,46.87174,11.02881
+AT,Sölden,solden,AT-07-22,Stubaier Alpen Mitte,yes,Sölden - Ötztal,0.3,46.96496,11.01135
+AT,Mayrhofen,mayrhofen,AT-07-23,Nördliche Zillertaler Alpen,yes,Zillertal 3000,0.2,47.16478,11.85972
+AT,Ramsau im Zillertal,ramsau-im-zillertal,AT-07-23,Nördliche Zillertaler Alpen,yes,Gerlosstein,0.1,47.20507,11.87395
+AT,Zell am Ziller,zell-am-ziller,AT-07-23,Nördliche Zillertaler Alpen,yes,Zillertal Arena,1.2,47.23236,11.88457
+AT,St. Jakob in Defereggen,st-jakob-in-defereggen,AT-07-25,Lasörlinggruppe,yes,St. Jakob im Defereggental,1.5,46.91663,12.32851
+AT,Kals am Großglockner,kals-am-groglockner,AT-07-26,Glocknergruppe,yes,Kals - Matrei,0.2,47.00474,12.64128
+AT,Matrei in Osttirol,matrei-in-osttirol,AT-07-26,Glocknergruppe,yes,Kals - Matrei,0.5,46.99757,12.53776
+AT,Außervillgraten,auervillgraten,AT-07-27,Deferegger Alpen Ost,yes,Sillian - Hochpustertal,0.6,46.78689,12.42872
+AT,Sillian,sillian,AT-07-27,Deferegger Alpen Ost,yes,Sillian - Hochpustertal,0.4,46.74797,12.42765
+AT,Lienz,lienz,AT-07-28,Schobergruppe West,yes,Zettersfeld,1.1,46.83081,12.77427
+AT,Obertilliach,obertilliach,AT-07-29,Lienzer Dolomiten,yes,Obertilliach/Golzentipp,0.0,46.70964,12.61443
+AT,Sankt Oswald,sankt-oswald,AT-07-29,Lienzer Dolomiten,yes,St. Oswald (Kartitsch),0.2,46.73804,12.47921
+AT,Amagmach,amagmach,AT-08-01,Bregenzerwaldgebirge,yes,Egg - Schetteregg,0.0,47.41674,9.9825
+AT,Andelsbuch,andelsbuch,AT-08-01,Bregenzerwaldgebirge,yes,Andelsbuch/Niedere,0.6,47.41115,9.9004
+AT,Bezau,bezau,AT-08-01,Bregenzerwaldgebirge,yes,Andelsbuch/Niedere,1.0,47.38345,9.9062
+AT,Bizau,bizau,AT-08-01,Bregenzerwaldgebirge,yes,Andelsbuch/Niedere,2.0,47.36818,9.93087
+AT,Damüls,damuls,AT-08-01,Bregenzerwaldgebirge,yes,Damüls - Mellau,0.0,47.28069,9.8904
+AT,Fontanella,fontanella,AT-08-01,Bregenzerwaldgebirge,yes,Sonntag - Stein,0.9,47.24758,9.90957
+AT,Laterns,laterns,AT-08-01,Bregenzerwaldgebirge,yes,Laterns/Gapfohl,2.2,47.2666,9.70495
+AT,Mellau,mellau,AT-08-01,Bregenzerwaldgebirge,yes,Damüls - Mellau,0.4,47.3496,9.88405
+AT,Sonntag,sonntag,AT-08-01,Bregenzerwaldgebirge,yes,Sonntag - Stein,0.7,47.23763,9.89649
+AT,Baad,baad,AT-08-02,Allgäuer Alpen West,yes,Walmendingerhorn - Heuberg,0.2,47.31052,10.12165
+AT,Hirschegg,hirschegg,AT-08-02,Allgäuer Alpen West,yes,Walmendingerhorn - Heuberg,0.2,47.34513,10.17001
+AT,Mittelberg,mittelberg,AT-08-02,Allgäuer Alpen West,yes,Walmendingerhorn - Heuberg,0.0,47.32469,10.15452
+AT,Riezlern,riezlern,AT-08-02,Allgäuer Alpen West,yes,Kanzelwand - Fellhorn,0.3,47.35894,10.18821
+AT,Schoppernau,schoppernau,AT-08-02,Allgäuer Alpen West,yes,Diedamskopf,0.5,47.31207,10.01754
+AT,Schröcken,schrocken,AT-08-02,Allgäuer Alpen West,yes,Ski Arlberg,0.3,47.2595,10.09224
+AT,Au,au,AT-08-03,Lechtaler Alpen,yes,Diedamskopf,1.9,47.32095,9.98089
+AT,Faschina,faschin,AT-08-03,Lechtaler Alpen,yes,Faschina - Fontanella,0.0,47.27001,9.90674
+AT,Klösterle,klosterle,AT-08-03,Lechtaler Alpen,yes,Sonnenkopf,0.3,47.13171,10.09034
+AT,Lech am Arlberg,lech-am-arlberg,AT-08-03,Lechtaler Alpen,yes,Ski Arlberg,0.0,47.20907,10.14163
+AT,Raggal,raggal,AT-08-03,Lechtaler Alpen,yes,Raggal/Marul,0.1,47.211,9.83822
+AT,Stuben,stuben,AT-08-03,Lechtaler Alpen,yes,Ski Arlberg,0.0,47.13896,10.15824
+AT,Wald am Arlberg,wald-am-arlberg,AT-08-03,Lechtaler Alpen,yes,Sonnenkopf,0.6,47.12948,10.03867
+AT,Warth,warth,AT-08-03,Lechtaler Alpen,yes,Ski Arlberg,0.0,47.25982,10.18042
+AT,Zug ,zug,AT-08-03,Lechtaler Alpen,yes,Ski Arlberg,0.0,47.19982,10.10983
+AT,Zürs,zurs,AT-08-03,Lechtaler Alpen,yes,Ski Arlberg,0.0,47.17171,10.16266
+AT,Bartholomäberg,bartholomaberg,AT-08-04,Verwallgruppe West,yes,Silvretta Montafon,1.4,47.09536,9.92135
+AT,Dalaas,dalaas,AT-08-04,Verwallgruppe West,yes,Kristberg,1.5,47.12235,9.9993
+AT,Gaschurn,gaschurn,AT-08-04,Verwallgruppe West,yes,Silvretta Montafon,0.1,46.98813,10.02501
+AT,Gortipohl,gortipohl,AT-08-04,Verwallgruppe West,yes,Silvretta Montafon,0.7,47.0094,9.99865
+AT,Partenen,partenen,AT-08-04,Verwallgruppe West,yes,,,46.96835,10.05918
+AT,Sankt Anton im Montafon,sankt-anton-im-montafon,AT-08-04,Verwallgruppe West,yes,Golm,2.5,47.11283,9.86639
+AT,Sankt Gallenkirch,sankt-gallenkirch,AT-08-04,Verwallgruppe West,yes,Silvretta Montafon,0.2,47.02286,9.97054
+AT,Schruns,schruns,AT-08-04,Verwallgruppe West,yes,Silvretta Montafon,0.7,47.07538,9.91529
+AT,Silbertal,silbertal,AT-08-04,Verwallgruppe West,yes,Kristberg,0.0,47.09453,9.98002
+AT,Brand,brand,AT-08-05,Rätikon,yes,Brandnertal,0.5,47.10601,9.74232
+AT,Bürserberg,burserberg,AT-08-05,Rätikon,yes,Brandnertal,0.1,47.1453,9.7767
+AT,Gargellen,gargellen,AT-08-05,Rätikon,yes,Schafberg Gargellen,0.0,46.96748,9.91924
+AT,Gurtis,gurtis,AT-08-05,Rätikon,yes,Gurtis/Bazora,0.0,47.1939,9.64134
+AT,Latschau,latschau,AT-08-05,Rätikon,yes,Golm,0.6,47.07238,9.88199
+AT,Tschagguns,tschagguns,AT-08-05,Rätikon,yes,Silvretta Montafon,0.9,47.07131,9.91282
+AT,Vandans,vandans,AT-08-05,Rätikon,yes,Golm,1.0,47.09899,9.86322
+AT,Alberschwende,alberschwende,AT-08-07,Voralpenbereich,yes,Alberschwende - Brüggelekopf,0.4,47.44982,9.83146
+AT,Bregenz,bregenz,AT-08-07,Voralpenbereich,yes,Pfänder,1.6,47.50058,9.73239
+AT,Bödele,bodele,AT-08-07,Voralpenbereich,yes,Bödele - Dornbirn - Schwarzenberg,0.1,47.41999,9.8136
+AT,Hittisau,hittisau,AT-08-07,Voralpenbereich,yes,Hittisberg,1.4,47.46012,9.95812
+AT,Riefensberg,riefensberg,AT-08-07,Voralpenbereich,yes,Hochlitten – Riefensberg,1.2,47.50403,9.96175
+AT,Schwarzenberg,schwarzenberg,AT-08-07,Voralpenbereich,yes,Bödele - Dornbirn - Schwarzenberg,0.3,47.41071,9.85366
+AT,Sibratsgfäll,sibratsgfall,AT-08-07,Voralpenbereich,yes,Krähenberg – Sibratsgfäll,1.0,47.42724,10.03796
+AT,Thal,thal,AT-08-07,Voralpenbereich,yes,Hagenberglifte – Sulzberg,0.1,47.53555,9.88184
+AT,Maria Lankowitz,maria-lankowitz,,,no,,,47.06187,15.06543
+AT,St. Urban,st-urban,,,no,St. Urban/Simonhöhe,2.3,46.7515,14.17247
+IT,Pontechianale,pontechianale,IT-21-CN-01,Valli del Monregalese,yes,Pontechianale Sci,0.0,44.62272,7.02955
+IT,Bersezio,bersezio,IT-21-CN-02,Valli Gesso e Vermenagna,yes,Argentera,0.1,44.37951,6.96987
+IT,Crissolo,crissolo,IT-21-CN-03,Valle Stura,yes,Crissolo – Monviso,0.2,44.69882,7.15677
+IT,Montoso,montoso,IT-21-CN-03,Valle Stura,yes,Rucas di Bagnolo,1.8,44.75988,7.24363
+IT,Rucas,rucas,IT-21-CN-03,Valle Stura,yes,Rucas di Bagnolo,0.0,44.75724,7.2189
+IT,Sampeyre,sampeyre,IT-21-CN-03,Valle Stura,yes,Sampeyre Sci,1.2,44.57883,7.18516
+IT,Limone Piemonte,limone-piemonte,IT-21-CN-04,Valli Maira e Grana,yes,Riserva Bianca,0.3,44.20076,7.58089
+IT,Limonetto 1300,limonetto-1300,IT-21-CN-04,Valli Maira e Grana,yes,Riserva Bianca,0.0,44.17379,7.55678
+IT,Artesina,artesina,IT-21-CN-05,Valli Varaita e Po,yes,Mondolè Ski,0.0,44.24795,7.75638
+IT,Colle di Casotto,colle-di-casotto,IT-21-CN-05,Valli Varaita e Po,yes,Garéssio 2000,0.0,44.21772,7.94486
+IT,Frabosa Soprana,frabosa-soprana,IT-21-CN-05,Valli Varaita e Po,yes,Mondolè Ski,0.1,44.28545,7.80814
+IT,Lurisia,lurisia,IT-21-CN-05,Valli Varaita e Po,yes,Lurisia – Monte Pigna,1.7,44.30136,7.70741
+IT,Prato Nevoso,prato-nevoso,IT-21-CN-05,Valli Varaita e Po,yes,Mondolè Ski,0.4,44.2545,7.78642
+IT,San Giacomo,san-giacomo,IT-21-CN-05,Valli Varaita e Po,yes,Sangiacomo Cardini,0.8,44.29357,7.87124
+IT,St. Gréé ,st-gree,IT-21-CN-05,Valli Varaita e Po,yes,St. Gréé di Viola,0.2,44.27847,7.95773
+IT,Bardonecchia,bardonecchia,IT-21-TO-02,Valli Susa e Chisone,yes,Bardonnechia - Melezet,0.5,45.075,6.70095
+IT,Borgata Sestrière,borgata-sestriere,IT-21-TO-02,Valli Susa e Chisone,yes,Via Lattea - Sestrière,0.2,44.9709,6.89381
+IT,Cesana Torinese,cesana-torinese,IT-21-TO-02,Valli Susa e Chisone,yes,Monts de la Luna,0.5,44.95061,6.7927
+IT,Clavière,claviere,IT-21-TO-02,Valli Susa e Chisone,yes,Monts de la Luna,0.3,44.9392,6.75331
+IT,Oulx,oulx,IT-21-TO-02,Valli Susa e Chisone,yes,Via Lattea - Sestrière,2.0,45.03314,6.83031
+IT,San Sicario,san-sicario,IT-21-TO-02,Valli Susa e Chisone,yes,Via Lattea - Sestrière,0.1,44.96881,6.81637
+IT,Sauze d'Oulx,sauze-doulx,IT-21-TO-02,Valli Susa e Chisone,yes,Via Lattea - Sestrière,0.3,45.02571,6.8557
+IT,Sestrière,sestriere,IT-21-TO-02,Valli Susa e Chisone,yes,Via Lattea - Sestrière,0.0,44.9579,6.87673
+IT,Ala di Stura,ala-di-stura,IT-21-TO-03,Alte Valli Susa e Chisone,yes,Ala di Stura - Punta Karfen,0.0,45.31509,7.30755
+IT,Pian Benot,pian-benot,IT-21-TO-03,Alte Valli Susa e Chisone,yes,Usséglio – Pian Benot,0.0,45.22185,7.22949
+IT,Usséglio,usseglio,IT-21-TO-03,Alte Valli Susa e Chisone,yes,Usséglio – Pian Benot,1.2,45.23275,7.21612
+IT,Chiomonte,chiomonte,IT-21-TO-04,Alpi Graie,yes,Chiomonte Frais,1.7,45.11916,6.98394
+IT,Frais,frais,IT-21-TO-04,Alpi Graie,yes,Chiomonte Frais,0.0,45.10138,6.99373
+IT,Pattemouche,pattemouche,IT-21-TO-04,Alpi Graie,yes,Via Lattea - Sestrière,0.1,44.9879,6.9181
+IT,Pragelato,pragelato,IT-21-TO-04,Alpi Graie,yes,Pragelato - Monte Morefreddo,0.2,45.00836,6.93715
+IT,Prali,prali,IT-21-TO-04,Alpi Graie,yes,Prali - 13 Laghi,0.0,44.88588,7.04671
+IT,Alagna - Valsesia,alagna-valsesia,IT-21-VB-01,Alpi Pennine di Confine,yes,Monte Rosa,0.2,45.85147,7.93826
+IT,Macugnaga,macugnaga,IT-21-VB-01,Alpi Pennine di Confine,yes,Macugnaga - Passo Moro,0.3,45.96934,7.96242
+IT,Alpe Devoro,alpe-devoro,IT-21-VB-02,Alpi Lepontine Nord,yes,Alpe Devero – Baceno,0.0,46.31412,8.2583
+IT,San Domenico,san-domenico,IT-21-VB-02,Alpi Lepontine Nord,yes,San Domenico – Alpe Ciamporino,0.0,46.24916,8.19291
+IT,Valdo,valdo,IT-21-VB-02,Alpi Lepontine Nord,yes,Val Formazza,0.1,46.37372,8.42621
+IT,Craveggia,craveggia,IT-21-VB-03,Alpi Lepontine Sud,yes,Piana di Vigezzo,0.2,46.14159,8.48439
+IT,Santa Maria Maggiore,santa-maria-maggiore,IT-21-VB-03,Alpi Lepontine Sud,yes,Piana di Vigezzo,1.5,46.13492,8.46471
+IT,Bielmonte,bielmonte,IT-21-VC-01,Alpi Pennine,yes,Bielmonte - Monte Cerchio,0.0,45.66226,8.0898
+IT,Gignese,gignese,IT-21-VC-01,Alpi Pennine,yes,,,45.8603,8.50965
+IT,Mottarone,mottarone,IT-21-VC-01,Alpi Pennine,yes,La Mottarone,0.0,45.88116,8.45257
+IT,Oropa,oropa,IT-21-VC-01,Alpi Pennine,yes,Oropa - Mucrone,0.3,45.62691,7.98041
+IT,Roveglio,roveglio,IT-21-VC-01,Alpi Pennine,yes,,,45.66934,8.15894
+IT,Scopello,scopello,IT-21-VC-01,Alpi Pennine,yes,Alpe di Mera,0.7,45.77213,8.09218
+IT,Aosta,aosta-village,IT-23-AO-01,Saint-Pierre e Saint-Nicholas,yes,Pila,0.5,45.73161,7.31961
+IT,Pila 1800,pila-1800,IT-23-AO-04,Pollein e Saint-Marcel,yes,Pila,0.0,45.68859,7.30762
+IT,Chamois,chamois,IT-23-AO-05,Bassa Valtournenche - Chatillon,yes,Skirama Chamois,0.0,45.83825,7.62052
+IT,Saint Vincent,saint-vincent,IT-23-AO-05,Bassa Valtournenche - Chatillon,yes,,,45.75191,7.64574
+IT,Torgnon,torgnon,IT-23-AO-05,Bassa Valtournenche - Chatillon,yes,Torgnon - Valle del Cervino,0.2,45.8033,7.57116
+IT,Staffal,staffal,IT-23-AO-06,Testata Gressoney ed Ayas,yes,Monte Rosa,0.0,45.85831,7.81142
+IT,Antagnod,antagnod,IT-23-AO-07,Media Val d'Ayas-Brusson,yes,Antagnod - Pian Pera,0.4,45.81533,7.68977
+IT,Brusson,brusson,IT-23-AO-07,Media Val d'Ayas-Brusson,yes,Brusson – Estoul,1.7,45.75934,7.72914
+IT,Champoluc,champoluc,IT-23-AO-07,Media Val d'Ayas-Brusson,yes,Monte Rosa,0.3,45.83355,7.72731
+IT,Estoul,estoul,IT-23-AO-07,Media Val d'Ayas-Brusson,yes,Brusson – Estoul,0.3,45.75765,7.76394
+IT,Gressoney-La-Trinité,gressoney-la-trinite,IT-23-AO-08,Media Valle del Lys,yes,Monte Rosa,0.2,45.82872,7.82376
+IT,Gressoney-Saint-Jean,gressoney-saint-jean,IT-23-AO-08,Media Valle del Lys,yes,Weissmatten,1.0,45.7705,7.83062
+IT,Champorcher,champorcher,IT-23-AO-11,Valle di Champorcher,yes,Champorcher - Cimetta Rossa,0.4,45.62297,7.61354
+IT,Cogne,cogne,IT-23-AO-12,Valle di Cogne,yes,Cogne – Gran Paradiso,0.2,45.608,7.35575
+IT,Courmayeur,courmayeur,IT-23-AO-14,Val Ferret,yes,Courmayeur/Chécrouit - Val Veny,0.6,45.79157,6.97081
+IT,Entrèves,entreves,IT-23-AO-14,Val Ferret,yes,Courmayeur/Chécrouit - Val Veny,0.3,45.81529,6.96071
+IT,La Thuile ,la-thuile,IT-23-AO-15,Val di La Thuile,yes,Espace San Bernardo,0.5,45.71209,6.94764
+IT,Valgrisenche,valgrisenche,IT-23-AO-16,Valgrisenche,yes,Valgrisenche - Benevy,0.1,45.63354,7.06646
+IT,Saint Léonard,saint-leonard,IT-23-AO-18,Gran San Bernardo Ollomont,yes,Crévacol,0.8,45.82305,7.18157
+IT,Saint-Rhémy-en-Bosses,saint-rhemy-en-bosses,IT-23-AO-18,Gran San Bernardo Ollomont,yes,Crévacol,0.8,45.83498,7.18496
+IT,Breuil-Cervinia,breuil-cervinia,IT-23-AO-20,Cervinia e Alta Valpelline,yes,Zermatt - Cervinia,0.0,45.93589,7.63291
+IT,Chavaney,chavaney,IT-23-AO-21,Val di Rhemes,yes,Chanavey/Rhêmes-Notre-Dame,0.2,45.57834,7.12338
+IT,Valtournenche,valtournenche,IT-23-AO-24,Valtournenche,yes,Zermatt - Cervinia,0.2,45.88029,7.6248
+IT,Borno,borno,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Borno – Monte Altissimo,1.6,45.94711,10.20147
+IT,Bratto - Dorga,bratto-dorga,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Presolana,1.3,45.91908,10.07066
+IT,Cambrembo,cambrembo,IT-25-BG-01,Alpi Orobie Bergamasche,yes,San Simone (Brembo Ski),0.7,46.04021,9.72044
+IT,Carona,carona,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Foppolo/Carona (Brembo Ski),0.3,46.02054,9.78524
+IT,Colere,colere,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Colere 2200,0.4,45.97378,10.08153
+IT,Foppolo,foppolo,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Foppolo/Carona (Brembo Ski),0.2,46.04366,9.75482
+IT,Lizzola,lizzola,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Lizzola - Alpi Orobie,0.1,46.02452,10.01488
+IT,Malga Pora,malga-pora,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Monte Pora,0.0,45.88842,10.0925
+IT,Piazzatorre,piazzatorre,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Piazzatorre - Valbrembana,0.8,45.99332,9.69307
+IT,San Simone,san-simone,IT-25-BG-01,Alpi Orobie Bergamasche,yes,San Simone (Brembo Ski),0.0,46.04267,9.70783
+IT,Spiazzi,spiazzi,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Spiazzi di Gromo,0.2,45.97046,9.95707
+IT,Valleve,valleve,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Foppolo/Carona (Brembo Ski),1.9,46.02674,9.74378
+IT,Valtorta,valtorta,IT-25-BG-01,Alpi Orobie Bergamasche,yes,Piani di Bobbio,1.7,45.97751,9.53269
+IT,Bagolino,bagolino,IT-25-BS-01,Adamello,yes,,,45.82396,10.46185
+IT,Ponte di Legno,ponte-di-legno,IT-25-BS-01,Adamello,yes,Passo Tonale,0.4,46.25838,10.51186
+IT,Colle Vareno,colle-vareno,IT-25-BS-02,Prealpi Bresciane,yes,Monte Pora,0.2,45.90286,10.10321
+IT,Montecampione,montecampione,IT-25-BS-02,Prealpi Bresciane,yes,Montecampione - Vallecamonica,0.3,45.82751,10.18525
+IT,Barzio,barzio,IT-25-LC-01,Prealpi Lariane,yes,Piani di Bobbio,1.2,45.94532,9.469
+IT,Paglio,paglio,IT-25-LC-01,Prealpi Lariane,yes,Margno/Pian Delle Betulle,0.0,46.04233,9.40381
+IT,Pian delle Betulle,pian-delle-betulle,IT-25-LC-01,Prealpi Lariane,yes,Margno/Pian Delle Betulle,0.1,46.02917,9.40192
+IT,Casale Staffora,casale-staffora,IT-25-PV-01,Appennino Pavese,yes,Pian del Poggio – Monte Chiappo,1.2,44.69466,9.22711
+IT,Pian del Poggio,pian-del-poggio,IT-25-PV-01,Appennino Pavese,yes,Pian del Poggio – Monte Chiappo,0.1,44.68993,9.2155
+IT,Madesimo,madesimo,IT-25-SO-01,Alpi Retiche Occidentali,yes,Madesimo / Valchiavenna,0.1,46.43724,9.35881
+IT,Motta di Sotto,motta-di-sotto,IT-25-SO-01,Alpi Retiche Occidentali,yes,Madesimo / Valchiavenna,0.2,46.41992,9.35413
+IT,Caspoggio,caspoggio,IT-25-SO-02,Alpi Retiche Centrali,yes,Valmalenco – Caspoggio,0.2,46.26405,9.86414
+IT,Chiesa,chiesa,IT-25-SO-02,Alpi Retiche Centrali,yes,Valmalenco – Alpe Palù,0.6,46.26711,9.8509
+IT,Prato Valentino,prato-valentino,IT-25-SO-02,Alpi Retiche Centrali,yes,Alpe Teglio,0.0,46.18895,10.05232
+IT,Teglio,teglio,IT-25-SO-02,Alpi Retiche Centrali,yes,Alpe Teglio,1.9,46.17216,10.05925
+IT,Bormio,bormio,IT-25-SO-03,Alpi Retiche Orientali,yes,Bormio 3000,0.4,46.46592,10.37107
+IT,Livigno,livigno,IT-25-SO-03,Alpi Retiche Orientali,yes,Livigno - Mottolino,0.1,46.53315,10.13366
+IT,Santa Caterina di Valfurva,santa-caterina-di-valfurva,IT-25-SO-03,Alpi Retiche Orientali,yes,Santa Caterina Valfurva,0.3,46.41488,10.49066
+IT,Stilfserjoch (Passo dello Stelvio),stilfserjoch-passo-dello-stelvio,IT-25-SO-03,Alpi Retiche Orientali,yes,Stelvio,0.1,46.52809,10.45387
+IT,Trepalle,trepalle,IT-25-SO-03,Alpi Retiche Orientali,yes,Livigno - Mottolino,0.0,46.52745,10.1745
+IT,Valdidentro,valdidentro,IT-25-SO-03,Alpi Retiche Orientali,yes,Cima Piazzi,0.4,46.48857,10.29769
+IT,Aprica,aprica,IT-25-SO-04,Alpi Orobie Valtellinesi,yes,Aprica Sci,0.3,46.15375,10.15633
+IT,Gerola Alta,gerola-alta,IT-25-SO-04,Alpi Orobie Valtellinesi,yes,Pescegallo – Valgerola,2.8,46.06045,9.55098
+IT,Pescegallo,pescegallo,IT-25-SO-04,Alpi Orobie Valtellinesi,yes,Pescegallo – Valgerola,0.0,46.03822,9.57221
+IT,Graun im Vinschgau (Curon Venosta),graun-im-vinschgau-curon-venosta,IT-32-BZ-02,Vallelunga,yes,Schöneben (Belpiano),2.4,46.80789,10.54143
+IT,Mals (Malles),mals-malles,IT-32-BZ-02,Vallelunga,yes,,,46.68818,10.54542
+IT,Melag (Langtaufers),melag-langtaufers,IT-32-BZ-02,Vallelunga,yes,Maseben,0.1,46.838,10.64208
+IT,Reschen (Resia),reschen-resia,IT-32-BZ-02,Vallelunga,yes,Schöneben (Belpiano),1.0,46.82933,10.51692
+IT,Sankt Valentin (San Valentino),sankt-valentin-san-valentino,IT-32-BZ-02,Vallelunga,yes,St. Valentin - Haider Alm,0.2,46.76338,10.53396
+IT,Kurzras (Maso Corto),kurzras-maso-corto,IT-32-BZ-03,Cresta di Senales,yes,Schnalstal (Val Senales),0.0,46.7567,10.78262
+IT,Unser Frau Madonna (Madonna di Senales),unser-frau-madonna-madonna-di-senales,IT-32-BZ-03,Cresta di Senales,yes,,,46.72378,10.86019
+IT,Vernagt (Vernago),vernagt-vernago,IT-32-BZ-03,Cresta di Senales,yes,,,46.73673,10.84786
+IT,Bichl (Colle),bichl-colle,IT-32-BZ-04,Alpi dello Stubai meridionali,yes,Ratschings - Jaufen (Racines - Giovo),0.2,46.86527,11.30738
+IT,Gossensass (Colle Isarco),gossensass-colle-isarco,IT-32-BZ-04,Alpi dello Stubai meridionali,yes,,,46.93827,11.44359
+IT,Pflersch (Fleres),pflersch-fleres,IT-32-BZ-04,Alpi dello Stubai meridionali,yes,Ladurns,2.6,46.96528,11.34613
+IT,Reisenschuh,reisenschuh,IT-32-BZ-04,Alpi dello Stubai meridionali,yes,Ladurns,0.3,46.9539,11.38035
+IT,Sterzing (Vipiteno),sterzing,IT-32-BZ-04,Alpi dello Stubai meridionali,yes,Rosskopf – Sterzing (Monte Cavallo - Vipiteno),1.0,46.89578,11.43537
+IT,Vallming (Valminga),vallming-valminga,IT-32-BZ-04,Alpi dello Stubai meridionali,yes,Ladurns,2.1,46.94684,11.41726
+IT,Costa Molini,costa-molini,IT-32-BZ-05,Alpi della Zillertal meridionali e Alti Tauri,yes,Klausberg,0.3,46.99034,11.96058
+IT,San Martino,san-martino,IT-32-BZ-05,Alpi della Zillertal meridionali e Alti Tauri,yes,Klausberg,1.2,46.97877,11.93882
+IT,Steinhaus (Cadipietra),steinhaus-cadipietra,IT-32-BZ-05,Alpi della Zillertal meridionali e Alti Tauri,yes,Klausberg,0.1,46.99554,11.97865
+IT,Pfelders,pfelders,IT-32-BZ-07,Gruppo Tessa,yes,Pfelders (Moos in Passeier),0.0,46.79543,11.09077
+IT,Brixen (Bressanone),brixen-bressanone,IT-32-BZ-08,Alpi Sarentine,yes,Plose – Brixen (Bressanone),2.7,46.71536,11.6569
+IT,Klobenstein (Collalbo),klobenstein-collalbo,IT-32-BZ-08,Alpi Sarentine,yes,,,46.54005,11.45945
+IT,Meran (Merano),meran-merano,IT-32-BZ-08,Alpi Sarentine,yes,,,46.66938,11.1626
+IT,Reinswald (San Martino),reinswald-san-martino,IT-32-BZ-08,Alpi Sarentine,yes,Reinswald - Sarntal,0.1,46.68917,11.41899
+IT,Ritten (Renon),ritten-renon,IT-32-BZ-08,Alpi Sarentine,yes,Rittner Horn (Corno del Renon),2.8,46.55268,11.42935
+IT,Meransen (Maranza),meransen-maranza,IT-32-BZ-09,Monti di Fundres occidentali,yes,Gitschberg - Jochtal,0.3,46.81556,11.65886
+IT,Mühlbach (Rio di Pusteria),muhlbach-rio-di-pusteria,IT-32-BZ-09,Monti di Fundres occidentali,yes,Gitschberg - Jochtal,0.0,46.79817,11.668
+IT,Vals (Valles),vals-valles,IT-32-BZ-09,Monti di Fundres occidentali,yes,Gitschberg - Jochtal,0.2,46.8414,11.6262
+IT,Luttach,luttach,IT-32-BZ-10,Monti  di Fundres orientali,yes,Speikboden,0.0,46.95123,11.91551
+IT,Sand in Taufers (Campo Tures),sand-in-taufers-campo-tures,IT-32-BZ-11,Gruppo della Cima Dura,yes,Speikboden,1.9,46.91936,11.95586
+IT,Percha (Perca),percha-perca,IT-32-BZ-12,Catena delle Vedrette di Ries,yes,Kronplatz (Plan de Corones),0.4,46.79297,11.98251
+IT,Rein (Riva di Tures),rein-riva-di-tures,IT-32-BZ-12,Catena delle Vedrette di Ries,yes,Rein in Taufers (Riva di Tures),0.2,46.94885,12.06561
+IT,St. Magdalena (Santa Magdalena),st-magdalena-santa-magdalena,IT-32-BZ-13,Alpi del Defereggen occidentali,yes,St. Magdalena (Gsies/Valle di Casies),0.8,46.83453,12.23948
+IT,Troblach (Dobbiaco),troblach-dobbiaco,IT-32-BZ-13,Alpi del Defereggen occidentali,yes,Rienz – Toblach (Dobbiaco),1.1,46.73523,12.22092
+IT,Vierschach (Versciaco),vierschach-versciaco,IT-32-BZ-13,Alpi del Defereggen occidentali,yes,Drei Zinnen Sextner Dolomiten,0.3,46.73249,12.33053
+IT,Weksberg - Taisten,weksberg-taisten,IT-32-BZ-13,Alpi del Defereggen occidentali,yes,,,46.75524,12.1082
+IT,Gomagoi,gomagoi,IT-32-BZ-14,Gruppo dell'Ortles,yes,Furkel – Trafoi (Stilfs),2.5,46.57697,10.54059
+IT,Sulden (Solda),sulden-solda,IT-32-BZ-14,Gruppo dell'Ortles,yes,Sulden am Ortler (Solda all'Ortles),0.0,46.52242,10.59035
+IT,Trafoi,trafoi,IT-32-BZ-14,Gruppo dell'Ortles,yes,Furkel – Trafoi (Stilfs),0.1,46.55096,10.51005
+IT,Kuppelwies (Pracupola),kuppelwies-pracupola,IT-32-BZ-15,Val d'Ultimo,yes,Schwemmalm,0.3,46.53003,10.95926
+IT,Lana (Bozen),lana-bozen,IT-32-BZ-15,Val d'Ultimo,yes,Vigiljoch (Monte San Vigilio),1.7,46.60939,11.15591
+IT,Passo Oclini,passo-oclini,IT-32-BZ-17,Dolomiti di Fiemme settentrionali,yes,Jochgrimm (Passo Oclini),0.0,46.34679,11.45306
+IT,Carezza (Karersee),carezza-karersee,IT-32-BZ-18,Dolomiti di Gardena,yes,Carezza Ski,0.2,46.40984,11.58789
+IT,Castelrotto (Kastelruth),castelrotto-kastelruth,IT-32-BZ-18,Dolomiti di Gardena,yes,Alpe di Siusi (Seiser Alm),2.9,46.56686,11.56174
+IT,Colfosco (Kolfuschg),colfosco,IT-32-BZ-18,Dolomiti di Gardena,yes,Alta Badia,0.0,46.55354,11.85597
+IT,Compaccio (Compatsch),compaccio-compatsch,IT-32-BZ-18,Dolomiti di Gardena,yes,Alpe di Siusi (Seiser Alm),0.0,46.54247,11.61663
+IT,Corvara (Kurfar),corvara-kurfar,IT-32-BZ-18,Dolomiti di Gardena,yes,Alta Badia,0.3,46.55228,11.8743
+IT,La Villa (Stern),la-villa-stern,IT-32-BZ-18,Dolomiti di Gardena,yes,Alta Badia,0.0,46.58526,11.90281
+IT,Nova Levante (Welschnofen),nova-levante-welschnofen,IT-32-BZ-18,Dolomiti di Gardena,yes,Carezza Ski,0.7,46.43017,11.53463
+IT,Ortisei (St. Ulrich),ortisei-st-ulrich,IT-32-BZ-18,Dolomiti di Gardena,yes,Alpe di Siusi (Seiser Alm),0.4,46.57377,11.66567
+IT,Santa Cristina (St. Christina),santa-cristina-st-christina,IT-32-BZ-18,Dolomiti di Gardena,yes,Saslong - Dantercepies,0.3,46.55855,11.72216
+IT,Seis am Schlern (Siusi allo Sciliar),seis-am-schlern-siusi-allo-sciliar,IT-32-BZ-18,Dolomiti di Gardena,yes,Alpe di Siusi (Seiser Alm),0.4,46.54347,11.56057
+IT,Selva (Wolkenstein),selva-wolkenstein,IT-32-BZ-18,Dolomiti di Gardena,yes,Saslong - Dantercepies,0.1,46.55725,11.75675
+IT,St. Andrea (San Andrea),st-andrea-san-andrea,IT-32-BZ-18,Dolomiti di Gardena,yes,Plose – Brixen (Bressanone),0.3,46.69996,11.67882
+IT,Völs am Schlern (Fiè allo Sciliar),vols-am-schlern-fie-allo-sciliar,IT-32-BZ-18,Dolomiti di Gardena,yes,,,46.51726,11.5044
+IT,Obereggen,obereggen,IT-32-BZ-18-02,Dolomiti di Gardena,yes,Obereggen (Latemar),0.0,46.38419,11.52825
+IT,Armentarola,armentarola,IT-32-BZ-19,Dolomiti di Braies,yes,Alta Badia,0.0,46.56063,11.95422
+IT,Badia,badia,IT-32-BZ-19,Dolomiti di Braies,yes,Alta Badia,0.0,46.61157,11.89594
+IT,Bruneck (Brunico),bruneck-brunico,IT-32-BZ-19,Dolomiti di Braies,yes,Kronplatz (Plan de Corones),2.3,46.79331,11.93066
+IT,Niederdorf (Villabassa),niederdorf-villabassa,IT-32-BZ-19,Dolomiti di Braies,yes,Rienz – Toblach (Dobbiaco),2.0,46.73725,12.17721
+IT,Olang (Valdaora),olang-valdaora,IT-32-BZ-19,Dolomiti di Braies,yes,Kronplatz (Plan de Corones),1.4,46.76393,12.02538
+IT,Pikolein (Piccolino),pikolein-piccolino,IT-32-BZ-19,Dolomiti di Braies,yes,Kronplatz (Plan de Corones),0.2,46.68858,11.89585
+IT,Reischach,reischach,IT-32-BZ-19,Dolomiti di Braies,yes,Kronplatz (Plan de Corones),0.3,46.77545,11.94998
+IT,San Cassiano (St. Kassian),san-cassiano-st-kassian,IT-32-BZ-19,Dolomiti di Braies,yes,Alta Badia,0.2,46.57083,11.93656
+IT,St. Vigil (San Vigilio),st-vigil-san-vigilio,IT-32-BZ-19,Dolomiti di Braies,yes,Kronplatz (Plan de Corones),0.0,46.70003,11.93318
+IT,Innichen (San Candido),innichen-san-candido,IT-32-BZ-20,Dolomiti di Sesto,yes,Haunold (Baranci) – Innichen (San Candido),0.2,46.73213,12.28011
+IT,Moos (Moso),moos-moso,IT-32-BZ-20,Dolomiti di Sesto,yes,Drei Zinnen Sextner Dolomiten,0.3,46.69003,12.36803
+IT,Sexten (Sesto),sexten-sesto,IT-32-BZ-20,Dolomiti di Sesto,yes,Drei Zinnen Sextner Dolomiten,0.3,46.70048,12.35257
+IT,Carisolo,carisolo,IT-32-TN-01,Adamello - Presanella,yes,Campiglio Dolomiti di Brenta,0.4,46.16766,10.75979
+IT,Norge,norge,IT-32-TN-03,Bondone e Stivo,yes,Monte Bondone,0.2,46.04621,11.06481
+IT,Vaneze,vaneze,IT-32-TN-03,Bondone e Stivo,yes,Monte Bondone,0.0,46.05103,11.06991
+IT,Vason,vason,IT-32-TN-03,Bondone e Stivo,yes,Monte Bondone,0.0,46.03995,11.05753
+IT,Campo Carlo Magno,campo-carlo-magno,IT-32-TN-04,Brenta settentrionale - Peller,yes,Campiglio Dolomiti di Brenta,0.0,46.24296,10.83892
+IT,Dimaro,dimaro,IT-32-TN-04,Brenta settentrionale - Peller,yes,Campiglio Dolomiti di Brenta,2.5,46.32505,10.87295
+IT,Folgàrida,folgarida,IT-32-TN-04,Brenta settentrionale - Peller,yes,Campiglio Dolomiti di Brenta,0.0,46.30007,10.86657
+IT,Madonna di Campiglio,madonna-di-campiglio,IT-32-TN-04,Brenta settentrionale - Peller,yes,Campiglio Dolomiti di Brenta,0.3,46.22612,10.82701
+IT,Sant'Antonio di Mavignola,santantonio-di-mavignola,IT-32-TN-04,Brenta settentrionale - Peller,yes,Campiglio Dolomiti di Brenta,1.5,46.19062,10.78821
+IT,Molveno,molveno,IT-32-TN-05,Brenta meridionale,yes,Molveno Pradel,0.2,46.14233,10.96439
+IT,Pinzolo,pinzolo,IT-32-TN-05,Brenta meridionale,yes,Campiglio Dolomiti di Brenta,0.3,46.15803,10.76466
+IT,Bertoldi,bertoldi,IT-32-TN-06,Folgaria - Lavarone,yes,Lavarone - Luserna,0.0,45.95083,11.26355
+IT,Folgaria,folgaria,IT-32-TN-06,Folgaria - Lavarone,yes,Folgaria - Fiorentini,0.9,45.91696,11.17385
+IT,Lavarone,lavarone,IT-32-TN-06,Folgaria - Lavarone,yes,Lavarone - Luserna,1.0,45.93831,11.27406
+IT,Lusern (Luserna),lusern-luserna,IT-32-TN-06,Folgaria - Lavarone,yes,,,45.92234,11.32249
+IT,Castello Tesino,castello-tesino,IT-32-TN-08,Lagorai meridionale,yes,,,46.06243,11.63204
+IT,Cavalese,cavalese,IT-32-TN-09,Latemar,yes,Alpe Cermis,0.6,46.28939,11.45805
+IT,Pampeago,pampeago,IT-32-TN-09,Latemar,yes,Obereggen (Latemar),0.0,46.3413,11.53921
+IT,Stava,stava,IT-32-TN-09,Latemar,yes,,,46.31739,11.50256
+IT,Tesero,tesero,IT-32-TN-09,Latemar,yes,Alpe Cermis,2.8,46.29182,11.51166
+IT,Levico Terme,levico-terme,IT-32-TN-10,Marzola - Valsugana,yes,,,46.01202,11.30631
+IT,Andalo,andalo,IT-32-TN-11,Paganella,yes,Paganella,0.2,46.16582,11.00537
+IT,Fai della Paganella,fai-della-paganella,IT-32-TN-11,Paganella,yes,Paganella,1.3,46.17527,11.07103
+IT,Mosee-Bucaneve,mosee-bucaneve,IT-32-TN-12,Prealpi,yes,Altopiano di Brentonico,0.2,45.78839,10.91967
+IT,Polsa,polsa,IT-32-TN-12,Prealpi,yes,Altopiano di Brentonico,0.4,45.78384,10.94464
+IT,San Valentino,san-valentino,IT-32-TN-12,Prealpi,yes,Altopiano di Brentonico,0.3,45.78238,10.9083
+IT,Bellamonte,bellamonte,IT-32-TN-13,Primiero - Pale di S. Martino,yes,Alpe Lusia,1.6,46.31399,11.66538
+IT,Passo Rolle,passo-rolle,IT-32-TN-13,Primiero - Pale di S. Martino,yes,Passo Rolle/Castellazzo,0.0,46.29641,11.78624
+IT,San Martino di Castrozza,san-martino-di-castrozza,IT-32-TN-13,Primiero - Pale di S. Martino,yes,San Martino di Castrozza / Rosetta,0.0,46.26221,11.80344
+IT,Alba,alba,IT-32-TN-16,Valle di Fassa,yes,Col Rodella - Passo Pordoi,0.3,46.46182,11.78408
+IT,Campitello di Fassa,campitello-di-fassa,IT-32-TN-16,Valle di Fassa,yes,Col Rodella - Passo Pordoi,0.2,46.47494,11.74235
+IT,Canazei,canazei,IT-32-TN-16,Valle di Fassa,yes,Col Rodella - Passo Pordoi,0.4,46.47521,11.76961
+IT,Moena,moena,IT-32-TN-16,Valle di Fassa,yes,Alpe Lusia,0.2,46.37687,11.65934
+IT,Penia,penia,IT-32-TN-16,Valle di Fassa,yes,Ciampac/Buffaure,0.8,46.45773,11.79981
+IT,Pera,pera,IT-32-TN-16,Valle di Fassa,yes,Catinaccio/Ciampedie,0.1,46.43962,11.69351
+IT,Pozza di Fassa,pozza-di-fassa,IT-32-TN-16,Valle di Fassa,yes,Ciampac/Buffaure,0.5,46.43033,11.68966
+IT,Predazzo,predazzo,IT-32-TN-16,Valle di Fassa,yes,Obereggen (Latemar),1.4,46.31476,11.60142
+IT,San Pellegrino,san-pellegrino,IT-32-TN-16,Valle di Fassa,yes,Passo San Pellegrino/Falcade,0.0,46.37769,11.78695
+IT,Vigo di Fassa,vigo-di-fassa,IT-32-TN-16,Valle di Fassa,yes,Catinaccio/Ciampedie,0.3,46.42072,11.67631
+IT,Commezzadura,commezzadura,IT-32-TN-19,"Sole, Pejo e Rabbi",yes,Campiglio Dolomiti di Brenta,0.2,46.32138,10.83968
+IT,Marilleva,marilleva,IT-32-TN-19,"Sole, Pejo e Rabbi",yes,Campiglio Dolomiti di Brenta,0.1,46.31484,10.81421
+IT,Marilleva 1400,marilleva-1400,IT-32-TN-19,"Sole, Pejo e Rabbi",yes,Campiglio Dolomiti di Brenta,0.0,46.30161,10.81095
+IT,Mezzana,mezzana,IT-32-TN-19,"Sole, Pejo e Rabbi",yes,Campiglio Dolomiti di Brenta,0.9,46.31728,10.80072
+IT,Passo del Tonale,passo-del-tonale,IT-32-TN-19,"Sole, Pejo e Rabbi",yes,Passo Tonale,0.0,46.25974,10.58662
+IT,Peio,peio,IT-32-TN-19,"Sole, Pejo e Rabbi",yes,Pejo 3000,0.5,46.36194,10.67491
+IT,Peio Fonti,peio-fonti,IT-32-TN-19,"Sole, Pejo e Rabbi",yes,Pejo 3000,0.2,46.35406,10.66676
+IT,Alleghe,alleghe,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Ski Civetta,0.0,46.40754,12.02401
+IT,Arabba,arabba,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Passo Fedaia - Marmolada,0.0,46.49688,11.87439
+IT,Falcade,falcade,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Passo San Pellegrino/Falcade,0.4,46.35204,11.86144
+IT,Malga Ciapela,malga-ciapela,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Passo Fedaia - Marmolada,0.3,46.42922,11.91141
+IT,Mareson,mareson,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Ski Civetta,0.5,46.39006,12.10662
+IT,Palafavera,palafavera,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Ski Civetta,0.0,46.40159,12.10182
+IT,Passo di Campolongo,passo-di-campolongo,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Alta Badia,0.0,46.51999,11.87412
+IT,Pescul,pescul,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Ski Civetta,0.0,46.43791,12.07063
+IT,Santa Fosca,santa-fosca,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Ski Civetta,1.0,46.44462,12.06235
+IT,Selva di Cadore,selva-di-cadore,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Ski Civetta,2.3,46.45112,12.0366
+IT,Zoldo Alto,zoldo-alto,IT-34-BL-01,Dolomiti Agordine e Zoldano,yes,Ski Civetta,1.0,46.37459,12.12783
+IT,Cortina d'Ampezzo,cortina-dampezzo,IT-34-BL-02,Dolomiti di Ampezzo,yes,Cortina - Monte Cristallo,0.3,46.53871,12.13649
+IT,San Vito di Cadore,san-vito-di-cadore,IT-34-BL-02,Dolomiti di Ampezzo,yes,Ski San Vito,0.4,46.45742,12.20863
+IT,Auronzo di Cadore,auronzo-di-cadore,IT-34-BL-03,Dolomiti di Comelico,yes,Auronzo - Monte Agudo,0.2,46.55763,12.42559
+IT,Misurina,misurina,IT-34-BL-03,Dolomiti di Comelico,yes,Misurina - Col de Varda,0.2,46.57981,12.25116
+IT,Padola,padola,IT-34-BL-03,Dolomiti di Comelico,yes,Val Comelico,0.1,46.60515,12.48044
+IT,Belluno,belluno,IT-34-BL-06,Prealpi Bellunesi,yes,,,46.14753,12.21732
+IT,Nevegal,nevegal,IT-34-BL-06,Prealpi Bellunesi,yes,Alpe del Nevegal,0.0,46.09543,12.28987
+IT,Passo Croce D'aune,passo-croce-daune,IT-34-BL-06,Prealpi Bellunesi,yes,Monte Avena - Croce d´Aune,0.6,46.06393,11.8303
+IT,Pedavena,pedavena,IT-34-BL-06,Prealpi Bellunesi,yes,,,46.03757,11.8827
+IT,Enego,enego,IT-34-VI-01,Prealpi Vicentine,yes,Val Maron – Enego 2000,2.2,45.93959,11.70885
+IT,Enego 2000,enego-2000,IT-34-VI-01,Prealpi Vicentine,yes,Val Maron – Enego 2000,0.0,45.94975,11.64929
+IT,Fiorentini,fiorentini,IT-34-VI-01,Prealpi Vicentine,yes,Folgaria - Fiorentini,0.0,45.89725,11.26207
+IT,Fongara,fongara,IT-34-VI-01,Prealpi Vicentine,yes,Recoaro Mille,0.4,45.67641,11.23062
+IT,Gallio,gallio,IT-34-VI-01,Prealpi Vicentine,yes,Melette 2000,2.9,45.89327,11.54707
+IT,Mezzaselva,mezzaselva,IT-34-VI-01,Prealpi Vicentine,yes,,,45.87025,11.43003
+IT,Pizzegoro,pizzegoro,IT-34-VI-01,Prealpi Vicentine,yes,Recoaro Mille,0.5,45.68342,11.23009
+IT,Roana,roana,IT-34-VI-01,Prealpi Vicentine,yes,,,45.8778,11.46063
+IT,Tunche,tunche,IT-34-VI-01,Prealpi Vicentine,yes,Recoaro Mille,0.0,45.68192,11.22262
+IT,Bosco Chiesanuova,bosco-chiesanuova,IT-34-VR-01,Prealpi Veronesi,yes,,,45.6179,11.0286
+IT,Malcesine,malcesine,IT-34-VR-01,Prealpi Veronesi,yes,Monte Baldo,0.5,45.76161,10.81085
+IT,Piancavallo,piancavallo,IT-36-PN-01,Prealpi Carniche Occidentali,yes,Piancavallo - Val dei Sass,0.1,46.10902,12.52122
+IT,Forni di Sopra,forni-di-sopra,IT-36-UD-01,Alpi Carniche Occidentali,yes,Forni di Sopra - Sauris,0.4,46.42408,12.57674
+IT,Sappada,sappada,IT-36-UD-01,Alpi Carniche Occidentali,yes,Sappada Dolomiti,0.2,46.56715,12.69184
+IT,Ravascletto,ravascletto,IT-36-UD-02,Alpi Carniche Orientali,yes,Ravascletto - Zoncolan,0.2,46.52319,12.92188
+IT,Camporosso in Valcanale,camporosso-in-valcanale,IT-36-UD-03,Alpi Giulie senza Canin,yes,Tarvisio – Monte Lussari,0.8,46.50861,13.52522
+IT,Tarvisio,tarvisio,IT-36-UD-03,Alpi Giulie senza Canin,yes,Tarvisio – Monte Lussari,0.5,46.50492,13.57564
+IT,Valbruna,valbruna,IT-36-UD-03,Alpi Giulie senza Canin,yes,Tarvisio – Monte Lussari,1.1,46.4891,13.49154
+IT,Sella Nevea,sella-nevea,IT-36-UD-04,Canin,yes,Sella Nevea - Kanin,0.0,46.38946,13.47507
+IT,Abetone,abetone,,,no,Abetone/Val di Luce,0.2,44.14663,10.66408
+IT,Baceno,baceno,,,no,,,46.25962,8.31886
+IT,Balze,balze,,,no,Monte Fumaiolo – Le Balze,1.9,43.77671,12.09065
+IT,Biella,biella,,,no,,,45.55748,8.05991
+IT,Bosco,bosco,,,no,,,44.44483,10.03588
+IT,Boscolungo,boscolungo,,,no,Abetone/Val di Luce,0.4,44.13993,10.67287
+IT,Caldirola,caldirola,,,no,Caldirola – Monte Gropà,0.2,44.72499,9.15
+IT,Calvillano,calvillano,,,no,Eremo di Monte Carpegna,2.3,43.82317,12.35057
+IT,Campigna,campigna,,,no,Campigna – Montefalco,2.4,43.87209,11.74604
+IT,Campodolcino,campodolcino,,,no,Madesimo / Valchiavenna,1.2,46.40387,9.35127
+IT,Careggine,careggine,,,no,Alpi Apuane (Monte la Cima),2.8,44.12066,10.32543
+IT,Casa Matti,casa-matti,,,no,Ski Passo Penice,0.9,44.80795,9.32345
+IT,Casone,casone,,,no,Castiglione di Garfagnana,0.1,44.21223,10.4451
+IT,Cutigliano,cutigliano,,,no,Doganaccia 2000,0.1,44.09985,10.75697
+IT,Doccia del Cimone,doccia-del-cimone,,,no,Fiumalbo – Doccia,0.1,44.19021,10.67183
+IT,Doganaccia,doganaccia,,,no,Doganaccia 2000,0.1,44.12055,10.77413
+IT,Domodossola,domodossola,,,no,Domobianca,2.8,46.1174,8.28926
+IT,Faidello,faidello,,,no,Abetone/Val di Luce,0.1,44.15602,10.64818
+IT,Febbio,febbio,,,no,Febbio 2000 – Monte Cusna,0.9,44.30497,10.43148
+IT,Fiumalbo,fiumalbo,,,no,Fiumalbo – Doccia,2.2,44.17924,10.64816
+IT,Gromo,gromo,,,no,Spiazzi di Gromo,2.1,45.96546,9.92828
+IT,La Cà,la-ca,,,no,,,44.17099,10.85065
+IT,La Regine,la-regine,,,no,Abetone/Val di Luce,0.1,44.13116,10.68761
+IT,Lagdei,lagdei,,,no,Lagdei/Lago Santo,0.0,44.41153,10.0095
+IT,Le Polle,le-polle,,,no,Cimone – Montecreto/Le Polle,0.1,44.21673,10.69184
+IT,Ligonchio,ligonchio,,,no,Ski Ospitaletto,2.9,44.31707,10.3422
+IT,Lizzano in Belvedere,lizzano-in-belvedere,,,no,,,44.16259,10.89275
+IT,Locana,locana,,,no,Alpe Cialma,2.1,45.41666,7.45816
+IT,Monesi di Triora,monesi-di-triora,,,no,Monesi,0.0,44.07526,7.74607
+IT,Montecreto,montecreto,,,no,Cimone – Montecreto/Le Polle,0.6,44.24638,10.71701
+IT,Montemiscoso,montemiscoso,,,no,Ventasso Laghi,2.2,44.40508,10.27006
+IT,Ospitaletto,ospitaletto,,,no,Ski Ospitaletto,0.2,44.29845,10.31685
+IT,Paesana,paesana,,,no,,,44.68321,7.27224
+IT,Passo Penice,passo-penice,,,no,Ski Passo Penice,0.0,44.79783,9.32846
+IT,Pian del Falco,pian-del-falco,,,no,Pian del Falco – Sestola,0.0,44.22192,10.7633
+IT,Piane di Mocogno,piane-di-mocogno,,,no,Sciovia Piane di Mocogno,0.1,44.28759,10.66494
+IT,Pievepelago,pievepelago,,,no,,,44.2061,10.61795
+IT,Piobbico,piobbico,,,no,Monte Nerone,2.7,43.58753,12.51116
+IT,Prato Spilla,prato-spilla,,,no,Pratospilla,0.1,44.36118,10.11171
+IT,Ramiseto,ramiseto,,,no,,,44.41332,10.27514
+IT,Rescadore,rescadore,,,no,Febbio 2000 – Monte Cusna,0.1,44.29714,10.42855
+IT,Rigoso,rigoso,,,no,Pratospilla,2.3,44.36891,10.13699
+IT,Riolunato,riolunato,,,no,,,44.23166,10.65296
+IT,Rocca d'Aveto,rocca-daveto,,,no,Monte Bue,0.1,44.5523,9.47206
+IT,Roncoscaglia,roncoscaglia,,,no,Pian del Falco – Sestola,2.2,44.24159,10.74424
+IT,Sant'Annapelago,santanna-pelago,,,no,Sant'Annapelago,0.1,44.19029,10.55162
+IT,Santo Stefano d'Aveto,santo-stefano-daveto,,,no,Monte Bue,1.6,44.54762,9.45297
+IT,Schia,schia,,,no,Schia – Monte Caio,0.1,44.47582,10.17933
+IT,Sestola,sestola,,,no,Pian del Falco – Sestola,0.4,44.22757,10.77156
+IT,Stresa,stresa,,,no,,,45.88522,8.53187
+IT,Val del Dardegna,val-del-dardegna,,,no,Corno alle Scale,1.7,44.14854,10.82308
+IT,Val di Luce,val-di-luce,,,no,Abetone/Val di Luce,0.0,44.13226,10.63002
+IT,Varzo,varzo,,,no,,,46.20827,8.24894
+IT,Ventasso,ventasso,,,no,Ventasso Laghi,0.0,44.38581,10.27504
+IT,Vianova,vianova,,,no,Alpi Apuane (Monte la Cima),0.1,44.09587,10.31743
+IT,Vidiciatico,vidiciatico,,,no,,,44.1697,10.87559
+IT,Villaggio degli Aracci,villaggio-degli-aracci,,,no,Zum Zeri,1.4,44.37957,9.76925
+IT,Villagrande,villagrande,,,no,,,43.8417,12.35709
+IT,Zeri,zeri,,,no,,,44.35291,9.76258
+FR,Abondance,abondance,FR-01,Chablais,yes,L’Essert,0.2,46.27782,6.72072
+FR,Avoriaz,avoriaz,FR-01,Chablais,yes,Avoriaz - Châtel - Morgins - Champéry,0.0,46.19176,6.77529
+FR,Bellevaux-Hirmentaz,bellevaux-hirmentaz,FR-01,Chablais,yes,Hirmentaz/Les Habères,0.0,46.24663,6.50587
+FR,Bernex,bernex,FR-01,Chablais,yes,Bernex - Dent d'Oche,0.4,46.35909,6.68581
+FR,Chaîne d'Or,chaine-dor,FR-01,Chablais,yes,Les Brasses,0.0,46.17456,6.45128
+FR,Châtel,chatel,FR-01,Chablais,yes,Avoriaz - Châtel - Morgins - Champéry,0.8,46.2656,6.83103
+FR,Flaine,flaine,FR-01,Chablais,yes,Le Grand Massif,0.6,46.00617,6.68442
+FR,Habère-Poche,habere-poche,FR-01,Chablais,yes,Hirmentaz/Les Habères,0.5,46.24981,6.47245
+FR,La Chapelle d'Abondance,la-chapelle-dabondance,FR-01,Chablais,yes,Crêt-Béni/La Combe,0.2,46.29532,6.7909
+FR,La Chèvrerie,la-chevrerie,FR-01,Chablais,yes,Roc d'Enfer,0.0,46.2111,6.57428
+FR,Le Praz de Lys,praz-de-lys,FR-01,Chablais,yes,Praz de Lys - Sommand,0.0,46.14438,6.58981
+FR,Les Carroz,les-carroz,FR-01,Chablais,yes,Le Grand Massif,0.3,46.02573,6.63774
+FR,Les Chenevières,les-chenevieres,FR-01,Chablais,yes,Les Brasses,0.3,46.16766,6.46506
+FR,Les Gets,les-gets,FR-01,Chablais,yes,Morzine - Les Gets,0.0,46.15525,6.66627
+FR,Les Places,les-places,FR-01,Chablais,yes,Les Brasses,0.0,46.18118,6.44098
+FR,Montriond,montriond,FR-01,Chablais,yes,Avoriaz - Châtel - Morgins - Champéry,1.2,46.19952,6.69162
+FR,Morillon,morillon,FR-01,Chablais,yes,Le Grand Massif,0.5,46.08687,6.67892
+FR,Morillon 1100,morillon-1100,FR-01,Chablais,yes,Le Grand Massif,0.0,46.06589,6.67166
+FR,Morzine,morzine,FR-01,Chablais,yes,Morzine - Les Gets,0.3,46.1823,6.70181
+FR,Onnion,onnion,FR-01,Chablais,yes,Les Brasses,1.0,46.17127,6.47977
+FR,Passy,passy,FR-01,Chablais,yes,Passy Plaine Joux,2.9,45.93819,6.70692
+FR,Plaine Joux,plaine-joux,FR-01,Chablais,yes,Passy Plaine Joux,0.1,45.95113,6.73988
+FR,Saint Jean d'Aulps,saint-jean-daulps,FR-01,Chablais,yes,Roc d'Enfer,1.2,46.23262,6.65616
+FR,Samoëns,samoens,FR-01,Chablais,yes,Le Grand Massif,0.3,46.0827,6.723
+FR,Samoëns Station,samoens-station,FR-01,Chablais,yes,Le Grand Massif,0.0,46.05297,6.69848
+FR,Sixt-Fer-à-Cheval,sixt-fer-a-cheval,FR-01,Chablais,yes,Sixt,0.0,46.04791,6.77097
+FR,Sommand,sommand,FR-01,Chablais,yes,Praz de Lys - Sommand,0.0,46.15857,6.54952
+FR,St-Jean d'Aulps Station,st-jean-daulps-station,FR-01,Chablais,yes,Roc d'Enfer,0.1,46.22676,6.64005
+FR,Thollon les Mémises,thollon-les-memises,FR-01,Chablais,yes,Domaine de Thollon Les Mémises,0.8,46.38995,6.70757
+FR,Chinaillon,chinaillon,FR-02,Aravis,yes,Domaine du Grand Bornand,0.3,45.96914,6.44571
+FR,Combloux,combloux,FR-02,Aravis,yes,Les Portes du Mont-Blanc,0.3,45.8978,6.63992
+FR,Cordon,cordon,FR-02,Aravis,yes,Station de ski de Cordon,0.4,45.91824,6.60361
+FR,Flumet,flumet,FR-02,Aravis,yes,Espace Diamant,1.1,45.81799,6.51352
+FR,L'Étale,letale,FR-02,Aravis,yes,Domaine de la Clusaz,0.0,45.85981,6.41587
+FR,La Clusaz,la-clusaz,FR-02,Aravis,yes,Domaine de la Clusaz,0.0,45.9046,6.42583
+FR,La Giettaz,la-giettaz,FR-02,Aravis,yes,Les Portes du Mont-Blanc,2.1,45.86088,6.49615
+FR,Le Grand Bornand,le-grand-bornand,FR-02,Aravis,yes,Domaine du Grand Bornand,0.5,45.94415,6.42943
+FR,Le Plan,le-plan,FR-02,Aravis,yes,Les Portes du Mont-Blanc,0.0,45.87994,6.52553
+FR,Manigod,manigod,FR-02,Aravis,yes,Domaine de la Clusaz,2.8,45.86039,6.3697
+FR,Mont Saxonnex,mont-saxonnexs,FR-02,Aravis,yes,Domaine de Mont Saxonnex,0.4,46.05187,6.48481
+FR,Nancy-sur-Cluses,nancy-sur-cluses,FR-02,Aravis,yes,Romme – Nancy-sur-Cluses,1.2,46.04336,6.57856
+FR,Romme,romme,FR-02,Aravis,yes,Romme – Nancy-sur-Cluses,0.1,46.03012,6.57463
+FR,Saint Jean de Sixt,saint-jean-de-sixt,FR-02,Aravis,yes,Domaine de la Clusaz,2.1,45.92229,6.41033
+FR,Seythenex,seythenex,FR-02,Aravis,yes,La Sambuy,1.8,45.72584,6.29898
+FR,Argentière,argentiere,FR-03,Mont-Blanc,yes,Les Grands Montets,0.3,45.97592,6.92186
+FR,Chamonix,chamonix,FR-03,Mont-Blanc,yes,Brévent-Flégère,1.1,45.93176,6.87568
+FR,Le Tour,le-tour,FR-03,Mont-Blanc,yes,Domaine de Balme,0.9,45.99627,6.93581
+FR,Les Contamines-Montjoie,les-contamines-montjoie,FR-03,Mont-Blanc,yes,Les Contamines/Hauteluce,0.7,45.81762,6.72825
+FR,Les Evettes,les-evettes,FR-03,Mont-Blanc,yes,Espace Diamant,0.3,45.82399,6.54032
+FR,Les Houches,les-houches,FR-03,Mont-Blanc,yes,Domaine des Houches Saint-Gervais,0.9,45.89896,6.80779
+FR,Megève,megeve,FR-03,Mont-Blanc,yes,Megève/Saint Gervais,0.0,45.85574,6.61787
+FR,Praz-sur-Arly,praz-sur-arly,FR-03,Mont-Blanc,yes,Espace Diamant,0.2,45.8368,6.56747
+FR,Saint Gervais les Bains,saint-gervais-les-bains,FR-03,Mont-Blanc,yes,Megève/Saint Gervais,0.1,45.89187,6.71209
+FR,Saint Nicolas de Véroce,saint-nicolas-de-veroce,FR-03,Mont-Blanc,yes,Megève/Saint Gervais,0.2,45.85441,6.72402
+FR,Vallorcine,vallorcine,FR-03,Mont-Blanc,yes,Domaine de Balme,0.4,46.03126,6.92787
+FR,Aillon-le-Jeune,aillon-le-jeune,FR-04,Bauges,yes,Domaine d'Aillon-le-Jeune,1.9,45.61959,6.08348
+FR,Aillon-le-Vieux,aillon-le-vieux,FR-04,Bauges,yes,Aillons-Margériaz,2.4,45.64954,6.09413
+FR,La Féclaz,la-feclaz,FR-04,Bauges,yes,Domaine de la Féclaz,0.3,45.64463,5.98492
+FR,Le Revard,le-revard,FR-04,Bauges,yes,Domaine du Revard,0.1,45.68251,5.97808
+FR,Semnoz,semnoz,FR-04,Bauges,yes,Le Semnoz,0.2,45.80347,6.10511
+FR,Arêches,areches,FR-05,Beaufortain,yes,Arêches Beaufort,0.3,45.6883,6.56833
+FR,Beaufort,beaufort,FR-05,Beaufortain,yes,,,45.71722,6.57439
+FR,Belleville,belleville,FR-05,Beaufortain,yes,Les Contamines/Hauteluce,0.0,45.77408,6.64174
+FR,Bisanne 1500,bisanne-1500,FR-05,Beaufortain,yes,Espace Diamant,0.3,45.73724,6.50228
+FR,Crest-Voland,crest-voland,FR-05,Beaufortain,yes,Espace Diamant,0.0,45.79376,6.50326
+FR,Hauteluce,hauteluce,FR-05,Beaufortain,yes,Espace Diamant,0.0,45.74927,6.5835
+FR,Le Planay,le-planay,FR-05,Beaufortain,yes,Arêches Beaufort,0.0,45.67166,6.54226
+FR,Les Saisies,les-saisies,FR-05,Beaufortain,yes,Espace Diamant,0.0,45.75547,6.54118
+FR,Moûtiers,moutiers,FR-05,Beaufortain,yes,,,45.48087,6.53
+FR,Notre Dame de Bellecombe,notre-dame-de-bellecombe,FR-05,Beaufortain,yes,Espace Diamant,0.1,45.80918,6.51658
+FR,Notre Dame de Bellecombe 1350,notre-dame-de-bellecombe-1350,FR-05,Beaufortain,yes,Espace Diamant,0.0,45.805,6.55043
+FR,Arc 1600,arc-1600,FR-06,Haute-Tarentaise,yes,Les Arcs,0.0,45.59414,6.79284
+FR,Arc 1800,arc-1800,FR-06,Haute-Tarentaise,yes,Les Arcs,0.0,45.57291,6.78174
+FR,Arc 1950,arc-1950,FR-06,Haute-Tarentaise,yes,Les Arcs,0.0,45.57299,6.82716
+FR,Arc 2000,arc-2000,FR-06,Haute-Tarentaise,yes,Les Arcs,0.0,45.57236,6.83242
+FR,Bourg St. Maurice,bourg-st-maurice,FR-06,Haute-Tarentaise,yes,Les Arcs,0.2,45.61628,6.77135
+FR,La Daille,la-daille,FR-06,Haute-Tarentaise,yes,Tignes/Val d'Isère,0.1,45.46153,6.96361
+FR,La Rosière,la-rosiere,FR-06,Haute-Tarentaise,yes,Espace San Bernardo,0.4,45.62656,6.85005
+FR,Le Fornet,le-fornet,FR-06,Haute-Tarentaise,yes,Tignes/Val d'Isère,0.0,45.44967,7.01068
+FR,Plan Peisey,plan-peisey,FR-06,Haute-Tarentaise,yes,Les Arcs,0.0,45.54872,6.76438
+FR,Sainte-Foy en Tarentaise,sainte-foy-en-tarentaise,FR-06,Haute-Tarentaise,yes,Sainte-Foy-Tarentaise,0.0,45.57722,6.89472
+FR,Tignes Le Lac,tignes-le-lac,FR-06,Haute-Tarentaise,yes,Tignes/Val d'Isère,0.0,45.47014,6.90799
+FR,Tignes Les Boisses,tignes-les-boisses,FR-06,Haute-Tarentaise,yes,Tignes/Val d'Isère,0.2,45.49727,6.92612
+FR,Tignes les Brévières,tignes-les-brevieres,FR-06,Haute-Tarentaise,yes,Tignes/Val d'Isère,0.2,45.50814,6.92102
+FR,Tignes Val Claret,tignes-val-claret,FR-06,Haute-Tarentaise,yes,Tignes/Val d'Isère,0.0,45.45563,6.90041
+FR,Val d'Isère,val-disere,FR-06,Haute-Tarentaise,yes,Tignes/Val d'Isère,0.1,45.4475,6.97926
+FR,Vallandry,vallandry,FR-06,Haute-Tarentaise,yes,Les Arcs,0.0,45.55593,6.76384
+FR,Villaroger,villaroger,FR-06,Haute-Tarentaise,yes,Les Arcs,0.0,45.59278,6.87026
+FR,Entremont le Vieux,entremont-le-vieux,FR-07,Chartreuse,yes,Col du Granier,1.1,45.45866,5.88551
+FR,Le Planolet,le-planolet,FR-07,Chartreuse,yes,St. Pierre de Chartreuse - Le Planolet,0.0,45.36938,5.83874
+FR,Le Sappey-en-Chartreuse,le-sappey-en-chartreuse,FR-07,Chartreuse,yes,Domaine du Sappey en Chartreuse,0.3,45.2599,5.77757
+FR,Saint Bernard du Touvet,saint-bernard-du-touvet,FR-07,Chartreuse,yes,Saint Hilaire du Touvet,2.3,45.33264,5.90445
+FR,Saint-Hilaire,saint-hilaire,FR-07,Chartreuse,yes,Saint Hilaire du Touvet,0.4,45.30877,5.8762
+FR,Saint-Pierre-d'Entremont,saint-pierre-dentremont,FR-07,Chartreuse,yes,St. Pierre de Chartreuse - Le Planolet,1.2,45.37932,5.84814
+FR,Saint-Pierre-de-Chartreuse,saint-pierre-de-chartreuse,FR-07,Chartreuse,yes,St. Pierre de Chartreuse - Le Planolet,0.1,45.34329,5.81468
+FR,Allevard,allevard,FR-08,Belledonne,yes,Le Collet d'Allevard,3.0,45.39226,6.06948
+FR,Chamrousse 1650 - Le Recoin,chamrousse-1650-le-recoin,FR-08,Belledonne,yes,Chamrousse,0.2,45.12524,5.87571
+FR,Chamrousse 1700 - Bachat Bouloud,chamrousse-1700-bachat-bouloud,FR-08,Belledonne,yes,Chamrousse,0.3,45.10209,5.87826
+FR,Chamrousse 1750 - Roche-Béranger,chamrousse-1750-roche-beranger,FR-08,Belledonne,yes,Chamrousse,0.0,45.11046,5.87606
+FR,Le Pleynet,le-pleynet,FR-08,Belledonne,yes,Les 7 Laux,0.0,45.27264,6.05579
+FR,Malatrait 1450,malatrait-1450,FR-08,Belledonne,yes,Le Collet d'Allevard,0.0,45.39298,6.10818
+FR,Pipay,pipay,FR-08,Belledonne,yes,Les 7 Laux,0.0,45.26487,6.01595
+FR,Prapoutel,prapoutel,FR-08,Belledonne,yes,Les 7 Laux,0.0,45.25379,5.99526
+FR,Saint-Pierre d'Allevard,saint-pierre-dallevard,FR-08,Belledonne,yes,,,45.374,6.04733
+FR,Albanne,albanne,FR-09,Maurienne,yes,Les Karellis,0.3,45.20779,6.42008
+FR,Albiez le Vieux,albiez-le-vieux,FR-09,Maurienne,yes,Albiez-Montrond,0.4,45.21566,6.33987
+FR,La Toussuire,la-toussuire,FR-09,Maurienne,yes,Les Sybelles,0.1,45.25576,6.26673
+FR,Le Corbier,le-corbier,FR-09,Maurienne,yes,Les Sybelles,0.3,45.24009,6.27018
+FR,Le Mollard,le-mollard,FR-09,Maurienne,yes,Albiez-Montrond,0.0,45.20443,6.33627
+FR,Les Clots,les-clots,FR-09,Maurienne,yes,Galibier Thabor,0.2,45.15743,6.42082
+FR,Les Karellis 1600,les-karellis-1600,FR-09,Maurienne,yes,Les Karellis,0.2,45.22794,6.4051
+FR,Les Verneys,les-verneys,FR-09,Maurienne,yes,Galibier Thabor,0.6,45.14762,6.41894
+FR,Orelle,orelle,FR-09,Maurienne,yes,Les 3 Vallées,1.1,45.2096,6.53333
+FR,Saint-Colomban-des-Villards,saint-colomban-des-villards,FR-09,Maurienne,yes,Les Sybelles,0.5,45.29641,6.23557
+FR,Saint-François,saint-francois,FR-09,Maurienne,yes,Le Grand Domaine,0.1,45.40949,6.34795
+FR,Saint-Jean-d'Arves,saint-jean-darves,FR-09,Maurienne,yes,Les Sybelles,0.6,45.20674,6.26699
+FR,Saint-Sorlin-d'Arves,saint-sorlin-darves,FR-09,Maurienne,yes,Les Sybelles,0.0,45.21968,6.23128
+FR,Valloire,valloire,FR-09,Maurienne,yes,Galibier Thabor,0.0,45.16687,6.4298
+FR,Valmeinier 1500,valmeinier-1500,FR-09,Maurienne,yes,Galibier Thabor,0.0,45.18706,6.47976
+FR,Valmeinier 1800,valmeinier-1800,FR-09,Maurienne,yes,Galibier Thabor,0.0,45.17291,6.49549
+FR,Aime La Plagne,aime-la-plagne,FR-10,Vanoise,yes,La Plagne,0.0,45.51067,6.66709
+FR,Belle Plagne,belle-plagne,FR-10,Vanoise,yes,La Plagne,0.0,45.50798,6.70723
+FR,Brides-les-Bains,brides-les-bains,FR-10,Vanoise,yes,Les 3 Vallées,0.2,45.45247,6.56773
+FR,Champagny en Vanoise,champagny-en-vanoise,FR-10,Vanoise,yes,La Plagne,0.1,45.45398,6.69453
+FR,Courchevel 1550,courchevel-1550,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.422,6.64248
+FR,Courchevel 1650,courchevel-1650,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.41676,6.65107
+FR,Courchevel 1850,courchevel-1850,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.41196,6.6345
+FR,Doucy-Combelouvière,doucy-combelouviere,FR-10,Vanoise,yes,Le Grand Domaine,0.1,45.49957,6.45546
+FR,La Tania,la-tania,FR-10,Vanoise,yes,Les 3 Vallées,0.3,45.43112,6.59612
+FR,Le Praz,le-praz,FR-10,Vanoise,yes,Les 3 Vallées,0.1,45.43259,6.62333
+FR,Les Allues,les-allues,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.43269,6.55571
+FR,Les Coches,les-coches,FR-10,Vanoise,yes,La Plagne,0.0,45.55412,6.72913
+FR,Les Menuires,les-menuires,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.32947,6.53363
+FR,Les Menuires-Les Bruyères,les-menuires-les-bruyeres,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.31376,6.54043
+FR,Les Menuires-Reberty,les-menuires-reberty,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.31683,6.5438
+FR,Montalbert,montalbert,FR-10,Vanoise,yes,La Plagne,0.0,45.5338,6.63715
+FR,Montchavin,montchavin,FR-10,Vanoise,yes,La Plagne,0.0,45.55828,6.73625
+FR,Méribel,meribel,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.39841,6.56963
+FR,Méribel Mottaret,meribel-mottaret,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.37309,6.57855
+FR,Notre-Dame-du-Pré,notre-dame-du-pre,FR-10,Vanoise,yes,Domaine de Notre-Dame-du-Pré,0.1,45.51147,6.59442
+FR,Peisey-Nancroix,peisey-nancroix,FR-10,Vanoise,yes,Les Arcs,0.3,45.54613,6.75629
+FR,Plagne 1800,plagne-1800,FR-10,Vanoise,yes,La Plagne,0.0,45.51296,6.67797
+FR,Plagne Bellecôte,plagne-bellecote,FR-10,Vanoise,yes,La Plagne,0.0,45.51373,6.69843
+FR,Plagne Centre,plagne-centre,FR-10,Vanoise,yes,La Plagne,0.0,45.50695,6.67668
+FR,Plagne Soleil,plagne-soleil,FR-10,Vanoise,yes,La Plagne,0.0,45.50818,6.68664
+FR,Plagne Village,plagne-village,FR-10,Vanoise,yes,La Plagne,0.0,45.50494,6.6855
+FR,Pralognan-la-Vanoise,pralognan-la-vanoise,FR-10,Vanoise,yes,Pralognan,0.0,45.38482,6.7219
+FR,Saint-François-Longchamp,saint-francois-longchamp,FR-10,Vanoise,yes,Le Grand Domaine,0.2,45.41938,6.36224
+FR,Saint-Martin-de-Belleville,saint-martin-de-belleville,FR-10,Vanoise,yes,Les 3 Vallées,0.2,45.37869,6.50394
+FR,Val Thorens,val-thorens,FR-10,Vanoise,yes,Les 3 Vallées,0.0,45.29818,6.58345
+FR,Valmorel,valmorel,FR-10,Vanoise,yes,Le Grand Domaine,0.0,45.46348,6.44815
+FR,Aussois,aussois,FR-11,Haute-Maurienne,yes,Station de ski Aussois,0.5,45.22973,6.74203
+FR,Bessans,bessans,FR-11,Haute-Maurienne,yes,Domaine Alpin Bessans,0.1,45.32001,6.99276
+FR,Bonneval-sur-Arc,bonneval-sur-arc,FR-11,Haute-Maurienne,yes,Domaine de Bonneval sur Arc,0.4,45.37172,7.05093
+FR,La Norma,la-norma,FR-11,Haute-Maurienne,yes,Domaine de La Norma,0.3,45.20159,6.69778
+FR,Lanslebourg,lanslebourg,FR-11,Haute-Maurienne,yes,Val Cenis,0.1,45.28512,6.87802
+FR,Lanslevillard,lanslevillard,FR-11,Haute-Maurienne,yes,Val Cenis,0.2,45.29062,6.91218
+FR,Termignon,termignon,FR-11,Haute-Maurienne,yes,Val Cenis,0.3,45.27304,6.8145
+FR,Valfréjus,valfrejus,FR-11,Haute-Maurienne,yes,Domaine de Valfréjus,0.0,45.17202,6.65365
+FR,Allemont,allemont,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,2.6,45.12985,6.03897
+FR,Alpe d'Huez,alpe-dhuez,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,0.0,45.09233,6.07009
+FR,Auris en Oisans,auris-en-oisans,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,0.0,45.05448,6.07782
+FR,Huez,huez,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,0.0,45.08235,6.0592
+FR,La Grave,la-grave,FR-12,Grandes-Rousses,yes,La Grave - La Meije,0.2,45.04516,6.30746
+FR,Le Bourg d'Oisans,le-bourg-doisans,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,2.4,45.05692,6.03388
+FR,Le Chazelet,le-chazelet,FR-12,Grandes-Rousses,yes,Chazelet,0.4,45.05384,6.28549
+FR,Maronne,maronne,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,0.0,45.06789,6.06115
+FR,Oz en Oisans,oz-en-oisans,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,0.1,45.13012,6.07224
+FR,Vaujany,vaujany,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,0.0,45.1564,6.08005
+FR,Villar d'Arène,villar-darene,FR-12,Grandes-Rousses,yes,Domaine de Villar d'Arène,0.2,45.04306,6.3362
+FR,Villard-Reculas,villard-reculas,FR-12,Grandes-Rousses,yes,Alpe d'Huez - Grand Domaine,0.1,45.09266,6.03292
+FR,Briançon,briancon,FR-13,Thabor,yes,Serre Chevalier,0.6,44.89835,6.63743
+FR,Chantemerle,chantemerle,FR-13,Thabor,yes,Serre Chevalier,0.2,44.93257,6.58903
+FR,La Salle-les-Alpes,la-salle-les-alpes,FR-13,Thabor,yes,Serre Chevalier,0.5,44.94741,6.56069
+FR,Le Monêtier-les-Bains,le-monetier-les-bains,FR-13,Thabor,yes,Serre Chevalier,0.4,44.97659,6.51307
+FR,Montgenèvre,montgenevre,FR-13,Thabor,yes,Monts de la Luna,0.4,44.93136,6.71915
+FR,Autrans,autrans,FR-14,Vercors,yes,Autrans - Claret,0.3,45.17525,5.54306
+FR,Château-Bernard,chateau-bernard,FR-14,Vercors,yes,Col de l'Arzelier,1.5,44.97477,5.57539
+FR,Clos de la Balme,clos-de-la-balme,FR-14,Vercors,yes,Espace Villard Corrençon,0.0,45.01954,5.5305
+FR,Corrençon-en-Vercors,correncon-en-vercors,FR-14,Vercors,yes,Espace Villard Corrençon,0.0,45.02976,5.52487
+FR,Cote 2000,cote-2000,FR-14,Vercors,yes,Espace Villard Corrençon,0.0,45.04655,5.55745
+FR,Font d'Urle,font-durle,FR-14,Vercors,yes,Font d'Urle - Chaud Clapier,0.3,44.89952,5.32271
+FR,Gresse-en-vercors,gresse-en-vercors,FR-14,Vercors,yes,Domaine de Gresse en Vercors,0.6,44.89883,5.5592
+FR,Lans-en-Vercors,lans-en-vercors,FR-14,Vercors,yes,Domaine de Lans en Vercors,2.2,45.12758,5.58551
+FR,Les Glovettes,les-glovettes,FR-14,Vercors,yes,Espace Villard Corrençon,0.0,45.05156,5.56233
+FR,Montagnes de Lans,montagnes-de-lans,FR-14,Vercors,yes,Domaine de Lans en Vercors,0.0,45.11464,5.60834
+FR,Méaudre,meaudre,FR-14,Vercors,yes,Autrans - Méaudre,0.2,45.12735,5.52567
+FR,Rencurels,rencurel,FR-14,Vercors,yes,Domaine de Rencurel,0.6,45.1038,5.47291
+FR,Vassieux-en-Vercors,vassieux-en-vercors,FR-14,Vercors,yes,,,44.89567,5.37221
+FR,Villard-de-Lans,villard-de-lans,FR-14,Vercors,yes,Espace Villard Corrençon,2.0,45.06919,5.55356
+FR,La Blache,la-blache,FR-15,Oisans,yes,Alpe du Grand Serre,0.0,45.02645,5.86085
+FR,Les Deux Alpes,les-deux-alpes,FR-15,Oisans,yes,Les 2 Alpes,0.0,45.01248,6.12425
+FR,Mont de Lans,mont-de-lans,FR-15,Oisans,yes,Les 2 Alpes,0.1,45.03602,6.13147
+FR,Vénosc,venosc,FR-15,Oisans,yes,Les 2 Alpes,0.0,44.98868,6.1161
+FR,Pelvoux,pelvoux,FR-16,Pelvoux,yes,Pelvoux Vallouise,0.0,44.86364,6.4884
+FR,Puy Saint Vincent 1400,puy-saint-vincent-1400,FR-16,Pelvoux,yes,Puy Saint Vincent,0.4,44.82659,6.49831
+FR,Puy Saint Vincent 1600,puy-saint-vincent-1600,FR-16,Pelvoux,yes,Puy Saint Vincent,0.0,44.81856,6.48428
+FR,Vallouise,vallouise,FR-16,Pelvoux,yes,Pelvoux Vallouise,1.5,44.84636,6.48935
+FR,Abriès,abries,FR-17,Queyras,yes,Domaine d'Abriès,0.1,44.79501,6.92833
+FR,Arvieux,arvieux,FR-17,Queyras,yes,Domaine d'Arvieux,0.7,44.7674,6.73848
+FR,Ceillac,ceillac,FR-17,Queyras,yes,Ceillac en Queyras,3.0,44.67001,6.77479
+FR,Clot La Chalp,clot-la-chalp,FR-17,Queyras,yes,Molines-en-Queyras/Saint-Véran,0.3,44.72139,6.84684
+FR,La Chalp,la-chalp,FR-17,Queyras,yes,Domaine d'Arvieux,0.2,44.7804,6.73674
+FR,Molines-en-Queyras,molines-en-queyras,FR-17,Queyras,yes,Molines-en-Queyras/Saint-Véran,0.8,44.73029,6.84319
+FR,Saint-Véran,saint-veran,FR-17,Queyras,yes,Molines-en-Queyras/Saint-Véran,0.0,44.70086,6.86705
+FR,La Jarjatte,la-jarjatte,FR-18,Devoluy,yes,Lus la Jarjatte,0.0,44.67501,5.757
+FR,La Joue du Loup,la-joue-du-loup,FR-18,Devoluy,yes,Massif de Dévoluy,0.2,44.68798,5.89342
+FR,Laye en Champsaur,laye-en-champsaur,FR-18,Devoluy,yes,Laye,0.5,44.64035,6.08338
+FR,Station de Laye,station-de-laye,FR-18,Devoluy,yes,Laye,0.0,44.64413,6.07445
+FR,Superdévoluy,superdevoluy,FR-18,Devoluy,yes,Massif de Dévoluy,0.4,44.67773,5.92668
+FR,Ancelle,ancelle,FR-19,Champsaur,yes,Station de ski d'Ancelle,0.2,44.62128,6.20331
+FR,Chaillol 1450,chaillol-1450,FR-19,Champsaur,yes,Saint-Michel-de-Chaillol,0.1,44.68182,6.16572
+FR,Chaillol 1600,chaillol-1600,FR-19,Champsaur,yes,Saint-Michel-de-Chaillol,0.0,44.68862,6.16448
+FR,Orcières,orcieres,FR-19,Champsaur,yes,Orcières-Merlette,1.4,44.68444,6.32439
+FR,Orcières Merlette 1850,orcieres-merlette-1850,FR-19,Champsaur,yes,Orcières-Merlette,0.5,44.69595,6.32254
+FR,Saint-Léger-les-Mélèzes,saint-leger-les-melezes,FR-19,Champsaur,yes,Saint Léger,0.3,44.64422,6.19919
+FR,Serre Eyraud,serre-eyraud,FR-19,Champsaur,yes,Serre-Eyraud (Orcières),0.1,44.6788,6.27524
+FR,Crévoux,crevoux,FR-20,Embrunals-Parpaillon,yes,Domaine de Crévoux,0.0,44.54704,6.60766
+FR,Les Orres 1550,les-orres-1550,FR-20,Embrunals-Parpaillon,yes,Les Orres,0.1,44.49726,6.55545
+FR,Les Orres 1650,les-orres-1650,FR-20,Embrunals-Parpaillon,yes,Les Orres,0.0,44.4926,6.55517
+FR,Les Orres 1800,les-orres-1800,FR-20,Embrunals-Parpaillon,yes,Les Orres,0.0,44.4841,6.55302
+FR,Risoul 1850,risoul-1850,FR-20,Embrunals-Parpaillon,yes,La Forêt Blanche,0.2,44.62298,6.63345
+FR,Réallon Station,reallon-station,FR-20,Embrunals-Parpaillon,yes,Réallon,0.2,44.57664,6.36411
+FR,Vars Sainte-Marie,vars-sainte-marie,FR-20,Embrunals-Parpaillon,yes,La Forêt Blanche,0.0,44.59486,6.69025
+FR,Barcelonnette,barcelonnette,FR-21,Ubaye,yes,Le Sauze,2.8,44.38613,6.64918
+FR,La Condamine-Châtelard,la-condamine-chatelard,FR-21,Ubaye,yes,Sainte-Anne la Condamine – La Condamine-Châtelard,2.0,44.45763,6.74538
+FR,Larche,larche,FR-21,Ubaye,yes,Station de Larche,0.1,44.45132,6.84646
+FR,Le Super-Sauze,le-super-sauze,FR-21,Ubaye,yes,Le Sauze,0.0,44.35869,6.68496
+FR,Montclar,montclar,FR-21,Ubaye,yes,Saint Jean Montclar,1.5,44.40528,6.33272
+FR,Pra Loup,pra-loup,FR-21,Ubaye,yes,Espace Lumière,0.0,44.36852,6.60191
+FR,Pra Loup - Molanes,pra-loup-les-molanes,FR-21,Ubaye,yes,Espace Lumière,0.0,44.36109,6.61454
+FR,Saint-Jean,saint-jean,FR-21,Ubaye,yes,Saint Jean Montclar,0.3,44.41228,6.34914
+FR,Sainte-Anne la Condamine,sainte-anne-la-condamine,FR-21,Ubaye,yes,Sainte-Anne la Condamine – La Condamine-Châtelard,0.0,44.46719,6.71976
+FR,Sauze,sauze,FR-21,Ubaye,yes,Le Sauze,0.2,44.37302,6.68027
+FR,Vars les Claux,vars,FR-21,Ubaye,yes,La Forêt Blanche,0.0,44.57357,6.68131
+FR,Allos,allos,FR-22,Haut-Var/Haut-Verdon,yes,Le Seignus,0.8,44.24076,6.62689
+FR,Auron 1600,auron-1600,FR-22,Haut-Var/Haut-Verdon,yes,Auron,0.0,44.22671,6.93271
+FR,Beuil,beuil,FR-22,Haut-Var/Haut-Verdon,yes,Valberg/Beuil les Launes,0.4,44.09485,6.98434
+FR,La Foux d'Allos,la-foux-dallos,FR-22,Haut-Var/Haut-Verdon,yes,Espace Lumière,0.0,44.28919,6.5713
+FR,Les Buisses,les-buisses,FR-22,Haut-Var/Haut-Verdon,yes,Roubion - Les Buisses,0.1,44.08279,7.04102
+FR,Roubion,roubion,FR-22,Haut-Var/Haut-Verdon,yes,Roubion - Les Buisses,1.4,44.09261,7.05018
+FR,Saint-Martin-d'Entraunes,saint-martin-dentraunes,FR-22,Haut-Var/Haut-Verdon,yes,Val Pelens,2.1,44.14198,6.76159
+FR,Valberg,valberg,FR-22,Haut-Var/Haut-Verdon,yes,Valberg/Beuil les Launes,0.6,44.09311,6.93575
+FR,Isola,isola,FR-23,Mercantour,yes,,,44.18571,7.05173
+FR,Isola 2000,isola-2000,FR-23,Mercantour,yes,Domaine d'Isola 2000,0.0,44.18646,7.1593
+FR,Saint Martin Vésubie,saint-martin-vesubie,FR-23,Mercantour,yes,La Colmiane,1.4,44.06912,7.25464
+FR,Saint Étienne de Tinée,saint-etienne-de-tinee,FR-23,Mercantour,yes,Auron,0.4,44.25594,6.9264
+FR,Valdeblore,valdeblore,FR-23,Mercantour,yes,La Colmiane,0.0,44.0708,7.22444
+FR,Andon,andon,,,no,L'Audibergue - La Moulière,1.5,43.77368,6.78917
+FR,Bellefontaine,bellefontaine,,,no,Téléskis des Bellefontaine,0.2,46.55779,6.06832
+FR,Bois-d'Amont,bois-damont,,,no,Les Marmousets/Massif d’Orbe – Bois d’Amont,0.3,46.53573,6.13819
+FR,Bédoin,bedoin,,,no,,,44.12569,5.18124
+FR,Charquemont,charquemont,,,no,La Combe Saint-Pierre,1.8,47.21194,6.82264
+FR,Chaux-Neuve,chaux-neuve,,,no,Téléskis des Chaux Neuve,0.8,46.67935,6.13351
+FR,Chézery-Forens,chezery-forens,,,no,,,46.22229,5.86878
+FR,Combe Saint-Pierre,combe-saint-pierre,,,no,La Combe Saint-Pierre,0.1,47.2015,6.84017
+FR,Crozet,crozet,,,no,Lélex - Crozet,0.3,46.28162,6.0118
+FR,Entre Les Fourgs,entre-les-fourgs,,,no,Entre-les-Fourgs (Jougne),0.0,46.76156,6.41138
+FR,Gap,gap,,,no,,,44.55396,6.07814
+FR,Grand Combe-Châteleu,grand-combe-chateleu,,,no,La Bonade – Grand Combe Chateleu,0.8,47.02464,6.56558
+FR,Gréolières,greolieres,,,no,Gréolières les Neiges,2.5,43.79518,6.94421
+FR,Hauteville-Lompnes,hauteville-lompnes,,,no,Hauteville,1.4,45.97998,5.6026
+FR,Hotonnes,hotonnes,,,no,,,45.99831,5.693
+FR,Jougne,jougne,,,no,Station de Métabief,1.6,46.76447,6.38685
+FR,La Bollène-Vésubie,la-bollene-vesubie,,,no,,,43.99035,7.33179
+FR,La Chaux,la-chaux,,,no,La Cernay Blanche – La Chaux de Gilley,0.4,47.0221,6.43072
+FR,La Darbella,la-darbella,,,no,Massif des Tuffes,0.1,46.44745,6.04473
+FR,La Moulière,la-mouliere,,,no,L'Audibergue - La Moulière,0.4,43.76265,6.76173
+FR,Lajoux,lajouxa,,,no,Téléski de Lajoux,0.2,46.37567,5.97191
+FR,Lamoura,lamoura,,,no,Porte de la Giraude,0.2,46.39442,5.965
+FR,Le Chauffaud,le-chauffaud,,,no,Téléski du Chauffaud,0.5,47.04585,6.70658
+FR,Les Clots 1525,les-clots-1525,,,no,Chabanon,0.2,44.35228,6.30701
+FR,Les Fourgs,les-fourgs,,,no,Téléskis des Fourgs,1.0,46.83569,6.40267
+FR,Les Hôpitaux-Neufs,les-hopitaux-neufs,,,no,Station de Métabief,0.6,46.77499,6.37375
+FR,Les Jouvencelles,les-jouvencelles,,,no,Massif des Tuffes,0.0,46.4519,6.0536
+FR,Les Moussières,les-moussieres,,,no,Téléskis des Moussières,0.2,46.32534,5.88865
+FR,Les Rousses,les-rousses,,,no,Massif du Noirmont,2.7,46.48491,6.06162
+FR,Les Tavins,les-tavins,,,no,Station de Métabief,0.2,46.74347,6.37256
+FR,Longchaumois,longchaumois,,,no,Longchaumois – Rosset,2.5,46.45969,5.93339
+FR,Lélex,lelex,,,no,Lélex - Crozet,0.0,46.30211,5.94077
+FR,Maîche,maiche,,,no,La Goule/Mont Miroir,1.8,47.25065,6.80249
+FR,Menthières,menthieres,,,no,Domaine de Menthières,0.0,46.17599,5.84831
+FR,Mijoux,mijoux,,,no,Val Mijoux,0.0,46.36703,5.9957
+FR,Mont Serein,mont-serein,,,no,Mont Ventoux,0.1,44.18454,5.26734
+FR,Morbier,morbier,,,no,Les Gentianes – Morbier,0.7,46.55776,6.01648
+FR,Morteau,morteau,,,no,,,47.05677,6.60536
+FR,Moulinet,moulinet,,,no,,,43.94215,7.41386
+FR,Mouthe,mouthe,,,no,Mouthe – Massif du Noirmont,1.3,46.71144,6.19397
+FR,Métabief,metabief,,,no,Station de Métabief,0.2,46.77105,6.34894
+FR,Pontarlier,pontarlier,,,no,,,46.91014,6.3495
+FR,Prémanon,premanon,,,no,Massif des Tuffes,1.7,46.46223,6.03135
+FR,Rochejean,rochejean,,,no,Téléskis de Rochejean,0.6,46.74659,6.29334
+FR,Rosset,rosset,,,no,Longchaumois – Rosset,0.1,46.45761,5.96541
+FR,Selonnet,selonnet,,,no,Chabanon,2.4,44.37144,6.31242
+FR,Seyne,seyne,,,no,,,44.35048,6.35919
+FR,Soleilhas,soleilhas,,,no,Vauplane,2.4,43.85685,6.65037
+FR,Station de Chabanon,station-de-chabanon,,,no,Chabanon,0.1,44.34715,6.29594
+FR,Station du Grand Puy,station-du-grand-puy,,,no,Le Grand Puy,0.0,44.32219,6.39325
