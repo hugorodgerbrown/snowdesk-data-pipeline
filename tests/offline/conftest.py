@@ -63,6 +63,7 @@ from apps.accounts.models import Account
 from apps.regions.services.basemap_tiles import MICRO_BAND, lon_lat_to_tile
 from tests.factories import AccountFactory
 from tests.offline.fuzz import OfflineSubject, default_seed, draw_subject
+from tests.offline.page_errors import file_page_error
 from tests.offline.proxy import NetworkRecorder, RecordingProxy
 from tests.seeding import seed_test_dataset
 
@@ -136,6 +137,24 @@ _SLOW_REQUEST_S = 5.0
 # Ask for the update, post SKIP_WAITING (the message sw_register.js posts
 # when it applies a routine update) and wait for the new worker to finish
 # activating, its ``waitUntil`` included.
+# Ask the worker controlling the page whether it holds a warm-cache run of
+# its own (``activation-check``, the question ``sw_register.js`` asks before
+# it posts SKIP_WAITING). The page-side tracker above counts only the runs
+# this page posted; the worker counts every run it holds open, and any one
+# of them stops a new worker activating. ``null`` when nothing answers in
+# 2 s (no controller, or a worker too old to know the message).
+_WORKER_WARMING_JS = """async () => {
+    const controller = navigator.serviceWorker.controller;
+    if (!controller) return null;
+    const channel = new MessageChannel();
+    const answer = new Promise((resolve) => {
+        channel.port1.onmessage = (event) => resolve(!!event.data?.warming);
+    });
+    controller.postMessage({ type: 'activation-check' }, [channel.port2]);
+    return Promise.race([answer, new Promise((r) => setTimeout(() => r(null), 2000))]);
+}"""
+
+
 _APPLY_UPDATE_JS = """async (timeoutMs) => {
     const registration = await navigator.serviceWorker.getRegistration();
     await registration.update();
@@ -529,18 +548,49 @@ class OfflineMapPage:
 
         """
         self.wait_for_requests_to_drain()
+        self.wait_for_worker_warms_to_drain()
         state = self.page.evaluate(_APPLY_UPDATE_JS, timeout_ms)
         if state == "activated":
             return
         open_requests = self._slow_requests()
+        warming = self.page.evaluate(_WORKER_WARMING_JS)
         raise AssertionError(
             f"The {new} worker ended {state!r}, not activated. "
+            f"The old worker reports a warm-cache run open: {warming!r}. "
             + (
-                "Still open, which holds the old worker:\n  "
-                + "\n  ".join(open_requests[:10])
+                "Page requests still open:\n  " + "\n  ".join(open_requests[:10])
                 if open_requests
-                else "No page request was open, so the old worker was idle."
+                else "No page request was open."
             )
+        )
+
+    def wait_for_worker_warms_to_drain(
+        self, timeout_s: float = _UPDATE_DRAIN_TIMEOUT_S
+    ) -> None:
+        """Wait until the controlling worker holds no warm-cache run.
+
+        ``wait_for_requests_to_drain`` sees the runs this page posted. This
+        asks the worker, which counts every run it holds open, since any of
+        them keeps a waiting worker from activating (twice on release runs,
+        v83 and v84: "ended 'installed', not activated" with no page
+        request open). A worker that does not answer counts as drained.
+
+        Args:
+            timeout_s: Seconds to wait before failing.
+
+        Raises:
+            AssertionError: The worker still held a warm-cache run after
+                ``timeout_s``.
+
+        """
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if not self.page.evaluate(_WORKER_WARMING_JS):
+                return
+            self.page.wait_for_timeout(500)
+        raise AssertionError(
+            f"The worker still held a warm-cache run after {timeout_s:.0f}s, "
+            "so it could not hand over to the new one."
         )
 
     # -- Going offline the way a user does ----------------------------------
@@ -1263,33 +1313,14 @@ def offline_map_page(
         **{**browser_context_args, "proxy": network.playwright_proxy()}
     )
     page_errors: list[str] = []
+    # Set once teardown begins closing the context (``file_page_error``).
+    phase = {"closing": False}
     page = context.new_page()
     console_errors: list[str] = []
 
     def _record_page_error(err: Any) -> None:
-        """Record a page error, unless it is an anonymous rejection.
-
-        An unhandled rejection carrying a non-Error value reaches
-        Playwright with no name, no message and no stack — it stringifies
-        to "undefined" and names neither what broke nor where. Under a
-        deliberately severed network the app's own fetch paths (htmx's
-        sendError among them) produce these by design, so failing on one
-        would make every test in this suite permanently red for a reason
-        no one can act on, which is how a suite gets switched off.
-
-        What this guard is actually for is the NAMED error — the
-        template-tag-in-a-JS-comment parse failure, the undefined symbol,
-        the script that died halfway through an offline render and made it
-        look like it worked. Those all carry a message, and those stay
-        fatal. The anonymous ones are still visible, in the console log
-        attached to every failure.
-        """
-        # Anonymous means exactly that: no name and no stack. The message
-        # is not part of the test — a rejection carrying `undefined` has
-        # the message "undefined", which looks like content and is not.
-        if not err.name and not err.stack:
-            return
-        page_errors.append(f"{err.name}: {err.message}\n{err.stack}".strip())
+        """Record a page error the way ``file_page_error`` says."""
+        file_page_error(err, page_errors, phase)
 
     page.on("pageerror", _record_page_error)
     in_flight: dict[Any, float] = {}
@@ -1402,6 +1433,10 @@ def offline_map_page(
             surface.settle_before_close()
         except Exception:  # pragma: no cover - teardown is best-effort
             logger.debug("the page was still busy when teardown closed it")
+        # From here on, a fetch or cache read WebKit reports as cut was cut
+        # by this close, not by the app (see `is_cut_by_close`). Every
+        # other error, and every error raised before this line, still fails.
+        phase["closing"] = True
         context.close()
     assert page_errors == [], (
         "JavaScript errors were raised during the test. An offline render "
