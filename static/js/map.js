@@ -12580,6 +12580,8 @@
       // click would also open the region under it.
       if (window.pwaRouteDraw && window.pwaRouteDraw.isActive()) return;
       if (isOverlayControlEvent(e.originalEvent)) return;
+      // SNOW-1616: a tap on a place-review dot is map_edit_places.js's alone.
+      if (window.pwaEditPlaces && window.pwaEditPlaces.claims(e)) return;
 
       const tap = resolveMapTap(e.point);
       switch (tap.kind) {

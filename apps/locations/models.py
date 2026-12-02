@@ -914,9 +914,10 @@ class PlaceCandidate(BaseModel):
     (built offline by ``build_place_candidates``, loaded by
     ``import_place_candidates``), with its avalanche region, the nearest
     lift and how sure we are that it is already one of our resorts. Staff
-    approve, rename or drop it from chat with the ops tools in
-    ``apps.mcp_server.place_tools``; an approved one becomes a listed
-    ``Location`` and keeps a link to it.
+    approve, rename or drop it on the map (``/map/?edit=places``, SNOW-1616)
+    or from chat with the ops tools in ``apps.mcp_server.place_tools``, both
+    through ``apps.locations.services.place_review``; an approved one becomes
+    a listed ``Location`` and keeps a link to it.
 
     **Operations data, never synced.** The queue is this instance's own; the
     places it produces travel in the feeds as any listed ``Location`` does.

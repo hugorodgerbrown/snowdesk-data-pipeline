@@ -277,6 +277,8 @@ interface Window {
   pwaSkiSnapCore: any;
   /** SNOW-1256: route_draw.js — isActive, start; SNOW-1262: edit(key), discard(key) for a refused offline save. */
   pwaRouteDraw: any;
+  /** SNOW-1616: map_edit_places.js — claims(event), true when a map click is on a place-review dot. */
+  pwaEditPlaces: any;
   /** map.js: the ski-touring layer's switches — tours, summits, show, isShown, isPartShown (SNOW-1285). */
   pwaSkiRoutes: any;
   /** map_placement_focus.js: overlays step aside for a placement mode — enter, exit, isActive. */
@@ -567,6 +569,8 @@ interface Window {
   pwaAlpineReliefCore: any;
   /** static/js/map_layer_tuning_core.js — the staff overlay tuning's maths: FIELDS, TUNING_DEFAULTS, TARGETS, scale, normaliseTuning, reconcile, fadeAnchor, fadeOpacity. Loaded for staff only. */
   pwaMapLayerTuningCore: any;
+  /** static/js/map_edit_places_core.js — the map's place review: dots, leader lines, band colours, the sheet's text and the counter (SNOW-1616). Loaded on ?edit=places only. */
+  pwaEditPlacesCore: any;
   /** static/js/contour_core.js — contour lines traced from the DEM tiles past the border: parseUrl, demTile, interval, heights, stitch, isolines, labels, layers (SNOW-1533). Imported by contour_worker.js only. */
   pwaContourCore: any;
   /** static/js/map_beyond_switzerland.js — the winter map past the border on /map/: splice(), and the relief's tune(values) / tuning() for the staff tuning panel (SNOW-1460). Absent off the flag. */

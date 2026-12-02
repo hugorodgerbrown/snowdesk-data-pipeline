@@ -87,6 +87,10 @@
  * static scanner cannot detect.  An @source inline() directive lists every
  * combination explicitly so the compiler never tree-shakes them. */
 @source inline("bg-status-{warning,error,success,info}-bg {text,ring}-status-{warning,error,success,info}-text");
+/* The inverse pair, for the toast's own buttons (includes/_toast.html: the
+ * action slot's Undo and the CTA's Reload): without it the label is drawn
+ * in a colour the bundle never had, and reads as an empty pill. */
+@source inline("bg-status-{warning,error,success,info}-text text-status-{warning,error,success,info}-bg");
 
 /* ———————————————————————————————————————————
    1. DESIGN TOKENS

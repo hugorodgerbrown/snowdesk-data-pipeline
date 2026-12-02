@@ -21,6 +21,15 @@ The resort editor (SNOW-74, ``?edit=resorts`` on /map/) and the curated
 * ``POST /api/edit/locations/links/<uuid:link_uuid>/unlink/`` — drop one
   link, keeping the location.
 
+And the place review (SNOW-1616, ``?edit=places``), the map's surface over
+``apps.locations.services.place_review``. A candidate is addressed by its
+uuid: its OSM id carries a slash (``node/616748``).
+
+* ``GET  /api/edit/places/queue/``                 — every candidate still
+  to decide (90+ left out) as GeoJSON, with the counts.
+* ``POST /api/edit/places/<uuid>/decide/``         — approve, rename or drop.
+* ``POST /api/edit/places/<uuid>/undo/``           — put it back in the queue.
+
 Moved out of ``apps/public/api.py`` by SNOW-1428
 (docs/decisions/public-splits-by-surface.md). The URL names stay ``api:…``.
 """
@@ -44,7 +53,14 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
-from apps.locations.models import Location, LocationQuerySet, ResortLocation
+from apps.locations.models import (
+    Location,
+    LocationQuerySet,
+    PlaceCandidate,
+    ResortLocation,
+)
+from apps.locations.services import place_review
+from apps.locations.services.places import PlaceIsCurated
 from apps.locations.services.prime import enqueue_location_prime
 from apps.public.bulletin_panels import COUNTRY_NAMES
 from apps.regions.forms import RESORT_DETAIL_FIELDS, ResortDetailsForm
@@ -1493,3 +1509,196 @@ def edit_location_unlink(request: HttpRequest, link_uuid: uuid.UUID) -> JsonResp
     )
     link.delete()
     return JsonResponse(_location_payload(_reload_with_links(location)))
+
+
+# ---------------------------------------------------------------------------
+# The place review (SNOW-1616)
+# ---------------------------------------------------------------------------
+
+# What the map's decisions and undos are recorded with, as their Source.
+_PLACE_REVIEW_SOURCE = "map editor"
+
+
+def _place_feature(candidate: PlaceCandidate) -> dict[str, Any]:
+    """Return one candidate as a GeoJSON point the place review draws.
+
+    Its properties are the review's own row (``place_review.candidate_row``)
+    plus its uuid, its settlement's label and its matched resort's pin as
+    ``[lng, lat]`` (null for a resort with no pin), read through
+    ``Resort.pin_coordinates`` from the joined pin, so no query is made.
+
+    Args:
+        candidate: A queued candidate, as ``place_review.queue`` loads it.
+
+    Returns:
+        The GeoJSON feature.
+
+    """
+    row = place_review.candidate_row(candidate)
+    resort = candidate.matched_resort
+    if resort is not None and row["matched_resort"] is not None:
+        pin = resort.pin_coordinates
+        row["matched_resort"] = {
+            **row["matched_resort"],
+            "pin": [pin[1], pin[0]] if pin is not None else None,
+        }
+    return {
+        "type": "Feature",
+        "geometry": {
+            "type": "Point",
+            "coordinates": [candidate.longitude, candidate.latitude],
+        },
+        "properties": {
+            **row,
+            "uuid": str(candidate.uuid),
+            "settlement_label": candidate.get_settlement_display(),
+        },
+    }
+
+
+@require_GET
+def edit_places_queue(request: HttpRequest) -> JsonResponse:
+    """Return every candidate still to decide, as GeoJSON, with the counts.
+
+    Response shape::
+
+        {
+          "type": "FeatureCollection",
+          "features": [{"type": "Feature", "geometry": {...},
+                        "properties": {candidate-row, "uuid",
+                                       "settlement_label",
+                                       "matched_resort": {"name", "slug",
+                                                          "pin"} | null}}],
+          "counts": {"to_review", "approved", "dropped"}
+        }
+
+    The candidates matching a resort (90+) are left out, as they are of the
+    chat tools' batches. A constant number of queries however long the
+    queue: the region chain and the matched resort's pin are joined.
+
+    Returns 404 unless the request user is a superuser.
+    """
+    _require_edit_map_admin(request)
+    return JsonResponse(
+        {
+            "type": "FeatureCollection",
+            "features": [
+                _place_feature(candidate)
+                for candidate in place_review.queue().order_by("name", "osm_id")
+            ],
+            "counts": place_review.queue_counts(),
+        }
+    )
+
+
+def _parse_place_decision(request: HttpRequest) -> JsonResponse | dict[str, Any]:
+    """Return the decision a POST body asks for, or the 400 to send.
+
+    Args:
+        request: The decide request, its body ``{action, name?}``.
+
+    Returns:
+        ``{action, name}`` checked, or a 400 ``JsonResponse``.
+
+    """
+    error, payload = _parse_edit_body(request)
+    if error is not None:
+        return error
+    action = str(payload.get("action", "")).strip().lower()
+    if action not in place_review.ACTIONS:
+        return JsonResponse(
+            {
+                "error": "invalid_action",
+                "detail": f"action must be one of {', '.join(place_review.ACTIONS)}",
+            },
+            status=400,
+        )
+    name: str | None = None
+    if action == "rename":
+        name = str(payload.get("name") or "").strip()
+        if not name or len(name) > place_review.MAX_NAME_LENGTH:
+            return JsonResponse(
+                {
+                    "error": "invalid_name",
+                    "detail": (
+                        f"A new name is 1 to {place_review.MAX_NAME_LENGTH} characters."
+                    ),
+                },
+                status=400,
+            )
+    return {"action": action, "name": name}
+
+
+@require_POST
+def edit_place_decide(request: HttpRequest, candidate_uuid: uuid.UUID) -> JsonResponse:
+    """Approve, rename or drop one candidate, from its sheet on the map.
+
+    Body: ``{"action": "approve" | "rename" | "drop", "name"?: str}`` —
+    ``name`` for a rename only. An approval always lists the candidate as a
+    place of its own, never merged into its matched resort.
+
+    Response: ``{"result": {review row}, "counts": {...}}``.
+
+    Errors:
+        400 — the body is not a decision.
+        404 — request user is not a superuser, or no such candidate.
+        409 — the review refused it (already decided, no region, …); the
+              ``reason`` says why and nothing was written.
+    """
+    _require_edit_map_admin(request)
+    candidate = get_object_or_404(PlaceCandidate, uuid=candidate_uuid)
+    parsed = _parse_place_decision(request)
+    if isinstance(parsed, JsonResponse):
+        return parsed
+    decision = {"osm_id": candidate.osm_id, "override": False, **parsed}
+    try:
+        outcome = place_review.review(
+            [decision],
+            _PLACE_REVIEW_SOURCE,
+            True,
+            request.user,
+            channel=place_review.MAP_EDITOR,
+        )
+    except place_review.PlaceReviewError as exc:
+        return JsonResponse({"error": "refused", "reason": str(exc)}, status=409)
+    result = outcome["results"][0]
+    if result["refused"]:
+        return JsonResponse(
+            {"error": "refused", "reason": result["refused"]}, status=409
+        )
+    return JsonResponse({"result": result, "counts": place_review.queue_counts()})
+
+
+@require_POST
+def edit_place_undo(request: HttpRequest, candidate_uuid: uuid.UUID) -> JsonResponse:
+    """Put one decided candidate back in the queue, from the map's Undo.
+
+    Undoing an approval takes the place off the list (the row is kept);
+    undoing a drop makes the candidate pending again.
+
+    Response: ``{"uuid": str, "counts": {...}}``.
+
+    Errors:
+        404 — request user is not a superuser, or no such candidate.
+        409 — nothing to undo, or a resort now pins the place; the
+              ``reason`` says why and nothing was written.
+    """
+    _require_edit_map_admin(request)
+    candidate = get_object_or_404(PlaceCandidate, uuid=candidate_uuid)
+    try:
+        place_review.undo(candidate, request.user, _PLACE_REVIEW_SOURCE)
+    except place_review.PlaceReviewError as exc:
+        return JsonResponse({"error": "refused", "reason": str(exc)}, status=409)
+    except PlaceIsCurated:
+        return JsonResponse(
+            {
+                "error": "refused",
+                "reason": (
+                    f"{candidate.name} is now a resort's pin, so it stays listed."
+                ),
+            },
+            status=409,
+        )
+    return JsonResponse(
+        {"uuid": str(candidate.uuid), "counts": place_review.queue_counts()}
+    )

@@ -211,6 +211,7 @@ class TestMapPageBundlesOn:
             ("?layers=exploded", "js/map_exploded.js"),
             ("?edit=resorts", "js/map_edit_resorts.js"),
             ("?edit=locations", "js/map_edit_locations.js"),
+            ("?edit=places", "js/map_edit_places.js"),
         ],
     )
     def test_conditional_scripts_follow_the_map_bundle(
