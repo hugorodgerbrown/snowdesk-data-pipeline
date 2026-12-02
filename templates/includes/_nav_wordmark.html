@@ -1,11 +1,9 @@
 {% comment %}
 templates/includes/_nav_wordmark.html — the nav's Snowdesk wordmark link.
 
-The logo mark and the text wordmark, one link to the flat map (/map/). With
-wears_specs the words are the temporary 3D wordmark
-(includes/_wordmark_3d.html) at the same size, still linking to the flat
-map: the reader switches to 3D from the map itself. includes/nav.html
-decides who gets the specs.
+The logo mark and the text wordmark, one link to the flat map (/map/). The
+reader switches to 3D from the map itself. The temporary 3D-specs wordmark
+(SNOW-1451) was retired on 2 Dec 2026.
 
 SNOW-1540: with brand_prefix it is another product's wordmark, "GPX by
 Snowdesk" on the GPX Explorer: the prefix in the quieter text-text-2 before
@@ -16,7 +14,6 @@ must come from the caller. Without brand_prefix nothing changes.
 Context:
     back_url      from nav.html: set, the wordmark takes the smaller size
                   that sits beside the back link.
-    wears_specs   True for the 3D wordmark.
     brand_prefix  optional words before "Snowdesk" ("GPX by").
     brand_href    with brand_prefix, where the wordmark links to.
 {% endcomment %}
@@ -39,12 +36,6 @@ Context:
     <span class="app-hidden" data-testid="nav-wordmark-words">
         {% if brand_prefix %}
             <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk
-        {% elif wears_specs %}
-            {% if back_url %}
-                {% include "includes/_wordmark_3d.html" with class_extra="h-[19px] relative -top-[3px]" %}
-            {% else %}
-                {% include "includes/_wordmark_3d.html" with class_extra="h-[23px] relative -top-[4px]" %}
-            {% endif %}
         {% else %}
             Snowdesk
         {% endif %}

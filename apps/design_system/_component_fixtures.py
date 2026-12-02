@@ -1269,20 +1269,11 @@ DANGER_TILE_EMPTY_VARIANTS: tuple[dict[str, Any], ...] = (
 NAV_WORDMARK_VARIANTS: tuple[dict[str, Any], ...] = (
     {"caption": "Text wordmark", "context": {}},
     {"caption": "Beside a back link", "context": {"back_url": "/"}},
-    {"caption": "Wearing 3D specs", "context": {"wears_specs": True}},
-    {
-        "caption": "Wearing 3D specs, beside a back link",
-        "context": {"wears_specs": True, "back_url": "/"},
-    },
     # SNOW-1540: the GPX Explorer's wordmark, "GPX by Snowdesk".
     {
         "caption": "GPX Explorer — GPX by Snowdesk",
         "context": {"brand_prefix": "GPX by", "brand_href": "/"},
     },
-)
-
-WORDMARK_3D_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Homepage hero size", "context": {"class_extra": "h-28"}},
 )
 
 DATED_EYEBROW_VARIANTS: tuple[dict[str, Any], ...] = (

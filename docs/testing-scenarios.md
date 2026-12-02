@@ -470,7 +470,7 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 7 | Zoom out to z9 and keep scrolling out | The zoom stops, and one line reads "3D stops here. Switch to 2D to zoom out." |
 | 8 | Tap "2D" | The relief and the tilt go, the bearing stays, OpenFreeMap comes back and `view=3d` leaves the address bar |
 | 9 | Tilt the flat map with two fingers (or ctrl-drag) | The map enters 3-D again |
-| 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark wears the 3D specs |
+| 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark is the plain text wordmark and opens the flat `/map/` |
 | 10 | In 3D, switch to Conditions | The map stays in 3D with no line; the danger colour is a light wash with a stronger coloured edge, from z9, and the rock hachures show through it |
 | 11 | Turn on "Sync with map terrain" and zoom to Saas-Fee (z12.6) | Problem terrain is painted on the slopes of the relief; at a steep pitch, check whether distant ground shows neither fill nor slopes |
 | 12 | Tap a region on the tilted map | Its sheet opens; weather symbols stand upright over the relief |

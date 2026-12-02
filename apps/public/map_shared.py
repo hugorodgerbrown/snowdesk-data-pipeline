@@ -9,8 +9,8 @@ The answers the map and an apps/public page must give identically:
   where the switch does.
 - ``map_3d_view_enabled`` — whether a request gets the map's 3D view: the
   ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
-  share's 3D grant for anyone (SNOW-1469). The home page, ``/offline/`` and
-  the nav's wordmark read it too.
+  share's 3D grant for anyone (SNOW-1469). The home page and ``/offline/``
+  read it too.
 - ``map_beyond_switzerland_enabled`` — whether a request gets the winter
   map past the Swiss border (SNOW-1460): restyled OpenStreetMap, our relief
   and, with the 3D view, a 3D gate across the Alps.
@@ -88,10 +88,9 @@ def map_3d_view_enabled(request: HttpRequest) -> bool:
 
     Signed-out visitors were short-circuited to flat until the launch
     opened every feature to every reader (Hugo, 15 Nov 2026); the flag is
-    now a kill switch. The answer is kept on the request. Here so
-    that ``/offline/`` and the nav's ``{% map_3d_view_enabled %}`` tag can
-    ask it without importing apps/map, which only the URL modules may
-    (tests/map/test_boundary.py).
+    now a kill switch. The answer is kept on the request. Here so that
+    ``/offline/`` can ask it without importing apps/map, which only the URL
+    modules may (tests/map/test_boundary.py).
 
     Args:
         request: The incoming HTTP request.
