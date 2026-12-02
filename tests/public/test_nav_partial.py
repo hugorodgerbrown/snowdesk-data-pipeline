@@ -21,9 +21,8 @@ Covers:
     is the thing this file now pins the removal of.
   - The SNOW-921 additions to that menu: the traffic arrows beside the
     symbol, and the flag-gated "Debug log" row.
-  - The temporary 3D wordmark: a reader who can open the map in 3D sees
-    the wordmark wearing specs, opening /map/?view=3d; anyone else, signed
-    out included, sees the text wordmark. No Labs entry in the account menu.
+  - The wordmark: no 3D specs for anyone since 2 Dec 2026, inside map_3d
+    or not, and the logo and wordmark open the flat /map/, never 3D. No Labs entry in the account menu.
   - The logo mark before the wordmark, in every variant, and the installed
     phone app's logo-only header: the words carry `app-hidden` and an
     `app-only` sr-only "Snowdesk" keeps the link named there.
@@ -997,54 +996,36 @@ class TestNavDebugLogEntry:
 
 @pytest.mark.django_db
 class TestNav3dWordmark:
-    """The wordmark wears 3D specs for a reader who can open the map in 3D.
+    """The wordmark wears no 3D specs and opens the flat map, flag or not.
 
-    That is the map_3d flag alone since SNOW-1451, as
-    ``map_shared.map_3d_view_enabled`` reads it through the
-    ``{% map_3d_view_enabled %}`` tag. The account menu has no Labs entry:
-    3D is a mode of the map, reached from the map itself.
+    The specs (SNOW-1451) were retired on 2 Dec 2026, with the link to
+    ``/map/?view=3d``. The account menu has no Labs entry: 3D is a mode of
+    the map, reached from the map itself.
     """
 
-    @pytest.mark.parametrize("map_modes", [True, False])
-    def test_3d_reader_sees_the_specs_opening_the_3d_map(
-        self, rf: RequestFactory, regular_user: User, map_modes: bool
+    @pytest.mark.parametrize("map_3d", [True, False])
+    def test_signed_in_reader_gets_the_text_wordmark_to_the_flat_map(
+        self, rf: RequestFactory, regular_user: User, map_3d: bool
     ) -> None:
-        """Inside map_3d, with or without map_modes, the specs open /map/?view=3d."""
+        """Inside map_3d or not, the wordmark is text and opens /map/."""
         with (
-            override_flag("map_3d", active=True),
-            override_flag("map_modes", active=map_modes),
-        ):
-            html = _render_nav_for(rf, regular_user)
-        assert 'data-testid="wordmark-3d"' in html
-        assert f'href="{reverse("public:map")}?view=3d"' in html
-
-    def test_outside_map_3d_the_wordmark_is_text(
-        self, rf: RequestFactory, regular_user: User
-    ) -> None:
-        """map_modes alone leaves the wordmark plain text linking to /map/."""
-        with (
-            override_flag("map_3d", active=False),
+            override_flag("map_3d", active=map_3d),
             override_flag("map_modes", active=True),
         ):
             html = _render_nav_for(rf, regular_user)
         assert 'data-testid="wordmark-3d"' not in html
+        assert f'href="{reverse("public:map")}"' in html
         assert "?view=3d" not in html
 
-    def test_anonymous_viewer_sees_the_3d_wordmark_with_the_flag(
-        self, rf: RequestFactory
+    @pytest.mark.parametrize("map_3d", [True, False])
+    def test_anonymous_viewer_gets_the_text_wordmark(
+        self, rf: RequestFactory, map_3d: bool
     ) -> None:
-        """Since the launch a signed-out viewer inside map_3d gets the specs."""
-        with override_flag("map_3d", active=True):
-            html = _render_nav_for(rf, AnonymousUser())
-        assert 'data-testid="wordmark-3d"' in html
-
-    def test_anonymous_viewer_sees_the_text_wordmark_without_the_flag(
-        self, rf: RequestFactory
-    ) -> None:
-        """Outside map_3d a signed-out viewer gets the text wordmark."""
-        with override_flag("map_3d", active=False):
+        """A signed-out viewer gets no specs either, inside map_3d or not."""
+        with override_flag("map_3d", active=map_3d):
             html = _render_nav_for(rf, AnonymousUser())
         assert 'data-testid="wordmark-3d"' not in html
+        assert "?view=3d" not in html
 
     def test_the_account_menu_has_no_labs_entry(
         self, rf: RequestFactory, regular_user: User

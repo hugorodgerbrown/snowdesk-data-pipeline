@@ -159,7 +159,6 @@ from apps.design_system._component_fixtures import (
     WEATHER_MASTHEAD_VARIANTS,
     WEATHER_PANEL_VARIANTS,
     WEATHER_PROVENANCE_VARIANTS,
-    WORDMARK_3D_VARIANTS,
 )
 from apps.weather.icon_sets import icon_set_dir
 
@@ -2252,29 +2251,14 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Nav wordmark",
         description=(
             "The Snowdesk wordmark link at the left of the nav, opening the "
-            "map. Smaller beside a back link. With wears_specs it is the "
-            "temporary 3D wordmark, opening the map in its 3D mode; nav.html "
-            "gives it to readers who can open the map in 3D. With brand_prefix "
+            "flat map, the logo mark before it. Smaller beside a back link. "
+            "With brand_prefix "
             'it is the GPX Explorer\'s "GPX by Snowdesk", the prefix in '
             "text-text-2, linking to brand_href."
         ),
         kind="components",
         partial="includes/_nav_wordmark.html",
         variants=NAV_WORDMARK_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
-        slug="wordmark-3d",
-        label="Wordmark wearing 3-D specs",
-        description=(
-            "Temporary homepage branding for the 3-D map: the Snowdesk "
-            "wordmark wearing red/cyan 3-D specs pushed up on its head. "
-            "Drawn in the nav for map_3d readers. "
-            "Shown inside the map_3d flag."
-        ),
-        kind="components",
-        partial="includes/_wordmark_3d.html",
-        variants=WORDMARK_3D_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

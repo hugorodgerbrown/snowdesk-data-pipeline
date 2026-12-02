@@ -203,7 +203,6 @@ class TestHomepage3dBranding:
         client.force_login(UserFactory.create())
         body = client.get("/").content.decode()
 
-        assert 'data-testid="wordmark-3d"' in body
         assert (
             body.index('id="home-heading"')
             < body.index('data-testid="home-daily-read"')
@@ -273,7 +272,6 @@ class TestHomepage3dBranding:
         client.force_login(UserFactory.create())
         body = client.get("/").content.decode()
 
-        assert 'data-testid="wordmark-3d"' not in body
         assert 'data-testid="home-3d-card"' not in body
         assert "view=3d" not in body
         assert "Stay avi-savvy" in body
@@ -283,7 +281,6 @@ class TestHomepage3dBranding:
         """Since the launch a signed-out visitor inside the flag gets the card."""
         body = client.get("/").content.decode()
 
-        assert 'data-testid="wordmark-3d"' in body
         assert 'data-testid="home-3d-card"' in body
         assert "view=3d" in body
 
