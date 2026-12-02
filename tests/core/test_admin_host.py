@@ -9,11 +9,15 @@ the root URL conf on every host.
 
 from __future__ import annotations
 
+import logging
+import re
+
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.http import HttpRequest, HttpResponse
 from django.test import Client, RequestFactory, override_settings
+from pytest_django.fixtures import Settings
 
 from apps.core.admin_host import (
     ADMIN_URLCONF,
@@ -21,12 +25,20 @@ from apps.core.admin_host import (
     admin_host,
     is_admin_host,
 )
-from tests.factories import UserFactory
+from apps.feedback.models import FeedbackMessage
+from tests.factories import FeedbackMessageFactory, UserFactory
 
 _HOSTS = override_settings(
     ADMIN_HOST="admin.example.test",
     ALLOWED_HOSTS=["admin.example.test", "snowdesk.example.test", "testserver"],
 )
+
+
+def _csrf_token(html: str) -> str:
+    """Return the CSRF token rendered in a page's form."""
+    match = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', html)
+    assert match is not None
+    return match.group(1)
 
 
 def _run(request: HttpRequest) -> HttpRequest:
@@ -133,13 +145,81 @@ class TestTheAdminOnItsHost:
         assert response["Location"].startswith("/login/")
 
     @_HOSTS
-    def test_a_main_site_page_is_not_served(self, client: Client, staff: User) -> None:
-        """The main site's routes are unreachable from the admin host."""
+    def test_a_main_site_page_is_not_served(
+        self,
+        client: Client,
+        staff: User,
+        settings: Settings,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The main site's routes are unreachable, and the 404 logs no ERROR.
+
+        SNOW-1612: the full-site error page reverses main-site names, so on
+        this host it used to fail, log a traceback, then fall back.
+        """
+        settings.DEBUG = False
         client.force_login(staff)
 
-        response = client.get("/account/settings/", HTTP_HOST="admin.example.test")
+        with caplog.at_level(logging.WARNING):
+            response = client.get("/account/settings/", HTTP_HOST="admin.example.test")
 
         assert response.status_code == 404
+        assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+
+    @_HOSTS
+    def test_signed_out_a_main_site_path_is_never_the_public_page(
+        self, client: Client
+    ) -> None:
+        """Signed out, a public path is the admin's login redirect, nothing else."""
+        response = client.get("/account/settings/", HTTP_HOST="admin.example.test")
+
+        assert response.status_code == 302
+        assert response["Location"].startswith("/login/")
+        assert b"subscriber-menu" not in response.content
+
+    @_HOSTS
+    def test_staff_sign_in_through_the_admin_login(self, staff: User) -> None:
+        """The admin's own login form, CSRF enforced, signs staff in."""
+        client = Client(enforce_csrf_checks=True, HTTP_HOST="admin.example.test")
+        page = client.get("/login/")
+        token = _csrf_token(page.content.decode())
+
+        response = client.post(
+            "/login/",
+            {
+                "username": staff.email,
+                "password": "pass",
+                "csrfmiddlewaretoken": token,
+                "next": "/",
+            },
+        )
+
+        assert response.status_code == 302
+        assert response["Location"] == "/"
+        assert client.get("/").status_code == 200
+
+    @_HOSTS
+    def test_a_change_form_saves_on_the_admin_host(self, staff: User) -> None:
+        """GET then POST a change form, CSRF enforced: the row changes."""
+        feedback = FeedbackMessageFactory.create(status=FeedbackMessage.STATUS.NEW)
+        client = Client(enforce_csrf_checks=True, HTTP_HOST="admin.example.test")
+        client.force_login(staff)
+        url = f"/feedback/feedbackmessage/{feedback.pk}/change/"
+        page = client.get(url)
+        assert page.status_code == 200
+
+        response = client.post(
+            url,
+            {
+                "status": FeedbackMessage.STATUS.DONE,
+                "csrfmiddlewaretoken": _csrf_token(page.content.decode()),
+            },
+        )
+
+        assert response.status_code == 302
+        assert response["Location"] == "/feedback/feedbackmessage/"
+        feedback.refresh_from_db()
+        assert feedback.status == FeedbackMessage.STATUS.DONE
 
     @_HOSTS
     def test_the_admin_pages_load_no_service_worker(

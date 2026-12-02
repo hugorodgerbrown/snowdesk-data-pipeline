@@ -165,6 +165,29 @@ class TestThroughMiddleware:
         assert response.content.decode() == "This form has expired"
 
 
+class TestOnTheAdminHost:
+    """SNOW-1612: under config.admin_urls, 403 and 404 skip the full-site page."""
+
+    @pytest.mark.parametrize(
+        "handler", [errors.permission_denied, errors.page_not_found]
+    )
+    def test_goes_straight_to_the_shell_without_logging(
+        self, handler: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """No failed full-site render, so nothing at ERROR, and no database."""
+        from apps.core.admin_host import ADMIN_URLCONF
+
+        request = RequestFactory().get("/nowhere/")
+        request.urlconf = ADMIN_URLCONF
+        with mock.patch.object(errors, "render", side_effect=AssertionError):
+            response = handler(request, Exception())
+
+        assert response.status_code in {403, 404}
+        assert response.content.decode().lstrip().startswith("<!DOCTYPE html>")
+        assert response.content.decode() != errors._FALLBACK_HTML
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+
 class TestContextFree:
     """No django_db mark: any query in these renders fails the test."""
 

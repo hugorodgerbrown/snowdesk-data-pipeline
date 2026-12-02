@@ -26,7 +26,8 @@ The HTML pages come in two kinds, and the split is the point of this module
   which extends ``_status_page.html``, with the request, so the reader
   keeps the nav and their account menu. If that render itself fails, the
   handler drops to the standalone shell rather than letting the error page
-  become a 500.
+  become a 500. On the admin host (SNOW-1612) they are standalone from the
+  start: the full-site page reverses main-site names that host lacks.
 
 Every path has a last resort: if even the standalone template fails (a
 missing static manifest is the realistic case), ``_FALLBACK_HTML`` is
@@ -55,6 +56,8 @@ from django.utils.cache import patch_vary_headers
 from django.utils.functional import Promise
 from django.utils.translation import get_language, gettext_lazy as _
 from django.views.decorators.csrf import requires_csrf_token
+
+from apps.core.admin_host import ADMIN_URLCONF
 
 logger = logging.getLogger(__name__)
 
@@ -278,7 +281,10 @@ def _negotiate(request: HttpRequest, kind: str) -> HttpResponse:
             status=page.status,
             content_type="text/plain; charset=utf-8",
         )
-    if not page.full_site:
+    # SNOW-1612: on the admin host the full-site page cannot render — its
+    # nav and head reverse main-site names absent from config.admin_urls —
+    # so it goes straight to the shell rather than logging a failed render.
+    if not page.full_site or getattr(request, "urlconf", None) == ADMIN_URLCONF:
         return _standalone_response(request, page)
     try:
         # SNOW-1180: fivebar_status becomes the fivebar tag's data-status.
