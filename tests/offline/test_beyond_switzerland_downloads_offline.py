@@ -63,6 +63,12 @@ _REGION_ID = "AT-07-29-03"
 # A frame across the border at Col de Balme, between Trient and Chamonix.
 _BORDER = (6.97, 46.03)
 
+# How long the Winter map may take to settle past the border. Its three
+# workers read every tile cold on the first view of a place, and the
+# conftest's 20 s timed out on the first journey of the run (2 Dec 2026),
+# though the same choice settled in time in every later one.
+_SETTLE_MS = 60_000
+
 # The share of the canvas that must differ from the background for a view
 # to count as drawn: test_downloaded_area_renders_offline.py's `_DREW`,
 # measured there.
@@ -184,7 +190,7 @@ def _start_download(page: Any) -> str:
 
 def _download_region(surface: OfflineMapPage) -> dict[str, Any]:
     """Download the subject on the Winter map and return its record."""
-    surface.choose_basemap("swisstopo_winter")
+    surface.choose_basemap("swisstopo_winter", idle_timeout=_SETTLE_MS)
     surface.select_region(surface.subject.region_name)
     surface.download_selected_region()
     record: dict[str, Any] = surface.page.evaluate(
@@ -243,13 +249,13 @@ def test_a_custom_area_across_the_border_saves_the_map_past_it(
 ) -> None:
     """A frame over Col de Balme saves Swisstopo and the map past the border."""
     page = offline_map_page.page
-    offline_map_page.choose_basemap("swisstopo_winter")
+    offline_map_page.choose_basemap("swisstopo_winter", idle_timeout=_SETTLE_MS)
     longitude, latitude = _BORDER
     plus = '#map-downloads-sheet [data-saved-tab-row] [data-testid="saved-add-roundel"]'
     page.goto(offline_map_page.live_server_url + "/map/?downloads=open")
     page.wait_for_load_state("load")
     page.wait_for_selector(plus, state="visible")
-    offline_map_page.jump_to(longitude, latitude, 13)
+    offline_map_page.jump_to(longitude, latitude, 13, idle_timeout=_SETTLE_MS)
     page.click(plus)
     confirm = page.locator("#map-frame-confirm")
     confirm.wait_for(state="visible", timeout=15_000)
@@ -319,10 +325,19 @@ def test_a_tour_that_503s_leaves_the_area_amber(
 def test_with_the_flag_off_nothing_past_the_border_is_saved(
     flags_on_but_beyond: None, offline_map_page: OfflineMapPage
 ) -> None:
-    """Flag off, the Winter map draws no OSM past the border, and none is saved."""
+    """Flag off, a download past the border saves no part past it.
+
+    With the flag off the Winter map declares Switzerland alone, so the
+    page never loads Austria's regions and search cannot find one. They
+    are loaded the way the download's own content plan loads them
+    (``pwaMapCountries.ensureAllLoaded``). The region then saves the map
+    it saved before this ticket, OpenFreeMap, and nothing from the DEM
+    hosts the part past the border reads.
+    """
     page = offline_map_page.page
     subject = offline_map_page.subject
     offline_map_page.choose_basemap("swisstopo_winter")
+    page.evaluate("() => window.pwaMapCountries.ensureAllLoaded()")
     offline_map_page.select_region(subject.region_name)
     _start_download(page)
     record = page.evaluate(_REGION_RECORD_JS, subject.region_id)
@@ -330,7 +345,7 @@ def test_with_the_flag_off_nothing_past_the_border_is_saved(
     assert not any(entry.get("beyond") for entry in record.get("basemaps") or [])
     hosts = page.evaluate(_BUCKET_HOSTS_JS, f"region-{subject.region_id}")
     assert _host(settings.MAP_3D_DEM_TILE_URL) not in hosts, hosts
-    assert _host(settings.OPENFREEMAP_STYLE_URL) not in hosts, hosts
+    assert not any("amazonaws" in host for host in hosts), hosts
 
 
 def test_the_area_stays_green_after_a_worker_update(
