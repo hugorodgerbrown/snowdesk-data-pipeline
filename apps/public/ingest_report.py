@@ -40,10 +40,10 @@ from typing import Any
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models import Max, QuerySet
-from django.urls import reverse
 from django.utils import timezone
 
 from apps.bulletins.models import Bulletin
+from apps.core.admin_urls import admin_url
 from apps.core.models import CommandRun
 from apps.core.task_queue import task_queue_health
 from apps.ingest.public import SourceBulletin, SourceRestZone
@@ -516,7 +516,7 @@ def parse_window(value: str | None) -> str:
 
 def _admin_url(run: CommandRun) -> str:
     """Return the run's admin change page, by its integer primary key."""
-    return reverse("admin:core_commandrun_change", args=[run.pk])
+    return admin_url("admin:core_commandrun_change", run.pk)
 
 
 def _strip(

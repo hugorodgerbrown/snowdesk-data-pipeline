@@ -417,6 +417,21 @@ def test_csp_header_absent_on_admin() -> None:
     assert ENFORCING_HEADER not in response.headers
 
 
+@override_settings(
+    ADMIN_HOST="admin.example.test",
+    ALLOWED_HOSTS=["admin.example.test", "testserver"],
+)
+def test_csp_is_skipped_on_the_admin_host() -> None:
+    """SNOW-1612: every path on ADMIN_HOST is exempted, as /admin/ is."""
+    from django.test import RequestFactory
+
+    skip = settings.CSP_FILTER_REQUEST_FUNC
+    assert skip(RequestFactory(HTTP_HOST="admin.example.test").get("/")) is False
+    assert skip(RequestFactory(HTTP_HOST="admin.example.test").get("/x/")) is False
+    assert skip(RequestFactory().get("/")) is True
+    assert skip(RequestFactory().get("/admin/")) is False
+
+
 @pytest.mark.django_db
 def test_csp_header_absent_on_json_response() -> None:
     """The built-in response filter limits CSP to text/html responses."""

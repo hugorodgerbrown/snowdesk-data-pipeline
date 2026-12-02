@@ -39,6 +39,7 @@ setting by the name given here.
 | Apex `snowdesk.info` | DNS → Records | **CNAME** `@` → `snowdesk-data-pipeline.onrender.com`, Proxied |
 | `www` | DNS → Records | CNAME to Render, Proxied |
 | `gpx` | DNS → Records | CNAME to Render, Proxied |
+| `admin` | DNS → Records | CNAME to Render, DNS only until Render's certificate is issued, then Proxied (SNOW-1612, [steps](../deployment.md#admin-host-adminsnowdeskinfo)) |
 | Every other record | DNS → Records | DNS only |
 | DNSSEC | DNS → Settings | On (DS record at Squarespace) |
 

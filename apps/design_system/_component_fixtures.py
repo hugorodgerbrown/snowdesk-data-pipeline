@@ -27,8 +27,10 @@ from types import SimpleNamespace
 from typing import Any
 
 from django import forms
+from django.utils.functional import lazy
 
 from apps.bulletins.services.day_summary import summary_for
+from apps.core.admin_urls import admin_url
 from apps.public.daily_read import (
     LEVELS,
     CountryRead,
@@ -3854,6 +3856,11 @@ TOAST_BANNER_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# The callout's "Inspect in admin →" link. Lazy, because this module is
+# imported while the URL confs are still loading, and reversing then would
+# recurse into them.
+_lazy_admin_url = lazy(admin_url, str)
+
 CALLOUT_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Warning",
@@ -3914,7 +3921,9 @@ CALLOUT_VARIANTS: tuple[dict[str, Any], ...] = (
                 " 'dangerRatings' at path $.properties"
             ),
             "cta_label": "Inspect in admin →",
-            "cta_href": "/admin/bulletins/bulletin/42/change/",
+            # SNOW-1612: wherever the admin is served — its own host on
+            # production — resolved per render, not at import.
+            "cta_href": _lazy_admin_url("admin:bulletins_bulletin_change", 42),
         },
     },
 )

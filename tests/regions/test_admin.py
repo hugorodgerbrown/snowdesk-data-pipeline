@@ -16,11 +16,13 @@ from typing import Any
 import pytest
 from django.contrib.admin.sites import site
 from django.test import Client, RequestFactory
-from django.urls import reverse
+from django.urls import reverse, set_urlconf
+from pytest_django.fixtures import Settings
 
+from apps.core.admin_host import ADMIN_URLCONF
 from apps.locations.models import Location
 from apps.regions.admin import ResortAdmin, ResortAdminForm
-from apps.regions.models import Resort
+from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.resort_pin import set_resort_pin
 from tests.factories import (
     LocationFactory,
@@ -181,3 +183,49 @@ class TestRetiredResortsInTheAdmin:
         assert response.status_code == 200
         assert "Retirement" in response.content.decode()
         assert "lifts shut" in response.content.decode()
+
+
+class TestViewOnSite:
+    """SNOW-1612: View on site is on SITE_BASE_URL, whatever the admin's host."""
+
+    def test_a_resort_links_to_its_page(self, settings: Settings) -> None:
+        """The resort's page, absolute on the main site."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        resort = ResortFactory.create(name="Verbier")
+        admin = site._registry[Resort]
+
+        assert admin.get_view_on_site_url(resort) == (
+            f"https://snowdesk.example/resorts/{resort.slug}/"
+        )
+
+    def test_a_resort_with_no_slug_has_no_link(self) -> None:
+        """No slug, no page, no link."""
+        resort = ResortFactory.build(slug="")
+
+        assert site._registry[Resort].get_view_on_site_url(resort) is None
+
+    def test_a_region_links_to_its_bulletin(self, settings: Settings) -> None:
+        """The region's evergreen bulletin page, absolute on the main site."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        region = MicroRegionFactory.create()
+
+        assert site._registry[MicroRegion].get_view_on_site_url(region) == (
+            f"https://snowdesk.example{region.get_absolute_url()}"
+        )
+
+    def test_a_region_with_no_name_has_no_link(self) -> None:
+        """An unnamed region's URL would have no slug, so there is no link."""
+        region = MicroRegionFactory.build(name="")
+
+        assert site._registry[MicroRegion].get_view_on_site_url(region) is None
+
+    def test_public_urls_reverse_under_the_admin_urlconf(self) -> None:
+        """get_absolute_url names main-site pages even on the admin host."""
+        resort = ResortFactory.create()
+        region = MicroRegionFactory.create()
+        expected = (resort.get_absolute_url(), region.get_absolute_url())
+        set_urlconf(ADMIN_URLCONF)
+        try:
+            assert (resort.get_absolute_url(), region.get_absolute_url()) == expected
+        finally:
+            set_urlconf(None)

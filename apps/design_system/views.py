@@ -19,7 +19,6 @@ debug page.
 
 import logging
 
-from django.contrib.admin.views.decorators import staff_member_required
 from django.http import (
     Http404,
     HttpRequest,
@@ -28,6 +27,7 @@ from django.http import (
 )
 from django.shortcuts import render
 
+from apps.core.admin_urls import staff_member_required
 from apps.core.decorators import require_htmx
 from apps.design_system.design_tokens import LIBRARY_GROUPS, get_category
 from apps.ingest.public import WMO_CODE_TO_ICON_BUCKET

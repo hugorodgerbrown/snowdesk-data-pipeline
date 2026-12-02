@@ -24,16 +24,18 @@ Covers:
 """
 
 import datetime
-from typing import Any
+from typing import Any, cast
 from unittest import mock
 
 import pytest
 from django.core import mail
 from django.forms.models import model_to_dict
 from django.test import Client
-from django.urls import reverse
+from django.urls import reverse, set_urlconf
 from django.utils import timezone
 
+from apps.core.admin_host import ADMIN_URLCONF
+from apps.locations.admin import LocationAdmin
 from apps.locations.models import Location, PlaceSuggestion
 from apps.weather.models import Weather
 from apps.weather.services import backfill
@@ -198,6 +200,42 @@ class TestLocationAdmin:
         body = response.content.decode()
         assert "Mont Fort" in body
         assert "Corvatsch" not in body
+
+
+@pytest.mark.django_db
+class TestLocationViewOnSite:
+    """SNOW-1612: View on site is on SITE_BASE_URL, whatever the admin's host."""
+
+    def _admin(self) -> LocationAdmin:
+        """Return the registered LocationAdmin."""
+        from django.contrib.admin.sites import site
+
+        return cast(LocationAdmin, site._registry[Location])
+
+    def test_links_to_the_weather_page(self, settings: Any) -> None:
+        """A location with a short id links to its page on the main site."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        location = LocationFactory.create()
+
+        assert self._admin().get_view_on_site_url(location) == (
+            f"https://snowdesk.example{location.get_absolute_url()}"
+        )
+
+    def test_a_location_with_no_short_id_has_no_link(self) -> None:
+        """No short id, no page, no link."""
+        location = LocationFactory.build(short_id=None)
+
+        assert self._admin().get_view_on_site_url(location) is None
+
+    def test_reverses_under_the_admin_urlconf(self) -> None:
+        """get_absolute_url names the main-site page even on the admin host."""
+        location = LocationFactory.create()
+        expected = location.get_absolute_url()
+        set_urlconf(ADMIN_URLCONF)
+        try:
+            assert location.get_absolute_url() == expected
+        finally:
+            set_urlconf(None)
 
 
 @pytest.mark.django_db

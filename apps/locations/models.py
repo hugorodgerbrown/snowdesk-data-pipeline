@@ -722,10 +722,17 @@ class Location(BaseModel):
         path for a favourite whose pin has no location at all). Callers that
         treat the return as a DESTINATION — a redirect target, a sitemap
         entry — must check it, because "" is not one.
+
+        SNOW-1612: reversed against ``ROOT_URLCONF``, so the admin, served on
+        its own host's URL conf, can still name the public page.
         """
         if not self.short_id:
             return ""
-        return reverse("public:location_weather", kwargs={"short_id": self.short_id})
+        return reverse(
+            "public:location_weather",
+            kwargs={"short_id": self.short_id},
+            urlconf=settings.ROOT_URLCONF,
+        )
 
     def to_string(self) -> str:
         """Return a concise human-readable description of this location.

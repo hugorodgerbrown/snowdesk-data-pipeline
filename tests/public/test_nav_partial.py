@@ -129,6 +129,17 @@ class TestNavAdminMenu:
         assert reverse("public:map") + "?edit=locations" in html
         assert reverse("admin:index") in html
 
+    def test_the_admin_link_is_on_the_admin_host(
+        self, rf: RequestFactory, staff_user: User, settings: Any
+    ) -> None:
+        """SNOW-1612: with ADMIN_HOST set, "Django admin" goes to that host."""
+        settings.ADMIN_HOST = "admin.example.test"
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        request = rf.get("/")
+        request.user = staff_user
+        html = render_to_string("includes/nav.html", {}, request=request)
+        assert 'href="https://admin.example.test/"' in html
+
     def test_both_editors_are_named_in_the_menu(
         self, rf: RequestFactory, staff_user: User
     ) -> None:

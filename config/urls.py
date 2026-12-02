@@ -1,7 +1,9 @@
 """
 config/urls.py — Root URL configuration.
 
-Mounts the Django admin, the accounts flow under /account/ (with a permanent
+Mounts the Django admin (under /admin/ only while ``ADMIN_HOST`` is empty;
+SNOW-1612 serves it on its own host, from ``config/admin_urls.py``), the
+accounts flow under /account/ (with a permanent
 redirect from the legacy /subscribe/ prefix), the JSON API under /api/, the
 django-csp-plus report endpoint under /csp/, and the public-facing bulletin
 site at the root.
@@ -42,7 +44,7 @@ HTML per request; see ``docs/error-pages.md``.
 
 from django.conf import settings
 from django.contrib import admin
-from django.urls import include, path, re_path
+from django.urls import URLPattern, URLResolver, include, path, re_path
 from django.views.generic import RedirectView
 
 from apps.core.views import healthz, livez
@@ -59,14 +61,23 @@ from apps.public.views import (
     serve_sw_kill,
 )
 
-urlpatterns = [
+urlpatterns: list[URLPattern | URLResolver] = [
     # Health checks (SNOW-565). Registered first, ahead of every other
     # pattern: ``APPEND_SLASH`` would otherwise redirect a probe of
     # ``/healthz`` to ``/healthz/`` and hand it to the generic
     # ``<region_id:region_id>/`` catch-all in apps.public.urls.
     path("livez", livez, name="livez"),
     path("healthz", healthz, name="healthz"),
-    path("admin/", admin.site.urls),
+]
+
+# SNOW-1612: with ADMIN_HOST set, the admin is served only at the root of
+# that host (config/admin_urls.py, swapped in by
+# apps.core.admin_host.AdminHostMiddleware), and /admin/ here is a plain 404
+# with no redirect to it. Empty — development, tests, staging — keeps it here.
+if not settings.ADMIN_HOST:
+    urlpatterns.append(path("admin/", admin.site.urls))
+
+urlpatterns += [
     path("account/", include("apps.accounts.urls")),
     # SNOW-430: the accounts app moved from /subscribe/ to /account/. Redirect
     # the legacy prefix permanently so in-flight account-access email links

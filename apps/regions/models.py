@@ -28,6 +28,7 @@ from __future__ import annotations
 import datetime
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
@@ -521,6 +522,9 @@ class MicroRegion(BaseModel):
         Both forms always use the lowercased ``region_id`` and the
         name-derived slug so callers and search engines see one
         canonical URL per (region [, day]).
+
+        SNOW-1612: reversed against ``ROOT_URLCONF``, so the admin, served
+        on its own host's URL conf, can still name the public page.
         """
         if target_date is None:
             return reverse(
@@ -529,6 +533,7 @@ class MicroRegion(BaseModel):
                     "region_id": self.canonical_region_id,
                     "slug": self.name_slug,
                 },
+                urlconf=settings.ROOT_URLCONF,
             )
         return reverse(
             "public:bulletin_date",
@@ -537,6 +542,7 @@ class MicroRegion(BaseModel):
                 "slug": self.name_slug,
                 "date_str": target_date.isoformat(),
             },
+            urlconf=settings.ROOT_URLCONF,
         )
 
 
@@ -1231,14 +1237,20 @@ class Resort(BaseModel):
             target_date: The day the page should show, or None for today.
 
         Returns:
-            The URL path.
+            The URL path, reversed against ``ROOT_URLCONF`` (SNOW-1612) so
+            the admin's own host can still name it.
 
         """
         if target_date is None or target_date == timezone.localdate():
-            return reverse("public:resort", kwargs={"slug": self.slug})
+            return reverse(
+                "public:resort",
+                kwargs={"slug": self.slug},
+                urlconf=settings.ROOT_URLCONF,
+            )
         return reverse(
             "public:resort_date",
             kwargs={"slug": self.slug, "date_str": target_date.isoformat()},
+            urlconf=settings.ROOT_URLCONF,
         )
 
 

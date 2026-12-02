@@ -45,12 +45,16 @@ extensionless ``bin/`` scripts that ``tests/bin/`` imports (see
 
 from __future__ import annotations
 
+import importlib
 import os
+from collections.abc import Iterator
 from pathlib import PurePosixPath
 from typing import Any, SupportsIndex
 
 import pytest
 import sentry_sdk
+from django.test import override_settings
+from django.urls import clear_url_caches
 from pytest_django.fixtures import Settings
 
 from track.terrain_grid import clear_grid_cache
@@ -242,3 +246,33 @@ def _fresh_latest_run() -> None:
     from apps.map.views import LATEST_RUN_CACHE_KEY
 
     cache.delete(LATEST_RUN_CACHE_KEY)
+
+
+# SNOW-1612: the admin on its own host. ``config/urls.py`` decides at import
+# whether to mount ``admin/``, so a test of the main site with the admin
+# elsewhere needs the root URL conf rebuilt, and rebuilt again afterwards.
+def _reload_root_urlconf() -> None:
+    """Re-import ``config.urls`` and drop every cached resolver."""
+    import config.urls  # Django is not set up when this module loads.
+
+    clear_url_caches()
+    importlib.reload(config.urls)
+    clear_url_caches()
+
+
+@pytest.fixture
+def admin_on_own_host() -> Iterator[None]:
+    """Set ``ADMIN_HOST`` and rebuild the root URL conf, then restore both."""
+    with override_settings(
+        ADMIN_HOST="admin.example.test",
+        ALLOWED_HOSTS=["admin.example.test", "testserver"],
+        SITE_BASE_URL="https://snowdesk.example",
+    ):
+        _reload_root_urlconf()
+        try:
+            yield
+        finally:
+            # Still inside the override, so the reload below is the one
+            # that matters: after it, with the default restored.
+            clear_url_caches()
+    _reload_root_urlconf()

@@ -410,7 +410,9 @@ This means:
 
 ### Desktop Chrome
 
-1. Log in to `https://snowdesk.info/admin/` as a Django superuser.
+1. Log in to `https://admin.snowdesk.info/` as a Django superuser (the
+   production admin has its own host since SNOW-1612; locally it is
+   `/admin/`).
 2. Navigate to `/_push-demo/`.
 3. Click **Enable push** → browser requests Notification permission → grant it.
 4. The **Subscription** row should flip to `subscribed` and show an endpoint URL.

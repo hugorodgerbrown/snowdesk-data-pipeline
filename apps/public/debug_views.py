@@ -19,7 +19,6 @@ import uuid
 from typing import Any
 
 from django.conf import settings
-from django.contrib.admin.views.decorators import staff_member_required
 from django.http import (
     HttpRequest,
     HttpResponse,
@@ -33,6 +32,7 @@ from apps.accounts.push_config import VAPID_PUBLIC_KEY
 from apps.bulletins.services.alerts import ALERT_TZ
 from apps.bulletins.services.golden_week import SOURCES
 from apps.bulletins.services.replay import DEFAULT_REGION, replay_archive
+from apps.core.admin_urls import staff_member_required
 from apps.core.decorators import require_htmx
 from apps.core.sw_shell import cache_version
 from apps.public.ingest_report import WINDOWS, build_report, parse_window

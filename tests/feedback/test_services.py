@@ -66,6 +66,18 @@ class TestSubmitFeedback:
         assert "Page:" not in message.body
         assert f"/admin/feedback/feedbackmessage/{feedback.pk}/change/" in message.body
 
+    def test_the_admin_link_is_on_the_admin_host(self, settings: Any) -> None:
+        """SNOW-1612: with ADMIN_HOST set, the email links to that host."""
+        settings.FEEDBACK_NOTIFY_EMAIL = "feedback@example.com"
+        settings.ADMIN_HOST = "admin.example.test"
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        feedback = _submit()
+        (message,) = mail.outbox
+        assert (
+            f"https://admin.example.test/feedback/feedbackmessage/{feedback.pk}/change/"
+            in message.body
+        )
+
     def test_no_reply_to_without_an_email(self, settings: Any) -> None:
         """An anonymous message has no Reply-To and says so in the body."""
         settings.FEEDBACK_NOTIFY_EMAIL = "feedback@example.com"

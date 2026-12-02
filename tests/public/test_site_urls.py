@@ -13,7 +13,11 @@ from django.urls import reverse, set_urlconf
 from pytest_django.fixtures import Settings
 
 from apps.explorer.middleware import EXPLORER_URLCONF
-from apps.public.templatetags.site_urls import explorer_url, site_url
+from apps.public.templatetags.site_urls import (
+    admin_has_own_host,
+    explorer_url,
+    site_url,
+)
 
 
 class TestSiteUrl:
@@ -78,3 +82,28 @@ class TestExplorerUrl:
         settings.EXPLORER_AT_PATH = False
 
         assert explorer_url() == ""
+
+
+class TestAdminUrl:
+    """SNOW-1612: ``{% admin_url %}`` and ``{% admin_has_own_host %}``."""
+
+    def test_is_the_admin_path_on_the_main_site(self, settings: Settings) -> None:
+        """No ADMIN_HOST: the tag gives the /admin/ path, with its argument."""
+        settings.ADMIN_HOST = ""
+        html = Template(
+            "{% load site_urls %}{% admin_url 'admin:bulletins_bulletin_change' 42 %}"
+        ).render(Context({}))
+
+        assert html == "/admin/bulletins/bulletin/42/change/"
+        assert admin_has_own_host() is False
+
+    def test_is_absolute_on_the_admin_host(self, settings: Settings) -> None:
+        """ADMIN_HOST set: the tag gives the admin host's absolute URL."""
+        settings.ADMIN_HOST = "admin.snowdesk.example"
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        html = Template("{% load site_urls %}{% admin_url 'admin:index' %}").render(
+            Context({})
+        )
+
+        assert html == "https://admin.snowdesk.example/"
+        assert admin_has_own_host() is True

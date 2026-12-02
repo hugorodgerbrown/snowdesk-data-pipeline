@@ -156,6 +156,22 @@ class TestErrorStateCard:
         # Raw error text visible.
         assert "Synthetic test error" in content
 
+    def test_the_admin_link_is_on_the_admin_host(
+        self, staff_client: Client, region: MicroRegion, settings: Any
+    ) -> None:
+        """SNOW-1612: with ADMIN_HOST set, "Inspect in admin" goes to that host."""
+        settings.ADMIN_HOST = "admin.example.test"
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        day = date(2026, 5, 4)
+        bulletin = self._make_error_bulletin(region, day)
+        response = staff_client.get(_bulletin_url(day))
+
+        assert response.status_code == 200
+        assert (
+            f"https://admin.example.test/bulletins/bulletin/{bulletin.pk}/change/"
+            in response.content.decode()
+        )
+
     def test_anon_does_not_see_error_text(
         self, anon_client: Client, region: MicroRegion
     ) -> None:

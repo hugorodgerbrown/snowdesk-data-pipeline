@@ -39,6 +39,14 @@ def test_robots_header_names_all_three_providers() -> None:
     assert "Swiss" not in first_line
 
 
+@override_settings(ADMIN_HOST="admin.example.test")
+def test_robots_drops_admin_once_it_has_its_own_host() -> None:
+    """SNOW-1612: with the admin on ADMIN_HOST there is no /admin/ to disallow."""
+    body = _body()
+    assert "Disallow: /admin/" not in body
+    assert "Disallow: /account/" in body
+
+
 def test_robots_allows_all_by_default() -> None:
     """The policy is open: a wildcard user-agent with ``Allow: /``."""
     body = _body()

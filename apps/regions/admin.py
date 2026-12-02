@@ -14,6 +14,7 @@ from django.contrib import admin
 from django.core.exceptions import ValidationError
 from django.http import HttpRequest
 
+from apps.core.admin_urls import site_link
 from apps.locations.admin import ResortLocationInline
 from apps.regions.services.resort_edit import validate_canton
 from apps.regions.services.resort_pin import set_resort_pin
@@ -92,6 +93,25 @@ class MicroRegionAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     ]
+
+    def view_on_site(self, obj: MicroRegion) -> str | None:
+        """Return the region's bulletin page, for the admin's View on site.
+
+        SNOW-1612: the stock link reverses ``get_absolute_url`` into a bare
+        path, which on ``ADMIN_HOST`` would resolve against the admin's own
+        URL conf, so this one is on ``SITE_BASE_URL``.
+
+        Args:
+            obj: The region being edited.
+
+        Returns:
+            The absolute URL, or None for a region with no name, whose URL
+            would have no slug.
+
+        """
+        if not obj.name_slug:
+            return None
+        return site_link(obj.get_absolute_url())
 
 
 @admin.register(RegionAlias)
@@ -290,6 +310,24 @@ class ResortAdmin(admin.ModelAdmin):
             },
         ),
     )
+
+    def view_on_site(self, obj: Resort) -> str | None:
+        """Return the resort's page, for the admin's View on site.
+
+        SNOW-1612: the stock link reverses ``get_absolute_url`` into a bare
+        path, which on ``ADMIN_HOST`` would resolve against the admin's own
+        URL conf, so this one is on ``SITE_BASE_URL``.
+
+        Args:
+            obj: The resort being edited.
+
+        Returns:
+            The absolute URL, or None for a resort with no slug, which has no page.
+
+        """
+        if not obj.slug:
+            return None
+        return site_link(obj.get_absolute_url())
 
     def get_queryset(self, request: HttpRequest) -> Any:
         """Return every resort, retired ones included (SNOW-1404)."""
