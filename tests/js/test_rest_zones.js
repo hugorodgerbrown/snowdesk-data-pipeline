@@ -161,6 +161,7 @@ afterEach(() => {
   delete window.snowdeskMapState;
   delete window.pwaRestZones;
   delete window.pwaRestZonesCore;
+  delete window.pwaZoomGates;
   localStorage.clear();
 });
 
@@ -208,6 +209,21 @@ describe('switched on', () => {
     expect(fetches).toEqual([]);
     map.hits = [ZONE];
     expect(window.pwaRestZones.tap({ x: 0, y: 0 })).toBe(false);
+  });
+
+  it('follows the zoom gate the staff tuning panel moved out to z4', async () => {
+    let zoom = 10;
+    window.pwaZoomGates = { list: () => [{ key: 'rest_zones', zoom, upTo: false }] };
+    const map = await boot({ on: true, zoom: 5 });
+    await settle();
+    expect(fetches).toEqual([]);
+
+    zoom = 4;
+    document.dispatchEvent(new CustomEvent('snowdesk:zoom-gates-changed'));
+    await settle();
+    expect(fetches).toHaveLength(1);
+    map.hits = [ZONE];
+    expect(window.pwaRestZones.hit({ x: 0, y: 0 })).toBe(true);
   });
 
   it('reloads only when the view leaves the box or the day changes', async () => {

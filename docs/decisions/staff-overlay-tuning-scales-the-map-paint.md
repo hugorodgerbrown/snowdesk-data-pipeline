@@ -2,7 +2,7 @@
 name: staff-overlay-tuning-scales-the-map-paint
 description: Staff overlay tuning panel (Tune the overlays, map_layer_tuning.js) sets levels in the map paint and re-bases on repaint
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-02
 ---
 
 # The staff overlay tuning scales the map's own paint
@@ -53,9 +53,13 @@ then redraws, along with the layers menu's hints, the region tap
 (`regionsSelectableAt`) and the danger fill's drop-out under problem terrain.
 Route slope angle also moves the opacity `step` at `ROUTE_SLOPE_MINZOOM` in
 the legs' paint (`retarget`), so the legs give way where the slope line starts.
-Terrain, rest zones and the SAC tours are only loaded from their own zoom. They
-can come in later, not earlier, so terrain starts no earlier than z11, where its
-256 px tiles are first asked for. The remaining sliders move label and mark
+Terrain is only loaded from its own zoom, so it can come in later, not
+earlier: it starts no earlier than z11, where its 256 px tiles are first asked
+for. The rest zones and the SAC tours load from their slider's zoom, so those
+two sliders reach the map's own minimum, z4, for staff to judge where each stops
+being readable (2 Dec 2026). A rest-zone load is clipped to Switzerland, which
+the endpoint answers in one rectangle; the tours' overview already holds every
+tour. The remaining sliders move label and mark
 zooms: danger levels, route numbers, route start and finish, resort names and
 favourite names.
 
