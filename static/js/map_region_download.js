@@ -962,6 +962,17 @@
   }
 
   /**
+   * SNOW-1473: the Winter map's part past the border a download of this
+   * region saves, and what prices it (`downloadBeyond`); null for none.
+   *
+   * @param {{regionId: string}|null|undefined} data
+   * @returns {{place: string, contours: boolean}|null}
+   */
+  function _regionBeyond(data) {
+    return data && data.regionId ? downloadBeyond(regionGround(data.regionId), _regionKeys(data)) : null;
+  }
+
+  /**
    * True when EVERY tile of `data`'s region is present in the pinned
    * cache — "is this region actually available offline?".
    *
@@ -1461,7 +1472,9 @@
     const rawMb = summary ? summary.mb : undefined;
     // SNOW-1478: priced on the maps this region's download saves.
     const mb =
-      core && summary ? downloadScaledMb(rawMb, _regionKeys(regionData), summary.count) : rawMb;
+      core && summary
+        ? downloadScaledMb(rawMb, _regionKeys(regionData), summary.count, _regionBeyond(regionData))
+        : rawMb;
     btn.dataset.downloadState = state;
     // SNOW-645: paint the roundel with the ACTIVE basemap's identity colour
     // (map.css's data-basemap-key override) by default — `_probeDone`
@@ -1663,7 +1676,7 @@
     // the control says so before the tap than after it.
     const core = self.pwaBasemapDownloadCore;
     const scaledMb = core
-      ? downloadScaledMb(data.summary.mb, _regionKeys(data), data.summary.count)
+      ? downloadScaledMb(data.summary.mb, _regionKeys(data), data.summary.count, _regionBeyond(data))
       : data.summary.mb;
     // The ceiling is the DEVICE's, so `data.summary.over_ceiling`
     // — computed server-side against a constant, because the server cannot
@@ -2323,6 +2336,8 @@
       // SNOW-1478: the maps this region's ground needs, which for a Swiss
       // region is Swisstopo whatever is on screen.
       basemapKeys: _regionKeys(data),
+      // SNOW-1473: and, past the border on the Winter map, the map there.
+      beyond: _regionBeyond(data),
       mb: data.summary.mb,
       terrain: terrain,
       terrainMb: terrain ? _regionTerrainMb(data) : 0,

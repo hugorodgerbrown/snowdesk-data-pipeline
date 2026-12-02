@@ -742,7 +742,8 @@
     // SNOW-1478: priced on the maps a download of this box saves — Swisstopo
     // inside Switzerland, both across the border.
     const keys = downloadBasemapKeys({ bbox: naturalBbox });
-    const price = downloadTilePrice(keys);
+    // SNOW-1473: and the Winter map's part past the border, where it saves one.
+    const price = downloadTilePrice(keys, downloadBeyond({ bbox: naturalBbox }, keys));
     const sourceCount = price.sourceCount;
     // The ceiling is the DEVICE's (map_basemap_downloads.js), not a
     // constant — the frame a user may draw is bounded by what their own
@@ -828,7 +829,13 @@
     // per cell PER SOURCE, at that basemap's own price. Recomputed from the
     // blob's tile COUNT so the documents allowance is charged once.
     const keys = downloadBasemapKeys({ bbox: pendingBbox });
-    const scaledMb = downloadScaledMb(pendingBlob.mb, keys, pendingBlob.count);
+    // SNOW-1473: the part past the border included, where it saves one.
+    const scaledMb = downloadScaledMb(
+      pendingBlob.mb,
+      keys,
+      pendingBlob.count,
+      downloadBeyond({ bbox: pendingBbox }, keys),
+    );
     const ceilingMb = basemapDeviceCeilingMb();
     // SNOW-1072: what terrain data adds — part of what the run spends, so
     // part of what the ceiling judges, and stated on its own line.
@@ -1319,6 +1326,8 @@
     await runPinnedDownload({
       areaId: areaId,
       basemapKeys: basemapKeys,
+      // SNOW-1473: the Winter map's part past the border, where it saves one.
+      beyond: downloadBeyond({ bbox: bbox }, basemapKeys),
       mb: blob.mb,
       terrain: terrain,
       terrainMb: terrain ? terrainClassMbForBlob(blob, basemapKeys) : 0,
@@ -1723,8 +1732,10 @@
       // active basemap, plus terrain data, against the device's ceiling. A
       // box another device could hold may not fit this one.
       const basemapKeys = downloadBasemapKeys({ bbox: bbox });
+      // SNOW-1473: the Winter map's part past the border, where it saves one.
+      const beyond = downloadBeyond({ bbox: bbox }, basemapKeys);
       const terrainMb = terrain ? terrainClassMbForBlob(blob, basemapKeys) : 0;
-      const scaledMb = downloadScaledMb(blob.mb, basemapKeys, blob.count);
+      const scaledMb = downloadScaledMb(blob.mb, basemapKeys, blob.count, beyond);
       if (blob.over_ceiling || scaledMb + terrainMb > ceilingMb) {
         return { started: false, reason: 'over-ceiling' };
       }
@@ -1744,6 +1755,7 @@
       await runPinnedDownload({
         areaId: areaId,
         basemapKeys: basemapKeys,
+        beyond: beyond,
         mb: blob.mb,
         terrain: terrain,
         terrainMb: terrainMb,
