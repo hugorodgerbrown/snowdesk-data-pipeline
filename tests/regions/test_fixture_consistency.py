@@ -1,7 +1,7 @@
 """
 tests/regions/test_fixture_consistency.py — SNOW-178 regression guard.
 
-Loads the committed ``apps/regions/fixtures/eaws_CH.json`` fixture, imports the curated resort
+Loads the committed ``apps/regions/fixtures/eaws_*.json`` fixtures, imports the curated resort
 sheet (``apps/regions/data/resorts.tsv`` — the only file that describes a
 resort since SNOW-817), and asserts that every geocoded resort's
 (longitude, latitude) point lies inside its FK MicroRegion's ``boundary``
@@ -33,7 +33,7 @@ from apps.regions.models import Resort
 def test_geocoded_resorts_inside_region_polygon() -> None:
     """Every geocoded resort's lat/lon must be inside its FK polygon.
 
-    Loads eaws_CH.json, imports the committed resort sheet, then iterates
+    Loads the four eaws fixtures, imports the committed resort sheet, then iterates
     every Resort with non-null latitude/longitude and asserts that
     shapely.geometry.Point(longitude, latitude).within(boundary_polygon)
     is True.
@@ -44,7 +44,11 @@ def test_geocoded_resorts_inside_region_polygon() -> None:
     from shapely.geometry import Point, shape
 
     # Load the committed region fixture, then build the resorts from the sheet.
-    call_command("loaddata", "apps/regions/fixtures/eaws_CH.json", verbosity=0)
+    # SNOW-1510: the sheet lists resorts in Austria, France and Italy too.
+    for country in ("CH", "AT", "FR", "IT"):
+        call_command(
+            "loaddata", f"apps/regions/fixtures/eaws_{country}.json", verbosity=0
+        )
     call_command("import_resorts", commit=True, verbosity=0)
 
     geocoded = list(

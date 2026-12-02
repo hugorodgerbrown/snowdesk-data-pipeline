@@ -210,6 +210,7 @@ class ResortAdmin(admin.ModelAdmin):
         "name",
         "kind",
         "tier",
+        "curated",
         "name_alt",
         "region",
         "canton",
@@ -224,6 +225,7 @@ class ResortAdmin(admin.ModelAdmin):
         RetiredListFilter,
         "kind",
         "tier",
+        "curated",
         "passes",
         "canton",
         "geocode_source",
@@ -249,6 +251,7 @@ class ResortAdmin(admin.ModelAdmin):
             "Resort details",
             {
                 "fields": (
+                    "curated",
                     "tier",
                     "passes",
                     "operator_name",

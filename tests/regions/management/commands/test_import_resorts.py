@@ -57,6 +57,7 @@ COLUMNS = [
     "geocode_source",
     "geocode_confidence",
     "needs_review",
+    "curated",
 ]
 
 
@@ -698,7 +699,9 @@ class TestImportResortsAgainstCommittedSheet:
 
     def test_committed_sheet_is_a_noop_against_the_seed_fixture(self) -> None:
         """A freshly seeded DB is already in the sheet's steady state."""
-        call_command("loaddata", "eaws_CH", verbosity=0)
+        # SNOW-1510: the sheet lists resorts in Austria, France and Italy too.
+        for fixture in ("eaws_CH", "eaws_AT", "eaws_FR", "eaws_IT"):
+            call_command("loaddata", fixture, verbosity=0)
         call_command("import_resorts", commit=True, verbosity=0)
 
         out = StringIO()
@@ -1589,3 +1592,85 @@ class TestImportResortsProvenance:
         resort.refresh_from_db()
         assert resort.geocode_source == Resort.GeocodeSource.MANUAL
         assert resort.needs_review is False
+
+
+@pytest.mark.django_db
+class TestImportResortsCurated:
+    """The ``curated`` column (SNOW-1510): blank or true curates, false lists."""
+
+    def test_false_lists_the_resort(self, tmp_path: Path) -> None:
+        """``false`` reaches the model as an uncurated resort."""
+        resort = ResortFactory.create(name="Valloire")
+        sheet = _sheet(
+            tmp_path,
+            [{"uuid": str(resort.uuid), "name": "Valloire", "curated": "false"}],
+        )
+
+        call_command("import_resorts", "--file", sheet, "--commit", "--mode", "update")
+
+        resort.refresh_from_db()
+        assert resort.curated is False
+
+    @pytest.mark.parametrize("cell", ["", "true", "TRUE"])
+    def test_blank_or_true_curates(self, tmp_path: Path, cell: str) -> None:
+        """A blank cell is the default — curated — and so is ``true``."""
+        resort = ResortFactory.create(name="Verbier", curated=False)
+        sheet = _sheet(
+            tmp_path, [{"uuid": str(resort.uuid), "name": "Verbier", "curated": cell}]
+        )
+
+        call_command("import_resorts", "--file", sheet, "--commit", "--mode", "update")
+
+        resort.refresh_from_db()
+        assert resort.curated is True
+
+    def test_unknown_value_is_an_error_and_writes_nothing(
+        self, tmp_path: Path
+    ) -> None:
+        """A typo must not start or stop a weather fetch unnoticed."""
+        resort = ResortFactory.create(name="Verbier")
+        sheet = _sheet(
+            tmp_path, [{"uuid": str(resort.uuid), "name": "Verbier", "curated": "no"}]
+        )
+
+        with pytest.raises(CommandError):
+            call_command(
+                "import_resorts", "--file", sheet, "--commit", "--mode", "update"
+            )
+
+        resort.refresh_from_db()
+        assert resort.curated is True
+
+    def test_an_uncurated_import_row_is_created_for_review(
+        self, tmp_path: Path
+    ) -> None:
+        """An IMPORT pin flagged for review, outside Switzerland, is listed."""
+        region = non_swiss_micro_region(
+            country="FR", major_prefix="FR-1", name_en="Savoie", region_id="FR-09"
+        )
+        new_uuid = str(uuid_module.uuid4())
+        sheet = _sheet(
+            tmp_path,
+            [
+                {
+                    "uuid": new_uuid,
+                    "name": "Valloire",
+                    "region": "FR-09",
+                    "canton": "",
+                    "latitude": "45.1656",
+                    "longitude": "6.4297",
+                    "geocode_source": "IMPORT",
+                    "needs_review": "true",
+                    "curated": "false",
+                }
+            ],
+        )
+
+        call_command("import_resorts", "--file", sheet, "--commit", "--mode", "add")
+
+        resort = Resort.objects.get(uuid=new_uuid)
+        assert resort.region == region
+        assert resort.curated is False
+        assert resort.geocode_source == Resort.GeocodeSource.IMPORT
+        assert resort.needs_review is True
+        assert resort.location is not None

@@ -801,6 +801,25 @@ class ResortQuerySet(models.QuerySet):
         """Return only lift-less touring terrain (SNOW-544)."""
         return self.filter(kind=Resort.Kind.TOURING_TERRAIN)
 
+    def curated(self) -> "ResortQuerySet":
+        """Return the curated resorts — those with weather of their own (SNOW-1510).
+
+        A curated resort has had its facts checked and buys its own forecast:
+        its pin and its ``ResortLocation`` points are ``Location.objects.
+        fetched()``. The opposite of ``listed()``.
+        """
+        return self.filter(curated=True)
+
+    def listed(self) -> "ResortQuerySet":
+        """Return the listed resorts nobody has curated yet (SNOW-1510).
+
+        A listed resort is on every resort surface — search, the map, its
+        page — but is promised only its pin, its region and a forecast
+        borrowed from the nearest fetched point
+        (``docs/decisions/a-resort-is-listed-before-it-is-curated.md``).
+        """
+        return self.filter(curated=False)
+
     def live(self) -> "ResortQuerySet":
         """Return the resorts that are not retired (SNOW-1404).
 
@@ -1100,6 +1119,16 @@ class Resort(BaseModel):
             "only groups resorts — every resort is a place to plan a day "
             "whether or not it is on one. Where a pass sells one domain the "
             "sheet splits into villages, every village row carries the pass."
+        ),
+    )
+    curated = models.BooleanField(
+        default=True,
+        help_text=(
+            "Whether staff have curated this resort (SNOW-1510). A curated "
+            "resort's pin and points fetch their own weather; an uncurated "
+            "one is listed — on the map, search and its page — and borrows "
+            "the nearest fetched forecast. Every resort before SNOW-1510 is "
+            "curated."
         ),
     )
     retired_at = models.DateTimeField(

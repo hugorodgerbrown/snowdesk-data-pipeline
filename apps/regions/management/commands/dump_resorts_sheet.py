@@ -92,6 +92,10 @@ SHEET_COLUMNS: tuple[str, ...] = (
     "geocode_source",
     "geocode_confidence",
     "needs_review",
+    # SNOW-1510: blank for a curated resort (every row before it), "false"
+    # for one listed before it is curated. Last, so the column's arrival
+    # was a one-column diff.
+    "curated",
 )
 
 
@@ -295,6 +299,9 @@ def _row_from_resort(resort: Resort) -> dict[str, str]:
         "geocode_source": resort.geocode_source,
         "geocode_confidence": _number(resort.geocode_confidence),
         "needs_review": "true" if resort.needs_review else "false",
+        # Blank, not "true": curated is the default, and the column only
+        # needs to say which resorts are not.
+        "curated": "" if resort.curated else "false",
     }
 
 

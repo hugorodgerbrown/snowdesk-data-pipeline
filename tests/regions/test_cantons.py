@@ -32,9 +32,15 @@ _RESORT_SHEET = (
 
 
 def _sheet_canton_codes() -> set[str]:
-    """Return every distinct ``canton`` value in the curated resort sheet."""
+    """Return every distinct ``canton`` value in the curated resort sheet.
+
+    Blank is left out: a resort outside Switzerland carries no canton
+    (SNOW-1509), and the sheet lists some since SNOW-1510.
+    """
     with _RESORT_SHEET.open(encoding="utf-8", newline="") as handle:
-        return {row["canton"] for row in csv.DictReader(handle, delimiter="\t")}
+        return {
+            row["canton"] for row in csv.DictReader(handle, delimiter="\t")
+        } - {""}
 
 
 def test_all_26_cantons_are_named() -> None:
