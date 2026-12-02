@@ -437,8 +437,6 @@ beforeAll(async () => {
   vi.resetModules();
   await import('../../static/js/basemap_download_core.js');
   await import('../../static/js/swisstopo_extent.js');
-  // SNOW-1473: the relief's second source, as map.html loads it with the flag.
-  window.pwaAlpineReliefCore = { DEM_FALLBACK_TILE_URL: AWS };
   await import('../../static/js/basemap_download_runner.js');
   // SNOW-618: map.js's search box delegates to this; map.html loads it
   // immediately before map.js, and map.js does not guard for its absence.
@@ -456,7 +454,6 @@ afterAll(() => {
   vi.unstubAllGlobals();
   delete window.pwaDb;
   delete window.pwaWarmCache;
-  delete window.pwaAlpineReliefCore;
   delete globalThis.maplibregl;
 });
 

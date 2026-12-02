@@ -104,7 +104,7 @@
  *   beyondExpectedUrls(beyond, blob, extent, gate) /
  *   beyondOverviewPlan(beyond, gate, extent) / beyondBytesPerCell(contours) /
  *   beyondScaledMb(count, contours) / beyondDownloadPerCell(place, contours) /
- *   BEYOND_GATE, BEYOND_OVERVIEW_ID, BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
+ *   BEYOND_GATE, BEYOND_RELIEF_FALLBACK, BEYOND_OVERVIEW_ID, BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
  *   BEYOND_AREA_BAND, BEYOND_CONTOUR_MIN_ZOOM, BEYOND_RING_SHARE,
  *   BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE
  *     SNOW-1473: a Winter download past the Swiss border saves the map
@@ -4807,6 +4807,13 @@
     Object.freeze([5.0, 43.7]),
   ]);
 
+  /**
+   * The relief's second source — a copy of `alpine_relief_core.js`'s
+   * `DEM_FALLBACK_TILE_URL`, which loads only with the flag. A Vitest
+   * holds the two equal.
+   */
+  var BEYOND_RELIEF_FALLBACK = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+
   /** The base layer id the overview past the border is filed under. */
   var BEYOND_OVERVIEW_ID = 'swisstopo_winter-beyond';
 
@@ -5368,6 +5375,7 @@
     beyondScaledMb: beyondScaledMb,
     beyondDownloadPerCell: beyondDownloadPerCell,
     BEYOND_GATE: BEYOND_GATE,
+    BEYOND_RELIEF_FALLBACK: BEYOND_RELIEF_FALLBACK,
     BEYOND_OVERVIEW_ID: BEYOND_OVERVIEW_ID,
     BEYOND_OSM_BAND: BEYOND_OSM_BAND,
     BEYOND_RELIEF_BAND: BEYOND_RELIEF_BAND,

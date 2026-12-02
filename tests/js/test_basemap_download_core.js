@@ -3396,6 +3396,11 @@ describe("the Winter map's part past the border (SNOW-1473)", () => {
       expect(core.BEYOND_GATE).toEqual(self.pwaBeyondSwitzerlandCore.ALPINE_GATE);
     });
 
+    it("names alpine_relief_core's second source for the relief", async () => {
+      await import('../../static/js/alpine_relief_core.js');
+      expect(core.BEYOND_RELIEF_FALLBACK).toBe(self.pwaAlpineReliefCore.DEM_FALLBACK_TILE_URL);
+    });
+
     it('files the overview under its own base layer', () => {
       expect(core.areaIdForBaseLayer(core.BEYOND_OVERVIEW_ID)).toBe('base-swisstopo_winter-beyond');
       expect(core.isBaseLayerAreaId('base-swisstopo_winter-beyond')).toBe(true);

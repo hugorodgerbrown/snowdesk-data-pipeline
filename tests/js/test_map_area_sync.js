@@ -2541,7 +2541,6 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     mapEl.dataset.osmStyleUrl = OSM_STYLE;
     mapEl.dataset.demTileUrl = DEM;
     mapEl.dataset.contourWorkerUrl = '/static/js/contour_worker.js';
-    window.pwaAlpineReliefCore = { DEM_FALLBACK_TILE_URL: AWS };
     build = 'build-a';
     real = window.fetch.getMockImplementation();
     window.fetch.mockImplementation((url) => {
@@ -2565,7 +2564,6 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     delete mapEl.dataset.osmStyleUrl;
     delete mapEl.dataset.demTileUrl;
     delete mapEl.dataset.contourWorkerUrl;
-    delete window.pwaAlpineReliefCore;
     window.fetch.mockImplementation(real);
   });
 

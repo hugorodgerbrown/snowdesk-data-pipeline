@@ -1143,8 +1143,8 @@ async function resolveDownloadBasemap(key) {
  * Both documents are fetched through `_fetchBasemapDocument`, so a
  * failure is on the run's log, and recorded as the part's documents: the
  * worker reads them offline too. The relief reads our elevation tiles
- * (`data-dem-tile-url`) and AWS's
- * (`pwaAlpineReliefCore.DEM_FALLBACK_TILE_URL`).
+ * (`data-dem-tile-url`) and AWS's (`BEYOND_RELIEF_FALLBACK`, the core's
+ * copy of the relief worker's, since that core loads only with the flag).
  *
  * @returns {Promise<{osm: {template: string, deps: string[]},
  *   relief: {primary: string, fallback: string}, contours: boolean,
@@ -1155,11 +1155,10 @@ async function resolveDownloadBasemap(key) {
 async function resolveBeyondPart() {
   const core = self.pwaBasemapDownloadCore;
   const mapEl = document.getElementById('map');
-  const relief = self.pwaAlpineReliefCore;
   if (!core || !mapEl || !beyondOn()) return null;
   const styleRaw = mapEl.dataset.osmStyleUrl || '';
   const dem = mapEl.dataset.demTileUrl || '';
-  const fallback = relief && relief.DEM_FALLBACK_TILE_URL;
+  const fallback = core.BEYOND_RELIEF_FALLBACK;
   if (!styleRaw || !dem || typeof fallback !== 'string' || !fallback) return null;
   try {
     const styleUrl = new URL(styleRaw, window.location.href).href;
