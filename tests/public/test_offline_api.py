@@ -133,6 +133,9 @@ def test_offline_fallback_page_loads_only_precached_scripts() -> None:
         # SNOW-1483: the tile arithmetic, so each area's map reads Yes or
         # No here rather than "Can't tell".
         "/static/js/basemap_download_core.js",
+        # SNOW-1473: the swisstopo extent, so a Winter area past the border
+        # reads Yes or No here too.
+        "/static/js/swisstopo_extent.js",
         "/static/js/offline_journey_core.js",
         "/static/js/offline_journey.js",
     ]

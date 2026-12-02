@@ -1036,6 +1036,9 @@ const AUDIT_SCRIPTS = [
   // SNOW-1483: the tile arithmetic `offline_journey_core.js`'s
   // `tileReading` needs, so the fallback page answers each area's map.
   '/static/js/basemap_download_core.js',
+  // SNOW-1473: the swisstopo extent, so `tileReading` can rebuild the urls
+  // a Winter area holds past the border.
+  '/static/js/swisstopo_extent.js',
   '/static/js/offline_journey_core.js',
   '/static/js/offline_journey.js',
 ];
