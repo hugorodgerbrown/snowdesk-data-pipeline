@@ -104,7 +104,8 @@
  *   beyondExpectedUrls(beyond, blob, extent, gate) /
  *   beyondOverviewPlan(beyond, gate, extent) / beyondBytesPerCell(contours) /
  *   beyondScaledMb(count, contours) / beyondDownloadPerCell(place, contours) /
- *   BEYOND_GATE, BEYOND_RELIEF_FALLBACK, BEYOND_OVERVIEW_ID, BEYOND_OVERVIEW_MB, BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
+ *   BEYOND_GATE, BEYOND_RELIEF_FALLBACK, BEYOND_OVERVIEW_ID, BEYOND_OVERVIEW_MB,
+ *   pickerBasemapKey(key), BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
  *   BEYOND_AREA_BAND, BEYOND_CONTOUR_MIN_ZOOM, BEYOND_RING_SHARE,
  *   BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE
  *     SNOW-1473: a Winter download past the Swiss border saves the map
@@ -4823,6 +4824,20 @@
   /** The base layer id the overview past the border is filed under. */
   var BEYOND_OVERVIEW_ID = 'swisstopo_winter-beyond';
 
+  /**
+   * The picker map a stored basemap key draws under: the Winter map for
+   * the overview past the border, the key itself for any other. What the
+   * Downloads sheet names a row and its budget segment by, so the overview
+   * reads as the Winter map's rather than as an unknown one.
+   *
+   * @param {string|null|undefined} key
+   * @returns {string} ``''`` for no key.
+   */
+  function pickerBasemapKey(key) {
+    if (typeof key !== 'string' || !key) return '';
+    return key === BEYOND_OVERVIEW_ID ? ELEVATION_BASEMAP_KEY : key;
+  }
+
   // The overview's bands, over the gate. Measured on 2 Dec 2026: OpenFreeMap
   // z0-7 is 12.7 MB (z8 adds 14.5, z9 38.1); our relief z6-7 is 4.2 MB
   // (z8 adds 9.5, z9 25.6), AWS's 1.8 MB. z8-9 would cost 35 MB of relief
@@ -5389,6 +5404,7 @@
     BEYOND_GATE: BEYOND_GATE,
     BEYOND_RELIEF_FALLBACK: BEYOND_RELIEF_FALLBACK,
     BEYOND_OVERVIEW_MB: BEYOND_OVERVIEW_MB,
+    pickerBasemapKey: pickerBasemapKey,
     BEYOND_OVERVIEW_ID: BEYOND_OVERVIEW_ID,
     BEYOND_OSM_BAND: BEYOND_OSM_BAND,
     BEYOND_RELIEF_BAND: BEYOND_RELIEF_BAND,

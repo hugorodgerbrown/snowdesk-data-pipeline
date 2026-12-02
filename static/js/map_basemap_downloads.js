@@ -185,7 +185,10 @@ function basemapLabel(key) {
       });
     }
   }
-  return _basemapLabelsByKey[key] || '';
+  // SNOW-1473: the overview past the border is named as the Winter map.
+  const core = self.pwaBasemapDownloadCore;
+  const named = core && typeof core.pickerBasemapKey === 'function' ? core.pickerBasemapKey(key) : key;
+  return _basemapLabelsByKey[named] || '';
 }
 
 /**

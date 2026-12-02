@@ -442,6 +442,14 @@ describe('budgetSegments (SNOW-645 review — per-basemap budget bar)', () => {
     ]);
   });
 
+  it('counts the overview past the border under the Winter map (SNOW-1473)', () => {
+    const segments = core.budgetSegments([
+      { basemapKey: 'swisstopo_winter', bytes: 8 * MB },
+      { basemapKey: 'swisstopo_winter-beyond', bytes: 19 * MB },
+    ]);
+    expect(segments).toEqual([{ basemapKey: 'swisstopo_winter', bytes: 27 * MB }]);
+  });
+
   it('orders keyed segments largest first', () => {
     const segments = core.budgetSegments([
       { basemapKey: 'a', bytes: 1 * MB },

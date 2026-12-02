@@ -863,6 +863,9 @@
       // neutral "system files" segment, which said it was something the
       // user never chose. It is the z0-9 half of the areas they did.
       var key = (area && area.basemapKey) || '';
+      // SNOW-1473: the overview past the border counts under the Winter map.
+      var download = /** @type {any} */ (self).pwaBasemapDownloadCore;
+      if (key && download && typeof download.pickerBasemapKey === 'function') key = download.pickerBasemapKey(key);
       if (!(key in totals)) {
         totals[key] = 0;
         order.push(key);

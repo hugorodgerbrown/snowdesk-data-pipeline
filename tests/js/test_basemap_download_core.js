@@ -3401,6 +3401,13 @@ describe("the Winter map's part past the border (SNOW-1473)", () => {
       expect(core.BEYOND_RELIEF_FALLBACK).toBe(self.pwaAlpineReliefCore.DEM_FALLBACK_TILE_URL);
     });
 
+    it('names the overview by the Winter map, and every other key by itself', () => {
+      expect(core.pickerBasemapKey('swisstopo_winter-beyond')).toBe('swisstopo_winter');
+      expect(core.pickerBasemapKey('ign_plan')).toBe('ign_plan');
+      expect(core.pickerBasemapKey('')).toBe('');
+      expect(core.pickerBasemapKey(null)).toBe('');
+    });
+
     it('files the overview under its own base layer', () => {
       expect(core.areaIdForBaseLayer(core.BEYOND_OVERVIEW_ID)).toBe('base-swisstopo_winter-beyond');
       expect(core.isBaseLayerAreaId('base-swisstopo_winter-beyond')).toBe(true);

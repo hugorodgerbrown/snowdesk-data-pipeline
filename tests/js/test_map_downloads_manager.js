@@ -5811,3 +5811,38 @@ describe('Copy report, in the header menu (SNOW-1488)', () => {
     expect(window.MapSheet.toast).toHaveBeenCalledWith("The report couldn't be copied.");
   });
 });
+
+// SNOW-1473: the Winter map's overview past the border is its own base
+// bucket, keyed `swisstopo_winter-beyond`. Like every overview it is the
+// app's own map data and stays off the sheet (`listedAreas`); what the
+// sheet names is never "Unknown basemap" for it.
+describe('the overview past the border on the budget bar (SNOW-1473)', () => {
+  beforeEach(() => installDbStub({}));
+
+  it('keeps it off the bar, and names nothing an unknown basemap', async () => {
+    window.pwaBasemapDownloads = {
+      areas: vi.fn(async () => [
+        {
+          id: 'region-FR-03',
+          name: 'Mont-Blanc',
+          bytes: 40 * MB,
+          savedAt: '2026-12-01T10:00:00.000Z',
+          onDevice: true,
+          basemapKey: 'swisstopo_winter',
+        },
+        { id: 'base-swisstopo_winter-beyond', name: 'Overview', bytes: 19 * MB, basemapKey: 'swisstopo_winter-beyond' },
+      ]),
+      evict: vi.fn(async () => {}),
+      rename: vi.fn(async () => true),
+      basemapLabel: vi.fn((key) => (key === 'swisstopo_winter' ? 'Swisstopo (CH)' : '')),
+      basemapOrder: vi.fn(() => ['swisstopo_winter']),
+    };
+    await loadModule();
+    openSheet();
+    await settle();
+
+    const label = document.querySelector('[data-downloads-track]').getAttribute('aria-label');
+    expect(label).toBe('Space used, by basemap: Swisstopo (CH) 40.0 MB');
+    expect(label).not.toContain('Unknown basemap');
+  });
+});

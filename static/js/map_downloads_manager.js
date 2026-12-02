@@ -1286,8 +1286,11 @@
    * @returns {string}
    */
   function basemapName(key) {
-    const label = key
-      ? window.pwaBasemapDownloads?.basemapLabel?.(key) || ''
+    // SNOW-1473: the overview past the border is named as the Winter map.
+    const download = self.pwaBasemapDownloadCore;
+    const named = key && download && typeof download.pickerBasemapKey === 'function' ? download.pickerBasemapKey(key) : key;
+    const label = named
+      ? window.pwaBasemapDownloads?.basemapLabel?.(named) || ''
       : '';
     // Also covers a key the PICKER no longer offers (a deployment
     // BASEMAP= override, a style since retired): the rows are real and
@@ -1489,7 +1492,14 @@
     // other reader of it on this row — the flag is absent on a row that
     // predates the account sync, and absent means "on this device".
     if (row.basemapKey && row.onDevice !== false) {
-      label.setAttribute('data-row-focus-basemap', row.basemapKey);
+      // SNOW-1473: the overview past the border focuses the Winter map.
+      const download = self.pwaBasemapDownloadCore;
+      label.setAttribute(
+        'data-row-focus-basemap',
+        download && typeof download.pickerBasemapKey === 'function'
+          ? download.pickerBasemapKey(row.basemapKey)
+          : row.basemapKey,
+      );
     }
 
     label.setAttribute(

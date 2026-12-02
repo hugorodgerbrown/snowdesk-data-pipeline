@@ -545,6 +545,11 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     const layers = (await window.pwaDb.get('meta:app', 'basemap.baseLayers')).value;
     expect(layers.find((layer) => layer.basemapKey === 'swisstopo_winter-beyond').complete).toBe(true);
     await waitFor(() => window.pwaBasemapDownloads.beyondOverviewMb() === 0);
+    // And its row is named as the Winter map's.
+    expect(window.pwaBasemapDownloads.basemapLabel('swisstopo_winter-beyond')).toBe(
+      window.pwaBasemapDownloads.basemapLabel('swisstopo_winter'),
+    );
+    expect(window.pwaBasemapDownloads.basemapLabel('swisstopo_winter')).not.toBe('');
     expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(0);
   });
 });
