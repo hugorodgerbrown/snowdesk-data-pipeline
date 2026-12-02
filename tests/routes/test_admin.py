@@ -232,6 +232,13 @@ class TestTerrainDetailLink:
         html = self._admin().terrain_detail_link(route)
         assert f"/_route-terrain/{route.uuid}/" in html
 
+    def test_the_link_is_on_the_main_site(self, settings: Any) -> None:
+        """SNOW-1612: absolute on SITE_BASE_URL, so it works on the admin host."""
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        route = RouteFactory.create(slope_samples={"points": [], "segments": []})
+        html = self._admin().terrain_detail_link(route)
+        assert f'href="https://snowdesk.example/_route-terrain/{route.uuid}/"' in html
+
     def test_an_unsampled_route_has_no_link(self) -> None:
         """Nothing to link to until the sampler has run."""
         route = RouteFactory.create()

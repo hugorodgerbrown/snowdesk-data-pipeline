@@ -27,11 +27,14 @@ staff debug page, for the same reason: it reads the row and changes nothing.
 
 import logging
 
+from django.conf import settings
 from django.contrib import admin, messages
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
 from django.utils.html import format_html
+
+from apps.core.admin_urls import site_link
 
 from .models import RestZone, Route, RouteShare, SkiSegment, SkiTour
 from .services.gpx_export import build_gpx, gpx_filename
@@ -143,7 +146,15 @@ class RouteAdmin(admin.ModelAdmin):
         """
         if obj.slope_samples is None:
             return "—"
-        url = reverse("public:route_terrain", kwargs={"route_uuid": obj.uuid})
+        # SNOW-1612: a main-site page, so reversed against ROOT_URLCONF and
+        # on SITE_BASE_URL — the admin may be on a host of its own.
+        url = site_link(
+            reverse(
+                "public:route_terrain",
+                kwargs={"route_uuid": obj.uuid},
+                urlconf=settings.ROOT_URLCONF,
+            )
+        )
         return format_html('<a href="{}">Angle, aspect, bearing, gradient</a>', url)
 
     @admin.action(description="Download as GPX")

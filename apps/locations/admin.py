@@ -55,6 +55,7 @@ from django.forms import BaseInlineFormSet, ModelForm
 from django.http import HttpRequest
 from django.template.response import TemplateResponse
 
+from apps.core.admin_urls import site_link
 from apps.locations.services import place_suggestions
 from apps.locations.services.prime import enqueue_location_prime
 from apps.weather.services import backfill
@@ -229,6 +230,23 @@ class LocationAdmin(admin.ModelAdmin):
         ),
         ("Metadata", {"fields": ("id", "uuid", "created_at", "updated_at")}),
     )
+
+    def view_on_site(self, obj: Location) -> str | None:
+        """Return the location's weather page, for the admin's View on site.
+
+        SNOW-1612: the stock link reverses ``get_absolute_url`` into a bare
+        path, which on ``ADMIN_HOST`` would resolve against the admin's own
+        URL conf, so this one is on ``SITE_BASE_URL``.
+
+        Args:
+            obj: The location being edited.
+
+        Returns:
+            The absolute URL, or None for a location with no short id, which
+            has no page.
+
+        """
+        return site_link(obj.get_absolute_url()) or None
 
     def save_model(
         self, request: HttpRequest, obj: Location, form: ModelForm, change: bool
