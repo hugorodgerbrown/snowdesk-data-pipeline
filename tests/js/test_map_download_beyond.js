@@ -532,6 +532,18 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     expect(window.pwaBasemapDownloads.beyondMapMissing(record)).toBe(false);
   });
 
+  it('stores the documents the tiles were planned from, over the warm\'s copies', async () => {
+    const opened = await Promise.all(cachesStub.open.mock.results.map((result) => result.value));
+    const puts = cachesStub.open.mock.calls
+      .map(([name], index) => [name, opened[index]])
+      .filter(([name]) => name === `${PINNED_PREFIX}region-${REGION_ID}`)
+      .flatMap(([, cache]) => cache.put.mock.calls)
+      .filter(([url]) => url === OSM_TILEJSON);
+    const [, response] = puts[puts.length - 1];
+    expect(response).toBeInstanceOf(Response);
+    expect(await response.json()).toEqual({ tiles: [OSM_TEMPLATE] });
+  });
+
   it('tops up the overview past the border into its own bucket', async () => {
     const overview = window.pwaWarmCache.mock.calls.find(([, o]) => o.areaId === 'base-swisstopo_winter-beyond');
     expect(overview).toBeTruthy();

@@ -2712,6 +2712,48 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     expect(window.caches.delete.mock.calls.filter(([name]) => String(name).includes('base-'))).toEqual([]);
   });
 
+  it('reads a stored part red on the sheet once one of its tiles is gone', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const bridge = window.pwaBasemapDownloads;
+    await bridge.syncArea(AREA_ID);
+    expect(bridge.beyondMissing(await storedArea(), await bridge.pinnedCacheUrls())).toBe(false);
+
+    // One OSM tile of the area's own band leaves the bucket.
+    const gone = expectedUrls(part).find((url) => url.startsWith('https://osm.example.invalid/planet/build-a/12/'));
+    expect(gone).toBeTruthy();
+    cachesStub.openBucket(PINNED_PREFIX + AREA_ID).delete(gone);
+    expect(bridge.beyondMissing(await storedArea(), await bridge.pinnedCacheUrls())).toBe(true);
+  });
+
+  it('keeps the documents that planned the tiles when the warm reads a newer build', async () => {
+    await seedArea(winterArea(null));
+    const worker = window.pwaWarmCache.getMockImplementation();
+    // OpenFreeMap rotates its build while the repair runs.
+    window.pwaWarmCache.mockImplementation(async (urls, options) => {
+      build = 'build-b';
+      return worker(urls, options);
+    });
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+
+    const record = await storedArea();
+    expect(record.basemaps[0].beyond.osm.template).toBe(osmTemplate('build-a'));
+    const opened = await Promise.all(cachesStub.open.mock.results.map((result) => result.value));
+    const puts = cachesStub.open.mock.calls
+      .map(([name], index) => [name, opened[index]])
+      .filter(([name]) => name === PINNED_PREFIX + AREA_ID)
+      .flatMap(([, cache]) => cache.put.mock.calls)
+      .filter(([url]) => url === OSM_TILEJSON);
+    expect(puts.length).toBeGreaterThan(0);
+    const [, response] = puts[puts.length - 1];
+    expect(await response.json()).toEqual({ tiles: [osmTemplate('build-a')] });
+  });
+
   /** The overview's base-layer record, or undefined. */
   const overviewRecord = () =>
     (window.pwaDb.rows.get('basemap.baseLayers') || []).find((entry) => entry.basemapKey === 'swisstopo_winter-beyond');

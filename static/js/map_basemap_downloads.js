@@ -1210,6 +1210,45 @@ async function resolveDownloadBasemap(key) {
  *   the flag is off, the page names no style or elevation template, or a
  *   document cannot be read.
  */
+/**
+ * SNOW-1473 review: the OpenFreeMap documents each resolved part was
+ * planned from, by part — never written onto a record. A download's warm
+ * fetches the documents again, and the copy that lands can name a newer
+ * build than the one the tiles were planned under (the page's read may
+ * have been served from a cache); `_pinBeyondDocuments` puts back the copy
+ * the plan read, so the stored documents and the stored tiles agree.
+ *
+ * @type {WeakMap<Object, Array<[string, Object]>>}
+ */
+const _beyondDocuments = new WeakMap();
+
+/**
+ * SNOW-1473 review: write the documents `part` was planned from into one
+ * area's pinned bucket, over whatever the warm stored under their urls.
+ * Never throws: a failure leaves the warm's copies, as before.
+ *
+ * @param {string} areaId
+ * @param {Object|null|undefined} part A part `resolveBeyondPart` returned.
+ * @returns {Promise<boolean>} Whether every document was written.
+ */
+async function _pinBeyondDocuments(areaId, part) {
+  const core = self.pwaBasemapDownloadCore;
+  const documents = part ? _beyondDocuments.get(part) : null;
+  if (!core || !areaId || !documents || !('caches' in window)) return false;
+  try {
+    const cache = await caches.open(core.pinnedCacheName(areaId));
+    for (const [url, body] of documents) {
+      await cache.put(
+        url,
+        new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
+      );
+    }
+    return true;
+  } catch (_err) {
+    return false;
+  }
+}
+
 async function resolveBeyondPart() {
   const core = self.pwaBasemapDownloadCore;
   const mapEl = document.getElementById('map');
@@ -1229,10 +1268,13 @@ async function resolveBeyondPart() {
     let tiles = Array.isArray(source.tiles) ? source.tiles : [];
     let base = styleUrl;
     const deps = [styleUrl];
+    /** @type {Array<[string, Object]>} */
+    const documents = [[styleUrl, style]];
     if (!tiles.length && source.url) {
       base = new URL(source.url, styleUrl).href;
       const tilejson = await _fetchBasemapDocument(base);
       deps.push(base);
+      documents.push([base, tilejson]);
       tiles = tilejson && Array.isArray(tilejson.tiles) ? tilejson.tiles : [];
     }
     if (!tiles.length) return null;
@@ -1240,12 +1282,14 @@ async function resolveBeyondPart() {
     // resolved only when it is not already absolute.
     const first = String(tiles[0]);
     const template = /^https?:\/\//.test(first) ? first : decodeURI(new URL(first, base).href);
-    return {
+    const part = {
       osm: { template: template, deps: deps },
       relief: { primary: dem, fallback: fallback },
       contours: beyondContoursOn(),
       overview: { osmBand: [...core.BEYOND_OSM_BAND], reliefBand: [...core.BEYOND_RELIEF_BAND] },
     };
+    _beyondDocuments.set(part, documents);
+    return part;
   } catch (_err) {
     return null;
   }
@@ -4194,15 +4238,16 @@ window.pwaBasemapDownloads = Object.freeze({
   beyondMapMissing: (record) => beyondMapMissing(record),
 
   /**
-   * SNOW-1473: whether a stored area's part past the border is missing or
-   * its overview short (`beyondMapMissing`, `beyondOverviewMissing`), over
-   * the union of the pinned buckets — the sheet's red probe.
+   * SNOW-1473: whether a stored area's part past the border is missing,
+   * any url it stored is gone, or its overview is short
+   * (`beyondPartWhole`, `beyondOverviewMissing`), over the union of the
+   * pinned buckets — the sheet's red probe.
    *
    * @param {Object|null} record
    * @param {Set<string>} cached
    * @returns {boolean}
    */
-  beyondMissing: (record, cached) => beyondMapMissing(record) || beyondOverviewMissing(record, cached),
+  beyondMissing: (record, cached) => !beyondPartWhole(record, cached) || beyondOverviewMissing(record, cached),
   // SNOW-1473: what the overview past the border adds to a download's
   // price on this device — read by the surfaces' tests.
   beyondOverviewMb: () => beyondOverviewMb(),
@@ -5355,6 +5400,9 @@ async function runPinnedDownload(options) {
     ...options,
     finish: async (...args) => {
       try {
+        // SNOW-1473 review: the documents the part was planned from, over
+        // the copies the warm fetched, before the record says complete.
+        if (beyond && !(args[0] && args[0].cancelled)) await _pinBeyondDocuments(options.areaId, beyond);
         return await finish(...args);
       } finally {
         pinnedRunActive = false;
@@ -6789,6 +6837,9 @@ async function _addBeyondPart(areaId, found, options) {
     addedBytes = outcome.bytes;
     fellBack = outcome.fellBack || [];
   }
+  // SNOW-1473 review: where today's documents planned the OSM tiles, the
+  // bucket keeps the copy that planned them, not the one the repair read.
+  if (today && today.osm.template === candidate.osm.template) await _pinBeyondDocuments(areaId, today);
   if (urls.length === 0 && !legacy && !rotated) return _additionResult('none');
   const fell = new Set(fellBefore);
   const fellNow = new Set(fellBack);

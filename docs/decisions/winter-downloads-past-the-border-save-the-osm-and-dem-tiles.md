@@ -43,6 +43,13 @@ read back with the urls it was saved under. `relief.fallbackCells` names the
 cells whose relief came from AWS. `beyondExpectedUrls` rebuilds the urls a
 record should hold.
 
+The warm fetches the two OSM documents again, and the copy that lands can
+name a newer build than the one the page read (that read may come from a
+cache). So once the tiles land, the page writes the documents it planned
+from into the area's bucket over the warm's copies (`_pinBeyondDocuments`),
+on a download and on a Sync that planned from today's documents. The stored
+TileJSON and the stored tiles then always name the same build.
+
 Every download now stamps its primary entry with what it knew of the part,
 `beyondChecked: {flag, active}`: whether the flag was on and which map was on
 screen. A Swiss map a Sync adds is stamped with the map the area was saved on.
