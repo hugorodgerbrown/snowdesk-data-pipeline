@@ -74,6 +74,11 @@ GEONAMES_URL = "https://download.geonames.org/export/dump/{country}.zip"
 # A generic client name: both services ask for one, and neither for contact.
 USER_AGENT = "place-candidates-builder/1.0"
 _TIMEOUT_S = 240
+# overpass-api.de answers 429/502/503/504 when busy, often for a minute or
+# more; a tile is retried with a doubling wait before the run gives up.
+_RETRY_STATUSES = frozenset({429, 502, 503, 504})
+_ATTEMPTS = 5
+_FIRST_WAIT_S = 15.0
 
 
 def fetch_overpass(query: str) -> dict[str, Any]:
@@ -85,22 +90,45 @@ def fetch_overpass(query: str) -> dict[str, Any]:
     Returns:
         The answer.
 
+    A busy answer (429, 502, 503, 504), a timeout or a dropped connection
+    is retried up to ``_ATTEMPTS`` times, waiting 15 s, then 30 s, 60 s and
+    so on. Any other error status, or an answer that is not JSON, fails at
+    once.
+
     Raises:
         CommandError: The request failed or the answer is not JSON.
 
     """
-    try:
-        response = requests.post(
-            OVERPASS_URL,
-            data={"data": query},
-            headers={"User-Agent": USER_AGENT},
-            timeout=_TIMEOUT_S,
+    wait = _FIRST_WAIT_S
+    for attempt in range(1, _ATTEMPTS + 1):
+        try:
+            response = requests.post(
+                OVERPASS_URL,
+                data={"data": query},
+                headers={"User-Agent": USER_AGENT},
+                timeout=_TIMEOUT_S,
+            )
+            if response.status_code not in _RETRY_STATUSES:
+                response.raise_for_status()
+                payload: dict[str, Any] = response.json()
+                return payload
+            failure = f"HTTP {response.status_code}"
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            failure = str(exc)
+        except (requests.RequestException, ValueError) as exc:
+            raise CommandError(f"Overpass did not answer: {exc}") from exc
+        if attempt == _ATTEMPTS:
+            break
+        logger.warning(
+            "Overpass busy (%s); attempt %s of %s, retrying in %ss",
+            failure,
+            attempt,
+            _ATTEMPTS,
+            wait,
         )
-        response.raise_for_status()
-        payload: dict[str, Any] = response.json()
-    except (requests.RequestException, ValueError) as exc:
-        raise CommandError(f"Overpass did not answer: {exc}") from exc
-    return payload
+        time.sleep(wait)
+        wait *= 2
+    raise CommandError(f"Overpass did not answer after {_ATTEMPTS} attempts: {failure}")
 
 
 def download_geonames(country: str, directory: Path) -> Path:

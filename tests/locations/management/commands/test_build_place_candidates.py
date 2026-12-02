@@ -144,21 +144,67 @@ def test_no_region_in_the_country_fails(swiss_region: Any) -> None:
         _run("--country", "IT")
 
 
+def _answer(status: int, payload: Any = None) -> mock.Mock:
+    """Return a fake Overpass response with ``status`` and a JSON body."""
+    response = mock.Mock(status_code=status)
+    response.json.return_value = payload
+    if status >= 400:
+        response.raise_for_status.side_effect = requests.HTTPError(str(status))
+    return response
+
+
 def test_an_overpass_failure_fails_the_run() -> None:
-    """A dropped connection is a CommandError."""
+    """A connection that keeps dropping is a CommandError after every attempt."""
     with (
         mock.patch.object(
             command.requests, "post", side_effect=requests.ConnectionError("reset")
-        ),
-        pytest.raises(CommandError, match="Overpass did not answer"),
+        ) as post,
+        mock.patch.object(command.time, "sleep") as sleep,
+        pytest.raises(CommandError, match="after 5 attempts"),
     ):
         command.fetch_overpass("[out:json];")
+    assert post.call_count == 5
+    assert [call.args[0] for call in sleep.call_args_list] == [15, 30, 60, 120]
+
+
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+def test_a_busy_overpass_is_retried(status: int) -> None:
+    """A busy answer waits and tries again; the next good answer is returned."""
+    answers = [_answer(status), _answer(200, {"elements": [1]})]
+    with (
+        mock.patch.object(command.requests, "post", side_effect=answers) as post,
+        mock.patch.object(command.time, "sleep") as sleep,
+    ):
+        assert command.fetch_overpass("q") == {"elements": [1]}
+    assert post.call_count == 2
+    sleep.assert_called_once_with(15)
+
+
+def test_a_timeout_is_retried() -> None:
+    """A read timeout counts as busy."""
+    answers = [requests.Timeout("slow"), _answer(200, {"elements": []})]
+    with (
+        mock.patch.object(command.requests, "post", side_effect=answers),
+        mock.patch.object(command.time, "sleep"),
+    ):
+        assert command.fetch_overpass("q") == {"elements": []}
+
+
+def test_a_bad_query_fails_at_once() -> None:
+    """A 400 is the query's fault, so it is not retried."""
+    with (
+        mock.patch.object(command.requests, "post", return_value=_answer(400)) as post,
+        mock.patch.object(command.time, "sleep") as sleep,
+        pytest.raises(CommandError, match="Overpass did not answer"),
+    ):
+        command.fetch_overpass("q")
+    assert post.call_count == 1
+    sleep.assert_not_called()
 
 
 def test_fetch_overpass_returns_the_json() -> None:
     """A good answer is decoded."""
-    response = mock.Mock()
-    response.json.return_value = {"elements": []}
+    response = _answer(200, {"elements": []})
     with mock.patch.object(command.requests, "post", return_value=response) as post:
         assert command.fetch_overpass("q") == {"elements": []}
     assert post.call_args.kwargs["data"] == {"data": "q"}
