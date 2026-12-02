@@ -649,7 +649,8 @@ that gate, and its scope is narrow by design: `change_email_view`
 (`apps/accounts/views.py`) carries it, and `AdminSite.admin_view`
 already applies `never_cache` to every admin view — which counts here
 because `templates/admin/base_site.html` registers this same worker on
-the admin. `manage_view` deliberately does **not** carry it; guard 2 is
+the admin (while the admin is `/admin/` on the main site; on production's
+admin.snowdesk.info it registers none, SNOW-1612). `manage_view` deliberately does **not** carry it; guard 2 is
 what holds that page, and "The account pages are partitioned, not excluded"
 below is the reason it has to.
 

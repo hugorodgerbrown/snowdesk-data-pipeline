@@ -31,6 +31,11 @@ Waffle ships three primitives. Pick the smallest one that fits.
 
 If you're not sure: use a **Flag**. The other two are conveniences.
 
+The `/admin/…` paths in this doc are the local and staging ones. On
+production the admin is at the root of admin.snowdesk.info, so
+`/admin/waffle/flag/` is `https://admin.snowdesk.info/waffle/flag/`
+(SNOW-1612).
+
 ---
 
 ## Naming convention
@@ -290,8 +295,9 @@ row is missing runs and logs a warning.
 
 ## How to toggle a flag on the live site
 
-1. Log in to `/admin/` as a Django superuser.
-2. Open `/admin/waffle/flag/`.
+1. Log in to the admin as a Django superuser: `https://admin.snowdesk.info/`
+   on production, `/admin/` elsewhere.
+2. Open `waffle/flag/` under it (`/admin/waffle/flag/` locally).
 3. Click the flag.
 4. Pick one or more targeting rules:
    * **Superusers** — every superuser. Simplest "just for me" knob.

@@ -271,6 +271,32 @@ live: the browser's old `sessionid` is no longer read. Like
 [renaming an authentication backend](#renaming-or-moving-an-authentication-backend-logs-everyone-out),
 it is a forced re-login event; the release PR that carries SNOW-1541 says so.
 
+## Admin host: admin.snowdesk.info
+
+Production serves the Django admin at the root of admin.snowdesk.info, not
+at snowdesk.info/admin/ (SNOW-1612,
+[why](decisions/the-admin-is-a-host-routed-app.md)). Until `ADMIN_HOST` is
+set the admin stays at `/admin/`, so the code can ship first. In order:
+
+1. **Cloudflare** (DNS → Records): add a CNAME `admin` →
+   `snowdesk-data-pipeline.onrender.com`, **DNS only** for now.
+2. **Render**: add `admin.snowdesk.info` as a custom domain on the
+   `snowdesk-website` service and wait until its certificate is issued.
+3. **Cloudflare**: switch the `admin` record to **Proxied**, and update the
+   DNS table in
+   [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md#what-is-live).
+4. **Production env group**: append `admin.snowdesk.info` to
+   `ALLOWED_HOSTS`, then set `ADMIN_HOST=admin.snowdesk.info`. The service
+   redeploys on each change. `CSRF_TRUSTED_ORIGINS` needs nothing: the
+   admin's forms post to their own host.
+5. **Check**: https://admin.snowdesk.info/ shows the admin login,
+   https://snowdesk.info/admin/ is a 404, and the nav's "Django admin" link
+   goes to the new host.
+
+To roll back, unset `ADMIN_HOST`. The admin is back at
+snowdesk.info/admin/ on the next deploy; the DNS record and the Render
+domain can stay.
+
 ## Edge: Cloudflare in front of snowdesk.info
 
 Since 30 November 2026 snowdesk.info's DNS is in our own Cloudflare account,

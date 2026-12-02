@@ -281,7 +281,8 @@ worker logs.
 Each job checks a waffle switch, `schedule_<job id>` (for example
 `schedule_fetch_bulletins`), when it fires and skips that run while the
 switch is off, so a job can be paused from `/admin/waffle/switch/` without a
-deploy (SNOW-1201). The switches are declared in
+deploy (SNOW-1201; on production the admin is admin.snowdesk.info, so
+`https://admin.snowdesk.info/waffle/switch/`, SNOW-1612). The switches are declared in
 `apps/core/fixtures/waffle_switches.json` and created by
 `sync_waffle_switches --commit` on every deploy; a new job needs its entry
 there, or `tests/test_schedule.py` fails. A job whose switch is missing

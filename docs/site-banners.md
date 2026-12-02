@@ -7,8 +7,9 @@ last-reviewed: 2026-10-01
 
 # Site banners
 
-A banner is a row in `/admin/persistent_messages/persistentmessage/`. It
-renders as a full-width strip under the nav on every page extending
+A banner is a row in `/admin/persistent_messages/persistentmessage/`
+(on production, `https://admin.snowdesk.info/persistent_messages/persistentmessage/`:
+the admin has its own host, SNOW-1612). It renders as a full-width strip under the nav on every page extending
 `public/base.html`, in flow so it pushes the page down rather than
 covering it. Nothing needs deploying to put one up, change its wording,
 or take it down.
