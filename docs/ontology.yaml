@@ -68,7 +68,7 @@ concepts:
       anonymous: no name, no kind — minted for a favourite, an observation or a trip's meeting point.
       kind: VILLAGE | MID | PEAK — what the place is, whoever looks at it.
       public: rows a public feed may publish — the curated ones and the listed places (Location.objects.public()).
-      fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()).
+      fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()). A resort's pin and points count only when the resort is curated (SNOW-1510).
       listed: staff listed it as a place (Location.listed); it stays set as provenance once a resort is made of it.
       imported: a place approved from a PlaceCandidate carries Location.osm_id and alt_names (other names search finds it by).
     rel:
@@ -118,20 +118,23 @@ concepts:
     why: docs/decisions/place-suggestions-are-unchecked-until-staff-check-them.md
 
   Resort:
-    is: A curated named area people ski in or tour from, with a pin and curated facts.
+    is: A named area people ski in or tour from, with a pin — curated facts and its own weather once it is curated.
     code: apps.regions.models.Resort
     facets:
       kind: RESORT ("Ski resort") | TOURING_TERRAIN (a pass or basin with no lifts)
       tier: CORE | STANDARD | MINOR — curated map prominence, not size
       retired: a state with a reason, never a deletion
+      curated: Resort.curated (SNOW-1510). True — its pin and points are fetched. False — a listed resort, on the map, search and its page with its pin and region, a Base forecast borrowed from the nearest fetched point and the status ladder (Located, Described once a fact is set); no Mid or Top. Resort.objects.curated() / listed().
     rel:
       pinned_at: Location (Resort.location — the resort pin)
       has_point: Location via ResortLocation (role BASE | MID | TOP)
       in_region: MicroRegion (exactly one)
       sold_on: Pass (many)
       has_danger: NONE — see A2
-    say: [resort, ski resort]
-    not: ["resort's danger level", "danger at <resort> (without naming the region)"]
+    rule: A resort is listed before it is curated. Curating one is a flag, not a new row; it starts the fetch at its points.
+    say: [resort, ski resort, listed resort / uncurated resort (curated False)]
+    not: ["resort's danger level", "danger at <resort> (without naming the region)", stub resort, candidate resort, draft resort]
+    why: docs/decisions/a-resort-is-listed-before-it-is-curated.md
     align: schema:SkiResort
 
   ResortLocation:
@@ -251,10 +254,10 @@ concepts:
     is: What was known about one Location on one day, including the forecast for the days after it as known on it. Immutable once the day is past.
     code: apps.weather.models.Weather (location, observed_on)
     rel: {about: Location}
-    note: Fetched only for fetched() (curated) locations. Anything else — a listed place included — borrows one.
+    note: Fetched only for fetched() (curated) locations. Anything else — a listed place or an uncurated resort included — borrows one.
 
   BorrowedForecast:
-    is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, a meeting point, a route's start — always named with its height and distance.
+    is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, an uncurated resort's Base, a meeting point, a route's start — always named with its height and distance.
 
   SnowEvent:
     is: One snowfall, known by its onset, that a powder alert is about.
