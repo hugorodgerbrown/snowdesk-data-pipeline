@@ -275,6 +275,16 @@ def test_stored_tiles_overzoom_past_the_band_and_the_base_layer_holds_below_it(
 
     offline_map_page.jump_to(longitude, latitude, subject.below_band_zoom)
     below = offline_map_page.basemap_ink()
+    # What the base layer held, for a red run: the run log's base-layer
+    # stage and the bucket's entries by zoom (2 Dec 2026: a sharded run drew
+    # 14.8% here twice where the serial suite passed).
+    base_layer = (
+        offline_map_page.page.evaluate(
+            _BASE_LAYER_REPORT_JS, f"region-{subject.region_id}"
+        )
+        if below < _DREW
+        else None
+    )
     assert below >= _DREW, (
         f"At z{subject.below_band_zoom}, below the stored band, "
         f"{subject.region_id} drew only {below:.1%} of the canvas. The "
@@ -283,9 +293,30 @@ def test_stored_tiles_overzoom_past_the_band_and_the_base_layer_holds_below_it(
         "camera can reach. A blank view means it was never stored, was "
         "stored under urls the map does not ask for, or was evicted by "
         "something that should never have been able to pick it.\n"
-        f"Reproduce with SNOWDESK_OFFLINE_SEED={subject.seed}.\n  "
-        + offline_map_page.diagnostics()
+        f"Reproduce with SNOWDESK_OFFLINE_SEED={subject.seed}.\n"
+        f"  base layer: {base_layer}\n  " + offline_map_page.diagnostics()
     )
+
+
+# The run log's base-layer stage and the base-layer bucket's entries by zoom.
+_BASE_LAYER_REPORT_JS = """async (areaId) => {
+    const runs = await window.pwaDownloadRunLog.runs(areaId);
+    const stage = runs.length
+        ? runs[0].stages.find((s) => s.stage === 'base-layer') || null
+        : null;
+    const names = await caches.keys();
+    const name = names.find((n) => n.startsWith('snowdesk-basemap-pinned-base-'));
+    const byZoom = {};
+    if (name) {
+        for (const request of await (await caches.open(name)).keys()) {
+            const match = request.url.match(/\\/(\\d+)\\/\\d+\\/\\d+\\.(pbf|png|jpe?g|webp|mvt)/);
+            const zoom = match ? match[1] : 'other';
+            byZoom[zoom] = (byZoom[zoom] || 0) + 1;
+        }
+    }
+    return {stage: stage && {planned: stage.planned, ok: stage.ok, failed: stage.failed,
+        reason: stage.reason, failures: stage.failures.slice(0, 5)}, bucket: name, byZoom};
+}"""
 
 
 @pytest.mark.usefixtures("_load_offline_dataset")
