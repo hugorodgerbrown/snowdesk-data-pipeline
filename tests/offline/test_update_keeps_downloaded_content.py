@@ -36,6 +36,7 @@ import re
 from typing import Any
 
 import pytest
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from apps.core.sw_shell import served_cache_version
 from tests.offline.conftest import OfflineMapPage, martigny_verbier_subject
@@ -46,6 +47,10 @@ from tests.offline.fuzz import OfflineSubject
 # for today (``weatherDetailURL``).
 _BULLETIN_PATH = re.compile(r"^/[a-z]{2}-[\w-]+/[^/]+/\d{4}-\d{2}-\d{2}/$")
 _SHEET_PATH = re.compile(r"^/api/weather/[^/]+/detail/$")
+
+# How long the old shell cache gets to be reaped after the activation: the
+# carry's budget (SHELL_CARRY_BUDGET_MS in sw.js) plus a margin for the reap.
+_CARRY_WAIT_MS = 35_000
 
 _SHELL_KEYS_JS = """async (name) => {
     const cache = await caches.open(name);
@@ -96,6 +101,20 @@ def test_an_update_keeps_the_downloaded_bulletins_and_sheets(
         monkeypatch.setattr(f"{module}.served_cache_version", lambda: new)
     offline_map_page.apply_worker_update(new)
 
+    # The carry runs after the activation, not inside it (`_settleShell`,
+    # docs/decisions/an-update-carries-your-downloaded-content-across.md),
+    # so the old shell cache is reaped a moment after "activated". Wait for
+    # it within the carry's own budget (SHELL_CARRY_BUDGET_MS, 30 s) before
+    # asserting it went.
+    try:
+        page.wait_for_function(
+            "async (old) => !(await caches.keys()).includes(old)",
+            arg=old,
+            timeout=_CARRY_WAIT_MS,
+            polling=250,
+        )
+    except PlaywrightTimeoutError:
+        pass  # the assertion below reports what was left
     names = page.evaluate("() => caches.keys()")
     assert old not in names, (
         f"{old} survived the activation of {new}: the carry did not report "
