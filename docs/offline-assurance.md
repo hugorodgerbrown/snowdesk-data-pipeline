@@ -135,6 +135,13 @@ Two constraints on the draw, both real:
   and outside their country they render blank *by design*, so drawing
   basemap.at for a Swiss region would download a few hundred legitimately
   empty tiles and then report the product broken.
+- With `map_beyond_switzerland` on, the Winter map draws France, Austria
+  and Italy too (`BEYOND_SWITZERLAND_COUNTRIES`, SNOW-1473), and the pool
+  takes those countries' regions, each given the download blob
+  `compute_basemap_download` would store. With it off, the pool and the
+  draw are as before. The fixed cross-border journeys, an Austrian region
+  and a framed area at Col de Balme with every flag on, are in
+  `tests/offline/test_beyond_switzerland_downloads_offline.py`.
 
 ## How "did it render" is measured
 

@@ -2,7 +2,7 @@
 name: the-base-layer-band-follows-the-basemap-extent
 description: The base layer's zoom band is per basemap — BASE_LAYER_BANDS, baseLayerBand, z0-9 for national styles, z0-7 for OpenFreeMap
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-12-02
 ---
 
 # The base layer's band follows the basemap's extent
@@ -59,3 +59,8 @@ ticket recorded, which is what makes the other three trustworthy.
 - A basemap added to `BASEMAP_STYLES` and not to `BASE_LAYER_BANDS` gets
   z0–7. That is the cheap direction, and the right default for an extent
   nobody has measured.
+- The Winter map's overview past the border is a bucket of its own,
+  `base-swisstopo_winter-beyond`: OSM z0–7 and relief z6–7 over the Alpine
+  gate (SNOW-1473,
+  [winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md](winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md)).
+  The Swiss bucket's band is unchanged.

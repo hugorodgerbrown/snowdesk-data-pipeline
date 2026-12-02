@@ -2,7 +2,7 @@
 name: the-winter-map-beyond-switzerland-is-restyled-osm
 description: Winter map past the Swiss border is restyled OSM plus DEM relief and contours (map_beyond_switzerland), not raster or national maps
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-12-02
 ---
 
 # Past the Swiss border, the winter map is OpenStreetMap in its own style
@@ -138,18 +138,17 @@ would put two lines for the same height side by side at the seam.
   names only its protocol, so the live style cannot teach the worker
   OpenFreeMap's host. `map.js` seeds the allowlist with the origin of
   `data-osm-style-url`, whose tiles share it. The elevation tiles are
-  pinned only by an area download, as for 3D. Alpine area downloads are not
-  part of this decision.
+  pinned only by an area download, as for 3D. A Winter download past the
+  border saves the OSM, relief and contour tiles these workers fetch
+  ([winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md](winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md)).
 - **The boundary outlines are unchanged.** `BASEMAP_COUNTRIES` still declares
   the winter map as CH, so with the flag on, the outlines past the border are
   still drawn only on OpenFreeMap
   ([boundaries-follow-the-basemap](boundaries-follow-the-basemap.md)).
 - **Contours offline (SNOW-1473).** The contour source names only its
-  protocol, so a download pins no contour tile. The worker traces from the
-  elevation tiles, so an area whose download pins them can draw contours
-  offline. Today's `ELEVATION_BAND` pins z10–13, which covers z11–13
-  contours; z14 contours, and the overzoomed z15, need z14 elevation tiles
-  pinned too.
+  protocol, so the download plans the elevation tiles the worker reads:
+  each z11–14 cell and its neighbours, from our DEM alone, a 204 or 404
+  stored as it came (`beyondAreaUrls`, `storeEmpty`).
 - **Cost on a border tile.** Clipping a dense border tile takes about 230 ms
   on the worker, off the main thread. A tile wholly outside the extent is
   passed on undecoded, and one wholly inside is never fetched, so a reader

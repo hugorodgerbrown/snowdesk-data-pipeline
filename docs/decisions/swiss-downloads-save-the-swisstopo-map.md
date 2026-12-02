@@ -2,7 +2,7 @@
 name: swiss-downloads-save-the-swisstopo-map
 description: Swiss downloads save the Swisstopo map whatever is on screen; offline the map switches to it (SNOW-1478, basemapsForGround)
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-12-02
 ---
 
 # A Swiss download saves the Swisstopo map
@@ -24,6 +24,11 @@ the ground touches (`BASEMAP_COUNTRIES`), otherwise OpenFreeMap. A region
 names its country; a drawn box takes the countries of the regions it
 overlaps (`countriesForBBox`), and a box whose countries are not known
 saves OpenFreeMap. The answer is never empty.
+
+With `map_beyond_switzerland` on and the Winter map on screen, ground
+across the border or outside saves the Winter map alone, with the map it
+draws past the border (SNOW-1473,
+[winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md](winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md)).
 
 The record keeps every map as `basemaps: [{key, template, deps}]`, primary
 first. The old top-level `basemapKey`, `template` and `deps` stay, as a copy
