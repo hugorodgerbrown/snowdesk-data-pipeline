@@ -19,9 +19,10 @@
  *
  * The logic is in map_edit_places_core.js (self.pwaEditPlacesCore); this
  * file is the DOM, the map and fetch. The map comes from
- * window.snowdeskMapState once its regions are ready. A dot's tap is
- * handled a tick after the map's own click dispatcher has run, so the
- * sheet it opens is the last one opened and stays.
+ * window.snowdeskMapState once its regions are ready. A tap on a dot is
+ * this file's alone: map.js's click dispatcher asks
+ * window.pwaEditPlaces.claims(point) first and stands down, so the region
+ * under the dot does not open its own sheet over this one.
  *
  * Every word it writes comes from #edit-place-strings-template through
  * window.pwaStrings.read(), the English below as the fallback.
@@ -37,9 +38,10 @@
   const core = self.pwaEditPlacesCore;
   if (!panel || !sheetEl || !(template instanceof HTMLTemplateElement) || !core || !window.MapSheet) return;
 
-  /** The sources and layers, one each for the dots and the leader lines. */
+  /** The sources and layers: the dots, the leader lines and the resort rings they meet at. */
   const DOTS = 'edit_places_dots';
   const LEADERS = 'edit_places_leaders';
+  const RESORTS = 'edit_places_resorts';
   /** The zoom the dots and lines first show at (the tuning panel moves it). */
   const MIN_ZOOM = 9;
 
@@ -101,6 +103,8 @@
     if (dots && typeof dots.setData === 'function') dots.setData(core.dots(features));
     const leaders = map.getSource(LEADERS);
     if (leaders && typeof leaders.setData === 'function') leaders.setData(core.leaders(features));
+    const resorts = map.getSource(RESORTS);
+    if (resorts && typeof resorts.setData === 'function') resorts.setData(core.resortPins(features));
   };
 
   /** Add the sources and layers, leader lines under the dots; idempotent. */
@@ -111,6 +115,7 @@
         window.getComputedStyle(document.documentElement).getPropertyValue(token),
       );
       if (!map.getSource(LEADERS)) map.addSource(LEADERS, { type: 'geojson', data: core.leaders(features) });
+      if (!map.getSource(RESORTS)) map.addSource(RESORTS, { type: 'geojson', data: core.resortPins(features) });
       if (!map.getSource(DOTS)) map.addSource(DOTS, { type: 'geojson', data: core.dots(features) });
       if (!map.getLayer(LEADERS)) {
         map.addLayer({
@@ -123,6 +128,22 @@
             'line-width': 1.5,
             'line-dasharray': [2, 2],
             'line-opacity': 0.8,
+          },
+        });
+      }
+      if (!map.getLayer(RESORTS)) {
+        // A ring where the leader lines meet: the resort they point at.
+        map.addLayer({
+          id: RESORTS,
+          type: 'circle',
+          source: RESORTS,
+          minzoom: MIN_ZOOM,
+          paint: {
+            'circle-radius': 5,
+            'circle-color': '#ffffff',
+            'circle-stroke-color':
+              window.getComputedStyle(document.documentElement).getPropertyValue('--color-text-1').trim() || '#1c1917',
+            'circle-stroke-width': 2,
           },
         });
       }
@@ -336,13 +357,32 @@
     }
   };
 
+  /** The browser event of the last tap a dot took, for claims(). */
+  let claimed = null;
+
   const onDotClick = (event) => {
     const hit = event.features && event.features[0];
     const uuid = hit && hit.properties && hit.properties.uuid;
     if (!uuid) return;
-    // After the map's own click dispatcher, so this sheet opens last.
-    window.setTimeout(() => openSheet(String(uuid)), 0);
+    claimed = event.originalEvent || null;
+    openSheet(String(uuid));
   };
+
+  /**
+   * Whether a tap at this point is on a dot. map.js's click dispatcher asks
+   * first and stands down when it is, so the region under the dot does not
+   * open its sheet over this one.
+   */
+  window.pwaEditPlaces = Object.freeze({
+    claims: (event) => {
+      // The dot's own handler runs first and marks its event: by the time
+      // the dispatcher asks, opening the sheet has already reset the
+      // source, so the dot is not rendered under the pointer to be found.
+      if (event && event.originalEvent && event.originalEvent === claimed) return true;
+      if (!map || !map.getLayer(DOTS) || !event || !event.point) return false;
+      return map.queryRenderedFeatures(event.point, { layers: [DOTS] }).length > 0;
+    },
+  });
 
   const state = window.snowdeskMapState;
   Promise.resolve(state && state.ready).then(() => {

@@ -116,6 +116,7 @@ function fakeMap() {
       layers[layer.id] = layer;
     },
     getCanvas: () => ({ style: {} }),
+    queryRenderedFeatures: vi.fn(() => []),
   };
 }
 
@@ -183,6 +184,26 @@ describe('boot', () => {
 });
 
 describe('the sheet', () => {
+  it('claims a tap on a dot, so the region under it opens nothing', async () => {
+    await boot(() => answer(500, {}));
+    // The dot's own handler has run: the dispatcher's event is claimed even
+    // though the reset source renders nothing under the pointer yet.
+    const tap = { point: { x: 10, y: 10 }, originalEvent: new MouseEvent('click') };
+    map.handlers['click:edit_places_dots']({ ...tap, features: [{ properties: { uuid: UUID_A } }] });
+    expect(window.pwaEditPlaces.claims(tap)).toBe(true);
+    // Elsewhere: only a rendered dot claims it.
+    expect(window.pwaEditPlaces.claims({ point: { x: 400, y: 400 }, originalEvent: new MouseEvent('click') })).toBe(false);
+    map.queryRenderedFeatures.mockReturnValueOnce([{ properties: { uuid: UUID_A } }]);
+    expect(window.pwaEditPlaces.claims({ point: { x: 20, y: 20 }, originalEvent: new MouseEvent('click') })).toBe(true);
+    expect(map.queryRenderedFeatures).toHaveBeenLastCalledWith({ x: 20, y: 20 }, { layers: ['edit_places_dots'] });
+  });
+
+  it('rings the resorts the leader lines point at, from z9', async () => {
+    await boot(() => answer(500, {}));
+    expect(map.layers.edit_places_resorts.minzoom).toBe(9);
+    expect(map.sources.edit_places_resorts.data.type).toBe('FeatureCollection');
+  });
+
   it('opens on a dot with its detail and three buttons', async () => {
     await boot(() => answer(500, {}));
     await tapDot(UUID_A);

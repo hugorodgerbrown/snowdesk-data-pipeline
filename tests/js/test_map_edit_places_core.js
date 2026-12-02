@@ -64,6 +64,20 @@ describe('dots and leaders', () => {
     expect(lines[0].geometry).toEqual({ type: 'LineString', coordinates: [[7.2, 46.2], [7.22, 46.1]] });
     expect(lines[0].properties).toEqual({ uuid: 'pinned', band: 'LIKELY' });
   });
+
+  it('rings each pinned resort once, where its leader lines meet', () => {
+    const verbier = { name: 'Verbier', slug: 'verbier', pin: [7.22, 46.1] };
+    const queue = [
+      feature('a', { matched_resort: verbier }),
+      feature('b', { matched_resort: verbier }),
+      feature('pinless', { matched_resort: { name: 'Bruson', slug: 'bruson', pin: null } }),
+      feature('new'),
+    ];
+    const rings = core.resortPins(queue).features;
+    expect(rings).toHaveLength(1);
+    expect(rings[0].geometry).toEqual({ type: 'Point', coordinates: [7.22, 46.1] });
+    expect(rings[0].properties).toEqual({ slug: 'verbier', name: 'Verbier' });
+  });
 });
 
 describe('band colours', () => {

@@ -20,6 +20,7 @@
  *   dotColour(colours)           The dots' circle-color expression.
  *   dots(features)               The dots' FeatureCollection.
  *   leaders(features)            The leader lines' FeatureCollection.
+ *   resortPins(features)         One ring per matched resort with a pin.
  *   withoutFeature(features, id) The queue with one candidate decided.
  *   withFeature(features, f)     The queue with one candidate put back.
  *   findFeature(features, id)    One candidate by uuid.
@@ -121,6 +122,31 @@
       });
     }
     return { type: 'FeatureCollection', features: lines };
+  }
+
+  /**
+   * The resort end of every leader line, once per resort: a ring marks where
+   * the lines meet, since the map draws no resort pin of its own in this mode.
+   *
+   * @param {Feature[]} features
+   * @returns {{type: 'FeatureCollection', features: Feature[]}}
+   */
+  function resortPins(features) {
+    /** @type {Map<string, Feature>} */
+    const seen = new Map();
+    for (const feature of features) {
+      const resort = feature.properties && feature.properties.matched_resort;
+      const pin = resort && resort.pin;
+      if (!Array.isArray(pin) || pin.length !== 2) continue;
+      const key = String(resort.slug || pin.join(','));
+      if (seen.has(key)) continue;
+      seen.set(key, {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: pin.slice() },
+        properties: { slug: resort.slug || '', name: resort.name || '' },
+      });
+    }
+    return { type: 'FeatureCollection', features: [...seen.values()] };
   }
 
   /**
@@ -229,6 +255,7 @@
     dotColour,
     dots,
     leaders,
+    resortPins,
     findFeature,
     withoutFeature,
     withFeature,

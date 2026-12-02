@@ -47,7 +47,7 @@
 {# side by side and differ by one word, so a reader who cannot       #}
 {# separate the two colours needs another signal.                    #}
 {% with on='border border-text-1 bg-text-1 font-semibold text-card' off='border border-border font-normal text-text-2 hover:bg-card-subtle' %}
-    <div class="mb-2 flex items-center justify-between gap-2">
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
         <nav class="flex items-center gap-1" aria-label="{% trans 'Editors' %}">
             {# One <a> per estate. The active one still renders as a link to  #}
             {# itself rather than a disabled span: re-selecting the editor you #}
@@ -76,8 +76,12 @@
             </a>
         </nav>
         {% if active == "places" %}
-            {# The queue's counter, filled by map_edit_places.js; a dash until the queue loads. #}
-            <span id="edit-places-count" class="text-meta tabular-nums text-text-2" aria-live="polite">—</span>
+            {# The queue's counter, filled by map_edit_places.js; a dash until the queue loads. Its own row under the links, so it never pushes the close button off. #}
+            <span
+                id="edit-places-count"
+                class="order-last basis-full text-meta tabular-nums text-text-2"
+                aria-live="polite"
+            >—</span>
         {% endif %}
         {# The stroke-based cross the map sheets already close with            #}
         {# (includes/_sheet_header.html), in an <a> rather than a <button>     #}

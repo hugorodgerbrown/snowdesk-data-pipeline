@@ -502,7 +502,7 @@
     Object.freeze({ field: 'routeEndsFrom', match: new RegExp(`^${ROUTE}-endpoints$`) }),
     Object.freeze({ field: 'resortNamesFrom', match: /^resorts-label$/ }),
     Object.freeze({ field: 'favouriteNamesFrom', match: /^favourites-label$/ }),
-    Object.freeze({ field: 'editPlacesFrom', match: /^edit_places_(?:dots|leaders)$/ }),
+    Object.freeze({ field: 'editPlacesFrom', match: /^edit_places_(?:dots|leaders|resorts)$/ }),
   ]);
 
   /**

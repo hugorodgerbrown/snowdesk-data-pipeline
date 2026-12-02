@@ -277,6 +277,8 @@ interface Window {
   pwaSkiSnapCore: any;
   /** SNOW-1256: route_draw.js — isActive, start; SNOW-1262: edit(key), discard(key) for a refused offline save. */
   pwaRouteDraw: any;
+  /** SNOW-1616: map_edit_places.js — claims(event), true when a map click is on a place-review dot. */
+  pwaEditPlaces: any;
   /** map.js: the ski-touring layer's switches — tours, summits, show, isShown, isPartShown (SNOW-1285). */
   pwaSkiRoutes: any;
   /** map_placement_focus.js: overlays step aside for a placement mode — enter, exit, isActive. */
