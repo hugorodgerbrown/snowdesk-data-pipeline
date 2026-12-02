@@ -200,3 +200,29 @@ class TestSharedSession:
 
         assert response.status_code == 403
         assert _is_signed_in(explorer, _EXPLORER_HOST)
+
+
+_ADMIN_HOST = "admin.snowdesk.example"
+
+
+@pytest.mark.django_db
+class TestSharedSessionOnTheAdminHost:
+    """SNOW-1612: signed in on snowdesk.info is signed in on the admin host."""
+
+    def test_staff_signed_in_on_the_site_reach_the_admin_index(
+        self, settings: Settings
+    ) -> None:
+        """The shared session cookie opens the admin index, with no login."""
+        settings.ADMIN_HOST = _ADMIN_HOST
+        settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, _ADMIN_HOST]
+        staff = UserFactory.create(email=_EMAIL, is_staff=True, is_superuser=True)
+        staff.set_password(_PASSWORD)
+        staff.save()
+        site = _sign_in(settings)
+        assert site.cookies[settings.SESSION_COOKIE_NAME]["domain"] == _DOMAIN
+
+        response = site.get("/", HTTP_HOST=_ADMIN_HOST, secure=True)
+
+        assert response.status_code == 200
+        assert response.wsgi_request.user == staff
+        assert b"Site administration" in response.content
