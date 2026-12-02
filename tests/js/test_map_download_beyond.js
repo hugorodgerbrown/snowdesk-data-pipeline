@@ -553,7 +553,7 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(0);
   });
 
-  it('reads done only while the part past the border is all here (the roundel)', async () => {
+  it('reads incomplete with the part past the border short, and a tap mends it (the roundel)', async () => {
     const btn = document.getElementById('map-download-control');
     const reselect = async () => {
       document.dispatchEvent(new CustomEvent('snowdesk:region-selected', { detail: { region_id: null } }));
@@ -569,18 +569,23 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     expect(btn.dataset.downloadState).toBe('done');
 
     // One OSM tile gone from the region's bucket: the map past the border
-    // would have a hole, so the roundel offers the download again.
+    // has a hole. Not a whole re-download: the SNOW-844 repair state.
     const bucket = cachesStub.buckets.get(PINNED_PREFIX + `region-${REGION_ID}`);
     const osm = at(OSM_TEMPLATE);
     expect(bucket.has(osm)).toBe(true);
-    const size = bucket.get(osm);
     bucket.delete(osm);
-    try {
-      await reselect();
-      expect(btn.dataset.downloadState).not.toBe('done');
-    } finally {
-      bucket.set(osm, size);
-    }
+    await reselect();
+    expect(btn.dataset.downloadState).toBe('incomplete');
+
+    // The tap fetches what the part lacks, Sync's delta, and nothing else.
+    const before = window.pwaWarmCache.mock.calls.length;
+    btn.click();
+    await waitFor(() => btn.dataset.downloadState === 'done', 5000);
+    expect(btn.dataset.downloadState).toBe('done');
+    const repair = window.pwaWarmCache.mock.calls.slice(before);
+    expect(repair).toHaveLength(1);
+    expect(repair[0][0]).toEqual([osm]);
+    expect(bucket.has(osm)).toBe(true);
   });
 
   it('knows on its first price after a page load that the overview is held', async () => {
