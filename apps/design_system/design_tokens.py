@@ -2253,7 +2253,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "The Snowdesk wordmark link at the left of the nav, opening the "
             "map. Smaller beside a back link. With wears_specs it is the "
-            "temporary 3D wordmark, opening the map in its 3D mode; nav.html "
+            "temporary 3D wordmark, still opening the flat map; nav.html "
             "gives it to readers who can open the map in 3D. With brand_prefix "
             'it is the GPX Explorer\'s "GPX by Snowdesk", the prefix in '
             "text-text-2, linking to brand_href."

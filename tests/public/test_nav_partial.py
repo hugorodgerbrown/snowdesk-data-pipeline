@@ -22,8 +22,8 @@ Covers:
   - The SNOW-921 additions to that menu: the traffic arrows beside the
     symbol, and the flag-gated "Debug log" row.
   - The temporary 3D wordmark: a reader who can open the map in 3D sees
-    the wordmark wearing specs, opening /map/?view=3d; anyone else, signed
-    out included, sees the text wordmark. No Labs entry in the account menu.
+    the wordmark wearing specs; anyone else, signed out included, sees the
+    text wordmark. Either way the logo and wordmark open the flat /map/. No Labs entry in the account menu.
   - The logo mark before the wordmark, in every variant, and the installed
     phone app's logo-only header: the words carry `app-hidden` and an
     `app-only` sr-only "Snowdesk" keeps the link named there.
@@ -1006,17 +1006,18 @@ class TestNav3dWordmark:
     """
 
     @pytest.mark.parametrize("map_modes", [True, False])
-    def test_3d_reader_sees_the_specs_opening_the_3d_map(
+    def test_3d_reader_sees_the_specs_opening_the_flat_map(
         self, rf: RequestFactory, regular_user: User, map_modes: bool
     ) -> None:
-        """Inside map_3d, with or without map_modes, the specs open /map/?view=3d."""
+        """Inside map_3d, with or without map_modes, the specs open /map/, not 3D."""
         with (
             override_flag("map_3d", active=True),
             override_flag("map_modes", active=map_modes),
         ):
             html = _render_nav_for(rf, regular_user)
         assert 'data-testid="wordmark-3d"' in html
-        assert f'href="{reverse("public:map")}?view=3d"' in html
+        assert f'href="{reverse("public:map")}"' in html
+        assert "?view=3d" not in html
 
     def test_outside_map_3d_the_wordmark_is_text(
         self, rf: RequestFactory, regular_user: User
