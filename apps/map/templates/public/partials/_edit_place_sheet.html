@@ -40,9 +40,13 @@ Included by public/map.html when ``edit_target == "places"``.
         {% include "includes/_sheet_header.html" with title=name|default:"—" close_action="dismiss" title_slot=True title_class="text-lg font-semibold" %}
         {# Rename swaps the title for this: the name to list it under, and Save. #}
         <div data-place-rename hidden class="flex items-center gap-2 px-2 pb-3">
-            <label for="edit-place-name" class="sr-only">{% trans "Name to list it under" %}</label>
+            <label
+                for="{{ name_input_id|default:"edit-place-name" }}"
+                class="sr-only"
+            >{% trans "Name to list it under" %}</label>
             <input
-                id="edit-place-name"
+                id="{{ name_input_id|default:"edit-place-name" }}"
+                data-place-name-input
                 type="text"
                 maxlength="120"
                 autocomplete="off"

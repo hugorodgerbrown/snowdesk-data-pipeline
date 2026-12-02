@@ -5055,6 +5055,7 @@ EDIT_PLACE_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "static": True,
             "name": "Le Châble",
+            "name_input_id": "edit-place-name-le-chable",
             "band_label": "Likely already Verbier",
             "settlement": "Village",
             "region": "Martigny-Verbier (CH-4115)",
@@ -5068,6 +5069,7 @@ EDIT_PLACE_SHEET_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "static": True,
             "name": "Bruson",
+            "name_input_id": "edit-place-name-bruson",
             "band_label": "Possibly Bruson",
             "settlement": "Hamlet",
             "region": "Martigny-Verbier (CH-4115)",

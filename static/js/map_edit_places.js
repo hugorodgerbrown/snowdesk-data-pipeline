@@ -202,7 +202,7 @@
     if (!selected) return;
     const row = sheetEl.querySelector('[data-place-rename]');
     const slot = sheetEl.querySelector('[data-sheet-title-slot]');
-    const input = sheetEl.querySelector('#edit-place-name');
+    const input = sheetEl.querySelector('[data-place-name-input]');
     if (!row || !input) return;
     if (slot) slot.hidden = true;
     row.hidden = false;
@@ -285,7 +285,7 @@
   };
 
   const saveName = () => {
-    const input = sheetEl.querySelector('#edit-place-name');
+    const input = sheetEl.querySelector('[data-place-name-input]');
     const name = input ? input.value.trim() : '';
     if (!name) {
       showError(STRINGS['name-required']);
@@ -317,7 +317,7 @@
 
   sheetEl.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || !(event.target instanceof HTMLInputElement)) return;
-    if (event.target.id !== 'edit-place-name') return;
+    if (!event.target.matches('[data-place-name-input]')) return;
     event.preventDefault();
     saveName();
   });

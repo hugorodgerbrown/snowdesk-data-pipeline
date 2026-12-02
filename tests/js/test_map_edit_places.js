@@ -38,7 +38,7 @@ const MARKUP = `
       <div><span data-sheet-title-slot><span>—</span></span>
         <button type="button" data-action="dismiss" aria-label="Close">x</button></div>
       <div data-place-rename hidden>
-        <input id="edit-place-name" type="text">
+        <input id="edit-place-name" data-place-name-input type="text">
         <button type="button" data-action="place-save-name">Save</button>
       </div>
       <p data-place-field="band"></p>
@@ -223,7 +223,7 @@ describe('deciding', () => {
     click('[data-action="place-rename"]');
     expect(sheet().querySelector('[data-place-rename]').hidden).toBe(false);
     expect(sheet().querySelector('[data-sheet-title-slot]').hidden).toBe(true);
-    const input = sheet().querySelector('#edit-place-name');
+    const input = sheet().querySelector('[data-place-name-input]');
     expect(input.value).toBe('Bruson');
     input.value = '  Bruson-Dessus ';
     click('[data-action="place-save-name"]');
