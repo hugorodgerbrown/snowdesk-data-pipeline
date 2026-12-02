@@ -49,6 +49,10 @@ applied to the admin: one setting, one middleware, one URL conf.
   absolute URL on `ADMIN_HOST` when set, the `/admin/…` path otherwise. The
   nav's "Django admin", the bulletin error card's "Inspect in admin →", the
   ingest report's run links and the feedback email use it.
+- **Main-site staff pages use `apps.core.admin_urls.staff_member_required`**,
+  not Django's. Django's reverses `admin:login` against the main site's URL
+  conf, so with `ADMIN_HOST` set a signed-out visit to `/_components/` or
+  `/_push-demo/` would answer 500. Ours sends it to the admin host's login.
 - **The admin's links to public pages are absolute on `SITE_BASE_URL`.** A
   bare path on the admin host would resolve against `config.admin_urls`.
   `get_absolute_url` on `Location`, `MicroRegion` and `Resort` reverses

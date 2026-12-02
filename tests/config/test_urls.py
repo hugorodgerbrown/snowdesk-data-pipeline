@@ -3,47 +3,18 @@ tests/config/test_urls.py — the root URL conf's admin mount (SNOW-1612).
 
 ``config/urls.py`` mounts ``admin/`` only while ``ADMIN_HOST`` is empty. The
 choice is made when the module is imported, so the ``admin_on_own_host``
-fixture reloads it under the override and reloads it again afterwards, which
+fixture (``tests/conftest.py``) reloads it under the override and reloads it again afterwards, which
 leaves the rest of the suite on the default (empty) URL conf.
 """
 
 from __future__ import annotations
 
-import importlib
-from collections.abc import Iterator
-
 import pytest
 from django.contrib.auth.models import User
-from django.test import Client, override_settings
-from django.urls import NoReverseMatch, clear_url_caches, reverse
+from django.test import Client
+from django.urls import NoReverseMatch, reverse
 
-import config.urls
 from tests.factories import UserFactory
-
-
-def _reload_root_urlconf() -> None:
-    """Re-import ``config.urls`` and drop every cached resolver."""
-    clear_url_caches()
-    importlib.reload(config.urls)
-    clear_url_caches()
-
-
-@pytest.fixture
-def admin_on_own_host() -> Iterator[None]:
-    """Set ``ADMIN_HOST`` and rebuild the root URL conf, then restore both."""
-    with override_settings(
-        ADMIN_HOST="admin.example.test",
-        ALLOWED_HOSTS=["admin.example.test", "testserver"],
-        SITE_BASE_URL="https://snowdesk.example",
-    ):
-        _reload_root_urlconf()
-        try:
-            yield
-        finally:
-            # Still inside the override, so the reload below is the one
-            # that matters: after it, with the default restored.
-            clear_url_caches()
-    _reload_root_urlconf()
 
 
 @pytest.fixture

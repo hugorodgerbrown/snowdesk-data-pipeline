@@ -51,7 +51,6 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any
 
-from django.contrib.admin.views.decorators import staff_member_required
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -60,6 +59,7 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.accounts.models import Account, PushSubscription
 from apps.accounts.push_service import enqueue_push
 from apps.accounts.services import push_health
+from apps.core.admin_urls import staff_member_required
 
 logger = logging.getLogger(__name__)
 

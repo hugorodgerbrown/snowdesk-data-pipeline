@@ -592,3 +592,27 @@ class TestPreview:
         response = client.get("/_errors/418/")
         assert response.status_code == 404
         assert "Page not found" in response.content.decode()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("admin_on_own_host")
+class TestWithTheAdminOnItsOwnHost:
+    """SNOW-1612: the library when the admin is on ``ADMIN_HOST``."""
+
+    def test_anonymous_user_redirected_to_the_admin_hosts_login(self) -> None:
+        """The main site has no /admin/, so the login is the admin host's."""
+        response = Client().get(_index_url())
+
+        assert response.status_code == 302
+        assert response["Location"].startswith("https://admin.example.test/login/")
+
+    def test_the_callout_cta_opens_the_admin_host(
+        self, htmx_staff_client: Client
+    ) -> None:
+        """The "Inspect in admin" CTA is resolved per render, on the admin host."""
+        response = htmx_staff_client.get(_panel_url("callout"))
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert 'href="https://admin.example.test/bulletins/bulletin/42/change/"' in body
+        assert "/admin/bulletins/bulletin/42/change/" not in body

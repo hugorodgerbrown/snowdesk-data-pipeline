@@ -19,11 +19,16 @@ URL conf, which has no admin once ``ADMIN_HOST`` is set.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import urlsplit
 
 from django.conf import settings
+from django.contrib.admin.views.decorators import (
+    staff_member_required as django_staff_member_required,
+)
 from django.urls import reverse
+from django.utils.functional import lazy
 
 from apps.core.admin_host import ADMIN_URLCONF, admin_host
 
@@ -80,3 +85,25 @@ def site_link(path: str) -> str:
     if not path:
         return ""
     return f"{settings.SITE_BASE_URL.rstrip('/')}{path}"
+
+
+def staff_member_required(view_func: Callable[..., Any]) -> Callable[..., Any]:
+    """Guard a main-site staff page, sending everyone else to the admin login.
+
+    Django's own decorator reverses ``admin:login`` against the request's URL
+    conf. Once ``ADMIN_HOST`` is set the main site's conf has no admin, so a
+    signed-out visit to a staff page (``/_components/``, ``/_push-demo/``)
+    would raise ``NoReverseMatch`` and answer 500. This one hands it the
+    login URL from ``admin_url``, resolved per request, so the redirect goes
+    to the admin host's login there and to ``/admin/login/`` everywhere else.
+
+    Args:
+        view_func: The view to guard.
+
+    Returns:
+        The view, wrapped.
+
+    """
+    return django_staff_member_required(
+        view_func, login_url=lazy(admin_url, str)("admin:login")
+    )
