@@ -587,6 +587,53 @@ describe('repair', () => {
     expect(o.finish.mock.calls[0][0]).toBeNull();
   });
 
+  it("records a missing worker as a failed warm stage, never ending the run it joined", async () => {
+    // A repair inside a Sync writes into the Sync's run: an exit would end
+    // that run before the Sync's later stages.
+    const runLog = {
+      open: vi.fn(),
+      stage: vi.fn(async () => {}),
+      exit: vi.fn(async () => {}),
+      end: vi.fn(async () => {}),
+    };
+    const d = deps({ runLog, warmCache: vi.fn(() => null) });
+
+    await repairAndSettle(d, repairOptions());
+
+    expect(runLog.exit).not.toHaveBeenCalled();
+    expect(runLog.stage).toHaveBeenCalledWith('region:ch-4115', 'warm', {
+      planned: 1,
+      ok: 0,
+      failed: 1,
+      reason: 'no-worker',
+    });
+  });
+
+  it('counts a failure of a url two parts share against both parts', async () => {
+    const d = deps({
+      warmCache: vi.fn(async () => ({
+        ok: 0,
+        failed: 2,
+        failures: [
+          { url: '/sprite.json', status: 503 },
+          { url: '/sprite.json', status: 503 },
+        ],
+      })),
+    });
+    const o = repairOptions({
+      urls: [
+        { url: '/sprite.json', part: 'swiss' },
+        { url: '/sprite.json', part: 'map' },
+      ],
+    });
+
+    await repairAndSettle(d, o);
+
+    const { parts } = o.finish.mock.calls[0][1];
+    expect(parts.swiss).toEqual({ ok: 0, failed: 1 });
+    expect(parts.map).toEqual({ ok: 0, failed: 1 });
+  });
+
   it('hands finish the warm-cache result intact', async () => {
     const d = deps({
       warmCache: vi.fn(async () => ({ ok: 1, failed: 0, bytes: 900 })),
@@ -841,6 +888,42 @@ describe('base layer top-up', () => {
     expect(extras.parts.base).toEqual({ ok: 1, failed: 1 });
     expect(areaOutcome(extras.parts)).toBe('unusable');
     expect(extras.retryable).toBe(true);
+  });
+
+  it('reads a cancelled top-up as unchecked, never as a failed map', async () => {
+    // The run's Cancel at "100%" stops the base layer's warm: every tile
+    // the area asked for is on the device, so it must not read unusable.
+    const d = withBaseLayer(['/base/1', '/base/2'], {
+      warmCache: vi.fn(async (list, opts) => {
+        calls.push(`warmCache:${opts.areaId}`);
+        if (opts.areaId.startsWith('base-')) return { ok: 0, failed: 0, cancelled: true };
+        return { ok: list.length, failed: 0, bytes: 1024 };
+      }),
+    });
+    const o = options();
+
+    await runAndSettle(d, o);
+
+    const extras = o.finish.mock.calls[0][2];
+    expect(extras.parts.base).toBeUndefined();
+    expect(areaOutcome(extras.parts)).not.toBe('unusable');
+  });
+
+  it('settles the run again when finish throws, so its control is never left busy', async () => {
+    const o = options({
+      finish: vi
+        .fn()
+        .mockImplementationOnce(async () => {
+          throw new Error('record write failed');
+        })
+        .mockImplementation(async () => {}),
+    });
+
+    await runAndSettle(withBaseLayer([]), o);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(o.finish).toHaveBeenCalledTimes(2);
+    expect(o.finish.mock.calls[1][0]).toBeNull();
   });
 
   it('releases the hold when the top-up does nothing (SNOW-1582)', async () => {

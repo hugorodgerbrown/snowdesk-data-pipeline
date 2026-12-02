@@ -325,6 +325,20 @@ describe('the binoculars roundel (SNOW-1578)', () => {
   });
 });
 
+describe('a placing step that will not open', () => {
+  it("hands back to the caller's onCancel rather than leave nothing open", () => {
+    const busy = vi.spyOn(window.PlacePicker, 'isActive').mockReturnValue(true);
+    const onCancel = vi.fn();
+
+    window.pwaReportSheet.openForm({ trip: TRIP, onCancel });
+
+    expect(bar.hidden).toBe(true);
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(formLoads()).toHaveLength(0);
+    busy.mockRestore();
+  });
+});
+
 describe('from the Trip notes sheet', () => {
   it("keeps the trip's line drawn while placing and once the form is open", async () => {
     window.PlacementFocus.enter.mockClear();
