@@ -425,6 +425,23 @@ function okResponse(path = '/api/ratings/') {
   };
 }
 
+/**
+ * A response the service worker answered from the device, stamped as
+ * ``static/js/sw.js`` stamps it: ``hit`` for a cache replay, ``miss`` for
+ * the gateway timeout it synthesises.
+ *
+ * @param {'hit'|'miss'} stamp
+ * @param {number} status
+ * @returns {object}
+ */
+function workerResponse(stamp, status) {
+  return {
+    headers: { get: (name) => (name === 'X-SW-Cache' ? stamp : null) },
+    url: '',
+    status: status,
+  };
+}
+
 beforeEach(() => {
   buildFixture();
 });
@@ -1404,6 +1421,20 @@ function arrowLit(direction) {
   return trafficArrow(direction).hasAttribute('data-active');
 }
 
+/**
+ * Swap ``<body>`` for a listener-free copy of itself.
+ *
+ * Every ``loadModule`` binds its htmx listeners on ``document.body``, and
+ * the fixture rebuilds the body's contents, not the element, so an earlier
+ * test's module instance (still in ``'auto'``) would answer an htmx event
+ * this test dispatches.
+ *
+ * @returns {void}
+ */
+function freshBody() {
+  document.body.replaceWith(document.body.cloneNode(true));
+}
+
 describe('the traffic arrows (SNOW-921)', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -1513,6 +1544,60 @@ describe('the traffic arrows (SNOW-921)', () => {
 
     document.body.dispatchEvent(new CustomEvent('htmx:afterOnLoad', { detail: {} }));
     expect(arrowLit('down')).toBe(true);
+  });
+
+  it('stays dark in Offline mode, where the worker answers everything', async () => {
+    // Hugo, 2 Dec 2026: a pan in Offline mode flashed both arrows for every
+    // tile, though the worker refused each one without touching the network.
+    freshBody();
+    const sw = stubServiceWorker();
+    window.fetch = vi.fn().mockResolvedValue(workerResponse('miss', 504));
+    await loadModule();
+    sw.emit({ type: 'network-mode', mode: 'offline-forced' });
+
+    await window.fetch('https://tiles.snowdesk-data.info/dem/2026-11/13/4283/2893.webp');
+    document.body.dispatchEvent(new CustomEvent('htmx:beforeRequest'));
+    document.body.dispatchEvent(new CustomEvent('htmx:afterOnLoad', { detail: {} }));
+
+    expect(arrowLit('up')).toBe(false);
+    expect(arrowLit('down')).toBe(false);
+  });
+
+  it('stays dark while the worker has latched offline', async () => {
+    const sw = stubServiceWorker();
+    window.fetch = vi.fn().mockResolvedValue(workerResponse('miss', 504));
+    await loadModule();
+    sw.emit({ type: 'network-mode', mode: 'offline' });
+
+    await window.fetch('https://tiles.snowdesk-data.info/14/8522/5829.pbf');
+
+    expect(arrowLit('up')).toBe(false);
+    expect(arrowLit('down')).toBe(false);
+  });
+
+  it('lights no arrival for a response the worker answered from the device', async () => {
+    // A cache replay or a synthesised miss: nothing came down the wire.
+    window.fetch = vi.fn().mockResolvedValue(workerResponse('hit', 200));
+    await loadModule();
+
+    await window.fetch('https://tiles.snowdesk-data.info/14/8522/5829.pbf');
+
+    expect(arrowLit('down')).toBe(false);
+  });
+
+  it('lights no htmx arrival the worker answered from the device', async () => {
+    freshBody();
+    window.fetch = vi.fn().mockResolvedValue(okResponse());
+    await loadModule();
+    const xhr = {
+      getResponseHeader: (name) => (name === 'X-SW-Cache' ? 'hit' : null),
+      responseURL: `${window.location.origin}/map/partials/sheet/`,
+      status: 200,
+    };
+
+    document.body.dispatchEvent(new CustomEvent('htmx:afterOnLoad', { detail: { xhr } }));
+
+    expect(arrowLit('down')).toBe(false);
   });
 
   it('is a no-op on a page that renders no arrows', async () => {

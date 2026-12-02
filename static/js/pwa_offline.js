@@ -180,6 +180,12 @@
  * pulse, because basemap tiles are the bulkiest thing this app fetches and
  * telling a cached pan from a paid one is the whole point.
  *
+ * Nothing lights in Offline mode (``effectiveOnline()`` false): the worker
+ * answers every request from the device, so a pan there flashing the pair
+ * for each refused tile said the opposite of the truth. And a response the
+ * worker stamped ``X-SW-Cache`` (a cache replay or its synthesised miss)
+ * lights no down arrow, because nothing came down the wire.
+ *
  * They are painted by a data attribute, never a class string built here:
  * ``src/css/main.css``'s ``[data-traffic-arrow]`` rules own the rest state,
  * the lit state and the transition, and ``includes/nav.html`` marks the pair
@@ -854,6 +860,20 @@
   }
 
   /**
+   * Whether the service worker answered a response from the device rather
+   * than the network: a Cache Storage replay (``X-SW-Cache: hit``) or the
+   * gateway timeout it synthesises for a miss (``X-SW-Cache: miss``), both
+   * stamped by ``static/js/sw.js``. Neither came down the wire, so neither
+   * lights the down arrow.
+   *
+   * @param {(name: string) => string | null} getHeader
+   * @returns {boolean}
+   */
+  function answeredByWorker(getHeader) {
+    return !!getHeader('X-SW-Cache');
+  }
+
+  /**
    * SNOW-921: whether a request is worth lighting an arrow for.
    *
    * The same exclusions the sync log applies, and for the same reason:
@@ -874,6 +894,11 @@
    * @returns {boolean}
    */
   function shouldPulseFor(rawUrl) {
+    // Offline mode, or no interface: the worker answers every request from
+    // the device and never touches the network, so nothing is moving and
+    // the pair stays dark. Before this a pan in Offline mode flashed both
+    // arrows for every tile the worker refused, which read as traffic.
+    if (!effectiveOnline()) return false;
     if (!rawUrl) return true;
     try {
       const parsed = new URL(rawUrl, window.location.href);
@@ -1014,7 +1039,9 @@
         // the down one and leave the pair looking like traffic arrived
         // from nowhere.
         try {
-          if (pulsing) pulseTraffic('down');
+          if (pulsing && !answeredByWorker((name) => response.headers.get(name))) {
+            pulseTraffic('down');
+          }
         } catch (_err) {
           // Ignore.
         }
@@ -1062,13 +1089,18 @@
     // is no filtering to do: htmx only ever requests same-origin fragment
     // endpoints a user's own interaction asked for, which is the definition
     // of traffic worth showing.
+    //
+    // The one gate they share with fetch is the mode: in Offline mode the
+    // worker answers htmx from the device too, so neither edge lights.
     document.body?.addEventListener('htmx:beforeRequest', () => {
-      pulseTraffic('up');
+      if (effectiveOnline()) pulseTraffic('up');
     });
     document.body?.addEventListener('htmx:afterOnLoad', (evt) => {
-      pulseTraffic('down');
       const xhr = evt?.detail?.xhr;
-      if (!xhr || typeof xhr.getResponseHeader !== 'function') return;
+      const readable = !!xhr && typeof xhr.getResponseHeader === 'function';
+      const fromWorker = readable && answeredByWorker((name) => xhr.getResponseHeader(name));
+      if (effectiveOnline() && !fromWorker) pulseTraffic('down');
+      if (!readable) return;
       try {
         absorbFreshness(
           (name) => xhr.getResponseHeader(name),

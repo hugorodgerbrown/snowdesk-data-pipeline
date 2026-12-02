@@ -3722,6 +3722,22 @@ describe('re-warming the shell after an activation (SNOW-912)', () => {
     expect(sw._shellSubresources(many)).toHaveLength(sw.SHELL_SUBRESOURCE_LIMIT);
   });
 
+  it('keeps the worker scripts a page names in data-*-url attributes', async () => {
+    // Hugo, 2 Dec 2026: after a deploy, contour_worker.<hash>.js was not in
+    // the shell, so Offline mode answered every attempt to start it with a
+    // 504. The map names its workers in data attributes, not src/href.
+    const sw = loadSw();
+    const html =
+      '<div id="map" data-contour-worker-url="/static/js/contour_worker.f2.js"' +
+      ' data-vector-tile-kit-url="/static/js/vector_tile_kit.min.js"' +
+      ' data-osm-style-url="https://tiles.example/styles/liberty"' +
+      ' data-dem-tile-url="https://tiles.example/{z}/{x}/{y}.webp"></div>';
+    expect(sw._shellSubresources(html)).toEqual([
+      `${ORIGIN}/static/js/contour_worker.f2.js`,
+      `${ORIGIN}/static/js/vector_tile_kit.min.js`,
+    ]);
+  });
+
   it('agrees with the audit core about what a page needs', async () => {
     // Two implementations on purpose: the worker is a classic script and
     // would have to importScripts the whole report module to share one.
@@ -3741,6 +3757,7 @@ describe('re-warming the shell after an activation (SNOW-912)', () => {
       "<script src='/single.js'></script>",
       '<link rel="stylesheet" href="/static/css/q.css?v=2">',
       '<script src="/static/js/a.js"></script><link href="/static/css/a.css">',
+      '<div data-contour-worker-url="/static/js/contour_worker.f2.js" data-osm-style-url="https://tiles.example/style"></div>',
     ];
 
     for (const html of CASES) {

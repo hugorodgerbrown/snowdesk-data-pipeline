@@ -162,6 +162,7 @@ afterEach(() => {
   delete window.pwaRestZones;
   delete window.pwaRestZonesCore;
   delete window.pwaZoomGates;
+  delete window.pwaConnectivity;
   localStorage.clear();
 });
 
@@ -247,6 +248,24 @@ describe('switched on', () => {
     await settle();
     expect(fetches).toHaveLength(3);
     expect(fetches[2]).toMatch(/&d=2027-02-01$/);
+  });
+
+  it('asks for nothing while offline, and loads once the network is back', async () => {
+    // Hugo, 2 Dec 2026: in Offline mode every pan asked the worker for the
+    // feed again, and the worker answered each with a 504.
+    let online = false;
+    window.pwaConnectivity = { isOnline: () => online };
+    const map = await boot({ on: true });
+    await settle();
+    map.view.lng += 0.5;
+    map.fire('moveend');
+    await settle();
+    expect(fetches).toEqual([]);
+
+    online = true;
+    document.dispatchEvent(new CustomEvent('snowdesk:connectivity-changed', { detail: { online: true } }));
+    await settle();
+    expect(fetches).toHaveLength(1);
   });
 
   it('keeps the last zones drawn when a load fails', async () => {

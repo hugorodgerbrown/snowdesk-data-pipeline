@@ -23,7 +23,9 @@
  *     map_beyond_switzerland_contours is off) `dem-contours://` is not
  *     registered and the plan leaves the contours out. An abort posts {type: 'cancel', id} and
  *     rejects with an AbortError; a worker's error reply, or the worker
- *     failing, rejects. The workers start on the first tile request, each
+ *     failing, rejects. A worker that fails while the app is offline is not
+ *     started again until the network is back, so a script the device does
+ *     not hold is not asked for on every tile. The workers start on the first tile request, each
  *     sent an `init` with the scripts it imports and the polygons it needs.
  *   - THE SPLICE. On every style.load, and on styledata (MapLibre 4.x does
  *     not always fire style.load after a setStyle; map.js reinstalls its
@@ -98,6 +100,16 @@
     let tuned = false;
 
     /**
+     * Whether the app is using the network: pwa_offline.js's effective read
+     * (interface up and no Offline mode), else the interface alone.
+     *
+     * @returns {boolean}
+     */
+    function isOnline() {
+      return win.pwaConnectivity ? win.pwaConnectivity.isOnline() : navigator.onLine !== false;
+    }
+
+    /**
      * One worker, started on the first request, answering {id, url} with
      * {id, data} or {id, error}.
      *
@@ -122,18 +134,32 @@
         else entry.resolve(reply.data);
       };
 
+      /**
+       * Whether the worker failed while the app was not using the network.
+       * Offline, a worker that failed almost always failed to load its script
+       * (the device does not hold it), and starting it again on the next tile
+       * asks the service worker for the same missing script, twice per tile
+       * batch, for as long as the reader pans. Held until the network is back.
+       */
+      let failedOffline = false;
+      document.addEventListener('snowdesk:connectivity-changed', (event) => {
+        if (/** @type {CustomEvent} */ (event).detail?.online) failedOffline = false;
+      });
+
       /** The worker itself failed: every request in flight rejects. */
       const onError = () => {
         const failed = [...pending.values()];
         pending.clear();
         if (worker) worker.terminate();
         worker = null;
+        if (!isOnline()) failedOffline = true;
         for (const entry of failed) entry.reject(new Error(`beyond_switzerland: ${workerUrl} failed`));
       };
 
-      /** @returns {Worker} */
+      /** @returns {?Worker} null while a failed start is held (see `failedOffline`). */
       const ensure = () => {
         if (worker) return worker;
+        if (failedOffline) return null;
         worker = new Worker(workerUrl);
         worker.addEventListener('message', onMessage);
         worker.addEventListener('error', onError);
@@ -152,6 +178,7 @@
           const signal = abortController ? abortController.signal : null;
           if (signal && signal.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
           const target = ensure();
+          if (!target) return Promise.reject(new Error(`beyond_switzerland: ${workerUrl} unavailable offline`));
           const id = nextId;
           nextId += 1;
           return new Promise((resolve, reject) => {

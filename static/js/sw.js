@@ -1166,7 +1166,14 @@ function _legacyRootMapUrl(url) {
 // ``href`` is shell either way, and anything else on the page (a preload,
 // an icon, the manifest, a canonical link) is not something the map needs
 // to boot.
-const SHELL_SUBRESOURCE_PATTERN = /(?:src|href)=["']([^"'\s]+\.(?:js|css))(?:\?[^"']*)?["']/gi;
+//
+// And the scripts a page names in a ``data-*-url`` attribute, which is how
+// the map hands its background workers (and the cores and kit they import)
+// to map_beyond_switzerland.js: a ``new Worker(url)`` the page starts later.
+// Without them a deploy dropped every worker script from the shell, and the
+// border map, its relief and its contours failed offline until the reader
+// next panned there online — asked for again on every tile batch.
+const SHELL_SUBRESOURCE_PATTERN = /(?:src|href|data-[a-z-]+-url)=["']([^"'\s]+\.(?:js|css))(?:\?[^"']*)?["']/gi;
 
 // The ceiling on that list, which bounds what a malformed or hostile page
 // could make the worker fetch. It must stay well clear of what the map page

@@ -204,6 +204,7 @@ afterEach(() => {
   delete window.pwaMapView;
   delete window.pwaBeyondSwitzerland;
   delete window.pwaBeyondSwitzerlandAttach;
+  delete window.pwaConnectivity;
   window.localStorage.clear();
 });
 
@@ -411,6 +412,31 @@ describe('a protocol handler', () => {
     expect(workers[0].terminated).toBe(true);
     osm({ url: TILE }, new AbortController());
     expect(workers).toHaveLength(2);
+  });
+
+  it('does not start a worker that failed offline again until the network is back', async () => {
+    // Hugo, 2 Dec 2026: in Offline mode, with contour_worker.js not on the
+    // device, every contour tile batch asked the service worker for the
+    // script again, twice (one per pool worker), for as long as he panned.
+    window.pwaConnectivity = { isOnline: () => false };
+    const { maplibre } = await boot();
+    const contours = handlerFor(maplibre, 'dem-contours');
+    const first = contours({ url: 'dem-contours://12/2165/1435' }, new AbortController());
+    workers[0].fail();
+    await expect(first).rejects.toThrow('failed');
+
+    // The pool's next turn starts the second worker once; the third tile
+    // returns to the held first and starts nothing.
+    const second = contours({ url: 'dem-contours://12/2166/1435' }, new AbortController());
+    workers[1].fail();
+    await expect(second).rejects.toThrow('failed');
+    await expect(contours({ url: 'dem-contours://12/2167/1435' }, new AbortController())).rejects.toThrow('unavailable offline');
+    await expect(contours({ url: 'dem-contours://12/2168/1435' }, new AbortController())).rejects.toThrow('unavailable offline');
+    expect(workers).toHaveLength(2);
+
+    document.dispatchEvent(new CustomEvent('snowdesk:connectivity-changed', { detail: { online: true } }));
+    contours({ url: 'dem-contours://12/2169/1435' }, new AbortController());
+    expect(workers).toHaveLength(3);
   });
 
   it('posts a cancel on abort and rejects with an AbortError', async () => {

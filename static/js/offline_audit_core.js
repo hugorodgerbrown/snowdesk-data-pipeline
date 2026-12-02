@@ -461,7 +461,7 @@
     if (typeof html !== 'string' || !html) return [];
     var urls = /** @type {string[]} */ ([]);
     var seen = new Set();
-    var pattern = /(?:src|href)=["']([^"'\s]+\.(?:js|css))(?:\?[^"']*)?["']/gi;
+    var pattern = /(?:src|href|data-[a-z-]+-url)=["']([^"'\s]+\.(?:js|css))(?:\?[^"']*)?["']/gi;
     var match = pattern.exec(html);
     while (match) {
       var absolute = /** @type {string|null} */ (null);
