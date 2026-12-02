@@ -123,6 +123,9 @@
       principal: principal,
       terrainExpected: !!(bridge && typeof bridge.terrainExpected === 'function' && bridge.terrainExpected(record)),
       swissMissing: !!(bridge && typeof bridge.swissMapMissing === 'function' && bridge.swissMapMissing(record)),
+      // SNOW-1473: a Winter area past the border saved without the map
+      // that draws there reads red until a Sync adds it.
+      beyondMissing: !!(bridge && typeof bridge.beyondMapMissing === 'function' && bridge.beyondMapMissing(record)),
       depsMissing: !!(probes && probes.depsMissing),
       partsMissing: !!(probes && probes.partsMissing),
     });

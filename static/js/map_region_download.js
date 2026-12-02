@@ -962,6 +962,17 @@
   }
 
   /**
+   * SNOW-1473: the Winter map's part past the border a download of this
+   * region saves, and what prices it (`downloadBeyond`); null for none.
+   *
+   * @param {{regionId: string}|null|undefined} data
+   * @returns {{place: string, contours: boolean}|null}
+   */
+  function _regionBeyond(data) {
+    return data && data.regionId ? downloadBeyond(regionGround(data.regionId), _regionKeys(data)) : null;
+  }
+
+  /**
    * True when EVERY tile of `data`'s region is present in the pinned
    * cache — "is this region actually available offline?".
    *
@@ -1050,7 +1061,12 @@
    * @param {{regionId: string, summary: Object}} data
    * @returns {Promise<{done: boolean, missingDeps: string[],
    *   otherBasemapKey: string | null, contentIncomplete: boolean,
-   *   contentAt: string | null, outcome?: (string|null)} | null>}
+   *   contentAt: string | null, outcome?: (string|null),
+   *   beyondShort?: boolean} | null>}
+   *   SNOW-1473: `beyondShort` — everything else is here and the Winter
+   *   map's part past the border is not whole (`beyondPartWhole`), on the
+   *   two branches that read a record of this area; the roundel paints
+   *   'incomplete' and the tap mends it (`_repairBeyondPart`).
    *   SNOW-1583: `outcome` is the record's own (`complete`, `usable`,
    *   `unusable`), on the two branches that read a record of this area,
    *   null for a record written before it.
@@ -1115,8 +1131,13 @@
                 savedElevation),
             ]
           : [];
+        // SNOW-1473: and the Winter map past the border, where it is owed.
+        // Short with everything else here, it is a repair, as a missing
+        // document is ('incomplete', `handleRepair`).
+        const savedBeyondShort = savedCached && savedMissing.length === 0 && !beyondPartWhole(stored, cached);
         return {
-          done: savedCached && savedMissing.length === 0,
+          done: savedCached && savedMissing.length === 0 && !savedBeyondShort,
+          beyondShort: savedBeyondShort,
           missingDeps: savedMissing,
           otherBasemapKey: null,
           contentIncomplete: !!stored.contentIncomplete,
@@ -1220,8 +1241,13 @@
           // Bounded: the next probe finds the stamp and writes nothing.
           if (healed.has('elevation')) notifyDownloadsChanged();
         }
+        // SNOW-1473: and the Winter map past the border, where it is owed.
+        // A part with tiles missing, or one never saved, with everything
+        // else here is a repair ('incomplete'), which Sync's delta mends.
+        const beyondShort = tilesCached && missingDeps.length === 0 && !beyondPartWhole(stored, cached);
         return {
-          done: tilesCached && missingDeps.length === 0,
+          done: tilesCached && missingDeps.length === 0 && !beyondShort,
+          beyondShort: beyondShort,
           missingDeps: missingDeps,
           otherBasemapKey: null,
           // SNOW-932: read straight off the record — the ONE thing here
@@ -1461,7 +1487,9 @@
     const rawMb = summary ? summary.mb : undefined;
     // SNOW-1478: priced on the maps this region's download saves.
     const mb =
-      core && summary ? downloadScaledMb(rawMb, _regionKeys(regionData), summary.count) : rawMb;
+      core && summary
+        ? downloadScaledMb(rawMb, _regionKeys(regionData), summary.count, _regionBeyond(regionData))
+        : rawMb;
     btn.dataset.downloadState = state;
     // SNOW-645: paint the roundel with the ACTIVE basemap's identity colour
     // (map.css's data-basemap-key override) by default — `_probeDone`
@@ -1663,7 +1691,7 @@
     // the control says so before the tap than after it.
     const core = self.pwaBasemapDownloadCore;
     const scaledMb = core
-      ? downloadScaledMb(data.summary.mb, _regionKeys(data), data.summary.count)
+      ? downloadScaledMb(data.summary.mb, _regionKeys(data), data.summary.count, _regionBeyond(data))
       : data.summary.mb;
     // The ceiling is the DEVICE's, so `data.summary.over_ceiling`
     // — computed server-side against a constant, because the server cannot
@@ -1765,7 +1793,8 @@
     // this device, and finishing it is not starting a new download. Gating
     // it would leave a signed-out visitor holding a permanently blank map
     // with the one control that could fix it refusing to.
-    if (missingDeps && missingDeps.length > 0) {
+    // SNOW-1473: and the same for the Winter map's part past the border.
+    if ((missingDeps && missingDeps.length > 0) || probe.beyondShort) {
       setState('incomplete', data.summary);
       return;
     }
@@ -1840,6 +1869,12 @@
     _beginRun(data);
     const probe = await _boundedProbe(data);
     const missing = (probe && typeof probe === 'object' && probe.missingDeps) || [];
+    // SNOW-1473: everything else is here and the part past the border is
+    // short: mended by the delta Sync runs (`_addBeyondPart`).
+    if (missing.length === 0 && probe && typeof probe === 'object' && probe.beyondShort) {
+      await _repairBeyondPart(data);
+      return;
+    }
     if (missing.length === 0) {
       // The fault fixed itself between the paint and the tap — another
       // area's download, or a browse that recached the document. Settle on
@@ -1893,6 +1928,47 @@
         window.pwaLayerSyncStatus?.refresh();
       },
     });
+  }
+
+  /**
+   * SNOW-1473: a tap on 'incomplete' for a region whose part past the
+   * border is short — the urls it lacks fetched, or the part added to one
+   * saved before it, by `_addBeyondPart`, Sync's own delta, under its
+   * budget checks. The roundel shows the run's progress; a refusal or a
+   * failure says so as a failed repair does.
+   *
+   * @param {{regionId: string, summary: Object}} data
+   * @returns {Promise<void>}
+   */
+  async function _repairBeyondPart(data) {
+    const core = self.pwaBasemapDownloadCore;
+    const areaId = core ? core.areaIdForRegion(data.regionId) : '';
+    const paint = _runPainter(data);
+    paint('busy', 0);
+    let added = null;
+    try {
+      const record = await _storedRegionRecord(data.regionId);
+      added = record
+        ? await _addBeyondPart(
+            areaId,
+            { record: record, regionId: data.regionId },
+            { onProgress: (done, total) => paint('busy', total > 0 ? Math.round((done / total) * 100) : 0) },
+          )
+        : null;
+    } catch (_err) {
+      added = null;
+    }
+    if (added && (added.status === 'ok' || added.status === 'none')) {
+      // As `handleRepair`: end the run first, then re-probe, which
+      // confirms the whole area and paints whichever region shows now.
+      _endRun(data);
+      await renderControl();
+    } else {
+      _settleRun(data, 'error');
+      const reason = added && (added.reason === 'budget' || added.reason === 'quota') ? added.reason : null;
+      revealBasemapDownloadError(reason, 'region', null, areaId);
+    }
+    window.pwaLayerSyncStatus?.refresh();
   }
 
   /**
@@ -2323,6 +2399,8 @@
       // SNOW-1478: the maps this region's ground needs, which for a Swiss
       // region is Swisstopo whatever is on screen.
       basemapKeys: _regionKeys(data),
+      // SNOW-1473: and, past the border on the Winter map, the map there.
+      beyond: _regionBeyond(data),
       mb: data.summary.mb,
       terrain: terrain,
       terrainMb: terrain ? _regionTerrainMb(data) : 0,

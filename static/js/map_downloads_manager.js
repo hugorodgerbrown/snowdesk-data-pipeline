@@ -667,6 +667,13 @@
           : []),
       ];
       if (core.missingRenderDependencies(otherURLs, cached).length > 0) row.partsMissing = true;
+      // SNOW-1473: a Winter area past the border saved without the map
+      // there, or whose overview past the border is short, is the map
+      // missing: red, as a missing document is.
+      if (row.kind !== 'base' && typeof bridge.beyondMissing === 'function' && bridge.beyondMissing(row, cached)) {
+        row.incomplete = true;
+        continue;
+      }
       const missing = core.missingRenderDependencies(mapURLs, cached);
       if (missing.length === 0) continue;
       row.incomplete = true;
@@ -1279,8 +1286,11 @@
    * @returns {string}
    */
   function basemapName(key) {
-    const label = key
-      ? window.pwaBasemapDownloads?.basemapLabel?.(key) || ''
+    // SNOW-1473: the overview past the border is named as the Winter map.
+    const download = self.pwaBasemapDownloadCore;
+    const named = key && download && typeof download.pickerBasemapKey === 'function' ? download.pickerBasemapKey(key) : key;
+    const label = named
+      ? window.pwaBasemapDownloads?.basemapLabel?.(named) || ''
       : '';
     // Also covers a key the PICKER no longer offers (a deployment
     // BASEMAP= override, a style since retired): the rows are real and
@@ -1482,7 +1492,14 @@
     // other reader of it on this row — the flag is absent on a row that
     // predates the account sync, and absent means "on this device".
     if (row.basemapKey && row.onDevice !== false) {
-      label.setAttribute('data-row-focus-basemap', row.basemapKey);
+      // SNOW-1473: the overview past the border focuses the Winter map.
+      const download = self.pwaBasemapDownloadCore;
+      label.setAttribute(
+        'data-row-focus-basemap',
+        download && typeof download.pickerBasemapKey === 'function'
+          ? download.pickerBasemapKey(row.basemapKey)
+          : row.basemapKey,
+      );
     }
 
     label.setAttribute(
@@ -2363,6 +2380,8 @@
       // SNOW-1487: the terrain row's own reading, and the Swiss map line.
       terrainHeld: measured ? measured.terrainHeld : null,
       swissMissing: !!(bridge && typeof bridge.swissMapMissing === 'function' && bridge.swissMapMissing(record)),
+      // SNOW-1473: and the map past the border, which is the map's row.
+      beyondMissing: !!(bridge && typeof bridge.beyondMapMissing === 'function' && bridge.beyondMapMissing(record)),
       signedIn: !!principal,
       principal: principal,
       origin: window.location.origin,

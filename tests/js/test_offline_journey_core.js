@@ -9,7 +9,7 @@
  * back. Each must read No or "Can't tell", never Ready.
  */
 
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 let journey;
 
@@ -272,6 +272,55 @@ describe('the tile reading over every map (SNOW-1478)', () => {
     expect(journey.tileReading(both, download)).toBe(false);
     expect(download.blobFullyCached).toHaveBeenCalledWith('ofm', { z: both.z }, both.entries);
     expect(journey.tileReading(area({ template: 'swiss' }), download)).toBe(true);
+  });
+});
+
+describe('the tile reading past the border (SNOW-1473)', () => {
+  const beyond = { osm: { template: 'osm', deps: [] }, relief: { primary: 'dem' }, contours: false };
+  const winter = (entries) =>
+    area({
+      template: 'swiss',
+      basemaps: [{ key: 'swisstopo_winter', template: 'swiss', beyond }],
+      entries: entries || ['swiss-tile', 'osm-tile', 'dem-tile'],
+    });
+  const download = (expected) => ({
+    recordBasemaps: (a) => a.basemaps,
+    blobFullyCached: () => true,
+    beyondExpectedUrls: vi.fn(() => expected),
+    BEYOND_GATE: 'gate',
+  });
+
+  afterEach(() => {
+    delete window.pwaSwisstopoExtent;
+  });
+
+  it('is Yes when every url past the border is in the bucket', () => {
+    window.pwaSwisstopoExtent = { EXTENT: 'extent' };
+    const d = download(['osm-tile', 'dem-tile']);
+
+    expect(journey.tileReading(winter(), d)).toBe(true);
+    expect(d.beyondExpectedUrls).toHaveBeenCalledWith(beyond, { z: winter().z }, 'extent', 'gate');
+  });
+
+  it('is No when one of them is missing', () => {
+    window.pwaSwisstopoExtent = { EXTENT: 'extent' };
+
+    expect(journey.tileReading(winter(['swiss-tile', 'osm-tile']), download(['osm-tile', 'dem-tile']))).toBe(
+      false,
+    );
+  });
+
+  it('is unknown when the part cannot be read, or the core cannot read it', () => {
+    expect(journey.tileReading(winter(), download(null))).toBeNull();
+    expect(journey.tileReading(winter(), { ...download([]), beyondExpectedUrls: undefined })).toBeNull();
+  });
+
+  it('reads an area with no part past the border as before', () => {
+    const d = download(['never']);
+    const plain = area({ template: 'swiss', basemaps: [{ key: 'swisstopo_winter', template: 'swiss' }] });
+
+    expect(journey.tileReading(plain, d)).toBe(true);
+    expect(d.beyondExpectedUrls).not.toHaveBeenCalled();
   });
 });
 
@@ -1244,6 +1293,11 @@ describe('the dot, from the outcome', () => {
 
     it('reads a missing Swiss map as amber', () => {
       expect(verdict({ contentAt: TODAY, verified: { map: 'yes' } }, { swissMissing: true })).toBe('refresh');
+    });
+
+    it('reads a Winter area past the border without the map there as red (SNOW-1473)', () => {
+      expect(verdict({ contentAt: TODAY, verified: { map: 'yes' } }, { beyondMissing: true })).toBe('open-map');
+      expect(verdict({ contentAt: TODAY, outcome: 'complete' }, { beyondMissing: true })).toBe('open-map');
     });
 
     it('reads missing terrain as amber', () => {

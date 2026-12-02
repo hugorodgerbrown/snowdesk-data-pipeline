@@ -339,3 +339,34 @@ describe('pwaWarmCacheCancel() with a run in flight (SNOW-632)', () => {
     await promise;
   });
 });
+
+describe('second sources for the Winter map past the border (SNOW-1473)', () => {
+  it('forwards fallbacks and storeEmpty, and passes fellBack back', async () => {
+    swStub.controller = makeWorker();
+    const fallbacks = { '/dem/12/1/2.png': '/aws/12/1/2.png' };
+    const promise = window.pwaWarmCache(['/dem/12/1/2.png'], {
+      pinned: true,
+      areaId: 'x',
+      fallbacks,
+      storeEmpty: ['/dem/12/1/2.png'],
+    });
+    await flush();
+    expect(posted[0].fallbacks).toEqual(fallbacks);
+    expect(posted[0].storeEmpty).toEqual(['/dem/12/1/2.png']);
+
+    settle(posted[0].requestId, { ok: 1, fellBack: ['/dem/12/1/2.png'] });
+
+    expect((await promise).fellBack).toEqual(['/dem/12/1/2.png']);
+  });
+
+  it('reads an older worker with no fellBack as none', async () => {
+    swStub.controller = makeWorker();
+    const promise = window.pwaWarmCache(['/a.mvt'], { pinned: true, areaId: 'x' });
+    await flush();
+    expect(posted[0].fallbacks).toBeUndefined();
+
+    settle(posted[0].requestId, { ok: 1 });
+
+    expect((await promise).fellBack).toEqual([]);
+  });
+});

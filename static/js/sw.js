@@ -1036,6 +1036,9 @@ const AUDIT_SCRIPTS = [
   // SNOW-1483: the tile arithmetic `offline_journey_core.js`'s
   // `tileReading` needs, so the fallback page answers each area's map.
   '/static/js/basemap_download_core.js',
+  // SNOW-1473: the swisstopo extent, so `tileReading` can rebuild the urls
+  // a Winter area holds past the border.
+  '/static/js/swisstopo_extent.js',
   '/static/js/offline_journey_core.js',
   '/static/js/offline_journey.js',
 ];
@@ -2519,7 +2522,8 @@ async function _warmCacheResponseBytes(response) {
  * @param {string[]} urls
  * @param {{pinned?: boolean, areaId?: string, onProgress?: (done: number,
  *   total: number, settled: number[], bytes: number) => void,
- *   shouldCancel?: () => boolean}} [options] ``areaId`` is REQUIRED when
+ *   shouldCancel?: () => boolean, glyphPrefix?: string,
+ *   fallbacks?: Object<string, string>, storeEmpty?: string[]}} [options] ``areaId`` is REQUIRED when
  *   ``pinned`` is true — the caller (the ``message`` handler below)
  *   refuses the run rather than calling this with ``pinned`` and no
  *   ``areaId``, so this function can assume the pair is already valid.
@@ -2539,10 +2543,21 @@ async function _warmCacheResponseBytes(response) {
  * ``{url, status, why, detail}`` from its final attempt, and is empty when
  * nothing failed.
  *
+ * SNOW-1473: two optional fields for the Winter map's part past the
+ * Swiss border. ``options.fallbacks`` (``{[url]: fallbackUrl}``) names a
+ * url's second source: where the first answers 204, 404, another non-OK
+ * status or nothing, the second is fetched and stored under ITS url, and
+ * the first url is listed in the summary's ``fellBack``. A 204 from either
+ * is never stored for such a url. ``options.storeEmpty`` lists urls whose
+ * 204 or 404 is itself the answer to keep (stored as answered, counted
+ * landed). ``Cache.put`` takes a 204 or 404 (it refuses only a 206), and
+ * the pinned read paths return a match as stored. A url may carry both.
+ * See ``warmEntry``.
+ *
  * @returns {Promise<{ok: number, failed: number, reason: string|null,
  *   bytes: number, cancelled: boolean,
  *   failures: Array<{url: string, status: number|null, why: string,
- *   detail: string}>}>}
+ *   detail: string}>, fellBack: string[]}>}
  */
 async function _warmCache(urls, options) {
   // SNOW-748: the user's own offline mode, refused before a cache is even
@@ -2555,9 +2570,23 @@ async function _warmCache(urls, options) {
   // the app not to spend.
   await _hydrateNetworkMode();
   if (_networkMode === 'offline-forced') {
-    return { ok: 0, failed: 0, reason: 'offline-forced', bytes: 0, cancelled: true, failures: [] };
+    return {
+      ok: 0,
+      failed: 0,
+      reason: 'offline-forced',
+      bytes: 0,
+      cancelled: true,
+      failures: [],
+      fellBack: [],
+    };
   }
   const opts = options || {};
+  // SNOW-1473: a url's second source, and the urls whose 204 or 404 is
+  // itself the answer to keep — see the docstring.
+  const fallbacks = opts.fallbacks && typeof opts.fallbacks === 'object' ? opts.fallbacks : null;
+  const storeEmpty = new Set(Array.isArray(opts.storeEmpty) ? opts.storeEmpty.map(String) : []);
+  const fellBack = [];
+  const fellBackSeen = new Set();
   const pinned = !!opts.pinned;
   const areaId = opts.areaId;
   const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null;
@@ -2646,10 +2675,16 @@ async function _warmCache(urls, options) {
    * the status), or null on success. Never throws — a rejection here would
    * abandon every URL still queued behind it in the pool.
    *
+   * SNOW-1473: ``how.keepEmpty`` stores a 204 or 404 as answered and counts
+   * it landed; ``how.skipEmpty`` stores neither and fails them (``empty``
+   * for a 204). Either sets ``how.seen.empty`` when the answer was one.
+   *
    * @param {string} rawUrl
+   * @param {{keepEmpty?: boolean, skipEmpty?: boolean, seen?: {empty: boolean}}} [how]
    * @returns {Promise<{why: string, detail: string, status: number|null}|null>}
    */
-  const warmOne = async (rawUrl) => {
+  const warmOne = async (rawUrl, how) => {
+    const mode = how || {};
     let url;
     try {
       url = new URL(rawUrl, self.location.origin);
@@ -2685,7 +2720,12 @@ async function _warmCache(urls, options) {
       // because an opaque answer is also not ``ok`` and its 0 status
       // says nothing about the server.
       if (!validType) return fail('other', 'type', status);
-      if (!response.ok) return fail('other', 'status', status);
+      // SNOW-1473: "no tile here" from a tile host — kept, or refused, as
+      // the caller asked (see `warmEntry`).
+      const empty = status === 204 || status === 404;
+      if (empty && mode.seen) mode.seen.empty = true;
+      if (empty && mode.skipEmpty) return fail('other', status === 204 ? 'empty' : 'status', status);
+      if (!response.ok && !(empty && mode.keepEmpty)) return fail('other', 'status', status);
       const cache = sameOrigin ? shellCache : basemapCache;
       // SNOW-1312: a region sheet (SNOW-1318: or a resort's place sheet)
       // is public — no principal stamp — and is
@@ -2792,6 +2832,40 @@ async function _warmCache(urls, options) {
     }
   };
 
+  /**
+   * SNOW-1473: one url of the list, with its second source where the
+   * caller named one (``fallbacks``), as the relief worker reads an
+   * elevation tile: ours first, and AWS where ours answers 204, 404, a
+   * non-OK status or nothing at all. The fallback's answer is stored under
+   * the FALLBACK url, which is the one the worker asks for, and the primary
+   * url goes on ``fellBack``. A url in ``storeEmpty`` keeps its own 204 or
+   * 404 as well — the contour worker reads ours alone and draws nothing
+   * there. A failure is reported against the primary url, so the caller's
+   * count by url lines up; a ``storeEmpty`` primary that failed outright
+   * stays a failure even when its fallback landed, since what the contour
+   * worker reads is still missing.
+   *
+   * @param {string} rawUrl
+   * @returns {Promise<{why: string, detail: string, status: number|null}|null>}
+   */
+  const warmEntry = async (rawUrl) => {
+    const key = String(rawUrl);
+    const keepEmpty = storeEmpty.has(key);
+    const fallback = fallbacks && typeof fallbacks[key] === 'string' && fallbacks[key] ? fallbacks[key] : null;
+    if (!fallback) return warmOne(rawUrl, keepEmpty ? { keepEmpty: true } : undefined);
+    const seen = { empty: false };
+    const primary = await warmOne(rawUrl, keepEmpty ? { keepEmpty: true, seen } : { skipEmpty: true, seen });
+    if (!primary && !seen.empty) return null;
+    if (primary && primary.why === 'quota') return primary;
+    const second = await warmOne(fallback, { skipEmpty: true });
+    if (second) return second;
+    if (!fellBackSeen.has(key)) {
+      fellBackSeen.add(key);
+      fellBack.push(key);
+    }
+    return keepEmpty && primary ? primary : null;
+  };
+
   await _warmCacheRunPool(list, WARM_CACHE_CONCURRENCY, async (rawUrl, index) => {
     // SNOW-632: the cancellation point — checked before this URL's fetch
     // is dispatched, never after. `runPool`'s shared cursor (see
@@ -2803,13 +2877,13 @@ async function _warmCache(urls, options) {
       cancelled = true;
       return;
     }
-    let failure = await warmOne(rawUrl);
+    let failure = await warmEntry(rawUrl);
     // One retry for a transient failure. A quota failure is never
     // retried — the disk will not have grown between the two attempts,
     // and a second full run of retries against a full disk just doubles
     // the time the user waits for the same answer.
     if (failure && failure.why !== 'quota') {
-      failure = await warmOne(rawUrl);
+      failure = await warmEntry(rawUrl);
     }
     if (failure) {
       failed += 1;
@@ -2839,7 +2913,7 @@ async function _warmCache(urls, options) {
   if (pinned && opts.glyphPrefix) {
     bytes += await _promoteGlyphs(opts.glyphPrefix, basemapCache);
   }
-  return { ok, failed, reason, bytes, cancelled, failures };
+  return { ok, failed, reason, bytes, cancelled, failures, fellBack };
 }
 
 /**
@@ -5907,6 +5981,7 @@ self.addEventListener('message', (event) => {
         bytes: 0,
         // SNOW-1331: no URL was tried, so there is nothing to name.
         failures: [],
+        fellBack: [],
         requestId,
       });
     } else {
@@ -5949,6 +6024,10 @@ self.addEventListener('message', (event) => {
         // an older page still serving a cached shell — ``_warmCache`` skips
         // the promotion entirely when it is missing.
         glyphPrefix: event.data.glyphPrefix,
+        // SNOW-1473: second sources, and the empty answers to keep. Absent
+        // from an older page, and then every url is fetched as before.
+        fallbacks: event.data.fallbacks,
+        storeEmpty: event.data.storeEmpty,
       }).then((result) => {
         // SNOW-632: this requestId's run has settled one way or another —
         // drop it from the cancelled set now rather than waiting for the
@@ -5994,6 +6073,8 @@ self.addEventListener('message', (event) => {
           // SNOW-1331: the failed URLs, empty on success. SNOW-1582:
           // every one, for the run's log.
           failures: result.failures || [],
+          // SNOW-1473: the urls answered from their second source.
+          fellBack: result.fellBack || [],
           requestId,
         });
       });

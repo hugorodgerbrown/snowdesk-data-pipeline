@@ -2487,3 +2487,411 @@ describe('what a sync may clear (SNOW-1583 review)', () => {
     expect((await storedArea()).parts.swiss).toEqual({ ok: 10, failed: 5 });
   });
 });
+
+// SNOW-1473: a Winter area past the Swiss border saves the map that draws
+// there — the OSM tiles, our relief and contour tiles — and its overview
+// below z10. Sync adds the part to an area saved before the ticket, mends
+// one from what it stored, and tops the overview up from the record
+// whichever map is on screen (the fixture shows OpenFreeMap).
+describe('the Winter map past the border (SNOW-1473)', () => {
+  const OSM_STYLE = 'https://osm.example.invalid/styles/liberty';
+  const OSM_TILEJSON = 'https://osm.example.invalid/planet';
+  const osmTemplate = (build) => `https://osm.example.invalid/planet/${build}/{z}/{x}/{y}.pbf`;
+  const DEM = 'https://dem.example.invalid/dem/{z}/{x}/{y}.png';
+  const AWS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+  const CHAMONIX = [6.86, 45.91, 6.88, 45.93];
+  const OVERVIEW_BUCKET = `${PINNED_PREFIX}base-swisstopo_winter-beyond`;
+  let build = 'build-a';
+  let real;
+
+  /** A stored part past the border, as a download writes it. */
+  const storedPart = (extra) => ({
+    osm: { template: osmTemplate('build-a'), deps: [OSM_STYLE, OSM_TILEJSON] },
+    relief: { primary: DEM, fallback: AWS, fallbackCells: [] },
+    contours: true,
+    overview: { osmBand: [0, 7], reliefBand: [6, 7] },
+    ...(extra || {}),
+  });
+
+  /** A Winter custom area past the border, with or without its part. */
+  const winterArea = (beyond) => ({
+    bbox: CHAMONIX,
+    basemapKey: 'swisstopo_winter',
+    template: [SWISS_TILES],
+    deps: DEPS,
+    basemaps: [
+      { key: 'swisstopo_winter', template: [SWISS_TILES], deps: DEPS, ...(beyond ? { beyond } : {}) },
+    ],
+  });
+
+  /** Every url the stored part implies over the seeded ground. */
+  function expectedUrls(part) {
+    const core = window.pwaBasemapDownloadCore;
+    return core.beyondExpectedUrls(
+      part,
+      core.buildBlob(CHAMONIX, 10, 14),
+      window.pwaSwisstopoExtent.EXTENT,
+      core.BEYOND_GATE,
+    );
+  }
+
+  beforeEach(() => {
+    const mapEl = document.getElementById('map');
+    mapEl.dataset.mapBeyondSwitzerland = 'true';
+    mapEl.dataset.osmStyleUrl = OSM_STYLE;
+    mapEl.dataset.demTileUrl = DEM;
+    mapEl.dataset.contourWorkerUrl = '/static/js/contour_worker.js';
+    build = 'build-a';
+    real = window.fetch.getMockImplementation();
+    window.fetch.mockImplementation((url) => {
+      const href = String(url);
+      if (href === OSM_STYLE) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ sources: { openmaptiles: { type: 'vector', url: OSM_TILEJSON } } }),
+        });
+      }
+      if (href === OSM_TILEJSON) {
+        return Promise.resolve({ ok: true, json: async () => ({ tiles: [osmTemplate(build)] }) });
+      }
+      return real(url);
+    });
+  });
+
+  afterEach(() => {
+    const mapEl = document.getElementById('map');
+    delete mapEl.dataset.mapBeyondSwitzerland;
+    delete mapEl.dataset.osmStyleUrl;
+    delete mapEl.dataset.demTileUrl;
+    delete mapEl.dataset.contourWorkerUrl;
+    window.fetch.mockImplementation(real);
+  });
+
+  it('reads a Winter area past the border saved without the part as missing it', async () => {
+    const bridge = window.pwaBasemapDownloads;
+    expect(bridge.beyondMapMissing({ ...winterArea(null), id: AREA_ID })).toBe(true);
+    expect(bridge.beyondMapMissing({ ...winterArea(storedPart()), id: AREA_ID })).toBe(false);
+    // Beside IGN, the Winter map never drew the foreign half.
+    const beside = winterArea(null);
+    beside.basemaps.push({ key: 'ign_plan', template: [['https://ign/{z}/{x}/{y}']], deps: [] });
+    expect(bridge.beyondMapMissing(beside)).toBe(false);
+    // Inside Switzerland there is nothing past the border.
+    expect(bridge.beyondMapMissing({ ...winterArea(null), bbox: [7.0, 46.0, 7.2, 46.2] })).toBe(false);
+  });
+
+  it('leaves a fresh download made with another map on screen whole, and Sync adds nothing past the border', async () => {
+    // With the flag on and OpenFreeMap on screen, a download across the
+    // border saves Swisstopo and OpenFreeMap, and no part: none applied.
+    const fresh = winterArea(null);
+    fresh.bbox = [6.95, 46.0, 7.05, 46.06];
+    fresh.basemaps[0].beyondChecked = { flag: true, active: 'openfreemap_liberty' };
+    fresh.basemaps.push({ key: 'openfreemap_liberty', template: [['https://ofm/{z}/{x}/{y}.pbf']], deps: [] });
+    const bridge = window.pwaBasemapDownloads;
+    expect(bridge.beyondMapMissing(fresh)).toBe(false);
+    expect(bridge.beyondMissing(fresh, new Set())).toBe(false);
+
+    await seedArea(fresh);
+    await bridge.syncArea(AREA_ID);
+
+    for (const [urls, opts] of window.pwaWarmCache.mock.calls) {
+      expect(opts.areaId).not.toBe('base-swisstopo_winter-beyond');
+      expect(urls.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
+        false,
+      );
+    }
+    expect((await storedArea()).basemaps[0].beyond).toBeUndefined();
+  });
+
+  it('adds Swisstopo to an old OpenFreeMap download across the border, and nothing past it', async () => {
+    const old = {
+      bbox: [6.95, 46.0, 7.05, 46.06],
+      basemapKey: 'openfreemap_liberty',
+      template: [['https://ofm/{z}/{x}/{y}.pbf']],
+      deps: [],
+    };
+    await seedArea(old);
+    // Swisstopo on the picker, as /map/ offers it.
+    const li = document.createElement('li');
+    li.innerHTML = `<button type="button" class="basemap-menu-item"
+      data-basemap-key="swisstopo_winter" data-basemap-url="${SWISS_STYLE_URL}"
+      data-basemap-countries="ch" aria-checked="false">Swisstopo (CH)</button>`;
+    document.getElementById('basemap-menu').appendChild(li);
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      li.remove();
+    }
+
+    const record = await storedArea();
+    const [winter] = window.pwaBasemapDownloadCore.recordBasemaps(record);
+    expect(winter.key).toBe('swisstopo_winter');
+    expect(winter.beyondChecked).toEqual({ flag: true, active: 'openfreemap_liberty' });
+    expect(winter.beyond).toBeUndefined();
+    expect(window.pwaBasemapDownloads.beyondMapMissing(record)).toBe(false);
+  });
+
+  it('reads a stamped record by what its run knew', () => {
+    const bridge = window.pwaBasemapDownloads;
+    const stamped = (stamp) => {
+      const area = { ...winterArea(null), id: AREA_ID };
+      area.basemaps[0].beyondChecked = stamp;
+      return area;
+    };
+    // Flag on and Winter on screen, yet no part: it did not apply.
+    expect(bridge.beyondMapMissing(stamped({ flag: true, active: 'swisstopo_winter' }))).toBe(false);
+    // Flag off with Winter on screen: today's run would have saved it.
+    expect(bridge.beyondMapMissing(stamped({ flag: false, active: 'swisstopo_winter' }))).toBe(true);
+    // Flag off with another map on screen: never the Winter map's to draw.
+    expect(bridge.beyondMapMissing(stamped({ flag: false, active: 'openfreemap_liberty' }))).toBe(false);
+    // Unstamped, saved before the part existed: missing until a Sync.
+    expect(bridge.beyondMapMissing({ ...winterArea(null), id: AREA_ID })).toBe(true);
+  });
+
+  it('adds the part to an area saved without it, and records it with the cells that fell back', async () => {
+    await seedArea(winterArea(null));
+    const worker = window.pwaWarmCache.getMockImplementation();
+    let fell = '';
+    window.pwaWarmCache.mockImplementation(async (urls, options) => {
+      const answer = await worker(urls, options);
+      const relief = urls.find((url) => options.fallbacks && options.fallbacks[url]);
+      if (relief && !fell) fell = relief;
+      return relief ? { ...answer, fellBack: [relief] } : answer;
+    });
+    try {
+      const result = await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+      expect(result.tiles).toBe('ok');
+      const [urls, opts] = window.pwaWarmCache.mock.calls[0];
+      expect(urls).toEqual(expect.arrayContaining([OSM_STYLE, OSM_TILEJSON]));
+      expect(urls.some((url) => url.startsWith('https://osm.example.invalid/planet/build-a/'))).toBe(true);
+      expect(urls.some((url) => url.startsWith('https://dem.example.invalid/dem/'))).toBe(true);
+      expect(urls.some((url) => url.includes('amazonaws'))).toBe(false);
+      expect(Object.values(opts.fallbacks).every((url) => url.startsWith('https://s3.amazonaws.com/'))).toBe(true);
+      expect(opts.storeEmpty.length).toBeGreaterThan(0);
+      const record = await storedArea();
+      const [winter] = record.basemaps;
+      expect(winter.beyond.osm).toEqual({ template: osmTemplate('build-a'), deps: [OSM_STYLE, OSM_TILEJSON] });
+      expect(winter.beyond.relief.primary).toBe(DEM);
+      expect(winter.beyond.relief.fallbackCells).toEqual([fell.split('/dem/')[1].replace('.png', '')]);
+      expect(winter.beyond.contours).toBe(true);
+      expect(window.pwaBasemapDownloads.beyondMapMissing(record)).toBe(false);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+  });
+
+  it('tops the overview up from the record with another map on screen, and it is then whole', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const bridge = window.pwaBasemapDownloads;
+    const record = await storedArea();
+    expect(bridge.beyondMissing(record, await bridge.pinnedCacheUrls())).toBe(true);
+
+    await bridge.syncArea(AREA_ID);
+
+    const overview = window.pwaWarmCache.mock.calls.find(
+      ([, opts]) => opts.areaId === 'base-swisstopo_winter-beyond',
+    );
+    expect(overview).toBeTruthy();
+    const [urls, opts] = overview;
+    expect(urls.some((url) => url.startsWith('https://osm.example.invalid/planet/build-a/0/'))).toBe(true);
+    expect(urls.some((url) => url.startsWith('https://dem.example.invalid/dem/7/'))).toBe(true);
+    expect(Object.keys(opts.fallbacks).length).toBeGreaterThan(0);
+    expect(opts.glyphPrefix).toBeUndefined();
+    expect(cachesStub.openBucket(OVERVIEW_BUCKET).size).toBe(urls.length);
+    expect(bridge.beyondMissing(await storedArea(), await bridge.pinnedCacheUrls())).toBe(false);
+    // The on-screen map's own base layer is planned as before: none of the
+    // overview's tiles go into it, and no base bucket is thrown away as stale.
+    for (const [warmed, warmOpts] of window.pwaWarmCache.mock.calls) {
+      if (warmOpts.areaId === 'base-swisstopo_winter-beyond' || !String(warmOpts.areaId).startsWith('base-')) continue;
+      expect(warmed.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
+        false,
+      );
+    }
+    expect(window.caches.delete.mock.calls.filter(([name]) => String(name).includes('base-'))).toEqual([]);
+  });
+
+  it('reads a stored part red on the sheet once one of its tiles is gone', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const bridge = window.pwaBasemapDownloads;
+    await bridge.syncArea(AREA_ID);
+    expect(bridge.beyondMissing(await storedArea(), await bridge.pinnedCacheUrls())).toBe(false);
+
+    // One OSM tile of the area's own band leaves the bucket.
+    const gone = expectedUrls(part).find((url) => url.startsWith('https://osm.example.invalid/planet/build-a/12/'));
+    expect(gone).toBeTruthy();
+    cachesStub.openBucket(PINNED_PREFIX + AREA_ID).delete(gone);
+    expect(bridge.beyondMissing(await storedArea(), await bridge.pinnedCacheUrls())).toBe(true);
+  });
+
+  it('keeps the documents that planned the tiles when the warm reads a newer build', async () => {
+    await seedArea(winterArea(null));
+    const worker = window.pwaWarmCache.getMockImplementation();
+    // OpenFreeMap rotates its build while the repair runs.
+    window.pwaWarmCache.mockImplementation(async (urls, options) => {
+      build = 'build-b';
+      return worker(urls, options);
+    });
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+
+    const record = await storedArea();
+    expect(record.basemaps[0].beyond.osm.template).toBe(osmTemplate('build-a'));
+    const opened = await Promise.all(cachesStub.open.mock.results.map((result) => result.value));
+    const puts = cachesStub.open.mock.calls
+      .map(([name], index) => [name, opened[index]])
+      .filter(([name]) => name === PINNED_PREFIX + AREA_ID)
+      .flatMap(([, cache]) => cache.put.mock.calls)
+      .filter(([url]) => url === OSM_TILEJSON);
+    expect(puts.length).toBeGreaterThan(0);
+    const [, response] = puts[puts.length - 1];
+    expect(await response.json()).toEqual({ tiles: [osmTemplate('build-a')] });
+  });
+
+  /** The overview's base-layer record, or undefined. */
+  const overviewRecord = () =>
+    (window.pwaDb.rows.get('basemap.baseLayers') || []).find((entry) => entry.basemapKey === 'swisstopo_winter-beyond');
+
+  it.each([
+    ['cancelled', (urls) => ({ ok: urls.length - 1, failed: 0, bytes: 1024, cancelled: true })],
+    ['short', (urls) => ({ ok: urls.length - 1, failed: 0, bytes: 1024 })],
+  ])('never marks a %s overview top-up complete', async (_label, answer) => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const worker = window.pwaWarmCache.getMockImplementation();
+    window.pwaWarmCache.mockImplementation(async (urls, opts) =>
+      opts.areaId === 'base-swisstopo_winter-beyond' ? answer(urls) : worker(urls, opts),
+    );
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+
+    expect(overviewRecord()).toBeTruthy();
+    expect(overviewRecord().complete).toBe(false);
+    expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(19);
+  });
+
+  it('marks the overview complete once a top-up finds nothing missing', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const core = window.pwaBasemapDownloadCore;
+    const plan = core.beyondOverviewPlan(part, core.BEYOND_GATE, window.pwaSwisstopoExtent.EXTENT);
+    const bucket = cachesStub.openBucket(OVERVIEW_BUCKET);
+    for (const url of [...plan.deps, ...plan.osm, ...plan.relief.map((entry) => entry.url)]) bucket.add(url);
+    window.pwaDb.rows.set('basemap.baseLayers', [
+      { basemapKey: 'swisstopo_winter-beyond', band: [0, 7], bytes: 1, savedAt: '', complete: false },
+    ]);
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    expect(window.pwaWarmCache.mock.calls.some(([, opts]) => opts.areaId === 'base-swisstopo_winter-beyond')).toBe(
+      false,
+    );
+    expect(overviewRecord().complete).toBe(true);
+    expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(0);
+  });
+
+  it('logs the overview top-ups of a sync as one base-layer stage', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const staged = [];
+    // Every other member of the log answers nothing: only the stages matter.
+    const stage = (areaId, name, fields) => {
+      staged.push([name, fields]);
+      return Promise.resolve();
+    };
+    window.pwaDownloadRunLog = new Proxy({}, { get: (_t, key) => (key === 'stage' ? stage : () => undefined) });
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      delete window.pwaDownloadRunLog;
+    }
+
+    const base = staged.filter(([name]) => name === 'base-layer');
+    expect(base).toHaveLength(1);
+    const overview = window.pwaWarmCache.mock.calls
+      .filter(([, opts]) => String(opts.areaId).startsWith('base-'))
+      .reduce((sum, [urls]) => sum + urls.length, 0);
+    expect(base[0][1].planned).toBe(overview);
+  });
+
+  it('fetches nothing past the border for a whole area, beyond its overview', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const area = window.pwaWarmCache.mock.calls.filter(([, opts]) => opts.areaId === AREA_ID);
+    // Only the content: no OSM, relief or contour tile into the area.
+    for (const [urls] of area) {
+      expect(urls.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
+        false,
+      );
+    }
+  });
+
+  it("moves to today's OSM template once its tiles landed, and keeps the relief it holds", async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    build = 'build-b';
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    const [urls] = window.pwaWarmCache.mock.calls[0];
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.every((url) => url.startsWith('https://osm.example.invalid/planet/build-b/'))).toBe(true);
+    const [winter] = (await storedArea()).basemaps;
+    expect(winter.beyond.osm.template).toBe(osmTemplate('build-b'));
+  });
+
+  it('keeps the stored template when the OSM tiles under the new one fail', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    build = 'build-b';
+    const worker = window.pwaWarmCache.getMockImplementation();
+    window.pwaWarmCache.mockImplementation(async (urls, options) =>
+      urls.some((url) => url.includes('/build-b/'))
+        ? { ok: 0, failed: urls.length, bytes: 0, cancelled: false }
+        : worker(urls, options),
+    );
+    try {
+      const result = await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+      expect(result.steps).toEqual(expect.arrayContaining([expect.objectContaining({ step: 'basemap' })]));
+      const [winter] = (await storedArea()).basemaps;
+      expect(winter.beyond.osm.template).toBe(osmTemplate('build-a'));
+      expect((await storedArea()).parts.map.failed).toBeGreaterThan(0);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+  });
+
+  it('adds nothing with the flag off', async () => {
+    delete document.getElementById('map').dataset.mapBeyondSwitzerland;
+    await seedArea(winterArea(null));
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    expect(window.pwaBasemapDownloads.beyondMapMissing(await storedArea())).toBe(false);
+    for (const [urls] of window.pwaWarmCache.mock.calls) {
+      expect(urls.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
+        false,
+      );
+    }
+    expect((await storedArea()).basemaps[0].beyond).toBeUndefined();
+  });
+});

@@ -243,6 +243,27 @@ def _load_offline_dataset(django_db_blocker: Any) -> None:
     cache.clear()
 
 
+def _load_foreign_regions() -> None:
+    """Load France's, Austria's and Italy's regions, each with its download blob.
+
+    The caller holds the database unblocked.
+    """
+    from django.core.management import call_command
+
+    from apps.regions.models import MicroRegion
+    from apps.regions.services.basemap_tiles import build_region_blob
+
+    for country in ("FR", "AT", "IT"):
+        call_command("loaddata", f"eaws_{country}", verbosity=0)
+    for region in MicroRegion.objects.filter(basemap_download__isnull=True).exclude(
+        region_id__startswith="CH-"
+    ):
+        if not region.boundary:
+            continue
+        region.basemap_download = build_region_blob(region.boundary, *MICRO_BAND)
+        region.save(update_fields=["basemap_download"])
+
+
 @pytest.fixture()
 def subject(
     offline_seed: str, django_db_blocker: Any, _load_offline_dataset: None
@@ -253,9 +274,20 @@ def subject(
     fixture file, so the draw can only ever name a region the running app
     actually has.
     """
+    from waffle.models import Flag
+
     from apps.regions.models import MicroRegion
 
     with django_db_blocker.unblock():
+        # SNOW-1473: with the Winter map drawing past the border, the
+        # neighbours' regions join the pool. Their fixtures carry no
+        # download blob, so each gets the one compute_basemap_download
+        # would store. Off, the pool and so the week's draw are unchanged.
+        beyond_switzerland = Flag.objects.filter(
+            name="map_beyond_switzerland", everyone=True
+        ).exists()
+        if beyond_switzerland:
+            _load_foreign_regions()
         candidates = []
         for region in MicroRegion.objects.exclude(
             basemap_download__isnull=True
@@ -273,7 +305,12 @@ def subject(
     from apps.map.views import _basemaps_for_picker
 
     picker_keys = sorted(basemap["key"] for basemap in _basemaps_for_picker())
-    drawn = draw_subject(candidates, picker_keys, seed=offline_seed)
+    drawn = draw_subject(
+        candidates,
+        picker_keys,
+        seed=offline_seed,
+        beyond_switzerland=beyond_switzerland,
+    )
     logger.warning("offline-assurance subject: %s", drawn.to_string())
     return drawn
 

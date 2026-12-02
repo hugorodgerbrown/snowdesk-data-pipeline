@@ -61,6 +61,33 @@ BASEMAP_COUNTRIES: dict[str, frozenset[str] | None] = {
     "basemap_at": frozenset({"AT"}),
 }
 
+# SNOW-1473: with ``map_beyond_switzerland`` on, the Winter map draws past
+# the border itself (OpenStreetMap, our relief and contours), and a
+# download saves that. So it draws the neighbours whose regions the
+# dataset carries; Swisstopo Light still draws Switzerland alone.
+BEYOND_SWITZERLAND_COUNTRIES: dict[str, frozenset[str]] = {
+    "swisstopo_winter": frozenset({"CH", "FR", "AT", "IT"}),
+}
+
+
+def basemap_countries(
+    key: str, beyond_switzerland: bool = False
+) -> frozenset[str] | None:
+    """Return the countries ``key`` draws, ``None`` for global.
+
+    Args:
+        key: A basemap key.
+        beyond_switzerland: Whether ``map_beyond_switzerland`` is on.
+
+    Returns:
+        The country codes, or ``None`` when the basemap is global.
+
+    """
+    if beyond_switzerland and key in BEYOND_SWITZERLAND_COUNTRIES:
+        return BEYOND_SWITZERLAND_COUNTRIES[key]
+    return BASEMAP_COUNTRIES.get(key)
+
+
 # The band the product actually stores (basemap_tiles.MICRO_BAND). Probe
 # zooms are drawn from inside it; the two out-of-band probes below sit
 # either side, where the rendering rule changes.
@@ -132,6 +159,7 @@ def draw_subject(
     candidates: list[tuple[str, str, int, float, float]],
     basemap_keys: list[str],
     seed: str | None = None,
+    beyond_switzerland: bool = False,
 ) -> OfflineSubject:
     """Draw one week's subject from the candidate regions.
 
@@ -143,6 +171,8 @@ def draw_subject(
             that do not draw the chosen region's country are dropped before
             the draw — see ``BASEMAP_COUNTRIES``.
         seed: Override the seed; defaults to ``default_seed()``.
+        beyond_switzerland: Whether ``map_beyond_switzerland`` is on, so
+            the Winter map draws past the border (SNOW-1473).
 
     Returns:
         The subject for this run.
@@ -178,8 +208,8 @@ def draw_subject(
     drawable = sorted(
         key
         for key in basemap_keys
-        if BASEMAP_COUNTRIES.get(key) is None
-        or country in (BASEMAP_COUNTRIES.get(key) or frozenset())
+        if basemap_countries(key, beyond_switzerland) is None
+        or country in (basemap_countries(key, beyond_switzerland) or frozenset())
     )
     if not drawable:
         raise ValueError(

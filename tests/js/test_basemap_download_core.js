@@ -102,6 +102,8 @@ import { describe, expect, it } from 'vitest';
 
 import '../../static/js/basemap_download_core.js';
 import '../../static/js/swisstopo_extent.js';
+// SNOW-1473: the gate the core copies, to hold the two equal.
+import '../../static/js/beyond_switzerland_core.js';
 // SNOW-1459: the class tiles' outline, for the coverage-predicate tests.
 import '../../static/js/slope_classes_core.js';
 import '../../static/js/terrain_coverage.js';
@@ -3359,5 +3361,304 @@ describe('a basemap from its documents (SNOW-1478)', () => {
     );
     expect(ofm).toBeLessThan(swiss);
     expect(core.basemapSourceCount('ign_plan')).toBe(1);
+  });
+});
+
+describe("the Winter map's part past the border (SNOW-1473)", () => {
+  const EXTENT = self.pwaSwisstopoExtent.EXTENT;
+  const COUNTRIES = {
+    openfreemap_liberty: ['ch', 'fr', 'at', 'it'],
+    swisstopo_winter: ['ch'],
+    ign_plan: ['fr'],
+    basemap_at: ['at'],
+  };
+  const OSM = 'https://tiles.example.invalid/planet/build-a/{z}/{x}/{y}.pbf';
+  const DEM = 'https://dem.example.invalid/dem/{z}/{x}/{y}.png';
+  const AWS = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+  const DEPS = ['https://tiles.example.invalid/styles/liberty', 'https://tiles.example.invalid/planet'];
+  const part = (extra) => ({
+    osm: { template: OSM, deps: DEPS },
+    relief: { primary: DEM, fallback: AWS, fallbackCells: [] },
+    contours: true,
+    overview: { osmBand: [0, 7], reliefBand: [6, 7] },
+    ...(extra || {}),
+  });
+  const box = (lng, lat, d = 0.02) => [lng - d, lat - d, lng + d, lat + d];
+  const CHAMONIX = box(6.87, 45.92);
+  const VERBIER = box(7.23, 46.1);
+  const PYRENEES = box(0.5, 42.7);
+  /** A blob over a box at z12-13 only, small enough to reason about. */
+  const blobOver = (bbox, minZ = 12, maxZ = 13) => ({ z: core.tileRangesForBBox(bbox, minZ, maxZ) });
+  const cellCount = (blob) => core.tileCount(blob.z);
+
+  describe('BEYOND_GATE', () => {
+    it("is beyond_switzerland_core's ALPINE_GATE", () => {
+      expect(core.BEYOND_GATE).toEqual(self.pwaBeyondSwitzerlandCore.ALPINE_GATE);
+    });
+
+    it("names alpine_relief_core's second source for the relief", async () => {
+      await import('../../static/js/alpine_relief_core.js');
+      expect(core.BEYOND_RELIEF_FALLBACK).toBe(self.pwaAlpineReliefCore.DEM_FALLBACK_TILE_URL);
+    });
+
+    it('names the overview by the Winter map, and every other key by itself', () => {
+      expect(core.pickerBasemapKey('swisstopo_winter-beyond')).toBe('swisstopo_winter');
+      expect(core.pickerBasemapKey('ign_plan')).toBe('ign_plan');
+      expect(core.pickerBasemapKey('')).toBe('');
+      expect(core.pickerBasemapKey(null)).toBe('');
+    });
+
+    it('files the overview under its own base layer', () => {
+      expect(core.areaIdForBaseLayer(core.BEYOND_OVERVIEW_ID)).toBe('base-swisstopo_winter-beyond');
+      expect(core.isBaseLayerAreaId('base-swisstopo_winter-beyond')).toBe(true);
+      expect(core.baseLayerBasemapKey('base-swisstopo_winter-beyond')).toBe(core.BEYOND_OVERVIEW_ID);
+      expect(core.BEYOND_OSM_BAND).toEqual([0, 7]);
+      expect(core.BEYOND_RELIEF_BAND).toEqual([6, 7]);
+      expect(core.BEYOND_AREA_BAND).toEqual(core.MICRO_BAND);
+    });
+  });
+
+  describe('basemapsForGround with the flag', () => {
+    const beyond = { beyond: true };
+    it.each([
+      ['a French region', { country: 'FR' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
+      ['an Austrian region', { country: 'AT' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
+      ['an Italian region', { country: 'IT' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
+      ['a Swiss region', { country: 'CH' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
+      ['a box past the border', { bbox: CHAMONIX }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
+      ['a box across the border', { bbox: [6.0, 46.1, 6.3, 46.3] }, 'swisstopo_winter', beyond, [
+        'swisstopo_winter',
+      ]],
+      ['a French region, flag off', { country: 'FR' }, 'swisstopo_winter', { beyond: false }, [
+        'openfreemap_liberty',
+      ]],
+      ['a box across the border, flag off', { bbox: [6.0, 46.1, 6.3, 46.3] }, 'swisstopo_winter', null, [
+        'swisstopo_winter',
+        'openfreemap_liberty',
+      ]],
+      ['a French region under IGN', { country: 'FR' }, 'ign_plan', beyond, ['ign_plan']],
+      ['an Austrian region under basemap.at', { country: 'AT' }, 'basemap_at', beyond, ['basemap_at']],
+      ['a box across the border under IGN', { bbox: [6.0, 46.1, 6.3, 46.3], countries: ['fr'] }, 'ign_plan', beyond, [
+        'swisstopo_winter',
+        'ign_plan',
+      ]],
+      ['a Swiss region under OpenFreeMap', { country: 'CH' }, 'openfreemap_liberty', beyond, ['swisstopo_winter']],
+    ])('saves the right maps for %s', (_label, ground, active, options, expected) => {
+      expect(core.basemapsForGround(ground, active, COUNTRIES, EXTENT, options)).toEqual(expected);
+    });
+  });
+
+  describe('beyondApplies', () => {
+    it('applies to Winter alone past or across the border, flag on', () => {
+      expect(core.beyondApplies({ country: 'FR' }, ['swisstopo_winter'], EXTENT, true)).toBe(true);
+      expect(core.beyondApplies({ bbox: [6.0, 46.1, 6.3, 46.3] }, ['swisstopo_winter'], EXTENT, true)).toBe(true);
+    });
+
+    it('never applies inside Switzerland, flag off, or with another map saved', () => {
+      expect(core.beyondApplies({ country: 'CH' }, ['swisstopo_winter'], EXTENT, true)).toBe(false);
+      expect(core.beyondApplies({ bbox: VERBIER }, ['swisstopo_winter'], EXTENT, true)).toBe(false);
+      expect(core.beyondApplies({ country: 'FR' }, ['swisstopo_winter'], EXTENT, false)).toBe(false);
+      expect(core.beyondApplies({ country: 'FR' }, ['ign_plan'], EXTENT, true)).toBe(false);
+      expect(
+        core.beyondApplies({ bbox: [6.0, 46.1, 6.3, 46.3] }, ['swisstopo_winter', 'ign_plan'], EXTENT, true),
+      ).toBe(false);
+      expect(core.beyondApplies({}, ['swisstopo_winter'], EXTENT, true)).toBe(false);
+    });
+  });
+
+  describe('tileWhollyInside', () => {
+    const tileAt = (lng, lat, z) => [z, ...core.lonLatToTile(lng, lat, z)];
+
+    it('is true for a tile deep inside Switzerland', () => {
+      expect(core.tileWhollyInside(...tileAt(7.23, 46.1, 12), EXTENT)).toBe(true);
+      expect(core.tileWhollyInside(...tileAt(8.5, 46.8, 10), EXTENT)).toBe(true);
+    });
+
+    it('is false past the border, on it, over an enclave, or with no extent', () => {
+      expect(core.tileWhollyInside(...tileAt(6.87, 45.92, 12), EXTENT)).toBe(false);
+      // Geneva's border with France.
+      expect(core.tileWhollyInside(...tileAt(6.12, 46.18, 10), EXTENT)).toBe(false);
+      // Campione d'Italia, a hole in the extent.
+      expect(core.tileWhollyInside(...tileAt(8.97, 45.97, 10), EXTENT)).toBe(false);
+      expect(core.tileWhollyInside(...tileAt(7.23, 46.1, 12), null)).toBe(false);
+      expect(core.tileWhollyInside(0, 0, 0, EXTENT)).toBe(false);
+    });
+
+    it("is true for a child of a tile that is, as the parent's ground holds the child's", () => {
+      const [z, x, y] = tileAt(8.5, 46.8, 10);
+      expect(core.tileWhollyInside(z + 1, x * 2 + 1, y * 2, EXTENT)).toBe(true);
+    });
+  });
+
+  describe('beyondAreaUrls', () => {
+    it('lists an OSM tile and a relief tile for every cell past the border', () => {
+      const blob = blobOver(CHAMONIX);
+      const urls = core.beyondAreaUrls(part(), blob, EXTENT, core.BEYOND_GATE);
+      expect(urls.osm).toHaveLength(cellCount(blob));
+      expect(urls.osm.every((url) => url.startsWith('https://tiles.example.invalid/planet/build-a/'))).toBe(true);
+      expect(urls.relief).toHaveLength(cellCount(blob));
+      const [first] = urls.relief;
+      expect(first.url.startsWith('https://dem.example.invalid/dem/')).toBe(true);
+      expect(first.fallback.startsWith('https://s3.amazonaws.com/')).toBe(true);
+      expect(first.url.endsWith(`/${first.cell}.png`)).toBe(true);
+      expect(first.fallback.endsWith(`/${first.cell}.png`)).toBe(true);
+      expect(urls.deps).toEqual(DEPS);
+    });
+
+    it('skips the OSM tile for a cell wholly inside, and keeps its relief', () => {
+      const blob = blobOver(VERBIER);
+      const urls = core.beyondAreaUrls(part(), blob, EXTENT, core.BEYOND_GATE);
+      expect(urls.osm).toEqual([]);
+      expect(urls.relief).toHaveLength(cellCount(blob));
+      expect(urls.contours).toEqual([]);
+    });
+
+    it('lists each contour cell and its eight neighbours, ours only, deduplicated', () => {
+      const z = 13;
+      const [x, y] = core.lonLatToTile(6.87, 45.92, z);
+      const blob = { z: { [z]: [x, x + 1, y, y] } };
+      const urls = core.beyondAreaUrls(part(), blob, EXTENT, core.BEYOND_GATE);
+      // Two cells side by side: a 4 by 3 block.
+      expect(urls.contours).toHaveLength(12);
+      expect(new Set(urls.contours).size).toBe(12);
+      expect(urls.contours).toContain(`https://dem.example.invalid/dem/${z}/${x - 1}/${y - 1}.png`);
+      expect(urls.contours).toContain(`https://dem.example.invalid/dem/${z}/${x + 2}/${y + 1}.png`);
+      expect(urls.contours.some((url) => url.includes('amazonaws'))).toBe(false);
+    });
+
+    it('lists no contours with contours off, below z11, or outside the gate', () => {
+      expect(core.beyondAreaUrls(part({ contours: false }), blobOver(CHAMONIX), EXTENT, core.BEYOND_GATE).contours).toEqual([]);
+      expect(core.beyondAreaUrls(part(), blobOver(CHAMONIX, 10, 10), EXTENT, core.BEYOND_GATE).contours).toEqual([]);
+      const pyrenees = core.beyondAreaUrls(part(), blobOver(PYRENEES), EXTENT, core.BEYOND_GATE);
+      expect(pyrenees.contours).toEqual([]);
+      expect(pyrenees.osm.length).toBeGreaterThan(0);
+    });
+
+    it('reads only the area band, and nothing from a part it cannot read', () => {
+      const z9 = core.tileRangesForBBox(CHAMONIX, 9, 9);
+      expect(core.beyondAreaUrls(part(), { z: z9 }, EXTENT, core.BEYOND_GATE).relief).toEqual([]);
+      const empty = { osm: [], relief: [], contours: [], deps: [] };
+      expect(core.beyondAreaUrls({ osm: {} }, blobOver(CHAMONIX), EXTENT, core.BEYOND_GATE)).toEqual(empty);
+      expect(core.beyondAreaUrls(part(), null, EXTENT, core.BEYOND_GATE)).toEqual(empty);
+    });
+  });
+
+  describe('beyondExpectedUrls', () => {
+    it('rebuilds a mix of our relief and AWS from fallbackCells', () => {
+      const blob = blobOver(CHAMONIX);
+      const all = core.beyondAreaUrls(part(), blob, EXTENT, core.BEYOND_GATE);
+      const fell = all.relief[0];
+      const expected = core.beyondExpectedUrls(
+        part({ relief: { primary: DEM, fallback: AWS, fallbackCells: [fell.cell] } }),
+        blob,
+        EXTENT,
+        core.BEYOND_GATE,
+      );
+      expect(expected).toContain(fell.fallback);
+      expect(expected).not.toContain(all.relief[1].fallback);
+      expect(expected).toContain(all.relief[1].url);
+      // The primary of a fallen-back cell is still wanted where it is a
+      // contour tile, which the contour worker reads from ours alone.
+      expect(expected).toEqual(expect.arrayContaining([...all.osm, ...all.contours, ...DEPS]));
+      expect(new Set(expected).size).toBe(expected.length);
+    });
+
+    it('reads the stored template, so a rotated build id leaves a stored area whole', () => {
+      const blob = blobOver(CHAMONIX);
+      const stored = core.beyondExpectedUrls(part(), blob, EXTENT, core.BEYOND_GATE);
+      const today = core.beyondExpectedUrls(
+        part({ osm: { template: OSM.replace('build-a', 'build-b'), deps: DEPS } }),
+        blob,
+        EXTENT,
+        core.BEYOND_GATE,
+      );
+      expect(stored.some((url) => url.includes('build-a'))).toBe(true);
+      expect(stored.some((url) => url.includes('build-b'))).toBe(false);
+      expect(today).not.toEqual(stored);
+    });
+
+    it('expects nothing of no part, and is unknown for one it cannot read', () => {
+      expect(core.beyondExpectedUrls(undefined, blobOver(CHAMONIX), EXTENT, core.BEYOND_GATE)).toEqual([]);
+      expect(core.beyondExpectedUrls({ osm: {} }, blobOver(CHAMONIX), EXTENT, core.BEYOND_GATE)).toBeNull();
+      expect(core.beyondExpectedUrls(part(), null, EXTENT, core.BEYOND_GATE)).toBeNull();
+      expect(core.beyondExpectedUrls(part(), blobOver(CHAMONIX), null, core.BEYOND_GATE)).toBeNull();
+    });
+  });
+
+  describe('beyondOverviewPlan', () => {
+    it("covers the gate's box at the stored bands, from the stored part alone", () => {
+      const plan = core.beyondOverviewPlan(part(), core.BEYOND_GATE, EXTENT);
+      expect(plan.bbox).toEqual([5.0, 43.7, 16.6, 48.3]);
+      const osmZooms = new Set(plan.osm.map((url) => url.split('/build-a/')[1].split('/')[0]));
+      expect([...osmZooms].sort((a, b) => a - b)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7']);
+      const reliefZooms = new Set(plan.relief.map((entry) => entry.cell.split('/')[0]));
+      expect([...reliefZooms].sort()).toEqual(['6', '7']);
+      expect(plan.relief.every((entry) => entry.fallback.startsWith('https://s3.amazonaws.com/'))).toBe(true);
+      expect(plan.deps).toEqual(DEPS);
+      const ranges = core.tileRangesForBBox(plan.bbox, 0, 7);
+      expect(plan.osm.length).toBeLessThanOrEqual(core.tileCount(ranges));
+    });
+
+    it('reads a narrower stored band, and refuses a part it cannot read', () => {
+      const plan = core.beyondOverviewPlan(
+        part({ overview: { osmBand: [7, 7], reliefBand: [7, 7] } }),
+        core.BEYOND_GATE,
+        EXTENT,
+      );
+      expect(plan.relief.every((entry) => entry.cell.startsWith('7/'))).toBe(true);
+      expect(core.beyondOverviewPlan({ osm: {} }, core.BEYOND_GATE, EXTENT)).toBeNull();
+      expect(core.beyondOverviewPlan(part(), [], EXTENT)).toBeNull();
+    });
+  });
+
+  describe('pricing', () => {
+    it('prices a cell at an OpenFreeMap tile, an elevation tile and the contour ring', () => {
+      const ofm = core.bytesPerTileForBasemap('openfreemap_liberty');
+      expect(core.beyondBytesPerCell(false)).toBe(ofm + core.ELEVATION_BYTES_PER_TILE);
+      expect(core.beyondBytesPerCell(true)).toBe(
+        ofm + core.ELEVATION_BYTES_PER_TILE * (1 + core.BEYOND_RING_SHARE),
+      );
+      expect(core.beyondScaledMb(0, true)).toBe(0);
+      expect(core.beyondScaledMb(1000, false)).toBe(Math.ceil((1000 * core.beyondBytesPerCell(false)) / 1048576));
+    });
+
+    it('charges the Swiss sources little over ground wholly past the border', () => {
+      const outside = core.beyondDownloadPerCell('outside', true);
+      const cross = core.beyondDownloadPerCell('cross', true);
+      expect(outside).toBe(2 * core.BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE + core.beyondBytesPerCell(true));
+      expect(cross).toBe(2 * core.bytesPerTileForBasemap('swisstopo_winter') + core.beyondBytesPerCell(true));
+      expect(outside).toBeLessThan(cross);
+    });
+  });
+
+  it('never lists a protocol template as fetchable', () => {
+    for (const url of ['osmclip://{z}/{x}/{y}', 'alpinerelief://{z}/{x}/{y}', 'dem-contours://{z}/{x}/{y}']) {
+      expect(core.isFetchableTileTemplate(url)).toBe(false);
+    }
+  });
+
+  it('carries the part on a recorded Winter entry, and none on a legacy one', () => {
+    const record = {
+      basemaps: [
+        { key: 'swisstopo_winter', template: [['s']], deps: [], beyond: part() },
+        { key: 'openfreemap_liberty', template: [['o']], deps: [] },
+      ],
+    };
+    const [winter, ofm] = core.recordBasemaps(record);
+    expect(winter.beyond).toEqual(part());
+    expect('beyond' in ofm).toBe(false);
+    expect('beyond' in core.recordBasemaps({ basemapKey: 'swisstopo_winter', template: 'T' })[0]).toBe(false);
+  });
+
+  it('carries what the run knew of the part, and nothing on an unstamped entry', () => {
+    const stamp = { flag: true, active: 'openfreemap_liberty' };
+    const [winter, ofm] = core.recordBasemaps({
+      basemaps: [
+        { key: 'swisstopo_winter', template: [['s']], deps: [], beyondChecked: stamp },
+        { key: 'openfreemap_liberty', template: [['o']], deps: [] },
+      ],
+    });
+    expect(winter.beyondChecked).toEqual(stamp);
+    expect('beyondChecked' in ofm).toBe(false);
   });
 });

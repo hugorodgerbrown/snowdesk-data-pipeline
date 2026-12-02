@@ -185,7 +185,10 @@ function basemapLabel(key) {
       });
     }
   }
-  return _basemapLabelsByKey[key] || '';
+  // SNOW-1473: the overview past the border is named as the Winter map.
+  const core = self.pwaBasemapDownloadCore;
+  const named = core && typeof core.pickerBasemapKey === 'function' ? core.pickerBasemapKey(key) : key;
+  return _basemapLabelsByKey[named] || '';
 }
 
 /**
@@ -867,23 +870,138 @@ function downloadBasemapKeys(ground) {
   const core = self.pwaBasemapDownloadCore;
   const active = activeBasemapKey();
   if (!core || typeof core.basemapsForGround !== 'function') return active ? [active] : [];
-  const extent = self.pwaSwisstopoExtent;
-  const placed = ground || {};
-  // A drawn box names no country: read it off the regions it overlaps,
-  // so the map on screen is kept only where it covers them all.
-  const withCountries =
-    !placed.country && Array.isArray(placed.bbox) && !Array.isArray(placed.countries)
-      ? { ...placed, countries: groundCountries(placed.bbox) }
-      : placed;
+  // SNOW-1473: with the Winter map drawing past the border (the
+  // `map_beyond_switzerland` flag), a Winter download there saves it alone.
   const keys = core.basemapsForGround(
-    withCountries,
+    _groundWithCountries(ground),
     active,
     basemapCountriesByKey(),
-    extent ? extent.EXTENT : null,
+    _swisstopoExtent(),
+    { beyond: beyondOn() },
   );
   const usable = keys.filter((key) => key === active || !!basemapStyleUrl(key));
   if (usable.length > 0) return usable;
   return active ? [active] : [];
+}
+
+/**
+ * SNOW-1478: some ground with its countries — a drawn box names none, so
+ * they are read off the regions it overlaps, and the map on screen is
+ * kept only where it covers them all. Shared by `downloadBasemapKeys` and
+ * `downloadBeyond`, so the two place the ground alike.
+ *
+ * @param {{country?: string|null, bbox?: number[]|null, countries?: string[]|null}|null|undefined} ground
+ * @returns {Object}
+ */
+function _groundWithCountries(ground) {
+  const placed = ground || {};
+  return !placed.country && Array.isArray(placed.bbox) && !Array.isArray(placed.countries)
+    ? { ...placed, countries: groundCountries(placed.bbox) }
+    : placed;
+}
+
+/**
+ * The swisstopo extent's polygons (`swisstopo_extent.js`), or null on a
+ * page that has not loaded them.
+ *
+ * @returns {Array|null}
+ */
+function _swisstopoExtent() {
+  const extent = self.pwaSwisstopoExtent;
+  return extent && Array.isArray(extent.EXTENT) ? extent.EXTENT : null;
+}
+
+/**
+ * SNOW-1473: whether this device holds the overview past the border whole
+ * — its base-layer record written by a top-up that fetched every url it
+ * planned (`recordBaseLayer`'s `complete`). Null until first read; read
+ * on the first ask and again after every top-up of it, so a price read
+ * before the answer assumes it is not held, the dearer side.
+ *
+ * @type {boolean|null}
+ */
+let _beyondOverviewHeld = null;
+let _beyondOverviewReading = null;
+
+/**
+ * SNOW-1473: read `_beyondOverviewHeld` from the base-layer records.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function refreshBeyondOverviewHeld() {
+  const core = self.pwaBasemapDownloadCore;
+  // Nothing to read yet: left unknown, so the next ask reads again.
+  if (!core || !window.pwaDb || !window.pwaBasemapAreas) return false;
+  try {
+    const layers = await _readBaseLayers();
+    _beyondOverviewHeld = layers.some(
+      (layer) => layer && layer.basemapKey === core.BEYOND_OVERVIEW_ID && layer.complete === true,
+    );
+  } catch (_err) {
+    _beyondOverviewHeld = false;
+  }
+  return _beyondOverviewHeld;
+}
+
+// SNOW-1473: read once as the page starts, with the flag on, so the first
+// price a reader sees already knows whether the overview is held.
+if (beyondOn()) beyondOverviewMb();
+
+/**
+ * SNOW-1473: what the overview past the border adds to a download that
+ * saves the part — `BEYOND_OVERVIEW_MB` once per device, 0 once held.
+ *
+ * @returns {number}
+ */
+function beyondOverviewMb() {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || !Number.isFinite(core.BEYOND_OVERVIEW_MB)) return 0;
+  if (_beyondOverviewHeld === null && !_beyondOverviewReading) {
+    _beyondOverviewReading = refreshBeyondOverviewHeld().finally(() => {
+      _beyondOverviewReading = null;
+    });
+  }
+  return _beyondOverviewHeld === true ? 0 : core.BEYOND_OVERVIEW_MB;
+}
+
+/**
+ * SNOW-1473: whether the Winter map draws past the Swiss border on this
+ * page — the `map_beyond_switzerland` flag, as `#map` carries it.
+ *
+ * @returns {boolean}
+ */
+function beyondOn() {
+  const mapEl = document.getElementById('map');
+  return !!mapEl && mapEl.dataset.mapBeyondSwitzerland === 'true';
+}
+
+/**
+ * SNOW-1473: whether it draws contours there — the page names the contour
+ * worker only with `map_beyond_switzerland_contours` on.
+ *
+ * @returns {boolean}
+ */
+function beyondContoursOn() {
+  const mapEl = document.getElementById('map');
+  return !!mapEl && !!mapEl.dataset.contourWorkerUrl;
+}
+
+/**
+ * SNOW-1473: whether a download over this ground on these maps saves the
+ * Winter map's part past the border, and what prices it.
+ *
+ * @param {{country?: string|null, bbox?: number[]|null, countries?: string[]|null}|null|undefined} ground
+ * @param {string[]|null|undefined} keys `downloadBasemapKeys(ground)`.
+ * @returns {{place: string, contours: boolean}|null} Null when it saves
+ *   none: the flag off, another map saved, or ground inside Switzerland.
+ */
+function downloadBeyond(ground, keys) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.beyondApplies !== 'function') return null;
+  const placed = _groundWithCountries(ground);
+  const extent = _swisstopoExtent();
+  if (!core.beyondApplies(placed, keys, extent, beyondOn())) return null;
+  return { place: core.groundPlace(placed, extent) || '', contours: beyondContoursOn() };
 }
 
 /**
@@ -902,11 +1020,19 @@ function _onlyActiveBasemap(keys) {
  * at the summed per-cell price, the shape `budgetScaleForBBox` and
  * `terrainScaledBytesPerTile` take.
  *
+ * SNOW-1473: `beyond` (`downloadBeyond`) prices a Winter download past
+ * the border per cell, its part past the border included
+ * (`beyondDownloadPerCell`). Omitted, the price is as before.
+ *
  * @param {string[]|null|undefined} keys
+ * @param {{place: string, contours: boolean}|null} [beyond]
  * @returns {{sourceCount: number, bytesPerTile: number}}
  */
-function downloadTilePrice(keys) {
+function downloadTilePrice(keys, beyond) {
   const core = self.pwaBasemapDownloadCore;
+  if (beyond && typeof core.beyondDownloadPerCell === 'function') {
+    return { sourceCount: 1, bytesPerTile: core.beyondDownloadPerCell(beyond.place, beyond.contours) };
+  }
   const live = activeBasemapTileSources(MAP);
   if (_onlyActiveBasemap(keys)) {
     return { sourceCount: core.tileSourceCount(live), bytesPerTile: core.bytesPerTileForSources(live) };
@@ -927,13 +1053,25 @@ function downloadTilePrice(keys) {
  * What a blob costs on these maps, in MB — `sourceScaledMb` summed over
  * them, each at its own price.
  *
+ * SNOW-1473: with `beyond`, a Winter download past the border is priced
+ * per cell (`downloadTilePrice`), its part past the border included, plus
+ * the overview past the border while this device does not hold it
+ * (`beyondOverviewMb`).
+ *
  * @param {number} mb The blob's own estimate.
  * @param {string[]|null|undefined} keys
  * @param {number} [count] The blob's tile count.
+ * @param {{place: string, contours: boolean}|null} [beyond]
  * @returns {number}
  */
-function downloadScaledMb(mb, keys, count) {
+function downloadScaledMb(mb, keys, count, beyond) {
   const core = self.pwaBasemapDownloadCore;
+  if (beyond && typeof core.beyondDownloadPerCell === 'function' && Number.isFinite(mb)) {
+    const perCell = downloadTilePrice(keys, beyond).bytesPerTile;
+    const docs = core.DOWNLOAD_DOCUMENTS_MB + beyondOverviewMb();
+    if (Number.isFinite(count) && count >= 0) return Math.ceil((count * perCell) / (1024 * 1024)) + docs;
+    return Math.ceil((Math.max(0, mb - core.DOWNLOAD_DOCUMENTS_MB) * perCell) / core.WORST_CASE_BYTES_PER_TILE) + docs;
+  }
   const live = activeBasemapTileSources(MAP);
   if (_onlyActiveBasemap(keys)) return core.sourceScaledMb(mb, live, count);
   const active = activeBasemapKey();
@@ -1049,6 +1187,217 @@ async function resolveDownloadBasemap(key) {
   } catch (_err) {
     return null;
   }
+}
+
+/**
+ * SNOW-1473: the Winter map's part past the border, resolved for a run —
+ * what `osm_clip_worker.js`, `alpine_relief_worker.js` and
+ * `contour_worker.js` will fetch online, read the way they read it.
+ *
+ * The OSM tile template is read from the OSM style `#map` names
+ * (`data-osm-style-url`): its OpenMapTiles vector source (or the first
+ * vector source), whose `tiles` or TileJSON (`url`, against the style's
+ * own) give it, resolved exactly as the OSM worker's `tileTemplate` does.
+ * Both documents are fetched through `_fetchBasemapDocument`, so a
+ * failure is on the run's log, and recorded as the part's documents: the
+ * worker reads them offline too. The relief reads our elevation tiles
+ * (`data-dem-tile-url`) and AWS's (`BEYOND_RELIEF_FALLBACK`, the core's
+ * copy of the relief worker's, since that core loads only with the flag).
+ *
+ * @returns {Promise<{osm: {template: string, deps: string[]},
+ *   relief: {primary: string, fallback: string}, contours: boolean,
+ *   overview: {osmBand: number[], reliefBand: number[]}}|null>} Null when
+ *   the flag is off, the page names no style or elevation template, or a
+ *   document cannot be read.
+ */
+/**
+ * SNOW-1473 review: the OpenFreeMap documents each resolved part was
+ * planned from, by part — never written onto a record. A download's warm
+ * fetches the documents again, and the copy that lands can name a newer
+ * build than the one the tiles were planned under (the page's read may
+ * have been served from a cache); `_pinBeyondDocuments` puts back the copy
+ * the plan read, so the stored documents and the stored tiles agree.
+ *
+ * @type {WeakMap<Object, Array<[string, Object]>>}
+ */
+const _beyondDocuments = new WeakMap();
+
+/**
+ * SNOW-1473 review: write the documents `part` was planned from into one
+ * area's pinned bucket, over whatever the warm stored under their urls.
+ * Never throws: a failure leaves the warm's copies, as before.
+ *
+ * @param {string} areaId
+ * @param {Object|null|undefined} part A part `resolveBeyondPart` returned.
+ * @returns {Promise<boolean>} Whether every document was written.
+ */
+async function _pinBeyondDocuments(areaId, part) {
+  const core = self.pwaBasemapDownloadCore;
+  const documents = part ? _beyondDocuments.get(part) : null;
+  if (!core || !areaId || !documents || !('caches' in window)) return false;
+  try {
+    const cache = await caches.open(core.pinnedCacheName(areaId));
+    for (const [url, body] of documents) {
+      await cache.put(
+        url,
+        new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }),
+      );
+    }
+    return true;
+  } catch (_err) {
+    return false;
+  }
+}
+
+async function resolveBeyondPart() {
+  const core = self.pwaBasemapDownloadCore;
+  const mapEl = document.getElementById('map');
+  if (!core || !mapEl || !beyondOn()) return null;
+  const styleRaw = mapEl.dataset.osmStyleUrl || '';
+  const dem = mapEl.dataset.demTileUrl || '';
+  const fallback = core.BEYOND_RELIEF_FALLBACK;
+  if (!styleRaw || !dem || typeof fallback !== 'string' || !fallback) return null;
+  try {
+    const styleUrl = new URL(styleRaw, window.location.href).href;
+    const style = await _fetchBasemapDocument(styleUrl);
+    const sources = (style && style.sources) || {};
+    const source =
+      (sources.openmaptiles && sources.openmaptiles.type === 'vector' && sources.openmaptiles) ||
+      Object.values(sources).find((entry) => entry && entry.type === 'vector');
+    if (!source) return null;
+    let tiles = Array.isArray(source.tiles) ? source.tiles : [];
+    let base = styleUrl;
+    const deps = [styleUrl];
+    /** @type {Array<[string, Object]>} */
+    const documents = [[styleUrl, style]];
+    if (!tiles.length && source.url) {
+      base = new URL(source.url, styleUrl).href;
+      const tilejson = await _fetchBasemapDocument(base);
+      deps.push(base);
+      documents.push([base, tilejson]);
+      tiles = tilejson && Array.isArray(tilejson.tiles) ? tilejson.tiles : [];
+    }
+    if (!tiles.length) return null;
+    // As the worker keeps it: the braces must survive, so a template is
+    // resolved only when it is not already absolute.
+    const first = String(tiles[0]);
+    const template = /^https?:\/\//.test(first) ? first : decodeURI(new URL(first, base).href);
+    const part = {
+      osm: { template: template, deps: deps },
+      relief: { primary: dem, fallback: fallback },
+      contours: beyondContoursOn(),
+      overview: { osmBand: [...core.BEYOND_OSM_BAND], reliefBand: [...core.BEYOND_RELIEF_BAND] },
+    };
+    _beyondDocuments.set(part, documents);
+    return part;
+  } catch (_err) {
+    return null;
+  }
+}
+
+/**
+ * SNOW-1473: the Winter entry of a stored area — the one a part past the
+ * border rides on — or null.
+ *
+ * @param {Object|null|undefined} record
+ * @returns {{key: string|null, template: *, deps: string[], beyond?: Object}|null}
+ */
+function _winterEntry(record) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.recordBasemaps !== 'function' || !record) return null;
+  return core.recordBasemaps(record).find((entry) => entry.key === core.ELEVATION_BASEMAP_KEY) || null;
+}
+
+/**
+ * SNOW-1473: whether a stored Winter area past the border lacks the part
+ * that draws there, and Sync should add it (`_addBeyondPart`).
+ *
+ * A record a download wrote since this ticket says what that run knew
+ * (`beyondChecked` on its primary entry: the flag, and the map on
+ * screen). Such a record lacks the part only when the flag was off and the
+ * Winter map on screen, so the run would have saved it today; one made
+ * with the flag on and no part is whole — the part did not apply, as for
+ * a download made with OpenFreeMap, IGN or basemap.at on screen.
+ *
+ * An unstamped record was saved before this ticket. It is a candidate
+ * when the Winter map is its primary map, alone or with the OpenFreeMap a
+ * Winter download across the border then added; beside IGN or basemap.at
+ * the Winter map never drew its foreign half. A Winter download wholly
+ * past the border then saved OpenFreeMap alone, which is never a
+ * candidate: old OpenFreeMap downloads are left as they are.
+ *
+ * @param {Object|null|undefined} record A record or a sheet row.
+ * @returns {boolean}
+ */
+function beyondMapMissing(record) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.beyondApplies !== 'function' || !record || !beyondOn()) return false;
+  const entries = core.recordBasemaps(record);
+  const winter = entries.find((entry) => entry.key === core.ELEVATION_BASEMAP_KEY);
+  if (!winter || winter.beyond || entries[0] !== winter) return false;
+  const stamp = winter.beyondChecked;
+  if (stamp && !(stamp.flag === false && stamp.active === core.ELEVATION_BASEMAP_KEY)) return false;
+  if (entries.some((entry) => entry.key !== core.ELEVATION_BASEMAP_KEY && entry.key !== core.FALLBACK_BASEMAP_KEY)) {
+    return false;
+  }
+  const regionId = record.region_id || record.regionId || '';
+  const ground = _areaGround({ record: record, regionId: regionId });
+  return core.beyondApplies(ground, [core.ELEVATION_BASEMAP_KEY], _swisstopoExtent(), true);
+}
+
+/**
+ * SNOW-1473: whether a stored area holds the Winter map past the border
+ * as it should — every url each entry's part implies
+ * (`beyondExpectedUrls`) among `cached`, and no part missing that should
+ * be there (`beyondMapMissing`). True for an area with no part and none
+ * owed. A part that cannot be planned reads as not whole: the roundel
+ * must not promise an area it cannot check. The overview past the border
+ * is not part of this answer; the Downloads sheet reads it
+ * (`beyondOverviewMissing`).
+ *
+ * @param {Object|null|undefined} record
+ * @param {Set<string>} cached Every url held across the pinned buckets.
+ * @returns {boolean}
+ */
+function beyondPartWhole(record, cached) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.beyondExpectedUrls !== 'function' || !record) return true;
+  if (beyondMapMissing(record)) return false;
+  const parts = core
+    .recordBasemaps(record)
+    .map((entry) => entry.beyond)
+    .filter(Boolean);
+  if (parts.length === 0) return true;
+  const blob = _recordBlob(record);
+  const extent = _swisstopoExtent();
+  for (const part of parts) {
+    const expected = blob && extent ? core.beyondExpectedUrls(part, blob, extent, core.BEYOND_GATE) : null;
+    if (!expected || expected.some((url) => !cached.has(url))) return false;
+  }
+  return true;
+}
+
+/**
+ * SNOW-1473: whether a stored area's overview past the border is short —
+ * its tiles missing from every pinned bucket (a relief tile held under
+ * either source), or its documents from `cached`. False for an area with
+ * no part past the border, or a page that cannot plan one.
+ *
+ * @param {Object|null|undefined} record
+ * @param {Set<string>} cached Every url held across the pinned buckets.
+ * @returns {boolean}
+ */
+function beyondOverviewMissing(record, cached) {
+  const core = self.pwaBasemapDownloadCore;
+  const winter = _winterEntry(record);
+  if (!core || !winter || !winter.beyond || !(cached instanceof Set)) return false;
+  const plan = core.beyondOverviewPlan(winter.beyond, core.BEYOND_GATE, _swisstopoExtent());
+  if (!plan) return false;
+  return (
+    plan.osm.some((url) => !cached.has(url)) ||
+    plan.deps.some((url) => !cached.has(url)) ||
+    plan.relief.some((entry) => !cached.has(entry.url) && !cached.has(entry.fallback))
+  );
 }
 
 /**
@@ -2617,6 +2966,53 @@ async function resolveBaseLayerPlan() {
 }
 
 /**
+ * SNOW-1473: the overview past the border's top-up plan, from a stored
+ * part past the border alone — never the live style, so it plans the same
+ * whichever map is on screen.
+ *
+ * Its own base layer (`BEYOND_OVERVIEW_ID`), on `resolveBaseLayerPlan`'s
+ * terms: tiles missing from every pinned bucket (a relief tile held under
+ * either of its sources counts), documents missing from this bucket's own
+ * entries. Each relief tile carries its second source (`fallbacks`).
+ *
+ * @param {Object|null|undefined} beyond The stored part.
+ * @returns {Promise<{areaId: string, basemapKey: string, bandKey: string,
+ *   bbox: number[], urls: string[], deps: string[],
+ *   fallbacks: Object<string, string>}|null>} Null for a part it cannot read.
+ */
+async function resolveBeyondBaseLayerPlan(beyond) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.beyondOverviewPlan !== 'function') return null;
+  const overview = core.beyondOverviewPlan(beyond, core.BEYOND_GATE, _swisstopoExtent());
+  if (!overview) return null;
+  const areaId = core.areaIdForBaseLayer(core.BEYOND_OVERVIEW_ID);
+  const bucket = new Set(await _baseLayerBucketURLs(areaId));
+  const cached = await pinnedBasemapCacheURLs();
+  /** @type {Object<string, string>} */
+  const fallbacks = {};
+  const relief = [];
+  for (const entry of overview.relief) {
+    if (cached.has(entry.url) || cached.has(entry.fallback)) continue;
+    relief.push(entry.url);
+    fallbacks[entry.url] = entry.fallback;
+  }
+  const urls = [
+    ...overview.deps.filter((url) => !bucket.has(url)),
+    ...overview.osm.filter((url) => !cached.has(url)),
+    ...relief,
+  ];
+  return {
+    areaId: areaId,
+    basemapKey: core.BEYOND_OVERVIEW_ID,
+    bandKey: core.BEYOND_OVERVIEW_ID,
+    bbox: overview.bbox,
+    urls: urls,
+    deps: overview.deps,
+    fallbacks: fallbacks,
+  };
+}
+
+/**
  * Everything in `areaId`'s OWN pinned bucket (SNOW-929).
  *
  * This was `_baseLayerBucketIsStale(areaId, expected)` until SNOW-929 —
@@ -2777,6 +3173,8 @@ async function warmBaseLayerWideBand() {
       // Nothing missing — which is the answer the session cache above
       // exists to remember.
       if (plan && plan.basemapKey) WARMED_WIDE_BANDS.add(plan.basemapKey);
+      // SNOW-1473: and a record of it is complete.
+      if (plan && Array.isArray(plan.urls)) await recordBaseLayer(null, plan);
       return;
     }
     // SNOW-929: `glyphPrefix` as well, matching what an area download
@@ -2808,9 +3206,40 @@ async function warmBaseLayerWideBand() {
   }
 }
 
+/**
+ * SNOW-1473: mark one basemap's base-layer record complete, where it has
+ * one — a top-up's plan has just found nothing missing in its bucket.
+ * Best-effort, as `recordBaseLayer` is.
+ *
+ * @param {string} basemapKey
+ * @returns {Promise<void>}
+ */
+async function _markBaseLayerComplete(basemapKey) {
+  const core = self.pwaBasemapDownloadCore;
+  try {
+    const existing = await _readBaseLayers();
+    const previous = existing.find((entry) => entry && entry.basemapKey === basemapKey);
+    if (previous && previous.complete !== true) {
+      await window.pwaDb.put('meta:app', {
+        key: window.pwaBasemapAreas.BASE_LAYERS_KEY,
+        value: existing.map((entry) => (entry === previous ? { ...entry, complete: true } : entry)),
+      });
+    }
+  } catch (err) {
+    console.warn('base layer record write failed', err);
+  }
+  if (core && basemapKey === core.BEYOND_OVERVIEW_ID) await refreshBeyondOverviewHeld();
+}
+
 async function recordBaseLayer(result, plan) {
   const core = self.pwaBasemapDownloadCore;
   if (!core || !window.pwaDb || !plan || !plan.basemapKey) return;
+  // SNOW-1473: a plan that found nothing missing is a base layer checked
+  // whole, so an existing record is marked complete, and nothing else.
+  if (Array.isArray(plan.urls) && plan.urls.length === 0) {
+    await _markBaseLayerComplete(plan.basemapKey);
+    return;
+  }
   // A cancelled or wholly-failed top-up has nothing to record. A PARTIAL
   // one does: those bytes are on disk and the budget has to know.
   if (!result || !(Number(result.ok) > 0)) return;
@@ -2848,6 +3277,13 @@ async function recordBaseLayer(result, plan) {
       deps: Array.isArray(plan.deps) ? plan.deps : [],
       bytes: (Number(previous && previous.bytes) || 0) + (Number(result.bytes) || 0),
       savedAt: new Date().toISOString(),
+      // SNOW-1473: whether this top-up fetched everything it planned, so
+      // a download can tell an overview it need not price again. A
+      // cancelled run (a Cancel, going offline) or a short one is not.
+      complete:
+        result.cancelled !== true &&
+        !Number(result.failed) &&
+        Number(result.ok) >= (Array.isArray(plan.urls) ? plan.urls.length : Infinity),
     });
     await window.pwaDb.put('meta:app', {
       key: window.pwaBasemapAreas.BASE_LAYERS_KEY,
@@ -2857,6 +3293,7 @@ async function recordBaseLayer(result, plan) {
     console.warn('base layer record write failed', err);
   }
   forgetPinnedBucketMeasurement(plan.areaId);
+  if (core.BEYOND_OVERVIEW_ID && plan.basemapKey === core.BEYOND_OVERVIEW_ID) await refreshBeyondOverviewHeld();
 }
 
 /**
@@ -3790,6 +4227,30 @@ window.pwaBasemapDownloads = Object.freeze({
    * @returns {boolean}
    */
   swissMapMissing: (record) => swissMapMissing(record),
+
+  /**
+   * SNOW-1473: whether a stored Winter area past the border lacks the map
+   * that draws there — see `beyondMapMissing`. Red until a Sync adds it.
+   *
+   * @param {Object|null} record
+   * @returns {boolean}
+   */
+  beyondMapMissing: (record) => beyondMapMissing(record),
+
+  /**
+   * SNOW-1473: whether a stored area's part past the border is missing,
+   * any url it stored is gone, or its overview is short
+   * (`beyondPartWhole`, `beyondOverviewMissing`), over the union of the
+   * pinned buckets — the sheet's red probe.
+   *
+   * @param {Object|null} record
+   * @param {Set<string>} cached
+   * @returns {boolean}
+   */
+  beyondMissing: (record, cached) => !beyondPartWhole(record, cached) || beyondOverviewMissing(record, cached),
+  // SNOW-1473: what the overview past the border adds to a download's
+  // price on this device — read by the surfaces' tests.
+  beyondOverviewMb: () => beyondOverviewMb(),
 
   /**
    * SNOW-844: every URL held across every pinned bucket — see
@@ -4818,6 +5279,15 @@ let pinnedRunActive = false;
  * `extraBasemaps`. A map whose documents cannot be read fails the run, as
  * an unsettled style does. Omitted, the run saves the map on screen.
  *
+ * SNOW-1473: `options.beyond` (`downloadBeyond`) is set for a Winter
+ * download past the Swiss border. The part past the border is resolved
+ * (`resolveBeyondPart`) before the runner starts, on the run log's
+ * `documents` stage, and handed over as `beyond`, with the extent its OSM
+ * tiles are skipped inside, the ground's place for pricing, and the
+ * overview past the border's plan (`resolveBeyondBaseLayerPlan`). A part
+ * that cannot be resolved fails the run (`no-beyond`), as a map whose
+ * documents cannot be read does.
+ *
  * @param {Object} options
  * @returns {Promise<void>}
  */
@@ -4874,6 +5344,23 @@ async function runPinnedDownload(options) {
       ok: plans.length,
     });
   }
+  // SNOW-1473: the Winter map's part past the border, resolved first, as
+  // the maps above are.
+  let beyond = null;
+  if (options.beyond) {
+    options.paint('busy', 0);
+    runLog?.open(options.areaId, 'documents');
+    beyond = await resolveBeyondPart();
+    if (!beyond) {
+      pinnedRunActive = false;
+      endWrite();
+      runLog?.exit(options.areaId, 'documents', 'no-beyond');
+      options.paint('error');
+      revealBasemapDownloadError(null, options.kind, null, options.areaId);
+      return;
+    }
+    runLog?.stage(options.areaId, 'documents', { planned: 1, ok: 1 });
+  }
   const deps = {
     ...PINNED_DOWNLOAD_DEPS,
     // SNOW-1478: the maps this run saves, when not the one on screen.
@@ -4887,6 +5374,18 @@ async function runPinnedDownload(options) {
           extraBasemaps: () => plans.slice(1),
         }
       : {}),
+    ...(beyond
+      ? {
+          beyond: () => beyond,
+          beyondExtent: () => _swisstopoExtent(),
+          beyondPlace: () => options.beyond.place || null,
+          beyondBaseLayer: (/** @type {Object} */ stored) => resolveBeyondBaseLayerPlan(stored),
+          beyondOverviewMb: () => beyondOverviewMb(),
+        }
+      : {}),
+    // SNOW-1473: every run says what it knew of the part past the border,
+    // so its record is never read as one saved before the part existed.
+    beyondStamp: () => ({ flag: beyondOn(), active: activeBasemapKey() || null }),
     warmCache: (urls, opts) => {
       warmStarted = true;
       return PINNED_DOWNLOAD_DEPS.warmCache(urls, opts);
@@ -4901,6 +5400,9 @@ async function runPinnedDownload(options) {
     ...options,
     finish: async (...args) => {
       try {
+        // SNOW-1473 review: the documents the part was planned from, over
+        // the copies the warm fetched, before the record says complete.
+        if (beyond && !(args[0] && args[0].cancelled)) await _pinBeyondDocuments(options.areaId, beyond);
         return await finish(...args);
       } finally {
         pinnedRunActive = false;
@@ -6045,12 +6547,16 @@ async function _storageFreeMb() {
  * the part bare urls count to; the answer carries the fetch's `parts` and
  * whether a retry could mend what failed (`retryable`).
  *
+ * SNOW-1473: `options.fallbacks` and `options.storeEmpty` go to the worker
+ * as a run passes them, and the answer's `fellBack` lists the urls it
+ * answered from their second source.
+ *
  * @param {string} areaId
  * @param {Array<string|{url: string, part: string}>} urls
  * @param {{signal?: AbortSignal|null, onProgress?: function(number, number): void,
- *   part?: string}} [options]
+ *   part?: string, fallbacks?: Object<string, string>, storeEmpty?: string[]}} [options]
  * @returns {Promise<{ok: boolean, cancelled: boolean, done: number, total: number, bytes: number,
- *   parts: Object, retryable: boolean, gone: string[], tried: string[]}>}
+ *   parts: Object, retryable: boolean, gone: string[], tried: string[], fellBack: string[]}>}
  */
 function _repairInto(areaId, urls, options) {
   const opts = options || {};
@@ -6068,6 +6574,7 @@ function _repairInto(areaId, urls, options) {
       retryable: true,
       gone: [],
       tried: [],
+      fellBack: [],
     });
   }
   return new Promise((resolve) => {
@@ -6093,6 +6600,8 @@ function _repairInto(areaId, urls, options) {
       areaId: areaId,
       urls: urls,
       part: opts.part || 'map',
+      ...(opts.fallbacks ? { fallbacks: opts.fallbacks } : {}),
+      ...(opts.storeEmpty ? { storeEmpty: opts.storeEmpty } : {}),
       // Nothing to paint on a roundel: the caller is told the counts.
       paint: (_state, _pct, _bytes, counts) => {
         if (!counts || !Number.isFinite(counts.done)) return;
@@ -6118,6 +6627,7 @@ function _repairInto(areaId, urls, options) {
           // SNOW-1583 review: what failed for good, and what was tried.
           gone: (extras && Array.isArray(extras.gone) && extras.gone) || [],
           tried: urls.map((entry) => (typeof entry === 'string' ? entry : entry.url)),
+          fellBack: (extras && Array.isArray(extras.fellBack) && extras.fellBack) || [],
           cancelled: !!answer.cancelled,
           done: Number.isFinite(answer.ok) ? Number(answer.ok) : done,
           total: total,
@@ -6205,8 +6715,17 @@ async function _addMissingBasemaps(areaId, found, options) {
     addedBytes = outcome.bytes;
   }
   await _rewriteAreaRecord(areaId, found.regionId, (entry) => {
-    const added = plans.map((plan) => ({ key: plan.key, template: plan.tileSources, deps: plan.renderDeps }));
     const kept = core.recordBasemaps(entry).filter((existing) => toAdd.indexOf(existing.key) < 0);
+    // SNOW-1473: stamped with the map the area was saved on, so a Swiss
+    // map added to an old OpenFreeMap download never reads as missing the
+    // part past the border (`beyondMapMissing`).
+    const stamp = { flag: beyondOn(), active: kept.length ? kept[0].key || null : null };
+    const added = plans.map((plan) => ({
+      key: plan.key,
+      template: plan.tileSources,
+      deps: plan.renderDeps,
+      beyondChecked: stamp,
+    }));
     const list = [...added, ...kept];
     return {
       ...entry,
@@ -6219,6 +6738,127 @@ async function _addMissingBasemaps(areaId, found, options) {
   });
   notifyDownloadsChanged();
   return _additionResult('ok', '', { done: missing.length, total: missing.length });
+}
+
+/**
+ * SNOW-1473: bring a Winter area's part past the border up to what a
+ * download saves today — the half of Sync that makes an area past the
+ * border draw offline as it does online.
+ *
+ *   - An area saved before the ticket (`beyondMapMissing`) gains the part:
+ *     it is resolved as a download resolves it, and its urls the bucket
+ *     lacks are fetched.
+ *   - An area holding one is mended from what it stored. Where today's OSM
+ *     template differs from the stored one (OpenFreeMap's build id
+ *     rotates), the OSM tiles are planned under today's, and the stored
+ *     template moves to it only once they landed. Every other url the
+ *     part implies (`beyondExpectedUrls`) that the bucket lacks is fetched
+ *     again, ours first for a relief tile; `fallbackCells` gains the cells
+ *     that fell back and loses those ours now answered.
+ *
+ * On the terms of `_addMissingBasemaps`: the delta is checked against the
+ * budget and the quota first and a sync never evicts; on success the
+ * Winter entry is rewritten with the part, and a failure says why and
+ * keeps the bytes that landed. Counted to the map: below z10 or not, past
+ * the border it is the map.
+ *
+ * @param {string} areaId
+ * @param {{record: Object, regionId: (string|null)}} found
+ * @param {{signal?: AbortSignal|null, onProgress?: function(number, number): void}} [options]
+ * @returns {Promise<AdditionResult>} `'none'` with the flag off, for an
+ *   area with no Winter map past the border, or one with nothing missing.
+ */
+async function _addBeyondPart(areaId, found, options) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.beyondAreaUrls !== 'function' || !beyondOn()) return _additionResult('none');
+  const record = found.record;
+  const winter = _winterEntry(record);
+  if (!winter) return _additionResult('none');
+  const legacy = !winter.beyond;
+  if (legacy && !beyondMapMissing(record)) return _additionResult('none');
+  const blob = _recordBlob(record);
+  const extent = _swisstopoExtent();
+  if (!blob || !extent) return _additionResult('unknown');
+  const today = await resolveBeyondPart();
+  // A stored part is mended from what it stored; only a legacy area needs
+  // today's documents to have any part at all.
+  if (!today && legacy) return _additionResult('failed', 'plan');
+  const stored = legacy ? /** @type {Object} */ (today) : winter.beyond;
+  const rotated = !legacy && !!today && today.osm.template !== stored.osm.template;
+  const candidate = rotated ? { ...stored, osm: /** @type {Object} */ (today).osm } : stored;
+  const planned = core.beyondAreaUrls(candidate, blob, extent, core.BEYOND_GATE);
+  const fellBefore = new Set(
+    stored.relief && Array.isArray(stored.relief.fallbackCells) ? stored.relief.fallbackCells : [],
+  );
+  // What the bucket should hold: each relief cell under the source that
+  // answered it, everything else as planned.
+  const reliefHeldAs = new Map(
+    planned.relief.map((entry) => [fellBefore.has(entry.cell) ? entry.fallback : entry.url, entry]),
+  );
+  const wanted = [...planned.deps, ...planned.osm, ...reliefHeldAs.keys(), ...planned.contours];
+  const missing = await missingFromAreaBucket(areaId, [...new Set(wanted)]);
+  if (missing === null) return _additionResult('unknown');
+  /** @type {Object<string, string>} */
+  const fallbacks = {};
+  const fetchRelief = new Map();
+  const urls = [];
+  for (const url of missing) {
+    const relief = reliefHeldAs.get(url);
+    // A relief cell is fetched ours first, whichever source it was held under.
+    const fetchUrl = relief ? relief.url : url;
+    if (relief) {
+      fallbacks[relief.url] = relief.fallback;
+      fetchRelief.set(relief.url, relief);
+    }
+    if (urls.indexOf(fetchUrl) < 0) urls.push(fetchUrl);
+  }
+  let addedBytes = 0;
+  let fellBack = [];
+  if (urls.length > 0) {
+    // Each url at its own figure: an OSM tile at OpenFreeMap's, every
+    // elevation tile (relief and contour) at the elevation tiles'. The two
+    // OSM documents fall to the second, which overstates them: on the
+    // budget's safe side.
+    const osm = new Set(planned.osm);
+    const bytes = urls.reduce(
+      (sum, url) =>
+        sum + (osm.has(url) ? core.bytesPerTileForBasemap(core.FALLBACK_BASEMAP_KEY) : core.ELEVATION_BYTES_PER_TILE),
+      0,
+    );
+    const deltaMb = Math.ceil(bytes / (1024 * 1024));
+    const refused = await _additionRefusal(areaId, record, deltaMb, urls.length);
+    if (refused) return refused;
+    const outcome = await _repairInto(areaId, urls, {
+      ...(options || {}),
+      fallbacks: fallbacks,
+      storeEmpty: planned.contours.filter((url) => urls.indexOf(url) >= 0),
+    });
+    if (!outcome.ok) return _failedAddition(areaId, found.regionId || '', outcome, deltaMb);
+    addedBytes = outcome.bytes;
+    fellBack = outcome.fellBack || [];
+  }
+  // SNOW-1473 review: where today's documents planned the OSM tiles, the
+  // bucket keeps the copy that planned them, not the one the repair read.
+  if (today && today.osm.template === candidate.osm.template) await _pinBeyondDocuments(areaId, today);
+  if (urls.length === 0 && !legacy && !rotated) return _additionResult('none');
+  const fell = new Set(fellBefore);
+  const fellNow = new Set(fellBack);
+  fetchRelief.forEach((entry, url) => {
+    if (fellNow.has(url)) fell.add(entry.cell);
+    else fell.delete(entry.cell);
+  });
+  const part = {
+    ...candidate,
+    relief: { ...candidate.relief, fallbackCells: planned.relief.filter((e) => fell.has(e.cell)).map((e) => e.cell) },
+  };
+  await _rewriteAreaRecord(areaId, found.regionId, (entry) => {
+    const list = core
+      .recordBasemaps(entry)
+      .map((held) => (held.key === core.ELEVATION_BASEMAP_KEY ? { ...held, beyond: part } : held));
+    return { ...entry, basemaps: list, bytes: (Number(entry.bytes) || 0) + addedBytes };
+  });
+  notifyDownloadsChanged();
+  return _additionResult('ok', '', { done: urls.length, total: urls.length });
 }
 
 /**
@@ -6557,6 +7197,13 @@ async function _syncArea(areaId, onStage, signal, options) {
   if (added.status === 'ok') found = (await _areaRecordById(areaId)) || found;
   count(..._additionParts('swiss', added));
   if (stopped()) return stop({});
+  // SNOW-1473: and a Winter area past the border gains, or mends, the
+  // map that draws there. It is the map: a failure here is the map's.
+  const beyondAdded = await _addBeyondPart(areaId, found, { signal: signal, onProgress: mapProgress });
+  if (beyondAdded.status === 'failed') steps.push(_syncStep('basemap', beyondAdded));
+  if (beyondAdded.status === 'ok') found = (await _areaRecordById(areaId)) || found;
+  count(..._additionParts('map', beyondAdded));
+  if (stopped()) return stop({});
   // SNOW-1483: and an area saved without terrain data gains it, the record
   // read again so the halves below judge (and stamp) it with its terrain,
   // its elevation tiles among what they mend.
@@ -6579,7 +7226,9 @@ async function _syncArea(areaId, onStage, signal, options) {
   const missing = missingDeps === null ? null : [...missingDeps, ...(missingTiles || [])];
   ran.push('deps');
   let tiles = missing === null ? 'unknown' : 'none';
-  if ((added.status === 'ok' || terrainAdded.status === 'ok') && tiles === 'none') tiles = 'ok';
+  if ((added.status === 'ok' || beyondAdded.status === 'ok' || terrainAdded.status === 'ok') && tiles === 'none') {
+    tiles = 'ok';
+  }
   // SNOW-1583: which part each url the area draws with is counted to —
   // as the download counted it (`partOf`).
   const partOf = _syncPartOf(found.record);
@@ -6780,27 +7429,79 @@ function _syncPartOf(record) {
  * @returns {Promise<{ok: boolean, parts: Object, retryable: boolean}|null>}
  */
 async function _topUpBaseLayerFor(areaId, record) {
+  // SNOW-1473: one `base-layer` stage on the log for both overviews, their
+  // counts summed: the log names a stage by its kind.
+  const stage = { ran: false, planned: 0, ok: 0, failed: 0, reason: null, failures: [] };
+  const shown = await _topUpOneBaseLayerFor(
+    areaId,
+    () => (record && record.basemapKey && record.basemapKey === activeBasemapKey() ? resolveBaseLayerPlan() : null),
+    stage,
+  );
+  // SNOW-1473: and the overview past the border, from the record's own
+  // part, whichever map is on screen (Codex, scope review).
+  const winter = _winterEntry(record);
+  const past =
+    winter && winter.beyond
+      ? await _topUpOneBaseLayerFor(areaId, () => resolveBeyondBaseLayerPlan(winter.beyond), stage)
+      : null;
+  if (stage.ran) {
+    self.pwaDownloadRunLog?.stage(areaId, 'base-layer', {
+      planned: stage.planned,
+      ok: stage.ok,
+      failed: stage.failed,
+      reason: stage.reason,
+      failures: stage.failures,
+    });
+  }
+  if (!past) return shown;
+  if (!shown) return past;
+  const a = shown.parts.base || { ok: 0, failed: 0 };
+  const b = past.parts.base || { ok: 0, failed: 0 };
+  return {
+    ok: shown.ok && past.ok,
+    parts: { base: { ok: a.ok + b.ok, failed: a.failed + b.failed } },
+    retryable: shown.retryable || past.retryable,
+  };
+}
+
+/**
+ * One base layer's top-up for `_topUpBaseLayerFor`: warmed straight into
+ * its own bucket, counted to `base`, its counts summed into `stage` for the
+ * area's sync log.
+ *
+ * @param {string} areaId The area whose sync this is, for its log.
+ * @param {function(): (Promise<Object|null>|null)} resolve The plan.
+ * @param {{ran: boolean, planned: number, ok: number, failed: number,
+ *   reason: (string|null), failures: Object[]}} stage
+ * @returns {Promise<{ok: boolean, parts: Object, retryable: boolean}|null>}
+ *   Null when it was not checked.
+ */
+async function _topUpOneBaseLayerFor(areaId, resolve, stage) {
   try {
-    if (!record || !record.basemapKey || record.basemapKey !== activeBasemapKey()) return null;
-    const plan = await resolveBaseLayerPlan();
+    const plan = await resolve();
     if (!plan || !Array.isArray(plan.urls)) return null;
     // SNOW-1583 review: a plan with nothing missing is a base layer
     // checked whole.
-    if (plan.urls.length === 0) return { ok: true, parts: { base: { ok: 0, failed: 0 } }, retryable: false };
+    if (plan.urls.length === 0) {
+      // SNOW-1473: and its record says so.
+      await recordBaseLayer(null, plan);
+      return { ok: true, parts: { base: { ok: 0, failed: 0 } }, retryable: false };
+    }
     const warming = PINNED_DOWNLOAD_DEPS.warmCache(plan.urls, {
       pinned: true,
       areaId: plan.areaId,
-      glyphPrefix: activeBasemapGlyphPrefix(MAP),
+      // SNOW-1473: the overview past the border's relief tiles, and none
+      // of the map on screen's glyphs, which may be another map's.
+      ...(plan.fallbacks ? { fallbacks: plan.fallbacks } : { glyphPrefix: activeBasemapGlyphPrefix(MAP) }),
     });
     const result = warming ? await warming : null;
     const failures = result && Array.isArray(result.failures) ? result.failures : [];
-    self.pwaDownloadRunLog?.stage(areaId, 'base-layer', {
-      planned: plan.urls.length,
-      ok: result ? Number(result.ok) || 0 : 0,
-      failed: result ? Number(result.failed) || 0 : plan.urls.length,
-      reason: result ? result.reason || null : 'no-worker',
-      failures: failures,
-    });
+    stage.ran = true;
+    stage.planned += plan.urls.length;
+    stage.ok += result ? Number(result.ok) || 0 : 0;
+    stage.failed += result ? Number(result.failed) || 0 : plan.urls.length;
+    stage.reason = stage.reason || (result ? result.reason || null : 'no-worker');
+    stage.failures.push(...failures);
     await recordBaseLayer(result, plan);
     const ok = result ? Number(result.ok) || 0 : 0;
     const failed = Math.max(0, plan.urls.length - ok);

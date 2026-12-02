@@ -250,6 +250,12 @@
    * did not answer, a record naming no tile template or no ground, or any
    * throw. Never a No drawn from a reading that was not taken.
    *
+   * SNOW-1473: a map entry carrying the Winter map's part past the border
+   * (`beyond`) needs every url that part implies too
+   * (`download.beyondExpectedUrls`, over the page's swisstopo extent);
+   * one it cannot rebuild — no extent on the page, say — leaves the
+   * reading unknown.
+   *
    * @param {any} area An audit area reading.
    * @param {any} download `pwaBasemapDownloadCore`, or null.
    * @returns {boolean|null}
@@ -274,12 +280,47 @@
     try {
       var blob = areaBlob(area, download);
       if (!blob) return null;
-      return templates.every(function (/** @type {any} */ template) {
+      var whole = templates.every(function (/** @type {any} */ template) {
         return !!download.blobFullyCached(template, blob, area.entries || []);
       });
+      if (!whole) return false;
+      return beyondHeld(area, download, blob);
     } catch (_err) {
       return null;
     }
+  }
+
+  /**
+   * SNOW-1473: whether every url of each stored part past the border is in
+   * the area's bucket.
+   *
+   * @param {any} area
+   * @param {any} download `pwaBasemapDownloadCore`.
+   * @param {any} blob The area's tile blob.
+   * @returns {boolean|null} True with no part to judge; null where a part
+   *   cannot be rebuilt.
+   */
+  function beyondHeld(area, download, blob) {
+    if (typeof download.recordBasemaps !== 'function') return true;
+    var parts = download
+      .recordBasemaps(area)
+      .map(function (/** @type {any} */ entry) {
+        return entry.beyond;
+      })
+      .filter(Boolean);
+    if (parts.length === 0) return true;
+    if (typeof download.beyondExpectedUrls !== 'function') return null;
+    var extentCore = /** @type {any} */ (self).pwaSwisstopoExtent;
+    var extent = extentCore ? extentCore.EXTENT : null;
+    var held = new Set(area.entries || []);
+    for (var i = 0; i < parts.length; i += 1) {
+      var expected = download.beyondExpectedUrls(parts[i], blob, extent, download.BEYOND_GATE);
+      if (expected === null) return null;
+      for (var j = 0; j < expected.length; j += 1) {
+        if (!held.has(expected[j])) return false;
+      }
+    }
+    return true;
   }
 
   /**
@@ -892,13 +933,14 @@
    *
    * SNOW-1583: and the area's `outcome` (`outcomeFor`) — the record's
    * own, or for a record written before it, the legacy reading over the
-   * probes the caller took (`depsMissing`, `swissMissing`) — which
-   * `verdictFor` reads first.
+   * probes the caller took (`depsMissing`, `swissMissing`; SNOW-1473's
+   * `beyondMissing`, red) — which `verdictFor` reads first.
    *
    * @param {any} record A `basemap.regions` or `basemap.customAreas` row.
    * @param {string|Date} [now]
    * @param {{signedIn?: boolean, principal?: string, terrainExpected?: boolean,
-   *   depsMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean}} [options]
+   *   depsMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean,
+   *   beyondMissing?: boolean}} [options]
    * @returns {{map: Stage, conditions: Stage, things: Stage|null,
    *   outcome: ('complete'|'usable'|'unusable'|null)}}
    */
@@ -953,6 +995,8 @@
       swissMissing: !!opts.swissMissing,
       terrainMissing: !!opts.terrainExpected && !r.terrain,
       partsMissing: !!opts.partsMissing,
+      // SNOW-1473: a Winter area past the border without the map there.
+      beyondMissing: !!opts.beyondMissing,
     });
     return { map: map, conditions: conditions, things: things, outcome: outcome };
   }
@@ -967,7 +1011,8 @@
    *
    * @param {any} record
    * @param {{depsMissing?: boolean, tilesHeld?: (boolean|null),
-   *   terrainMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean}} [probes]
+   *   terrainMissing?: boolean, swissMissing?: boolean, partsMissing?: boolean,
+   *   beyondMissing?: boolean}} [probes]
    * @returns {'complete'|'usable'|'unusable'|null}
    */
   function outcomeFor(record, probes) {
@@ -1064,7 +1109,7 @@
    * @param {string|Date} [now]
    * @param {{signedIn?: boolean, principal?: string, origin?: string,
    *   terrainAvailable?: boolean, terrainHeld?: boolean|null,
-   *   swissMissing?: boolean, held?: Set<string>|null,
+   *   swissMissing?: boolean, beyondMissing?: boolean, held?: Set<string>|null,
    *   overlayIds?: {routes?: Set<string>|null, reports?: Set<string>|null}|null}} [options]
    * @returns {InventoryRow[]}
    */

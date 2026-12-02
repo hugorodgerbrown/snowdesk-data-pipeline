@@ -244,6 +244,10 @@ it gains is somewhere to send a reader who does have a connection.
     {# journey paints from offline_audit.js's collection, so it loads after  #}
     {# it. Its core, offline_journey_core.js, loads from base.html since     #}
     {# SNOW-1415.                                                            #}
+    {# SNOW-1473: the swisstopo extent, so the tile reading can rebuild the #}
+    {# urls a Winter area holds past the border. Pure, and reads no storage; #}
+    {# without it (static/offline.html) that reading is "Can't tell".        #}
+    <script src="{% static 'js/swisstopo_extent.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     <script src="{% static 'js/basemap_area_removal.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     <script src="{% static 'js/offline_journey.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     {% if sync_log_visible %}

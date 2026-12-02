@@ -203,3 +203,16 @@ describe('recordOutcome — a stored record, and a legacy one', () => {
     expect(recordOutcome({ outcome: 'complete' }, { swissMissing: true })).toBe('usable');
   });
 });
+
+describe('recordOutcome — the Winter map past the border (SNOW-1473)', () => {
+  it('reads a Winter area short of its part past the border as unusable', () => {
+    expect(recordOutcome({ outcome: 'complete' }, { beyondMissing: true })).toBe('unusable');
+    expect(recordOutcome({ verified: { map: 'yes' } }, { beyondMissing: true })).toBe('unusable');
+  });
+
+  it('keeps a whole one green, and missing terrain or content amber', () => {
+    expect(recordOutcome({ outcome: 'complete' }, { beyondMissing: false, tilesHeld: true })).toBe('complete');
+    expect(recordOutcome({ outcome: 'complete' }, { terrainMissing: true })).toBe('usable');
+    expect(recordOutcome({ outcome: 'usable' }, { beyondMissing: false })).toBe('usable');
+  });
+});

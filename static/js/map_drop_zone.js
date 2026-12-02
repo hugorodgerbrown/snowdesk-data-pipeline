@@ -356,8 +356,10 @@
     const asked = Math.max(0.1, reticleRadiusKm());
     // SNOW-1478: priced on the maps a drop here saves — Swisstopo inside
     // Switzerland, both across the border.
-    const keys = downloadBasemapKeys({ bbox: circleBBox(centre.lat, centre.lon, asked) });
-    const price = downloadTilePrice(keys);
+    const askedBBox = circleBBox(centre.lat, centre.lon, asked);
+    const keys = downloadBasemapKeys({ bbox: askedBBox });
+    // SNOW-1473: and the Winter map's part past the border, where it saves one.
+    const price = downloadTilePrice(keys, downloadBeyond({ bbox: askedBBox }, keys));
     const sources = price.sourceCount;
     // The ceiling is the DEVICE's, not a constant: how big a drop may be is
     // a question about what this phone can hold.
@@ -432,7 +434,13 @@
     // SNOW-1072: the readout states what the run will spend, terrain data
     // included.
     const keys = downloadBasemapKeys({ bbox: pending.bbox });
-    const basemapMb = downloadScaledMb(pending.blob.mb, keys, pending.blob.count);
+    // SNOW-1473: the part past the border included, where it saves one.
+    const basemapMb = downloadScaledMb(
+      pending.blob.mb,
+      keys,
+      pending.blob.count,
+      downloadBeyond({ bbox: pending.bbox }, keys),
+    );
     const mb = pending.terrain
       ? Math.ceil(basemapMb + terrainClassMbForBlob(pending.blob, keys))
       : basemapMb;
@@ -688,6 +696,8 @@
     await runPinnedDownload({
       areaId: areaId,
       basemapKeys: basemapKeys,
+      // SNOW-1473: the Winter map's part past the border, where it saves one.
+      beyond: downloadBeyond({ bbox: bbox }, basemapKeys),
       mb: blob.mb,
       terrain: terrain,
       terrainMb: terrain ? terrainClassMbForBlob(blob, basemapKeys) : 0,
