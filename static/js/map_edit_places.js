@@ -43,7 +43,9 @@
   /** The zoom the dots and lines first show at (the tuning panel moves it). */
   const MIN_ZOOM = 9;
 
-  const FALLBACKS = {
+  // `var`, not `const`: tests/test_js_strings_are_translatable.py reads the
+  // keys of a named fallback object from its `var` declaration.
+  var FALLBACKS = {
     none: 'None',
     'no-match': 'No resort matched',
     match: '%(resort)s, score %(score)s',
