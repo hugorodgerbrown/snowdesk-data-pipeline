@@ -113,6 +113,8 @@ describe('the shipped offline page', () => {
       '/static/js/offline_audit.js',
       '/static/js/basemap_area_removal.js',
       '/static/js/basemap_download_core.js',
+      // SNOW-1473: so a Winter area past the border reads Yes or No.
+      '/static/js/swisstopo_extent.js',
       '/static/js/offline_journey_core.js',
       '/static/js/offline_journey.js',
     ]);
