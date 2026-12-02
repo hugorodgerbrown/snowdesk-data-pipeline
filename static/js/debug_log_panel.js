@@ -188,6 +188,10 @@
   const HEIGHT_KEY = 'pwa.debugLog.height';
   const MIN_HEIGHT = 80;
   const KEY_STEP = 24;
+  // The height the reader chose. Kept apart from the one applied so a
+  // viewport that shrinks (a phone turned to landscape) re-clamps the
+  // drawer, and one that grows again gives the chosen height back.
+  let desiredHeight = 0;
 
   /**
    * Set the list's height in pixels, clamped to the viewport.
@@ -205,7 +209,7 @@
   /** Remember the list's current height on this device. */
   function saveHeight() {
     try {
-      localStorage.setItem(HEIGHT_KEY, String(list.getBoundingClientRect().height));
+      localStorage.setItem(HEIGHT_KEY, String(Math.round(desiredHeight)));
     } catch (_err) {
       // Storage unavailable — the height just won't be remembered.
     }
@@ -222,7 +226,7 @@
     });
     resizer.addEventListener('pointermove', (event) => {
       if (!resizer.hasPointerCapture?.(event.pointerId)) return;
-      setHeight(startHeight + (startY - event.clientY));
+      desiredHeight = setHeight(startHeight + (startY - event.clientY));
     });
     resizer.addEventListener('pointerup', (event) => {
       resizer.releasePointerCapture?.(event.pointerId);
@@ -232,15 +236,24 @@
       const step = { ArrowUp: KEY_STEP, ArrowDown: -KEY_STEP }[event.key];
       if (!step) return;
       event.preventDefault();
-      setHeight(list.getBoundingClientRect().height + step);
+      desiredHeight = setHeight(list.getBoundingClientRect().height + step);
       saveHeight();
     });
     try {
       const saved = Number(localStorage.getItem(HEIGHT_KEY));
-      if (saved > 0) setHeight(saved);
+      if (saved > 0) {
+        desiredHeight = saved;
+        setHeight(saved);
+      }
     } catch (_err) {
       // Storage unavailable — keep the template's 35dvh.
     }
+    // The drawer is a non-shrinking flex item on the map's 100dvh page, so
+    // a height that outgrows a smaller viewport would squeeze the map to
+    // nothing. Re-clamp whenever the viewport changes.
+    window.addEventListener('resize', () => {
+      if (desiredHeight > 0) setHeight(desiredHeight);
+    });
   }
   document.getElementById('debug-log-close')?.addEventListener('click', () => setOpen(false));
 

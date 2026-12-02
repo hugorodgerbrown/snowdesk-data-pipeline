@@ -250,6 +250,23 @@ describe('the resize edge (Hugo, 2 Dec 2026)', () => {
     expect(localStorage.getItem('pwa.debugLog.height')).not.toBeNull();
   });
 
+  it('re-clamps when the viewport shrinks, and gives it back', async () => {
+    // Codex on #1821: a height chosen in portrait must not swallow the map
+    // once the phone turns to landscape.
+    localStorage.setItem('pwa.debugLog.height', '500');
+    await loadPanel();
+    expect(listHeight()).toBe('500px');
+    const tall = window.innerHeight;
+
+    window.innerHeight = 400;
+    window.dispatchEvent(new Event('resize'));
+    expect(listHeight()).toBe('320px');
+
+    window.innerHeight = tall;
+    window.dispatchEvent(new Event('resize'));
+    expect(listHeight()).toBe('500px');
+  });
+
   it('ignores other keys', async () => {
     await loadPanel();
 
