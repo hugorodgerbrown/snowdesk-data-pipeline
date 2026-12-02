@@ -1297,6 +1297,38 @@ function beyondMapMissing(record) {
 }
 
 /**
+ * SNOW-1473: whether a stored area holds the Winter map past the border
+ * as it should — every url each entry's part implies
+ * (`beyondExpectedUrls`) among `cached`, and no part missing that should
+ * be there (`beyondMapMissing`). True for an area with no part and none
+ * owed. A part that cannot be planned reads as not whole: the roundel
+ * must not promise an area it cannot check. The overview past the border
+ * is not part of this answer; the Downloads sheet reads it
+ * (`beyondOverviewMissing`).
+ *
+ * @param {Object|null|undefined} record
+ * @param {Set<string>} cached Every url held across the pinned buckets.
+ * @returns {boolean}
+ */
+function beyondPartWhole(record, cached) {
+  const core = self.pwaBasemapDownloadCore;
+  if (!core || typeof core.beyondExpectedUrls !== 'function' || !record) return true;
+  if (beyondMapMissing(record)) return false;
+  const parts = core
+    .recordBasemaps(record)
+    .map((entry) => entry.beyond)
+    .filter(Boolean);
+  if (parts.length === 0) return true;
+  const blob = _recordBlob(record);
+  const extent = _swisstopoExtent();
+  for (const part of parts) {
+    const expected = blob && extent ? core.beyondExpectedUrls(part, blob, extent, core.BEYOND_GATE) : null;
+    if (!expected || expected.some((url) => !cached.has(url))) return false;
+  }
+  return true;
+}
+
+/**
  * SNOW-1473: whether a stored area's overview past the border is short —
  * its tiles missing from every pinned bucket (a relief tile held under
  * either source), or its documents from `cached`. False for an area with

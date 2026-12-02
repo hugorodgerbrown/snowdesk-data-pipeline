@@ -552,4 +552,34 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     expect(window.pwaBasemapDownloads.basemapLabel('swisstopo_winter')).not.toBe('');
     expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(0);
   });
+
+  it('reads done only while the part past the border is all here (the roundel)', async () => {
+    const btn = document.getElementById('map-download-control');
+    const reselect = async () => {
+      document.dispatchEvent(new CustomEvent('snowdesk:region-selected', { detail: { region_id: null } }));
+      document.dispatchEvent(
+        new CustomEvent('snowdesk:region-selected', {
+          detail: { region_id: REGION_ID, region_name: 'Chamonix' },
+        }),
+      );
+      await waitFor(() => !!btn.dataset.downloadState && btn.dataset.downloadState !== 'checking', 2000);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+    await reselect();
+    expect(btn.dataset.downloadState).toBe('done');
+
+    // One OSM tile gone from the region's bucket: the map past the border
+    // would have a hole, so the roundel offers the download again.
+    const bucket = cachesStub.buckets.get(PINNED_PREFIX + `region-${REGION_ID}`);
+    const osm = at(OSM_TEMPLATE);
+    expect(bucket.has(osm)).toBe(true);
+    const size = bucket.get(osm);
+    bucket.delete(osm);
+    try {
+      await reselect();
+      expect(btn.dataset.downloadState).not.toBe('done');
+    } finally {
+      bucket.set(osm, size);
+    }
+  });
 });

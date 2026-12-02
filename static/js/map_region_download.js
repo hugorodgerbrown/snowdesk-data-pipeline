@@ -1127,7 +1127,8 @@
             ]
           : [];
         return {
-          done: savedCached && savedMissing.length === 0,
+          // SNOW-1473: and the Winter map past the border, where it is owed.
+          done: savedCached && savedMissing.length === 0 && beyondPartWhole(stored, cached),
           missingDeps: savedMissing,
           otherBasemapKey: null,
           contentIncomplete: !!stored.contentIncomplete,
@@ -1232,7 +1233,10 @@
           if (healed.has('elevation')) notifyDownloadsChanged();
         }
         return {
-          done: tilesCached && missingDeps.length === 0,
+          // SNOW-1473: and the Winter map past the border, where it is
+          // owed: a part with tiles missing, or one never saved, is not a
+          // done area, and the tap downloads it again.
+          done: tilesCached && missingDeps.length === 0 && beyondPartWhole(stored, cached),
           missingDeps: missingDeps,
           otherBasemapKey: null,
           // SNOW-932: read straight off the record — the ONE thing here
