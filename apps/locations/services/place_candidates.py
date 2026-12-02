@@ -917,12 +917,34 @@ def _osm_sort_key(osm_id: str) -> tuple[str, int]:
     return (kind, int(number) if number.isdigit() else 0)
 
 
+# How far apart ``_reaches`` samples a lift's line. A sample is at most half
+# this from any point of the line, far inside ``CARRIER_REACH_M``.
+REACH_STEP_M: float = 200.0
+
+
+def _along(line: tuple[Point, ...]) -> Iterator[Point]:
+    """Yield a line's vertices and points every ``REACH_STEP_M`` between them."""
+    yield from line[:1]
+    for start, end in zip(line, line[1:], strict=False):
+        steps = max(1, math.ceil(haversine_m(*start, *end) / REACH_STEP_M))
+        for k in range(1, steps + 1):
+            t = k / steps
+            yield (
+                start[0] + (end[0] - start[0]) * t,
+                start[1] + (end[1] - start[1]) * t,
+            )
+
+
 def _reaches(feature: Feature, grid: Grid[Feature], radius_m: float) -> bool:
-    """Return whether any point of a feature's lines is within ``radius_m``."""
+    """Return whether a feature's lines come within ``radius_m`` of the grid.
+
+    The lines are sampled every ``REACH_STEP_M``, so a long span between two
+    far-apart vertices is measured along its length, not only at its ends.
+    """
     return any(
         _nearest_feature(point, grid, radius_m) is not None
         for line in feature.lines
-        for point in line
+        for point in _along(line)
     )
 
 

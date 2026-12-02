@@ -219,6 +219,17 @@ class TestSkiingLifts:
         lifts, _ = pc.skiing_lifts([gondola, drag], [], [])
         assert gondola in lifts
 
+    def test_a_long_span_is_measured_along_its_length(self) -> None:
+        """A 4.4 km span crossing a drag lift counts, though both ends are far."""
+        span = pc.Feature(
+            name="Span", lines=(((46.18, 7.0), (46.22, 7.0)),), kind="cable_car"
+        )
+        drag = pc.Feature(
+            name="Drag", lines=(((46.2, 7.0), (46.2, 7.004)),), kind="drag_lift"
+        )
+        lifts, _ = pc.skiing_lifts([span, drag], [], [])
+        assert span in lifts
+
     def test_a_cable_car_into_a_ski_area_does(self) -> None:
         """A cable car that ends inside a winter-sports area serves skiing."""
         car = self._line("Up", "cable_car", 7.0)
