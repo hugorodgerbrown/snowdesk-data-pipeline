@@ -266,14 +266,30 @@
   // Loading the view
   // ---------------------------------------------------------------------------
 
+  /**
+   * The zoom the zones are drawn, loaded and tapped from: the zoom
+   * control's `rest_zones` gate, which the staff "Tune the overlays" panel
+   * can move earlier or later, or MINZOOM.
+   *
+   * @returns {number}
+   */
+  function fromZoom() {
+    const gates = /** @type {any} */ (window).pwaZoomGates;
+    const gate = gates ? gates.list().find((/** @type {{key: string}} */ g) => g.key === 'rest_zones') : null;
+    return gate && typeof gate.zoom === 'number' ? gate.zoom : core.MINZOOM;
+  }
+
   /** Load the view's zones when it needs them. */
   function load() {
     const map = getMap();
     if (!map || !GEOJSON_URL || !shown()) return;
-    if (map.getZoom() < core.MINZOOM) return;
+    if (map.getZoom() < fromZoom()) return;
     const b = map.getBounds();
-    /** @type {[number, number, number, number]} */
-    const view = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()];
+    // Only the part of the view over Switzerland, where the zones are, so
+    // a view wider than the endpoint answers (the tuning panel's z4) still
+    // loads every zone in it.
+    const view = core.clip([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+    if (!view) return;
     if (state.loadedDate === state.date && core.covers(state.loaded, view)) {
       // What is drawn is what is wanted: a request still in flight was for
       // something since given up (another day), and must not land on it.
@@ -424,7 +440,7 @@
     // While a pin is placed the zones are drawn but take no tap: the tap
     // belongs to the placement.
     if (!map || !isEnabled() || held() || placing() || !map.getLayer(FILL)) return null;
-    if (map.getZoom() < core.MINZOOM) return null;
+    if (map.getZoom() < fromZoom()) return null;
     const zone = core.pickZone(map.queryRenderedFeatures([point.x, point.y], {
       layers: [FILL, LINE],
     }));
@@ -489,6 +505,9 @@
     };
     map.on('styledata', ready);
     map.on('moveend', scheduleLoad);
+    // The staff "Tune the overlays" panel moved the zoom the zones start
+    // at: load for it without waiting for the map to move.
+    document.addEventListener('snowdesk:zoom-gates-changed', scheduleLoad);
     ready();
   }
   bindMap();

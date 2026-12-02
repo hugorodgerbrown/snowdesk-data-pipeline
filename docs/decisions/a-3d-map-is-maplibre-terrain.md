@@ -2,7 +2,7 @@
 name: a-3d-map-is-maplibre-terrain
 description: 3D map on MapLibre setTerrain: ?view=3d, ?at=, /map/3d/ redirect, route 3D links, 3D wash, fallbacks, offline DEM, Alpine gate, GPX Explorer
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-12-02
 ---
 
 # A 3-D map is MapLibre's own terrain
@@ -472,7 +472,10 @@ stays with superusers.
   wordmark nested `{% flag "map_3d" %}{% flag "map_modes" %}` and now reads
   it through `{% map_3d_view_enabled %}` (`apps/public/templatetags/map_flags.py`).
   A tag, not a context value, because every view that renders the nav would
-  otherwise pass it.
+  otherwise pass it. **Retired on 2 Dec 2026:** Hugo took the specs off the
+  wordmark, and its link to `/map/?view=3d`, so the logo and wordmark open
+  the flat map for everyone. The tag and `includes/_wordmark_3d.html` went
+  with them.
 - **Two places assumed the modes.** `map.css` showed the switch only under
   `:root[data-map-mode]`, which only `map_mode.js` sets. It now keys on
   `:root[data-map-view]`, which `map_view_3d.js` sets at boot. `map.js` boot

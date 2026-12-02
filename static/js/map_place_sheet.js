@@ -93,6 +93,15 @@
  * mode change asks for nothing. SNOW-1422's Terrain Today row, which read
  * today and stood in for the day's sections, is gone.
  *
+ * SUGGESTIONS (SNOW-1610). A listed place's facts carry an Add
+ * ([data-suggest-toggle]) that opens the inline form under it, and so does
+ * "Not a ski village?". The body arrives over fetch, so htmx never sees the
+ * form: its submit is taken here, posted with `HX-Request: true` (the view
+ * is @require_htmx), and on success the sheet re-reads its body, where the
+ * suggestion now shows as the reader's own. A refusal toasts the server's
+ * translated message. A signed-out reader's Add is the sign-in link, bound
+ * to the live map url as `next` as the star's is.
+ *
  * PAUSED DURING PLAYBACK (SNOW-1239). While the timeline plays the sheet
  * stays open under a "Playback in progress" band
  * (window.pwaSheetPlayback, sheet_playback_core.js), fetches nothing for
@@ -129,6 +138,8 @@
     'location-save-failed': 'Could not save this spot on this device — please try again.',
     'place-saved': 'Saved.',
     'place-save-failed': 'Could not save this place on this device — please try again.',
+    'suggest-sent': 'Thanks — staff will check it.',
+    'suggest-failed': 'Could not send this — please try again.',
   });
 
   // SNOW-1313: the header the service worker's offline-miss 504 carries
@@ -368,9 +379,13 @@
         paintStar();
         // SNOW-1395: the sign-in star of a reader who cannot save names the
         // live map url as `next`, as a resort's does (SNOW-903).
-        const signIn = /** @type {?HTMLAnchorElement} */ (
-          sheet.querySelector('[data-location-star-signin], [data-place-star-signin]'));
-        if (signIn) window.snowdeskSigninCta?.bindNext?.(signIn, signIn.dataset.signinUrl);
+        // SNOW-1610: so do a place's signed-out Add links.
+        sheet.querySelectorAll(
+          '[data-location-star-signin], [data-place-star-signin], [data-suggest-signin]',
+        ).forEach((link) => {
+          const signIn = /** @type {HTMLAnchorElement} */ (link);
+          window.snowdeskSigninCta?.bindNext?.(signIn, signIn.dataset.signinUrl);
+        });
       })
       .catch((err) => {
         settled();
@@ -594,8 +609,75 @@
     toast(STRINGS['place-saved']);
   };
 
+  /**
+   * SNOW-1610: open or close a fact's inline suggestion form, and put the
+   * caret in its first field when it opens.
+   *
+   * @param {HTMLElement} toggle The Add (or "Not a ski village?") button.
+   * @returns {void}
+   */
+  const toggleSuggest = (toggle) => {
+    const form = document.getElementById(toggle.getAttribute('aria-controls') || '');
+    if (!form || !sheet.contains(form)) return;
+    const opening = form.hidden;
+    form.hidden = !opening;
+    toggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) {
+      const first = /** @type {?HTMLInputElement} */ (
+        form.querySelector('input:not([type="hidden"])'));
+      first?.focus();
+    }
+  };
+
+  /**
+   * SNOW-1610: send a suggestion, then re-read the sheet so it shows as the
+   * reader's own; a refusal toasts the server's message.
+   *
+   * @param {HTMLFormElement} form The inline suggestion form.
+   * @returns {void}
+   */
+  const sendSuggestion = (form) => {
+    const button = /** @type {?HTMLButtonElement} */ (form.querySelector('button[type="submit"]'));
+    if (button) button.disabled = true;
+    const body = new URLSearchParams();
+    new FormData(form).forEach((value, key) => body.append(key, String(value)));
+    fetch(form.getAttribute('action') || '', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'HX-Request': 'true',
+        'X-CSRFToken': csrfToken(),
+      },
+      credentials: 'same-origin',
+      body: body.toString(),
+    })
+      .then((resp) => {
+        if (resp.ok) {
+          toast(STRINGS['suggest-sent']);
+          return load();
+        }
+        return Promise.resolve(resp.json ? resp.json() : {})
+          .catch(() => ({}))
+          .then((data) => {
+            if (button) button.disabled = false;
+            toast((data && data.message) || STRINGS['suggest-failed']);
+          });
+      })
+      .catch(() => {
+        if (button) button.disabled = false;
+        toast(STRINGS['suggest-failed']);
+      });
+  };
+
   sheet.addEventListener('click', (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
+
+    const suggestToggle = /** @type {?HTMLElement} */ (target.closest?.('[data-suggest-toggle]'));
+    if (suggestToggle) {
+      ev.preventDefault();
+      toggleSuggest(suggestToggle);
+      return;
+    }
 
     const placeStar = /** @type {?HTMLButtonElement} */ (target.closest?.('[data-place-star]'));
     if (placeStar) {
@@ -677,6 +759,11 @@
   // form's own question, post, then close — the pin is gone.
   sheet.addEventListener('submit', (ev) => {
     const form = /** @type {HTMLFormElement} */ (ev.target);
+    if (form.matches && form.matches('[data-place-suggest-form]')) {
+      ev.preventDefault();
+      sendSuggestion(form);
+      return;
+    }
     if (!form.matches || !form.matches('[data-row-remove]')) return;
     ev.preventDefault();
     const question = form.getAttribute('hx-confirm');

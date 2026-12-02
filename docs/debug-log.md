@@ -2,7 +2,7 @@
 name: debug-log
 description: On-device debug trace — window.pwaDebugLog, log:debug store, debug_log flag (GRP_DEBUG), sw classify/pinned.search, req serve request ledger
 status: current
-last-reviewed: 2026-11-07
+last-reviewed: 2026-12-02
 ---
 
 # Debug log (SNOW-812)
@@ -104,7 +104,12 @@ Two properties worth knowing before you read one:
 You need the `debug_log` waffle flag, which is scoped to the **GRP_DEBUG**
 group. Then, on any page:
 
-1. Tap the small `▚` pill, bottom-left.
+1. Open the network menu (the header's connectivity symbol) and switch
+   **Debug log** on. The log opens as a drawer docked under the footer,
+   like a browser console: it takes its height from the page rather than
+   covering it, so on the map the map shrinks and no control is hidden.
+   The same switch, or the drawer's ×, puts it away. There is no handle
+   on the page (Hugo, 2 Dec 2026).
 2. Tick **Record**. Nothing is recorded until you do — see "Cost" below.
 3. Reproduce the problem.
 4. **Copy** puts the whole trace on the clipboard as fixed-width text,

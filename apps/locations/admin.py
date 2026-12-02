@@ -15,6 +15,11 @@ Two registrations plus one inline:
 * ``PlaceCandidateAdmin`` — the place-candidate review queue (SNOW-1609),
   read-mostly: staff decide in chat through the ops tools, and the admin is
   where a decision is checked or undone by hand.
+* ``PlaceSuggestionAdmin`` — the queue of facts readers suggested for places
+  (SNOW-1610), with who sent each, and Check and Reject actions. Each action
+  shows a preview first (``admin/locations/placesuggestion/confirm.html``):
+  what the place's sheet will then show, and why any row would be refused.
+  Both call ``apps.locations.services.place_suggestions``, as the ops tools do.
 * ``ResortLocationInline`` — exported for ``apps/regions/admin.py`` to hang
   off ``ResortAdmin``, so a curator opens Verbier and adds its village and
   its top without leaving the page. It lives here, beside the model it
@@ -40,17 +45,21 @@ duration. See docs/decisions/weather-backfill-is-an-admin-action.md.
 """
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from django.contrib import admin, messages
+from django.contrib.admin import helpers
 from django.db.models import Count, Q, QuerySet
 from django.forms import BaseInlineFormSet, ModelForm
 from django.http import HttpRequest
+from django.template.response import TemplateResponse
 
+from apps.locations.services import place_suggestions
 from apps.locations.services.prime import enqueue_location_prime
 from apps.weather.services import backfill
 
-from .models import Location, PlaceCandidate, ResortLocation
+from .models import Location, PlaceCandidate, PlaceSuggestion, ResortLocation
 
 logger = logging.getLogger(__name__)
 
@@ -434,3 +443,141 @@ class PlaceCandidateAdmin(admin.ModelAdmin):
         ("Listed as", {"fields": ("location",)}),
         ("Metadata", {"fields": ("id", "uuid", "created_at", "updated_at")}),
     )
+
+
+@admin.register(PlaceSuggestion)
+class PlaceSuggestionAdmin(admin.ModelAdmin):
+    """Admin view for PlaceSuggestion — readers' facts for places (SNOW-1610).
+
+    The one public surface that names a suggestion's sender. Every field is
+    read-only and nothing can be added here: a suggestion's payload is
+    validated only by ``place_suggestions.suggest``, and only that module
+    writes its status, so an admin edit cannot publish an unvalidated value.
+    """
+
+    list_display = [
+        "location",
+        "field",
+        "value",
+        "source",
+        "user",
+        "status",
+        "created_at",
+    ]
+    list_filter = ["status", "field"]
+    search_fields = ["location__name", "value", "source", "user__email"]
+    list_select_related = ["location", "user"]
+    readonly_fields = [
+        "location",
+        "user",
+        "field",
+        "value",
+        "source",
+        "status",
+        "checked_by",
+        "checked_at",
+        "id",
+        "uuid",
+        "created_at",
+        "updated_at",
+    ]
+    actions = ["check_suggestions", "reject_suggestions"]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse adding: a suggestion comes only from a reader, through ``suggest``."""
+        return False
+
+    def _review(
+        self,
+        request: HttpRequest,
+        queryset: QuerySet[PlaceSuggestion],
+        *,
+        action: str,
+        verb: str,
+        preview: Callable[[PlaceSuggestion], str],
+        refusal: Callable[[PlaceSuggestion], str | None],
+        apply: Callable[..., Any],
+    ) -> TemplateResponse | None:
+        """Preview a review of the selected suggestions, or make it once confirmed.
+
+        Args:
+            request: The admin request; ``confirm`` is set by the preview page.
+            queryset: The selected suggestions.
+            action: The action's name, posted back by the preview page.
+            verb: "Check" or "Reject", for the page and the messages.
+            preview: Says what one suggestion's decision will do.
+            refusal: Says why one cannot be decided, or None.
+            apply: ``place_suggestions.check`` or ``.reject``.
+
+        Returns:
+            The preview page, or None once applied (back to the changelist).
+
+        """
+        selected = list(
+            queryset.select_related("location", "user").order_by("-created_at")
+        )
+        if request.POST.get("confirm") != "yes":
+            rows = [
+                {
+                    "suggestion": suggestion,
+                    "value": place_suggestions.display_value(
+                        suggestion.field, suggestion.value
+                    ),
+                    "preview": preview(suggestion),
+                    "refusal": refusal(suggestion),
+                }
+                for suggestion in selected
+            ]
+            context = {
+                **self.admin_site.each_context(request),
+                "title": f"{verb} {len(rows)} place suggestion(s)?",
+                "verb": verb,
+                "action": action,
+                "rows": rows,
+                "opts": self.model._meta,
+                "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
+            }
+            return TemplateResponse(
+                request, "admin/locations/placesuggestion/confirm.html", context
+            )
+        done = 0
+        for suggestion in selected:
+            try:
+                apply(suggestion, actor=request.user, note="Django admin")
+            except place_suggestions.ReviewRefused as refused:
+                self.message_user(request, str(refused), level=messages.WARNING)
+            else:
+                done += 1
+        past = "Checked" if verb == "Check" else "Rejected"
+        self.message_user(request, f"{past} {done} suggestion(s).", messages.SUCCESS)
+        return None
+
+    @admin.action(description="Check the selected suggestions")
+    def check_suggestions(
+        self, request: HttpRequest, queryset: QuerySet[PlaceSuggestion]
+    ) -> TemplateResponse | None:
+        """Check the selected suggestions, after a preview of the sheet."""
+        return self._review(
+            request,
+            queryset,
+            action="check_suggestions",
+            verb="Check",
+            preview=place_suggestions.preview_check,
+            refusal=place_suggestions.check_refusal,
+            apply=place_suggestions.check,
+        )
+
+    @admin.action(description="Reject the selected suggestions")
+    def reject_suggestions(
+        self, request: HttpRequest, queryset: QuerySet[PlaceSuggestion]
+    ) -> TemplateResponse | None:
+        """Reject the selected suggestions, after a preview; senders are emailed."""
+        return self._review(
+            request,
+            queryset,
+            action="reject_suggestions",
+            verb="Reject",
+            preview=place_suggestions.preview_reject,
+            refusal=place_suggestions.reject_refusal,
+            apply=place_suggestions.reject,
+        )

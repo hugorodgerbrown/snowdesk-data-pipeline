@@ -10,6 +10,12 @@ region's bulletin row, the weather borrowed from the nearest curated point
 point" fact credits OpenStreetMap for a place imported from it. Once a resort is created
 at it the sheet is the resort's; a removed place is a 404.
 
+SNOW-1610: readers' suggestions. An open one shows in amber, "From a skier ·
+unchecked" to others and "You · unchecked" to its sender, the reader's own
+before the newest; a checked one reads "From skiers · checked", loses its
+Add and lights Described; a rejected one is gone; no response names a
+sender; "Not a ski village?" reads as sent for its sender alone.
+
 Kept apart from tests/map/test_place_sheet.py, which covers the resort and
 saved-pin kinds and is long already.
 """
@@ -26,17 +32,19 @@ from django.utils import timezone
 
 from apps.accounts.identity import PRINCIPAL_RESPONSE_HEADER
 from apps.favourites.models import Favourite
-from apps.locations.models import Location
+from apps.locations.models import Location, PlaceSuggestion
 from tests.factories import (
     AccountFactory,
     FavouriteFactory,
     LocationFactory,
     MajorRegionFactory,
     MicroRegionFactory,
+    PlaceSuggestionFactory,
     RegionDayRatingFactory,
     ResortFactory,
     ResortLocationFactory,
     SubRegionFactory,
+    UserFactory,
     WeatherFactory,
 )
 
@@ -240,3 +248,238 @@ def test_a_reader_who_saved_it_sees_the_filled_star(
     assert response["Cache-Control"] == "private, no-cache"
     assert response[PRINCIPAL_RESPONSE_HEADER]
     assert Favourite.objects.count() == 1
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1610: readers' suggestions
+# ---------------------------------------------------------------------------
+
+FIELD = PlaceSuggestion.FIELD
+STATUS = PlaceSuggestion.STATUS
+
+
+def _row(content: str, key: str) -> str:
+    """Return one fact row's markup, from its testid to its ``</dd>``."""
+    match = re.search(rf'data-testid="resort-facts-{key}"(.*?)</dd>', content, re.S)
+    assert match is not None, key
+    return match.group(1)
+
+
+def _reached(content: str) -> list[str]:
+    """Return the ladder's lit steps."""
+    ladder = re.search(r'data-testid="place-status-ladder">(.*?)</ol>', content, re.S)
+    assert ladder is not None
+    return [
+        step
+        for tag, step in re.findall(
+            r'(<li\b[^>]*data-step="(\w+)"[^>]*>)', ladder.group(1), re.S
+        )
+        if "data-reached" in tag
+    ]
+
+
+def _signed_in(client: Client) -> Any:
+    """Sign a fresh reader in and return their user."""
+    user = UserFactory.create(is_staff=False)
+    client.force_login(user)
+    return user
+
+
+def test_every_suggestable_fact_has_an_add_and_pistes_has_none(
+    client: Client, place: Location
+) -> None:
+    """Lifts, both heights, website and why it matters; never Pistes."""
+    _signed_in(client)
+    content = _get(client, place.short_id).content.decode()
+
+    for key in ("lifts", "base_height", "top_height", "website", "why_it_matters"):
+        assert "data-suggest-toggle" in _row(content, key), key
+        assert f'id="place-suggest-{key}"' in _row(content, key)
+    assert "data-suggest-toggle" not in _row(content, "pistes")
+    assert "Not known yet" in _row(content, "pistes")
+
+
+def test_a_signed_out_reader_gets_the_sign_in_link(
+    client: Client, place: Location
+) -> None:
+    """Add is the sign-in link, and there is no form."""
+    content = _get(client, place.short_id).content.decode()
+
+    assert "data-suggest-signin" in _row(content, "lifts")
+    assert "data-suggest-toggle" not in content
+    assert "data-place-suggest-form" not in content
+
+
+def test_an_open_suggestion_is_amber_from_a_skier_to_others(
+    client: Client, place: Location
+) -> None:
+    """Another reader sees the value tagged "From a skier · unchecked"."""
+    PlaceSuggestionFactory.create(location=place, field=FIELD.TOP_HEIGHT, value="2300")
+    _signed_in(client)
+
+    row = _row(_get(client, place.short_id).content.decode(), "top_height")
+
+    assert "2,300 m" in row
+    assert "text-status-warning-text" in row
+    assert "From a skier · unchecked" in _text(row)
+    assert "data-mine" not in row
+    assert "data-suggest-toggle" in row
+
+
+def test_the_sender_sees_you_unchecked(client: Client, place: Location) -> None:
+    """Their own suggestion reads "You · unchecked"."""
+    user = _signed_in(client)
+    PlaceSuggestionFactory.create(location=place, user=user, value="12")
+
+    row = _row(_get(client, place.short_id).content.decode(), "lifts")
+
+    assert "You · unchecked" in _text(row)
+    assert "data-mine" in row
+
+
+def test_a_signed_out_reader_sees_from_a_skier(client: Client, place: Location) -> None:
+    """Even a suggestion whose sender's account is gone is not "You"."""
+    PlaceSuggestionFactory.create(location=place, user=None, value="12")
+
+    row = _row(_get(client, place.short_id).content.decode(), "lifts")
+
+    assert "From a skier · unchecked" in _text(row)
+
+
+def test_the_readers_own_beats_the_newest(client: Client, place: Location) -> None:
+    """Own if they sent one, otherwise the newest open one."""
+    user = _signed_in(client)
+    PlaceSuggestionFactory.create(location=place, user=user, value="7")
+    PlaceSuggestionFactory.create(location=place, value="9")
+
+    mine = _row(_get(client, place.short_id).content.decode(), "lifts")
+    client.logout()
+    theirs = _row(_get(client, place.short_id).content.decode(), "lifts")
+
+    assert "7" in _text(mine) and "You · unchecked" in _text(mine)
+    assert "9" in _text(theirs) and "From a skier" in _text(theirs)
+
+
+def test_no_response_names_a_sender(client: Client, place: Location) -> None:
+    """Neither the sender's address nor their source reaches any reader."""
+    sender = UserFactory.create(is_staff=False, email="sender@example.com")
+    PlaceSuggestionFactory.create(
+        location=place, user=sender, value="12", source="Hidden source A"
+    )
+    PlaceSuggestionFactory.create(
+        location=place,
+        user=sender,
+        field=FIELD.WEBSITE,
+        value="https://bruson.ch",
+        source="Hidden source B",
+        status=STATUS.CHECKED,
+    )
+
+    responses = [_get(client, place.short_id).content.decode()]
+    _signed_in(client)
+    responses.append(_get(client, place.short_id).content.decode())
+    client.force_login(sender)
+    responses.append(_get(client, place.short_id).content.decode())
+
+    for content in responses:
+        assert "sender@example.com" not in content
+        assert "Hidden source" not in content
+
+
+def test_a_checked_fact_reads_checked_with_no_add(
+    client: Client, place: Location
+) -> None:
+    """The value, "From skiers · checked", and no Add — and no source."""
+    PlaceSuggestionFactory.create(
+        location=place,
+        field=FIELD.WEBSITE,
+        value="https://bruson.ch",
+        source="The tourist office",
+        status=STATUS.CHECKED,
+    )
+    _signed_in(client)
+
+    content = _get(client, place.short_id).content.decode()
+    row = _row(content, "website")
+
+    assert 'href="https://bruson.ch"' in row
+    assert "From skiers · checked" in _text(row)
+    assert "data-suggest-toggle" not in row
+    assert "unchecked" not in row
+    assert "The tourist office" not in content
+
+
+def test_an_unchecked_website_is_not_a_link(client: Client, place: Location) -> None:
+    """Nobody has looked at where it goes yet."""
+    PlaceSuggestionFactory.create(
+        location=place, field=FIELD.WEBSITE, value="https://bruson.ch"
+    )
+
+    row = _row(_get(client, place.short_id).content.decode(), "website")
+
+    assert "https://bruson.ch" in row
+    assert 'href="https://bruson.ch"' not in row
+
+
+def test_why_it_matters_reads_as_prose(client: Client, place: Location) -> None:
+    """The sentence takes the notes layout, label above."""
+    PlaceSuggestionFactory.create(
+        location=place,
+        field=FIELD.WHY_IT_MATTERS,
+        value="Quiet slopes & short queues.",
+        status=STATUS.CHECKED,
+    )
+
+    row = _row(_get(client, place.short_id).content.decode(), "why_it_matters")
+
+    assert "leading-prose" in row
+    assert "Quiet slopes &amp; short queues." in row
+
+
+def test_described_lights_only_on_a_checked_fact(
+    client: Client, place: Location
+) -> None:
+    """An open suggestion never lights it; a checked one does."""
+    suggestion = PlaceSuggestionFactory.create(location=place)
+    assert _reached(_get(client, place.short_id).content.decode()) == ["located"]
+
+    PlaceSuggestion.objects.filter(pk=suggestion.pk).update(status=STATUS.CHECKED)
+
+    assert _reached(_get(client, place.short_id).content.decode()) == [
+        "located",
+        "described",
+    ]
+
+
+def test_a_rejected_suggestion_is_gone(client: Client, place: Location) -> None:
+    """The row is back to "Not known yet"."""
+    PlaceSuggestionFactory.create(location=place, value="12", status=STATUS.REJECTED)
+
+    row = _row(_get(client, place.short_id).content.decode(), "lifts")
+
+    assert "Not known yet" in row
+    assert "unchecked" not in row
+
+
+def test_not_a_ski_village_reads_as_sent_for_its_sender_alone(
+    client: Client, place: Location
+) -> None:
+    """The sender sees it sent; another reader still sees the offer."""
+    user = _signed_in(client)
+    PlaceSuggestionFactory.create(
+        location=place, user=user, field=FIELD.REMOVAL, value=""
+    )
+
+    mine = _get(client, place.short_id).content.decode()
+    _signed_in(client)
+    theirs = _get(client, place.short_id).content.decode()
+    client.logout()
+    signed_out = _get(client, place.short_id).content.decode()
+
+    assert 'data-testid="place-removal-sent"' in mine
+    assert 'aria-controls="place-suggest-removal"' not in mine
+    assert 'data-testid="place-removal-sent"' not in theirs
+    assert 'aria-controls="place-suggest-removal"' in theirs
+    assert 'data-testid="place-removal-sent"' not in signed_out
+    assert "Not a ski village?" in signed_out
+    assert 'value="REMOVAL"' in theirs

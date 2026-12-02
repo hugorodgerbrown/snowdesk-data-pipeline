@@ -1,0 +1,18 @@
+{% load i18n %}{% comment %}
+locations/emails/suggestion_rejected.txt — the email a reader gets when staff
+reject their suggestion for a place (SNOW-1610,
+apps.locations.services.place_suggestions.send_suggestion_rejected).
+
+Context: place_name, fact (the fact's label), value (as the sheet showed it),
+removal (True for "Not a ski village?"), map_url. Plain text, so not
+escaped: a reader's apostrophe reads as one in a mail client.
+{% endcomment %}{% autoescape off %}{% if removal %}{% blocktrans trimmed with place=place_name %}
+    Thank you for telling us that {{ place }} is not a ski village. We looked into it and are keeping it on the map for now.
+{% endblocktrans %}{% else %}{% blocktrans trimmed with place=place_name fact=fact value=value %}
+    Thank you for suggesting a fact for {{ place }}: {{ fact }}, {{ value }}. We looked into it and did not accept it, so it no longer shows on the map.
+{% endblocktrans %}
+
+{% trans "You are welcome to suggest it again with another source:" %} {{ map_url }}{% endif %}
+
+---
+{% trans "You get this because you sent a suggestion to Snowdesk." %}{% endautoescape %}

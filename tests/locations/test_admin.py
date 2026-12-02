@@ -19,6 +19,8 @@ Covers:
   - The weather coverage column, the gaps filter, and the backfill action —
     including that the per-run cap says what it skipped.
   - SNOW-1609: the PlaceCandidate changelist and change form render.
+  - SNOW-1610: the PlaceSuggestion queue names each sender; Check and
+    Reject show a preview first and apply only once confirmed; staff only.
 """
 
 import datetime
@@ -26,18 +28,20 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from django.core import mail
 from django.forms.models import model_to_dict
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.locations.models import Location
+from apps.locations.models import Location, PlaceSuggestion
 from apps.weather.models import Weather
 from apps.weather.services import backfill
 from apps.weather.services.reference import mirror_reference_locations
 from tests.factories import (
     LocationFactory,
     PlaceCandidateFactory,
+    PlaceSuggestionFactory,
     ResortFactory,
     ResortLocationFactory,
     UserFactory,
@@ -543,3 +547,150 @@ class TestPlaceCandidateAdmin:
         )
         assert response.status_code == 200
         assert "Shares" in response.content.decode()
+
+
+@pytest.mark.django_db
+class TestPlaceSuggestionAdmin:
+    """PlaceSuggestionAdmin — readers' facts for places (SNOW-1610)."""
+
+    @staticmethod
+    def _act(client: Client, action: str, suggestions: list[Any], confirm: bool) -> Any:
+        """Post an action on the changelist, as the admin's form does."""
+        data: dict[str, Any] = {
+            "action": action,
+            "_selected_action": [suggestion.pk for suggestion in suggestions],
+        }
+        if confirm:
+            data["confirm"] = "yes"
+        return client.post(
+            reverse("admin:locations_placesuggestion_changelist"), data, follow=True
+        )
+
+    def test_a_suggestion_cannot_be_added_here(self, staff_client: Client) -> None:
+        """A suggestion comes only from a reader, so the add view is refused."""
+        response = staff_client.get(reverse("admin:locations_placesuggestion_add"))
+
+        assert response.status_code == 403
+
+    def test_an_edit_cannot_change_a_suggestion(self, staff_client: Client) -> None:
+        """Every field is read-only, so a post cannot publish an unvalidated value."""
+        suggestion = PlaceSuggestionFactory.create(
+            location=LocationFactory.create(place=True),
+            field=PlaceSuggestion.FIELD.WEBSITE,
+            value="https://bruson.ch",
+            status=PlaceSuggestion.STATUS.CHECKED,
+        )
+        url = reverse("admin:locations_placesuggestion_change", args=[suggestion.pk])
+
+        staff_client.post(
+            url,
+            {
+                "field": PlaceSuggestion.FIELD.WEBSITE,
+                "value": "javascript:alert(1)",
+                "source": "edited",
+            },
+        )
+
+        suggestion.refresh_from_db()
+        assert suggestion.value == "https://bruson.ch"
+        assert suggestion.source != "edited"
+
+    def test_the_queue_names_the_place_fact_value_source_and_sender(
+        self, staff_client: Client
+    ) -> None:
+        """The admin is the one surface that shows who sent it."""
+        PlaceSuggestionFactory.create(
+            location=LocationFactory.create(place=True, name="Bruson"),
+            value="12",
+            source="Lift map",
+            user=UserFactory.create(is_staff=False, email="sender@example.com"),
+        )
+
+        content = staff_client.get(
+            reverse("admin:locations_placesuggestion_changelist")
+        ).content.decode()
+
+        for text in ("Bruson", "Lifts", "12", "Lift map", "sender@example.com"):
+            assert text in content
+
+    def test_check_previews_first_and_writes_nothing(
+        self, staff_client: Client
+    ) -> None:
+        """The preview says what the sheet will show, and who sent it."""
+        suggestion = PlaceSuggestionFactory.create(
+            field=PlaceSuggestion.FIELD.TOP_HEIGHT,
+            value="2300",
+            user=UserFactory.create(is_staff=False, email="sender@example.com"),
+        )
+
+        response = self._act(staff_client, "check_suggestions", [suggestion], False)
+
+        content = response.content.decode()
+        assert 'data-testid="suggestion-preview"' in content
+        assert "2,300 m" in content
+        assert "From skiers · checked" in content
+        assert "sender@example.com" in content
+        suggestion.refresh_from_db()
+        assert suggestion.status == PlaceSuggestion.STATUS.OPEN
+
+    def test_check_once_confirmed(self, staff_client: Client) -> None:
+        """Confirmed, the suggestion is checked and audited."""
+        suggestion = PlaceSuggestionFactory.create()
+
+        response = self._act(staff_client, "check_suggestions", [suggestion], True)
+
+        assert "Checked 1 suggestion(s)." in response.content.decode()
+        suggestion.refresh_from_db()
+        assert suggestion.status == PlaceSuggestion.STATUS.CHECKED
+        assert suggestion.checked_by is not None
+
+    def test_a_refused_check_is_reported_and_the_rest_go_ahead(
+        self, staff_client: Client
+    ) -> None:
+        """A second value for a checked fact is refused, in the preview too."""
+        place = LocationFactory.create(place=True, name="Bruson")
+        PlaceSuggestionFactory.create(
+            location=place, status=PlaceSuggestion.STATUS.CHECKED
+        )
+        refused = PlaceSuggestionFactory.create(location=place, value="14")
+        fine = PlaceSuggestionFactory.create(
+            location=place, field=PlaceSuggestion.FIELD.WEBSITE, value="https://a.ch"
+        )
+
+        preview = self._act(staff_client, "check_suggestions", [refused, fine], False)
+        assert 'data-testid="suggestion-refusal"' in preview.content.decode()
+
+        response = self._act(staff_client, "check_suggestions", [refused, fine], True)
+
+        content = response.content.decode()
+        assert "already checked" in content
+        assert "Checked 1 suggestion(s)." in content
+        fine.refresh_from_db()
+        assert fine.status == PlaceSuggestion.STATUS.CHECKED
+
+    def test_reject_previews_then_rejects_and_emails(
+        self,
+        staff_client: Client,
+        django_capture_on_commit_callbacks: Any,
+    ) -> None:
+        """The sender is told, once confirmed."""
+        suggestion = PlaceSuggestionFactory.create()
+        preview = self._act(staff_client, "reject_suggestions", [suggestion], False)
+        assert "emailed" in preview.content.decode()
+
+        with django_capture_on_commit_callbacks(execute=True):
+            self._act(staff_client, "reject_suggestions", [suggestion], True)
+
+        suggestion.refresh_from_db()
+        assert suggestion.status == PlaceSuggestion.STATUS.REJECTED
+        assert len(mail.outbox) == 1
+
+    def test_a_reader_cannot_reach_it(self) -> None:
+        """Staff only: a signed-in reader is sent to the admin's sign-in."""
+        client = Client()
+        client.force_login(UserFactory.create(is_staff=False))
+
+        response = client.get(reverse("admin:locations_placesuggestion_changelist"))
+
+        assert response.status_code == 302
+        assert "/login/" in response["Location"]

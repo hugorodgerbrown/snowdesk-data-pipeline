@@ -4555,6 +4555,41 @@ def test_layer_tuning_is_offered_to_staff() -> None:
     )
 
 
+# Each zoom row's default, and how far out it reaches: the map's own minimum,
+# z4, but for the terrain, whose tiles are asked for only from z11.
+_LAYER_TUNING_ZOOMS = {
+    "regionSelectUpTo": (4, 10),
+    "skiToursFrom": (4, 9),
+    "restZonesFrom": (4, 10),
+    "terrainFrom": (11, 11),
+    "routeSlopesFrom": (4, 14),
+    "dangerLevelsFrom": (4, 10),
+    "routeNumbersFrom": (4, 11),
+    "routeEndsFrom": (4, 10),
+    "resortNamesFrom": (4, 10),
+    "favouriteNamesFrom": (4, 8),
+}
+
+
+@pytest.mark.django_db
+def test_layer_tuning_zooms_reach_z4_and_tick_their_default() -> None:
+    """Every zoom slider but the terrain's reaches z4, so staff can judge where
+    each mark stops being readable, and a tick on its track marks the default.
+    """
+    content = _layer_tuning_map(staff=True)
+    for name, (low, default) in _LAYER_TUNING_ZOOMS.items():
+        start = content.index(f'id="map-layer-tuning-{name}"')
+        tag = content[start : content.index(">", start)]
+        assert f'min="{low}"' in tag, name
+        assert f'value="{default}"' in tag, name
+        assert f'list="map-layer-tuning-{name}-default"' in tag, name
+        assert re.search(
+            rf'<datalist id="map-layer-tuning-{name}-default">\s*'
+            rf'<option value="{default}">',
+            content,
+        ), name
+
+
 @pytest.mark.django_db
 def test_layer_tuning_is_hidden_from_a_reader_who_is_not_staff() -> None:
     """A signed-in reader who is not staff sees none of it."""

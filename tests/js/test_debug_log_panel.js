@@ -1,6 +1,7 @@
 /*
  * tests/js/test_debug_log_panel.js — Vitest unit tests for
- * static/js/debug_log_panel.js's two ways IN (SNOW-812, SNOW-921, SNOW-1415).
+ * static/js/debug_log_panel.js's ways IN (SNOW-812, SNOW-921, SNOW-1415, and
+ * the network menu's Debug log switch, 2 Dec 2026).
  *
  * The panel's painting is covered indirectly by the recorder's own tests;
  * what is asserted here is the part SNOW-921 added and the part it changed,
@@ -24,7 +25,8 @@ const MODULE = '../../static/js/debug_log_panel.js';
 
 /**
  * The markup the reader binds against: includes/_debug_log_panel.html's
- * handle and body, plus the /offline/ page's "Open debug log" button.
+ * body, the network menu's Debug log switch and the /offline/ page's
+ * "Open debug log" button.
  *
  * Trimmed to the elements this module actually looks up — the filter,
  * Copy and Clear are covered by the recorder's own contract — but the
@@ -33,18 +35,17 @@ const MODULE = '../../static/js/debug_log_panel.js';
  */
 function buildFixture() {
   document.body.innerHTML = `
+    <input id="nav-debug-log" type="checkbox" role="switch">
     <div data-testid="offline-debug-controls">
       <button type="button" data-open-debug-log>Open debug log</button>
     </div>
     <div id="debug-log">
-      <button id="debug-log-handle" type="button" aria-expanded="false">
-        <span id="debug-log-count">0</span>
-      </button>
       <div id="debug-log-body" hidden>
         <input id="debug-log-enabled" type="checkbox">
         <select id="debug-log-filter"><option value=""></option></select>
         <span id="debug-log-status"></span>
         <button id="debug-log-close" type="button">×</button>
+        <div id="debug-log-resize" role="separator" tabindex="0"></div>
         <ol id="debug-log-list"></ol>
       </div>
       <template id="debug-log-strings-template">
@@ -86,7 +87,18 @@ function panelOpen() {
   return !document.getElementById('debug-log-body').hidden;
 }
 
-/** The /offline/ page's "Open debug log" button. */
+/** The network menu's Debug log switch. */
+function debugSwitch() {
+  return document.getElementById('nav-debug-log');
+}
+
+/** Flip the switch the way a press does: set it, then fire ``change``. */
+function switchOn(on) {
+  debugSwitch().checked = on;
+  debugSwitch().dispatchEvent(new Event('change'));
+}
+
+/** An ``[data-open-debug-log]`` way in: /offline/'s button or the network menu's row. */
 function menuRow() {
   return document.querySelector('[data-open-debug-log]');
 }
@@ -129,21 +141,6 @@ describe('the /offline/ entry point (SNOW-921, moved by SNOW-1415)', () => {
     expect(panelOpen()).toBe(true);
   });
 
-  it('leaves the pill a toggle, which is what a pill is for', async () => {
-    // The contrast is deliberate: the handle is the panel's own chrome and
-    // sits next to it, so pressing it again to put it away is the obvious
-    // reading. Asserted here so a later pass cannot "make them consistent"
-    // without meeting the argument above.
-    await loadPanel();
-    const handle = document.getElementById('debug-log-handle');
-
-    handle.click();
-    expect(panelOpen()).toBe(true);
-
-    handle.click();
-    expect(panelOpen()).toBe(false);
-  });
-
   it('binds nothing when the recorder is absent', async () => {
     // Both the row and this script are gated on the ``debug_log`` waffle
     // flag, but a shell cached across a flag change can still render one
@@ -167,7 +164,114 @@ describe('the /offline/ entry point (SNOW-921, moved by SNOW-1415)', () => {
     await loadPanel();
 
     expect(panelOpen()).toBe(false);
-    document.getElementById('debug-log-handle').click();
+    switchOn(true);
     expect(panelOpen()).toBe(true);
+  });
+});
+
+describe("the network menu's Debug log switch (Hugo, 2 Dec 2026)", () => {
+  it('turns the drawer on and off', async () => {
+    // The drawer has no handle of its own: Hugo called the corner pill
+    // "the most annoying part". The switch is its on/off.
+    await loadPanel();
+
+    switchOn(true);
+    expect(panelOpen()).toBe(true);
+
+    switchOn(false);
+    expect(panelOpen()).toBe(false);
+  });
+
+  it('follows the drawer when another way in or out moves it', async () => {
+    // The ×, and /offline/'s button, change the drawer without touching the
+    // switch; a switch left on over a closed drawer would lie.
+    await loadPanel();
+
+    menuRow().click();
+    expect(debugSwitch().checked).toBe(true);
+
+    document.getElementById('debug-log-close').click();
+    expect(debugSwitch().checked).toBe(false);
+  });
+
+  it('starts on when the drawer was left open', async () => {
+    localStorage.setItem('pwa.debugLog.open', '1');
+    await loadPanel();
+
+    expect(panelOpen()).toBe(true);
+    expect(debugSwitch().checked).toBe(true);
+  });
+
+  it('is optional, for a page with no network menu', async () => {
+    debugSwitch().remove();
+    await loadPanel();
+
+    menuRow().click();
+    expect(panelOpen()).toBe(true);
+  });
+});
+
+describe('the resize edge (Hugo, 2 Dec 2026)', () => {
+  /** Press ``key`` on the drawer's top edge. */
+  function press(key) {
+    document
+      .getElementById('debug-log-resize')
+      .dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  }
+
+  /** The list's inline height, which is what the edge sets. */
+  function listHeight() {
+    return document.getElementById('debug-log-list').style.height;
+  }
+
+  it('restores the height this device chose', async () => {
+    localStorage.setItem('pwa.debugLog.height', '300');
+    await loadPanel();
+
+    expect(listHeight()).toBe('300px');
+  });
+
+  it('clamps a remembered height to the viewport', async () => {
+    // A height saved on a tall screen must not push the page off a short one.
+    localStorage.setItem('pwa.debugLog.height', '99999');
+    await loadPanel();
+
+    expect(listHeight()).toBe(`${Math.round(window.innerHeight * 0.8)}px`);
+  });
+
+  it('grows with the up arrow, never below the floor, and remembers', async () => {
+    // jsdom lays nothing out, so the list measures 0 and one step lands on
+    // the 80px floor: the drawer can be made small but never vanish.
+    await loadPanel();
+
+    press('ArrowUp');
+
+    expect(listHeight()).toBe('80px');
+    expect(localStorage.getItem('pwa.debugLog.height')).not.toBeNull();
+  });
+
+  it('re-clamps when the viewport shrinks, and gives it back', async () => {
+    // Codex on #1821: a height chosen in portrait must not swallow the map
+    // once the phone turns to landscape.
+    localStorage.setItem('pwa.debugLog.height', '500');
+    await loadPanel();
+    expect(listHeight()).toBe('500px');
+    const tall = window.innerHeight;
+
+    window.innerHeight = 400;
+    window.dispatchEvent(new Event('resize'));
+    expect(listHeight()).toBe('320px');
+
+    window.innerHeight = tall;
+    window.dispatchEvent(new Event('resize'));
+    expect(listHeight()).toBe('500px');
+  });
+
+  it('ignores other keys', async () => {
+    await loadPanel();
+
+    press('Enter');
+
+    expect(listHeight()).toBe('');
   });
 });

@@ -12,6 +12,15 @@ choice made here and persisted (localStorage + a ``debug.enabled``
 meta:app row + a postMessage to the service worker), so holding the flag
 costs nothing until somebody switches the trace on.
 
+Since 2 Dec 2026 (Hugo) it is a DRAWER, docked under the site footer like a
+browser console, not a floating card: base.html renders it straight after
+the footer, in flow, so opening it takes its height from the page instead of
+covering it. On the map, whose body is a 100dvh flex column, that shrinks
+#map; on a scrolling page ``sticky bottom-0`` keeps it on screen. In the
+installed phone app it sits on the tab bar (``--app-tabbar-h``). It has no
+handle: the network menu's Debug log switch turns it on and off (Hugo
+removed the corner pill as "the most annoying part").
+
 Why an on-page panel rather than the console: the failures worth chasing
 here happen on a phone, offline, often mid-download — with no devtools
 attached and no way to attach any. Copy puts the whole trace on the
@@ -19,25 +28,32 @@ clipboard so it can be pasted into a Linear comment from the device that
 produced it.
 {% endcomment %}
 {% load i18n static %}
-<div id="debug-log" data-testid="debug-log-panel" class="fixed bottom-2 left-2 z-50 font-mono text-xs">
-    {# Collapsed state: a single pill. Deliberately small and low-contrast — #}
-    {# it sits on every page for everyone in the group, so it must not read  #}
-    {# as part of the product.                                               #}
-    <button
-        id="debug-log-handle"
-        type="button"
-        aria-expanded="false"
-        aria-controls="debug-log-body"
-        class="rounded-pill border border-border bg-card px-2 py-1 text-text-3 shadow-sm"
-    >
-        <span aria-hidden="true">▚</span>
-        <span id="debug-log-count">0</span>
-    </button>
+<div
+    id="debug-log"
+    data-testid="debug-log-panel"
+    class="sticky bottom-[var(--app-tabbar-h,0px)] z-50 flex-none font-mono text-xs"
+>
+    {# Shown and hidden by the network menu's Debug log switch. No handle  #}
+    {# and nothing floating over the page (Hugo, 2 Dec 2026).              #}
     <div
         id="debug-log-body"
         hidden
-        class="mt-1 flex w-[min(92vw,44rem)] flex-col rounded-card border border-border bg-card shadow-lg"
+        class="flex w-full flex-col border-t border-border-strong bg-card"
     >
+        {# The top edge resizes the drawer, as a console's does (Hugo, 2 Dec  #}
+        {# 2026): drag it, or focus it and use the arrow keys. The height is  #}
+        {# remembered per device by static/js/debug_log_panel.js.             #}
+        <div
+            id="debug-log-resize"
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="{% translate 'Resize debug log' %}"
+            tabindex="0"
+            data-testid="debug-log-resize"
+            class="flex h-3 cursor-ns-resize touch-none items-center justify-center"
+        >
+            <span aria-hidden="true" class="block h-1 w-9 rounded-pill bg-border-strong"></span>
+        </div>
         <div class="flex items-center gap-2 border-b border-border px-2 py-1.5">
             <label class="flex items-center gap-1 text-text-1">
                 <input id="debug-log-enabled" type="checkbox" class="h-3 w-3">
@@ -73,9 +89,11 @@ produced it.
                 {% include "includes/_icon_close.html" with size=16 only %}
             </button>
         </div>
-        {# max-h rather than a fixed height: a short trace should not leave a #}
-        {# tall empty box over the map it is describing.                      #}
-        <ol id="debug-log-list" class="m-0 max-h-[40vh] list-none overflow-y-auto overflow-x-auto p-0"></ol>
+        {# A set height, as a browser console has: the drawer takes its room  #}
+        {# from the page rather than growing and shrinking with the trace, so #}
+        {# the map above it does not jump as rows arrive. 35dvh until the    #}
+        {# reader drags the edge above; then the height they chose.          #}
+        <ol id="debug-log-list" class="m-0 h-[35dvh] list-none overflow-y-auto overflow-x-auto p-0"></ol>
     </div>
     {# SNOW-620: server-translated copy, read back by debug_log_panel.js. #}
     <template id="debug-log-strings-template">

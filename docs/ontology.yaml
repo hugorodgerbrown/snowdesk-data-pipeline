@@ -103,6 +103,20 @@ concepts:
     not: [candidate resort, resort candidate, pending resort]
     why: docs/decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md
 
+  PlaceSuggestion:
+    is: A fact a signed-in reader suggested for a listed place, with its source — lifts, base lift height, top lift height, website or why it matters — or their "Not a ski village?"; shown at once as unchecked until staff check or reject it.
+    code: apps.locations.models.PlaceSuggestion; apps.locations.services.place_suggestions (suggest, check, reject); apps.map.place_suggest; apps.mcp_server.place_tools (list_place_suggestions, check_place_suggestion, reject_place_suggestion)
+    facets:
+      field: LIFTS | BASE_HEIGHT | TOP_HEIGHT | WEBSITE | WHY_IT_MATTERS | REMOVAL ("Not a ski village?")
+      status: OPEN (shown unchecked) | CHECKED (the fact's value; lights Described) | REJECTED (gone; the sender is emailed)
+    rel:
+      for: ListedPlace (deleted with it)
+      sent_by: an account (named to staff only; "You" to its sender, "a skier" to everyone else)
+    rule: One OPEN per reader, place and fact; one CHECKED per place and fact; one REMOVAL per reader and place. At most 10 a reader in any 24 hours. A checked REMOVAL unlists the place as remove_place does. User data, never synced.
+    say: [suggestion, place suggestion, unchecked / checked]
+    not: [edit, correction, review, report (a FieldObservation)]
+    why: docs/decisions/place-suggestions-are-unchecked-until-staff-check-them.md
+
   Resort:
     is: A curated named area people ski in or tour from, with a pin and curated facts.
     code: apps.regions.models.Resort
@@ -362,7 +376,8 @@ concepts:
     rule: Written only in the ingest service (Source* rows), synced one way into each instance's read-only tables.
     members: [Bulletin, RenderModel, DayRating, Weather, curated Location, ListedPlace, Resort, Pass, SkiTour, SkiSegment]
   UserData:
-    is: Accounts, favourites, routes and shares, trips, downloads, observations, user-minted Locations. Never leaves its instance.
+    is: Accounts, favourites, routes and shares, trips, downloads, observations, place suggestions, user-minted Locations. Never leaves its instance.
+    note: Community reports and place suggestions are seen by signed-out visitors yet stay user data — the two exceptions to ReferenceData's test.
 
 # ---------------------------------------------------------------------------
 # Words that mean more than one thing here. Never use them bare.

@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-11-30
+last-reviewed: 2026-12-02
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -470,7 +470,7 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 7 | Zoom out to z9 and keep scrolling out | The zoom stops, and one line reads "3D stops here. Switch to 2D to zoom out." |
 | 8 | Tap "2D" | The relief and the tilt go, the bearing stays, OpenFreeMap comes back and `view=3d` leaves the address bar |
 | 9 | Tilt the flat map with two fingers (or ctrl-drag) | The map enters 3-D again |
-| 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark wears the 3D specs |
+| 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark is the plain text wordmark and opens the flat `/map/` |
 | 10 | In 3D, switch to Conditions | The map stays in 3D with no line; the danger colour is a light wash with a stronger coloured edge, from z9, and the rock hachures show through it |
 | 11 | Turn on "Sync with map terrain" and zoom to Saas-Fee (z12.6) | Problem terrain is painted on the slopes of the relief; at a steep pitch, check whether distant ground shows neither fill nor slopes |
 | 12 | Tap a region on the tilted map | Its sheet opens; weather symbols stand upright over the relief |
@@ -1003,9 +1003,9 @@ online at least once so the timestamp is primed.
 | 5 | In the same menu, switch **Offline mode** on | The switch is the first control under the rule, below the explanations; the symbol goes struck-through while `navigator.onLine` is still true, and the menu now reads "Offline mode — last synced …" with "You asked the app to stay offline" and a **Use the network again** button |
 | 6 | Sign out entirely and repeat step 5 | The switch is still there (SNOW-921 — it is a device preference, not an account feature), and still works. This is the step that would have been impossible before: a signed-out reader could only escape a mode the worker chose for them, never choose one |
 | 7 | Sign out and reach step 5's state via the worker's own latch (three failed reads) | The menu offers **Try reconnecting** as well as the switch; both return to `auto` |
-| 8 | With the menu open, press its "×" (top-right), then reopen it and press Escape | Each closes the menu and returns focus to the symbol; the "×" is a full 44×44 target, not a hairline glyph |
+| 8 | With the menu open, click outside it, then reopen it and press Escape | Each closes the menu and returns focus to the symbol. The menu has no "×" (Hugo, 2 Dec 2026) |
 | 9 | Watch the two small arrows beside the wifi mark while the page loads and while panning the map | The up arrow lights as requests go out and the down arrow as responses land, each for about half a second; a burst holds them lit. Leave the tab idle for a minute: they stay dark — the telemetry flush is excluded on purpose |
-| 10 | As a GRP_DEBUG member, open the menu and press **Debug log** | The menu closes and the on-device trace panel opens bottom-left. Pressing it again with the trace already open leaves it open — the row opens, it does not toggle |
+| 10 | As a GRP_DEBUG member, open the menu and switch **Debug log** on, then off | On: the trace drawer docks under the footer and the map shrinks to make room; nothing floats over the map and there is no handle. Off (or the drawer's ×): the drawer goes and the switch follows it. Signed out, the row is absent and **Offline report · View** opens /offline/ |
 
 ### Scenario P9: Offline navigation to a URL never visited
 

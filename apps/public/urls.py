@@ -84,7 +84,13 @@ from django.views.decorators.cache import never_cache
 from django.views.generic import RedirectView
 
 from apps.design_system import views as design_system_views
-from apps.map import map_3d, place_sheet, region_sheet, views as map_views
+from apps.map import (
+    map_3d,
+    place_sheet,
+    place_suggest,
+    region_sheet,
+    views as map_views,
+)
 
 from . import alert_views, debug_views, views
 from .feeds import CountryBulletinFeed
@@ -340,6 +346,12 @@ urlpatterns += [
         "partials/place-sheet/place/<short_id:short_id>/",
         place_sheet.place_sheet_partial,
         name="place_sheet_partial",
+    ),
+    # SNOW-1610: a reader's suggestion for a listed place's fact.
+    path(
+        "partials/place-sheet/place/<short_id:short_id>/suggest/",
+        place_suggest.place_suggest_partial,
+        name="place_suggest",
     ),
     # SNOW-1395: the sheet a tap on the locate-me dot opens.
     path(

@@ -78,6 +78,7 @@ public:slopes_notice_key_partial  partials/slopes-notice-key/<region_id:region_i
 public:resort_sheet_partial  partials/place-sheet/resort/<slug:slug>/  apps.map.place_sheet.resort_sheet_partial
 public:favourite_sheet_partial  partials/place-sheet/favourite/<uuid:uuid>/  apps.map.place_sheet.favourite_sheet_partial
 public:place_sheet_partial  partials/place-sheet/place/<short_id:short_id>/  apps.map.place_sheet.place_sheet_partial
+public:place_suggest  partials/place-sheet/place/<short_id:short_id>/suggest/  apps.map.place_suggest.place_suggest_partial
 public:location_sheet_partial  partials/place-sheet/location/  apps.map.place_sheet.location_sheet_partial
 public:season_partial  partials/season/<region_id:region_id>/  apps.public.views.season_calendar_partial
 public:region_root  <region_id:region_id>/  apps.public.views.bulletin_detail
