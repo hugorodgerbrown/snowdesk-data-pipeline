@@ -767,7 +767,10 @@ describe('base layer top-up', () => {
     await runAndSettle(d, options());
 
     expect(calls).not.toContain('warmCache:base-openfreemap_liberty');
-    expect(d.finishBaseLayer).not.toHaveBeenCalled();
+    // SNOW-1473: no fetch, only the record told it is whole (no result).
+    expect(d.finishBaseLayer).toHaveBeenCalledTimes(1);
+    expect(d.finishBaseLayer.mock.calls[0][0]).toBeNull();
+    expect(d.finishBaseLayer.mock.calls[0][1].urls).toEqual([]);
   });
 
   it('does nothing when the style has no base layer to fetch', async () => {

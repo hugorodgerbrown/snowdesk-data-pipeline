@@ -582,4 +582,15 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
       bucket.set(osm, size);
     }
   });
+
+  it('knows on its first price after a page load that the overview is held', async () => {
+    // A fresh page over a device that holds the overview whole: the read
+    // starts as the page does, so the first ask is already right.
+    const layers = (await window.pwaDb.get('meta:app', 'basemap.baseLayers')).value;
+    expect(layers.find((layer) => layer.basemapKey === 'swisstopo_winter-beyond').complete).toBe(true);
+    mapStub = stubMapLibre();
+    loadMapBundle();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(0);
+  });
 });

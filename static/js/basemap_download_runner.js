@@ -1119,7 +1119,13 @@
       const layer = await plan();
       // No plan is a style whose bounds do not meet the map's own extent;
       // no urls is the common case — the base layer is already complete.
-      if (!layer || !Array.isArray(layer.urls) || layer.urls.length === 0) return null;
+      if (!layer || !Array.isArray(layer.urls)) return null;
+      if (layer.urls.length === 0) {
+        // SNOW-1473: which its record is told, so a complete overview is
+        // never priced again.
+        if (typeof deps.finishBaseLayer === 'function') await deps.finishBaseLayer(null, layer);
+        return null;
+      }
       // SNOW-929: `glyphPrefix`, resolved exactly as `run` resolves it
       // above. There are TWO paths that warm a base-layer bucket — this
       // one, after an area download, and `warmBaseLayerWideBand` when a

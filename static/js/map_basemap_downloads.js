@@ -930,7 +930,8 @@ let _beyondOverviewReading = null;
  */
 async function refreshBeyondOverviewHeld() {
   const core = self.pwaBasemapDownloadCore;
-  if (!core || !window.pwaDb) return false;
+  // Nothing to read yet: left unknown, so the next ask reads again.
+  if (!core || !window.pwaDb || !window.pwaBasemapAreas) return false;
   try {
     const layers = await _readBaseLayers();
     _beyondOverviewHeld = layers.some(
@@ -941,6 +942,10 @@ async function refreshBeyondOverviewHeld() {
   }
   return _beyondOverviewHeld;
 }
+
+// SNOW-1473: read once as the page starts, with the flag on, so the first
+// price a reader sees already knows whether the overview is held.
+if (beyondOn()) beyondOverviewMb();
 
 /**
  * SNOW-1473: what the overview past the border adds to a download that
@@ -3124,6 +3129,8 @@ async function warmBaseLayerWideBand() {
       // Nothing missing — which is the answer the session cache above
       // exists to remember.
       if (plan && plan.basemapKey) WARMED_WIDE_BANDS.add(plan.basemapKey);
+      // SNOW-1473: and a record of it is complete.
+      if (plan && Array.isArray(plan.urls)) await recordBaseLayer(null, plan);
       return;
     }
     // SNOW-929: `glyphPrefix` as well, matching what an area download
@@ -3155,9 +3162,40 @@ async function warmBaseLayerWideBand() {
   }
 }
 
+/**
+ * SNOW-1473: mark one basemap's base-layer record complete, where it has
+ * one — a top-up's plan has just found nothing missing in its bucket.
+ * Best-effort, as `recordBaseLayer` is.
+ *
+ * @param {string} basemapKey
+ * @returns {Promise<void>}
+ */
+async function _markBaseLayerComplete(basemapKey) {
+  const core = self.pwaBasemapDownloadCore;
+  try {
+    const existing = await _readBaseLayers();
+    const previous = existing.find((entry) => entry && entry.basemapKey === basemapKey);
+    if (previous && previous.complete !== true) {
+      await window.pwaDb.put('meta:app', {
+        key: window.pwaBasemapAreas.BASE_LAYERS_KEY,
+        value: existing.map((entry) => (entry === previous ? { ...entry, complete: true } : entry)),
+      });
+    }
+  } catch (err) {
+    console.warn('base layer record write failed', err);
+  }
+  if (core && basemapKey === core.BEYOND_OVERVIEW_ID) await refreshBeyondOverviewHeld();
+}
+
 async function recordBaseLayer(result, plan) {
   const core = self.pwaBasemapDownloadCore;
   if (!core || !window.pwaDb || !plan || !plan.basemapKey) return;
+  // SNOW-1473: a plan that found nothing missing is a base layer checked
+  // whole, so an existing record is marked complete, and nothing else.
+  if (Array.isArray(plan.urls) && plan.urls.length === 0) {
+    await _markBaseLayerComplete(plan.basemapKey);
+    return;
+  }
   // A cancelled or wholly-failed top-up has nothing to record. A PARTIAL
   // one does: those bytes are on disk and the budget has to know.
   if (!result || !(Number(result.ok) > 0)) return;
@@ -3196,8 +3234,12 @@ async function recordBaseLayer(result, plan) {
       bytes: (Number(previous && previous.bytes) || 0) + (Number(result.bytes) || 0),
       savedAt: new Date().toISOString(),
       // SNOW-1473: whether this top-up fetched everything it planned, so
-      // a download can tell an overview it need not price again.
-      complete: !Number(result.failed),
+      // a download can tell an overview it need not price again. A
+      // cancelled run (a Cancel, going offline) or a short one is not.
+      complete:
+        result.cancelled !== true &&
+        !Number(result.failed) &&
+        Number(result.ok) >= (Array.isArray(plan.urls) ? plan.urls.length : Infinity),
     });
     await window.pwaDb.put('meta:app', {
       key: window.pwaBasemapAreas.BASE_LAYERS_KEY,
@@ -7389,7 +7431,11 @@ async function _topUpOneBaseLayerFor(areaId, resolve, stage) {
     if (!plan || !Array.isArray(plan.urls)) return null;
     // SNOW-1583 review: a plan with nothing missing is a base layer
     // checked whole.
-    if (plan.urls.length === 0) return { ok: true, parts: { base: { ok: 0, failed: 0 } }, retryable: false };
+    if (plan.urls.length === 0) {
+      // SNOW-1473: and its record says so.
+      await recordBaseLayer(null, plan);
+      return { ok: true, parts: { base: { ok: 0, failed: 0 } }, retryable: false };
+    }
     const warming = PINNED_DOWNLOAD_DEPS.warmCache(plan.urls, {
       pinned: true,
       areaId: plan.areaId,

@@ -2712,6 +2712,53 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     expect(window.caches.delete.mock.calls.filter(([name]) => String(name).includes('base-'))).toEqual([]);
   });
 
+  /** The overview's base-layer record, or undefined. */
+  const overviewRecord = () =>
+    (window.pwaDb.rows.get('basemap.baseLayers') || []).find((entry) => entry.basemapKey === 'swisstopo_winter-beyond');
+
+  it.each([
+    ['cancelled', (urls) => ({ ok: urls.length - 1, failed: 0, bytes: 1024, cancelled: true })],
+    ['short', (urls) => ({ ok: urls.length - 1, failed: 0, bytes: 1024 })],
+  ])('never marks a %s overview top-up complete', async (_label, answer) => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const worker = window.pwaWarmCache.getMockImplementation();
+    window.pwaWarmCache.mockImplementation(async (urls, opts) =>
+      opts.areaId === 'base-swisstopo_winter-beyond' ? answer(urls) : worker(urls, opts),
+    );
+    try {
+      await window.pwaBasemapDownloads.syncArea(AREA_ID);
+    } finally {
+      window.pwaWarmCache.mockImplementation(worker);
+    }
+
+    expect(overviewRecord()).toBeTruthy();
+    expect(overviewRecord().complete).toBe(false);
+    expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(19);
+  });
+
+  it('marks the overview complete once a top-up finds nothing missing', async () => {
+    const part = storedPart();
+    await seedArea(winterArea(part));
+    holdDependencies([...DEPS, ...expectedUrls(part)]);
+    const core = window.pwaBasemapDownloadCore;
+    const plan = core.beyondOverviewPlan(part, core.BEYOND_GATE, window.pwaSwisstopoExtent.EXTENT);
+    const bucket = cachesStub.openBucket(OVERVIEW_BUCKET);
+    for (const url of [...plan.deps, ...plan.osm, ...plan.relief.map((entry) => entry.url)]) bucket.add(url);
+    window.pwaDb.rows.set('basemap.baseLayers', [
+      { basemapKey: 'swisstopo_winter-beyond', band: [0, 7], bytes: 1, savedAt: '', complete: false },
+    ]);
+
+    await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    expect(window.pwaWarmCache.mock.calls.some(([, opts]) => opts.areaId === 'base-swisstopo_winter-beyond')).toBe(
+      false,
+    );
+    expect(overviewRecord().complete).toBe(true);
+    expect(window.pwaBasemapDownloads.beyondOverviewMb()).toBe(0);
+  });
+
   it('logs the overview top-ups of a sync as one base-layer stage', async () => {
     const part = storedPart();
     await seedArea(winterArea(part));
