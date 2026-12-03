@@ -383,4 +383,10 @@ jobs:
           else
             tox exec -e test -- coverage combine .coverage.shard1 .coverage.shard2 .coverage.shard3
             tox exec -e test -- coverage report --skip-covered --skip-empty
+            # CI's own timings, for rebalancing the split: when the shards
+            # drift apart, copy the printed weights into tests/shard-weights.json.
+            tox exec -e test -- python bin/test-shard --record junit-shard1.xml junit-shard2.xml junit-shard3.xml
+            echo "::group::Shard weights from this run"
+            cat tests/shard-weights.json
+            echo "::endgroup::"
           fi
