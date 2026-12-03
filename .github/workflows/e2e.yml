@@ -115,19 +115,8 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ hashFiles('uv.lock') }}
 
-      # Cache uv's download/wheel store so the tox e2e env (installed via the
-      # uv-venv-lock-runner from uv.lock — ~30 packages including shapely and
-      # cryptography) reuses wheels across runs instead of re-downloading them.
-      # Keyed on uv.lock so a dependency change busts the cache.
-      - name: Cache uv downloads
-        if: steps.tested.outputs.tested != 'true'
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/uv
-          key: uv-e2e-${{ hashFiles('uv.lock') }}
-          restore-keys: |
-            uv-e2e-
-
+      # No uv cache: restoring it took ~35 s, and uv syncs the e2e group from
+      # PyPI in a few seconds without one (ci.yml's jobs never had one).
       - name: Install tox and run e2e env
         if: steps.tested.outputs.tested != 'true'
         run: |
