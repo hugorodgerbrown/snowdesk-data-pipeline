@@ -137,6 +137,30 @@ def _require_ctrace_under_testmon(config: pytest.Config) -> None:
         )
 
 
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Make ``--dist=loadgroup`` keep each ``xdist_group`` on one worker.
+
+    pytest-xdist 3.8 marks a grouped test by writing ``name@group`` to
+    ``item._nodeid``, but pytest 9.2 reads the node id from ``item._id``, so
+    the mark was lost and every group was dealt across workers like any
+    other test. Each worker then built the group's class- or module-scoped
+    seed for itself: the golden week loaded twice, at 15 s a time. This
+    copies xdist's id across, after its own hook has run, until a release
+    of xdist writes it where pytest reads it.
+
+    Args:
+        items: The collected tests, in run order.
+
+    """
+    from _pytest.nodeid import coerce_node_id  # noqa: PLC0415 -- private, and only needed here
+
+    for item in items:
+        grouped = item.__dict__.get("_nodeid")
+        if isinstance(grouped, str) and grouped != item.nodeid:
+            item._id = coerce_node_id(grouped)  # type: ignore[attr-defined]
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Install the cheap password hasher before any fixture builds a user.
 
