@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-03
 ---
 
 # PWA shell
@@ -1735,8 +1735,9 @@ tile just outside the region's clipped boundary — nothing was mis-keyed,
 and nothing was ever in a cache to serve.
 
 **What it is.** One `base-<basemapKey>` pinned bucket per basemap,
-covering **z0–7** on OpenFreeMap Liberty and **z0–9** on the national
-styles (`BASE_LAYER_BANDS` / `baseLayerBand`, SNOW-868 — see
+covering **z0–9** on the national styles and **z0–7** by default
+(`BASE_LAYER_BANDS` / `baseLayerBand`, SNOW-868; z0–7 was OpenFreeMap
+Liberty's band until SNOW-1615 retired it as a map choice — see
 [`the-base-layer-band-follows-the-basemap-extent.md`](decisions/the-base-layer-band-follows-the-basemap-extent.md)).
 It shipped as z0–9 everywhere, abutting `MICRO_BAND`'s floor exactly;
 SNOW-863 trimmed it to z0–7 after measuring what that tidiness cost on the
@@ -2061,7 +2062,8 @@ A download's maps follow its ground, not the map on screen.
 `basemapsForGround` in `basemap_download_core.js` gives Swisstopo winter
 inside Switzerland, Swisstopo plus the foreign map across the border, and
 the foreign map outside: the one on screen when it draws that country,
-otherwise OpenFreeMap. `downloadBasemapKeys` in `map_basemap_downloads.js`
+otherwise the Winter map with its part past the border
+(`FALLBACK_BASEMAP_KEY`; OpenFreeMap until SNOW-1615, [why](decisions/openfreemap-is-a-data-source-not-a-map-choice.md)). `downloadBasemapKeys` in `map_basemap_downloads.js`
 drops a map the picker does not offer, and `runPinnedDownload` resolves
 each one's tile sources and render dependencies from its style before the
 run (`resolveDownloadBasemap`). The runner's `extraBasemaps` dep fetches
@@ -2073,7 +2075,9 @@ first, and keeps the old top-level fields as a copy of the primary entry.
 the render check all read every entry.
 
 Sync adds Swisstopo to a Swiss area saved before this, fetching only what
-its bucket lacks (`_addMissingBasemaps`).
+its bucket lacks (`_addMissingBasemaps`). It adds nothing to an area wholly
+outside Switzerland (`_basemapsToAdd`), so an OpenFreeMap download saved
+before SNOW-1615 keeps drawing from its own tiles.
 
 The contour lines past the border (SNOW-1533, `dem-contours://`) are never
 pinned themselves: they are traced from the elevation tiles, so Alpine area

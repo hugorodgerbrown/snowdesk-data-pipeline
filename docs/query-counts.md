@@ -2,7 +2,7 @@
 name: query-counts
 description: Query-count monitoring — monitor_query_counts baseline in perf/query_counts.txt and the X-DB-Query-Count header
 status: current
-last-reviewed: 2026-11-15
+last-reviewed: 2026-12-03
 ---
 
 # Query-count monitoring (SNOW-13)
@@ -94,8 +94,9 @@ not a regression.** Each superuser-targeted flag out of step costs 2
 queries (3 present against 1 absent), so a handful of stale rows moved
 `home` by four before SNOW-724 cut the manifest to one flag. The surface
 is different now — since the launch (15 Nov 2026) the manifest creates the
-rollout flags `map_3d`, `map_modes`, `map_beyond_switzerland` and
-`route_drawing` with `everyone=True`, and `home`, `map` and
+rollout flags `map_3d`, `map_modes` and `route_drawing` with
+`everyone=True` (`map_beyond_switzerland` too until SNOW-1615 removed it,
+taking `home` from 8 to 7 queries and `map` from 14 to 13), and `home`, `map` and
 `bulletin_historic` read them for an anonymous request, while `debug_log`
 (on every page) still short-circuits before waffle (see
 [feature-flags.md](feature-flags.md)) — but the failure mode is unchanged: a

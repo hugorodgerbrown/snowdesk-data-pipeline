@@ -2,7 +2,7 @@
 name: boundaries-follow-the-basemap
 description: EAWS boundary outlines follow the active basemap, not the Bulletins rows (BASEMAP_COUNTRIES, data-basemap-countries, boundaryCountryCodes)
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-12-03
 ---
 
 # The boundary outlines follow the basemap, not the Bulletins rows
@@ -17,9 +17,9 @@ six **Boundaries** layers — `regions-line`, `regions-label`,
 coverage instead.
 
 That coverage is declared once, server-side, in
-`settings.BASEMAP_COUNTRIES` (`config/settings/base.py`): OpenFreeMap draws
-all four countries, `swisstopo_winter` and `swisstopo_light` draw CH,
-`ign_plan` FR, `basemap_at` AT. It reaches the client on the picker row as
+`settings.BASEMAP_COUNTRIES` (`config/settings/base.py`): `swisstopo_winter`
+and `swisstopo_light` draw CH, `ign_plan` FR, `basemap_at` AT. (OpenFreeMap
+drew all four until SNOW-1615 retired it as a map choice.) It reaches the client on the picker row as
 `data-basemap-countries`, and `boundaryCountryCodes()` (`static/js/map.js`)
 reads it off the row carrying `aria-checked="true"`.
 
@@ -45,9 +45,11 @@ sizes the offline base layer the same way
 
 **Consequences.**
 
-- **Italy is reachable only through OpenFreeMap.** There is no Italian
-  basemap — South Tyrol and Trentino publish raster WMTS only — so the
-  Italian outlines are drawn on the global style and nowhere else. The
+- **Italy is reachable only through the Winter map past the border.** There
+  is no Italian basemap — South Tyrol and Trentino publish raster WMTS
+  only — so the Italian outlines are drawn on the Winter map, which carries
+  on across the Alps as restyled OpenStreetMap (below). Until SNOW-1615 they
+  were drawn on OpenFreeMap's global style too. The
   Italian *bulletins* are unaffected: ALBINA's choropleth paints on any
   basemap, because the fill is never scoped by the basemap.
 - **A missing or unrecognised `data-basemap-countries` falls back to all
@@ -119,23 +121,22 @@ filter back (`applyCountryFilters` in `static/js/map.js`).
 
 ## Past the border on the winter map (SNOW-1460)
 
-With `map_beyond_switzerland` on, the swisstopo winter map no longer stops at
-the border: OpenStreetMap, restyled in the winter style, carries it on across
+The swisstopo winter map no longer stops at the border: OpenStreetMap, restyled in the winter style, carries it on across
 the Alps ([why](the-winter-map-beyond-switzerland-is-restyled-osm.md)).
 
 Until 23 Nov 2026 the outlines did not follow it: `BASEMAP_COUNTRIES` still
 said CH, so on the winter map the French and Italian regions painted their
-danger fill but drew no border. The flag had gone to everyone by then, and
-that is the bug this section now rules on.
+danger fill but drew no border. The `map_beyond_switzerland` flag had gone
+to everyone by then, and that is the bug this section now rules on. The flag
+was removed in SNOW-1615.
 
 The picker row carries two coverages. `data-basemap-countries` stays the
 style's national coverage, from `BASEMAP_COUNTRIES`, because the offline
 downloads read it to choose which basemap saves an area, and they cannot yet
 save the map past the border. `data-boundary-countries` is the ground drawn
 on screen: `_basemaps_for_picker` (`apps/map/views.py`) widens it to every
-code in `MAP_COUNTRY_CODES` for `swisstopo_winter` when
-`map_beyond_switzerland` is on for the reader, and leaves it equal to the
-national coverage otherwise. `boundaryCountryCodes` in `map.js` and the
-`l1` / `l2` / `l4` sync dots read `data-boundary-countries` first and fall
-back to `data-basemap-countries`. Per reader rather than a settings change,
-because the flag is per reader.
+code in `MAP_COUNTRY_CODES` for `swisstopo_winter`, and leaves it equal to
+the national coverage for every other basemap. `boundaryCountryCodes` in
+`map.js` and the `l1` / `l2` / `l4` sync dots read `data-boundary-countries`
+first and fall back to `data-basemap-countries`. Until SNOW-1615 the widening
+was per reader, behind the flag; it is now for everyone.

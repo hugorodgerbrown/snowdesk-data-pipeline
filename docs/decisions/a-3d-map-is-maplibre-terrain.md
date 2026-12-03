@@ -2,7 +2,7 @@
 name: a-3d-map-is-maplibre-terrain
 description: 3D map on MapLibre setTerrain: ?view=3d, ?at=, /map/3d/ redirect, route 3D links, 3D wash, fallbacks, offline DEM, Alpine gate, GPX Explorer
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-03
 ---
 
 # A 3-D map is MapLibre's own terrain
@@ -130,8 +130,8 @@ now see the flat map.
   the boot basemap and camera and for its reconnect `setStyle`, so a
   reconnect in 3-D cannot swap swisstopo winter away.
 - **Nothing about the view is stored.** A bare `/map/` always opens flat;
-  `?view=3d` outside Switzerland is stripped at boot (outside the Alps with
-  `map_beyond_switzerland`, below). A
+  `?view=3d` outside Switzerland is stripped at boot (outside the Alps since
+  SNOW-1460, below). A
   date write keeps it (`map_mode_core.withDate`).
 - **The runner** is `static/js/map_view_3d.js` (`window.pwaMapView`). It
   reuses `map_3d_core` and the shared `static/js/map_3d_terrain.js`
@@ -570,8 +570,9 @@ The promo video's fly-past is drawn by this view, one frame at a time
 
 ## Past Switzerland (SNOW-1460)
 
-With `map_beyond_switzerland` on as well as `map_3d`, 3D opens anywhere in the
-Alps, not only over Switzerland. The winter map carries on past the border as
+With `map_3d` on, 3D opens anywhere in the Alps, not only over Switzerland.
+Until SNOW-1615 this also needed the `map_beyond_switzerland` flag, which is
+gone. The winter map carries on past the border as
 OpenStreetMap in the winter style, over our own relief
 ([why](the-winter-map-beyond-switzerland-is-restyled-osm.md)). The coverage
 is then the **Alpine gate**, `beyond_switzerland_core.ALPINE_GATE`: a ring
@@ -580,16 +581,15 @@ about 5.0–16.6°E by 43.7–48.3°N, which leaves out the Pyrenees and Corsica
 
 - **The ring is handed over.** `map_view_3d.js` starts on the Swiss box.
   `map_beyond_switzerland.js`, which loads after it, calls
-  `pwaMapView.setCoverage(ALPINE_GATE)`. A flagged `?view=3d` boot waits for
+  `pwaMapView.setCoverage(ALPINE_GATE)`. A `?view=3d` boot waits for
   that call under the same two-second cap as the offline wait, then enters
   or lays the map flat. `map.js` skips its own boot coverage downgrade when
-  `#map` carries `data-map-beyond-switzerland`, so an Arlberg link is not
-  stripped before the ring arrives.
-- **The copy follows.** Behind the flag, the strings template says "3D covers
-  the Alps for now" and "Back in 2D: 3D covers the Alps for now.". Off the
-  flag nothing changes: the Swiss box and "3D covers Switzerland for now".
-- **What stays Swiss.** Off the flag, 3D's own reach, and the elevation
-  tiles a download pins. The terrain class tiles, and so Terrain mode's slope
+  `#map` carries `data-osm-style-url` (`data-map-beyond-switzerland` until
+  SNOW-1615), so an Arlberg link is not stripped before the ring arrives.
+- **The copy follows.** The strings template says "3D covers the Alps for
+  now" and "Back in 2D: 3D covers the Alps for now.". The Swiss wording went
+  with the flag in SNOW-1615.
+- **What stays Swiss.** The elevation tiles a Swiss download pins. The terrain class tiles, and so Terrain mode's slope
   layer, reach the Alps for every reader since SNOW-1459. Offline 3D is still
   only inside a downloaded area, and Alpine area downloads are not part of
   SNOW-1460.

@@ -2,7 +2,7 @@
 name: self-hosted-tiles
 description: tiles.snowdesk-data.info — OPENFREEMAP_STYLE_URL cutover, z14 zoom-range trap, 3-D elevation copy /dem/<version>/ refresh and rollback
 status: current
-last-reviewed: 2026-11-18
+last-reviewed: 2026-12-03
 ---
 
 # Runbook — self-hosted basemap origin (tiles.snowdesk-data.info)
@@ -32,8 +32,11 @@ One change here: **env vars** on the service.
 
 ```
 OPENFREEMAP_STYLE_URL=https://tiles.snowdesk-data.info/styles/liberty
-BASEMAP=openfreemap_liberty
 ```
+
+`BASEMAP=openfreemap_liberty` went with OpenFreeMap as a map choice in
+SNOW-1615: the key is no longer in `BASEMAP_STYLES`, so setting it fails the
+boot. The style URL still feeds the Winter map past the border.
 
 That is the whole of it, by design. Two things this runbook used to list are
 handled already:

@@ -1,8 +1,8 @@
 ---
 name: the-base-layer-band-follows-the-basemap-extent
-description: The base layer's zoom band is per basemap — BASE_LAYER_BANDS, baseLayerBand, z0-9 for national styles, z0-7 for OpenFreeMap
+description: The base layer's zoom band is per basemap — BASE_LAYER_BANDS, baseLayerBand, z0-9 for national styles, z0-7 default
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-03
 ---
 
 # The base layer's band follows the basemap's extent
@@ -11,8 +11,10 @@ last-reviewed: 2026-12-02
 **basemap**, not a global constant. `BASE_LAYER_BANDS`
 (`static/js/basemap_download_core.js`) gives `swisstopo_winter`,
 `swisstopo_light`, `ign_plan` and `basemap_at` **z0–9** — abutting
-`MICRO_BAND`'s z10 floor — and `openfreemap_liberty` **z0–7**, which is
-also `BASE_LAYER_BAND`, the default an unmeasured basemap gets.
+`MICRO_BAND`'s z10 floor. `BASE_LAYER_BAND`, **z0–7**, is the default an
+unmeasured basemap gets; it was OpenFreeMap's band until SNOW-1615 retired
+OpenFreeMap as a map choice
+([openfreemap-is-a-data-source-not-a-map-choice.md](openfreemap-is-a-data-source-not-a-map-choice.md)).
 `baseLayerBand(key)` is the one lookup; `baseLayerBlob` and
 `baseLayerTileURLs` take the key, and omitting it keeps the default.
 
@@ -64,3 +66,6 @@ ticket recorded, which is what makes the other three trustworthy.
   gate (SNOW-1473,
   [winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md](winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md)).
   The Swiss bucket's band is unchanged.
+- Since SNOW-1615 a download that falls back saves the Winter map, so a
+  Swiss region it saves zooms out to z4 offline on the Winter map's own
+  z0–9 band.

@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-03
 ---
 
 # Map page — functional specification
@@ -849,7 +849,7 @@ hand (section 3.3).
 **A first visit lands on:** a clean map, with nothing over it ("What's the
 plan?", `#map-tour-offer`, SNOW-1573, opens only from "?" → "Where to start"
 since 30 Nov 2026), SLF (CH) bulletins, Micro (EAWS L4)
-boundaries, the OpenFreeMap basemap, and bulletin fill at 50%.
+boundaries, the Winter map, and bulletin fill at 50%.
 
 Four of those five are **configured, not hardcoded** (SNOW-872 for the
 bulletins, boundary and fill; SNOW-58 for the basemap): `MAP_DEFAULT_PROVIDERS`,
@@ -881,7 +881,7 @@ tile level (14 on OpenFreeMap), so at camera 15.6 it said 14.
 
 **Enlarged.** Past the basemap's last tile zoom the map draws no new
 detail; it enlarges the last tiles. From the level after it (z15 on
-OpenFreeMap) the roundel's ring is **dashed** and its accessible name adds
+a basemap whose tiles stop at z14) the roundel's ring is **dashed** and its accessible name adds
 "enlarged"; in the flyout the track above that level is **dotted** and the
 marker's reading is **hollow** while the camera is there (Hugo, 6 Nov 2026).
 The last tile zoom is read off the basemap's style, so each basemap gets its
@@ -1218,8 +1218,7 @@ choice persists per-device.
 
 | Basemap | What it is | When you'd use it |
 |---------|------------|-------------------|
-| **OpenFreeMap** | The "Liberty" style — a general-purpose street/terrain map covering the whole Alps. | A plain general map for any cross-border view, and the only one on which the region outlines past Switzerland are drawn ([why](decisions/boundaries-follow-the-basemap.md)). |
-| **Winter map** | swisstopo's winter basemap inside Switzerland, carried on across the Alps as OpenStreetMap in the same style, with our relief and contours ([why](decisions/the-winter-map-beyond-switzerland-is-restyled-osm.md)). Labelled "Swisstopo (CH)" until 23 Nov 2026. | The default. Ski runs, contours and winter features across the Alps, most detailed in Switzerland. |
+| **Winter map** | swisstopo's winter basemap inside Switzerland, carried on across the Alps as OpenStreetMap in the same style, with our relief and contours ([why](decisions/the-winter-map-beyond-switzerland-is-restyled-osm.md)). Labelled "Swisstopo (CH)" until 23 Nov 2026. | The default. Ski runs, contours and winter features across the Alps, most detailed in Switzerland, and the map on which the region outlines past Switzerland are drawn ([why](decisions/boundaries-follow-the-basemap.md)). OpenFreeMap was a choice of its own until SNOW-1615 ([why](decisions/openfreemap-is-a-data-source-not-a-map-choice.md)). |
 | **IGN (FR)** | IGN's "Plan IGN" vector style. | The French equivalent; blank outside France. |
 | **basemap.at (AT)** | Austria's national basemap. | The Austrian equivalent; blank outside Austria. |
 | _Swisstopo light_ | A lighter swisstopo style. | Available as a deployment-level default (`BASEMAP=swisstopo_light`); not surfaced as a picker option. |
@@ -1243,7 +1242,7 @@ under different basemaps can tell them apart. Both download roundels (the
 per-region one, and the custom-area one in the bottom-right stack) always
 paint the ACTIVE basemap's colour, never a basemap some earlier download
 happened to use — a control sitting on the Swisstopo map is never painted
-in OpenFreeMap's colour, whatever is stored underneath it. Per-area basemap
+in IGN's colour, whatever is stored underneath it. Per-area basemap
 identity is the "Manage downloads" sheet's job, one tap away. The
 downloaded-areas overlay follows the same rule: with "Display downloaded
 areas" on, it draws the ACTIVE basemap's downloaded tiles in that basemap's

@@ -1,8 +1,8 @@
 ---
 name: the-winter-map-beyond-switzerland-is-restyled-osm
-description: Winter map past the Swiss border is restyled OSM plus DEM relief and contours (map_beyond_switzerland), not raster or national maps
+description: Winter map past the Swiss border is restyled OSM plus DEM relief and contours, always on since SNOW-1615, not raster or national maps
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-03
 ---
 
 # Past the Swiss border, the winter map is OpenStreetMap in its own style
@@ -11,9 +11,11 @@ last-reviewed: 2026-12-02
 out, the same style carries on: OpenFreeMap's OpenMapTiles vector tiles of
 OpenStreetMap, drawn with the winter style's own layer definitions, over a
 relief we paint from the elevation tiles the 3D view already uses. It is one
-basemap in 2D and 3D, behind the `map_beyond_switzerland` flag, which is
-released separately from `map_3d`. With both flags on, 3D opens anywhere in the
-Alps: the Alpine gate, about 5.0–16.6°E and 43.7–48.3°N, which leaves out the
+basemap in 2D and 3D. It shipped behind the `map_beyond_switzerland` flag,
+released separately from `map_3d`; SNOW-1615 (3 Dec 2026) removed the flag,
+so it is drawn for every reader, and OpenFreeMap stopped being a map choice
+of its own ([openfreemap-is-a-data-source-not-a-map-choice.md](openfreemap-is-a-data-source-not-a-map-choice.md)).
+With `map_3d` on, 3D opens anywhere in the Alps: the Alpine gate, about 5.0–16.6°E and 43.7–48.3°N, which leaves out the
 Pyrenees and Corsica.
 
 The splice, which is idempotent and touches only the winter style, is
@@ -109,9 +111,11 @@ would put two lines for the same height side by side at the seam.
 
 **Consequences.**
 
-- **Loaded only for the flag.** The five scripts load after the map bundle in
-  `public/map.html`, never in it. A reader without the flag downloads none of
-  them, and the workers start on the first tile request. Their URLs, and the
+- **Loaded outside the bundle.** The five scripts load after the map bundle
+  in `public/map.html`, never in it (for every reader since SNOW-1615; until
+  then a reader without the flag downloaded none of them), and the workers
+  start on the first tile request. They act only on an element that carries
+  `data-osm-style-url`. Their URLs, and the
   URLs of the scripts they import, come from `#map`'s data attributes through
   `{% static %}`, because hashed static names in production mean a worker
   cannot work out a sibling's URL.
@@ -141,9 +145,10 @@ would put two lines for the same height side by side at the seam.
   pinned only by an area download, as for 3D. A Winter download past the
   border saves the OSM, relief and contour tiles these workers fetch
   ([winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md](winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md)).
-- **The boundary outlines are unchanged.** `BASEMAP_COUNTRIES` still declares
-  the winter map as CH, so with the flag on, the outlines past the border are
-  still drawn only on OpenFreeMap
+- **The boundary outlines follow the ground on screen.** `BASEMAP_COUNTRIES`
+  still declares the winter map as CH, its offline coverage, but its row's
+  `data-boundary-countries` names all four countries (23 Nov 2026), so the
+  outlines go past the border with it
   ([boundaries-follow-the-basemap](boundaries-follow-the-basemap.md)).
 - **Contours offline (SNOW-1473).** The contour source names only its
   protocol, so the download plans the elevation tiles the worker reads:
