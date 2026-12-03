@@ -20,7 +20,7 @@
 # Refresh the weights from a full local run when the shards drift apart:
 #
 #   uv run pytest -n auto --no-cov --junitxml=/tmp/junit.xml
-#   bin/test-shard --record /tmp/junit.xml
+#   uv run python bin/test-shard --record /tmp/junit.xml
 #
 # Usage: bin/test-shard 1 3   # shard 1 of 3, one path per line
 
@@ -36,7 +36,6 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
-from xml.etree import ElementTree
 
 # Run by their own tox envs, never by `tox -e test`.
 EXCLUDED = ("tests/e2e/", "tests/offline/")
@@ -97,9 +96,11 @@ def record(junit: Path, root: Path) -> dict[str, float]:
     names; the module is the part up to the ``test_*`` segment.
     """
     seconds: Counter[str] = Counter()
-    # S314: the report is one the developer's own pytest run just wrote, and
-    # CI runs this script on a bare Python with no defusedxml to import.
-    for case in ElementTree.parse(junit).iter("testcase"):  # noqa: S314
+    # Imported here, not at the top: CI runs the split on a bare Python, and
+    # only --record (run through uv, in the test env) parses XML.
+    from defusedxml import ElementTree  # noqa: PLC0415 -- see above
+
+    for case in ElementTree.parse(junit).iter("testcase"):
         parts = (case.get("classname") or "").split(".")
         cut = next(
             (i for i, part in enumerate(parts) if part.startswith("test_")), None
