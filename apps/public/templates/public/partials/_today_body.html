@@ -5,8 +5,10 @@ public/partials/_today_body.html — what Today shows, in both its containers
 
 The Today page (public/today.html) renders it under its switch and title;
 the map's Today card (public/partials/_today_sheet_body.html) renders it
-under its header. One card per followed place (includes/_today_card.html,
-which folds when there is more than one: SNOW-1577),
+under its header. A section per country, headed by its name and who
+released its bulletin when, or "not yet available" (SNOW-1621), holding one
+card per followed place (includes/_today_card.html, which folds when Today
+shows more than one in all: SNOW-1577),
 or, following nothing, what Today is for and a way to find a place; then
 the alert settings. Signed out, what Today shows and a way to sign in, and
 the map.
@@ -45,8 +47,22 @@ Context:
         </div>
     </div>
 {% else %}
-    {% for row in body.rows %}
-        {% include "includes/_today_card.html" with row=row in_map=in_map card_count=body.rows|length only %}
+    {% for section in body.sections %}
+        <section class="mt-6 first:mt-0" data-testid="today-section" data-country="{{ section.country }}">
+            <h2 class="flex items-baseline justify-between gap-3 border-b border-border pb-1.5 mb-3">
+                <span class="text-base font-semibold text-text-1">{{ section.name }}</span>
+                <span class="text-meta text-text-3" data-testid="today-section-status">
+                    {% if section.waiting %}
+                        {% trans "not yet available" %}
+                    {% else %}
+                        {% blocktrans with provider=section.provider time=section.released %}{{ provider }} · released {{ time }}{% endblocktrans %}
+                    {% endif %}
+                </span>
+            </h2>
+            {% for row in section.rows %}
+                {% include "includes/_today_card.html" with row=row in_map=in_map card_count=body.card_count only %}
+            {% endfor %}
+        </section>
     {% empty %}
         <div class="mt-8 text-center" data-testid="today-empty">
             <h2 class="text-base font-semibold text-text-1">{% trans "Nothing to show yet" %}</h2>

@@ -64,6 +64,7 @@ from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.bulletins.services.alert_wording import ALERT_TZ, problem_name
 from apps.bulletins.services.day_summary import LEVEL_WORDS
 from apps.ingest.public import DANGER_NUMBER, state_of
+from apps.regions.countries import country_name
 from apps.regions.models import MicroRegion
 from apps.weather.models import Weather
 
@@ -466,28 +467,6 @@ def cached_daily_read(day: datetime.date) -> DailyRead | None:
     return read
 
 
-def _country_label(country: str) -> str:
-    """
-    Return a country's name in the active language.
-
-    Args:
-        country: An ISO-3166-1 alpha-2 code.
-
-    Returns:
-        The name, or the code for a country the read does not name.
-
-    """
-    labels = {
-        "CH": _("Switzerland"),
-        "FR": _("France"),
-        "AT": _("Austria"),
-        "IT": _("Italy"),
-        "DE": _("Germany"),
-        "SI": _("Slovenia"),
-    }
-    return labels.get(country, country)
-
-
 def level_word(key: str) -> str:
     """
     Return a danger key as a capitalised word ("Considerable").
@@ -797,7 +776,7 @@ def present_daily_read(read: DailyRead | None) -> dict[str, Any] | None:
     stored = dict(read.providers)
     countries = []
     for c in read.countries:
-        label = _country_label(c.country)
+        label = country_name(c.country)
         countries.append(
             {
                 "country": c.country,

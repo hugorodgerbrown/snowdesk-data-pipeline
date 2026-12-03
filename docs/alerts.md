@@ -2,7 +2,7 @@
 name: alerts
 description: Bulletin and powder alerts — send_bulletin_alerts, BulletinAlert, PowderAlert, SnowOutlook, notify_when, trip_places, /today/, today_target
 status: current
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-03
 ---
 
 # Bulletin alerts
@@ -26,7 +26,7 @@ admin rather than in code. The scheduled sender is behind the
 | Run | Per account: evaluate every place, one message, deliver, log | `alerts.evaluate_account`, `alerts.deliver`; `send_bulletin_alerts` |
 | Log | One `BulletinAlert` row per (account, region, day, state). The previous row is the "last told" state, so the log *is* the change memory | `apps/bulletins/models.py::BulletinAlert` |
 | Email | Sent from `ALERTS_FROM_EMAIL` via a django-tasks worker, with one-click `List-Unsubscribe` and a fresh `X-Entity-Ref-ID` (SNOW-1552); Reply-To is `ALERTS_REPLY_TO_EMAIL` when set (the feedback inbox), and the footer links `/feedback/` (SNOW-1503) | `apps/accounts/services/alert_email.py` |
-| Landing | Every alert lands on the Today page, `/today/`: a card per place, A–Z, with the detail; tomorrow once any followed place has it (SNOW-1497). `/today/<day>/` takes that day as today; `/alerts/<day>/` redirects there. The same cards open over the map as the Today card (SNOW-1507): a tapped alert with the app open on the map opens it there | `apps/public/alert_views.py` (`today`, `today_sheet_partial`, `alerts_day`), `apps/public/today_body.py`, `alerts.today_target`, `public/today.html`, `public/partials/_today_body.html`, `static/js/sw.js` (`notificationclick`) |
+| Landing | Every alert lands on the Today page, `/today/`: a section per country (SNOW-1621), released ones first and the rest "not yet available", holding a card per place, A–Z, with the detail; tomorrow once any followed place has it (SNOW-1497). `/today/<day>/` takes that day as today; `/alerts/<day>/` redirects there. The same cards open over the map as the Today card (SNOW-1507): a tapped alert with the app open on the map opens it there | `apps/public/alert_views.py` (`today`, `today_sheet_partial`, `alerts_day`), `apps/public/today_body.py`, `alerts.today_target`, `public/today.html`, `public/partials/_today_body.html`, `static/js/sw.js` (`notificationclick`) |
 | Since strip | A ledger at the top of the region body (Hugo, 2026-11-18): "Since Friday", the direction (▲ ▼ ▸◂) and both days' danger tiles, always both; then one row per problem that came, changed or went, tagged "New", "Conditions changed" (one constant-width tag whatever moved, SNOW-1530) or "Gone". It points at the bulletin below and leaves aspects, elevations and levels in words to it. The tiles read the render model, so SLF's neutral "=" shows as it does on the problem cards, while the state folds it into no sub-rating for the comparison | `templates/includes/_since_strip.html`, `public.bulletin_panels._since_strip` (`_since_rows`, `_since_direction`, `_since_tile`) |
 | Region switch | "Alerts for this region" at the foot of every region's bulletin, signed in (SNOW-1498): on when a place in the region has alerts on; on switches them on or pins the region, off switches them off and deletes nothing. Never touches `notify_when` | `favourites.services.set_region_alerts`, `region_alert_switch`; `favourites:region_alerts`; `public/partials/_region_alerts_switch.html` |
 | Settings | Mode, email, this device, and a switch per place | `apps/accounts/alert_views.py`, `_alert_settings.html`, `alerts_optin.js` |
@@ -136,7 +136,15 @@ admin rather than in code. The scheduled sender is behind the
   (SNOW-1497; `/alerts/<latest day>/` before it), which applies the alert's
   own rule — the next day once any followed place has its bulletin — and
   holds the detail and is not clever: one card per name the person
-  follows a place by, A–Z, nothing merged or summarised. A card shows the
+  follows a place by, A–Z, nothing merged or summarised. The cards sit in
+  a section per country (SNOW-1621, `TodaySection`): its name, then who
+  released its bulletin and when, in the reader's zone ("SLF · released
+  16:00"), or "not yet available" while none of its cards has the day's
+  bulletin. One card out releases the country; the others keep "isn't out
+  yet". Released countries come first in release order, waiting ones A–Z
+  after; Austria and Italy are apart though ALBINA releases both. Cards
+  fold by the total across every section. An alert still opens the page at
+  the top. A card shows the
   danger tile, the level and its move since the day before
   (`alert_wording.trend`: "up from Moderate", "up from 2−", "no change"),
   each problem with its aspect rose and band as the bulletin page lists it
