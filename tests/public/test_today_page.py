@@ -12,6 +12,8 @@ Covers:
   - The cards themselves: one per followed place A–Z with nothing merged,
     each with its level and move, problems, new snow, provider and links; a
     card for a saved trip that day linking to the trip (SNOW-947).
+  - The sections (SNOW-1621): a heading per country, released or "not yet
+    available", on the page and over the map; cards fold by the total count.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ from tests.factories import (
     TripFactory,
 )
 from tests.public.test_alert_pages import _publish
-from tests.public.test_today_body import SHEET_URL
+from tests.public.test_today_body import SHEET_URL, _region_in
 
 
 @pytest.fixture()
@@ -488,3 +490,45 @@ def test_the_map_card_comes_back_folded(client: Client, region: Any) -> None:
         content = _get(client, "sheet")
         assert content.count("<details") == 2
         assert "<details open" not in content
+
+
+class TestSections:
+    """SNOW-1621: a section per country, on the page and over the map."""
+
+    def _two_countries(self, region: Any) -> Any:
+        """Return an account following ``region`` (CH, out) and a French one."""
+        fr = _region_in("FR", "Chamonix")
+        account = _follow(region)
+        FavouriteFactory.create(user=account.user, region=fr, region_pin=True)
+        return account
+
+    def test_headings_on_the_page(self, client: Client, region: Any) -> None:
+        """Switzerland is released, France waits; each heading says so."""
+        client.force_login(self._two_countries(region).user)
+        content = client.get("/today/?day=today").content.decode()
+        assert content.count('data-testid="today-section"') == 2
+        assert content.index("Switzerland") < content.index("France")
+        assert "SLF · released" in content
+        assert "not yet available" in content
+
+    def test_headings_over_the_map(self, client: Client, region: Any) -> None:
+        """The map's Today card draws the same sections."""
+        client.force_login(self._two_countries(region).user)
+        content = client.get(
+            f"{SHEET_URL}?day=today", HTTP_HX_REQUEST="true"
+        ).content.decode()
+        assert content.count('data-testid="today-section"') == 2
+        assert "not yet available" in content
+
+    def test_cards_across_countries_all_fold(self, client: Client, region: Any) -> None:
+        """Two cards in two sections: both fold, as two cards in one did."""
+        client.force_login(self._two_countries(region).user)
+        content = client.get("/today/?day=today").content.decode()
+        assert content.count('<details class="group" data-testid="today-card"') == 2
+
+    def test_one_card_in_all_is_open(self, client: Client, region: Any) -> None:
+        """One card in one section keeps its plain, open header."""
+        client.force_login(_follow(region).user)
+        content = client.get("/today/?day=today").content.decode()
+        assert content.count('data-testid="today-section"') == 1
+        assert '<details class="group" data-testid="today-card"' not in content

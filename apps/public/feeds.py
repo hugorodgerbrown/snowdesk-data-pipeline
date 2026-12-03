@@ -48,20 +48,11 @@ from django.utils.feedgenerator import Atom1Feed
 from django.utils.html import strip_tags
 
 from apps.bulletins.models import RegionBulletin
+from apps.regions.countries import country_name
 
 # Covered ISO-3166 alpha-2 country codes. Kept as a lowercase set for
 # case-insensitive URL matching without lowercasing at every call site.
 _SUPPORTED_COUNTRIES: frozenset[str] = frozenset({"ch", "at", "it", "fr"})
-
-# Human-readable country names. Duplicated from
-# ``apps.public.bulletin_panels.COUNTRY_NAMES`` rather than imported, so this
-# module stays out of the render layer's import graph.
-_COUNTRY_NAMES: dict[str, str] = {
-    "ch": "Switzerland",
-    "at": "Austria",
-    "it": "Italy",
-    "fr": "France",
-}
 
 # Cap on the number of RegionBulletin items in each feed. High-volume
 # days (SLF issues one national bulletin covering 149 CH micro-regions
@@ -192,7 +183,7 @@ class CountryBulletinFeed(Feed):
 
     def title(self, obj: str) -> str:
         """Return the feed title — country-specific."""
-        return f"Snowdesk — {_COUNTRY_NAMES[obj]} avalanche bulletins"
+        return f"Snowdesk — {country_name(obj.upper())} avalanche bulletins"
 
     def link(self, obj: str) -> str:
         """Return the feed's canonical HTML page — the interactive map.
@@ -204,7 +195,7 @@ class CountryBulletinFeed(Feed):
     def description(self, obj: str) -> str:
         """Return the feed description — country-specific."""
         return (
-            f"Latest avalanche bulletins for {_COUNTRY_NAMES[obj]} "
+            f"Latest avalanche bulletins for {country_name(obj.upper())} "
             "micro-regions, sourced from SLF, ALBINA / EUREGIO "
             "avalanche.report, and Météo-France and normalised to CAAML v6."
         )

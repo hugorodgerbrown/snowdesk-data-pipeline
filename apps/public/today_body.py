@@ -27,6 +27,17 @@ A place still waiting keeps its card and says so. On tomorrow, a trip on
 ``as_of`` keeps its own card, labelled with its day, so the alert announcing
 it does not lose it.
 
+Sections (SNOW-1621): the cards are grouped by the country of their region
+(``MajorRegion.country``), one ``TodaySection`` per country, so an evening
+when one country's bulletin is out before another's says so. A country
+counts as released once any of its cards has the shown day's bulletin, and
+its other cards keep their "isn't out yet" line. Released countries come
+first, in release order; waiting ones follow, A–Z, headed "not yet
+available". Austria and Italy are apart although ALBINA releases both. The
+heading's release time is in the reader's zone (``account_zone``). Cards
+inside a section stay A–Z, and ``card_count`` counts every section, so a
+card folds exactly as it did before the sections.
+
 A visitor gets the signed-out body (``signed_in=False``, no cards): both
 containers then show the page's own sign-in prompt.
 """
@@ -43,6 +54,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 from django.utils.translation import gettext as _
 
+from apps.accounts.services.time_zone import account_zone
 from apps.bulletins.models import Bulletin
 from apps.bulletins.services import alerts as alerts_service
 from apps.bulletins.services.alert_wording import (
@@ -55,6 +67,7 @@ from apps.bulletins.services.alert_wording import (
 )
 from apps.bulletins.services.bulletin_change import BulletinState, summarise_change
 from apps.public.bulletin_panels import headline_tile, problem_cards_for_bulletin
+from apps.regions.countries import country_name
 from apps.regions.models import MicroRegion
 from apps.weather.models import Weather
 from apps.weather.services.snow_strip import (
@@ -76,6 +89,43 @@ SnowRows = dict[int, list[SnowRow]]
 
 
 @dataclass(frozen=True)
+class TodaySection:
+    """One country's cards on Today (SNOW-1621).
+
+    Attributes:
+        country: The ISO 3166-1 alpha-2 code, upper case ("CH").
+        name: The country's name in the active language.
+        provider: Who released its bulletin ("SLF"), or "" while waiting.
+        released_at: The earliest release among its cards, or None while
+            no card has the day's bulletin.
+        released: The release time in the reader's zone ("16:00"), or "".
+        rows: Its cards' contexts, A–Z by label.
+
+    """
+
+    country: str
+    name: str
+    provider: str = ""
+    released_at: datetime.datetime | None = None
+    released: str = ""
+    rows: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def waiting(self) -> bool:
+        """Return whether no card in the section has the day's bulletin."""
+        return self.released_at is None
+
+    def to_string(self) -> str:
+        """Return the section in one line, for logs and test failures."""
+        state = f"released {self.released}" if self.released_at else "waiting"
+        return f"{self.country} ({state}): {len(self.rows)} cards"
+
+    def __str__(self) -> str:
+        """Delegate to ``to_string``."""
+        return self.to_string()
+
+
+@dataclass(frozen=True)
 class TodayBody:
     """What Today shows for one reader and one day.
 
@@ -84,7 +134,8 @@ class TodayBody:
         as_of: The date taken as today.
         shown: The day the cards are for: ``as_of`` or the day after.
         has_next: Whether any followed place has the next day's bulletin.
-        rows: The cards' contexts, A–Z by label.
+        sections: The cards by country: released countries in release
+            order, then waiting ones A–Z (SNOW-1621).
 
     """
 
@@ -92,7 +143,17 @@ class TodayBody:
     as_of: datetime.date
     shown: datetime.date
     has_next: bool = False
-    rows: list[dict[str, Any]] = field(default_factory=list)
+    sections: list[TodaySection] = field(default_factory=list)
+
+    @property
+    def rows(self) -> list[dict[str, Any]]:
+        """Return every card, section by section, in the order Today shows them."""
+        return [row for section in self.sections for row in section.rows]
+
+    @property
+    def card_count(self) -> int:
+        """Return how many cards Today shows, across every section."""
+        return len(self.rows)
 
     @property
     def next_day(self) -> datetime.date:
@@ -109,7 +170,10 @@ class TodayBody:
     def to_string(self) -> str:
         """Return the body in one line, for logs and test failures."""
         who = "signed in" if self.signed_in else "signed out"
-        return f"today {self.shown.isoformat()} ({who}): {len(self.rows)} cards"
+        return (
+            f"today {self.shown.isoformat()} ({who}): {self.card_count} cards"
+            f" in {len(self.sections)} sections"
+        )
 
     def __str__(self) -> str:
         """Delegate to ``to_string``."""
@@ -176,10 +240,78 @@ def build_today_body(user: Any, as_of: datetime.date, choice: DayChoice) -> Toda
         for place in previous
         for row in _rows(place, previous_date, real_today, snow, day_label=True)
     ]
-    rows.sort(key=lambda r: r["label"].casefold())
+    zone = account_zone(user.account) if getattr(user, "account", None) else ALERT_TZ
     return TodayBody(
-        signed_in=True, as_of=as_of, shown=shown, has_next=has_next, rows=rows
+        signed_in=True,
+        as_of=as_of,
+        shown=shown,
+        has_next=has_next,
+        sections=_sections(rows, zone),
     )
+
+
+def _sections(rows: list[dict[str, Any]], zone: datetime.tzinfo) -> list[TodaySection]:
+    """
+    Group cards into one section per country (SNOW-1621).
+
+    Args:
+        rows: Every card, each carrying its ``country`` and ``other_day``,
+            and with a bulletin its ``source`` and ``released_at``.
+        zone: The reader's zone, for the heading's release time.
+
+    Returns:
+        The sections: released countries by their earliest release, then
+        waiting ones A–Z by name; cards A–Z by label inside each.
+
+    """
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        grouped.setdefault(row["country"], []).append(row)
+    sections = []
+    for country, cards in grouped.items():
+        cards.sort(key=lambda r: r["label"].casefold())
+        out = [
+            c
+            for c in cards
+            if c.get("released_at") is not None and not c.get("other_day")
+        ]
+        first = min(out, key=lambda c: c["released_at"]) if out else None
+        sections.append(
+            TodaySection(
+                country=country,
+                name=country_name(country),
+                provider=provider_name(first["source"]) if first else "",
+                released_at=first["released_at"] if first else None,
+                released=(
+                    first["released_at"].astimezone(zone).strftime("%H:%M")
+                    if first
+                    else ""
+                ),
+                rows=cards,
+            )
+        )
+    sections.sort(
+        key=lambda s: (
+            s.waiting,
+            s.released_at or datetime.datetime.max.replace(tzinfo=datetime.UTC),
+            s.name.casefold(),
+        )
+    )
+    return sections
+
+
+def _country_of(region: MicroRegion) -> str:
+    """
+    Return a region's country, upper case, from its EAWS major region.
+
+    Args:
+        region: The region.
+
+    Returns:
+        The ISO 3166-1 alpha-2 code ("CH").
+
+    """
+    return region.subregion.major.country.upper()
 
 
 def _snow_rows(
@@ -250,9 +382,11 @@ def _rows(
             # one region are one place, and a pin beside a trip opens the map.
             url = place.label_urls.get(name, "")
             strip = _snow_strip(region, snow)
-            out.append(
-                _card(label, region, day, today, url, strip, waiting=day > today)
-            )
+            card = _card(label, region, day, today, url, strip, waiting=day > today)
+            # A card kept from the day before does not make its country's
+            # section released for the shown day.
+            card["other_day"] = day_label
+            out.append(card)
     return out
 
 
@@ -313,6 +447,7 @@ def _card(
         "label": label,
         "url": f"{reverse('public:map')}?d={day.isoformat()}#{region.region_id}",
         "region_id": region.region_id,
+        "country": _country_of(region),
         "trip_url": trip_url,
         "rating": None,
         "snow_strip": snow_strip,
@@ -333,6 +468,8 @@ def _card(
         problems=_problems(bulletin),
         new_snow=new_snow(alerts_service.forecast_new_snow(region, day, today)),
         provenance=_provenance(bulletin),
+        source=bulletin.source,
+        released_at=bulletin.issued_at,
     )
     return card
 

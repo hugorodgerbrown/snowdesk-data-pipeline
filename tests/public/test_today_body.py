@@ -9,6 +9,9 @@ the map's Today card both render:
     provider sent it), move, problems and provenance; a waiting card; a trip card linking to its trip; today's
     trip kept, labelled, on tomorrow;
   - signed out: no cards, the signed-out body;
+  - the sections (SNOW-1621): one per country, released first in release
+    order, waiting A–Z after, Austria and Italy apart, a partly released
+    country released, a cross-border trip in each, the reader's clock;
   - the snow strip (SNOW-1574): on every card, with a bulletin or waiting,
     read at each card's own centroid in one batched Weather query, the same
     on the page and over the map, its past days labelled "forecast", and
@@ -37,13 +40,16 @@ from django.utils import timezone
 from django.utils.formats import date_format
 from freezegun import freeze_time
 
+from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.public.today_body import TodayBody, build_today_body
 from apps.weather.models import Weather
 from tests.factories import (
     AccountFactory,
     FavouriteFactory,
     LocationFactory,
+    MajorRegionFactory,
     MicroRegionFactory,
+    SubRegionFactory,
     TripFactory,
     WeatherFactory,
 )
@@ -542,3 +548,123 @@ class TestSnowStrip:
         _with_snow(region, 2.0, today_cm=20.0)
         (card,) = build_today_body(account.user, _today(), "today").rows
         assert card["new_snow"] == "20 cm new snow forecast."
+
+
+def _region_in(country: str, name: str, n: int = 1) -> Any:
+    """Return a region in ``country``, under its own major and sub-region."""
+    major = MajorRegionFactory.create(prefix=f"{country}-{n}", country=country)
+    sub = SubRegionFactory.create(prefix=f"{country}-{n}1", major=major)
+    return MicroRegionFactory.create(
+        region_id=f"{country}-{n}1-0{n}", name=name, subregion=sub
+    )
+
+
+def _release(
+    region: Any, day: datetime.date, source: str, at: datetime.datetime
+) -> None:
+    """Publish ``region``'s bulletin for ``day`` from ``source`` at ``at``."""
+    _publish(region, day, "moderate")
+    rating = RegionDayRating.objects.get(region=region, date=day)
+    Bulletin.objects.filter(pk=rating.source_bulletin_id).update(
+        source=source, issued_at=at
+    )
+
+
+def _pin(account: Any, *regions: Any) -> None:
+    """Pin every region for ``account``."""
+    for region in regions:
+        FavouriteFactory.create(user=account.user, region=region, region_pin=True)
+
+
+@pytest.mark.django_db
+class TestSections:
+    """SNOW-1621: Today's cards, grouped by country."""
+
+    def _at(self, hour: int) -> datetime.datetime:
+        """Return today at ``hour`` UTC."""
+        return datetime.datetime.combine(
+            _today(), datetime.time(hour), tzinfo=datetime.UTC
+        )
+
+    def test_released_first_by_release_then_waiting_a_to_z(self) -> None:
+        """Released countries in release order; waiting ones A–Z after."""
+        ch = _region_in("CH", "Verbier")
+        fr = _region_in("FR", "Chamonix")
+        at = _region_in("AT", "Sölden")
+        it = _region_in("IT", "Selva")
+        _release(fr, _today(), "METEOFRANCE", self._at(9))
+        _release(ch, _today(), "SLF", self._at(7))
+        account = AccountFactory.create()
+        _pin(account, ch, fr, at, it)
+        body = build_today_body(account.user, _today(), "today")
+        assert [s.country for s in body.sections] == ["CH", "FR", "AT", "IT"]
+        assert [s.waiting for s in body.sections] == [False, False, True, True]
+        assert body.sections[0].provider == "SLF"
+        assert body.sections[2].provider == ""
+
+    def test_austria_and_italy_apart_for_one_albina_release(self) -> None:
+        """One ALBINA release fills two sections, one per country."""
+        at = _region_in("AT", "Sölden")
+        it = _region_in("IT", "Selva")
+        for region in (at, it):
+            _release(region, _today(), "ALBINA", self._at(16))
+        account = AccountFactory.create()
+        _pin(account, at, it)
+        body = build_today_body(account.user, _today(), "today")
+        assert [(s.country, s.provider) for s in body.sections] == [
+            ("AT", "ALBINA"),
+            ("IT", "ALBINA"),
+        ]
+
+    def test_a_partly_released_country_is_released(self) -> None:
+        """One card out makes the country released; the other still waits."""
+        out = _region_in("CH", "Verbier", 1)
+        waiting = _region_in("CH", "Arolla", 2)
+        _release(out, _tomorrow(), "SLF", self._at(16))
+        account = AccountFactory.create()
+        _pin(account, out, waiting)
+        (section,) = build_today_body(account.user, _today(), "next").sections
+        assert not section.waiting
+        assert [r["label"] for r in section.rows] == ["Arolla", "Verbier"]
+        assert "isn't out yet" in section.rows[0]["missing"]
+
+    def test_a_trip_crossing_two_countries_is_in_both(self) -> None:
+        """A trip over CH and FR has a card in each country's section."""
+        ch = _region_in("CH", "Verbier")
+        fr = _region_in("FR", "Chamonix")
+        account = AccountFactory.create()
+        trip = TripFactory.create(
+            created_by=account.user, date=_today(), name="Haute Route"
+        )
+        with patch(
+            "apps.bulletins.services.alerts.track_regions", return_value=[fr, ch]
+        ):
+            body = build_today_body(account.user, _today(), "today")
+        # Both wait, so A–Z by name: France before Switzerland.
+        assert [s.country for s in body.sections] == ["FR", "CH"]
+        assert [[r["label"] for r in s.rows] for s in body.sections] == [
+            [f"{trip.name} · Chamonix"],
+            [f"{trip.name} · Verbier"],
+        ]
+
+    def test_release_time_in_the_readers_zone(self) -> None:
+        """The heading's time is the account's zone; Alps time with none saved."""
+        ch = _region_in("CH", "Verbier")
+        _release(ch, _today(), "SLF", self._at(16))
+        london = AccountFactory.create(time_zone="Europe/London")
+        unset = AccountFactory.create(time_zone="")
+        _pin(london, ch)
+        _pin(unset, ch)
+        (section,) = build_today_body(london.user, _today(), "today").sections
+        assert section.released == "16:00"
+        (section,) = build_today_body(unset.user, _today(), "today").sections
+        assert section.released == "17:00"
+
+    def test_card_count_totals_every_section(self) -> None:
+        """``card_count`` counts the cards of every section."""
+        account = AccountFactory.create()
+        _pin(account, _region_in("CH", "Verbier"), _region_in("FR", "Chamonix"))
+        body = build_today_body(account.user, _today(), "today")
+        assert body.card_count == 2
+        assert len(body.rows) == 2
+        assert "2 cards in 2 sections" in str(body)

@@ -68,6 +68,9 @@ from apps.ingest.public import (
 )
 from apps.locations.models import Location, ResortLocation
 from apps.observations.services.ground import ground_for_region
+
+# Re-exported: the map, the MCP server and the views read it from here.
+from apps.regions.countries import COUNTRY_NAMES as COUNTRY_NAMES
 from apps.regions.models import MicroRegion, Resort
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
@@ -82,15 +85,6 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AnonymousUser
 
 logger = logging.getLogger(__name__)
-
-# ISO 3166-1 alpha-2 → English country name mapping. Used by the region
-# tooltip breadcrumb and the ?country= filter on the GeoJSON endpoints.
-COUNTRY_NAMES: dict[str, str] = {
-    "CH": "Switzerland",
-    "FR": "France",
-    "AT": "Austria",
-    "IT": "Italy",
-}
 
 # ISO 3166-1 alpha-2 → avalanche provider label mapping. Used by the region
 # tooltip to identify the upstream data publisher for permanently-uncovered

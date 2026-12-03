@@ -151,7 +151,7 @@ def today(request: HttpRequest, day: str | None = None) -> HttpResponse:
         "as_of": as_of,
         "today_url": reverse("public:today"),
         "body": body,
-        "rows": body.rows,
+        "sections": body.sections,
         "switch": switch,
         "target_date": body.shown,
         "heading": body.heading,
@@ -270,7 +270,7 @@ def today_sheet_partial(request: HttpRequest) -> HttpResponse:
         "public/partials/_today_sheet_body.html",
         {
             "body": body,
-            "rows": body.rows,
+            "sections": body.sections,
             "target_date": body.shown,
             "day_head": _day_head(body, real_today),
             # Sign in comes back to the map with this card open, not to
