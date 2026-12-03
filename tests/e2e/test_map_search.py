@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import Page, expect
 from pytest_django.live_server_helper import LiveServer
 
+_SEARCH_PILL = "#search-pill"
 _SEARCH_TOGGLE = "#search-toggle"
 _SEARCH_INPUT = "#search-input"
 _SEARCH_RESULTS = "#search-results"
@@ -20,16 +21,22 @@ _RESULT = f"{_SEARCH_RESULTS} .search-result"
 
 
 def _open_search(page: Page) -> None:
-    """Reveal the search input and wait for the map to have its regions.
+    """Open the search pill once ``map.js`` has wired it, and wait for the input.
 
-    The index is built from ``REGION_LOOKUP`` inside ``map.js``'s main
-    IIFE once the initial CH load has populated it, so a query typed
-    before then legitimately matches nothing.
+    ``map.js`` binds the toggle's click handler near the end of its boot,
+    after it awaits the regions, ratings and resorts fetches. ``MAP.loaded()``
+    can be true before that, and a click then does nothing. So keep
+    clicking until the pill expands: a click on an expanded pill is a
+    no-op, and an expanded pill means the boot has filled ``REGION_LOOKUP``,
+    which the search index is built from.
     """
-    page.wait_for_function(
-        "() => typeof MAP !== 'undefined' && MAP !== null && MAP.loaded()"
-    )
-    page.click(_SEARCH_TOGGLE)
+    pill = page.locator(_SEARCH_PILL)
+    for _ in range(40):
+        page.click(_SEARCH_TOGGLE)
+        if pill.get_attribute("data-state") == "expanded":
+            break
+        page.wait_for_timeout(250)
+    expect(pill).to_have_attribute("data-state", "expanded")
     expect(page.locator(_SEARCH_INPUT)).to_be_visible()
 
 
