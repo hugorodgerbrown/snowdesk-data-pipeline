@@ -3125,7 +3125,10 @@ class TestOneMessagePerCountry:
         verbier = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
         arolla = MicroRegionFactory.create(region_id="CH-4116", name="Arolla")
         chamonix = non_swiss_micro_region(
-            country="FR", major_prefix="FR-74", name_en="Haute-Savoie", name="Mont-Blanc"
+            country="FR",
+            major_prefix="FR-74",
+            name_en="Haute-Savoie",
+            name="Mont-Blanc",
         )
         self._follow(account, verbier, chamonix)
         TripFactory.create(
