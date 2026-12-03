@@ -1053,9 +1053,9 @@
     // nobody tilts in before the downloaded areas are known.
     // The wait is capped: a read that never lands lays the map flat
     // through the same path, rather than leaving the switch disabled.
-    // SNOW-1460: with map_beyond_switzerland the boot also waits for the
-    // Alpine coverage, which map_beyond_switzerland.js hands over as it
-    // loads, just after this script; under the same cap.
+    // SNOW-1460: on /map/ the boot also waits for the Alpine coverage,
+    // which map_beyond_switzerland.js hands over as it loads, just after
+    // this script; under the same cap.
     const cap = () => new Promise((resolve) => setTimeout(resolve, BOOT_BOXES_WAIT_MS));
     if (online() && !beyondSwitzerland) bootInto3d();
     else if (online()) Promise.race([coverageReady, cap()]).then(bootInto3d);
