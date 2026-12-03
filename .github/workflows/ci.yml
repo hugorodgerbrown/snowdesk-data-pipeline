@@ -118,11 +118,16 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
 
+      # Into its own directory, not the workspace: a shard checks the whole
+      # repository out at the root later, and a sparse, blob-less checkout
+      # left there survived it, so every push run's shards found no
+      # bin/test-shard and no tox.ini (main, 3 December 2026).
       - &mode-release-checkout
         name: Check out the release check
         if: github.event_name == 'push'
         uses: actions/checkout@v7
         with:
+          path: .release-check
           sparse-checkout: bin/ci-release-already-tested
           sparse-checkout-cone-mode: false
 
@@ -132,7 +137,7 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bin/ci-release-already-tested "Static analysis" "Run tests"
+        run: .release-check/bin/ci-release-already-tested "Static analysis" "Run tests"
 
       # A PR needs history back to the map's commit to diff against it, so
       # only a PR that may run the affected tests checks out here at all.
