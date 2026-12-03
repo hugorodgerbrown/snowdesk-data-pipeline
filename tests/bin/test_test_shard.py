@@ -222,14 +222,18 @@ def test_ci_runs_every_shard_it_splits_into() -> None:
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text())
     jobs = workflow["jobs"]
     shards = jobs["test-shard"]["strategy"]["matrix"]["shard"]
-    run = next(
+    runs = [
         step["run"]
         for step in jobs["test-shard"]["steps"]
         if "bin/test-shard" in step.get("run", "")
-    )
-    found = re.search(r"bin/test-shard \$\{\{ matrix\.shard \}\} (\d+)", run)
-    assert found is not None
-    total = int(found[1])
+    ]
+    totals = {
+        int(found)
+        for run in runs
+        for found in re.findall(r"bin/test-shard \$\{\{ matrix\.shard \}\} (\d+)", run)
+    }
+    assert len(totals) == 1, f"the shard steps split into {sorted(totals)}"
+    total = totals.pop()
     assert shards == list(range(1, total + 1))
     assert f"of {total})" in jobs["test-shard"]["name"]
     combine = next(
@@ -238,3 +242,24 @@ def test_ci_runs_every_shard_it_splits_into() -> None:
         if "combine" in step.get("run", "")
     )
     assert re.findall(r"\.coverage\.shard(\d)", combine) == [str(n) for n in shards]
+
+
+def test_an_affected_run_is_dealt_into_the_shards() -> None:
+    """testmon picks within each shard's share, never in one job of its own.
+
+    A stale map can select most of the suite; run in one job, that took 21
+    minutes on #1848.
+    """
+    workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text())
+    jobs = workflow["jobs"]
+    sharded = [
+        step
+        for step in jobs["test-shard"]["steps"]
+        if "--testmon" in step.get("run", "")
+    ]
+    assert len(sharded) == 1
+    assert "bin/test-shard ${{ matrix.shard }}" in sharded[0]["run"]
+    assert sharded[0]["env"]["COVERAGE_CORE"] == "ctrace"
+    assert not [
+        step for step in jobs["test"]["steps"] if "--testmon" in step.get("run", "")
+    ]

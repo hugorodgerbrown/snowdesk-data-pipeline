@@ -77,7 +77,10 @@ all but one of the last 30 PRs ran the full suite for a file they never
 touched. Four cases fall back to the full suite: a missing map (first run,
 or an evicted cache), a map commit or base the clone cannot resolve, and
 any error inside the selector. A PR never saves a map, so one PR's run can
-never become another PR's map.
+never become another PR's map. The affected run is dealt into the full
+suite's three shards, so a stale map that selects most of the suite costs
+the time of a full run, not 21 minutes in one job
+([the shards](the-full-python-suite-runs-in-shards.md)).
 
 **Three traps, all guarded.**
 

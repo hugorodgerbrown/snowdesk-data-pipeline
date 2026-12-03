@@ -1,6 +1,6 @@
 ---
 name: the-full-python-suite-runs-in-shards
-description: Why the full Python suite runs in three CI shards (bin/test-shard, shard-weights.json, --nomigrations) and Vitest on vmThreads
+description: Why the full Python suite and testmon-affected PR runs use three CI shards (bin/test-shard, shard-weights.json, --nomigrations)
 status: current
 last-reviewed: 2026-12-03
 ---
@@ -59,6 +59,17 @@ themselves (the SNOW-435 trap, in `ci.yml`'s header). `Run tests` runs with
 `!cancelled()` and fails when the shards did not all pass. Without it, a
 failed shard would skip `Run tests`, and the ruleset reads a skipped check as
 passing.
+
+**An affected run is dealt into the shards too.** Until 3 December 2026 a
+PR that `bin/select-tests` let testmon pick for ran in `Run tests`, one job.
+The map is recorded nightly, and testmon reruns every test whose recorded
+Python differs from the checkout, so after a day whose merges touched code
+most tests run (#1846 edited `tests/conftest.py`), the "affected" run was
+the whole suite in one job: 16,389 tests in 21 minutes on #1848. Now each
+shard restores the map and runs `--testmon` over its own share of the
+files, so a wide selection takes no longer than a full run. A narrow one
+costs about two billed minutes more than in one job, since three jobs
+install the env. `Run tests` only checks that the shards passed.
 
 **Vitest runs on `vmThreads`.** The same rule sped up the JS suite: starting
 jsdom in a fresh process for each of 365 files was 57% of its 7 minutes on

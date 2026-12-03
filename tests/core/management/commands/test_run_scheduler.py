@@ -7,16 +7,30 @@ Covers:
   - The command does not raise on SIGINT/KeyboardInterrupt.
   - The command propagates non-KeyboardInterrupt exceptions so Render
     crash-loops on a genuine startup failure.
+
+The command sets ``SNOWDESK_INVOKED_VIA`` for its own process, so every
+test here runs on a copy of ``os.environ`` (``_isolated_environ``).
+Without it the variable outlived the test, and a later test on the same
+worker recorded its run as the scheduler's.
 """
 
 from __future__ import annotations
 
+import os
+from collections.abc import Iterator
 from io import StringIO
 from unittest import mock
 
 import pytest
 from apscheduler.schedulers.blocking import BlockingScheduler
 from django.core.management import call_command
+
+
+@pytest.fixture(autouse=True)
+def _isolated_environ() -> Iterator[None]:
+    """Restore ``os.environ`` after each test, undoing what the command set."""
+    with mock.patch.dict(os.environ):
+        yield
 
 
 def test_run_scheduler_starts_scheduler() -> None:
