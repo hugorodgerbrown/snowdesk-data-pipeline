@@ -302,6 +302,20 @@ jobs:
       # `Run tests`, which sees all three shards' coverage at once. The JUnit
       # report rides along so the weights can be re-recorded from CI's own
       # timings: `bin/test-shard --record junit-shard*.xml`.
+      # TEMPORARY: where pytest's ~50 s start-up goes on CI.
+      - name: Diagnose start-up
+        if: matrix.shard == 1
+        run: |
+          pip install tox tox-uv
+          tox -e test --notest
+          export DJANGO_SETTINGS_MODULE=config.settings.development
+          time .tox/test/bin/python -c "pass"
+          time .tox/test/bin/python -X importtime -c "import django; django.setup()" 2> importtime.txt
+          sort -t'|' -k2 -n importtime.txt | tail -25
+          time .tox/test/bin/python -m pytest -p no:xdist --no-cov --co -q tests/bin/test_test_shard.py | tail -1
+          time .tox/test/bin/python -m pytest -p no:xdist --co -q tests/bin/test_test_shard.py | tail -1
+          time .tox/test/bin/python -m pytest -p no:xdist --co -q tests/bin/test_test_shard.py | tail -1
+
       - name: Install and run this shard's tests under tox
         run: |
           pip install tox tox-uv
