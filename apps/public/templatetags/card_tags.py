@@ -161,26 +161,36 @@ def elevation_icon(elevation: Elevation, size: int = 24) -> str:
         f'fill="none" stroke="#2C2C2A" stroke-width="1.5" stroke-linejoin="round"/>'
     )
 
-    # Clip path so shading stays inside mountain triangle
-    clip_id = f"emtn-{bound_type.lower()}-{size}"
-    clip = (
-        f'<clipPath id="{clip_id}">'
-        f'<polygon points="{px},{py:.2f} {blx:.2f},{by:.2f} {brx:.2f},{by:.2f}"/>'
-        f"</clipPath>"
-    )
-
     shade_opacity = "0.18"
     stroke = "#2C2C2A"
     dash = 'stroke-dasharray="2,2"'
 
+    def half_width_at(y: float) -> float:
+        """Return the mountain's half-width at height ``y`` (0 at the peak)."""
+        return hw * (y - py) / (by - py)
+
+    def shade_between(top_y: float, bottom_y: float) -> str:
+        """
+        Return the shaded slice of the mountain between two heights.
+
+        The slice is drawn as its own polygon rather than a rect clipped to
+        the triangle: a ``clipPath`` needs an id, every icon of one kind and
+        size shared it, and a browser resolves ``url(#id)`` to the first in
+        the document. When that first icon sat in a folded Today card the
+        clip was never rendered and the shading spilled out as a box.
+        """
+        top_hw = half_width_at(top_y)
+        bottom_hw = half_width_at(bottom_y)
+        points = (
+            f"{cx - top_hw:.2f},{top_y:.2f} {cx + top_hw:.2f},{top_y:.2f} "
+            f"{cx + bottom_hw:.2f},{bottom_y:.2f} {cx - bottom_hw:.2f},{bottom_y:.2f}"
+        )
+        return f'<polygon points="{points}" fill="{stroke}" opacity="{shade_opacity}"/>'
+
     if bound_type == "LOWER":
         # Shaded zone: above the line to peak
         line_y = s * 0.62
-        shade = (
-            f'<rect x="{blx:.2f}" y="{py:.2f}" '
-            f'width="{hw * 2:.2f}" height="{line_y - py:.2f}" '
-            f'fill="{stroke}" opacity="{shade_opacity}" clip-path="url(#{clip_id})"/>'
-        )
+        shade = shade_between(py, line_y)
         lines = (
             f'<line x1="{blx:.2f}" y1="{line_y:.2f}" '
             f'x2="{brx:.2f}" y2="{line_y:.2f}" '
@@ -191,11 +201,7 @@ def elevation_icon(elevation: Elevation, size: int = 24) -> str:
     elif bound_type == "UPPER":
         # Shaded zone: below the line to base
         line_y = s * 0.46
-        shade = (
-            f'<rect x="{blx:.2f}" y="{line_y:.2f}" '
-            f'width="{hw * 2:.2f}" height="{by - line_y:.2f}" '
-            f'fill="{stroke}" opacity="{shade_opacity}" clip-path="url(#{clip_id})"/>'
-        )
+        shade = shade_between(line_y, by)
         lines = (
             f'<line x1="{blx:.2f}" y1="{line_y:.2f}" '
             f'x2="{brx:.2f}" y2="{line_y:.2f}" '
@@ -207,11 +213,7 @@ def elevation_icon(elevation: Elevation, size: int = 24) -> str:
         # Shaded band between two lines
         upper_y = s * 0.44
         lower_y = s * 0.64
-        shade = (
-            f'<rect x="{blx:.2f}" y="{upper_y:.2f}" '
-            f'width="{hw * 2:.2f}" height="{lower_y - upper_y:.2f}" '
-            f'fill="{stroke}" opacity="{shade_opacity}" clip-path="url(#{clip_id})"/>'
-        )
+        shade = shade_between(upper_y, lower_y)
         lines = (
             f'<line x1="{blx:.2f}" y1="{upper_y:.2f}" '
             f'x2="{brx:.2f}" y2="{upper_y:.2f}" '
@@ -226,7 +228,6 @@ def elevation_icon(elevation: Elevation, size: int = 24) -> str:
         f'<svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{s}" height="{s}" viewBox="0 0 {s} {s}" '
         f'aria-label="{aria}" role="img">'
-        f"<defs>{clip}</defs>"
         f"{shade}{mountain}{lines}"
         f"</svg>"
     )
