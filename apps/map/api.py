@@ -705,7 +705,7 @@ def resorts_geojson(request: HttpRequest) -> JsonResponse:
 
     Each feature is a Point with GeoJSON-ordered ``coordinates: [lon, lat]``
     (RFC 7946) and properties ``id``, ``name``, ``region_id``,
-    ``needs_review``, ``tier``. Resorts with no pin are skipped; the
+    ``region_name``, ``needs_review``, ``tier``. Resorts with no pin are skipped; the
     coordinate is ``Resort.pin_coordinates`` — the pin ``Location``, or
     transitionally the mirrored columns of a resort not yet backfilled
     (SNOW-1144; SNOW-1147 removes the fallback).
@@ -763,6 +763,9 @@ def resorts_geojson(request: HttpRequest) -> JsonResponse:
                     "id": resort.slug,
                     "name": resort.name,
                     "region_id": resort.region.region_id,
+                    # The region's name, which map search shows under a
+                    # resort whose country's regions have not loaded yet.
+                    "region_name": resort.region.name,
                     "needs_review": resort.needs_review,
                     # SNOW-543: drives pin radius in ``installResortsLayer``
                     # (static/js/map.js). Always present — a MapLibre

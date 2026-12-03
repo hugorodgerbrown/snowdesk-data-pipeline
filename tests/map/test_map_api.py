@@ -2890,6 +2890,18 @@ def test_resorts_geojson_excludes_touring_terrain() -> None:
     assert names == ["Verbier"]
 
 
+@pytest.mark.django_db
+def test_resorts_geojson_names_each_resorts_region() -> None:
+    """Search labels a resort with its region before that region has loaded."""
+    region = MicroRegionFactory.create(region_id="FR-10", slug="fr-10", name="Vanoise")
+    ResortFactory.create(region=region, name="Méribel", latitude=45.4, longitude=6.57)
+
+    data = Client().get(reverse("api:resorts_geojson")).json()
+    props = data["features"][0]["properties"]
+    assert props["region_id"] == "FR-10"
+    assert props["region_name"] == "Vanoise"
+
+
 # ---------------------------------------------------------------------------
 # SNOW-896 — the three region-boundary endpoints are cached server-side
 # ---------------------------------------------------------------------------

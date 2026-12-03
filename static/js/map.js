@@ -12786,11 +12786,25 @@
     // awaits it) and is not country-scoped, so a country that lazy-loads
     // later finds its resorts waiting. When that fetch failed the map
     // degrades to region-only rows — see its .catch().
+    // Resort rows for regions whose country has not loaded yet, by region
+    // id, built from the resorts feed (loadUnindexedResorts). A region that
+    // loads later replaces its rows with its own, so none is listed twice.
+    const UNINDEXED_RESORT_ROWS = new Map();
+    const dropUnindexedResortRows = (regionID) => {
+      const rows = UNINDEXED_RESORT_ROWS.get(regionID);
+      if (!rows) return;
+      UNINDEXED_RESORT_ROWS.delete(regionID);
+      const drop = new Set(rows);
+      const kept = SEARCH_INDEX.filter((entry) => !drop.has(entry));
+      SEARCH_INDEX.splice(0, SEARCH_INDEX.length, ...kept);
+    };
+
     const indexRegion = (props) => {
       const regionID = props && props.regionID;
       if (!regionID || INDEXED_REGIONS.has(regionID)) return;
       const entries = searchCore.buildEntries(props, RESORTS_BY_REGION[regionID] || []);
       if (!entries.length) return;
+      dropUnindexedResortRows(regionID);
       INDEXED_REGIONS.add(regionID);
       SEARCH_INDEX.push(...entries);
     };
@@ -12831,6 +12845,34 @@
     let summitEntries = [];
     /** @type {?Promise<void>} */
     let summitsLoading = null;
+
+    // Only Switzerland's regions load when the map opens, so the index
+    // above holds only Swiss resorts until the map goes elsewhere. The
+    // resorts feed carries every resort, so the first focus of search adds
+    // a row for each one in a region not indexed yet: Méribel or St. Anton
+    // is found from Verbier. A failed read is tried again on the next focus.
+    /** @type {?Promise<void>} */
+    let unindexedResortsLoading = null;
+    const loadUnindexedResorts = () => {
+      if (!unindexedResortsLoading) {
+        unindexedResortsLoading = ensureResortsFeed().then(() => {
+          if (!resortsGeojsonCache) {
+            unindexedResortsLoading = null;
+            return;
+          }
+          const rows = searchCore.buildUnindexedResortEntries(
+            resortsGeojsonCache.features,
+            { has: (regionID) => INDEXED_REGIONS.has(regionID) || UNINDEXED_RESORT_ROWS.has(regionID) },
+          );
+          for (const [regionID, entries] of Object.entries(rows)) {
+            UNINDEXED_RESORT_ROWS.set(regionID, entries);
+            SEARCH_INDEX.push(...entries);
+          }
+          if (inputEl.value && document.activeElement === inputEl) showMatches();
+        });
+      }
+      return unindexedResortsLoading;
+    };
 
     // SNOW-1608: the listed places, as rows (search_core.buildPlaceEntries),
     // read from /api/places.json the first time search is focused, as the
@@ -13070,6 +13112,7 @@
       window.requestAnimationFrame(() => inputEl.focus());
       loadSummits();
       loadPlaces();
+      loadUnindexedResorts();
       if (inputEl.value) showMatches();
       else showEmptyState();
     };
@@ -13434,6 +13477,7 @@
       }
       loadSummits();
       loadPlaces();
+      loadUnindexedResorts();
       if (inputEl.value) showMatches();
       else showEmptyState();
     });
