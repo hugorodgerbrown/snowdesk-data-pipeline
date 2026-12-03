@@ -44,13 +44,9 @@ Connectivity symbol (SNOW-748, SNOW-921):
   disclosure, and it never changes the network mode itself. A third native
   <details>, alongside the two dropdowns below.
 
-  SNOW-921 makes the symbol two marks rather than one. Beside the
-  wifi glyph sits a 12px column of [data-traffic-arrow] arrows — up for a
-  request going out, down for a response coming back — each lit for a beat
-  by pwa_offline.js and painted from src/css/main.css. They are
-  aria-hidden decoration and deliberately approximate: they answer "is
-  anything moving", which nothing in this header answered before, and not
-  "how much", which nothing here should try to.
+  SNOW-921 added a pair of traffic arrows beside the wifi glyph; they were
+  retired on 3 Dec 2026, when every top bar control became one 40px
+  roundel and the pair was the widest thing in the row.
 
 Offline mode switch (SNOW-748, moved by SNOW-921):
   A [data-network-toggle] row, built on includes/_switch.html, holding the
@@ -159,11 +155,13 @@ Usage
         {# ── Right-side auth + admin area ── #}
         {# SNOW-445: Help lives in the footer (public/templates/public/_site_footer.html) #}
         {# only — it was removed from the header to declutter the nav bar.         #}
+        {# Every icon control in here is a .nav-roundel (src/css/main.css): #}
+        {# one 40px raised disc, so no control looks bigger than another.  #}
         {# SNOW-1471: #nav-controls is where tests/map/test_map_help_mode.py #}
         {# looks for the header controls help mode on the map must name.    #}
         <div
             {% if not explorer %}id="nav-controls"{% endif %}
-            class="flex items-center gap-2 {% if not season_trigger %}ml-auto{% endif %}"
+            class="flex items-center gap-1.5 {% if not season_trigger %}ml-auto{% endif %}"
         >
             {# SNOW-1541: the explorer keeps only the account menu (or Sign in): #}
             {# the sync badge and the network menu belong to the main site's app. #}
@@ -264,66 +262,13 @@ Usage
                         data-testid="network-indicator"
                         aria-expanded="false"
                         aria-controls="pwa-connection-panel"
-                        class="relative inline-flex items-center justify-center gap-0.5 h-7 px-1 rounded-full hover:bg-tag focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                        class="nav-roundel hover-affordance focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-text-2 list-none [&::-webkit-details-marker]:hidden"
                     >
                         <span data-role="network-online-icon" class="text-sync-ok">
-                            {% include "includes/_icon_wifi.html" with size=15 only %}
+                            {% include "includes/_icon_wifi.html" with size=20 only %}
                         </span>
                         <span data-role="network-offline-icon" class="hidden text-sync-off">
-                            {% include "includes/_icon_wifi_off.html" with size=15 only %}
-                        </span>
-                        {% comment %}
-                        SNOW-921: the traffic pair. One mark, two
-                        orientations — up for "a request went out", down for
-                        "a response came back" — set shoulder to shoulder
-                        beside the state glyph, staggered vertically and
-                        overlapping horizontally so the two read as ONE mark
-                        about movement rather than two lamps that happen to
-                        be adjacent. That is the transfer glyph a file
-                        manager or a phone's data indicator has always used,
-                        and it is the right one here because a user is meant
-                        to read "traffic, in this direction" and not "up
-                        lamp, down lamp". The offsets live with the paint in
-                        src/css/main.css; see the note there for how the two
-                        numbers were chosen.
-
-                        Decoration in the accessibility sense and marked as
-                        such: the wrapper is aria-hidden, so neither arrow
-                        reaches a screen reader and neither needs a string.
-                        That is not an omission. The arrows are a
-                        GLANCEABLE tell, read out of the corner of the eye
-                        while the map loads; announcing "sent, received,
-                        sent, received" over a tile burst would be noise,
-                        and everything they hint at — is this app reaching
-                        the server, how long since it last did — is already
-                        said in words by the state glyph's own accessible
-                        name and by the menu's summary line.
-
-                        Deliberately NOT accurate, and the ticket says so.
-                        They answer "is anything moving", not "how much":
-                        static/js/pwa_offline.js lights one for ~450ms per
-                        edge and lets a burst hold it lit, which is a
-                        modem's activity LED rather than a byte counter.
-
-                        Painted from src/css/main.css's
-                        ``[data-traffic-arrow]`` rules rather than by
-                        swapping Tailwind classes from JS: the rest state is
-                        a 22% opacity with a transition either side of it,
-                        which is a thing Tailwind cannot express on a
-                        JS-driven state, and a data attribute keeps
-                        pwa_offline.js from building any class string at
-                        all. The two arrows carry no class of their own at
-                        all for the same reason — their stagger and overlap
-                        are in that file too, next to the colour they are
-                        offsetting against, rather than split across two.
-                        {% endcomment %}
-                        <span data-traffic-arrows class="inline-flex items-center" aria-hidden="true">
-                            <span data-traffic-arrow="up">
-                                {% include "includes/_icon_traffic_arrow.html" with size=12 only %}
-                            </span>
-                            <span data-traffic-arrow="down">
-                                {% include "includes/_icon_traffic_arrow.html" with size=12 svg_class="rotate-180" only %}
-                            </span>
+                            {% include "includes/_icon_wifi_off.html" with size=20 only %}
                         </span>
                         <span
                             data-role="network-name-online"
@@ -349,7 +294,7 @@ Usage
                 <details class="relative" data-subscriber-menu>
                     <summary
                         id="subscriber-menu-toggle"
-                        class="inline-flex items-center justify-center w-7 h-7 rounded-full bg-text-3/15 hover:bg-text-3/25 text-text-1 text-xs font-semibold transition-colors cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                        class="nav-roundel hover-affordance text-sm font-semibold list-none [&::-webkit-details-marker]:hidden"
                         aria-haspopup="menu"
                         aria-controls="subscriber-menu"
                         aria-label='{% trans "Account menu" %}'
@@ -469,14 +414,14 @@ Usage
                 <details class="relative" data-admin-menu>
                     <summary
                         id="admin-menu-toggle"
-                        class="inline-flex items-center justify-center w-7 h-7 rounded-full text-text-3 hover:text-text-1 hover:bg-text-3/15 transition-colors cursor-pointer list-none [&::-webkit-details-marker]:hidden"
+                        class="nav-roundel hover-affordance list-none [&::-webkit-details-marker]:hidden"
                         aria-haspopup="menu"
                         aria-controls="admin-menu"
                         aria-label='{% trans "Admin menu" %}'
                     >
                         <svg
-                            width="15"
-                            height="15"
+                            width="20"
+                            height="20"
                             viewBox="0 0 24 24"
                             fill="none"
                             stroke="currentColor"

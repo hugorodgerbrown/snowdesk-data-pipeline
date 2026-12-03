@@ -90,8 +90,7 @@ const SWITCH_ROW = `
 
 /**
  * The header disclosure from templates/includes/nav.html — the <details>, the
- * <summary> that is the connectivity symbol and its SNOW-921 traffic arrows,
- * and the network menu from templates/includes/_connection_panel.html inside
+ * <summary> that is the connectivity symbol, and the network menu from templates/includes/_connection_panel.html inside
  * it.
  *
  * Mirrored here rather than only in the templates because the module toggles
@@ -100,9 +99,6 @@ const SWITCH_ROW = `
  * <details> wrapper is mirrored for the same reason one layer up: the module
  * reads open/closed from it, so a fixture that kept the old
  * button-plus-hidden-div shape would test a surface that no longer exists.
- * The arrows are mirrored for a third version of it: ``pulseTraffic`` returns
- * silently when it cannot find one, so a fixture without them would make
- * every traffic assertion pass by describing nothing.
  *
  * No ``hidden`` class anywhere on the panel: visibility is the <details>'s
  * ``open`` property, which is what stops this module and the template
@@ -123,10 +119,6 @@ function symbolAndPanel({ withSwitch = true } = {}) {
     >
       <span data-role="network-online-icon"><svg></svg></span>
       <span data-role="network-offline-icon" class="hidden"><svg></svg></span>
-      <span aria-hidden="true">
-        <span data-traffic-arrow="up"><svg></svg></span>
-        <span data-traffic-arrow="down"><svg></svg></span>
-      </span>
       <span data-role="network-name-online" class="sr-only">Network menu: using the network</span>
       <span data-role="network-name-offline" class="sr-only hidden">Network menu: offline</span>
     </summary>
@@ -150,7 +142,7 @@ function symbolAndPanel({ withSwitch = true } = {}) {
 }
 
 /**
- * A page as SNOW-921 renders it, for any viewer: symbol, traffic arrows,
+ * A page as SNOW-921 renders it, for any viewer: symbol,
  * menu, and the switch that changes the mode.
  *
  * The ``data-network-required`` button inside is any page's stand-in for a
@@ -1375,244 +1367,6 @@ describe('the lock-out guard on the switch’s ON direction (SNOW-922)', () => {
       restore();
       delete window.pwaNetworkMode;
     }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// SNOW-921 — the traffic arrows
-// ---------------------------------------------------------------------------
-//
-// The header said whether the app COULD reach the server and when it last
-// DID, and nothing at all about whether anything was moving right now. A pan
-// over a downloaded region and a pan spending a roaming connection looked
-// identical from the top bar.
-//
-// Two arrows beside the glyph, one lit per edge. Deliberately approximate —
-// they answer "is anything moving", not "how much" — so nothing below counts
-// anything. What IS pinned is the part that would be wrong rather than
-// merely imprecise: which edges light which arrow, that a failure lights no
-// arrival, and what the pair stays dark for. That last one is the whole
-// difference between an activity lamp and a metronome: telemetry flushes its
-// buffer every 30 seconds forever, so a pair that pulsed for it would blink
-// at an idle tab until the battery ran out.
-
-/**
- * One traffic arrow.
- *
- * @param {'up'|'down'} direction
- * @returns {Element|null}
- */
-function trafficArrow(direction) {
-  return document.querySelector(`[data-traffic-arrow="${direction}"]`);
-}
-
-/**
- * Whether an arrow is currently lit.
- *
- * Read as the presence of ``data-active``, which is the module's entire
- * output here: ``src/css/main.css`` owns the colour, the opacity and the
- * transition, so there is no class to assert and no colour that could drift
- * between the two files.
- *
- * @param {'up'|'down'} direction
- * @returns {boolean}
- */
-function arrowLit(direction) {
-  return trafficArrow(direction).hasAttribute('data-active');
-}
-
-/**
- * Swap ``<body>`` for a listener-free copy of itself.
- *
- * Every ``loadModule`` binds its htmx listeners on ``document.body``, and
- * the fixture rebuilds the body's contents, not the element, so an earlier
- * test's module instance (still in ``'auto'``) would answer an htmx event
- * this test dispatches.
- *
- * @returns {void}
- */
-function freshBody() {
-  document.body.replaceWith(document.body.cloneNode(true));
-}
-
-describe('the traffic arrows (SNOW-921)', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('starts dark, lights up on the way out and down on the way back', async () => {
-    window.fetch = vi.fn().mockResolvedValue(okResponse());
-    await loadModule();
-
-    expect(arrowLit('up')).toBe(false);
-    expect(arrowLit('down')).toBe(false);
-
-    await window.fetch('/api/ratings/');
-
-    expect(arrowLit('up')).toBe(true);
-    expect(arrowLit('down')).toBe(true);
-  });
-
-  it('goes out again after the pulse window', async () => {
-    vi.useFakeTimers();
-    window.fetch = vi.fn().mockResolvedValue(okResponse());
-    await loadModule();
-    await window.fetch('/api/ratings/');
-
-    expect(arrowLit('up')).toBe(true);
-
-    // Just short of the window: still lit. A single round trip has to be
-    // legible, which is the reason the pulse outlives the request.
-    vi.advanceTimersByTime(400);
-    expect(arrowLit('up')).toBe(true);
-
-    vi.advanceTimersByTime(100);
-    expect(arrowLit('up')).toBe(false);
-    expect(arrowLit('down')).toBe(false);
-  });
-
-  it('lights nothing on the way back from a failed request', async () => {
-    // Nothing came back. An arrow that lit here would say the opposite of
-    // what the struck-through glyph is about to say, two pixels away.
-    window.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
-    await loadModule();
-
-    await expect(window.fetch('/api/ratings/')).rejects.toThrow();
-
-    expect(arrowLit('up')).toBe(true);
-    expect(arrowLit('down')).toBe(false);
-    expect(indicatorState()).toBe('offline');
-  });
-
-  it('stays dark for the telemetry flush', async () => {
-    // static/js/telemetry.js posts on a 30s cadence and on every lifecycle
-    // event. This is the exclusion that keeps the pair from blinking at the
-    // page talking to itself, forever, on a tab nobody is touching.
-    window.fetch = vi.fn().mockResolvedValue(okResponse('/api/telemetry'));
-    await loadModule();
-
-    await window.fetch('/api/telemetry');
-
-    expect(arrowLit('up')).toBe(false);
-    expect(arrowLit('down')).toBe(false);
-  });
-
-  it('stays dark for static assets', async () => {
-    // A cold boot pulls forty of them and says nothing a user wanted to know.
-    window.fetch = vi.fn().mockResolvedValue(okResponse('/static/js/map.js'));
-    await loadModule();
-
-    await window.fetch('/static/js/map.js');
-
-    expect(arrowLit('up')).toBe(false);
-  });
-
-  it('lights for a cross-origin tile, which is the interesting case', async () => {
-    // Basemap tiles are the bulkiest thing this app fetches, and a pan served
-    // entirely from a pinned bucket looks exactly like one spending a roaming
-    // connection. The arrows are the only surface that can tell those apart,
-    // so the same-origin exclusions above deliberately do not reach them.
-    window.fetch = vi.fn().mockResolvedValue(okResponse());
-    await loadModule();
-
-    await window.fetch('https://tiles.snowdesk-data.info/14/8522/5829.pbf');
-
-    expect(arrowLit('up')).toBe(true);
-  });
-
-  it('reads the URL off a Request object as well as a string', async () => {
-    // ``fetch`` takes a string, a URL or a Request, and the arrows are the
-    // only caller in this module that has to know which — everything else
-    // reads the response. Getting this wrong is silent: an unrecognised
-    // input falls through to "pulse anyway", so the telemetry exclusion
-    // above would quietly stop working for any caller using a Request.
-    window.fetch = vi.fn().mockResolvedValue(okResponse('/api/telemetry'));
-    await loadModule();
-
-    await window.fetch({ url: '/api/telemetry' });
-
-    expect(arrowLit('up')).toBe(false);
-  });
-
-  it('follows htmx traffic too, which never touches fetch', async () => {
-    window.fetch = vi.fn().mockResolvedValue(okResponse());
-    await loadModule();
-
-    document.body.dispatchEvent(new CustomEvent('htmx:beforeRequest'));
-    expect(arrowLit('up')).toBe(true);
-    expect(arrowLit('down')).toBe(false);
-
-    document.body.dispatchEvent(new CustomEvent('htmx:afterOnLoad', { detail: {} }));
-    expect(arrowLit('down')).toBe(true);
-  });
-
-  it('stays dark in Offline mode, where the worker answers everything', async () => {
-    // Hugo, 2 Dec 2026: a pan in Offline mode flashed both arrows for every
-    // tile, though the worker refused each one without touching the network.
-    freshBody();
-    const sw = stubServiceWorker();
-    window.fetch = vi.fn().mockResolvedValue(workerResponse('miss', 504));
-    await loadModule();
-    sw.emit({ type: 'network-mode', mode: 'offline-forced' });
-
-    await window.fetch('https://tiles.snowdesk-data.info/dem/2026-11/13/4283/2893.webp');
-    document.body.dispatchEvent(new CustomEvent('htmx:beforeRequest'));
-    document.body.dispatchEvent(new CustomEvent('htmx:afterOnLoad', { detail: {} }));
-
-    expect(arrowLit('up')).toBe(false);
-    expect(arrowLit('down')).toBe(false);
-  });
-
-  it('stays dark while the worker has latched offline', async () => {
-    const sw = stubServiceWorker();
-    window.fetch = vi.fn().mockResolvedValue(workerResponse('miss', 504));
-    await loadModule();
-    sw.emit({ type: 'network-mode', mode: 'offline' });
-
-    await window.fetch('https://tiles.snowdesk-data.info/14/8522/5829.pbf');
-
-    expect(arrowLit('up')).toBe(false);
-    expect(arrowLit('down')).toBe(false);
-  });
-
-  it('lights no arrival for a response the worker answered from the device', async () => {
-    // A cache replay or a synthesised miss: nothing came down the wire.
-    window.fetch = vi.fn().mockResolvedValue(workerResponse('hit', 200));
-    await loadModule();
-
-    await window.fetch('https://tiles.snowdesk-data.info/14/8522/5829.pbf');
-
-    expect(arrowLit('down')).toBe(false);
-  });
-
-  it('lights no htmx arrival the worker answered from the device', async () => {
-    freshBody();
-    window.fetch = vi.fn().mockResolvedValue(okResponse());
-    await loadModule();
-    const xhr = {
-      getResponseHeader: (name) => (name === 'X-SW-Cache' ? 'hit' : null),
-      responseURL: `${window.location.origin}/map/partials/sheet/`,
-      status: 200,
-    };
-
-    document.body.dispatchEvent(new CustomEvent('htmx:afterOnLoad', { detail: { xhr } }));
-
-    expect(arrowLit('down')).toBe(false);
-  });
-
-  it('is a no-op on a page that renders no arrows', async () => {
-    // A shell cached before this ticket. The pulse must not throw into the
-    // fetch wrapper it is called from — an activity lamp that can break a
-    // request is worse than no lamp.
-    buildStaleShellFixture();
-    trafficArrow('up')?.remove();
-    trafficArrow('down')?.remove();
-    window.fetch = vi.fn().mockResolvedValue(okResponse());
-    await loadModule();
-
-    const response = await window.fetch('/api/ratings/');
-
-    expect(response.status).toBe(200);
   });
 });
 

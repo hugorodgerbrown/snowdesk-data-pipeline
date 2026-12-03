@@ -720,14 +720,6 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon("sun", "Today — the Today roundel and panel", 18),
     _icon(
-        "traffic_arrow",
-        "Network traffic — drawn up, rotated for a response",
-        12,
-        variants=(
-            {"caption": "12 · response", "context": {"svg_class": "rotate-180"}},
-        ),
-    ),
-    _icon(
         "trash",
         "Remove — always the last row action",
         17,
@@ -1808,7 +1800,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Map header controls",
         description=(
             "The full map roundels at the head of /map/'s header (SNOW-1597): "
-            "three matching 40px card roundels with a 20px glyph. The full "
+            "three 40px card roundels with a 20px glyph, the .nav-roundel every "
+            "top bar control shares. The full "
             "map toggle is always there and always named 'Full map' — arrows "
             "out while the map's controls show, arrows in while full map "
             "hides them, aria-pressed alone saying which. Full map on, Locate me "
@@ -2066,7 +2059,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "Persistent top navigation bar — wordmark, optional back-chevron link, "
             "optional season-trigger button, and a right-side auth/admin area "
             "carrying the sync badge and the network menu (connectivity glyph, "
-            "SNOW-921 traffic arrows, offline-mode switch, debug-log entry). "
+            "offline-mode switch, debug-log entry). "
             "Variants cover the bare logo-only state, back link, season trigger, "
             "an authenticated user, and the GPX Explorer's explorer mode (the "
             "prefixed wordmark, and of the right-hand area only Sign in or the "

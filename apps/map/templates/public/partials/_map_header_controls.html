@@ -7,8 +7,9 @@ Included by includes/nav.html when it is handed ``map_controls`` (only
 /map/ does), at the head of #nav-controls, and by the component library at
 /_components/?slug=map-header-controls.
 
-Three matching roundels, 40px with a 20px glyph, in the order the header
-reads them left to right:
+Three roundels, each a .nav-roundel (src/css/main.css) with a 20px glyph,
+the same 40px raised disc as every other top bar control, in the order
+the header reads them left to right:
 
 * #map-full-compass — the map's compass needle (_map_compass.html again),
   drawn only while full map is on AND the map is turned. A press turns the
@@ -33,15 +34,15 @@ and <html> never carries data-full-map):
                 turned map.
 {% endcomment %}
 <div
-    class="map-header-controls flex items-center gap-2"
+    class="map-header-controls flex items-center gap-1.5"
     {% if full_map_on %}data-demo-full-map{% endif %}
     {% if rotated %}data-demo-rotated{% endif %}
 >
-    {% include "public/partials/_map_compass.html" with compass_id="map-full-compass" compass_class="map-header-roundel" compass_size=20 %}
+    {% include "public/partials/_map_compass.html" with compass_id="map-full-compass" compass_class="nav-roundel" compass_size=20 %}
     <button
         id="map-full-locate"
         type="button"
-        class="map-header-roundel hover-affordance"
+        class="nav-roundel hover-affordance"
         aria-label='{% trans "Locate me" %}'
     >
         {% include "includes/_icon_locate.html" with size=20 only %}
@@ -49,7 +50,7 @@ and <html> never carries data-full-map):
     <button
         id="map-full-toggle"
         type="button"
-        class="map-header-roundel hover-affordance"
+        class="nav-roundel hover-affordance"
         aria-pressed="{% if full_map_on %}true{% else %}false{% endif %}"
         aria-label='{% trans "Full map" %}'
         data-testid="map-full-toggle"
