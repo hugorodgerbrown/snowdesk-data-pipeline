@@ -101,6 +101,11 @@
    * typed without accents still matches the name that has them, which is
    * most of what a visitor to an Alpine map will type.
    *
+   * Punctuation folds too, so a query need not spell it: full stops and
+   * apostrophes drop ("St Anton" finds "St. Anton", "val disere" finds
+   * "Val d'Isère"), and a hyphen or slash reads as a space ("saint
+   * gervais" finds "Saint-Gervais"). Runs of spaces collapse to one.
+   *
    * @param {string} text
    * @returns {string}
    */
@@ -108,7 +113,10 @@
     return String(text == null ? '' : text)
       .toLowerCase()
       .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '');
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[.'’]/g, '')
+      .replace(/[-‐-—/]/g, ' ')
+      .replace(/\s+/g, ' ');
   }
 
   /**
@@ -192,6 +200,44 @@
       });
     });
     return entries;
+  }
+
+  /**
+   * Build resort rows for the regions the index does not hold yet.
+   *
+   * The index is built from region features, and only Switzerland's load
+   * when the map opens: a country's regions load the first time the map
+   * goes there. Without these rows a resort in France, Austria or Italy
+   * could not be found until then. They come from the resorts feed, which
+   * carries every resort with its region's id and name, so each row reads
+   * as the region's own resort rows will once it loads.
+   *
+   * @param {Array<{properties?: {name?: string, region_id?: string,
+   *   region_name?: string}}>} features The resorts feed's features.
+   * @param {{has: function(string): boolean}} indexed The region ids
+   *   already indexed, whose resorts already have rows.
+   * @returns {Object<string, SearchEntry[]>} Rows by region id, so the
+   *   caller can drop a region's rows when the region itself is indexed.
+   */
+  function buildUnindexedResortEntries(features, indexed) {
+    /** @type {Object<string, {name: string, resorts: string[]}>} */
+    var byRegion = {};
+    (features || []).forEach(function (feature) {
+      var props = (feature && feature.properties) || {};
+      var regionID = props.region_id;
+      if (!regionID || !props.name || indexed.has(regionID)) return;
+      if (!byRegion[regionID]) {
+        byRegion[regionID] = { name: props.region_name || regionID, resorts: [] };
+      }
+      byRegion[regionID].resorts.push(props.name);
+    });
+    /** @type {Object<string, SearchEntry[]>} */
+    var rows = {};
+    Object.keys(byRegion).forEach(function (regionID) {
+      var region = byRegion[regionID];
+      rows[regionID] = buildResortEntries({ regionID: regionID, name: region.name }, region.resorts);
+    });
+    return rows;
   }
 
   /**
@@ -591,6 +637,7 @@
     normalise: normalise,
     buildRegionEntry: buildRegionEntry,
     buildResortEntries: buildResortEntries,
+    buildUnindexedResortEntries: buildUnindexedResortEntries,
     buildEntries: buildEntries,
     buildPinnedResortEntries: buildPinnedResortEntries,
     buildPinEntries: buildPinEntries,

@@ -44,6 +44,14 @@ const INDEX = buildIndex([
 const primaries = (rows) => rows.map((r) => r.primary);
 
 describe('normalise', () => {
+  it('folds punctuation so a query need not type it', () => {
+    expect(core.normalise('St. Anton')).toBe(core.normalise('St Anton'));
+    expect(core.normalise("Val d'Isère")).toBe('val disere');
+    expect(core.normalise('Val d’Isère')).toBe('val disere');
+    expect(core.normalise('Saint-Gervais')).toBe('saint gervais');
+    expect(core.normalise('Selva / Wolkenstein')).toBe('selva wolkenstein');
+  });
+
   it('folds case and accents so an unaccented query still matches', () => {
     // What an Alpine map's visitors actually type.
     expect(core.normalise('Évolène')).toBe('evolene');
@@ -82,7 +90,8 @@ describe('buildRegionEntry', () => {
       subregion_name: 'Lower Valais',
     });
 
-    expect(entry.searchable).toContain('ch-4115');
+    // The hyphen reads as a space, as it does in a query ("CH-4115").
+    expect(entry.searchable).toContain(core.normalise('CH-4115'));
     expect(entry.searchable).toContain('lower valais');
   });
 
@@ -101,6 +110,54 @@ describe('buildRegionEntry', () => {
     // A row with nothing to select is worse than no row.
     expect(core.buildRegionEntry({ name: 'Nowhere' })).toBeNull();
     expect(core.buildRegionEntry(null)).toBeNull();
+  });
+});
+
+describe('buildUnindexedResortEntries', () => {
+  const feature = (name, regionId, regionName) => ({
+    properties: { name, region_id: regionId, region_name: regionName },
+  });
+
+  it('gives a row to each resort in a region not indexed yet, under its region name', () => {
+    const rows = core.buildUnindexedResortEntries(
+      [feature('Méribel', 'FR-10', 'Vanoise'), feature('Val Thorens', 'FR-10', 'Vanoise')],
+      new Set(),
+    );
+
+    expect(Object.keys(rows)).toEqual(['FR-10']);
+    expect(primaries(rows['FR-10'])).toEqual(['Méribel', 'Val Thorens']);
+    expect(rows['FR-10'].every((e) => e.type === 'resort' && e.secondary === 'Vanoise')).toBe(true);
+  });
+
+  it('leaves out the resorts of a region already indexed', () => {
+    const rows = core.buildUnindexedResortEntries(
+      [feature('Verbier', 'CH-4115', 'Martigny / Verbier'), feature('Tignes', 'FR-06', 'Haute-Tarentaise')],
+      new Set(['CH-4115']),
+    );
+
+    expect(Object.keys(rows)).toEqual(['FR-06']);
+  });
+
+  it('finds St. Anton typed without its full stop', () => {
+    const rows = core.buildUnindexedResortEntries([feature('St. Anton', 'AT-07-07', 'Lechtaler Alpen West')], new Set());
+    expect(primaries(core.runSearch(rows['AT-07-07'], 'St Anton'))).toEqual(['St. Anton']);
+  });
+
+  it('makes a row search finds without the accent', () => {
+    const rows = core.buildUnindexedResortEntries([feature('Méribel', 'FR-10', 'Vanoise')], new Set());
+    const results = core.runSearch(rows['FR-10'], 'meribel');
+
+    expect(primaries(results)).toEqual(['Méribel']);
+  });
+
+  it('falls back to the region id, and skips a feature with no name or region', () => {
+    const rows = core.buildUnindexedResortEntries(
+      [feature('Söll', 'AT-07-17-02', ''), feature('', 'IT-23', 'Aosta'), { properties: { name: 'Nowhere' } }, null],
+      new Set(),
+    );
+
+    expect(Object.keys(rows)).toEqual(['AT-07-17-02']);
+    expect(rows['AT-07-17-02'][0].secondary).toBe('AT-07-17-02');
   });
 });
 
@@ -560,8 +617,8 @@ describe('buildPlaceEntries (SNOW-1608)', () => {
       'Village',
     );
     expect(primaries(core.runSearch(rows, 'Sankt Anton am Arlberg'))).toEqual(['St. Anton']);
-    expect(rows[0].primaryKey).toBe('st. anton');
-    expect(rows[0].searchable).toBe('st. anton sankt anton am arlberg');
+    expect(rows[0].primaryKey).toBe('st anton');
+    expect(rows[0].searchable).toBe('st anton sankt anton am arlberg');
   });
 
   it('still ranks by the primary name over an alternate match', () => {
