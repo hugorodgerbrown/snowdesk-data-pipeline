@@ -610,7 +610,7 @@ class TestSavedTabs:
         checked = re.findall(r'value="(\w+)"\s+class="peer sr-only"\s+checked', html)
         assert checked == ["downloads"]
         option = html[html.index('value="downloads"') :]
-        assert "M3 7V5a2 2 0 0 1 2-2h2" in option
+        assert "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" in option
         assert ">Downloads<" in option
         assert "app-only" not in html
 

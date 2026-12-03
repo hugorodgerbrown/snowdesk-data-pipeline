@@ -62,8 +62,8 @@ from tests.factories import UserFactory
 # mark: it is what confirms which roundel was tapped, so a panel wearing
 # another panel's glyph (or none) is a real defect, not a cosmetic one.
 PANEL_ICONS = {
-    # The viewfinder's top-left bracket.
-    "map-downloads-body-template": "M3 7V5a2 2 0 0 1 2-2h2",
+    # The download tray.
+    "map-downloads-body-template": "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
     # The star's first two points.
     "favourite-list-template": "12 2 15.09 8.26",
     # The binoculars' left eyepiece (SNOW-1516's 24-grid stroke).

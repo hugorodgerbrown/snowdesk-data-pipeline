@@ -223,7 +223,7 @@ _MAP_GROUP = ("locate-toggle", "basemap-toggle")
 # house glyph draws, so its presence names the partial.
 _PIN_PATH = "M12 21.5c4.4-5 6.5-8.5 6.5-11.5a6.5 6.5 0 1 0-13 0c0 3 2.1 6.5 6.5 11.5Z"
 _TRIP_PATH = "M2.5 20a6.5 6.5 0 0 1 13 0"
-_FRAME_PATH = "M3 7V5a2 2 0 0 1 2-2h2"
+_FRAME_PATH = "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
 _SLOPE_PATH = "M3 20 21 5v15z"
 _STAR_POINTS = "12 2 15.09 8.26 22 9.27"
 # The retired download arrow's baseline and the retired mountain's peaks.
@@ -332,7 +332,7 @@ def test_each_rail_roundel_wears_its_tab_glyph_and_name() -> None:
         "report-btn": ("Observations", None, "report-sheet"),
         "map-custom-download-control": (
             "Downloads",
-            "M3 7V5a2 2 0 0 1 2-2h2",
+            "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2",
             "map-downloads-sheet",
         ),
     }

@@ -1,6 +1,11 @@
 {% comment %}
-templates/includes/_icon_downloads.html — the offline-downloads glyph: a
-viewfinder, four corner brackets (SNOW-522; extracted here by SNOW-658).
+templates/includes/_icon_downloads.html — the offline-downloads glyph: an
+arrow down into a tray (SNOW-522; extracted here by SNOW-658).
+
+Until 3 Dec 2026 this was a viewfinder, four corner brackets. Hugo gave
+those corners to full map (_icon_full_map_enter.html / _exit.html), the
+usual full-screen mark, and picked the arrow into a tray for Downloads, so
+no two controls share a silhouette.
 
 One source for one mark. The glyph identifies the downloads roundel
 (public/partials/_map_custom_download_control.html) AND, at 22px, the
@@ -35,8 +40,7 @@ Parameters (passed via {% include … with … %}):
     stroke-linejoin="round"
     aria-hidden="true"
 >
-    <path d="M3 7V5a2 2 0 0 1 2-2h2" />
-    <path d="M17 3h2a2 2 0 0 1 2 2v2" />
-    <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
-    <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+    <path d="M12 3v12" />
+    <path d="m7 10 5 5 5-5" />
+    <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
 </svg>
