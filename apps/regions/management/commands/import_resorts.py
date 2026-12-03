@@ -181,6 +181,11 @@ REQUIRED_COLUMNS = ("uuid", "name", "status")
 class Command(RegisteredCommand):
     """Reconcile the Resort table against apps/regions/data/resorts.tsv."""
 
+    # Offered to the ops MCP server's run_command (apps.core.remote_commands):
+    # it reads the shipped sheet and finishes in seconds. --file and
+    # --passes-file are refused there (DENIED_OPTIONS).
+    mcp_runnable = True
+
     help = (
         "Reconcile the Resort table against the curated sheet "
         "(apps/regions/data/resorts.tsv): add rows the DB lacks, update rows it "
