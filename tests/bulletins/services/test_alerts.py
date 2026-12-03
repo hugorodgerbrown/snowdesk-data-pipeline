@@ -3117,3 +3117,28 @@ class TestOneMessagePerCountry:
         assert second.kwargs["powder_ids"] == []
         assert second.kwargs["email_snow_rows"] == []
         assert second.args[3]["body"].startswith("Verbier. Released ")
+
+    def test_grouping_by_country_adds_no_query_per_region(
+        self, account: Account
+    ) -> None:
+        """The country of each place and trip region comes with its region."""
+        verbier = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
+        arolla = MicroRegionFactory.create(region_id="CH-4116", name="Arolla")
+        chamonix = non_swiss_micro_region(
+            country="FR", major_prefix="FR-74", name_en="Haute-Savoie", name="Mont-Blanc"
+        )
+        self._follow(account, verbier, chamonix)
+        TripFactory.create(
+            created_by=account.user,
+            date=TOMORROW,
+            name="Haute Route",
+            crossed_regions=[arolla.region_id, chamonix.region_id],
+        )
+        places = account_places(account.user)
+        trips = trip_places(account.user, TOMORROW)
+        with CaptureQueriesContext(connection) as queries:
+            countries = {alerts.country_of(p.region) for p in places} | {
+                alerts.country_of(r) for t in trips for r in t.covered
+            }
+        assert countries == {"CH", "FR"}
+        assert len(queries) == 0
