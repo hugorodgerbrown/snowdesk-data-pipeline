@@ -18,7 +18,7 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
-from django.core.management import call_command
+from django.core.management import call_command, load_command_class
 from django.core.management.base import CommandError
 
 from apps.regions.models import Pass, Resort
@@ -554,6 +554,11 @@ class TestImportResortsRetire:
 @pytest.mark.django_db
 class TestImportResortsBehaviour:
     """Cross-cutting behaviour: idempotency, mode parsing, failure handling."""
+
+    def test_it_is_offered_to_the_ops_server(self) -> None:
+        """It reads the shipped sheet in seconds, so run_command may start it."""
+        command = load_command_class("apps.regions", "import_resorts")
+        assert getattr(command, "mcp_runnable") is True
 
     def test_rerun_is_a_noop(self, tmp_path: Path) -> None:
         """A second full run reports no changes — retirements stay retired."""
