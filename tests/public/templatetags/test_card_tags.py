@@ -65,12 +65,11 @@ class TestElevationIconLowerBranch:
         assert result.count("<line ") == 1
         assert 'stroke-dasharray="2,2"' in result
 
-    def test_lower_has_shading_rect(self) -> None:
-        """``LOWER`` draws a shaded rect clipped to the mountain triangle."""
+    def test_lower_has_shading_slice(self) -> None:
+        """``LOWER`` draws its shaded slice as a polygon inside the mountain."""
         result = elevation_icon(SimpleNamespace(bound_type="LOWER"))  # type: ignore[arg-type]
-        assert "<rect " in result
+        assert result.count("<polygon ") == 2  # the shaded slice, then the outline
         assert 'opacity="0.18"' in result
-        assert "clip-path=" in result
 
     def test_lower_respects_custom_size(self) -> None:
         """A custom ``size`` argument is reflected in the SVG dimensions."""
@@ -95,12 +94,11 @@ class TestElevationIconUpperBranch:
         assert result.count("<line ") == 1
         assert 'stroke-dasharray="2,2"' in result
 
-    def test_upper_has_shading_rect(self) -> None:
-        """``UPPER`` draws a shaded rect clipped to the mountain triangle."""
+    def test_upper_has_shading_slice(self) -> None:
+        """``UPPER`` draws its shaded slice as a polygon inside the mountain."""
         result = elevation_icon(SimpleNamespace(bound_type="UPPER"))  # type: ignore[arg-type]
-        assert "<rect " in result
+        assert result.count("<polygon ") == 2  # the shaded slice, then the outline
         assert 'opacity="0.18"' in result
-        assert "clip-path=" in result
 
 
 class TestElevationIconBothBranch:
@@ -119,12 +117,34 @@ class TestElevationIconBothBranch:
         # Both dashed lines share the dasharray attribute.
         assert result.count('stroke-dasharray="2,2"') == 2
 
-    def test_both_has_shading_rect(self) -> None:
-        """``BOTH`` draws a shaded rect (the band) clipped to the triangle."""
+    def test_both_has_shading_slice(self) -> None:
+        """``BOTH`` draws its shaded band as a polygon inside the mountain."""
         result = elevation_icon(SimpleNamespace(bound_type="BOTH"))  # type: ignore[arg-type]
-        assert "<rect " in result
+        assert result.count("<polygon ") == 2  # the shaded slice, then the outline
         assert 'opacity="0.18"' in result
-        assert "clip-path=" in result
+
+
+class TestElevationIconNeedsNoIds:
+    """Icons stand alone, so one in a folded card cannot break another."""
+
+    def test_no_icon_declares_or_references_an_id(self) -> None:
+        """
+        No ``id``, ``clipPath`` or ``url(#…)``, for every kind.
+
+        A shared clip id resolved to the first icon in the document; when
+        that icon sat in a folded Today card its shading spilled out of
+        the mountain on every other card.
+        """
+        for bound_type in ("LOWER", "UPPER", "BOTH"):
+            result = elevation_icon(SimpleNamespace(bound_type=bound_type))  # type: ignore[arg-type]
+            assert " id=" not in result
+            assert "clipPath" not in result
+            assert "url(#" not in result
+
+    def test_lower_slice_rises_to_the_peak(self) -> None:
+        """``LOWER``'s slice is the mountain's tip: its top edge is the peak."""
+        result = elevation_icon(SimpleNamespace(bound_type="LOWER"), size=100)  # type: ignore[arg-type]
+        assert '<polygon points="50.00,8.00 50.00,8.00 ' in result
 
 
 class TestAspectText:
