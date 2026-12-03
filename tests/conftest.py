@@ -158,7 +158,7 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         grouped = item.__dict__.get("_nodeid")
         if isinstance(grouped, str) and grouped != item.nodeid:
-            item._id = coerce_node_id(grouped)  # type: ignore[attr-defined]
+            item._id = coerce_node_id(grouped)
 
 
 def pytest_configure(config: pytest.Config) -> None:
