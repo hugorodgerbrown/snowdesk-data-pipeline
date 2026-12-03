@@ -19,8 +19,8 @@ Covers:
     account menu and into the network menu the symbol opens, so BOTH are
     now rendered for every viewer — the asymmetry the earlier tests pinned
     is the thing this file now pins the removal of.
-  - The SNOW-921 additions to that menu: the traffic arrows beside the
-    symbol, and the flag-gated "Debug log" row.
+  - The SNOW-921 additions to that menu: the flag-gated "Debug log" row
+    (its traffic arrows were retired on 3 Dec 2026).
   - The wordmark: no 3D specs for anyone since 2 Dec 2026, inside map_3d
     or not, and the logo and wordmark open the flat /map/, never 3D. No Labs entry in the account menu.
   - The logo mark before the wordmark, in every variant, and the installed
@@ -619,105 +619,29 @@ class TestNavConnectivitySymbol:
 
 
 @pytest.mark.django_db
-class TestNavTrafficArrows:
-    """The SNOW-921 traffic pair, beside the connectivity glyph.
+class TestNavTrafficArrowsRetired:
+    """The SNOW-921 traffic pair is gone (3 Dec 2026).
 
-    The header could say whether the app COULD reach the server and when it
-    last DID, and nothing at all about whether anything was moving right
-    now. A pan over a downloaded region and a pan spending a roaming
-    connection looked identical from the top bar.
-
-    Two arrows, one mark rotated, lit for a beat by
-    ``static/js/pwa_offline.js``: up when a request goes out, down when a
-    response comes back. Deliberately approximate — they answer "is
-    anything moving", not "how much" — so nothing here asserts a count.
-
-    What the assertions below pin is the part a refactor would quietly get
-    wrong: that the pair is decoration in the accessibility sense and says
-    so, that it is one partial rather than two drawings of the same idea,
-    and that it is painted by a data attribute rather than a class the
-    script builds.
+    Once every top bar control became one 40px roundel the pair was the
+    widest thing in the row for the least information. The wifi glyph
+    alone reports the network state.
     """
 
-    def test_both_directions_render_for_every_viewer(self, rf: RequestFactory) -> None:
-        """Anonymous readers get them too, like the glyph they sit beside.
-
-        The pair belongs to the symbol, and the symbol is permanent for
-        every viewer (see ``TestNavConnectivitySymbol``). Nothing about
-        watching traffic needs an account.
-        """
+    def test_no_traffic_arrows_render(self, rf: RequestFactory) -> None:
+        """Neither arrow, nor their wrapper, is in the header."""
         html = _render_nav_for(rf, AnonymousUser())
-        assert 'data-traffic-arrow="up"' in html
-        assert 'data-traffic-arrow="down"' in html
+        assert "data-traffic-arrow" not in html
 
-    def test_the_pair_is_hidden_from_assistive_technology(
-        self, rf: RequestFactory
-    ) -> None:
-        """``aria-hidden`` on the wrapper, and no string of their own.
-
-        Not an omission. Announcing "sent, received, sent, received" over a
-        tile burst would be noise, and everything the arrows hint at is
-        already said in words by the symbol's own accessible name and the
-        menu's summary line. A future pass that gives them a label should
-        have to delete this test and argue with it.
-        """
+    def test_the_symbol_is_the_wifi_glyph_alone(self, rf: RequestFactory) -> None:
+        """The summary holds the two state glyphs and their names, nothing else."""
         html = _render_nav_for(rf, AnonymousUser())
-        wrapper = _opening_tag_around(html, "data-traffic-arrows")
-        assert 'aria-hidden="true"' in wrapper
+        summary = html.split("data-network-indicator", 1)[1].split("</summary>", 1)[0]
+        assert summary.count("<svg") == 2
 
-    def test_the_down_arrow_is_the_up_arrow_rotated(self, rf: RequestFactory) -> None:
-        """One partial, two orientations — never two drawings.
-
-        The same contract ``includes/_icon_chevron.html`` has with the row
-        disclosure, and for the same reason the wifi pair has its own: a
-        reader takes the difference between the two marks as meaning
-        something, so the only difference allowed is the rotation.
-        """
-        html = _render_nav_for(rf, AnonymousUser())
-        up = html.split('data-traffic-arrow="up"', 1)[1].split("</span>", 1)[0]
-        down = html.split('data-traffic-arrow="down"', 1)[1].split("</span>", 1)[0]
-        # The path data is identical; only the down one carries the rotation.
-        assert 'd="M12 20V5"' in up
-        assert 'd="M12 20V5"' in down
-        assert "rotate-180" not in up
-        assert "rotate-180" in down
-
-    def test_the_pair_is_staggered_and_overlapped(self, rf: RequestFactory) -> None:
-        """Shoulder to shoulder, not stacked in a column.
-
-        The wrapper is a ``flex`` ROW: two arrows in a vertical column read
-        as two separate lamps that happen to be adjacent, and the point of
-        the pair is that they are not independent — a user is meant to read
-        "traffic, in this direction". The stagger and the overlap that turn
-        them into one transfer mark are in ``src/css/main.css`` with the
-        paint, so what is pinned here is the axis, which is the half a
-        stylesheet cannot put back if a later pass restacks them.
-        """
-        html = _render_nav_for(rf, AnonymousUser())
-        classes = _class_tokens(_opening_tag_around(html, "data-traffic-arrows"))
-        assert "inline-flex" in classes
-        assert "flex-col" not in classes
-
-    def test_arrows_carry_no_class_of_their_own(self, rf: RequestFactory) -> None:
-        """Colour, opacity AND geometry live in ``src/css/main.css``.
-
-        The rest state is 22% opacity with a transition either side of it,
-        which Tailwind cannot express on a JS-driven state — so
-        ``[data-traffic-arrow]`` owns the whole appearance and
-        ``pwa_offline.js`` only sets and clears ``data-active``. That is
-        what keeps a colour out of a JS class string, where ``bin/ds-lint``
-        would have to catch it and a typo would not show up at all.
-
-        The offsets went the same way rather than into Tailwind utilities
-        here: they are chosen against the colour they sit next to, and a
-        mark whose geometry is in one file and whose paint is in another is
-        a mark nobody adjusts correctly.
-        """
-        html = _render_nav_for(rf, AnonymousUser())
-        for direction in ("up", "down"):
-            assert "class" not in _opening_tag_around(
-                html, f'data-traffic-arrow="{direction}"'
-            )
+    def test_no_stylesheet_paints_them(self) -> None:
+        """The ``[data-traffic-arrow]`` rules went with the markup."""
+        css = Path(django_settings.BASE_DIR, "src/css/main.css").read_text()
+        assert "data-traffic-arrow" not in css
 
 
 @pytest.mark.django_db
@@ -914,7 +838,7 @@ class TestNavPanelHoldsNoAreas:
             assert gone not in panel
 
     def test_the_symbol_carries_no_readiness_mark(self, rf: RequestFactory) -> None:
-        """The header symbol shows signal and traffic only."""
+        """The header symbol shows the signal only."""
         html = _render_nav_for(rf, AnonymousUser())
         summary = html.split("data-network-indicator", 1)[1].split("</summary>", 1)[0]
         assert "readiness-" not in summary
@@ -1343,13 +1267,26 @@ class TestNavTopBarRoundels:
         map_css = Path(django_settings.BASE_DIR, "static/css/map.css").read_text()
         assert ".map-header-roundel" not in map_css
 
-    def test_full_map_on_a_phone_keeps_the_logo_and_drops_the_words(
+    def test_full_map_drops_the_words_only_where_the_row_would_not_fit(
         self,
     ) -> None:
-        """The words go visually in full map below 640px, never ``display: none``."""
+        """Five roundels below 382px, six below 428px; never ``display: none``."""
         css = Path(django_settings.BASE_DIR, "static/css/map.css").read_text()
-        rule = re.search(r"html\[data-full-map\] \.nav-wordmark-words \{([^}]*)\}", css)
+        narrow = re.search(r"@media \(max-width: 381\.98px\) \{(.*?)\n\}", css, re.S)
+        wide = re.search(r"@media \(max-width: 427\.98px\) \{(.*?)\n\}", css, re.S)
 
-        assert rule is not None
-        assert "display: none" not in rule.group(1)
-        assert "clip-path: inset(50%);" in rule.group(1)
+        assert narrow is not None
+        assert wide is not None
+        assert "nav:has(#admin-menu-toggle) .nav-wordmark-words" in narrow.group(1)
+        assert (
+            "nav:has(#subscriber-menu-toggle):has(#map-full-compass[data-rotated])"
+            in narrow.group(1)
+        )
+        assert (
+            "nav:has(#admin-menu-toggle):has(#map-full-compass[data-rotated])"
+            in wide.group(1)
+        )
+        for block in (narrow.group(1), wide.group(1)):
+            assert "html[data-full-map]" in block
+            assert "display: none" not in block
+            assert "clip-path: inset(50%);" in block

@@ -40,9 +40,8 @@ Left to right:
 - **Connectivity symbol and network menu** (SNOW-748, SNOW-921) — a
   `[data-network-indicator]` `<summary>` rendered for every viewer, never
   hidden, whose glyph, colour and accessible name `static/js/pwa_offline.js`
-  swaps between "using the network" and "not using the network", with a
-  column of `[data-traffic-arrow]` marks that light for a beat per request
-  and response. Pressing it opens the network menu —
+  swaps between "using the network" and "not using the network" (the
+  SNOW-921 traffic arrows beside it were retired on 3 Dec 2026). Pressing it opens the network menu —
   `includes/_connection_panel.html`, anchored beneath it — which holds the
   **Offline mode** switch (`[data-network-toggle]`, built on
   `includes/_switch.html`). It is a disclosure, so it carries

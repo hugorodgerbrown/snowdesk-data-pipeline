@@ -7523,8 +7523,8 @@ body.map-framing #map-legend {
      Outside full map the compass and Locate me are the map's own, so the
      header draws only the toggle.
    - On a phone a signed-out reader's Sign in goes too, so the row fits;
-     a signed-in reader's avatar stays, and the wordmark's words go
-     (its logo stays).
+     a signed-in reader's avatar stays, and the wordmark's words go only
+     where the row would not fit beside them (its logo stays).
    - The map data credits, which live in the hidden (i) card, sit behind
      a small (i) in the bottom-right corner instead (#map-full-credits,
      written by map.js; SNOW-1605). They show while the button's
@@ -7640,12 +7640,31 @@ html[data-full-map] body {
     html[data-full-map] #nav-sign-in {
         display: none;
     }
+}
 
-    /* Full map on a phone adds Locate me (and the compass while the map is
-       turned) to a row of 40px roundels, which overflows a 360-390px
-       screen beside the full wordmark. The words go, the logo stays, as in
-       the installed app; they stay in the link's accessible name. */
-    html[data-full-map] .nav-wordmark-words {
+/* Full map adds Locate me, and the compass while the map is turned, to a
+   row of 40px roundels. The wordmark's words stay while they fit and go
+   only when they would not, leaving the logo as in the installed app; they
+   stay in the link's accessible name. The row needs about
+   152px + 46px per roundel beside the words, so the words go:
+   - below 382px with five roundels: signed in and staff (the cog), or
+     signed in on a turned map;
+   - below 428px with six: staff on a turned map.
+   Signed out never reaches five: Sign in is hidden above. */
+@media (max-width: 381.98px) {
+    html[data-full-map] nav:has(#admin-menu-toggle) .nav-wordmark-words,
+    html[data-full-map] nav:has(#subscriber-menu-toggle):has(#map-full-compass[data-rotated]) .nav-wordmark-words {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 427.98px) {
+    html[data-full-map] nav:has(#admin-menu-toggle):has(#map-full-compass[data-rotated]) .nav-wordmark-words {
         position: absolute;
         width: 1px;
         height: 1px;

@@ -3437,15 +3437,8 @@ the rule is a module rather than a second copy:
   that existed because a `role="switch"` is not a valid child of `role="menu"`
   and the account dropdown claims that role, while this panel claims no ARIA
   role at all.
-* `[data-traffic-arrow]` — the **traffic pair** (SNOW-921), a 12px column
-  beside the symbol: up when a request goes out, down when a response comes
-  back, each lit for ~450ms by `pwa_offline.js` setting `data-active` and
-  painted from `src/css/main.css`. `aria-hidden`, and deliberately
-  approximate — they answer "is anything moving", which nothing in this header
-  answered before, and not "how much". `shouldPulseFor` applies the sync log's
-  own exclusions so the pair does not blink at the telemetry flush on an idle
-  tab; cross-origin requests always pulse, because basemap tiles are the case
-  worth watching.
+* The SNOW-921 **traffic pair** (`[data-traffic-arrow]`) beside the symbol
+  was retired on 3 Dec 2026; the wifi glyph alone reports the state.
 * `[data-network-debug-log]` — the **way into the on-device trace**
   (SNOW-812/921), rendered in the same menu behind the `debug_log` waffle flag
   and bound by `static/js/debug_log_panel.js`.
