@@ -331,7 +331,7 @@ class TestLanding:
         main = re.search(r"<main[^>]*data-explorer[^>]*>", html)
         assert main is not None
         tag = main.group(0)
-        assert 'data-map-beyond-switzerland="true"' in tag
+        assert "data-osm-style-url" in tag
         assert "js/osm_clip_worker.js" in tag
         assert "js/alpine_relief_worker.js" in tag
         assert "js/contour_worker.js" in tag
@@ -355,7 +355,7 @@ class TestLanding:
         """With the contours' kill switch off, no contour worker is named."""
         html = explorer.get("/").content.decode()
 
-        assert 'data-map-beyond-switzerland="true"' in html
+        assert "data-osm-style-url" in html
         assert "js/contour_worker.js" not in html
 
     def test_unknown_path_is_a_404(self, explorer: Client) -> None:
@@ -2106,7 +2106,7 @@ class TestTrackSharePage:
         wrapper = re.search(r"<div[^>]*data-explorer-review[^>]*>", html)
         assert wrapper is not None
         tag = wrapper.group(0)
-        assert 'data-map-beyond-switzerland="true"' in tag
+        assert "data-osm-style-url" in tag
         assert "js/osm_clip_worker.js" in tag
         assert "js/contour_worker.js" in tag
         assert 'data-osm-style-url="https://tiles.example/styles/liberty"' in tag

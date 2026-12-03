@@ -5,8 +5,8 @@
  * Online, past the border the Winter style draws OpenStreetMap through
  * `osmclip://`, our relief through `alpinerelief://` and contours through
  * `dem-contours://`, each a worker fetching real URLs. Pinned here, through
- * the real region roundel, runner and record writer, with the
- * `map_beyond_switzerland` flag on and the Winter map on screen:
+ * the real region roundel, runner and record writer, with the Winter map
+ * on screen (it draws past the border for every reader since SNOW-1615):
  *
  *   - a French region's download saves the Winter map alone and posts the
  *     OSM style, its TileJSON and tiles, our relief tiles (AWS's named as
@@ -254,7 +254,6 @@ function buildFixture() {
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
          data-default-basemap-key="swisstopo_winter"
-         data-map-beyond-switzerland="true"
          data-osm-style-url="${OSM_STYLE}"
          data-dem-tile-url="${DEM}"
          data-contour-worker-url="/static/js/contour_worker.js"
@@ -476,7 +475,7 @@ async function downloadRegion() {
 const at = (template, tile = TILE) =>
   template.replace('{z}', tile.z).replace('{x}', tile.x).replace('{y}', tile.y);
 
-describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
+describe('a French region on the Winter map (SNOW-1473)', () => {
   it('prices the part past the border into the size the roundel shows', async () => {
     switchBasemap('swisstopo_winter', SWISS_TILES[0]);
     const btn = document.getElementById('map-download-control');

@@ -941,11 +941,12 @@
   // COVERAGE_BOUNDS, not 3D) boots flat, and a flagged
   // reader's address bar loses the parameter, so a copied link says what
   // they see.
-  // SNOW-1460: with map_beyond_switzerland, 3-D opens over the Alps, a ring
+  // SNOW-1460: with the map past the border (`#map` carries its OSM style
+  // URL, for every reader since SNOW-1615), 3-D opens over the Alps, a ring
   // that arrives after this script (map_beyond_switzerland.js hands it to
   // map_view_3d.js), so the boot is left to the 3-D view, which lays a
   // camera outside it flat on the reader's basemap.
-  const bootCoverageDeferred = !!mapEl && mapEl.dataset.mapBeyondSwitzerland === 'true';
+  const bootCoverageDeferred = !!mapEl && !!mapEl.dataset.osmStyleUrl;
   if (bootView === '3d' && !bootCoverageDeferred) {
     const centre = bootSource
       ? { lng: bootSource.center[0], lat: bootSource.center[1] }
@@ -6758,7 +6759,7 @@
   //
   // ``data-boundary-countries`` comes first: the ground the style draws ON
   // SCREEN, which outgrows its national coverage when the winter map runs
-  // past the border (map_beyond_switzerland, SNOW-1460). Without it the
+  // past the border (SNOW-1460, always on since SNOW-1615). Without it the
   // French and Italian outlines were filtered out on swisstopo while their
   // danger fill still painted. ``data-basemap-countries`` stays the offline
   // downloads' scope, and the fallback here for a row without the new one.

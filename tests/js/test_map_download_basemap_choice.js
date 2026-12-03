@@ -476,7 +476,7 @@ describe('a Swiss region with OpenFreeMap on screen (SNOW-1478)', () => {
         template: [SWISS_TILES],
         deps: [SWISS_STYLE_URL, SWISS_TILEJSON_URL],
         // SNOW-1473: what the run knew of the part past the border.
-        beyondChecked: { flag: false, active: 'openfreemap_liberty' },
+        beyondChecked: { flag: true, active: 'openfreemap_liberty' },
       },
     ]);
   });

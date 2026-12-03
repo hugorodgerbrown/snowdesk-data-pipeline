@@ -2537,7 +2537,6 @@ describe('the Winter map past the border (SNOW-1473)', () => {
 
   beforeEach(() => {
     const mapEl = document.getElementById('map');
-    mapEl.dataset.mapBeyondSwitzerland = 'true';
     mapEl.dataset.osmStyleUrl = OSM_STYLE;
     mapEl.dataset.demTileUrl = DEM;
     mapEl.dataset.contourWorkerUrl = '/static/js/contour_worker.js';
@@ -2560,7 +2559,6 @@ describe('the Winter map past the border (SNOW-1473)', () => {
 
   afterEach(() => {
     const mapEl = document.getElementById('map');
-    delete mapEl.dataset.mapBeyondSwitzerland;
     delete mapEl.dataset.osmStyleUrl;
     delete mapEl.dataset.demTileUrl;
     delete mapEl.dataset.contourWorkerUrl;
@@ -2878,20 +2876,5 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     } finally {
       window.pwaWarmCache.mockImplementation(worker);
     }
-  });
-
-  it('adds nothing with the flag off', async () => {
-    delete document.getElementById('map').dataset.mapBeyondSwitzerland;
-    await seedArea(winterArea(null));
-
-    await window.pwaBasemapDownloads.syncArea(AREA_ID);
-
-    expect(window.pwaBasemapDownloads.beyondMapMissing(await storedArea())).toBe(false);
-    for (const [urls] of window.pwaWarmCache.mock.calls) {
-      expect(urls.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
-        false,
-      );
-    }
-    expect((await storedArea()).basemaps[0].beyond).toBeUndefined();
   });
 });

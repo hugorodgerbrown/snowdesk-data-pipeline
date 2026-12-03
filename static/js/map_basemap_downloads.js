@@ -870,14 +870,14 @@ function downloadBasemapKeys(ground) {
   const core = self.pwaBasemapDownloadCore;
   const active = activeBasemapKey();
   if (!core || typeof core.basemapsForGround !== 'function') return active ? [active] : [];
-  // SNOW-1473: with the Winter map drawing past the border (the
-  // `map_beyond_switzerland` flag), a Winter download there saves it alone.
+  // SNOW-1473: with the Winter map drawing past the border (always, since
+  // SNOW-1615), a Winter download there saves it alone.
   const keys = core.basemapsForGround(
     _groundWithCountries(ground),
     active,
     basemapCountriesByKey(),
     _swisstopoExtent(),
-    { beyond: beyondOn() },
+    { beyond: true },
   );
   const usable = keys.filter((key) => key === active || !!basemapStyleUrl(key));
   if (usable.length > 0) return usable;
@@ -943,9 +943,9 @@ async function refreshBeyondOverviewHeld() {
   return _beyondOverviewHeld;
 }
 
-// SNOW-1473: read once as the page starts, with the flag on, so the first
-// price a reader sees already knows whether the overview is held.
-if (beyondOn()) beyondOverviewMb();
+// SNOW-1473: read once as the page starts, so the first price a reader
+// sees already knows whether the overview is held.
+beyondOverviewMb();
 
 /**
  * SNOW-1473: what the overview past the border adds to a download that
@@ -962,17 +962,6 @@ function beyondOverviewMb() {
     });
   }
   return _beyondOverviewHeld === true ? 0 : core.BEYOND_OVERVIEW_MB;
-}
-
-/**
- * SNOW-1473: whether the Winter map draws past the Swiss border on this
- * page — the `map_beyond_switzerland` flag, as `#map` carries it.
- *
- * @returns {boolean}
- */
-function beyondOn() {
-  const mapEl = document.getElementById('map');
-  return !!mapEl && mapEl.dataset.mapBeyondSwitzerland === 'true';
 }
 
 /**
@@ -993,14 +982,14 @@ function beyondContoursOn() {
  * @param {{country?: string|null, bbox?: number[]|null, countries?: string[]|null}|null|undefined} ground
  * @param {string[]|null|undefined} keys `downloadBasemapKeys(ground)`.
  * @returns {{place: string, contours: boolean}|null} Null when it saves
- *   none: the flag off, another map saved, or ground inside Switzerland.
+ *   none: another map saved, or ground inside Switzerland.
  */
 function downloadBeyond(ground, keys) {
   const core = self.pwaBasemapDownloadCore;
   if (!core || typeof core.beyondApplies !== 'function') return null;
   const placed = _groundWithCountries(ground);
   const extent = _swisstopoExtent();
-  if (!core.beyondApplies(placed, keys, extent, beyondOn())) return null;
+  if (!core.beyondApplies(placed, keys, extent, true)) return null;
   return { place: core.groundPlace(placed, extent) || '', contours: beyondContoursOn() };
 }
 
@@ -1252,7 +1241,7 @@ async function _pinBeyondDocuments(areaId, part) {
 async function resolveBeyondPart() {
   const core = self.pwaBasemapDownloadCore;
   const mapEl = document.getElementById('map');
-  if (!core || !mapEl || !beyondOn()) return null;
+  if (!core || !mapEl) return null;
   const styleRaw = mapEl.dataset.osmStyleUrl || '';
   const dem = mapEl.dataset.demTileUrl || '';
   const fallback = core.BEYOND_RELIEF_FALLBACK;
@@ -1331,7 +1320,7 @@ function _winterEntry(record) {
  */
 function beyondMapMissing(record) {
   const core = self.pwaBasemapDownloadCore;
-  if (!core || typeof core.beyondApplies !== 'function' || !record || !beyondOn()) return false;
+  if (!core || typeof core.beyondApplies !== 'function' || !record) return false;
   const entries = core.recordBasemaps(record);
   const winter = entries.find((entry) => entry.key === core.ELEVATION_BASEMAP_KEY);
   if (!winter || winter.beyond || entries[0] !== winter) return false;
@@ -5385,7 +5374,9 @@ async function runPinnedDownload(options) {
       : {}),
     // SNOW-1473: every run says what it knew of the part past the border,
     // so its record is never read as one saved before the part existed.
-    beyondStamp: () => ({ flag: beyondOn(), active: activeBasemapKey() || null }),
+    // `flag` is the old map_beyond_switzerland gate, always on since
+    // SNOW-1615; kept in the shape, which `beyondMapMissing` reads.
+    beyondStamp: () => ({ flag: true, active: activeBasemapKey() || null }),
     warmCache: (urls, opts) => {
       warmStarted = true;
       return PINNED_DOWNLOAD_DEPS.warmCache(urls, opts);
@@ -6719,7 +6710,7 @@ async function _addMissingBasemaps(areaId, found, options) {
     // SNOW-1473: stamped with the map the area was saved on, so a Swiss
     // map added to an old OpenFreeMap download never reads as missing the
     // part past the border (`beyondMapMissing`).
-    const stamp = { flag: beyondOn(), active: kept.length ? kept[0].key || null : null };
+    const stamp = { flag: true, active: kept.length ? kept[0].key || null : null };
     const added = plans.map((plan) => ({
       key: plan.key,
       template: plan.tileSources,
@@ -6765,12 +6756,12 @@ async function _addMissingBasemaps(areaId, found, options) {
  * @param {string} areaId
  * @param {{record: Object, regionId: (string|null)}} found
  * @param {{signal?: AbortSignal|null, onProgress?: function(number, number): void}} [options]
- * @returns {Promise<AdditionResult>} `'none'` with the flag off, for an
- *   area with no Winter map past the border, or one with nothing missing.
+ * @returns {Promise<AdditionResult>} `'none'` for an area with no Winter
+ *   map past the border, or one with nothing missing.
  */
 async function _addBeyondPart(areaId, found, options) {
   const core = self.pwaBasemapDownloadCore;
-  if (!core || typeof core.beyondAreaUrls !== 'function' || !beyondOn()) return _additionResult('none');
+  if (!core || typeof core.beyondAreaUrls !== 'function') return _additionResult('none');
   const record = found.record;
   const winter = _winterEntry(record);
   if (!winter) return _additionResult('none');

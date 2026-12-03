@@ -3,14 +3,14 @@
  * static/js/map_beyond_switzerland.js — the winter map past the Swiss
  * border, on /map/ (SNOW-1460) and the GPX Explorer (SNOW-1540).
  *
- * Loaded only for a reader in the map_beyond_switzerland flag
- * (public/map.html), after the map bundle and the 3-D view, and after the
+ * Loaded for every reader since SNOW-1615 (public/map.html), after the
+ * map bundle and the 3-D view, and after the
  * four files it reads at parse time: swisstopo_extent.js,
  * beyond_switzerland_core.js, osm_clip_core.js and alpine_relief_core.js.
  * contour_core.js is not one of them: only the contour worker imports it,
  * and the protocol's name comes from beyond_switzerland_core.
- * It does nothing unless `#map` carries data-map-beyond-switzerland. What
- * it owns:
+ * It does nothing unless `#map` carries data-osm-style-url, the
+ * OpenStreetMap style the server renders it. What it owns:
  *
  *   - THE PROTOCOLS. `osmclip://`, `alpinerelief://` and `dem-contours://`
  *     (SNOW-1533), registered once per MapLibre namespace (the
@@ -389,15 +389,15 @@
 
   /**
    * Draw the winter map past the border on a map: the protocols, and the
-   * splice on every style.load. Nothing unless `el` carries
-   * data-map-beyond-switzerland="true" (the flag, server-side).
+   * splice on every style.load. Nothing unless `el` carries a
+   * data-osm-style-url (SNOW-1615: the page supplies it, with no flag).
    *
    * @param {any} map The MapLibre map.
    * @param {?HTMLElement} el The element carrying the data-* URLs.
-   * @returns {?NonNullable<Window['pwaBeyondSwitzerland']>} The splice/tune API, or null off the flag.
+   * @returns {?NonNullable<Window['pwaBeyondSwitzerland']>} The splice/tune API, or null without the style URL.
    */
   function attach(map, el) {
-    if (!map || !el || el.dataset.mapBeyondSwitzerland !== 'true') return null;
+    if (!map || !el || !el.dataset.osmStyleUrl) return null;
     let engine = engines.get(el);
     if (!engine) {
       engine = createEngine(el);

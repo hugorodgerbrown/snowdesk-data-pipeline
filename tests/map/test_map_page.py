@@ -4308,7 +4308,7 @@ def test_map_beyond_switzerland_carries_its_attributes() -> None:
     TileJSON and the DEM tiles.
     """
     tag = _map_div(_beyond_map())
-    assert 'data-map-beyond-switzerland="true"' in tag
+    assert "data-map-beyond-switzerland" not in tag
     assert re.search(r'data-osm-clip-worker-url="[^"]*/js/osm_clip_worker\.js"', tag)
     assert re.search(
         r'data-alpine-relief-worker-url="[^"]*/js/alpine_relief_worker\.js"', tag
@@ -4332,7 +4332,7 @@ def test_map_beyond_switzerland_contours_off_names_no_contour_worker() -> None:
     the contour worker and core are not named, so no contours are drawn.
     """
     tag = _map_div(_beyond_map(contours=False))
-    assert 'data-map-beyond-switzerland="true"' in tag
+    assert "data-map-beyond-switzerland" not in tag
     assert "data-osm-clip-worker-url" in tag
     assert "data-contour-worker-url" not in tag
     assert "data-contour-core-url" not in tag

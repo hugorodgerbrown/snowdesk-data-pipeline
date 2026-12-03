@@ -32,10 +32,10 @@
  * (snowdeskMapState.linkedPitch); a pitch of 0, none, and every later
  * toggle tilt to the opening pitch.
  *
- * SNOW-1460: with the map_beyond_switzerland flag the coverage is handed
- * over (setCoverage, the Alpine gate): a ?view=3d boot waits for it under
- * the two-second cap, and a pan to Innsbruck stays in 3D where off the flag
- * it lays the map flat.
+ * SNOW-1460: where `#map` names the OSM style (every reader since
+ * SNOW-1615) the coverage is handed over (setCoverage, the Alpine gate): a
+ * ?view=3d boot waits for it under the two-second cap, and a pan to
+ * Innsbruck stays in 3D where, without it, it lays the map flat.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -175,7 +175,7 @@ async function boot({
     <button class="basemap-menu-item" role="menuitemradio" data-basemap-key="${key}"
       data-basemap-url="${url}" aria-checked="false">${key}</button>`).join('');
   document.body.innerHTML = `
-    <div id="map" data-map-view-enabled="true" data-default-basemap-key="openfreemap_liberty"${beyond ? ' data-map-beyond-switzerland="true"' : ''}></div>
+    <div id="map" data-map-view-enabled="true" data-default-basemap-key="openfreemap_liberty"${beyond ? ' data-osm-style-url="https://tiles.openfreemap.org/styles/liberty"' : ''}></div>
     <div id="basemap-pill"><button id="basemap-toggle"></button></div>
     <div id="basemap-menu" hidden>
       <ul><li id="basemap-view-note" hidden>note</li>${rows}</ul>
@@ -1439,7 +1439,7 @@ describe('the 3D test hooks (SNOW-1456)', () => {
 describe('the coverage beyond Switzerland (SNOW-1460)', () => {
   const GATE = window.pwaBeyondSwitzerlandCore.ALPINE_GATE;
 
-  it('off the flag, a pan to Innsbruck lays 3D flat', async () => {
+  it('without the OSM style, a pan to Innsbruck lays 3D flat', async () => {
     const { map, button } = await boot();
     button.click();
     map.centre = { ...INNSBRUCK };
@@ -1447,7 +1447,7 @@ describe('the coverage beyond Switzerland (SNOW-1460)', () => {
     expect(window.pwaMapView.get()).toBe('flat');
   });
 
-  it('with the flag, a pan to Innsbruck stays in 3D once the Alpine gate is handed over, and Paris still lays it flat', async () => {
+  it('with the OSM style, a pan to Innsbruck stays in 3D once the Alpine gate is handed over, and Paris still lays it flat', async () => {
     const { map, button } = await boot({ beyond: true });
     window.pwaMapView.setCoverage(GATE);
     button.click();
@@ -1459,7 +1459,7 @@ describe('the coverage beyond Switzerland (SNOW-1460)', () => {
     expect(window.pwaMapView.get()).toBe('flat');
   });
 
-  it('with the flag, a ?view=3d boot at Innsbruck waits for the gate, then enters', async () => {
+  it('with the OSM style, a ?view=3d boot at Innsbruck waits for the gate, then enters', async () => {
     const { map } = await boot({ beyond: true, search: '?mode=terrain&view=3d' });
     map.centre = { ...INNSBRUCK };
     await flush();
@@ -1471,7 +1471,7 @@ describe('the coverage beyond Switzerland (SNOW-1460)', () => {
     expect(view()).toBe('3d');
   });
 
-  it('with the flag, a ?view=3d boot at Innsbruck lays flat after two seconds when no gate comes', async () => {
+  it('with the OSM style, a ?view=3d boot at Innsbruck lays flat after two seconds when no gate comes', async () => {
     vi.useFakeTimers();
     try {
       const { map } = await boot({ beyond: true, search: '?mode=terrain&view=3d' });

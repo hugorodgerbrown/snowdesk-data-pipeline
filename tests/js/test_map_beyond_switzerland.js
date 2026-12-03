@@ -9,8 +9,8 @@
  *
  * What is pinned:
  *   - the three protocols (osmclip, alpinerelief and SNOW-1533's
- *     dem-contours) are registered once per namespace, and only on the
- *     flagged path;
+ *     dem-contours) are registered once per namespace, and only where the
+ *     element names the OSM style (data-osm-style-url, SNOW-1615);
  *   - a contour worker starts on the first contour tile, with its init, and
  *     contour tiles alternate between a pool of two workers;
  *   - the splice adds the OSM and relief sources and layers once, re-runs
@@ -26,7 +26,7 @@
  *     basemap swap, and a saved tuning is read only with data-relief-tuning;
  *   - attach (the GPX Explorer, SNOW-1540): a map drawn after the file has
  *     run is spliced, a second map reuses the first one's workers and
- *     protocols, and an element off the flag gets nothing;
+ *     protocols, and an element with no OSM style gets nothing;
  *   - with the map bundle booted, the attribution panel names
  *     OpenStreetMap once the splice has added its source (map.js's id cache
  *     is cleared by a sourcedata for an id it does not hold).
@@ -108,14 +108,13 @@ class StubWorker {
 }
 
 /** The #map element map_beyond_switzerland.js reads its URLs from. */
-function mapElement(flagged = true, tuning = false, contours = true) {
+function mapElement(withStyle = true, tuning = false, contours = true) {
   const contourAttrs = contours
     ? `data-contour-worker-url="/static/js/contour_worker.js"
        data-contour-core-url="/static/js/contour_core.js"`
     : '';
-  const attrs = flagged
-    ? `data-map-beyond-switzerland="true"
-       data-osm-clip-worker-url="/static/js/osm_clip_worker.js"
+  const attrs = withStyle
+    ? `data-osm-clip-worker-url="/static/js/osm_clip_worker.js"
        data-alpine-relief-worker-url="/static/js/alpine_relief_worker.js"
        ${contourAttrs}
        data-vector-tile-kit-url="/static/js/vector_tile_kit.min.js"
@@ -173,11 +172,11 @@ function stubMap() {
 /**
  * Load the runtime over a stub map.
  *
- * @param {{flagged?: boolean, tuning?: boolean}} [options]
+ * @param {{withStyle?: boolean, tuning?: boolean}} [options]
  * @returns {Promise<{map: object, maplibre: object, setCoverage: Function}>}
  */
-async function boot({ flagged = true, tuning = false, contours = true } = {}) {
-  document.body.innerHTML = mapElement(flagged, tuning, contours);
+async function boot({ withStyle = true, tuning = false, contours = true } = {}) {
+  document.body.innerHTML = mapElement(withStyle, tuning, contours);
   const map = stubMap();
   const maplibre = { addProtocol: vi.fn() };
   const setCoverage = vi.fn();
@@ -209,7 +208,7 @@ afterEach(() => {
 });
 
 describe('the protocols', () => {
-  it('registers osmclip://, alpinerelief:// and dem-contours:// once on the flagged path', async () => {
+  it('registers osmclip://, alpinerelief:// and dem-contours:// once where the page names the OSM style', async () => {
     const { maplibre } = await boot();
     const names = maplibre.addProtocol.mock.calls.map(([name]) => name);
     expect(names).toEqual(['osmclip', 'alpinerelief', 'dem-contours']);
@@ -224,8 +223,8 @@ describe('the protocols', () => {
     expect(map.layerIds().filter((id) => id.startsWith(`${core.LAYER_PREFIX}contour`))).toEqual([]);
   });
 
-  it('registers nothing, and splices nothing, off the flag', async () => {
-    const { map, maplibre, setCoverage } = await boot({ flagged: false });
+  it('registers nothing, and splices nothing, without the OSM style', async () => {
+    const { map, maplibre, setCoverage } = await boot({ withStyle: false });
     expect(maplibre.addProtocol).not.toHaveBeenCalled();
     expect(map.addSource.mock.calls.filter(([id]) => id.startsWith('beyond-'))).toEqual([]);
     expect(setCoverage).not.toHaveBeenCalled();
@@ -647,8 +646,8 @@ describe('attach, for a map drawn later (SNOW-1540)', () => {
    * Load the runtime with no /map/ map, as the explorer's page does, and
    * give its data-* URLs to an element of its own.
    */
-  async function bootLater(flagged = true) {
-    document.body.innerHTML = mapElement(flagged).replace('id="map"', 'data-explorer');
+  async function bootLater(withStyle = true) {
+    document.body.innerHTML = mapElement(withStyle).replace('id="map"', 'data-explorer');
     const maplibre = { addProtocol: vi.fn() };
     window.maplibregl = maplibre;
     vi.stubGlobal('Worker', StubWorker);
@@ -697,7 +696,7 @@ describe('attach, for a map drawn later (SNOW-1540)', () => {
     expect(first.getSource(core.RELIEF_SOURCE_ID).setTiles).not.toHaveBeenCalled();
   });
 
-  it('gives an element off the flag nothing', async () => {
+  it('gives an element with no OSM style nothing', async () => {
     const { maplibre, el } = await bootLater(false);
     const map = stubMap();
     expect(window.pwaBeyondSwitzerlandAttach(map, el)).toBeNull();
