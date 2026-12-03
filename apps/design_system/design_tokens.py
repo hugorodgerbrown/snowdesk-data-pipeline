@@ -558,7 +558,7 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     _icon("danger", "Avalanche bulletin — a warning triangle", 18),
     _icon(
         "downloads",
-        "Downloads — a frame, on the downloads roundel and every download control",
+        "Downloads — an arrow into a tray, on the roundel and every download control",
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),
@@ -597,12 +597,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
     ),
     _icon(
         "full_map_enter",
-        "Full map — arrows out to the corners, the map header's roundel",
+        "Full map — four corners turned out, the map header's roundel",
         20,
     ),
     _icon(
         "full_map_exit",
-        "Full map on — arrows in from the corners, the way back",
+        "Full map on — four corners turned in, the way back",
         20,
     ),
     _icon("help", "Help — a question mark, the phone app's Help tab", 18),
@@ -1802,8 +1802,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "The full map roundels at the head of /map/'s header (SNOW-1597): "
             "three 40px card roundels with a 20px glyph, the .nav-roundel every "
             "top bar control shares. The full "
-            "map toggle is always there and always named 'Full map' — arrows "
-            "out while the map's controls show, arrows in while full map "
+            "map toggle is always there and always named 'Full map' — corners "
+            "out while the map's controls show, corners in while full map "
             "hides them, aria-pressed alone saying which. Full map on, Locate me "
             "joins it, and the compass too while the map is turned. Driven on "
             "/map/ by static/js/map_full_map.js. Static here."

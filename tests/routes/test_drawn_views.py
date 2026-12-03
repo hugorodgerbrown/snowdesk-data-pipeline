@@ -428,7 +428,8 @@ class TestRowMenuDownload:
 
         item = body[body.index("data-route-gpx") :]
         item = item[: item.index("</a>")]
-        assert 'd="M3 7V5a2 2 0 0 1 2-2h2"' in item  # includes/_icon_downloads.html
+        # includes/_icon_downloads.html
+        assert 'd="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"' in item
         assert 'd="M5 21h14"' not in item  # the retired download arrow
 
     def test_plan_a_trip_wears_the_trips_glyph(self, client: Client) -> None:

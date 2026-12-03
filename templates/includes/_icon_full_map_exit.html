@@ -1,10 +1,11 @@
 {% comment %}
-templates/includes/_icon_full_map_exit.html — the "show controls" glyph: two
-arrows pointing in from opposite corners (SNOW-1597).
+templates/includes/_icon_full_map_exit.html — the "show controls" glyph: four
+corners turned in, the usual exit-full-screen mark (SNOW-1597; corners
+since 3 Dec 2026, replacing two diagonal arrows).
 
 Drawn on the map header's full map roundel while full map is on: a press
-brings the map's controls back. Its pair, _icon_full_map_enter.html, points
-the same arrows out.
+brings the map's controls back. Its pair, _icon_full_map_enter.html, turns
+the same corners out.
 
 STYLE — a 24-grid 2px stroke, matching the rest of the house set
 (docs/decisions/ui-icons-are-house-stroke-partials.md).
@@ -25,6 +26,8 @@ Parameters (passed via {% include … with … %}):
     stroke-linejoin="round"
     aria-hidden="true"
 >
-    <path d="M4 14h6v6M20 10h-6V4" />
-    <path d="M14 10l7-7M3 21l7-7" />
+    <path d="M8 3v5H3" />
+    <path d="M16 3v5h5" />
+    <path d="M21 16h-5v5" />
+    <path d="M3 16h5v5" />
 </svg>

@@ -6,8 +6,9 @@ roundel (SNOW-522; behaviour rewritten by SNOW-634 and SNOW-635).
 It first took the bottom-right utility-stack slot the per-region download
 control (_map_download_control.html) vacated when it moved back into the
 ribbon header; since SNOW-1520 it is the last roundel of the Saved rail
-(see below). The glyph is unchanged from SNOW-522 (a viewfinder/frame,
-since SNOW-1521 on every download control, the per-region one too) and the
+(see below). The glyph is Downloads' one mark (an arrow into a tray since
+3 Dec 2026, a viewfinder before; since SNOW-1521 on every download control,
+the per-region one too) and the
 roundel is still NOT hidden-until-focused — unlike the per-region control
 it has no dependency on a focused region, so it is always present in the
 rail (matching every other roundel there).
@@ -117,7 +118,7 @@ apps.map.views._downloads_context.
     aria-label="{{ choice_label }}"
     title="{{ choice_label }}"
 >
-    {# Viewfinder/frame glyph — four corner brackets — Downloads' one mark, #}
+    {# Arrow-into-tray glyph (a viewfinder until 3 Dec 2026) — Downloads' one mark, #}
     {# on the per-region control's idle state too since SNOW-1521.         #}
     {# Unchanged by SNOW-634: only this roundel's labels and behaviour     #}
     {# changed, not its icon.                                              #}
