@@ -161,7 +161,9 @@ def test_ci_runs_every_shard_it_splits_into() -> None:
         for step in jobs["test-shard"]["steps"]
         if "bin/test-shard" in step.get("run", "")
     )
-    total = int(re.search(r"bin/test-shard \$\{\{ matrix\.shard \}\} (\d+)", run)[1])
+    found = re.search(r"bin/test-shard \$\{\{ matrix\.shard \}\} (\d+)", run)
+    assert found is not None
+    total = int(found[1])
     assert shards == list(range(1, total + 1))
     assert f"of {total})" in jobs["test-shard"]["name"]
     combine = next(
