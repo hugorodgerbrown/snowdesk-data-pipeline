@@ -201,6 +201,23 @@ class TestDelivery:
             "alert-20260116"
         )
 
+    def test_country_topic_is_url_safe_and_short(self) -> None:
+        """SNOW-1622: each country's topic, still within RFC 8030's 32."""
+        for country in ("CH", "FR", "AT", "IT"):
+            day = delivery_for(
+                [place(MODERATE, MODERATE)], TODAY, NOW, country=country
+            ).topic
+            season = delivery_for(
+                [place(None, MODERATE, kind="season_start")],
+                TODAY,
+                NOW,
+                country=country,
+            ).topic
+            assert day == f"alert-{country.lower()}-20260116"
+            assert season == f"season-{country.lower()}"
+            for topic in (day, season):
+                assert re.fullmatch(r"[A-Za-z0-9_-]{1,32}", topic)
+
     def test_highest_urgency_of_none_is_normal(self) -> None:
         """No urgencies, or an unknown one, count as normal."""
         assert highest_urgency([]) == "normal"

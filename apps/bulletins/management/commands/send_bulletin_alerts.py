@@ -4,7 +4,7 @@ apps/bulletins/management/commands/send_bulletin_alerts.py.
 Management command (SNOW-942).
 
 Tells every account with bulletin alerts on what moved in the bulletins for
-its places, today and tomorrow, in one message per account. The decision,
+its places, today and tomorrow, in one message per country (SNOW-1622). The decision,
 the bundling and the delivery are ``apps.bulletins.services.alerts``; this
 command walks the accounts and writes what it did.
 
@@ -24,7 +24,7 @@ With no such run yet, or ``--full``, every alerting account is evaluated.
 
 **Powder alerts** (SNOW-1575). The same run tells an account when 20 cm or
 more of new snow is about to fall at one of its places; the snow joins
-the account's one message, or is a message of its own. Tallied
+the account's first message of the run, or is a message of its own. Tallied
 ``powder_messages``: the messages, sent or that would be, carrying snow.
 
 Read-only by default: it reports what each account would be sent. Pass
@@ -203,17 +203,20 @@ class Command(RegisteredCommand):
         # never shows personal data by default (Hugo, 2026-11-12). A
         # powder-only title names places too (SNOW-1575), so it is not
         # printed.
-        if run.message is not None and verbosity:
-            title = run.message.title if run.message.places else "New snow"
-            self.stdout.write(f"    {title}")
+        if verbosity:
+            for country_message in run.messages:
+                message = country_message.message
+                title = message.title if message.places else "New snow"
+                self.stdout.write(f"    {title}")
         if commit:
             deliver(run)
-        message = run.message
-        sent = int(message is not None)
-        powder = int(message is not None and bool(message.snow))
+        # One message per country (SNOW-1622): each is counted, and each
+        # goes to every device and, when it emails, by email.
+        sent = len(run.messages)
+        powder = sum(1 for m in run.messages if m.message.snow)
         if not commit:
             return sent, powder, 0, 0
-        return sent, powder, run.push_count, int(run.emailed)
+        return sent, powder, run.push_count * sent, int(run.emailed) * sent
 
     def handle(self, *args: Any, **options: Any) -> None:
         """Execute the command.
@@ -251,7 +254,9 @@ class Command(RegisteredCommand):
             self,
             queryset,
             verbosity=verbosity,
-            describe=lambda a: f"{a.notify_when} {a.user.email}",
+            # The mode and pk, never the address: command output lands in
+            # the register, which shows no personal data (Hugo, 2026-11-12).
+            describe=lambda a: f"{a.notify_when} account {a.pk}",
         ):
             accounts += 1
             try:

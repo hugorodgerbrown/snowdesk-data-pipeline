@@ -105,8 +105,10 @@ def track_regions(
     ids = resolve_track_regions(points) if stored is None else list(stored)
     if not ids:
         return []
-    by_id = {
-        region.region_id: region
-        for region in MicroRegion.objects.filter(region_id__in=ids)
-    }
+    # The major region comes with each: an alert groups a trip's regions by
+    # country (SNOW-1622), so this keeps it to one query.
+    regions = MicroRegion.objects.filter(region_id__in=ids).select_related(
+        "subregion__major"
+    )
+    by_id = {region.region_id: region for region in regions}
     return [by_id[region_id] for region_id in ids if region_id in by_id]

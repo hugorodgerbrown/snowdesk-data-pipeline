@@ -87,11 +87,11 @@ def test_new_bulletin_schedule() -> None:
     """Every new bulletin: three messages, the night issue held to 06:30."""
     alerts = replay_region(RECORDS, source="SLF")
     sent = [a for a in alerts if a.sent]
-    # SNOW-1550: the push names the day and the place, then who and when.
+    # SNOW-1622: the push names the country and day, then the place and when.
     for alert in sent:
         released = hhmm(alert.published_at)
-        assert alert.title == f"{weekday(alert.target_date)}'s avalanche bulletin"
-        assert alert.body.endswith(f" · SLF, {released}")
+        assert alert.title == f"Switzerland · {weekday(alert.target_date)}'s bulletin"
+        assert alert.body.endswith(f". Released {released}.")
     assert sent[0].kind == "season_start"
     held = sent[2].delivered_at.astimezone(ALERT_TZ)
     assert (held.hour, held.minute) == (6, 30)
@@ -137,9 +137,9 @@ def test_committed_slf_season() -> None:
     alerts = replay_archive(source="SLF")
     sent = [a for a in alerts if a.sent]
     assert 150 <= len(sent) <= 260
-    # SNOW-1550: the day, the place, who released it and when.
-    assert all(a.title.endswith("'s avalanche bulletin") for a in sent)
-    assert all(re.search(r" · SLF, \d\d:\d\d$", a.body) for a in sent)
+    # SNOW-1622: the country, the day, the place and when it was released.
+    assert all(a.title.startswith("Switzerland · ") for a in sent)
+    assert all(re.search(r"\. Released \d\d:\d\d\.$", a.body) for a in sent)
 
 
 @pytest.mark.usefixtures("_fakes")

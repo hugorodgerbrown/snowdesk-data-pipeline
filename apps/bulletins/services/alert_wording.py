@@ -8,25 +8,29 @@ renders a season of them so the copy can be read in sequence.
 
 The rules:
 
-- **Push names the day and places (Hugo, 2026-11-22, SNOW-1550).** The
-  title is "Monday's avalanche bulletin", by the earliest day any place is
-  for; the body names two places then "+N more", in :func:`place_order`
-  (trip days first, then the highest danger, then A–Z), then who released
-  it: "Verbier, Val d'Hérens +3 more · SLF, 17:00". The time is named only
-  for one provider at one time, and the phone rewrites it in its own zone
-  from ``issued_at`` (``sw.js``); the server writes it in the Alps' clock.
+- **Push names the country, the day and places (SNOW-1622, after
+  SNOW-1550).** The title is "Switzerland · Monday's bulletin", by the
+  message's country and the earliest day any place is for; the body names
+  two places then "+N more", in :func:`place_order` (trip days first, then
+  the highest danger, then A–Z), then when they were released: "Verbier,
+  Val d'Hérens +3 more. Released 17:00." The provider is not named. The
+  time is named only for one provider at one time, and the phone rewrites
+  it in its own zone from ``body_template`` and ``issued_at`` (``sw.js``;
+  ``push_service._declarative_body`` for a declarative push); the server
+  writes it in the Alps' clock.
   The danger level stays out of the push's words; the payload carries it
   as ``level`` (SNOW-1576), the highest of the places and regions, which
   the phone shows as the notification's icon in that level's EAWS colour.
 - **Email names each place (SNOW-1552).** The subject is the push's title
-  and places ("Monday's avalanche bulletin: Verbier, Val d'Hérens"), by
+  and places ("Switzerland · Monday's bulletin: Verbier, Val d'Hérens"), by
   :func:`email_subject`; the email lists every place on a row of its own
   (:func:`email_rows`) with its level, lead problem and what changed, and
   its inbox preview leads with the first place (:func:`email_preheader`).
   The release time is written in the reader's zone by
   ``apps/accounts/services/alert_email.py``.
-- **One message per person per run.** :func:`alert_message` takes every
-  place that fired for an account and makes one message of them.
+- **One message per country (SNOW-1622).** :func:`alert_message` takes the
+  places that fired for an account in one country and makes one message of
+  them; ``alerts`` calls it once per country.
 - **Every alert opens the landing page.** ``/today/`` (SNOW-1497) lists every
   place the person follows with its level, problems and provider, which is
   where the detail lives.
@@ -70,6 +74,7 @@ from apps.bulletins.services.bulletin_change import (
     ProblemState,
 )
 from apps.bulletins.services.day_summary import LEVEL_WORDS, PROBLEM_PHRASES
+from apps.regions.countries import country_name
 
 logger = logging.getLogger(__name__)
 
@@ -168,16 +173,20 @@ class AlertMessage:
     """
     The words and link of one notification, for push and for email.
 
-    ``title`` and ``body`` are the push (SNOW-1550); ``body_lead`` is the
-    body without its time and ``issued_at`` the release instant, ISO 8601,
-    set only when the body names a time, so the phone can write that time
-    in its own zone (the email writes it in the reader's, SNOW-1552).
+    ``title`` and ``body`` are the push (SNOW-1550); ``body_template`` is
+    the body with ``{time}`` where its time goes and ``issued_at`` the
+    release instant, ISO 8601, both set only when the body names a time, so
+    the phone can write that time in its own zone (the email writes it in
+    the reader's, SNOW-1552). ``body_lead`` is the body before its time,
+    kept for the powder clause's callers. ``country`` is the message's
+    country (SNOW-1622), "" for snow alone.
 
-    The email's (SNOW-1552): ``email_title`` is its heading ("Monday's
-    avalanche bulletin"), ``email_body`` who released it ("SLF", empty
-    when no provider is known), ``email_subject`` the subject naming the
-    places, ``email_rows`` one JSON-safe dict per place (:func:`email_rows`)
-    and ``email_day`` the weekday its button names.
+    The email's (SNOW-1552): ``email_title`` is its heading, the push
+    title ("Switzerland · Monday's bulletin"), ``email_body`` who released
+    it ("SLF", empty when no provider is known), ``email_subject`` the
+    subject naming the places, ``email_rows`` one JSON-safe dict per
+    place (:func:`email_rows`) and ``email_day`` the weekday its button
+    names.
 
     ``level`` is the highest danger level (1–5) of every place and region
     in the email's rows, 0 when none is rated; the push carries it so the
@@ -194,6 +203,8 @@ class AlertMessage:
     places: tuple[PlaceAlert, ...] = field(default=())
     body_lead: str = ""
     issued_at: str = ""
+    body_template: str = ""
+    country: str = ""
     email_title: str = ""
     email_body: str = ""
     email_subject: str = ""
@@ -208,10 +219,12 @@ class AlertMessage:
         Return the payload ``enqueue_push`` takes.
 
         Returns:
-            ``title``, ``body`` and ``url``, plus ``body_lead`` and
+            ``title``, ``body`` and ``url``, plus ``body_template`` and
             ``issued_at`` when the body names a time, and ``level`` (an
             int, 1–5) when any place is rated. Every value is a string or
-            an int, so the payload stays task-serialisable.
+            an int, so the payload stays task-serialisable. ``body_lead``
+            is no longer sent (SNOW-1622): a phone whose service worker
+            predates ``body_template`` shows the server's ``body``.
 
         """
         payload: dict[str, str | int] = {
@@ -219,8 +232,8 @@ class AlertMessage:
             "body": self.body,
             "url": self.url,
         }
-        if self.issued_at:
-            payload["body_lead"] = self.body_lead
+        if self.issued_at and self.body_template:
+            payload["body_template"] = self.body_template
             payload["issued_at"] = self.issued_at
         if self.level > 0:
             payload["level"] = self.level
@@ -725,40 +738,65 @@ def provider_phrase(releases: list[Release]) -> str:
     }
 
 
-def push_title(places: list[PlaceAlert]) -> str:
+def push_title(places: list[PlaceAlert], country: str = "") -> str:
     """
-    Return "Monday's avalanche bulletin", by the earliest day a place is for.
+    Return "Switzerland · Monday's bulletin", by the earliest day a place is for.
 
     Args:
         places: The places, at least one.
+        country: The message's ISO 3166-1 alpha-2 country (SNOW-1622); ""
+            gives the title without one, "Monday's avalanche bulletin".
 
     Returns:
         The title.
 
     """
-    day = min(p.target_date for p in places)
-    return _("%(day)s's avalanche bulletin") % {"day": weekday(day)}
+    day = weekday(min(p.target_date for p in places))
+    if not country:
+        return _("%(day)s's avalanche bulletin") % {"day": day}
+    return _("%(country)s · %(day)s's bulletin") % {
+        "country": country_name(country),
+        "day": day,
+    }
 
 
-def push_copy(places: list[PlaceAlert]) -> tuple[str, str, str, str]:
+# Where the phone writes the release time in ``body_template``.
+TIME_SLOT = "{time}"
+
+
+def push_copy(
+    places: list[PlaceAlert], country: str = ""
+) -> tuple[str, str, str, str, str]:
     """
-    Write the push's title and body (SNOW-1550).
+    Write the push's title and body (SNOW-1622, after SNOW-1550).
 
     Args:
         places: The places, at least one.
+        country: The message's country, named in the title.
 
     Returns:
-        ``(title, body, body_lead, issued_at)``: the body is the lead plus
-        ", 17:00" in the Alps' clock when a time is named; ``issued_at`` is
-        that release, ISO 8601, or "" when the body names no time.
+        ``(title, body, body_lead, issued_at, body_template)``: the body is
+        "Verbier, Val d'Hérens. Released 17:00." in the Alps' clock when a
+        time is named, else "Verbier, Val d'Hérens."; ``body_lead`` is the
+        places; ``issued_at`` is the release, ISO 8601, and
+        ``body_template`` the body with ``{time}`` for its time, both ""
+        when the body names no time.
 
     """
     releases = [r for p in places for r in p.releases]
-    lead = f"{place_phrase(places)} · {provider_phrase(releases)}"
+    lead = place_phrase(places)
+    title = push_title(places, country)
     instant = release_instant(releases)
     if instant is None:
-        return push_title(places), lead, lead, ""
-    return push_title(places), f"{lead}, {hhmm(instant)}", lead, instant.isoformat()
+        return title, _("%(places)s.") % {"places": lead}, lead, "", ""
+    released = _("%(places)s. Released %(time)s.")
+    return (
+        title,
+        released % {"places": lead, "time": hhmm(instant)},
+        lead,
+        instant.isoformat(),
+        released % {"places": lead, "time": TIME_SLOT},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -972,23 +1010,25 @@ def snow_message(snows: list[SnowAlert]) -> AlertMessage:
 # ---------------------------------------------------------------------------
 
 
-def email_subject(places: list[PlaceAlert]) -> str:
+def email_subject(places: list[PlaceAlert], country: str = "") -> str:
     """
-    Return "Monday's avalanche bulletin: Verbier, Val d'Hérens".
+    Return "Switzerland · Monday's bulletin: Verbier, Val d'Hérens".
 
-    The day is the push's (:func:`push_title`), and the places are named
+    The title is the push's (:func:`push_title`), and the places are named
     as the push names them (:func:`place_phrase`): two, then "+N more".
-    The day in the subject keeps one issue from threading into another.
+    The day in the subject keeps one issue from threading into another, and
+    the country one country's from another's (SNOW-1622).
 
     Args:
         places: The places, at least one.
+        country: The message's country.
 
     Returns:
         The subject.
 
     """
     return _("%(title)s: %(places)s") % {
-        "title": push_title(places),
+        "title": push_title(places, country),
         "places": place_phrase(places),
     }
 
@@ -1140,14 +1180,16 @@ def alert_message(
     places: list[PlaceAlert],
     today: datetime.date,
     snow: list[SnowAlert] | None = None,
+    country: str = "",
 ) -> AlertMessage:
     """
-    Render every place that fired for one account into one message.
+    Render the places that fired for one account in one country into one message.
 
-    The push names the day and the places, then who released them and
-    when (SNOW-1550); the email names the day and the places in its subject
-    and gives every place a row (SNOW-1552). The rest of the detail lives
-    on the page it opens. A reissue says the same, with its own time.
+    The push names the country, the day and the places, then when they
+    were released (SNOW-1622, after SNOW-1550); the email names the same in
+    its subject and gives every place a row (SNOW-1552). The rest of the
+    detail lives on the page it opens. A reissue says the same, with its
+    own time.
 
     New snow (SNOW-1575) joins the same message: with bulletin places, as
     a short clause leading the body ("35 cm at Verbier by Saturday · …",
@@ -1159,6 +1201,8 @@ def alert_message(
         today: The local date the message is sent on (unused; kept so
             callers pass the same pair as before).
         snow: The powder places, if any.
+        country: The places' ISO 3166-1 alpha-2 country (SNOW-1622); ""
+            words the message without one.
 
     Returns:
         The message.
@@ -1172,10 +1216,12 @@ def alert_message(
         if snows:
             return snow_message(snows)
         raise ValueError("alert_message needs at least one place")
-    title, body, lead, issued_at = push_copy(places)
+    title, body, lead, issued_at, template = push_copy(places, country)
     if snows:
         clause = snow_clause(snows)
         body, lead = f"{clause} · {body}", f"{clause} · {lead}"
+        if template:
+            template = f"{clause} · {template}"
     releases = [r for p in places for r in p.releases]
     rows = email_rows(places)
     return AlertMessage(
@@ -1185,9 +1231,11 @@ def alert_message(
         places=tuple(places),
         body_lead=lead,
         issued_at=issued_at,
+        body_template=template,
+        country=country,
         email_title=title,
         email_body=provider_phrase(releases) if _provider_names(releases) else "",
-        email_subject=email_subject(places),
+        email_subject=email_subject(places, country),
         email_rows=tuple(rows),
         email_day=weekday(min(p.target_date for p in places)),
         level=max(

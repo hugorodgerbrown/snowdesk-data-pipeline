@@ -6592,15 +6592,17 @@ function _postPushReceipt(receipt) {
 
 /**
  * The body a bulletin push shows, its release time in the phone's own zone
- * (SNOW-1550).
+ * (SNOW-1550; the template since SNOW-1622).
  *
- * The server writes the body with the time in the Alps' clock ("Verbier ·
- * SLF, 17:00") and, when the body names a time, sends the body without it
- * (``body_lead``) and the release instant (``issued_at``, ISO 8601). Here
- * the time is written again in the device's zone, so a London reader sees
- * 16:00. Anything missing or unparseable keeps the server's ``body``.
+ * The server writes the body with the time in the Alps' clock ("Verbier,
+ * Val d'Hérens. Released 17:00.") and, when the body names a time, sends
+ * the body with ``{time}`` where the time goes (``body_template``) and the
+ * release instant (``issued_at``, ISO 8601). Here the time is written in the
+ * device's zone, so a London reader sees 16:00. A payload queued before
+ * SNOW-1622 carries ``body_lead`` instead, written as "<lead>, 16:00".
+ * Anything missing or unparseable keeps the server's ``body``.
  *
- * @param {{body?: string, body_lead?: string, issued_at?: string}} payload
+ * @param {{body?: string, body_lead?: string, body_template?: string, issued_at?: string}} payload
  *   The push payload.
  * @param {string} [timeZone] The zone to write the time in; the device's
  *   own when omitted (tests pass one).
@@ -6608,7 +6610,8 @@ function _postPushReceipt(receipt) {
  */
 function _pushBody(payload, timeZone) {
   const fallback = payload.body || '';
-  if (!payload.body_lead || !payload.issued_at) return fallback;
+  const template = payload.body_template;
+  if ((!template && !payload.body_lead) || !payload.issued_at) return fallback;
   const released = new Date(payload.issued_at);
   if (Number.isNaN(released.getTime())) return fallback;
   try {
@@ -6619,6 +6622,7 @@ function _pushBody(payload, timeZone) {
       hourCycle: 'h23',
       timeZone,
     }).format(released);
+    if (template) return template.split('{time}').join(time);
     return `${payload.body_lead}, ${time}`;
   } catch (_err) {
     return fallback;
@@ -6673,7 +6677,10 @@ self.addEventListener('push', (event) => {
       // white block. badge-96 is the mountain glyph on transparent.
       badge: '/static/icons/pwa/badge-96.png',
       data: { url: payload.url },
-      tag: 'snowdesk-push',
+      // SNOW-1622: a bulletin alert's tag is its topic, one per country and
+      // day, so a French alert never replaces the Swiss one on the lock
+      // screen; anything else keeps the one shared tag.
+      tag: payload.tag || 'snowdesk-push',
       // SNOW-874: the tag collapses repeat pushes into one entry, which is
       // what we want — but without renotify a replacement arrives silently,
       // so a second send to a device that already holds one looks like
