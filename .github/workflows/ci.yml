@@ -309,12 +309,13 @@ jobs:
           pip install tox tox-uv
           tox -e test --notest
           export DJANGO_SETTINGS_MODULE=config.settings.development
-          time .tox/test/bin/python -c "pass"
-          time .tox/test/bin/python -X importtime -c "import django; django.setup()" 2> importtime.txt
-          sort -t'|' -k2 -n importtime.txt | tail -25
-          time .tox/test/bin/python -m pytest -p no:xdist --no-cov --co -q tests/bin/test_test_shard.py | tail -1
-          time .tox/test/bin/python -m pytest -p no:xdist --co -q tests/bin/test_test_shard.py | tail -1
-          time .tox/test/bin/python -m pytest -p no:xdist --co -q tests/bin/test_test_shard.py | tail -1
+          nproc
+          F=$(python bin/test-shard 1 3)
+          echo "== xdist, one file"; time .tox/test/bin/python -m pytest -n 2 --co -q tests/bin/test_test_shard.py | tail -1
+          echo "== no xdist, shard files"; time .tox/test/bin/python -m pytest -p no:xdist --co -q $F | tail -1
+          echo "== xdist, shard files"; time .tox/test/bin/python -m pytest -n 2 --co -q $F | tail -1
+          echo "== xdist, shard files, no cov"; time .tox/test/bin/python -m pytest -n 2 --no-cov --co -q $F | tail -1
+          echo "== xdist auto, shard files, run header"; timeout 90 .tox/test/bin/python -X importtime -m pytest -n auto --co -q tests/bin/test_test_shard.py 2> it.txt | tail -1; sort -t'|' -k2 -n it.txt | tail -15
 
       - name: Install and run this shard's tests under tox
         run: |
