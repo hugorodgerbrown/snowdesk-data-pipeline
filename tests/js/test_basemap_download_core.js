@@ -1480,6 +1480,8 @@ describe('bytes per tile, per basemap (SNOW-868)', () => {
       expect(core.bytesPerTileForSources(OPENFREEMAP)).toBe(
         core.WORST_CASE_BYTES_PER_TILE,
       );
+      // SNOW-1615: no longer a map choice, so a leftover legacy key is
+      // priced by the same fallback, which is its own measured figure.
       expect(core.bytesPerTileForBasemap('openfreemap_liberty')).toBe(
         core.WORST_CASE_BYTES_PER_TILE,
       );
@@ -1552,9 +1554,9 @@ describe('bytes per tile, per basemap (SNOW-868)', () => {
       // small region would have exceeded it about 1% of the time. Do not
       // "tidy" these downwards without re-measuring; this assertion is what
       // makes that fail loudly.
-      expect(core.BYTES_PER_TILE_BY_BASEMAP.openfreemap_liberty).toBeGreaterThan(
-        34.7 * 1024,
-      );
+      // SNOW-1615: OpenFreeMap left the table with the picker; its
+      // measured figure now prices the OSM tile past the border.
+      expect(core.BEYOND_OSM_BYTES_PER_TILE).toBeGreaterThan(34.7 * 1024);
       expect(core.BYTES_PER_TILE_BY_BASEMAP.swisstopo_winter).toBeGreaterThan(
         85.5 * 1024,
       );
@@ -1564,6 +1566,15 @@ describe('bytes per tile, per basemap (SNOW-868)', () => {
       expect(core.BYTES_PER_TILE_BY_BASEMAP.swisstopo_light).toBe(
         core.BYTES_PER_TILE_BY_BASEMAP.swisstopo_winter,
       );
+    });
+
+    it('prices only the maps the picker offers (SNOW-1615)', () => {
+      expect(Object.keys(core.BYTES_PER_TILE_BY_BASEMAP).sort()).toEqual([
+        'basemap_at',
+        'ign_plan',
+        'swisstopo_light',
+        'swisstopo_winter',
+      ]);
     });
 
     it('keeps the two PROVISIONAL constants above their crude samples', () => {
@@ -3116,7 +3127,6 @@ describe('routes and resorts in an area (SNOW-1418)', () => {
 describe('basemapsForGround (SNOW-1478)', () => {
   const EXTENT = self.pwaSwisstopoExtent.EXTENT;
   const COUNTRIES = {
-    openfreemap_liberty: ['ch', 'fr', 'at', 'it'],
     swisstopo_winter: ['ch'],
     ign_plan: ['fr'],
     basemap_at: ['at'],
@@ -3127,7 +3137,7 @@ describe('basemapsForGround (SNOW-1478)', () => {
   const GENEVA_BORDER = [6.0, 46.1, 6.3, 46.3];
 
   it('saves Swisstopo for a Swiss region whatever is on screen', () => {
-    for (const active of ['openfreemap_liberty', 'swisstopo_winter', 'ign_plan', null]) {
+    for (const active of ['basemap_at', 'swisstopo_winter', 'ign_plan', null]) {
       expect(core.basemapsForGround({ country: 'CH' }, active, COUNTRIES, EXTENT)).toEqual([
         'swisstopo_winter',
       ]);
@@ -3146,14 +3156,21 @@ describe('basemapsForGround (SNOW-1478)', () => {
     ]);
   });
 
-  it('saves OpenFreeMap for a foreign region the map on screen does not cover', () => {
+  it('falls back to the Winter map for a foreign region the map on screen does not cover', () => {
+    // SNOW-1615: the fallback was OpenFreeMap until it left the picker.
+    expect(core.FALLBACK_BASEMAP_KEY).toBe('swisstopo_winter');
+    expect(core.FALLBACK_BASEMAP_KEY).toBe(core.ELEVATION_BASEMAP_KEY);
     expect(core.basemapsForGround({ country: 'AT' }, 'ign_plan', COUNTRIES, EXTENT)).toEqual([
-      'openfreemap_liberty',
+      'swisstopo_winter',
+    ]);
+    // An Italian region with IGN (FR) on screen (After 5 of the scope).
+    expect(core.basemapsForGround({ country: 'IT' }, 'ign_plan', COUNTRIES, EXTENT)).toEqual([
+      'swisstopo_winter',
     ]);
     // Swisstopo on screen over foreign ground: never empty (Codex, scope review).
     expect(
       core.basemapsForGround({ country: 'FR' }, 'swisstopo_winter', COUNTRIES, EXTENT),
-    ).toEqual(['openfreemap_liberty']);
+    ).toEqual(['swisstopo_winter']);
   });
 
   it('places drawn ground inside, outside and across the border', () => {
@@ -3174,18 +3191,35 @@ describe('basemapsForGround (SNOW-1478)', () => {
         EXTENT,
       ),
     ).toEqual(['swisstopo_winter', 'ign_plan']);
+    // The Winter map on screen draws both sides itself, so it is saved once.
     expect(
       core.basemapsForGround({ bbox: GENEVA_BORDER }, 'swisstopo_winter', COUNTRIES, EXTENT),
-    ).toEqual(['swisstopo_winter', 'openfreemap_liberty']);
+    ).toEqual(['swisstopo_winter']);
+  });
+
+  it('never saves the Winter map twice across the border (SNOW-1615)', () => {
+    // basemap.at on screen over a French box: the fallback is the Winter
+    // map, which is Swisstopo's side too, so the list holds it once.
+    expect(
+      core.basemapsForGround(
+        { bbox: GENEVA_BORDER, countries: ['fr'] },
+        'basemap_at',
+        COUNTRIES,
+        EXTENT,
+      ),
+    ).toEqual(['swisstopo_winter']);
+    expect(core.basemapsForGround({ bbox: GENEVA_BORDER }, 'ign_plan', COUNTRIES, EXTENT)).toEqual([
+      'swisstopo_winter',
+    ]);
   });
 
   it('saves Swisstopo alone for a box inside, and never over a box outside', () => {
     expect(
-      core.basemapsForGround({ bbox: VERBIER }, 'openfreemap_liberty', COUNTRIES, EXTENT),
+      core.basemapsForGround({ bbox: VERBIER }, 'ign_plan', COUNTRIES, EXTENT),
     ).toEqual(['swisstopo_winter']);
     expect(
-      core.basemapsForGround({ bbox: CHAMONIX }, 'swisstopo_winter', COUNTRIES, EXTENT),
-    ).toEqual(['openfreemap_liberty']);
+      core.basemapsForGround({ bbox: CHAMONIX }, 'basemap_at', COUNTRIES, EXTENT),
+    ).toEqual(['swisstopo_winter']);
   });
 
   it('keeps the map on screen for a box only where it covers every foreign country', () => {
@@ -3194,12 +3228,12 @@ describe('basemapsForGround (SNOW-1478)', () => {
     const TYROL = [11.2, 47.1, 11.4, 47.3];
     expect(
       core.basemapsForGround({ bbox: TYROL, countries: ['at'] }, 'ign_plan', COUNTRIES, EXTENT),
-    ).toEqual(['openfreemap_liberty']);
+    ).toEqual(['swisstopo_winter']);
     expect(
       core.basemapsForGround({ bbox: TYROL, countries: ['at'] }, 'basemap_at', COUNTRIES, EXTENT),
     ).toEqual(['basemap_at']);
     expect(core.basemapsForGround({ bbox: TYROL }, 'basemap_at', COUNTRIES, EXTENT)).toEqual([
-      'openfreemap_liberty',
+      'swisstopo_winter',
     ]);
     expect(
       core.basemapsForGround(
@@ -3208,12 +3242,12 @@ describe('basemapsForGround (SNOW-1478)', () => {
         COUNTRIES,
         EXTENT,
       ),
-    ).toEqual(['swisstopo_winter', 'openfreemap_liberty']);
+    ).toEqual(['swisstopo_winter']);
   });
 
   it('keeps the map on screen for ground it cannot place', () => {
     expect(core.basemapsForGround({}, 'ign_plan', COUNTRIES, EXTENT)).toEqual(['ign_plan']);
-    expect(core.basemapsForGround(null, null, COUNTRIES, EXTENT)).toEqual(['openfreemap_liberty']);
+    expect(core.basemapsForGround(null, null, COUNTRIES, EXTENT)).toEqual(['swisstopo_winter']);
   });
 });
 
@@ -3354,12 +3388,12 @@ describe('a basemap from its documents (SNOW-1478)', () => {
 
   it('prices a map by key at its own sources and per-tile figure', () => {
     const swiss = core.basemapScaledMb(1, 'swisstopo_winter', 100);
-    const ofm = core.basemapScaledMb(1, 'openfreemap_liberty', 100);
+    const ign = core.basemapScaledMb(1, 'ign_plan', 100);
     expect(swiss).toBe(
       Math.ceil((100 * 2 * core.BYTES_PER_TILE_BY_BASEMAP.swisstopo_winter) / (1024 * 1024)) +
         core.DOWNLOAD_DOCUMENTS_MB,
     );
-    expect(ofm).toBeLessThan(swiss);
+    expect(ign).toBeLessThan(swiss);
     expect(core.basemapSourceCount('ign_plan')).toBe(1);
   });
 });
@@ -3367,7 +3401,6 @@ describe('a basemap from its documents (SNOW-1478)', () => {
 describe("the Winter map's part past the border (SNOW-1473)", () => {
   const EXTENT = self.pwaSwisstopoExtent.EXTENT;
   const COUNTRIES = {
-    openfreemap_liberty: ['ch', 'fr', 'at', 'it'],
     swisstopo_winter: ['ch'],
     ign_plan: ['fr'],
     basemap_at: ['at'],
@@ -3418,51 +3451,50 @@ describe("the Winter map's part past the border (SNOW-1473)", () => {
     });
   });
 
-  describe('basemapsForGround with the flag', () => {
-    const beyond = { beyond: true };
+  describe('basemapsForGround past the border', () => {
     it.each([
-      ['a French region', { country: 'FR' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
-      ['an Austrian region', { country: 'AT' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
-      ['an Italian region', { country: 'IT' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
-      ['a Swiss region', { country: 'CH' }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
-      ['a box past the border', { bbox: CHAMONIX }, 'swisstopo_winter', beyond, ['swisstopo_winter']],
-      ['a box across the border', { bbox: [6.0, 46.1, 6.3, 46.3] }, 'swisstopo_winter', beyond, [
-        'swisstopo_winter',
-      ]],
-      ['a French region, flag off', { country: 'FR' }, 'swisstopo_winter', { beyond: false }, [
-        'openfreemap_liberty',
-      ]],
-      ['a box across the border, flag off', { bbox: [6.0, 46.1, 6.3, 46.3] }, 'swisstopo_winter', null, [
-        'swisstopo_winter',
-        'openfreemap_liberty',
-      ]],
-      ['a French region under IGN', { country: 'FR' }, 'ign_plan', beyond, ['ign_plan']],
-      ['an Austrian region under basemap.at', { country: 'AT' }, 'basemap_at', beyond, ['basemap_at']],
-      ['a box across the border under IGN', { bbox: [6.0, 46.1, 6.3, 46.3], countries: ['fr'] }, 'ign_plan', beyond, [
+      ['a French region', { country: 'FR' }, 'swisstopo_winter', ['swisstopo_winter']],
+      ['an Austrian region', { country: 'AT' }, 'swisstopo_winter', ['swisstopo_winter']],
+      ['an Italian region', { country: 'IT' }, 'swisstopo_winter', ['swisstopo_winter']],
+      ['a Swiss region', { country: 'CH' }, 'swisstopo_winter', ['swisstopo_winter']],
+      ['a box past the border', { bbox: CHAMONIX }, 'swisstopo_winter', ['swisstopo_winter']],
+      ['a box across the border', { bbox: [6.0, 46.1, 6.3, 46.3] }, 'swisstopo_winter', ['swisstopo_winter']],
+      ['a French region under IGN', { country: 'FR' }, 'ign_plan', ['ign_plan']],
+      ['an Austrian region under basemap.at', { country: 'AT' }, 'basemap_at', ['basemap_at']],
+      ['an Italian region under IGN', { country: 'IT' }, 'ign_plan', ['swisstopo_winter']],
+      ['a box across the border under IGN', { bbox: [6.0, 46.1, 6.3, 46.3], countries: ['fr'] }, 'ign_plan', [
         'swisstopo_winter',
         'ign_plan',
       ]],
-      ['a Swiss region under OpenFreeMap', { country: 'CH' }, 'openfreemap_liberty', beyond, ['swisstopo_winter']],
-    ])('saves the right maps for %s', (_label, ground, active, options, expected) => {
-      expect(core.basemapsForGround(ground, active, COUNTRIES, EXTENT, options)).toEqual(expected);
+      ['a Swiss region under IGN', { country: 'CH' }, 'ign_plan', ['swisstopo_winter']],
+    ])('saves the right maps for %s', (_label, ground, active, expected) => {
+      expect(core.basemapsForGround(ground, active, COUNTRIES, EXTENT)).toEqual(expected);
+    });
+
+    it('needs no option to save the Winter map alone past the border (SNOW-1615)', () => {
+      // The old `{beyond}` option is gone; passing it changes nothing.
+      expect(core.basemapsForGround({ country: 'FR' }, 'swisstopo_winter', COUNTRIES, EXTENT, { beyond: false })).toEqual([
+        'swisstopo_winter',
+      ]);
     });
   });
 
   describe('beyondApplies', () => {
-    it('applies to Winter alone past or across the border, flag on', () => {
-      expect(core.beyondApplies({ country: 'FR' }, ['swisstopo_winter'], EXTENT, true)).toBe(true);
-      expect(core.beyondApplies({ bbox: [6.0, 46.1, 6.3, 46.3] }, ['swisstopo_winter'], EXTENT, true)).toBe(true);
+    it('applies to Winter alone past or across the border', () => {
+      expect(core.beyondApplies({ country: 'FR' }, ['swisstopo_winter'], EXTENT)).toBe(true);
+      expect(core.beyondApplies({ bbox: [6.0, 46.1, 6.3, 46.3] }, ['swisstopo_winter'], EXTENT)).toBe(true);
+      // SNOW-1615: an Italian region saved on the Winter fallback, IGN on screen.
+      expect(core.beyondApplies({ country: 'IT' }, ['swisstopo_winter'], EXTENT)).toBe(true);
     });
 
-    it('never applies inside Switzerland, flag off, or with another map saved', () => {
-      expect(core.beyondApplies({ country: 'CH' }, ['swisstopo_winter'], EXTENT, true)).toBe(false);
-      expect(core.beyondApplies({ bbox: VERBIER }, ['swisstopo_winter'], EXTENT, true)).toBe(false);
-      expect(core.beyondApplies({ country: 'FR' }, ['swisstopo_winter'], EXTENT, false)).toBe(false);
-      expect(core.beyondApplies({ country: 'FR' }, ['ign_plan'], EXTENT, true)).toBe(false);
+    it('never applies inside Switzerland, or with another map saved', () => {
+      expect(core.beyondApplies({ country: 'CH' }, ['swisstopo_winter'], EXTENT)).toBe(false);
+      expect(core.beyondApplies({ bbox: VERBIER }, ['swisstopo_winter'], EXTENT)).toBe(false);
+      expect(core.beyondApplies({ country: 'FR' }, ['ign_plan'], EXTENT)).toBe(false);
       expect(
-        core.beyondApplies({ bbox: [6.0, 46.1, 6.3, 46.3] }, ['swisstopo_winter', 'ign_plan'], EXTENT, true),
+        core.beyondApplies({ bbox: [6.0, 46.1, 6.3, 46.3] }, ['swisstopo_winter', 'ign_plan'], EXTENT),
       ).toBe(false);
-      expect(core.beyondApplies({}, ['swisstopo_winter'], EXTENT, true)).toBe(false);
+      expect(core.beyondApplies({}, ['swisstopo_winter'], EXTENT)).toBe(false);
     });
   });
 
@@ -3612,11 +3644,16 @@ describe("the Winter map's part past the border (SNOW-1473)", () => {
   });
 
   describe('pricing', () => {
-    it('prices a cell at an OpenFreeMap tile, an elevation tile and the contour ring', () => {
-      const ofm = core.bytesPerTileForBasemap('openfreemap_liberty');
-      expect(core.beyondBytesPerCell(false)).toBe(ofm + core.ELEVATION_BYTES_PER_TILE);
+    it('prices a cell at an OpenStreetMap tile, an elevation tile and the contour ring', () => {
+      // SNOW-1615: the OSM tile keeps the 50 KB it was priced at while
+      // OpenFreeMap was the fallback map; the fallback moving to the
+      // Winter map must not reprice the part past the border.
+      const osm = core.BEYOND_OSM_BYTES_PER_TILE;
+      expect(osm).toBe(50 * 1024);
+      expect(osm).not.toBe(core.bytesPerTileForBasemap(core.FALLBACK_BASEMAP_KEY));
+      expect(core.beyondBytesPerCell(false)).toBe(osm + core.ELEVATION_BYTES_PER_TILE);
       expect(core.beyondBytesPerCell(true)).toBe(
-        ofm + core.ELEVATION_BYTES_PER_TILE * (1 + core.BEYOND_RING_SHARE),
+        osm + core.ELEVATION_BYTES_PER_TILE * (1 + core.BEYOND_RING_SHARE),
       );
       expect(core.beyondScaledMb(0, true)).toBe(0);
       expect(core.beyondScaledMb(1000, false)).toBe(Math.ceil((1000 * core.beyondBytesPerCell(false)) / 1048576));

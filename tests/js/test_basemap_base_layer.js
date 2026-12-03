@@ -82,7 +82,7 @@ describe('areaIdForBaseLayer / isBaseLayerAreaId', () => {
 
   it('is keyed per basemap, so two basemaps get two buckets', () => {
     const swiss = core.areaIdForBaseLayer('swisstopo_winter');
-    const free = core.areaIdForBaseLayer('openfreemap_liberty');
+    const free = core.areaIdForBaseLayer('ign_plan');
 
     expect(swiss).not.toBe(free);
     expect(core.pinnedCacheName(swiss)).not.toBe(core.pinnedCacheName(free));
@@ -191,6 +191,9 @@ describe('baseLayerBlob', () => {
     //
     // This is NOT SNOW-856's mistake being repeated: that band was global
     // and was never measured per basemap. This one is neither.
+    // SNOW-1615: OpenFreeMap left the picker, and its listed band with it;
+    // a leftover key gets the default, which keeps the gap.
+    expect(core.BASE_LAYER_BANDS.openfreemap_liberty).toBeUndefined();
     expect(core.baseLayerBand('openfreemap_liberty')[1] + 1).toBeLessThan(
       core.MICRO_BAND[0],
     );
@@ -212,6 +215,20 @@ describe('baseLayerBlob', () => {
     const national = core.baseLayerBlob(CAMERA, SWISSTOPO, 'swisstopo_winter');
     expect(national.band).toEqual([0, 9]);
     expect(national.count).toBe(215);
+  });
+
+  it('holds z4-z9 for a Swiss area downloaded on the Winter map (SNOW-1615)', () => {
+    // The unit half of After 3: the camera floor is z4 (`MIN_ZOOM` in
+    // map.js), and the Winter map's base layer is z0-9, so every zoom
+    // from the floor to MICRO_BAND's z10 is stored and none goes blank.
+    const band = core.baseLayerBand('swisstopo_winter');
+    expect(band).toEqual([0, 9]);
+    const MIN_ZOOM = 4;
+    for (let z = MIN_ZOOM; z < core.MICRO_BAND[0]; z += 1) {
+      expect(z >= band[0] && z <= band[1]).toBe(true);
+    }
+    const blob = core.baseLayerBlob(CAMERA, SWISSTOPO, 'swisstopo_winter');
+    for (let z = MIN_ZOOM; z <= 9; z += 1) expect(blob.z[z]).toBeDefined();
   });
 
   it('is 56 tiles for a global style — the camera holds it, not the style', () => {

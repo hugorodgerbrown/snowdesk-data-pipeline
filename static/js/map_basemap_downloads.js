@@ -877,7 +877,6 @@ function downloadBasemapKeys(ground) {
     active,
     basemapCountriesByKey(),
     _swisstopoExtent(),
-    { beyond: true },
   );
   const usable = keys.filter((key) => key === active || !!basemapStyleUrl(key));
   if (usable.length > 0) return usable;
@@ -989,7 +988,7 @@ function downloadBeyond(ground, keys) {
   if (!core || typeof core.beyondApplies !== 'function') return null;
   const placed = _groundWithCountries(ground);
   const extent = _swisstopoExtent();
-  if (!core.beyondApplies(placed, keys, extent, true)) return null;
+  if (!core.beyondApplies(placed, keys, extent)) return null;
   return { place: core.groundPlace(placed, extent) || '', contours: beyondContoursOn() };
 }
 
@@ -1298,6 +1297,12 @@ function _winterEntry(record) {
 }
 
 /**
+ * The key an old download made with OpenFreeMap on screen stored. Not a
+ * map choice since SNOW-1615; read only to judge records saved before.
+ */
+const LEGACY_OPENFREEMAP_KEY = 'openfreemap_liberty';
+
+/**
  * SNOW-1473: whether a stored Winter area past the border lacks the part
  * that draws there, and Sync should add it (`_addBeyondPart`).
  *
@@ -1306,7 +1311,8 @@ function _winterEntry(record) {
  * screen). Such a record lacks the part only when the flag was off and the
  * Winter map on screen, so the run would have saved it today; one made
  * with the flag on and no part is whole — the part did not apply, as for
- * a download made with OpenFreeMap, IGN or basemap.at on screen.
+ * a download made with OpenFreeMap, IGN or basemap.at on screen. Since
+ * SNOW-1615 there is no flag, and every run stamps it on.
  *
  * An unstamped record was saved before this ticket. It is a candidate
  * when the Winter map is its primary map, alone or with the OpenFreeMap a
@@ -1326,12 +1332,12 @@ function beyondMapMissing(record) {
   if (!winter || winter.beyond || entries[0] !== winter) return false;
   const stamp = winter.beyondChecked;
   if (stamp && !(stamp.flag === false && stamp.active === core.ELEVATION_BASEMAP_KEY)) return false;
-  if (entries.some((entry) => entry.key !== core.ELEVATION_BASEMAP_KEY && entry.key !== core.FALLBACK_BASEMAP_KEY)) {
+  if (entries.some((entry) => entry.key !== core.ELEVATION_BASEMAP_KEY && entry.key !== LEGACY_OPENFREEMAP_KEY)) {
     return false;
   }
   const regionId = record.region_id || record.regionId || '';
   const ground = _areaGround({ record: record, regionId: regionId });
-  return core.beyondApplies(ground, [core.ELEVATION_BASEMAP_KEY], _swisstopoExtent(), true);
+  return core.beyondApplies(ground, [core.ELEVATION_BASEMAP_KEY], _swisstopoExtent());
 }
 
 /**
@@ -6813,7 +6819,7 @@ async function _addBeyondPart(areaId, found, options) {
     const osm = new Set(planned.osm);
     const bytes = urls.reduce(
       (sum, url) =>
-        sum + (osm.has(url) ? core.bytesPerTileForBasemap(core.FALLBACK_BASEMAP_KEY) : core.ELEVATION_BYTES_PER_TILE),
+        sum + (osm.has(url) ? core.BEYOND_OSM_BYTES_PER_TILE : core.ELEVATION_BYTES_PER_TILE),
       0,
     );
     const deltaMb = Math.ceil(bytes / (1024 * 1024));
@@ -6868,7 +6874,14 @@ function _basemapsToAdd(found) {
   const core = self.pwaBasemapDownloadCore;
   if (!core || typeof core.recordBasemaps !== 'function' || !found || !found.record) return [];
   const held = core.recordBasemaps(found.record).map((entry) => entry.key);
-  return downloadBasemapKeys(_areaGround(found)).filter(
+  const ground = _areaGround(found);
+  // SNOW-1615: the Winter map is also the fallback over foreign ground the
+  // map on screen does not cover, which is a download's choice, not the
+  // Swiss map an older area lacks. Only Swiss ground gains it here, so an
+  // area saved past the border (OpenFreeMap's included) is left as it is.
+  const place = typeof core.groundPlace === 'function' ? core.groundPlace(_groundWithCountries(ground), _swisstopoExtent()) : null;
+  if (place === 'outside') return [];
+  return downloadBasemapKeys(ground).filter(
     (key) => key === core.ELEVATION_BASEMAP_KEY && held.indexOf(key) < 0,
   );
 }

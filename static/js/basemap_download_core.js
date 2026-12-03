@@ -98,7 +98,7 @@
  *     (its ``basemaps`` list, or one entry from its legacy fields), and a
  *     map's tile sources and render dependencies from its documents, for
  *     a map that is not on screen.
- *   groundPlace(ground, extent) / beyondApplies(ground, keys, extent, on) /
+ *   groundPlace(ground, extent) / beyondApplies(ground, keys, extent) /
  *   tileWhollyInside(z, x, y, extent) /
  *   beyondAreaUrls(beyond, blob, extent, gate) /
  *   beyondExpectedUrls(beyond, blob, extent, gate) /
@@ -107,11 +107,13 @@
  *   BEYOND_GATE, BEYOND_RELIEF_FALLBACK, BEYOND_OVERVIEW_ID, BEYOND_OVERVIEW_MB,
  *   pickerBasemapKey(key), BEYOND_OSM_BAND, BEYOND_RELIEF_BAND,
  *   BEYOND_AREA_BAND, BEYOND_CONTOUR_MIN_ZOOM, BEYOND_RING_SHARE,
- *   BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE
+ *   BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE, BEYOND_OSM_BYTES_PER_TILE
  *     SNOW-1473: a Winter download past the Swiss border saves the map
  *     that draws there — OpenFreeMap's tiles, our elevation tiles for the
  *     relief and contours — as the "beyond part" of its Winter entry, and
  *     an overview of it below z10. See the block above the export.
+ *     SNOW-1615: always, since the map past the border has no flag and
+ *     OpenFreeMap is no longer a map choice.
  *   rangesToTileURLs(spec, blob)
  *     Expands a full basemap_download blob's ``z`` tile-index ranges
  *     (as fetched from ``/api/region-basemap-tiles/?id=...`` OR produced
@@ -461,8 +463,12 @@
   // even though it sits well above the 60.8 KB mean — a small region would
   // exceed it about 1% of the time, and "up to" would be false again.
   //
-  // OpenFreeMap is deliberately ABSENT from ``BASEMAP_HOST_KEYS`` below
-  // even though it has an entry here: its origin is deployment-dependent
+  // OpenFreeMap is no longer a map choice (SNOW-1615), so it has no entry
+  // here: a leftover ``openfreemap_liberty`` key falls to the 50 KB
+  // fallback, which IS its measured value, and the OpenStreetMap tile the
+  // Winter map draws past the border is priced by
+  // ``BEYOND_OSM_BYTES_PER_TILE``. It is deliberately ABSENT from
+  // ``BASEMAP_HOST_KEYS`` below too: its origin is deployment-dependent
   // (``OPENFREEMAP_STYLE_URL``, config/settings/base.py, and staging
   // self-hosts at tiles.snowdesk-data.info — docs/runbooks/
   // self-hosted-tiles.md), so there is no host to match on. It resolves
@@ -470,8 +476,6 @@
   // value. Do not "complete" the host table with an origin staging does
   // not use.
   var BYTES_PER_TILE_BY_BASEMAP = {
-    // Measured, see above: mean 25.2 KB, worst-region p99 34.7 KB.
-    openfreemap_liberty: 50 * 1024,
     // Measured, see above: 60.8 KB per source over two sources, worst-region
     // p99 85.5 KB per source. Charged per source by ``sourceScaledMb``.
     //
@@ -633,11 +637,12 @@
 
   // SNOW-868: the band per basemap, defaulting to ``BASE_LAYER_BAND``
   // above for anything not listed. The national styles close the seam
-  // because closing it costs them 4.4 to 7.3 MB; OpenFreeMap is listed
-  // explicitly at the default rather than left implicit, so a reader can
-  // see the ruling was made for it and not merely omitted.
+  // because closing it costs them 4.4 to 7.3 MB. OpenFreeMap was listed
+  // explicitly at the default until SNOW-1615 retired it as a choice; a
+  // leftover key still gets the default. The Winter map's z0-9, under the
+  // camera floor of z4 (``MIN_ZOOM`` in map.js), is what lets a Swiss area
+  // downloaded on it zoom out offline without going blank.
   var BASE_LAYER_BANDS = {
-    openfreemap_liberty: [0, 7],
     swisstopo_winter: [0, 9],
     swisstopo_light: [0, 9],
     ign_plan: [0, 9],
@@ -4355,8 +4360,12 @@
    * docs/decisions/swiss-downloads-save-the-swisstopo-map.md.
    * ------------------------------------------------------------------ */
 
-  /** The map a download outside Switzerland saves when the one on screen does not cover it. */
-  var FALLBACK_BASEMAP_KEY = 'openfreemap_liberty';
+  /**
+   * The map a download outside Switzerland saves when the one on screen
+   * does not cover it: the Winter map, which draws past the border itself
+   * (SNOW-1460). OpenFreeMap until SNOW-1615 retired it as a choice.
+   */
+  var FALLBACK_BASEMAP_KEY = ELEVATION_BASEMAP_KEY;
 
   /** The countries Swisstopo's own data covers (``swisstopo_extent.js``). */
   var SWISS_COUNTRIES = Object.freeze(['ch', 'li']);
@@ -4443,13 +4452,13 @@
 
   /**
    * The map a download saves over ground outside Switzerland: the one on
-   * screen when it covers every foreign country the ground touches,
-   * OpenFreeMap otherwise.
+   * screen when it covers every foreign country the ground touches, the
+   * Winter map (``FALLBACK_BASEMAP_KEY``) otherwise.
    *
    * @param {string | null | undefined} activeKey
    * @param {string[]} countries The ground's countries beyond Switzerland,
-   *   lower case. Empty when they are not known, and then OpenFreeMap,
-   *   which draws everywhere, is the only safe answer.
+   *   lower case. Empty when they are not known, and then the Winter map,
+   *   which draws every country the map carries, is the only safe answer.
    * @param {Object<string, string[]> | null | undefined} countriesByKey
    * @returns {string}
    */
@@ -4466,8 +4475,8 @@
   /**
    * The countries of the region features a box overlaps, lower case. Each
    * feature is judged by its own bounding box, so a box near a border may
-   * name a neighbour it only nearly touches; that errs towards
-   * OpenFreeMap, which draws everywhere (``foreignBasemapKey``).
+   * name a neighbour it only nearly touches; that errs towards the
+   * Winter map, which draws every country (``foreignBasemapKey``).
    *
    * @param {number[] | null | undefined} bbox ``[west, south, east, north]``.
    * @param {Array<Object> | null | undefined} features GeoJSON features
@@ -4494,28 +4503,28 @@
    *
    * Ground in Switzerland saves Swisstopo (``ELEVATION_BASEMAP_KEY``),
    * whatever is on screen. Ground outside it saves the map on screen when
-   * that map covers its country, and OpenFreeMap otherwise (Hugo, 9 Nov
-   * 2026). Ground across the border saves both, Swisstopo first. A region
+   * that map covers its country, and the Winter map otherwise (Hugo, 9 Nov
+   * 2026; OpenFreeMap until SNOW-1615). Ground across the border saves
+   * both, Swisstopo first, or the Winter map once when it is both. A region
    * names its country, which settles it; a drawn area or drop zone names a
    * box, placed against ``extent``, and the countries of the regions it
    * overlaps (``countries``). A box whose foreign countries are not known
-   * saves OpenFreeMap there. Ground that cannot be placed saves the
+   * saves the Winter map there. Ground that cannot be placed saves the
    * map on screen, the behaviour before SNOW-1478.
+   *
+   * SNOW-1473: with the Winter map on screen, ground outside or across the
+   * border saves the Winter map alone, past the border included
+   * (``beyondAreaUrls``): it draws OpenStreetMap there itself. Since
+   * SNOW-1615 that holds for every reader, with no flag.
    *
    * @param {{country?: string | null, bbox?: number[] | null, countries?: string[] | null} | null} ground
    * @param {string | null | undefined} activeKey The map on screen.
    * @param {Object<string, string[]> | null | undefined} countriesByKey
    *   Each map's countries, lower case (``BASEMAP_COUNTRIES``).
    * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
-   * @param {{beyond?: boolean} | null} [options] SNOW-1473: ``beyond`` is
-   *   the ``map_beyond_switzerland`` flag. With it on and the Winter map on
-   *   screen, ground outside or across the border saves the Winter map
-   *   alone, past the border included (``beyondAreaUrls``): it draws
-   *   OpenStreetMap there itself. Off, or with any other map on screen,
-   *   nothing changes.
-   * @returns {string[]} Never empty.
+   * @returns {string[]} Never empty, and never the same map twice.
    */
-  function basemapsForGround(ground, activeKey, countriesByKey, extent, options) {
+  function basemapsForGround(ground, activeKey, countriesByKey, extent) {
     var country =
       ground && typeof ground.country === 'string' && ground.country
         ? ground.country.toLowerCase()
@@ -4536,12 +4545,16 @@
         return SWISS_COUNTRIES.indexOf(code) < 0 && all.indexOf(code) === index;
       });
     var place = groundPlace(ground, extent);
-    // SNOW-1473: the Winter map draws past the border itself, flag on.
-    var beyond = !!(options && options.beyond) && activeKey === ELEVATION_BASEMAP_KEY;
+    // SNOW-1473: the Winter map draws past the border itself.
+    var beyond = activeKey === ELEVATION_BASEMAP_KEY;
     if (place === 'inside') return [ELEVATION_BASEMAP_KEY];
     if (place === 'cross') {
       if (beyond) return [ELEVATION_BASEMAP_KEY];
-      return [ELEVATION_BASEMAP_KEY, foreignBasemapKey(activeKey, foreign, countriesByKey)];
+      var across = foreignBasemapKey(activeKey, foreign, countriesByKey);
+      // SNOW-1615: the fallback is the Winter map itself, saved once.
+      return across === ELEVATION_BASEMAP_KEY
+        ? [ELEVATION_BASEMAP_KEY]
+        : [ELEVATION_BASEMAP_KEY, across];
     }
     if (place === 'outside') {
       if (beyond) return [ELEVATION_BASEMAP_KEY];
@@ -4872,6 +4885,14 @@
   // times its real size and the ceiling would refuse it.
   var BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE = 4 * 1024;
 
+  // What one OpenStreetMap tile past the border costs: OpenFreeMap's
+  // measured figure (mean 25.2 KB, worst-region p99 34.7 KB, see
+  // ``BYTES_PER_TILE_BY_BASEMAP``'s comment) at the 50 KB it was priced at
+  // while OpenFreeMap was a map choice. Its own constant since SNOW-1615
+  // repointed ``FALLBACK_BASEMAP_KEY`` at the Winter map, so the part past
+  // the border keeps its price.
+  var BEYOND_OSM_BYTES_PER_TILE = 50 * 1024;
+
   /** Points per side when a tile is placed against the extent. */
   var TILE_SAMPLES = 5;
 
@@ -4880,17 +4901,16 @@
 
   /**
    * Whether a download over this ground saves the Winter map's part past
-   * the border: the flag is on, the Winter map is the only map saved, and
-   * the ground is outside Switzerland or across its border.
+   * the border: the Winter map is the only map saved, and the ground is
+   * outside Switzerland or across its border. No flag since SNOW-1615.
    *
    * @param {{country?: string | null, bbox?: number[] | null} | null | undefined} ground
    * @param {string[] | null | undefined} keys The maps the download saves.
    * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
-   * @param {boolean} beyondOn The ``map_beyond_switzerland`` flag.
    * @returns {boolean}
    */
-  function beyondApplies(ground, keys, extent, beyondOn) {
-    if (!beyondOn || !Array.isArray(keys) || keys.length !== 1) return false;
+  function beyondApplies(ground, keys, extent) {
+    if (!Array.isArray(keys) || keys.length !== 1) return false;
     if (keys[0] !== ELEVATION_BASEMAP_KEY) return false;
     var place = groundPlace(ground, extent);
     return place === 'outside' || place === 'cross';
@@ -5227,8 +5247,8 @@
   }
 
   /**
-   * What one cell of the part past the border costs: an OpenFreeMap tile
-   * (`bytesPerTileForBasemap('openfreemap_liberty')`), an elevation tile
+   * What one cell of the part past the border costs: an OpenStreetMap
+   * tile from OpenFreeMap (`BEYOND_OSM_BYTES_PER_TILE`), an elevation tile
    * for the relief (`ELEVATION_BYTES_PER_TILE`) and, with contours on, the
    * share of the neighbour ring the contour tiles add
    * (`BEYOND_RING_SHARE`). The contour tiles themselves are the relief's.
@@ -5238,7 +5258,7 @@
    */
   function beyondBytesPerCell(contours) {
     return (
-      bytesPerTileForBasemap(FALLBACK_BASEMAP_KEY) +
+      BEYOND_OSM_BYTES_PER_TILE +
       ELEVATION_BYTES_PER_TILE +
       (contours ? ELEVATION_BYTES_PER_TILE * BEYOND_RING_SHARE : 0)
     );
@@ -5412,6 +5432,7 @@
     BEYOND_CONTOUR_MIN_ZOOM: BEYOND_CONTOUR_MIN_ZOOM,
     BEYOND_RING_SHARE: BEYOND_RING_SHARE,
     BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE: BEYOND_SWISS_OUTSIDE_BYTES_PER_TILE,
+    BEYOND_OSM_BYTES_PER_TILE: BEYOND_OSM_BYTES_PER_TILE,
     STORAGE_HEADROOM_FACTOR: STORAGE_HEADROOM_FACTOR,
     DOWNLOAD_BUDGET_MB: DOWNLOAD_BUDGET_MB,
     PINNED_CACHE_PREFIX: PINNED_CACHE_PREFIX,
