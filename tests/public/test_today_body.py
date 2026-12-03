@@ -564,10 +564,12 @@ def _release(
 ) -> None:
     """Publish ``region``'s bulletin for ``day`` from ``source`` at ``at``."""
     _publish(region, day, "moderate")
-    rating = RegionDayRating.objects.get(region=region, date=day)
-    Bulletin.objects.filter(pk=rating.source_bulletin_id).update(
-        source=source, issued_at=at
+    rating = RegionDayRating.objects.select_related("source_bulletin").get(
+        region=region, date=day
     )
+    bulletin = rating.source_bulletin
+    assert bulletin is not None
+    Bulletin.objects.filter(pk=bulletin.pk).update(source=source, issued_at=at)
 
 
 def _pin(account: Any, *regions: Any) -> None:
