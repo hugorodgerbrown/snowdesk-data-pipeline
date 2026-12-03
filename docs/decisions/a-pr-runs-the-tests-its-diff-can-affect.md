@@ -2,7 +2,7 @@
 name: a-pr-runs-the-tests-its-diff-can-affect
 description: Why a PR runs pytest-testmon's selection from main's cached map (bin/select-tests, COVERAGE_CORE=ctrace) or the full suite
 status: current
-last-reviewed: 2026-11-07
+last-reviewed: 2026-12-03
 ---
 
 # A PR runs the tests its diff can affect
@@ -65,14 +65,19 @@ signals, an `open` audit hook) was scoped and dropped as too much
 machinery for the gain.
 
 **A stale map is safe.** testmon compares the files it recorded with the
-files in the checkout. `bin/select-tests` diffs against the map's own
-commit, taken from the restored cache key, and not against the PR's base.
-So anything that landed on `main` after the map was recorded is part of
-both comparisons, and an old map can only select *more* tests. Three
-cases fall back to the full suite: a missing map (first run, or an evicted
-cache), a commit the clone cannot resolve, and any error inside the
-selector. A PR never saves a map, so one PR's run can never become
-another PR's map.
+files in the checkout, so Python that landed on `main` after the map was
+recorded still reruns every test that ran it: an old map only selects
+*more* tests. `bin/select-tests` judges only the PR's own changes
+(`--base HEAD^1`, the base branch tip of the PR's merge commit), not
+everything since the map. Whatever `main` changed between the map and the
+PR's base is `main`'s own, and `main`'s full run has tested it. Until
+3 December 2026 the selector judged the whole `<map>..<head>` diff, and
+since nearly every day's release edits `DEPLOY_STEPS` after the 03:00 map,
+all but one of the last 30 PRs ran the full suite for a file they never
+touched. Four cases fall back to the full suite: a missing map (first run,
+or an evicted cache), a map commit or base the clone cannot resolve, and
+any error inside the selector. A PR never saves a map, so one PR's run can
+never become another PR's map.
 
 **Three traps, all guarded.**
 
@@ -104,7 +109,7 @@ another PR's map.
   90% floor. Every full run still enforces it: `main`, `release`, and every
   PR the selector sends to the full suite. A PR that drops coverage under
   90% while passing selection is caught on `main`.
-* The selector sees the whole PR against the map, not the latest push. A PR
+* The selector sees the whole PR against its base, not the latest push. A PR
   that edits a template runs the full suite on every push, including a
   later docstring-only push.
 * If a test has an effect testmon cannot trace (a subprocess, a file read at

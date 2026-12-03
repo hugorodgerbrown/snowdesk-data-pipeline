@@ -351,6 +351,38 @@ class TestDecide:
         assert select.decide(base).mode == "full"
 
 
+class TestJudgesOnlyThePullRequest:
+    """With ``--base``, what main changed after the map is main's own.
+
+    The nightly map is usually behind main by a release or two, and every
+    release edits ``DEPLOY_STEPS``. Judged against the map, that sent all but
+    one of 30 PRs to the full suite (3 December 2026).
+    """
+
+    def test_a_main_only_data_change_after_the_map_is_not_judged(
+        self, repo: Path
+    ) -> None:
+        """The PR's own function-body change leaves the choice to testmon."""
+        mapped = _git(repo, "rev-parse", "HEAD")
+        _commit(repo, "DEPLOY_STEPS", "migrate\n")
+        main_tip = _git(repo, "rev-parse", "HEAD")
+        _commit(repo, "apps/service.py", SERVICE.replace("value * LIMIT", "value + 1"))
+        assert select.decide(mapped, base=main_tip).mode == "affected"
+        assert select.decide(mapped).mode == "full"
+
+    def test_the_prs_own_data_change_is_still_full(self, repo: Path) -> None:
+        """A non-Python file the PR changes still runs everything."""
+        mapped = _git(repo, "rev-parse", "HEAD")
+        decision = select.decide(mapped, base=_commit(repo, "uv.lock", "x\n"))
+        assert decision.reasons == ["uv.lock: not Python"]
+
+    def test_an_unresolvable_base_is_full(self, repo: Path) -> None:
+        """A base the clone cannot resolve cannot be trusted either."""
+        mapped = _git(repo, "rev-parse", "HEAD")
+        decision = select.decide(mapped, base="0" * 40)
+        assert decision.reasons == [f"cannot resolve {'0' * 40}"]
+
+
 class TestMain:
     """The command line: stdout and $GITHUB_OUTPUT."""
 
@@ -374,7 +406,7 @@ class TestMain:
     ) -> None:
         """An unexpected error still exits 0, with the full suite chosen."""
 
-        def explode(since: str, head: str) -> None:
+        def explode(since: str, head: str, base: str | None) -> None:
             """Stand in for a decide() that raises."""
             raise RuntimeError("boom")
 

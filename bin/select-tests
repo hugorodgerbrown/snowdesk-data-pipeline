@@ -411,18 +411,31 @@ def path_reason(
     return classify_python(path, _show(since, path), _show(head, path), diff, elsewhere)
 
 
-def decide(since: str, head: str = "HEAD") -> Decision:
-    """Compare ``since`` with ``head`` and decide which suite to run."""
-    decision = Decision()
-    try:
-        _git("cat-file", "-e", f"{since}^{{commit}}")
-    except subprocess.CalledProcessError:
-        decision.reasons.append(f"cannot resolve {since}")
-        return decision
+def decide(since: str, head: str = "HEAD", base: str | None = None) -> Decision:
+    """Decide which suite to run for the change from ``base`` to ``head``.
 
+    ``since`` is the map's commit and must resolve, or the map cannot be
+    trusted. ``base`` is the commit the pull request merges into; only the
+    files the PR itself changes (``base``..``head``) are judged. Whatever
+    landed on main between the map and ``base`` is main's own: main's full
+    run tested it, and testmon still reruns any test whose recorded Python
+    it changed, because testmon compares the map with the checkout. With no
+    ``base``, the whole ``since``..``head`` diff is judged, as before.
+    """
+    decision = Decision()
+    for rev in (since, base):
+        if rev is None:
+            continue
+        try:
+            _git("cat-file", "-e", f"{rev}^{{commit}}")
+        except subprocess.CalledProcessError:
+            decision.reasons.append(f"cannot resolve {rev}")
+            return decision
+
+    start = base or since
     rows = [
         row.split("\t", 1)
-        for row in _git("diff", "--name-status", "--no-renames", since, head).split(
+        for row in _git("diff", "--name-status", "--no-renames", start, head).split(
             "\n"
         )
         if row
@@ -432,7 +445,7 @@ def decide(since: str, head: str = "HEAD") -> Decision:
     else:
         elsewhere = frozenset()
     for kind, path in rows:
-        reason = path_reason(kind, path, since, head, elsewhere)
+        reason = path_reason(kind, path, start, head, elsewhere)
         if reason:
             decision.reasons.append(reason)
     return decision
@@ -448,6 +461,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--head", default="HEAD", help="tree under test")
     parser.add_argument(
+        "--base",
+        default=None,
+        help="commit the PR merges into; judge only the PR's own changes",
+    )
+    parser.add_argument(
         "--github-output",
         action="store_true",
         help="also append mode=… to $GITHUB_OUTPUT",
@@ -455,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        decision = decide(args.since, args.head)
+        decision = decide(args.since, args.head, args.base)
     except Exception as error:  # any failure at all means "run everything"
         decision = Decision(reasons=[f"selection failed: {error}"])
 

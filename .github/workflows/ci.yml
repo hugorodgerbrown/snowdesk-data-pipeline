@@ -172,12 +172,13 @@ jobs:
   # (class attributes, decorators, URL patterns). A diff touching any of
   # those runs the full suite; its header comment has the whole rule.
   #
-  # A STALE MAP is safe by construction. testmon compares the files it
-  # recorded with the files in this checkout, not with the PR's diff, and
-  # bin/select-tests diffs against the map's own commit (the sha in the
-  # restored cache key), not the PR's base. Whatever landed on main after
-  # the map was recorded is therefore inside both comparisons, so an old map
-  # only selects MORE tests. No map at all — first run, evicted cache, an
+  # A STALE MAP is safe. testmon compares the files it recorded with the
+  # files in this checkout, not with the PR's diff, so Python that landed on
+  # main after the map was recorded still reruns the tests that ran it.
+  # bin/select-tests judges only the PR's own changes (base..head): what
+  # main changed since the map, main's own full run has already tested.
+  # Judging those too sent all but one of 30 PRs to the full suite, because
+  # every release edits DEPLOY_STEPS (3 December 2026). No map at all — first run, evicted cache, an
   # unresolvable sha — means the full suite.
   #
   # What a selective PR run gives up is the coverage figure: it passes
@@ -253,7 +254,9 @@ jobs:
             echo "mode=full" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          python bin/select-tests --since "${MATCHED_KEY#testmon-main-}" --github-output
+          # The checkout is the PR's merge commit, so HEAD^1 is the tip of
+          # the base branch: only the PR's own changes are judged.
+          python bin/select-tests --since "${MATCHED_KEY#testmon-main-}" --base HEAD^1 --github-output
 
       # A --testmon run must measure with coverage's ctrace core; the
       # default sys.monitoring core records each line for one test only
