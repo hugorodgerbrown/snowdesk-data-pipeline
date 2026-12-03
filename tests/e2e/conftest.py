@@ -534,10 +534,12 @@ def map_3d_page(
 ) -> Iterator[Map3dPage]:
     """A signed-in page for the 3-D view's journey, with every tile intercepted.
 
-    The reader's default basemap is pinned to OpenFreeMap. The deployed
-    default is the swisstopo winter map, the one 3-D draws on, and with it
-    the journey's swap to the winter map and back would have nothing to
-    swap, so the test could not tell 2-D's basemap from 3-D's.
+    The reader's default basemap is pinned to IGN (FR), any map but the
+    winter one (OpenFreeMap until SNOW-1615 retired it as a choice; the
+    ``reader_style.json`` fixture is generic). The deployed default is the
+    swisstopo winter map, the one 3-D draws on, and with it the journey's
+    swap to the winter map and back would have nothing to swap, so the test
+    could not tell 2-D's basemap from 3-D's.
 
     Routes are matched last-registered first, so the catch-all refusal is
     registered before the fixtures it stands behind. Glyph ranges are
@@ -557,7 +559,7 @@ def map_3d_page(
         A ``Map3dPage`` bundling the page, server URL, and account.
 
     """
-    settings.BASEMAP = "openfreemap_liberty"
+    settings.BASEMAP = "ign_plan"
     context = browser.new_context(
         **{**browser_context_args, "service_workers": "block"}
     )

@@ -26,16 +26,20 @@ on while the app is offline, covered in ``tests/js`` rather than here.
 
 Everything about the subject is fuzzed (``tests/offline/fuzz.py``): which
 region, under which basemap, at which zooms, and which direction "outside"
-lies in. The seed is printed at the start of every run.
+lies in. The seed is printed at the start of every run. One test pins its
+subject instead: a Swiss region on the Winter map zoomed out to the camera
+floor, z4, which went blank under OpenFreeMap until SNOW-1615.
 
 Scenario: D1, D3
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
-from tests.offline.conftest import OfflineMapPage
+from tests.offline.conftest import OfflineMapPage, martigny_verbier_subject
 
 # The two thresholds, set from measurement rather than taste. Both are
 # fractions of the map canvas that differ from the style's background
@@ -296,7 +300,8 @@ def test_a_swiss_region_saved_under_another_map_draws_swisstopo_offline(
 
     Hugo's airplane-mode test on 8 Nov 2026: the area said it was saved,
     and the map drew only what browsing had left behind. Here the reader
-    picks OpenFreeMap, downloads a Swiss region, goes offline and looks.
+    picks IGN (FR) (OpenFreeMap until SNOW-1615 retired it as a choice),
+    downloads a Swiss region, goes offline and looks.
     The page swaps to the Swisstopo map the download saved, and that map
     draws at the region's centre.
     """
@@ -305,7 +310,7 @@ def test_a_swiss_region_saved_under_another_map_draws_swisstopo_offline(
         pytest.skip(f"{subject.region_id} is outside Switzerland")
     latitude, longitude = subject.centre
 
-    offline_map_page.choose_basemap("openfreemap_liberty")
+    offline_map_page.choose_basemap("ign_plan")
     offline_map_page.select_region(subject.region_name)
     offline_map_page.download_selected_region()
 
@@ -324,7 +329,7 @@ def test_a_swiss_region_saved_under_another_map_draws_swisstopo_offline(
 
     assert ink >= _DREW, (
         f"{subject.region_id} ({subject.region_name}) was downloaded with "
-        "OpenFreeMap on screen. Offline, the page switched to Swisstopo, "
+        "IGN (FR) on screen. Offline, the page switched to Swisstopo, "
         f"but at z{subject.inside_zoom} it drew only {ink:.1%} of the "
         "canvas: the Swisstopo tiles were not saved with the area.\n"
         f"Reproduce with SNOWDESK_OFFLINE_SEED={subject.seed}.\n  "
@@ -341,3 +346,47 @@ def test_a_swiss_region_saved_under_another_map_draws_swisstopo_offline(
         subject.region_id,
     )
     assert keys and keys[0] == "swisstopo_winter", keys
+
+
+# The camera floor (``MIN_ZOOM`` in static/js/map.js).
+_CAMERA_FLOOR_Z = 4
+
+
+@pytest.mark.usefixtures("_load_offline_dataset")
+def test_a_swiss_region_downloaded_on_the_winter_map_zooms_out_to_z4_offline(
+    offline_map_page: OfflineMapPage, django_db_blocker: Any
+) -> None:
+    """A Swiss area saved on the Winter map draws offline down to z4 (SNOW-1615).
+
+    Found by this suite on 2 December 2026: a Swiss area downloaded while
+    OpenFreeMap was on screen held its Swisstopo z10-14 and OpenFreeMap's
+    z0-7 base layer, and offline the page draws Swisstopo, so below z10 it
+    went mostly blank. OpenFreeMap is no longer a choice. On the Winter map
+    the base layer is the Winter map's own z0-9, so zooming out to the
+    camera floor still draws. Pinned to Martigny-Verbier rather than the
+    week's draw, so the promise is checked every run. IGN (FR) and
+    basemap.at (AT) have the same gap; that is SNOW-1617, not this test.
+    """
+    fixed = martigny_verbier_subject(django_db_blocker)
+    latitude, longitude = fixed.centre
+
+    offline_map_page.choose_basemap("swisstopo_winter")
+    offline_map_page.select_region(fixed.region_name)
+    offline_map_page.download_selected_region()
+    # The base layer tops up behind the roundel's `done`.
+    offline_map_page.wait_for_base_layer()
+
+    offline_map_page.discard_passive_basemap_cache()
+    offline_map_page.go_offline()
+    offline_map_page.page.reload()
+    offline_map_page.page.wait_for_load_state("load")
+
+    offline_map_page.jump_to(longitude, latitude, _CAMERA_FLOOR_Z)
+    ink = offline_map_page.basemap_ink()
+    assert ink >= _DREW, (
+        f"{fixed.region_id} ({fixed.region_name}) was downloaded on the "
+        f"Winter map. Offline at z{_CAMERA_FLOOR_Z}, the camera floor, it "
+        f"drew only {ink:.1%} of the canvas: the Winter map's base layer "
+        "(z0-9) was not stored, or the map did not ask for it.\n  "
+        + offline_map_page.diagnostics()
+    )

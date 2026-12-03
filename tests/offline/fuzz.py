@@ -53,38 +53,30 @@ MAX_FUZZ_TILE_COUNT = 220
 # ``None`` means global. A key absent from this map is treated as global
 # too, so adding a new global basemap needs no edit here; adding a national
 # one does, and the failure if you forget is loud rather than subtle.
+#
+# SNOW-1473: the Winter map draws past the border itself (OpenStreetMap,
+# our relief and contours), and a download saves that, so it draws the
+# neighbours whose regions the dataset carries. Always, since SNOW-1615
+# removed the flag and OpenFreeMap as a choice. Swisstopo Light still
+# draws Switzerland alone.
 BASEMAP_COUNTRIES: dict[str, frozenset[str] | None] = {
-    "openfreemap_liberty": None,
-    "swisstopo_winter": frozenset({"CH"}),
+    "swisstopo_winter": frozenset({"CH", "FR", "AT", "IT"}),
     "swisstopo_light": frozenset({"CH"}),
     "ign_plan": frozenset({"FR"}),
     "basemap_at": frozenset({"AT"}),
 }
 
-# SNOW-1473: with ``map_beyond_switzerland`` on, the Winter map draws past
-# the border itself (OpenStreetMap, our relief and contours), and a
-# download saves that. So it draws the neighbours whose regions the
-# dataset carries; Swisstopo Light still draws Switzerland alone.
-BEYOND_SWITZERLAND_COUNTRIES: dict[str, frozenset[str]] = {
-    "swisstopo_winter": frozenset({"CH", "FR", "AT", "IT"}),
-}
 
-
-def basemap_countries(
-    key: str, beyond_switzerland: bool = False
-) -> frozenset[str] | None:
+def basemap_countries(key: str) -> frozenset[str] | None:
     """Return the countries ``key`` draws, ``None`` for global.
 
     Args:
         key: A basemap key.
-        beyond_switzerland: Whether ``map_beyond_switzerland`` is on.
 
     Returns:
         The country codes, or ``None`` when the basemap is global.
 
     """
-    if beyond_switzerland and key in BEYOND_SWITZERLAND_COUNTRIES:
-        return BEYOND_SWITZERLAND_COUNTRIES[key]
     return BASEMAP_COUNTRIES.get(key)
 
 
@@ -130,8 +122,8 @@ class OfflineSubject:
             probe.
         above_band_zoom: A zoom past ``BAND_MAX_Z``, where stored tiles
             overzoom and must still draw.
-        below_band_zoom: A zoom under ``BAND_MIN_Z``, where nothing was
-            stored and the basemap must go blank without erroring.
+        below_band_zoom: A zoom under ``BAND_MIN_Z``, down to the camera
+            floor of z4 (SNOW-1615), where the base layer must answer.
 
     """
 
@@ -159,7 +151,6 @@ def draw_subject(
     candidates: list[tuple[str, str, int, float, float]],
     basemap_keys: list[str],
     seed: str | None = None,
-    beyond_switzerland: bool = False,
 ) -> OfflineSubject:
     """Draw one week's subject from the candidate regions.
 
@@ -171,8 +162,6 @@ def draw_subject(
             that do not draw the chosen region's country are dropped before
             the draw — see ``BASEMAP_COUNTRIES``.
         seed: Override the seed; defaults to ``default_seed()``.
-        beyond_switzerland: Whether ``map_beyond_switzerland`` is on, so
-            the Winter map draws past the border (SNOW-1473).
 
     Returns:
         The subject for this run.
@@ -208,8 +197,8 @@ def draw_subject(
     drawable = sorted(
         key
         for key in basemap_keys
-        if basemap_countries(key, beyond_switzerland) is None
-        or country in (basemap_countries(key, beyond_switzerland) or frozenset())
+        if basemap_countries(key) is None
+        or country in (basemap_countries(key) or frozenset())
     )
     if not drawable:
         raise ValueError(
@@ -240,5 +229,8 @@ def draw_subject(
         basemap_key=rng.choice(drawable),
         inside_zoom=rng.randint(BAND_MIN_Z + 1, BAND_MAX_Z),
         above_band_zoom=rng.randint(BAND_MAX_Z + 1, BAND_MAX_Z + 2),
-        below_band_zoom=rng.randint(BAND_MIN_Z - 3, BAND_MIN_Z - 1),
+        # SNOW-1615: down to the camera floor (``MIN_ZOOM = 4``, map.js),
+        # so the "below the stored band" probe reaches z4, where a Swiss
+        # area saved under another map used to go blank.
+        below_band_zoom=rng.randint(BAND_MIN_Z - 6, BAND_MIN_Z - 1),
     )
