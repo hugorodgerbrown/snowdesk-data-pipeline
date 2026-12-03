@@ -132,6 +132,20 @@ class TestRecord:
         written = json.loads((root / "tests/shard-weights.json").read_text())
         assert written == {"tests/app/test_b.py": 1.8, "tests/test_a.py": 2.0}
 
+    def test_several_reports_add_up(self, root: Path) -> None:
+        """One report per CI shard: the same file in two adds its seconds."""
+        paths = []
+        for n, seconds in enumerate(("1", "2.5")):
+            junit = root / f"junit-shard{n}.xml"
+            junit.write_text(
+                f'<testsuite><testcase classname="tests.test_a" name="t" time="{seconds}"/>'
+                "</testsuite>"
+            )
+            paths.append(str(junit))
+        assert shard.main(["--record", *paths, "--root", str(root)]) == 0
+        written = json.loads((root / "tests/shard-weights.json").read_text())
+        assert written == {"tests/test_a.py": 3.5}
+
     def test_the_command_line_prints_one_path_per_line(
         self, root: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:

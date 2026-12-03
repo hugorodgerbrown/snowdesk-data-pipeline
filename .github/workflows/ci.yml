@@ -299,19 +299,25 @@ jobs:
           echo "DJANGO_SETTINGS_MODULE=config.settings.development" >> .env
 
       # The paths replace the env's default `tests/`; the floor waits for
-      # `Run tests`, which sees all three shards' coverage at once.
+      # `Run tests`, which sees all three shards' coverage at once. The JUnit
+      # report rides along so the weights can be re-recorded from CI's own
+      # timings: `bin/test-shard --record junit-shard*.xml`.
       - name: Install and run this shard's tests under tox
         run: |
           pip install tox tox-uv
           # shellcheck disable=SC2046 # one test path per word, on purpose
-          tox -e test -- --cov-fail-under=0 --cov-report= $(python bin/test-shard ${{ matrix.shard }} 3)
+          tox -e test -- --cov-fail-under=0 --cov-report= \
+            --junit-xml="junit-shard${{ matrix.shard }}.xml" \
+            $(python bin/test-shard ${{ matrix.shard }} 3)
           mv .coverage ".coverage.shard${{ matrix.shard }}"
 
       - name: Keep this shard's coverage data
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
-          path: .coverage.shard${{ matrix.shard }}
+          path: |
+            .coverage.shard${{ matrix.shard }}
+            junit-shard${{ matrix.shard }}.xml
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error

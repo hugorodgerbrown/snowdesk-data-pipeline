@@ -89,18 +89,22 @@ def files_for(shard: int, total: int, root: Path) -> list[str]:
     return sorted(path for path, number in shards.items() if number == shard)
 
 
-def record(junit: Path, root: Path) -> dict[str, float]:
-    """Write each test file's summed seconds from a JUnit report to WEIGHTS.
+def record(junits: list[Path], root: Path) -> dict[str, float]:
+    """Write each test file's summed seconds from JUnit reports to WEIGHTS.
 
     pytest's JUnit ``classname`` is the dotted module path plus any class
-    names; the module is the part up to the ``test_*`` segment.
+    names; the module is the part up to the ``test_*`` segment. Several
+    reports (one per CI shard) add up to the whole suite.
     """
     seconds: Counter[str] = Counter()
     # Imported here, not at the top: CI runs the split on a bare Python, and
     # only --record (run through uv, in the test env) parses XML.
     from defusedxml import ElementTree  # noqa: PLC0415 -- see above
 
-    for case in ElementTree.parse(junit).iter("testcase"):
+    cases = (
+        case for junit in junits for case in ElementTree.parse(junit).iter("testcase")
+    )
+    for case in cases:
         parts = (case.get("classname") or "").split(".")
         cut = next(
             (i for i, part in enumerate(parts) if part.startswith("test_")), None
@@ -120,7 +124,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("total", type=int, nargs="?", help="how many shards")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository root")
     parser.add_argument(
-        "--record", type=Path, metavar="JUNIT", help="rewrite the weights file"
+        "--record",
+        type=Path,
+        nargs="+",
+        metavar="JUNIT",
+        help="rewrite the weights file from these reports",
     )
     args = parser.parse_args(argv)
     if args.record:
