@@ -118,11 +118,19 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
 
+      # Into its own folder, never the workspace: a shard checks the whole
+      # repository out at the root later, and actions/checkout over a
+      # non-cone sparse checkout of the same commit leaves every other file
+      # out (it disables sparse checkout, then unsets the worktree config
+      # that held the "disabled"). From #1847 to this fix every push to
+      # main failed its shards on a missing bin/test-shard and tox.ini, so
+      # Render's checksPass gate held staging back.
       - &mode-release-checkout
         name: Check out the release check
         if: github.event_name == 'push'
         uses: actions/checkout@v7
         with:
+          path: .ci-release-check
           sparse-checkout: bin/ci-release-already-tested
           sparse-checkout-cone-mode: false
 
@@ -132,7 +140,7 @@ jobs:
         if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bin/ci-release-already-tested "Static analysis" "Run tests"
+        run: .ci-release-check/bin/ci-release-already-tested "Static analysis" "Run tests"
 
       # A PR needs history back to the map's commit to diff against it, so
       # only a PR that may run the affected tests checks out here at all.
