@@ -108,6 +108,29 @@ def browser_context_args(browser_context_args: dict[str, Any]) -> dict[str, Any]
 
 
 @pytest.fixture(autouse=True)
+def _no_map_past_the_border(settings: Any) -> None:
+    """Leave the OpenStreetMap part past the Swiss border off every e2e page.
+
+    SNOW-1615 made the Winter map past the border unconditional: a page
+    that renders ``data-osm-style-url`` splices OpenFreeMap's planet tiles
+    and the extra swisstopo glyph ranges their French and Italian labels
+    need into the boot. Before that, the e2e database never carried the
+    ``map_beyond_switzerland`` flag, so no journey here drew it. Drawing it
+    on CI pushed ``MAP.loaded()`` from about 7 s to 18–25 s, past the 30 s
+    waits under parallel load, on three third-party hosts no journey here
+    is about. An empty style URL is the off state the page already reads
+    (``map_beyond_switzerland.js`` and ``map.js`` both gate on it), so every
+    journey boots as it did before. The part past the border has its own
+    real-browser coverage in ``tests/offline/``.
+
+    Args:
+        settings: pytest-django's settings fixture.
+
+    """
+    settings.OPENFREEMAP_STYLE_URL = ""
+
+
+@pytest.fixture(autouse=True)
 def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub the Open-Meteo elevation lookup for every e2e test.
 
