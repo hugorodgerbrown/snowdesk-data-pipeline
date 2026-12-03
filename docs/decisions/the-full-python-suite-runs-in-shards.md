@@ -1,6 +1,6 @@
 ---
 name: the-full-python-suite-runs-in-shards
-description: Why the full Python suite runs in three CI shards (bin/test-shard, shard-weights.json) and Vitest on vmThreads, under 5 minutes
+description: Why the full Python suite runs in three CI shards (bin/test-shard, shard-weights.json, --nomigrations) and Vitest on vmThreads
 status: current
 last-reviewed: 2026-12-03
 ---
@@ -23,7 +23,7 @@ the selector judging everything since the nightly map, 29 of the last 30 PRs
 ran it. Seeding fixes alone saved little: the time is spread over 16,000
 tests. Three shards bring the run to about 4 minutes for about the billed
 minutes one long job used, since each job pays its own setup (about a
-minute: checkout, Python, the env, migrations per worker) but the test time
+minute: checkout, Python, the env, collection) but the test time
 divides.
 
 **Why weights, not a hash.** Hashing each path to a shard needs no file to
@@ -32,6 +32,23 @@ of another. The weights only steer balance: every test file lands in exactly
 one shard whatever the file says, and a new file counts as one second.
 Refresh it when the shard times drift apart, with the two commands in
 `bin/test-shard`'s header.
+
+**Why the shards skip the migrations.** Each xdist worker built its test
+database by running all ~190 migrations: 17 s locally, about 30 s on CI,
+before its first test. The shards pass `--nomigrations`, so the schema comes
+straight from the models in a third of a second. Two other checks still hold
+the migrations: `makemigrations --check` in `django-checks` (models and
+migrations agree), and the tests that drive migrations themselves, which live
+under `tests/<app>/migrations/` or in a `test_migrations.py`. `bin/test-shard`
+deals those out as one bundle, weighed with its own migration run, and the
+shard that draws it runs them after its main run with migrations on, adding to
+the same coverage data. A local `tox -e test` still migrates as before. The
+Playwright suite passes `--nomigrations` too.
+
+**Why each `xdist_group` needed a fix.** pytest-xdist 3.8 marks a grouped
+test in `item._nodeid`, which pytest 9.2 no longer reads, so every group was
+dealt across workers and each worker built the group's "once" seed itself.
+A `trylast` hook in `tests/conftest.py` copies the id across.
 
 **Why `Run tests` runs after the shards.** It is the required context. A
 matrix job's contexts carry a suffix, so the shards cannot be required

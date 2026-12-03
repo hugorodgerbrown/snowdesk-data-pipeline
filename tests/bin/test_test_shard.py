@@ -6,7 +6,8 @@ the-full-python-suite-runs-in-shards.md). These tests pin what makes that
 safe and balanced: every test file lands in exactly one shard whatever the
 weights say, the split is the same on every runner, the heaviest files are
 spread first, a file the weights do not list still runs, and
-``--record`` reads pytest's JUnit report into per-file seconds. The last
+the migration tests go to one shard as a bundle, and ``--record`` reads
+pytest's JUnit reports into per-file seconds. The last
 test holds ci.yml's matrix, its job name and its coverage combine to the
 same shard count.
 """
@@ -112,6 +113,57 @@ class TestSplit:
         """Shard 0, or 4 of 3, is a mistake in the workflow, not an empty run."""
         with pytest.raises(ValueError, match="not between 1 and 3"):
             shard.files_for(4, 3, root)
+
+
+class TestMigrationBundle:
+    """The tests that drive migrations run together, in one shard."""
+
+    @pytest.fixture
+    def with_migrations(self, root: Path) -> Path:
+        """Add two migration tests to the repository root."""
+        for path in (
+            "tests/app/migrations/test_0002_x.py",
+            "tests/app/test_migrations.py",
+        ):
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text("")
+        return root
+
+    def test_no_shard_runs_them_without_migrations(self, with_migrations: Path) -> None:
+        """The --nomigrations run of every shard leaves them out."""
+        plain = [p for n in (1, 2, 3) for p in shard.files_for(n, 3, with_migrations)]
+        assert not any(shard.needs_migrations(path) for path in plain)
+        assert len(plain) == 5
+
+    def test_one_shard_draws_them_all(self, with_migrations: Path) -> None:
+        """Exactly one shard prints the whole bundle with --migrations."""
+        drawn = [
+            shard.files_for(n, 3, with_migrations, migrations=True) for n in (1, 2, 3)
+        ]
+        assert sorted(map(len, drawn)) == [0, 0, 2]
+
+    def test_the_bundle_weighs_its_own_migration_run(
+        self, with_migrations: Path
+    ) -> None:
+        """The overhead counts: the shard holding the bundle gets fewer files."""
+        holder = next(
+            n for n in (1, 2) if shard.files_for(n, 2, with_migrations, migrations=True)
+        )
+        assert len(shard.files_for(holder, 2, with_migrations)) == 0
+
+    def test_the_command_line_prints_nothing_for_a_shard_without_them(
+        self, with_migrations: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        """An empty answer, so the workflow's ``[ -n ]`` skips the second run."""
+        drawn = [
+            n
+            for n in (1, 2, 3)
+            if shard.files_for(n, 3, with_migrations, migrations=True)
+        ]
+        other = next(n for n in (1, 2, 3) if n not in drawn)
+        args = [str(other), "3", "--migrations", "--root", str(with_migrations)]
+        assert shard.main(args) == 0
+        assert capsys.readouterr().out == ""
 
 
 class TestRecord:

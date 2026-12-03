@@ -300,30 +300,23 @@ jobs:
 
       # The paths replace the env's default `tests/`; the floor waits for
       # `Run tests`, which sees all three shards' coverage at once. The JUnit
-      # report rides along so the weights can be re-recorded from CI's own
-      # timings: `bin/test-shard --record junit-shard*.xml`.
-      # TEMPORARY: where pytest's ~50 s start-up goes on CI.
-      - name: Diagnose start-up
-        if: matrix.shard == 1
-        run: |
-          pip install tox tox-uv
-          tox -e test --notest
-          export DJANGO_SETTINGS_MODULE=config.settings.development
-          nproc
-          F=$(python bin/test-shard 1 3)
-          echo "== xdist, one file"; time .tox/test/bin/python -m pytest -n 2 --co -q tests/bin/test_test_shard.py | tail -1
-          echo "== no xdist, shard files"; time .tox/test/bin/python -m pytest -p no:xdist --co -q $F | tail -1
-          echo "== xdist, shard files"; time .tox/test/bin/python -m pytest -n 2 --co -q $F | tail -1
-          echo "== xdist, shard files, no cov"; time .tox/test/bin/python -m pytest -n 2 --no-cov --co -q $F | tail -1
-          echo "== xdist auto, shard files, run header"; timeout 90 .tox/test/bin/python -X importtime -m pytest -n auto --co -q tests/bin/test_test_shard.py 2> it.txt | tail -1; sort -t'|' -k2 -n it.txt | tail -15
-
+      # reports ride along so the weights can be re-recorded from CI's own
+      # timings. The schema comes from the models (--nomigrations); the shard
+      # that drew the migration tests runs them after, with migrations on,
+      # adding to the same coverage data (bin/test-shard says why).
       - name: Install and run this shard's tests under tox
         run: |
           pip install tox tox-uv
           # shellcheck disable=SC2046 # one test path per word, on purpose
-          tox -e test -- --cov-fail-under=0 --cov-report= \
+          tox -e test -- --nomigrations --cov-fail-under=0 --cov-report= \
             --junit-xml="junit-shard${{ matrix.shard }}.xml" \
             $(python bin/test-shard ${{ matrix.shard }} 3)
+          migrations=$(python bin/test-shard ${{ matrix.shard }} 3 --migrations)
+          if [ -n "$migrations" ]; then
+            # shellcheck disable=SC2086 # one test path per word, on purpose
+            tox exec -e test -- pytest -n 0 --cov-append --cov-fail-under=0 --cov-report= \
+              --junit-xml="junit-shard${{ matrix.shard }}-migrations.xml" $migrations
+          fi
           mv .coverage ".coverage.shard${{ matrix.shard }}"
 
       - name: Keep this shard's coverage data
@@ -332,7 +325,7 @@ jobs:
           name: coverage-shard-${{ matrix.shard }}
           path: |
             .coverage.shard${{ matrix.shard }}
-            junit-shard${{ matrix.shard }}.xml
+            junit-shard${{ matrix.shard }}*.xml
           include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
@@ -400,7 +393,7 @@ jobs:
             tox exec -e test -- coverage report --skip-covered --skip-empty
             # CI's own timings, for rebalancing the split: when the shards
             # drift apart, copy the printed weights into tests/shard-weights.json.
-            tox exec -e test -- python bin/test-shard --record junit-shard1.xml junit-shard2.xml junit-shard3.xml
+            tox exec -e test -- python bin/test-shard --record junit-shard*.xml
             echo "::group::Shard weights from this run"
             cat tests/shard-weights.json
             echo "::endgroup::"

@@ -22,7 +22,16 @@
 #   uv run pytest -n auto --no-cov --junitxml=/tmp/junit.xml
 #   uv run python bin/test-shard --record /tmp/junit.xml
 #
-# Usage: bin/test-shard 1 3   # shard 1 of 3, one path per line
+# The shards build their test databases straight from the models
+# (--nomigrations): running all ~190 migrations cost each xdist worker 17 s
+# locally and ~30 s on CI before its first test. The tests that drive the
+# migrations themselves need the migrated database, so they are dealt out as
+# one bundle, weighed with that build, and the shard that draws it runs them
+# in a second pytest run with migrations on. A migration test lives under
+# tests/<app>/migrations/ or in a test_migrations.py.
+#
+# Usage: bin/test-shard 1 3                # shard 1 of 3, one path per line
+#        bin/test-shard 1 3 --migrations   # its migration tests, if it drew them
 
 """Print the Python test files one CI shard runs, or record their weights."""
 
@@ -45,6 +54,16 @@ WEIGHTS = Path("tests/shard-weights.json")
 # Seconds assumed for a file the weights do not list yet: about a typical
 # file's time, so a new file neither crowds a shard nor counts for nothing.
 DEFAULT_WEIGHT = 1.0
+
+# The migration bundle's key in the split, and the worker-seconds its second
+# pytest run costs before a test: start-up, collection and every migration.
+MIGRATIONS = "<migration tests>"
+MIGRATIONS_OVERHEAD = 80.0
+
+
+def needs_migrations(path: str) -> bool:
+    """Say whether a test file drives migrations, so needs a migrated database."""
+    return "/migrations/" in path or path.endswith("/test_migrations.py")
 
 
 def test_files(root: Path) -> list[str]:
@@ -81,12 +100,33 @@ def assign(files: list[str], weights: dict[str, float], total: int) -> dict[str,
     return shards
 
 
-def files_for(shard: int, total: int, root: Path) -> list[str]:
-    """Return the test files shard ``shard`` of ``total`` runs, sorted."""
+def files_for(
+    shard: int, total: int, root: Path, *, migrations: bool = False
+) -> list[str]:
+    """Return the test files shard ``shard`` of ``total`` runs, sorted.
+
+    With ``migrations``, the migration tests instead: all of them for the
+    shard that drew the bundle, none for the others.
+    """
     if not 1 <= shard <= total:
         raise ValueError(f"shard {shard} is not between 1 and {total}")
-    shards = assign(test_files(root), load_weights(root), total)
-    return sorted(path for path, number in shards.items() if number == shard)
+    files = test_files(root)
+    weights = load_weights(root)
+    bundle = [path for path in files if needs_migrations(path)]
+    items = [path for path in files if not needs_migrations(path)]
+    if bundle:
+        items.append(MIGRATIONS)
+        weights[MIGRATIONS] = MIGRATIONS_OVERHEAD + sum(
+            weights.get(path, DEFAULT_WEIGHT) for path in bundle
+        )
+    shards = assign(items, weights, total)
+    if migrations:
+        return bundle if shards.get(MIGRATIONS) == shard else []
+    return sorted(
+        path
+        for path, number in shards.items()
+        if number == shard and path != MIGRATIONS
+    )
 
 
 def record(junits: list[Path], root: Path) -> dict[str, float]:
@@ -130,6 +170,11 @@ def main(argv: list[str] | None = None) -> int:
         metavar="JUNIT",
         help="rewrite the weights file from these reports",
     )
+    parser.add_argument(
+        "--migrations",
+        action="store_true",
+        help="print the shard's migration tests instead",
+    )
     args = parser.parse_args(argv)
     if args.record:
         weights = record(args.record, args.root)
@@ -138,10 +183,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.shard is None or args.total is None:
         parser.error("give a shard and a total, or --record")
     try:
-        paths = files_for(args.shard, args.total, args.root)
+        paths = files_for(args.shard, args.total, args.root, migrations=args.migrations)
     except ValueError as error:
         parser.error(str(error))
-    print("\n".join(paths))
+    if paths:
+        print("\n".join(paths))
     return 0
 
 
