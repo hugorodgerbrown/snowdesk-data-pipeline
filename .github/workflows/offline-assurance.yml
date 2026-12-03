@@ -61,11 +61,8 @@ jobs:
     if: github.event_name != 'pull_request'
     # Generous: a fuzzed draw can pick a 220-tile region, and every tile is
     # a real request to a live origin. Well under the 6h default, so a hung
-    # run still frees the runner in reasonable time. 75, not 45: since the
-    # past-the-border journeys (SNOW-1473) a run takes 40-50 min, and on
-    # 3 Dec 2026 main and a branch were both cut off at 45 with the
-    # failure summary and artefacts lost (SNOW-1615).
-    timeout-minutes: 75
+    # run still frees the runner in reasonable time.
+    timeout-minutes: 45
 
     steps:
       - name: Check out the repository
