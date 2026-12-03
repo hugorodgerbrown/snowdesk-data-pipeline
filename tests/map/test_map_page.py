@@ -1127,12 +1127,32 @@ def test_map_page_renders_basemap_picker() -> None:
     content = response.content.decode()
     assert 'id="basemap-pill"' in content
     assert 'id="basemap-menu"' in content
-    for key in ("openfreemap_liberty", "swisstopo_winter", "ign_plan", "basemap_at"):
+    for key in ("swisstopo_winter", "ign_plan", "basemap_at"):
         assert f'data-basemap-key="{key}"' in content
         assert f'data-basemap-url="{settings.BASEMAP_STYLES[key]}"' in content
     # ``swisstopo_light`` stays in BASEMAP_STYLES as a BASEMAP= env override
     # but is intentionally excluded from the picker (SNOW-367).
     assert 'data-basemap-key="swisstopo_light"' not in content
+    # SNOW-1615: OpenFreeMap is no longer a choice.
+    assert 'data-basemap-key="openfreemap_liberty"' not in content
+
+
+@pytest.mark.django_db
+def test_a_stored_openfreemap_choice_has_no_row_so_the_default_opens() -> None:
+    """
+    SNOW-1615: a device that stored ``openfreemap_liberty`` finds no row for
+    it. Every client reader resolves the stored key by catalogue membership
+    and falls back to ``data-default-basemap-key``, so what the server must
+    hold is: no OpenFreeMap row, and a default that is a row. The client
+    half is pinned in tests/js/test_basemap_style_core.js.
+    """
+    assert "openfreemap_liberty" not in settings.BASEMAP_STYLES
+    assert "openfreemap_liberty" not in settings.BASEMAP_COUNTRIES
+    content = Client().get(reverse("public:map")).content.decode()
+    keys = re.findall(r'data-basemap-key="([^"]+)"', content)
+    assert "openfreemap_liberty" not in keys
+    assert settings.BASEMAP in keys
+    assert f'data-default-basemap-key="{settings.BASEMAP}"' in content
 
 
 @pytest.mark.django_db
@@ -1148,9 +1168,9 @@ def test_map_view_passes_basemap_catalogue() -> None:
     assert "basemaps" in ctx
     assert "default_basemap_key" in ctx
     keys = [bm["key"] for bm in ctx["basemaps"]]
-    assert keys == ["openfreemap_liberty", "swisstopo_winter", "ign_plan", "basemap_at"]
+    assert keys == ["swisstopo_winter", "ign_plan", "basemap_at"]
     labels = [str(bm["label"]) for bm in ctx["basemaps"]]
-    assert labels == ["OpenFreeMap", "Winter map", "IGN (FR)", "basemap.at (AT)"]
+    assert labels == ["Winter map", "IGN (FR)", "basemap.at (AT)"]
     assert all({"key", "label", "url"} <= set(bm) for bm in ctx["basemaps"])
     assert ctx["default_basemap_key"] == settings.BASEMAP
 
@@ -1192,7 +1212,7 @@ def test_map_page_renders_basemap_countries_on_every_picker_row() -> None:
     client = Client()
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    for key in ("openfreemap_liberty", "swisstopo_winter", "ign_plan", "basemap_at"):
+    for key in ("swisstopo_winter", "ign_plan", "basemap_at"):
         codes = " ".join(settings.BASEMAP_COUNTRIES[key])
         assert f'data-basemap-countries="{codes}"' in content
 
@@ -1207,22 +1227,11 @@ def test_map_view_passes_basemap_countries_in_context() -> None:
     client = Client()
     response = client.get(reverse("public:map"))
     by_key = {bm["key"]: bm for bm in response.context["basemaps"]}
-    assert by_key["openfreemap_liberty"]["countries"] == "ch fr at it"
     assert by_key["swisstopo_winter"]["countries"] == "ch"
+    # The winter map's outlines follow the ground it draws: every country.
+    assert by_key["swisstopo_winter"]["boundary_countries"] == "ch fr at it"
     assert by_key["ign_plan"]["countries"] == "fr"
     assert by_key["basemap_at"]["countries"] == "at"
-
-
-def test_basemap_styles_openfreemap_liberty_matches_style_url_setting() -> None:
-    """
-    SNOW-242: ``BASEMAP_STYLES["openfreemap_liberty"]`` and
-    ``OPENFREEMAP_STYLE_URL`` are derived from the same env-configurable
-    setting — asserting equality here pins that single-source-of-truth
-    contract rather than duplicating the URL.
-    """
-    assert (
-        settings.BASEMAP_STYLES["openfreemap_liberty"] == settings.OPENFREEMAP_STYLE_URL
-    )
 
 
 @pytest.mark.django_db

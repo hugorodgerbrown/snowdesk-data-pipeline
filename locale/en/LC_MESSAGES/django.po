@@ -2730,16 +2730,10 @@ msgstr ""
 msgid "3D covers the Alps for now"
 msgstr ""
 
-msgid "3D covers Switzerland for now"
-msgstr ""
-
 msgid "Back in 2D: offline, 3D works only in a downloaded area."
 msgstr ""
 
 msgid "Back in 2D: 3D covers the Alps for now."
-msgstr ""
-
-msgid "Back in 2D: 3D covers Switzerland for now."
 msgstr ""
 
 msgid "3D is too slow on this device"
@@ -5927,8 +5921,8 @@ msgstr ""
 
 msgid ""
 "<a class=\"underline\" href=\"https://openfreemap.org/\" target=\"_blank\" "
-"rel=\"noopener\">OpenFreeMap</a> — the Liberty map style, the default "
-"basemap. Snowdesk serves it, and the tiles under it, from its own tile host"
+"rel=\"noopener\">OpenFreeMap</a> — the OpenStreetMap tiles the Winter map "
+"draws beyond Switzerland. Snowdesk serves them from its own tile host"
 msgstr ""
 
 msgid ""
@@ -7208,7 +7202,8 @@ msgid ""
 "bulletins are issued at and is drawn by default; the two coarser outlines "
 "help you place a small region inside the wider area it belongs to. They "
 "follow the base map rather than the bulletin providers: on a national base "
-"map you see that country's regions, and on OpenFreeMap you see all of them."
+"map you see that country's regions, and on the Winter map you see all of "
+"them."
 msgstr ""
 
 msgid ""
@@ -7233,12 +7228,11 @@ msgstr ""
 
 msgid ""
 "Basemap is the map underneath everything else, and the one row with no "
-"switch: there is always one, and you pick which. OpenFreeMap and the Winter "
-"map cover the whole area. The Winter map is drawn for ski touring, with the "
-"most detail in Switzerland. The national mapping-agency maps &mdash; IGN "
-"(FR) and basemap.at (AT) &mdash; carry far more detail for their own country "
-"and are blank outside it, so switching to one is a choice to look closely at "
-"one place."
+"switch: there is always one, and you pick which. The Winter map covers the "
+"whole area. It is drawn for ski touring, with the most detail in "
+"Switzerland. The national mapping-agency maps &mdash; IGN (FR) and basemap."
+"at (AT) &mdash; carry far more detail for their own country and are blank "
+"outside it, so switching to one is a choice to look closely at one place."
 msgstr ""
 
 msgid ""
@@ -8641,9 +8635,6 @@ msgid "New · 3D"
 msgstr ""
 
 msgid "3D visualisations across the Alps"
-msgstr ""
-
-msgid "3D visualisations (Switzerland only)"
 msgstr ""
 
 msgid "Open the map in 3D"

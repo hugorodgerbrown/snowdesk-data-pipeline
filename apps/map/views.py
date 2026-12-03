@@ -457,13 +457,14 @@ def map_page(request: HttpRequest) -> HttpResponse:
 # selecting it. The winter map was "Swisstopo (CH)" until 23 Nov 2026 (Hugo):
 # past the border it is OpenStreetMap in swisstopo's winter style (SNOW-1460),
 # so it covers the Alps and is no one publisher's map. Its sources are named
-# in the attribution.
+# in the attribution. SNOW-1615 dropped "OpenFreeMap": the winter map draws
+# France, Austria and Italy itself, so it is no longer a choice, and a
+# device that stored it opens on the default.
 # The basemap drawn past the border (SNOW-1460, always on since SNOW-1615;
 # BASEMAP_KEY in static/js/beyond_switzerland_core.js).
 BEYOND_SWITZERLAND_BASEMAP = "swisstopo_winter"
 
 _BASEMAP_LABELS: dict[str, Promise] = {
-    "openfreemap_liberty": _("OpenFreeMap"),
     # The winter map: swisstopo's inside Switzerland, carried on across the
     # Alps (SNOW-1460, docs/decisions/the-winter-map-beyond-switzerland-is-
     # restyled-osm.md), so it takes no country suffix.

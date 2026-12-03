@@ -875,9 +875,11 @@ QUERY_COUNT_HEADER_ENABLED = config(
 # CSP report endpoint mounted under /csp/ in config/urls.py.
 
 # Basemap origin (SNOW-242) — env-configurable so production can flip the
-# OpenFreeMap Liberty basemap onto a self-hosted origin (SNOW-485) without a
-# code deploy. Defaults to the public volunteer tier. The CSP connect-src
-# origin below is derived from this same value so the two never drift.
+# OpenFreeMap origin onto a self-hosted one (SNOW-485) without a code
+# deploy. OpenFreeMap is no longer a map choice (SNOW-1615): it is the
+# OpenStreetMap data source the winter map draws past the border. Defaults
+# to the public volunteer tier. The CSP connect-src origin below is derived
+# from this same value so the two never drift.
 #
 # The derivation and the policy are both callables (SNOW-626) rather than
 # inline module-level code: everything here is evaluated once at import, so a
@@ -1018,8 +1020,9 @@ def csp_defaults(
         # MapLibre creates its tile-parser workers from blob: URLs; /sw.js is
         # our own service worker (served from /).
         "worker-src": ["'self'", "blob:"],
-        # MapLibre fetches the Liberty style + vector tiles from the OpenFreeMap
-        # origin via fetch(); derived from OPENFREEMAP_STYLE_URL
+        # The winter map past the border fetches OpenFreeMap's style + vector
+        # tiles from its origin via fetch() (SNOW-1460); derived from
+        # OPENFREEMAP_STYLE_URL
         # (env-configurable, SNOW-242) so the two settings never drift. Leave
         # self in for XHRs issued against our own API endpoints.
         "connect-src": [
@@ -1547,12 +1550,13 @@ ALERTS_REPLY_TO_EMAIL = config("ALERTS_REPLY_TO_EMAIL", default="")
 # resolves the active style from localStorage × the default key. To add a
 # candidate: drop a new ``{key: url}`` entry here and set ``BASEMAP=<key>``
 # in ``.env``. An unknown key raises at startup.
-# ``openfreemap_liberty`` reads its URL from ``OPENFREEMAP_STYLE_URL``
-# (SNOW-242) so its origin can move to a self-hosted deployment
-# (SNOW-485) without a code deploy.
+# SNOW-1615 retired ``openfreemap_liberty`` as a choice: the winter map
+# draws France, Austria and Italy itself, from OpenFreeMap's tiles
+# (``OPENFREEMAP_STYLE_URL``, still the data source past the border). A
+# device that stored it falls back to the default; setting ``BASEMAP`` to
+# it now fails the boot below.
 
 BASEMAP_STYLES = {
-    "openfreemap_liberty": OPENFREEMAP_STYLE_URL,
     "swisstopo_winter": (
         "https://vectortiles.geo.admin.ch/styles/"
         "ch.swisstopo.basemap-winter.vt/style.json"
@@ -1565,8 +1569,9 @@ BASEMAP_STYLES = {
     # swisstopo styles (which cover CH only). Both are self-contained
     # MapLibre v8 style JSONs (absolute sprite/glyph URLs), free and
     # token-less. Coverage is national — outside their country they render
-    # blank, so they are a comparison aid, not a replacement for the global
-    # OpenFreeMap style. IGN "Plan IGN" covers France; basemap.at covers Austria.
+    # blank, so they are a comparison aid beside the winter map, which draws
+    # all four countries. IGN "Plan IGN" covers France; basemap.at covers
+    # Austria.
     # Italy (South Tyrol / Trentino) publishes only raster WMTS, which needs a
     # hand-built style object rather than a URL, so it is not included here.
     "ign_plan": (
@@ -1588,8 +1593,9 @@ BASEMAP_STYLES = {
 # basemap that forgets its coverage fails the boot rather than silently
 # drawing no outlines, which is the bug this ticket fixed.
 BASEMAP_COUNTRIES = {
-    # Global style: all four, so the outlines cover the whole map.
-    "openfreemap_liberty": ("ch", "fr", "at", "it"),
+    # The winter map's national coverage: what the offline downloads save
+    # swisstopo for. Its outlines follow the ground it draws on screen, all
+    # four countries (``_basemaps_for_picker`` in apps/map/views.py).
     "swisstopo_winter": ("ch",),
     "swisstopo_light": ("ch",),
     "ign_plan": ("fr",),
@@ -1598,8 +1604,8 @@ BASEMAP_COUNTRIES = {
 
 # The countries the map carries geometry for — the same four
 # ``COUNTRY_KEYS`` in static/js/map_state.js lists. Italy has no national
-# basemap of its own (see BASEMAP_STYLES above), so it is reachable only
-# through the global style.
+# basemap of its own (see BASEMAP_STYLES above), so it is drawn only by the
+# winter map past the border.
 MAP_COUNTRY_CODES = ("ch", "fr", "at", "it")
 
 _uncovered_basemaps = sorted(set(BASEMAP_STYLES) - set(BASEMAP_COUNTRIES))

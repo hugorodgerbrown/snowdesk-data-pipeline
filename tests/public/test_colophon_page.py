@@ -214,6 +214,18 @@ class TestColophonPage:
         assert b"OpenStreetMap contributors" in response.content
         assert b"opendatacommons.org/licenses/odbl" in response.content
 
+    def test_openfreemap_credited_as_the_winter_maps_source(
+        self, client: Client
+    ) -> None:
+        """SNOW-1615: no longer a basemap, OpenFreeMap keeps its credit as the
+        OpenStreetMap tiles the Winter map draws past the border.
+        """
+        content = client.get(reverse("public:colophon")).content.decode()
+        start = content.index('href="https://openfreemap.org/"')
+        entry = content[start : content.index("</li>", start)]
+        assert "the default basemap" not in entry
+        assert "OpenStreetMap tiles the Winter map draws beyond Switzerland" in entry
+
     def test_maxmind_geolite2_attribution_present(self, client: Client) -> None:
         """GeoLite2 is CC BY-SA 4.0; this page is where that credit lives."""
         response = client.get(reverse("public:colophon"))
@@ -224,7 +236,6 @@ class TestColophonPage:
     @pytest.mark.parametrize(
         ("basemap_key", "credit"),
         [
-            ("openfreemap_liberty", b"openfreemap.org"),
             ("swisstopo_winter", b"swisstopo.admin.ch"),
             ("ign_plan", b"geoservices.ign.fr"),
             ("basemap_at", b"basemap.at"),
@@ -247,7 +258,6 @@ class TestColophonPage:
     def test_all_basemap_styles_are_covered_by_the_credit_test(self) -> None:
         """``BASEMAP_STYLES`` has gained no style the test above ignores."""
         covered = {
-            "openfreemap_liberty",
             "swisstopo_winter",
             "swisstopo_light",  # env-only override; shares the swisstopo credit
             "ign_plan",
