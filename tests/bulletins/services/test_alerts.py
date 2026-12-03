@@ -34,6 +34,7 @@ from apps.bulletins.services import alerts
 from apps.bulletins.services.alert_wording import AlertMessage, snow_line, weekday
 from apps.bulletins.services.alerts import (
     ALERT_TZ,
+    CountryMessage,
     account_places,
     accounts_to_evaluate,
     decide,
@@ -76,6 +77,7 @@ from tests.factories import (
     TripFactory,
     TripParticipantFactory,
     WeatherFactory,
+    non_swiss_micro_region,
 )
 
 TODAY = datetime.date(2026, 1, 16)
@@ -351,15 +353,15 @@ class TestEvaluateAndDeliver:
             run = deliver(evaluate_account(account, NOW))
         assert run.message is not None
         # SNOW-1550: the push names tomorrow (a Saturday) and the place.
-        assert run.message.title == "Saturday's avalanche bulletin"
-        assert run.message.body.startswith("Verbier · ")
+        assert run.message.title == "Switzerland · Saturday's bulletin"
+        assert run.message.body.startswith("Verbier. Released ")
         assert run.message.url == "/today/"
         push.assert_called_once()
-        assert push.call_args.args[1]["title"] == "Saturday's avalanche bulletin"
+        assert push.call_args.args[1]["title"] == "Switzerland · Saturday's bulletin"
         # Tomorrow's bulletin goes at normal urgency, topic its day (SNOW-1495).
         delivery = push.call_args.kwargs["delivery"]
         assert delivery.urgency == "normal"
-        assert delivery.topic == "alert-20260117"
+        assert delivery.topic == "alert-ch-20260117"
         # Today fired too (no row, alerts predate it) but one place is named
         # once: today is logged skipped, tomorrow is the message.
         today_row = BulletinAlert.objects.get(account=account, target_date=TODAY)
@@ -386,7 +388,7 @@ class TestEvaluateAndDeliver:
         (row,) = run.rows
         assert row.decision.kind == "update"
         assert run.message is not None
-        assert run.message.title == "Saturday's avalanche bulletin"
+        assert run.message.title == "Switzerland · Saturday's bulletin"
 
     @pytest.mark.parametrize(
         ("mode", "told"),
@@ -605,7 +607,7 @@ class TestEvaluateAndDeliver:
         assert rows.count() == 2
         assert {(r.push_urgency, r.push_expires_at) for r in rows} == {("normal", late)}
         assert push.call_args.kwargs["delivery"] == Delivery(
-            urgency="normal", expires_at=late, topic="alert-20260117"
+            urgency="normal", expires_at=late, topic="alert-ch-20260117"
         )
 
     def test_worker_sends_the_queued_delivery(self, follower: tuple) -> None:
@@ -627,10 +629,10 @@ class TestEvaluateAndDeliver:
                 "/",
                 urgency="high",
                 expires_at=ends.isoformat(),
-                topic="alert-20260116",
+                topic="alert-ch-20260116",
             )
         assert push.call_args.kwargs["delivery"] == Delivery(
-            urgency="high", expires_at=ends, topic="alert-20260116"
+            urgency="high", expires_at=ends, topic="alert-ch-20260116"
         )
 
     def test_worker_queued_before_delivery_still_sends(self, follower: tuple) -> None:
@@ -864,7 +866,7 @@ class TestClaimAndSettle:
         # The row stores the push copy; the email's heading is the push's
         # title and its body who released it (SNOW-1552).
         assert davos.title == push["title"] == delivered.message.title
-        assert push["body"].startswith("Davos · ")
+        assert push["body"].startswith("Davos. Released ")
         assert title == push["title"]
         assert body == "SLF"
         held.refresh_from_db()
@@ -1058,7 +1060,7 @@ class TestClaimAndSettle:
         deliver(evaluate_account(account, NOW))
         (message,) = mail.outbox
         day = weekday(TOMORROW)
-        assert message.subject == f"{day}'s avalanche bulletin: Verbier"
+        assert message.subject == f"Switzerland · {day}'s bulletin: Verbier"
         assert "Verbier: 3 Considerable" in message.body
         assert f"See {day}'s bulletins:" in message.body
         assert message.extra_headers["X-Entity-Ref-ID"]
@@ -1338,7 +1340,7 @@ class TestTripAcrossRegions:
             deliver(evaluate_account(account, NOW))
         (message,) = mail.outbox
         assert message.subject == (
-            f"{weekday(TOMORROW)}'s avalanche bulletin: Haute Route"
+            f"Switzerland · {weekday(TOMORROW)}'s bulletin: Haute Route"
         )
         assert "Haute Route · Verbier: 2 Moderate" in message.body
         assert "Haute Route · Arolla: 4 High" in message.body
@@ -1428,7 +1430,7 @@ class TestTripAcrossRegions:
                 account=account, region=first, target_date=TOMORROW
             )
             assert row.outcome == BulletinAlert.Outcome.SENT
-            assert row.title == "Saturday's avalanche bulletin"
+            assert row.title == "Switzerland · Saturday's bulletin"
             # Told now: the next run is quiet.
             assert evaluate_account(account, NOW).message is None
 
@@ -2538,9 +2540,11 @@ class TestPowderMessage:
         run = send(account)
         assert run.pushed.call_count == 1
         push = run.pushed.call_args.args[1]
-        assert push["title"] == "Saturday's avalanche bulletin"
-        assert push["body"].startswith("35 cm at Verbier by Saturday · Verbier · ")
-        assert push["body_lead"].startswith("35 cm at Verbier by Saturday · ")
+        assert push["title"] == "Switzerland · Saturday's bulletin"
+        assert push["body"].startswith(
+            "35 cm at Verbier by Saturday · Verbier. Released "
+        )
+        assert push["body_template"].endswith("Released {time}.")
         assert PowderAlert.objects.get().outcome == PowderAlert.Outcome.SENT
         assert BulletinAlert.objects.get(target_date=TOMORROW).outcome == (
             BulletinAlert.Outcome.SENT
@@ -2613,7 +2617,7 @@ class TestPowderClaims:
         # The second run found only Arolla (its outlook landed in between).
         second.powder = [r for r in second.powder if r.place.label == "Arolla"]
         reworded: AlertMessage | None = alerts._bundle_message([], TODAY, second.powder)
-        second.message = reworded
+        second.messages = [CountryMessage("", reworded)] if reworded else []
         worker = MagicMock()
         with patch.object(alerts, "_worker_deliver_alert", worker):
             deliver(first)
@@ -2643,7 +2647,7 @@ class TestPowderClaims:
         with patch.object(alerts, "_worker_deliver_alert", worker):
             deliver(run)
         assert run.message is not None and run.message.snow == ()
-        assert run.message.body.startswith("Verbier · ")
+        assert run.message.body.startswith("Verbier. Released ")
         assert worker.enqueue.call_args.kwargs["powder_ids"] == []
 
     def test_a_partly_reclaimed_bundle_sends_nothing(self, powder: tuple) -> None:
@@ -2908,3 +2912,208 @@ def test_recent_alerts_include_a_sent_powder_alert() -> None:
         ("Bulletin", bulletin.url),
     ]
     assert listed[0].body == "30 cm by Saturday."
+
+
+def publish_at(
+    region: Any, day: datetime.date, rm: dict, issued_at: datetime.datetime
+) -> Any:
+    """Make ``rm`` the bulletin for (region, day), released at ``issued_at``."""
+    bulletin = BulletinFactory.create(
+        render_model=rm, issued_at=issued_at, valid_to=NOW + datetime.timedelta(days=1)
+    )
+    RegionDayRatingFactory.create(region=region, date=day, source_bulletin=bulletin)
+    return bulletin
+
+
+@pytest.mark.django_db
+class TestOneMessagePerCountry:
+    """A run sends one message per country, in release order (SNOW-1622)."""
+
+    @pytest.fixture()
+    def account(self, db: Any) -> Account:
+        """Return an account with alerts on and one active device."""
+        account = AccountFactory.create(
+            notify_when=Account.NotifyWhen.NEW_BULLETIN,
+            alerts_enabled_at=NOW - datetime.timedelta(days=7),
+        )
+        PushSubscriptionFactory.create(account=account)
+        return account
+
+    def _follow(self, account: Account, *regions: Any) -> None:
+        """Follow each region with alerts on."""
+        for region in regions:
+            FavouriteFactory.create(user=account.user, region=region, region_pin=True)
+
+    def _queue(self, account: Account) -> tuple[Any, MagicMock]:
+        """Evaluate and deliver, returning the run and the mocked worker."""
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            run = deliver(evaluate_account(account, NOW))
+        return run, worker
+
+    def test_switzerland_and_france_are_two_messages(self, account: Account) -> None:
+        """Two countries: two messages, two tasks, the earlier release first."""
+        verbier = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
+        chamonix = non_swiss_micro_region(
+            country="FR",
+            major_prefix="FR-74",
+            name_en="Haute-Savoie",
+            name="Mont-Blanc",
+        )
+        self._follow(account, verbier, chamonix)
+        publish_at(verbier, TOMORROW, render(), NOW - datetime.timedelta(hours=1))
+        publish_at(chamonix, TOMORROW, render(), NOW - datetime.timedelta(hours=2))
+        run, worker = self._queue(account)
+        assert [m.country for m in run.messages] == ["FR", "CH"]
+        assert [m.message.title for m in run.messages] == [
+            "France · Saturday's bulletin",
+            "Switzerland · Saturday's bulletin",
+        ]
+        assert worker.enqueue.call_count == 2
+        pushes = [c.args[3] for c in worker.enqueue.call_args_list]
+        assert [p["title"] for p in pushes] == [
+            "France · Saturday's bulletin",
+            "Switzerland · Saturday's bulletin",
+        ]
+        assert pushes[0]["body"].startswith("Mont-Blanc. Released ")
+        assert pushes[1]["body"].startswith("Verbier. Released ")
+        topics = [c.kwargs["topic"] for c in worker.enqueue.call_args_list]
+        # Each country's first bulletin of the season, so its season topic.
+        assert topics == ["season-fr", "season-ch"]
+        # The tag is the topic, so the phone shows both side by side.
+        assert [p["tag"] for p in pushes] == topics
+        # The email's heading is the push title.
+        assert [c.args[4] for c in worker.enqueue.call_args_list] == [
+            p["title"] for p in pushes
+        ]
+        subjects = [c.kwargs["email_subject"] for c in worker.enqueue.call_args_list]
+        assert subjects == [
+            "France · Saturday's bulletin: Mont-Blanc",
+            "Switzerland · Saturday's bulletin: Verbier",
+        ]
+        # Each task carries only its own country's rows.
+        for call, name in zip(
+            worker.enqueue.call_args_list, ("Mont-Blanc", "Verbier"), strict=True
+        ):
+            (row,) = BulletinAlert.objects.filter(pk__in=call.args[1])
+            assert row.region.name == name
+            assert [r["label"] for r in call.kwargs["email_rows"]] == [name]
+
+    def test_austria_and_italy_split_even_released_together(
+        self, account: Account
+    ) -> None:
+        """One ALBINA release is still two messages, ordered by country code."""
+        tyrol = non_swiss_micro_region(
+            country="AT", major_prefix="AT-07", name_en="Tyrol", name="Ötztal"
+        )
+        bolzano = non_swiss_micro_region(
+            country="IT", major_prefix="IT-32-BZ", name_en="South Tyrol", name="Ortler"
+        )
+        self._follow(account, bolzano, tyrol)
+        at = NOW - datetime.timedelta(hours=1)
+        publish_at(tyrol, TOMORROW, render(), at)
+        publish_at(bolzano, TOMORROW, render(), at)
+        run, worker = self._queue(account)
+        assert [m.message.title for m in run.messages] == [
+            "Austria · Saturday's bulletin",
+            "Italy · Saturday's bulletin",
+        ]
+        assert worker.enqueue.call_count == 2
+
+    def test_a_trip_crossing_countries_is_named_in_each(self, account: Account) -> None:
+        """A trip over the border is in each country's message, with its rows."""
+        verbier = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
+        chamonix = non_swiss_micro_region(
+            country="FR",
+            major_prefix="FR-74",
+            name_en="Haute-Savoie",
+            name="Mont-Blanc",
+        )
+        TripFactory.create(created_by=account.user, date=TOMORROW, name="Haute Route")
+        publish_at(verbier, TOMORROW, render(), NOW - datetime.timedelta(hours=1))
+        publish_at(chamonix, TOMORROW, render(), NOW - datetime.timedelta(hours=2))
+        with patch.object(alerts, "track_regions", return_value=[chamonix, verbier]):
+            run, worker = self._queue(account)
+        assert [m.country for m in run.messages] == ["FR", "CH"]
+        for cm in run.messages:
+            (place,) = cm.message.places
+            assert place.label == "Haute Route"
+        rows = [c.kwargs["email_rows"] for c in worker.enqueue.call_args_list]
+        # One region of the trip in each message, so one row named by the trip.
+        assert [[r["label"] for r in group] for group in rows] == [
+            ["Haute Route"],
+            ["Haute Route"],
+        ]
+        assert [len(cm.message.places[0].releases) for cm in run.messages] == [1, 1]
+
+    def test_a_reissue_sends_only_its_country(self, account: Account) -> None:
+        """A told country stays quiet when the other one's bulletin lands."""
+        verbier = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
+        chamonix = non_swiss_micro_region(
+            country="FR",
+            major_prefix="FR-74",
+            name_en="Haute-Savoie",
+            name="Mont-Blanc",
+        )
+        self._follow(account, verbier, chamonix)
+        publish_at(verbier, TOMORROW, render(), NOW - datetime.timedelta(hours=2))
+        self._queue(account)
+        publish_at(chamonix, TOMORROW, render(), NOW - datetime.timedelta(hours=1))
+        run, worker = self._queue(account)
+        assert [m.country for m in run.messages] == ["FR"]
+        worker.enqueue.assert_called_once()
+        assert worker.enqueue.call_args.kwargs["topic"] == "season-fr"
+
+    def test_a_lost_claim_rewords_only_its_country(self, account: Account) -> None:
+        """Another run holding the Swiss row leaves the French message whole."""
+        verbier = MicroRegionFactory.create(region_id="CH-4115", name="Verbier")
+        arolla = MicroRegionFactory.create(region_id="CH-4116", name="Arolla")
+        chamonix = non_swiss_micro_region(
+            country="FR",
+            major_prefix="FR-74",
+            name_en="Haute-Savoie",
+            name="Mont-Blanc",
+        )
+        self._follow(account, verbier, arolla, chamonix)
+        for region in (verbier, arolla):
+            publish_at(region, TOMORROW, render(), NOW - datetime.timedelta(hours=1))
+        publish_at(chamonix, TOMORROW, render(), NOW - datetime.timedelta(hours=2))
+        run = evaluate_account(account, NOW)
+        # Another run holds Arolla's row fresh PENDING.
+        (arolla_row,) = [r for r in run.sending if r.log_region == arolla]
+        BulletinAlertFactory.create(
+            account=account,
+            region=arolla,
+            target_date=TOMORROW,
+            fingerprint=arolla_row.fingerprint or arolla_row.state.fingerprint(),
+            outcome=BulletinAlert.Outcome.PENDING,
+        )
+        worker = MagicMock()
+        with patch.object(alerts, "_worker_deliver_alert", worker):
+            deliver(run)
+        bodies = [c.args[3]["body"] for c in worker.enqueue.call_args_list]
+        assert bodies[0].startswith("Mont-Blanc. Released ")
+        assert bodies[1].startswith("Verbier. Released ")
+        assert "Arolla" not in bodies[1]
+
+    def test_powder_rides_the_first_message_only(self, powder: tuple) -> None:
+        """The day's snow is told once, in the earliest country's message."""
+        account, verbier, location = powder
+        chamonix = non_swiss_micro_region(
+            country="FR",
+            major_prefix="FR-74",
+            name_en="Haute-Savoie",
+            name="Mont-Blanc",
+        )
+        self._follow(account, chamonix)
+        publish_at(verbier, TOMORROW, render(), NOW - datetime.timedelta(hours=1))
+        publish_at(chamonix, TOMORROW, render(), NOW - datetime.timedelta(hours=2))
+        snowfall(location, (35.0, 35.0))
+        run, worker = self._queue(account)
+        assert [m.country for m in run.messages] == ["FR", "CH"]
+        first, second = worker.enqueue.call_args_list
+        assert first.kwargs["powder_ids"] and first.kwargs["email_snow_rows"]
+        assert first.args[3]["body"].startswith("35 cm at Verbier by Saturday")
+        assert second.kwargs["powder_ids"] == []
+        assert second.kwargs["email_snow_rows"] == []
+        assert second.args[3]["body"].startswith("Verbier. Released ")

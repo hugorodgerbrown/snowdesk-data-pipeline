@@ -7,8 +7,8 @@ Resends one account's most recent bulletin alert, so an operator can test
 delivery or make up for a message that never arrived. The copy is
 written afresh from the message's bulletins, so a resend reads as a new alert
 does today, not in whatever wording was stored when it first went
-(SNOW-1496); the stored ``url`` is kept. The push names the day and the
-places (``alert_wording.push_copy``, SNOW-1550), from the account's places
+(SNOW-1496); the stored ``url`` is kept. The push names the country, the
+day and the places (``alert_wording.push_copy``, SNOW-1622), from the account's places
 as they are now for each day of the message: its pins and that day's trips,
 as a send builds them. A region no current place covers (a removed
 favourite, a deleted trip) is named by the region. The email is built
@@ -19,7 +19,8 @@ so the rows name no move. The send log is never written, so the hourly
 
 A resend is pushed as the message first was (SNOW-1495): the most urgent
 ``push_urgency`` and the latest ``push_expires_at`` stored on its rows, the
-TTL running to that expiry, and the topic of the latest day it is for. Once
+TTL running to that expiry, and the topic of its country and the latest
+day it is for (SNOW-1622), which is also the notification's tag. Once
 that expiry has passed the bulletin has ended and the resend is refused,
 nothing sent. Rows from before SNOW-1495 store neither: they go at
 ``normal``, to the latest ``valid_to`` of their bulletins.
@@ -83,6 +84,7 @@ from apps.bulletins.services.alert_wording import (
 from apps.bulletins.services.alerts import (
     AlertPlace,
     account_places,
+    country_of,
     places_on,
     trip_places,
 )
@@ -221,13 +223,33 @@ def _copy(
         rows: The message's rows (``_message_rows``).
 
     Returns:
-        The push's ``{title, body, url}`` payload, with ``body_lead`` and
-        ``issued_at`` when the body names a time, and the message whose
+        The push's ``{title, body, url, tag}`` payload, with
+        ``body_template`` and ``issued_at`` when the body names a time, and
+        the message whose
         ``email_*`` fields the email is sent from.
 
     """
-    message = alert_message(_places(account, rows), timezone.localdate())
-    return message.as_push() | {"url": rows[0].url}, message
+    message = alert_message(
+        _places(account, rows), timezone.localdate(), country=_message_country(rows)
+    )
+    push = message.as_push() | {"url": rows[0].url}
+    return push | {"tag": _delivery(rows, timezone.now()).topic}, message
+
+
+def _message_country(rows: list[BulletinAlert]) -> str:
+    """Return the country a message is about (SNOW-1622).
+
+    Since SNOW-1622 one message's rows are one country's; a message sent
+    before it may mix countries, and is named for its first row's.
+
+    Args:
+        rows: The message's rows, with ``region`` loaded.
+
+    Returns:
+        The ISO 3166-1 alpha-2 code ("CH").
+
+    """
+    return country_of(rows[0].region)
 
 
 def _delivery(rows: list[BulletinAlert], now: datetime.datetime) -> Delivery:
@@ -254,6 +276,7 @@ def _delivery(rows: list[BulletinAlert], now: datetime.datetime) -> Delivery:
         topic=alert_topic(
             (r.target_date for r in rows),
             season=all(r.kind == BulletinAlert.Kind.SEASON_START for r in rows),
+            country=_message_country(rows),
         ),
     )
 

@@ -3537,6 +3537,32 @@ describe('push handler', () => {
     expect(sw._pushBody(payload, 'Europe/Zurich')).toMatch(/^Verbier · SLF, 17[:.]00$/);
   });
 
+  // SNOW-1622 — the body template's {time} slot, in the phone's zone.
+  it("fills the body template's time slot in the reader's zone", () => {
+    const sw = loadSw();
+    const payload = {
+      body: 'Verbier. Released 17:00.',
+      body_template: 'Verbier. Released {time}.',
+      issued_at: '2026-01-16T16:00:00+00:00',
+    };
+
+    expect(sw._pushBody(payload, 'Europe/London')).toMatch(/^Verbier\. Released 16[:.]00\.$/);
+    expect(sw._pushBody(payload, 'Europe/Zurich')).toMatch(/^Verbier\. Released 17[:.]00\.$/);
+    expect(sw._pushBody({ ...payload, issued_at: 'not a time' })).toBe('Verbier. Released 17:00.');
+  });
+
+  it('tags the notification with the push topic so countries sit side by side', async () => {
+    const shown = vi.fn(() => Promise.resolve());
+    const sw = loadSw({ showNotification: shown });
+
+    await dispatchPush(sw, { title: 'France', body: 'b', url: '/today/', tag: 'alert-fr-20260117' });
+
+    expect(shown).toHaveBeenCalledWith(
+      'France',
+      expect.objectContaining({ tag: 'alert-fr-20260117', renotify: true }),
+    );
+  });
+
   it("keeps the server's body when the push names no time or a bad one", () => {
     const sw = loadSw();
 

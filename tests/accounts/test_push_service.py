@@ -349,6 +349,22 @@ class TestDeclarativeBodyTimeZone:
         wire = _build_wire_payload(sub, payload, 60)
         assert wire["notification"]["body"] == "Verbier · SLF, 17:00"
 
+    def test_template_reads_the_accounts_zone(self) -> None:
+        """SNOW-1622: the body template's time slot is the account's HH:MM."""
+        account = AccountFactory.create(time_zone="Europe/London")
+        sub = PushSubscriptionFactory.create(
+            account=account, mechanism=PushSubscription.Mechanism.DECLARATIVE
+        )
+        payload = {
+            "title": "Switzerland · Tuesday's bulletin",
+            "body": "Verbier. Released 17:00.",
+            "url": "/today/",
+            "body_template": "Verbier. Released {time}.",
+            "issued_at": "2026-11-23T17:00:00+01:00",
+        }
+        wire = _build_wire_payload(sub, payload, 60)
+        assert wire["notification"]["body"] == "Verbier. Released 16:00."
+
     @pytest.mark.parametrize("issued_at", ["not a time", "2026-11-23T17:00:00"])
     def test_unusable_issued_at_keeps_body(self, issued_at: str) -> None:
         """An unparseable or zoneless instant leaves the body unchanged."""

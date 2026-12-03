@@ -33,6 +33,7 @@ from tests.factories import (
     RegionBulletinFactory,
     RegionDayRatingFactory,
     SnowOutlookFactory,
+    non_swiss_micro_region,
 )
 
 COMMAND = "apps.bulletins.management.commands.send_bulletin_alerts"
@@ -77,13 +78,37 @@ def test_dry_run_writes_nothing(follower: Account) -> None:
     """Without --commit the run reports and writes nothing."""
     out = run()
     assert "[READ-ONLY]" in out
-    assert "'s avalanche bulletin" in out
+    assert "Switzerland · " in out and "'s bulletin" in out
     # The body names the account's places: never written to the register.
-    assert " · " not in out
+    assert "Released" not in out
+    # Nor is the account's email address.
+    assert follower.user.email not in out
     assert not BulletinAlert.objects.exists()
     tally = CommandRun.objects.latest("id").counts
     assert tally["accounts"] == 1
     assert tally["messages"] == 1
+
+
+def test_each_country_is_a_message(follower: Account) -> None:
+    """SNOW-1622: a follower in two countries is two messages and two emails."""
+    region = non_swiss_micro_region(
+        country="FR", major_prefix="FR-74", name_en="Haute-Savoie", name="Mont-Blanc"
+    )
+    FavouriteFactory.create(user=follower.user, region=region, region_pin=True)
+    bulletin = BulletinFactory.create(render_model={"danger": {"key": "moderate"}})
+    RegionBulletinFactory.create(bulletin=bulletin, region=region)
+    RegionDayRatingFactory.create(
+        region=region, date=datetime.date(2026, 1, 17), source_bulletin=bulletin
+    )
+    out = run("--commit")
+    assert "France · Saturday's bulletin" in out
+    assert "Switzerland · Saturday's bulletin" in out
+    tally = CommandRun.objects.latest("id").counts
+    assert (tally["accounts"], tally["messages"], tally["emails"]) == (1, 2, 2)
+    assert sorted(m.subject.split(" · ")[0] for m in mail.outbox) == [
+        "France",
+        "Switzerland",
+    ]
 
 
 def test_commit_sends_and_logs(follower: Account) -> None:

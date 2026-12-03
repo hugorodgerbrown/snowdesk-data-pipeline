@@ -115,12 +115,14 @@ def _build_wire_payload(
 def _declarative_body(sub: PushSubscription, payload: dict[str, Any]) -> str:
     """Return a declarative push's body, its time in the account's zone.
 
-    ``body_lead`` and ``issued_at`` (ISO 8601) are what an alert payload
+    ``body_template`` and ``issued_at`` (ISO 8601) are what an alert payload
     carries when its body names a release time
-    (``apps.bulletins.services.alert_wording.AlertMessage``). With both, and
-    an account to read the zone from, the body is ``"{body_lead}, HH:MM"``
-    with the instant in ``account_zone``: Swiss time for an account with no
-    zone saved, which is what the server-written ``body`` already says.
+    (``apps.bulletins.services.alert_wording.AlertMessage``, SNOW-1622).
+    With both, and an account to read the zone from, the body is the
+    template with ``{time}`` written as HH:MM in ``account_zone``: Swiss
+    time for an account with no zone saved, which is what the
+    server-written ``body`` already says. A payload queued before SNOW-1622
+    carries ``body_lead`` instead, and reads ``"{body_lead}, HH:MM"``.
 
     Args:
         sub: The subscription the push is for.
@@ -132,9 +134,10 @@ def _declarative_body(sub: PushSubscription, payload: dict[str, Any]) -> str:
 
     """
     body = str(payload.get("body", ""))
+    template = payload.get("body_template")
     lead = payload.get("body_lead")
     issued_at = payload.get("issued_at")
-    if sub.account is None or not lead or not issued_at:
+    if sub.account is None or not (template or lead) or not issued_at:
         return body
     try:
         released = datetime.datetime.fromisoformat(str(issued_at))
@@ -144,6 +147,8 @@ def _declarative_body(sub: PushSubscription, payload: dict[str, Any]) -> str:
     if released.tzinfo is None:
         return body
     local = released.astimezone(account_zone(sub.account))
+    if template:
+        return str(template).replace("{time}", f"{local:%H:%M}")
     return f"{lead}, {local:%H:%M}"
 
 

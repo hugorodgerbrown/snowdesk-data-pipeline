@@ -2,7 +2,7 @@
 name: push-notifications
 description: Web Push — VAPID keypair, /_push-demo/, Declarative Web Push, inactive_at, delivery receipts, retired devices, alert icons by danger level
 status: current
-last-reviewed: 2026-11-27
+last-reviewed: 2026-12-03
 ---
 
 # Web Push notifications
@@ -71,17 +71,18 @@ parses.
 
 ### The release time in a declarative body
 
-An alert's body names its release time — "Verbier · SLF, 17:00" — and the
-server writes it in the Alps' clock. On an `SW` device `sw.js` rewrites it in
-the phone's own zone from the payload's `body_lead` and `issued_at`
-(SNOW-1550). A declarative push never runs `sw.js`, so that rewrite cannot
-reach it. Instead `_build_wire_payload` writes the declarative body as
-`"{body_lead}, HH:MM"` with the `issued_at` instant in the account's saved
-zone, `apps.accounts.services.time_zone.account_zone(sub.account)`
+An alert's body names its release time — "Verbier. Released 17:00." — and
+the server writes it in the Alps' clock. On an `SW` device `sw.js` rewrites
+it in the phone's own zone from the payload's `body_template` (the body with
+a `{time}` slot, SNOW-1622) and `issued_at` (SNOW-1550). A declarative push
+never runs `sw.js`, so that rewrite cannot reach it. Instead
+`_build_wire_payload` fills the template's `{time}` with the `issued_at`
+instant in the account's saved zone, `apps.accounts.services.time_zone.account_zone(sub.account)`
 (SNOW-1551): a 17:00 Zurich release reads 16:00 for a `Europe/London`
 account, and 17:00 for an account with no zone saved. A subscription with no
-account, or a payload without both `body_lead` and an aware `issued_at`,
-keeps `body` as the caller wrote it. `SW` payloads are untouched.
+account, or a payload without a template (or a `body_lead`, as queued
+before SNOW-1622) and an aware `issued_at`, keeps `body` as the caller
+wrote it. `SW` payloads are untouched.
 
 ### Browser support for Declarative Web Push
 
@@ -166,9 +167,12 @@ A bulletin alert's delivery is set by what it says (SNOW-1495),
   under an hour nor over 28 hours (`Delivery.ttl`). `Delivery.expired` is
   unclamped, so a bulletin that has ended reads as ended even while its
   TTL would still read an hour.
-- **Topic** is `alert-<YYYYMMDD>` of the latest day the message is for, or
-  `season` when every place is a season start: a newer alert for the same
-  day replaces one the phone has not collected yet.
+- **Topic** is `alert-<cc>-<YYYYMMDD>` of the message's country and the
+  latest day it is for, or `season-<cc>` when every place is a season
+  start (SNOW-1622; `alert_topic`): a newer alert for the same country and
+  day replaces one the phone has not collected yet, and never another
+  country's. The push's `tag` is the same topic, so the phone keeps one
+  notification per country and day.
 - **Powder** (SNOW-1575). A message of snow alone is held until the snow
   starts (the latest onset, within the same bounds) and takes the topic
   `snow-<YYYYMMDD>` of its snow day, so it never replaces a waiting
@@ -545,8 +549,9 @@ the ones that were missing.
    straight to Notification Centre while `Notification.permission` stays
    `granted` and `showNotification()` still resolves.
 
-Repeat sends share `tag: 'snowdesk-push'`, so a second notification replaces
-the first rather than stacking. `renotify: true` makes the replacement alert
+Repeat sends share a tag, so a second notification replaces the first rather
+than stacking: a bulletin alert's tag is its topic (one per country and day,
+SNOW-1622), and anything else falls back to `'snowdesk-push'`. `renotify: true` makes the replacement alert
 rather than swap in silently — without it, every test after the first looks
 like a dead pipeline.
 

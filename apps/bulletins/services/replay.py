@@ -239,6 +239,8 @@ def replay_region(
                 )
             ],
             today,
+            # One region, so one country: its EAWS id's prefix (SNOW-1622).
+            country=region_id[:2].upper(),
         )
         out.append(
             ReplayedAlert(

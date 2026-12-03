@@ -16,8 +16,10 @@ into the three RFC 8030 headers a push service acts on (SNOW-1495):
   ``valid_to`` of the message's bulletins), never under an hour and never
   over 28 hours.
 - **Topic** (§5.4). A newer message with the same topic replaces one still
-  waiting to be collected: ``alert-<YYYYMMDD>`` of the latest day the
-  message is for, or ``season`` for a season start.
+  waiting to be collected: ``alert-<cc>-<YYYYMMDD>`` of the message's
+  country and the latest day it is for, or ``season-<cc>`` for a season
+  start (SNOW-1622: one message per country, so two countries' alerts never
+  replace each other). The phone's notification ``tag`` is the same string.
 
 **New snow** (SNOW-1575). A powder place is ``normal``, or ``high`` on a
 saved trip's day; a message of snow alone is held until the snow starts
@@ -160,22 +162,26 @@ def highest_urgency(urgencies: Iterable[str]) -> str:
     return URGENCY_ORDER[max(ranks)] if ranks else "normal"
 
 
-def alert_topic(days: Iterable[datetime.date], season: bool) -> str:
+def alert_topic(days: Iterable[datetime.date], season: bool, country: str = "") -> str:
     """
-    Return the Topic header for a message about ``days``.
+    Return the Topic header for a message about ``days`` in ``country``.
 
     Args:
         days: The days the message's places are for, at least one.
         season: Whether every place is a season start.
+        country: The message's ISO 3166-1 alpha-2 country (SNOW-1622), or
+            "" for a message no country owns.
 
     Returns:
-        ``season``, or ``alert-<YYYYMMDD>`` of the latest day: 14 URL-safe
-        characters, within RFC 8030's 32.
+        ``season-<cc>``, or ``alert-<cc>-<YYYYMMDD>`` of the latest day:
+        at most 17 URL-safe characters, within RFC 8030's 32. Without a
+        country, ``season`` or ``alert-<YYYYMMDD>``.
 
     """
+    suffix = f"-{country.lower()}" if country else ""
     if season:
-        return SEASON_TOPIC
-    return f"alert-{max(days):%Y%m%d}"
+        return f"{SEASON_TOPIC}{suffix}"
+    return f"alert{suffix}-{max(days):%Y%m%d}"
 
 
 def _place_urgency(place: PlaceAlert, today: datetime.date) -> str:
@@ -208,6 +214,7 @@ def delivery_for(
     today: datetime.date,
     now: datetime.datetime,
     snow: Sequence[SnowAlert] = (),
+    country: str = "",
 ) -> Delivery:
     """
     Return the push headers for a message about ``places`` and ``snow``.
@@ -219,6 +226,7 @@ def delivery_for(
             when its bulletin ends.
         snow: Every powder place in the message (SNOW-1575); a message
             has at least one place or one of these.
+        country: The message's country (SNOW-1622), named in its topic.
 
     Returns:
         The most urgent place's urgency, the latest ``valid_to`` or onset
@@ -237,6 +245,7 @@ def delivery_for(
         topic = alert_topic(
             (p.target_date for p in places),
             season=all(p.kind == "season_start" for p in places),
+            country=country,
         )
     else:
         topic = f"{SNOW_TOPIC_PREFIX}{max(s.snow_day for s in snow):%Y%m%d}"

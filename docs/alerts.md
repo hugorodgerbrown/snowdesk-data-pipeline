@@ -7,8 +7,9 @@ last-reviewed: 2026-12-03
 
 # Bulletin alerts
 
-One message per person per run, naming every place whose bulletin is new
-or has changed. Push first; email when no device can show a notification,
+One message per country per person per run, naming every place in that
+country whose bulletin is new or has changed (SNOW-1622,
+[why](decisions/a-bulletin-alert-is-about-one-country.md)). Push first; email when no device can show a notification,
 or always if the person asks. Phase A of the roadmap (SNOW-937).
 
 **Going public (SNOW-1361).** The settings, the region alerts switch and the
@@ -22,8 +23,8 @@ admin rather than in code. The scheduled sender is behind the
 |------|------|------|
 | State | What a reader would notice in a bulletin: level, subdivision, problems with aspects, elevation band and rating. Version-stamped JSON and a 16-char fingerprint, computed once by the service and stored in the render model's `derived.state` (SNOW-1341) | `apps/ingest/normalise/bulletin_state.py` — `BulletinState`, `bulletin_state`; `state_of` (the stored state, `apps.ingest.public`); `apps/bulletins/services/bulletin_change.py` re-exports them and holds `summarise_change` |
 | Decision | Whether a (place, day) sends, is skipped, or is recorded silently | `apps/bulletins/services/alerts.py` — `decide` (pure) |
-| Words | One title and body for every alert: a bulletin is out, from whom, when | `apps/bulletins/services/alert_wording.py` — `alert_message` |
-| Run | Per account: evaluate every place, one message, deliver, log | `alerts.evaluate_account`, `alerts.deliver`; `send_bulletin_alerts` |
+| Words | One title and body for every alert: which country's bulletin, for which day, where and when it was released | `apps/bulletins/services/alert_wording.py` — `alert_message` |
+| Run | Per account: evaluate every place, one message per country (`CountryMessage`), deliver, log | `alerts.evaluate_account`, `alerts.deliver`; `send_bulletin_alerts` |
 | Log | One `BulletinAlert` row per (account, region, day, state). The previous row is the "last told" state, so the log *is* the change memory | `apps/bulletins/models.py::BulletinAlert` |
 | Email | Sent from `ALERTS_FROM_EMAIL` via a django-tasks worker, with one-click `List-Unsubscribe` and a fresh `X-Entity-Ref-ID` (SNOW-1552); Reply-To is `ALERTS_REPLY_TO_EMAIL` when set (the feedback inbox), and the footer links `/feedback/` (SNOW-1503) | `apps/accounts/services/alert_email.py` |
 | Landing | Every alert lands on the Today page, `/today/`: a section per country (SNOW-1621), released ones first and the rest "not yet available", holding a card per place, A–Z, with the detail; tomorrow once any followed place has it (SNOW-1497). `/today/<day>/` takes that day as today; `/alerts/<day>/` redirects there. The same cards open over the map as the Today card (SNOW-1507): a tapped alert with the app open on the map opens it there | `apps/public/alert_views.py` (`today`, `today_sheet_partial`, `alerts_day`), `apps/public/today_body.py`, `alerts.today_target`, `public/today.html`, `public/partials/_today_body.html`, `static/js/sw.js` (`notificationclick`) |
@@ -88,20 +89,34 @@ admin rather than in code. The scheduled sender is behind the
   (Hugo, 2026-11-16, after SLF's unscheduled morning update went untold).
   A reissue a reader could not tell apart (same fingerprint) never sends,
   and neither does one whose logged state can no longer be read.
-- **The push names the day and the places (Hugo, 2026-11-22, SNOW-1550).**
-  The title is "Monday's avalanche bulletin", by the earliest day any
-  place in the message is for. The body names two places, then "+N
-  more", then who released them: "Verbier, Val d'Hérens +3 more · SLF,
-  17:00" (`alert_wording.push_copy`). Places are named in `place_order`:
-  a saved trip's day first, then the highest danger, then A–Z. The time
-  is named only for one provider at one time; several providers, or one
-  at several times, name only who ("SLF and Météo-France"). The server
-  writes the time in Europe/Zurich and sends the instant as `issued_at`
-  with the body's `body_lead`; the service worker (`_pushBody`) rewrites
-  it in the phone's own zone, 24-hour. A reissue reads the same with its
-  own time. The danger level stays off the push.
+- **One message per country (Hugo, 2026-12-03, SNOW-1622).** A run
+  groups the places that send by their region's country
+  (`alerts.country_of`, from `MajorRegion.country`) and sends each
+  country its own push and email, as its bulletin lands: Switzerland
+  (SLF), France (Météo-France), Austria and Italy (ALBINA), the last two
+  apart even when ALBINA releases them together. Countries go in release
+  order, then by code (`_by_country`). A trip crossing a border is named
+  in each country's message, with that country's regions. Each message is
+  claimed and queued on its own, so another run holding one country's
+  rows re-words only that country's message. Four pushes on a busy
+  evening are fine (Hugo): there is no bundling across countries.
+- **The push names the country, the day and the places (SNOW-1550,
+  SNOW-1622).** The title is "Switzerland · Monday's bulletin", by the
+  earliest day any place in the message is for. The body names two
+  places, then "+N more", then when the bulletin was released:
+  "Verbier, Val d'Hérens +3 more. Released 17:00."
+  (`alert_wording.push_copy`). The provider is not named. Places are
+  named in `place_order`: a saved trip's day first, then the highest
+  danger, then A–Z. The time is named only for one release instant; at
+  several the body ends with the places. The server writes the time in
+  Europe/Zurich and sends the instant as `issued_at` with
+  `body_template`, the body with a `{time}` slot; the service worker
+  (`_pushBody`) fills the slot in the phone's own zone, 24-hour. A
+  service worker from before SNOW-1622 finds no `body_lead` and shows the
+  server's body. A reissue reads the same with its own time. The danger
+  level stays off the push.
 - **The email names the day and every place (SNOW-1552).** The subject
-  is "Monday's avalanche bulletin: Verbier, Val d'Hérens", two places then
+  is "Switzerland · Monday's bulletin: Verbier, Val d'Hérens", two places then
   "+N more" in `place_order` (`alert_wording.email_subject`). A hidden
   preheader writes the inbox preview, led by the first place in that
   order: "Considerable (3) in Verbier, up from Moderate. SLF released it
@@ -131,7 +146,8 @@ admin rather than in code. The scheduled sender is behind the
   SNOW-1552 carries no rows and still sends that earlier email.
 - **No places in command output.** `send_bulletin_alerts` prints each
   message's title, never its body, because the body names a person's
-  places and the output lands in the command register.
+  places and the output lands in the command register. Each account is
+  labelled by its pk and mode, never its email address (SNOW-1622).
 - **The landing page.** Every alert opens the Today page, `/today/`
   (SNOW-1497; `/alerts/<latest day>/` before it), which applies the alert's
   own rule — the next day once any followed place has its bulletin — and
@@ -244,7 +260,8 @@ A push when a real snowfall is about to hit a saved place
   today: N"; nothing for a pin outside every region. Several places:
   "New snow at Arolla, Verbier +1 more" / "Up to 41 cm by Saturday.",
   opening `/today/`. With a bulletin alert in the same run, one push:
-  "35 cm at Verbier by Saturday · Verbier · SLF, 17:00". The payload's
+  "35 cm at Verbier by Saturday · Verbier. Released 17:00.", the snow
+  riding the run's first country message only. The payload's
   `level` is the snow day's danger, or today's.
 - **Email** follows `alert_email` as every alert does: a "New snow" line
   per place under the bulletin rows, or a powder-only email whose button

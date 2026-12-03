@@ -5,8 +5,8 @@ The send step of bulletin alerts. For each account with alerts on, for each
 of its alert places (region pins and saved resorts, every day; a saved trip,
 on its own day only — SNOW-947), for today and tomorrow, it compares the
 authoritative bulletin's state (A1) against what the send log last recorded,
-decides, bundles every place that fired into one message (A3) and delivers
-it by push and, as the fallback, email.
+decides, bundles the places that fired into one message per country (A3;
+SNOW-1622) and delivers each by push and, as the fallback, email.
 
 **The decision** (:func:`decide`, pure, shared with the replay harness):
 
@@ -39,8 +39,16 @@ decided region by region, and the trip place fires when any of them does.
 **Night hold.** Nothing is evaluated 22:00–06:30 Europe/Zurich, so an
 issue landing overnight is picked up by the first run of the morning.
 
+**One message per country** (SNOW-1622). A bulletin alert is about one
+country: the sending rows are grouped by their region's country
+(``MajorRegion.country``), each group is one :class:`CountryMessage`, in
+release order, and a trip crossing two countries is a place in each. Powder
+places are not split: they ride the run's first message, so an account
+still gets at most one powder message a day, or go alone when no bulletin
+message sends.
+
 **Delivery.** :func:`deliver` writes the rows ``PENDING`` and queues one
-worker per account (:func:`_worker_deliver_alert`), which pushes to every
+worker per message (:func:`_worker_deliver_alert`), which pushes to every
 active subscription and then decides email from what actually happened:
 ALWAYS emails anyway, FALLBACK emails when no push was trusted (none
 active, every one failed — a 410 from an expired device included — or
@@ -581,13 +589,38 @@ class PendingRow:
         return self.region if self.region is not None else self.place.region
 
 
+@dataclass(frozen=True)
+class CountryMessage:
+    """One message of a run: the alert for one country (SNOW-1622).
+
+    Attributes:
+        country: The ISO 3166-1 alpha-2 code ("CH"), or "" for a message of
+            powder alone, which no country owns.
+        message: Its words.
+
+    """
+
+    country: str
+    message: AlertMessage
+
+    def to_string(self) -> str:
+        """Return the message in one line, its title only (no places)."""
+        return f"{self.country or '-'}: {self.message.title}"
+
+    def __str__(self) -> str:
+        """Delegate to ``to_string``."""
+        return self.to_string()
+
+
 @dataclass
 class AccountRun:
     """What one run did for one account."""
 
     account: Account
     rows: list[PendingRow] = field(default_factory=list)
-    message: AlertMessage | None = None
+    # One per country, in release order (SNOW-1622); after deliver, the
+    # ones actually queued.
+    messages: list[CountryMessage] = field(default_factory=list)
     # The local send date the message was worded for; deliver re-words a
     # partly claimed bundle on the same day (SNOW-1362).
     today: datetime.date | None = None
@@ -601,8 +634,13 @@ class AccountRun:
 
     @property
     def sending(self) -> list[PendingRow]:
-        """Return the rows that become the message."""
+        """Return the rows that become the messages."""
         return [r for r in self.rows if r.decision.sends]
+
+    @property
+    def message(self) -> AlertMessage | None:
+        """Return the run's first message, or None when nothing sends."""
+        return self.messages[0].message if self.messages else None
 
 
 def _one_day_per_place(rows: list[PendingRow]) -> None:
@@ -1170,27 +1208,99 @@ def evaluate_account(account: Account, now: datetime.datetime) -> AccountRun:
         ),
         stale_before,
     )
-    if run.sending or run.powder:
-        run.message = _bundle_message(run.sending, today, run.powder)
+    run.messages = _country_messages(run.sending, today, run.powder)
     return run
+
+
+def country_of(region: MicroRegion) -> str:
+    """
+    Return a region's country, upper case, from its EAWS major region.
+
+    Args:
+        region: The region.
+
+    Returns:
+        The ISO 3166-1 alpha-2 code ("CH").
+
+    """
+    return region.subregion.major.country.upper()
+
+
+def _by_country(rows: list[PendingRow]) -> dict[str, list[PendingRow]]:
+    """
+    Group rows by their log region's country, in release order (SNOW-1622).
+
+    Args:
+        rows: Sending rows.
+
+    Returns:
+        The rows of each country, the countries ordered by their earliest
+        release, then by code.
+
+    """
+    grouped: dict[str, list[PendingRow]] = {}
+    for row in rows:
+        grouped.setdefault(country_of(row.log_region), []).append(row)
+
+    def released(item: tuple[str, list[PendingRow]]) -> tuple[datetime.datetime, str]:
+        """Return a country's earliest release, then its code."""
+        country, group = item
+        return min(r.bulletin.issued_at for r in group), country
+
+    return dict(sorted(grouped.items(), key=released))
+
+
+def _country_messages(
+    sending: list[PendingRow],
+    today: datetime.date,
+    powder: list[PowderRow] | None = None,
+) -> list[CountryMessage]:
+    """
+    Return a run's messages: one per country, powder riding the first.
+
+    Args:
+        sending: The sending rows.
+        today: The local send date.
+        powder: The powder places that send (SNOW-1575).
+
+    Returns:
+        One message per country with sending rows, in release order, the
+        first carrying ``powder``; a lone powder message when no row sends;
+        none when nothing does.
+
+    """
+    groups = _by_country(sending)
+    if not groups:
+        if not powder:
+            return []
+        return [CountryMessage("", _bundle_message([], today, powder))]
+    return [
+        CountryMessage(
+            country,
+            _bundle_message(rows, today, powder if i == 0 else None, country),
+        )
+        for i, (country, rows) in enumerate(groups.items())
+    ]
 
 
 def _bundle_message(
     sending: list[PendingRow],
     today: datetime.date,
     powder: list[PowderRow] | None = None,
+    country: str = "",
 ) -> AlertMessage:
     """
-    Return the one message for a run's sending rows and powder places.
+    Return the message for one country's sending rows and powder places.
 
-    Used by :func:`evaluate_account`, and by :func:`deliver` to re-word a
-    bundle of which only some rows were claimed (SNOW-1362).
+    Used by :func:`_country_messages`, and by :func:`deliver` to re-word a
+    message of which only some rows were claimed (SNOW-1362).
 
     Args:
-        sending: The sending rows.
+        sending: The sending rows, all in ``country``.
         today: The local send date.
         powder: The powder places that send (SNOW-1575); with ``sending``,
             at least one between them.
+        country: The rows' country (SNOW-1622), named in the title.
 
     Returns:
         The message.
@@ -1200,6 +1310,7 @@ def _bundle_message(
         _place_alerts(sending) if sending else [],
         today,
         snow=[row.snow for row in powder or []],
+        country=country,
     )
 
 
@@ -1289,10 +1400,10 @@ def deliver(run: AccountRun) -> AccountRun:
 
     """
     account = run.account
-    message = run.message
-    subscriptions = list(account.push_subscriptions.active()) if message else []
+    messages = run.messages
+    subscriptions = list(account.push_subscriptions.active()) if messages else []
     can_email = _can_email(account)
-    reachable = message is not None and (bool(subscriptions) or can_email)
+    reachable = bool(messages) and (bool(subscriptions) or can_email)
     if reachable:
         run.push_count = len(subscriptions)
         run.emailed = can_email and (
@@ -1301,9 +1412,11 @@ def deliver(run: AccountRun) -> AccountRun:
     # One claim time for every row this run wins: the worker sends for, and
     # settles, only rows still carrying it.
     claimed_at = timezone.now()
-    pending: list[int] = []
-    won: set[tuple[int, datetime.date, str]] = set()
-    lost = False
+    # What this run claimed, by country (SNOW-1622): each country's message
+    # queues its own worker for its own rows.
+    pending: dict[str, list[int]] = {}
+    won: dict[str, set[tuple[int, datetime.date, str]]] = {}
+    lost: set[str] = set()
     with transaction.atomic():
         for row in _one_row_per_log_key(run.rows):
             fingerprint = row.fingerprint or row.state.fingerprint()
@@ -1327,11 +1440,14 @@ def deliver(run: AccountRun) -> AccountRun:
                     claimed_at - STALE_PENDING,
                     run.evaluated_at,
                 )
+                country = country_of(row.log_region)
                 if alert is None:
-                    lost = True
+                    lost.add(country)
                     continue
-                pending.append(alert.pk)
-                won.add((row.log_region.pk, row.day, fingerprint))
+                pending.setdefault(country, []).append(alert.pk)
+                won.setdefault(country, set()).add(
+                    (row.log_region.pk, row.day, fingerprint)
+                )
                 continue
             outcome = row.decision.outcome
             if row.decision.sends:
@@ -1349,18 +1465,20 @@ def deliver(run: AccountRun) -> AccountRun:
         powder_pending, powder_won = (
             _claim_powder_rows(run, claimed_at) if reachable else ([], set())
         )
-        lost = lost or len(powder_won) < len(run.powder if reachable else [])
-        if reachable and message is not None:
-            _queue_claimed(
-                run,
-                message,
-                pending,
-                won,
-                lost,
-                claimed_at,
-                powder_pending,
-                powder_won,
+        if len(powder_won) < len(run.powder if reachable else []):
+            # The powder rides the first message, so its loss re-words that one.
+            lost.add(messages[0].country)
+        queued = (
+            _queue_messages(
+                run, pending, won, lost, claimed_at, (powder_pending, powder_won)
             )
+            if reachable
+            else []
+        )
+        run.messages = queued
+        if not queued:
+            run.push_count = 0
+            run.emailed = False
     return run
 
 
@@ -1542,46 +1660,92 @@ def _claim_powder(
     return existing
 
 
+def _queue_messages(
+    run: AccountRun,
+    pending: dict[str, list[int]],
+    won: dict[str, set[tuple[int, datetime.date, str]]],
+    lost: set[str],
+    claimed_at: datetime.datetime,
+    powder: tuple[list[int], set[int]],
+) -> list[CountryMessage]:
+    """
+    Queue each country's message for the rows this run claimed (SNOW-1622).
+
+    Args:
+        run: The run being delivered, with a channel.
+        pending: The claimed rows' pks, by country.
+        won: Their send-log keys, by country.
+        lost: The countries that lost a row (or the first message's powder).
+        claimed_at: The claim time stamped on every claimed row.
+        powder: The claimed powder rows' pks and location pks, which ride
+            the run's first message only.
+
+    Returns:
+        The messages queued, in the run's order.
+
+    """
+    queued = []
+    for i, country_message in enumerate(run.messages):
+        country = country_message.country
+        first = i == 0
+        sent = _queue_claimed(
+            run,
+            country_message,
+            pending.get(country, []),
+            won.get(country, set()),
+            country in lost,
+            claimed_at,
+            powder[0] if first else [],
+            powder[1] if first else set(),
+        )
+        if sent is not None:
+            queued.append(sent)
+    return queued
+
+
 def _queue_claimed(
     run: AccountRun,
-    message: AlertMessage,
+    country_message: CountryMessage,
     pending: list[int],
     won: set[tuple[int, datetime.date, str]],
     lost: bool,
     claimed_at: datetime.datetime,
     powder_pending: list[int] | None = None,
     powder_won: set[int] | None = None,
-) -> None:
+) -> CountryMessage | None:
     """
-    Queue the worker for the rows this run claimed, inside deliver's transaction.
+    Queue one message's worker for the rows this run claimed, in a transaction.
 
     Nothing claimed: another run holds every row and sends the message, so
-    this run queues nothing and reports no message. Some rows lost: a partly
-    lost bundle sends only the rows this run won; the others are another
-    run's to send, so the message is re-worded without them rather than
-    announce them twice.
+    this run queues nothing for it. Some rows lost: a partly lost message
+    sends only the rows this run won; the others are another run's to send,
+    so the message is re-worded without them rather than announce them
+    twice. Each country's message is queued on its own (SNOW-1622).
 
     Args:
         run: The run being delivered, with a channel.
-        message: The run's message, as evaluated.
-        pending: The claimed rows' pks.
+        country_message: The message, as evaluated, and its country.
+        pending: The claimed rows' pks, all in its country.
         won: Their (region pk, day, fingerprint) keys.
-        lost: Whether any sending row was lost to another run.
+        lost: Whether any of its rows, or its powder, was lost to another run.
         claimed_at: The claim time stamped on every claimed row.
-        powder_pending: The claimed ``PowderAlert`` rows' pks (SNOW-1575).
+        powder_pending: The claimed ``PowderAlert`` rows' pks (SNOW-1575),
+            for the run's first message only.
         powder_won: Their forecast points' location pks.
+
+    Returns:
+        The message queued, re-worded when only some rows were claimed, or
+        None when nothing was.
 
     """
     powder_pending = powder_pending or []
     if not pending and not powder_pending:
-        run.message = None
-        run.push_count = 0
-        run.emailed = False
-        return
+        return None
+    country = country_message.country
+    message = country_message.message
     if lost:
-        message = run.message = _winners_message(
-            run, won, claimed_at, powder_won or set()
-        )
+        message = _winners_message(run, won, claimed_at, powder_won or set(), country)
+        country_message = CountryMessage(country, message)
     # How urgently and for how long the message goes (SNOW-1495), from the
     # places it actually names; stored on every row so a resend goes the
     # same way.
@@ -1590,6 +1754,7 @@ def _queue_claimed(
         run.today or local_now(claimed_at).date(),
         claimed_at,
         snow=message.snow,
+        country=country,
     )
     # Every claimed powder row carries the claim time too (its own words
     # were written when it was claimed).
@@ -1615,7 +1780,9 @@ def _queue_claimed(
         run.account.pk,
         pending,
         claimed_at.isoformat(),
-        message.as_push(),
+        # The tag is the topic, so the phone keeps one notification per
+        # country and day rather than one for every alert (SNOW-1622).
+        {**message.as_push(), "tag": delivery.topic},
         # The email's heading and who released it; the rows store the push
         # copy above, which resend_bulletin_alert matches a message on.
         message.email_title,
@@ -1631,6 +1798,7 @@ def _queue_claimed(
         email_snow_rows=list(message.email_snow_rows),
         powder_ids=powder_pending,
     )
+    return country_message
 
 
 def _winners_message(
@@ -1638,6 +1806,7 @@ def _winners_message(
     won: set[tuple[int, datetime.date, str]],
     claimed_at: datetime.datetime,
     powder_won: set[int] | None = None,
+    country: str = "",
 ) -> AlertMessage:
     """
     Return the message re-worded for only the send-log keys this run won.
@@ -1649,6 +1818,8 @@ def _winners_message(
             evaluated without one.
         powder_won: The powder places' location pks it claimed; with
             ``won``, at least one between them.
+        country: The message's country (SNOW-1622): only its rows are
+            winners.
 
     Returns:
         The message naming only the winning places.
@@ -1658,10 +1829,11 @@ def _winners_message(
         r
         for r in run.sending
         if (r.log_region.pk, r.day, r.fingerprint or r.state.fingerprint()) in won
+        and (not country or country_of(r.log_region) == country)
     ]
     powder = [p for p in run.powder if p.place.location_id in (powder_won or set())]
     today = run.today or local_now(claimed_at).date()
-    return _bundle_message(winners, today, powder)
+    return _bundle_message(winners, today, powder, country)
 
 
 def _claim_row(

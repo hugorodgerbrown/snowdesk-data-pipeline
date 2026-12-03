@@ -84,7 +84,7 @@ def send_new(account: Account, **overrides: Any) -> EmailMultiAlternatives:
     """Send the SNOW-1552 email for two places and return it."""
     kwargs: dict[str, Any] = {
         "rows": two_rows(),
-        "subject": "Monday's avalanche bulletin: Verbier, Val d'Hérens",
+        "subject": "Switzerland · Monday's bulletin: Verbier, Val d'Hérens",
         "released_at": RELEASED,
         "day": "Monday",
     } | overrides
@@ -214,7 +214,9 @@ class TestTheEmailNamesEachPlace:
     def test_subject_and_preheader(self) -> None:
         """The subject names the places; the preview leads with the first."""
         message = send_new(AccountFactory.create(time_zone="Europe/London"))
-        assert message.subject == "Monday's avalanche bulletin: Verbier, Val d'Hérens"
+        assert (
+            message.subject == "Switzerland · Monday's bulletin: Verbier, Val d'Hérens"
+        )
         assert (
             "Considerable (3) in Verbier, up from Moderate. "
             "SLF released it at 16:00." in html_of(message)
@@ -224,9 +226,9 @@ class TestTheEmailNamesEachPlace:
     def test_a_label_with_a_newline_keeps_the_subject_on_one_line(self) -> None:
         """A favourite's name is the person's text; the header stays valid."""
         message = send_new(
-            AccountFactory.create(), subject="Monday's avalanche bulletin: Hut\nA"
+            AccountFactory.create(), subject="Switzerland · Monday's bulletin: Hut\nA"
         )
-        assert message.subject == "Monday's avalanche bulletin: Hut A"
+        assert message.subject == "Switzerland · Monday's bulletin: Hut A"
 
     def test_a_label_is_escaped_in_the_html(self) -> None:
         """Markup in a place's name renders as text, never as HTML."""

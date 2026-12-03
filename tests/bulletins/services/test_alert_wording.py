@@ -148,18 +148,41 @@ SLF_17 = Release("SLF", at(17))
 
 
 class TestPushMessage:
-    """The push names the day and places (Hugo, 2026-11-22, SNOW-1550)."""
+    """The push names the country, day and places (SNOW-1622, after SNOW-1550)."""
 
     def test_one_place(self) -> None:
-        """Title by the day; body by the place, provider and time."""
+        """Title by the country and day; body by the place and time."""
         msg = alert_message(
             [place(state("moderate"), state("considerable"), releases=(SLF_17,))],
             TODAY,
+            country="CH",
         )
-        assert msg.title == "Saturday's avalanche bulletin"
-        assert msg.body == "Verbier · SLF, 17:00"
-        assert msg.body_lead == "Verbier · SLF"
+        assert msg.title == "Switzerland · Saturday's bulletin"
+        assert msg.body == "Verbier. Released 17:00."
+        assert msg.body_template == "Verbier. Released {time}."
+        assert msg.body_lead == "Verbier"
         assert msg.issued_at == at(17).isoformat()
+        assert msg.country == "CH"
+        assert "SLF" not in msg.body
+
+    def test_no_country_keeps_the_old_title(self) -> None:
+        """Without a country the title is the day's alone."""
+        msg = alert_message([place(None, state(), releases=(SLF_17,))], TODAY)
+        assert msg.title == "Saturday's avalanche bulletin"
+
+    def test_each_country_is_named(self) -> None:
+        """France, Austria and Italy name themselves too."""
+        names = {
+            code: alert_message(
+                [place(None, state(), releases=(SLF_17,))], TODAY, country=code
+            ).title
+            for code in ("FR", "AT", "IT")
+        }
+        assert names == {
+            "FR": "France · Saturday's bulletin",
+            "AT": "Austria · Saturday's bulletin",
+            "IT": "Italy · Saturday's bulletin",
+        }
 
     def test_says_nothing_about_the_level(self) -> None:
         """No level or problem reaches the push."""
@@ -193,9 +216,10 @@ class TestPushMessage:
                 )
             ],
             TODAY,
+            country="CH",
         )
-        assert msg.title == "Friday's avalanche bulletin"
-        assert msg.body == "Verbier · SLF, 08:12"
+        assert msg.title == "Switzerland · Friday's bulletin"
+        assert msg.body == "Verbier. Released 08:12."
 
     def test_two_places_are_both_named(self) -> None:
         """Two places: both named, no count."""
@@ -203,7 +227,9 @@ class TestPushMessage:
             place(None, state("moderate"), label=n, releases=(SLF_17,))
             for n in ("Verbier", "Andermatt")
         ]
-        assert alert_message(places, TODAY).body == "Andermatt, Verbier · SLF, 17:00"
+        assert (
+            alert_message(places, TODAY).body == "Andermatt, Verbier. Released 17:00."
+        )
 
     def test_five_places_name_two_and_count_the_rest(self) -> None:
         """Past two, the rest are counted: "+3 more"."""
@@ -212,7 +238,7 @@ class TestPushMessage:
             for n in ("Verbier", "Andermatt", "Zinal", "Engelberg", "Davos")
         ]
         msg = alert_message(places, TODAY)
-        assert msg.body == "Andermatt, Davos +3 more · SLF, 17:00"
+        assert msg.body == "Andermatt, Davos +3 more. Released 17:00."
 
     def test_trip_first_then_danger_then_alphabet(self) -> None:
         """place_order: a trip day first, then the higher level, then A–Z."""
@@ -234,8 +260,9 @@ class TestPushMessage:
             ],
             TODAY,
         )
-        assert msg.body == "A, B · SLF"
+        assert msg.body == "A, B."
         assert msg.issued_at == ""
+        assert msg.body_template == ""
 
     def test_several_providers_at_one_time_drop_the_time(self) -> None:
         """Several providers never name a time, even a shared one."""
@@ -251,7 +278,7 @@ class TestPushMessage:
             ],
             TODAY,
         )
-        assert msg.body == "Chamonix, Verbier · SLF and Météo-France"
+        assert msg.body == "Chamonix, Verbier."
         assert msg.issued_at == ""
         assert release_instant([SLF_17, Release("ALBINA", at(17))]) is None
 
@@ -259,7 +286,7 @@ class TestPushMessage:
         """No provider known: the body still says a bulletin is out."""
         assert provider_phrase([Release("", at(17))]) == "New bulletin"
         msg = alert_message([place(None, state(), releases=())], TODAY)
-        assert msg.body == "Verbier · New bulletin"
+        assert msg.body == "Verbier."
 
     def test_every_alert_opens_the_landing_page(self) -> None:
         """Every alert, one place or several days, opens /today/ (SNOW-1497)."""
@@ -272,16 +299,26 @@ class TestPushMessage:
         assert mixed.url == "/today/"
 
     def test_as_push(self) -> None:
-        """The payload adds the lead, the instant and the level."""
-        msg = alert_message([place(None, state(), releases=(SLF_17,))], TODAY)
+        """The payload adds the template, the instant and the level, not the lead."""
+        msg = alert_message(
+            [place(None, state(), releases=(SLF_17,))], TODAY, country="CH"
+        )
         assert msg.as_push() == {
-            "title": "Saturday's avalanche bulletin",
-            "body": "Verbier · SLF, 17:00",
+            "title": "Switzerland · Saturday's bulletin",
+            "body": "Verbier. Released 17:00.",
             "url": "/today/",
-            "body_lead": "Verbier · SLF",
+            "body_template": "Verbier. Released {time}.",
             "issued_at": at(17).isoformat(),
             "level": 3,
         }
+
+    def test_email_subject_names_the_country(self) -> None:
+        """The subject is the push title and the places (SNOW-1622)."""
+        msg = alert_message(
+            [place(None, state(), releases=(SLF_17,))], TODAY, country="CH"
+        )
+        assert msg.email_subject == "Switzerland · Saturday's bulletin: Verbier"
+        assert msg.email_title == msg.title
 
     def test_level_is_the_highest_across_places_and_regions(self) -> None:
         """A multi-region place's highest region outranks a single place.
@@ -669,8 +706,11 @@ class TestSnowWording:
             snow=[snow("Zermatt", 35.0, 4, 3)],
         )
         assert msg.title == "Saturday's avalanche bulletin"
-        assert msg.body == "35 cm at Zermatt by Saturday · Verbier · SLF, 17:00"
-        assert msg.body_lead == "35 cm at Zermatt by Saturday · Verbier · SLF"
+        assert msg.body == "35 cm at Zermatt by Saturday · Verbier. Released 17:00."
+        assert msg.body_lead == "35 cm at Zermatt by Saturday · Verbier"
+        assert msg.body_template == (
+            "35 cm at Zermatt by Saturday · Verbier. Released {time}."
+        )
         assert msg.level == 4
         assert msg.email_snow_rows == (
             {
@@ -687,7 +727,7 @@ class TestSnowWording:
             TODAY,
             snow=[snow("Zermatt", 35.0), snow("Arolla", 22.0)],
         )
-        assert msg.body == "Up to 35 cm by Saturday · Verbier · SLF, 17:00"
+        assert msg.body == "Up to 35 cm by Saturday · Verbier. Released 17:00."
 
     def test_email_lines_in_order(self) -> None:
         """One line per place, trip first, then the most snow."""
