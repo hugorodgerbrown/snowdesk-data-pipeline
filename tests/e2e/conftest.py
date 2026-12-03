@@ -59,6 +59,11 @@ Fixtures defined here:
     Terrarium PNG, and anything else refused. No service worker, so no
     request slips past the routes.
 
+``_offline_basemap`` (autouse)
+    For any test using ``page``, answers the basemap's style with a
+    one-layer fixture and refuses every other request off the live
+    server, so no journey downloads or draws third-party tiles.
+
 ``no_script_page`` (SNOW-616)
     The same, with ``java_script_enabled=False``. The project position is
     that JavaScript is progressive enhancement and core functionality must
@@ -160,6 +165,50 @@ def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         "apps.favourites.services.fetch_elevation",
         lambda latitude, longitude, base_url=None: 1500.0,
+    )
+
+
+_BASEMAP_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "basemap"
+
+
+@pytest.fixture(autouse=True)
+def _offline_basemap(request: pytest.FixtureRequest, settings: Any) -> None:
+    """Answer every request off the live server for a test that uses ``page``.
+
+    No journey here is about the basemap's own tiles, yet each one that
+    opened the map downloaded swisstopo's and drew them in software WebGL:
+    on a two-core CI runner that alone took a favourites journey from about
+    20 s to 80 s. The basemap's style is answered with a one-layer style
+    (with an attribution, for the credits the full-map journey reads),
+    glyph ranges with an empty PBF (a refused one errors the label tiles
+    and the map never reports itself loaded), and everything else off the
+    server is refused. Snowdesk's own layers come from the live server and
+    are untouched. Fixtures that build their own context
+    (``map_3d_page``, ``no_script_page``) route it themselves or have no
+    map. A service worker's own fetches are not routed; only
+    ``pwa_page`` runs one, and its journey reads no tile.
+
+    Args:
+        request: pytest's fixture request, to see whether ``page`` is used.
+        settings: pytest-django's settings fixture.
+
+    """
+    if "page" not in request.fixturenames:
+        return
+    page: Page = request.getfixturevalue("page")
+    live_server: LiveServer = request.getfixturevalue("live_server")
+    context = page.context
+    style = (_BASEMAP_FIXTURE / "style.json").read_text(encoding="utf-8")
+    server = re.escape(live_server.url)
+    # Routes match last-registered first: the refusal goes in first.
+    context.route(re.compile(rf"^(?!{server})https?://"), lambda route: route.abort())
+    context.route(
+        settings.BASEMAP_STYLES[settings.BASEMAP],
+        lambda route: route.fulfill(body=style, content_type="application/json"),
+    )
+    context.route(
+        re.compile(r"^https://glyphs\.invalid/"),
+        lambda route: route.fulfill(body=b"", content_type="application/x-protobuf"),
     )
 
 
