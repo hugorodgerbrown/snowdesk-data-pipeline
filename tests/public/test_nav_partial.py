@@ -133,6 +133,11 @@ class TestNavAdminMenu:
         self, rf: RequestFactory, staff_user: User, settings: Any
     ) -> None:
         """SNOW-1612: with ADMIN_HOST set, "Django admin" goes to that host."""
+        # config/urls.py reads ADMIN_HOST once, at import. Reverse first so
+        # the root URL conf is imported with the admin mounted; were this
+        # the first test to import it, every later reverse("admin:index")
+        # in the run would fail.
+        reverse("admin:index")
         settings.ADMIN_HOST = "admin.example.test"
         settings.SITE_BASE_URL = "https://snowdesk.example"
         request = rf.get("/")
@@ -1277,3 +1282,74 @@ class TestNavExplorerAccountArea:
         assert f'action="{reverse("accounts:sign_out")}"' in menu
         assert 'href="/feedback/?from=%2F"' in menu
         assert 'data-testid="account-menu-install"' in menu
+
+
+@pytest.mark.django_db
+class TestNavTopBarRoundels:
+    """Every icon control in the top bar is one size: a ``.nav-roundel``.
+
+    Hugo's phone screenshot (3 Dec 2026) showed the full map toggle as a
+    40px raised disc beside 28px flat marks. Every header control now
+    carries the one shared class, and none keeps a size of its own.
+    """
+
+    _TOGGLES = (
+        'id="network-indicator-toggle"',
+        'id="subscriber-menu-toggle"',
+        'id="admin-menu-toggle"',
+    )
+
+    def test_every_header_control_is_a_nav_roundel(
+        self, rf: RequestFactory, staff_user: User
+    ) -> None:
+        """The network menu, the avatar and the cog share one class."""
+        html = _render_nav_for(rf, staff_user)
+
+        for marker in self._TOGGLES:
+            tokens = _class_tokens(_opening_tag_around(html, marker))
+            assert "nav-roundel" in tokens, marker
+            assert "hover-affordance" in tokens, marker
+            assert not tokens & {"w-7", "h-7", "h-8", "w-8"}, marker
+
+    def test_the_map_header_controls_are_nav_roundels(
+        self, rf: RequestFactory, staff_user: User
+    ) -> None:
+        """Full map, Locate me and the compass are the same roundel."""
+        request = rf.get("/map/")
+        request.user = staff_user
+        SessionMiddleware(lambda _req: HttpResponse()).process_request(request)
+        html = render_to_string(
+            "includes/nav.html", {"map_controls": True}, request=request
+        )
+
+        for marker in (
+            'id="map-full-toggle"',
+            'id="map-full-locate"',
+            'id="map-full-compass"',
+        ):
+            tokens = _class_tokens(_opening_tag_around(html, marker))
+            assert "nav-roundel" in tokens, marker
+        assert "map-header-roundel" not in html
+
+    def test_one_rule_sizes_the_roundel(self) -> None:
+        """``.nav-roundel`` is defined once, in main.css, at 40px."""
+        css = Path(django_settings.BASE_DIR, "src/css/main.css").read_text()
+        rule = re.search(r"\.nav-roundel \{([^}]*)\}", css)
+
+        assert rule is not None
+        assert "width: 40px;" in rule.group(1)
+        assert "height: 40px;" in rule.group(1)
+        assert "box-shadow: var(--shadow-glass);" in rule.group(1)
+        map_css = Path(django_settings.BASE_DIR, "static/css/map.css").read_text()
+        assert ".map-header-roundel" not in map_css
+
+    def test_full_map_on_a_phone_keeps_the_logo_and_drops_the_words(
+        self,
+    ) -> None:
+        """The words go visually in full map below 640px, never ``display: none``."""
+        css = Path(django_settings.BASE_DIR, "static/css/map.css").read_text()
+        rule = re.search(r"html\[data-full-map\] \.nav-wordmark-words \{([^}]*)\}", css)
+
+        assert rule is not None
+        assert "display: none" not in rule.group(1)
+        assert "clip-path: inset(50%);" in rule.group(1)

@@ -1808,7 +1808,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Map header controls",
         description=(
             "The full map roundels at the head of /map/'s header (SNOW-1597): "
-            "three matching 40px card roundels with a 20px glyph. The full "
+            "three 40px card roundels with a 20px glyph, the .nav-roundel every "
+            "top bar control shares. The full "
             "map toggle is always there and always named 'Full map' — arrows "
             "out while the map's controls show, arrows in while full map "
             "hides them, aria-pressed alone saying which. Full map on, Locate me "

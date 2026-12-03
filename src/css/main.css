@@ -2233,6 +2233,38 @@ a.season-day:focus-visible {
   }
 }
 
+/* —————————————————————————————————————————
+   Top bar roundel (one size for every header control)
+   —————————————————————————————————————————
+
+   Every icon control in the top bar (templates/includes/nav.html) is one
+   of these: the full map toggle, Locate me and the compass
+   (public/partials/_map_header_controls.html), the network menu, the
+   account avatar and the staff cog. Before this they came in two sizes,
+   the full map toggle a 40px card roundel and the rest 28px flat marks,
+   so the one control that matters least on a phone looked biggest.
+
+   One 40px raised card disc, the same ground, border and shadow as the
+   map's own roundels: 40px is a comfortable thumb target and matches
+   --map-control-lg. Custom CSS because the 0.5px hairline and the
+   --shadow-glass token have no utility. The hover fill comes from
+   .hover-affordance above, which each control also carries. */
+.nav-roundel {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background-color: var(--color-card);
+  border: 0.5px solid var(--color-border);
+  border-radius: 999px;
+  box-shadow: var(--shadow-glass);
+  color: var(--color-text-1);
+}
+
 /* A control that cannot be pressed says so, and takes no fill: the
    roundels use aria-disabled (their own [data-download-state] rules
    already set this cursor), the panel CTA a real disabled attribute. */
