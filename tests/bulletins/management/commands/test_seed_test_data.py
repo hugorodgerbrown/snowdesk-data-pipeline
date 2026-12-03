@@ -76,6 +76,7 @@ from apps.routes.services.canonical import canonical_paths
 from apps.trips.models import Trip
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
+from tests.seeding import no_live_hosts
 from track.timing import strip_time
 
 User = get_user_model()
@@ -223,66 +224,6 @@ class TestDryRun:
 class TestCommit:
     """--commit persists the dataset. Region fixtures are pre-loaded."""
 
-    def test_all_creates_full_dataset(self) -> None:
-        """--commit --all creates 178 region rows across 39 grouped bulletins."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        assert Bulletin.objects.count() == _EXPECTED_BULLETINS
-        assert RegionBulletin.objects.count() == _EXPECTED_TOTAL
-        assert RegionDayRating.objects.count() == _EXPECTED_TOTAL
-
-    def test_all_bulletins_have_current_render_model_version(self) -> None:
-        """Every seeded Bulletin carries the current render-model version."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        for bulletin in Bulletin.objects.all():
-            assert bulletin.render_model_version == RENDER_MODEL_VERSION
-            assert bulletin.render_model.get("version") == RENDER_MODEL_VERSION
-
-    def test_ch4115_has_full_april_detail(self) -> None:
-        """CH-4115 gets a rating for every April day (30)."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        assert RegionDayRating.objects.filter(region__region_id="CH-4115").count() == 30
-
-    def test_map_date_bulletins_cover_regions_in_groups(self) -> None:
-        """The map date is covered by 10 multi-region bulletins (SNOW-534)."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        map_date_bulletins = Bulletin.objects.filter(valid_from__date=MAP_DATE)
-        assert map_date_bulletins.count() == _EXPECTED_MAP_DATE_GROUPS
-        # Every CH micro-region is still covered, exactly once — the grouping
-        # changes how many bulletins there are, not the region coverage.
-        region_ids = list(
-            RegionBulletin.objects.filter(bulletin__in=map_date_bulletins).values_list(
-                "region__region_id", flat=True
-            )
-        )
-        assert len(region_ids) == len(set(region_ids))
-        assert len(region_ids) == _EXPECTED_TOTAL - 29
-        # And at least one bulletin genuinely spans several regions, which is
-        # the whole point — a pass with 10 single-region bulletins would be a
-        # regression this assertion catches.
-        biggest = max(b.regions.count() for b in map_date_bulletins)
-        assert biggest > 1
-
-    def test_detail_bulletins_stay_single_region(self) -> None:
-        """CH-4115's April detail bulletins cover that region alone."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        detail = Bulletin.objects.filter(valid_from__date=date(2026, 4, 9))
-        assert detail.count() == 1
-        links = RegionBulletin.objects.filter(bulletin=detail.get())
-        assert [link.region.region_id for link in links] == ["CH-4115"]
-
-    def test_bulletin_groupings_are_seeded_for_the_grouped_bulletins(self) -> None:
-        """Each multi-region bulletin gets a dissolved BulletinGrouping with real geometry.
-
-        The 29 single-region CH-4115 detail bulletins get none: their outline
-        would duplicate that region's own boundary (SNOW-1001).
-        """
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        assert BulletinGrouping.objects.count() == _EXPECTED_MAP_DATE_GROUPS
-        assert not BulletinGrouping.objects.exclude(target_date=MAP_DATE).exists()
-        for grouping in BulletinGrouping.objects.filter(target_date=MAP_DATE):
-            assert grouping.boundary["type"] in {"Polygon", "MultiPolygon"}
-            assert grouping.countries == ["CH"]
-
     def test_include_regiondayrating_produces_ratings(self) -> None:
         """--include regiondayrating pulls in RegionBulletin so ratings are non-zero.
 
@@ -312,21 +253,6 @@ class TestCommit:
         )
         assert "bulletin" in capsys.readouterr().out
 
-    def test_all_seeds_the_new_models(self) -> None:
-        """--all seeds the stage-2 Location/Favourite layer.
-
-        Two Locations MORE than the seeded pins: ``create_trip`` mints an
-        anonymous row for the trip's meeting point (SNOW-834), and the
-        weather seed links the CH-4115 centroid (SNOW-1108). Counted here
-        rather than filtered out, so the number stays an honest total.
-        """
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        # + the trip's meeting point + the CH-4115 centroid (weather).
-        assert _seeded_locations().count() == _EXPECTED_LOCATIONS + 2
-        assert Trip.objects.get().meeting_point is not None
-        # SNOW-802: placed pins only — the dev user's region pin is not one.
-        assert Favourite.objects.placed().count() == _EXPECTED_FAVOURITES
-
     def test_include_location_only(self) -> None:
         """--include location seeds locations but no favourites."""
         call_command(
@@ -343,14 +269,6 @@ class TestCommit:
         assert _seeded_locations().count() == _EXPECTED_LOCATIONS
         # SNOW-802: placed pins only — the dev user's region pin is not one.
         assert Favourite.objects.placed().count() == _EXPECTED_FAVOURITES
-
-    def test_favourites_reference_seeded_locations(self) -> None:
-        """Each placed Favourite points at a seeded Location."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        seeded_ids = set(_seeded_locations().values_list("pk", flat=True))
-        for favourite in Favourite.objects.placed().select_related("location"):
-            assert favourite.location is not None
-            assert favourite.location.pk in seeded_ids
 
     def test_every_seeded_location_carries_a_fake_address(self) -> None:
         """SNOW-881: the feature is invisible locally without one.
@@ -481,12 +399,6 @@ class TestUserSeeding:
             .count()
             == 1
         )
-
-    def test_all_seeds_dev_users(self) -> None:
-        """--all includes the two named dev accounts."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-        assert User.objects.filter(username=SUPERUSER_EMAIL.lower()).exists()
-        assert User.objects.filter(username=NORMAL_USER_EMAIL.lower()).exists()
 
     def test_include_favourite_pulls_in_user_as_owner(self) -> None:
         """--include favourite pulls in USER and the dev user owns the Favourites."""
@@ -626,24 +538,6 @@ class TestTripSeeding:
     otherwise empty until you uploaded a GPX by hand.
     """
 
-    def test_all_seeds_the_routes_and_one_trip(self) -> None:
-        """All belong to the seeded normal dev user, and the trip picks one.
-
-        Five routes since SNOW-989: the synthetic one this command has
-        always written, plus the four canonical tracks. The trip is still
-        planned off the synthetic one, which ``_seed_routes`` returns first
-        for exactly that reason.
-        """
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-
-        routes = Route.objects.all()
-        trip = Trip.objects.get()
-        assert routes.count() == 1 + len(canonical_paths())
-        assert {route.user.email for route in routes} == {NORMAL_USER_EMAIL}
-        assert trip.created_by.email == NORMAL_USER_EMAIL
-        assert trip.route is not None
-        assert trip.route.source_filename == "seed-route.gpx"
-
     def test_include_trip_pulls_in_route_and_user(self) -> None:
         """Neither prerequisite has to be named."""
         call_command("seed_test_data", "--include", "trip", commit=True, verbosity=0)
@@ -781,18 +675,6 @@ class TestWeatherSeeding:
             )
         assert not Weather.objects.exists()
 
-    def test_the_weather_feed_carries_two_places_with_days(
-        self, client: Client
-    ) -> None:
-        """After --all --commit the map's weather feed has two places to draw."""
-        call_command("seed_test_data", "--all", commit=True, verbosity=0)
-
-        response = client.get(reverse("api:weather_geojson"))
-
-        assert response.status_code == 200
-        with_days = [f for f in response.json()["features"] if f["properties"]["days"]]
-        assert len(with_days) >= 2
-
     def test_a_row_has_the_shape_fetch_writes(self) -> None:
         """One row per day, each with its own 24 hours, all forecast today."""
         call_command("seed_test_data", "--include", "weather", commit=True, verbosity=0)
@@ -832,3 +714,130 @@ class TestWeatherSeeding:
         html = response.json()["html"]
         assert 'data-testid="weather-detail-hourly' in html
         assert 'data-sheet-detents="peek,half,full"' in html
+
+
+@pytest.fixture(scope="class")
+def _seeded_all(_regions: None, django_db_blocker: DjangoDbBlocker) -> None:
+    """Run ``seed_test_data --all --commit`` once for the class.
+
+    The full seed takes ~2 s, and eleven tests used to run it each, only to
+    read what it wrote. Committed outside any test transaction, the dataset
+    survives each test's rollback; ``_regions`` flushes it on teardown. It
+    runs before the autouse host stubs, so it applies them itself.
+    """
+    del _regions
+    with django_db_blocker.unblock(), no_live_hosts():
+        call_command("seed_test_data", "--all", commit=True, verbosity=0)
+
+
+@pytest.mark.django_db
+@pytest.mark.xdist_group(name="seed_data_all")
+@pytest.mark.usefixtures("_seeded_all")
+class TestSeedAll:
+    """What one ``--all --commit`` run writes, seeded once for the class."""
+
+    def test_all_creates_full_dataset(self) -> None:
+        """--commit --all creates 178 region rows across 39 grouped bulletins."""
+        assert Bulletin.objects.count() == _EXPECTED_BULLETINS
+        assert RegionBulletin.objects.count() == _EXPECTED_TOTAL
+        assert RegionDayRating.objects.count() == _EXPECTED_TOTAL
+
+    def test_all_bulletins_have_current_render_model_version(self) -> None:
+        """Every seeded Bulletin carries the current render-model version."""
+        for bulletin in Bulletin.objects.all():
+            assert bulletin.render_model_version == RENDER_MODEL_VERSION
+            assert bulletin.render_model.get("version") == RENDER_MODEL_VERSION
+
+    def test_ch4115_has_full_april_detail(self) -> None:
+        """CH-4115 gets a rating for every April day (30)."""
+        assert RegionDayRating.objects.filter(region__region_id="CH-4115").count() == 30
+
+    def test_map_date_bulletins_cover_regions_in_groups(self) -> None:
+        """The map date is covered by 10 multi-region bulletins (SNOW-534)."""
+        map_date_bulletins = Bulletin.objects.filter(valid_from__date=MAP_DATE)
+        assert map_date_bulletins.count() == _EXPECTED_MAP_DATE_GROUPS
+        # Every CH micro-region is still covered, exactly once — the grouping
+        # changes how many bulletins there are, not the region coverage.
+        region_ids = list(
+            RegionBulletin.objects.filter(bulletin__in=map_date_bulletins).values_list(
+                "region__region_id", flat=True
+            )
+        )
+        assert len(region_ids) == len(set(region_ids))
+        assert len(region_ids) == _EXPECTED_TOTAL - 29
+        # And at least one bulletin genuinely spans several regions, which is
+        # the whole point — a pass with 10 single-region bulletins would be a
+        # regression this assertion catches.
+        biggest = max(b.regions.count() for b in map_date_bulletins)
+        assert biggest > 1
+
+    def test_detail_bulletins_stay_single_region(self) -> None:
+        """CH-4115's April detail bulletins cover that region alone."""
+        detail = Bulletin.objects.filter(valid_from__date=date(2026, 4, 9))
+        assert detail.count() == 1
+        links = RegionBulletin.objects.filter(bulletin=detail.get())
+        assert [link.region.region_id for link in links] == ["CH-4115"]
+
+    def test_bulletin_groupings_are_seeded_for_the_grouped_bulletins(self) -> None:
+        """Each multi-region bulletin gets a dissolved BulletinGrouping with real geometry.
+
+        The 29 single-region CH-4115 detail bulletins get none: their outline
+        would duplicate that region's own boundary (SNOW-1001).
+        """
+        assert BulletinGrouping.objects.count() == _EXPECTED_MAP_DATE_GROUPS
+        assert not BulletinGrouping.objects.exclude(target_date=MAP_DATE).exists()
+        for grouping in BulletinGrouping.objects.filter(target_date=MAP_DATE):
+            assert grouping.boundary["type"] in {"Polygon", "MultiPolygon"}
+            assert grouping.countries == ["CH"]
+
+    def test_all_seeds_the_new_models(self) -> None:
+        """--all seeds the stage-2 Location/Favourite layer.
+
+        Two Locations MORE than the seeded pins: ``create_trip`` mints an
+        anonymous row for the trip's meeting point (SNOW-834), and the
+        weather seed links the CH-4115 centroid (SNOW-1108). Counted here
+        rather than filtered out, so the number stays an honest total.
+        """
+        # + the trip's meeting point + the CH-4115 centroid (weather).
+        assert _seeded_locations().count() == _EXPECTED_LOCATIONS + 2
+        assert Trip.objects.get().meeting_point is not None
+        # SNOW-802: placed pins only — the dev user's region pin is not one.
+        assert Favourite.objects.placed().count() == _EXPECTED_FAVOURITES
+
+    def test_favourites_reference_seeded_locations(self) -> None:
+        """Each placed Favourite points at a seeded Location."""
+        seeded_ids = set(_seeded_locations().values_list("pk", flat=True))
+        for favourite in Favourite.objects.placed().select_related("location"):
+            assert favourite.location is not None
+            assert favourite.location.pk in seeded_ids
+
+    def test_all_seeds_dev_users(self) -> None:
+        """--all includes the two named dev accounts."""
+        assert User.objects.filter(username=SUPERUSER_EMAIL.lower()).exists()
+        assert User.objects.filter(username=NORMAL_USER_EMAIL.lower()).exists()
+
+    def test_all_seeds_the_routes_and_one_trip(self) -> None:
+        """All belong to the seeded normal dev user, and the trip picks one.
+
+        Five routes since SNOW-989: the synthetic one this command has
+        always written, plus the four canonical tracks. The trip is still
+        planned off the synthetic one, which ``_seed_routes`` returns first
+        for exactly that reason.
+        """
+        routes = Route.objects.all()
+        trip = Trip.objects.get()
+        assert routes.count() == 1 + len(canonical_paths())
+        assert {route.user.email for route in routes} == {NORMAL_USER_EMAIL}
+        assert trip.created_by.email == NORMAL_USER_EMAIL
+        assert trip.route is not None
+        assert trip.route.source_filename == "seed-route.gpx"
+
+    def test_the_weather_feed_carries_two_places_with_days(
+        self, client: Client
+    ) -> None:
+        """After --all --commit the map's weather feed has two places to draw."""
+        response = client.get(reverse("api:weather_geojson"))
+
+        assert response.status_code == 200
+        with_days = [f for f in response.json()["features"] if f["properties"]["days"]]
+        assert len(with_days) >= 2

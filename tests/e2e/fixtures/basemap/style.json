@@ -1,0 +1,15 @@
+{
+  "version": 8,
+  "name": "e2e-basemap",
+  "glyphs": "https://glyphs.invalid/{fontstack}/{range}.pbf",
+  "sources": {
+    "e2e-basemap": {
+      "type": "geojson",
+      "data": {"type": "FeatureCollection", "features": []},
+      "attribution": "© e2e basemap"
+    }
+  },
+  "layers": [
+    {"id": "background", "type": "background", "paint": {"background-color": "#eef2f6"}}
+  ]
+}

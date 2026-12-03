@@ -57,6 +57,7 @@ from django.test import override_settings
 from django.urls import clear_url_caches
 from pytest_django.fixtures import Settings
 
+from tests.seeding import LIVE_HOST_STUBS
 from track.terrain_grid import clear_grid_cache
 
 # Test-only password hashing. MD5 is unusable for storing a real credential;
@@ -136,6 +137,30 @@ def _require_ctrace_under_testmon(config: pytest.Config) -> None:
         )
 
 
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Make ``--dist=loadgroup`` keep each ``xdist_group`` on one worker.
+
+    pytest-xdist 3.8 marks a grouped test by writing ``name@group`` to
+    ``item._nodeid``, but pytest 9.2 reads the node id from ``item._id``, so
+    the mark was lost and every group was dealt across workers like any
+    other test. Each worker then built the group's class- or module-scoped
+    seed for itself: the golden week loaded twice, at 15 s a time. This
+    copies xdist's id across, after its own hook has run, until a release
+    of xdist writes it where pytest reads it.
+
+    Args:
+        items: The collected tests, in run order.
+
+    """
+    from _pytest.nodeid import coerce_node_id  # noqa: PLC0415 -- private, and only needed here
+
+    for item in items:
+        grouped = item.__dict__.get("_nodeid")
+        if isinstance(grouped, str) and grouped != item.nodeid:
+            item._id = coerce_node_id(grouped)
+
+
 def pytest_configure(config: pytest.Config) -> None:
     """Install the cheap password hasher before any fixture builds a user.
 
@@ -183,8 +208,8 @@ def _no_live_fivebar(settings: Settings) -> None:
     pinned empty too, so pages render as a deploy without fivebar does.
     Tests of the enabled path re-override both and mock the send.
     """
-    settings.FIVEBAR_TOKEN = ""
-    settings.FIVEBAR_DOMAIN = ""
+    settings.FIVEBAR_TOKEN = LIVE_HOST_STUBS["FIVEBAR_TOKEN"]
+    settings.FIVEBAR_DOMAIN = LIVE_HOST_STUBS["FIVEBAR_DOMAIN"]
 
 
 @pytest.fixture(autouse=True)
@@ -210,7 +235,7 @@ def _no_live_terrain_origin(settings: Settings) -> None:
     Port 9 is the discard port and is closed on every machine this runs
     on, so the refusal is immediate — no DNS, no timeout, no wait.
     """
-    settings.TERRAIN_TILE_BASE_URL = "http://127.0.0.1:9/terrain/v1"
+    settings.TERRAIN_TILE_BASE_URL = LIVE_HOST_STUBS["TERRAIN_TILE_BASE_URL"]
     # SNOW-1316: track.terrain_grid memoises a loaded grid in-process; one
     # test's mocked grid must not answer the next.
     clear_grid_cache()
@@ -227,8 +252,10 @@ def _no_live_lift_tiles(settings: Settings) -> None:
     connection, which it answers by leaving every kind unknown. Tests of
     the lookup stub the fetch itself.
     """
-    settings.LIFT_TILES_SWISSTOPO_URL = "http://127.0.0.1:9/ch/{z}/{x}/{y}.pbf"
-    settings.LIFT_TILES_OPENFREEMAP_TILEJSON = "http://127.0.0.1:9/planet"
+    settings.LIFT_TILES_SWISSTOPO_URL = LIVE_HOST_STUBS["LIFT_TILES_SWISSTOPO_URL"]
+    settings.LIFT_TILES_OPENFREEMAP_TILEJSON = LIVE_HOST_STUBS[
+        "LIFT_TILES_OPENFREEMAP_TILEJSON"
+    ]
 
 
 @pytest.fixture(autouse=True)

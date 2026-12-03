@@ -8,7 +8,8 @@ Covers:
   - No off-season line in #map-tour-offer and no full-width off-season bar
     above the map, in any state; is_offseason is "no rated row today"
     (SNOW-1431).
-  - The sample-bulletin URL itself returns 200 (against test_data fixture).
+  - The sample-bulletin URL itself returns 200: checked against the seeded
+    dataset in ``tests/public/test_smoke.py``, which seeds once for every URL.
   - #season-ribbon carries data-default-region-name and -slug on homepage
     (CH-4115 pre-selection, retained — SNOW-342).
   - #season-ribbon carries data-default-subregion-name and -major-name (SNOW-342).
@@ -66,7 +67,6 @@ from tests.factories import (
     SubRegionFactory,
     UserFactory,
 )
-from tests.seeding import seed_test_dataset
 
 
 @pytest.mark.django_db
@@ -590,33 +590,6 @@ class TestLegacyRootRedirect:
         content = response.content.decode()
         assert 'id="map"' in content
         assert 'id="map-tour-offer"' in content
-
-
-@pytest.mark.django_db
-def test_sample_bulletin_url_returns_200() -> None:
-    """
-    The sample-bulletin URL (CH-4115 2026-02-17) returns HTTP 200 after
-    seeding the test dataset.
-
-    This verifies the contract stated in the plan: the CTA link on the
-    homepage intro overlay never lands on a 404 or "No bulletin available"
-    page when the dataset is seeded.
-    """
-    seed_test_dataset()
-    client = Client()
-    url = reverse(
-        "public:bulletin_date",
-        kwargs={
-            "region_id": "ch-4115",
-            "slug": "martigny-verbier",
-            "date_str": "2026-02-17",
-        },
-    )
-    response = client.get(url)
-    assert response.status_code == 200, (
-        f"Expected 200 from {url} but got {response.status_code}. "
-        "The sample-bulletin CTA must always land on a valid bulletin."
-    )
 
 
 @pytest.mark.django_db

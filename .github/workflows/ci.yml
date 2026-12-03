@@ -15,8 +15,9 @@
 #
 # That holds for a single job whose ``name:`` *is* its required context. It
 # does NOT hold for a job with a ``matrix``, whose required contexts carry a
-# ``(suffix)`` the skipped check run never has, so no gated job here has a
-# matrix.
+# ``(suffix)`` the skipped check run never has, so no required job here has
+# a matrix. The Python test shards are one, and are not required: the
+# single ``Run tests`` job after them is the context the ruleset reads.
 
 name: Python / Django
 
@@ -70,6 +71,11 @@ jobs:
       # commit on main that skips the suites: the PR's run checked its
       # DEPLOY_STEPS against the PR's base, which main may have moved past.
       release: ${{ steps.filter.outputs.release || steps.tested.outputs.tested || 'false' }}
+      # Which Python tests run (see the test job): "full" (the shards),
+      # "affected" (testmon's pick, a PR only), "release" (the one test
+      # that reads DEPLOY_STEPS), or "none" (a docs-only PR). Chosen here, before any test job starts,
+      # because the full suite runs as a matrix and the others do not.
+      mode: ${{ steps.mode.outputs.mode }}
     steps:
       - name: Check the PR diff for non-docs files
         id: filter
@@ -125,6 +131,70 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bin/ci-release-already-tested "Static analysis" "Run tests"
 
+      # A PR needs history back to the map's commit to diff against it, so
+      # only a PR that may run the affected tests checks out here at all.
+      # The 0 is quoted on purpose: `cond && 0 || 1` is always 1, because a
+      # bare 0 is falsy in an Actions expression. Unquoted, every PR fetched
+      # one commit, the selector could not resolve the map's sha, and every
+      # PR ran the full suite. tests/bin/test_select_tests.py guards it.
+      - name: Check out the repository for the test selector
+        id: may-select
+        if: github.event_name == 'pull_request' && steps.filter.outputs.code == 'true' && steps.filter.outputs.release != 'true'
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - name: Set up Python (3.14)
+        if: steps.may-select.outcome == 'success'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      # The exact key never exists (test-map.yml saves under main's sha); the
+      # prefix picks the newest map main has saved. PRs only ever restore,
+      # so a PR's own run can never become another PR's map. Lookup only:
+      # the selector needs the key's sha, not the map.
+      - name: Find the newest testmon map from main
+        id: map
+        if: steps.may-select.outcome == 'success'
+        uses: actions/cache/restore@v6
+        with:
+          path: .testmondata
+          key: testmon-main-${{ github.event.pull_request.head.sha }}
+          restore-keys: |
+            testmon-main-
+          lookup-only: true
+
+      - name: Choose the full suite or the affected tests
+        id: select
+        if: steps.may-select.outcome == 'success' && steps.map.outputs.cache-matched-key != ''
+        env:
+          MATCHED_KEY: ${{ steps.map.outputs.cache-matched-key }}
+        # The checkout is the PR's merge commit, so HEAD^1 is the tip of
+        # the base branch: only the PR's own changes are judged.
+        run: python bin/select-tests --since "${MATCHED_KEY#testmon-main-}" --base HEAD^1 --github-output
+
+      - name: Settle the test mode
+        id: mode
+        env:
+          CODE: ${{ steps.filter.outputs.code || (steps.tested.outputs.tested == 'true' && 'false') || 'true' }}
+          RELEASE: ${{ steps.filter.outputs.release || steps.tested.outputs.tested || 'false' }}
+          SELECTED: ${{ steps.select.outputs.mode }}
+        # "none" when there is nothing to test (a docs-only PR), so no shard
+        # starts. No map, or no selector run (a push), means the full suite.
+        run: |
+          if [ "$RELEASE" = true ]; then
+            mode=release
+          elif [ "$CODE" != true ]; then
+            mode=none
+          elif [ -n "$SELECTED" ]; then
+            mode="$SELECTED"
+          else
+            mode=full
+          fi
+          echo "test mode -> $mode"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
   # SNOW-1556: formatting, lint, mypy and the Django checks run as ONE job.
   # Each takes well under a minute, and GitHub bills every job as at least
   # one whole minute, so four jobs billed 4 minutes for ~1.5 of work. With no
@@ -161,30 +231,37 @@ jobs:
   # SNOW-1221: a PR runs only the tests its diff can affect; main and
   # release run everything. pytest-testmon records, for every test, the
   # Python that ran during it. test-map.yml records that map nightly on
-  # main and caches it (`testmon-main-<sha>`); a PR
-  # restores the newest one and runs `pytest --testmon`, which reruns a
-  # test only when something it executed has changed since the map was
-  # recorded.
+  # main and caches it (`testmon-main-<sha>`); a PR finds the newest one and
+  # bin/select-tests decides, in the `changes` job above, whether testmon can
+  # be trusted with the PR's diff. testmon cannot see templates, fixtures,
+  # static files, settings, migrations, conftest, uv.lock, or any Python that
+  # runs at import rather than inside a test (class attributes, decorators,
+  # URL patterns). A diff touching any of those runs the full suite; the
+  # script's header comment has the whole rule.
   #
-  # bin/select-tests is the gate in front of that, because testmon cannot
-  # see templates, fixtures, static files, settings, migrations, conftest,
-  # uv.lock — or any Python that runs at import rather than inside a test
-  # (class attributes, decorators, URL patterns). A diff touching any of
-  # those runs the full suite; its header comment has the whole rule.
+  # A STALE MAP is safe. testmon compares the files it recorded with the
+  # files in this checkout, not with the PR's diff, so Python that landed on
+  # main after the map was recorded still reruns the tests that ran it.
+  # bin/select-tests judges only the PR's own changes (base..head): what
+  # main changed since the map, main's own full run has already tested.
+  # Judging those too sent all but one of 30 PRs to the full suite, because
+  # every release edits DEPLOY_STEPS (3 December 2026). No map at all
+  # (first run, evicted cache, an unresolvable sha) means the full suite.
   #
-  # A STALE MAP is safe by construction. testmon compares the files it
-  # recorded with the files in this checkout, not with the PR's diff, and
-  # bin/select-tests diffs against the map's own commit (the sha in the
-  # restored cache key), not the PR's base. Whatever landed on main after
-  # the map was recorded is therefore inside both comparisons, so an old map
-  # only selects MORE tests. No map at all — first run, evicted cache, an
-  # unresolvable sha — means the full suite.
+  # THE FULL SUITE RUNS IN THREE SHARDS (docs/decisions/
+  # the-full-python-suite-runs-in-shards.md). On one 2-core runner it took
+  # 10-14 minutes; bin/test-shard deals the test files into three jobs by
+  # their measured time. Each shard measures coverage without a floor, and
+  # `Run tests` combines the three data files and holds the 90% floor, so
+  # every full run (main, release, and every PR the selector sends to the
+  # full suite) still enforces it. A selective PR run passes --no-cov,
+  # because a subset cannot meet the floor.
   #
-  # What a selective PR run gives up is the coverage figure: it passes
-  # --no-cov, because a subset cannot meet the 90% floor. Every full run
-  # (main, release, and every PR the gate sends to the full suite) still
-  # enforces it. The job name is unchanged, so the required "Run tests"
-  # context reports exactly as before.
+  # The shards are a matrix, so their contexts carry a suffix and none is
+  # required. `Run tests` is the required context: it runs after them with
+  # `!cancelled()`, so a failed shard fails it rather than skipping it (a
+  # skipped required check counts as passing), and it still skips cleanly
+  # on a docs-only PR.
   #
   # A release PR runs one test file, not the suite. Its tree is the main
   # commit the push run already tested, plus VERSION and DEPLOY_STEPS, and the
@@ -193,25 +270,23 @@ jobs:
   # The push run on the merged release commit runs everything again, and that
   # is the run the "Release branch" ruleset reads
   # (docs/deployment.md, "Why the release PR skips the test suites").
-  test:
-    name: Run tests
+  test-shard:
+    name: Python tests (${{ matrix.shard }} of 3)
     runs-on: ubuntu-latest
     needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.release == 'true'
+    if: needs.changes.outputs.mode == 'full'
+    # uv compiles the env's bytecode while it installs, on every core. Left
+    # to the first import, two xdist workers on a cold venv compiled it in
+    # turn while the session had not started: ~50 s before any test ran.
     env:
-      TOXENV: test
+      UV_COMPILE_BYTECODE: "1"
+    strategy:
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
-      # A PR needs history back to the map's commit to diff against it;
-      # pushes run everything and need none. The 0 is quoted on purpose:
-      # `cond && 0 || 1` is always 1, because a bare 0 is falsy in an
-      # Actions expression. Unquoted, every PR fetched one commit, the
-      # selector could not resolve the map's sha, and every PR ran the full
-      # suite. tests/bin/test_select_tests.py guards it.
       - name: Check out the repository
         uses: actions/checkout@v7
-        with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
       - name: Set up Python (3.14)
         uses: actions/setup-python@v7
@@ -223,12 +298,79 @@ jobs:
           echo "SECRET_KEY=ci-test-secret-key" > .env
           echo "DJANGO_SETTINGS_MODULE=config.settings.development" >> .env
 
-      # The exact key never exists (test-map.yml saves under main's sha); the
-      # prefix picks the newest map main has saved. PRs only ever restore,
-      # so a PR's own run can never become another PR's map.
+      # The paths replace the env's default `tests/`; the floor waits for
+      # `Run tests`, which sees all three shards' coverage at once. The JUnit
+      # reports ride along so the weights can be re-recorded from CI's own
+      # timings. The schema comes from the models (--nomigrations); the shard
+      # that drew the migration tests runs them after, with migrations on,
+      # adding to the same coverage data (bin/test-shard says why).
+      - name: Install and run this shard's tests under tox
+        run: |
+          pip install tox tox-uv
+          # shellcheck disable=SC2046 # one test path per word, on purpose
+          tox -e test -- --nomigrations --cov-fail-under=0 --cov-report= \
+            --junit-xml="junit-shard${{ matrix.shard }}.xml" \
+            $(python bin/test-shard ${{ matrix.shard }} 3)
+          migrations=$(python bin/test-shard ${{ matrix.shard }} 3 --migrations)
+          if [ -n "$migrations" ]; then
+            # shellcheck disable=SC2086 # one test path per word, on purpose
+            tox exec -e test -- pytest -n 0 --cov-append --cov-fail-under=0 --cov-report= \
+              --junit-xml="junit-shard${{ matrix.shard }}-migrations.xml" $migrations
+          fi
+          mv .coverage ".coverage.shard${{ matrix.shard }}"
+
+      - name: Keep this shard's coverage data
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: |
+            .coverage.shard${{ matrix.shard }}
+            junit-shard${{ matrix.shard }}*.xml
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  test:
+    name: Run tests
+    runs-on: ubuntu-latest
+    needs: [changes, test-shard]
+    if: "!cancelled() && (needs.changes.outputs.code == 'true' || needs.changes.outputs.release == 'true')"
+    env:
+      TOXENV: test
+      MODE: ${{ needs.changes.outputs.mode }}
+
+    steps:
+      - name: The shards passed
+        if: env.MODE == 'full'
+        env:
+          SHARDS: ${{ needs.test-shard.result }}
+        run: |
+          echo "shards -> $SHARDS"
+          [ "$SHARDS" = success ]
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python (3.14)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Create .env
+        run: |
+          echo "SECRET_KEY=ci-test-secret-key" > .env
+          echo "DJANGO_SETTINGS_MODULE=config.settings.development" >> .env
+
+      - name: Fetch the shards' coverage data
+        if: env.MODE == 'full'
+        uses: actions/download-artifact@v7
+        with:
+          pattern: coverage-shard-*
+          merge-multiple: true
+
+      # Same newest-map rule as the selector in `changes`.
       - name: Restore the testmon map from main
-        id: map
-        if: github.event_name == 'pull_request' && needs.changes.outputs.release != 'true'
+        if: env.MODE == 'affected'
         uses: actions/cache/restore@v6
         with:
           path: .testmondata
@@ -236,31 +378,10 @@ jobs:
           restore-keys: |
             testmon-main-
 
-      - name: Choose the full suite or the affected tests
-        id: select
-        if: github.event_name == 'pull_request' || needs.changes.outputs.release == 'true'
-        env:
-          MATCHED_KEY: ${{ steps.map.outputs.cache-matched-key }}
-          RELEASE: ${{ needs.changes.outputs.release }}
-        run: |
-          if [ "$RELEASE" = true ]; then
-            echo "release PR: the deploy-steps test only"
-            echo "mode=release" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -z "$MATCHED_KEY" ]; then
-            echo "full suite: no testmon map restored"
-            echo "mode=full" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          python bin/select-tests --since "${MATCHED_KEY#testmon-main-}" --github-output
-
       # A --testmon run must measure with coverage's ctrace core; the
       # default sys.monitoring core records each line for one test only
       # (tests/conftest.py refuses to start without it).
       - name: Install and run tox
-        env:
-          MODE: ${{ steps.select.outputs.mode || 'full' }}
         run: |
           pip install tox tox-uv
           if [ "$MODE" = release ]; then
@@ -268,5 +389,12 @@ jobs:
           elif [ "$MODE" = affected ]; then
             COVERAGE_CORE=ctrace tox -- --testmon --no-cov
           else
-            tox
+            tox exec -e test -- coverage combine .coverage.shard1 .coverage.shard2 .coverage.shard3
+            tox exec -e test -- coverage report --skip-covered --skip-empty
+            # CI's own timings, for rebalancing the split: when the shards
+            # drift apart, copy the printed weights into tests/shard-weights.json.
+            tox exec -e test -- python bin/test-shard --record junit-shard*.xml
+            echo "::group::Shard weights from this run"
+            cat tests/shard-weights.json
+            echo "::endgroup::"
           fi

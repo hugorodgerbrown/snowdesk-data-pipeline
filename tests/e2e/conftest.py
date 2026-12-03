@@ -15,21 +15,24 @@ Fixtures defined here:
     handler rejects.
 
 ``_load_test_data``
-    Function-scoped fixture that seeds the navigable test dataset (via
-    ``seed_test_dataset`` — ``loaddata eaws_CH`` + ``import_resorts
-    --commit`` + ``seed_test_data --all --commit``) before each e2e test.  The seed happens inside
-    ``django_db_blocker.unblock()`` after the ``transactional_db`` fixture has
-    flushed the database (which it does at the start of every
-    transaction-enabled test).  The canonical bulletin URL
-    ``/ch-4115/martigny-verbier/2026-04-08/`` is present in the seeded data
-    and is used by the share-button smoke test.
+    Function-scoped fixture that puts the navigable test dataset (built by
+    ``seed_test_dataset`` — ``loaddata`` of the EAWS fixtures +
+    ``import_resorts --commit`` + ``seed_test_data --all --commit``) in the
+    database before each e2e test that asks for it. The canonical bulletin
+    URL ``/ch-4115/martigny-verbier/2026-04-08/`` is present in the seeded
+    data and is used by the share-button smoke test.
 
     Why function-scoped rather than session-scoped: pytest-django's
     ``transactional_db`` fixture (which ``live_server`` implicitly requests
-    via ``_live_server_helper``) calls ``flush`` to clear the DB before each
-    test.  Loading data at session start would be washed away by that flush.
-    Loading it function-scoped, AFTER the flush, ensures the rows are present
-    when the test body runs.
+    via ``_live_server_helper``) flushes the DB around every test, so data
+    loaded at session start would be washed away.
+
+    The seed takes ~7 s and used to run for every test. Now the first test
+    on each worker seeds and copies the result into an in-memory SQLite
+    snapshot; every later test restores that copy with SQLite's backup API
+    in milliseconds. It only restores into an empty database: a test whose
+    other fixtures wrote rows first (``favourites_page`` makes its account
+    before this runs) gets a real seed on top of them, as before.
 
 ``pwa_page`` (SNOW-389)
     The real-service-worker lifecycle fixture — see its docstring below.
@@ -56,6 +59,11 @@ Fixtures defined here:
     Terrarium PNG, and anything else refused. No service worker, so no
     request slips past the routes.
 
+``_offline_basemap`` (autouse)
+    For any test using ``page``, answers the basemap's style with a
+    one-layer fixture and refuses every other request off the live
+    server, so no journey downloads or draws third-party tiles.
+
 ``no_script_page`` (SNOW-616)
     The same, with ``java_script_enabled=False``. The project position is
     that JavaScript is progressive enhancement and core functionality must
@@ -69,6 +77,7 @@ Fixtures defined here:
 from __future__ import annotations
 
 import re
+import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -77,7 +86,9 @@ from typing import Any
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
+from django.db import connection
 from django.test import Client
 from playwright.sync_api import Browser, BrowserContext, Page, Route
 from pytest_django.live_server_helper import LiveServer
@@ -157,23 +168,89 @@ def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
+_BASEMAP_FIXTURE = Path(__file__).resolve().parent / "fixtures" / "basemap"
+
+
+@pytest.fixture(autouse=True)
+def _offline_basemap(request: pytest.FixtureRequest, settings: Any) -> None:
+    """Answer every request off the live server for a test that uses ``page``.
+
+    No journey here is about the basemap's own tiles, yet each one that
+    opened the map downloaded swisstopo's and drew them in software WebGL:
+    on a two-core CI runner that alone took a favourites journey from about
+    20 s to 80 s. The basemap's style is answered with a one-layer style
+    (with an attribution, for the credits the full-map journey reads),
+    glyph ranges with an empty PBF (a refused one errors the label tiles
+    and the map never reports itself loaded), and everything else off the
+    server is refused. Snowdesk's own layers come from the live server and
+    are untouched. Fixtures that build their own context
+    (``map_3d_page``, ``no_script_page``) route it themselves or have no
+    map. A service worker's own fetches are not routed; only
+    ``pwa_page`` runs one, and its journey reads no tile.
+
+    Args:
+        request: pytest's fixture request, to see whether ``page`` is used.
+        settings: pytest-django's settings fixture.
+
+    """
+    if "page" not in request.fixturenames:
+        return
+    page: Page = request.getfixturevalue("page")
+    live_server: LiveServer = request.getfixturevalue("live_server")
+    context = page.context
+    style = (_BASEMAP_FIXTURE / "style.json").read_text(encoding="utf-8")
+    server = re.escape(live_server.url)
+    # Routes match last-registered first: the refusal goes in first.
+    context.route(re.compile(rf"^(?!{server})https?://"), lambda route: route.abort())
+    context.route(
+        settings.BASEMAP_STYLES[settings.BASEMAP],
+        lambda route: route.fulfill(body=style, content_type="application/json"),
+    )
+    context.route(
+        re.compile(r"^https://glyphs\.invalid/"),
+        lambda route: route.fulfill(body=b"", content_type="application/x-protobuf"),
+    )
+
+
+def _raw_connection() -> sqlite3.Connection:
+    """Return the test thread's open ``sqlite3`` connection to the test DB.
+
+    Asked for afresh each time: a management command can close Django's
+    connection, so one fetched before the seed may be closed after it.
+    """
+    connection.ensure_connection()
+    raw = connection.connection
+    assert isinstance(raw, sqlite3.Connection)
+    return raw
+
+
+# This worker's copy of the freshly seeded database, taken by the first
+# ``_load_test_data`` that seeds an empty one (see the module docstring).
+_seeded_snapshot: sqlite3.Connection | None = None
+
+
 @pytest.fixture()
 def _load_test_data(django_db_blocker: Any) -> None:
-    """Seed the navigable test dataset before each e2e test.
+    """Put the navigable test dataset in the database before an e2e test.
 
-    Builds the dataset via ``seed_test_dataset`` (``loaddata eaws_CH`` +
-    ``import_resorts --commit`` +
-    ``seed_test_data --all --commit``) — the factory path that replaced the old
-    ``loaddata test_data`` fixture.
-
-    Must be function-scoped because ``transactional_db`` (used implicitly
-    by ``live_server``) calls ``flush`` at the start of every test, wiping
-    any session-scoped pre-load.  Running at function scope, after
-    ``transactional_db`` setup, ensures the rows are visible to the live
-    server thread when the test body executes.
+    Restores this worker's snapshot of a fresh seed when the database is
+    empty, and otherwise seeds for real (taking the snapshot the first time
+    it seeds an empty database). The test DB is a file (``E2E_TEST_DB``), so
+    the live-server thread's own connection sees the restored rows.
     """
+    global _seeded_snapshot  # noqa: PLW0603 -- one snapshot per worker process, by design
     with django_db_blocker.unblock():
-        seed_test_dataset()
+        empty = not User.objects.exists()
+        if empty and _seeded_snapshot is not None:
+            _seeded_snapshot.backup(_raw_connection())
+        else:
+            seed_test_dataset()
+            if empty:
+                _seeded_snapshot = sqlite3.connect(":memory:")
+                _raw_connection().backup(_seeded_snapshot)
+    # The restore swaps every table under Django's feet, content types
+    # included, so drop the ids it has cached for them.
+    ContentType.objects.clear_cache()
     # The ratings API caches its payload server-side (cache.get_or_set keyed on
     # country/date). LocMemCache persists across tests in one process, so a
     # prior test that hit /api/ratings/ against the empty (pre-load) DB would

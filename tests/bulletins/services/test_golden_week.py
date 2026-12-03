@@ -34,7 +34,12 @@ import pytest
 from django.core.management import call_command
 from pytest_django import DjangoDbBlocker
 
-from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
+from apps.bulletins.models import (
+    Bulletin,
+    PipelineRun,
+    RegionBulletin,
+    RegionDayRating,
+)
 from apps.bulletins.services.day_rating import target_day_for_valid_from
 from apps.bulletins.services.golden_week import (
     GOLDEN_WEEK_LENGTH,
@@ -238,22 +243,6 @@ class TestRegionPartition:
                 )
 
 
-@pytest.mark.django_db
-class TestGoldenWeekDryRun:
-    """Dry-running the week leaves the database unchanged."""
-
-    @pytest.fixture(autouse=True)
-    def _regions(self) -> None:
-        """Load the four region fixtures the week's bulletins reference."""
-        call_command("loaddata", *_REGION_FIXTURES, verbosity=0)
-
-    def test_dry_run_writes_nothing(self) -> None:
-        """Without --commit the command creates no rows at all."""
-        call_command("seed_test_week", verbosity=0)
-        assert Bulletin.objects.count() == 0
-        assert RegionDayRating.objects.count() == 0
-
-
 @pytest.fixture(scope="class")
 def _loaded_golden_week(
     django_db_setup: None,
@@ -290,6 +279,30 @@ class TestGoldenWeekLoad:
         """--commit persists one Bulletin per selected record, none failed."""
         expected = sum(len(records) for records in selected.values())
         assert Bulletin.objects.count() == expected
+
+    def test_commit_records_a_successful_run(self) -> None:
+        """The load is recorded as one successful ``seed_test_week`` run."""
+        run = PipelineRun.objects.get()
+        assert run.status == PipelineRun.Status.SUCCESS
+        assert run.records_created == Bulletin.objects.count()
+        assert run.triggered_by.startswith("seed_test_week:")
+
+    def test_rerun_updates_rather_than_duplicating(self) -> None:
+        """Loading twice is idempotent — the second run updates in place.
+
+        ``upsert_bulletin`` keys on ``bulletinID``, so re-seeding a populated
+        database must not multiply the corpus. The second load's writes roll
+        back with this test, so the other tests still read the first load.
+        """
+        first = Bulletin.objects.count()
+
+        call_command("seed_test_week", commit=True, verbosity=0)
+        assert Bulletin.objects.count() == first
+
+        latest = PipelineRun.objects.order_by("-started_at").first()
+        assert latest is not None
+        assert latest.records_created == 0
+        assert latest.records_updated == first
 
     def test_every_loaded_bulletin_has_a_current_render_model(self) -> None:
         """No bulletin lands with the version-0 error sentinel."""

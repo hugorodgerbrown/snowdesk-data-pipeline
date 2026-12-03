@@ -13,7 +13,10 @@ Covers the command contract from ``docs/management-commands.md``:
 
 The corpus's own invariants (target-day resolution, region partitioning,
 morning supersession, danger spread) live in
-``tests/bulletins/services/test_golden_week.py``.
+``tests/bulletins/services/test_golden_week.py``, and so do the ``--commit``
+assertions (the run is recorded, a rerun updates in place): they read the
+one committed load that module's ``TestGoldenWeekLoad`` already does, rather
+than paying ~15 s for a second identical load here.
 """
 
 from __future__ import annotations
@@ -61,18 +64,6 @@ def one_slf_record() -> dict:
     return select_records(SOURCE_SLF)[0]
 
 
-@pytest.fixture(scope="class")
-def _loaded_golden_week(
-    _regions: None,
-    django_db_blocker: DjangoDbBlocker,
-) -> Iterator[None]:
-    """Perform the first committed load once for the commit-contract tests."""
-    del _regions
-    with django_db_blocker.unblock():
-        call_command("seed_test_week", commit=True, verbosity=0)
-    yield
-
-
 @pytest.mark.django_db
 class TestGuards:
     """The command refuses to run outside the situations it is safe in."""
@@ -115,37 +106,6 @@ class TestReadOnlyByDefault:
         assert "2026-02-09" in buffer
         assert "2026-02-15" in buffer
         assert "record(s) would be loaded" in buffer
-
-
-@pytest.mark.django_db
-@pytest.mark.xdist_group(name="seed_week_commit")
-@pytest.mark.usefixtures("_loaded_golden_week")
-class TestCommit:
-    """--commit persists the corpus and records the run."""
-
-    def test_commit_creates_bulletins_and_a_successful_run(self) -> None:
-        """Rows are written and the PipelineRun is marked successful."""
-        assert Bulletin.objects.exists()
-        run = PipelineRun.objects.get()
-        assert run.status == PipelineRun.Status.SUCCESS
-        assert run.records_created == Bulletin.objects.count()
-        assert run.triggered_by.startswith("seed_test_week:")
-
-    def test_rerun_updates_rather_than_duplicating(self) -> None:
-        """Loading twice is idempotent — the second run updates in place.
-
-        ``upsert_bulletin`` keys on ``bulletinID``, so re-seeding a populated
-        database must not multiply the corpus.
-        """
-        first = Bulletin.objects.count()
-
-        call_command("seed_test_week", commit=True, verbosity=0)
-        assert Bulletin.objects.count() == first
-
-        latest = PipelineRun.objects.order_by("-started_at").first()
-        assert latest is not None
-        assert latest.records_created == 0
-        assert latest.records_updated == first
 
 
 @pytest.mark.django_db
