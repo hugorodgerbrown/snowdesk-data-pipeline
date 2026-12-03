@@ -59,8 +59,8 @@
  *   buildSummitEntries(summits, strings, locale)
  *     SAC's summits and huts as rows (SNOW-1294), from /api/ski-summits.json,
  *     listed under "Summits" and matched by name. Each carries the summit's
- *     ``key``, ``lon`` and ``lat``. Ranked under a region or resort that
- *     matches as well (TYPE_RANK).
+ *     ``key``, ``lon`` and ``lat``. Ranked under a resort, pin or place,
+ *     and over a region (TYPE_RANK).
  *   buildPlaceEntries(places, villageLabel)
  *     Listed places — villages staff added without curating them into a
  *     resort (SNOW-1608) — as rows, from /api/places.json, listed under
@@ -513,20 +513,44 @@
   }
 
   /**
-   * Where a row's kind falls among rows that match equally well: lower
-   * first. SNOW-1294: there are ~1,800 summits against a few hundred
-   * regions and resorts, so a summit is listed under a region or resort
-   * scored the same — "Davos" is first the region, then any summit named
-   * for it. A summit still beats a weaker match of any kind: a typed peak's
-   * name is not pushed below a region that merely contains the letters.
+   * Where a row's kind falls among rows matched on their own name: lower
+   * first. Hugo, 3 Dec 2026: "Resorts should be at the top. Regions are
+   * very much secondary." Nobody searches for a bulletin region by name,
+   * and the non-Swiss ones ("Alpi dello Stubai meridionali") mean nothing
+   * to a reader, so "Mer" opens on Méribel, not on Mercantour and four
+   * Italian regions that contain "meridionale".
    *
-   * SNOW-1608: a place ranks under a resort or region scored the same — a
-   * resort of the same name always leads — and over a summit, since a
-   * village is where a reader stays.
+   * So a resort leads, then the reader's own dropped pins, then a listed
+   * place (SNOW-1608; a resort of the same name still leads it), then a
+   * summit (SNOW-1294), and a region last. The kind outranks how well the
+   * name matched: a resort whose name merely contains what you typed sits
+   * over a region whose name starts with it. It does not outrank a row
+   * matched only on a field you cannot see (``NAME_MATCH``): "Vanoise"
+   * still opens on the region named Vanoise, then the resorts in it.
    *
    * @type {Object<string, number>}
    */
-  var TYPE_RANK = { place: 1, summit: 2 };
+  var TYPE_RANK = { resort: 0, pin: 1, place: 2, summit: 3, region: 4 };
+
+  /**
+   * The worst ``matchScore`` that is still a match on the row's own name.
+   * Rows scoring above it matched on something not drawn on the row (its
+   * region id, its L2, its parent's name) and rank under every name match,
+   * whatever their kind.
+   *
+   * @type {number}
+   */
+  var NAME_MATCH = 1;
+
+  /**
+   * A row's ``TYPE_RANK``, with an unknown kind ranked as a resort.
+   *
+   * @param {SearchEntry} entry
+   * @returns {number}
+   */
+  function typeRank(entry) {
+    return TYPE_RANK[entry.type] || 0;
+  }
 
   /**
    * How well ``entry`` answers ``q``: lower is better, -1 is no match.
@@ -585,8 +609,11 @@
     });
     scored.sort(function (a, b) {
       return (
+        Number(a.score > NAME_MATCH) - Number(b.score > NAME_MATCH) ||
+        // Among name matches the kind comes first; among the rest, the
+        // score's own order already says the row the query named leads.
+        (a.score <= NAME_MATCH ? typeRank(a.item) - typeRank(b.item) : 0) ||
         a.score - b.score ||
-        (TYPE_RANK[a.item.type] || 0) - (TYPE_RANK[b.item.type] || 0) ||
         a.item.primary.localeCompare(b.item.primary) ||
         a.item.regionID.localeCompare(b.item.regionID) ||
         String(a.item.uuid || '').localeCompare(String(b.item.uuid || '')) ||

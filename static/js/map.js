@@ -13009,8 +13009,10 @@
 
     const pinnedResortResults = () => searchCore.buildPinnedResortEntries(favouritesFeedProps || []);
 
-    // SNOW-1264: dropped pins lead the empty field, under "Pinned places"
-    // (Hugo, 28 Oct: a favourite is a shortcut to somewhere on the map).
+    // SNOW-1264: dropped pins join the empty field, under "Pinned places"
+    // (Hugo, 28 Oct: a favourite is a shortcut to somewhere on the map),
+    // below the pinned resorts since 3 Dec (Hugo: "Resorts should be at the
+    // top"), and over the pinned regions.
     // SNOW-1229 had declined listing them here because typing could not
     // find one; a named pin is now matched by its name too.
 
@@ -13050,8 +13052,8 @@
         : [];
       return [
         { heading: suggestions ? suggestions.heading : '', items: popular },
-        { heading: MAP_STRINGS['search-group-pinned-places'], items: pinEntries() },
         { heading: MAP_STRINGS['search-group-pinned-resorts'], items: pinnedResorts },
+        { heading: MAP_STRINGS['search-group-pinned-places'], items: pinEntries() },
         { heading: MAP_STRINGS['search-group-pinned'], items: pinnedResults() },
       ];
     };
