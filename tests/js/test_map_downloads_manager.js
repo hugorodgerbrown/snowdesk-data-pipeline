@@ -223,7 +223,7 @@ function buildFixture() {
     </template>
     <ul id="basemap-menu" hidden>
       <li role="none">
-        <button type="button" data-basemap-key="openfreemap_liberty" aria-checked="true">OpenFreeMap</button>
+        <button type="button" data-basemap-key="ign_plan" aria-checked="true">IGN (FR)</button>
       </li>
       <li role="none">
         <button type="button" data-basemap-key="swisstopo_winter" aria-checked="false">Swisstopo (CH)</button>
@@ -1575,12 +1575,12 @@ describe('one action is an icon, more than one is a menu (SNOW-XXX)', () => {
 describe('the two lists (SNOW-XXX — grouped by what is here)', () => {
   it('heads them "On this device" and "Not on this device"', async () => {
     seed({
-      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'openfreemap_liberty' }],
+      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'ign_plan' }],
     });
     await loadModule();
     // One area here, one only on the account.
     window.pwaBasemapDownloads.areas.mockResolvedValueOnce([
-      { id: 'region-CH-1000', name: 'Aletsch', bytes: 40 * MB, basemapKey: 'openfreemap_liberty' },
+      { id: 'region-CH-1000', name: 'Aletsch', bytes: 40 * MB, basemapKey: 'ign_plan' },
       { id: 'region-CH-2000', name: 'Pays d\'Enhaut', bytes: 0, onDevice: false, synced: true },
     ]);
     openSheet();
@@ -1594,7 +1594,7 @@ describe('the two lists (SNOW-XXX — grouped by what is here)', () => {
     // sort by presence now, so the basemap lives on the row it describes —
     // as a word only, because a dot in the offline surfaces means status.
     seed({
-      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'openfreemap_liberty' }],
+      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'ign_plan' }],
     });
     await loadModule();
     openSheet();
@@ -1602,7 +1602,7 @@ describe('the two lists (SNOW-XXX — grouped by what is here)', () => {
 
     expect(document.querySelector('#map-downloads-sheet .basemap-identity-fill')).toBeNull();
     expect(document.querySelector('#map-downloads-sheet [data-row-meta]').textContent).toBe(
-      'Region · OpenFreeMap',
+      'Region · IGN (FR)',
     );
   });
 
@@ -1654,7 +1654,7 @@ describe('the two lists (SNOW-XXX — grouped by what is here)', () => {
     // total went with them: the panel states what this device holds once,
     // at the top, and a second figure per group invited adding them up.
     seed({
-      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'openfreemap_liberty' }],
+      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'ign_plan' }],
     });
     await loadModule();
     openSheet();
@@ -1756,7 +1756,7 @@ describe("a row's name frames its area (SNOW-811)", () => {
   it('stamps the basemap the area was downloaded against (SNOW-835)', async () => {
     // Which is what makes the press switch to it before framing: the
     // downloaded-squares overlay draws only the ACTIVE basemap's tiles, so
-    // a Swisstopo area framed while the map is on OpenFreeMap arrives at
+    // a Swisstopo area framed while the map is on IGN (FR) arrives at
     // ground with nothing on it. What the attribute then DOES is
     // tests/js/test_row_focus.js's, which owns the shared click.
     seed({
@@ -1894,7 +1894,7 @@ describe('an area that cannot render (SNOW-844)', () => {
         band: [10, 14],
         bytes: 40 * MB,
         savedAt: '2026-08-01T10:00:00.000Z',
-        basemapKey: 'openfreemap_liberty',
+        basemapKey: 'ign_plan',
         deps: deps,
       },
     ];
@@ -1927,7 +1927,7 @@ describe('an area that cannot render (SNOW-844)', () => {
     await settle();
 
     const row = firstRowElement();
-    expect(row.querySelector('[data-row-meta]').textContent).toBe('Region · OpenFreeMap');
+    expect(row.querySelector('[data-row-meta]').textContent).toBe('Region · IGN (FR)');
     // SNOW-1582: a green row says neither "Download failed" nor View log.
     expect(row.textContent).not.toContain('Download failed');
     expect(row.querySelector('[data-row-log-link]')).toBeNull();
@@ -1955,7 +1955,7 @@ describe('an area that cannot render (SNOW-844)', () => {
     // row is a normal download again.
     await settle();
     expect(firstRowElement().querySelector('[data-row-meta]').textContent).toBe(
-      'Region · OpenFreeMap',
+      'Region · IGN (FR)',
     );
   });
 
@@ -1999,7 +1999,7 @@ describe('an area that cannot render (SNOW-844)', () => {
           band: [10, 14],
           bytes: 40 * MB,
           savedAt: '2026-08-01T10:00:00.000Z',
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
         },
       ],
     });
@@ -2159,7 +2159,7 @@ describe('an area holding more than one map (SNOW-1478)', () => {
   const OFM_STYLE = 'https://tiles.example.invalid/liberty.json';
   const SWISS_STYLE = 'https://swiss.example.invalid/winter.json';
 
-  /** A custom area across the border, saved on Swisstopo and OpenFreeMap. */
+  /** A custom area across the border, saved on Swisstopo and IGN (FR). */
   function crossBorder() {
     return [
       {
@@ -2173,7 +2173,7 @@ describe('an area holding more than one map (SNOW-1478)', () => {
         deps: [SWISS_STYLE],
         basemaps: [
           { key: 'swisstopo_winter', template: [['s']], deps: [SWISS_STYLE] },
-          { key: 'openfreemap_liberty', template: [['o']], deps: [OFM_STYLE] },
+          { key: 'ign_plan', template: [['o']], deps: [OFM_STYLE] },
         ],
       },
     ];
@@ -2212,7 +2212,7 @@ describe('an area whose bulletins are behind (SNOW-932)', () => {
           band: [10, 14],
           bytes: 12 * MB,
           savedAt: '2026-08-01T10:00:00.000Z',
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
           contentIncomplete: true,
         },
         extra || {},
@@ -2261,7 +2261,7 @@ describe('an area whose bulletins are behind (SNOW-932)', () => {
 
     const row = firstRowElement();
     expect(row.querySelector('[data-row-meta]').textContent).toBe(
-      'Custom area · OpenFreeMap',
+      'Custom area · IGN (FR)',
     );
   });
 });
@@ -2278,7 +2278,7 @@ describe('how fresh an area\'s bulletins are (SNOW-1139)', () => {
           band: [10, 14],
           bytes: 12 * MB,
           savedAt: '2026-08-01T10:00:00.000Z',
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
         },
         extra || {},
       ),
@@ -2302,7 +2302,7 @@ describe('how fresh an area\'s bulletins are (SNOW-1139)', () => {
 
     const day = window.pwaCachedStampCore.formatDay(contentAt);
     expect(firstRowElement().querySelector('[data-row-meta]').textContent).toBe(
-      `Custom area · OpenFreeMap · Bulletins saved ${day}`,
+      `Custom area · IGN (FR) · Bulletins saved ${day}`,
     );
   });
 
@@ -2313,7 +2313,7 @@ describe('how fresh an area\'s bulletins are (SNOW-1139)', () => {
     await settle();
 
     expect(firstRowElement().querySelector('[data-row-meta]').textContent).toBe(
-      'Custom area · OpenFreeMap',
+      'Custom area · IGN (FR)',
     );
   });
 
@@ -2343,7 +2343,7 @@ describe('"Sync now" (SNOW-951)', () => {
           band: [10, 14],
           bytes: 12 * MB,
           savedAt: '2026-08-01T10:00:00.000Z',
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
         },
         extra || {},
       ),
@@ -2359,7 +2359,7 @@ describe('"Sync now" (SNOW-951)', () => {
         band: [10, 14],
         bytes: 40 * MB,
         savedAt: '2026-08-01T10:00:00.000Z',
-        basemapKey: 'openfreemap_liberty',
+        basemapKey: 'ign_plan',
       },
     ];
   }
@@ -2707,7 +2707,7 @@ describe('the budget readout', () => {
     // stated nowhere else on the panel — so it is a real image with a real
     // description, built from the same segments it paints.
     seed({
-      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'openfreemap_liberty' }],
+      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'ign_plan' }],
       'basemap.customAreas': [{ ...CUSTOM_AREAS[0], basemapKey: 'swisstopo_winter' }],
       'basemap.budgetMb': 500,
     });
@@ -2719,10 +2719,10 @@ describe('the budget readout', () => {
     expect(track.getAttribute('role')).toBe('img');
     expect(track.hasAttribute('aria-hidden')).toBe(false);
     // Largest first, matching the paint order — Swisstopo's 120 MB before
-    // OpenFreeMap's 40 MB, which is budgetSegments' own ordering and NOT
+    // IGN (FR)'s 40 MB, which is budgetSegments' own ordering and NOT
     // the group headings' picker order.
     expect(track.getAttribute('aria-label')).toBe(
-      'Space used, by basemap: Swisstopo (CH) 120 MB, OpenFreeMap 40.0 MB',
+      'Space used, by basemap: Swisstopo (CH) 120 MB, IGN (FR) 40.0 MB',
     );
   });
 
@@ -2730,7 +2730,7 @@ describe('the budget readout', () => {
     // The rows carry no basemap dot (a dot in the offline surfaces means
     // status), so per-basemap colours in the bar would have no key.
     seed({
-      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'openfreemap_liberty' }],
+      'basemap.regions': [{ ...REGIONS[0], basemapKey: 'ign_plan' }],
       'basemap.customAreas': [{ ...CUSTOM_AREAS[0], basemapKey: 'swisstopo_winter' }],
       'basemap.budgetMb': 500,
     });
@@ -2794,8 +2794,8 @@ describe('account-only rows (SNOW-749)', () => {
       areas: vi.fn(async () => areas),
       evict: vi.fn(async () => {}),
       rename: vi.fn(async () => true),
-      basemapLabel: vi.fn(() => 'OpenFreeMap'),
-      basemapOrder: vi.fn(() => ['openfreemap_liberty']),
+      basemapLabel: vi.fn(() => 'IGN (FR)'),
+      basemapOrder: vi.fn(() => ['ign_plan']),
     };
   }
 
@@ -2806,7 +2806,7 @@ describe('account-only rows (SNOW-749)', () => {
     onDevice: false,
     synced: true,
     regionId: 'CH-1000',
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
 
   const HERE_AND_SYNCED = {
@@ -2816,7 +2816,7 @@ describe('account-only rows (SNOW-749)', () => {
     savedAt: '2026-08-01T10:00:00.000Z',
     onDevice: true,
     synced: true,
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
 
   beforeEach(() => {
@@ -3029,7 +3029,7 @@ describe('account-only rows (SNOW-749)', () => {
     onDevice: false,
     synced: true,
     bbox: [7.9, 46.4, 8.1, 46.6],
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
 
   it('restores a custom area as the same area, not a new framing (SNOW-1136)', async () => {
@@ -3119,7 +3119,7 @@ describe('account-only rows (SNOW-749)', () => {
       installAreas([{ ...ACCOUNT_ONLY_REGION, basemapKey: 'swisstopo_winter' }]);
       window.pwaBasemapDownloads.activeBasemapKey = vi.fn(() => activeKey);
       window.pwaBasemapDownloads.basemapLabel = vi.fn((key) =>
-        key === 'swisstopo_winter' ? 'Swisstopo (CH)' : 'OpenFreeMap',
+        key === 'swisstopo_winter' ? 'Swisstopo (CH)' : 'IGN (FR)',
       );
       window.pwaRegionDownload = { start: vi.fn(async () => ({ started: true, reason: '' })) };
     }
@@ -3130,7 +3130,7 @@ describe('account-only rows (SNOW-749)', () => {
     });
 
     it('asks first, naming both basemaps', async () => {
-      installWithActive('openfreemap_liberty');
+      installWithActive('ign_plan');
       const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
       await loadModule();
       openSheet();
@@ -3140,13 +3140,13 @@ describe('account-only rows (SNOW-749)', () => {
       await settle();
 
       expect(confirmSpy).toHaveBeenCalledWith(
-        'Aletsch was downloaded for Swisstopo (CH). Download it for OpenFreeMap on this device?',
+        'Aletsch was downloaded for Swisstopo (CH). Download it for IGN (FR) on this device?',
       );
       expect(window.pwaRegionDownload.start).toHaveBeenCalledWith('CH-1000', { terrain: false });
     });
 
     it('does nothing when the answer is no', async () => {
-      installWithActive('openfreemap_liberty');
+      installWithActive('ign_plan');
       vi.spyOn(window, 'confirm').mockReturnValue(false);
       await loadModule();
       openSheet();
@@ -3416,8 +3416,8 @@ describe('the trash means this device (SNOW-749; SNOW-832; SNOW-1135)', () => {
           );
       }),
       rename: vi.fn(async () => true),
-      basemapLabel: vi.fn(() => 'OpenFreeMap'),
-      basemapOrder: vi.fn(() => ['openfreemap_liberty']),
+      basemapLabel: vi.fn(() => 'IGN (FR)'),
+      basemapOrder: vi.fn(() => ['ign_plan']),
     };
   }
 
@@ -3428,7 +3428,7 @@ describe('the trash means this device (SNOW-749; SNOW-832; SNOW-1135)', () => {
     savedAt: '2026-08-01T10:00:00.000Z',
     onDevice: true,
     synced: true,
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
 
   beforeEach(() => {
@@ -3550,7 +3550,7 @@ describe('Forget, on an account-only row (SNOW-1135)', () => {
     onDevice: false,
     synced: true,
     regionId: 'CH-1000',
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
 
   beforeEach(() => {
@@ -3559,8 +3559,8 @@ describe('Forget, on an account-only row (SNOW-1135)', () => {
       areas: vi.fn(async () => [{ ...ACCOUNT_ONLY }]),
       evict: vi.fn(async () => {}),
       rename: vi.fn(async () => true),
-      basemapLabel: vi.fn(() => 'OpenFreeMap'),
-      basemapOrder: vi.fn(() => ['openfreemap_liberty']),
+      basemapLabel: vi.fn(() => 'IGN (FR)'),
+      basemapOrder: vi.fn(() => ['ign_plan']),
     };
     window.pwaDownloadsSync = {
       isEnabled: vi.fn(() => true),
@@ -4460,7 +4460,7 @@ describe('terrain data (SNOW-1072)', () => {
         z: { 12: { 1455: [2130, 2131] } },
         bytes: 40 * MB,
         savedAt: '2026-08-01T10:00:00.000Z',
-        basemapKey: 'openfreemap_liberty',
+        basemapKey: 'ign_plan',
         deps: [STYLE_URL],
         ...(extra || {}),
       },
@@ -4496,7 +4496,7 @@ describe('terrain data (SNOW-1072)', () => {
     await settle();
 
     expect(firstRowElement().querySelector('[data-row-meta]').textContent).toBe(
-      'Region · OpenFreeMap',
+      'Region · IGN (FR)',
     );
   });
 
@@ -4509,7 +4509,7 @@ describe('terrain data (SNOW-1072)', () => {
     await settle();
 
     expect(firstRowElement().querySelector('[data-row-meta]').textContent).toBe(
-      'Region · OpenFreeMap',
+      'Region · IGN (FR)',
     );
   });
 
@@ -4596,12 +4596,12 @@ describe('terrain data (SNOW-1072)', () => {
     await settle();
 
     expect(firstRowElement().querySelector('[data-row-meta]').textContent).toBe(
-      'Region · OpenFreeMap',
+      'Region · IGN (FR)',
     );
   });
 
   it('reads an opted-in area on another basemap as complete without elevation tiles (SNOW-1453 review)', async () => {
-    // The real rule: the region is on OpenFreeMap, where 3D cannot draw,
+    // The real rule: the region is on IGN (FR), where 3D cannot draw,
     // so it holds no elevation tiles and is never judged on them.
     window.caches.urls = [STYLE_URL, ...CLASS_URLS];
     seed({ 'basemap.regions': region({ terrain: true }) });
@@ -4616,7 +4616,7 @@ describe('terrain data (SNOW-1072)', () => {
 
     expect(bridge.areaElevationTileUrls).toHaveBeenCalled();
     expect(firstRowElement().querySelector('[data-row-meta]').textContent).toBe(
-      'Region · OpenFreeMap',
+      'Region · IGN (FR)',
     );
   });
 
@@ -4643,7 +4643,7 @@ describe('"Download all" (SNOW-1140)', () => {
     onDevice: false,
     synced: true,
     regionId: 'CH-1000',
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
   const ACCOUNT_CUSTOM = {
     id: 'custom-a9',
@@ -4653,7 +4653,7 @@ describe('"Download all" (SNOW-1140)', () => {
     onDevice: false,
     synced: true,
     bbox: [7.9, 46.4, 8.1, 46.6],
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
   const HERE = {
     id: 'region-CH-2101',
@@ -4662,7 +4662,7 @@ describe('"Download all" (SNOW-1140)', () => {
     savedAt: '2026-08-01T10:00:00.000Z',
     onDevice: true,
     synced: true,
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
   };
 
   /**
@@ -4670,14 +4670,14 @@ describe('"Download all" (SNOW-1140)', () => {
    * records the running area on this device and frees it, broadcasting as
    * the real recorder does.
    */
-  function installPage(areas, activeKey = 'openfreemap_liberty') {
+  function installPage(areas, activeKey = 'ign_plan') {
     const page = { areas: areas.map((a) => ({ ...a })), busy: false, running: null };
     window.pwaBasemapDownloads = {
       areas: vi.fn(async () => page.areas.map((a) => ({ ...a }))),
       evict: vi.fn(async () => {}),
       rename: vi.fn(async () => true),
-      basemapLabel: vi.fn((key) => (key === 'swisstopo_winter' ? 'Swisstopo (CH)' : 'OpenFreeMap')),
-      basemapOrder: vi.fn(() => ['openfreemap_liberty', 'swisstopo_winter']),
+      basemapLabel: vi.fn((key) => (key === 'swisstopo_winter' ? 'Swisstopo (CH)' : 'IGN (FR)')),
+      basemapOrder: vi.fn(() => ['ign_plan', 'swisstopo_winter']),
       activeBasemapKey: vi.fn(() => activeKey),
       isBusy: vi.fn(() => page.busy),
     };
@@ -4798,7 +4798,7 @@ describe('"Download all" (SNOW-1140)', () => {
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(confirmSpy).toHaveBeenCalledWith(
       'Download 2 areas to this device? They download one at a time. 1 of them were saved ' +
-        'for another basemap and will download with OpenFreeMap.',
+        'for another basemap and will download with IGN (FR).',
     );
     expect(window.pwaRegionDownload.start).toHaveBeenCalled();
     // Run the queue out, so no listener outlives the test.
@@ -4919,8 +4919,8 @@ describe('the restore notice (SNOW-1140)', () => {
   function installAreas(areas) {
     window.pwaBasemapDownloads = {
       areas: vi.fn(async () => areas.map((a) => ({ ...a }))),
-      basemapLabel: vi.fn(() => 'OpenFreeMap'),
-      basemapOrder: vi.fn(() => ['openfreemap_liberty']),
+      basemapLabel: vi.fn(() => 'IGN (FR)'),
+      basemapOrder: vi.fn(() => ['ign_plan']),
     };
   }
 

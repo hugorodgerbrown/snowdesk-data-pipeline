@@ -147,7 +147,7 @@ function buildFixture() {
          data-resorts-url="/api/resorts.json"
          data-resorts-geojson-url="/api/resorts.geojson"
          data-community-reports-url="/api/community-reports.geojson"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>

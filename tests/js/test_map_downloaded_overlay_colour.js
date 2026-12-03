@@ -47,7 +47,7 @@ import { loadMapBundle } from './_load_map_bundle.js';
 const TEMPLATE_LIBERTY = 'https://tiles-liberty.example.invalid/{z}/{x}/{y}.pbf';
 const TEMPLATE_SWISSTOPO = 'https://tiles-swisstopo.example.invalid/{z}/{x}/{y}.pbf';
 
-const LIBERTY_COLOUR = 'rgb(1, 2, 3)';
+const IGN_COLOUR = 'rgb(1, 2, 3)';
 const SWISSTOPO_COLOUR = 'rgb(9, 8, 7)';
 const SYNC_OK_COLOUR = 'rgb(4, 5, 6)';
 
@@ -255,7 +255,7 @@ function buildFixture() {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>
@@ -267,10 +267,10 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="ign_plan"
           data-basemap-url="https://tiles.example.invalid/liberty.json"
           aria-checked="true"
-        >OpenFreeMap</button>
+        >IGN (FR)</button>
       </li>
       <li role="none">
         <button
@@ -335,8 +335,8 @@ beforeAll(async () => {
   buildFixture();
   restoreCanvas = stubCanvas2D();
   document.documentElement.style.setProperty(
-    '--color-basemap-openfreemap-liberty',
-    LIBERTY_COLOUR,
+    '--color-basemap-ign-plan',
+    IGN_COLOUR,
   );
   document.documentElement.style.setProperty(
     '--color-basemap-swisstopo-winter',
@@ -346,12 +346,12 @@ beforeAll(async () => {
 
   installDbStub(
     [
-      // A region downloaded under OpenFreeMap (openfreemap_liberty).
+      // A region downloaded under IGN (FR) (ign_plan).
       {
         region_id: 'CH-2101',
         name: 'Aletsch',
         template: TEMPLATE_LIBERTY,
-        basemapKey: 'openfreemap_liberty',
+        basemapKey: 'ign_plan',
         bytes: 1000,
         savedAt: '2026-08-01T10:00:00.000Z',
       },
@@ -425,7 +425,7 @@ describe('downloaded-areas overlay — this basemap filled, the others outlined'
     await waitFor(() => (mapStub.getCachedTilesData()?.features || []).length > 0);
 
     // SNOW-857 reverses SNOW-645's filter — see the module header. Two
-    // areas are downloaded, one under OpenFreeMap (active) and one under
+    // areas are downloaded, one under IGN (FR) (active) and one under
     // Swisstopo, and BOTH are now on the map. What SNOW-645 was protecting
     // against was two FILLS over the same ground; the other basemap's
     // square gets an outline instead, so `here` is what has to be right.
@@ -436,7 +436,7 @@ describe('downloaded-areas overlay — this basemap filled, the others outlined'
     const elsewhere = features.filter((f) => !f.properties.here);
     expect(here).toHaveLength(1);
     expect(elsewhere).toHaveLength(1);
-    expect(here[0].properties.basemapKey).toBe('openfreemap_liberty');
+    expect(here[0].properties.basemapKey).toBe('ign_plan');
     expect(elsewhere[0].properties.basemapKey).toBe('swisstopo_winter');
   });
 
@@ -449,7 +449,7 @@ describe('downloaded-areas overlay — this basemap filled, the others outlined'
     expect(mapStub.layers.get('cached-tiles-fill').filter)
       .toEqual(['==', ['get', 'here'], true]);
     expect(mapStub.layers.get('cached-tiles-fill')['fill-pattern'])
-      .toBe('cached-tiles-hatch-openfreemap_liberty');
+      .toBe('cached-tiles-hatch-ign_plan');
   });
 
   it('colours each outline by the basemap it was downloaded UNDER', async () => {
@@ -465,8 +465,8 @@ describe('downloaded-areas overlay — this basemap filled, the others outlined'
     const colour = mapStub.layers.get('cached-tiles-line')['line-color'];
     expect(colour[0]).toBe('match');
     expect(colour[1]).toEqual(['get', 'basemapKey']);
-    expect(colour).toContain('openfreemap_liberty');
-    expect(colour).toContain(LIBERTY_COLOUR);
+    expect(colour).toContain('ign_plan');
+    expect(colour).toContain(IGN_COLOUR);
     expect(colour).toContain('swisstopo_winter');
     expect(colour).toContain(SWISSTOPO_COLOUR);
     // Both line layers share one expression, so they cannot disagree.
@@ -490,19 +490,19 @@ describe('downloaded-areas overlay — this basemap filled, the others outlined'
   });
 
   it('registers the image the pattern names — an absent one paints nothing', async () => {
-    await waitFor(() => mapStub.images.has('cached-tiles-hatch-openfreemap_liberty'));
+    await waitFor(() => mapStub.images.has('cached-tiles-hatch-ign_plan'));
 
     // The identity colour lives in the hatch's PIXELS (the mark that lets
     // the squares share a polygon with the danger choropleth), so this is
     // where a wrong-basemap colour would actually show up.
-    const entry = mapStub.images.get('cached-tiles-hatch-openfreemap_liberty');
+    const entry = mapStub.images.get('cached-tiles-hatch-ign_plan');
     expect(hatchColour(entry)).toEqual([1, 2, 3]);
   });
 
   it('adds the hatch at pixelRatio 2, so the period is in device pixels', async () => {
-    await waitFor(() => mapStub.images.has('cached-tiles-hatch-openfreemap_liberty'));
+    await waitFor(() => mapStub.images.has('cached-tiles-hatch-ign_plan'));
 
-    const entry = mapStub.images.get('cached-tiles-hatch-openfreemap_liberty');
+    const entry = mapStub.images.get('cached-tiles-hatch-ign_plan');
     expect(entry.options).toEqual({ pixelRatio: 2 });
     expect(entry.image.width).toBe(globalThis.pwaHatchCore.SIZE);
   });
@@ -530,15 +530,15 @@ describe('downloaded-areas overlay — this basemap filled, the others outlined'
     expect(features.find((f) => f.properties.here).properties.basemapKey)
       .toBe('swisstopo_winter');
     expect(features.find((f) => !f.properties.here).properties.basemapKey)
-      .toBe('openfreemap_liberty');
+      .toBe('ign_plan');
     expect(hatchColour(mapStub.images.get('cached-tiles-hatch-swisstopo_winter')))
       .toEqual([9, 8, 7]);
 
-    mapStub.setActiveBasemap(TEMPLATE_LIBERTY, 'openfreemap_liberty');
+    mapStub.setActiveBasemap(TEMPLATE_LIBERTY, 'ign_plan');
     document.dispatchEvent(new CustomEvent('snowdesk:basemap-changed'));
     await waitFor(
       () => mapStub.layers.get('cached-tiles-fill')?.['fill-pattern']
-        === 'cached-tiles-hatch-openfreemap_liberty',
+        === 'cached-tiles-hatch-ign_plan',
     );
   });
 });
@@ -561,7 +561,7 @@ describe('downloaded-areas overlay — nothing downloaded under the active basem
     // no arms to build one from, and MapLibre rejects an empty `match`
     // outright — so the expression is only assembled when something is
     // actually on disk to discriminate between.
-    expect(mapStub.layers.get('cached-tiles-line')['line-color']).toBe(LIBERTY_COLOUR);
+    expect(mapStub.layers.get('cached-tiles-line')['line-color']).toBe(IGN_COLOUR);
   });
 });
 

@@ -115,7 +115,7 @@ function buildFixture() {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-terrain-filter-eligible="true"
          data-terrain-class-tile-url="${TILE_URL}"
          data-season-end="2026-05-31"></div>

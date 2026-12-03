@@ -8,7 +8,8 @@ download the way the product's owner does: on Martigny-Verbier, on the
 Swisstopo map, with the rollout flags on. On 12 Nov 2026 that broke in
 production in two ways no test saw:
 
-  - the winter map beyond the border (``map_beyond_switzerland``, SNOW-1460)
+  - the winter map beyond the border (SNOW-1460; behind the
+    ``map_beyond_switzerland`` flag until SNOW-1615)
     adds an ``osmclip://`` source the service worker cannot fetch, and the
     download listed it, so the area ended Incomplete after hundreds of
     failed fetches;
@@ -66,7 +67,7 @@ from tests.offline.conftest import (
 from tests.offline.fuzz import OfflineSubject
 
 # Every rollout flag that changes the map page, on for everyone.
-_FLAGS = ("map_beyond_switzerland", "map_3d", "map_modes", "route_drawing")
+_FLAGS = ("map_3d", "map_modes", "route_drawing")
 
 
 @pytest.fixture()

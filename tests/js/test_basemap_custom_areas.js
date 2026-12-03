@@ -186,7 +186,7 @@ function buildFixture() {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-season-end="2026-05-31"></div>
     <!-- SNOW-645: mapCustomDownloadControlInit's own guard clause requires
          every one of these to bind at all (map_custom_download.js:150) —
@@ -208,10 +208,10 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="ign_plan"
           data-basemap-url="https://tiles.example.invalid/liberty.json"
           aria-checked="false"
-        >OpenFreeMap</button>
+        >IGN (FR)</button>
       </li>
       <li role="none">
         <button
@@ -793,7 +793,7 @@ describe('re-banding an old base-layer bucket (SNOW-863)', () => {
   // missing" plan finds nothing to do and the extra z8/z9 tiles — 123 MB
   // of them — would sit there for the life of the install with no path out
   // short of a full reset. The bucket is dropped whole instead.
-  const BASE_BUCKET = 'snowdesk-basemap-pinned-base-openfreemap_liberty';
+  const BASE_BUCKET = 'snowdesk-basemap-pinned-base-ign_plan';
 
   /** Drive the plan the way `topUpBaseLayer` does, via the deps bundle. */
   async function plan() {
@@ -802,7 +802,7 @@ describe('re-banding an old base-layer bucket (SNOW-863)', () => {
 
   it('drops a bucket holding tiles the current band does not want', async () => {
     installDbStub({
-      'basemap.baseLayers': [{ basemapKey: 'openfreemap_liberty', bytes: 144 * MB }],
+      'basemap.baseLayers': [{ basemapKey: 'ign_plan', bytes: 144 * MB }],
     });
     cachesStub.buckets.set(BASE_BUCKET, new Set([
       // A z9 url from the old band — not in any z0-7 set, whatever the
@@ -819,7 +819,7 @@ describe('re-banding an old base-layer bucket (SNOW-863)', () => {
 
   it('drops the stale record with it, so its bytes leave the budget', async () => {
     const rows = installDbStub({
-      'basemap.baseLayers': [{ basemapKey: 'openfreemap_liberty', bytes: 144 * MB }],
+      'basemap.baseLayers': [{ basemapKey: 'ign_plan', bytes: 144 * MB }],
     });
     cachesStub.buckets.set(BASE_BUCKET, new Set([
       'https://tiles.example.invalid/9/266/181.pbf',
@@ -847,7 +847,7 @@ describe('which key picks the base layer band (SNOW-868)', () => {
   // in flight and `activeBasemapTileSources()` still returns the OUTGOING
   // style's templates. Tiles fetched in that window come from the
   // outgoing style, so the BAND has to be the outgoing style's too:
-  // picking it off the picker asks an OpenFreeMap style for the national
+  // picking it off the picker asks an IGN (FR) style for the national
   // z0-9 band — the 121 MB SNOW-868 exists to avoid — or asks a national
   // style for z0-7 and leaves the seam it was meant to close.
   //
@@ -902,14 +902,14 @@ describe('which key picks the base layer band (SNOW-868)', () => {
     installDbStub({});
     // The mirror image: picker says the default basemap (z0-7), the style
     // still renders swisstopo's hosts, whose band is z0-9.
-    switchBasemap('openfreemap_liberty');
+    switchBasemap('ign_plan');
     renderStyleWith(SWISSTOPO_TEMPLATE);
 
     const plan = await window.pwaBasemapDownloads.baseLayerPlan();
 
     expect(bandOf(plan.urls)).toEqual([0, 9]);
-    expect(plan.basemapKey).toBe('openfreemap_liberty');
-    expect(plan.areaId).toBe('base-openfreemap_liberty');
+    expect(plan.basemapKey).toBe('ign_plan');
+    expect(plan.areaId).toBe('base-ign_plan');
   });
 
   it('hands back the band key the record is written from', async () => {
@@ -917,7 +917,7 @@ describe('which key picks the base layer band (SNOW-868)', () => {
     // the number that lands in `basemap.baseLayers` — and a record has to
     // state the band that was FETCHED, not the one the picker implies.
     installDbStub({});
-    switchBasemap('openfreemap_liberty');
+    switchBasemap('ign_plan');
     renderStyleWith(SWISSTOPO_TEMPLATE);
 
     const plan = await window.pwaBasemapDownloads.baseLayerPlan();

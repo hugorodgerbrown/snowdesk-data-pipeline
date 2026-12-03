@@ -21,40 +21,50 @@ const core = self.pwaBasemapStyleCore;
 
 /** The catalogue as apps.trips.views._basemap_context emits it. */
 const CATALOGUE = {
-  openfreemap_liberty: 'https://tiles.openfreemap.org/styles/liberty',
   swisstopo_winter: 'https://vectortiles.geo.admin.ch/styles/winter/style.json',
+  ign_plan: 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json',
   basemap_at: 'https://mapsneu.wien.gv.at/basemapvectorneu/root.json',
 };
 
 describe('resolveBasemap', () => {
   it('picks the stored key when it is still in the catalogue', () => {
-    expect(core.resolveBasemap('swisstopo_winter', CATALOGUE, 'openfreemap_liberty'))
+    expect(core.resolveBasemap('ign_plan', CATALOGUE, 'swisstopo_winter'))
+      .toEqual({
+        key: 'ign_plan',
+        url: CATALOGUE.ign_plan,
+      });
+  });
+
+  it('falls back to the default when nothing is stored', () => {
+    expect(core.resolveBasemap(null, CATALOGUE, 'swisstopo_winter')).toEqual({
+      key: 'swisstopo_winter',
+      url: CATALOGUE.swisstopo_winter,
+    });
+  });
+
+  it('falls back to the default for a key that has left the catalogue', () => {
+    // A basemap removed since the reader last chose it. Not an error.
+    expect(core.resolveBasemap('swisstopo_light', CATALOGUE, 'swisstopo_winter'))
       .toEqual({
         key: 'swisstopo_winter',
         url: CATALOGUE.swisstopo_winter,
       });
   });
 
-  it('falls back to the default when nothing is stored', () => {
-    expect(core.resolveBasemap(null, CATALOGUE, 'openfreemap_liberty')).toEqual({
-      key: 'openfreemap_liberty',
-      url: CATALOGUE.openfreemap_liberty,
-    });
-  });
-
-  it('falls back to the default for a key that has left the catalogue', () => {
-    // A basemap removed since the reader last chose it. Not an error.
-    expect(core.resolveBasemap('swisstopo_light', CATALOGUE, 'openfreemap_liberty'))
+  it('opens a stored OpenFreeMap choice on the Winter map (SNOW-1615)', () => {
+    // A legacy choice: OpenFreeMap left the picker, the stored value stays
+    // in localStorage and is simply not in the catalogue any more.
+    expect(core.resolveBasemap('openfreemap_liberty', CATALOGUE, 'swisstopo_winter'))
       .toEqual({
-        key: 'openfreemap_liberty',
-        url: CATALOGUE.openfreemap_liberty,
+        key: 'swisstopo_winter',
+        url: CATALOGUE.swisstopo_winter,
       });
   });
 
   it('returns null when the page carries no catalogue', () => {
     // The pre-SNOW-829 page shape. The caller then constructs on '' and
     // gets MapLibre's own failure path, not a thrown error here.
-    expect(core.resolveBasemap('swisstopo_winter', null, 'openfreemap_liberty'))
+    expect(core.resolveBasemap('ign_plan', null, 'swisstopo_winter'))
       .toBeNull();
   });
 

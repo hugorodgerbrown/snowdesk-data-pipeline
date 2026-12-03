@@ -133,7 +133,7 @@ beforeAll(async () => {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>

@@ -119,7 +119,7 @@ const WEATHER_GEOJSON = {
 const EMPTY_GEOJSON = { type: 'FeatureCollection', features: [] };
 
 // SNOW-1478: the Swisstopo map, as documents, for a sync that adds it to an
-// area in Switzerland downloaded on OpenFreeMap. No sprite and no glyphs, so
+// area in Switzerland downloaded on basemap.at (AT). No sprite and no glyphs, so
 // its render dependencies are the style and its one TileJSON.
 const SWISS_STYLE_URL = 'https://swiss.example.invalid/styles/winter.json';
 const SWISS_TILEJSON_URL = 'https://swiss.example.invalid/tiles/base/tiles.json';
@@ -351,7 +351,7 @@ function buildFixture() {
          data-favourites-eligible="true"
          data-routes-url="/api/routes.geojson"
          data-routes-eligible="true"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="basemap_at"
          data-terrain-class-tile-url="${TERRAIN_TEMPLATE}"
          data-season-end="2026-05-31"></div>
     <div id="season-scrubber" data-today="${TODAY}" data-today-pct="50"
@@ -370,10 +370,10 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="basemap_at"
           data-basemap-url="${STYLE_URL}"
           aria-checked="true"
-        >OpenFreeMap</button>
+        >basemap.at (AT)</button>
       </li>
     </ul>
     <div id="map-download-failed-toast" class="hidden"></div>`;
@@ -403,7 +403,7 @@ async function seedArea(extra) {
           bbox: [7.0, 46.0, 7.2, 46.2],
           band: [10, 14],
           template: TEMPLATE,
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'basemap_at',
           deps: DEPS,
           bytes: 4096,
           savedAt: '2026-01-05T10:00:00.000Z',
@@ -1028,7 +1028,7 @@ describe('elevation tiles (SNOW-1453)', () => {
   it('expects and stamps none for an area on another basemap (SNOW-1453 review)', async () => {
     const toggle = addToggle();
     try {
-      // The fixture's own basemap, OpenFreeMap: 3D could not draw on it.
+      // The fixture's own basemap, basemap.at (AT): 3D could not draw on it.
       await seedArea({ terrain: true });
 
       await window.pwaBasemapDownloads.syncArea(AREA_ID);
@@ -1744,7 +1744,7 @@ describe('the background sync mends amber and red areas (SNOW-1583)', () => {
 });
 
 describe('an area in Switzerland downloaded on another map (SNOW-1478)', () => {
-  /** Offer Swisstopo on the picker, as /map/ does; the fixture offers only OpenFreeMap. */
+  /** Offer Swisstopo on the picker, as /map/ does; the fixture offers only basemap.at (AT). */
   function offerSwisstopo() {
     const li = document.createElement('li');
     li.id = 'swiss-row';
@@ -1782,13 +1782,13 @@ describe('an area in Switzerland downloaded on another map (SNOW-1478)', () => {
     const record = await storedArea();
     expect(record.basemaps.map((entry) => entry.key)).toEqual([
       'swisstopo_winter',
-      'openfreemap_liberty',
+      'basemap_at',
     ]);
     expect(record.basemapKey).toBe('swisstopo_winter');
     expect(record.template).toEqual([SWISS_TILES]);
     expect(record.deps).toEqual([SWISS_STYLE_URL, SWISS_TILEJSON_URL]);
     // The map it already held stays, as it was.
-    expect(record.basemaps[1]).toEqual({ key: 'openfreemap_liberty', template: TEMPLATE, deps: DEPS });
+    expect(record.basemaps[1]).toEqual({ key: 'basemap_at', template: TEMPLATE, deps: DEPS });
     expect(record.bytes).toBe(4096 + 4096);
   });
 
@@ -1877,7 +1877,7 @@ describe('what a sync says it is doing, and a failed addition (SNOW-1487)', () =
     storage({ quota: 10 * 1024 * MB, usage: 0 });
   });
 
-  describe('a Swisstopo map that cannot be added to an OpenFreeMap area', () => {
+  describe('a Swisstopo map that cannot be added to an basemap.at (AT) area', () => {
     it('keeps the map it holds, and says the connection dropped', async () => {
       failFirstFetch();
 
@@ -1888,7 +1888,7 @@ describe('what a sync says it is doing, and a failed addition (SNOW-1487)', () =
         expect.objectContaining({ step: 'basemap', reason: 'network', done: 0, total: 2 + swissTileUrls().length }),
       ]);
       const record = await storedArea();
-      expect(record.basemapKey).toBe('openfreemap_liberty');
+      expect(record.basemapKey).toBe('basemap_at');
       expect(record.basemaps).toBeUndefined();
       expect(record.verified).toMatchObject({ map: 'yes' });
       expect(record.verified.steps).toEqual(result.steps);
@@ -2320,10 +2320,10 @@ describe('what a sync may clear (SNOW-1583 review)', () => {
     return core.rangesToTileURLs([SWISS_TILES], core.buildBlob([7.0, 46.0, 7.2, 46.2], 10, 14));
   }
 
-  /** An OpenFreeMap area that also holds the Swisstopo map, as a download saves it. */
+  /** An basemap.at (AT) area that also holds the Swisstopo map, as a download saves it. */
   const BOTH_MAPS = () => ({
     basemaps: [
-      { key: 'openfreemap_liberty', template: TEMPLATE, deps: DEPS },
+      { key: 'basemap_at', template: TEMPLATE, deps: DEPS },
       { key: 'swisstopo_winter', template: [SWISS_TILES], deps: SWISS_DEPS },
     ],
   });
@@ -2344,7 +2344,7 @@ describe('what a sync may clear (SNOW-1583 review)', () => {
   });
 
   it("splits an area's documents into the map's and the Swiss map's", () => {
-    const record = { ...BOTH_MAPS(), basemapKey: 'openfreemap_liberty' };
+    const record = { ...BOTH_MAPS(), basemapKey: 'basemap_at' };
 
     const split = window.pwaBasemapDownloads.areaRenderDependencyParts(record);
 
@@ -2492,7 +2492,7 @@ describe('what a sync may clear (SNOW-1583 review)', () => {
 // there — the OSM tiles, our relief and contour tiles — and its overview
 // below z10. Sync adds the part to an area saved before the ticket, mends
 // one from what it stored, and tops the overview up from the record
-// whichever map is on screen (the fixture shows OpenFreeMap).
+// whichever map is on screen (the fixture shows basemap.at).
 describe('the Winter map past the border (SNOW-1473)', () => {
   const OSM_STYLE = 'https://osm.example.invalid/styles/liberty';
   const OSM_TILEJSON = 'https://osm.example.invalid/planet';
@@ -2537,7 +2537,6 @@ describe('the Winter map past the border (SNOW-1473)', () => {
 
   beforeEach(() => {
     const mapEl = document.getElementById('map');
-    mapEl.dataset.mapBeyondSwitzerland = 'true';
     mapEl.dataset.osmStyleUrl = OSM_STYLE;
     mapEl.dataset.demTileUrl = DEM;
     mapEl.dataset.contourWorkerUrl = '/static/js/contour_worker.js';
@@ -2560,7 +2559,6 @@ describe('the Winter map past the border (SNOW-1473)', () => {
 
   afterEach(() => {
     const mapEl = document.getElementById('map');
-    delete mapEl.dataset.mapBeyondSwitzerland;
     delete mapEl.dataset.osmStyleUrl;
     delete mapEl.dataset.demTileUrl;
     delete mapEl.dataset.contourWorkerUrl;
@@ -2878,20 +2876,5 @@ describe('the Winter map past the border (SNOW-1473)', () => {
     } finally {
       window.pwaWarmCache.mockImplementation(worker);
     }
-  });
-
-  it('adds nothing with the flag off', async () => {
-    delete document.getElementById('map').dataset.mapBeyondSwitzerland;
-    await seedArea(winterArea(null));
-
-    await window.pwaBasemapDownloads.syncArea(AREA_ID);
-
-    expect(window.pwaBasemapDownloads.beyondMapMissing(await storedArea())).toBe(false);
-    for (const [urls] of window.pwaWarmCache.mock.calls) {
-      expect(urls.some((url) => url.includes('osm.example.invalid') || url.includes('dem.example.invalid'))).toBe(
-        false,
-      );
-    }
-    expect((await storedArea()).basemaps[0].beyond).toBeUndefined();
   });
 });

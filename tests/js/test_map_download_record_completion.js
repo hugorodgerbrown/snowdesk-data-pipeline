@@ -27,7 +27,7 @@
  *
  * Both were reported from staging with screenshots: a solid blue Kandersteg
  * roundel over a map with no Kandersteg squares, and one region drawing a
- * rust disc on Swisstopo but a green ring on OpenFreeMap.
+ * rust disc on Swisstopo but a green ring on IGN (FR).
  *
  * The fixture therefore seeds BOTH shapes at once and asserts the two
  * surfaces agree, rather than testing either function's return value in
@@ -49,7 +49,7 @@ const TEMPLATE_SWISSTOPO = 'https://tiles-swisstopo.example.invalid/{z}/{x}/{y}.
 
 // SNOW-844: the active basemap's style document — a render dependency the
 // probe now checks alongside the tiles. Matches the `data-basemap-url` the
-// fixture's OpenFreeMap picker entry carries, because that attribute is
+// fixture's IGN (FR) picker entry carries, because that attribute is
 // where `activeBasemapRenderDependencyURLs` reads it from.
 const STYLE_URL_LIBERTY = 'https://tiles.example.invalid/liberty.json';
 
@@ -312,7 +312,7 @@ function buildFixture() {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-season-end="2026-05-31"></div>
     <button id="map-download-control" type="button"></button>
     <div id="search-pill" data-state="collapsed">
@@ -323,9 +323,9 @@ function buildFixture() {
     <ul id="basemap-menu">
       <li role="none">
         <button type="button" class="basemap-menu-item"
-                data-basemap-key="openfreemap_liberty"
+                data-basemap-key="ign_plan"
                 data-basemap-url="https://tiles.example.invalid/liberty.json"
-                aria-checked="true">OpenFreeMap</button>
+                aria-checked="true">IGN (FR)</button>
       </li>
       <li role="none">
         <button type="button" class="basemap-menu-item"
@@ -487,7 +487,7 @@ describe('a record with no stored template', () => {
     expect(features).toHaveLength(2);
     const here = features.filter((f) => f.properties.here);
     expect(here).toHaveLength(1);
-    expect(here[0].properties.basemapKey).toBe('openfreemap_liberty');
+    expect(here[0].properties.basemapKey).toBe('ign_plan');
   });
 
   it('is completed from what the probe verified, once its region is read', async () => {
@@ -496,7 +496,7 @@ describe('a record with no stored template', () => {
     await waitFor(() => btn.dataset.downloadState === 'done');
 
     expect(btn.dataset.downloadState).toBe('done');
-    expect(btn.dataset.basemapKey).toBe('openfreemap_liberty');
+    expect(btn.dataset.basemapKey).toBe('ign_plan');
 
     const record = dbRows
       .get('basemap.regions')
@@ -504,7 +504,7 @@ describe('a record with no stored template', () => {
     // Healed from the values the cache itself proved: these tiles were
     // found under the ACTIVE template, so that is what the record now says.
     expect(record.template).toEqual([[TEMPLATE_LIBERTY]]);
-    expect(record.basemapKey).toBe('openfreemap_liberty');
+    expect(record.basemapKey).toBe('ign_plan');
     // SNOW-844: and the render dependencies, on the same terms — the probe
     // found every one of them in the cache before writing them, so the
     // record now names what this area needs to draw rather than leaving a
@@ -595,7 +595,7 @@ describe('elevation tiles on a region with terrain data (SNOW-1453)', () => {
     seedRegion(REGION_ELEVATION_HELD, 'Wildstrubel', Z_HELD, true);
     seedRegion(REGION_ELEVATION_MISSING, 'Gstaad', Z_MISSING, false);
     seedRegion(REGION_ELEVATION_ELSEWHERE, 'Lenk', Z_ELSEWHERE, 'elsewhere');
-    seedRegion(REGION_ELEVATION_OTHER_BASEMAP, 'Adelboden', Z_OTHER_BASEMAP, false, 'openfreemap_liberty');
+    seedRegion(REGION_ELEVATION_OTHER_BASEMAP, 'Adelboden', Z_OTHER_BASEMAP, false, 'ign_plan');
   });
 
   afterAll(() => {

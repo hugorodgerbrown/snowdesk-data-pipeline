@@ -334,8 +334,8 @@ FEATURES: tuple[Feature, ...] = (
             skitourenguru=_UNKNOWN,
             whympr=Cell(Support.YES, _("Eleven of them")),
             opensnow=_UNKNOWN,
-            # settings.BASEMAP_STYLES — swisstopo winter and light, IGN Plan,
-            # basemap.at, alongside OpenFreeMap.
+            # settings.BASEMAP_STYLES — swisstopo winter (past the border
+            # too, SNOW-1460) and light, IGN Plan and basemap.at.
             snowdesk=Cell(Support.YES, _("Switzerland, France, Austria")),
         ),
     ),

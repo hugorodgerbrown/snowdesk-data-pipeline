@@ -426,7 +426,9 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Sentry project DSN (empty: off)",
     ),
     SettingSpec(
-        "OPENFREEMAP_STYLE_URL", validator=absolute_url, note="Basemap style JSON"
+        "OPENFREEMAP_STYLE_URL",
+        validator=absolute_url,
+        note="OpenStreetMap style JSON for the winter map past the border",
     ),
     # SNOW-978: an XYZ tile TEMPLATE, not a plain URL — it carries the
     # literal {z}/{x}/{y} placeholders the browser substitutes per tile, so

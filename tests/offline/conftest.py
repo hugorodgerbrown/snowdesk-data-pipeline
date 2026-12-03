@@ -274,20 +274,14 @@ def subject(
     fixture file, so the draw can only ever name a region the running app
     actually has.
     """
-    from waffle.models import Flag
-
     from apps.regions.models import MicroRegion
 
     with django_db_blocker.unblock():
-        # SNOW-1473: with the Winter map drawing past the border, the
-        # neighbours' regions join the pool. Their fixtures carry no
-        # download blob, so each gets the one compute_basemap_download
-        # would store. Off, the pool and so the week's draw are unchanged.
-        beyond_switzerland = Flag.objects.filter(
-            name="map_beyond_switzerland", everyone=True
-        ).exists()
-        if beyond_switzerland:
-            _load_foreign_regions()
+        # SNOW-1473: with the Winter map drawing past the border (always,
+        # since SNOW-1615), the neighbours' regions join the pool. Their
+        # fixtures carry no download blob, so each gets the one
+        # compute_basemap_download would store.
+        _load_foreign_regions()
         candidates = []
         for region in MicroRegion.objects.exclude(
             basemap_download__isnull=True
@@ -309,7 +303,6 @@ def subject(
         candidates,
         picker_keys,
         seed=offline_seed,
-        beyond_switzerland=beyond_switzerland,
     )
     logger.warning("offline-assurance subject: %s", drawn.to_string())
     return drawn
@@ -847,9 +840,8 @@ class OfflineMapPage:
             longitude: Target longitude.
             latitude: Target latitude.
             zoom: Target zoom.
-            idle_timeout: How long the map may take to settle, in ms. With
-                ``map_beyond_switzerland`` on, the Winter map draws past the
-                border through three workers, and the first view of a place
+            idle_timeout: How long the map may take to settle, in ms. The
+                Winter map draws past the border through three workers, and the first view of a place
                 reads every tile cold: 20 s timed out on CI (2 Dec 2026) for
                 a view that settled in time on the next journey. 60 s still
                 catches a hang.

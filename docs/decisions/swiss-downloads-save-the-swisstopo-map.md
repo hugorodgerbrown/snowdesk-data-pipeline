@@ -2,7 +2,7 @@
 name: swiss-downloads-save-the-swisstopo-map
 description: Swiss downloads save the Swisstopo map whatever is on screen; offline the map switches to it (SNOW-1478, basemapsForGround)
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-03
 ---
 
 # A Swiss download saves the Swisstopo map
@@ -20,14 +20,17 @@ the map on screen (SNOW-1478). `basemapsForGround`
 | cannot be placed | the map on screen |
 
 The foreign map is the one on screen when it draws every foreign country
-the ground touches (`BASEMAP_COUNTRIES`), otherwise OpenFreeMap. A region
-names its country; a drawn box takes the countries of the regions it
-overlaps (`countriesForBBox`), and a box whose countries are not known
-saves OpenFreeMap. The answer is never empty.
+the ground touches (`BASEMAP_COUNTRIES`), otherwise the Winter map
+(`FALLBACK_BASEMAP_KEY`). A region names its country; a drawn box takes
+the countries of the regions it overlaps (`countriesForBBox`), and a box
+whose countries are not known saves the Winter map. The answer is never
+empty, and never names the Winter map twice. The fallback was OpenFreeMap
+until SNOW-1615 retired it as a choice
+([openfreemap-is-a-data-source-not-a-map-choice.md](openfreemap-is-a-data-source-not-a-map-choice.md)).
 
-With `map_beyond_switzerland` on and the Winter map on screen, ground
-across the border or outside saves the Winter map alone, with the map it
-draws past the border (SNOW-1473,
+With the Winter map on screen, or saved as the fallback, ground across the
+border or outside saves the Winter map alone, with the map it draws past
+the border (SNOW-1473,
 [winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md](winter-downloads-past-the-border-save-the-osm-and-dem-tiles.md)).
 
 The record keeps every map as `basemaps: [{key, template, deps}]`, primary
@@ -71,8 +74,12 @@ Swisstopo after landing, with no memory of choosing it.
   a cross-border region holds two maps in one bucket. A region still holds
   one map per key, and a second download under a different foreign map
   still replaces the first.
-- A Swiss region saved on Swisstopo while OpenFreeMap is on screen reads as
-  done, not `other-basemap` (`_probeDone`).
+- A Swiss region saved on Swisstopo while another map is on screen reads
+  as done, not `other-basemap` (`_probeDone`).
+- Sync adds Swisstopo only over Swiss or cross-border ground
+  (`_basemapsToAdd`), not wherever the Winter fallback would now be
+  saved, so an area saved past the border before SNOW-1615, OpenFreeMap's
+  included, is left as it is.
 - 3D is not part of "available offline". Elevation tiles are pinned when
   the run's primary map is Swisstopo winter, which a Swiss download now
   always is.

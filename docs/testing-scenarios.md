@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-03
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -455,7 +455,7 @@ the slopes and the timelapse playing in 3D. SNOW-1456: the 3D test, judged
 on a real GPU by the watchdog's rule, and the staff probe on /map/.
 SNOW-1463: the watchdog asks before it drops to 2D (steps 24–26).
 Prerequisite for steps 1–9: sign in as `admin@snowdesk.dev` (a superuser,
-so in both `map_3d` and `map_modes`); choose OpenFreeMap in the layers menu.
+so in both `map_3d` and `map_modes`); choose IGN (FR) in the layers menu.
 Step 9a needs a second, non-superuser account with `map_3d` on for it and
 `map_modes` off.
 
@@ -468,7 +468,7 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 5 | Open the layers menu's Basemap page | Its rows are dimmed and say 3D uses the swisstopo winter map |
 | 6 | Tap a resort pin | Its sheet opens and stays open over the relief |
 | 7 | Zoom out to z9 and keep scrolling out | The zoom stops, and one line reads "3D stops here. Switch to 2D to zoom out." |
-| 8 | Tap "2D" | The relief and the tilt go, the bearing stays, OpenFreeMap comes back and `view=3d` leaves the address bar |
+| 8 | Tap "2D" | The relief and the tilt go, the bearing stays, IGN (FR) comes back and `view=3d` leaves the address bar |
 | 9 | Tilt the flat map with two fingers (or ctrl-drag) | The map enters 3-D again |
 | 9a | SNOW-1451: signed in as a non-superuser with `map_3d` on and `map_modes` off, open http://localhost:8000/map/?view=3d at Verbier | The map tilts into relief in Conditions; there is no Terrain toggle, and the 3D \| 2D switch shows under the layers roundel. The nav's wordmark is the plain text wordmark and opens the flat `/map/` |
 | 10 | In 3D, switch to Conditions | The map stays in 3D with no line; the danger colour is a light wash with a stronger coloured edge, from z9, and the rock hachures show through it |
@@ -479,7 +479,7 @@ Step 9a needs a second, non-superuser account with `map_3d` on for it and
 | 15 | SNOW-1463: pan and zoom for a minute close in (z13–14) on a phone that passed the test, and on an iPad, including while the relief is still sharpening | It stays in 3D with no line: frames while tiles load are not timed, and a steady 30 fps is under the bar |
 | 16 | Reload a bare http://localhost:8000/map/ | It opens flat, in either stored mode |
 | 17 | SNOW-1453: with a Zermatt region downloaded on **swisstopo winter** (D1; its label reads "…of terrain and 3D data") and DevTools → Network → **Offline**, zoom to Zermatt and tap "3D"; then pan to Verbier | Inside the downloaded area the map tilts into relief offline. Past its edge one line reads "Back in 2D: offline, 3D works only in a downloaded area."; tapping "3D" there says "3D needs a connection or a downloaded area" |
-| 18 | SNOW-1453: a region downloaded on OpenFreeMap instead (its label reads "…of terrain data", with no 3D), offline, zoom into it | "3D" stays disabled with "3D needs a connection or a downloaded area": 3D draws on swisstopo winter, which that download does not hold. The Manage downloads sheet does not call the area Incomplete for it |
+| 18 | SNOW-1453: a region downloaded on OpenFreeMap before SNOW-1615 and still on the device (its label reads "…of terrain data", with no 3D), offline, zoom into it | "3D" stays disabled with "3D needs a connection or a downloaded area": 3D draws on swisstopo winter, which that download does not hold. The Manage downloads sheet does not call the area Incomplete for it |
 | 19 | SNOW-1456: online, open the Help menu and choose "Test 3D on this device"; keep the phone still | A panel opens (on the left on a desktop) and ticks through "Loading the map", "Close up, over Saas-Fee" and "Zoomed out, over Valais" with seconds left; the map turns by itself. It ends on one of "3D runs smoothly on this phone", "3D may stutter when zoomed out" or "3D is too slow on this phone", and the map comes back to where it was, flat if it was flat |
 | 20 | Open Details, then tap "Send anonymously" | Details lists each pass's median, fps, p95, share over budget and slow windows, the GPU and the screen. Send shows "Sent to Snowdesk, anonymously."; the admin's 3D device tests list has the row, with no user |
 | 21 | Open http://localhost:8000/map/3d/?probe=1 | It lands on `/map/?probe=1&view=3d`, the test starts by itself with Details open and Steep terrain and SAC tours on; after it ends they are off again if they were off before |
@@ -1297,7 +1297,7 @@ on `/help/`.
 >   `snowdesk-basemap-pinned-region-<REGION_ID>` or
 >   `snowdesk-basemap-pinned-custom-<uuid>`, plus one
 >   `snowdesk-basemap-pinned-base-<basemapKey>` for the shared layer.
-> - Coverage is **per basemap**. An area stored under OpenFreeMap is not
+> - Coverage is **per basemap**. An area stored under IGN (FR) is not
 >   coverage for swisstopo.
 > - Tiles alone are not coverage. A bucket also needs its **render
 >   dependencies** — the style document, the TileJSON each vector source
@@ -1404,7 +1404,7 @@ the UI says so rather than looking like a deletion.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | With D1/D4 stored, open the layers menu and switch basemap (e.g. OpenFreeMap → Swisstopo winter) | The map repaints in the new basemap |
+| 1 | With D1/D4 stored, open the layers menu and switch basemap (e.g. IGN (FR) → Swisstopo winter) | The map repaints in the new basemap |
 | 2 | Look at the squares | They repaint for the **new** basemap — i.e. empty. Nothing was deleted |
 | 3 | Reselect the downloaded region | The roundel is a **hollow ring** (`other-basemap`) painted in the *other* basemap's colour — not `idle`, not `done`, and still tappable |
 | 4 | Open the sheet | The rows sit under the previous basemap's heading; the new basemap has no group of its own |

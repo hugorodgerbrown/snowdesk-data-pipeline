@@ -2,7 +2,7 @@
 name: competitors
 description: Competitor list — Skida (main competitor), WhiteRisk, SnowSafe, Whympr, OpenSnow, Outmap — profiles and feature ideas for Snowdesk
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-03
 ---
 
 # Competitor list
@@ -1644,8 +1644,9 @@ place by working across providers and by pairing danger with snowfall.
 is closed; the text below is kept for the editorial reasoning only.**
 *(2026-09-05, SNOW-836)* `BASEMAP_STYLES` in `config/settings/base.py`
 carries swisstopo winter, swisstopo light, IGN "Plan IGN" (France) and
-basemap.at (Austria) alongside OpenFreeMap. All four are free and
-token-less, so the licensing blocker this item named did not arise. Italy
+basemap.at (Austria) alongside OpenFreeMap (retired as a map choice in
+SNOW-1615; its tiles now draw the Winter map past the border). All four are
+free and token-less, so the licensing blocker this item named did not arise. Italy
 publishes only raster WMTS and is still absent.
 IGN and SwissTopo alongside our current basemaps — WhiteRisk licenses CH,
 FR and AT topo maps, Whympr eleven of them. The payoff was credibility with

@@ -908,14 +908,6 @@ HOME_3D_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
             "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
         },
     },
-    {
-        "caption": "Past the Swiss border (map_beyond_switzerland): the Alps",
-        "solo": True,
-        "context": {
-            "map_3d_url": "/map/?mode=terrain&view=3d&at=7.748,46.012,10.9,72,197",
-            "map_beyond_switzerland": True,
-        },
-    },
 )
 
 
@@ -3449,10 +3441,10 @@ UGC_PANEL_GROUP_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Named group — swatch, label, this device's total",
         "context": {
-            "label": "OpenFreeMap",
+            "label": "IGN (FR)",
             "label_hook": "group-label",
             "total": "58.2 MB",
-            "basemap_key": "openfreemap_liberty",
+            "basemap_key": "ign_plan",
         },
     },
     {
@@ -4864,7 +4856,7 @@ _ZOOM_LEVELS = tuple(
 )
 
 
-# The default basemap's (OpenFreeMap) last tile zoom: map.js reads each
+# The default basemap's (the Winter map) last tile zoom: map.js reads each
 # basemap's own off its style; the library shows the one /map/ opens on.
 _ZOOM_TILE_MAX = 14
 
@@ -4880,7 +4872,7 @@ def _zoom_variant(
     """Return one zoom-control variant at a camera zoom.
 
     ``tile_max`` is the basemap's last tile zoom (14 on the default
-    OpenFreeMap style); past it the map only enlarges, and the control
+    Winter map); past it the map only enlarges, and the control
     says so. None stands for a style with no vector source.
     """
     enlarged_from = (

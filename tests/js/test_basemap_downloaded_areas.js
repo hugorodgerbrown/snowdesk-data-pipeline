@@ -88,7 +88,7 @@ describe('downloadedAreas (SNOW-1453)', () => {
 describe('downloadedAreas (SNOW-1478)', () => {
   const MAPS = [
     { key: 'swisstopo_winter', template: [['s']], deps: ['https://s/style.json'] },
-    { key: 'openfreemap_liberty', template: [['o']], deps: ['https://o/style.json'] },
+    { key: 'ign_plan', template: [['o']], deps: ['https://o/style.json'] },
   ];
 
   beforeAll(async () => {
@@ -99,7 +99,7 @@ describe('downloadedAreas (SNOW-1478)', () => {
     installDb({
       'basemap.regions': [
         { region_id: 'CH-4115', name: 'Martigny', basemapKey: 'swisstopo_winter', basemaps: MAPS },
-        { region_id: 'CH-1000', name: 'Valais', basemapKey: 'openfreemap_liberty' },
+        { region_id: 'CH-1000', name: 'Valais', basemapKey: 'ign_plan' },
       ],
       'basemap.customAreas': [{ id: 'custom-a1', name: 'Mine', bbox: [7, 46, 7.2, 46.2], basemaps: MAPS }],
     });
@@ -114,7 +114,7 @@ describe('downloadedAreas (SNOW-1478)', () => {
     expect(byId[core.areaIdForRegion('CH-1000')].basemaps).toBeFalsy();
     // The legacy record still reads as one map, through the core.
     expect(core.recordBasemaps(byId[core.areaIdForRegion('CH-1000')]).map((m) => m.key)).toEqual([
-      'openfreemap_liberty',
+      'ign_plan',
     ]);
   });
 });
@@ -202,12 +202,12 @@ describe('the record shape (SNOW-1583)', () => {
   });
 
   it('keeps the old record whole through a failed replacement, and sets lastRun', () => {
-    const prior = { ...PLAN, basemapKey: 'openfreemap_liberty', outcome: 'complete', parts: { map: { ok: 9, failed: 0 } } };
+    const prior = { ...PLAN, basemapKey: 'ign_plan', outcome: 'complete', parts: { map: { ok: 9, failed: 0 } } };
     const run = { parts: { map: { ok: 2, failed: 7 } }, retryable: true };
 
     const merged = window.pwaBasemapAreas.mergeRun(prior, run, { replaced: true, at: '2026-11-29T10:00:00Z' });
 
-    expect(merged).toMatchObject({ basemapKey: 'openfreemap_liberty', outcome: 'complete' });
+    expect(merged).toMatchObject({ basemapKey: 'ign_plan', outcome: 'complete' });
     expect(merged.parts).toEqual(prior.parts);
     expect(merged.lastRun).toEqual({ outcome: 'unusable', parts: run.parts, at: '2026-11-29T10:00:00Z' });
   });

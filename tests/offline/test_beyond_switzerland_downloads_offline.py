@@ -8,16 +8,15 @@ through ``dem-contours://``. Each is a worker fetching real tile urls, and
 until SNOW-1473 a download saved none of them: an Austrian region saved on
 the Winter map drew a blank page offline while its row said it was ready.
 
-So, with every map flag on (``map_beyond_switzerland`` and
-``map_beyond_switzerland_contours`` among them), this file downloads a fixed
-Austrian region and a custom area across the border, goes offline and
-looks:
+So, with every map flag on (``map_beyond_switzerland_contours`` among them;
+the map past the border has no flag since SNOW-1615), this file downloads
+a fixed Austrian region and a custom area across the border, goes offline
+and looks:
 
   - OSM, the relief and the contours are saved, the map draws inside,
     above and below the stored band, and the dot is green;
   - a DEM host that answers 503 leaves the area red (the contours have no
     second source), and a tour that answers 503 leaves it amber;
-  - with the flag off, nothing past the border is saved;
   - after a worker update, the area still reads green.
 
 The fixed subject is Kreuzeckgruppe Osttirol (AT-07-29-03): 59 tiles,
@@ -51,7 +50,6 @@ from tests.offline.fuzz import OfflineSubject
 
 # Every rollout flag that changes the map page, the contours among them.
 _FLAGS = (
-    "map_beyond_switzerland",
     "map_beyond_switzerland_contours",
     "map_3d",
     "map_modes",
@@ -131,17 +129,6 @@ def every_flag_on(django_db_blocker: Any, _load_offline_dataset: None) -> None:
     with django_db_blocker.unblock():
         for name in _FLAGS:
             Flag.objects.update_or_create(name=name, defaults={"everyone": True})
-
-
-@pytest.fixture()
-def flags_on_but_beyond(django_db_blocker: Any, _load_offline_dataset: None) -> None:
-    """Every map flag on except the map past the border."""
-    with django_db_blocker.unblock():
-        for name in _FLAGS:
-            Flag.objects.update_or_create(
-                name=name,
-                defaults={"everyone": not name.startswith("map_beyond_switzerland")},
-            )
 
 
 @pytest.fixture()
@@ -314,32 +301,6 @@ def test_a_tour_that_503s_leaves_the_area_amber(
         f"{record and record.get('outcome')!r}.\n  " + offline_map_page.diagnostics()
     )
     assert record["basemaps"][0].get("beyond"), record["basemaps"]
-
-
-def test_with_the_flag_off_nothing_past_the_border_is_saved(
-    flags_on_but_beyond: None, offline_map_page: OfflineMapPage
-) -> None:
-    """Flag off, a download past the border saves no part past it.
-
-    With the flag off the Winter map declares Switzerland alone, so the
-    page never loads Austria's regions and search cannot find one. They
-    are loaded the way the download's own content plan loads them
-    (``pwaMapCountries.ensureAllLoaded``). The region then saves the map
-    it saved before this ticket, OpenFreeMap, and nothing from the DEM
-    hosts the part past the border reads.
-    """
-    page = offline_map_page.page
-    subject = offline_map_page.subject
-    offline_map_page.choose_basemap("swisstopo_winter")
-    page.evaluate("() => window.pwaMapCountries.ensureAllLoaded()")
-    offline_map_page.select_region(subject.region_name)
-    _start_download(page)
-    record = page.evaluate(_REGION_RECORD_JS, subject.region_id)
-    assert record, offline_map_page.diagnostics()
-    assert not any(entry.get("beyond") for entry in record.get("basemaps") or [])
-    hosts = page.evaluate(_BUCKET_HOSTS_JS, f"region-{subject.region_id}")
-    assert _host(settings.MAP_3D_DEM_TILE_URL) not in hosts, hosts
-    assert not any("amazonaws" in host for host in hosts), hosts
 
 
 def test_the_area_stays_green_after_a_worker_update(

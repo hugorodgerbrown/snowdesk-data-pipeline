@@ -191,7 +191,7 @@ function buildFixture({
           ${row('unsupported', 'Show unsupported regions')}`)}
         ${page('basemap', `
           <li role="none"><ul id="basemap-menu-group-basemap" class="basemap-menu-group" role="group">
-            ${basemap('openfreemap_liberty', 'OpenFreeMap', true)}
+            ${basemap('ign_plan', 'IGN (FR)', true)}
             ${basemap('swisstopo_winter', 'Swisstopo (CH)', false)}
           </ul></li>`)}
       </div>
@@ -502,7 +502,7 @@ describe('the derived readout', () => {
   it('names the basemap\'s own selection', async () => {
     await loadPicker();
 
-    expect(summary('basemap')).toBe('OpenFreeMap');
+    expect(summary('basemap')).toBe('IGN');
   });
 
   it('falls back to a count when the names would not fit', async () => {

@@ -44,8 +44,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadMapBundle } from './_load_map_bundle.js';
 
 // The RENDERED style's tile template, and the four document classes it
-// declares. Shaped after OpenFreeMap Liberty, which is the default basemap
-// and the one whose 20.9 MB band is the thing worth not re-downloading.
+// declares. Shaped after OpenFreeMap Liberty, the default basemap when this
+// was written, whose 20.9 MB band was the thing worth not re-downloading.
+// SNOW-1615 retired it as a choice; the fixture's key is now a global style
+// the core has no entry for (`WORLD_KEY`), so it gets the default band and
+// price exactly as OpenFreeMap did.
+const WORLD_KEY = 'world_style';
 const BASE_TEMPLATE = 'https://tiles.example.invalid/{z}/{x}/{y}.pbf';
 const TILEJSON_URL = 'https://tiles.example.invalid/planet';
 const SPRITE_BASE = 'https://tiles.example.invalid/sprites/ofm_f384/ofm';
@@ -57,7 +61,7 @@ const FONTSTACK = 'Noto Sans Regular';
 // MapLibre does not expose the url a loaded style came from.
 const STYLE_URL = 'https://tiles.example.invalid/liberty.json';
 
-const BASE_BUCKET = 'snowdesk-basemap-pinned-base-openfreemap_liberty';
+const BASE_BUCKET = `snowdesk-basemap-pinned-base-${WORLD_KEY}`;
 
 const MB = 1024 * 1024;
 
@@ -204,17 +208,17 @@ function buildFixture() {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="${WORLD_KEY}"
          data-season-end="2026-05-31"></div>
     <ul id="basemap-menu">
       <li role="none">
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="${WORLD_KEY}"
           data-basemap-url="${STYLE_URL}"
           aria-checked="true"
-        >OpenFreeMap</button>
+        >A world style</button>
       </li>
     </ul>`;
 }
@@ -446,7 +450,7 @@ describe('the wide-band warm itself (SNOW-929)', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
     delete window.pwaWarmCache;
-    return calls.find((call) => call.opts.areaId === `base-openfreemap_liberty`);
+    return calls.find((call) => call.opts.areaId === `base-${WORLD_KEY}`);
   }
 
   it("warms the band and its documents into the base layer's own bucket", async () => {
@@ -474,7 +478,7 @@ describe('the wide-band warm itself (SNOW-929)', () => {
     await warmAndCapture();
 
     const record = (window.pwaDb.rows.get('basemap.baseLayers') || []).find(
-      (entry) => entry.basemapKey === 'openfreemap_liberty',
+      (entry) => entry.basemapKey === WORLD_KEY,
     );
     expect(record).toBeTruthy();
     expect(record.deps).toEqual(expectedDeps());

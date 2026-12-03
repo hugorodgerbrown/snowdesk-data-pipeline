@@ -2,14 +2,17 @@
 name: winter-downloads-past-the-border-save-the-osm-and-dem-tiles
 description: Winter downloads past the Swiss border save OSM, relief and contour tiles (record.basemaps[].beyond, beyondAreaUrls; SNOW-1473)
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-03
 ---
 
 # A Winter download past the border saves the map drawn there
 
-**Decision.** SNOW-1473. With `map_beyond_switzerland` on and the Winter map
-on screen, a download over ground outside Switzerland, or across its border,
-saves the Winter map alone, together with what it draws past the border. Before
+**Decision.** SNOW-1473. With the Winter map on screen, a download over
+ground outside Switzerland, or across its border, saves the Winter map
+alone, together with what it draws past the border. Since SNOW-1615 there
+is no `map_beyond_switzerland` flag in front of it, and the Winter map is
+also the fallback a download saves where the map on screen does not cover
+the ground (IGN (FR) over Italy, say), part included. Before
 this, such a download saved a foreign map (or none of the map past the border),
 and the area drew blank offline.
 
@@ -27,8 +30,8 @@ The download saves those urls:
 `beyondAreaUrls` (`static/js/basemap_download_core.js`) plans them;
 `tileWhollyInside` skips a tile the clip worker would answer empty, and never
 calls a border tile inside. `BEYOND_GATE` is a frozen copy of
-`pwaBeyondSwitzerlandCore.ALPINE_GATE`, which loads only behind the flag; a
-Vitest pins the two equal.
+`pwaBeyondSwitzerlandCore.ALPINE_GATE`, which loads outside the map bundle;
+a Vitest pins the two equal.
 
 **The record.** The Winter entry of `record.basemaps` gains `beyond`:
 
@@ -51,7 +54,8 @@ on a download and on a Sync that planned from today's documents. The stored
 TileJSON and the stored tiles then always name the same build.
 
 Every download now stamps its primary entry with what it knew of the part,
-`beyondChecked: {flag, active}`: whether the flag was on and which map was on
+`beyondChecked: {flag, active}`: whether the flag was on (always `true`
+since SNOW-1615, kept so older records read the same) and which map was on
 screen. A Swiss map a Sync adds is stamped with the map the area was saved on.
 So a record with no part tells "saved before the part existed" from "the part
 did not apply" (see Areas saved before this).
@@ -96,7 +100,9 @@ tile, softer, as it does for OpenFreeMap
 **Pricing.** A cell past the border costs `beyondDownloadPerCell`: two
 near-empty Swisstopo tiles outside the extent (4 KB each), or two full ones
 across it, plus an OSM tile (50 KB), a relief tile (192 KB) and, with
-contours, half a ring of neighbours (96 KB). Until this device holds the
+contours, half a ring of neighbours (96 KB). The OSM tile's 50 KB is
+`BEYOND_OSM_BYTES_PER_TILE`, OpenFreeMap's measured figure; it priced off
+`FALLBACK_BASEMAP_KEY` until SNOW-1615 pointed that at the Winter map. Until this device holds the
 overview past the border whole, a download also adds `BEYOND_OVERVIEW_MB`, 19 MB: the measured 12.7 MB of OSM
 and 4.2 MB of relief, plus 1.8 MB in case every relief tile falls back to AWS.
 "Whole" means its base-layer record is marked `complete`. A top-up writes
@@ -105,8 +111,8 @@ landed. A top-up whose plan finds nothing missing marks an existing record
 `complete`. The reading starts as the map page boots, so the first price is
 right. The roundel, the framed area and the drop zone show that figure. The device
 ceiling judges it, and so do the runner's quota and budget pre-flights. A
-Sync that adds the part prices each OSM tile at OpenFreeMap's figure and each
-elevation tile at the elevation tiles'.
+Sync that adds the part prices each OSM tile at `BEYOND_OSM_BYTES_PER_TILE`
+and each elevation tile at the elevation tiles'.
 
 **Areas saved before this.** A Winter area past the border with no `beyond`
 reads red (`beyondMapMissing`, `recordOutcome`'s `beyondMissing`), since it
@@ -118,8 +124,9 @@ draws nothing there offline. That covers two kinds of record:
 A stamped record made with the flag on, or with another map on screen, never
 reads as missing it.
 
-So turning the flag on makes every cross-border Winter area saved with it off
-read red until it is synced. That is the intended rollout: a download made
+So turning the flag on made every cross-border Winter area saved with it off
+read red until it was synced; with the flag gone (SNOW-1615) no new record
+can be stamped off. That is the intended rollout: a download made
 today would have saved the part. Sync adds the part (`_addBeyondPart`), fetching only the
 urls the bucket lacks, under the download's budget checks. A stored part whose
 OSM template has since rotated is re-planned under today's.
@@ -140,7 +147,7 @@ OpenFreeMap downloads are left as they are, with no work to keep them.
 The roundel and `/offline/` read only the area's own urls. A short overview
 shows on the sheet alone.
 
-**Why.** The flag puts the Winter map past the border for every reader, and a
+**Why.** The Winter map is drawn past the border for every reader, and a
 download that saves something other than the map on screen breaks the promise
 SNOW-1478 made: the map an area saves is the one it draws offline.
 
@@ -149,10 +156,12 @@ ground against the 500 MB budget, for a map the reader did not choose.
 
 ## Consequences
 
-- With IGN, basemap.at or OpenFreeMap on screen, a download past the border
-  saves what it did before ([swiss-downloads-save-the-swisstopo-map.md](swiss-downloads-save-the-swisstopo-map.md)).
-- With the flag off, a download saves what it did before, and stamps its
-  record with `beyondChecked`.
+- With IGN or basemap.at on screen, a download over its own country saves
+  that map; over ground it does not cover, it saves the Winter map with the
+  part ([swiss-downloads-save-the-swisstopo-map.md](swiss-downloads-save-the-swisstopo-map.md)).
+  OpenFreeMap is no longer a choice (SNOW-1615).
+- With the flag off, a download saved what it did before, and stamped its
+  record with `beyondChecked`. The flag is gone since SNOW-1615.
 - `/offline/` and `static/offline.html` load `swisstopo_extent.js` so their
   tile reading can rebuild the urls. The service worker precaches it with the
   other audit scripts.

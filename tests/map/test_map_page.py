@@ -1127,12 +1127,32 @@ def test_map_page_renders_basemap_picker() -> None:
     content = response.content.decode()
     assert 'id="basemap-pill"' in content
     assert 'id="basemap-menu"' in content
-    for key in ("openfreemap_liberty", "swisstopo_winter", "ign_plan", "basemap_at"):
+    for key in ("swisstopo_winter", "ign_plan", "basemap_at"):
         assert f'data-basemap-key="{key}"' in content
         assert f'data-basemap-url="{settings.BASEMAP_STYLES[key]}"' in content
     # ``swisstopo_light`` stays in BASEMAP_STYLES as a BASEMAP= env override
     # but is intentionally excluded from the picker (SNOW-367).
     assert 'data-basemap-key="swisstopo_light"' not in content
+    # SNOW-1615: OpenFreeMap is no longer a choice.
+    assert 'data-basemap-key="openfreemap_liberty"' not in content
+
+
+@pytest.mark.django_db
+def test_a_stored_openfreemap_choice_has_no_row_so_the_default_opens() -> None:
+    """
+    SNOW-1615: a device that stored ``openfreemap_liberty`` finds no row for
+    it. Every client reader resolves the stored key by catalogue membership
+    and falls back to ``data-default-basemap-key``, so what the server must
+    hold is: no OpenFreeMap row, and a default that is a row. The client
+    half is pinned in tests/js/test_basemap_style_core.js.
+    """
+    assert "openfreemap_liberty" not in settings.BASEMAP_STYLES
+    assert "openfreemap_liberty" not in settings.BASEMAP_COUNTRIES
+    content = Client().get(reverse("public:map")).content.decode()
+    keys = re.findall(r'data-basemap-key="([^"]+)"', content)
+    assert "openfreemap_liberty" not in keys
+    assert settings.BASEMAP in keys
+    assert f'data-default-basemap-key="{settings.BASEMAP}"' in content
 
 
 @pytest.mark.django_db
@@ -1148,9 +1168,9 @@ def test_map_view_passes_basemap_catalogue() -> None:
     assert "basemaps" in ctx
     assert "default_basemap_key" in ctx
     keys = [bm["key"] for bm in ctx["basemaps"]]
-    assert keys == ["openfreemap_liberty", "swisstopo_winter", "ign_plan", "basemap_at"]
+    assert keys == ["swisstopo_winter", "ign_plan", "basemap_at"]
     labels = [str(bm["label"]) for bm in ctx["basemaps"]]
-    assert labels == ["OpenFreeMap", "Winter map", "IGN (FR)", "basemap.at (AT)"]
+    assert labels == ["Winter map", "IGN (FR)", "basemap.at (AT)"]
     assert all({"key", "label", "url"} <= set(bm) for bm in ctx["basemaps"])
     assert ctx["default_basemap_key"] == settings.BASEMAP
 
@@ -1192,7 +1212,7 @@ def test_map_page_renders_basemap_countries_on_every_picker_row() -> None:
     client = Client()
     response = client.get(reverse("public:map"))
     content = response.content.decode()
-    for key in ("openfreemap_liberty", "swisstopo_winter", "ign_plan", "basemap_at"):
+    for key in ("swisstopo_winter", "ign_plan", "basemap_at"):
         codes = " ".join(settings.BASEMAP_COUNTRIES[key])
         assert f'data-basemap-countries="{codes}"' in content
 
@@ -1207,22 +1227,11 @@ def test_map_view_passes_basemap_countries_in_context() -> None:
     client = Client()
     response = client.get(reverse("public:map"))
     by_key = {bm["key"]: bm for bm in response.context["basemaps"]}
-    assert by_key["openfreemap_liberty"]["countries"] == "ch fr at it"
     assert by_key["swisstopo_winter"]["countries"] == "ch"
+    # The winter map's outlines follow the ground it draws: every country.
+    assert by_key["swisstopo_winter"]["boundary_countries"] == "ch fr at it"
     assert by_key["ign_plan"]["countries"] == "fr"
     assert by_key["basemap_at"]["countries"] == "at"
-
-
-def test_basemap_styles_openfreemap_liberty_matches_style_url_setting() -> None:
-    """
-    SNOW-242: ``BASEMAP_STYLES["openfreemap_liberty"]`` and
-    ``OPENFREEMAP_STYLE_URL`` are derived from the same env-configurable
-    setting — asserting equality here pins that single-source-of-truth
-    contract rather than duplicating the URL.
-    """
-    assert (
-        settings.BASEMAP_STYLES["openfreemap_liberty"] == settings.OPENFREEMAP_STYLE_URL
-    )
 
 
 @pytest.mark.django_db
@@ -4241,7 +4250,7 @@ def test_the_frame_terrain_line_names_3d_data_only_with_the_3d_view() -> None:
 
 
 # ---------------------------------------------------------------------------
-# SNOW-1460 — the winter map beyond Switzerland, behind its own flag
+# SNOW-1460 — the winter map beyond Switzerland, always on since SNOW-1615
 # ---------------------------------------------------------------------------
 
 # SNOW-1478 moved swisstopo_extent.js into the map bundle, for every reader.
@@ -4253,12 +4262,11 @@ _BEYOND_SCRIPTS = (
 )
 
 
-def _beyond_map(*, beyond: bool, map_3d: bool = False, contours: bool = True) -> str:
+def _beyond_map(*, map_3d: bool = False, contours: bool = True) -> str:
     """Return /map/'s HTML for a signed-in reader with the flags as given."""
     client = Client()
     client.force_login(UserFactory.create())
     with (
-        override_flag("map_beyond_switzerland", active=beyond),
         override_flag("map_beyond_switzerland_contours", active=contours),
         override_flag("map_3d", active=map_3d),
     ):
@@ -4290,7 +4298,7 @@ def test_swisstopo_outlines_cover_every_country_past_the_border() -> None:
     on swisstopo but drew no border, because the outlines followed the
     style's national coverage. The offline downloads' coverage stays Swiss.
     """
-    content = _beyond_map(beyond=True)
+    content = _beyond_map()
     assert _boundary_countries(content, "swisstopo_winter") == " ".join(
         settings.MAP_COUNTRY_CODES
     )
@@ -4304,20 +4312,12 @@ def test_swisstopo_outlines_cover_every_country_past_the_border() -> None:
 
 
 @pytest.mark.django_db
-def test_swisstopo_outlines_stay_swiss_without_the_flag() -> None:
-    """Off the flag the winter map stops at the border, and so do its outlines."""
-    content = _beyond_map(beyond=False)
-    assert _boundary_countries(content, "swisstopo_winter") == "ch"
-    assert _boundary_countries(content, "openfreemap_liberty") == "ch fr at it"
-
-
-@pytest.mark.django_db
-def test_map_beyond_switzerland_carries_its_attributes_behind_the_flag() -> None:
+def test_map_beyond_switzerland_carries_its_attributes() -> None:
     """``#map`` names the three workers, the kit and cores they import, the
     TileJSON and the DEM tiles.
     """
-    tag = _map_div(_beyond_map(beyond=True))
-    assert 'data-map-beyond-switzerland="true"' in tag
+    tag = _map_div(_beyond_map())
+    assert "data-map-beyond-switzerland" not in tag
     assert re.search(r'data-osm-clip-worker-url="[^"]*/js/osm_clip_worker\.js"', tag)
     assert re.search(
         r'data-alpine-relief-worker-url="[^"]*/js/alpine_relief_worker\.js"', tag
@@ -4340,42 +4340,17 @@ def test_map_beyond_switzerland_contours_off_names_no_contour_worker() -> None:
     """SNOW-1533's kill switch: the rest of the map past the border stays,
     the contour worker and core are not named, so no contours are drawn.
     """
-    tag = _map_div(_beyond_map(beyond=True, contours=False))
-    assert 'data-map-beyond-switzerland="true"' in tag
+    tag = _map_div(_beyond_map(contours=False))
+    assert "data-map-beyond-switzerland" not in tag
     assert "data-osm-clip-worker-url" in tag
     assert "data-contour-worker-url" not in tag
     assert "data-contour-core-url" not in tag
 
 
 @pytest.mark.django_db
-def test_map_beyond_switzerland_off_renders_none_of_it() -> None:
-    """Off, ``#map`` carries no attribute and the page loads no script."""
-    content = _beyond_map(beyond=False, map_3d=True)
-    tag = _map_div(content)
-    for attribute in (
-        "data-map-beyond-switzerland",
-        "data-osm-clip-worker-url",
-        "data-alpine-relief-worker-url",
-        "data-vector-tile-kit-url",
-        "data-osm-clip-core-url",
-        "data-alpine-relief-core-url",
-        "data-contour-worker-url",
-        "data-contour-core-url",
-        "data-osm-style-url",
-    ):
-        assert attribute not in tag, attribute
-    for script in _BEYOND_SCRIPTS:
-        assert script not in content, script
-    # The Swiss coverage copy stays.
-    assert "3D covers Switzerland for now" in content
-    assert "Back in 2D: 3D covers Switzerland for now." in content
-    assert "3D covers the Alps for now" not in content
-
-
-@pytest.mark.django_db
-def test_map_beyond_switzerland_loads_its_four_scripts_behind_the_flag() -> None:
-    """On, the four scripts render, once each."""
-    content = _beyond_map(beyond=True)
+def test_map_beyond_switzerland_loads_its_four_scripts() -> None:
+    """The four scripts render, once each, for every reader (SNOW-1615)."""
+    content = _beyond_map()
     tags = re.findall(r'<script[^>]+src="[^"]*/static/(js/[^"]+)"', content)
     for script in _BEYOND_SCRIPTS:
         assert tags.count(script) == 1, script
@@ -4383,8 +4358,8 @@ def test_map_beyond_switzerland_loads_its_four_scripts_behind_the_flag() -> None
 
 @pytest.mark.django_db
 def test_map_beyond_switzerland_is_not_in_any_bundle() -> None:
-    """The bundle manifests list none of the four, so a reader without the
-    flag downloads none of it.
+    """The bundle manifests list none of the four: they load outside the
+    bundle, after it (``public/map.html``).
     """
     lists = Path(settings.BASE_DIR) / "static" / "js" / "bundles"
     for manifest in lists.glob("*.txt"):
@@ -4403,8 +4378,8 @@ def test_map_beyond_switzerland_is_not_in_any_bundle() -> None:
 
 @pytest.mark.django_db
 def test_map_beyond_switzerland_says_3d_covers_the_alps() -> None:
-    """With map_3d too, the two coverage lines name the Alps."""
-    content = _beyond_map(beyond=True, map_3d=True)
+    """With map_3d, the two coverage lines name the Alps, never Switzerland."""
+    content = _beyond_map(map_3d=True)
     assert "3D covers the Alps for now" in content
     assert "Back in 2D: 3D covers the Alps for now." in content
     assert "3D covers Switzerland for now" not in content
@@ -4412,12 +4387,12 @@ def test_map_beyond_switzerland_says_3d_covers_the_alps() -> None:
 
 @pytest.mark.django_db
 def test_map_beyond_switzerland_reaches_an_anonymous_reader() -> None:
-    """Since the launch opened every feature to every reader, an anonymous
-    /map/ inside the flag loads the beyond-Switzerland scripts.
+    """An anonymous /map/ loads the beyond-Switzerland scripts and carries
+    the OpenStreetMap style URL, with no flag behind them (SNOW-1615).
     """
-    with override_flag("map_beyond_switzerland", active=True):
-        content = Client().get(reverse("public:map")).content.decode()
+    content = Client().get(reverse("public:map")).content.decode()
     assert "js/map_beyond_switzerland.js" in content
+    assert f'data-osm-style-url="{settings.OPENFREEMAP_STYLE_URL}"' in _map_div(content)
 
 
 # ---------------------------------------------------------------------------
@@ -4432,18 +4407,17 @@ _RELIEF_TUNING_MARKS = (
 )
 
 
-def _relief_tuning_map(*, staff: bool, beyond: bool = True) -> str:
+def _relief_tuning_map(*, staff: bool) -> str:
     """Return /map/'s HTML for a signed-in reader, staff or not."""
     client = Client()
     client.force_login(UserFactory.create(is_staff=staff, is_superuser=staff))
-    with override_flag("map_beyond_switzerland", active=beyond):
-        return client.get(reverse("public:map")).content.decode()
+    return client.get(reverse("public:map")).content.decode()
 
 
 @pytest.mark.django_db
-def test_relief_tuning_is_offered_to_staff_in_the_flag() -> None:
-    """A staff reader in the flag gets the menu item, the attribute, the
-    panel and its script, once each.
+def test_relief_tuning_is_offered_to_staff() -> None:
+    """A staff reader gets the menu item, the attribute, the panel and its
+    script, once each.
     """
     content = _relief_tuning_map(staff=True)
     assert "data-relief-tuning" in _map_div(content)
@@ -4462,14 +4436,9 @@ def test_relief_tuning_is_offered_to_staff_in_the_flag() -> None:
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(
-    ("staff", "beyond"),
-    [(False, True), (True, False)],
-    ids=["non-staff-in-the-flag", "staff-without-the-flag"],
-)
-def test_relief_tuning_is_hidden_from_everyone_else(staff: bool, beyond: bool) -> None:
-    """A reader who is not staff, or staff without the flag, sees none of it."""
-    content = _relief_tuning_map(staff=staff, beyond=beyond)
+def test_relief_tuning_is_hidden_from_everyone_else() -> None:
+    """A signed-in reader who is not staff sees none of it."""
+    content = _relief_tuning_map(staff=False)
     assert "data-relief-tuning" not in _map_div(content)
     for mark in _RELIEF_TUNING_MARKS:
         assert mark not in content, mark
@@ -4478,9 +4447,8 @@ def test_relief_tuning_is_hidden_from_everyone_else(staff: bool, beyond: bool) -
 
 @pytest.mark.django_db
 def test_relief_tuning_is_hidden_from_an_anonymous_reader() -> None:
-    """An anonymous /map/ renders none of it, flag or not."""
-    with override_flag("map_beyond_switzerland", active=True):
-        content = Client().get(reverse("public:map")).content.decode()
+    """An anonymous /map/ renders none of it."""
+    content = Client().get(reverse("public:map")).content.decode()
     for mark in _RELIEF_TUNING_MARKS:
         assert mark not in content, mark
     assert "data-relief-tuning" not in _map_div(content)
@@ -4534,8 +4502,7 @@ def _layer_tuning_map(*, staff: bool) -> str:
 @pytest.mark.django_db
 def test_layer_tuning_is_offered_to_staff() -> None:
     """A staff reader gets the menu item, the attribute, the panel and its
-    scripts, once each, with every control the script tunes, and without the
-    beyond-Switzerland flag the relief panel needs.
+    scripts, once each, with every control the script tunes.
     """
     content = _layer_tuning_map(staff=True)
     assert "data-layer-tuning" in _map_div(content)

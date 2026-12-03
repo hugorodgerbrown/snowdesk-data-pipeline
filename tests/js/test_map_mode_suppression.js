@@ -135,7 +135,7 @@ function buildFixture() {
          data-community-reports-eligible="true"
          data-ski-routes-eligible="true"
          data-map-modes-enabled="true"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>
@@ -150,10 +150,10 @@ function buildFixture() {
             <button
               type="button"
               class="basemap-menu-item"
-              data-basemap-key="openfreemap_liberty"
+              data-basemap-key="swisstopo_winter"
               data-basemap-url="https://tiles.example.invalid/liberty.json"
               aria-checked="true"
-            >OpenFreeMap</button>
+            >Winter map</button>
           </li>
           <li role="none">
             <button class="basemap-menu-item basemap-menu-item--overlay"

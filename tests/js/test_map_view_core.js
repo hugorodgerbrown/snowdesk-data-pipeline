@@ -14,9 +14,9 @@
  *   - the camera: a stored pitch boots flat, the bearing kept;
  *   - a linked camera (?at=, SNOW-1450): five numbers in range, anything
  *     malformed or out of range dropped, and nothing for no parameter;
- *   - the coverage as a ring (SNOW-1460): with the map_beyond_switzerland
- *     flag the 3D view is handed the Alpine gate, which opens Innsbruck and
- *     Val d'Isère; off the flag the Swiss box still turns them away.
+ *   - the coverage as a ring (SNOW-1460): handed the Alpine gate, the 3D
+ *     view opens Innsbruck and Val d'Isère; given only the Swiss box it
+ *     still turns them away.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -178,8 +178,8 @@ describe('availability', () => {
 
 describe('the basemap', () => {
   it('is swisstopo winter in 3D and the reader\'s own when flat', () => {
-    expect(core.basemapFor(THREE_D, 'openfreemap_liberty')).toBe('swisstopo_winter');
-    expect(core.basemapFor(FLAT, 'openfreemap_liberty')).toBe('openfreemap_liberty');
+    expect(core.basemapFor(THREE_D, 'basemap_at')).toBe('swisstopo_winter');
+    expect(core.basemapFor(FLAT, 'basemap_at')).toBe('basemap_at');
     expect(core.basemapFor('bogus', 'ign_plan')).toBe('ign_plan');
   });
 

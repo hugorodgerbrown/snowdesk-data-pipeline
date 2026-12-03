@@ -2,7 +2,7 @@
 name: map-and-api
 description: /map/ (public:map) MapLibre choropleth, scrubber, calendar, overlay registry, /api/ endpoints (ratings, geojson, groupings), routes.geojson
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-03
 ---
 
 # Map page and JSON API
@@ -310,9 +310,9 @@ example walkthrough; "Just show me the map" and Escape only close it.
 pill (`#basemap-pill`, in the bottom-right control column since SNOW-664)
 opens the layers menu, whose **Basemap** section (SNOW-904) is a radio
 group of basemaps. The catalogue is `settings.BASEMAP_STYLES` ×
-`_BASEMAP_LABELS` (in `apps/map/views.py`) — five styles in settings
-(`openfreemap_liberty`, `swisstopo_winter`, `swisstopo_light`, `ign_plan`,
-`basemap_at`), four labels, because `swisstopo_light` is kept as a
+`_BASEMAP_LABELS` (in `apps/map/views.py`) — four styles in settings
+(`swisstopo_winter`, `swisstopo_light`, `ign_plan`, `basemap_at`), three
+labels, because `swisstopo_light` is kept as a
 `BASEMAP=` env override and deliberately left out of the picker; the view
 passes `basemaps` (ordered list of `{key, label, url, countries}`) and
 `default_basemap_key` (the env-resolved fallback, `swisstopo_winter` since
@@ -331,7 +331,10 @@ active timelapse stops cleanly. The PWA shell service worker
 swaps — tile fetches go straight to the network so a stale basemap
 can never linger in the cache.
 
-The `openfreemap_liberty` catalogue entry reads its style URL from
+OpenFreeMap left the catalogue in SNOW-1615
+([why](decisions/openfreemap-is-a-data-source-not-a-map-choice.md)); a
+stored `openfreemap_liberty` choice matches no entry, so the map opens on
+the default. Its tiles still draw the Winter map past the border, from
 `settings.OPENFREEMAP_STYLE_URL` (SNOW-242), defaulting to
 `https://tiles.openfreemap.org/styles/liberty`. The CSP `connect-src`
 origin is derived from the same setting, so switching the basemap origin

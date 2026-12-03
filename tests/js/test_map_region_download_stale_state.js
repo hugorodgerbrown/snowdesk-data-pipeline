@@ -203,7 +203,7 @@ function buildFixture() {
          data-area-content-url="/api/area-content/"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <button id="map-download-control" type="button"></button>
     <div id="search-pill" data-state="collapsed">
@@ -216,10 +216,10 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="swisstopo_winter"
           data-basemap-url="https://tiles.example.invalid/liberty.json"
           aria-checked="false"
-        >OpenFreeMap</button>
+        >Winter map</button>
       </li>
     </ul>
     <div id="${ERROR_TOAST_ID}" class="hidden"></div>

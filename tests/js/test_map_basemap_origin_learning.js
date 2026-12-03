@@ -424,14 +424,14 @@ describe('seeding the terrain filter’s class-tile origin (SNOW-978)', () => {
 // worker their host. The picker in this fixture has no OpenFreeMap row, so
 // only the seed can put it on the list.
 describe('seeding the winter map’s OpenStreetMap origin (SNOW-1460)', () => {
-  const OSM_ATTRS = 'data-map-beyond-switzerland="true" data-osm-style-url="https://tiles.openfreemap.org/styles/liberty"';
+  const OSM_ATTRS = 'data-osm-style-url="https://tiles.openfreemap.org/styles/liberty"';
 
-  it('registers the OpenFreeMap origin with the flag on', async () => {
+  it('registers the OpenFreeMap origin when the page names the OSM style', async () => {
     const { registeredOrigins } = await boot(OSM_ATTRS);
     expect(registeredOrigins()).toContain('https://tiles.openfreemap.org');
   });
 
-  it('registers no OpenFreeMap origin from the seed with the flag off', async () => {
+  it('registers no OpenFreeMap origin from the seed without the OSM style', async () => {
     const { registeredOrigins } = await boot();
     expect(registeredOrigins()).not.toContain('https://tiles.openfreemap.org');
   });

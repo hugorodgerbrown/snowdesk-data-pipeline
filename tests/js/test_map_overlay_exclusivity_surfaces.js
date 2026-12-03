@@ -156,7 +156,7 @@ function buildFixture() {
     <div id="basemap-pill" data-state="collapsed">
       <button id="basemap-toggle" aria-expanded="false"></button>
       <ul id="basemap-menu" hidden>
-        <li><button class="basemap-menu-item" data-basemap-key="openfreemap_liberty"></button></li>
+        <li><button class="basemap-menu-item" data-basemap-key="swisstopo_winter"></button></li>
       </ul>
     </div>
     <button id="favourite-add-btn" data-saved-choice="places"

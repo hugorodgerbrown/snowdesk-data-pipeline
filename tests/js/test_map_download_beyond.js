@@ -5,8 +5,8 @@
  * Online, past the border the Winter style draws OpenStreetMap through
  * `osmclip://`, our relief through `alpinerelief://` and contours through
  * `dem-contours://`, each a worker fetching real URLs. Pinned here, through
- * the real region roundel, runner and record writer, with the
- * `map_beyond_switzerland` flag on and the Winter map on screen:
+ * the real region roundel, runner and record writer, with the Winter map
+ * on screen (it draws past the border for every reader since SNOW-1615):
  *
  *   - a French region's download saves the Winter map alone and posts the
  *     OSM style, its TileJSON and tiles, our relief tiles (AWS's named as
@@ -15,7 +15,10 @@
  *   - the record's Winter entry stores that part, with the build id the
  *     OSM template had today;
  *   - the overview past the border is topped up into its own bucket;
- *   - the size the roundel shows includes the part.
+ *   - the size the roundel shows includes the part;
+ *   - with a map on screen that does not cover the region (basemap.at
+ *     over France), the download falls back to the Winter map, part
+ *     included (SNOW-1615; OpenFreeMap until then).
  *
  * Harness: test_map_download_basemap_choice.js's, with a French region.
  */
@@ -254,7 +257,6 @@ function buildFixture() {
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
          data-default-basemap-key="swisstopo_winter"
-         data-map-beyond-switzerland="true"
          data-osm-style-url="${OSM_STYLE}"
          data-dem-tile-url="${DEM}"
          data-contour-worker-url="/static/js/contour_worker.js"
@@ -276,11 +278,11 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
-          data-basemap-url="https://tiles.example.invalid/liberty.json"
-          data-basemap-countries="ch fr at it"
+          data-basemap-key="basemap_at"
+          data-basemap-url="https://tiles.example.invalid/basemap-at.json"
+          data-basemap-countries="at"
           aria-checked="false"
-        >OpenFreeMap</button>
+        >basemap.at (AT)</button>
       </li>
       <li role="none">
         <button
@@ -476,7 +478,7 @@ async function downloadRegion() {
 const at = (template, tile = TILE) =>
   template.replace('{z}', tile.z).replace('{x}', tile.x).replace('{y}', tile.y);
 
-describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
+describe('a French region on the Winter map (SNOW-1473)', () => {
   it('prices the part past the border into the size the roundel shows', async () => {
     switchBasemap('swisstopo_winter', SWISS_TILES[0]);
     const btn = document.getElementById('map-download-control');
@@ -598,6 +600,34 @@ describe('a French region on the Winter map, flag on (SNOW-1473)', () => {
     expect(repair).toHaveLength(1);
     expect(repair[0][0]).toEqual([osm]);
     expect(bucket.has(osm)).toBe(true);
+  });
+
+  it('falls back to the Winter map, part included, under a map that does not cover the region (SNOW-1615)', async () => {
+    // A fresh copy of the region, downloaded with basemap.at on screen.
+    const row = await window.pwaDb.get('meta:app', 'basemap.regions');
+    await window.pwaDb.put('meta:app', {
+      key: 'basemap.regions',
+      value: row.value.filter((entry) => entry.region_id !== REGION_ID),
+    });
+    cachesStub.buckets.delete(PINNED_PREFIX + `region-${REGION_ID}`);
+    document.dispatchEvent(new CustomEvent('snowdesk:region-selected', { detail: { region_id: null } }));
+    switchBasemap('basemap_at', TEMPLATE_B);
+    const before = window.pwaWarmCache.mock.calls.length;
+
+    await downloadRegion();
+
+    const [urls] = window.pwaWarmCache.mock.calls
+      .slice(before)
+      .find(([, o]) => o.areaId === `region-${REGION_ID}`);
+    expect(urls).toContain(at(OSM_TEMPLATE));
+    expect(urls).toContain(at(DEM));
+    expect(urls.some((url) => url.startsWith('https://tiles-b.example.invalid/'))).toBe(false);
+    expect(urls.some((url) => url.startsWith('https://tiles.example.invalid/'))).toBe(false);
+    const record = await recordedRegion();
+    expect(record.basemaps.map((entry) => entry.key)).toEqual(['swisstopo_winter']);
+    expect(record.basemaps[0].beyondChecked).toEqual({ flag: true, active: 'basemap_at' });
+    expect(record.basemaps[0].beyond.osm.template).toBe(OSM_TEMPLATE);
+    switchBasemap('swisstopo_winter', SWISS_TILES[0]);
   });
 
   it('knows on its first price after a page load that the overview is held', async () => {

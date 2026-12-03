@@ -11,11 +11,9 @@ The answers the map and an apps/public page must give identically:
   ``map_3d`` flag alone (SNOW-1451) for any reader, or a route
   share's 3D grant for anyone (SNOW-1469). The home page and ``/offline/``
   read it too.
-- ``map_beyond_switzerland_enabled`` — whether a request gets the winter
-  map past the Swiss border (SNOW-1460): restyled OpenStreetMap, our relief
-  and, with the 3D view, a 3D gate across the Alps.
-- ``map_beyond_switzerland_contours_enabled`` — whether that map also
-  traces contour lines past the border on the device (SNOW-1533).
+- ``map_beyond_switzerland_contours_enabled`` — whether the winter map
+  past the Swiss border (SNOW-1460, always on since SNOW-1615) also traces
+  contour lines on the device (SNOW-1533).
 - ``trip_url_templates`` — the ``__UUID__`` / ``__TOKEN__`` URL templates a
   trip's geometry and page are composed from. The map renders them onto
   ``#map``, and the /offline/ page's Update composes an area's trips from
@@ -110,31 +108,13 @@ def map_3d_view_enabled(request: HttpRequest) -> bool:
     return enabled
 
 
-def map_beyond_switzerland_enabled(request: HttpRequest) -> bool:
-    """Whether the winter map is drawn past the Swiss border (SNOW-1460).
-
-    Behind the ``map_beyond_switzerland`` waffle flag, superusers first,
-    released separately from ``map_3d``. Read for every request, signed in
-    or not, since the launch opened every feature to every reader (Hugo,
-    15 Nov 2026).
-
-    Args:
-        request: The incoming HTTP request.
-
-    Returns:
-        True when the map should load the beyond-Switzerland scripts.
-
-    """
-    return bool(waffle.flag_is_active(request, "map_beyond_switzerland"))
-
-
 def map_beyond_switzerland_contours_enabled(request: HttpRequest) -> bool:
     """Whether the map past the border draws its contour lines (SNOW-1533).
 
     Behind the ``map_beyond_switzerland_contours`` waffle flag, on for
     everyone: a kill switch for the on-device contour tracing should it make
-    panning and zooming too slow in practice. The caller asks only inside
-    ``map_beyond_switzerland``, so the flag costs no lookup outside it.
+    panning and zooming too slow in practice. The winter map past the border
+    it applies to is always on since SNOW-1615.
 
     Args:
         request: The incoming HTTP request.

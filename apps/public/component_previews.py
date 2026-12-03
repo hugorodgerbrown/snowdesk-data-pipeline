@@ -286,7 +286,7 @@ _PANELS: dict[str, dict[str, Any]] = {
         # more. The illustration renders the real partials, so tracking
         # this is not tidiness: a reader would otherwise be shown a panel
         # laid out a way the product no longer is.
-        "section_label": _("OpenFreeMap"),
+        "section_label": _("Winter map"),
         "cta_label": _("Download an area"),
         "toggle_id": "help-illustration-toggle-downloads",
         "rows": (

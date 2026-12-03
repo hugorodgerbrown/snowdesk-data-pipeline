@@ -1860,7 +1860,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         description=(
             "Tune the relief past the border (staff only): a form panel on "
             "the overlay sheet, opened from the map's '?' menu for a staff "
-            "reader in map_beyond_switzerland. Docked on the left on a "
+            "reader. Docked on the left on a "
             "desktop, sliding up on a phone; no detents. Four sliders — where "
             "the rock starts (25–60°), the rock tone, the shadow and the "
             "highlight (0–100 %) — repaint the relief as they move and are "

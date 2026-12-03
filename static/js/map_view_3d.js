@@ -114,10 +114,10 @@
  * device" link that asks for the test (snowdesk:map-3d-test-requested).
  *
  * THE COVERAGE (SNOW-1460). 3-D opens over terrain_filter_core's Swiss box,
- * unless the map_beyond_switzerland flag is on: then
- * map_beyond_switzerland.js hands over the Alpine ring through
- * setCoverage, and a ?view=3d boot waits for it (capped, as the offline
- * wait is).
+ * until map_beyond_switzerland.js hands over the Alpine ring through
+ * setCoverage, on any page whose `#map` carries data-osm-style-url (every
+ * reader since SNOW-1615); a ?view=3d boot waits for it (capped, as the
+ * offline wait is).
  *
  * Publishes `window.pwaMapView` (get / enter / exit / canTest / beginTest /
  * endTest / setCoverage): map.js reads the live view to retry the right basemap on a
@@ -156,9 +156,9 @@
    * @type {ReadonlyArray<number>|ReadonlyArray<ReadonlyArray<number>>|null}
    */
   let coverage = terrainCore ? terrainCore.SWISS_BOUNDS : null;
-  /** The map_beyond_switzerland flag is on: the coverage is handed over. */
-  const beyondSwitzerland = mapEl.dataset.mapBeyondSwitzerland === 'true';
-  /** Settles once the coverage has been handed over (or at once, unflagged). */
+  /** The map past the border is drawn here: the coverage is handed over. */
+  const beyondSwitzerland = !!mapEl.dataset.osmStyleUrl;
+  /** Settles once the coverage has been handed over (or at once without it). */
   let coverageHanded = /** @type {(value?: unknown) => void} */ (() => {});
   const coverageReady = beyondSwitzerland
     ? new Promise((resolve) => { coverageHanded = resolve; })
@@ -1053,9 +1053,9 @@
     // nobody tilts in before the downloaded areas are known.
     // The wait is capped: a read that never lands lays the map flat
     // through the same path, rather than leaving the switch disabled.
-    // SNOW-1460: with map_beyond_switzerland the boot also waits for the
-    // Alpine coverage, which map_beyond_switzerland.js hands over as it
-    // loads, just after this script; under the same cap.
+    // SNOW-1460: on /map/ the boot also waits for the Alpine coverage,
+    // which map_beyond_switzerland.js hands over as it loads, just after
+    // this script; under the same cap.
     const cap = () => new Promise((resolve) => setTimeout(resolve, BOOT_BOXES_WAIT_MS));
     if (online() && !beyondSwitzerland) bootInto3d();
     else if (online()) Promise.race([coverageReady, cap()]).then(bootInto3d);

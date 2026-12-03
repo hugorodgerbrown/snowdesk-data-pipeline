@@ -62,7 +62,7 @@ function deps(overrides) {
     }),
     basemapKey: vi.fn(() => {
       calls.push('basemapKey');
-      return 'openfreemap_liberty';
+      return 'ign_plan';
     }),
     planBudget: vi.fn(async () => {
       calls.push('planBudget');
@@ -684,7 +684,7 @@ describe('base layer top-up', () => {
         {
           baseLayer: vi.fn(async () => {
             calls.push('baseLayer');
-            return { areaId: 'base-openfreemap_liberty', basemapKey: 'openfreemap_liberty', bbox: [0, 40, 10, 50], urls };
+            return { areaId: 'base-ign_plan', basemapKey: 'ign_plan', bbox: [0, 40, 10, 50], urls };
           }),
           finishBaseLayer: vi.fn(async () => {
             calls.push('finishBaseLayer');
@@ -709,16 +709,16 @@ describe('base layer top-up', () => {
 
     return runAndSettle(d, o).then(() => {
       expect(calls.indexOf('warmCache:region:ch-4115')).toBeLessThan(
-        calls.indexOf('warmCache:base-openfreemap_liberty'),
+        calls.indexOf('warmCache:base-ign_plan'),
       );
-      expect(calls.indexOf('warmCache:base-openfreemap_liberty')).toBeLessThan(calls.indexOf('finish'));
+      expect(calls.indexOf('warmCache:base-ign_plan')).toBeLessThan(calls.indexOf('finish'));
       // Counted apart (SNOW-1583 review): the area's three urls in the
       // map, the layer's two in the base layer, which is the map too.
       expect(o.finish.mock.calls[0][2].parts.map).toEqual({ ok: 3, failed: 0 });
       expect(o.finish.mock.calls[0][2].parts.base).toEqual({ ok: 2, failed: 0 });
       expect(d.warmCache).toHaveBeenCalledWith(['/base/1', '/base/2'], {
         pinned: true,
-        areaId: 'base-openfreemap_liberty',
+        areaId: 'base-ign_plan',
         // SNOW-929: and the glyph prefix. This fake bundle offers no
         // `glyphPrefix` member — an older shell mid-rollout — so it
         // resolves to '', which the worker reads as "promote nothing".
@@ -745,7 +745,7 @@ describe('base layer top-up', () => {
 
     const byArea = new Map(d.warmCache.mock.calls.map(([, opts]) => [opts.areaId, opts]));
     expect(byArea.get('region:ch-4115').glyphPrefix).toBe(prefix);
-    expect(byArea.get('base-openfreemap_liberty').glyphPrefix).toBe(prefix);
+    expect(byArea.get('base-ign_plan').glyphPrefix).toBe(prefix);
   });
 
   it('records what the top-up fetched', async () => {
@@ -755,7 +755,7 @@ describe('base layer top-up', () => {
 
     expect(d.finishBaseLayer).toHaveBeenCalledTimes(1);
     expect(d.finishBaseLayer.mock.calls[0][0]).toEqual({ ok: 1, failed: 0, bytes: 1024 });
-    expect(d.finishBaseLayer.mock.calls[0][1].areaId).toBe('base-openfreemap_liberty');
+    expect(d.finishBaseLayer.mock.calls[0][1].areaId).toBe('base-ign_plan');
   });
 
   it('does nothing when the base layer is already complete', async () => {
@@ -766,7 +766,7 @@ describe('base layer top-up', () => {
 
     await runAndSettle(d, options());
 
-    expect(calls).not.toContain('warmCache:base-openfreemap_liberty');
+    expect(calls).not.toContain('warmCache:base-ign_plan');
     // SNOW-1473: no fetch, only the record told it is whole (no result).
     expect(d.finishBaseLayer).toHaveBeenCalledTimes(1);
     expect(d.finishBaseLayer.mock.calls[0][0]).toBeNull();
@@ -798,7 +798,7 @@ describe('base layer top-up', () => {
     await runAndSettle(d, o);
 
     expect(d.baseLayer).not.toHaveBeenCalled();
-    expect(calls).not.toContain('warmCache:base-openfreemap_liberty');
+    expect(calls).not.toContain('warmCache:base-ign_plan');
     // SNOW-1583 review: unchecked, not whole — a later sync that cannot
     // plan the base layer must not read it as fetched.
     expect(o.finish.mock.calls[0][2].parts.base).toEqual({ ok: 0, failed: 1 });
@@ -1246,7 +1246,7 @@ describe('elevation tiles (SNOW-1453)', () => {
     await runAndSettle(d, options({ terrain: true }));
 
     // On the run's own basemap, which decides whether any are pinned.
-    expect(d.elevationUrls).toHaveBeenCalledWith({ z: 12, band: 'micro', mb: 12 }, 'openfreemap_liberty');
+    expect(d.elevationUrls).toHaveBeenCalledWith({ z: 12, band: 'micro', mb: 12 }, 'ign_plan');
     expect(d.warmCache.mock.calls[0][0]).toEqual([
       '/api/feed',
       '/tile/1',
@@ -1297,7 +1297,7 @@ describe('elevation tiles (SNOW-1453)', () => {
 
 describe('more than one map (SNOW-1478)', () => {
   const EXTRA = {
-    key: 'openfreemap_liberty',
+    key: 'ign_plan',
     tileSources: [['https://ofm/{z}/{x}/{y}.pbf']],
     renderDeps: ['https://ofm/style.json'],
   };
@@ -1357,7 +1357,7 @@ describe('more than one map (SNOW-1478)', () => {
         template: [['https://tiles/{z}/{x}/{y}.png']],
         deps: ['https://swiss/style.json'],
       },
-      { key: 'openfreemap_liberty', template: EXTRA.tileSources, deps: EXTRA.renderDeps },
+      { key: 'ign_plan', template: EXTRA.tileSources, deps: EXTRA.renderDeps },
     ]);
   });
 
@@ -1368,7 +1368,7 @@ describe('more than one map (SNOW-1478)', () => {
     await runAndSettle(d, o);
 
     expect(o.finish.mock.calls[0][2].basemaps).toEqual([
-      { key: 'openfreemap_liberty', template: [['https://tiles/{z}/{x}/{y}.png']], deps: [] },
+      { key: 'ign_plan', template: [['https://tiles/{z}/{x}/{y}.png']], deps: [] },
     ]);
     expect(d.planBudget).toHaveBeenCalledWith('region:ch-4115', 12);
   });
@@ -1697,7 +1697,7 @@ describe('the part past the border (SNOW-1473)', () => {
   });
 
   it("stamps the primary map with what the run knew of the part past the border", async () => {
-    const stamp = { flag: true, active: 'openfreemap_liberty' };
+    const stamp = { flag: true, active: 'ign_plan' };
     const d = withBeyond({ beyond: vi.fn(() => null), beyondStamp: vi.fn(() => stamp) });
     const o = options();
 

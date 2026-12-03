@@ -285,10 +285,11 @@ Reviewing this page: the browser-facing third parties are enumerated by
                     >MapLibre GL JS 4.7.1</a>
                     {% trans "— open-source map renderer" %}
                 </li>
-                {# SNOW-485: production serves the Liberty style and its     #}
-                {# tiles from tiles.snowdesk-data.info, built from           #}
-                {# OpenStreetMap with planetiler in the OpenMapTiles schema;  #}
-                {# OpenFreeMap remains the style's origin and the fallback.   #}
+                {# SNOW-485: production serves the OpenStreetMap tiles from  #}
+                {# tiles.snowdesk-data.info, built with planetiler in the    #}
+                {# OpenMapTiles schema; OpenFreeMap remains their origin and #}
+                {# the fallback. SNOW-1615: no longer a basemap choice; the  #}
+                {# winter map draws them past the Swiss border.              #}
                 <li>
                     {% blocktrans trimmed %}
                         <a
@@ -296,8 +297,8 @@ Reviewing this page: the browser-facing third parties are enumerated by
                             href="https://openfreemap.org/"
                             target="_blank"
                             rel="noopener">OpenFreeMap</a>
-                        — the Liberty map style, the default basemap. Snowdesk serves it, and the tiles under it, from
-                        its own tile host
+                        — the OpenStreetMap tiles the Winter map draws beyond Switzerland. Snowdesk serves them from its
+                        own tile host
                     {% endblocktrans %}
                 </li>
                 <li>

@@ -180,7 +180,7 @@ function buildFixture(modes = false) {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-terrain-filter-eligible="true"
          data-problem-terrain-enabled="true"
          data-terrain-class-tile-url="${TILE_URL}"
@@ -206,10 +206,10 @@ function buildFixture(modes = false) {
           <button
             type="button"
             class="basemap-menu-item"
-            data-basemap-key="openfreemap_liberty"
+            data-basemap-key="swisstopo_winter"
             data-basemap-url="https://tiles.example.invalid/liberty.json"
             aria-checked="true"
-          >OpenFreeMap</button>
+          >Winter map</button>
         </li>
         <li role="none" class="basemap-menu-row">
           <button

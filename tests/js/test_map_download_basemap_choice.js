@@ -7,9 +7,10 @@
  * drew only what browsing had left. What is pinned here, through the real
  * region roundel, runner and record writer:
  *
- *   - with OpenFreeMap on screen, a Swiss region's download fetches the
- *     Swisstopo map, read from its style and TileJSON, and none of
- *     OpenFreeMap's tiles;
+ *   - with another map on screen (IGN (FR) since SNOW-1615 retired
+ *     OpenFreeMap as a choice), a Swiss region's download fetches the
+ *     Swisstopo map, read from its style and TileJSON, and none of that
+ *     map's tiles;
  *   - the record names Swisstopo, top-level and in `basemaps`;
  *   - the roundel then reads done, not "downloaded under another basemap".
  *
@@ -238,7 +239,7 @@ function buildFixture() {
          data-area-content-url="/api/area-content/"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-season-end="2026-05-31"></div>
     <button id="map-download-control" type="button"></button>
     <div id="search-pill" data-state="collapsed">
@@ -257,11 +258,11 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
-          data-basemap-url="https://tiles.example.invalid/liberty.json"
-          data-basemap-countries="ch fr at it"
+          data-basemap-key="ign_plan"
+          data-basemap-url="https://tiles.example.invalid/plan-ign.json"
+          data-basemap-countries="fr"
           aria-checked="false"
-        >OpenFreeMap</button>
+        >IGN (FR)</button>
       </li>
       <li role="none">
         <button
@@ -450,10 +451,10 @@ async function downloadRegion() {
   expect(btn.dataset.downloadState).toBe('done');
 }
 
-describe('a Swiss region with OpenFreeMap on screen (SNOW-1478)', () => {
+describe('a Swiss region with IGN (FR) on screen (SNOW-1478)', () => {
   it('saves the Swisstopo map, read from its documents', async () => {
     nextReportedBytes = 2048;
-    switchBasemap('openfreemap_liberty', TEMPLATE_A);
+    switchBasemap('ign_plan', TEMPLATE_A);
 
     await downloadRegion();
 
@@ -462,7 +463,7 @@ describe('a Swiss region with OpenFreeMap on screen (SNOW-1478)', () => {
     expect(urls).toContain(SWISS_TILEJSON_URL);
     expect(urls).toContain('https://vt.swiss.example.invalid/base/14/8577/5811.pbf');
     expect(urls.some((url) => url.startsWith('https://tiles-a.example.invalid/'))).toBe(false);
-    expect(urls).not.toContain('https://tiles.example.invalid/liberty.json');
+    expect(urls).not.toContain('https://tiles.example.invalid/plan-ign.json');
   });
 
   it('records Swisstopo, top-level and as its one map', async () => {
@@ -476,12 +477,12 @@ describe('a Swiss region with OpenFreeMap on screen (SNOW-1478)', () => {
         template: [SWISS_TILES],
         deps: [SWISS_STYLE_URL, SWISS_TILEJSON_URL],
         // SNOW-1473: what the run knew of the part past the border.
-        beyondChecked: { flag: false, active: 'openfreemap_liberty' },
+        beyondChecked: { flag: true, active: 'ign_plan' },
       },
     ]);
   });
 
-  it('reads done with OpenFreeMap still on screen, not another basemap', async () => {
+  it('reads done with IGN (FR) still on screen, not another basemap', async () => {
     const btn = document.getElementById('map-download-control');
     document.dispatchEvent(new CustomEvent('snowdesk:basemap-changed'));
     await waitFor(() => btn.dataset.downloadState === 'done');
@@ -504,7 +505,7 @@ describe('a Swiss region with OpenFreeMap on screen (SNOW-1478)', () => {
             ...entry,
             basemaps: [
               ...entry.basemaps,
-              { key: 'openfreemap_liberty', template: [[TEMPLATE_B]], deps: [] },
+              { key: 'ign_plan', template: [[TEMPLATE_B]], deps: [] },
             ],
           }
         : entry,
@@ -517,12 +518,12 @@ describe('a Swiss region with OpenFreeMap on screen (SNOW-1478)', () => {
   });
 });
 
-describe('a Swiss region held on OpenFreeMap offers Sync, not replace (Hugo, 12 Nov 2026)', () => {
+describe('a Swiss region held on IGN (FR) offers Sync, not replace (Hugo, 12 Nov 2026)', () => {
   const AREA_ID = 'region-' + REGION_ID;
   const OLD_TILE = 'https://tiles-a.example.invalid/14/8577/5811.pbf';
 
-  /** A copy saved on OpenFreeMap before SNOW-1478, its tile still on disk. */
-  async function seedOpenFreeMapCopy() {
+  /** A copy saved on IGN (FR) before SNOW-1478, its tile still on disk. */
+  async function seedIgnCopy() {
     await window.pwaDb.put('meta:app', {
       key: 'basemap.regions',
       value: [
@@ -532,7 +533,7 @@ describe('a Swiss region held on OpenFreeMap offers Sync, not replace (Hugo, 12 
           band: [10, 14],
           z: REGION_BLOB.z,
           template: TEMPLATE_A,
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
           deps: [],
           bytes: 1024,
           savedAt: '2026-08-01T10:00:00.000Z',
@@ -545,7 +546,7 @@ describe('a Swiss region held on OpenFreeMap offers Sync, not replace (Hugo, 12 
   /** Focus the region and tap its download control. */
   async function tapDownload() {
     const btn = document.getElementById('map-download-control');
-    switchBasemap('openfreemap_liberty', TEMPLATE_A);
+    switchBasemap('ign_plan', TEMPLATE_A);
     document.dispatchEvent(
       new CustomEvent('snowdesk:region-selected', {
         detail: { region_id: REGION_ID, region_name: 'Martigny — Verbier' },
@@ -560,7 +561,7 @@ describe('a Swiss region held on OpenFreeMap offers Sync, not replace (Hugo, 12 
     window.pwaWarmCache.mock.calls.filter((call) => call[1] && call[1].areaId === AREA_ID).length;
 
   it('asks to Sync, naming the area, and the Sync button syncs it in the Downloads sheet', async () => {
-    await seedOpenFreeMapCopy();
+    await seedIgnCopy();
     const sync = vi.fn(async () => {});
     window.pwaDownloadsManager = { sync: sync };
     const warmsBefore = regionWarms();
@@ -584,12 +585,12 @@ describe('a Swiss region held on OpenFreeMap offers Sync, not replace (Hugo, 12 
     // The tap itself downloads nothing and replaces nothing.
     expect(regionWarms()).toBe(warmsBefore);
     expect(bucketKeys(cachesStub, AREA_ID)).toContain(OLD_TILE);
-    expect((await recordedRegion()).basemapKey).toBe('openfreemap_liberty');
+    expect((await recordedRegion()).basemapKey).toBe('ign_plan');
     delete window.pwaDownloadsManager;
   });
 
   it('closing it does nothing at all', async () => {
-    await seedOpenFreeMapCopy();
+    await seedIgnCopy();
     const sync = vi.fn(async () => {});
     window.pwaDownloadsManager = { sync: sync };
     const warmsBefore = regionWarms();

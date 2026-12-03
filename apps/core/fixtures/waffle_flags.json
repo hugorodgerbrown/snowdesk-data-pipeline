@@ -42,14 +42,8 @@
       "everyone": true
     },
     {
-      "name": "map_beyond_switzerland",
-      "note": "Gates the swisstopo winter map beyond the Swiss border (SNOW-1460; apps/public/map_shared.py map_beyond_switzerland_enabled): OpenStreetMap vector tiles restyled with the winter style's own layers and clipped to outside the swisstopo extent, our relief from the DEM tiles past swisstopo's detail, and swisstopo's scree pattern on OSM scree, in 2D and 3D. With map_3d too, the 3D gate widens from Switzerland to the Alps. On for everyone, signed in or not, since the launch (15 Nov 2026); kept as a kill switch. Off, the map is exactly as before.",
-      "superusers": true,
-      "everyone": true
-    },
-    {
       "name": "map_beyond_switzerland_contours",
-      "note": "Gates the contour lines traced on the device past the Swiss border (SNOW-1533; apps/public/map_shared.py map_beyond_switzerland_contours_enabled): the dem-contours:// source, its two workers and the winter style's contour_line and contour_line_pt layers copied onto it. Only read inside map_beyond_switzerland. On for everyone; a kill switch should the contours make panning and zooming too slow in practice. Off, the map past the border is as it was before SNOW-1533.",
+      "note": "Gates the contour lines traced on the device past the Swiss border (SNOW-1533; apps/public/map_shared.py map_beyond_switzerland_contours_enabled): the dem-contours:// source, its two workers and the winter style's contour_line and contour_line_pt layers copied onto it. The winter map past the border is always on since SNOW-1615. On for everyone; a kill switch should the contours make panning and zooming too slow in practice. Off, the map past the border is as it was before SNOW-1533.",
       "superusers": true,
       "everyone": true
     }

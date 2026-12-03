@@ -6,16 +6,16 @@ URLs as /map/'s #map (public/partials/_map_embed.html).
 
 Included inside the opening tag of the element that carries
 ``data-explorer``: the landing's <main>, and a read-only review's wrapper
-on a shared track (explorer/partials/_review.html). Renders nothing off
-the flag. The scripts that read them are _beyond_switzerland_scripts.html.
+on a shared track (explorer/partials/_review.html). Rendered wherever the
+view hands the style URL over (always on those two pages since SNOW-1615);
+a trip's page, which includes the review without it, gets nothing. The
+scripts that read them are _beyond_switzerland_scripts.html.
 
 Context (apps.explorer.views._beyond_switzerland_context):
-    map_beyond_switzerland          : bool
     map_beyond_switzerland_contours : bool
     osm_style_url                   : str
     map_3d_dem_tile_url             : str
-{% endcomment %}{% if map_beyond_switzerland %}data-map-beyond-switzerland="true"
-    data-osm-clip-worker-url="{% static 'js/osm_clip_worker.js' %}"
+{% endcomment %}{% if osm_style_url %}data-osm-clip-worker-url="{% static 'js/osm_clip_worker.js' %}"
     data-alpine-relief-worker-url="{% static 'js/alpine_relief_worker.js' %}"{% if map_beyond_switzerland_contours %}
         data-contour-worker-url="{% static 'js/contour_worker.js' %}"
         data-contour-core-url="{% static 'js/contour_core.js' %}"{% endif %}

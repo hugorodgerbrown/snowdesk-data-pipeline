@@ -108,6 +108,29 @@ def browser_context_args(browser_context_args: dict[str, Any]) -> dict[str, Any]
 
 
 @pytest.fixture(autouse=True)
+def _no_map_past_the_border(settings: Any) -> None:
+    """Leave the OpenStreetMap part past the Swiss border off every e2e page.
+
+    SNOW-1615 made the Winter map past the border unconditional: a page
+    that renders ``data-osm-style-url`` splices OpenFreeMap's planet tiles
+    and the extra swisstopo glyph ranges their French and Italian labels
+    need into the boot. Before that, the e2e database never carried the
+    ``map_beyond_switzerland`` flag, so no journey here drew it. Drawing it
+    on CI pushed ``MAP.loaded()`` from about 7 s to 18–25 s, past the 30 s
+    waits under parallel load, on three third-party hosts no journey here
+    is about. An empty style URL is the off state the page already reads
+    (``map_beyond_switzerland.js`` and ``map.js`` both gate on it), so every
+    journey boots as it did before. The part past the border has its own
+    real-browser coverage in ``tests/offline/``.
+
+    Args:
+        settings: pytest-django's settings fixture.
+
+    """
+    settings.OPENFREEMAP_STYLE_URL = ""
+
+
+@pytest.fixture(autouse=True)
 def _stub_elevation_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
     """Stub the Open-Meteo elevation lookup for every e2e test.
 
@@ -534,10 +557,12 @@ def map_3d_page(
 ) -> Iterator[Map3dPage]:
     """A signed-in page for the 3-D view's journey, with every tile intercepted.
 
-    The reader's default basemap is pinned to OpenFreeMap. The deployed
-    default is the swisstopo winter map, the one 3-D draws on, and with it
-    the journey's swap to the winter map and back would have nothing to
-    swap, so the test could not tell 2-D's basemap from 3-D's.
+    The reader's default basemap is pinned to IGN (FR), any map but the
+    winter one (OpenFreeMap until SNOW-1615 retired it as a choice; the
+    ``reader_style.json`` fixture is generic). The deployed default is the
+    swisstopo winter map, the one 3-D draws on, and with it the journey's
+    swap to the winter map and back would have nothing to swap, so the test
+    could not tell 2-D's basemap from 3-D's.
 
     Routes are matched last-registered first, so the catch-all refusal is
     registered before the fixtures it stands behind. Glyph ranges are
@@ -557,7 +582,7 @@ def map_3d_page(
         A ``Map3dPage`` bundling the page, server URL, and account.
 
     """
-    settings.BASEMAP = "openfreemap_liberty"
+    settings.BASEMAP = "ign_plan"
     context = browser.new_context(
         **{**browser_context_args, "service_workers": "block"}
     )

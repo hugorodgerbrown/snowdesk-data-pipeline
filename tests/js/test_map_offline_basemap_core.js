@@ -18,13 +18,13 @@ import { describe, expect, it } from 'vitest';
 import '../../static/js/map_offline_basemap_core.js';
 
 const core = window.pwaOfflineBasemapCore;
-const area = { bbox: [7.18, 46.05, 7.28, 46.15], keys: ['swisstopo_winter', 'openfreemap_liberty'] };
+const area = { bbox: [7.18, 46.05, 7.28, 46.15], keys: ['swisstopo_winter', 'ign_plan'] };
 const inside = { lng: 7.23, lat: 46.1 };
 const outside = { lng: 9.5, lat: 46.9 };
 const base = {
   online: false,
   centre: inside,
-  activeKey: 'openfreemap_liberty',
+  activeKey: 'ign_plan',
   switched: false,
   areas: [area],
 };
@@ -44,7 +44,7 @@ describe('offlineDecision', () => {
 
   it('stays inside an area that holds no Swisstopo map', () => {
     expect(
-      core.offlineDecision({ ...base, areas: [{ ...area, keys: ['openfreemap_liberty'] }] }),
+      core.offlineDecision({ ...base, areas: [{ ...area, keys: ['ign_plan'] }] }),
     ).toBe('stay');
     expect(core.offlineDecision({ ...base, areas: [] })).toBe('stay');
   });

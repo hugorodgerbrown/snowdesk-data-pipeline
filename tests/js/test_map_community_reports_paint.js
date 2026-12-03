@@ -171,7 +171,7 @@ function buildFixture() {
          data-resorts-url="/api/resorts.json"
          data-community-reports-url="/api/community-reports.geojson"
          data-community-reports-eligible="true"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="2027-05-31"></div>
     <div id="season-scrubber" data-today="${TODAY}" data-today-pct="50"
          data-season-start="2026-10-01" data-season-end="2027-05-31" data-state="ready">

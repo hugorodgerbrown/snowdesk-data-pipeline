@@ -307,7 +307,7 @@ function buildFixture() {
          data-area-content-url="/api/area-content/"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-season-end="2026-05-31"></div>
     <button id="map-download-control" type="button"></button>
     <div id="search-pill" data-state="collapsed">
@@ -320,10 +320,10 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="ign_plan"
           data-basemap-url="${STYLE_A}"
           aria-checked="false"
-        >OpenFreeMap</button>
+        >IGN (FR)</button>
       </li>
       <li role="none">
         <button
@@ -578,7 +578,7 @@ describe('the replace confirm (SNOW-871)', () => {
   it('is raised, naming the basemap, the region and the size, when the earlier copy is still on disk', async () => {
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
     });
@@ -594,7 +594,7 @@ describe('the replace confirm (SNOW-871)', () => {
     // The picker's own label, the region's own name, the record's own
     // bytes — nothing here is assembled English.
     expect(document.getElementById('map-download-replace-confirm-body').textContent).toBe(
-      'Your OpenFreeMap copy of Martigny — Verbier (12.4 MB)',
+      'Your IGN (FR) copy of Martigny — Verbier (12.4 MB)',
     );
     // Nothing has been fetched yet: the question comes before the run, not
     // alongside it.
@@ -611,24 +611,24 @@ describe('the replace confirm (SNOW-871)', () => {
 
     const record = recordedRegion();
     expect(record.template).toBe(TEMPLATE_A);
-    expect(record.basemapKey).toBe('openfreemap_liberty');
+    expect(record.basemapKey).toBe('ign_plan');
     expect(record.bytes).toBe(PRIOR_BYTES);
 
     // And the roundel is back on the state it was showing, not the generic
     // 'idle' the runner repaints on a refusal — the region IS still
     // downloaded, for the other basemap.
     expect(btn().dataset.downloadState).toBe('other-basemap');
-    expect(btn().dataset.basemapKey).toBe('openfreemap_liberty');
+    expect(btn().dataset.basemapKey).toBe('ign_plan');
   });
 
   it('is not raised for a stale record whose tiles have already gone', async () => {
-    // The record still claims OpenFreeMap; the bucket behind it does not
+    // The record still claims IGN (FR); the bucket behind it does not
     // exist. There is nothing to lose, so there is nothing to ask about —
     // the same distinction `_probeDone` makes before painting
     // 'other-basemap' at all.
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
       onDisk: false,
@@ -671,7 +671,7 @@ describe('warm first, prune after (SNOW-871)', () => {
   it("prunes exactly the replaced basemap's urls once the new copy has landed", async () => {
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
     });
@@ -706,7 +706,7 @@ describe('warm first, prune after (SNOW-871)', () => {
     // with neither copy — offline, with no way to get either back.
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
     });
@@ -721,21 +721,21 @@ describe('warm first, prune after (SNOW-871)', () => {
     await waitFor(() => btn().dataset.downloadState === 'error', 5000);
 
     expect(btn().dataset.downloadState).toBe('error');
-    // The OpenFreeMap copy is untouched, tiles and documents both...
+    // The IGN (FR) copy is untouched, tiles and documents both...
     expect(bucketURLs()).toContain(TILE_A);
     expect(bucketURLs()).toContain(STYLE_A);
     // ...and so is the record naming it, which is what lets the roundel go
     // on reporting the truth.
     const record = recordedRegion();
     expect(record.template).toBe(TEMPLATE_A);
-    expect(record.basemapKey).toBe('openfreemap_liberty');
+    expect(record.basemapKey).toBe('ign_plan');
     expect(record.bytes).toBe(PRIOR_BYTES);
 
     // The probe agrees: still downloaded, still for the other basemap.
     switchBasemap('swisstopo_winter', TEMPLATE_B);
     await waitFor(() => btn().dataset.downloadState === 'other-basemap');
     expect(btn().dataset.downloadState).toBe('other-basemap');
-    expect(btn().dataset.basemapKey).toBe('openfreemap_liberty');
+    expect(btn().dataset.basemapKey).toBe('ign_plan');
   });
 
   it('prunes NOTHING when the replacement run is cancelled either', async () => {
@@ -744,7 +744,7 @@ describe('warm first, prune after (SNOW-871)', () => {
     // checks `cancelled` first.
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
     });
@@ -762,7 +762,7 @@ describe('warm first, prune after (SNOW-871)', () => {
     expect(bucketURLs()).toContain(TILE_A);
     expect(bucketURLs()).toContain(STYLE_A);
     expect(recordedRegion().template).toBe(TEMPLATE_A);
-    expect(recordedRegion().basemapKey).toBe('openfreemap_liberty');
+    expect(recordedRegion().basemapKey).toBe('ign_plan');
   });
 });
 
@@ -780,7 +780,7 @@ describe('the replaced basemap\'s glyphs (SNOW-871)', () => {
   it("sweeps the old basemap's glyph entries once the replacement has landed", async () => {
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
       glyphPrefix: PREFIX_A,
@@ -799,7 +799,7 @@ describe('the replaced basemap\'s glyphs (SNOW-871)', () => {
     expect(bucketURLs()).not.toContain(GLYPH_A);
     expect(bucketURLs()).not.toContain(TILE_A);
     // And this run recorded its OWN prefix, so the next switch can do to
-    // it what it has just done to OpenFreeMap's.
+    // it what it has just done to IGN (FR)'s.
     expect(recordedRegion().glyphPrefix).toBe(PREFIX_B);
   });
 
@@ -813,7 +813,7 @@ describe('the replaced basemap\'s glyphs (SNOW-871)', () => {
     // unnameable dependency unaccused.
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
       glyphs: [GLYPH_A],
@@ -840,7 +840,7 @@ describe('the replaced basemap\'s glyphs (SNOW-871)', () => {
     // as unlabelled geometry.
     seedPriorDownload({
       template: TEMPLATE_A,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       deps: [STYLE_A, ...SPRITE_URLS, TILEJSON],
       tiles: [TILE_A],
       glyphPrefix: PREFIX_SHARED,
@@ -975,7 +975,7 @@ describe('the superseded elevation tiles (SNOW-1453)', () => {
       tiles: [...zTiles(TEMPLATE_B), ...held],
     });
     Object.assign(recordedRegion(), { z: BLOB.z, terrain: true, elevation: DEM_NEW });
-    switchBasemap('openfreemap_liberty', TEMPLATE_A);
+    switchBasemap('ign_plan', TEMPLATE_A);
     await selectRegion('other-basemap');
 
     btn().click();
@@ -983,10 +983,10 @@ describe('the superseded elevation tiles (SNOW-1453)', () => {
     document.getElementById('map-download-replace-confirm-cta').click();
     await waitFor(() => btn().dataset.downloadState === 'done', 5000);
 
-    // 3D cannot draw on OpenFreeMap's tiles, so none are pinned or kept.
+    // 3D cannot draw on IGN (FR)'s tiles, so none are pinned or kept.
     const urls = bucketURLs();
     for (const url of held) expect(urls).not.toContain(url);
-    expect(recordedRegion().basemapKey).toBe('openfreemap_liberty');
+    expect(recordedRegion().basemapKey).toBe('ign_plan');
     expect(recordedRegion().elevation).toBeUndefined();
   });
 });

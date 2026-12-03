@@ -86,12 +86,25 @@ afterEach(() => {
 describe('basemapIdentityColour (SNOW-645 review)', () => {
   it("resolves a known key to its own --color-basemap-* token", () => {
     document.documentElement.style.setProperty(
-      '--color-basemap-openfreemap-liberty',
+      '--color-basemap-ign-plan',
       'rgb(1, 2, 3)',
     );
     document.documentElement.style.setProperty('--color-sync-ok', 'rgb(4, 5, 6)');
 
-    expect(window.basemapIdentityColour('openfreemap_liberty')).toBe('rgb(1, 2, 3)');
+    expect(window.basemapIdentityColour('ign_plan')).toBe('rgb(1, 2, 3)');
+  });
+
+  it('keeps its colour for a leftover OpenFreeMap download (SNOW-1615)', () => {
+    // No longer a map choice, but an area saved under it before still
+    // carries the key, and src/css/main.css keeps its token so the
+    // downloads sheet draws it as it always did.
+    document.documentElement.style.setProperty(
+      '--color-basemap-openfreemap-liberty',
+      'rgb(7, 8, 9)',
+    );
+    document.documentElement.style.setProperty('--color-sync-ok', 'rgb(4, 5, 6)');
+
+    expect(window.basemapIdentityColour('openfreemap_liberty')).toBe('rgb(7, 8, 9)');
   });
 
   it('falls back to --color-sync-ok for an unrecognised key', () => {
@@ -108,16 +121,16 @@ describe('basemapIdentityColour (SNOW-645 review)', () => {
   });
 
   it('falls back to --color-sync-ok when the key token is a stale-build blank (defined but empty)', () => {
-    document.documentElement.style.setProperty('--color-basemap-openfreemap-liberty', '');
+    document.documentElement.style.setProperty('--color-basemap-ign-plan', '');
     document.documentElement.style.setProperty('--color-sync-ok', 'rgb(4, 5, 6)');
 
-    expect(window.basemapIdentityColour('openfreemap_liberty')).toBe('rgb(4, 5, 6)');
+    expect(window.basemapIdentityColour('ign_plan')).toBe('rgb(4, 5, 6)');
   });
 
   it('falls back to the hex floor when neither token is defined at all', () => {
     // Nothing set on documentElement — the pathological "no stylesheet
     // loaded" case tier 3 exists for.
-    expect(window.basemapIdentityColour('openfreemap_liberty')).toBe('#16a34a');
+    expect(window.basemapIdentityColour('ign_plan')).toBe('#16a34a');
     expect(window.basemapIdentityColour(null)).toBe('#16a34a');
   });
 });
@@ -127,7 +140,7 @@ describe('basemapLabel (SNOW-645 follow-up — one shared implementation)', () =
     document.body.innerHTML = `
       <ul id="basemap-menu">
         <li role="none">
-          <button type="button" data-basemap-key="openfreemap_liberty">OpenFreeMap</button>
+          <button type="button" data-basemap-key="basemap_at">basemap.at (AT)</button>
         </li>
         <li role="none">
           <button type="button" data-basemap-key="swisstopo_winter">Swisstopo (CH)</button>
@@ -147,7 +160,7 @@ describe('basemapLabel (SNOW-645 follow-up — one shared implementation)', () =
 
   it('returns an empty string with no #basemap-menu in the document at all', () => {
     document.body.innerHTML = '';
-    expect(window.basemapLabel('openfreemap_liberty')).toBe('');
+    expect(window.basemapLabel('basemap_at')).toBe('');
   });
 });
 
@@ -163,7 +176,7 @@ describe('basemapOrder (SNOW-832 — the group headings\' own order)', () => {
     document.body.innerHTML = `
       <ul id="basemap-menu">
         <li role="none">
-          <button type="button" data-basemap-key="openfreemap_liberty">OpenFreeMap</button>
+          <button type="button" data-basemap-key="basemap_at">basemap.at (AT)</button>
         </li>
         <li role="none">
           <button type="button" data-basemap-key="swisstopo_winter">Swisstopo (CH)</button>
@@ -177,7 +190,7 @@ describe('basemapOrder (SNOW-832 — the group headings\' own order)', () => {
   it("gives every offered key in the picker's own document order", () => {
     buildMenu();
     expect(window.basemapOrder()).toEqual([
-      'openfreemap_liberty',
+      'basemap_at',
       'swisstopo_winter',
       'ign_plan',
     ]);
@@ -188,10 +201,10 @@ describe('basemapOrder (SNOW-832 — the group headings\' own order)', () => {
     // in the list twice and give it two group positions.
     document.body.innerHTML = `
       <ul id="basemap-menu">
-        <li><button type="button" data-basemap-key="openfreemap_liberty">OpenFreeMap</button></li>
-        <li><button type="button" data-basemap-key="openfreemap_liberty">OpenFreeMap</button></li>
+        <li><button type="button" data-basemap-key="basemap_at">basemap.at (AT)</button></li>
+        <li><button type="button" data-basemap-key="basemap_at">basemap.at (AT)</button></li>
       </ul>`;
-    expect(window.basemapOrder()).toEqual(['openfreemap_liberty']);
+    expect(window.basemapOrder()).toEqual(['basemap_at']);
   });
 
   it('returns an empty list with no #basemap-menu in the document at all', () => {

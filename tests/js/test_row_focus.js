@@ -116,7 +116,7 @@ function buildPicker(activeKey) {
   const menu = document.createElement('ul');
   menu.id = 'basemap-menu';
   const rows = {};
-  for (const key of ['openfreemap_liberty', 'swisstopo_winter']) {
+  for (const key of ['ign_plan', 'swisstopo_winter']) {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'basemap-menu-item hover-affordance';
@@ -337,7 +337,7 @@ describe('window.pwaRowFocus.handleClick', () => {
 
 describe('a row that names its basemap (SNOW-835)', () => {
   // The downloaded-squares overlay filters to the ACTIVE basemap's tile
-  // template, so framing a Swisstopo area while the map is on OpenFreeMap
+  // template, so framing a Swisstopo area while the map is on IGN (FR)
   // arrives at ground with nothing drawn on it. The row takes its basemap
   // with it — by pressing the picker's own row, never by reimplementing
   // the swap, so the preference is persisted and the popover's checked
@@ -359,7 +359,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
 
   it('presses the matching picker row and waits for the style to settle', () => {
     const sheet = buildDownloadSheet('swisstopo_winter');
-    const picker = buildPicker('openfreemap_liberty');
+    const picker = buildPicker('ign_plan');
     const clicked = vi.fn();
     picker.swisstopo_winter.addEventListener('click', clicked);
 
@@ -382,9 +382,9 @@ describe('a row that names its basemap (SNOW-835)', () => {
 
   it('never presses a row other than the one the area names', () => {
     const sheet = buildDownloadSheet('swisstopo_winter');
-    const picker = buildPicker('openfreemap_liberty');
+    const picker = buildPicker('ign_plan');
     const wrong = vi.fn();
-    picker.openfreemap_liberty.addEventListener('click', wrong);
+    picker.ign_plan.addEventListener('click', wrong);
 
     clickAndHandle(sheet, '[data-row-focus]', {
       overlay: stubOverlay(true),
@@ -400,7 +400,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // would frame this row again the next time the user changed basemap
     // by hand — minutes later, from the picker, having pressed nothing.
     const sheet = buildDownloadSheet('swisstopo_winter');
-    buildPicker('openfreemap_liberty');
+    buildPicker('ign_plan');
 
     clickAndHandle(sheet, '[data-row-focus]', {
       overlay: stubOverlay(true),
@@ -416,10 +416,10 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // The common case for every row in the group the map is showing: no
     // setStyle, no flicker, and no frame of latency added to a press that
     // needed none.
-    const sheet = buildDownloadSheet('openfreemap_liberty');
-    const picker = buildPicker('openfreemap_liberty');
+    const sheet = buildDownloadSheet('ign_plan');
+    const picker = buildPicker('ign_plan');
     const clicked = vi.fn();
-    picker.openfreemap_liberty.addEventListener('click', clicked);
+    picker.ign_plan.addEventListener('click', clicked);
 
     clickAndHandle(sheet, '[data-row-focus]', {
       overlay: stubOverlay(true),
@@ -439,7 +439,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // here either way. This is also the state EVERY routes, favourites and
     // observations row is in.
     const sheet = buildDownloadSheet(null);
-    const picker = buildPicker('openfreemap_liberty');
+    const picker = buildPicker('ign_plan');
     const clicked = vi.fn();
     picker.swisstopo_winter.addEventListener('click', clicked);
 
@@ -458,7 +458,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // the alternative — holding the camera for a swap that can never
     // happen — is the one thing worse than not switching.
     const sheet = buildDownloadSheet('swisstopo_light');
-    buildPicker('openfreemap_liberty');
+    buildPicker('ign_plan');
 
     clickAndHandle(sheet, '[data-row-focus]', {
       overlay: stubOverlay(true),
@@ -487,7 +487,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // returns on that attribute. Pressing it would do nothing and then
     // hold the camera for the whole settle timeout.
     const sheet = buildDownloadSheet('swisstopo_winter');
-    const picker = buildPicker('openfreemap_liberty');
+    const picker = buildPicker('ign_plan');
     picker.swisstopo_winter.setAttribute('aria-disabled', 'true');
     const clicked = vi.fn();
     picker.swisstopo_winter.addEventListener('click', clicked);
@@ -507,7 +507,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // wait would otherwise introduce.
     vi.useFakeTimers();
     const sheet = buildDownloadSheet('swisstopo_winter');
-    buildPicker('openfreemap_liberty');
+    buildPicker('ign_plan');
 
     clickAndHandle(sheet, '[data-row-focus]', {
       overlay: stubOverlay(true),
@@ -529,7 +529,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // The sheet covers the map below `sm`, so it goes first and the new
     // style loads behind an already-dismissed panel.
     const sheet = buildDownloadSheet('swisstopo_winter');
-    const picker = buildPicker('openfreemap_liberty');
+    const picker = buildPicker('ign_plan');
     const order = [];
     picker.swisstopo_winter.addEventListener('click', () => order.push('switch'));
 
@@ -548,7 +548,7 @@ describe('a row that names its basemap (SNOW-835)', () => {
     // it would be a side effect the press never asked for.
     delete window.pwaMapFocus;
     const sheet = buildDownloadSheet('swisstopo_winter');
-    const picker = buildPicker('openfreemap_liberty');
+    const picker = buildPicker('ign_plan');
     const clicked = vi.fn();
     picker.swisstopo_winter.addEventListener('click', clicked);
 

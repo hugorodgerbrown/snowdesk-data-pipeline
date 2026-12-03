@@ -96,7 +96,6 @@ from apps.explorer.services.analyse import analyse_gpx
 from apps.explorer.services.trim import trim_gpx
 from apps.public.map_shared import (
     map_beyond_switzerland_contours_enabled,
-    map_beyond_switzerland_enabled,
 )
 from apps.routes.services.canonical import RECORDING_DIR
 from apps.routes.services.gpx import GPXParseError, parse_gpx
@@ -272,28 +271,27 @@ def _structured_data(canonical_url: str) -> str:
 def _beyond_switzerland_context(request: HttpRequest) -> dict[str, Any]:
     """Return what the map needs to draw the winter style past the border.
 
-    The same flags and URLs as /map/ (``apps.map.views``, SNOW-1460 and
+    The same switch and URLs as /map/ (``apps.map.views``, SNOW-1460 and
     SNOW-1533), rendered on ``[data-explorer]`` for
     ``map_beyond_switzerland.js``. Without them a track outside
-    Switzerland sits on a blank map. No relief tuning: that panel is
+    Switzerland sits on a blank map. Always on since SNOW-1615; only the
+    contour lines keep a kill switch. No relief tuning: that panel is
     /map/'s, for staff.
 
     Args:
         request: The current request.
 
     Returns:
-        The two flags, the OpenFreeMap style URL and the DEM tile URL;
-        the URLs are empty off the flag.
+        The contours switch, the OpenFreeMap style URL (the OpenStreetMap
+        data source past the border) and the DEM tile URL.
 
     """
-    enabled = map_beyond_switzerland_enabled(request)
     return {
-        "map_beyond_switzerland": enabled,
-        "map_beyond_switzerland_contours": (
-            enabled and map_beyond_switzerland_contours_enabled(request)
+        "map_beyond_switzerland_contours": map_beyond_switzerland_contours_enabled(
+            request
         ),
-        "osm_style_url": settings.OPENFREEMAP_STYLE_URL if enabled else "",
-        "map_3d_dem_tile_url": settings.MAP_3D_DEM_TILE_URL if enabled else "",
+        "osm_style_url": settings.OPENFREEMAP_STYLE_URL,
+        "map_3d_dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
     }
 
 

@@ -179,7 +179,7 @@ function buildFixture(eligible, signinUrl = '') {
          data-area-content-url="/api/area-content/"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-season-end="2026-05-31"></div>
     <button id="map-custom-download-control" data-saved-choice="downloads" type="button"
             data-downloads-eligible="${eligible ? 'true' : 'false'}"
@@ -194,9 +194,9 @@ function buildFixture(eligible, signinUrl = '') {
     <ul id="basemap-menu">
       <li role="none">
         <button type="button" class="basemap-menu-item"
-                data-basemap-key="openfreemap_liberty"
+                data-basemap-key="ign_plan"
                 data-basemap-url="https://tiles.example.invalid/liberty.json"
-                aria-checked="true">OpenFreeMap</button>
+                aria-checked="true">IGN (FR)</button>
       </li>
     </ul>`;
 }
@@ -605,7 +605,7 @@ describe('the elevation stamp on a restored area (SNOW-1453)', () => {
 
     expect(warmed().some(isElevationTile)).toBe(false);
     const record = window.pwaDb.rows.get('basemap.customAreas')[0];
-    expect(record.basemapKey).toBe('openfreemap_liberty');
+    expect(record.basemapKey).toBe('ign_plan');
     expect('elevation' in record).toBe(false);
   });
 

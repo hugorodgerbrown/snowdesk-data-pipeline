@@ -319,7 +319,6 @@ class TestLanding:
 
         assert 'data-domain="gpx.snowdesk.info"' in html
 
-    @override_flag("map_beyond_switzerland", active=True)
     @override_flag("map_beyond_switzerland_contours", active=True)
     def test_the_map_is_drawn_past_the_swiss_border(
         self, explorer: Client, settings: Settings
@@ -332,7 +331,7 @@ class TestLanding:
         main = re.search(r"<main[^>]*data-explorer[^>]*>", html)
         assert main is not None
         tag = main.group(0)
-        assert 'data-map-beyond-switzerland="true"' in tag
+        assert "data-osm-style-url" in tag
         assert "js/osm_clip_worker.js" in tag
         assert "js/alpine_relief_worker.js" in tag
         assert "js/contour_worker.js" in tag
@@ -349,7 +348,6 @@ class TestLanding:
             assert f"js/{script}" in html
         assert html.index("js/map_beyond_switzerland.js") < html.index("js/explorer.js")
 
-    @override_flag("map_beyond_switzerland", active=True)
     @override_flag("map_beyond_switzerland_contours", active=False)
     def test_the_contour_kill_switch_leaves_the_contours_out(
         self, explorer: Client
@@ -357,19 +355,8 @@ class TestLanding:
         """With the contours' kill switch off, no contour worker is named."""
         html = explorer.get("/").content.decode()
 
-        assert 'data-map-beyond-switzerland="true"' in html
+        assert "data-osm-style-url" in html
         assert "js/contour_worker.js" not in html
-
-    @override_flag("map_beyond_switzerland", active=False)
-    def test_off_the_flag_the_map_is_the_winter_style_alone(
-        self, explorer: Client
-    ) -> None:
-        """Off the flag nothing for the splice is rendered or loaded."""
-        html = explorer.get("/").content.decode()
-
-        assert "data-map-beyond-switzerland" not in html
-        assert "js/map_beyond_switzerland.js" not in html
-        assert "js/osm_clip_core.js" not in html
 
     def test_unknown_path_is_a_404(self, explorer: Client) -> None:
         """A path the explorer does not have is not found, not an error."""
@@ -747,7 +734,6 @@ class TestThreeD:
         )
 
     @override_flag("map_3d", active=False)
-    @override_flag("map_beyond_switzerland", active=False)
     def test_the_result_has_the_switch_and_the_compass(
         self, explorer: Client, settings: Settings
     ) -> None:
@@ -2108,7 +2094,6 @@ class TestTrackSharePage:
         assert 'data-action="start-again"' not in html
         assert 'data-action="trim-legs"' not in html
 
-    @override_flag("map_beyond_switzerland", active=True)
     @override_flag("map_beyond_switzerland_contours", active=True)
     def test_the_map_is_drawn_past_the_swiss_border(
         self, explorer: Client, settings: Settings
@@ -2121,23 +2106,13 @@ class TestTrackSharePage:
         wrapper = re.search(r"<div[^>]*data-explorer-review[^>]*>", html)
         assert wrapper is not None
         tag = wrapper.group(0)
-        assert 'data-map-beyond-switzerland="true"' in tag
+        assert "data-osm-style-url" in tag
         assert "js/osm_clip_worker.js" in tag
         assert "js/contour_worker.js" in tag
         assert 'data-osm-style-url="https://tiles.example/styles/liberty"' in tag
         assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in tag
         assert html.count("js/map_beyond_switzerland.js") == 1
         assert html.index("js/map_beyond_switzerland.js") < html.index("js/explorer.js")
-
-    @override_flag("map_beyond_switzerland", active=False)
-    def test_off_the_flag_the_map_is_the_winter_style_alone(
-        self, explorer: Client
-    ) -> None:
-        """Off the flag nothing for the splice is rendered or loaded."""
-        html = explorer.get(_track_url(_shared())).content.decode()
-
-        assert "data-map-beyond-switzerland" not in html
-        assert "js/map_beyond_switzerland.js" not in html
 
     def test_shows_nothing_private(self, explorer: Client) -> None:
         """No notes, description, observations, people or meeting point."""

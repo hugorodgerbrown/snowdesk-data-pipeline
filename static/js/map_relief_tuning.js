@@ -3,8 +3,8 @@
  * static/js/map_relief_tuning.js — the staff panel that tunes the relief
  * past the Swiss border, on /map/.
  *
- * Loaded only for a staff reader in the map_beyond_switzerland flag
- * (public/map.html, `relief_tuning`), after map_beyond_switzerland.js. It
+ * Loaded only for a staff reader (public/map.html, `relief_tuning`),
+ * after map_beyond_switzerland.js. It
  * does nothing unless `#map` carries data-relief-tuning and the panel
  * (public/partials/_map_relief_tuning_panel.html) is on the page.
  *
