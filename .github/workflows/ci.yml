@@ -275,6 +275,11 @@ jobs:
     runs-on: ubuntu-latest
     needs: changes
     if: needs.changes.outputs.mode == 'full'
+    # uv compiles the env's bytecode while it installs, on every core. Left
+    # to the first import, two xdist workers on a cold venv compiled it in
+    # turn while the session had not started: ~50 s before any test ran.
+    env:
+      UV_COMPILE_BYTECODE: "1"
     strategy:
       matrix:
         shard: [1, 2, 3]

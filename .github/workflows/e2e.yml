@@ -117,8 +117,12 @@ jobs:
 
       # No uv cache: restoring it took ~35 s, and uv syncs the e2e group from
       # PyPI in a few seconds without one (ci.yml's jobs never had one).
+      # uv compiles bytecode as it installs, on every core, rather than each
+      # worker compiling on first import (see ci.yml's test-shard job).
       - name: Install tox and run e2e env
         if: steps.tested.outputs.tested != 'true'
+        env:
+          UV_COMPILE_BYTECODE: "1"
         run: |
           pip install tox tox-uv
           tox -e e2e
