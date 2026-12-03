@@ -15,8 +15,11 @@ with), `ci.yml` runs it as three parallel jobs, `Python tests (1 of 3)` to
 seconds in `tests/shard-weights.json`, heaviest first, each to the lightest
 shard so far. Each shard measures coverage with no floor and uploads its data
 file; the single `Run tests` job after them combines the three and holds the
-90% floor. The selection itself now runs in the `changes` job, because the
-mode has to be known before the matrix starts.
+90% floor. The selection runs in the `changes` job, and each shard runs the
+same steps itself (YAML anchors in `ci.yml`) instead of waiting for that job:
+GitHub's hand-over between two chained jobs cost about a minute before any
+shard started. A shard whose mode is not "full" skips its own steps, so a run
+that tests nothing or only the affected tests pays three one-minute jobs.
 
 **Why.** On one 2-core runner the full suite took 10 to 14 minutes, and with
 the selector judging everything since the nightly map, 29 of the last 30 PRs

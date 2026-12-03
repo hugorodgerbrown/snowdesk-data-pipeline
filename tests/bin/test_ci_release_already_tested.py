@@ -180,7 +180,9 @@ def test_each_workflow_asks_about_its_own_checks(
     """The names a workflow passes are its jobs' check names.
 
     A renamed job that kept the old name here would look for a check the
-    parent never ran, and quietly stop skipping.
+    parent never ran, and quietly stop skipping. ci.yml's shards reuse the
+    ``changes`` job's step through a YAML anchor, so the same call may
+    appear more than once, but only ever as one call.
     """
     path = SCRIPT.parents[1] / ".github" / "workflows" / workflow
     spec = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -190,6 +192,6 @@ def test_each_workflow_asks_about_its_own_checks(
         for step in job["steps"]
         if step.get("id") == "tested"
     ]
-    assert len(calls) == 1
+    assert len(set(calls)) == 1
     names = shlex.split(calls[0])[1:]
     assert sorted(names) == sorted(spec["jobs"][j]["name"] for j in jobs)
