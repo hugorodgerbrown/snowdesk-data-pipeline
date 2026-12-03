@@ -655,6 +655,7 @@ def test_ci_tests_a_merged_release_commits_deploy_steps() -> None:
         s for s in workflow["jobs"]["changes"]["steps"] if s.get("id") == "mode"
     )
     assert "steps.tested.outputs.tested" in mode["env"]["RELEASE"]
+    assert 'elif [ "$CODE" != true ]; then\n  mode=none' in mode["run"]
     assert 'if [ "$RELEASE" = true ]; then\n  mode=release' in mode["run"]
     assert "needs.changes.outputs.release == 'true'" in workflow["jobs"]["test"]["if"]
 

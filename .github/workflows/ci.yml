@@ -72,8 +72,8 @@ jobs:
       # DEPLOY_STEPS against the PR's base, which main may have moved past.
       release: ${{ steps.filter.outputs.release || steps.tested.outputs.tested || 'false' }}
       # Which Python tests run (see the test job): "full" (the shards),
-      # "affected" (testmon's pick, a PR only), or "release" (the one test
-      # that reads DEPLOY_STEPS). Chosen here, before any test job starts,
+      # "affected" (testmon's pick, a PR only), "release" (the one test
+      # that reads DEPLOY_STEPS), or "none" (a docs-only PR). Chosen here, before any test job starts,
       # because the full suite runs as a matrix and the others do not.
       mode: ${{ steps.mode.outputs.mode }}
     steps:
@@ -177,12 +177,16 @@ jobs:
       - name: Settle the test mode
         id: mode
         env:
+          CODE: ${{ steps.filter.outputs.code || (steps.tested.outputs.tested == 'true' && 'false') || 'true' }}
           RELEASE: ${{ steps.filter.outputs.release || steps.tested.outputs.tested || 'false' }}
           SELECTED: ${{ steps.select.outputs.mode }}
-        # No map, or no selector run (a push), means the full suite.
+        # "none" when there is nothing to test (a docs-only PR), so no shard
+        # starts. No map, or no selector run (a push), means the full suite.
         run: |
           if [ "$RELEASE" = true ]; then
             mode=release
+          elif [ "$CODE" != true ]; then
+            mode=none
           elif [ -n "$SELECTED" ]; then
             mode="$SELECTED"
           else
