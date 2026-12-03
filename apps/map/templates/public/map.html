@@ -255,23 +255,20 @@ restores full map from localStorage in the head, before the first paint.
             data-fly-verbier="{% static 'flyby/verbier-one-run.geojson' %}"
         ></script>
     {% endif %}
-    {# SNOW-1460: the winter map past the Swiss border, in 2D and 3D, for a #}
-    {# reader in map_beyond_switzerland. Outside the map bundle, so a reader #}
-    {# without the flag downloads none of it. The three cores, then the     #}
-    {# script that registers the protocols and splices the                 #}
-    {# style on every style.load; after the 3D view, which it hands the     #}
-    {# Alpine coverage to.                                                  #}
-    {% if map_beyond_switzerland %}
-        {# SNOW-1478: the extent itself is in the map bundle now, for every #}
-        {# reader; it has loaded by the time these run.                   #}
-        <script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>
-        <script defer src="{% static 'js/osm_clip_core.js' %}"></script>
-        <script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
-        <script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>
-        {# A staff reader's panel that tunes the relief past the border. #}
-        {% if relief_tuning %}
-            <script defer src="{% static 'js/map_relief_tuning.js' %}"></script>
-        {% endif %}
+    {# SNOW-1460: the winter map past the Swiss border, in 2D and 3D, for  #}
+    {# every reader since SNOW-1615. Outside the map bundle. The three     #}
+    {# cores, then the script that registers the protocols and splices the #}
+    {# style on every style.load; after the 3D view, which it hands the    #}
+    {# Alpine coverage to.                                                 #}
+    {# SNOW-1478: the extent itself is in the map bundle now, for every #}
+    {# reader; it has loaded by the time these run.                   #}
+    <script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>
+    <script defer src="{% static 'js/osm_clip_core.js' %}"></script>
+    <script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
+    <script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>
+    {# A staff reader's panel that tunes the relief past the border. #}
+    {% if relief_tuning %}
+        <script defer src="{% static 'js/map_relief_tuning.js' %}"></script>
     {% endif %}
     {# A staff reader's panel that tunes the overlays up and down; after  #}
     {# the bundle, whose map it tunes, and outside its contiguous run.    #}

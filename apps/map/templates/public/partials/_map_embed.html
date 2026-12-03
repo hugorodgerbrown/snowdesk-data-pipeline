@@ -204,31 +204,30 @@ Optional context:
     {# or without map_modes (SNOW-1451). map.js reads it for the boot view; #}
     {# map_view_3d.js draws it.                                             #}
     data-map-view-enabled="{{ map_3d_view|yesno:'true,false' }}"
-    {# SNOW-1460: the winter map past the Swiss border, behind its own flag. #}
+    {# SNOW-1460: the winter map past the Swiss border, always on since    #}
+    {# SNOW-1615.                                                           #}
     {# map_beyond_switzerland.js reads the three workers (SNOW-1533 added   #}
     {# the contours'), the kit and cores they import, the OSM TileJSON and  #}
     {# the DEM tiles they read from.                                        #}
-    {% if map_beyond_switzerland %}
-        data-map-beyond-switzerland="true"
-        data-osm-clip-worker-url="{% static 'js/osm_clip_worker.js' %}"
-        data-alpine-relief-worker-url="{% static 'js/alpine_relief_worker.js' %}"
-        {# SNOW-1533: no contour worker named, no contours drawn: the kill  #}
-        {# switch map_beyond_switzerland_contours inside this flag.         #}
-        {% if map_beyond_switzerland_contours %}
-            data-contour-worker-url="{% static 'js/contour_worker.js' %}"
-            data-contour-core-url="{% static 'js/contour_core.js' %}"
-        {% endif %}
-        data-vector-tile-kit-url="{% static 'js/vector_tile_kit.min.js' %}"
-        {# The cores each worker imports beside it: static names are hashed #}
-        {# in production, so a worker cannot work out its siblings' URLs.   #}
-        data-osm-clip-core-url="{% static 'js/osm_clip_core.js' %}"
-        data-alpine-relief-core-url="{% static 'js/alpine_relief_core.js' %}"
-        data-osm-style-url="{{ osm_style_url }}"
-        data-dem-tile-url="{{ map_3d_dem_tile_url }}"
-        {# A staff reader may tune the relief (map_relief_tuning.js); only #}
-        {# then does map_beyond_switzerland.js read a saved tuning back.   #}
-        {% if relief_tuning %}data-relief-tuning{% endif %}
+    data-map-beyond-switzerland="true"
+    data-osm-clip-worker-url="{% static 'js/osm_clip_worker.js' %}"
+    data-alpine-relief-worker-url="{% static 'js/alpine_relief_worker.js' %}"
+    {# SNOW-1533: no contour worker named, no contours drawn: the kill  #}
+    {# switch map_beyond_switzerland_contours.                          #}
+    {% if map_beyond_switzerland_contours %}
+        data-contour-worker-url="{% static 'js/contour_worker.js' %}"
+        data-contour-core-url="{% static 'js/contour_core.js' %}"
     {% endif %}
+    data-vector-tile-kit-url="{% static 'js/vector_tile_kit.min.js' %}"
+    {# The cores each worker imports beside it: static names are hashed #}
+    {# in production, so a worker cannot work out its siblings' URLs.   #}
+    data-osm-clip-core-url="{% static 'js/osm_clip_core.js' %}"
+    data-alpine-relief-core-url="{% static 'js/alpine_relief_core.js' %}"
+    data-osm-style-url="{{ osm_style_url }}"
+    data-dem-tile-url="{{ map_3d_dem_tile_url }}"
+    {# A staff reader may tune the relief (map_relief_tuning.js); only #}
+    {# then does map_beyond_switzerland.js read a saved tuning back.   #}
+    {% if relief_tuning %}data-relief-tuning{% endif %}
     {# A staff reader may tune the overlays (map_layer_tuning.js). #}
     {% if layer_tuning %}data-layer-tuning{% endif %}
     data-route-claim-url-template="{{ route_claim_url_template }}"
@@ -1740,22 +1739,12 @@ Optional context:
                     <span data-string="why-zoom">{% trans "Zoom in to see 3D" %}</span>
                     <span data-string="why-offline">{% trans "3D needs a connection or a downloaded area" %}</span>
                     {# SNOW-1460: past the border, 3D covers the Alps. #}
-                    {% if map_beyond_switzerland %}
-                        <span data-string="why-coverage">{% trans "3D covers the Alps for now" %}</span>
-                    {% else %}
-                        <span data-string="why-coverage">{% trans "3D covers Switzerland for now" %}</span>
-                    {% endif %}
+                    <span data-string="why-coverage">{% trans "3D covers the Alps for now" %}</span>
                     <span data-string="why-editing">{% trans "Finish drawing the route to see 3D" %}</span>
                     <span
                         data-string="left-offline"
                     >{% trans "Back in 2D: offline, 3D works only in a downloaded area." %}</span>
-                    {% if map_beyond_switzerland %}
-                        <span data-string="left-coverage">{% trans "Back in 2D: 3D covers the Alps for now." %}</span>
-                    {% else %}
-                        <span
-                            data-string="left-coverage"
-                        >{% trans "Back in 2D: 3D covers Switzerland for now." %}</span>
-                    {% endif %}
+                    <span data-string="left-coverage">{% trans "Back in 2D: 3D covers the Alps for now." %}</span>
                     <span data-string="why-device">{% trans "3D is not available on this device" %}</span>
                     <span data-string="why-slow">{% trans "3D is too slow on this device" %}</span>
                     <span data-string="why-webgl">{% trans "3D comes back once the map's graphics have reset" %}</span>

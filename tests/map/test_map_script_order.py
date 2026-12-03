@@ -378,10 +378,7 @@ def test_beyond_switzerland_scripts_load_after_the_map_bundle_in_order(
     settings.JS_BUNDLES = bundles  # type: ignore[attr-defined]
     client = Client()
     client.force_login(UserFactory.create())
-    with (
-        override_flag("map_beyond_switzerland", active=True),
-        override_flag("map_3d", active=True),
-    ):
+    with override_flag("map_3d", active=True):
         content = client.get(reverse("public:map")).content.decode()
     rendered = _SCRIPT_SRC_RE.findall(content)
     positions = [rendered.index(name) for name in _BEYOND_ORDER]
@@ -405,15 +402,14 @@ def test_relief_tuning_loads_after_map_beyond_switzerland_for_staff_only(
     bundles: bool, settings: object
 ) -> None:
     """The staff tuning panel's script follows the runtime it tunes, and only
-    a staff reader in the flag gets it.
+    a staff reader gets it.
     """
     settings.JS_BUNDLES = bundles  # type: ignore[attr-defined]
     rendered = {}
     for staff in (True, False):
         client = Client()
         client.force_login(UserFactory.create(is_staff=staff, is_superuser=staff))
-        with override_flag("map_beyond_switzerland", active=True):
-            content = client.get(reverse("public:map")).content.decode()
+        content = client.get(reverse("public:map")).content.decode()
         rendered[staff] = _SCRIPT_SRC_RE.findall(content)
     staff_scripts = rendered[True]
     assert staff_scripts.count("map_relief_tuning.js") == 1

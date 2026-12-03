@@ -1,17 +1,13 @@
 {% load static %}
 {% comment %}
 explorer/partials/_beyond_switzerland_scripts.html — the winter style past
-the Swiss border (SNOW-1460), on the flag only. Goes after the shared map
+the Swiss border (SNOW-1460), always loaded since SNOW-1615. Goes after the shared map
 prefix (includes/_map_core_scripts.html) and before the review's own
 scripts (_review_scripts.html), which attach it. The element it reads is
 marked up by _beyond_switzerland_attrs.html.
-
-Context: map_beyond_switzerland (bool).
 {% endcomment %}
-{% if map_beyond_switzerland %}
-    <script defer src="{% static 'js/swisstopo_extent.js' %}"></script>
-    <script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>
-    <script defer src="{% static 'js/osm_clip_core.js' %}"></script>
-    <script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
-    <script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>
-{% endif %}
+<script defer src="{% static 'js/swisstopo_extent.js' %}"></script>
+<script defer src="{% static 'js/beyond_switzerland_core.js' %}"></script>
+<script defer src="{% static 'js/osm_clip_core.js' %}"></script>
+<script defer src="{% static 'js/alpine_relief_core.js' %}"></script>
+<script defer src="{% static 'js/map_beyond_switzerland.js' %}"></script>

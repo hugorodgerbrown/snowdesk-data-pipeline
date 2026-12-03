@@ -39,7 +39,7 @@ Context:
     dem_tile_url        : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
     basemaps            : {key: url} catalogue (settings.BASEMAP_STYLES).
     default_basemap_key : settings.BASEMAP.
-    map_beyond_switzerland, map_beyond_switzerland_contours, osm_style_url,
+    map_beyond_switzerland_contours, osm_style_url,
     map_3d_dem_tile_url : the winter style past the Swiss border, as the
                           landing's (_beyond_switzerland_context).
     (and base.html's)
@@ -63,7 +63,7 @@ Context:
 {% endblock extra_head %}
 {% block content %}
     <main class="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 px-4 py-4 md:py-6" data-testid="track-share">
-        {% include "explorer/partials/_review.html" with analysis=analysis payload=payload file_name=track_name dem_tile_url=dem_tile_url review_readonly=True default_basemap_key=default_basemap_key shared_by=shared_by map_beyond_switzerland=map_beyond_switzerland map_beyond_switzerland_contours=map_beyond_switzerland_contours osm_style_url=osm_style_url map_3d_dem_tile_url=map_3d_dem_tile_url only %}
+        {% include "explorer/partials/_review.html" with analysis=analysis payload=payload file_name=track_name dem_tile_url=dem_tile_url review_readonly=True default_basemap_key=default_basemap_key shared_by=shared_by map_beyond_switzerland_contours=map_beyond_switzerland_contours osm_style_url=osm_style_url map_3d_dem_tile_url=map_3d_dem_tile_url only %}
         <form
             method="post"
             action="{{ save_url }}"

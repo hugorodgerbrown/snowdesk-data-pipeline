@@ -211,7 +211,7 @@ class TestHomepage3dBranding:
         )
         card = self._card(body)
         assert "New · 3D" in card
-        assert "3D visualisations (Switzerland only)" in card
+        assert "3D visualisations across the Alps" in card
         assert "Tilt the map" not in card
         assert "3D covers" not in card
         assert f'href="{self.MAP_3D_HREF}"' in card
@@ -219,9 +219,8 @@ class TestHomepage3dBranding:
         assert "3-D" not in card
 
     @override_flag("map_3d", active=True)
-    @override_flag("map_beyond_switzerland", active=True)
     def test_beyond_switzerland_the_card_says_the_alps(self, client: Client) -> None:
-        """SNOW-1460: with the map past the border, 3D covers the Alps, not Switzerland."""
+        """SNOW-1460/1615: 3D covers the Alps, not Switzerland, for every reader."""
         client.force_login(UserFactory.create())
         card = self._card(client.get("/").content.decode())
 

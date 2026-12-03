@@ -6,8 +6,9 @@ Full width under the daily read: the card is the picture (option A2, Hugo,
 30 Nov 2026). The 3D map up the Mattertal fills it, and "New · 3D", the
 heading and a primary CTA into the map in 3D sit over its foot on a fade to
 the card colour. The paragraph and the coverage line went, so the first
-thing a reader sees is the relief, not words; the heading still says
-"(Switzerland only)" while 3D stops at the border. The copy promises nothing
+thing a reader sees is the relief, not words; the heading says the Alps,
+as the map's own strings do, since 3D crosses the border (SNOW-1460,
+always on since SNOW-1615). The copy promises nothing
 Terrain-only, because most readers who see the card do not have Terrain mode
 (SNOW-1451).
 
@@ -19,8 +20,6 @@ files are home.html's faded backdrop, so the browser fetches each once.
 
 Context:
   map_3d_url — the map URL framed on HOME_3D_CAMERA (apps/public/views.py).
-  map_beyond_switzerland — map_beyond_switzerland is on (SNOW-1460), so the
-    heading says the Alps, as the map's own strings do.
 {% endcomment %}
 {% load i18n static components %}
 <section
@@ -46,11 +45,7 @@ Context:
         {% trans "New · 3D" as card_eyebrow %}
         {% include "includes/_eyebrow.html" with text=card_eyebrow tag="p" class_extra="mb-2" %}
         <h2 id="home-3d-heading" class="text-xl font-semibold text-text-1 mb-4">
-            {% if map_beyond_switzerland %}
-                {% trans "3D visualisations across the Alps" %}
-            {% else %}
-                {% trans "3D visualisations (Switzerland only)" %}
-            {% endif %}
+            {% trans "3D visualisations across the Alps" %}
         </h2>
         {% trans "Open the map in 3D" as open_3d_label %}
         {% include "includes/_button.html" with label=open_3d_label href=map_3d_url variant="primary" button_id="home-open-3d" %}

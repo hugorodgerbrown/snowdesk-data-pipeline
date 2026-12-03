@@ -142,7 +142,6 @@ from .daily_read import cached_daily_read, present_daily_read
 from .decorators import lowercase_region_id
 from .map_shared import (
     map_3d_view_enabled,
-    map_beyond_switzerland_enabled,
     map_modes_enabled,
     offline_audit_context,
 )
@@ -555,10 +554,6 @@ def home(request: HttpRequest) -> HttpResponseBase:
             "daily_read": daily_read,
             "show_3d": show_3d,
             "map_3d_url": _home_3d_url() if show_3d else "",
-            # SNOW-1460: past the border, 3D covers the Alps, so the card's
-            # coverage follows the same flag as the map's own strings.
-            "map_beyond_switzerland": show_3d
-            and map_beyond_switzerland_enabled(request),
             **_home_card_urls(request),
         },
     )

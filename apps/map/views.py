@@ -48,7 +48,6 @@ from apps.observations.models import FieldObservation
 from apps.public.map_shared import (
     map_3d_view_enabled,
     map_beyond_switzerland_contours_enabled,
-    map_beyond_switzerland_enabled,
     map_modes_enabled,
     offline_audit_context,
     trip_url_templates,
@@ -299,10 +298,7 @@ def map_page(request: HttpRequest) -> HttpResponse:
 
     """
     today = datetime.date.today()
-    beyond_switzerland = map_beyond_switzerland_enabled(request)
-    base_ctx = _base_map_context(
-        today, _shown_date(request), beyond_switzerland=beyond_switzerland
-    )
+    base_ctx = _base_map_context(today, _shown_date(request))
     ribbon = _build_default_ribbon(today)
     # Name + slug + L2/L1 parents of the pre-selected default region (CH-4115)
     # for the readout chip, its "view bulletin" link, and its breadcrumb.
@@ -370,10 +366,8 @@ def map_page(request: HttpRequest) -> HttpResponse:
     example = RouteShare.objects.example().only("example_date").first()
     modes_enabled = map_modes_enabled(request)
     map_3d_view = map_3d_view_enabled(request)
-    # SNOW-1533: the contour lines past the border, a kill switch inside it.
-    beyond_contours = beyond_switzerland and map_beyond_switzerland_contours_enabled(
-        request
-    )
+    # SNOW-1533: the contour lines past the border, behind their kill switch.
+    beyond_contours = map_beyond_switzerland_contours_enabled(request)
 
     return render(
         request,
@@ -432,13 +426,13 @@ def map_page(request: HttpRequest) -> HttpResponse:
                 " ".join(MAP_3D_TEST_OVERLAYS) if map_3d_view else ""
             ),
             # SNOW-1460: the winter map past the Swiss border, in 2D and 3D,
-            # behind its own flag; with the 3D view, 3D opens across the Alps.
-            "map_beyond_switzerland": beyond_switzerland,
+            # always on since SNOW-1615; with the 3D view, 3D opens across
+            # the Alps. Only its contour lines keep a kill switch.
             "map_beyond_switzerland_contours": beyond_contours,
             # Staff may tune the relief past the border on their own device
             # ("?" menu → Tune the relief); every other reader gets the
             # defaults (alpine_relief_core.TUNING_DEFAULTS).
-            "relief_tuning": beyond_switzerland and request.user.is_staff,
+            "relief_tuning": request.user.is_staff,
             # Staff may tune the overlays up and down for a clean screenshot
             # ("?" menu → Tune the overlays), on their own device; every
             # other reader sees the map as drawn.
@@ -447,9 +441,7 @@ def map_page(request: HttpRequest) -> HttpResponse:
             # worker resolves to a tile template: a self-hosted deployment
             # (docs/runbooks/self-hosted-tiles.md) lays its tiles out
             # differently from the public /planet TileJSON.
-            "osm_style_url": (
-                settings.OPENFREEMAP_STYLE_URL if beyond_switzerland else ""
-            ),
+            "osm_style_url": settings.OPENFREEMAP_STYLE_URL,
         },
     )
 
@@ -466,8 +458,8 @@ def map_page(request: HttpRequest) -> HttpResponse:
 # past the border it is OpenStreetMap in swisstopo's winter style (SNOW-1460),
 # so it covers the Alps and is no one publisher's map. Its sources are named
 # in the attribution.
-# The basemap the map_beyond_switzerland flag draws past the border
-# (SNOW-1460; BASEMAP_KEY in static/js/beyond_switzerland_core.js).
+# The basemap drawn past the border (SNOW-1460, always on since SNOW-1615;
+# BASEMAP_KEY in static/js/beyond_switzerland_core.js).
 BEYOND_SWITZERLAND_BASEMAP = "swisstopo_winter"
 
 _BASEMAP_LABELS: dict[str, Promise] = {
@@ -486,7 +478,7 @@ _BASEMAP_LABELS: dict[str, Promise] = {
 }
 
 
-def _basemaps_for_picker(*, beyond_switzerland: bool = False) -> list[dict[str, Any]]:
+def _basemaps_for_picker() -> list[dict[str, Any]]:
     """Build the ordered ``{key, label, url, countries, boundary_countries}`` catalogue.
 
     Order follows ``_BASEMAP_LABELS`` (the user-facing intent), not the
@@ -505,15 +497,10 @@ def _basemaps_for_picker(*, beyond_switzerland: bool = False) -> list[dict[str, 
 
     ``boundary_countries`` is the ground the style draws on screen, which
     the boundary outlines follow (``data-boundary-countries``). It equals
-    ``countries`` except for the swisstopo winter style under the
-    ``map_beyond_switzerland`` flag: that draws past the border (SNOW-1460),
-    so its outlines cover every country the map carries. ``countries`` stays
-    the national coverage, because the offline downloads read it and cannot
-    yet save the map past the border.
-
-    Args:
-        beyond_switzerland: Whether the winter map is drawn past the Swiss
-            border for this reader (``map_beyond_switzerland_enabled``).
+    ``countries`` except for the swisstopo winter style, which draws past
+    the border (SNOW-1460, always on since SNOW-1615), so its outlines cover
+    every country the map carries. ``countries`` stays the national
+    coverage the offline downloads read.
 
     Returns:
         One dict per picker row, in display order.
@@ -527,7 +514,7 @@ def _basemaps_for_picker(*, beyond_switzerland: bool = False) -> list[dict[str, 
             "countries": " ".join(settings.BASEMAP_COUNTRIES[key]),
             "boundary_countries": " ".join(
                 settings.MAP_COUNTRY_CODES
-                if beyond_switzerland and key == BEYOND_SWITZERLAND_BASEMAP
+                if key == BEYOND_SWITZERLAND_BASEMAP
                 else settings.BASEMAP_COUNTRIES[key]
             ),
         }
@@ -620,8 +607,6 @@ def cached_latest_run() -> tuple[datetime.date, datetime.date] | None:
 def _base_map_context(
     today: datetime.date,
     shown_date: datetime.date | None = None,
-    *,
-    beyond_switzerland: bool = False,
 ) -> dict[str, Any]:
     """
     Build the shared map context for the timeline scrubber and ribbon.
@@ -653,8 +638,6 @@ def _base_map_context(
         shown_date: The day the map is displaying (a validated ``?d=``), or
             ``None`` when the visitor has chosen none — in which case today
             stands in, since that is the day the scrubber would rest on.
-        beyond_switzerland: Whether the winter map is drawn past the Swiss
-            border, which widens its boundary outlines (``_basemaps_for_picker``).
 
     Returns:
         A dict with ``basemaps``, ``default_basemap_key``,
@@ -680,7 +663,7 @@ def _base_map_context(
     effective_date = shown_date or today
     scrubber_on_track = season_start <= effective_date <= season_end
     return {
-        "basemaps": _basemaps_for_picker(beyond_switzerland=beyond_switzerland),
+        "basemaps": _basemaps_for_picker(),
         "default_basemap_key": settings.BASEMAP,
         # Origin for map.html's preconnect hint. The map's style JSON and
         # vector tiles are the first cross-origin bytes the page needs, and
