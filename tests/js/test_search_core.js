@@ -267,6 +267,33 @@ describe('runSearch', () => {
     ]);
   });
 
+  it('lists a resort over every region whose name matches (Hugo, 3 Dec)', () => {
+    // "Mer" on the phone opened on Mercantour and four Italian regions
+    // containing "meridionale", with Méribel last. A resort leads whatever
+    // the regions score, so long as it matched on its own name.
+    const index = buildIndex([
+      [{ regionID: 'FR-23', name: 'Mercantour' }, []],
+      [{ regionID: 'IT-32-TN-02', name: 'Adamello meridionale' }, []],
+      [{ regionID: 'IT-32-BZ-04', name: 'Alpi dello Stubai meridionali' }, []],
+      [{ regionID: 'FR-10', name: 'Vanoise' }, ['Méribel', 'Courchevel']],
+    ]);
+    const results = core.runSearch(index, 'Mer');
+    expect(primaries(results)).toEqual([
+      'Méribel',
+      'Mercantour',
+      'Adamello meridionale',
+      'Alpi dello Stubai meridionali',
+    ]);
+    expect(core.groupResults(results).map((g) => g.type)).toEqual(['resort', 'region']);
+  });
+
+  it('still opens on a region named by the query, over resorts matched through it', () => {
+    // A resort found only by its parent's name is not a name match, so it
+    // does not jump the region the reader typed.
+    const index = buildIndex([[{ regionID: 'FR-10', name: 'Vanoise' }, ['Méribel']]]);
+    expect(core.runSearch(index, 'vanoise').map((r) => r.type)).toEqual(['region', 'resort']);
+  });
+
   it('ranks rows matched on an invisible field last', () => {
     // A query hitting only the L2 name or the parent's name cannot be seen
     // in the row, so it sorts below anything matched on the row's own name.
@@ -459,12 +486,12 @@ describe('buildPinEntries (SNOW-1264)', () => {
     expect(core.runSearch(index, 'unnamed')).toEqual([]);
   });
 
-  it('ranks beside regions and resorts and groups as its own kind', () => {
+  it('ranks over a region and groups as its own kind', () => {
     const index = buildIndex([[{ regionID: 'CH-4115', name: 'Verbier' }, []]])
       .concat(core.buildPinEntries([pin({ name: 'Verbier chalet' })], 'Unnamed pin'));
     const results = core.runSearch(index, 'verbier');
-    expect(results.map((r) => r.type)).toEqual(['region', 'pin']);
-    expect(core.groupResults(results).map((g) => g.type)).toEqual(['region', 'pin']);
+    expect(results.map((r) => r.type)).toEqual(['pin', 'region']);
+    expect(core.groupResults(results).map((g) => g.type)).toEqual(['pin', 'region']);
   });
 
   it('is empty for no feed', () => {
@@ -541,14 +568,14 @@ describe('buildSummitEntries (SNOW-1294)', () => {
     expect(core.runSearch(index, 'piz palu').map((r) => r.key)).toEqual(['piz-palu-3901']);
   });
 
-  it('ranks under a region and a resort that match as well, over a weaker match', () => {
+  it('ranks under a resort and over every region that matches by name', () => {
     const index = buildIndex([
       [{ regionID: 'CH-5123', name: 'Bernina' }, ['Bernina Diavolezza']],
       [{ regionID: 'CH-5124', name: 'Upper Engadine Bernina' }, []],
     ]).concat(core.buildSummitEntries([summit({ name: 'Bernina' })], STRINGS, 'en'));
     const results = core.runSearch(index, 'bernina');
-    expect(results.map((r) => r.type)).toEqual(['region', 'resort', 'summit', 'region']);
-    expect(core.groupResults(results).map((g) => g.type)).toEqual(['region', 'resort', 'summit']);
+    expect(results.map((r) => r.type)).toEqual(['resort', 'summit', 'region', 'region']);
+    expect(core.groupResults(results).map((g) => g.type)).toEqual(['resort', 'summit', 'region']);
   });
 
   it('is empty for no feed', () => {
