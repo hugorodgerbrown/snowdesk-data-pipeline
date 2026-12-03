@@ -57,6 +57,7 @@ from django.test import override_settings
 from django.urls import clear_url_caches
 from pytest_django.fixtures import Settings
 
+from tests.seeding import LIVE_HOST_STUBS
 from track.terrain_grid import clear_grid_cache
 
 # Test-only password hashing. MD5 is unusable for storing a real credential;
@@ -183,8 +184,8 @@ def _no_live_fivebar(settings: Settings) -> None:
     pinned empty too, so pages render as a deploy without fivebar does.
     Tests of the enabled path re-override both and mock the send.
     """
-    settings.FIVEBAR_TOKEN = ""
-    settings.FIVEBAR_DOMAIN = ""
+    settings.FIVEBAR_TOKEN = LIVE_HOST_STUBS["FIVEBAR_TOKEN"]
+    settings.FIVEBAR_DOMAIN = LIVE_HOST_STUBS["FIVEBAR_DOMAIN"]
 
 
 @pytest.fixture(autouse=True)
@@ -210,7 +211,7 @@ def _no_live_terrain_origin(settings: Settings) -> None:
     Port 9 is the discard port and is closed on every machine this runs
     on, so the refusal is immediate — no DNS, no timeout, no wait.
     """
-    settings.TERRAIN_TILE_BASE_URL = "http://127.0.0.1:9/terrain/v1"
+    settings.TERRAIN_TILE_BASE_URL = LIVE_HOST_STUBS["TERRAIN_TILE_BASE_URL"]
     # SNOW-1316: track.terrain_grid memoises a loaded grid in-process; one
     # test's mocked grid must not answer the next.
     clear_grid_cache()
@@ -227,8 +228,10 @@ def _no_live_lift_tiles(settings: Settings) -> None:
     connection, which it answers by leaving every kind unknown. Tests of
     the lookup stub the fetch itself.
     """
-    settings.LIFT_TILES_SWISSTOPO_URL = "http://127.0.0.1:9/ch/{z}/{x}/{y}.pbf"
-    settings.LIFT_TILES_OPENFREEMAP_TILEJSON = "http://127.0.0.1:9/planet"
+    settings.LIFT_TILES_SWISSTOPO_URL = LIVE_HOST_STUBS["LIFT_TILES_SWISSTOPO_URL"]
+    settings.LIFT_TILES_OPENFREEMAP_TILEJSON = LIVE_HOST_STUBS[
+        "LIFT_TILES_OPENFREEMAP_TILEJSON"
+    ]
 
 
 @pytest.fixture(autouse=True)

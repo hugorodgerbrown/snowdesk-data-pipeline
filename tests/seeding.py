@@ -10,7 +10,36 @@ database rather than a handful of hand-built factory rows.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from django.core.management import call_command
+from django.test import override_settings
+
+# The hosts a seed would otherwise reach. ``tests/conftest.py`` points them at
+# the closed discard port for every test (``_no_live_terrain_origin`` and
+# ``_no_live_lift_tiles``); a seed that runs in a class- or session-scoped
+# fixture runs before those function fixtures, so it applies the same values
+# through ``no_live_hosts``. Without them the seeded routes sample real
+# terrain tiles, which took a class-scoped ``--all`` seed from ~2 s to ~25 s.
+LIVE_HOST_STUBS: dict[str, str] = {
+    "TERRAIN_TILE_BASE_URL": "http://127.0.0.1:9/terrain/v1",
+    "LIFT_TILES_SWISSTOPO_URL": "http://127.0.0.1:9/ch/{z}/{x}/{y}.pbf",
+    "LIFT_TILES_OPENFREEMAP_TILEJSON": "http://127.0.0.1:9/planet",
+    "FIVEBAR_TOKEN": "",
+    "FIVEBAR_DOMAIN": "",
+}
+
+
+@contextmanager
+def no_live_hosts() -> Iterator[None]:
+    """Point every outbound host a seed reaches at the closed discard port.
+
+    For seeds that run outside a test function, where the autouse fixtures
+    in ``tests/conftest.py`` have not applied yet.
+    """
+    with override_settings(**LIVE_HOST_STUBS):
+        yield
 
 
 def seed_test_dataset() -> None:
