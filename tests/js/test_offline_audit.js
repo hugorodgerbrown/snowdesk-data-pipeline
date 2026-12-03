@@ -325,8 +325,8 @@ describe('the shell-cache reading', () => {
           url: `${origin}/map/`,
           headers: { 'X-SW-Principal': 'anonymous' },
           body:
-            '<div id="map" data-default-basemap-key="openfreemap_liberty"></div>' +
-            '<button data-basemap-key="openfreemap_liberty"></button>' +
+            '<div id="map" data-default-basemap-key="ign_plan"></div>' +
+            '<button data-basemap-key="ign_plan"></button>' +
             '<button data-basemap-key="swisstopo_winter"></button>',
         },
       ],
@@ -334,7 +334,7 @@ describe('the shell-cache reading', () => {
 
     const readings = await audit.collect();
 
-    expect(readings.selectedBasemap).toBe('openfreemap_liberty');
+    expect(readings.selectedBasemap).toBe('ign_plan');
   });
 
   it('names no basemap where neither is knowable', async () => {
@@ -968,7 +968,7 @@ describe('elevation tiles (SNOW-1453)', () => {
   });
 
   it('expects none of an area on another basemap, so it reads ready without them (SNOW-1453 review)', async () => {
-    const elsewhere = { ...AREA, basemapKey: 'openfreemap_liberty' };
+    const elsewhere = { ...AREA, basemapKey: 'ign_plan' };
     installCachesStub({
       'snowdesk-shell-abc': [],
       'snowdesk-basemap-pinned-custom-e1': [{ url: 'https://t/style.json' }, { url: 'https://t/12/1/1.pbf' }],
@@ -1827,7 +1827,7 @@ describe('Sync now, on the area panels (SNOW-925/951, SNOW-1308)', () => {
     return {
       region_id: REGION_ID,
       name: 'Martigny',
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'ign_plan',
       band: [10, 14],
       z: { 14: [8510, 8519, 5815, 5828] },
       deps: ['https://t/style.json'],

@@ -343,10 +343,10 @@ describe('manageRows', () => {
 
   it("carries a record's basemapKey through to the row (SNOW-645)", () => {
     const rows = core.manageRows(
-      [{ id: 'region-CH-2101', name: 'Aletsch', bytes: MB, basemapKey: 'openfreemap_liberty' }],
+      [{ id: 'region-CH-2101', name: 'Aletsch', bytes: MB, basemapKey: 'ign_plan' }],
       options,
     );
-    expect(rows[0].basemapKey).toBe('openfreemap_liberty');
+    expect(rows[0].basemapKey).toBe('ign_plan');
   });
 
   it("yields '' rather than a wrong basemap for a record with none", () => {
@@ -367,7 +367,7 @@ describe('groupRowsByPresence (SNOW-XXX — grouped by what is here)', () => {
   // account-only row can be downloaded, an on-device row can be removed,
   // never both.
   const HERE = { id: 'region-A', onDevice: true, basemapKey: 'swisstopo_winter' };
-  const HERE_2 = { id: 'custom-b', onDevice: true, basemapKey: 'openfreemap_liberty' };
+  const HERE_2 = { id: 'custom-b', onDevice: true, basemapKey: 'ign_plan' };
   const ELSEWHERE = { id: 'region-C', onDevice: false, basemapKey: 'swisstopo_winter' };
 
   it('puts what is here first, and what is only on the account after', () => {
@@ -412,8 +412,8 @@ describe('the shared overview map is app data, not a download', () => {
   // allowance on it).
   const isBaseLayerAreaId = (id) => id.indexOf('base-') === 0;
   const AREAS = [
-    { id: 'base-openfreemap_liberty', basemapKey: 'openfreemap_liberty', bytes: 100 * MB },
-    { id: 'region-CH-1111', name: 'Wildhorn', basemapKey: 'openfreemap_liberty', bytes: 4 * MB },
+    { id: 'base-ign_plan', basemapKey: 'ign_plan', bytes: 100 * MB },
+    { id: 'region-CH-1111', name: 'Wildhorn', basemapKey: 'ign_plan', bytes: 4 * MB },
   ];
 
   it('is not listed among the rows', () => {
@@ -432,12 +432,12 @@ describe('the shared overview map is app data, not a download', () => {
 describe('budgetSegments (SNOW-645 review — per-basemap budget bar)', () => {
   it('sums bytes per basemapKey rather than emitting one segment per area', () => {
     const segments = core.budgetSegments([
-      { basemapKey: 'openfreemap_liberty', bytes: 10 * MB },
-      { basemapKey: 'openfreemap_liberty', bytes: 5 * MB },
+      { basemapKey: 'ign_plan', bytes: 10 * MB },
+      { basemapKey: 'ign_plan', bytes: 5 * MB },
       { basemapKey: 'swisstopo_winter', bytes: 8 * MB },
     ]);
     expect(segments).toEqual([
-      { basemapKey: 'openfreemap_liberty', bytes: 15 * MB },
+      { basemapKey: 'ign_plan', bytes: 15 * MB },
       { basemapKey: 'swisstopo_winter', bytes: 8 * MB },
     ]);
   });
@@ -465,9 +465,9 @@ describe('budgetSegments (SNOW-645 review — per-basemap budget bar)', () => {
     // happens to be the biggest one on the device.
     const segments = core.budgetSegments([
       { basemapKey: '', bytes: 100 * MB },
-      { basemapKey: 'openfreemap_liberty', bytes: 1 * MB },
+      { basemapKey: 'ign_plan', bytes: 1 * MB },
     ]);
-    expect(segments.map((s) => s.basemapKey)).toEqual(['openfreemap_liberty', '']);
+    expect(segments.map((s) => s.basemapKey)).toEqual(['ign_plan', '']);
   });
 
   it('treats a missing/null basemapKey the same as an empty string', () => {
@@ -553,13 +553,13 @@ describe('reconcileAreas (SNOW-612)', () => {
   });
 
   it("carries a recorded area's basemapKey through, and gives an orphan none (SNOW-645)", () => {
-    const withKey = [{ ...recorded[0], basemapKey: 'openfreemap_liberty' }];
+    const withKey = [{ ...recorded[0], basemapKey: 'ign_plan' }];
     const areas = core.reconcileAreas(withKey, ['region-ch-4115', 'region-ch-1000'], {
       'region-ch-1000': 9 * MB,
     });
 
     expect(areas.find((a) => a.id === 'region-ch-4115').basemapKey).toBe(
-      'openfreemap_liberty',
+      'ign_plan',
     );
     // No record means no known basemap either.
     expect(areas.find((a) => a.id === 'region-ch-1000').basemapKey).toBeNull();
@@ -610,7 +610,7 @@ describe('reconcileAreas with the account (SNOW-749)', () => {
     name: 'Verbier',
     bytes: 40 * MB,
     savedAt: '2026-08-01T00:00:00.000Z',
-    basemapKey: 'openfreemap_liberty',
+    basemapKey: 'ign_plan',
     regionId: 'CH-4115',
   };
 
@@ -622,7 +622,7 @@ describe('reconcileAreas with the account (SNOW-749)', () => {
         kind: 'region',
         region_id: 'CH-4115',
         bbox: null,
-        basemap_key: 'openfreemap_liberty',
+        basemap_key: 'ign_plan',
         name: '',
         created_at: '2026-07-01T00:00:00.000Z',
       },
@@ -1159,7 +1159,7 @@ describe('a drop zone on the account stays a drop zone (SNOW-1136)', () => {
     kind: 'CUSTOM',
     region_id: '',
     bbox: [7.9, 46.4, 8.1, 46.6],
-    basemap_key: 'openfreemap_liberty',
+    basemap_key: 'ign_plan',
     name: 'Drop zone 3',
     terrain: false,
     shape: 'CIRCLE',

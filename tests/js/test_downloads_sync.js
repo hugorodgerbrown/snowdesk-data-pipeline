@@ -177,7 +177,7 @@ describe('push', () => {
     await sync.push({
       areaId: 'region-CH-4115',
       regionId: 'CH-4115',
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'swisstopo_winter',
       name: 'Verbier',
     });
 
@@ -185,7 +185,7 @@ describe('push', () => {
     expect(body.area_id).toBe('region-CH-4115');
     expect(body.region_id).toBe('CH-4115');
     expect(body.bbox).toBe('');
-    expect(body.basemap_key).toBe('openfreemap_liberty');
+    expect(body.basemap_key).toBe('swisstopo_winter');
     expect(body.name).toBe('Verbier');
   });
 
@@ -393,7 +393,7 @@ describe('adopt', () => {
       id: 'region-CH-4115',
       name: 'Verbier',
       bytes: 40 * 1024 * 1024,
-      basemapKey: 'openfreemap_liberty',
+      basemapKey: 'swisstopo_winter',
       regionId: 'CH-4115',
       onDevice: true,
       synced: false,
@@ -485,7 +485,7 @@ describe('adopt', () => {
     // than built: `areaIdForBaseLayer` producing a shape the server
     // accepts would make this test pass while the bug remained.
     installDownloads([
-      { id: 'base-openfreemap_liberty', name: 'Overview map', bytes: 8 * 1024 * 1024, onDevice: true },
+      { id: 'base-swisstopo_winter', name: 'Overview map', bytes: 8 * 1024 * 1024, onDevice: true },
     ]);
 
     await expect(sync.adopt()).resolves.toBe(0);
@@ -496,7 +496,7 @@ describe('adopt', () => {
     // The base layer must not take the whole pass down with it.
     installDownloads([
       AREAS[0],
-      { id: 'base-openfreemap_liberty', name: 'Overview map', bytes: 8 * 1024 * 1024, onDevice: true },
+      { id: 'base-swisstopo_winter', name: 'Overview map', bytes: 8 * 1024 * 1024, onDevice: true },
       AREAS[1],
     ]);
 

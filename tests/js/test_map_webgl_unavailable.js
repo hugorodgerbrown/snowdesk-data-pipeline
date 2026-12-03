@@ -43,7 +43,7 @@ function buildFixture() {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty">
+         data-default-basemap-key="swisstopo_winter">
       <div id="map-unavailable" class="map-unavailable" hidden>
         <div data-testid="callout" data-kind="warning"></div>
       </div>

@@ -145,7 +145,7 @@ function buildFixture() {
          data-routes-upload-eligible="true"
          data-routes-signin-url="/account/sign-in/"
          data-route-claim-url-template="/routes/partials/share/__TOKEN__/claim/"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="map-offline-toast-routes" class="hidden"></div>
     <div id="search-pill" data-state="collapsed">

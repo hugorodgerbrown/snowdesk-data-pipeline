@@ -3,7 +3,7 @@
  * the page (SNOW-1478, static/js/map_offline_basemap.js).
  *
  * What is pinned:
- *   - offline inside an area saved on Swisstopo, with OpenFreeMap picked,
+ *   - offline inside an area saved on Swisstopo, with IGN (FR) picked,
  *     the map swaps to Swisstopo and the banner shows, without the
  *     reader's choice being written;
  *   - leaving 3-D, whose swap back to the reader's map is not a choice,
@@ -25,7 +25,7 @@ async function boot() {
     <div id="basemap-menu">
       <button class="basemap-menu-item" data-basemap-key="swisstopo_winter"
         data-basemap-url="${SWISSTOPO_URL}" aria-checked="false"></button>
-      <button class="basemap-menu-item" data-basemap-key="openfreemap_liberty"
+      <button class="basemap-menu-item" data-basemap-key="ign_plan"
         data-basemap-url="${OFM_URL}" aria-checked="true"></button>
     </div>
     <div id="offline-basemap-banner" class="hidden"></div>`;
@@ -80,7 +80,7 @@ describe('the offline switch to Swisstopo', () => {
     document.documentElement.dataset.mapView = '3d';
     document.dispatchEvent(
       new CustomEvent('snowdesk:basemap-changing', {
-        detail: { key: 'openfreemap_liberty', url: OFM_URL },
+        detail: { key: 'ign_plan', url: OFM_URL },
       }),
     );
     expect(window.pwaOfflineBasemap.switched()).toBe(false);
@@ -94,7 +94,7 @@ describe('the offline switch to Swisstopo', () => {
   it('honours a map picked while switched until the connection changes', async () => {
     document.dispatchEvent(
       new CustomEvent('snowdesk:basemap-changing', {
-        detail: { key: 'openfreemap_liberty', url: OFM_URL, source: 'picker' },
+        detail: { key: 'ign_plan', url: OFM_URL, source: 'picker' },
       }),
     );
     listeners.moveend();

@@ -191,7 +191,7 @@ function buildFixture(opts = {}) {
          data-ratings-url="/api/ratings/"
          data-rating-subdivisions-url="/api/rating-subdivisions/"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="${SEASON_END_DATE}"></div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>

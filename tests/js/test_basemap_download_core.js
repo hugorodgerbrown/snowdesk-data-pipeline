@@ -2745,10 +2745,10 @@ describe('elevationTileURLs / elevationTileCount / elevationMb (SNOW-1453)', () 
     const z = { 10: { 360: [532, 533] } };
     expect(core.ELEVATION_BASEMAP_KEY).toBe('swisstopo_winter');
     expect(core.elevationBasemap('swisstopo_winter')).toBe(true);
-    expect(core.elevationBasemap('openfreemap_liberty')).toBe(false);
+    expect(core.elevationBasemap('ign_plan')).toBe(false);
     expect(core.elevationBasemap(null)).toBe(false);
     expect(
-      core.areaElevationTileURLs({ terrain: true, basemapKey: 'openfreemap_liberty', z }, DEM, COVERAGE),
+      core.areaElevationTileURLs({ terrain: true, basemapKey: 'ign_plan', z }, DEM, COVERAGE),
     ).toEqual([]);
     expect(core.areaElevationTileURLs({ terrain: true, z }, DEM, COVERAGE)).toEqual([]);
   });
@@ -2771,7 +2771,7 @@ describe('elevationAreaBoxes (SNOW-1453)', () => {
   });
 
   it('leaves out a stamped area on a basemap other than the 3D one (SNOW-1453 review)', () => {
-    const elsewhere = { terrain: true, elevation: DEM, basemapKey: 'openfreemap_liberty', bbox: BBOX, band: [10, 14] };
+    const elsewhere = { terrain: true, elevation: DEM, basemapKey: 'ign_plan', bbox: BBOX, band: [10, 14] };
     const keyless = { terrain: true, elevation: DEM, bbox: BBOX, band: [10, 14] };
     expect(core.elevationAreaBoxes([elsewhere, keyless], DEM)).toEqual([]);
   });
@@ -3280,8 +3280,8 @@ describe('countriesForBBox (SNOW-1478)', () => {
 describe('recordBasemaps (SNOW-1478)', () => {
   it('reads a legacy record as one entry from its own fields', () => {
     expect(
-      core.recordBasemaps({ basemapKey: 'openfreemap_liberty', template: 'T', deps: ['d'] }),
-    ).toEqual([{ key: 'openfreemap_liberty', template: 'T', deps: ['d'] }]);
+      core.recordBasemaps({ basemapKey: 'ign_plan', template: 'T', deps: ['d'] }),
+    ).toEqual([{ key: 'ign_plan', template: 'T', deps: ['d'] }]);
     expect(core.recordBasemaps({ template: 'T' })).toEqual([{ key: null, template: 'T', deps: [] }]);
     expect(core.recordBasemaps({})).toEqual([]);
     expect(core.recordBasemaps(null)).toEqual([]);
@@ -3294,16 +3294,16 @@ describe('recordBasemaps (SNOW-1478)', () => {
       deps: ['sd'],
       basemaps: [
         { key: 'swisstopo_winter', template: [['s']], deps: ['sd'] },
-        { key: 'openfreemap_liberty', template: [['o']] },
+        { key: 'basemap_at', template: [['o']] },
       ],
     };
     expect(core.recordBasemaps(record)).toEqual([
       { key: 'swisstopo_winter', template: [['s']], deps: ['sd'] },
-      { key: 'openfreemap_liberty', template: [['o']], deps: [] },
+      { key: 'basemap_at', template: [['o']], deps: [] },
     ]);
     expect(core.recordHoldsBasemaps(record, ['swisstopo_winter'])).toBe(true);
     expect(core.recordHoldsBasemaps(record, ['swisstopo_winter', 'ign_plan'])).toBe(false);
-    expect(core.recordHoldsBasemaps({ basemapKey: 'openfreemap_liberty' }, ['swisstopo_winter'])).toBe(
+    expect(core.recordHoldsBasemaps({ basemapKey: 'ign_plan' }, ['swisstopo_winter'])).toBe(
       false,
     );
   });
@@ -3678,7 +3678,7 @@ describe("the Winter map's part past the border (SNOW-1473)", () => {
     const record = {
       basemaps: [
         { key: 'swisstopo_winter', template: [['s']], deps: [], beyond: part() },
-        { key: 'openfreemap_liberty', template: [['o']], deps: [] },
+        { key: 'ign_plan', template: [['o']], deps: [] },
       ],
     };
     const [winter, ofm] = core.recordBasemaps(record);
@@ -3688,11 +3688,11 @@ describe("the Winter map's part past the border (SNOW-1473)", () => {
   });
 
   it('carries what the run knew of the part, and nothing on an unstamped entry', () => {
-    const stamp = { flag: true, active: 'openfreemap_liberty' };
+    const stamp = { flag: true, active: 'ign_plan' };
     const [winter, ofm] = core.recordBasemaps({
       basemaps: [
         { key: 'swisstopo_winter', template: [['s']], deps: [], beyondChecked: stamp },
-        { key: 'openfreemap_liberty', template: [['o']], deps: [] },
+        { key: 'ign_plan', template: [['o']], deps: [] },
       ],
     });
     expect(winter.beyondChecked).toEqual(stamp);

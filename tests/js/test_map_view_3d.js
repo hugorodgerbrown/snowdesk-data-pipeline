@@ -57,7 +57,7 @@ const ZERMATT = { lng: 7.75, lat: 46.02 };
 const PARIS = { lng: 2.35, lat: 48.86 };
 const INNSBRUCK = { lng: 11.39, lat: 47.26 };
 const URLS = {
-  openfreemap_liberty: 'https://tiles.example/liberty.json',
+  ign_plan: 'https://tiles.example/ign.json',
   swisstopo_winter: 'https://tiles.example/winter.json',
   basemap_at: 'https://tiles.example/at.json',
 };
@@ -175,7 +175,7 @@ async function boot({
     <button class="basemap-menu-item" role="menuitemradio" data-basemap-key="${key}"
       data-basemap-url="${url}" aria-checked="false">${key}</button>`).join('');
   document.body.innerHTML = `
-    <div id="map" data-map-view-enabled="true" data-default-basemap-key="openfreemap_liberty"${beyond ? ' data-osm-style-url="https://tiles.openfreemap.org/styles/liberty"' : ''}></div>
+    <div id="map" data-map-view-enabled="true" data-default-basemap-key="ign_plan"${beyond ? ' data-osm-style-url="https://tiles.openfreemap.org/styles/liberty"' : ''}></div>
     <div id="basemap-pill"><button id="basemap-toggle"></button></div>
     <div id="basemap-menu" hidden>
       <ul><li id="basemap-view-note" hidden>note</li>${rows}</ul>
@@ -352,7 +352,7 @@ describe('entering 3D', () => {
     const { map } = await boot({ search: '?mode=terrain&view=3d', online: false });
     await flush();
     expect(window.pwaMapView.get()).toBe('flat');
-    expect(map.setStyle).toHaveBeenCalledWith(URLS.openfreemap_liberty, { diff: false });
+    expect(map.setStyle).toHaveBeenCalledWith(URLS.ign_plan, { diff: false });
     expect(view()).toBeNull();
   });
 });
@@ -386,7 +386,7 @@ describe('the 3D | 2D switch', () => {
 
 describe('leaving 3D', () => {
   it('lays the map flat, keeps the bearing and brings the reader\'s basemap back', async () => {
-    const { map, button } = await boot({ stored: 'openfreemap_liberty' });
+    const { map, button } = await boot({ stored: 'ign_plan' });
     button.click();
     await flush();
     map.setStyle.mockClear();
@@ -397,7 +397,7 @@ describe('leaving 3D', () => {
     expect(map.bearing).toBe(30);
     expect(map.minZoom).toBe(4);
     expect(map.pixelRatio).toBe(3);
-    expect(map.setStyle).toHaveBeenCalledWith(URLS.openfreemap_liberty, { diff: false });
+    expect(map.setStyle).toHaveBeenCalledWith(URLS.ign_plan, { diff: false });
     expect(view()).toBeNull();
     expect(button.getAttribute('aria-pressed')).toBe('false');
   });
@@ -598,7 +598,7 @@ describe('offline, in a downloaded area', () => {
   });
 
   it('leaves out a stamped area downloaded on another basemap (SNOW-1453 review)', async () => {
-    const { button } = await boot({ areas: [{ ...AREA, basemapKey: 'openfreemap_liberty' }], online: false });
+    const { button } = await boot({ areas: [{ ...AREA, basemapKey: 'ign_plan' }], online: false });
     await flush();
     expect(button.getAttribute('aria-disabled')).toBe('true');
   });
@@ -637,7 +637,7 @@ describe('offline, in a downloaded area', () => {
     await flush();
     await flush();
     expect(window.pwaMapView.get()).toBe('flat');
-    expect(map.setStyle).toHaveBeenCalledWith(URLS.openfreemap_liberty, { diff: false });
+    expect(map.setStyle).toHaveBeenCalledWith(URLS.ign_plan, { diff: false });
     expect(view()).toBeNull();
     expect(map.pitch).toBe(0);
   });
@@ -654,7 +654,7 @@ describe('offline, in a downloaded area', () => {
 
       await vi.advanceTimersByTimeAsync(200);
       expect(window.pwaMapView.get()).toBe('flat');
-      expect(map.setStyle).toHaveBeenCalledWith(URLS.openfreemap_liberty, { diff: false });
+      expect(map.setStyle).toHaveBeenCalledWith(URLS.ign_plan, { diff: false });
       expect(view()).toBeNull();
       expect(map.pitch).toBe(0);
       expect(button.getAttribute('aria-disabled')).toBe('true');
@@ -792,8 +792,7 @@ describe('the basemap picker in 3D', () => {
     expect(document.getElementById('basemap-view-note').hidden).toBe(false);
     button.click();
     expect(document.getElementById('basemap-view-note').hidden).toBe(true);
-    expect(document.querySelector('[data-basemap-key="ign_plan"]')).toBeNull();
-    expect(document.querySelector('[data-basemap-key="openfreemap_liberty"]').hasAttribute('aria-disabled')).toBe(false);
+    expect(document.querySelector('[data-basemap-key="ign_plan"]').hasAttribute('aria-disabled')).toBe(false);
     expect(austria.getAttribute('aria-disabled')).toBe('true');
   });
 });
@@ -1182,7 +1181,7 @@ describe('the device gate', () => {
     expect(map.pitch).toBe(0);
     expect(map.maxPitch).toBe(0);
     expect(inThreeD(map)).toBe(false);
-    expect(map.setStyle).toHaveBeenCalledWith(URLS.openfreemap_liberty, { diff: false });
+    expect(map.setStyle).toHaveBeenCalledWith(URLS.ign_plan, { diff: false });
     expect(view()).toBeNull();
     expect(toasts()).toEqual([]);
   });

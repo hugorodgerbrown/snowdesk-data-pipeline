@@ -189,7 +189,7 @@ function buildFixture() {
          data-route-claim-url-template="/routes/partials/share/__TOKEN__/claim/"
          data-route-upload-claim-url="/routes/partials/upload/claim/"
          data-route-upload-signin-url="/account/sign-in/?next=%2Fmap%2F%3Froute_upload%3D1"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <form hidden><input type="hidden" name="csrfmiddlewaretoken" value="tok"></form>
     <div id="search-pill" data-state="collapsed">

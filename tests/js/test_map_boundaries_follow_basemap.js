@@ -212,7 +212,7 @@ function stubMapLibre() {
  *   `data-boundary-countries` (the ground drawn on screen), null to omit it.
  */
 function buildFixture({
-  providers, countries, boundaryCountries = null, activeBasemap = 'openfreemap_liberty', scrubber = false,
+  providers, countries, boundaryCountries = null, activeBasemap = 'ign_plan', scrubber = false,
 }) {
   const basemapRow = (key, coverage, boundary = null) => `
     <li role="none">
@@ -257,7 +257,7 @@ function buildFixture({
                     data-overlay-key="country.albina"
                     data-country-codes="at it">ALBINA (AT, IT)</button>
           </li>
-          ${basemapRow('openfreemap_liberty', activeBasemap === 'openfreemap_liberty' ? countries : null)}
+          ${basemapRow('ign_plan', activeBasemap === 'ign_plan' ? countries : null)}
           ${basemapRow(
             'swisstopo_winter',
             activeBasemap === 'swisstopo_winter' ? countries : null,
@@ -551,10 +551,10 @@ describe('a country is loaded at most once at a time', () => {
       activeBasemap: 'swisstopo_winter',
     });
 
-    // Move to the global basemap the way the picker does: mark its row
+    // Move to the other basemap the way the picker does: mark its row
     // checked (synchronously, before the style swap) and announce it.
     const menu = document.getElementById('basemap-menu');
-    const global = menu.querySelector('[data-basemap-key="openfreemap_liberty"]');
+    const global = menu.querySelector('[data-basemap-key="ign_plan"]');
     global.dataset.basemapCountries = 'ch fr at it';
     menu.querySelector('[data-basemap-key="swisstopo_winter"]')
       .setAttribute('aria-checked', 'false');

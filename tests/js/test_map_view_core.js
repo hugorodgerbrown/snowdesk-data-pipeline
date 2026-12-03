@@ -178,8 +178,8 @@ describe('availability', () => {
 
 describe('the basemap', () => {
   it('is swisstopo winter in 3D and the reader\'s own when flat', () => {
-    expect(core.basemapFor(THREE_D, 'openfreemap_liberty')).toBe('swisstopo_winter');
-    expect(core.basemapFor(FLAT, 'openfreemap_liberty')).toBe('openfreemap_liberty');
+    expect(core.basemapFor(THREE_D, 'basemap_at')).toBe('swisstopo_winter');
+    expect(core.basemapFor(FLAT, 'basemap_at')).toBe('basemap_at');
     expect(core.basemapFor('bogus', 'ign_plan')).toBe('ign_plan');
   });
 

@@ -263,7 +263,7 @@ function buildFixture() {
          data-area-content-url="/api/area-content/"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-season-end="2026-05-31"></div>
     <button id="map-download-control" type="button"></button>
     <div id="search-pill" data-state="collapsed">
@@ -282,10 +282,10 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="ign_plan"
           data-basemap-url="https://tiles.example.invalid/liberty.json"
           aria-checked="false"
-        >OpenFreeMap</button>
+        >IGN (FR)</button>
       </li>
       <li role="none">
         <button
@@ -503,10 +503,10 @@ describe('region download byte recording (SNOW-632)', () => {
 
     const recorded = await recordedRegion();
     expect(recorded).toBeDefined();
-    expect(recorded.basemapKey).toBe('openfreemap_liberty');
+    expect(recorded.basemapKey).toBe('ign_plan');
 
     const btn = document.getElementById('map-download-control');
-    expect(btn.dataset.basemapKey).toBe('openfreemap_liberty');
+    expect(btn.dataset.basemapKey).toBe('ign_plan');
   });
 
   it('does not inflate the total on a same-template repeat', async () => {
@@ -593,11 +593,11 @@ describe('the other-basemap roundel state (SNOW-645)', () => {
   const btn = () => document.getElementById('map-download-control');
 
   it('reads other-basemap, with the OTHER (recorded) key — not the active one — when its tiles are still cached', async () => {
-    // Clean baseline: a real download under openfreemap_liberty/TEMPLATE_A.
-    switchBasemap('openfreemap_liberty', TEMPLATE_A);
+    // Clean baseline: a real download under ign_plan/TEMPLATE_A.
+    switchBasemap('ign_plan', TEMPLATE_A);
     nextReportedBytes = 5001;
     await runDownloadAndAwaitDone();
-    expect((await recordedRegion()).basemapKey).toBe('openfreemap_liberty');
+    expect((await recordedRegion()).basemapKey).toBe('ign_plan');
 
     // Switch to a DIFFERENT basemap. SNOW-632's beforeWarm only evicts a
     // region's bucket on a SAME-region RE-download; switching basemap
@@ -607,7 +607,7 @@ describe('the other-basemap roundel state (SNOW-645)', () => {
     await waitFor(() => btn().dataset.downloadState === 'other-basemap');
 
     expect(btn().dataset.downloadState).toBe('other-basemap');
-    expect(btn().dataset.basemapKey).toBe('openfreemap_liberty');
+    expect(btn().dataset.basemapKey).toBe('ign_plan');
     // Actionable, unlike 'done'/'busy' — see the next test for the click.
     expect(btn().getAttribute('aria-disabled')).toBe('false');
   });
@@ -641,7 +641,7 @@ describe('the other-basemap roundel state (SNOW-645)', () => {
     // Switch away — the record currently on disk (swisstopo_winter, from
     // the previous test) is still fully cached, so this reads
     // other-basemap first, confirming the setup before it goes stale.
-    switchBasemap('openfreemap_liberty', TEMPLATE_A);
+    switchBasemap('ign_plan', TEMPLATE_A);
     await waitFor(() => btn().dataset.downloadState === 'other-basemap');
     expect(btn().dataset.basemapKey).toBe('swisstopo_winter');
 
@@ -653,7 +653,7 @@ describe('the other-basemap roundel state (SNOW-645)', () => {
     // exists to catch: the record still claims swisstopo_winter, but its
     // tiles are gone — a stale record must not promise them back.
     cachesStub.buckets.delete('snowdesk-basemap-pinned-' + areaId);
-    switchBasemap('openfreemap_liberty', TEMPLATE_A);
+    switchBasemap('ign_plan', TEMPLATE_A);
     await waitFor(() => btn().dataset.downloadState !== 'busy' && btn().dataset.downloadState !== 'other-basemap');
 
     // 'idle' paints the ACTIVE basemap's own colour, same as every state
@@ -661,17 +661,17 @@ describe('the other-basemap roundel state (SNOW-645)', () => {
     // MISSING swisstopo_winter ring, not the presence of any key, that
     // proves the stale record was rejected rather than trusted.
     expect(btn().dataset.downloadState).toBe('idle');
-    expect(btn().dataset.basemapKey).toBe('openfreemap_liberty');
+    expect(btn().dataset.basemapKey).toBe('ign_plan');
   });
 
   it('reads other-basemap with the name-less label, and no key attribute, for a pre-SNOW-645 record with no basemapKey', async () => {
     // A real, valid record + real cached tiles under
-    // openfreemap_liberty/TEMPLATE_A — the previous test left the control
+    // ign_plan/TEMPLATE_A — the previous test left the control
     // reading idle at exactly that basemap, so this is a genuine new
     // download rather than a stale leftover.
     nextReportedBytes = 5003;
     await runDownloadAndAwaitDone();
-    expect((await recordedRegion()).basemapKey).toBe('openfreemap_liberty');
+    expect((await recordedRegion()).basemapKey).toBe('ign_plan');
 
     // Simulate a record written BEFORE SNOW-645 shipped: strip
     // basemapKey in place, leaving `template` and the bucket's real tiles

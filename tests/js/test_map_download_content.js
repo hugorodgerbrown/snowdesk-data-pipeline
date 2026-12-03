@@ -356,7 +356,7 @@ function buildFixture() {
          data-routes-url="/api/routes.geojson"
          data-routes-eligible="true"
          data-ski-summits-url="/api/ski-summits.json"
-         data-default-basemap-key="openfreemap_liberty"
+         data-default-basemap-key="ign_plan"
          data-terrain-class-tile-url="${TERRAIN_TEMPLATE}"
          data-season-end="2026-05-31"></div>
     <div id="season-scrubber" data-today="${TODAY}" data-today-pct="50"
@@ -375,10 +375,10 @@ function buildFixture() {
         <button
           type="button"
           class="basemap-menu-item"
-          data-basemap-key="openfreemap_liberty"
+          data-basemap-key="ign_plan"
           data-basemap-url="https://tiles.example.invalid/liberty.json"
           aria-checked="true"
-        >OpenFreeMap</button>
+        >IGN (FR)</button>
       </li>
     </ul>
     <div id="map-download-failed-toast" class="hidden"></div>`;
@@ -1245,7 +1245,7 @@ describe('a custom area catches up through the sheet (SNOW-932)', () => {
             bbox: [7.0, 46.0, 7.2, 46.2],
             band: [10, 14],
             template: TEMPLATE,
-            basemapKey: 'openfreemap_liberty',
+            basemapKey: 'ign_plan',
             bytes: 4096,
             savedAt: '2026-01-05T10:00:00.000Z',
             contentIncomplete: true,
@@ -1384,7 +1384,7 @@ describe('both stampers write through one transaction (SNOW-959)', () => {
           bbox: [7.0, 46.0, 7.2, 46.2],
           band: [10, 14],
           template: TEMPLATE,
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
           bytes: 4096,
           savedAt: '2026-01-05T10:00:00.000Z',
         },
@@ -1420,7 +1420,7 @@ describe('a stalled content endpoint gives up rather than hanging (SNOW-958)', (
           bbox: [7.0, 46.0, 7.2, 46.2],
           band: [10, 14],
           template: TEMPLATE,
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
           bytes: 4096,
           savedAt: '2026-01-05T10:00:00.000Z',
         },
@@ -1643,7 +1643,7 @@ describe('terrain data on a region download (SNOW-1072)', () => {
       return btn.getAttribute('aria-label');
     };
     try {
-      // The page has the 3D view, but OpenFreeMap is not the basemap 3D
+      // The page has the 3D view, but IGN (FR) is not the basemap 3D
       // draws on: nothing is pinned for it, so nothing is named.
       const terrainMb = (label) => Number(/plus up to ([\d.]+) MB/.exec(label)[1]);
       const flat = await select();
@@ -1655,7 +1655,7 @@ describe('terrain data on a region download (SNOW-1072)', () => {
       expect(withElevation).toMatch(/MB of terrain and 3D data$/);
       expect(terrainMb(withElevation)).toBeGreaterThan(terrainMb(flat));
     } finally {
-      row.dataset.basemapKey = 'openfreemap_liberty';
+      row.dataset.basemapKey = 'ign_plan';
       toggle.remove();
     }
   });
@@ -1881,7 +1881,7 @@ describe("the map's syncs stamp what they expected of your things (SNOW-1308)", 
           bbox: [7.0, 46.0, 7.2, 46.2],
           band: [10, 14],
           template: TEMPLATE,
-          basemapKey: 'openfreemap_liberty',
+          basemapKey: 'ign_plan',
           bytes: 4096,
           savedAt: '2026-01-05T10:00:00.000Z',
         },

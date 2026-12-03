@@ -24,7 +24,7 @@ function area(overrides) {
     id: 'region-ch-4115',
     kind: 'region',
     name: 'Martigny',
-    basemapKey: 'openfreemap',
+    basemapKey: 'ign_plan',
     template: 'https://t/{z}/{x}/{y}.pbf',
     z: { 14: [8510, 8511, 5815, 5815] },
     deps: ['https://t/style.json'],
@@ -265,12 +265,12 @@ describe('the tile reading over every map (SNOW-1478)', () => {
       template: 'swiss',
       basemaps: [
         { key: 'swisstopo_winter', template: 'swiss' },
-        { key: 'openfreemap_liberty', template: 'ofm' },
+        { key: 'ign_plan', template: 'ign' },
       ],
     });
 
     expect(journey.tileReading(both, download)).toBe(false);
-    expect(download.blobFullyCached).toHaveBeenCalledWith('ofm', { z: both.z }, both.entries);
+    expect(download.blobFullyCached).toHaveBeenCalledWith('ign', { z: both.z }, both.entries);
     expect(journey.tileReading(area({ template: 'swiss' }), download)).toBe(true);
   });
 });

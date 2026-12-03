@@ -1149,14 +1149,14 @@ describe('resolving which basemap is on screen (SNOW-913)', () => {
   // the same, or it labels a style "on screen" that the map will not show —
   // which is the failure this whole ticket is about, one level down.
   const CATALOGUE = {
-    keys: ['openfreemap_liberty', 'swisstopo_winter'],
-    fallback: 'openfreemap_liberty',
+    keys: ['ign_plan', 'swisstopo_winter'],
+    fallback: 'ign_plan',
   };
 
   it('reads the catalogue and the default out of a cached page', () => {
     const html = [
-      '<div id="map" data-default-basemap-key="openfreemap_liberty"></div>',
-      '<button class="basemap-menu-item" data-basemap-key="openfreemap_liberty"></button>',
+      '<div id="map" data-default-basemap-key="ign_plan"></div>',
+      '<button class="basemap-menu-item" data-basemap-key="ign_plan"></button>',
       '<button class="basemap-menu-item" data-basemap-key="swisstopo_winter"></button>',
       '<button class="basemap-menu-item" data-basemap-key="swisstopo_winter"></button>',
     ].join('\n');
@@ -1177,7 +1177,12 @@ describe('resolving which basemap is on screen (SNOW-913)', () => {
     // localStorage, and map.js quietly falls back to the default — so the
     // stale key is precisely NOT what the reader is looking at.
     expect(core.resolveBasemap(CATALOGUE, 'retired_style', null)).toBe(
-      'openfreemap_liberty',
+      'ign_plan',
+    );
+    // SNOW-1615: OpenFreeMap is such a style; a stored choice of it opens
+    // the default, and the report says so.
+    expect(core.resolveBasemap(CATALOGUE, 'openfreemap_liberty', null)).toBe(
+      'ign_plan',
     );
   });
 
@@ -2113,8 +2118,8 @@ describe('the passive browsing cache (SNOW-1058)', () => {
   describe('pageBasemaps', () => {
     it('reads each picker button’s style URL', () => {
       const html = [
-        '<div id="map" data-default-basemap-key="openfreemap_liberty"></div>',
-        '<button type="button" data-basemap-key="openfreemap_liberty"',
+        '<div id="map" data-default-basemap-key="ign_plan"></div>',
+        '<button type="button" data-basemap-key="ign_plan"',
         '  data-basemap-url="https://tiles.openfreemap.org/styles/liberty?v=1&amp;x=2"',
         '  aria-checked="false"></button>',
         `<button data-basemap-key="swisstopo_winter" data-basemap-url="${SWISSTOPO}"></button>`,
@@ -2122,7 +2127,7 @@ describe('the passive browsing cache (SNOW-1058)', () => {
 
       expect(core.pageBasemaps(html).urls).toEqual({
         // Unescaped: the attribute's `&amp;` is not the URL the map fetched.
-        openfreemap_liberty: 'https://tiles.openfreemap.org/styles/liberty?v=1&x=2',
+        ign_plan: 'https://tiles.openfreemap.org/styles/liberty?v=1&x=2',
         swisstopo_winter: SWISSTOPO,
       });
     });
@@ -2550,7 +2555,7 @@ describe('agreeing with the Manage downloads sheet (SNOW-1138)', () => {
     const area = region({
       basemaps: [
         { key: 'swisstopo_winter', deps: region().deps },
-        { key: 'openfreemap_liberty', deps: ['https://ofm.example/style.json'] },
+        { key: 'ign_plan', deps: ['https://ofm.example/style.json'] },
       ],
     });
     expect(core.areaState(area).status).toBe('incomplete');

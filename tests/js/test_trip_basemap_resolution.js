@@ -26,7 +26,7 @@ import '../../static/js/trip_map.js';
 const core = self.pwaTripMapCore;
 
 const CATALOGUE = {
-  openfreemap_liberty: 'https://tiles.openfreemap.org/styles/liberty',
+  ign_plan: 'https://tiles.openfreemap.org/styles/liberty',
   swisstopo_winter: 'https://vectortiles.geo.admin.ch/styles/winter/style.json',
 };
 
@@ -54,17 +54,17 @@ beforeEach(() => {
 
 describe('readBasemaps', () => {
   it('reads the catalogue the page emitted', () => {
-    renderPage(CATALOGUE, 'openfreemap_liberty');
+    renderPage(CATALOGUE, 'ign_plan');
     expect(core.readBasemaps(document)).toEqual(CATALOGUE);
   });
 
   it('returns null when the page emitted none', () => {
-    renderPage(null, 'openfreemap_liberty');
+    renderPage(null, 'ign_plan');
     expect(core.readBasemaps(document)).toBeNull();
   });
 
   it('returns null for an unparseable catalogue rather than throwing', () => {
-    renderPage(null, 'openfreemap_liberty');
+    renderPage(null, 'ign_plan');
     const script = document.createElement('script');
     // type matters: without it jsdom EXECUTES the body as JavaScript.
     script.type = 'application/json';
@@ -80,7 +80,7 @@ describe('resolveBasemapFor', () => {
     // The whole point of the ticket: localStorage is scoped per ORIGIN, so
     // the key the map's picker writes is readable from a trip page.
     localStorage.setItem('snowdesk.map.basemap', 'swisstopo_winter');
-    const container = renderPage(CATALOGUE, 'openfreemap_liberty');
+    const container = renderPage(CATALOGUE, 'ign_plan');
 
     expect(core.resolveBasemapFor(container, document)).toEqual({
       key: 'swisstopo_winter',
@@ -89,20 +89,20 @@ describe('resolveBasemapFor', () => {
   });
 
   it('falls back to the site default when nothing is stored', () => {
-    const container = renderPage(CATALOGUE, 'openfreemap_liberty');
+    const container = renderPage(CATALOGUE, 'ign_plan');
 
     expect(core.resolveBasemapFor(container, document)).toEqual({
-      key: 'openfreemap_liberty',
-      url: CATALOGUE.openfreemap_liberty,
+      key: 'ign_plan',
+      url: CATALOGUE.ign_plan,
     });
   });
 
   it('falls back for a stored key that is no longer in the catalogue', () => {
     localStorage.setItem('snowdesk.map.basemap', 'retired_basemap');
-    const container = renderPage(CATALOGUE, 'openfreemap_liberty');
+    const container = renderPage(CATALOGUE, 'ign_plan');
 
     expect(core.resolveBasemapFor(container, document).key).toBe(
-      'openfreemap_liberty',
+      'ign_plan',
     );
   });
 
@@ -112,15 +112,15 @@ describe('resolveBasemapFor', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('access denied');
     });
-    const container = renderPage(CATALOGUE, 'openfreemap_liberty');
+    const container = renderPage(CATALOGUE, 'ign_plan');
 
     expect(core.resolveBasemapFor(container, document).key).toBe(
-      'openfreemap_liberty',
+      'ign_plan',
     );
   });
 
   it('returns null when the page carries no catalogue at all', () => {
-    const container = renderPage(null, 'openfreemap_liberty');
+    const container = renderPage(null, 'ign_plan');
     expect(core.resolveBasemapFor(container, document)).toBeNull();
   });
 });
