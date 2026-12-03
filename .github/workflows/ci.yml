@@ -73,11 +73,12 @@ jobs:
       release: ${{ steps.filter.outputs.release || steps.tested.outputs.tested || 'false' }}
       # Which Python tests run (see the test job): "full" (the shards),
       # "affected" (testmon's pick, a PR only), "release" (the one test
-      # that reads DEPLOY_STEPS), or "none" (a docs-only PR). Chosen here, before any test job starts,
-      # because the full suite runs as a matrix and the others do not.
+      # that reads DEPLOY_STEPS), or "none" (a docs-only PR). The shards run
+      # these same steps themselves (the &mode-* anchors) rather than wait.
       mode: ${{ steps.mode.outputs.mode }}
     steps:
-      - name: Check the PR diff for non-docs files
+      - &mode-filter
+        name: Check the PR diff for non-docs files
         id: filter
         if: github.event_name == 'pull_request'
         env:
@@ -117,14 +118,16 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "release=$release" >> "$GITHUB_OUTPUT"
 
-      - name: Check out the release check
+      - &mode-release-checkout
+        name: Check out the release check
         if: github.event_name == 'push'
         uses: actions/checkout@v7
         with:
           sparse-checkout: bin/ci-release-already-tested
           sparse-checkout-cone-mode: false
 
-      - name: Is this a merged release whose code main already tested?
+      - &mode-tested
+        name: Is this a merged release whose code main already tested?
         id: tested
         if: github.event_name == 'push'
         env:
@@ -137,14 +140,16 @@ jobs:
       # bare 0 is falsy in an Actions expression. Unquoted, every PR fetched
       # one commit, the selector could not resolve the map's sha, and every
       # PR ran the full suite. tests/bin/test_select_tests.py guards it.
-      - name: Check out the repository for the test selector
+      - &mode-checkout
+        name: Check out the repository for the test selector
         id: may-select
         if: github.event_name == 'pull_request' && steps.filter.outputs.code == 'true' && steps.filter.outputs.release != 'true'
         uses: actions/checkout@v7
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-      - name: Set up Python (3.14)
+      - &mode-python
+        name: Set up Python (3.14)
         if: steps.may-select.outcome == 'success'
         uses: actions/setup-python@v7
         with:
@@ -154,7 +159,8 @@ jobs:
       # prefix picks the newest map main has saved. PRs only ever restore,
       # so a PR's own run can never become another PR's map. Lookup only:
       # the selector needs the key's sha, not the map.
-      - name: Find the newest testmon map from main
+      - &mode-map
+        name: Find the newest testmon map from main
         id: map
         if: steps.may-select.outcome == 'success'
         uses: actions/cache/restore@v6
@@ -165,7 +171,8 @@ jobs:
             testmon-main-
           lookup-only: true
 
-      - name: Choose the full suite or the affected tests
+      - &mode-select
+        name: Choose the full suite or the affected tests
         id: select
         if: steps.may-select.outcome == 'success' && steps.map.outputs.cache-matched-key != ''
         env:
@@ -174,7 +181,8 @@ jobs:
         # the base branch: only the PR's own changes are judged.
         run: python bin/select-tests --since "${MATCHED_KEY#testmon-main-}" --base HEAD^1 --github-output
 
-      - name: Settle the test mode
+      - &mode-settle
+        name: Settle the test mode
         id: mode
         env:
           CODE: ${{ steps.filter.outputs.code || (steps.tested.outputs.tested == 'true' && 'false') || 'true' }}
@@ -273,8 +281,15 @@ jobs:
   test-shard:
     name: Python tests (${{ matrix.shard }} of 3)
     runs-on: ubuntu-latest
-    needs: changes
-    if: needs.changes.outputs.mode == 'full'
+    # No `needs: changes`: waiting for that job cost about a minute of
+    # GitHub's hand-over between jobs before any shard started. Each shard
+    # runs the same steps (YAML anchors) to settle the mode itself, and does
+    # nothing more unless it is "full". The price is three one-minute jobs on
+    # a run that tests nothing or only the affected tests.
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
     # uv compiles the env's bytecode while it installs, on every core. Left
     # to the first import, two xdist workers on a cold venv compiled it in
     # turn while the session had not started: ~50 s before any test ran.
@@ -285,15 +300,27 @@ jobs:
         shard: [1, 2, 3]
 
     steps:
+      - *mode-filter
+      - *mode-release-checkout
+      - *mode-tested
+      - *mode-checkout
+      - *mode-python
+      - *mode-map
+      - *mode-select
+      - *mode-settle
+
       - name: Check out the repository
+        if: steps.mode.outputs.mode == 'full'
         uses: actions/checkout@v7
 
       - name: Set up Python (3.14)
+        if: steps.mode.outputs.mode == 'full'
         uses: actions/setup-python@v7
         with:
           python-version: "3.14"
 
       - name: Create .env
+        if: steps.mode.outputs.mode == 'full'
         run: |
           echo "SECRET_KEY=ci-test-secret-key" > .env
           echo "DJANGO_SETTINGS_MODULE=config.settings.development" >> .env
@@ -305,6 +332,7 @@ jobs:
       # that drew the migration tests runs them after, with migrations on,
       # adding to the same coverage data (bin/test-shard says why).
       - name: Install and run this shard's tests under tox
+        if: steps.mode.outputs.mode == 'full'
         run: |
           pip install tox tox-uv
           # shellcheck disable=SC2046 # one test path per word, on purpose
@@ -320,6 +348,7 @@ jobs:
           mv .coverage ".coverage.shard${{ matrix.shard }}"
 
       - name: Keep this shard's coverage data
+        if: steps.mode.outputs.mode == 'full'
         uses: actions/upload-artifact@v7
         with:
           name: coverage-shard-${{ matrix.shard }}
