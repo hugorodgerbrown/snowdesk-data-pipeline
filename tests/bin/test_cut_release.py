@@ -651,10 +651,12 @@ def test_ci_tests_a_merged_release_commits_deploy_steps() -> None:
     workflow = yaml.safe_load((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
     release = workflow["jobs"]["changes"]["outputs"]["release"]
     assert "steps.tested.outputs.tested" in release
-    select = next(
-        s for s in workflow["jobs"]["test"]["steps"] if s.get("id") == "select"
+    mode = next(
+        s for s in workflow["jobs"]["changes"]["steps"] if s.get("id") == "mode"
     )
-    assert "needs.changes.outputs.release == 'true'" in select["if"]
+    assert "steps.tested.outputs.tested" in mode["env"]["RELEASE"]
+    assert 'if [ "$RELEASE" = true ]; then\n  mode=release' in mode["run"]
+    assert "needs.changes.outputs.release == 'true'" in workflow["jobs"]["test"]["if"]
 
 
 @pytest.mark.parametrize("name", ["e2e.yml", "js.yml", "lighthouse.yml"])

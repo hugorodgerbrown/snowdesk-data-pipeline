@@ -423,11 +423,18 @@ FALSY_LITERALS = {"0", "false", "null", "''", '""'}
 
 
 def _test_job_fetch_depth() -> str:
-    """Return the ``fetch-depth`` the ``Run tests`` job checks out with."""
+    """Return the ``fetch-depth`` the test selector's checkout uses.
+
+    The selector runs in the ``changes`` job, before the test jobs, since the
+    full suite became a matrix of shards.
+    """
     workflow = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text())
-    steps = workflow["jobs"]["test"]["steps"]
+    steps = workflow["jobs"]["changes"]["steps"]
     checkout = next(
-        s for s in steps if s.get("uses", "").startswith("actions/checkout")
+        s
+        for s in steps
+        if s.get("uses", "").startswith("actions/checkout")
+        and "fetch-depth" in s.get("with", {})
     )
     return str(checkout["with"]["fetch-depth"])
 

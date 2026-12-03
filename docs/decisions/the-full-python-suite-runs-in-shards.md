@@ -1,0 +1,59 @@
+---
+name: the-full-python-suite-runs-in-shards
+description: Why the full Python suite runs in three CI shards (bin/test-shard, shard-weights.json) and Vitest on vmThreads, under 5 minutes
+status: current
+last-reviewed: 2026-12-03
+---
+
+# The full Python suite runs in shards
+
+**Decision.** Hugo's rule since 3 December 2026: every CI suite finishes in
+under 5 minutes. When `bin/select-tests` sends a run to the full Python suite
+(every push to `main` and `release`, and any PR it cannot trust testmon
+with), `ci.yml` runs it as three parallel jobs, `Python tests (1 of 3)` to
+`(3 of 3)`. `bin/test-shard` deals the test files out by their measured
+seconds in `tests/shard-weights.json`, heaviest first, each to the lightest
+shard so far. Each shard measures coverage with no floor and uploads its data
+file; the single `Run tests` job after them combines the three and holds the
+90% floor. The selection itself now runs in the `changes` job, because the
+mode has to be known before the matrix starts.
+
+**Why.** On one 2-core runner the full suite took 10 to 14 minutes, and with
+the selector judging everything since the nightly map, 29 of the last 30 PRs
+ran it. Seeding fixes alone saved little: the time is spread over 16,000
+tests. Three shards bring the run to about 4 minutes for about the billed
+minutes one long job used, since each job pays its own setup (about a
+minute: checkout, Python, the env, migrations per worker) but the test time
+divides.
+
+**Why weights, not a hash.** Hashing each path to a shard needs no file to
+keep, but measured on 3 December 2026 it left one shard 2.6 times the length
+of another. The weights only steer balance: every test file lands in exactly
+one shard whatever the file says, and a new file counts as one second.
+Refresh it when the shard times drift apart, with the two commands in
+`bin/test-shard`'s header.
+
+**Why `Run tests` runs after the shards.** It is the required context. A
+matrix job's contexts carry a suffix, so the shards cannot be required
+themselves (the SNOW-435 trap, in `ci.yml`'s header). `Run tests` runs with
+`!cancelled()` and fails when the shards did not all pass. Without it, a
+failed shard would skip `Run tests`, and the ruleset reads a skipped check as
+passing.
+
+**Vitest runs on `vmThreads`.** The same rule sped up the JS suite: starting
+jsdom in a fresh process for each of 365 files was 57% of its 7 minutes on
+CI. `vitest.config.mjs` runs every file on the `vmThreads` pool except the
+six in `NEEDS_FORKS`, which reach state a VM context does not reset and stay
+on `forks`. Locally the suite went from 114 s to 64 s.
+
+**Consequences.**
+
+* A full run costs about one billed minute more than before (the coverage
+  combine), and much less wall-clock time. Billing rules:
+  [ci-jobs-are-billed-by-the-whole-minute.md](ci-jobs-are-billed-by-the-whole-minute.md).
+* A file with a class- or module-scoped fixture never splits across shards.
+* The recorded testmon map is still made by `test-map.yml` in one job:
+  testmon's data cannot be merged across shards
+  ([why the map is separate](a-pr-runs-the-tests-its-diff-can-affect.md)).
+* `tests/bin/test_test_shard.py` holds the matrix, the split's total and the
+  coverage combine to the same shard count.

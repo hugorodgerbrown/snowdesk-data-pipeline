@@ -321,6 +321,7 @@ extend-include = [
     "bin/migrations-lint",
     "bin/npm-audit",
     "bin/select-tests",
+    "bin/test-shard",
     "bin/record-3d-flyby",
     "bin/record-rail-fixtures",
     "bin/record-slope-fixtures",
