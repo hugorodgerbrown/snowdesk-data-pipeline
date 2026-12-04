@@ -50,10 +50,13 @@ function stubMap() {
     getSource: (id) => sources.get(id) || null,
     addSource: (id, def) => sources.set(id, { def, setData: vi.fn() }),
     getLayer: (id) => layers.get(id) || null,
-    addLayer: (def) => layers.set(def.id, { ...def, layout: { ...def.layout } }),
+    addLayer: (def) => layers.set(def.id, { ...def, layout: { ...def.layout }, paint: { ...def.paint } }),
     setLayoutProperty: (id, prop, value) => {
       layers.get(id).layout[prop] = value;
     },
+    setPaintProperty: vi.fn((id, prop, value) => {
+      layers.get(id).paint[prop] = value;
+    }),
     getZoom: () => view.zoom,
     getBounds: () => ({
       getWest: () => view.lng - 0.05,
@@ -62,6 +65,7 @@ function stubMap() {
       getNorth: () => view.lat + 0.05,
     }),
     queryRenderedFeatures: vi.fn(() => map.hits),
+    unproject: ([x, y]) => ({ lng: 10 + x / 100, lat: 46 + y / 100 }),
   };
   return map;
 }
@@ -138,6 +142,7 @@ async function boot(options = {}) {
     listeners.push([type, fn, opts]);
     add(type, fn, opts);
   });
+  await import('../../static/js/route_drawing_core.js');
   await import('../../static/js/rest_zones_core.js');
   await import('../../static/js/rest_zones.js');
   spy.mockRestore();
@@ -471,6 +476,74 @@ describe('the bridge', () => {
     map.fire('styledata');
     expect(map.getLayer('rest-zones-fill')).not.toBeNull();
     expect(map.sources.get('rest-zones').def.data).toEqual(FC);
+  });
+});
+
+describe('one zone open (2026-12-04)', () => {
+  const lit = ['==', ['get', 'uuid'], 'uuid-1'];
+  const fillOf = (map) => map.getLayer('rest-zones-fill').paint['fill-opacity'];
+
+  it('lights the tapped zone and fades the rest', async () => {
+    const map = await boot({ on: true });
+    await settle();
+    map.hits = [ZONE];
+    window.pwaRestZones.tap({ x: 5, y: 6 });
+    expect(fillOf(map)[0]).toBe('case');
+    expect(fillOf(map)[1]).toEqual(lit);
+    expect(map.getLayer('rest-zones-line').paint['line-opacity'][1]).toEqual(lit);
+  });
+
+  it('moves the light to another zone tapped', async () => {
+    const map = await boot({ on: true });
+    await settle();
+    map.hits = [ZONE];
+    window.pwaRestZones.tap({ x: 5, y: 6 });
+    map.hits = [{ properties: { ...ZONE.properties, uuid: 'uuid-2' } }];
+    window.pwaRestZones.tap({ x: 7, y: 8 });
+    expect(fillOf(map)[1]).toEqual(['==', ['get', 'uuid'], 'uuid-2']);
+  });
+
+  it('puts every zone back when the sheet closes', async () => {
+    const map = await boot({ on: true });
+    await settle();
+    map.hits = [ZONE];
+    window.pwaRestZones.tap({ x: 5, y: 6 });
+    sheet.close();
+    expect(fillOf(map)).toEqual(self.pwaRestZonesCore.fillPaint()['fill-opacity']);
+  });
+
+  it('offers the leader the tap, then the loaded zone\'s outline, until the sheet closes', async () => {
+    const map = await boot({ on: true });
+    FC.features[0].geometry = {
+      type: 'Polygon',
+      coordinates: [[[10, 46], [10.2, 46], [10.2, 46.2], [10, 46]]],
+    };
+    await settle();
+    map.hits = [{ properties: ZONE.properties }];
+    const heard = vi.fn();
+    document.addEventListener('snowdesk:sheet-leader-point', heard);
+    window.pwaRestZones.tap({ x: 5, y: 6 });
+    document.removeEventListener('snowdesk:sheet-leader-point', heard);
+    const points = window.pwaRestZones.leaderPoints();
+    expect(points[0]).toEqual([10.05, 46.06]);
+    expect(points).toHaveLength(5);
+    expect(heard).toHaveBeenCalled();
+    sheet.close();
+    expect(window.pwaRestZones.leaderPoints()).toEqual([]);
+    delete FC.features[0].geometry;
+  });
+
+  it('lights the open zone again after a style swap, and paints nothing with none open', async () => {
+    const map = await boot({ on: true });
+    await settle();
+    map.fire('styledata');
+    expect(map.setPaintProperty).not.toHaveBeenCalled();
+    map.hits = [ZONE];
+    window.pwaRestZones.tap({ x: 5, y: 6 });
+    map.sources.clear();
+    map.layers.clear();
+    map.fire('styledata');
+    expect(fillOf(map)[1]).toEqual(lit);
   });
 });
 

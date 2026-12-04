@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-04
 ---
 
 
@@ -430,6 +430,43 @@ thing is shown in its **object sheet**; a roundel panel never grows detents
 to become one (the Saved card's half and full are a list's heights, not an
 object's). Mechanics, and why phones
 only: [`docs/decisions/sheet-detents-are-phone-only.md`](decisions/sheet-detents-are-phone-only.md).
+
+### A selected map object
+
+Hugo stated this rule on 4 Dec 2026, when it reached the wildlife rest
+zones: *when an object is selected and an info sheet opens relating to it,
+all others of the same type should dim, and a leader should connect the
+sheet to the object.* A reader should never have to work out which of a
+dozen lines or shapes the sheet is talking about.
+
+While an object's sheet is open:
+
+1. **The object is lit.** It shows at full strength. One drawn muted at
+   rest is lit as if it were not: a wildlife rest zone out of its protected
+   period is lit as one in force, and the sheet says whether it is
+   protected that day.
+2. **Every other object of its kind dims** to `SELECTION_FADE` (0.3) of its
+   own opacity, the GPX Explorer's fade. `route_drawing_core.js`
+   `selectionPaint` applies it to any fill, line, circle or symbol layer; a
+   layer's `lit` names the opacities the selected object takes instead of
+   its own.
+3. **A leader joins the sheet to the object**: dashed, with a notch on the
+   sheet's edge (`route_leader_core.js` draws the path). `sheet_leader.js`
+   serves the object sheets, `route_leader.js` the route panel. An area's
+   leader ends where it was tapped, or on its outline nearest there when the
+   sheet covers the tap. No line is drawn to an object the sheet covers.
+4. **Other kinds are left alone**, unless a decision groups them: saved
+   routes and SAC tours count as one kind and dim each other. A wildlife
+   rest zone is legally binding, so no other selection ever dims the zones,
+   and a zone's selection dims no route.
+5. **It clears with the sheet.** Its ×, Escape, a tap on empty map or
+   another object sheet opening puts every object back; a tap on another
+   object of the kind moves the selection to it. The camera stays where the
+   reader put it; a "…" menu's Zoom to is the way in.
+
+Where it holds today: saved routes and SAC tours (dim and leader), wildlife
+rest zones (dim and leader), and the weather and place sheets (leader only;
+those points do not yet dim their kind).
 
 ## The component layer
 

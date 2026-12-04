@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 
+import '../../static/js/route_drawing_core.js';
 import '../../static/js/rest_zones_core.js';
 
 const core = self.pwaRestZonesCore;
@@ -142,6 +143,99 @@ describe('the paint', () => {
   it('fades the outline of a zone out of its period', () => {
     const opacity = core.linePaint()['line-opacity'];
     expect(evaluate(opacity, binding)).toBeGreaterThan(evaluate(opacity, outOfSeason));
+  });
+});
+
+describe('one zone open (2026-12-04)', () => {
+  const drawing = self.pwaRouteDrawingCore;
+  const layers = core.selectionLayers('rest-zones-fill', 'rest-zones-line');
+  const open = { uuid: 'open', binding: true, in_force: true };
+  const other = { uuid: 'other', binding: true, in_force: true };
+  const openOutOfSeason = { uuid: 'open', binding: true, in_force: false };
+
+  /** What the selection paints on one property, for one zone. */
+  const opacity = (paint, property, props) => {
+    const entry = paint.find(([, prop]) => prop === property);
+    return evaluateWithMaths(entry[2], props);
+  };
+
+  /** `evaluate`, plus the `*` the fade wraps an expression in. */
+  function evaluateWithMaths(expression, props) {
+    if (Array.isArray(expression) && expression[0] === '*') {
+      return expression.slice(1).reduce((n, e) => n * evaluateWithMaths(e, props), 1);
+    }
+    if (Array.isArray(expression) && expression[0] === 'case') {
+      const args = expression.slice(1);
+      for (let i = 0; i + 1 < args.length; i += 2) {
+        if (evaluateWithMaths(args[i], props)) return evaluateWithMaths(args[i + 1], props);
+      }
+      return evaluateWithMaths(args[args.length - 1], props);
+    }
+    return evaluate(expression, props);
+  }
+
+  it('names the fill and outline layers by the ids given', () => {
+    expect(layers.map((layer) => [layer.id, layer.type])).toEqual([
+      ['rest-zones-fill', 'fill'], ['rest-zones-line', 'line'],
+    ]);
+  });
+
+  it('keeps the open zone at full strength and fades every other one', () => {
+    const paint = drawing.selectionPaint(layers, { uuid: 'open' });
+    const ownFill = evaluate(core.fillPaint()['fill-opacity'], other);
+    const ownLine = evaluate(core.linePaint()['line-opacity'], other);
+    expect(opacity(paint, 'fill-opacity', open)).toBe(ownFill);
+    expect(opacity(paint, 'line-opacity', open)).toBe(ownLine);
+    expect(opacity(paint, 'fill-opacity', other)).toBeCloseTo(ownFill * drawing.SELECTION_FADE);
+    expect(opacity(paint, 'line-opacity', other)).toBeCloseTo(ownLine * drawing.SELECTION_FADE);
+  });
+
+  it('lights an open zone out of season as one in force', () => {
+    const paint = drawing.selectionPaint(layers, { uuid: 'open' });
+    expect(opacity(paint, 'fill-opacity', openOutOfSeason))
+      .toBe(evaluate(core.fillPaint()['fill-opacity'], open));
+    expect(opacity(paint, 'line-opacity', openOutOfSeason))
+      .toBe(evaluate(core.linePaint()['line-opacity'], open));
+  });
+
+  it('keeps a faded zone out of season tappable: its fill is never zero', () => {
+    const paint = drawing.selectionPaint(layers, { uuid: 'open' });
+    expect(opacity(paint, 'fill-opacity', { uuid: 'other', binding: true, in_force: false }))
+      .toBeGreaterThan(0);
+  });
+
+  it('puts the zones\' own paint back with none open', () => {
+    const paint = drawing.selectionPaint(layers, null);
+    expect(paint).toEqual([
+      ['rest-zones-fill', 'fill-opacity', core.fillPaint()['fill-opacity']],
+      ['rest-zones-line', 'line-opacity', core.linePaint()['line-opacity']],
+    ]);
+  });
+});
+
+describe('leaderPoints (2026-12-04)', () => {
+  const square = {
+    type: 'Polygon',
+    coordinates: [[[7, 46], [7.1, 46], [7.1, 46.1], [7, 46.1], [7, 46]]],
+  };
+
+  it('offers the tap first, then the outline nearest it', () => {
+    const points = core.leaderPoints([7.09, 46.05], square, 2);
+    expect(points[0]).toEqual([7.09, 46.05]);
+    expect(points.slice(1)).toEqual([[7.1, 46], [7.1, 46.1]]);
+  });
+
+  it('reads every polygon of a MultiPolygon, holes included', () => {
+    const multi = {
+      type: 'MultiPolygon',
+      coordinates: [square.coordinates, [[[8, 46], [8.1, 46], [8, 46.1], [8, 46]]]],
+    };
+    expect(core.leaderPoints(null, multi, 100)).toHaveLength(9);
+  });
+
+  it('offers only the tap for a zone with no geometry, and nothing for nothing', () => {
+    expect(core.leaderPoints([7, 46], null)).toEqual([[7, 46]]);
+    expect(core.leaderPoints(null, null)).toEqual([]);
   });
 });
 

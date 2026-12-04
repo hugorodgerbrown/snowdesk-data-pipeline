@@ -34,6 +34,17 @@
  * is under the tap; a tap inside a zone opens its sheet and takes the tap,
  * so the region under it is not selected as well.
  *
+ * ONE ZONE OPEN (Hugo, 2026-12-04). While a zone's sheet is open that zone
+ * is lit and every other zone fades, as a selected route lights itself and
+ * fades the rest (`paintSelection` here; rest_zones_core.js
+ * `selectionLayers` says what is lit). The sheet closing in any way (its ×,
+ * Escape, a tap on the map, another sheet) puts every zone back; a tap on
+ * another zone moves the light to it. The camera stays put. Only the zones
+ * fade: routes and tours are left alone, and they never fade the zones.
+ * A leader joins the sheet to the zone (sheet_leader.js): to where it was
+ * tapped, or to its outline nearest there when the sheet covers the tap
+ * (`leaderPoints`, worked out once when the zone opens).
+ *
  * Publishes (frozen `window.pwaRestZones`):
  *   hit(point)   — whether a tap at a screen point would open a zone
  *   tap(point)   — handle a map tap at a screen point; true when taken
@@ -41,6 +52,8 @@
  *   hide()       — the switch off
  *   isEnabled()  — whether the switch is on
  *   MINZOOM      — the zoom the zones are drawn from
+ *   leaderPoints() — where the sheet's leader may end, best first; empty
+ *                  while no zone is open
  *   setSuppressed(reason, active)
  *                — SNOW-1421: Conditions mode holds the zones off the map
  *                  (map_mode.js); never writes the switch
@@ -120,11 +133,16 @@
     /** The uuid of the zone the sheet shows, or null when it is closed. */
     /** @type {?string} */
     openUuid: null,
+    /** Where the open zone's leader may end, best first (sheet_leader.js). */
+    /** @type {Array<Array<number>>} */
+    leader: [],
   };
 
   const sheet = window.MapSheet.attach(SHEET, {
     onTeardown: function () {
       state.openUuid = null;
+      state.leader = [];
+      paintSelection();
     },
   });
 
@@ -200,6 +218,28 @@
   // ---------------------------------------------------------------------------
   // The layers
   // ---------------------------------------------------------------------------
+
+  /**
+   * Light the open zone and fade every other one, or put every zone back
+   * when none is open, through the routes' own rule
+   * (route_drawing_core.js `selectionPaint`).
+   *
+   * @returns {void}
+   */
+  function paintSelection() {
+    const map = getMap();
+    const drawing = self.pwaRouteDrawingCore;
+    if (!map || !map.getLayer(FILL) || !drawing || typeof map.setPaintProperty !== 'function') {
+      return;
+    }
+    const selection = state.openUuid ? { uuid: state.openUuid } : null;
+    for (const [id, property, value] of drawing.selectionPaint(
+      core.selectionLayers(FILL, LINE),
+      selection,
+    )) {
+      map.setPaintProperty(id, property, value);
+    }
+  }
 
   /**
    * Add the zones' source and layers, once per style: under the region
@@ -436,14 +476,26 @@
   }
 
   /**
-   * Fill the sheet from one zone's properties and open it.
+   * Fill the sheet from one zone and open it: lit, the rest faded, and a
+   * leader from the sheet to it.
    *
-   * @param {Object<string, any>} props
+   * @param {{properties: Object<string, any>, geometry?: any}} zone The
+   *   feature the tap landed on; its geometry may be cut at a tile edge.
+   * @param {?Array<number>} tapAt Where it was tapped, [lng, lat].
    */
-  function openZone(props) {
+  function openZone(zone, tapAt) {
+    const props = zone.properties;
     renderZone(props);
     sheet.open();
     state.openUuid = props.uuid ? String(props.uuid) : null;
+    // The loaded collection has the zone whole; a rendered feature only
+    // the part in its tile.
+    const loaded = state.data.features.find(
+      (f) => f && f.properties && f.properties.uuid === state.openUuid,
+    );
+    state.leader = core.leaderPoints(tapAt, (loaded || zone).geometry || null);
+    paintSelection();
+    document.dispatchEvent(new CustomEvent('snowdesk:sheet-leader-point'));
   }
 
   /**
@@ -451,7 +503,7 @@
    * so the map's hover pointer can ask it on every frame (SNOW-1585).
    *
    * @param {{x: number, y: number}} point
-   * @returns {?{properties: Object}} The zone's feature.
+   * @returns {?{properties: Object<string, any>, geometry?: any}} The zone's feature.
    */
   function zoneAt(point) {
     const map = getMap();
@@ -484,7 +536,9 @@
   function tap(point) {
     const zone = zoneAt(point);
     if (!zone) return false;
-    openZone(zone.properties);
+    const map = getMap();
+    const at = map && typeof map.unproject === 'function' ? map.unproject([point.x, point.y]) : null;
+    openZone(zone, at ? [at.lng, at.lat] : null);
     return true;
   }
 
@@ -525,7 +579,12 @@
     }
     const ready = function () {
       if (!map.isStyleLoaded()) return;
+      const fresh = !map.getSource(SOURCE);
       installLayers(map);
+      // A basemap swap re-installs the layers with every zone at full
+      // strength; an open zone is lit again. Only then: `styledata` fires
+      // for every paint change, this one's included.
+      if (fresh && state.openUuid) paintSelection();
       load();
     };
     map.on('styledata', ready);
@@ -543,6 +602,7 @@
     show: () => setEnabled(true),
     hide: () => setEnabled(false),
     isEnabled: isEnabled,
+    leaderPoints: () => (state.openUuid ? state.leader : []),
     MINZOOM: core.MINZOOM,
     /**
      * SNOW-1421: hold or release the zones for the map's mode, without

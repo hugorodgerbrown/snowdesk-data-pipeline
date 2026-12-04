@@ -62,7 +62,9 @@
  *   install(map, collection, options) — sources and every layer
  *   SELECTION_FADE             — how strongly an unselected route shows
  *   selectionPaint(layers, selection) — the opacities that light one
- *                                route and dim the rest
+ *                                route and dim the rest; also the
+ *                                wildlife rest zones' (rest_zones_core.js
+ *                                `selectionLayers`, 2026-12-04)
  *
  * ## One route selected (Hugo, 2026-11-26)
  *
@@ -667,6 +669,7 @@
 
   /** The opacity paint properties a dimmed layer scales, by layer type. */
   const SELECTION_PAINT = Object.freeze({
+    fill: ['fill-opacity'],
     line: ['line-opacity'],
     circle: ['circle-opacity', 'circle-stroke-opacity'],
     symbol: ['icon-opacity', 'text-opacity'],
@@ -692,9 +695,11 @@
    *
    * @param {any} value The layer's own opacity; unset is MapLibre's 1.
    * @param {Array<any>|boolean} match True of the selected route's features.
+   * @param {any} [lit] What the selected feature shows instead of its own
+   *   opacity, when the layer names one. Not combined with a zoom curve.
    * @returns {any}
    */
-  function selectedOpacity(value, match) {
+  function selectedOpacity(value, match, lit) {
     const base = value === undefined || value === null ? 1 : value;
     if (isZoomCurve(base)) {
       const out = base.slice();
@@ -705,7 +710,7 @@
     }
     const faded = typeof base === 'number' ? base * SELECTION_FADE : ['*', SELECTION_FADE, base];
     if (match === false) return faded;
-    return ['case', match, base, faded];
+    return ['case', match, lit === undefined ? base : lit, faded];
   }
 
   /**
@@ -721,9 +726,11 @@
    *   - `{}`: a route drawn elsewhere, a trip's or a tour's. Every route
    *     here is dimmed.
    *
-   * @param {Array<{id: string, type: string, paint?: Object<string, any>}>} layers
+   * @param {Array<{id: string, type: string, paint?: Object<string, any>, lit?: Object<string, any>}>} layers
    *   The layer definitions as `lineLayers` and `markLayers` answered them,
-   *   so the opacity put back is the drawing's own.
+   *   so the opacity put back is the drawing's own. A layer's `lit`, when
+   *   set, is what the selected feature shows instead of its own opacity:
+   *   a wildlife rest zone out of season is lit as one in force.
    * @param {?{uuid?: ?string, token?: ?string}} selection
    * @returns {Array<[string, string, any]>} `[layer id, property, value]`
    *   for `map.setPaintProperty`; an unset value puts MapLibre's default back.
@@ -736,10 +743,11 @@
     /** @type {Array<[string, string, any]>} */
     const out = [];
     for (const layer of layers || []) {
-      const properties = SELECTION_PAINT[/** @type {'line'|'circle'|'symbol'} */ (layer.type)] || [];
+      const properties = SELECTION_PAINT[/** @type {'fill'|'line'|'circle'|'symbol'} */ (layer.type)] || [];
       for (const property of properties) {
         const own = layer.paint ? layer.paint[property] : undefined;
-        out.push([layer.id, property, selection ? selectedOpacity(own, match) : own]);
+        const lit = layer.lit ? layer.lit[property] : undefined;
+        out.push([layer.id, property, selection ? selectedOpacity(own, match, lit) : own]);
       }
     }
     return out;
