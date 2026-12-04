@@ -233,6 +233,8 @@ class TestNestedOriginUrl:
             ("/feedback/thanks/", {"from": "/help/"}),
             ("/account/sign-in/", {"next": "/resorts/saas-fee/"}),
             ("/map/", {"from": "/feedback/"}),
+            ("/account/sign-in/", {"next": "http://["}),
+            ("/feedback/", {"from": "http://["}),
         ],
     )
     def test_a_clean_url_is_left_alone(

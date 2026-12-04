@@ -138,7 +138,15 @@ def nested_origin_url(request: HttpRequest) -> str | None:
     if param is None:
         return None
     value = request.GET.get(param)
-    if not value or _origin_param(urlsplit(value).path) is None:
+    if not value:
+        return None
+    try:
+        value_path = urlsplit(value).path
+    except ValueError:
+        # A malformed value (``http://[``) is no chain; the page's own
+        # validation drops it.
+        return None
+    if _origin_param(value_path) is None:
         return None
     query = request.GET.copy()
     query[param] = origin_path(request)
