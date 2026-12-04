@@ -13,22 +13,30 @@ import { describe, expect, it, vi } from 'vitest';
 import '../../static/js/route_leader_core.js';
 
 document.body.innerHTML = '<div id="map"></div>'
-  + '<div id="weather-sheet" hidden></div><div id="place-sheet" hidden></div>';
+  + '<div id="weather-sheet" hidden></div><div id="place-sheet" hidden></div>'
+  + '<div id="rest-zone-sheet" hidden><h2 data-rest-zone-name>Zone</h2></div>';
 
 const sheetEl = document.getElementById('weather-sheet');
 const placeEl = document.getElementById('place-sheet');
+const zoneEl = document.getElementById('rest-zone-sheet');
 /** What each sheet stub answers for its point; a test may change them. */
-const state = { lngLat: null, place: null };
+const state = { lngLat: null, place: null, zone: [] };
 
 window.pwaWeatherDetail = { point: () => state.lngLat };
 window.pwaPlaceSheet = { point: () => state.place };
+window.pwaRestZones = { leaderPoints: () => state.zone };
+// A coordinate's screen point: (600, 400) unless a test names another, so
+// a zone's points can sit either side of the panel.
+const SCREEN = new Map();
 window.pwaMapProjection = {
-  project: () => ({ x: 600, y: 400 }),
+  project: (lngLat) => SCREEN.get(String(lngLat)) || { x: 600, y: 400 },
   onChange: vi.fn(() => () => {}),
 };
 window.matchMedia = () => ({ matches: true }); // desktop
 sheetEl.getBoundingClientRect = () => ({ left: 16, right: 336, top: 100, bottom: 700 });
 placeEl.getBoundingClientRect = () => ({ left: 16, right: 336, top: 100, bottom: 700 });
+zoneEl.getBoundingClientRect = () => ({ left: 16, right: 336, top: 100, bottom: 700 });
+document.getElementById('map').getBoundingClientRect = () => ({ left: 0, right: 1200, top: 0, bottom: 800 });
 
 await import('../../static/js/sheet_leader.js');
 
@@ -112,5 +120,26 @@ describe('the drawn line', () => {
 
     expect(element.style.display).toBe('');
     expect(element.querySelector('path').getAttribute('d')).toMatch(/^M600 400 C/);
+  });
+
+  it('goes to the first of a zone\'s points the panel leaves clear, on the map', () => {
+    placeEl.setAttribute('hidden', '');
+    zoneEl.removeAttribute('hidden');
+    // Under the panel, then off the map's right edge, then clear.
+    SCREEN.set('1,1', { x: 200, y: 400 });
+    SCREEN.set('2,2', { x: 2000, y: 400 });
+    SCREEN.set('3,3', { x: 700, y: 500 });
+    state.zone = [[1, 1], [2, 2], [3, 3]];
+    redraw();
+
+    expect(element.style.display).toBe('');
+    expect(element.querySelector('path').getAttribute('d')).toMatch(/^M700 500 C/);
+  });
+
+  it('draws nothing when the panel covers every one of a zone\'s points', () => {
+    state.zone = [[1, 1], [2, 2]];
+    redraw();
+
+    expect(element.style.display).toBe('none');
   });
 });

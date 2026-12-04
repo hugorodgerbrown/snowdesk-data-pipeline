@@ -387,4 +387,17 @@ describe('selectionPaint — one route lit, the rest dimmed (2026-11-26)', () =>
     expect(new Set(paint.map(([id]) => id))).toEqual(new Set(LAYERS.map((layer) => layer.id)));
     expect(paint.every(([, property]) => property.endsWith('-opacity'))).toBe(true);
   });
+  it('fades a fill layer, and lights the selected feature as its layer\'s lit says (2026-12-04)', () => {
+    const own = ['case', ['get', 'in_force'], 0.2, 0.06];
+    const layers = [
+      { id: 'zones-fill', type: 'fill', paint: { 'fill-opacity': own }, lit: { 'fill-opacity': 0.2 } },
+    ];
+    const paint = core.selectionPaint(layers, { uuid: 'z-1' });
+
+    expect(paintOf(paint, 'zones-fill', 'fill-opacity')).toEqual(
+      ['case', ['==', ['get', 'uuid'], 'z-1'], 0.2, ['*', core.SELECTION_FADE, own]],
+    );
+    // Nothing selected: the layer's own opacity, not its lit one.
+    expect(paintOf(core.selectionPaint(layers, null), 'zones-fill', 'fill-opacity')).toBe(own);
+  });
 });

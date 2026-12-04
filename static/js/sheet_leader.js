@@ -5,9 +5,11 @@
  * One dashed line from the tapped thing on the map — a weather symbol, a
  * resort pin — to the sheet describing it, so the reader can see which
  * point the sheet is for; on a map dense with symbols it was easy to lose.
- * Two sheets carry it, listed in SHEETS below: the weather sheet and the
- * place sheet. Only one object sheet is open at a time (map_sheet.js), so
- * one line serves both. The route panel's leader
+ * Three sheets carry it, listed in SHEETS below: the weather sheet, the
+ * place sheet and the wildlife rest zone sheet (Hugo, 4 Dec 2026: an
+ * object selected on the map opens a sheet, dims the rest of its kind,
+ * and a leader joins the sheet to it). Only one object sheet is open at a
+ * time (map_sheet.js), so one line serves them all. The route panel's leader
  * (route_leader.js, SNOW-1019) is the pattern: the same dash, the same
  * bend (route_leader_core.js) and the same notch on the panel's edge.
  *
@@ -26,7 +28,11 @@
  *
  * WHERE THE POINTS COME FROM. The place's coordinate is the sheet's
  * (`window.pwaWeatherDetail.point()`, `window.pwaPlaceSheet.point()`,
- * handed over by map.js on the tap); its screen point is the map's
+ * handed over by map.js on the tap). An area offers several, best first
+ * (`window.pwaRestZones.leaderPoints()`: where it was tapped, then points
+ * on its outline nearest that), and the line goes to the first the sheet
+ * leaves clear, so a zone tapped where the sheet then opens still gets
+ * its line. The screen point is the map's
  * (`window.pwaMapProjection.project()`). This module knows neither
  * MapLibre nor the sheets' content beyond the heading it levels with.
  *
@@ -55,6 +61,14 @@
    */
   var SHEETS = [
     {
+      el: document.getElementById('rest-zone-sheet'),
+      points: function () {
+        var api = window.pwaRestZones;
+        return api && api.leaderPoints ? api.leaderPoints() : [];
+      },
+      heading: '[data-rest-zone-name]',
+    },
+    {
       el: document.getElementById('weather-sheet'),
       point: function () {
         var api = window.pwaWeatherDetail;
@@ -71,6 +85,19 @@
       heading: '[data-sheet-peek] h2',
     },
   ].filter(function (entry) { return !!entry.el; });
+
+  /**
+   * The coordinates a sheet's line may go to, best first: a point sheet's
+   * one, or an area's several.
+   *
+   * @param {{point?: function(): ?Array<number>, points?: function(): Array<Array<number>>}} entry
+   * @returns {Array<Array<number>>}
+   */
+  function pointsOf(entry) {
+    if (entry.points) return entry.points() || [];
+    var one = entry.point ? entry.point() : null;
+    return one ? [one] : [];
+  }
   if (!SHEETS.length) return;
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -156,6 +183,18 @@
     };
   }
 
+  /**
+   * Whether a screen point is inside the map's box.
+   *
+   * @param {?{x: number, y: number}} point
+   * @param {{left: number, right: number, top: number, bottom: number}} view
+   * @returns {boolean}
+   */
+  function onMap(point, view) {
+    return !!point && point.x >= view.left && point.x <= view.right
+      && point.y >= view.top && point.y <= view.bottom;
+  }
+
   /** Hide the leader and empty it. */
   function clear() {
     path.setAttribute('d', '');
@@ -179,21 +218,26 @@
     var core = self.pwaRouteLeaderCore;
     var projection = window.pwaMapProjection;
     var open = SHEETS.filter(function (entry) {
-      return !entry.el.hasAttribute('hidden') && entry.point();
+      return !entry.el.hasAttribute('hidden') && pointsOf(entry).length > 0;
     })[0];
     if (!core || !projection || !open) {
       clear();
       return;
     }
     var sheetEl = open.el;
-    var point = projection.project(open.point());
     var headingEl = sheetEl.querySelector(open.heading);
-    var line = stops(
-      point,
-      sheetEl.getBoundingClientRect(),
-      headingEl ? headingEl.getBoundingClientRect() : null,
-      isPhone(),
-    );
+    var sheetBox = sheetEl.getBoundingClientRect();
+    var headingBox = headingEl ? headingEl.getBoundingClientRect() : null;
+    var phone = isPhone();
+    var line = null;
+    var candidates = pointsOf(open);
+    var view = mapEl.getBoundingClientRect();
+    for (var i = 0; i < candidates.length && !line; i += 1) {
+      var at = projection.project(candidates[i]);
+      // An area's point off the map's edge is passed over for the next.
+      if (open.points && !onMap(at, view)) continue;
+      line = stops(at, sheetBox, headingBox, phone);
+    }
     if (!line) {
       clear();
       return;

@@ -201,7 +201,7 @@ synced copies; `src/css/main.css` is the source of truth for tokens.
    `fill`/`stroke` and the `theme-color` meta tag. MapLibre paint properties and
    the EAWS danger palette in JS are exempt from this rule only.
 
-No linter holds rules 4–7; reviewers do
+No linter holds rules 4–8; reviewers do
 ([statement and history](docs/design-system.md#interaction-principles)):
 
 4. **Put things where the user expects them.** A new menu adopts an existing
@@ -219,6 +219,14 @@ No linter holds rules 4–7; reviewers do
    under the search pill (`side="left"`); on a phone it slides up. Right-hand
    roundels open on the right. One object sheet at a time; the date row stays
    put; a sheet draws no focus ring round itself.
+8. **A selected map object is lit, its kind dims, and a leader joins it to its
+   sheet.** While its object sheet is open the object shows at full strength,
+   even one drawn muted at rest; every other object of the same kind fades to
+   `SELECTION_FADE` (`route_drawing_core.js` `selectionPaint`); a leader runs
+   from the sheet to it (`sheet_leader.js`, or `route_leader.js` for a route).
+   Other kinds are left alone. Closing the sheet restores every object; a tap
+   on another moves the selection; the camera stays put
+   ([statement](docs/design-system.md#a-selected-map-object)).
 
 Per-line escape, with a reason a reviewer can judge cold
 (`bin/ds-lint --show-allows` audits them):

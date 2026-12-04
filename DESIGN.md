@@ -403,6 +403,7 @@ Applied with `.dark` on `<html>`. EAWS, slope, weather-header and marker colours
 - **The map fills the viewport.** Floating chrome sits 12px (+ safe area) from every edge: readout chip, pin and download top-left; search top-right; the control column bottom-right (gap 8); zoom, help, legend, date and season scrubber bottom-left. Sheets dock to the same insets so their edges line up with the roundels.
 - **Map panels come in three kinds, set by what opened them.** Object sheet: a thing tapped on the map; on phones it slides up with peek, half and full. Roundel panel: a list or setting opened from a roundel, which toggles it; on desktop it sits beside the roundel column; on phones it docks full width over it and closes with its ×. Form panel: a task; no detents and no drag-to-close. On a phone every sheet is one inset card with a handle, title and ×, and one height mechanic: peek one height for all, half only when the content is taller than half the screen, full up to just under the date row; a task or Help as tall as its content.
 - While a route is open, the rails dock at the foot and the other chrome fades out.
+- **A selected map object is lit, its kind dims, a leader joins it to its sheet.** While its sheet is open the object shows at full strength (muted ones too); every other object of the same kind fades to 0.3; a dashed leader runs from the sheet's edge to it. Other kinds stay as they are. Closing the sheet restores everything; tapping another object moves the selection; the camera stays put.
 
 ## Elevation & Depth
 
