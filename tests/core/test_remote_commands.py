@@ -226,6 +226,26 @@ class TestEnqueueCommand:
         # Another command is not blocked by it.
         assert not remote_commands._queued("purge_request_logs")
 
+    @override_settings(TASKS=DATABASE)
+    @pytest.mark.parametrize(("hours", "blocks"), [(1, True), (7, False)])
+    def test_a_running_task_blocks_until_it_is_stale(
+        self, hours: int, blocks: bool
+    ) -> None:
+        """A RUNNING task blocks; one older than STALE_AFTER is a dead worker.
+
+        A deploy that replaces the worker mid-run leaves its task RUNNING for
+        good, which would otherwise refuse the command forever.
+        """
+        DBTaskResult.objects.create(
+            task_path=remote_commands.run_command_task.module_path,
+            status=TaskResultStatus.RUNNING,
+            args_kwargs={"args": [], "kwargs": {"command": "prune_command_runs"}},
+            backend_name="default",
+            run_after=timezone.now(),
+            started_at=timezone.now() - dt.timedelta(hours=hours),
+        )
+        assert remote_commands._queued("prune_command_runs") is blocks
+
     @override_settings(TASKS=DUMMY)
     def test_only_the_database_backend_is_asked_about_its_queue(self) -> None:
         """Another backend has no queue to ask, so nothing counts as queued."""
