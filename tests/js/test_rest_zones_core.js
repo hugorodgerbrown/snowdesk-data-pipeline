@@ -225,6 +225,18 @@ describe('leaderPoints (2026-12-04)', () => {
     expect(points.slice(1)).toEqual([[7.1, 46], [7.1, 46.1]]);
   });
 
+  it('offers the whole outline, so a far corner is left when the sheet covers the tap\'s side', () => {
+    // 61 vertices along the lower edge, then the two upper corners.
+    const lower = Array.from({ length: 61 }, (_, i) => [7 + i / 600, 46]);
+    const strip = {
+      type: 'Polygon',
+      coordinates: [lower.concat([[7.1, 46.1], [7, 46.1], [7, 46]])],
+    };
+    const points = core.leaderPoints([7.05, 46.001], strip);
+    expect(points).toHaveLength(1 + 64);
+    expect(points.slice(-2)).toEqual(expect.arrayContaining([[7.1, 46.1], [7, 46.1]]));
+  });
+
   it('reads every polygon of a MultiPolygon, holes included', () => {
     const multi = {
       type: 'MultiPolygon',

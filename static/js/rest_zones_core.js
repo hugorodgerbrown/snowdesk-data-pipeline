@@ -41,8 +41,8 @@
  *                          takes them, with the open zone's lit opacities
  *   pickZone(features)   — the zone a tap opens, or null
  *   leaderPoints(tap, geometry, max) — where the sheet's leader may end,
- *                          best first: the tap, then the outline's
- *                          nearest points to it
+ *                          best first: the tap, then every outline point,
+ *                          nearest it first
  */
 
 // @ts-check
@@ -235,9 +235,6 @@
     return null;
   }
 
-  /** How many outline points `leaderPoints` offers after the tap. */
-  const LEADER_POINTS = 48;
-
   /**
    * Every vertex of a zone's Polygon or MultiPolygon, holes included.
    *
@@ -263,17 +260,21 @@
 
   /**
    * Where the zone sheet's leader may end, best first: where the zone was
-   * tapped, then the points of its outline nearest that, so a tap the
-   * sheet opens over still has a point of the same zone to go to.
+   * tapped, then the points of its outline, nearest that first, so a tap
+   * the sheet opens over still has a point of the same zone to go to.
+   * The whole outline is offered, not only its neighbourhood of the tap: a
+   * sheet can cover every vertex near the tap and leave the zone's far
+   * side in view (Codex on #1857). It is sorted once, when the zone opens.
    * Distances are on the ground, the longitude scaled by the latitude.
    *
    * @param {?Array<number>} tap The tap's [lng, lat], or null.
    * @param {?{type: string, coordinates: any}} geometry The zone's.
-   * @param {number} [max] How many outline points to offer.
+   * @param {number} [max] How many outline points to offer; all of them
+   *   when unset.
    * @returns {Array<Array<number>>}
    */
   function leaderPoints(tap, geometry, max) {
-    const limit = typeof max === 'number' ? max : LEADER_POINTS;
+    const limit = typeof max === 'number' ? max : Infinity;
     const outline = vertices(geometry);
     if (!tap) return outline.slice(0, limit);
     const scale = Math.cos((tap[1] * Math.PI) / 180);

@@ -526,7 +526,7 @@ describe('one zone open (2026-12-04)', () => {
     document.removeEventListener('snowdesk:sheet-leader-point', heard);
     const points = window.pwaRestZones.leaderPoints();
     expect(points[0]).toEqual([10.05, 46.06]);
-    expect(points).toHaveLength(5);
+    expect(points).toHaveLength(5); // the tap and the outline's four vertices
     expect(heard).toHaveBeenCalled();
     sheet.close();
     expect(window.pwaRestZones.leaderPoints()).toEqual([]);
