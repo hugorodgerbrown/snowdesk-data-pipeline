@@ -258,7 +258,8 @@ def is_device_side(properties: dict[str, object]) -> bool:
     Android phone in December 2026:
 
     * a background Sync whose every failure is ``connection`` with no HTTP
-      status: the phone lost its network part-way through;
+      status, the server having answered none of them (``answered`` is 0):
+      the phone lost its network part-way through;
     * a ``stopped`` run that had planned nothing: the page closed before
       the download began.
 
@@ -278,7 +279,18 @@ def is_device_side(properties: dict[str, object]) -> bool:
     if properties.get("run_kind") != "sync" or properties.get("kind") != "connection":
         return False
     failures = properties.get("failures")
-    return isinstance(failures, list) and all(
+    if not isinstance(failures, list):
+        return False
+    # ``failures`` is the first five only, so the client counts the ones
+    # the server answered across all of them. A client from before
+    # ``answered`` is judged on the list alone, and only when the list is
+    # the whole set.
+    if "answered" in properties:
+        if properties["answered"] != 0:
+            return False
+    elif properties.get("failed") != len(failures):
+        return False
+    return all(
         isinstance(failure, dict)
         and failure.get("kind") == "connection"
         and failure.get("status") is None

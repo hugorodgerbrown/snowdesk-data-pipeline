@@ -476,7 +476,18 @@ class TestDeviceSideFailures:
                 "planned": 49,
                 "ok": 5,
                 "failed": 43,
+                "answered": 0,
                 "failures": [{"path": "/api/area-items/", **_LOST}] * 5,
+            },
+            # A client from before ``answered``, whose list is every failure.
+            {
+                "run_kind": "sync",
+                "outcome": "failed",
+                "stage": "warm",
+                "reason": "network",
+                "kind": "connection",
+                "failed": 2,
+                "failures": [{"path": "/a/", **_LOST}] * 2,
             },
             # 2B: closed before it planned anything.
             {
@@ -490,7 +501,11 @@ class TestDeviceSideFailures:
                 "failures": [],
             },
         ],
-        ids=["sync-lost-connection", "stopped-before-planning"],
+        ids=[
+            "sync-lost-connection",
+            "old-client-whole-list",
+            "stopped-before-planning",
+        ],
     )
     def test_is_not_sent(self, properties: dict[str, object]) -> None:
         """Neither shape reaches capture_event."""
@@ -512,8 +527,19 @@ class TestDeviceSideFailures:
             },
             {"failures": [{"path": "/a/", "status": None, "kind": "not-found"}]},
             {"kind": "server"},
+            # Codex on #1855: five lost connections, then a 503 not in the list.
+            {"answered": 1, "failed": 6},
+            # A client from before ``answered`` with failures beyond the five.
+            {"answered": None, "failed": 6},
         ],
-        ids=["reader-started", "one-answered", "one-not-found", "not-connection"],
+        ids=[
+            "reader-started",
+            "one-answered",
+            "one-not-found",
+            "not-connection",
+            "answered-beyond-the-five",
+            "old-client-partial-list",
+        ],
     )
     def test_anything_else_is_sent(self, change: dict[str, object]) -> None:
         """A reader's own run, or any failure the server answered, is sent."""
@@ -523,9 +549,13 @@ class TestDeviceSideFailures:
             "stage": "warm",
             "reason": "network",
             "kind": "connection",
+            "failed": 1,
+            "answered": 0,
             "failures": [{"path": "/a/", **_LOST}],
             **change,
         }
+        if properties["answered"] is None:
+            del properties["answered"]
         with patch("sentry_sdk.capture_event") as capture:
             sentry.capture_download_failure(
                 properties, client_version="v1", platform="android"

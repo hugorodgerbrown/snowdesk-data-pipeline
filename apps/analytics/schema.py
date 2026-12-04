@@ -300,7 +300,8 @@ def _check_download_failure(properties: dict[str, object], index: int) -> None:
 
     ``run_kind``, ``outcome``, ``stage`` and ``kind`` are each one of their
     vocabulary above; ``reason`` is a slug of at most 40 characters;
-    ``planned``, ``ok`` and ``failed`` are non-negative integers; and
+    ``planned``, ``ok`` and ``failed`` (and ``answered``, when sent) are
+    non-negative integers; and
     ``failures`` is a list of at most ``DOWNLOAD_FAILURES_SENT`` failures
     (``_check_one_download_failure``).
 
@@ -327,7 +328,9 @@ def _check_download_failure(properties: dict[str, object], index: int) -> None:
     reason = properties.get("reason")
     if not isinstance(reason, str) or not DOWNLOAD_REASON_RE.fullmatch(reason):
         raise TelemetrySchemaError(f"event[{index}]: reason must be a short slug")
-    for key in ("planned", "ok", "failed"):
+    # ``answered`` is sent since 4 December 2026; an older client omits it.
+    counts = ("planned", "ok", "failed", *(k for k in ("answered",) if k in properties))
+    for key in counts:
         if not _is_count(properties.get(key)):
             raise TelemetrySchemaError(
                 f"event[{index}]: {key} must be a non-negative integer"
