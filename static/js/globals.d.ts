@@ -289,6 +289,8 @@ interface Window {
   pwaSkiTours: any;
   /** SNOW-1384: static/js/rest_zones_core.js — the rest zones' load box, URL, paint and tap pick. */
   pwaRestZonesCore: any;
+  /** Design rule 8: which pins and weather symbols dim (map_point_selection_core.js). */
+  pwaMapPointSelectionCore: any;
   /** static/js/map_legend_core.js — the legend's first tier: legendState(view), shortSources(list). */
   pwaMapLegendCore: any;
   /** static/js/map_legend.js — open() the (i) card, for the phone app's Help menu. */

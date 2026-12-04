@@ -387,6 +387,14 @@ describe('selectionPaint — one route lit, the rest dimmed (2026-11-26)', () =>
     expect(new Set(paint.map(([id]) => id))).toEqual(new Set(LAYERS.map((layer) => layer.id)));
     expect(paint.every(([, property]) => property.endsWith('-opacity'))).toBe(true);
   });
+  it('selects by any property a `{key, value}` names (2026-12-04)', () => {
+    const layers = [{ id: 'pins', type: 'circle', paint: { 'circle-opacity': 0.95 } }];
+    const paint = core.selectionPaint(layers, { key: 'short_id', value: 'p-1' });
+    expect(paintOf(paint, 'pins', 'circle-opacity'))
+      .toEqual(['case', ['==', ['get', 'short_id'], 'p-1'], 0.95, 0.95 * core.SELECTION_FADE]);
+    expect(core.SELECTION_PAINT.circle).toEqual(['circle-opacity', 'circle-stroke-opacity']);
+  });
+
   it('fades a fill layer, and lights the selected feature as its layer\'s lit says (2026-12-04)', () => {
     const own = ['case', ['get', 'in_force'], 0.2, 0.06];
     const layers = [

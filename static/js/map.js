@@ -2331,6 +2331,10 @@
   // visible and draw only the resorts in ``resortsDrawnFilter``: the
   // reader's saved ones and the one they asked for
   // (docs/decisions/resorts-are-not-a-map-layer.md).
+  // Rule 8 (paintPointSelection, below): what the place and weather sheets
+  // show, as their events last said; null while closed.
+  let openPlaceSheet = null;
+  let openWeatherSheet = null;
   const installResortsLayer = (geojson) => {
     if (!geojson || map.getSource('resorts')) return;
     map.addSource('resorts', { type: 'geojson', data: geojson });
@@ -2410,6 +2414,9 @@
     // since with the favourites overlay off nothing else will.
     applyResortPinFilter();
     loadFavouritesFeed();
+    // Rule 8: a re-installed layer is drawn at full strength; an open
+    // pin is lit again.
+    if (openPlaceSheet) paintPointSelection();
   };
 
   // Slugs of the resorts the current user has favourited — "pinned
@@ -2577,6 +2584,58 @@
     if (detail && detail.kind === 'resort' && String(detail.id) === selectedResortSlug) return;
     selectedResortSlug = null;
     applyResortPinFilter();
+  });
+
+  // ---- One pin or weather symbol selected (design rule 8, 2026-12-04) ----
+  //
+  // While a pin's place sheet or a symbol's weather sheet is open, that
+  // pin or symbol is lit and every other of its kind dims, as a selected
+  // route does (route_drawing_core.js `selectionPaint`); which layer gets
+  // what is map_point_selection_core.js's. sheet_leader.js draws the
+  // leader. The camera stays put.
+  //
+  // What each sheet shows, as its event last said (declared with the
+  // resorts layer, which reads it on a re-install).
+  // Each layer's own opacities, read the first time it is painted: keyed
+  // by the MapLibre layer object, so a basemap swap's re-installed layer is
+  // read afresh and the opacity a close puts back is the drawing's own.
+  const ownPointPaint = new WeakMap();
+
+  /**
+   * Light the open pin or symbol and dim the rest of its kind, or put
+   * every layer back with nothing open.
+   *
+   * @returns {void}
+   */
+  const paintPointSelection = () => {
+    const drawing = self.pwaRouteDrawingCore;
+    const points = self.pwaMapPointSelectionCore;
+    if (!map || !drawing || !points || typeof map.setPaintProperty !== 'function') return;
+    for (const layer of points.LAYERS) {
+      const styleLayer = map.getLayer(layer.id);
+      if (!styleLayer) continue;
+      let own = ownPointPaint.get(styleLayer);
+      if (!own) {
+        const properties = drawing.SELECTION_PAINT[layer.type] || [];
+        const paint = {};
+        for (const property of properties) paint[property] = map.getPaintProperty(layer.id, property);
+        own = { id: layer.id, type: layer.type, paint };
+        ownPointPaint.set(styleLayer, own);
+      }
+      const selection = points.selectionFor(layer, openPlaceSheet, openWeatherSheet);
+      for (const [id, property, value] of drawing.selectionPaint([own], selection)) {
+        map.setPaintProperty(id, property, value);
+      }
+    }
+  };
+
+  document.addEventListener('snowdesk:place-sheet-changed', (ev) => {
+    openPlaceSheet = /** @type {CustomEvent} */ (ev).detail || null;
+    paintPointSelection();
+  });
+  document.addEventListener('snowdesk:weather-sheet-changed', (ev) => {
+    openWeatherSheet = /** @type {CustomEvent} */ (ev).detail || null;
+    paintPointSelection();
   });
 
   // SNOW-499: recompute favouritedResortIds from a favourites
@@ -2792,6 +2851,9 @@
     // install function covers all four; announcing from each caller is how
     // one of them would eventually be forgotten and leave a stale ring.
     announceOverlayVisibility();
+    // Rule 8: a re-installed layer is drawn at full strength; an open
+    // pin is lit again.
+    if (openPlaceSheet) paintPointSelection();
   };
 
   // The route line's two colours, named once. MapLibre paint properties
@@ -5525,6 +5587,9 @@
       if (src) src.setData(projected);
     });
     announceOverlayVisibility();
+    // Rule 8: a re-installed layer is drawn at full strength; an open
+    // symbol is lit again.
+    if (openWeatherSheet) paintPointSelection();
   };
 
   // SNOW-978: the terrain filter — ground highlighted by aspect, slope angle

@@ -81,6 +81,18 @@ describe('opening', () => {
   });
 });
 
+describe('saying which symbol is open (design rule 8, 4 Dec 2026)', () => {
+  it('names the location on open, and none on close', () => {
+    const heard = [];
+    const listen = (ev) => heard.push(ev.detail);
+    document.addEventListener('snowdesk:weather-sheet-changed', listen);
+    window.pwaWeatherDetail.open('abc', '2026-04-27');
+    window.pwaWeatherDetail.close();
+    document.removeEventListener('snowdesk:weather-sheet-changed', listen);
+    expect(heard).toEqual([{ shortId: 'abc' }, null]);
+  });
+});
+
 describe('from one point to the next (Hugo, 27 Oct 2026)', () => {
   /** @param {string} html */
   const card = (html) => Promise.resolve({ ok: true, json: () => Promise.resolve({ html }) });

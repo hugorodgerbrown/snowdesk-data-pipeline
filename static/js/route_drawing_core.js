@@ -61,6 +61,8 @@
  *   styleTextFont(style)       — a font stack the style declares
  *   install(map, collection, options) — sources and every layer
  *   SELECTION_FADE             — how strongly an unselected route shows
+ *   SELECTION_PAINT            — the opacity properties a dimmed layer
+ *                                scales, by layer type
  *   selectionPaint(layers, selection) — the opacities that light one
  *                                route and dim the rest; also the
  *                                wildlife rest zones' (rest_zones_core.js
@@ -723,6 +725,9 @@
    *     drawn features carry (route_legs_core.js `routeIdentity`; a pending
    *     share has only the token). That route keeps its opacity and every
    *     other is scaled by SELECTION_FADE.
+   *   - `{key, value}`: a feature whose `key` property is `value`: a pin by
+   *     its slug, uuid or short id, a weather symbol by its short id
+   *     (map.js `paintPointSelection`, 2026-12-04).
    *   - `{}`: a route drawn elsewhere, a trip's or a tour's. Every route
    *     here is dimmed.
    *
@@ -731,7 +736,7 @@
    *   so the opacity put back is the drawing's own. A layer's `lit`, when
    *   set, is what the selected feature shows instead of its own opacity:
    *   a wildlife rest zone out of season is lit as one in force.
-   * @param {?{uuid?: ?string, token?: ?string}} selection
+   * @param {?{uuid?: ?string, token?: ?string, key?: string, value?: any}} selection
    * @returns {Array<[string, string, any]>} `[layer id, property, value]`
    *   for `map.setPaintProperty`; an unset value puts MapLibre's default back.
    */
@@ -740,6 +745,9 @@
     let match = false;
     if (selection && selection.uuid) match = ['==', ['get', 'uuid'], String(selection.uuid)];
     else if (selection && selection.token) match = ['==', ['get', 'token'], String(selection.token)];
+    else if (selection && selection.key) {
+      match = ['==', ['get', selection.key], String(selection.value)];
+    }
     /** @type {Array<[string, string, any]>} */
     const out = [];
     for (const layer of layers || []) {
@@ -771,6 +779,7 @@
     styleTextFont: styleTextFont,
     install: install,
     SELECTION_FADE: SELECTION_FADE,
+    SELECTION_PAINT: SELECTION_PAINT,
     selectionPaint: selectionPaint,
   });
 })();

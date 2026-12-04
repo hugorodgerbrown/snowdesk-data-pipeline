@@ -11,7 +11,11 @@
  * layer is its; this module owns the sheet and knows nothing about MapLibre.
  * They meet at `window.pwaWeatherDetail.open(shortId, dateKey)` and
  * nowhere else — which is why this file has no reference to `map`, a layer
- * id, or a feature, and map.js has none to the sheet.
+ * id, or a feature, and map.js has none to the sheet. The one way back is
+ * `snowdesk:weather-sheet-changed` (detail `{shortId}`, or null on a
+ * close), from which map.js lights the open symbol and dims the rest
+ * (design rule 8, Hugo, 4 Dec 2026), as the place sheet's
+ * `snowdesk:place-sheet-changed` does for pins.
  *
  * The sheet itself is `window.MapSheet.attach`, the same controller the
  * favourite, report and route sheets use. That is not tidiness: it is where
@@ -78,8 +82,21 @@
       guard.invalidate();
       pendingRefresh = false;
       playback.markPaused(sheetEl, false);
+      announce(null);
     },
   });
+
+  /**
+   * Say which location the sheet now shows, or that it shows none.
+   *
+   * @param {?string} shortId
+   * @returns {void}
+   */
+  function announce(shortId) {
+    document.dispatchEvent(new CustomEvent('snowdesk:weather-sheet-changed', {
+      detail: shortId == null ? null : { shortId: String(shortId) },
+    }));
+  }
 
   // SNOW-1195: the location the open sheet is showing, so a change of day
   // can reload it. The calendar no longer closes this sheet on its way in
@@ -133,6 +150,7 @@
     shownShortId = shortId;
     shownLngLat = Array.isArray(lngLat) ? lngLat : null;
     shownDate = dateKey || null;
+    announce(shortId);
     // SNOW-1239: opened during playback, the sheet shows the band alone and
     // asks for nothing until the timeline stops.
     if (playback.isPlaying()) {
