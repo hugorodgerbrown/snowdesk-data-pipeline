@@ -30,7 +30,9 @@ django-ratelimit limits on form posts stay as they are.
   configured. Putting snowdesk.info's DNS in our own account (where the tiles
   domain already lives) is the only way to get rules in front of it.
 - The scraper's harm was small (CPU peaked at 2.6% of a core), and the link
-  loop that multiplied it was fixed in the app by SNOW-1587. What remains is
+  loop that multiplied it was fixed in the app by SNOW-1587; the chains
+  crawlers had already collected now answer a 301 to the unwrapped URL
+  (`apps.core.http.nested_origin_url`, December 2026). What remains is
   a policy question about who reaches the site, which belongs in front of
   the app.
 

@@ -95,6 +95,13 @@ class TestFeedbackGet:
         ).content.decode()
         assert "sw.js" not in html
 
+    def test_an_old_chain_redirects_to_the_clean_url(self, client: Client) -> None:
+        """A from naming sign-in or feedback answers 301 to the real page."""
+        chain = "/account/sign-in/?next=%2Ffeedback%2F%3Ffrom%3D%252Fhelp%252F"
+        response = client.get(FEEDBACK, {"from": chain})
+        assert response.status_code == 301
+        assert response["Location"] == f"{FEEDBACK}?from=%2Fhelp%2F"
+
     def test_never_says_beta(self, client: Client) -> None:
         """Beta is an internal word (Hugo, 15 Nov 2026)."""
         assert "beta" not in client.get(FEEDBACK).content.decode().lower()
@@ -218,6 +225,12 @@ class TestThanks:
         html = client.get(THANKS, {"from": "/help/"}).content.decode()
         assert 'href="/help/"' in html
         assert "Back to where you were" in html
+
+    def test_an_old_chain_redirects_to_the_clean_url(self, client: Client) -> None:
+        """The thank-you page retires a nested from the same way."""
+        response = client.get(THANKS, {"from": "/feedback/?from=%2Fhelp%2F"})
+        assert response.status_code == 301
+        assert response["Location"] == f"{THANKS}?from=%2Fhelp%2F"
 
     def test_without_from_it_offers_the_map(self, client: Client) -> None:
         """No from, or an unsafe one, falls back to the map."""

@@ -74,7 +74,7 @@ from django.contrib.auth import (
     update_session_auth_hash,
 )
 from django.db import IntegrityError, transaction
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponsePermanentRedirect
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -88,6 +88,7 @@ from mcp_auth.connected import connected_apps
 
 from apps import analytics
 from apps.core.decorators import require_htmx
+from apps.core.http import nested_origin_url
 from apps.core.services.request_log import capture as capture_request_log
 
 from . import alert_views
@@ -285,6 +286,23 @@ def _password_sign_in(
     )
 
 
+def _unless_auth_entry(next_url: str | None) -> str | None:
+    """Return ``next_url``, or None when it names an auth-entry page (SNOW-826).
+
+    Args:
+        next_url: An already-validated ``next`` destination, or None.
+
+    Returns:
+        ``next_url``, or None when its path is in ``_AUTH_ENTRY_URL_NAMES``.
+
+    """
+    if next_url and urlsplit(next_url).path in {
+        reverse(name) for name in _AUTH_ENTRY_URL_NAMES
+    }:
+        return None
+    return next_url
+
+
 @require_http_methods(["GET", "POST"])
 def sign_in_view(request: HttpRequest) -> HttpResponse:
     """
@@ -349,13 +367,16 @@ def sign_in_view(request: HttpRequest) -> HttpResponse:
     # Reversed here rather than at module scope so nothing resolves a URL
     # during app loading. Dropped here rather than in ``safe_next``, which
     # answers "is this destination safe" and not "is it worth going to".
-    if next_url and urlsplit(next_url).path in {
-        reverse(name) for name in _AUTH_ENTRY_URL_NAMES
-    }:
-        next_url = None
+    next_url = _unless_auth_entry(next_url)
 
     if request.user.is_authenticated:
         return redirect(next_url or reverse("public:map"))
+
+    # A ``next`` that is itself a sign-in or feedback URL is an old chain a
+    # crawler replays; answer it with the unwrapped URL, once and for good.
+    # After the authenticated branch, so SNOW-826's one hop home stands.
+    if clean := nested_origin_url(request):
+        return HttpResponsePermanentRedirect(clean)
 
     if request.method == "GET":
         return render(
