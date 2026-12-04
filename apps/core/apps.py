@@ -19,9 +19,16 @@ Django startup. When the ``DatabaseCache`` backend is configured
 before the ``createcachetable`` data migration can run. The override
 turns that one boot-time call into a logged no-op; subsequent boots
 (after the cache table exists) run the upstream reset normally.
+
+That delete is a query during app loading, which Django 6 warns about
+("Accessing the database during app initialization is discouraged"). Every
+scheduler child printed the warning to stderr, so it rode along on every
+failed command's Sentry event. The query is the reset's whole job, so the
+warning is silenced for that one call rather than the reset moved.
 """
 
 import logging
+import warnings
 
 from csp.apps import CSPTrackerConfig
 from django.apps import AppConfig
@@ -86,7 +93,13 @@ class BootstrapTolerantCSPTrackerConfig(CSPTrackerConfig):
     def reset(self) -> None:
         """Clear the CSP cache, tolerating a missing ``django_cache`` table."""
         try:
-            super().reset()
+            with warnings.catch_warnings():
+                warnings.filterwarnings(
+                    "ignore",
+                    message="Accessing the database during app initialization",
+                    category=RuntimeWarning,
+                )
+                super().reset()
         except DatabaseError as exc:
             logger.exception(
                 "Skipping CSP cache reset on startup — cache backend errored "
