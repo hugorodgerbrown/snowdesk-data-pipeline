@@ -332,6 +332,26 @@ class TestPasskeyAuthResponseEchoesNext:
 
 
 @pytest.mark.django_db
+class TestSignInRetiresOldChains:
+    """A ``next`` naming a sign-in or feedback page answers 301 to the clean URL."""
+
+    URL = reverse("accounts:sign_in")
+
+    def test_a_signed_out_visitor_is_sent_to_the_clean_url(
+        self, client: Client
+    ) -> None:
+        """The crawler's chain collapses to the page at its centre."""
+        chain = "/feedback/?from=%2Faccount%2Fsign-in%2F%3Fnext%3D%252Fhelp%252F"
+        response = client.get(self.URL, {"next": chain})
+        assert response.status_code == 301
+        assert response["Location"] == f"{self.URL}?next=%2Fhelp%2F"
+
+    def test_a_clean_next_still_renders_the_page(self, client: Client) -> None:
+        """An ordinary ``next`` is untouched."""
+        assert client.get(self.URL, {"next": _SAFE_NEXT}).status_code == 200
+
+
+@pytest.mark.django_db
 class TestSignInRefusesToBounceOffItself:
     """A ``next`` naming an auth-entry page is dropped.
 

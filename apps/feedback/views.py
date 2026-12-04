@@ -9,8 +9,10 @@ Where the reader came from travels as ``?from=`` on every link to the page
 (the footer and menus add it), then as a hidden field. It is kept only when
 it is a same-site path; otherwise the Referer's path stands in, and
 otherwise nothing. The thank-you page links back to it, so sending
-feedback never strands anyone. It is navigation only: it is not stored
-with the message (SNOW-1602).
+feedback never strands anyone. A ``from`` that is itself a sign-in or
+feedback URL, an old chain a crawler replays, is answered with a permanent
+redirect to the unwrapped URL (``apps.core.http.nested_origin_url``).
+``from`` is navigation only: it is not stored with the message (SNOW-1602).
 
 Spam: a filled-in honeypot or a missing or forged ``started`` token gets
 the same redirect as a real message and stores nothing; a form sent faster
@@ -24,13 +26,19 @@ from __future__ import annotations
 import logging
 from urllib.parse import urlsplit
 
-from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
+from django.http import (
+    HttpRequest,
+    HttpResponse,
+    HttpResponsePermanentRedirect,
+    HttpResponseRedirect,
+)
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 from django.views.decorators.http import require_http_methods
 from django_ratelimit.decorators import ratelimit
 
+from apps.core.http import nested_origin_url
 from apps.feedback.forms import FeedbackForm
 from apps.feedback.services import submit_feedback
 from apps.public.release import release_label
@@ -121,10 +129,13 @@ def feedback(request: HttpRequest) -> HttpResponse:
         request: The incoming request.
 
     Returns:
-        The page (200, 400 with errors, 429 when rate-limited), or a
-        redirect to the thank-you page.
+        The page (200, 400 with errors, 429 when rate-limited), a
+        redirect to the thank-you page, or a permanent redirect to the
+        clean URL when ``from`` names a sign-in or feedback page.
 
     """
+    if clean := nested_origin_url(request):
+        return HttpResponsePermanentRedirect(clean)
     account_email = _account_email(request)
     status = 200
     rate_limited = False
@@ -179,9 +190,12 @@ def thanks(request: HttpRequest) -> HttpResponse:
         request: The incoming request.
 
     Returns:
-        The thank-you page.
+        The thank-you page, or a permanent redirect to the clean URL when
+        ``from`` names a sign-in or feedback page.
 
     """
+    if clean := nested_origin_url(request):
+        return HttpResponsePermanentRedirect(clean)
     return render(
         request,
         "feedback/thanks.html",

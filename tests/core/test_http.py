@@ -10,6 +10,8 @@ initiative rather than because somebody chose to visit.
 
 ``origin_path`` (SNOW-1587): the page the sign-in and feedback links name,
 which on those pages is the page they were reached from, never themselves.
+
+``nested_origin_url``: the clean URL those pages redirect an old chain to.
 """
 
 from __future__ import annotations
@@ -19,7 +21,12 @@ from urllib.parse import urlencode
 import pytest
 from django.test import RequestFactory
 
-from apps.core.http import client_ip, is_speculative, origin_path
+from apps.core.http import (
+    client_ip,
+    is_speculative,
+    nested_origin_url,
+    origin_path,
+)
 
 
 class TestClientIp:
@@ -177,3 +184,64 @@ class TestOriginPath:
     def test_an_unknown_path_is_itself(self, rf: RequestFactory) -> None:
         """A path no URL matches is named as it is."""
         assert origin_path(rf.get("/no-such-page/")) == "/no-such-page/"
+
+
+class TestNestedOriginUrl:
+    """Tests for nested_origin_url(request): old chains get one clean URL."""
+
+    @pytest.fixture()
+    def rf(self) -> RequestFactory:
+        """Return a Django RequestFactory for building synthetic requests."""
+        return RequestFactory()
+
+    def test_a_chain_unwraps_to_the_page_at_its_centre(
+        self, rf: RequestFactory
+    ) -> None:
+        """The crawler's chain becomes the feedback page for the real page."""
+        url = "/help/how-to-read-a-bulletin/"
+        for wrapper in ("/feedback/", "/account/sign-in/"):
+            param = "next" if "sign-in" in wrapper else "from"
+            url = f"{wrapper}?{urlencode({param: url})}"
+        request = rf.get("/feedback/", {"from": url})
+        assert nested_origin_url(request) == (
+            "/feedback/?from=%2Fhelp%2Fhow-to-read-a-bulletin%2F"
+        )
+
+    def test_sign_in_keeps_its_other_parameters(self, rf: RequestFactory) -> None:
+        """Only ``next`` is rewritten; ``intent`` rides along."""
+        request = rf.get(
+            "/account/sign-in/",
+            {"next": "/feedback/?from=%2Fmap%2F", "intent": "upload"},
+        )
+        assert nested_origin_url(request) == (
+            "/account/sign-in/?next=%2Fmap%2F&intent=upload"
+        )
+
+    def test_a_chain_past_the_cap_goes_home(self, rf: RequestFactory) -> None:
+        """Deeper than ``origin_path`` unwraps, the origin is ``/``."""
+        url = "/map/"
+        for _ in range(6):
+            url = "/feedback/?" + urlencode({"from": url})
+        request = rf.get("/feedback/", {"from": url})
+        assert nested_origin_url(request) == "/feedback/?from=%2F"
+
+    @pytest.mark.parametrize(
+        ("path", "data"),
+        [
+            ("/feedback/", {"from": "/map/?d=2026-12-01"}),
+            ("/feedback/", {}),
+            ("/feedback/thanks/", {"from": "/help/"}),
+            ("/account/sign-in/", {"next": "/resorts/saas-fee/"}),
+            ("/map/", {"from": "/feedback/"}),
+        ],
+    )
+    def test_a_clean_url_is_left_alone(
+        self, rf: RequestFactory, path: str, data: dict[str, str]
+    ) -> None:
+        """No chain, or not a sign-in or feedback page: no redirect."""
+        assert nested_origin_url(rf.get(path, data)) is None
+
+    def test_a_post_is_left_alone(self, rf: RequestFactory) -> None:
+        """A form post is never redirected, whatever its query string."""
+        request = rf.post("/feedback/?from=%2Ffeedback%2F")
+        assert nested_origin_url(request) is None

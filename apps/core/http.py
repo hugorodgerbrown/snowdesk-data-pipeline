@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from django.http import HttpRequest
 from django.urls import Resolver404, resolve
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
 
 
 def client_ip(request: HttpRequest) -> str:
@@ -110,6 +110,39 @@ def origin_path(request: HttpRequest) -> str:
             return "/"
         full = candidate
     return "/"
+
+
+def nested_origin_url(request: HttpRequest) -> str | None:
+    """Return the clean URL for a sign-in or feedback page reached by a chain.
+
+    Since SNOW-1587 no page hands out a sign-in or feedback link whose
+    ``next`` or ``from`` is itself a sign-in or feedback URL, but crawlers
+    still replay the chains they collected before then
+    (``/feedback/?from=/account/sign-in/?next=/feedback/?from=…``). Those
+    pages answer a permanent redirect to this URL, the same page with the
+    parameter unwrapped by ``origin_path``, so a crawler swaps the chain for
+    one fixed URL and drops it. Every other query parameter is kept.
+
+    Args:
+        request: The current HTTP request.
+
+    Returns:
+        The page's path with its origin parameter unwrapped, such as
+        ``/feedback/?from=%2Fmap%2F``, or None when the request is not a GET
+        to a sign-in or feedback page whose parameter names one of them.
+
+    """
+    if request.method != "GET":
+        return None
+    param = _origin_param(request.path)
+    if param is None:
+        return None
+    value = request.GET.get(param)
+    if not value or _origin_param(urlsplit(value).path) is None:
+        return None
+    query = request.GET.copy()
+    query[param] = origin_path(request)
+    return f"{request.path}?{urlencode(list(query.lists()), doseq=True)}"
 
 
 # Sec-Purpose values that mark a request the browser made speculatively, on
