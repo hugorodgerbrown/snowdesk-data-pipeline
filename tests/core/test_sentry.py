@@ -431,7 +431,7 @@ class TestCaptureDownloadFailure:
         }
 
     def test_a_stopped_run_with_no_failures(self) -> None:
-        """A run the device stopped still groups, with an empty list."""
+        """A run the device stopped mid-way still groups, with an empty list."""
         with patch("sentry_sdk.capture_event") as capture:
             sentry.capture_download_failure(
                 {
@@ -440,6 +440,8 @@ class TestCaptureDownloadFailure:
                     "stage": "warm",
                     "reason": "stopped",
                     "kind": "stopped",
+                    "planned": 12,
+                    "ok": 4,
                 },
                 client_version="v1",
                 platform=None,
@@ -451,8 +453,84 @@ class TestCaptureDownloadFailure:
             "stopped",
             "stopped",
         ]
-        assert event["extra"] == {"failures": []}
+        assert event["extra"] == {"planned": 12, "ok": 4, "failures": []}
         assert event["tags"]["platform"] == ""
+
+
+_LOST = {"status": None, "kind": "connection"}
+
+
+class TestDeviceSideFailures:
+    """A run that says only the device went quiet makes no Sentry issue."""
+
+    @pytest.mark.parametrize(
+        "properties",
+        [
+            # 2D/2C: a background Sync on a phone that lost its network.
+            {
+                "run_kind": "sync",
+                "outcome": "failed",
+                "stage": "content-plan",
+                "reason": "failed",
+                "kind": "connection",
+                "planned": 49,
+                "ok": 5,
+                "failed": 43,
+                "failures": [{"path": "/api/area-items/", **_LOST}] * 5,
+            },
+            # 2B: closed before it planned anything.
+            {
+                "run_kind": "sync",
+                "outcome": "stopped",
+                "reason": "stopped",
+                "kind": "stopped",
+                "planned": 0,
+                "ok": 0,
+                "failed": 0,
+                "failures": [],
+            },
+        ],
+        ids=["sync-lost-connection", "stopped-before-planning"],
+    )
+    def test_is_not_sent(self, properties: dict[str, object]) -> None:
+        """Neither shape reaches capture_event."""
+        with patch("sentry_sdk.capture_event") as capture:
+            sentry.capture_download_failure(
+                properties, client_version="v1", platform="android"
+            )
+        capture.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "change",
+        [
+            {"run_kind": "region"},
+            {
+                "failures": [
+                    {"path": "/a/", **_LOST},
+                    {"path": "/b/", "status": 503, "kind": "connection"},
+                ]
+            },
+            {"failures": [{"path": "/a/", "status": None, "kind": "not-found"}]},
+            {"kind": "server"},
+        ],
+        ids=["reader-started", "one-answered", "one-not-found", "not-connection"],
+    )
+    def test_anything_else_is_sent(self, change: dict[str, object]) -> None:
+        """A reader's own run, or any failure the server answered, is sent."""
+        properties: dict[str, object] = {
+            "run_kind": "sync",
+            "outcome": "failed",
+            "stage": "warm",
+            "reason": "network",
+            "kind": "connection",
+            "failures": [{"path": "/a/", **_LOST}],
+            **change,
+        }
+        with patch("sentry_sdk.capture_event") as capture:
+            sentry.capture_download_failure(
+                properties, client_version="v1", platform="android"
+            )
+        capture.assert_called_once()
 
 
 def _download_failed_envelope(**properties: object) -> dict[str, object]:

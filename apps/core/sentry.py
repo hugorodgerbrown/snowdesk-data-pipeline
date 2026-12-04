@@ -251,6 +251,41 @@ def _clamp(value: object, limit: int) -> str:
     return str(value or "")[:limit]
 
 
+def is_device_side(properties: dict[str, object]) -> bool:
+    """Return whether a failed download says only that the device went quiet.
+
+    Two shapes, neither a fault Snowdesk can fix, both seen from one
+    Android phone in December 2026:
+
+    * a background Sync whose every failure is ``connection`` with no HTTP
+      status: the phone lost its network part-way through;
+    * a ``stopped`` run that had planned nothing: the page closed before
+      the download began.
+
+    These are still logged at WARNING by the receiver; they just make no
+    Sentry issue. A Download or Retry the reader started is always sent,
+    and so is a stopped run that had work planned.
+
+    Args:
+        properties: The envelope's ``properties``.
+
+    Returns:
+        True when the event should not be sent.
+
+    """
+    if properties.get("outcome") == "stopped":
+        return not any(properties.get(key) for key in ("planned", "ok", "failed"))
+    if properties.get("run_kind") != "sync" or properties.get("kind") != "connection":
+        return False
+    failures = properties.get("failures")
+    return isinstance(failures, list) and all(
+        isinstance(failure, dict)
+        and failure.get("kind") == "connection"
+        and failure.get("status") is None
+        for failure in failures
+    )
+
+
 def capture_download_failure(
     properties: dict[str, object],
     *,
@@ -263,10 +298,11 @@ def capture_download_failure(
     failed or is found stopped. Issues group on the stage that failed, the
     reason it gave and the kind of its first failure, so "warm, not found"
     and "content-plan, connection" are separate issues however many areas
-    hit them. The counts and up to five failed paths go in extras; the
-    schema has already refused a path with a query string, and the path is
-    cut at ``?`` again here in case a caller skips it. A no-op when the SDK
-    is not initialised.
+    hit them. A run that only says the device lost its network, or closed
+    before it began, is not sent (``is_device_side``). The counts and up
+    to five failed paths go in extras; the schema has already refused a
+    path with a query string, and the path is cut at ``?`` again here in
+    case a caller skips it. A no-op when the SDK is not initialised.
 
     Args:
         properties: The envelope's ``properties``.
@@ -274,6 +310,9 @@ def capture_download_failure(
         platform: The envelope's platform, when present.
 
     """
+    if is_device_side(properties):
+        logger.debug("Download failure not sent: the device went quiet")
+        return
     # The receiver's schema has already held each of these to its
     # vocabulary; clamped again here, because they make the fingerprint and
     # a caller that skipped the schema must not mint issues at will.

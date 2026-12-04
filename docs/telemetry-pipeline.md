@@ -2,7 +2,7 @@
 name: telemetry-pipeline
 description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED, pwa.download.failed
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-04
 ---
 
 # Telemetry pipeline
@@ -266,7 +266,11 @@ change the frozenset + document the property shape here.
   with `/`, has no `?` or `#` and is at most 300 characters.
   `capture_download_failure` clamps the same values again. The receiver
   both logs the event at WARNING (it is in `FAILURE_EVENTS`) and sends it
-  to Sentry, one issue per `[stage, reason, kind]`. The full list stays on the device, in the
+  to Sentry, one issue per `[stage, reason, kind]`. Two shapes are logged
+  but not sent (`apps/core/sentry.py::is_device_side`): a background Sync
+  whose every failure is `connection` with no HTTP status (the device lost
+  its network), and a `stopped` run that had planned nothing (the page
+  closed first). The full list stays on the device, in the
   [download run log](offline-map.md#the-download-run-log-snow-1582).
 
 ### Server-emitted (via `emit_server_signal`)
@@ -368,7 +372,7 @@ runs the PII guard in `analytics.track()`, then goes to exactly one place:
 |-------|-------------|
 | `GOAL_EVENTS` (product events, `map.*` feature use) | fivebar goal (above) |
 | `js.error` | Sentry, via `apps/core/sentry.py::capture_js_error` (SNOW-1181) |
-| `pwa.download.failed` | Sentry, via `apps/core/sentry.py::capture_download_failure` (SNOW-1582), one issue per `[stage, reason, kind]`; also logged at WARNING (it is in `FAILURE_EVENTS`) |
+| `pwa.download.failed` | Sentry, via `apps/core/sentry.py::capture_download_failure` (SNOW-1582), one issue per `[stage, reason, kind]`, except a device-side failure (`is_device_side`); also logged at WARNING (it is in `FAILURE_EVENTS`) |
 | every other client event (`pwa.*`, `map.basemap.record_write_failed`) | one log line, `telemetry.client event=<name> k=v …` — WARNING for `FAILURE_EVENTS` in `apps/analytics/views.py`, INFO otherwise |
 | server signals (`emit_server_signal`) | one INFO log line, `telemetry.signal event=<name> k=v …` |
 
