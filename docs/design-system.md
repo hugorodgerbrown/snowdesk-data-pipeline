@@ -464,9 +464,11 @@ While an object's sheet is open:
    object of the kind moves the selection to it. The camera stays where the
    reader put it; a "…" menu's Zoom to is the way in.
 
-Where it holds today: saved routes and SAC tours (dim and leader), wildlife
-rest zones (dim and leader), and the weather and place sheets (leader only;
-those points do not yet dim their kind).
+Where it holds: saved routes and SAC tours, wildlife rest zones, map pins
+and weather symbols. Pins are one kind (resort dots, saved pins and saved
+places), so a resort's sheet dims the saved pins too; which pin layer gets
+what is `map_point_selection_core.js`'s. The place sheet on the reader's
+own position dims nothing: it is not a pin.
 
 ## The component layer
 
