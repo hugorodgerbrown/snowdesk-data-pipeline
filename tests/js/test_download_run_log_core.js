@@ -240,6 +240,19 @@ describe('telemetryProperties', () => {
     expect(props.failures[0].path).not.toMatch(/[?#]/);
   });
 
+  it('counts every failure the server answered, not only the five sent', () => {
+    // apps/core/sentry.py::is_device_side reads it: five lost connections
+    // and then a 503 is not a device that went quiet.
+    const lost = Array.from({ length: 5 }, (_, i) => ({ url: `/t/${i}.pbf`, status: null, why: 'other', detail: 'status' }));
+    const entry = core.newEntry('a', 'sync', T0);
+    core.closeStage(entry, 'warm', { planned: 9, ok: 3, failed: 6, failures: [...lost, { url: '/t/9.pbf', status: 503 }] }, T1);
+    core.endEntry(entry, 'failed', T1);
+    const props = core.telemetryProperties(entry);
+    expect(props.failures).toHaveLength(5);
+    expect(props.failures.every((f) => f.status === null)).toBe(true);
+    expect(props.answered).toBe(1);
+  });
+
   it('names a stopped run’s kind as stopped', () => {
     const late = new Date(Date.parse(T0) + core.STALE_AFTER_MS + 1).toISOString();
     const entry = core.readEntry(core.newEntry('a', 'region', T0), late);

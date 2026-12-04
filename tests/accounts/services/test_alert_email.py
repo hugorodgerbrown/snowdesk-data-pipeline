@@ -322,6 +322,32 @@ class TestTheEmailNamesEachPlace:
         assert f'src="{row["icon_url"]}"' in html
         assert f'alt="Danger level {level}"' in html
 
+    def test_sends_with_no_staticfiles_manifest(
+        self, settings: Any, tmp_path: Any
+    ) -> None:
+        """The task worker's case: manifest storage, nothing collected.
+
+        Production's worker builds headless, with no collectstatic, so
+        ``static()`` raised for every image and no detailed alert email
+        went out from 30 November to 4 December 2026.
+        """
+        settings.SITE_BASE_URL = "https://snowdesk.example"
+        settings.DEBUG = False  # with DEBUG on, static() never reads the manifest
+        settings.STATIC_ROOT = tmp_path
+        settings.STORAGES = {
+            **settings.STORAGES,
+            "staticfiles": {
+                "BACKEND": "django.contrib.staticfiles.storage."
+                "ManifestStaticFilesStorage"
+            },
+        }
+        rows = email_rows([_place("Verbier", None, "considerable")])
+        html = html_of(send_new(AccountFactory.create(), rows=rows))
+        assert (
+            'src="https://snowdesk.example/static/icons/pwa/alert-level-3.png"' in html
+        )
+        assert 'src="https://snowdesk.example/static/icons/pwa/icon-192.png"' in html
+
     def test_unrated_row_has_no_icon(self) -> None:
         """SNOW-1576: a place with no rating shows no level icon."""
         rows = email_rows([_place("Verbier", None, "")])

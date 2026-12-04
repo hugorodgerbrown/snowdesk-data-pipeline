@@ -55,7 +55,6 @@ from typing import Any
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
-from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.http import urlencode
 from django.utils.translation import gettext as _
@@ -98,6 +97,25 @@ def _absolute(path: str) -> str:
     """Return ``path`` on ``SITE_BASE_URL``."""
     base = getattr(settings, "SITE_BASE_URL", "http://localhost:8000").rstrip("/")
     return f"{base}{path}"
+
+
+def _image_url(path: str) -> str:
+    """Return the absolute URL of the static image at ``path``, unhashed.
+
+    Not ``static()``: this email is sent by the task worker, whose headless
+    build runs no ``collectstatic`` (``bin/build_headless.sh``), so in
+    production it has no staticfiles manifest and ``static()`` raises for
+    every file. The website serves each collected file under its own name
+    as well as its hashed one, so the plain path loads in a mail client.
+
+    Args:
+        path: The file's path under ``STATIC_URL``, e.g. ``MARK_PATH``.
+
+    Returns:
+        The URL on ``SITE_BASE_URL``.
+
+    """
+    return _absolute(f"{settings.STATIC_URL.rstrip('/')}/{path}")
 
 
 def unsubscribe_token(account: Account) -> str:
@@ -212,9 +230,7 @@ def _chip_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         chip = f"{figure} {row.get('word', '')}" if figure else row.get("word", "")
         level = int(row.get("level") or 0)
         icon_url = (
-            _absolute(static(LEVEL_ICON_PATH.format(level=level)))
-            if 1 <= level <= 5
-            else ""
+            _image_url(LEVEL_ICON_PATH.format(level=level)) if 1 <= level <= 5 else ""
         )
         out.append(
             {**row, "chip": chip, "chip_bg": bg, "chip_fg": fg, "icon_url": icon_url}
@@ -237,9 +253,7 @@ def _snow_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for row in rows:
         level = int(row.get("level") or 0)
         icon_url = (
-            _absolute(static(LEVEL_ICON_PATH.format(level=level)))
-            if 1 <= level <= 5
-            else ""
+            _image_url(LEVEL_ICON_PATH.format(level=level)) if 1 <= level <= 5 else ""
         )
         out.append({**row, "icon_url": icon_url})
     return out
@@ -320,7 +334,7 @@ def send_alert_email(
             "release_line": line,
             "preheader": preheader,
             "day": day,
-            "mark_url": _absolute(static(MARK_PATH)),
+            "mark_url": _image_url(MARK_PATH),
         }
     reply_to = settings.ALERTS_REPLY_TO_EMAIL
     message = EmailMultiAlternatives(

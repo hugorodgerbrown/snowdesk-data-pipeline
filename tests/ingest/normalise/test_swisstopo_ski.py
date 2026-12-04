@@ -49,6 +49,50 @@ def test_a_big_endian_body_is_read() -> None:
     assert parse_gpkg_lines(header + body) == [[(5.0, 6.0)]]
 
 
+def _z_blob(lines: list[list[tuple[float, float]]], *, kind: int, extra: int) -> bytes:
+    """Return a MultiLineString blob whose points carry ``extra`` more ordinates.
+
+    The header has an XYZ envelope (code 2), as swisstopo's 2026 file does.
+    """
+    header = b"GP" + bytes([0, 0b0000_0101]) + struct.pack("<i", 2056)
+    header += struct.pack("<dddddd", 0, 0, 0, 0, 0, 0)
+    part_kind = kind - 3 if kind < 0x80000000 else (kind & ~0xFFFF) | 2
+    body = struct.pack("<BII", 1, kind, len(lines))
+    for line in lines:
+        body += struct.pack("<BII", 1, part_kind, len(line))
+        for x, y in line:
+            body += struct.pack("<dd", x, y) + struct.pack("<d", 1234.5) * extra
+    return header + body
+
+
+@pytest.mark.parametrize(
+    ("kind", "extra"),
+    [(1005, 1), (2005, 1), (3005, 2), (0x80000005, 1), (0xC0000005, 2)],
+    ids=["iso-z", "iso-m", "iso-zm", "ewkb-z", "ewkb-zm"],
+)
+def test_a_line_with_heights_is_read_in_two_dimensions(kind: int, extra: int) -> None:
+    """swisstopo's 17 November 2026 release: Z points, read as (x, y)."""
+    assert parse_gpkg_lines(_z_blob([LINE_A, LINE_B], kind=kind, extra=extra)) == [
+        LINE_A,
+        LINE_B,
+    ]
+
+
+def test_a_linestring_z_is_read() -> None:
+    """A bare LineString Z (1002) is one line, its heights dropped."""
+    header = b"GP" + bytes([0, 1]) + struct.pack("<i", 2056)
+    body = struct.pack("<BII", 1, 1002, 2) + struct.pack(
+        "<dddddd", 1.0, 2.0, 9.0, 3.0, 4.0, 9.0
+    )
+    assert parse_gpkg_lines(header + body) == [[(1.0, 2.0), (3.0, 4.0)]]
+
+
+def test_a_cut_off_line_with_heights_is_refused() -> None:
+    """A Z line whose last height is missing is truncated, not misread."""
+    with pytest.raises(GeometryError, match="truncated"):
+        parse_gpkg_lines(_z_blob([LINE_A], kind=1005, extra=1)[:-8])
+
+
 @pytest.mark.parametrize(
     ("blob", "message"),
     [

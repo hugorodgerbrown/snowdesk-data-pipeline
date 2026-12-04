@@ -165,26 +165,49 @@ class TestThroughMiddleware:
         assert response.content.decode() == "This form has expired"
 
 
-class TestOnTheAdminHost:
-    """SNOW-1612: under config.admin_urls, 403 and 404 skip the full-site page."""
+class TestOffTheMainSite:
+    """Under another host's URL conf, 403 and 404 skip the full-site page.
+
+    SNOW-1612's admin host, and the GPX Explorer's host and ``/gpx/``,
+    where a scanner's ``/.git/HEAD`` logged a failed render on every 404.
+    """
 
     @pytest.mark.parametrize(
         "handler", [errors.permission_denied, errors.page_not_found]
     )
+    @pytest.mark.parametrize(
+        "urlconf",
+        ["config.admin_urls", "apps.explorer.urls", "apps.explorer.prefixed_urls"],
+    )
     def test_goes_straight_to_the_shell_without_logging(
-        self, handler: Any, caplog: pytest.LogCaptureFixture
+        self, handler: Any, urlconf: str, caplog: pytest.LogCaptureFixture
     ) -> None:
         """No failed full-site render, so nothing at ERROR, and no database."""
-        from apps.core.admin_host import ADMIN_URLCONF
-
-        request = RequestFactory().get("/nowhere/")
-        request.urlconf = ADMIN_URLCONF
+        request = RequestFactory().get("/.git/HEAD")
+        request.urlconf = urlconf
         with mock.patch.object(errors, "render", side_effect=AssertionError):
             response = handler(request, Exception())
 
         assert response.status_code in {403, 404}
         assert response.content.decode().lstrip().startswith("<!DOCTYPE html>")
         assert response.content.decode() != errors._FALLBACK_HTML
+        assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+    def test_the_main_sites_own_conf_keeps_the_full_page(self) -> None:
+        """ROOT_URLCONF set explicitly is still the main site."""
+        request = RequestFactory().get("/nowhere/")
+        request.urlconf = "config.urls"
+        assert errors._on_main_site(request)
+
+    @pytest.mark.django_db
+    def test_a_404_on_the_explorer_host_logs_nothing(
+        self, client: Client, settings: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """End to end: the explorer host's 404 is the shell, with no ERROR."""
+        settings.EXPLORER_HOST = "gpx.testserver"
+        settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "gpx.testserver"]
+        response = client.get("/.git/HEAD", headers={"host": "gpx.testserver"})
+        assert response.status_code == 404
         assert not [r for r in caplog.records if r.levelname == "ERROR"]
 
 

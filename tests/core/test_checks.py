@@ -345,3 +345,34 @@ def test_open_meteo_pairing_check_is_registered() -> None:
     from django.core.checks import registry
 
     assert checks.check_open_meteo_key_host_pairing in registry.registry.get_checks()
+
+
+def test_csp_reset_raises_no_app_loading_warning() -> None:
+    """The boot-time CSP cache delete is silent: no RuntimeWarning on stderr.
+
+    Django 6 warns about a query during app loading; the scheduler's
+    children printed it on every run, into every failed command's Sentry
+    event. Simulated by making the cache delete emit that warning.
+    """
+    import warnings
+    from unittest import mock
+
+    from apps.core.apps import BootstrapTolerantCSPTrackerConfig
+
+    config = BootstrapTolerantCSPTrackerConfig("csp", __import__("csp"))
+
+    def delete(*args: object, **kwargs: object) -> None:
+        """Stand in for a DatabaseCache delete while apps are loading."""
+        warnings.warn(
+            "Accessing the database during app initialization is discouraged.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    with (
+        mock.patch("csp.policy.cache.delete", side_effect=delete),
+        warnings.catch_warnings(record=True) as caught,
+    ):
+        warnings.simplefilter("always")
+        config.reset()
+    assert not [w for w in caught if issubclass(w.category, RuntimeWarning)]

@@ -260,6 +260,8 @@ class TestDownloadFailedEvent:
                 ]
             },
             {"planned": 0, "ok": 0, "failed": 0},
+            {"answered": 0},
+            {"answered": 7},
         ],
     )
     def test_every_known_value_is_accepted(self, overrides: dict[str, object]) -> None:
@@ -277,6 +279,12 @@ class TestDownloadFailedEvent:
         """An unhashable value is refused, not a TypeError."""
         with pytest.raises(TelemetrySchemaError):
             parse_payload(_download_failed(**{field: value}))
+
+    @pytest.mark.parametrize("value", [-1, True, "1", None, 1.5])
+    def test_answered_must_be_a_count(self, value: object) -> None:
+        """``answered`` is optional, but a non-negative integer when sent."""
+        with pytest.raises(TelemetrySchemaError, match="answered"):
+            parse_payload(_download_failed(answered=value))
 
     @pytest.mark.parametrize("value", [["not-found"], {"kind": "not-found"}])
     def test_a_list_or_dict_as_a_failure_kind_is_refused(self, value: object) -> None:

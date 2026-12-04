@@ -16,6 +16,7 @@ import pytest
 import requests
 from django.test import override_settings
 
+from apps.ingest.sources import slf
 from apps.ingest.sources.slf import (
     fetch_bulletin_page,
     log_caaml_shape,
@@ -311,3 +312,46 @@ class TestResolveBaseUrl:
         assert mock_get.call_args[0][0] == (
             "https://aws.slf.ch/api/bulletin/caaml/v3/en/json"
         )
+
+
+class TestCutOffPages:
+    """A page cut off mid-transfer is asked for again (Sentry, 3 December 2026)."""
+
+    @patch("apps.ingest.sources.slf.time.sleep")
+    @patch("apps.ingest.sources.slf.requests.get")
+    def test_a_cut_off_page_is_fetched_again(
+        self, mock_get: MagicMock, mock_sleep: MagicMock
+    ) -> None:
+        """One ChunkedEncodingError, then the page: the page is returned."""
+        good = MagicMock()
+        good.json.return_value = []
+        mock_get.side_effect = [requests.exceptions.ChunkedEncodingError("cut"), good]
+        assert fetch_bulletin_page("en", 50, 0) == []
+        assert mock_get.call_count == 2
+        mock_sleep.assert_called_once_with(slf.RETRY_WAIT_SECONDS)
+
+    @patch("apps.ingest.sources.slf.time.sleep")
+    @patch("apps.ingest.sources.slf.requests.get")
+    def test_the_last_attempts_error_is_raised(
+        self, mock_get: MagicMock, mock_sleep: MagicMock
+    ) -> None:
+        """Every attempt cut off: the error reaches the pipeline run."""
+        mock_get.side_effect = requests.exceptions.ConnectionError("down")
+        with pytest.raises(requests.exceptions.ConnectionError):
+            fetch_bulletin_page("en", 50, 0)
+        assert mock_get.call_count == slf.FETCH_ATTEMPTS
+        assert mock_sleep.call_count == slf.FETCH_ATTEMPTS - 1
+
+    @patch("apps.ingest.sources.slf.time.sleep")
+    @patch("apps.ingest.sources.slf.requests.get")
+    def test_an_http_error_is_not_retried(
+        self, mock_get: MagicMock, mock_sleep: MagicMock
+    ) -> None:
+        """The API answered with an error: no second request."""
+        bad = MagicMock()
+        bad.raise_for_status.side_effect = requests.HTTPError("503")
+        mock_get.return_value = bad
+        with pytest.raises(requests.HTTPError):
+            fetch_bulletin_page("en", 50, 0)
+        assert mock_get.call_count == 1
+        mock_sleep.assert_not_called()

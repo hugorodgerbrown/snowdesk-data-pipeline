@@ -464,8 +464,9 @@
 
   /**
    * The telemetry event's properties for a failed or stopped run: the run
-   * kind, the stage and reason it failed with, the counts, and up to five
-   * failures as `{path, status, kind}` — paths only.
+   * kind, the stage and reason it failed with, the counts, how many of
+   * all its failures the server answered (`answered`: an HTTP status came
+   * back), and up to five failures as `{path, status, kind}` — paths only.
    *
    * @param {RunEntry} entry
    * @returns {Record<string, any>}
@@ -488,6 +489,9 @@
       planned: totals.planned,
       ok: totals.ok,
       failed: totals.failed,
+      answered: entry.failures.filter(function (f) {
+        return typeof f.status === 'number' && f.status > 0;
+      }).length,
       failures: entry.failures.slice(0, TELEMETRY_FAILURES).map(function (f) {
         return { path: telemetryPath(f.path), status: f.status, kind: f.kind };
       }),

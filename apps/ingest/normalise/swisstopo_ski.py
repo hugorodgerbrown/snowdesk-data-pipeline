@@ -63,6 +63,14 @@ LANGUAGES: tuple[str, ...] = ("de", "fr", "it", "en")
 _ENVELOPE_BYTES = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
 _WKB_LINESTRING = 2
 _WKB_MULTILINESTRING = 5
+# Extra ordinates per point, by the ISO WKB thousands digit: 1000 is Z,
+# 2000 is M, 3000 is ZM. swisstopo's 2026 release (17 November) carries a
+# height on every point, so its lines are 1002 and 1005.
+_ISO_EXTRA_ORDINATES = {0: 0, 1: 1, 2: 1, 3: 2}
+# The EWKB flags some writers set in the type's high bits instead.
+_EWKB_Z = 0x80000000
+_EWKB_M = 0x40000000
+_EWKB_SRID = 0x20000000
 
 
 class GeometryError(ValueError):
@@ -74,7 +82,8 @@ def parse_gpkg_lines(blob: bytes) -> list[list[tuple[float, float]]]:
 
     Reads the GeoPackage binary header (magic, version, flags, srs id, an
     optional envelope) and then the WKB body, which may be a LineString or
-    a MultiLineString. A Z or M ordinate is not expected and is refused.
+    a MultiLineString. A Z or M ordinate (ISO or EWKB) is read past and
+    dropped: the network is drawn and snapped to in two dimensions.
 
     Args:
         blob: The ``geom`` column's bytes.
@@ -91,33 +100,73 @@ def parse_gpkg_lines(blob: bytes) -> list[list[tuple[float, float]]]:
     envelope = _ENVELOPE_BYTES.get((blob[3] >> 1) & 0b111)
     if envelope is None:
         raise GeometryError("unknown envelope code")
-    body = memoryview(blob)[8 + envelope :]
+    return _read_wkb(memoryview(blob)[8 + envelope :], 0)[0]
 
-    def read(offset: int) -> tuple[list[list[tuple[float, float]]], int]:
-        """Read one WKB geometry at ``offset``; return its lines and the next offset."""
-        try:
-            order = "<" if body[offset] == 1 else ">"
-            kind = struct.unpack_from(order + "I", body, offset + 1)[0]
-            offset += 5
-            count = struct.unpack_from(order + "I", body, offset)[0]
-            offset += 4
-            if kind == _WKB_LINESTRING:
-                points = [
-                    struct.unpack_from(order + "dd", body, offset + 16 * i)
-                    for i in range(count)
-                ]
-                return [list(points)], offset + 16 * count
-            if kind == _WKB_MULTILINESTRING:
-                lines: list[list[tuple[float, float]]] = []
-                for _ in range(count):
-                    part, offset = read(offset)
-                    lines.extend(part)
-                return lines, offset
-        except (IndexError, struct.error) as exc:
-            raise GeometryError("truncated geometry") from exc
-        raise GeometryError(f"unsupported WKB type {kind}")
 
-    return read(0)[0]
+def _read_wkb(
+    body: memoryview, offset: int
+) -> tuple[list[list[tuple[float, float]]], int]:
+    """Read one WKB line geometry at ``offset``.
+
+    Args:
+        body: The WKB bytes, after the GeoPackage header.
+        offset: Where this geometry starts.
+
+    Returns:
+        Its lines of ``(x, y)`` pairs, and the offset just past it.
+
+    Raises:
+        GeometryError: It is cut off, or not a LineString or MultiLineString.
+
+    """
+    try:
+        order = "<" if body[offset] == 1 else ">"
+        raw = struct.unpack_from(order + "I", body, offset + 1)[0]
+        kind, extra = _wkb_kind(raw)
+        offset += 9 if raw & _EWKB_SRID else 5
+        count = struct.unpack_from(order + "I", body, offset)[0]
+        offset += 4
+        if kind == _WKB_LINESTRING:
+            stride = 8 * (2 + extra)
+            points = [
+                struct.unpack_from(order + "dd", body, offset + stride * i)
+                for i in range(count)
+            ]
+            end = offset + stride * count
+            if end > len(body):
+                raise GeometryError("truncated geometry")
+            return [list(points)], end
+        if kind == _WKB_MULTILINESTRING:
+            lines: list[list[tuple[float, float]]] = []
+            for _ in range(count):
+                part, offset = _read_wkb(body, offset)
+                lines.extend(part)
+            return lines, offset
+    except (IndexError, struct.error) as exc:
+        raise GeometryError("truncated geometry") from exc
+    raise GeometryError(f"unsupported WKB type {raw}")
+
+
+def _wkb_kind(raw: int) -> tuple[int, int]:
+    """Split a WKB geometry type into its base type and extra ordinates.
+
+    Args:
+        raw: The type word as read: ISO (``1002`` is LineString Z) or EWKB
+            (``0x80000002``).
+
+    Returns:
+        ``(base type, extra ordinates per point)``; the base type is
+        ``raw`` itself when it is not one this reads, so the caller names
+        it in the refusal.
+
+    """
+    if raw & (_EWKB_Z | _EWKB_M | _EWKB_SRID):
+        extra = (1 if raw & _EWKB_Z else 0) + (1 if raw & _EWKB_M else 0)
+        return raw & 0xFFFF, extra
+    thousands, base = divmod(raw, 1000)
+    if thousands in _ISO_EXTRA_ORDINATES:
+        return base, _ISO_EXTRA_ORDINATES[thousands]
+    return raw, 0
 
 
 def lv95_to_wgs84(easting: float, northing: float) -> tuple[float, float]:
