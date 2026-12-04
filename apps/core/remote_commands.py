@@ -49,6 +49,7 @@ from typing import Any
 
 from django.core.management import call_command, get_commands, load_command_class
 from django.core.management.base import CommandError
+from django.db.models import Q
 from django.utils import timezone
 from django_tasks import TaskContext, TaskResultStatus, task
 from django_tasks.backends.immediate import ImmediateBackend
@@ -94,8 +95,9 @@ _HIDDEN_OPTIONS: frozenset[str] = frozenset(
 MAX_ARGUMENTS: int = 20
 MAX_ARGUMENT_LENGTH: int = 200
 
-# A RUNNING register row older than this is a run whose process died, not
-# one in progress — prune_command_runs closes such rows at the same age.
+# A RUNNING register row or task older than this is a run whose process
+# died, not one in progress — prune_command_runs closes such rows at the
+# same age.
 STALE_AFTER: timedelta = timedelta(hours=6)
 
 # The lease enqueue_command holds while it checks and queues a command. It
@@ -307,18 +309,27 @@ def _already_running(name: str) -> bool:
 def _queued(name: str) -> bool:
     """Return whether a run_command task for ``name`` is waiting or running.
 
-    Only the database backend can be asked; any other answers False. This
-    read alone could be passed by two requests at once; ``enqueue_command``
-    asks it under the command's lease, so only one of them reaches the
-    enqueue.
+    Only the database backend can be asked; any other answers False. A
+    RUNNING task that started more than ``STALE_AFTER`` ago is a worker
+    stopped mid-run (a deploy replacing its instance), whose row nothing
+    will ever finish, so it no longer counts. This read alone could be
+    passed by two requests at once; ``enqueue_command`` asks it under the
+    command's lease, so only one of them reaches the enqueue.
     """
     if not isinstance(run_command_task.get_backend(), DatabaseBackend):
         return False
-    return DBTaskResult.objects.filter(
-        task_path=run_command_task.module_path,
-        status__in=[TaskResultStatus.READY, TaskResultStatus.RUNNING],
-        args_kwargs__kwargs__command=name,
-    ).exists()
+    live = Q(status=TaskResultStatus.READY) | Q(
+        status=TaskResultStatus.RUNNING,
+        started_at__gte=timezone.now() - STALE_AFTER,
+    )
+    return (
+        DBTaskResult.objects.filter(
+            task_path=run_command_task.module_path,
+            args_kwargs__kwargs__command=name,
+        )
+        .filter(live)
+        .exists()
+    )
 
 
 def enqueue_command(
