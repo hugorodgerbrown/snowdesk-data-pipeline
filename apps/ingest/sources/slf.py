@@ -18,6 +18,7 @@ with each bulletin stays in the host app.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 import requests
@@ -40,6 +41,18 @@ LANG = DEFAULT_LANG
 FIRST_PAGE_SIZE = 2
 PAGE_SIZE = 50
 REQUEST_TIMEOUT = 30  # seconds
+
+# A page whose body is cut off mid-transfer (ChunkedEncodingError, as on
+# 3 December 2026: "IncompleteRead(3835 bytes read, 261 more expected)")
+# or whose connection drops is asked for again, this many times in all,
+# waiting RETRY_WAIT_SECONDS times the attempt number in between. An HTTP
+# error status is not retried: the API answered.
+FETCH_ATTEMPTS = 3
+RETRY_WAIT_SECONDS = 2.0
+RETRYABLE_ERRORS: tuple[type[Exception], ...] = (
+    requests.exceptions.ChunkedEncodingError,
+    requests.exceptions.ConnectionError,
+)
 
 
 def resolve_base_url(base_url: str | None) -> str:
@@ -130,17 +143,46 @@ def fetch_bulletin_page(
         resolved_base,
     )
 
-    response = requests.get(
-        url,
-        params={"limit": limit, "offset": offset},
-        timeout=REQUEST_TIMEOUT,
-    )
+    response = _get_page(url, {"limit": limit, "offset": offset})
     response.raise_for_status()
 
     data: Any = response.json()
     bulletins = normalise_slf_response(data)
     log_caaml_shape(bulletins, resolved_base)
     return bulletins
+
+
+def _get_page(url: str, params: dict[str, int]) -> requests.Response:
+    """GET one page, asking again when its transfer is cut off.
+
+    Args:
+        url: The page's URL.
+        params: Its ``limit`` and ``offset``.
+
+    Returns:
+        The response, whatever its status.
+
+    Raises:
+        requests.RequestException: The last attempt's error, once
+            ``FETCH_ATTEMPTS`` have failed, or any error not retried.
+
+    """
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            return requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
+        except RETRYABLE_ERRORS as exc:
+            if attempt == FETCH_ATTEMPTS:
+                raise
+            logger.warning(
+                "SLF page %s %s cut off (attempt %d of %d), asking again: %s",
+                url,
+                params,
+                attempt,
+                FETCH_ATTEMPTS,
+                exc,
+            )
+            time.sleep(RETRY_WAIT_SECONDS * attempt)
+    raise AssertionError("unreachable")  # pragma: no cover — the loop returns or raises
 
 
 def log_caaml_shape(bulletins: list[dict[str, Any]], base_url: str) -> None:
