@@ -10849,8 +10849,9 @@
     // row claims is never filled (applyCountryFilters), so this changes the
     // day, not the colours.
     //
-    // One region is held at a time; a later ask replaces it, and a
-    // selection made meanwhile (a tap, a search pick) drops it.
+    // One region is held at a time; a later ask replaces it, and any
+    // selection or dismissal meanwhile (a tap, a search pick, a close, a
+    // back) drops it: the reader's own choice wins.
     let heldRegion = null;
     const countryOfRegion = (regionID) => {
       const code = String(regionID).slice(0, 2).toLowerCase();
@@ -10882,7 +10883,7 @@
         onMissing?.();
         return;
       }
-      heldRegion = { regionID, urlMode, selectedAtHold: selectedId };
+      heldRegion = { regionID, urlMode };
       ensureCountryLoaded(code, { boundaryOnly: !countryState[code] }).catch(() => {});
       if (!countryState[code]) loadCountryRatings(code).catch(() => {});
     };
@@ -10892,11 +10893,13 @@
       if (!ids.includes(heldRegion.regionID)) return;
       const held = heldRegion;
       heldRegion = null;
-      // Something else was chosen while the country loaded: that wins.
-      if (selectedId !== held.selectedAtHold) return;
       const feature = FEATURE_BY_REGION_ID[held.regionID];
       if (feature) showRegion(feature, held.urlMode);
     });
+    // Every selection and every dismissal announces itself here, so this
+    // is where a hold is dropped. A held region's own selection runs after
+    // the hold is already spent, so it never cancels itself.
+    document.addEventListener('snowdesk:region-selected', () => { heldRegion = null; });
 
     // Pin-positioning focus (static/js/map_placement_focus.js) clears every
     // app layer off the basemap while the user places a favourite, an
@@ -10917,6 +10920,8 @@
     // the map highlight) and keep the URL hash in sync. Called on genuine
     // empty-map-canvas taps and on back-button navigation.
     const clearSelectionDom = () => {
+      // SNOW-1625: a back past the selection is a dismissal too.
+      heldRegion = null;
       if (selectedId !== null) {
         setRegionEmphasis(map, selectedId, { selected: false });
         // triggerRepaint ensures the regions-line-selected layer (which reads

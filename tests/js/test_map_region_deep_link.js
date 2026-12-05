@@ -14,7 +14,8 @@
  *     country's regions land;
  *   - a link to tomorrow, which only France's ratings carry, lands on
  *     tomorrow whether or not a provider row claims France;
- *   - a region chosen another way while France loads is left alone;
+ *   - a region chosen another way while France loads is left alone, and
+ *     so is the empty map left by dismissing it;
  *   - `snowdesk:region-open` for a French region not yet loaded waits,
  *     and one no country carries still goes to its page.
  *
@@ -289,6 +290,21 @@ describe('a link to a region', () => {
     document.dispatchEvent(new CustomEvent('snowdesk:region-open', {
       detail: { region_id: 'CH-4115', href: '/map/#CH-4115' },
     }));
+    releaseFrance();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(record.selected).toEqual(['CH-4115']);
+  });
+
+  it('stays closed when a region chosen meanwhile is dismissed', async () => {
+    const { map, record, releaseFrance } = await bootAt('/map/#FR-10');
+    // A region selected straight through selectFeature, as a tap is, then
+    // dismissed: the help tour's show-and-release does both. Its hit is
+    // the region under the middle of the map — Switzerland's, feature 0.
+    map.queryRenderedFeatures = () => [{ id: 0 }];
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-show-region'));
+    document.dispatchEvent(new CustomEvent('snowdesk:map-help-release-region'));
+    // The dismissal steps history back; let that land before France does.
+    await new Promise((resolve) => setTimeout(resolve, 50));
     releaseFrance();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(record.selected).toEqual(['CH-4115']);
