@@ -513,6 +513,47 @@ _MAP_REDIRECT = RedirectView.as_view(
 )
 
 
+# SNOW-1590: the printed Verbier flier's utm tags, carried to either target
+# so fivebar counts the visit under the flier. The homepage treats a query of
+# attribution tags alone as no map state, so it renders rather than 301s.
+_VERBIER_FLIER_TAGS = "utm_source=flier&utm_medium=print&utm_campaign=verbier-2026"
+
+# SNOW-1590: the map flown to the resort. map.js strips only ``resort`` once
+# it has flown there, leaving the tags for fivebar's page tag.
+VERBIER_FLIER_TARGET = f"/map/?resort=verbier&{_VERBIER_FLIER_TAGS}"
+
+# SNOW-1623: the homepage, which says what Snowdesk is, for a reader coming
+# to the card cold.
+VERBIER_FLIER_HOME_TARGET = f"/?{_VERBIER_FLIER_TAGS}"
+
+# SNOW-1623: on sends the card to the homepage, off to the map on Verbier.
+# Seeded by apps/core/fixtures/waffle_switches.json; flipped in the admin or
+# with the ops MCP's set_switch, live on the next visit.
+VERBIER_CARD_SWITCH = "verbier_card_to_home"
+
+
+@never_cache
+def verbier_flier(request: HttpRequest) -> HttpResponseRedirect:
+    """
+    Send the Verbier flier's QR address on to its current target.
+
+    A temporary (302), never-cached redirect, by browsers or Cloudflare,
+    because the cards are printed and the target may change after they are
+    (SNOW-1590). The ``verbier_card_to_home`` switch picks the target
+    (SNOW-1623): the homepage when on, the map flown to Verbier when off.
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        A 302 to the homepage or the map, tagged for the flier.
+
+    """
+    if waffle.switch_is_active(VERBIER_CARD_SWITCH):
+        return HttpResponseRedirect(VERBIER_FLIER_HOME_TARGET)
+    return HttpResponseRedirect(VERBIER_FLIER_TARGET)
+
+
 def home(request: HttpRequest) -> HttpResponseBase:
     """
     Render the marketing homepage at ``/``.

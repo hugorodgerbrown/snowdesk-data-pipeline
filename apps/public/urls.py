@@ -9,9 +9,12 @@ URL structure:
   /map/                                        Interactive map (the app).
   /terms/                                      Permanent 301 redirect to
                                                /terms-of-service/ (SNOW-770).
-  /verbier                                     Temporary 302 to the map on
-                                               Verbier, tagged for the printed
-                                               flier's QR code (SNOW-1590).
+  /verbier                                     Temporary 302, tagged for the
+                                               printed flier's QR code
+                                               (SNOW-1590): the home page or
+                                               the map on Verbier, by the
+                                               verbier_card_to_home switch
+                                               (SNOW-1623). Any capitalisation.
   /today/                                      The Today page, where every
                                                alert lands: the day for each
                                                place the person follows;
@@ -80,7 +83,6 @@ resolver matches the literal suffixes first.
 """
 
 from django.urls import path, re_path
-from django.views.decorators.cache import never_cache
 from django.views.generic import RedirectView
 
 from apps.design_system import views as design_system_views
@@ -97,22 +99,15 @@ from .feeds import CountryBulletinFeed
 
 app_name = "public"
 
-# SNOW-1590: where the Verbier flier's QR code (https://snowdesk.info/verbier)
-# lands — the map flown to the resort, tagged so fivebar counts the visit
-# under the flier. fivebar's page tag reads the utm_* tags off the map's URL;
-# map.js strips only ``resort`` once it has flown there.
-VERBIER_FLIER_TARGET = (
-    "/map/?resort=verbier&utm_source=flier&utm_medium=print&utm_campaign=verbier-2026"
-)
-
 urlpatterns = [
-    # SNOW-1590: the Verbier flier's QR code. Temporary (302) and never
-    # cached, by browsers or Cloudflare, because the cards are printed and
-    # the target may change after they are. Both spellings match here so the
-    # slashless QR URL is one hop, not an APPEND_SLASH 301 then this.
+    # SNOW-1590: the Verbier flier's QR code; SNOW-1623 lets a switch pick
+    # its target. The per-letter classes match any capitalisation (the card
+    # may be typed as /Verbier) and, unlike an inline (?i), still reverse.
+    # Both slash spellings match here so the slashless QR URL is one hop,
+    # not an APPEND_SLASH 301 then this.
     re_path(
-        r"^verbier/?$",
-        never_cache(RedirectView.as_view(url=VERBIER_FLIER_TARGET, permanent=False)),
+        r"^[vV][eE][rR][bB][iI][eE][rR]/?$",
+        views.verbier_flier,
         name="verbier_flier",
     ),
     # The marketing homepage. A request carrying map query parameters (the
