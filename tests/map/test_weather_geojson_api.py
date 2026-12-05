@@ -28,6 +28,7 @@ from tests.factories import (
     FavouriteFactory,
     LocationFactory,
     MicroRegionFactory,
+    ResortFactory,
     ResortLocationFactory,
     WeatherFactory,
     weather_rows_from_days,
@@ -115,8 +116,8 @@ class TestPrivacy:
 class TestPayloadShape:
     """Four properties per feature, and no more."""
 
-    def test_a_feature_carries_exactly_the_four_declared_properties(self) -> None:
-        """No ``kind``, no ``resort_id``, no ``region_id``.
+    def test_a_feature_carries_exactly_the_six_declared_properties(self) -> None:
+        """No ``kind`` and no ``region_id``.
 
         Nothing on the map reads them, and a field every visitor downloads
         and no visitor sees is payload for nothing.
@@ -131,6 +132,8 @@ class TestPayloadShape:
             "short_id",
             "name",
             "elevation_m",
+            "resort_id",
+            "resort_name",
             "days",
         }
         assert feature["properties"]["elevation_m"] == 3328.0
@@ -139,6 +142,43 @@ class TestPayloadShape:
         assert feature["properties"]["short_id"] == location.short_id
         assert len(feature["properties"]["short_id"]) == 11
         assert str(location.pk) not in feature["properties"].values()
+
+    def test_a_resort_pin_names_its_resort(self) -> None:
+        """The map labels a resort's weather by name, drawn pin or not."""
+        resort = ResortFactory.create(name="Zermatt", latitude=46.02, longitude=7.75)
+        assert resort.location is not None
+        WeatherFactory.create(
+            location=resort.location, observed_on=timezone.localdate()
+        )
+
+        properties = _get()["features"][0]["properties"]
+
+        assert properties["resort_id"] == resort.slug
+        assert properties["resort_name"] == "Zermatt"
+
+    def test_a_point_that_is_no_resort_pin_names_none(self) -> None:
+        """A region centroid or a linked point carries empty strings."""
+        linked = LocationFactory.create(name="Mont Fort")
+        ResortLocationFactory.create(location=linked)
+        MicroRegionFactory.create(centroid_location=LocationFactory.create(name="C"))
+
+        for properties in _properties_by_name(_get()).values():
+            assert properties["resort_id"] == ""
+            assert properties["resort_name"] == ""
+
+    def test_a_shared_pin_is_named_by_its_first_resort_by_name(self) -> None:
+        """Two resorts on one Location: the first by name, as standing_at."""
+        first = ResortFactory.create(name="Arolla", latitude=46.02, longitude=7.48)
+        ResortFactory.create(name="Zinal", location=first.location)
+
+        assert _get()["features"][0]["properties"]["resort_name"] == "Arolla"
+
+    def test_a_retired_resort_does_not_name_its_pin(self) -> None:
+        """A retired resort is off every public surface, the label too."""
+        live = ResortFactory.create(name="Live", latitude=46.02, longitude=7.48)
+        ResortFactory.create(name="Aaa retired", location=live.location, retired=True)
+
+        assert _get()["features"][0]["properties"]["resort_name"] == "Live"
 
     def test_geometry_is_lon_lat(self) -> None:
         """GeoJSON ordering is [longitude, latitude] per RFC 7946."""
@@ -255,15 +295,15 @@ class TestCaching:
         generated_at = datetime.datetime.fromisoformat(response["X-Data-Generated-At"])
         assert abs((generated_at - older).total_seconds()) < 1
 
-    def test_the_payload_is_cached_under_the_v3_key(self) -> None:
-        """SNOW-1343 changed the day shape, so a v2 entry must not be served."""
+    def test_the_payload_is_cached_under_the_v4_key(self) -> None:
+        """Features gained resort names, so a v3 entry must not be served."""
         today = timezone.localdate().isoformat()
-        cache.set(f"weather-geojson:v2:{today}", ({"stale": True}, None))
+        cache.set(f"weather-geojson:v3:{today}", ({"stale": True}, None))
 
         payload = _get()
 
         assert "stale" not in payload
-        assert cache.get(f"weather-geojson:v3:{today}") is not None
+        assert cache.get(f"weather-geojson:v4:{today}") is not None
 
 
 @pytest.mark.django_db

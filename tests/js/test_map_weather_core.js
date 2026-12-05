@@ -27,11 +27,22 @@ import '../../static/js/map_weather_core.js';
 
 const core = window.pwaWeatherCore;
 
-function makeFeature(days, { lon = 7.4, lat = 46.1, elevation = 1500, id = 1 } = {}) {
+function makeFeature(
+  days,
+  { lon = 7.4, lat = 46.1, elevation = 1500, id = 1, resort = null } = {},
+) {
   return {
     type: 'Feature',
     geometry: { type: 'Point', coordinates: [lon, lat] },
-    properties: { short_id: id, name: 'Station', elevation_m: elevation, days },
+    properties: {
+      short_id: id,
+      name: 'Station',
+      elevation_m: elevation,
+      // The feed names the resort a point is the pin of, "" for any other.
+      resort_id: resort ? resort.toLowerCase() : '',
+      resort_name: resort || '',
+      days,
+    },
   };
 }
 
@@ -291,6 +302,57 @@ describe('collapseToLowest', () => {
     }
   });
 
+  it("keeps a resort's point over a lower point that is not a resort's", () => {
+    // Zoomed out, Zermatt's own weather must not vanish behind an unnamed
+    // region centroid lower down the valley.
+    const centroid = makeFeature({}, { lon: 7.8, lat: 46.2, elevation: 1100, id: 'centroid' });
+    const zermatt = makeFeature({}, {
+      lon: 7.75, lat: 46.02, elevation: 1620, id: 'zermatt', resort: 'Zermatt',
+    });
+
+    for (const features of [[centroid, zermatt], [zermatt, centroid]]) {
+      const collapsed = core.collapseToLowest(
+        { type: 'FeatureCollection', features },
+        0.3,
+      );
+      expect(collapsed.features.map((f) => f.properties.short_id)).toEqual(['zermatt']);
+    }
+  });
+
+  it('keeps a point with a reading for the day over a resort without one', () => {
+    // The layer drops a point with no reading, so a winner without one
+    // would blank the whole cluster.
+    const DATE = '2026-12-05';
+    const centroid = makeFeature(
+      { [DATE]: { code: 3, icon: 'cloudy.svg', tmax: 2 } },
+      { lon: 7.8, lat: 46.2, elevation: 1100, id: 'centroid' },
+    );
+    const zermatt = makeFeature({}, {
+      lon: 7.75, lat: 46.02, elevation: 1620, id: 'zermatt', resort: 'Zermatt',
+    });
+
+    for (const features of [[centroid, zermatt], [zermatt, centroid]]) {
+      const collapsed = core.collapseToLowest(
+        { type: 'FeatureCollection', features },
+        0.3,
+        DATE,
+      );
+      expect(collapsed.features.map((f) => f.properties.short_id)).toEqual(['centroid']);
+    }
+  });
+
+  it("keeps the lowest of two resorts' points", () => {
+    const high = makeFeature({}, { lon: 7.4, lat: 46.1, elevation: 2000, id: 'high', resort: 'High' });
+    const low = makeFeature({}, { lon: 7.41, lat: 46.1, elevation: 1200, id: 'low', resort: 'Low' });
+
+    const collapsed = core.collapseToLowest(
+      { type: 'FeatureCollection', features: [high, low] },
+      0.1,
+    );
+
+    expect(collapsed.features[0].properties.short_id).toBe('low');
+  });
+
   it('keeps stations further apart than the radius separate', () => {
     const fc = {
       type: 'FeatureCollection',
@@ -442,6 +504,41 @@ describe('markResortPins', () => {
     });
 
     expect(marked.features.map((f) => f.properties.at_resort)).toEqual([true, false]);
+  });
+
+  it("names a resort's station whose pin is not drawn, centred on its point", () => {
+    // Since SNOW-1504 only saved resorts are drawn, so Zermatt's own
+    // weather would otherwise read as an anonymous "4° / 1620 m".
+    const DATE = '2026-12-05';
+    const fc = core.projectFeatureCollectionForDate({
+      type: 'FeatureCollection',
+      features: [makeFeature({ [DATE]: { code: 3, icon: 'cloudy.svg', tmax: 4 } }, {
+        lon: 7.747, lat: 46.022, elevation: 1620, resort: 'Zermatt',
+      })],
+    }, DATE);
+
+    const [zermatt] = core.markResortPins(fc, null).features.map((f) => f.properties);
+
+    expect(zermatt.at_resort).toBe(false);
+    expect(zermatt.resort_id).toBe('zermatt');
+    expect(zermatt.resort_name).toBe('Zermatt');
+    expect([zermatt.label_break, zermatt.label_name, zermatt.elev_mark, zermatt.label_elev])
+      .toEqual(['\n', 'Zermatt ·', '', '1620 m']);
+  });
+
+  it("names a drawn pin's station by the drawn resort", () => {
+    const fc = {
+      type: 'FeatureCollection',
+      features: [makeFeature({}, { lon: 7.48194, lat: 46.02404, resort: 'Arolla' })],
+    };
+
+    const marked = core.markResortPins(fc, {
+      type: 'FeatureCollection',
+      features: [pin(7.48194, 46.02404)],
+    });
+
+    expect(marked.features[0].properties.at_resort).toBe(true);
+    expect(marked.features[0].properties.resort_id).toBe('arolla');
   });
 
   it('flags nothing when no resort pins are drawn', () => {
