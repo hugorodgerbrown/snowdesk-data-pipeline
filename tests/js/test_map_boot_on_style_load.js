@@ -12,6 +12,9 @@
  * The suite fires `style.load` alone and expects the regions source and its
  * fill layer; then fires `load` and a second `style.load` (a basemap swap)
  * and expects the boot not to run again.
+ *
+ * SNOW-1624: the same first `style.load` marks <html> `data-map-started`,
+ * which stands down the boot watchdog (static/js/map_boot_watchdog.js).
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -169,6 +172,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  document.documentElement.removeAttribute('data-map-started');
   vi.unstubAllGlobals();
   localStorage.clear();
   delete globalThis.maplibregl;
@@ -177,12 +181,17 @@ afterAll(() => {
 describe('the map boot', () => {
   it('installs the choropleth at style.load, before the basemap has loaded', async () => {
     expect(mapStub.getLayer('regions-fill')).toBeNull();
+    expect(document.documentElement.hasAttribute('data-map-started')).toBe(false);
 
     await fire(mapStub, 'style.load');
 
     expect(mapStub.loaded()).toBe(false);
     expect(mapStub.getSource('regions')).not.toBeNull();
     expect(mapStub.getLayer('regions-fill')).not.toBeNull();
+  });
+
+  it('marks <html> data-map-started for the boot watchdog', () => {
+    expect(document.documentElement.hasAttribute('data-map-started')).toBe(true);
   });
 
   it('does not run again when load fires', async () => {

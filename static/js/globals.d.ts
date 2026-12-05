@@ -535,6 +535,41 @@ interface Window {
     isOn: () => boolean;
     set: (on: boolean) => void;
   };
+  /** static/js/map_boot_watchdog_core.js — the map boot watchdog's rules: deadlines, the reload guard and the stall envelope (SNOW-1624). */
+  pwaMapBootWatchdogCore?: {
+    STALL_MS: number;
+    RELOAD_MS: number;
+    ATTRIBUTE: string;
+    EVENT: string;
+    PULSE_CLASS: string;
+    isStalled: (elapsedMs: number, started: boolean) => boolean;
+    autoReloadDue: (state: {
+      elapsedMs: number;
+      started: boolean;
+      tapped: boolean;
+      marked: boolean;
+    }) => boolean;
+    roundelState: (state: {
+      stalled: boolean;
+      started: boolean;
+      always: boolean;
+    }) => { hidden: boolean; pulsing: boolean };
+    markKey: (path: string) => string;
+    hasMark: (storage: Storage | null, path: string) => boolean;
+    setMark: (storage: Storage | null, path: string) => boolean;
+    clearMark: (storage: Storage | null, path: string) => void;
+    telemetryEnabled: (content: string | null) => boolean;
+    buildEnvelope: (input: {
+      path: string;
+      elapsedMs: number;
+      clientVersion: string;
+      now: Date;
+    }) => object;
+  };
+  /** static/js/map_boot_watchdog.js — the map boot watchdog on /map/: reload(), its one way to reload (SNOW-1624). */
+  pwaMapBootWatchdog?: {
+    reload: () => void;
+  };
   /** static/js/explorer_3d.js — the GPX Explorer's 3D view: attach(map, options) binds the 3D | 2D switch to one map and returns its detach (SNOW-1543). */
   pwaExplorer3d?: {
     attach: (map: any, options: {

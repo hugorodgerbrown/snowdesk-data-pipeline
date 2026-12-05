@@ -10220,6 +10220,9 @@
       started = true;
       map.off('style.load', start);
       map.off('load', start);
+      // SNOW-1624: tell the boot watchdog (map_boot_watchdog.js) the map
+      // has started, which stands down its reload roundel.
+      document.documentElement.dataset.mapStarted = '';
       return boot();
     };
     map.on('style.load', start);
