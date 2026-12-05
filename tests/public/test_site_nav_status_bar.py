@@ -11,6 +11,8 @@ Covers:
     layer behind it (a masked backdrop blur); the map keeps its solid bar.
   - Nothing positioned inside the map adds the top inset again: the header
     has already absorbed it. Only viewport-measured values do.
+  - What else hangs from the top of the screen clears the bar too: the
+    danger calendar sheet and the mutation-queue toast banner.
 
 No browser here runs standalone, so the stylesheets are read as text.
 """
@@ -103,3 +105,20 @@ class TestTheStylesheet:
         assert [use.strip() for use in uses] == [
             "--map-sheet-top: calc(env(safe-area-inset-top, 0px) + 116px)"
         ]
+
+    def test_the_danger_calendar_clears_the_status_bar(self) -> None:
+        """The season sheet hangs from the top of the screen, as the header does."""
+        css = _uncommented(MAIN_CSS)
+        body = css.split(".season-sheet {", 1)[1].split("}", 1)[0]
+        assert "padding-top: env(safe-area-inset-top, 0px)" in body
+
+    def test_the_toast_banner_clears_the_status_bar(self) -> None:
+        """The mutation-queue banner drops from the top edge, so it pads too."""
+        css = _uncommented(MAIN_CSS)
+        body = css.split(".pt-status-bar {", 1)[1].split("}", 1)[0]
+        assert "calc(env(safe-area-inset-top, 0px) + 0.75rem)" in body
+        banner = (
+            Path(settings.BASE_DIR) / "templates" / "includes" / "_toast_banner.html"
+        ).read_text(encoding="utf-8")
+        assert "fixed inset-x-0 top-0" in banner
+        assert "pb-3 pt-status-bar" in banner
