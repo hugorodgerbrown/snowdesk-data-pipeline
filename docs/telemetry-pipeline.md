@@ -1,6 +1,6 @@
 ---
 name: telemetry-pipeline
-description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED, pwa.download.failed, map.boot_stalled
+description: First-party telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED, pwa.download.failed, map.boot_stalled
 status: current
 last-reviewed: 2026-12-05
 ---

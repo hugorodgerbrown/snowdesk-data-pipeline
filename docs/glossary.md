@@ -2,7 +2,7 @@
 name: glossary
 description: Domain term → code symbol map — CAAML, DPBRA, massif, Bulletin/RegionBulletin, render model, day rating, sentinels, Location, Weather
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-05
 ---
 
 # Glossary — domain terms to code symbols
@@ -370,6 +370,7 @@ Which coordinate on which model is exact, approximate or derived:
 | Roundel open state | A roundel inverted — ink ground, card-coloured glyph — while its panel is open, and only then; one at a time. Not help mode, the tour or a drawn layer (SNOW-1516) | `[aria-expanded="true"]` block in `static/css/map.css`; `saved_panel.js` paints the four Saved roundels; [decision](decisions/an-open-panel-inverts-its-roundel.md) |
 | Form panel | A map panel holding a task (report, add or rename favourite, sign in). No detents and no drag-to-close, so a stray swipe never discards input (the shared ×, Escape and outside-tap dismissals still do) | `_overlay_sheet.html` without `detents`; [design-system.md](design-system.md#map-panels-what-opened-it-decides-its-shape) |
 | Overlay exclusivity | The rule that one map overlay is open at a time, so opening any closes the rest — held in one registry rather than pairwise by each surface (SNOW-658) | `window.pwaMapOverlays` in `static/js/map_overlay_exclusivity.js` |
+| Map boot watchdog | What notices a `/map/` that never starts (SNOW-1624): 10 s after the page began to parse with no `data-map-started` on `<html>` (set by map.js's `onFirstStyleLoad`), the header's reload roundel shows and pulses and one `map.boot_stalled` beacon goes; 10 s later, untapped, the page reloads itself once per tab and path (a sessionStorage mark). A late start puts it all back. The `map_reload_roundel` switch keeps the roundel on show, unpulsed, as a manual refresh | `static/js/map_boot_watchdog.js`; `window.pwaMapBootWatchdogCore` in `static/js/map_boot_watchdog_core.js`; `#map-reload-roundel` in `public/partials/_map_header_controls.html`; `RELOAD_ROUNDEL_SWITCH` in `apps/map/views.py` |
 | Day steps | The ‹ › buttons either side of the map's date control, moving one day within the calendar's range (SNOW-1195) | `#map-day-prev` / `#map-day-next`, `static/js/map_day_nav.js` |
 | Hold to place | Holding a finger still on the map for half a second (or right-clicking on a desktop) drops the place pin there; the reader moves the map to fine-tune, then the hold bar's Save pin or Report hands the point to the new-pin or report form, and its × puts the map back (SNOW-1485) | `static/js/map_hold.js`; `window.pwaMapHoldCore` in `static/js/map_hold_core.js`; `#map-hold-bar` and `templates/includes/_map_hold_bar.html`; `createAt` / `reportAt` on `window.pwaFavouritesSheet` / `window.pwaReportSheet` |
 | Forecast window | The days the weather layer has data for, today onward; outside them the layers menu's weather row says "Forecast only: {first}–{last}" (SNOW-1196) | `window.pwaWeatherWindow` in `static/js/map.js`, `static/js/map_weather_window.js` |
