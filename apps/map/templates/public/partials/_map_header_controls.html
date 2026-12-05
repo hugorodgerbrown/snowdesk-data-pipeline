@@ -7,10 +7,16 @@ Included by includes/nav.html when it is handed ``map_controls`` (only
 /map/ does), at the head of #nav-controls, and by the component library at
 /_components/?slug=map-header-controls.
 
-Three roundels, each a .nav-roundel (src/css/main.css) with a 20px glyph,
+Four roundels, each a .nav-roundel (src/css/main.css) with a 20px glyph,
 the same 40px raised disc as every other top bar control, in the order
 the header reads them left to right:
 
+* #map-reload-roundel — reload the page (SNOW-1624). Hidden at rest.
+  static/js/map_boot_watchdog.js shows it, pulsing, when the map has not
+  started 10 s after the page began to parse, and a press reloads. With
+  the map_reload_roundel switch on it is drawn on show, without the
+  pulse (``data-reload-always``), as a manual refresh. Its accessible
+  name is "Reload"; it carries no text.
 * #map-full-compass — the map's compass needle (_map_compass.html again),
   drawn only while full map is on AND the map is turned. A press turns the
   map back to north.
@@ -32,12 +38,27 @@ and <html> never carries data-full-map):
                 glyph and the locate roundel), as the script would.
   rotated     — bool: with full_map_on, also draw the compass, as on a
                 turned map.
+  reload_roundel_always — bool: draw the reload roundel on show, without
+                the pulse (the map_reload_roundel switch; /map/ passes it).
+  reload_stalled — bool: draw the reload roundel on show and pulsing, as
+                the watchdog leaves it on a map that has not started.
 {% endcomment %}
 <div
     class="map-header-controls flex items-center gap-1.5"
     {% if full_map_on %}data-demo-full-map{% endif %}
     {% if rotated %}data-demo-rotated{% endif %}
 >
+    <button
+        id="map-reload-roundel"
+        type="button"
+        class="nav-roundel hover-affordance{% if reload_stalled %} map-reload-roundel--pulse{% endif %}"
+        aria-label='{% trans "Reload" %}'
+        data-testid="map-reload-roundel"
+        {% if reload_roundel_always %}data-reload-always{% endif %}
+        {% if not reload_roundel_always and not reload_stalled %}hidden{% endif %}
+    >
+        {% include "includes/_icon_refresh.html" with size=20 only %}
+    </button>
     {% include "public/partials/_map_compass.html" with compass_id="map-full-compass" compass_class="nav-roundel" compass_size=20 %}
     <button
         id="map-full-locate"

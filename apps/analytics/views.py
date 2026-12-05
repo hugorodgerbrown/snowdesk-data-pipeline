@@ -59,6 +59,8 @@ FAILURE_EVENTS: frozenset[str] = frozenset(
         "pwa.storage.evicted_probable",
         "map.basemap.record_write_failed",
         "pwa.download.failed",
+        # SNOW-1624: the map never started (static/js/map_boot_watchdog.js).
+        "map.boot_stalled",
     }
 )
 

@@ -55,6 +55,13 @@ restores full map from localStorage in the head, before the first paint.
           // No stored choice reachable: the controls stay on show.
         }
     </script>
+    {# SNOW-1624: the map boot watchdog. Parser-blocking on purpose, no    #}
+    {# defer: its first 10 s deadline counts from here, as the page begins #}
+    {# to parse, because what stalls a map is often a script that never   #}
+    {# arrived. Two small dependency-free files, the core first; only the  #}
+    {# reload roundel's binding waits for DOMContentLoaded.                #}
+    <script src="{% static 'js/map_boot_watchdog_core.js' %}"></script>
+    <script src="{% static 'js/map_boot_watchdog.js' %}"></script>
     {# Warm the basemap connection before anything asks for it. MapLibre only #}
     {# requests the style JSON once map.js has been fetched, parsed and run,  #}
     {# so the DNS + TCP + TLS handshake to the tile host would otherwise      #}

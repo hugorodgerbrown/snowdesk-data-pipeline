@@ -7655,10 +7655,23 @@ html[data-full-map] body {
    - below 382px with five roundels: signed in and staff (the cog), or
      signed in on a turned map;
    - below 428px with six: staff on a turned map.
-   Signed out never reaches five: Sign in is hidden above. */
+   Signed out reaches five only with the reload roundel (below): Sign in is
+   hidden above.
+
+   SNOW-1624: the reload roundel adds one more whenever it shows, stalled
+   and pulsing or kept on show by the map_reload_roundel switch, so each
+   case above moves up one threshold while it does:
+   - below 382px with five: signed in, or signed out on a turned map;
+   - below 428px with six: staff, or signed in on a turned map;
+   - below 474px with seven: staff on a turned map;
+   and, outside full map (no Locate me), staff's five: the toggle, the
+   network menu, the avatar, the cog and the reload, below 382px. */
 @media (max-width: 381.98px) {
     html[data-full-map] nav:has(#admin-menu-toggle) .nav-wordmark-words,
-    html[data-full-map] nav:has(#subscriber-menu-toggle):has(#map-full-compass[data-rotated]) .nav-wordmark-words {
+    html[data-full-map] nav:has(#subscriber-menu-toggle):has(#map-full-compass[data-rotated]) .nav-wordmark-words,
+    html[data-full-map] nav:has(#subscriber-menu-toggle):has(#map-reload-roundel:not([hidden])) .nav-wordmark-words,
+    html[data-full-map] nav:has(#nav-sign-in):has(#map-full-compass[data-rotated]):has(#map-reload-roundel:not([hidden])) .nav-wordmark-words,
+    html:not([data-full-map]) nav:has(#admin-menu-toggle):has(#map-reload-roundel:not([hidden])) .nav-wordmark-words {
         position: absolute;
         width: 1px;
         height: 1px;
@@ -7669,13 +7682,59 @@ html[data-full-map] body {
 }
 
 @media (max-width: 427.98px) {
-    html[data-full-map] nav:has(#admin-menu-toggle):has(#map-full-compass[data-rotated]) .nav-wordmark-words {
+    html[data-full-map] nav:has(#admin-menu-toggle):has(#map-full-compass[data-rotated]) .nav-wordmark-words,
+    html[data-full-map] nav:has(#admin-menu-toggle):has(#map-reload-roundel:not([hidden])) .nav-wordmark-words,
+    html[data-full-map] nav:has(#subscriber-menu-toggle):has(#map-full-compass[data-rotated]):has(#map-reload-roundel:not([hidden])) .nav-wordmark-words {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
         white-space: nowrap;
+    }
+}
+
+@media (max-width: 473.98px) {
+    html[data-full-map] nav:has(#admin-menu-toggle):has(#map-full-compass[data-rotated]):has(#map-reload-roundel:not([hidden])) .nav-wordmark-words {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* SNOW-1624: the header's reload roundel pulses while the map has not
+   started (static/js/map_boot_watchdog.js adds the class). A soft accent
+   ring swells out from the disc and fades, drawn on ::after so the
+   roundel's own glass shadow stays put. Reduced motion: the ring holds
+   still at its first frame. Hidden at rest by the `hidden` attribute,
+   which Tailwind's preflight makes win over .nav-roundel's display. */
+.map-reload-roundel--pulse::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: map-reload-pulse 1.6s ease-out infinite;
+}
+
+@keyframes map-reload-pulse {
+    0% {
+        box-shadow: 0 0 0 0 var(--color-accent);
+        opacity: 0.7;
+    }
+    100% {
+        box-shadow: 0 0 0 10px var(--color-accent);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-reload-roundel--pulse::after {
+        animation: none;
+        box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 6px var(--color-accent-tint);
     }
 }
 

@@ -6,16 +6,26 @@ renders the editors' bar with the queue's counter, the three endpoints on
 its panel, the candidate's sheet and its strings, the review's scripts (the
 core first) and the "Places to review" row of the overlay tuning panel. For
 everyone else, the same URL is the normal map.
+
+SNOW-1624: the header's reload roundel, hidden unless the
+``map_reload_roundel`` switch keeps it on show without the pulse, first in
+the header's map controls; and the boot watchdog's two scripts, loaded in
+<head> without defer so its deadline counts from the parse.
 """
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 import pytest
+from django.conf import settings
 from django.test import Client
 from django.urls import reverse
+from waffle.testutils import override_switch
 
+from apps.map.views import RELOAD_ROUNDEL_SWITCH
 from tests.factories import UserFactory
 
 pytestmark = pytest.mark.django_db
@@ -87,3 +97,72 @@ def test_the_other_editors_have_no_tuning_row_for_the_dots() -> None:
     content = client.get(reverse("public:map") + "?edit=locations").content.decode()
     assert 'id="map-layer-tuning-editPlacesFrom"' not in content
     assert 'href="/map/?edit=places"' in content
+
+
+# ── The reload roundel and the boot watchdog (SNOW-1624) ─────────────────────
+
+
+def _reload_roundel(content: str) -> str:
+    """Return the reload roundel's open tag on the rendered page."""
+    match = re.search(r'<button\s+id="map-reload-roundel".*?>', content, re.S)
+    assert match, "no #map-reload-roundel"
+    return match.group(0)
+
+
+def test_the_reload_roundel_is_hidden_with_the_switch_off() -> None:
+    """Off, it is rendered hidden, unpulsed, for the watchdog to show."""
+    with override_switch(RELOAD_ROUNDEL_SWITCH, active=False):
+        content = Client().get(reverse("public:map")).content.decode()
+    tag = _reload_roundel(content)
+    assert re.search(r"\shidden[\s>]", tag)
+    assert "data-reload-always" not in tag
+    assert "map-reload-roundel--pulse" not in tag
+    assert re.search(r"aria-label=['\"]Reload['\"]", tag)
+    assert "nav-roundel" in tag
+
+
+def test_the_reload_roundel_shows_without_the_pulse_with_the_switch_on() -> None:
+    """On, it is on show for good as a manual refresh, and does not pulse."""
+    with override_switch(RELOAD_ROUNDEL_SWITCH, active=True):
+        content = Client().get(reverse("public:map")).content.decode()
+    tag = _reload_roundel(content)
+    assert not re.search(r"\shidden[\s>]", tag)
+    assert "data-reload-always" in tag
+    assert "map-reload-roundel--pulse" not in tag
+
+
+def test_the_reload_roundel_comes_first_in_the_header_controls() -> None:
+    """Left of Full map, inside #nav-controls."""
+    content = Client().get(reverse("public:map")).content.decode()
+    controls = content.index('id="nav-controls"')
+    assert controls < content.index('id="map-reload-roundel"')
+    assert content.index('id="map-reload-roundel"') < content.index(
+        'id="map-full-toggle"'
+    )
+
+
+def test_other_pages_have_no_reload_roundel() -> None:
+    """The header elsewhere is unchanged."""
+    content = Client().get(reverse("public:home")).content.decode()
+    assert 'id="map-reload-roundel"' not in content
+    assert "map_boot_watchdog" not in content
+
+
+def test_the_watchdog_loads_in_the_head_without_defer() -> None:
+    """Both scripts parse-blocking in <head>, the core first."""
+    content = Client().get(reverse("public:map")).content.decode()
+    head = content[: content.index("<body")]
+    tags = re.findall(r"<script[^>]*map_boot_watchdog[^>]*>", head)
+    assert len(tags) == 2, tags
+    assert "map_boot_watchdog_core.js" in tags[0]
+    assert "map_boot_watchdog.js" in tags[1]
+    for tag in tags:
+        assert "defer" not in tag
+        assert "async" not in tag
+
+
+def test_the_switch_is_seeded_off() -> None:
+    """The manifest keeps the switch (sync deletes any it does not name), off."""
+    manifest = Path(settings.BASE_DIR) / "apps/core/fixtures/waffle_switches.json"
+    switches = {s["name"]: s for s in json.loads(manifest.read_text())["switches"]}
+    assert switches[RELOAD_ROUNDEL_SWITCH]["active"] is False

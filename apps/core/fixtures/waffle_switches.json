@@ -79,6 +79,11 @@
       "name": "verbier_card_to_home",
       "note": "SNOW-1623: where the printed Verbier card's link, snowdesk.info/verbier, lands. On: the home page, which explains Snowdesk. Off: the map flown to Verbier (SNOW-1590). Either way the flier's utm tags go along, so fivebar counts the visit. Takes effect on the next visit; no deploy.",
       "active": true
+    },
+    {
+      "name": "map_reload_roundel",
+      "note": "SNOW-1624: keeps the reload roundel in /map/'s header all the time, without the pulse, as a manual refresh. Off: it shows (and pulses) only when the map has not started 10 s after opening. Takes effect on the next visit; no deploy.",
+      "active": false
     }
   ]
 }

@@ -1290,3 +1290,43 @@ class TestNavTopBarRoundels:
             assert "html[data-full-map]" in block
             assert "display: none" not in block
             assert "clip-path: inset(50%);" in block
+
+    def test_the_reload_roundel_moves_each_case_up_a_threshold(self) -> None:
+        """SNOW-1624: while #map-reload-roundel shows, it counts as a roundel.
+
+        Five below 382px (signed in; signed out on a turned map; staff
+        outside full map), six below 428px (staff; signed in on a turned
+        map), seven below 474px (staff on a turned map).
+        """
+        css = Path(django_settings.BASE_DIR, "static/css/map.css").read_text()
+        shown = ":has(#map-reload-roundel:not([hidden]))"
+        blocks = {
+            width: re.search(
+                rf"@media \(max-width: {re.escape(width)}px\) \{{(.*?)\n\}}", css, re.S
+            )
+            for width in ("381.98", "427.98", "473.98")
+        }
+        expected = {
+            "381.98": (
+                f"html[data-full-map] nav:has(#subscriber-menu-toggle){shown}",
+                "html[data-full-map] nav:has(#nav-sign-in)"
+                f":has(#map-full-compass[data-rotated]){shown}",
+                f"html:not([data-full-map]) nav:has(#admin-menu-toggle){shown}",
+            ),
+            "427.98": (
+                f"html[data-full-map] nav:has(#admin-menu-toggle){shown}",
+                "html[data-full-map] nav:has(#subscriber-menu-toggle)"
+                f":has(#map-full-compass[data-rotated]){shown}",
+            ),
+            "473.98": (
+                "html[data-full-map] nav:has(#admin-menu-toggle)"
+                f":has(#map-full-compass[data-rotated]){shown}",
+            ),
+        }
+        for width, selectors in expected.items():
+            block = blocks[width]
+            assert block is not None, width
+            for selector in selectors:
+                assert f"{selector} .nav-wordmark-words" in block.group(1), selector
+            assert "display: none" not in block.group(1)
+            assert "clip-path: inset(50%);" in block.group(1)

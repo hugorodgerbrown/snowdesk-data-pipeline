@@ -240,6 +240,30 @@ class TestReceiverAcceptsValidPayload:
             )
         assert logger.log.call_args.args[0] == logging.WARNING
 
+    def test_map_boot_stalled_is_accepted_and_logged_at_warning(self) -> None:
+        """SNOW-1624: the watchdog's beacon, as it sends it, logs at WARNING."""
+        envelope = _valid_event(
+            "map.boot_stalled",
+            session_id=None,
+            user_id=None,
+            platform=None,
+            install_state=None,
+            sw_state=None,
+            connection=None,
+            properties={"path": "/map/", "elapsed_ms": 10000},
+        )
+        with patch("apps.analytics.views.logger") as logger:
+            response = Client().post(
+                "/api/telemetry",
+                data=json.dumps(envelope),
+                content_type="application/json",
+            )
+        assert response.status_code == 204
+        call = logger.log.call_args
+        assert call.args[0] == logging.WARNING
+        assert call.args[2] == "map.boot_stalled"
+        assert "elapsed_ms=10000" in call.args[3]
+
     def test_goal_and_error_events_are_not_logged(self) -> None:
         """Goals go to fivebar and js.error to Sentry, not to the log."""
         batch = {

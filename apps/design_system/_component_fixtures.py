@@ -4983,6 +4983,15 @@ MAP_HEADER_CONTROLS_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Full map on, turned 40° — the compass joins them",
         "context": {"full_map_on": True, "rotated": True, "compass_needle": -40},
     },
+    # SNOW-1624: the reload roundel, hidden in every state above.
+    {
+        "caption": "Reload always on — the map_reload_roundel switch, no pulse",
+        "context": {"reload_roundel_always": True},
+    },
+    {
+        "caption": "Map not started after 10 s — the reload roundel pulses",
+        "context": {"reload_stalled": True},
+    },
 )
 
 
