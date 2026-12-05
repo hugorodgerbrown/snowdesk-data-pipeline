@@ -51,7 +51,9 @@
  *      cluster property at all. Lowest, not nearest-to-centre, because the
  *      valley station is the one a reader recognises and the one whose
  *      freezing level actually decides whether it is raining where they
- *      parked.
+ *      parked. One exception: a resort's own point outranks every point
+ *      that is not one, so zooming out never swaps a resort a reader looks
+ *      for by name (Zermatt) for an unnamed region centroid below it.
  *
  * Deliberately dependency-free: every export is a pure function of its
  * arguments, no module-scope state, no MapLibre/DOM reference.
@@ -90,9 +92,10 @@
  *   collapseToLowest(featureCollection, radiusDegrees)
  *     Cluster overlapping stations and keep the LOWEST of each — see (3).
  *   markResortPins(featureCollection, resortCollection)
- *     Flag the stations that stand on a resort pin (and name the resort),
- *     so the layer sets the symbol beside the pin and a tap opens the
- *     resort rather than a second sheet for the same place.
+ *     Flag the stations that stand on a drawn resort pin, so the layer
+ *     sets the symbol beside the pin and a tap opens the resort rather
+ *     than a second sheet for the same place; name every resort's
+ *     station, drawn or not.
  */
 
 (function () {
@@ -299,7 +302,23 @@
   }
 
   /**
+   * Whether a station is a resort's own point — the feed names the resort
+   * it is the pin of (``resort_name``), empty for any other point.
+   *
+   * @param {Object} feature
+   * @returns {boolean}
+   */
+  function isResortPoint(feature) {
+    var properties = (feature && feature.properties) || {};
+    return !!properties.resort_name;
+  }
+
+  /**
    * Collapse overlapping stations to the lowest one in each cluster.
+   *
+   * A resort's own point outranks every point that is not one: the lowest
+   * resort point wins a cluster that holds any, and the lowest point wins
+   * one that holds none.
    *
    * Single-linkage clustering on a square grid of side `radiusDegrees`,
    * walked in input order: each feature joins the first existing cluster
@@ -323,9 +342,19 @@
    * @param {number} radiusDegrees Cluster half-width, in degrees.
    * @returns {{type: string, features: Array<Object>}} A new
    *   FeatureCollection carrying one feature per cluster — the lowest
-   *   member. Inputs are never mutated.
+   *   resort point, else the lowest member. Inputs are never mutated.
    */
   function collapseToLowest(featureCollection, radiusDegrees) {
+    // A resort's own point outranks any point that is not one, so a merge
+    // never hides the station a reader is looking for by name — Zermatt's
+    // symbol, not an unnamed region centroid lower down the valley. Among
+    // points of the same standing the lowest still wins.
+    function outranks(feature, incumbent) {
+      var featureIsResort = isResortPoint(feature);
+      var incumbentIsResort = isResortPoint(incumbent);
+      if (featureIsResort !== incumbentIsResort) return featureIsResort;
+      return elevationOf(feature) < elevationOf(incumbent);
+    }
     var features = (featureCollection && featureCollection.features) || [];
     if (!(radiusDegrees > 0)) {
       return { type: 'FeatureCollection', features: features.slice() };
@@ -345,7 +374,7 @@
           Math.abs(lon - winner.lon) <= radiusDegrees &&
           Math.abs(lat - winner.lat) <= radiusDegrees
         ) {
-          if (elevationOf(feature) < elevationOf(winner.feature)) {
+          if (outranks(feature, winner.feature)) {
             // The anchor stays where the cluster was first seeded; only the
             // feature it stands for changes. Moving the anchor to each new
             // winner would let a cluster drift across the map as it grows.
@@ -393,9 +422,15 @@
    * layer reads `at_resort` to set the symbol beside the pin instead, and
    * the map's tap reads `resort_id` / `resort_name` to open the resort
    * rather than a second, station-only sheet for the same place. The
-   * second row of the symbol leads with the resort's name. Every
-   * other feature gets `at_resort: false` and empty strings, so the
-   * layer's `case` never meets a missing value.
+   * second row of the symbol leads with the resort's name.
+   *
+   * A station on a resort pin that is NOT drawn — the feed names its
+   * resort in `resort_name` — is labelled with the name too, so every
+   * resort's weather reads as that resort's, saved or not. It keeps
+   * `at_resort: false`: with no pin on the map it centres on its own point
+   * and a tap opens its weather. Every other feature gets `at_resort:
+   * false` and empty strings, so the layer's `case` never meets a missing
+   * value.
    *
    * @param {{type: string, features: Array<Object>}|null|undefined} featureCollection
    *   The weather features, already projected.
@@ -417,9 +452,16 @@
     return {
       type: 'FeatureCollection',
       features: features.map(function (feature) {
-        var resort = pins[pointKey(feature)] || null;
-        var properties = Object.assign({}, feature.properties, {
-          at_resort: resort !== null,
+        var drawn = pins[pointKey(feature)] || null;
+        var own = feature.properties || {};
+        // A resort pin that is not drawn (not saved, SNOW-1504) still has
+        // its weather here: the feed names the resort, so the symbol is
+        // labelled the same way. It stays centred on its point — there is
+        // no pin to step aside for — and keeps the weather-detail tap.
+        var resort = drawn
+          || (own.resort_name ? { id: own.resort_id, name: own.resort_name } : null);
+        var properties = Object.assign({}, own, {
+          at_resort: drawn !== null,
           resort_id: resort && resort.id != null ? String(resort.id) : '',
           resort_name: (resort && resort.name) || '',
         });

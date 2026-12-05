@@ -53,7 +53,7 @@ from datetime import date, datetime
 from typing import Any, cast
 
 from django.core.cache import cache
-from django.db.models import Max, Prefetch
+from django.db.models import Max, OuterRef, Prefetch, Subquery
 from django.http import (
     Http404,
     HttpRequest,
@@ -817,6 +817,8 @@ def weather_geojson(request: HttpRequest) -> JsonResponse:
                 "short_id": "Ab3dE_fGh1J",
                 "name": "Mont Fort",
                 "elevation_m": 3328.0,
+                "resort_id": "",
+                "resort_name": "",
                 "days": {"2026-08-30": {"code": 71, "tmax": 4.0}, ...}
               }
             },
@@ -824,12 +826,15 @@ def weather_geojson(request: HttpRequest) -> JsonResponse:
           ]
         }
 
-    Four properties and no more. The map draws a condition icon and a
+    Six properties and no more. The map draws a condition icon and a
     label; the icon is resolved from ``code`` in ``map_weather_core.js``
-    and the label is ``tmax`` beside ``elevation_m``. There is no ``kind``,
-    no ``resort_id`` and no ``region_id``, because nothing on the map reads
-    them — a feature carrying fields no layer touches is payload every
-    visitor downloads and no visitor sees.
+    and the label is ``tmax`` beside ``elevation_m``. ``resort_id`` (the
+    slug) and ``resort_name`` name the live resort a point is the pin of,
+    both ``""`` for any other point: the label leads with the resort's
+    name, and a resort's symbol outlasts its neighbours when the map
+    merges overlapping symbols. There is no ``kind`` and no ``region_id``,
+    because nothing on the map reads them — a feature carrying fields no
+    layer touches is payload every visitor downloads and no visitor sees.
 
     ``short_id`` is ``Location.short_id``, never the primary key (SNOW-797,
     ``docs/decisions/no-integer-pks-in-urls.md``): this feed is
@@ -872,7 +877,9 @@ def weather_geojson(request: HttpRequest) -> JsonResponse:
     # its tap handler no longer reads. v3: SNOW-1343 added each day's
     # ``icon`` — the map no longer derives one from ``code`` — so a v2
     # entry cached across the deploy would draw no symbol at all.
-    cache_key = f"weather-geojson:v3:{observed_on.isoformat()}"
+    # v4: each feature names the resort it is the pin of (``resort_id``,
+    # ``resort_name``), and a v3 entry would leave every symbol unnamed.
+    cache_key = f"weather-geojson:v4:{observed_on.isoformat()}"
     payload, generated_at = cast(
         "tuple[dict[str, Any], datetime | None]",
         cache.get_or_set(
@@ -918,7 +925,22 @@ def _build_weather_payload(
     """
     # SNOW-1608: ``fetched()`` — a listed place is public but has no weather
     # of its own, so it has no symbol on the weather layer.
-    locations = list(Location.objects.fetched().order_by("id"))
+    #
+    # The resort a point is the pin of rides on the same query as two
+    # subqueries, so the map can name a resort's weather symbol whether or
+    # not that resort's pin is drawn (only saved resorts are, since
+    # SNOW-1504). A Location several resorts share is named by the first
+    # by name, as ``Resort.objects.standing_at`` orders them; a retired
+    # resort is left out by ``Resort.objects``.
+    pinned = Resort.objects.filter(location=OuterRef("pk")).order_by("name")
+    locations = list(
+        Location.objects.fetched()
+        .annotate(
+            pinned_resort_slug=Subquery(pinned.values("slug")[:1]),
+            pinned_resort_name=Subquery(pinned.values("name")[:1]),
+        )
+        .order_by("id")
+    )
     week: dict[int, list[Weather]] = defaultdict(list)
     for row in (
         Weather.objects.filter(location__in=locations)
@@ -954,6 +976,11 @@ def _build_weather_payload(
                     "short_id": location.short_id,
                     "name": location.name,
                     "elevation_m": location.elevation_m,
+                    # The resort this point is the pin of, or "" for a
+                    # point that is not one: the map leads the symbol's
+                    # label with the name and keeps it when symbols merge.
+                    "resort_id": location.pinned_resort_slug or "",
+                    "resort_name": location.pinned_resort_name or "",
                     "days": build_point_weather_days(today, days[1:]),
                 },
             }
