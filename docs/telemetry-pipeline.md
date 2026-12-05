@@ -1,8 +1,8 @@
 ---
 name: telemetry-pipeline
-description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED, pwa.download.failed
+description: First-party PWA telemetry — /api/telemetry receiver, event allowlist, sendBeacon, PWA_TELEMETRY_ENABLED, pwa.download.failed, map.boot_stalled
 status: current
-last-reviewed: 2026-12-04
+last-reviewed: 2026-12-05
 ---
 
 # Telemetry pipeline
@@ -272,6 +272,18 @@ change the frozenset + document the property shape here.
   having answered none of them (`answered` is 0: the device lost its network), and a `stopped` run that had planned nothing (the page
   closed first). The full list stays on the device, in the
   [download run log](offline-map.md#the-download-run-log-snow-1582).
+- **A map that never started** (SNOW-1624): `map.boot_stalled`, from
+  `static/js/map_boot_watchdog.js` when `/map/` has not marked
+  `data-map-started` on `<html>` 10 s after the page began to parse. Sent
+  once per page load with its own `navigator.sendBeacon`, not through
+  `telemetry.js`, which may be among the scripts that never ran; so it is
+  not buffered and has no opt-in of its own. It honours the
+  `pwa-telemetry-enabled` master switch, needs a non-empty
+  `pwa-app-version`, and is skipped while the device reports itself
+  offline. It names nobody: `session_id`, `user_id` and the four context
+  fields are null, and the properties are only `{path, elapsed_ms}` — the
+  path without its query string, and how long the page had waited. Logged
+  at WARNING (it is in `FAILURE_EVENTS`); not a fivebar goal.
 
 ### Server-emitted (via `emit_server_signal`)
 
@@ -373,7 +385,7 @@ runs the PII guard in `analytics.track()`, then goes to exactly one place:
 | `GOAL_EVENTS` (product events, `map.*` feature use) | fivebar goal (above) |
 | `js.error` | Sentry, via `apps/core/sentry.py::capture_js_error` (SNOW-1181) |
 | `pwa.download.failed` | Sentry, via `apps/core/sentry.py::capture_download_failure` (SNOW-1582), one issue per `[stage, reason, kind]`, except a device-side failure (`is_device_side`); also logged at WARNING (it is in `FAILURE_EVENTS`) |
-| every other client event (`pwa.*`, `map.basemap.record_write_failed`) | one log line, `telemetry.client event=<name> k=v …` — WARNING for `FAILURE_EVENTS` in `apps/analytics/views.py`, INFO otherwise |
+| every other client event (`pwa.*`, `map.basemap.record_write_failed`, `map.boot_stalled`) | one log line, `telemetry.client event=<name> k=v …` — WARNING for `FAILURE_EVENTS` in `apps/analytics/views.py`, INFO otherwise |
 | server signals (`emit_server_signal`) | one INFO log line, `telemetry.signal event=<name> k=v …` |
 
 The log lines are searchable in Render's log stream; a WARNING on a
@@ -542,6 +554,7 @@ below the table.
 | `static/js/map.js` — `window.pwaRoutesOverlay` (SNOW-687) | `map.route.overlay_toggled` with `properties.visible` — emitted by the bridge's own `show()`/`hide()`, the favourites sibling the routes set was missing at SNOW-686 |
 | `static/js/mutation_queue.js` (SNOW-462) | `pwa.mutation.discarded` with `properties.reason` — `account_change` (the whole queue cleared on a principal change at load) or `principal_mismatch` (one row caught by the drain guard). A discarded row is never replayed |
 | `static/js/map_region_download.js::_recordRegionDownload` (SNOW-612) | `map.basemap.record_write_failed` with `properties.region_id` — the `basemap.regions` write failed after a completed download, leaving a pinned bucket with no record behind it. Was swallowed silently before this ticket |
+| `static/js/map_boot_watchdog.js` (SNOW-1624) | `map.boot_stalled` with `properties.path` and `properties.elapsed_ms` — the map had not started 10 s after the page began to parse. Its own beacon, once per load, master switch honoured, no identity, never a query string |
 | `static/js/download_run_log.js` (SNOW-1582) | `pwa.download.failed` — `telemetryProperties` of the run (`download_run_log_core.js`): run kind, outcome, the stage that failed, its reason before any `:` detail, the first failure's kind, the summed counts, `answered` (how many of all its failures got an HTTP status) and at most five failures as paths. **CRITICAL**. Never a query string |
 | `static/js/error_reporting.js` (SNOW-894) | `js.error` — every uncaught exception (`window` `error`) and unhandled rejection. **CRITICAL**, so it beacons immediately and fires regardless of opt-in; the payload is what differs. Opted in: `{kind, pathname, message, filename, lineno, colno, stack}`. Opted out: `{kind, pathname}` and nothing more. Never a query string on either branch — the map's URLs carry `?route_share=` / `?trip_share=` tokens, and a share token is a capability. Deduped per page on `message\|filename\|lineno` (3 reports per fault, 20 distinct faults), because a throw inside a MapLibre `moveend` handler fires on every frame of a pan |
 

@@ -219,6 +219,12 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # NEVER a query string in a path: a tile or content URL can carry a
         # key or a share token. `_check_download_failure` refuses one.
         "pwa.download.failed",
+        # SNOW-1624: /map/ had not started 10 s after the page began to
+        # parse, from static/js/map_boot_watchdog.js, which beacons it
+        # itself because telemetry.js may be among what never ran. Carries
+        # no identity and only {path, elapsed_ms}: the path, never a query
+        # string (a share token is a capability), and how long it waited.
+        "map.boot_stalled",
     }
 )
 
