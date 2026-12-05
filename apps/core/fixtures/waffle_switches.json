@@ -74,6 +74,11 @@
       "name": "schedule_render_ski_tours",
       "note": "SNOW-1316: the scheduled job render_ski_tours --commit, daily at 05:30 UTC (schedule.py): the reference-data service walks and draws every SAC tour not yet walked, then applies them to this host. Off skips its runs from the next firing; on resumes them.",
       "active": true
+    },
+    {
+      "name": "verbier_card_to_home",
+      "note": "SNOW-1623: where the printed Verbier card's link, snowdesk.info/verbier, lands. On: the home page, which explains Snowdesk. Off: the map flown to Verbier (SNOW-1590). Either way the flier's utm tags go along, so fivebar counts the visit. Takes effect on the next visit; no deploy.",
+      "active": true
     }
   ]
 }

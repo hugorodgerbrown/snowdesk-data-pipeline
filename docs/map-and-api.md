@@ -413,13 +413,19 @@ weather point. An unknown or private id opens the map as usual. The
 homepage's 7-day forecasts card links to Mont Fort this way
 (`HOME_WEATHER_SHORT_ID`).
 
-**`/verbier` (SNOW-1590)** is the printed Verbier flier's QR address: a
-never-cached 302 (`public:verbier_flier`) to
-`/map/?resort=verbier&utm_source=flier&utm_medium=print&utm_campaign=verbier-2026`.
-`consumeResortDeepLink` strips only `resort`, so fivebar's page tag still
-reads the utm tags and counts the visit under the flier. Change the target in
-`apps/public/urls.py` (`VERBIER_FLIER_TARGET`); keep it a 302, since the cards
-are already printed.
+**`/verbier` (SNOW-1590, SNOW-1623)** is the printed Verbier flier's QR
+address, matched in any capitalisation (`/Verbier` too): a never-cached 302
+(`public:verbier_flier`, `apps.public.views.verbier_flier`). The
+`verbier_card_to_home` waffle switch picks the target. On (the default it is
+seeded with) sends it to `/?utm_source=flier&utm_medium=print&utm_campaign=verbier-2026`,
+the homepage, which treats attribution tags alone as no map state. Off sends
+it to `/map/?resort=verbier&` plus the same tags; `consumeResortDeepLink`
+strips only `resort`. Either way fivebar's page tag reads the utm tags and
+counts the visit under the flier. Flip the switch in the admin (Waffle →
+Switches → `verbier_card_to_home`) or with the ops MCP's `set_switch`; it
+takes effect on the next visit, with no deploy. The targets are
+`VERBIER_FLIER_HOME_TARGET` and `VERBIER_FLIER_TARGET` in
+`apps/public/views.py`; keep it a 302, since the cards are already printed.
 
 **Favourites overlay (SNOW-414)**: the Favourites roundel
 (`#favourite-add-btn`) in the bottom-right control column
