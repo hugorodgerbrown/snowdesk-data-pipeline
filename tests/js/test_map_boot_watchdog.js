@@ -99,6 +99,29 @@ describe('the first deadline', () => {
     expect(roundel.classList.contains(PULSE)).toBe(true);
   });
 
+  it('binds the roundel at the deadline while DOMContentLoaded is held back', async () => {
+    // A deferred bundle still downloading holds DOMContentLoaded back, but
+    // the header is already parsed: the roundel must show and take a press.
+    Object.defineProperty(document, 'readyState', {
+      get: () => 'loading',
+      configurable: true,
+    });
+    const roundel = renderRoundel();
+    const reload = await runWatchdog();
+
+    vi.advanceTimersByTime(10000);
+    expect(roundel.hidden).toBe(false);
+    expect(roundel.classList.contains(PULSE)).toBe(true);
+
+    roundel.click();
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // A late DOMContentLoaded does not bind a second click handler.
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    roundel.click();
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves the roundel hidden while the map has not yet stalled', async () => {
     const roundel = renderRoundel();
     await runWatchdog();

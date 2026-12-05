@@ -38,8 +38,9 @@
  * after map_boot_watchdog_core.js, so its first deadline counts from the
  * moment the page begins to parse rather than from `load`: the stall this
  * guards against is often a script that never finished downloading. Only
- * the roundel's binding waits for DOMContentLoaded. It depends on nothing
- * else — not telemetry.js, not db.js — because those are among what may
+ * the roundel binds at DOMContentLoaded, or at the stall deadline if a
+ * deferred script that has not arrived still holds that event back. It
+ * depends on nothing else — not telemetry.js, not db.js — because those are among what may
  * not have run; the beacon is its own.
  *
  * The rules are static/js/map_boot_watchdog_core.js's. Publishes
@@ -108,8 +109,14 @@
   /** @returns {number} Milliseconds since the script ran. */
   const elapsed = () => Date.now() - startedAt;
 
-  /** Draw the roundel for the current state, once it is bound. */
+  /**
+   * Draw the roundel for the current state. Binds it first if it is not yet
+   * bound: a deferred script still downloading holds DOMContentLoaded back,
+   * so the stall deadline cannot wait for that event — the header is parsed
+   * long before then, and the roundel must show while the bundle hangs.
+   */
   const render = () => {
+    if (!roundel) bind();
     if (!roundel) return;
     const state = core.roundelState({
       stalled: stalled,
@@ -202,8 +209,12 @@
     reloadTimer = setTimeout(onReloadDue, core.RELOAD_MS);
   };
 
-  /** Find the roundel, wire its tap and draw it for the current state. */
-  const bind = () => {
+  /**
+   * Find the roundel, wire its tap and draw it for the current state. Safe to
+   * call more than once: it binds only the first time it finds the element.
+   */
+  function bind() {
+    if (roundel) return;
     const el = document.getElementById('map-reload-roundel');
     if (!el) return;
     roundel = el;
@@ -213,7 +224,7 @@
       api.reload();
     });
     render();
-  };
+  }
 
   if (started()) {
     onStarted();
