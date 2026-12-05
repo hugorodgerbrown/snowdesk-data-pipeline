@@ -66,6 +66,11 @@ from apps.routes.services.shares import pending_tokens
 
 logger = logging.getLogger(__name__)
 
+# SNOW-1624: on keeps the header's reload roundel on show as a manual
+# refresh. Seeded off by apps/core/fixtures/waffle_switches.json; flipped in
+# the admin or with the ops MCP's set_switch, live on the next visit.
+RELOAD_ROUNDEL_SWITCH = "map_reload_roundel"
+
 
 def _edit_locations_context() -> dict[str, str]:
     """Return the URL context the location editor's panel is wired with.
@@ -289,6 +294,9 @@ def map_page(request: HttpRequest) -> HttpResponse:
                                 resorts (SNOW-1231, ``resort_guide``).
       ``resort_guide_date``   — the day that guide moves the map to on a
                                 day with no bulletin, or None otherwise.
+      ``reload_roundel_always`` — True while the ``map_reload_roundel``
+                                switch keeps the header's reload roundel on
+                                show (SNOW-1624).
 
     Args:
         request: The incoming HTTP request.
@@ -442,6 +450,10 @@ def map_page(request: HttpRequest) -> HttpResponse:
             # (docs/runbooks/self-hosted-tiles.md) lays its tiles out
             # differently from the public /planet TileJSON.
             "osm_style_url": settings.OPENFREEMAP_STYLE_URL,
+            # SNOW-1624: the header's reload roundel stays on show, without
+            # the pulse, as a manual refresh. Off (or absent), it shows only
+            # when the boot watchdog finds the map has not started.
+            "reload_roundel_always": waffle.switch_is_active(RELOAD_ROUNDEL_SWITCH),
         },
     )
 

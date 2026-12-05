@@ -1800,13 +1800,17 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Map header controls",
         description=(
             "The full map roundels at the head of /map/'s header (SNOW-1597): "
-            "three 40px card roundels with a 20px glyph, the .nav-roundel every "
+            "four 40px card roundels with a 20px glyph, the .nav-roundel every "
             "top bar control shares. The full "
             "map toggle is always there and always named 'Full map' — corners "
             "out while the map's controls show, corners in while full map "
             "hides them, aria-pressed alone saying which. Full map on, Locate me "
             "joins it, and the compass too while the map is turned. Driven on "
-            "/map/ by static/js/map_full_map.js. Static here."
+            "/map/ by static/js/map_full_map.js. First in the row, the reload "
+            "roundel (SNOW-1624) is hidden unless the map has not started 10 s "
+            "after opening, when it shows and pulses "
+            "(static/js/map_boot_watchdog.js), or the map_reload_roundel "
+            "switch keeps it on show without the pulse. Static here."
         ),
         kind="components",
         partial="public/partials/_map_header_controls.html",

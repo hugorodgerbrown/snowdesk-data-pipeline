@@ -7679,6 +7679,39 @@ html[data-full-map] body {
     }
 }
 
+/* SNOW-1624: the header's reload roundel pulses while the map has not
+   started (static/js/map_boot_watchdog.js adds the class). A soft accent
+   ring swells out from the disc and fades, drawn on ::after so the
+   roundel's own glass shadow stays put. Reduced motion: the ring holds
+   still at its first frame. Hidden at rest by the `hidden` attribute,
+   which Tailwind's preflight makes win over .nav-roundel's display. */
+.map-reload-roundel--pulse::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    animation: map-reload-pulse 1.6s ease-out infinite;
+}
+
+@keyframes map-reload-pulse {
+    0% {
+        box-shadow: 0 0 0 0 var(--color-accent);
+        opacity: 0.7;
+    }
+    100% {
+        box-shadow: 0 0 0 10px var(--color-accent);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-reload-roundel--pulse::after {
+        animation: none;
+        box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 6px var(--color-accent-tint);
+    }
+}
+
 /* SNOW-1608: the point a listed place's sheet is open for (map.js
    markPlace). A place has no layer of its own, so its sheet marks it with
    one dot: the ink of a place's name, ringed in the card colour so it

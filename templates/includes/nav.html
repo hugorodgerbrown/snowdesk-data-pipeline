@@ -90,6 +90,9 @@ map_controls : bool, optional
     map toggle, public/partials/_map_header_controls.html) at the head of
     #nav-controls, before the sync badge and the network menu. Only /map/
     passes it.
+reload_roundel_always : bool, optional
+    SNOW-1624: with ``map_controls``, draw the map header's reload roundel
+    on show (the map_reload_roundel switch). Read from the page's context.
 
 Usage
 -----
@@ -168,7 +171,7 @@ Usage
             {# SNOW-1541: the explorer keeps only the account menu (or Sign in): #}
             {# the sync badge and the network menu belong to the main site's app. #}
             {% if map_controls and not explorer %}
-                {% include "public/partials/_map_header_controls.html" only %}
+                {% include "public/partials/_map_header_controls.html" with reload_roundel_always=reload_roundel_always only %}
             {% endif %}
             {% if not explorer %}
                 {# SNOW-376: mutation-queue sync badge. Hidden by default;             #}
