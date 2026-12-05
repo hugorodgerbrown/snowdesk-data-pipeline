@@ -7,12 +7,12 @@ email off or never verified, and lets an SMTP failure propagate.
 
 SNOW-1552: given rows, the email names the day and every place: its
 subject and preheader, the Snowdesk mark, who released it and when in the
-reader's zone, a chip per place in its EAWS colour, the button to /today/
+reader's zone, a level tile per place in its EAWS colour, the button to /today/
 and the footer, in both parts; and every message has its own
 ``X-Entity-Ref-ID``.
 
-SNOW-1576: a rated row carries the push's alert icon for its level, by an
-absolute URL; an unrated row has none.
+The level tile holds the figure ("2", "–" unrated) and replaced SNOW-1576's
+alert icon on place rows; a move shows, "no change" does not.
 """
 
 from __future__ import annotations
@@ -68,6 +68,11 @@ def _place(
             previous, BulletinState(rating=after, problems=problems)
         ),
     )
+
+
+def _tile(bg: str, fg: str, text: str) -> re.Pattern[str]:
+    """Return a pattern for a level tile in ``bg``/``fg`` holding ``text``."""
+    return re.compile(rf'background: {bg}; color: {fg}">\s*{re.escape(text)}\s*</div>')
 
 
 def two_rows() -> list[dict[str, Any]]:
@@ -272,55 +277,52 @@ class TestTheEmailNamesEachPlace:
         )
         assert release_lines(paris, "", RELEASED) == ("", "")
 
-    def test_every_place_has_a_row_with_its_chip(self) -> None:
-        """Each place, its lead problem and move, and a chip in its colour."""
+    def test_every_place_has_a_row_with_its_tile(self) -> None:
+        """Each place, its lead problem and move, and a tile in its colour."""
         message = send_new(AccountFactory.create())
         html = html_of(message)
         assert "Verbier" in html and "Val d&#x27;Hérens" in html
         assert "Wind slab on N, NE, E above 2,400 m" in html
-        assert "up from Moderate" in html and "no change" in html
-        assert 'background: #ff9900; color: #1a1916">3 Considerable' in html
-        assert 'background: #ffff00; color: #1a1916">2 Moderate' in html
+        assert "up from Moderate" in html and "no change" not in html
+        assert _tile("#ff9900", "#1a1916", "3").search(html)
+        assert _tile("#ffff00", "#1a1916", "2").search(html)
+        assert 'title="3 Considerable"' in html
         assert html.index("Verbier") < html.index("Val d&#x27;Hérens")
 
     @pytest.mark.parametrize(
-        ("rating", "chip"),
+        ("rating", "tile"),
         [
-            ("low", 'background: #ccff66; color: #1a1916">1 Low'),
-            ("high", 'background: #ff0000; color: #ffffff">4 High'),
-            ("very_high", 'background: #820100; color: #ffffff">5 Very high'),
-            ("", 'background: #f5f3ef; color: #6b6860">No rating'),
+            ("low", ("#ccff66", "#1a1916", "1")),
+            ("high", ("#ff0000", "#ffffff", "4")),
+            ("very_high", ("#820100", "#ffffff", "5")),
+            ("", ("#f5f3ef", "#6b6860", "–")),
         ],
     )
-    def test_chip_colour_per_level(self, rating: str, chip: str) -> None:
+    def test_tile_colour_per_level(
+        self, rating: str, tile: tuple[str, str, str]
+    ) -> None:
         """Every level takes the EAWS palette's colour; unrated is neutral."""
         rows = email_rows([_place("Verbier", None, rating)])
-        assert chip in html_of(send_new(AccountFactory.create(), rows=rows))
+        assert _tile(*tile).search(
+            html_of(send_new(AccountFactory.create(), rows=rows))
+        )
 
-    @pytest.mark.parametrize(
-        ("rating", "level"),
-        [
-            ("low", 1),
-            ("moderate", 2),
-            ("considerable", 3),
-            ("high", 4),
-            ("very_high", 5),
-        ],
-    )
-    def test_rated_row_has_its_level_icon(
-        self, settings: Any, rating: str, level: int
-    ) -> None:
-        """SNOW-1576: a rated row's icon is the level's alert tile, absolute."""
-        settings.SITE_BASE_URL = "https://snowdesk.example"
-        rows = email_rows([_place("Verbier", None, rating)])
+    def test_place_row_has_no_level_icon(self) -> None:
+        """The tile replaced SNOW-1576's alert icon on a place's row."""
+        rows = email_rows([_place("Verbier", None, "considerable")])
         [row] = _chip_rows(rows)
-        assert re.fullmatch(
-            rf"https://snowdesk\.example/static/icons/pwa/alert-level-{level}\b.*\.png",
-            str(row["icon_url"]),
-        ), row["icon_url"]
+        assert "icon_url" not in row
         html = html_of(send_new(AccountFactory.create(), rows=rows))
-        assert f'src="{row["icon_url"]}"' in html
-        assert f'alt="Danger level {level}"' in html
+        assert "alert-level-" not in html
+
+    def test_no_change_is_left_out(self) -> None:
+        """Only a move is written; "no change" is blanked in both parts."""
+        rows = email_rows([_place("Verbier", "considerable", "considerable", WIND)])
+        [row] = _chip_rows(rows)
+        assert row["trend"] == ""
+        message = send_new(AccountFactory.create(), rows=rows)
+        assert "no change" not in html_of(message)
+        assert "no change" not in message.body
 
     def test_sends_with_no_staticfiles_manifest(
         self, settings: Any, tmp_path: Any
@@ -343,18 +345,13 @@ class TestTheEmailNamesEachPlace:
         }
         rows = email_rows([_place("Verbier", None, "considerable")])
         html = html_of(send_new(AccountFactory.create(), rows=rows))
-        assert (
-            'src="https://snowdesk.example/static/icons/pwa/alert-level-3.png"' in html
-        )
         assert 'src="https://snowdesk.example/static/icons/pwa/icon-192.png"' in html
 
-    def test_unrated_row_has_no_icon(self) -> None:
-        """SNOW-1576: a place with no rating shows no level icon."""
+    def test_unrated_row_has_a_neutral_tile(self) -> None:
+        """A place with no rating shows a dash, named "No rating"."""
         rows = email_rows([_place("Verbier", None, "")])
-        [row] = _chip_rows(rows)
-        assert row["icon_url"] == ""
         html = html_of(send_new(AccountFactory.create(), rows=rows))
-        assert "alert-level-" not in html
+        assert 'title="No rating"' in html
         assert "Danger level" not in html
 
     def test_button_opens_today(self, settings: Any) -> None:
@@ -396,7 +393,9 @@ class TestTheEmailNamesEachPlace:
         assert "Verbier: 3 Considerable" in body
         assert "Wind slab on N, NE, E above 2,400 m · up from Moderate" in body
         assert "Val d'Hérens: 2 Moderate" in body
-        assert "Wind slab on N, NE, E above 2,400 m · no change" in body
+        assert (
+            "Val d'Hérens: 2 Moderate\n  Wind slab on N, NE, E above 2,400 m\n" in body
+        )
         assert "&#x27;" not in body
 
     def test_no_rows_renders_the_earlier_email(self) -> None:
