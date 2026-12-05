@@ -21,6 +21,19 @@
  * while the map_reload_roundel switch is on (`data-reload-always`). A
  * start in time clears the mark too, so the next stall may reload again.
  *
+ * NO ROUNDEL. On a page whose header has no #map-reload-roundel bound
+ * (the header without the map's controls), the beacon and the one
+ * automatic reload still happen: the reload is the recovery, and the
+ * roundel only the affordance that offers it sooner. Nothing waits on the
+ * roundel being found.
+ *
+ * BACK/FORWARD CACHE. A page restored from the bfcache (`pageshow` with
+ * `persisted`) resumes its timers where they froze, so a stalled page left
+ * with its reload due would reload the moment it came back. Instead the
+ * watchdog starts over from the restore: the roundel goes back as
+ * rendered, and the 10 s and 20 s deadlines count again from then. The
+ * stall is not reported a second time for the same page load.
+ *
  * LOAD ORDER: a classic script loaded WITHOUT defer in map.html's head,
  * after map_boot_watchdog_core.js, so its first deadline counts from the
  * moment the page begins to parse rather than from `load`: the stall this
@@ -40,7 +53,7 @@
   if (!core) return;
 
   const root = document.documentElement;
-  const startedAt = Date.now();
+  let startedAt = Date.now();
   // The path only: a query can carry a share token.
   const path = window.location.pathname;
 
@@ -57,6 +70,7 @@
   let stalled = false;
   let tapped = false;
   let done = false;
+  let reported = false;
   /** @type {?ReturnType<typeof setTimeout>} */
   let stallTimer = null;
   /** @type {?ReturnType<typeof setTimeout>} */
@@ -112,6 +126,8 @@
    * while the device says it is offline: the beacon could not arrive.
    */
   const report = () => {
+    if (reported) return;
+    reported = true;
     try {
       if (!core.telemetryEnabled(meta('pwa-telemetry-enabled'))) return;
       const clientVersion = (meta('pwa-app-version') || '').trim();
@@ -210,6 +226,30 @@
       observer.observe(root, { attributes: true, attributeFilter: [core.ATTRIBUTE] });
     }
   }
+
+  /**
+   * Start over on a restore from the back/forward cache: cancel the frozen
+   * timers, put the roundel back as rendered and count both deadlines
+   * again from now, unless the map had started before the page was left.
+   *
+   * @param {PageTransitionEvent} event The pageshow event.
+   */
+  const onPageShow = (event) => {
+    if (!event.persisted || done) return;
+    if (stallTimer !== null) clearTimeout(stallTimer);
+    if (reloadTimer !== null) clearTimeout(reloadTimer);
+    reloadTimer = null;
+    stalled = false;
+    tapped = false;
+    startedAt = Date.now();
+    render();
+    if (started()) {
+      onStarted();
+      return;
+    }
+    stallTimer = setTimeout(onStall, core.STALL_MS);
+  };
+  window.addEventListener('pageshow', onPageShow);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bind, { once: true });

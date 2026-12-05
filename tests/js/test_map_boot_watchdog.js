@@ -9,6 +9,9 @@
  * the page reloads once at 20 s, and not again while the session mark is
  * set; a late `data-map-started` cancels the reload, clears the mark and
  * puts the roundel back as rendered, hidden or on show without the pulse.
+ * With no roundel on the page the beacon and the one reload still happen;
+ * a restore from the back/forward cache starts the deadlines over rather
+ * than reloading at once.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,7 +70,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Stand down every watchdog this file has run, so none of them reacts to
+  // a later test's pageshow or attribute change.
+  root.setAttribute('data-map-started', '');
+  await flush();
   vi.useRealTimers();
   delete document.readyState;
   root.removeAttribute('data-map-started');
@@ -237,5 +244,62 @@ describe('a late start', () => {
     expect(sessionStorage.getItem(MARK)).toBeNull();
     vi.advanceTimersByTime(10000);
     expect(navigator.sendBeacon).not.toHaveBeenCalled();
+  });
+});
+
+describe('a page with no roundel', () => {
+  it('still beacons once and reloads once at 20 s', async () => {
+    document.body.innerHTML = '';
+    const reload = await runWatchdog();
+
+    vi.advanceTimersByTime(10000);
+    expect(navigator.sendBeacon).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10000);
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(MARK)).toBe('1');
+  });
+});
+
+describe('a restore from the back/forward cache', () => {
+  /** A pageshow event, restored from the bfcache or not. */
+  const pageshow = (persisted) => {
+    const event = new Event('pageshow');
+    Object.defineProperty(event, 'persisted', { value: persisted });
+    return event;
+  };
+
+  it('starts the deadlines over instead of reloading at once', async () => {
+    const roundel = renderRoundel();
+    const reload = await runWatchdog();
+
+    vi.advanceTimersByTime(15000);
+    expect(roundel.classList.contains(PULSE)).toBe(true);
+
+    window.dispatchEvent(pageshow(true));
+    expect(roundel.hidden).toBe(true);
+    expect(roundel.classList.contains(PULSE)).toBe(false);
+
+    vi.advanceTimersByTime(9999);
+    expect(reload).not.toHaveBeenCalled();
+    expect(roundel.hidden).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    expect(roundel.classList.contains(PULSE)).toBe(true);
+    expect(navigator.sendBeacon).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(10000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a pageshow that is not a restore', async () => {
+    renderRoundel();
+    const reload = await runWatchdog();
+
+    vi.advanceTimersByTime(15000);
+    window.dispatchEvent(pageshow(false));
+    vi.advanceTimersByTime(5000);
+
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
