@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from django.core.cache import cache
 from django.test import Client, override_settings
 
 from apps.accounts.services.token import SALT_ACCOUNT_ACCESS, generate_token
@@ -32,7 +33,10 @@ def test_header_absent_when_disabled() -> None:
 def test_header_counts_queries_on_db_view() -> None:
     """A view that touches the DB reports a count >= 1."""
     # SNOW-344: /map/ is now a 301 redirect; use an API endpoint that is
-    # known to query the database.
+    # known to query the database. Its payload is memoised server-side, so
+    # an earlier test in the same process that fetched it would leave this
+    # request reading the cache with zero queries: start from an empty one.
+    cache.clear()
     response = Client().get("/api/regions.geojson?country=ch")
     assert response.status_code == 200
     assert int(response["X-DB-Query-Count"]) >= 1
