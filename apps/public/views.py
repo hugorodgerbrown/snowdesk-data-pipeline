@@ -135,6 +135,7 @@ from .bulletin_panels import (
     build_resort_body,
     resolve_region_for_bulletin,
     resolve_selected_pick,
+    resort_is_indexable,
     rm_elevation_bounds,
 )
 from .component_previews import help_illustrations
@@ -3557,8 +3558,15 @@ def resort_detail(
         can_favourite = True
         favourite = Favourite.objects.filter(user=request.user, resort=resort).first()
 
+    canonical_url = f"{settings.SITE_BASE_URL.rstrip('/')}{resort.get_absolute_url()}"
     context = {
         **build_resort_body(resort, target_date, is_staff=request.user.is_staff),
+        # The bare URL, as <link rel="canonical"> on today's page, so a copy
+        # reached with a query string (?utm_…) counts as this page.
+        "canonical_url": canonical_url,
+        # Hugo, 5 Dec 2026: a listed resort with no describing fact is a thin
+        # page — noindex, and out of the sitemap, until it is Described.
+        "indexable": resort_is_indexable(resort),
         "favourited": favourite is not None,
         "favourite_uuid": str(favourite.uuid) if favourite else "",
         "can_favourite": can_favourite,
@@ -3566,10 +3574,7 @@ def resort_detail(
         # country — each part omitted when blank.
         "resort_eyebrow": _resort_eyebrow(resort),
         # SNOW-1123: schema.org SkiResort, emitted in extra_head.
-        "structured_data_json": _build_resort_structured_data(
-            resort,
-            f"{settings.SITE_BASE_URL.rstrip('/')}{resort.get_absolute_url()}",
-        ),
+        "structured_data_json": _build_resort_structured_data(resort, canonical_url),
     }
     return render(request, "public/resort.html", context)
 

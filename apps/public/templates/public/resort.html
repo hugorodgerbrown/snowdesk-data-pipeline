@@ -74,6 +74,9 @@ Context expected (built by ``apps.public.views.resort_detail``):
                                    normal.
   resort_eyebrow                — str: the header eyebrow, "" when every
                                    part is blank (SNOW-1155).
+  canonical_url                 — str: absolute bare URL, the canonical link.
+  indexable                     — bool: curated or Described; False makes
+                                   today's page noindex (Hugo, 5 Dec 2026).
   structured_data_json          — str: schema.org SkiResort JSON-LD, already
                                    escaped for a script tag (SNOW-1123).
 {% endcomment %}
@@ -90,6 +93,9 @@ Context expected (built by ``apps.public.views.resort_detail``):
     {# SNOW-1123: schema.org SkiResort. structured_data_json is built by     #}
     {# apps/public/views.py:_build_resort_structured_data and escaped by     #}
     {# _serialise_json_ld ("</" → "<\/"), so it is safe unescaped here.      #}
+    {# The bare URL, so a copy reached with a query string counts as this #}
+    {# page. Another day's page is noindex and names no canonical.        #}
+    {% if is_today %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
     <script type="application/ld+json" nonce="{{ request.csp_nonce }}">
         {# nosemgrep: generic.html-templates.security.var-in-script-tag.var-in-script-tag,python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe #}
         {{ structured_data_json|safe }}
@@ -131,7 +137,9 @@ Context expected (built by ``apps.public.views.resort_detail``):
     {% endif %}
     {# SNOW-1164: another day's page is reached from the map, never from    #}
     {# search, so only today's — the bare URL — is offered to an index.      #}
-    {% if is_today %}
+    {# Hugo, 5 Dec 2026: a listed resort with no describing fact is a thin #}
+    {# page, so it is noindex (and out of the sitemap) until Described.    #}
+    {% if is_today and indexable %}
         {% include "includes/_page_meta.html" with title=page_title description=page_description %}
     {% else %}
         {% include "includes/_page_meta.html" with title=page_title description=page_description noindex=True %}

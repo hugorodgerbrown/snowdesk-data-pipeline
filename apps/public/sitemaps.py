@@ -12,7 +12,7 @@ Four sections, published as three sitemap files behind one index
                                                    (SNOW-799)
     /sitemap-regions.xml  BulletinSitemap        — every region that has ever
                                                    had a bulletin (SNOW-1121)
-    /sitemap-resorts.xml  ResortSitemap          — every resort's detail page
+    /sitemap-resorts.xml  ResortSitemap          — every indexable resort's page
 
 Until SNOW-676 the sitemap was the bulletin section alone, which had two
 consequences. The resort pages SNOW-504 built specifically as indexable,
@@ -68,6 +68,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from apps.locations.models import Location
+from apps.public.bulletin_panels import indexable_resorts_q
 from apps.regions.models import MicroRegion, Resort
 
 logger = logging.getLogger(__name__)
@@ -232,7 +233,12 @@ class ResortSitemap(OriginSitemap):
 
     def items(self) -> Any:
         """
-        Return every resort, ordered by id for a stable sitemap.
+        Return every indexable resort, ordered by id for a stable sitemap.
+
+        A listed resort with no describing fact is ``noindex`` on its page
+        (Hugo, 5 Dec 2026, ``bulletin_panels.resort_is_indexable``), so it is
+        left out here too: a sitemap that advertises a ``noindex`` page sends
+        a crawler mixed signals. It joins once it is Described or curated.
 
         No ``region__isnull=False`` filter: ``Resort.region`` is a
         non-nullable FK, so the filter would be dead code and the
@@ -245,7 +251,11 @@ class ResortSitemap(OriginSitemap):
             A queryset of ``Resort`` instances.
 
         """
-        return Resort.objects.only("slug", "updated_at").order_by("id")
+        return (
+            Resort.objects.filter(indexable_resorts_q())
+            .only("slug", "updated_at")
+            .order_by("id")
+        )
 
     def location(self, item: Resort) -> str:
         """
