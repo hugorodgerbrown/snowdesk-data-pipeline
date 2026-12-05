@@ -614,10 +614,7 @@ def test_the_saved_rail_is_a_left_column_under_the_top_row() -> None:
     """
     css = _uncommented_css("static", "css", "map.css")
     rail = _rule_body(css, ".map-saved-rail")
-    assert (
-        "top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px)"
-        in rail
-    )
+    assert "top: calc(12px + var(--map-control-lg) + 8px)" in rail
     assert "left: var(--map-edge-inset-left)" in rail
     assert "position: absolute" in rail
     assert "z-index: 4" in rail
@@ -637,7 +634,7 @@ def test_the_saved_rail_is_a_left_column_under_the_top_row() -> None:
     assert "flex-direction: row" in row
     # From 640px a folded rail's star stands in the top row, beside search.
     beside = _rule_body(css, ".map-saved-rail[data-saved-mode='flyout']")
-    assert "top: calc(env(safe-area-inset-top, 0px) + 12px)" in beside
+    assert "top: 12px;" in beside
     assert "left: var(--map-saved-star-left," in beside
 
     clear = "calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px)"

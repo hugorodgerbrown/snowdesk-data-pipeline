@@ -684,7 +684,7 @@ class TestThePanelIsPinnedTopLeft:
         rail_rules = [body for sel, body in _rules(css) if sel == ".route-rail"]
         assert len(rail_rules) == 2
         phone_rule, desktop_rule = rail_rules
-        assert "top: calc(env(safe-area-inset-top, 0px) + 12px)" in phone_rule
+        assert "top: 12px;" in phone_rule
         assert "bottom:" not in phone_rule
         assert "width: var(--route-column-width)" in phone_rule
         assert "right:" not in phone_rule

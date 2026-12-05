@@ -60,7 +60,7 @@
         role="alert"
         aria-live="assertive"
         data-testid="mutation-queue-toast"
-        class="{% if static %}flex{% else %}hidden fixed inset-x-0 top-0 z-[var(--z-toast)] -translate-y-full opacity-0{% endif %} w-full items-center justify-center gap-3 transition-all duration-300 ease-out bg-status-error-bg px-4 py-3 text-sm text-status-error-text shadow-md"
+        class="{% if static %}flex{% else %}hidden fixed inset-x-0 top-0 z-[var(--z-toast)] -translate-y-full opacity-0{% endif %} w-full items-center justify-center gap-3 transition-all duration-300 ease-out bg-status-error-bg px-4 pb-3 pt-status-bar text-sm text-status-error-text shadow-md"
     >
         <span data-toast-body>
             {% if body %}

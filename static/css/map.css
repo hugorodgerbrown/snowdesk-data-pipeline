@@ -91,9 +91,14 @@
 
    Over the canvas (3, the season ribbon's level), under the control
    columns (4) and the utility cluster (6), whose menus may open over it. */
+/* The map's chrome measures its top inset from the map's own top edge, which
+   sits under the header. The header clears the iOS status bar itself
+   (.site-nav in src/css/main.css), so no rule positioned inside the map adds
+   env(safe-area-inset-top); only viewport-measured rules (--map-sheet-top,
+   --map-edge-inset-top) do. */
 .route-rail {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    top: 12px;
     left: var(--map-edge-inset-left);
     width: var(--route-column-width);
     z-index: 3;
@@ -114,7 +119,7 @@
     /* SNOW-1520: the Saved rail hangs from the same shelf, so the panel
        stands just beyond the rail's column, as the Saved card does. */
     .route-rail {
-        top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
+        top: calc(12px + var(--map-control-lg) + 8px);
         left: calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px);
     }
 
@@ -469,7 +474,7 @@
 
 .map-utility-cluster {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    top: 12px;
     right: var(--map-edge-inset-right);
     z-index: 6;
     display: flex;
@@ -593,7 +598,7 @@
    tab of a Saved card it sits beside. */
 .map-saved-rail {
     position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
+    top: calc(12px + var(--map-control-lg) + 8px);
     left: var(--map-edge-inset-left);
     z-index: 4;
     display: flex;
@@ -649,7 +654,7 @@
    row spans the map and the star keeps the shelf under it. */
 @media (min-width: 640px) {
     .map-saved-rail[data-saved-mode='flyout'] {
-        top: calc(env(safe-area-inset-top, 0px) + 12px);
+        top: 12px;
         left: var(--map-saved-star-left, calc(var(--map-edge-inset-left) + 320px + 8px));
     }
 }
@@ -4106,7 +4111,7 @@ html[data-route-drawing] #map-slopes-notice {
        at 18px purely to optically centre a 29px readout against the 40px
        roundel, which had to be re-derived by hand every time a child's
        height changed. */
-    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    top: 12px;
     left: var(--map-edge-inset-left);
     /* Never let a long region name push the row under the search roundel.
        Reserves the roundel plus both 12px insets and a 12px gap; the readout
@@ -5070,7 +5075,7 @@ html[data-route-drawing] #map-slopes-notice {
    .map-tour-offer[hidden]'s display: none. */
 @media (min-width: 640px) {
     #map-help-menu:not([hidden]) {
-        top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
+        top: calc(12px + var(--map-control-lg) + 8px);
         display: flex;
         flex-direction: column;
         justify-content: flex-end;
@@ -7229,7 +7234,7 @@ body.map-framing #map-legend {
 #locate-failed-banner {
     position: absolute;
     z-index: 3;
-    top: calc(env(safe-area-inset-top, 0px) + 12px + var(--map-control-lg) + 8px);
+    top: calc(12px + var(--map-control-lg) + 8px);
     left: calc(var(--map-edge-inset-left) + var(--map-control-lg) + 8px);
     right: calc(var(--map-edge-inset-right) + var(--map-control-lg) + 8px);
     width: auto;
@@ -7247,7 +7252,7 @@ body.map-framing #map-legend {
     #offline-basemap-banner,
     #offmap-banner,
     #locate-failed-banner {
-        top: calc(env(safe-area-inset-top, 0px) + 12px);
+        top: 12px;
         right: var(--map-edge-inset-right);
         left: auto;
         width: min(

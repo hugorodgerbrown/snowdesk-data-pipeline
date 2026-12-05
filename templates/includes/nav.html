@@ -101,7 +101,9 @@ Usage
 {% endcomment %}
 {% load i18n %}
 {% load accounts_tags site_urls %}
-<nav class="border-b border-border">
+{# .site-nav (src/css/main.css): clears the status bar in the installed app #}
+{# and, there, stays pinned with page content fading under its controls.   #}
+<nav class="site-nav border-b border-border">
     {# SNOW-445: the nav row spans the full viewport width (only the px-4      #}
     {# gutter constrains it) so the wordmark pins to the left gutter and the   #}
     {# auth cluster to the right on wide screens. Previously capped at         #}

@@ -56,7 +56,12 @@ extra_js        : scripts loaded at end of <body>. Used by
 <html lang="{{ LANGUAGE_CODE }}">
     <head>
         <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        {# viewport-fit=cover: black-translucent (below) already draws the     #}
+        {# installed iOS app under the status bar; this makes iOS report how   #}
+        {# tall that bar is (env(safe-area-inset-top)), so the header can sit  #}
+        {# below it instead of under the clock, where iOS blurs it. See        #}
+        {# .site-nav in src/css/main.css.                                      #}
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
         {# SNOW-1541: the CSRF cookie's name, which differs from Django's and   #}
         {# between production and staging. static/js/csrf_cookie.js reads it  #}
         {# when a script asks for the token, so it is the first script on the #}
