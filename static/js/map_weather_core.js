@@ -89,7 +89,7 @@
  *     The exact set of icon filenames the payload needs rasterised, so a
  *     re-register after a basemap `setStyle` never decodes an icon nothing
  *     draws.
- *   collapseToLowest(featureCollection, radiusDegrees)
+ *   collapseToLowest(featureCollection, radiusDegrees, dateKey)
  *     Cluster overlapping stations and keep the LOWEST of each — see (3).
  *   markResortPins(featureCollection, resortCollection)
  *     Flag the stations that stand on a drawn resort pin, so the layer
@@ -314,9 +314,22 @@
   }
 
   /**
+   * Whether a station has a reading for one day.
+   *
+   * @param {Object} feature
+   * @param {string} dateKey ISO date.
+   * @returns {boolean}
+   */
+  function hasDay(feature, dateKey) {
+    var days = (feature && feature.properties && feature.properties.days) || {};
+    return !!days[dateKey];
+  }
+
+  /**
    * Collapse overlapping stations to the lowest one in each cluster.
    *
-   * A resort's own point outranks every point that is not one: the lowest
+   * A station with a reading for the shown day outranks one without, and
+   * then a resort's own point outranks every point that is not one: the lowest
    * resort point wins a cluster that holds any, and the lowest point wins
    * one that holds none.
    *
@@ -340,16 +353,25 @@
    *
    * @param {{type: string, features: Array<Object>}|null|undefined} featureCollection
    * @param {number} radiusDegrees Cluster half-width, in degrees.
+   * @param {?string=} dateKey The day shown. When given, a station with a
+   *   reading for it outranks one without, whatever their standing.
    * @returns {{type: string, features: Array<Object>}} A new
    *   FeatureCollection carrying one feature per cluster — the lowest
    *   resort point, else the lowest member. Inputs are never mutated.
    */
-  function collapseToLowest(featureCollection, radiusDegrees) {
-    // A resort's own point outranks any point that is not one, so a merge
+  function collapseToLowest(featureCollection, radiusDegrees, dateKey) {
+    // A point with a reading for the day outranks one without, which the
+    // layer would drop: a cluster is never blanked by its winner. Then a
+    // resort's own point outranks any point that is not one, so a merge
     // never hides the station a reader is looking for by name — Zermatt's
     // symbol, not an unnamed region centroid lower down the valley. Among
     // points of the same standing the lowest still wins.
     function outranks(feature, incumbent) {
+      if (dateKey) {
+        var featureHasDay = hasDay(feature, dateKey);
+        var incumbentHasDay = hasDay(incumbent, dateKey);
+        if (featureHasDay !== incumbentHasDay) return featureHasDay;
+      }
       var featureIsResort = isResortPoint(feature);
       var incumbentIsResort = isResortPoint(incumbent);
       if (featureIsResort !== incumbentIsResort) return featureIsResort;

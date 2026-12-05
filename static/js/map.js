@@ -5371,7 +5371,7 @@
   // point.
   const weatherDataForCurrentView = () => {
     const collapsed = window.pwaWeatherCore.collapseToLowest(
-      weatherGeojsonCache, weatherClusterRadius(),
+      weatherGeojsonCache, weatherClusterRadius(), currentDisplayedDate,
     );
     const projected = window.pwaWeatherCore.projectFeatureCollectionForDate(
       collapsed, currentDisplayedDate,

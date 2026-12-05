@@ -319,6 +319,28 @@ describe('collapseToLowest', () => {
     }
   });
 
+  it('keeps a point with a reading for the day over a resort without one', () => {
+    // The layer drops a point with no reading, so a winner without one
+    // would blank the whole cluster.
+    const DATE = '2026-12-05';
+    const centroid = makeFeature(
+      { [DATE]: { code: 3, icon: 'cloudy.svg', tmax: 2 } },
+      { lon: 7.8, lat: 46.2, elevation: 1100, id: 'centroid' },
+    );
+    const zermatt = makeFeature({}, {
+      lon: 7.75, lat: 46.02, elevation: 1620, id: 'zermatt', resort: 'Zermatt',
+    });
+
+    for (const features of [[centroid, zermatt], [zermatt, centroid]]) {
+      const collapsed = core.collapseToLowest(
+        { type: 'FeatureCollection', features },
+        0.3,
+        DATE,
+      );
+      expect(collapsed.features.map((f) => f.properties.short_id)).toEqual(['centroid']);
+    }
+  });
+
   it("keeps the lowest of two resorts' points", () => {
     const high = makeFeature({}, { lon: 7.4, lat: 46.1, elevation: 2000, id: 'high', resort: 'High' });
     const low = makeFeature({}, { lon: 7.41, lat: 46.1, elevation: 1200, id: 'low', resort: 'Low' });
