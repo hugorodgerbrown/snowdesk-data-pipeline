@@ -901,15 +901,15 @@
   // SNOW-737: restore the camera the visitor last left, unless the URL
   // already names somewhere specific.
   //
-  // Both deep links are excluded, for DIFFERENT reasons. `?favourite=`
-  // flies to its pin inside the `load` handler (see openFavouriteDeepLink),
-  // so a restore would only make the visitor watch a pointless jump from
-  // their old viewport to the target. A `#REGION-ID` hash does NOT move the
-  // camera at all — the initial-load handler calls selectFeature, which
-  // does not frame the region — so restoring would open a popup for a
-  // region nowhere near the stored
-  // view. Falling back to the default frame leaves a shared link behaving
-  // exactly as it did before this change.
+  // Both deep links are excluded, for the same reason: each moves the
+  // camera to its target inside the `load` handler — `?favourite=` flies
+  // to its pin (see openFavouriteDeepLink), and since SNOW-1625 a
+  // `#REGION-ID` hash frames its region (openRegion), once its country
+  // has loaded — so a restore would only make the visitor watch a
+  // pointless jump from their old viewport to the target. Before SNOW-1625
+  // a hash selected its region without framing it, and the default frame
+  // was the point of this exclusion; it is still where a held region's
+  // map waits for its country.
   //
   // Matched against REGION_ID_RE rather than tested for a non-empty hash: a
   // stray '#' left in the URL by some other surface is not a deep link, and
@@ -10829,14 +10829,73 @@
       const regionID = ev.detail && ev.detail.region_id;
       const href = ev.detail && ev.detail.href;
       if (!regionID) return;
+      openRegion(regionID, {
+        onMissing: () => { if (href) window.location.assign(href); },
+      });
+    });
+
+    // SNOW-1625: a region asked for by id — a region row, a Today card, a
+    // /map/#<region> link — is selected and framed once the map has it.
+    // Only Switzerland's regions are drawn by the time the page's own boot
+    // reads the hash; France's, Austria's and Italy's arrive a moment later,
+    // one fetch per country. A region in one of those is held until its
+    // country's regions land (`snowdesk:regions-loaded`), rather than
+    // dropped as unknown: "Open Méribel on the map" did nothing at all.
+    //
+    // Its country's ratings are asked for as well, when no provider row
+    // claims the country, so a held `?d=` (map_scrubber.js, SNOW-927) can
+    // reach the day the link names: France's ratings alone carry
+    // tomorrow's bulletin on an evening before SLF's arrives. A country no
+    // row claims is never filled (applyCountryFilters), so this changes the
+    // day, not the colours.
+    //
+    // One region is held at a time; a later ask replaces it, and a
+    // selection made meanwhile (a tap, a search pick) drops it.
+    let heldRegion = null;
+    const countryOfRegion = (regionID) => {
+      const code = String(regionID).slice(0, 2).toLowerCase();
+      return COUNTRY_KEYS.includes(code) ? code : null;
+    };
+    const showRegion = (feature, urlMode) => {
+      if (feature.id === selectedId) window.pwaRegionSheet?.reopen?.();
+      selectFeature(feature.id, { urlMode });
+      window.pwaMapFocus?.region?.(feature.properties.regionID);
+    };
+    /**
+     * Select and frame a region by id, now or once its country has loaded.
+     *
+     * @param {string} regionID An EAWS micro-region id ("FR-10").
+     * @param {{urlMode?: string, onMissing?: function(): void}} [options]
+     *   ``urlMode`` as ``selectFeature``'s; ``onMissing`` runs when no
+     *   country the map loads can carry the region.
+     * @returns {void}
+     */
+    const openRegion = (regionID, { urlMode = 'push', onMissing = null } = {}) => {
+      heldRegion = null;
       const feature = FEATURE_BY_REGION_ID[regionID];
-      if (!feature) {
-        if (href) window.location.assign(href);
+      if (feature) {
+        showRegion(feature, urlMode);
         return;
       }
-      if (feature.id === selectedId) window.pwaRegionSheet?.reopen?.();
-      selectFeature(feature.id);
-      window.pwaMapFocus?.region?.(regionID);
+      const code = countryOfRegion(regionID);
+      if (!code || loadedCountries.has(code)) {
+        onMissing?.();
+        return;
+      }
+      heldRegion = { regionID, urlMode, selectedAtHold: selectedId };
+      ensureCountryLoaded(code, { boundaryOnly: !countryState[code] }).catch(() => {});
+      if (!countryState[code]) loadCountryRatings(code).catch(() => {});
+    };
+    document.addEventListener('snowdesk:regions-loaded', (ev) => {
+      if (!heldRegion) return;
+      const ids = (ev.detail && ev.detail.regionIDs) || [];
+      if (!ids.includes(heldRegion.regionID)) return;
+      const held = heldRegion;
+      heldRegion = null;
+      // Something else was chosen while the country loaded: that wins.
+      if (selectedId !== held.selectedAtHold) return;
+      const feature = FEATURE_BY_REGION_ID[held.regionID];
+      if (feature) showRegion(feature, held.urlMode);
     });
 
     // Pin-positioning focus (static/js/map_placement_focus.js) clears every
@@ -13597,9 +13656,13 @@
     // region. ``urlMode: 'mark'`` because the URL already matches —
     // selectFeature just needs to record that our hash is the active
     // history entry. Unknown / malformed hashes are silently ignored.
-    const initialFeatureId = featureIdFromHash();
-    if (initialFeatureId !== null) {
-      selectFeature(initialFeatureId, { urlMode: 'mark' });
+    //
+    // SNOW-1625: and framed, through ``openRegion``, which also holds a
+    // region outside Switzerland until its country's regions arrive. The
+    // Today cards' "Open <place> on the map" is such a link.
+    const initialHashRegion = location.hash.slice(1);
+    if (REGION_ID_RE.test(initialHashRegion)) {
+      openRegion(initialHashRegion, { urlMode: 'mark' });
     }
 
     // SNOW-58: re-install our source + layers when a new basemap style
