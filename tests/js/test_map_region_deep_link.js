@@ -10,8 +10,10 @@
  * card's day. Cases:
  *
  *   - a Swiss hash selects and frames the region at boot;
- *   - a French hash selects and frames it once France's regions land;
- *   - France unclaimed by any provider row, its ratings are fetched;
+ *   - a French, Austrian or Italian hash selects and frames it once its
+ *     country's regions land;
+ *   - a link to tomorrow, which only France's ratings carry, lands on
+ *     tomorrow whether or not a provider row claims France;
  *   - a region chosen another way while France loads is left alone;
  *   - `snowdesk:region-open` for a French region not yet loaded waits,
  *     and one no country carries still goes to its page.
@@ -33,9 +35,23 @@ const region = (id, lng, lat) => ({
   },
   properties: { id, name: id },
 });
-const CH_REGIONS = { type: 'FeatureCollection', features: [region('CH-4115', 7.2, 46.0)] };
-const FR_REGIONS = { type: 'FeatureCollection', features: [region('FR-10', 6.5, 45.3)] };
-const EMPTY_FC = { type: 'FeatureCollection', features: [] };
+const fc = (...features) => ({ type: 'FeatureCollection', features });
+const CH_REGIONS = fc(region('CH-4115', 7.2, 46.0));
+// One region in each country the map loads after Switzerland.
+const FOREIGN = {
+  fr: { id: 'FR-10', regions: fc(region('FR-10', 6.5, 45.3)) },
+  at: { id: 'AT-07', regions: fc(region('AT-07', 11.0, 47.1)) },
+  it: { id: 'IT-32-BZ', regions: fc(region('IT-32-BZ', 11.4, 46.6)) },
+};
+const EMPTY_FC = fc();
+
+// The Today card's day is tomorrow: Switzerland's ratings stop at today,
+// the evening before SLF's next issue, and the foreign country's carry it.
+const TODAY = '2026-12-05';
+const TOMORROW = '2026-12-06';
+const ratingsFor = (code) => (code === 'ch'
+  ? { [TODAY]: { 'CH-4115': 2 } }
+  : { [TODAY]: { [FOREIGN[code].id]: 2 }, [TOMORROW]: { [FOREIGN[code].id]: 1 } });
 
 /**
  * MapLibre stub recording fits.
@@ -133,7 +149,16 @@ function buildFixture() {
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings/"
          data-default-basemap-key="swisstopo_winter"
-         data-season-end="2026-05-31"></div>
+         data-season-end="2027-05-31"></div>
+    <div id="season-scrubber"
+         data-today="${TODAY}"
+         data-today-pct="50"
+         data-season-start="2026-11-01"
+         data-season-end="2027-05-31"
+         data-state="loading">
+      <div class="season-scrubber-track"><div class="season-scrubber-thumb"></div></div>
+      <div class="season-scrubber-loading"></div>
+    </div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>
       <input id="search-input">
@@ -167,36 +192,41 @@ async function waitFor(predicate, timeoutMs = 1000) {
 }
 
 /**
- * Boot the map bundle at `url`. France's regions answer only when the
- * returned `releaseFrance` is called, as a slower fetch would.
+ * Boot the map bundle at `url`. The foreign countries' regions answer
+ * only when the returned `releaseFrance` is called, as a slower fetch
+ * would.
  */
 async function bootAt(url) {
   window.history.replaceState({}, '', url);
   buildFixture();
-  const record = { fits: [], selected: [], requests: [] };
+  const record = { fits: [], selected: [], requests: [], days: [] };
   const mapStub = stubMapLibre(record);
   let releaseFrance;
-  const france = new Promise((resolve) => { releaseFrance = resolve; });
+  const foreign = new Promise((resolve) => { releaseFrance = resolve; });
+  const answer = (body) => ({ ok: true, json: () => Promise.resolve(body) });
   vi.stubGlobal('fetch', vi.fn((input) => {
     const href = String(input);
     record.requests.push(href);
-    let body = EMPTY_FC;
-    if (href.startsWith('/api/ratings/')) body = {};
+    const code = (href.match(/country=([a-z]{2})/) || [])[1] || 'ch';
+    if (href.startsWith('/api/ratings/')) return Promise.resolve(answer(ratingsFor(code)));
     if (href.startsWith('/api/regions.geojson')) {
-      if (href.includes('country=fr')) {
-        return france.then(() => ({ ok: true, json: () => Promise.resolve(FR_REGIONS) }));
-      }
-      if (!href.includes('country=') || href.includes('country=ch')) body = CH_REGIONS;
+      if (code === 'ch') return Promise.resolve(answer(CH_REGIONS));
+      return foreign.then(() => answer(FOREIGN[code].regions));
     }
-    return Promise.resolve({ ok: true, json: () => Promise.resolve(body) });
+    return Promise.resolve(answer(EMPTY_FC));
   }));
   document.addEventListener('snowdesk:region-selected', (ev) => {
     if (ev.detail.region_id) record.selected.push(ev.detail.region_id);
+  });
+  document.addEventListener('snowdesk:date-changed', (ev) => {
+    record.days.push(ev.detail.date);
   });
   vi.resetModules();
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   await import('../../static/js/country_load_core.js');
+  await import('../../static/js/scrubber_core.js');
+  await import('../../static/js/calendar_core.js');
   loadMapBundle();
   for (const handler of mapStub.handlers.load || []) await handler();
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -224,19 +254,34 @@ describe('a link to a region', () => {
     expect(record.fits.length).toBeGreaterThanOrEqual(1);
   });
 
-  it('holds a French region until France loads, then opens and frames it', async () => {
-    const { record, releaseFrance } = await bootAt('/map/?d=2026-12-06#FR-10');
-    expect(record.selected).toEqual([]);
-    const fitsBefore = record.fits.length;
+  it.each(Object.entries(FOREIGN))(
+    'holds a region in %s until its country loads, then opens and frames it',
+    async (code, { id }) => {
+      const { record, releaseFrance } = await bootAt(`/map/#${id}`);
+      expect(record.selected).toEqual([]);
+      const fitsBefore = record.fits.length;
+      releaseFrance();
+      expect(await waitFor(() => record.selected.includes(id))).toBe(true);
+      expect(record.fits.length).toBeGreaterThan(fitsBefore);
+      expect(window.location.hash).toBe(`#${id}`);
+    },
+  );
+
+  // The day half: the link names tomorrow, which only the foreign
+  // country's ratings carry. Unclaimed, its ratings are fetched for the
+  // link; claimed, boot fetches them anyway. Either way the held ?d= is
+  // released and the map — whose day the region sheet reads — lands on it.
+  it.each([
+    ['unclaimed', null],
+    ['claimed', 'true'],
+  ])("reaches the link's day with France %s", async (_label, stored) => {
+    if (stored) localStorage.setItem('snowdesk.map.overlay.country.fr', stored);
+    const { record, releaseFrance } = await bootAt(`/map/?d=${TOMORROW}#FR-10`);
     releaseFrance();
     expect(await waitFor(() => record.selected.includes('FR-10'))).toBe(true);
-    expect(record.fits.length).toBeGreaterThan(fitsBefore);
-    expect(window.location.hash).toBe('#FR-10');
-  });
-
-  it("asks for an unclaimed country's ratings, so the link's day can be reached", async () => {
-    const { record } = await bootAt('/map/?d=2026-12-06#FR-10');
     expect(record.requests).toContain('/api/ratings/?country=fr');
+    expect(await waitFor(() => record.days[record.days.length - 1] === TOMORROW)).toBe(true);
+    expect(new URL(window.location.href).searchParams.get('d')).toBe(TOMORROW);
   });
 
   it('leaves a region chosen meanwhile alone', async () => {
