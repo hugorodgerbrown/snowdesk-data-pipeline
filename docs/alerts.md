@@ -2,7 +2,7 @@
 name: alerts
 description: Bulletin and powder alerts — send_bulletin_alerts, BulletinAlert, PowderAlert, SnowOutlook, notify_when, trip_places, /today/, today_target
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-05
 ---
 
 # Bulletin alerts
@@ -122,13 +122,15 @@ admin rather than in code. The scheduled sender is behind the
   order: "Considerable (3) in Verbier, up from Moderate. SLF released it
   at 16:00." (`email_preheader`). The email opens with the Snowdesk mark
   and name, the title and "Released by SLF at 16:00 your time (17:00 in
-  the Alps)", then one row per place (`email_rows`): its level as a chip
-  in the EAWS colour (`CHIP_COLOURS` in `alert_email.py`), its lead
-  problem with where it is, and its move (`trend`). The lead problem is
+  the Alps)", then one row per place (`email_rows`): a tile in the EAWS
+  colour holding the level's figure, "2" or "2−" (`CHIP_COLOURS` in
+  `alert_email.py`), then the place, its lead problem with where it is,
+  and its move (`trend`) only when it moved: "no change" is left out, so
+  the problem has the row's full width in a phone mail client. The lead problem is
   the first the stored bulletin lists (`lead_problem_type`, read from the
   render model, since `BulletinState` sorts its problems by type). A trip
   crossing several regions is one place in the subject but a row per
-  region that fired, "Haute Route · Arolla", each with its own chip
+  region that fired, "Haute Route · Arolla", each with its own tile
   (`PlaceAlert.regions`), and it is ordered by its most dangerous region. The button "See Monday's bulletins" opens `/today/`;
   the footer keeps "Change what you get", "Stop alert emails" and "Tell
   me what you think".

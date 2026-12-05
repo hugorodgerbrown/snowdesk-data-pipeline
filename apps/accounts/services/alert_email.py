@@ -29,8 +29,11 @@ a reply goes to the From:.
 SNOW-1552: the email names the day and every place. Its subject is
 ``alert_wording.email_subject``'s, a hidden preheader writes the inbox
 preview (``alert_wording.email_preheader``), and each place has a row with
-its level as an EAWS-coloured chip, its lead problem and what changed
-(and, SNOW-1576, the push's alert icon for that level beside the place). The
+its level as a tile in its EAWS colour holding the figure ("2", "2−"),
+then the place, its lead problem and, only when the level moved, the move
+("up from Low"): "no change" is left out, since the email is short of
+room on a phone. (SNOW-1576's alert icon beside each place gave way to the
+tile, which says the same thing.) The
 release time is written in the account's zone (``account_zone``, SNOW-1551)
 with the Alps' clock after it when the two differ, and in the Alps' clock
 alone while no zone is saved. Every message carries a fresh
@@ -88,7 +91,7 @@ UNRATED_CHIP: tuple[str, str] = ("#f5f3ef", "#6b6860")
 # The Snowdesk mark shown beside the wordmark: the production app icon.
 MARK_PATH = "icons/pwa/icon-192.png"
 
-# SNOW-1576: the alert icon beside each rated place, the same tile in the
+# SNOW-1576: the alert icon beside each new-snow line, the same tile in the
 # level's EAWS colour the push shows (bin/build-pwa-icons).
 LEVEL_ICON_PATH = "icons/pwa/alert-level-{level}.png"
 
@@ -212,28 +215,34 @@ def release_lines(account: Account, provider: str, released_at: str) -> tuple[st
 
 def _chip_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
-    Return the email's rows with each chip's text and colours added.
+    Return the email's rows with each level tile's text and colours added.
 
     Args:
         rows: ``alert_wording.email_rows`` dicts.
 
     Returns:
-        Copies carrying ``chip`` ("3 Considerable", "No rating"),
-        ``chip_bg`` and ``chip_fg``, and ``icon_url``, the absolute URL of
-        the level's alert icon ("" for an unrated row, SNOW-1576).
+        Copies carrying ``chip`` ("3 Considerable", "No rating"), which the
+        plain part writes and the tile names; ``tile``, the figure the tile
+        shows ("3", "2−", or "–" unrated); ``chip_bg`` and ``chip_fg``; and
+        ``trend`` with "no change" blanked, so only a move is written.
 
     """
+    unchanged = _("no change")
     out = []
     for row in rows:
         bg, fg = CHIP_COLOURS.get(str(row.get("level_class", "")), UNRATED_CHIP)
         figure = row.get("figure", "")
         chip = f"{figure} {row.get('word', '')}" if figure else row.get("word", "")
-        level = int(row.get("level") or 0)
-        icon_url = (
-            _image_url(LEVEL_ICON_PATH.format(level=level)) if 1 <= level <= 5 else ""
-        )
+        trend = "" if row.get("trend") == unchanged else row.get("trend", "")
         out.append(
-            {**row, "chip": chip, "chip_bg": bg, "chip_fg": fg, "icon_url": icon_url}
+            {
+                **row,
+                "chip": chip,
+                "tile": figure or "–",
+                "chip_bg": bg,
+                "chip_fg": fg,
+                "trend": trend,
+            }
         )
     return out
 
