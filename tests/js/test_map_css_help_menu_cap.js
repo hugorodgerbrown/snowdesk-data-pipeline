@@ -48,7 +48,7 @@ function ruleIn(selector) {
 
 describe('the "?" menu on a desktop', () => {
   it('stops under the search row, as the Saved rail does', () => {
-    const top = /top:\s*calc\(env\(safe-area-inset-top, 0px\) \+ 12px \+ var\(--map-control-lg\) \+ 8px\);/;
+    const top = /top:\s*calc\(12px \+ var\(--map-control-lg\) \+ 8px\);/;
     expect(ruleIn('#map-help-menu:not([hidden])')).toMatch(top);
     const rail = MAP_CSS.slice(MAP_CSS.indexOf('.map-saved-rail {'));
     expect(rail.slice(0, rail.indexOf('}'))).toMatch(top);

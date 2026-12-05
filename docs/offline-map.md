@@ -357,7 +357,13 @@ tags (SNOW-118):
   "Add to Home Screen" launch in a standalone window (no Safari
   chrome).
 - `<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">`
-  — lets the page background flow under the iOS status bar.
+  — lets the page background flow under the iOS status bar. The viewport
+  meta carries `viewport-fit=cover` so iOS reports that bar's height as
+  `env(safe-area-inset-top)`; the header (`.site-nav`, `src/css/main.css`)
+  pads itself by it, so its controls sit below the clock rather than in the
+  band iOS blurs. In the installed app the header is also pinned off the
+  map, with content fading under it. Map chrome positioned inside the map
+  does not add the inset again.
 - `<meta name="apple-mobile-web-app-title" content="Snowdesk">` —
   overrides the truncated page title under the home-screen icon.
 

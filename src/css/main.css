@@ -3149,6 +3149,56 @@ a.season-day:focus-visible {
 }
 
 /* ———————————————————————————————————————————
+   THE HEADER AND THE STATUS BAR
+   base.html asks iOS to draw the installed app under the status bar
+   (black-translucent) and, with viewport-fit=cover, to report that bar's
+   height as env(safe-area-inset-top). The header pads itself by it, so its
+   controls sit below the clock instead of in the band iOS blurs. Everywhere
+   else the inset is 0 (a browser tab, Android, a desktop), so the header is
+   unchanged there.
+
+   In the installed app (either OS) the header also stays pinned on pages
+   that scroll, and content fades and blurs as it passes under it, while the
+   header's own controls stay sharp on top. The fade is one ::before layer
+   behind the row: the page colour, thinning out, over a backdrop blur whose
+   mask runs out a little below the row. The map page keeps its solid bar,
+   since nothing scrolls under it (body.map-fullscreen).
+   ——————————————————————————————————————————— */
+
+.site-nav {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+@media (display-mode: standalone) {
+  body:not(.map-fullscreen) > .site-nav {
+    position: sticky;
+    top: 0;
+    /* Over page content and its cards; under banners, toasts and sheets. */
+    z-index: calc(var(--z-banner) - 1);
+    border-bottom-color: transparent;
+  }
+
+  body:not(.map-fullscreen) > .site-nav::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 -1.75rem 0;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      var(--color-bg) 0%,
+      color-mix(in srgb, var(--color-bg) 70%, transparent) 55%,
+      transparent
+    );
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    -webkit-mask-image: linear-gradient(#000 60%, transparent);
+    mask-image: linear-gradient(#000 60%, transparent);
+  }
+}
+
+/* ———————————————————————————————————————————
    THE INSTALLED PHONE APP'S TAB BAR (SNOW-1476)
    includes/_app_tabbar.html renders on every page; it is drawn only in
    the installed app on a phone — `display-mode: standalone` below the
