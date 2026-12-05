@@ -1633,6 +1633,30 @@ class TestResortDatedPage:
         assert 'name="robots" content="noindex' in dated
         assert 'name="robots"' not in bare
 
+    def test_an_undescribed_listed_resort_is_noindex(self) -> None:
+        """Hugo, 5 Dec 2026: a thin listed page stays out of search."""
+        resort = ResortFactory.create(curated=False)
+        content = Client().get(resort.get_absolute_url()).content.decode()
+        assert 'name="robots" content="noindex' in content
+
+    def test_a_described_listed_resort_is_indexed(self) -> None:
+        """One describing fact makes a listed resort's page indexable."""
+        resort = ResortFactory.create(curated=False, top_elevation_m=3842)
+        content = Client().get(resort.get_absolute_url()).content.decode()
+        assert 'name="robots"' not in content
+
+    def test_today_names_the_bare_url_as_canonical(self) -> None:
+        """Today's page is canonical at its bare URL; another day names none."""
+        resort = ResortFactory.create()
+        bare = Client().get(resort.get_absolute_url() + "?utm_source=x")
+        dated = Client().get(self._dated_url(resort, self._DAY))
+        canonical = (
+            f'<link rel="canonical" href="'
+            f'{settings.SITE_BASE_URL.rstrip("/")}{resort.get_absolute_url()}">'
+        )
+        assert canonical in bare.content.decode()
+        assert 'rel="canonical"' not in dated.content.decode()
+
     def test_another_day_links_back_to_today(self) -> None:
         """SNOW-1165: the strip names the day and links to the bare URL."""
         resort = ResortFactory.create()

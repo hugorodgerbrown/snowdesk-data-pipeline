@@ -416,6 +416,27 @@ class TestResortSitemap:
 
         assert touring.get_absolute_url() in body
 
+    def test_an_undescribed_listed_resort_is_left_out(self, client: Client) -> None:
+        """Hugo, 5 Dec 2026: its page is noindex, so the sitemap omits it."""
+        bare = ResortFactory.create(curated=False)
+
+        body = _sitemap(client)
+
+        assert f"{bare.get_absolute_url()}</loc>" not in body
+
+    @pytest.mark.parametrize(
+        "fact", [{"why_it_matters": "Steep north faces."}, {"num_lifts": 0}]
+    )
+    def test_a_described_listed_resort_is_listed(
+        self, client: Client, fact: dict[str, Any]
+    ) -> None:
+        """One describing fact, zero included, puts a listed resort back."""
+        described = ResortFactory.create(curated=False, **fact)
+
+        body = _sitemap(client)
+
+        assert f"{described.get_absolute_url()}</loc>" in body
+
     def test_listed_resort_urls_resolve(self, client: Client) -> None:
         """A sitemap entry that 404s is worse than an absent one."""
         resort = ResortFactory.create()

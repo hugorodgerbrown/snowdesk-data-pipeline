@@ -25,6 +25,8 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import waffle
+from django.db import models
+from django.db.models import Q
 from django.http import (
     HttpRequest,
 )
@@ -1059,6 +1061,47 @@ def _resort_is_described(resort: Resort) -> bool:
         if value is not None and value != "":
             return True
     return False
+
+
+def resort_is_indexable(resort: Resort) -> bool:
+    """Return whether a resort's page is offered to search engines.
+
+    Hugo, 5 Dec 2026: a listed resort (``curated=False``) with no
+    describing fact is a name, a pin and borrowed weather — a thin page that
+    can lower how a search engine rates the whole site. It stays live, on
+    the map and in search on Snowdesk, but its page is ``noindex`` and out
+    of the sitemap until it is Described or curated. ``indexable_resorts_q``
+    is the same rule as a filter, for the sitemap.
+
+    Args:
+        resort: The resort.
+
+    Returns:
+        True when the resort is curated or has a describing fact.
+
+    """
+    return resort.curated or _resort_is_described(resort)
+
+
+def indexable_resorts_q() -> Q:
+    """Return the filter form of ``resort_is_indexable`` (Hugo, 5 Dec 2026).
+
+    A numeric fact counts when it is not null (zero included); a text fact
+    when it is neither null nor blank — the rule ``_resort_is_described``
+    applies to an instance.
+
+    Returns:
+        A ``Q`` matching the resorts whose page may be indexed.
+
+    """
+    described = Q()
+    for name in _DESCRIBING_FIELDS:
+        field = Resort._meta.get_field(name)
+        if isinstance(field, (models.CharField, models.TextField)):
+            described |= Q(**{f"{name}__isnull": False}) & ~Q(**{name: ""})
+        else:
+            described |= Q(**{f"{name}__isnull": False})
+    return Q(curated=True) | described
 
 
 def _resort_bulletin_context(

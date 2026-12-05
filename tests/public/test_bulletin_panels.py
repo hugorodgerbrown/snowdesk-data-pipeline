@@ -212,3 +212,36 @@ class TestSinceTile:
     def test_unrated(self, danger: dict[str, Any]) -> None:
         """An unrated bulletin draws the "–" tile."""
         assert bulletin_panels.headline_tile({"danger": danger}) is None
+
+
+@pytest.mark.django_db
+class TestResortIsIndexable:
+    """Hugo, 5 Dec 2026: an undescribed listed resort is not indexed."""
+
+    @pytest.mark.parametrize(
+        ("fields", "expected"),
+        [
+            ({"curated": True}, True),
+            ({"curated": False}, False),
+            ({"curated": False, "website": ""}, False),
+            ({"curated": False, "why_it_matters": "Steep north faces."}, True),
+            ({"curated": False, "num_lifts": 0}, True),
+            ({"curated": False, "typical_season_open": "12-01"}, True),
+        ],
+    )
+    def test_instance_and_filter_agree(
+        self, fields: dict[str, Any], expected: bool
+    ) -> None:
+        """The page rule and the sitemap filter give the same answer."""
+        from apps.regions.models import Resort
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(**fields)
+
+        assert bulletin_panels.resort_is_indexable(resort) is expected
+        in_filter = (
+            Resort.objects.filter(bulletin_panels.indexable_resorts_q())
+            .filter(pk=resort.pk)
+            .exists()
+        )
+        assert in_filter is expected
