@@ -16,6 +16,7 @@ import pytest
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
+from freezegun import freeze_time
 
 from apps.locations.models import Location, PlaceSuggestion
 from tests.factories import LocationFactory, PlaceSuggestionFactory, UserFactory
@@ -140,12 +141,18 @@ def test_over_the_daily_cap_is_a_429(
 def test_over_the_minute_rate_is_a_429(
     client: Client, place: Location, reader: Any, settings: Any
 ) -> None:
-    """More than ten posts a minute are refused before the service runs."""
-    settings.RATELIMIT_ENABLE = True
-    for _ in range(10):
-        _post(client, place, field="NOPE")
+    """More than ten posts a minute are refused before the service runs.
 
-    response = _post(client, place)
+    The clock is held still: django-ratelimit counts in fixed one-minute
+    windows, so eleven posts that straddle a window's edge on a slow runner
+    land in two windows, neither over ten, and the eleventh is let through.
+    """
+    settings.RATELIMIT_ENABLE = True
+    with freeze_time():
+        for _ in range(10):
+            _post(client, place, field="NOPE")
+
+        response = _post(client, place)
 
     assert response.status_code == 429
     assert not PlaceSuggestion.objects.exists()
