@@ -27,6 +27,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
 from django.core.cache.utils import make_template_fragment_key
 from django.template.loader import render_to_string
@@ -231,7 +232,9 @@ class TestSeasonPartialCache:
         today = timezone.localdate()
         today_iso = today.isoformat()
         cache_key = season_calendar_cache_key(
-            region.canonical_region_id, today_iso, translation.get_language()
+            region.canonical_region_id,
+            today_iso,
+            translation.get_language() or settings.LANGUAGE_CODE,
         )
 
         # Prime the fragment cache via the partial endpoint.

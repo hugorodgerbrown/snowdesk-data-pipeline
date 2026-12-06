@@ -26,7 +26,7 @@ Keep business logic out of models.
 from __future__ import annotations
 
 import datetime
-from typing import TYPE_CHECKING, Any, TypedDict, cast
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -840,7 +840,7 @@ class ResortQuerySet(models.QuerySet):
 _ResortManagerBase = models.Manager.from_queryset(ResortQuerySet)
 
 
-class LiveResortManager(_ResortManagerBase):
+class LiveResortManager(_ResortManagerBase["Resort", ResortQuerySet]):
     """``Resort.objects`` — every resort that is not retired (SNOW-1404).
 
     The default manager, so every surface that reads ``Resort.objects``
@@ -853,7 +853,7 @@ class LiveResortManager(_ResortManagerBase):
 
     def get_queryset(self) -> ResortQuerySet:
         """Return the live resorts."""
-        return cast("ResortQuerySet", super().get_queryset()).live()
+        return super().get_queryset().live()
 
 
 class Resort(BaseModel):

@@ -3941,7 +3941,9 @@ def season_calendar_partial(request: HttpRequest, region_id: str) -> HttpRespons
     # ``apply_bulletin_day_ratings`` (which deletes it after ingest) so fresh
     # data is always served after the next bulletin lands.
     canonical_id = slugify(region_id)
-    cache_key = season_calendar_cache_key(canonical_id, today_iso, get_language())
+    cache_key = season_calendar_cache_key(
+        canonical_id, today_iso, get_language() or settings.LANGUAGE_CODE
+    )
     cached_body: bytes | None = cache.get(cache_key)
     if cached_body is not None:
         return HttpResponse(cached_body)
