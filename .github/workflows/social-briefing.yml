@@ -7,10 +7,14 @@
 # time (docs/decisions/the-social-briefing-is-photographed-in-ci.md).
 #
 # When:
-#   * daily at 05:20 and 06:20 UTC. GitHub's cron is UTC only; one of the two
-#     is 07:20 in Zurich whatever the season (06:20 UTC in winter, 05:20 UTC
-#     in summer), after the 07:05 prepare. The other finds no PENDING post —
-#     not prepared yet, or already READY — and exits cleanly;
+#   * daily at 05:20, 06:20 and 07:20 UTC. GitHub's cron is UTC only. The
+#     first run after the 07:05 Swiss prepare is 07:20 in Zurich whatever the
+#     season (05:20 UTC in summer, 06:20 UTC in winter), and the next one,
+#     an hour later and still before the 08:35 and 08:55 publish attempts,
+#     is a real retry: a failed render leaves the post PENDING with its error
+#     recorded (Hugo is mailed once), so that run renders it again. A run
+#     that finds no PENDING post — not prepared yet, already READY, or failed
+#     at the 08:55 deadline — exits cleanly;
 #   * by hand (workflow_dispatch): `date` (default today in Zurich), `resort`
 #     (optional, dry run only) and `dry_run` (default true). A dry run renders
 #     the slides and attaches them as an artifact; it uploads nothing, reports
@@ -18,12 +22,16 @@
 #
 # Secrets: SOCIAL_RENDER_TOKEN (the same value as Snowdesk's setting),
 # R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT and
-# SOCIAL_IMAGE_BASE_URL (the bucket's public custom domain). The variable
-# SNOWDESK_BASE_URL overrides the site rendered (default https://snowdesk.info).
+# SOCIAL_IMAGE_BASE_URL (the bucket's public custom domain). Each is given
+# only to the steps that use it: the render step and the failure callback.
+# The variable SNOWDESK_BASE_URL overrides the site rendered (default
+# https://snowdesk.info). The dispatch inputs are validated before use.
 #
 # Failure: a crash before the script could report is still reported to
-# Snowdesk by the `if: failure()` step (the post becomes FAILED at render and
-# Hugo is mailed), and a failed scheduled run opens one issue labelled
+# Snowdesk by the `if: failure()` step (the error is recorded at render, the
+# post stays PENDING for the next run, and Hugo is mailed once; the 08:55
+# publish attempt fails it if it is still PENDING then), and a failed
+# scheduled run opens one issue labelled
 # `social-briefing`, or comments on the open one; the next green scheduled run
 # closes it — the dependency-audit.yml pattern.
 
@@ -32,7 +40,8 @@ name: Social briefing
 on:
   schedule:
     - cron: "20 5 * * *" # 07:20 in Zurich in summer (CEST)
-    - cron: "20 6 * * *" # 07:20 in Zurich in winter (CET)
+    - cron: "20 6 * * *" # 07:20 in winter (CET); the retry in summer
+    - cron: "20 7 * * *" # the retry in winter (08:20 CET)
 
   workflow_dispatch:
     inputs:
@@ -63,19 +72,31 @@ jobs:
     name: Render the slides
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # No secrets here: each is given only to the step that uses it.
     env:
       SNOWDESK_BASE_URL: ${{ vars.SNOWDESK_BASE_URL || 'https://snowdesk.info' }}
-      SOCIAL_RENDER_TOKEN: ${{ secrets.SOCIAL_RENDER_TOKEN }}
-      SOCIAL_IMAGE_BASE_URL: ${{ secrets.SOCIAL_IMAGE_BASE_URL }}
-      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: auto
       DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
       INPUT_DATE: ${{ inputs.date }}
       INPUT_RESORT: ${{ inputs.resort }}
 
     steps:
+      # First, so the failure callback always knows the day. The dispatch
+      # inputs reach a shell, so each must match its shape before use.
+      - name: Choose the day
+        id: day
+        run: |
+          day="$INPUT_DATE"
+          if [ -z "$day" ]; then day="$(TZ=Europe/Zurich date +%Y-%m-%d)"; fi
+          if ! [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::The date input must be YYYY-MM-DD."
+            exit 1
+          fi
+          if ! [[ "$INPUT_RESORT" =~ ^[a-z0-9-]*$ ]]; then
+            echo "::error::The resort input must be a slug: a-z, 0-9 and hyphens."
+            exit 1
+          fi
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+
       - name: Check out the repository
         uses: actions/checkout@v7
 
@@ -100,16 +121,15 @@ jobs:
           uv sync --frozen --no-install-project --only-group e2e
           uv run --no-sync python -m playwright install --with-deps chromium
 
-      - name: Choose the day
-        id: day
-        run: |
-          day="$INPUT_DATE"
-          if [ -z "$day" ]; then day="$(TZ=Europe/Zurich date +%Y-%m-%d)"; fi
-          echo "day=$day" >> "$GITHUB_OUTPUT"
-
       - name: Render, upload and report
         env:
           DAY: ${{ steps.day.outputs.day }}
+          SOCIAL_RENDER_TOKEN: ${{ secrets.SOCIAL_RENDER_TOKEN }}
+          SOCIAL_IMAGE_BASE_URL: ${{ secrets.SOCIAL_IMAGE_BASE_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
         run: |
           args=(--date "$DAY" --out-dir social-briefing)
           if [ "$DRY_RUN" = "true" ]; then
@@ -132,9 +152,11 @@ jobs:
         if: failure() && env.DRY_RUN != 'true'
         env:
           DAY: ${{ steps.day.outputs.day }}
+          SOCIAL_RENDER_TOKEN: ${{ secrets.SOCIAL_RENDER_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          [ -n "$DAY" ] || DAY="$(TZ=Europe/Zurich date +%Y-%m-%d)"
+          # No day: the inputs were refused, which is no render failure.
+          [ -n "$DAY" ] || exit 0
           post="$(curl -fsS -H "Authorization: Bearer $SOCIAL_RENDER_TOKEN" \
             "$SNOWDESK_BASE_URL/api/social/briefing/$DAY/")" || exit 0
           id="$(jq -r '.id // empty' <<< "$post")"
