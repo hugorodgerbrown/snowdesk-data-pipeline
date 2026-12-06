@@ -52,7 +52,10 @@ Rules that hold throughout:
   left by a run that died (no write for ten minutes) may be taken again.
 - **Every Meta id is saved the moment it exists**, and a retry skips each
   step whose id is saved, so a run cut off after Meta answered never posts
-  Instagram twice.
+  Instagram twice. If `media_publish` went through but its answer was lost,
+  the carousel container reads `PUBLISHED`; the retry finds the live carousel
+  among the account's latest media (same caption, posted since the row) and
+  does not publish again.
 - **Instagram failing posts nothing**; Facebook failing after Instagram went
   live leaves `PARTIAL` ("Posted to Instagram only") with Retry Facebook.
 - **Every failure reaches Hugo once per row**: `logger.error` (Sentry) and
