@@ -36,7 +36,9 @@ Context expected (built by ``apps.public.views.resorts_index``):
                           "resorts": list[Resort]}, highest level first.
   core_resorts         — list[Resort]: the CORE ski resorts, A–Z.
   country_groups       — list of {"country_code": str, "country_name": str,
-                          "areas": list of {"area_label": str,
+                          "anchor": str — the heading's id, which a resort
+                          page's breadcrumb links to (SNOW-1627),
+                          "areas": list of {"area_label": str, "anchor": str,
                           "resorts": list[Resort]}}.
   touring              — list of {"resort": Resort, "area_label": str}.
   page_description     — str: the meta description, built in the view.
@@ -143,10 +145,12 @@ Context expected (built by ``apps.public.views.resorts_index``):
             {% include "includes/_eyebrow.html" with tag="h2" heading_id="resorts-index-heading" text=index_heading_label class_extra="mb-3" only %}
             {% for country in country_groups %}
                 <div class="mb-6" data-testid="resorts-country" data-country="{{ country.country_code }}">
-                    <h3 class="mb-2 font-semibold text-text-1">{{ country.country_name }}</h3>
+                    <h3 id="{{ country.anchor }}" class="mb-2 scroll-mt-20 font-semibold text-text-1">
+                        {{ country.country_name }}
+                    </h3>
                     {% for group in country.areas %}
                         <div class="mb-4" data-testid="resorts-area">
-                            <h4 class="mb-1 text-sm font-semibold text-text-1">
+                            <h4 id="{{ group.anchor }}" class="mb-1 scroll-mt-20 text-sm font-semibold text-text-1">
                                 {{ group.area_label }}
                                 <span class="font-normal text-text-3">({{ group.resorts|length }})</span>
                             </h4>

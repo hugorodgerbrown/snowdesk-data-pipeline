@@ -21,6 +21,6 @@ script-src exception and the ``</script>`` sequence is escaped.
 
 Context:
     basemaps : dict — the {key: url} catalogue, from
-               apps.trips.views._basemap_context.
+               apps.public.map_shared.basemap_context.
 {% endcomment %}
 {{ basemaps|json_script:"trip-basemaps" }}

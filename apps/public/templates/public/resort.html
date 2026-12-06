@@ -6,79 +6,86 @@ Gives a Resort its own indexable URL (``/resorts/<slug>/``), rendered by
 ``apps.public.views.resort_detail``. Cross-linked from the map's resort-pin
 popup, whose CTA reads "View resort →".
 
+A STAND-ALONE PAGE ABOUT THE RESORT (SNOW-1627, to the design signed off on
+6 Dec 2026). It reads on its own, to a person and to a search engine,
+without the map. Until then it was the map's place sheet body in a frame
+(SNOW-1164); now it lays out its own sections, each a partial it shares
+with the sheet where the sheet shows the same thing, so a fact is still
+said in one place (docs/decisions/the-sheet-is-the-page.md).
+
 A RESORT HAS NO AVALANCHE DANGER OF ITS OWN (Hugo, 25 Oct 2026,
-docs/decisions/a-resort-has-no-avalanche-danger.md, superseding SNOW-1124's
-a-resort-page-answers-the-query.md). The page is the resort's information
-and its weather; the danger is its region's, and the page names that region
-in one row, with no level, that links to its bulletin.
+docs/decisions/a-resort-has-no-avalanche-danger.md). The conditions name
+its region and show the REGION's level; the nearby cards show each
+neighbour's region's level.
 
-FRAME (SNOW-1155, to Hugo's approved design board). A header, then two
-columns on a desktop (``lg``): the sections below in a main column, and the
-curated facts in a ~320px sidebar (``lg:w-80``). On a phone it is one
-column with the facts LAST. The shell widens to ``max-w-grid-max`` at
-``lg`` — the existing token the home page uses — via
-``page_shell_classes``'s ``extra``.
+One column at the ordinary page shell's width (``max-w-wide``), in this
+order:
 
-Above the header, an "All resorts" link back to ``/resorts/`` (SNOW-1150).
+  * Another day's "Showing … · Back to today" strip, full width under the
+    nav (SNOW-1165), only on ``/resorts/<slug>/<date>/``.
+  * The breadcrumb, Resorts › country › area, to the /resorts/ index
+    (``public/partials/_resort_breadcrumb.html``).
+  * The mono eyebrow — alternative name · canton · country
+    (``views._resort_eyebrow``), omitted when every part is blank.
+  * The title row: the H1, and at its right two round icon buttons, Save
+    (``favourites/partials/_resort_favourite_button.html`` with
+    ``icon_only``; a sign-in link of the same shape when signed out) and
+    Share (``static/js/resort_share.js``, which hands the page's URL to
+    ``window.pwaShare``). Each is named by its ``aria-label``. The header
+    is not a restricted area, so design rule 5 does not fold them.
+  * The lede: the write-up when there is one, otherwise a sentence built
+    from the facts (``bulletin_panels.resort_lede``). It is also the meta
+    description and the JSON-LD's ``description``.
+  * "At a glance": elevation, lifts, pistes, season; a dash for a missing
+    fact (``public/partials/_resort_glance.html``).
+  * "On the map": a still map on the pin, linking to the map at the resort
+    (``public/partials/_resort_map_card.html``), only for a pinned resort.
+    It replaces the header's "See on the map" button.
+  * "About <name>": the operator, other names and website
+    (``public/partials/_resort_facts_list.html`` over
+    ``bulletin_panels.resort_about_facts``), with the why-it-matters blank
+    state above them when there is no write-up (staff and signed-out
+    readers only). Staff notes are never rendered here. Left out when it
+    would be empty.
+  * "Conditions · <day>": the region row and the forecast
+    (``public/partials/_resort_conditions.html``, the sheet's own).
+  * "Resorts nearby": up to four, each with its region's level today
+    (``public/partials/_resort_nearby.html``).
+  * The sources line, and "All resorts in <area>".
 
-Header:
-  * Eyebrow — a mono uppercase ``<p>`` (``includes/_eyebrow.html``, not a
-    heading): ``resort_eyebrow``, the alternative name · canton (the major
-    region's English name) · country, each part omitted when blank and
-    the element omitted when all are (``views._resort_eyebrow``).
-  * The resort name (``includes/_page_title.html``, its default size).
-  * The curated "why it matters" line as the tagline (SNOW-542), via the
-    shared ``public/partials/_resort_why_it_matters.html`` with
-    ``tagline=True``, which owns its own blank states.
-  * Two actions, beside the title on a desktop and in a row under the
-    tagline on a phone, where the map comes first: "Save resort" — the
-    favourite toggle (``favourites/partials/_resort_favourite_button.html``,
-    a sign-in link of the same shape for anonymous visitors) — and the
-    primary "See on the map" (``/map/?resort=<slug>``; static/js/map.js
-    flies the camera to the pin and opens the resort's place sheet,
-    SNOW-1161 — the one link from this page onto the map). SNOW-807's "Reports near here on the
-    map" link is gone; this one replaces it.
-
-BODY (SNOW-1164). Everything under the header — the forecast, the region
-row, and the curated facts in a ~320px sidebar on a desktop
-(last on a phone) — is ``public/partials/_resort_body.html``, which
-documents each section. The map's place sheet renders the same partial, so
-on a phone the sheet at full height is this page; add a fact there, never
-here or to the sheet alone.
+The "Located · Described · Curated" ladder stays in the sheet only: the
+page's dashes and lede already say what is known.
 
 THE DAY. The bare URL is today; ``/resorts/<slug>/<YYYY-MM-DD>/`` is that
 day (``resort_date``), and its metadata is ``noindex``.
 
-Resorts with ``needs_review=True`` or null coordinates still render here —
-only the map-anchor affordance is skipped, and this page has none.
-
-Context expected (built by ``apps.public.views.resort_detail``):
-  resort                        — regions.Resort instance.
-  region                        — regions.MicroRegion instance (resort.region,
-                                   select_related region).
-  region_id                     — str: region.region_id.
-  target_date                   — datetime.date: the day shown.
-  is_today                      — bool: target_date is today.
-  bulletin_url                  — str: the region's bulletin page for the day.
-  favourited                    — bool.
-  favourite_uuid                — str: "" when not favourited.
-  can_favourite                 — bool. Doubles as the "is signed in" signal
-                                   read by the why-it-matters partial.
-  is_staff                      — bool: switches the why-it-matters blank
-                                   state to a curation hint (SNOW-542).
-  forecast_points               — list[dict]: the Base / Mid / Top points
-                                   (role, label, elevation_m, url, weather —
-                                   Weather | None, panel — ForecastPanel |
-                                   None), in that order
-                                   (bulletin_panels._resort_forecast_points). Empty is
-                                   normal.
-  resort_eyebrow                — str: the header eyebrow, "" when every
-                                   part is blank (SNOW-1155).
-  canonical_url                 — str: absolute bare URL, the canonical link.
-  indexable                     — bool: curated or Described; False makes
-                                   today's page noindex (Hugo, 5 Dec 2026).
-  structured_data_json          — str: schema.org SkiResort JSON-LD, already
-                                   escaped for a script tag (SNOW-1123).
+Context expected (built by ``apps.public.views.resort_detail``; the body's
+keys by ``bulletin_panels.build_resort_body``, documented in
+``_resort_conditions.html``):
+  resort, region, target_date, is_today, bulletin_url, day_rating,
+  level_label, bulletin_source_label, forecast_points, forecast_source.
+  favourited, favourite_uuid, can_favourite, is_staff.
+  breadcrumb         — list of {"label", "href"}.
+  area_crumb         — the breadcrumb's area crumb, or None.
+  resort_eyebrow     — str, "" when every part is blank (SNOW-1155).
+  resort_lede        — str: the first paragraph.
+  page_description   — str: the lede, trimmed to ~155 characters.
+  glance_facts       — list of {"key", "label", "value"}.
+  about_facts        — list of ResortFact: operator, other names, website.
+  about_blank_state  — bool: About opens with the why-it-matters blank state.
+  nearby             — list of nearby resorts (``_resort_nearby.html``).
+  map_payload        — dict, or None for a resort with no pin.
+  basemaps, default_basemap_key — the basemap catalogue (pinned only).
+  map_credit         — str: the default basemap's credit.
+  data_sources       — list of {"text", "is_map"}: the sources line's
+                       items; the map's credit is swapped client-side.
+  canonical_url      — str: absolute bare URL, the canonical link.
+  indexable          — bool: curated or Described; False makes today's
+                       page noindex (Hugo, 5 Dec 2026).
+  structured_data_json — str: schema.org SkiResort JSON-LD (SNOW-1123).
+  breadcrumb_json_ld — str: schema.org BreadcrumbList JSON-LD (SNOW-1627).
+  Both JSON-LD strings are escaped for a script tag by
+  ``views._serialise_json_ld``.
 {% endcomment %}
 {% load i18n static components snowdesk_time %}
 
@@ -90,49 +97,41 @@ Context expected (built by ``apps.public.views.resort_detail``):
 {# from shipping without the script again.                                   #}
 {% block extra_head %}
     <script src="{% static 'js/htmx.min.js' %}"></script>
-    {# SNOW-1123: schema.org SkiResort. structured_data_json is built by     #}
-    {# apps/public/views.py:_build_resort_structured_data and escaped by     #}
-    {# _serialise_json_ld ("</" → "<\/"), so it is safe unescaped here.      #}
+    {# SNOW-1627: MapLibre's control chrome is styled before first paint. #}
+    {% if map_payload %}<link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">{% endif %}
     {# The bare URL, so a copy reached with a query string counts as this #}
     {# page. Another day's page is noindex and names no canonical.        #}
     {% if is_today %}<link rel="canonical" href="{{ canonical_url }}">{% endif %}
+    {# SNOW-1123: schema.org SkiResort, and SNOW-1627: its BreadcrumbList. #}
+    {# Both are built in apps/public/views.py and escaped by              #}
+    {# _serialise_json_ld ("</" → "<\/"), so they are safe unescaped here. #}
     <script type="application/ld+json" nonce="{{ request.csp_nonce }}">
         {# nosemgrep: generic.html-templates.security.var-in-script-tag.var-in-script-tag,python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe #}
         {{ structured_data_json|safe }}
     </script>
+    <script type="application/ld+json" nonce="{{ request.csp_nonce }}">
+        {# nosemgrep: generic.html-templates.security.var-in-script-tag.var-in-script-tag,python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe #}
+        {{ breadcrumb_json_ld|safe }}
+    </script>
 {% endblock %}
 
 {# SNOW-553: this page is the sharpest case the sharing-metadata rule    #}
-{# exists for — SNOW-504 built /resorts/<id>/<slug>/ specifically as an  #}
-{# indexable, shareable URL cross-linked from the map's resort popup,    #}
-{# and until now it unfurled with no title, description or og:url.      #}
-{# SNOW-855: the description branches on whether the page has a         #}
-{# forecast — ``forecast_points`` since SNOW-1157, the same condition    #}
-{# the Forecast section itself uses — so it promises only what this      #}
-{# resort actually shows. It named a village, a mid-station and a summit #}
-{# for every resort; most resorts have one point or none, so it names    #}
-{# no tiers.                                                             #}
-{# SNOW-1122: title and description name the resort beside the terms     #}
-{# people search for ("conditions", "weather", "avalanche bulletin"), and #}
-{# "weather" only when the page has a forecast. No danger sentence since  #}
-{# a resort has no avalanche danger of its own (Hugo, 25 Oct 2026): the   #}
-{# page names its region's bulletin, which states the level. Kept under   #}
-{# ~155 characters, the snippet length _page_meta.html budgets for.       #}
+{# exists for — an indexable, shareable URL.                             #}
+{# SNOW-1122: the title names the resort beside the terms people search  #}
+{# for ("conditions", "weather", "avalanche bulletin"), and "weather"    #}
+{# only when the page has a forecast.                                    #}
+{# SNOW-1627: the description is the page's own lede — the write-up, or  #}
+{# the sentence built from the facts — trimmed in the view to the ~155   #}
+{# characters _page_meta.html budgets for, instead of one template       #}
+{# sentence shared by every resort.                                      #}
 {% block page_meta %}
     {% if forecast_points %}
         {% blocktrans with name=resort.name trimmed asvar page_title %}
             {{ name }} conditions — weather & avalanche bulletin · Snowdesk
         {% endblocktrans %}
-        {% blocktrans with name=resort.name region=region.name trimmed asvar page_description %}
-            {{ name }} weather forecast for each of its locations, the resort's facts, and the {{ region }} avalanche
-            bulletin it sits under.
-        {% endblocktrans %}
     {% else %}
         {% blocktrans with name=resort.name trimmed asvar page_title %}
             {{ name }} resort & avalanche bulletin · Snowdesk
-        {% endblocktrans %}
-        {% blocktrans with name=resort.name region=region.name trimmed asvar page_description %}
-            {{ name }}: the resort's facts, and the {{ region }} avalanche bulletin it sits under, issued daily.
         {% endblocktrans %}
     {% endif %}
     {# SNOW-1164: another day's page is reached from the map, never from    #}
@@ -149,54 +148,130 @@ Context expected (built by ``apps.public.views.resort_detail``):
 {% block content %}
     {# SNOW-1165: another day's page says so, full width under the nav, and #}
     {# links to the bare URL, which is today. In the page rather than the    #}
-    {# shared body: the map's sheet draws its own strip, whose "Back to      #}
+    {# shared sections: the map's sheet draws its own strip, whose "Back to  #}
     {# today" moves the scrubber instead of leaving the map.                 #}
     {% if not is_today %}
         {% url 'public:resort' slug=resort.slug as today_url %}
         {% include "includes/_another_day_strip.html" with day=target_date href=today_url only %}
     {% endif %}
     <main
-        class="{% page_shell_classes extra='lg:max-w-grid-max' %}"
+        class="{% page_shell_classes %}"
         data-testid="resort-detail"
         data-resort-slug="{{ resort.slug }}"
     >
-        {# SNOW-1150: back to the hub every resort page hangs off, so the #}
-        {# index and each resort link both ways.                          #}
-        <p class="mb-4 text-sm">
-            <a
-                class="hover-affordance text-text-2 underline"
-                href="{% url 'public:resorts' %}"
-                data-testid="resort-all-resorts-link"
-            >{% translate "All resorts" %}</a>
-        </p>
-        <header class="mb-8 flex flex-col gap-5 lg:mb-10 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between lg:gap-6">
-            <div class="flex flex-col gap-2">
-                {% if resort_eyebrow %}
-                    {% include "includes/_eyebrow.html" with tag="p" text=resort_eyebrow data_testid="resort-eyebrow" only %}
-                {% endif %}
-                {% include "includes/_page_title.html" with text=resort.name class_extra="mb-0" data_testid="resort-heading" only %}
-                {% include "public/partials/_resort_why_it_matters.html" with tagline=True %}
-            </div>
-            {# Save first in the source, as a desktop reads; on a phone the   #}
-            {# map leads the row (max-lg:order-first), as the board draws it. #}
-            <div class="flex flex-wrap gap-3" data-testid="resort-actions">
-                {% include "favourites/partials/_resort_favourite_button.html" %}
-                {# Only a pinned resort is on the map feed (Resort.objects.geocoded()); #}
-                {# without a pin the deep link would land on the generic map.          #}
-                {% if resort.pin_coordinates %}
-                    <a
-                        href="{% url 'public:map' %}?resort={{ resort.slug|urlencode }}"
-                        class="{% button_classes variant='primary' size='compact' %} inline-flex min-h-11 flex-1 items-center justify-center gap-2 max-lg:order-first lg:flex-none"
-                        data-testid="resort-map-link"
+        <header class="mb-10 flex flex-col gap-3">
+            {% include "public/partials/_resort_breadcrumb.html" %}
+            {% if resort_eyebrow %}
+                {% include "includes/_eyebrow.html" with tag="p" text=resort_eyebrow class_extra="mt-3" data_testid="resort-eyebrow" only %}
+            {% endif %}
+            <div class="flex items-start justify-between gap-4">
+                {% include "includes/_page_title.html" with text=resort.name class_extra="mb-0 min-w-0" data_testid="resort-heading" only %}
+                <div class="flex shrink-0 items-center gap-2" data-testid="resort-actions">
+                    {% include "favourites/partials/_resort_favourite_button.html" with icon_only=True %}
+                    {% translate "Share" as share_label %}
+                    <button
+                        type="button"
+                        class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-text-1 hover:border-border-strong"
+                        aria-label="{{ share_label }}"
+                        title="{{ share_label }}"
+                        data-resort-share="{{ request.path }}"
+                        data-share-title="{{ resort.name }}"
+                        data-testid="resort-share"
                     >
-                        {% include "includes/_icon_map.html" only %}
-                        {% trans "See on the map" %}
-                    </a>
-                {% endif %}
+                        {% include "includes/_icon_share.html" with size=18 only %}
+                    </button>
+                </div>
             </div>
+            {# The Share button's outcomes, said in the page's own words. #}
+            <p class="text-meta text-text-2" role="status" data-share-status="copied" hidden>
+                {% translate "Link copied" %}
+            </p>
+            <p class="text-meta text-text-2" role="status" data-share-status="failed" hidden>
+                {% translate "Couldn't share this page. Copy the address from your browser." %}
+            </p>
+            <p class="text-lg leading-prose text-text-2" data-testid="resort-lede">{{ resort_lede }}</p>
         </header>
 
-        {# SNOW-1164: the body is shared with the map's place sheet. #}
-        {% include "public/partials/_resort_body.html" %}
+        <div class="flex flex-col gap-10">
+            {% include "public/partials/_resort_glance.html" %}
+
+            {% if map_payload %}
+                {% include "public/partials/_resort_map_card.html" %}
+            {% endif %}
+
+            {% if about_facts or about_blank_state %}
+                <section aria-labelledby="resort-about-heading" data-testid="resort-about">
+                    {% blocktranslate trimmed with name=resort.name asvar about_heading %}
+                        About {{ name }}
+                    {% endblocktranslate %}
+                    {% include "includes/_eyebrow.html" with text=about_heading heading_id="resort-about-heading" class_extra="mb-3" only %}
+                    <div class="rounded-card border border-border bg-card px-5 py-1.5 lg:px-6 lg:py-2">
+                        {% if about_blank_state %}
+                            <div class="py-3.5{% if about_facts %} border-b border-border{% endif %}">
+                                {% include "public/partials/_resort_why_it_matters.html" %}
+                            </div>
+                        {% endif %}
+                        {% if about_facts %}
+                            {% include "public/partials/_resort_facts_list.html" with facts=about_facts %}
+                        {% endif %}
+                    </div>
+                </section>
+            {% endif %}
+
+            <section aria-labelledby="resort-conditions-heading" data-testid="resort-conditions">
+                {% blocktranslate trimmed with day=target_date|date:"D j M" asvar conditions_heading %}
+                    Conditions · {{ day }}
+                {% endblocktranslate %}
+                {% include "includes/_eyebrow.html" with text=conditions_heading heading_id="resort-conditions-heading" class_extra="mb-4" only %}
+                <div class="flex flex-col gap-6">
+                    {% include "public/partials/_resort_conditions.html" %}
+                </div>
+            </section>
+
+            {% include "public/partials/_resort_nearby.html" %}
+
+            <p class="text-sm text-text-2" data-testid="resort-sources">
+                {% if data_sources %}
+                    {% translate "Data:" %}
+                    {% for source in data_sources %}{% if source.is_map %}<span
+                                data-resort-map-credit
+                            >{{ map_credit }}</span>
+                            {% translate "(map)" %}{% else %}{{ source.text }}{% endif %}{% if forloop.last %}.{% else %},{% endif %}
+                    {% endfor %}
+                {% endif %}
+                {% if area_crumb %}
+                    <a
+                        class="text-accent hover:text-accent-hover"
+                        href="{{ area_crumb.href }}"
+                        data-testid="resort-area-link"
+                    >
+                        {% blocktranslate trimmed with area=area_crumb.label %}
+                            All resorts in {{ area }}
+                        {% endblocktranslate %}
+                    </a>
+                {% else %}
+                    <a
+                        class="text-accent hover:text-accent-hover"
+                        href="{% url 'public:resorts' %}"
+                        data-testid="resort-area-link"
+                    >{% translate "All resorts" %}</a>
+                {% endif %}
+            </p>
+        </div>
     </main>
+{% endblock %}
+
+{% block extra_js %}
+    {# SNOW-1627: Share hands the page to the platform; share.js first, as #}
+    {# deferred scripts run in document order.                             #}
+    <script defer src="{% static 'js/share.js' %}"></script>
+    <script defer src="{% static 'js/resort_share.js' %}"></script>
+    {% if map_payload %}
+        {# The map card: MapLibre, the basemap resolver, the winter style #}
+        {# past the Swiss border, then the card, which attaches it.        #}
+        <script defer src="{% static 'js/maplibre-gl.min.js' %}"></script>
+        <script defer src="{% static 'js/basemap_style_core.js' %}"></script>
+        {% include "explorer/partials/_beyond_switzerland_scripts.html" %}
+        <script defer src="{% static 'js/resort_map.js' %}"></script>
+    {% endif %}
 {% endblock %}

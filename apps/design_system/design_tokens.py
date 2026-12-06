@@ -104,8 +104,13 @@ from apps.design_system._component_fixtures import (
     RATING_BLOCK_VARIANTS,
     REGION_ALERTS_SWITCH_VARIANTS,
     REGION_TOOLTIP_VARIANTS,
+    RESORT_BREADCRUMB_VARIANTS,
+    RESORT_CONDITIONS_VARIANTS,
     RESORT_FACTS_VARIANTS,
     RESORT_FORECAST_VARIANTS,
+    RESORT_GLANCE_VARIANTS,
+    RESORT_MAP_CARD_VARIANTS,
+    RESORT_NEARBY_VARIANTS,
     RESORT_TILE_VARIANTS,
     RESORT_WHY_IT_MATTERS_VARIANTS,
     ROUTE_ADD_MENU_VARIANTS,
@@ -2505,8 +2510,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="resort-facts",
         label="Resort facts block",
         description=(
-            'The resort page\'s "About this resort" sidebar (SNOW-695, '
-            "redrawn as a definition list by SNOW-1155): a section eyebrow "
+            "A resort's facts (SNOW-695, redrawn as a definition list by "
+            'SNOW-1155), folded behind "About this resort" in the map\'s '
+            "sheet; since SNOW-1627 the resort page shows them in its own "
+            "glance strip and About card (the same list, never the notes). "
+            "Unfolded, as here: a section eyebrow "
             "above a card holding one <dl> — mono uppercase label left, "
             "15px value (text-label) right-aligned, a hairline between "
             "rows — for elevation range, lifts, runs, piste, typical season, "
@@ -2524,6 +2532,83 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_resort_facts.html",
         variants=RESORT_FACTS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="resort-breadcrumb",
+        label="Resort breadcrumb",
+        description=(
+            "The resort page's trail above its name (SNOW-1627): Resorts › "
+            "country › area, each a link to the /resorts/ index and the "
+            "country's or area's heading there. A country with no known name "
+            "and a blank area are left out. The same crumbs are the page's "
+            "BreadcrumbList JSON-LD."
+        ),
+        kind="components",
+        partial="public/partials/_resort_breadcrumb.html",
+        variants=RESORT_BREADCRUMB_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="resort-glance",
+        label="Resort at a glance",
+        description=(
+            "The resort page's facts strip (SNOW-1627): elevation, lifts, "
+            "pistes and season, four cells in a card, in a row from sm up "
+            "and two by two on a phone. Every cell is drawn; a missing fact "
+            "is a dash, spoken as 'Not known yet'. Values are "
+            "apps.public.resort_facts', as on the map's sheet."
+        ),
+        kind="components",
+        partial="public/partials/_resort_glance.html",
+        variants=RESORT_GLANCE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="resort-map-card",
+        label="Resort map card",
+        description=(
+            "The resort page's 'On the map' card (SNOW-1627): a still "
+            "MapLibre map on the pin (static/js/resort_map.js — no drag, "
+            "zoom or keyboard, credits folded, the reader's own basemap) "
+            "whose whole area links to /map/?resort=<slug>, over a footer "
+            "row 'Open the map →'. Only a pinned resort draws it. The "
+            "library does not load the map script, so this panel shows the "
+            "frame."
+        ),
+        kind="components",
+        partial="public/partials/_resort_map_card.html",
+        variants=RESORT_MAP_CARD_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="resort-conditions",
+        label="Resort conditions",
+        description=(
+            "A resort's region row and forecast (SNOW-1627, extracted from "
+            "_resort_body.html): one partial on the map's sheet, first, "
+            "and on the page under 'Conditions · <day>'. The row shows the "
+            "REGION's level for the day or 'No bulletin available on this "
+            "date.'; a borrowed forecast names its point under the card."
+        ),
+        kind="components",
+        partial="public/partials/_resort_conditions.html",
+        variants=RESORT_CONDITIONS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="resort-nearby",
+        label="Resorts nearby",
+        description=(
+            "The resort page's nearest resorts (SNOW-1627): up to four live "
+            "resorts within 40 km, each a card with its region's danger "
+            "tile for today (the empty tile with no bulletin), its name, "
+            "distance and area, linking to its page. Two columns from sm "
+            "up. No neighbour, no section."
+        ),
+        kind="components",
+        partial="public/partials/_resort_nearby.html",
+        variants=RESORT_NEARBY_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

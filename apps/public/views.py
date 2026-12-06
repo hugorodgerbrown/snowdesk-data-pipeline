@@ -135,13 +135,23 @@ from .bulletin_panels import (
     build_resort_body,
     resolve_region_for_bulletin,
     resolve_selected_pick,
+    resort_about_facts,
+    resort_breadcrumb,
+    resort_glance_facts,
+    resort_index_anchor,
     resort_is_indexable,
+    resort_lede,
+    resort_nearby,
     rm_elevation_bounds,
+    trim_description,
 )
 from .component_previews import help_illustrations
 from .daily_read import cached_daily_read, present_daily_read
 from .decorators import lowercase_region_id
 from .map_shared import (
+    BASEMAP_CREDITS,
+    basemap_context,
+    beyond_switzerland_context,
     map_3d_view_enabled,
     map_modes_enabled,
     offline_audit_context,
@@ -2551,7 +2561,9 @@ def _serialise_json_ld(payload: dict[str, Any]) -> str:
     return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
 
-def _build_resort_structured_data(resort: Resort, canonical_url: str) -> str:
+def _build_resort_structured_data(
+    resort: Resort, canonical_url: str, description: str = ""
+) -> str:
     """
     Build a schema.org ``SkiResort`` JSON-LD payload for the resort page.
 
@@ -2562,12 +2574,14 @@ def _build_resort_structured_data(resort: Resort, canonical_url: str) -> str:
     and ``address`` needs an area — the canton's name in Switzerland, the
     EAWS major region's elsewhere (``area_label``, SNOW-1509). The region's
     evergreen bulletin is ``subjectOf`` — the resort is what that bulletin
-    is about, and the bulletin stays the full document.
+    is about, and the bulletin stays the full document. ``description``
+    is the page's lede (SNOW-1627), omitted when blank.
 
     Args:
         resort: The resort, with ``region__subregion__major`` and
             ``location`` selected.
         canonical_url: The absolute canonical URL of the resort page.
+        description: The page's first paragraph, or "".
 
     Returns:
         A JSON string ready for ``{{ structured_data_json|safe }}``.
@@ -2590,6 +2604,8 @@ def _build_resort_structured_data(resort: Resort, canonical_url: str) -> str:
             "url": f"{base}{region.get_absolute_url()}",
         },
     }
+    if description:
+        payload["description"] = description
     if resort.name_alt:
         payload["alternateName"] = resort.name_alt
     # SNOW-1144: the pin, through the one accessor (transitional fallback to
@@ -2614,6 +2630,45 @@ def _build_resort_structured_data(resort: Resort, canonical_url: str) -> str:
     if resort.website:
         payload["sameAs"] = resort.website
     return _serialise_json_ld(payload)
+
+
+def _build_resort_breadcrumb_json_ld(
+    breadcrumb: list[dict[str, str]], name: str, canonical_url: str
+) -> str:
+    """Build a schema.org ``BreadcrumbList`` JSON-LD payload for the resort page.
+
+    SNOW-1627: the page's visible breadcrumb (Resorts › country › area),
+    then the resort itself as the last item, each with its absolute URL, so
+    a search result can show the trail instead of the bare URL.
+
+    Args:
+        breadcrumb: The crumbs, ``{"label", "href"}`` each, from
+            ``bulletin_panels.resort_breadcrumb``.
+        name: The resort's name, the trail's last item.
+        canonical_url: The absolute canonical URL of the resort page.
+
+    Returns:
+        A JSON string ready for ``{{ breadcrumb_json_ld|safe }}``.
+
+    """
+    base = settings.SITE_BASE_URL.rstrip("/")
+    items = [(crumb["label"], f"{base}{crumb['href']}") for crumb in breadcrumb]
+    items.append((name, canonical_url))
+    return _serialise_json_ld(
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {
+                    "@type": "ListItem",
+                    "position": position,
+                    "name": label,
+                    "item": url,
+                }
+                for position, (label, url) in enumerate(items, start=1)
+            ],
+        }
+    )
 
 
 def _capture_utm_to_session(request: HttpRequest) -> None:
@@ -3285,9 +3340,14 @@ def _resort_index(resorts: list[Resort]) -> list[dict[str, Any]]:
         resorts: The ``RESORT``-kind rows, A–Z, with
             ``region__subregion__major`` selected.
 
+    Each country and area carries ``anchor``, the id its heading takes on
+    the page, so a resort page's breadcrumb can link to it (SNOW-1627,
+    ``bulletin_panels.resort_index_anchor``).
+
     Returns:
-        Ordered ``[{"country_code": str, "country_name": str, "areas":
-        [{"area_label": str, "resorts": list[Resort]}]}]``.
+        Ordered ``[{"country_code": str, "country_name": str, "anchor": str,
+        "areas": [{"area_label": str, "anchor": str, "resorts":
+        list[Resort]}]}]``.
 
     """
     by_country: dict[str, dict[str, list[Resort]]] = {}
@@ -3303,8 +3363,13 @@ def _resort_index(resorts: list[Resort]) -> list[dict[str, Any]]:
         {
             "country_code": code,
             "country_name": COUNTRY_NAMES.get(code, code),
+            "anchor": resort_index_anchor(code),
             "areas": [
-                {"area_label": label, "resorts": group}
+                {
+                    "area_label": label,
+                    "anchor": resort_index_anchor(code, label),
+                    "resorts": group,
+                }
                 for label, group in sorted(
                     by_country[code].items(),
                     key=lambda item: (-len(item[1]), _alphabetical_key(item[0])),
@@ -3501,22 +3566,24 @@ def resort_detail(
     bulletin card, the day's problem cards and the season's danger calendar
     it carried until then are the region's, on the region's page.
 
-    SNOW-1155 built the frame: a header with the eyebrow
-    (``_resort_eyebrow``), the name, the tagline and two actions — save the
-    resort, and see it on the map (``/map/?resort=<slug>``) — then the
-    sections in a main column with the curated facts in a sidebar.
+    SNOW-1627 made it a stand-alone page about the resort (the design
+    signed off on 6 Dec 2026): a breadcrumb (Resorts › country › area), the
+    eyebrow (``_resort_eyebrow``), the name with Save and Share icons, a
+    lede — the write-up, or a sentence built from the facts — then "At a
+    glance", a still map linking to the map at the resort, "About", the
+    conditions, "Resorts nearby" and a sources line. The lede is also the
+    meta description and the SkiResort JSON-LD's ``description``, and the
+    breadcrumb is emitted as a ``BreadcrumbList`` too.
 
     Builds the same favourite context the place sheet does (``favourited`` /
     ``favourite_uuid`` / ``can_favourite``). The signed-out link is built by
     ``{% sign_in_href %}`` in the favourite partial, which names this page as
     ``next`` (SNOW-903), so no sign-in url rides in the context.
 
-    SNOW-1164 split the page into a frame and a body: the body — the
-    forecast, the facts and the region row — is ``build_resort_body``
-    and ``public/partials/_resort_body.html``, which the map's place sheet
-    renders too, so on a phone the sheet at full height IS this page. The
-    page adds only the frame: the header with its eyebrow, title, tagline
-    and actions, the metadata and the structured data.
+    The conditions — the region row and the forecast — come from
+    ``build_resort_body`` and ``public/partials/_resort_conditions.html``,
+    which the map's place sheet renders too (SNOW-1164), so the two show
+    one copy of each section in their own order.
 
     The page takes a day (``/resorts/<slug>/<YYYY-MM-DD>/``, SNOW-1164), the
     way the bulletin page does, so the map's sheet and this page can show
@@ -3559,8 +3626,49 @@ def resort_detail(
         favourite = Favourite.objects.filter(user=request.user, resort=resort).first()
 
     canonical_url = f"{settings.SITE_BASE_URL.rstrip('/')}{resort.get_absolute_url()}"
+    body = build_resort_body(resort, target_date, is_staff=request.user.is_staff)
+    # SNOW-1627: the page's own sections, around the shared conditions.
+    lede = resort_lede(resort, resort.region, body["bulletin_source_label"])
+    breadcrumb = resort_breadcrumb(resort)
+    pin = resort.pin_coordinates
     context = {
-        **build_resort_body(resort, target_date, is_staff=request.user.is_staff),
+        **body,
+        "breadcrumb": breadcrumb,
+        # The index's area crumb, for the closing "All resorts in <area>".
+        "area_crumb": breadcrumb[-1] if len(breadcrumb) > 1 else None,
+        "resort_lede": lede,
+        # The description is the lede, so every resort's snippet says
+        # something of its own (SNOW-1627; the template sentence before).
+        "page_description": trim_description(lede),
+        "glance_facts": resort_glance_facts(resort),
+        "about_facts": resort_about_facts(resort),
+        # With no write-up the lede is built from the facts, and About keeps
+        # the why-it-matters blank state for those it speaks to: staff (the
+        # curation hint) and signed-out readers (the invitation). A write-up
+        # is the lede, so About does not say it twice.
+        "about_blank_state": not resort.why_it_matters.strip()
+        and (request.user.is_staff or not request.user.is_authenticated),
+        "nearby": resort_nearby(resort, timezone.localdate()),
+        # The map card's still map: the pin, and each basemap's credit for
+        # the sources line. None draws no card (no pin, not on the map).
+        "map_payload": (
+            {
+                "center": [pin[1], pin[0]],
+                "name": resort.name,
+                "credits": BASEMAP_CREDITS,
+            }
+            if pin is not None
+            else None
+        ),
+        **(basemap_context() if pin is not None else {}),
+        # The winter style past the Swiss border on the card's map, as in
+        # the GPX Explorer: without it a resort in France, Austria or Italy
+        # sits on a blank map under the default basemap.
+        **(beyond_switzerland_context(request) if pin is not None else {}),
+        # The sources line's map credit until resort_map.js names the
+        # reader's own basemap's.
+        "map_credit": BASEMAP_CREDITS.get(settings.BASEMAP, ""),
+        "data_sources": _resort_data_sources(body, has_map=pin is not None),
         # The bare URL, as <link rel="canonical"> on today's page, so a copy
         # reached with a query string (?utm_…) counts as this page.
         "canonical_url": canonical_url,
@@ -3574,9 +3682,49 @@ def resort_detail(
         # country — each part omitted when blank.
         "resort_eyebrow": _resort_eyebrow(resort),
         # SNOW-1123: schema.org SkiResort, emitted in extra_head.
-        "structured_data_json": _build_resort_structured_data(resort, canonical_url),
+        "structured_data_json": _build_resort_structured_data(
+            resort, canonical_url, description=lede
+        ),
+        # SNOW-1627: the breadcrumb, as search engines read it.
+        "breadcrumb_json_ld": _build_resort_breadcrumb_json_ld(
+            breadcrumb, resort.name, canonical_url
+        ),
     }
     return render(request, "public/resort.html", context)
+
+
+def _resort_data_sources(
+    body: dict[str, Any], *, has_map: bool
+) -> list[dict[str, Any]]:
+    """List the resort page's data sources for its closing line (SNOW-1627).
+
+    The bulletin's provider when the region has one, Open-Meteo when the page
+    shows a forecast, and the map's basemap when it draws the map card —
+    whose credit the template writes, so ``resort_map.js`` can name the
+    reader's own basemap.
+
+    Args:
+        body: The resort body's context (``build_resort_body``).
+        has_map: Whether the page draws the map card.
+
+    Returns:
+        One ``{"text", "is_map"}`` per source, in reading order.
+
+    """
+    sources: list[dict[str, Any]] = []
+    if body["bulletin_source_label"]:
+        sources.append(
+            {
+                "text": gettext("%(provider)s (avalanche bulletin)")
+                % {"provider": body["bulletin_source_label"]},
+                "is_map": False,
+            }
+        )
+    if body["forecast_points"]:
+        sources.append({"text": gettext("Open-Meteo (weather)"), "is_map": False})
+    if has_map:
+        sources.append({"text": "", "is_map": True})
+    return sources
 
 
 def _resort_eyebrow(resort: Resort) -> str:

@@ -448,7 +448,9 @@ def favourite_resort_toggle(request: HttpRequest, slug: str) -> HttpResponse:
     When the user already holds a ``(user, resort)`` Favourite it is
     deleted; otherwise one is created via ``create_resort_favourite``.
     Either way the response is the button partial rendered in its NEW
-    state, which HTMX swaps in with ``hx-swap="outerHTML"``.
+    state, which HTMX swaps in with ``hx-swap="outerHTML"``. The resort
+    page's round icon button posts ``icon_only=1`` (SNOW-1627), so the
+    button that comes back keeps that shape.
 
     Errors:
         403 — anonymous request.
@@ -512,6 +514,7 @@ def favourite_resort_toggle(request: HttpRequest, slug: str) -> HttpResponse:
             "resort": resort,
             "favourited": favourited,
             "can_favourite": True,
+            "icon_only": request.POST.get("icon_only") == "1",
         },
     )
 

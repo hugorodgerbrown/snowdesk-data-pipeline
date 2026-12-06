@@ -119,6 +119,7 @@ from apps.core.explorer_urls import EXPLORER_URLCONF, explorer_url
 from apps.core.http import client_ip
 from apps.ingest.public import convert_to_3wa
 from apps.locations.services.what3words import fill_what3words, what3words_map_url
+from apps.public.map_shared import basemap_context
 from apps.regions.services.track_regions import track_regions
 from apps.routes.models import Route
 from apps.routes.services.edits import EditResult, RouteEditError
@@ -380,32 +381,6 @@ def _route_drawing(
     }
 
 
-def _basemap_context() -> dict[str, Any]:
-    """Return the basemap catalogue every trip surface resolves from.
-
-    SNOW-829. The CATALOGUE and the default's key, never one resolved URL:
-    the page picks between them client-side from
-    ``localStorage['snowdesk.map.basemap']``, which is scoped per ORIGIN
-    and so is readable here exactly as it is on the map page.
-
-    Shared by ``_trip_context`` and the three picker render paths, because
-    an organiser placing the meeting pin and a reader looking at the result
-    must be shown the same terrain — the same track on two basemaps reads
-    as two different places.
-
-    ``settings.BASEMAP_STYLES`` itself, without the picker's labels: a trip
-    page renders no basemap menu, so a label would be markup nothing shows.
-
-    Returns:
-        A dict with ``basemaps`` and ``default_basemap_key``.
-
-    """
-    return {
-        "basemaps": dict(settings.BASEMAP_STYLES),
-        "default_basemap_key": settings.BASEMAP,
-    }
-
-
 def _trip_day_weather(trip: Trip) -> tuple[ForecastPanelDay, TripWeather] | None:
     """Return the trip's day from the forecast nearest its meeting point.
 
@@ -498,7 +473,7 @@ def _what3words_context(request: HttpRequest) -> dict[str, Any]:
     be a lie — the copy is rendered only when this says so.
 
     A helper spread as ``**_what3words_context(request)`` rather than a
-    key repeated at four render sites, exactly as ``_basemap_context``
+    key repeated at four render sites, exactly as ``basemap_context``
     already is: the picker is rendered by ``trip_new``, by both of the
     form's validation-error re-renders and by ``_trip_context``, and a
     flag read that is missing from one of them is a page that promises
@@ -1314,7 +1289,7 @@ def trip_new(request: HttpRequest) -> HttpResponse:
                 route.distance_m,
             ),
             **_plan_context(form, route),
-            **_basemap_context(),
+            **basemap_context(),
             **_what3words_context(request),
         },
     )
@@ -1624,7 +1599,7 @@ def trip_create(request: HttpRequest) -> HttpResponse:
                     current_render(route) if route else None,
                 ),
                 **_plan_context(form, route),
-                **_basemap_context(),
+                **basemap_context(),
                 **_what3words_context(request),
             },
             status=400,
@@ -1732,7 +1707,7 @@ def trip_edit(request: HttpRequest, uuid: UUID) -> HttpResponse:
                     current_render(trip) if trip else None,
                 ),
                 **_plan_context(form, trip),
-                **_basemap_context(),
+                **basemap_context(),
                 **_what3words_context(request),
             },
             status=400,

@@ -19,7 +19,7 @@ import '../../static/js/basemap_style_core.js';
 
 const core = self.pwaBasemapStyleCore;
 
-/** The catalogue as apps.trips.views._basemap_context emits it. */
+/** The catalogue as apps.public.map_shared.basemap_context emits it. */
 const CATALOGUE = {
   swisstopo_winter: 'https://vectortiles.geo.admin.ch/styles/winter/style.json',
   ign_plan: 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json',

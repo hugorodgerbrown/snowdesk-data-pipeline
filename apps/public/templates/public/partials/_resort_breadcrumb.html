@@ -1,0 +1,31 @@
+{% load i18n %}
+{% comment %}
+public/partials/_resort_breadcrumb.html — the resort page's breadcrumb:
+Resorts › country › area (SNOW-1627).
+
+Each crumb links to the /resorts/ index — the country and the area to their
+heading there (``bulletin_panels.resort_index_anchor``) — so the page hangs
+off the hub it is listed in, both ways. The resort itself is the H1 under
+it, so it is not repeated as a last crumb. The same crumbs reach search
+engines as a ``BreadcrumbList`` (``views._build_resort_breadcrumb_json_ld``).
+
+Context:
+  breadcrumb — list of ``{"label", "href"}``, the index first
+               (``bulletin_panels.resort_breadcrumb``).
+{% endcomment %}
+{% if breadcrumb %}
+    <nav aria-label="{% translate 'Breadcrumb' %}" data-testid="resort-breadcrumb">
+        <ol class="flex flex-wrap items-center gap-x-1 text-sm text-text-2">
+            {% for crumb in breadcrumb %}
+                <li class="flex items-center gap-x-1">
+                    {% if not forloop.first %}<span aria-hidden="true" class="text-text-3">›</span>{% endif %}
+                    <a
+                        class="hover-affordance underline hover:text-text-1"
+                        href="{{ crumb.href }}"
+                        data-testid="resort-breadcrumb-link"
+                    >{{ crumb.label }}</a>
+                </li>
+            {% endfor %}
+        </ol>
+    </nav>
+{% endif %}

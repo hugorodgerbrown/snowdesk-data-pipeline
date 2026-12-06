@@ -7,7 +7,9 @@ Since SNOW-1451 it is the ``map_3d`` flag alone, for signed-in readers; a
 signed-out request with no route share 3D grant (SNOW-1469) makes no query.
 The grant's own rules are tested in tests/routes/test_map_3d_grant.py.
 The winter map past the border (SNOW-1460) has no gate since SNOW-1615;
-only its contour lines keep a kill switch.
+only its contour lines keep a kill switch. ``basemap_context`` (moved here
+from apps/trips/views.py by SNOW-1627) is the catalogue a page's own small
+map resolves the reader's basemap from.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpRequest, HttpResponse
@@ -22,6 +25,8 @@ from django.test import RequestFactory
 from waffle.testutils import override_flag
 
 from apps.public.map_shared import (
+    basemap_context,
+    beyond_switzerland_context,
     map_3d_view_enabled,
     map_beyond_switzerland_contours_enabled,
     map_modes_enabled,
@@ -145,3 +150,31 @@ def test_beyond_switzerland_contours_follow_their_flag(
     request = _request(rf, signed_in=signed_in)
     with override_flag("map_beyond_switzerland_contours", active=flag):
         assert map_beyond_switzerland_contours_enabled(request) is flag
+
+
+@pytest.mark.django_db
+def test_beyond_switzerland_context_is_the_switch_and_the_urls(
+    rf: RequestFactory,
+) -> None:
+    """The contours switch and the two tile URLs map_beyond_switzerland.js reads."""
+    request = _request(rf, signed_in=False)
+    with override_flag("map_beyond_switzerland_contours", active=True):
+        context = beyond_switzerland_context(request)
+
+    assert context == {
+        "map_beyond_switzerland_contours": True,
+        "osm_style_url": settings.OPENFREEMAP_STYLE_URL,
+        "map_3d_dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+    }
+
+
+def test_basemap_context_is_the_whole_catalogue_and_the_default() -> None:
+    """The catalogue, not one resolved URL, plus the default's key."""
+    context = basemap_context()
+
+    assert context == {
+        "basemaps": dict(settings.BASEMAP_STYLES),
+        "default_basemap_key": settings.BASEMAP,
+    }
+    # A copy: a caller cannot change the settings through it.
+    assert context["basemaps"] is not settings.BASEMAP_STYLES

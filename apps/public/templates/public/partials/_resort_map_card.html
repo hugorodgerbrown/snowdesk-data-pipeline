@@ -1,0 +1,78 @@
+{% load i18n %}
+{% comment %}
+public/partials/_resort_map_card.html — the resort page's "On the map" card
+(SNOW-1627).
+
+A still map centred on the resort's pin, with the pin, and a footer row
+"Open the map →". The map area is a link to ``/map/?resort=<slug>``, which
+flies the full map to the pin and opens the resort's sheet (SNOW-1161), so
+a tap anywhere on it opens the map at the resort. It replaces the header's
+"See on the map" button.
+
+The map is drawn by ``static/js/resort_map.js`` from the payload below
+(``json_script``: parsed, never executed, so the CSP needs no exception):
+MapLibre with no interaction and no keyboard handling — it is a picture,
+the page still scrolls past it — and its credits folded to the ⓘ, on the
+reader's own basemap (``basemap_style_core.resolveBasemap`` over the
+catalogue, the trip page's pattern). The container has an explicit height,
+which MapLibre needs; without JavaScript, or before it draws, it is an
+empty panel that still links to the map.
+
+The map link is taken out of the tab order, since the footer row is the
+same link with words, so a keyboard user meets it once. It is NOT
+aria-hidden: MapLibre puts a focusable attribution button inside it, and a
+focusable element under aria-hidden fails axe's aria-hidden-focus rule.
+It carries its own label instead.
+
+Only a pinned resort is on the map feed (``Resort.objects.geocoded()``), so
+the page renders this card only when ``map_payload`` is set.
+
+Context:
+  resort       — regions.Resort (``slug``, ``name``).
+  map_payload  — ``{"center": [lon, lat], "name": str, "credits": {key:
+                 credit}}`` (``views.resort_detail``).
+  basemaps, default_basemap_key — the catalogue the reader's basemap is
+                 resolved against (``map_shared.basemap_context``).
+  map_beyond_switzerland_contours, osm_style_url, map_3d_dem_tile_url —
+                 the winter style past the Swiss border
+                 (``map_shared.beyond_switzerland_context``), rendered on the
+                 map container by ``_beyond_switzerland_attrs.html``, which
+                 resort_map.js hands to ``map_beyond_switzerland.js``: without
+                 it a resort in France, Austria or Italy sits on a blank map.
+{% endcomment %}
+{% url 'public:map' as map_url %}
+<section aria-labelledby="resort-map-heading" data-testid="resort-map">
+    {% translate "On the map" as map_heading %}
+    {% include "includes/_eyebrow.html" with text=map_heading heading_id="resort-map-heading" class_extra="mb-3" only %}
+    <div class="overflow-hidden rounded-card border border-border bg-card">
+        <a
+            href="{{ map_url }}?resort={{ resort.slug|urlencode }}"
+            class="block"
+            tabindex="-1"
+            aria-label="{% blocktranslate trimmed with name=resort.name %}{{ name }} on the map{% endblocktranslate %}"
+            data-testid="resort-map-area"
+        >
+            <div
+                class="h-56 w-full bg-bg sm:h-72"
+                data-resort-map
+                data-default-basemap-key="{{ default_basemap_key }}"
+                {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
+            >
+            </div>
+        </a>
+        <a
+            href="{{ map_url }}?resort={{ resort.slug|urlencode }}"
+            class="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm"
+            data-testid="resort-map-link"
+        >
+            <span class="min-w-0 text-text-2">
+                {% blocktranslate trimmed with name=resort.name %}
+                    Danger, weather points, slopes and routes around {{ name }}
+                {% endblocktranslate %}
+            </span>
+            <span class="shrink-0 text-accent hover:text-accent-hover">{% translate "Open the map →" %}</span>
+        </a>
+    </div>
+    {{ map_payload|json_script:"resort-map-payload" }}
+    {{ basemaps|json_script:"resort-basemaps" }}
+</section>

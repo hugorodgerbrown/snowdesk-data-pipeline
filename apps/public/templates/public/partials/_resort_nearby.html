@@ -1,0 +1,53 @@
+{% load i18n %}
+{% comment %}
+public/partials/_resort_nearby.html — the resort page's "Resorts nearby"
+(SNOW-1627).
+
+Up to four of the nearest live resorts, each a card linking to its page:
+its region's danger tile for today, then its name, how far it is and its
+area. Two columns from ``sm`` up, one on a phone. The tile is the region's
+level (a resort has no danger of its own,
+docs/decisions/a-resort-has-no-avalanche-danger.md), drawn decorative with
+the level said in words for a screen reader; a region with no bulletin
+today draws the empty tile, which says so itself. The section is left out
+when there is nothing near.
+
+Context:
+  nearby — list of ``{"resort", "distance_km", "area", "day_rating",
+           "level_label"}`` (``bulletin_panels.resort_nearby``).
+{% endcomment %}
+{% if nearby %}
+    <section aria-labelledby="resort-nearby-heading" data-testid="resort-nearby">
+        {% translate "Resorts nearby" as nearby_heading %}
+        {% include "includes/_eyebrow.html" with text=nearby_heading heading_id="resort-nearby-heading" class_extra="mb-3" only %}
+        <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {% for item in nearby %}
+                <li>
+                    <a
+                        href="{{ item.resort.get_absolute_url }}"
+                        class="flex min-w-0 items-center gap-3 rounded-card border border-border bg-card px-4 py-3 hover:border-border-strong"
+                        data-testid="resort-nearby-item"
+                    >
+                        {% if item.day_rating %}
+                            {% include "includes/_danger_tile.html" with day_rating=item.day_rating decorative=True testid="resort-nearby-level" only %}
+                            <span class="sr-only">{{ item.level_label }}</span>
+                        {% else %}
+                            {% include "includes/_danger_tile_empty.html" only %}
+                        {% endif %}
+                        <span class="min-w-0">
+                            <span
+                                class="block truncate text-label font-semibold text-text-1"
+                            >{{ item.resort.name }}</span>
+                            <span class="block truncate text-sm text-text-2">
+                                {% blocktranslate trimmed with km=item.distance_km %}
+                                    {{ km }} km
+                                {% endblocktranslate %}
+                                {% if item.area %}· {{ item.area }}{% endif %}
+                            </span>
+                        </span>
+                    </a>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}

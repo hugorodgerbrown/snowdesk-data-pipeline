@@ -23,11 +23,18 @@ lets the two header actions share a phone row half-and-half and size to
 their labels on a desktop. Both live here rather than at the include site
 because the HTMX toggle swaps this whole element (``outerHTML``).
 
+ICON ONLY (SNOW-1627). With ``icon_only`` the toggle is a round 44px icon
+button beside the resort page's H1: the star alone, its name in
+``aria-label`` ("Save resort" / "Saved"), ``aria-pressed`` as before. The
+flag rides back to the toggle view in ``hx-vals`` so the swapped-in button
+keeps the shape. The signed-out link takes the same round shape.
+
 Context:
   resort         — regions.Resort instance.
   favourited     — bool: True when the requesting user already has a
                    Favourite for this resort.
   can_favourite  — bool: True when the requesting user is authenticated.
+  icon_only      — bool, optional: the round icon button (SNOW-1627).
 
 SNOW-903: the anonymous link is {% sign_in_href %}, so signing in returns
 the visitor to this resort page. Safe here, though this is also a fragment:
@@ -35,7 +42,41 @@ the toggle view re-renders it only for an authenticated user with
 can_favourite True, so the signed-out branch only ever renders in the full
 resort page, whose request path is the page's own.
 {% endcomment %}
-{% if can_favourite %}
+{% if icon_only %}
+    {% if favourited %}
+        {% trans "Saved" as favourite_label %}
+    {% else %}
+        {% trans "Save resort" as favourite_label %}
+    {% endif %}
+{% endif %}
+{% if can_favourite and icon_only %}
+    <button
+        type="button"
+        hx-post="{% url 'favourites:resort_toggle' resort.slug %}"
+        hx-target="this"
+        hx-swap="outerHTML"
+        hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+        hx-vals='{"icon_only": "1"}'
+        data-testid="resort-favourite-toggle"
+        data-favourited="{{ favourited|yesno:'true,false' }}"
+        aria-pressed="{{ favourited|yesno:'true,false' }}"
+        aria-label="{{ favourite_label }}"
+        title="{{ favourite_label }}"
+        class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-text-1 hover:border-border-strong"
+    >
+        {% include "includes/_icon_favourite.html" with filled=favourited only %}
+    </button>
+{% elif icon_only %}
+    <a
+        href="{% sign_in_href %}"
+        data-testid="resort-favourite-signin"
+        aria-label="{{ favourite_label }}"
+        title="{{ favourite_label }}"
+        class="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-border bg-card text-text-1 hover:border-border-strong"
+    >
+        {% include "includes/_icon_favourite.html" only %}
+    </a>
+{% elif can_favourite %}
     <button
         type="button"
         hx-post="{% url 'favourites:resort_toggle' resort.slug %}"

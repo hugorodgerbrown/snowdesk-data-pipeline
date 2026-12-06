@@ -10,6 +10,8 @@ the same two answers, so they are stated once here:
   none is given, voted on by the resorts already there.
 * ``nearby_resorts`` — the resorts whose pin is within a radius of a point,
   nearest first, which the MCP create preview lists as likely duplicates.
+  The resort page's "Resorts nearby" reads it too, without the retired
+  ones (SNOW-1627).
 
 ``validate_canton`` (SNOW-1509) is the one rule every path that creates or
 reclassifies a resort applies: the two above, ``import_resorts``, the admin
@@ -119,6 +121,8 @@ def nearby_resorts(
     latitude: float,
     longitude: float,
     radius_km: float = DUPLICATE_RADIUS_KM,
+    *,
+    include_retired: bool = True,
 ) -> list[NearbyResort]:
     """Return the resorts whose pin is within ``radius_km`` of a point.
 
@@ -126,19 +130,30 @@ def nearby_resorts(
     with a great-circle distance per row. Touring terrain is included: a
     book's "resort" may well be a row the sheet already holds under that
     kind. Retired resorts are included too (SNOW-1404): a book's resort
-    may be one retired here, better restored than created again.
+    may be one retired here, better restored than created again. The
+    resort page's nearby list passes ``include_retired=False`` (SNOW-1627):
+    a retired resort's page is Gone, so it is no neighbour to link to.
+
+    The region's subregion and major region come with each row, so a
+    caller can name a hit's area (``cantons.area_label``) without a query
+    per row.
 
     Args:
         latitude: The point's latitude (WGS-84).
         longitude: The point's longitude (WGS-84).
         radius_km: How far to look, in kilometres.
+        include_retired: Whether retired resorts count (the default, for
+            the duplicate checks).
 
     Returns:
         The resorts in range, nearest first.
 
     """
     hits: list[NearbyResort] = []
-    for resort in Resort.all_objects.geocoded().select_related("region", "location"):
+    rows = Resort.all_objects.geocoded()
+    if not include_retired:
+        rows = rows.live()
+    for resort in rows.select_related("region__subregion__major", "location"):
         pin = resort.pin_coordinates
         if pin is None:
             continue

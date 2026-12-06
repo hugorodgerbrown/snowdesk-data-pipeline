@@ -1,0 +1,36 @@
+{% load i18n %}
+{% comment %}
+public/partials/_resort_glance.html — the resort page's "At a glance" strip:
+elevation, lifts, pistes and season (SNOW-1627).
+
+Four cells in one card, in a row from ``sm`` up and two by two on a phone.
+Every cell is drawn whether or not the resort has the fact, so the strip
+keeps its shape and says plainly what is not known yet: a missing fact is a
+dash (spoken as "Not known yet"). The values are ``resort_facts``', the one
+formatter, so the page cannot say a fact differently from the sheet. The
+hairlines between cells are the card's border colour showing through a
+one-pixel grid gap.
+
+Context:
+  glance_facts — list of ``{"key", "label", "value"}``, ``value`` a str or
+                 None (``bulletin_panels.resort_glance_facts``).
+{% endcomment %}
+<section aria-labelledby="resort-glance-heading" data-testid="resort-glance">
+    {% translate "At a glance" as glance_heading %}
+    {% include "includes/_eyebrow.html" with text=glance_heading heading_id="resort-glance-heading" class_extra="mb-3" only %}
+    <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border sm:grid-cols-4">
+        {% for fact in glance_facts %}
+            <div class="bg-card px-4 py-4" data-testid="resort-glance-{{ fact.key }}">
+                {% include "includes/_meta_cell.html" with text=fact.label tag="dt" only %}
+                <dd class="mt-1 text-lg font-semibold text-text-1">
+                    {% if fact.value is not None %}
+                        {{ fact.value }}
+                    {% else %}
+                        <span aria-hidden="true" class="text-text-3">—</span>
+                        <span class="sr-only">{% translate "Not known yet" %}</span>
+                    {% endif %}
+                </dd>
+            </div>
+        {% endfor %}
+    </dl>
+</section>
