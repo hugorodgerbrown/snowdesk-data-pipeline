@@ -18,6 +18,11 @@ The answers the map and an apps/public page must give identically:
   trip's geometry and page are composed from. The map renders them onto
   ``#map``, and the /offline/ page's Update composes an area's trips from
   the same two.
+- ``basemap_context`` — the basemap catalogue and the default's key that a
+  page's own small map resolves the reader's stored basemap against: the
+  trip pages (SNOW-829) and the resort page's map card (SNOW-1627). Moved
+  here from apps/trips/views.py when the resort page became its third
+  caller.
 - ``offline_audit_context`` — what the offline report's host element
   renders: ``/offline/``'s panel and, since SNOW-1488, the map's Downloads
   sheet, whose Copy report must run the same checks.
@@ -170,6 +175,31 @@ def trip_url_templates() -> dict[str, Any]:
         "trip_share_route_url_template": reverse(
             "trips:share_route_geojson", args=["__TOKEN__"]
         ),
+    }
+
+
+def basemap_context() -> dict[str, Any]:
+    """Return the basemap catalogue a page's own small map resolves from.
+
+    SNOW-829. The CATALOGUE and the default's key, never one resolved URL:
+    the page picks between them client-side from
+    ``localStorage['snowdesk.map.basemap']``, which is scoped per ORIGIN
+    and so is readable there exactly as it is on the map page.
+
+    Shared by the trip surfaces — an organiser placing the meeting pin and
+    a reader looking at the result must be shown the same terrain — and,
+    since SNOW-1627, the resort page's map card.
+
+    ``settings.BASEMAP_STYLES`` itself, without the picker's labels: these
+    pages render no basemap menu, so a label would be markup nothing shows.
+
+    Returns:
+        A dict with ``basemaps`` and ``default_basemap_key``.
+
+    """
+    return {
+        "basemaps": dict(settings.BASEMAP_STYLES),
+        "default_basemap_key": settings.BASEMAP,
     }
 
 
