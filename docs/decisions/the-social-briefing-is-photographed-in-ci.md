@@ -1,0 +1,88 @@
+---
+name: the-social-briefing-is-photographed-in-ci
+description: Social briefing posting — SocialPost, Hold, claim, publish_social_briefing, render-social-briefing in CI, R2, Meta Graph API
+status: current
+last-reviewed: 2026-12-06
+---
+
+# The social briefing is photographed in CI and posted by Django
+
+SNOW-1631. Builds on
+[the social briefing is templated](the-social-briefing-is-templated.md)
+(SNOW-1630), which made the four slides and the caption.
+
+## Decision
+
+The daily briefing is posted without a person, in three steps a day, each
+idempotent for that day:
+
+1. **Prepare** — `prepare_social_briefing --commit`, scheduled at 07:05
+   Europe/Zurich. It picks the day's resort from `ROTATION`
+   (`apps/social/rotation.py`, by the day's ordinal), passing any resort whose
+   region has no `RegionDayRating` with a `source_bulletin` that day, and
+   writes a `SocialPost` `PENDING` with the caption, or `SKIPPED`.
+2. **Render** — `.github/workflows/social-briefing.yml`, at 05:20 and 06:20
+   UTC (one is 07:20 in Zurich in either season). `bin/render-social-briefing`
+   reads `GET /api/social/briefing/<date>/`, screenshots the four public slide
+   pages with Playwright at 1080 × 1350 as JPEG, uploads them with `aws s3 cp`
+   to the R2 bucket `snowdesk-social` behind its public domain
+   (`SOCIAL_IMAGE_BASE_URL`), and reports `POST …/<id>/ready/` (`READY`) or
+   `…/<id>/failed/` (`FAILED` at render).
+3. **Publish** — `publish_social_briefing --commit` at 08:15, 08:35 and 08:55
+   Europe/Zurich (the last with `--final`). Instagram first, as a four-slide
+   carousel; then the Facebook Page, as a four-photo post; both through
+   `apps/social/services/meta.py` on the Graph API.
+
+`/_social/` shows staff the last fourteen days and four actions — Hold,
+Release, Publish now and Retry Facebook — as htmx posts.
+
+Rules that hold throughout:
+
+- **Holding is a flag, not a status.** A held row keeps its place in the
+  pipeline (it still renders); Release restores it exactly; the scheduler
+  never posts a held row, but Publish now does.
+- **One claimant posts.** Publishing claims the row in one transaction:
+  `select_for_update`, check the status, then a conditional update to
+  `PUBLISHING`. The scheduler and the button can never both post. A claim
+  left by a run that died (no write for ten minutes) may be taken again.
+- **Every Meta id is saved the moment it exists**, and a retry skips each
+  step whose id is saved, so a run cut off after Meta answered never posts
+  Instagram twice.
+- **Instagram failing posts nothing**; Facebook failing after Instagram went
+  live leaves `PARTIAL` ("Posted to Instagram only") with Retry Facebook.
+- **Every failure reaches Hugo once per row**: `logger.error` (Sentry) and
+  `mail_admins`, guarded by `admins_notified_at`. A failed scheduled render
+  also opens one GitHub issue.
+- **Nothing posts by default.** The three scheduler switches deploy off, and
+  with the Meta settings empty every command exits non-zero naming them.
+
+## Why
+
+Production has no image renderer, and adding a browser to the web service or
+the worker for four pictures a day would bring a large dependency and its
+updates onto the hosts that serve the site. GitHub Actions already runs
+Playwright (the e2e suite), and the render needs only the public slide pages,
+so the slides it photographs are the same pages staff preview. Django keeps the state and the
+posting because the schedule, the claim, the staff page and the Meta token
+all live there; CI only makes files and reports.
+
+Two UTC crons rather than one because GitHub's cron has no time zone. The
+one that is not 07:20 in Zurich finds no `PENDING` row and exits cleanly.
+
+R2 rather than Django's media storage because Meta fetches the images from a
+public URL at publish time, and the bucket's own domain keeps that traffic
+off the site.
+
+## Consequences
+
+- A post needs the GitHub secrets (`SOCIAL_RENDER_TOKEN`, `R2_*`,
+  `SOCIAL_IMAGE_BASE_URL`) and the Render environment (`META_*`,
+  `SOCIAL_RENDER_TOKEN`, `SOCIAL_IMAGE_BASE_URL`, `ADMINS`); the switches go
+  on last. Setup: [`docs/deployment.md`](../deployment.md#social-briefing-publishing).
+- A render that misses 08:55 fails the day (`DEADLINE`); there is no later
+  catch-up. A held day can still go out by hand.
+- The Meta Page token is checked daily (`check_social_token`); a token that
+  expires needs minting by hand.
+- Adding a resort to the rotation is a slug in `ROTATION` and its cover
+  photograph.
+- Stories and ads stay manual.

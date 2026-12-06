@@ -1,8 +1,8 @@
 ---
 name: management-commands
-description: Commands — RegisteredCommand / CommandRun register, fetch_bulletins, fetch_weather, purge_*, prune_command_runs, backfill_*, make_tours
+description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-06
 ---
 
 # Management commands
@@ -277,6 +277,14 @@ worker logs.
 | SAC tour render | `render_ski_tours --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per SAC tour the reference-data service has not walked and drawn; each task renders its tour on `SourceSkiTour` and applies it to this host's `SkiTour` (SNOW-1316, SNOW-1345). Idempotent by fingerprint: a normal day finds only the tours a weekly import rewrote. An unanswered tour stores nothing and is tried the next day. |
 | Resort-link detector | `link_resort_locations --check` | `0 5 * * *` (daily, 05:00 UTC) | The only scheduled job that writes nothing (SNOW-885). Reports resorts with a coordinate but no pin `Location` (`Resort.location`, SNOW-1144) — each one a resort whose weather is not fetched, still on the map only through the transitional fallback to its mirrored coordinates (removed by SNOW-1147), with nothing else saying so — and exits NON-ZERO when there are any, so the worker log carries the alarm. Since SNOW-1144 every pin writer goes through `set_resort_pin`, so after the one-time backfill this should never fire; if it does, an operator runs `link_resort_locations --commit` by hand. |
 | Ingest alarm | `check_ingest` | `50 * * * *` (hourly, at :50 UTC) | Writes nothing (SNOW-1423). Builds the [ingest report](ingest-report.md) for the last day and raises `CommandError` naming each red feed — a provider gone quiet mid-season, places without today's weather, a job that stopped — so Sentry alerts on a feed that fails silently. An off-season bulletin provider is never red. `mcp_runnable`. |
+| Social briefing prepare | `prepare_social_briefing --commit` | `5 7 * * *` **Europe/Zurich** (daily, 07:05 Swiss time) | Writes the day's `SocialPost`, `PENDING` with the caption or `SKIPPED` (SNOW-1631). Deploys switched off (`schedule_prepare_social_briefing`). |
+| Social briefing publish | `publish_social_briefing --commit` (`--final` at 08:55) | `15,35,55 8 * * *` **Europe/Zurich** | Posts the day's ready, unheld post to Instagram, then the Facebook Page; the 08:55 run fails a post whose images never arrived (SNOW-1631). Deploys switched off (`schedule_publish_social_briefing`). |
+| Meta token check | `check_social_token --commit` | `0 9 * * *` **Europe/Zurich** (daily) | Mails admins a week before the Meta Page token expires, or as soon as it is invalid (SNOW-1631). Deploys switched off (`schedule_check_social_token`). |
+
+The three social briefing jobs are the only ones on Swiss wall-clock time, so
+they keep their hour across the change to and from summer time; the slides
+they post are photographed between them by GitHub Actions
+([why](decisions/the-social-briefing-is-photographed-in-ci.md)).
 
 Each job checks a waffle switch, `schedule_<job id>` (for example
 `schedule_fetch_bulletins`), when it fires and skips that run while the
@@ -959,6 +967,60 @@ archive file only; there is nothing to commit. Stdout is the data artefact
 ```bash
 uv run python manage.py replay_bulletin_alerts                     # CH-4115, SLF
 uv run python manage.py replay_bulletin_alerts --mode CHANGES --all
+```
+
+### `prepare_social_briefing` — choose the day's resort and write its post
+
+SNOW-1631. Picks the day's resort from `ROTATION` (`apps/social/rotation.py`,
+cycling by the day's ordinal and passing any resort whose region has no
+`RegionDayRating` with a `source_bulletin` that day), builds the caption with
+`build_caption(build_briefing(resort, day))` and writes the day's
+`SocialPost` `PENDING`, or `SKIPPED` when no resort qualifies. A day that
+already has a row is left alone. Dry by default: it prints the pick (and,
+at `-v 2`, the caption). Exits non-zero, naming them, when `META_PAGE_ID`,
+`META_IG_USER_ID` or `META_PAGE_TOKEN` is empty. One row per day, so it does
+not stream with `iterate_rows`. Tallies `prepared`, `skipped`, `existing`.
+`mcp_runnable`.
+
+```bash
+uv run python manage.py prepare_social_briefing                       # preview today
+uv run python manage.py prepare_social_briefing --commit              # write today's post
+uv run python manage.py prepare_social_briefing --date 2026-12-07 -v 2
+```
+
+### `publish_social_briefing` — post the day's briefing to Instagram and Facebook
+
+SNOW-1631. Claims the day's `READY`, unheld `SocialPost` (one transaction,
+`select_for_update` and a conditional update to `PUBLISHING`) and posts it
+through the Graph API: Instagram first as a four-slide carousel, then the
+Facebook Page as a four-photo post, saving each Meta id as it comes back so a
+retry never posts Instagram twice. A held row is left alone; a `PENDING` row
+waits, and with `--final` (the 08:55 run) becomes `FAILED` at `DEADLINE`
+and admins are mailed once. An Instagram failure is `FAILED`; a Facebook
+failure after Instagram went live is `PARTIAL`, which staff retry from
+`/_social/`. Dry by default: it says what it would do and calls nothing.
+Exits non-zero on a failed or partial post, and when the Meta settings are
+empty. Tallies `published`, `partial`, `failed`, `held`, `waiting`,
+`deadline`. `mcp_runnable`.
+
+```bash
+uv run python manage.py publish_social_briefing                     # preview
+uv run python manage.py publish_social_briefing --commit            # post
+uv run python manage.py publish_social_briefing --commit --final    # the 08:55 run
+```
+
+### `check_social_token` — warn before the Meta token stops working
+
+SNOW-1631. Asks Meta's `debug_token` about `META_PAGE_TOKEN`: it never
+expires (`expires_at` 0), it is valid until a date, it expires within seven
+days, or it is invalid. With `--commit` the last two are mailed to `ADMINS`;
+without it nothing is sent. An invalid token, an empty one or an
+unreachable Meta exits non-zero. Writes nothing. Tallies `valid`,
+`expiring`, `invalid`, `emails`. `mcp_runnable`.
+
+```bash
+uv run python manage.py check_social_token            # report
+uv run python manage.py check_social_token --commit   # report and mail admins
 ```
 
 ### `mirror_reference_data` — copy the curated estate into the service
