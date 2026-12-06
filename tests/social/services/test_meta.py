@@ -2,7 +2,8 @@
 tests/social/services/test_meta.py — The Graph API client (SNOW-1631).
 
 Covers ``apps/social/services/meta.py`` against ``FakeGraph`` and a few
-hand-made responses: each call's path and parameters, the carousel status
+hand-made responses: the token sent only as an ``Authorization: Bearer``
+header, each call's path and parameters, the carousel status
 poll and its bound, every way a call can fail turning into ``MetaError``,
 and the settings checks.
 """
@@ -41,20 +42,84 @@ class _Session:
         """Hold the response (or exception)."""
         self.response = response
 
-    def get(self, url: str, params: dict[str, Any], timeout: float) -> Any:
+    def get(
+        self,
+        url: str,
+        params: dict[str, Any],
+        headers: dict[str, str],
+        timeout: float,
+    ) -> Any:
         """Answer or raise."""
         if isinstance(self.response, Exception):
             raise self.response
         return self.response
 
-    def post(self, url: str, data: dict[str, Any], timeout: float) -> Any:
+    def post(
+        self,
+        url: str,
+        data: dict[str, Any],
+        headers: dict[str, str],
+        timeout: float,
+    ) -> Any:
         """Answer or raise."""
-        return self.get(url, data, timeout)
+        return self.get(url, data, headers, timeout)
 
 
 def _client(response: Any) -> MetaClient:
     """Return a client whose every call gets ``response``."""
     return MetaClient(TOKEN, "v26.0", session=_Session(response))
+
+
+class _Recorder:
+    """A session that keeps each call's parameters and headers."""
+
+    def __init__(self) -> None:
+        """Start with no calls."""
+        self.seen: list[tuple[dict[str, Any], dict[str, str]]] = []
+
+    def get(
+        self,
+        url: str,
+        params: dict[str, Any],
+        headers: dict[str, str],
+        timeout: float,
+    ) -> FakeResponse:
+        """Record and answer with an id."""
+        self.seen.append((params, headers))
+        return FakeResponse({"id": "x", "permalink": "p", "data": {"is_valid": True}})
+
+    def post(
+        self,
+        url: str,
+        data: dict[str, Any],
+        headers: dict[str, str],
+        timeout: float,
+    ) -> FakeResponse:
+        """Record and answer with an id."""
+        return self.get(url, data, headers, timeout)
+
+
+class TestToken:
+    """The token goes in the Authorization header, never a parameter."""
+
+    def test_get_and_post_send_a_bearer_header(self) -> None:
+        """No access_token in the query or the form body."""
+        session = _Recorder()
+        client = MetaClient(TOKEN, "v26.0", session=session)
+        client.media_permalink("m1")
+        client.publish_media(IG_USER_ID, "c1")
+        for params, headers in session.seen:
+            assert headers == {"Authorization": f"Bearer {TOKEN}"}
+            assert "access_token" not in params
+            assert TOKEN not in params.values()
+
+    def test_debug_token_keeps_input_token(self) -> None:
+        """The token inspected is a parameter; the caller's is the header."""
+        session = _Recorder()
+        MetaClient(TOKEN, "v26.0", session=session).debug_token()
+        params, headers = session.seen[0]
+        assert params == {"input_token": TOKEN}
+        assert headers == {"Authorization": f"Bearer {TOKEN}"}
 
 
 class TestCalls:

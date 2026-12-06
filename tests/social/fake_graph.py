@@ -109,12 +109,19 @@ class FakeGraph:
         }
         return answers.get(step, {"data": self.debug_data})
 
-    def _handle(self, method: str, url: str, params: dict[str, Any]) -> FakeResponse:
-        """Record and answer one call."""
+    def _handle(
+        self,
+        method: str,
+        url: str,
+        params: dict[str, Any],
+        headers: dict[str, str],
+    ) -> FakeResponse:
+        """Record and answer one call; the token must be in the header only."""
         assert url.startswith(PREFIX), url
-        assert params.get("access_token") == TOKEN
+        assert headers.get("Authorization") == f"Bearer {TOKEN}"
+        assert "access_token" not in params
         path = url.removeprefix(PREFIX)
-        rest = {k: v for k, v in params.items() if k != "access_token"}
+        rest = dict(params)
         step = self._step(method, path, rest)
         self.calls.append(Call(step, method, path, rest))
         if step in self.fail:
@@ -123,13 +130,25 @@ class FakeGraph:
             )
         return FakeResponse(self._answer(step))
 
-    def get(self, url: str, params: dict[str, Any], timeout: float) -> FakeResponse:
+    def get(
+        self,
+        url: str,
+        params: dict[str, Any],
+        headers: dict[str, str],
+        timeout: float,
+    ) -> FakeResponse:
         """Answer a GET."""
-        return self._handle("GET", url, params)
+        return self._handle("GET", url, params, headers)
 
-    def post(self, url: str, data: dict[str, Any], timeout: float) -> FakeResponse:
+    def post(
+        self,
+        url: str,
+        data: dict[str, Any],
+        headers: dict[str, str],
+        timeout: float,
+    ) -> FakeResponse:
         """Answer a POST."""
-        return self._handle("POST", url, data)
+        return self._handle("POST", url, data, headers)
 
     def client(self) -> MetaClient:
         """Return a MetaClient that calls this fake and never sleeps."""

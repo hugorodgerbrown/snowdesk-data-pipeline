@@ -17,7 +17,9 @@ against ``https://graph.facebook.com/<META_GRAPH_VERSION>/``:
 Every failure — a network error, a non-2xx answer, an ``error`` object, an
 answer without the id asked for — raises ``MetaError`` carrying Meta's own
 message, so the caller records one string and never a traceback. The token
-rides as the ``access_token`` parameter and is never logged.
+rides in an ``Authorization: Bearer`` header on every call — never in a query
+string or form body, where proxies and access logs would keep it — and is
+never logged.
 """
 
 from __future__ import annotations
@@ -151,15 +153,15 @@ class MetaClient:
 
         """
         url = f"{self._base}/{path.lstrip('/')}"
-        payload = {**params, "access_token": self._token}
+        headers = {"Authorization": f"Bearer {self._token}"}
         try:
             if method == "GET":
                 response = self._session.get(
-                    url, params=payload, timeout=REQUEST_TIMEOUT_S
+                    url, params=params, headers=headers, timeout=REQUEST_TIMEOUT_S
                 )
             else:
                 response = self._session.post(
-                    url, data=payload, timeout=REQUEST_TIMEOUT_S
+                    url, data=params, headers=headers, timeout=REQUEST_TIMEOUT_S
                 )
         except requests.RequestException as exc:
             raise MetaError(f"{method} {path}: {exc.__class__.__name__}") from exc
@@ -288,6 +290,9 @@ class MetaClient:
 
     def debug_token(self) -> dict[str, Any]:
         """Return ``debug_token``'s ``data`` for this client's own token.
+
+        The token inspected goes as ``input_token``, as Meta requires; the
+        call itself is authorised by the same token in the header.
 
         Returns:
             Meta's ``data`` object: ``is_valid``, ``expires_at`` and the rest.
