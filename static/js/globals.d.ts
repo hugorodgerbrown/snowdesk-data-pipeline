@@ -667,6 +667,10 @@ interface Window {
     shareOrCopy(value: string, title?: string, kind?: string): Promise<string>;
     createShare(url: string, csrfToken: string): Promise<string>;
   };
+  /** SNOW-1627: static/js/resort_map.js — the resort page's still map card. */
+  pwaResortMapCore: any;
+  /** SNOW-1627: static/js/resort_share.js — the resort page's Share button. */
+  pwaResortShareCore: any;
   /** static/js/row_rename_commit.js — commit a panel row's inline rename. */
   pwaRowRenameCommit: {
     handleClick(event: Event, options: {
