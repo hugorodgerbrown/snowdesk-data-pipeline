@@ -1,0 +1,23 @@
+{% comment %}
+apps/social/templates/social/partials/_post_action.html — one row action on
+the social briefing's staff page (SNOW-1631): a form that posts by htmx and
+swaps the answer into the row's ``#social-post-<id>``, drawn with the shared
+button partial.
+
+Context:
+  post    — the SocialPost.
+  url     — where the action posts (``social:post_action``).
+  label   — the button's text.
+  variant — the button partial's variant.
+  action  — the action's URL segment, for ``data-social-action``.
+{% endcomment %}
+<form
+    hx-post="{{ url }}"
+    hx-target="#social-post-{{ post.pk }}"
+    hx-swap="innerHTML"
+    hx-indicator="#social-busy-{{ post.pk }}"
+    data-social-action="{{ action }}"
+>
+    {% csrf_token %}
+    {% include "includes/_button.html" with label=label variant=variant size="compact" %}
+</form>
