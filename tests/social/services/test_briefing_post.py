@@ -15,7 +15,7 @@ Covers ``apps/social/services/briefing_post.py``:
   saved ids resuming a cut-off run without re-posting Instagram, PARTIAL
   then Retry Facebook, both permalinks stored;
 - Publish now: READY (held), PENDING ("Images not ready"), PUBLISHED;
-- admins mailed once per row.
+- admins mailed once per row, and not marked as told when ADMINS is empty.
 """
 
 from __future__ import annotations
@@ -224,6 +224,27 @@ class TestRenderCallbacks:
         ):
             briefing_post.mark_render_failed(post.pk, "boom")
         assert _reload(post).error == "boom"
+
+    def test_empty_admins_warns_and_leaves_the_row_unmarked(
+        self, settings: Settings, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """No ADMINS: a warning, no mail, and admins_notified_at stays empty."""
+        settings.ADMINS = []
+        post = SocialPostFactory.create()
+        assert not briefing_post.notify_admins(post, "subject", "body")
+        assert mail.outbox == []
+        assert _reload(post).admins_notified_at is None
+        assert "nobody was told" in caplog.text
+
+    def test_admins_added_later_are_still_told(self, settings: Settings) -> None:
+        """A failure while ADMINS was empty does not use up the row's one mail."""
+        settings.ADMINS = []
+        post = SocialPostFactory.create()
+        briefing_post.mark_render_failed(post.pk, "boom")
+        settings.ADMINS = ["hugo@example.com"]
+        briefing_post.mark_deadline_failed(_reload(post))
+        assert len(mail.outbox) == 1
+        assert _reload(post).admins_notified_at is not None
 
 
 # ---------------------------------------------------------------------------

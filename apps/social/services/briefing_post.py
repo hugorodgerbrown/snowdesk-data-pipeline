@@ -124,10 +124,22 @@ def notify_admins(post: SocialPost, subject: str, message: str) -> bool:
         subject: The mail's subject.
         message: The mail's body.
 
+    With ``ADMINS`` empty nobody can be told: a warning is logged and
+    ``admins_notified_at`` stays empty, so the row does not claim a mail
+    that was never sent.
+
     Returns:
-        True when this call sent the mail, False when one was sent before.
+        True when this call sent the mail, False when one was sent before
+        or there was nobody to send it to.
 
     """
+    if not settings.ADMINS:
+        logger.warning(
+            "social: ADMINS is empty; nobody was told about post %s: %s",
+            post.pk,
+            subject,
+        )
+        return False
     now = timezone.now()
     claimed = SocialPost.objects.filter(
         pk=post.pk, admins_notified_at__isnull=True

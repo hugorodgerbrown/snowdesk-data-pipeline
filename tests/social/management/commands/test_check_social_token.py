@@ -3,7 +3,8 @@ tests/social/management/commands/test_check_social_token.py (SNOW-1631).
 
 Covers each answer ``debug_token`` can give — a never-expiring token, one
 expiring outside and inside the seven-day window, an invalid one — the mail
-to admins on both warnings with ``--commit`` and none without it, the
+to admins on both warnings with ``--commit`` and none without it or with
+``ADMINS`` empty (a warning that nobody was told), the
 tallies, and the non-zero exit when the token is empty, invalid or Meta
 cannot be asked.
 """
@@ -83,6 +84,19 @@ def test_inside_the_window_mails_admins(graph: FakeGraph) -> None:
     assert mail.outbox[0].to == ["hugo@example.com"]
     assert "Meta token" in mail.outbox[0].subject
     assert _counts() == {"valid": 1, "expiring": 1, "invalid": 0, "emails": 1}
+
+
+def test_empty_admins_warns_that_nobody_was_told(
+    graph: FakeGraph, settings: Settings, caplog: pytest.LogCaptureFixture
+) -> None:
+    """No ADMINS: --commit sends nothing, says so, and logs a warning."""
+    settings.ADMINS = []
+    graph.debug_data = {"is_valid": True, "expires_at": _expires_in(3)}
+    out = _run("--commit")
+    assert "nobody was told" in out
+    assert "ADMINS is empty; nobody was told" in caplog.text
+    assert mail.outbox == []
+    assert _counts() == {"valid": 1, "expiring": 1, "invalid": 0, "emails": 0}
 
 
 def test_inside_the_window_without_commit_sends_nothing(graph: FakeGraph) -> None:

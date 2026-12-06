@@ -10,7 +10,8 @@ Scheduled daily at 09:00 Europe/Zurich. Asks Meta's ``debug_token`` about
 - it is invalid — a warning, and the command exits non-zero.
 
 With ``--commit`` each warning is mailed to ``ADMINS`` (``mail_admins``);
-without it nothing is sent. It writes nothing to the database. Exits
+without it nothing is sent. With ``ADMINS`` empty it logs a warning that
+nobody was told. It writes nothing to the database. Exits
 non-zero when ``META_PAGE_TOKEN`` is empty or Meta cannot be asked.
 
 Usage::
@@ -27,6 +28,7 @@ import datetime
 import logging
 from typing import Any
 
+from django.conf import settings
 from django.core.mail import mail_admins
 from django.core.management.base import CommandError
 from django.utils import timezone
@@ -108,6 +110,10 @@ class Command(RegisteredCommand):
         logger.warning("check_social_token: %s", message)
         if not commit:
             self.stdout.write("Dry run: no email sent. Pass --commit to send it.")
+            return
+        if not settings.ADMINS:
+            logger.warning("check_social_token: ADMINS is empty; nobody was told")
+            self.stdout.write("ADMINS is empty: no email sent; nobody was told.")
             return
         mail_admins("Social briefing: Meta token", message, fail_silently=False)
         self.tally("emails")
