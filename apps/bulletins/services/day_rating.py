@@ -79,6 +79,10 @@ the service's (``apps.ingest.normalise.day_rating``, through
 writes the row and keeps the season calendars' cache in step. Both names
 are re-exported here for existing callers.
 
+``current_streak`` (SNOW-1630) counts how many days running a region's peak
+level has held, from the stored rows, and ``trailing_streak`` is the same
+rule over an in-memory series for the MCP server's ``get_danger_trend``.
+
 This module intentionally does NOT use post_save signals.
 Call ``apply_bulletin_day_ratings`` from ``upsert_bulletin`` inline.
 """
@@ -86,8 +90,8 @@ Call ``apply_bulletin_day_ratings`` from ``upsert_bulletin`` inline.
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
-from datetime import date
+from collections.abc import Iterable, Mapping, Sequence
+from datetime import date, timedelta
 from typing import Any
 
 from django.conf import settings
@@ -95,7 +99,7 @@ from django.core.cache import cache
 from django.core.cache.utils import make_template_fragment_key
 from django.utils import timezone, translation
 
-from apps.bulletins.models import Bulletin
+from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.ingest.public import (
     DAY_RATING_FIELDS,
     DAY_RATING_VERSION,
@@ -508,3 +512,112 @@ def apply_day_rating_item(item: dict[str, Any], *, commit: bool = True) -> str:
         )
         invalidate_season_calendars([region])
     return OUTCOME_CREATED if existing is None else OUTCOME_UPDATED
+
+
+# ---------------------------------------------------------------------------
+# Danger streak (SNOW-1630)
+# ---------------------------------------------------------------------------
+
+
+def _as_date(value: date | str) -> date:
+    """Return a series entry's ``date`` as a ``date``.
+
+    The MCP tool's series carries ISO strings; ``current_streak`` reads
+    ``date`` objects straight off the rows.
+
+    Args:
+        value: A ``date`` or an ISO ``YYYY-MM-DD`` string.
+
+    Returns:
+        The date.
+
+    """
+    return value if isinstance(value, date) else date.fromisoformat(value)
+
+
+def _streak_from_newest(rows: Iterable[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Count the run of days at the newest row's peak, reading newest first.
+
+    The one rule both callers share: the run stops at the first row whose
+    peak (``max_rating``) differs, at the first missing calendar day, or
+    when the rows run out. The rows are consumed lazily, so a queryset
+    iterator stops reading the table where the run ends.
+
+    Args:
+        rows: ``{date, max_rating, ...}`` mappings, newest first.
+
+    Returns:
+        ``{"rating", "days", "newest"}`` (``newest`` the first row's date),
+        or ``None`` when there are no rows.
+
+    """
+    rating: str | None = None
+    newest: date | None = None
+    previous: date | None = None
+    days = 0
+    for row in rows:
+        day = _as_date(row["date"])
+        if previous is None:
+            rating = row["max_rating"]
+            newest = day
+        elif row["max_rating"] != rating or day != previous - timedelta(days=1):
+            break
+        days += 1
+        previous = day
+    if newest is None:
+        return None
+    return {"rating": rating, "days": days, "newest": newest}
+
+
+def trailing_streak(series: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Return the trailing run of days at a series' last peak rating.
+
+    The pure helper behind ``get_danger_trend``'s ``current_streak`` and
+    :func:`current_streak`. It stops at a change of peak or at a gap in the
+    dates: a day with no row is not a day at the same level.
+
+    Args:
+        series: ``{date, max_rating, ...}`` mappings, oldest first; ``date``
+            is a ``date`` or an ISO string.
+
+    Returns:
+        ``{"rating", "days"}`` for the trailing run, or ``None`` when the
+        series is empty.
+
+    """
+    streak = _streak_from_newest(reversed(series))
+    if streak is None:
+        return None
+    return {"rating": streak["rating"], "days": streak["days"]}
+
+
+def current_streak(region: MicroRegion, day: date) -> int | None:
+    """Return how many days running a region's peak level has held up to ``day``.
+
+    Reads the region's ``RegionDayRating`` rows newest first from ``day``
+    backwards, with no fixed window, and stops at a different peak
+    (``max_rating``), a missing calendar day or the start of the stored
+    series. The social briefing's "unchanged for N days" reads it.
+
+    Args:
+        region: The region.
+        day: The last day of the run.
+
+    Returns:
+        The number of days, ``day`` included; ``None`` when ``day`` has no
+        rated row.
+
+    """
+    rows = (
+        RegionDayRating.objects.filter(region=region, date__lte=day)
+        .order_by("-date")
+        .values("date", "max_rating")
+    )
+    streak = _streak_from_newest(rows.iterator(chunk_size=64))
+    if (
+        streak is None
+        or streak["newest"] != day
+        or streak["rating"] == RegionDayRating.Rating.NO_RATING
+    ):
+        return None
+    return int(streak["days"])

@@ -80,6 +80,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bulletins.models import Bulletin, RegionDayRating
+from apps.bulletins.services.day_rating import trailing_streak
 from apps.bulletins.services.selection import (
     select_bulletin_for_date,
     select_bulletins_for_regions,
@@ -1338,7 +1339,7 @@ def get_danger_trend(
     days_series = envelope["days"]
     direction = _direction(days_series)
     change_point = _change_point(days_series)
-    current_streak = _current_streak(days_series)
+    current_streak = trailing_streak(days_series)
 
     envelope["direction"] = direction
     envelope["change_point"] = change_point
@@ -1403,29 +1404,6 @@ def _change_point(days_series: list[dict[str, Any]]) -> dict[str, Any] | None:
                 "to_rating": curr["max_rating"],
             }
     return None
-
-
-def _current_streak(days_series: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Return the trailing consecutive-day count at the current peak rating.
-
-    Args:
-        days_series: A list of ``{date, min_rating, max_rating}`` dicts,
-            ordered by date.
-
-    Returns:
-        ``{rating, days}`` for the trailing streak, or ``None`` when the
-        series is empty.
-
-    """
-    if not days_series:
-        return None
-    current_rating = days_series[-1]["max_rating"]
-    streak = 0
-    for entry in reversed(days_series):
-        if entry["max_rating"] != current_rating:
-            break
-        streak += 1
-    return {"rating": current_rating, "days": streak}
 
 
 def _danger_trend_summary(
