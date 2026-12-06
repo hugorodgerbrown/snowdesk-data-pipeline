@@ -5,7 +5,8 @@ Covers the two rules the resort write paths share (SNOW-1401):
   canton_for_region — the sibling resorts vote; ties break alphabetically;
                       an empty region has no answer.
   nearby_resorts    — pinned resorts within the radius, nearest first;
-                      unpinned and distant ones left out.
+                      unpinned and distant ones left out; retired ones
+                      kept by default and left out on request (SNOW-1627).
   validate_canton   — a Swiss region needs a canton, any other region
                       refuses one (SNOW-1509).
 """
@@ -64,6 +65,18 @@ class TestNearbyResorts:
         """A smaller radius leaves out a resort the default would include."""
         ResortFactory.create(latitude=46.21, longitude=7.2)
         assert nearby_resorts(46.2, 7.2, radius_km=0.5) == []
+
+    def test_retired_resorts_count_by_default(self) -> None:
+        """The duplicate checks still see a retired resort (SNOW-1404)."""
+        retired = ResortFactory.create(retired=True, latitude=46.201, longitude=7.2)
+        assert [hit.resort for hit in nearby_resorts(46.2, 7.2)] == [retired]
+
+    def test_include_retired_false_leaves_them_out(self) -> None:
+        """The resort page's neighbours are live resorts only (SNOW-1627)."""
+        ResortFactory.create(retired=True, latitude=46.201, longitude=7.2)
+        live = ResortFactory.create(latitude=46.202, longitude=7.2)
+        hits = nearby_resorts(46.2, 7.2, include_retired=False)
+        assert [hit.resort for hit in hits] == [live]
 
 
 @pytest.mark.django_db
