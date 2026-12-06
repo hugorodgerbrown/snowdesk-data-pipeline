@@ -499,6 +499,57 @@ class TestPublish:
         assert retry.steps() == FACEBOOK_STEPS
         assert _reload(post).status == STATUS.PUBLISHED
 
+    def test_a_lost_publish_answer_is_recovered_without_publishing_again(
+        self,
+    ) -> None:
+        """Meta published, the answer was lost: the retry finds the carousel."""
+        post = SocialPostFactory.create(ready=True)
+        graph = FakeGraph(lose={"publish"})
+        _publish(post, graph)
+        stored = _reload(post)
+        assert stored.status == STATUS.FAILED
+        assert stored.error_stage == STAGE.INSTAGRAM
+        assert stored.ig_carousel_id == "carousel-1"
+        assert stored.ig_media_id == ""
+        graph.calls.clear()
+        outcome = _publish(post, graph, manual=True)
+        assert outcome.changed
+        assert "publish" not in graph.steps()
+        assert graph.steps() == [
+            "status",
+            "recent_media",
+            "ig_permalink",
+            *FACEBOOK_STEPS,
+        ]
+        stored = _reload(post)
+        assert stored.status == STATUS.PUBLISHED
+        assert stored.ig_media_id == "media-1"
+        assert stored.ig_permalink == IG_PERMALINK
+        assert stored.fb_permalink == FB_PERMALINK
+
+    def test_a_published_carousel_that_cannot_be_found_fails_without_publishing(
+        self,
+    ) -> None:
+        """No recent carousel matches: FAILED at Instagram, still no publish."""
+        post = SocialPostFactory.create(
+            ready=True,
+            status=STATUS.FAILED,
+            error_stage=STAGE.INSTAGRAM,
+            ig_container_ids=["child-1", "child-2", "child-3", "child-4"],
+            ig_carousel_id="carousel-1",
+        )
+        graph = FakeGraph(
+            caption="Another day's caption",
+            published_at=timezone.now(),
+        )
+        _publish(post, graph, manual=True)
+        stored = _reload(post)
+        assert stored.status == STATUS.FAILED
+        assert stored.error_stage == STAGE.INSTAGRAM
+        assert "could not be found" in stored.error
+        assert "publish" not in graph.steps()
+        assert "photo" not in graph.steps()
+
     def test_ids_are_saved_after_each_step(self) -> None:
         """Failing at the carousel keeps the four child ids; the retry reuses them."""
         post = SocialPostFactory.create(ready=True)

@@ -7,7 +7,10 @@ against ``https://graph.facebook.com/<META_GRAPH_VERSION>/``:
 - Instagram: a child container per image (``POST /<ig_user_id>/media`` with
   ``image_url`` and ``is_carousel_item``), the carousel container
   (``media_type=CAROUSEL``, ``children``, ``caption``), its ``status_code``,
-  ``media_publish`` and the live post's ``permalink``;
+  ``media_publish`` and the live post's ``permalink``; and, to recover a
+  publish whose answer was lost, the account's recent media
+  (``GET /<ig_user_id>/media``), since a ``PUBLISHED`` container does not
+  name the media it became;
 - Facebook: an unpublished Page photo per image (``POST /<page_id>/photos``
   with ``published=false``), the Page post that attaches them
   (``POST /<page_id>/feed`` with ``attached_media[i]``) and its
@@ -24,6 +27,7 @@ never logged.
 
 from __future__ import annotations
 
+import datetime
 import json
 import logging
 import time
@@ -44,6 +48,16 @@ REQUEST_TIMEOUT_S = 30
 # ready to publish: about half a minute in all.
 POLL_INTERVAL_S = 3.0
 POLL_ATTEMPTS = 10
+
+# A carousel container's status_code: ready to publish, or already published.
+CONTAINER_FINISHED = "FINISHED"
+CONTAINER_PUBLISHED = "PUBLISHED"
+
+# How far back to look for a carousel whose publish answer was lost.
+RECENT_MEDIA_FIELDS = "id,caption,media_type,timestamp"
+RECENT_MEDIA_LIMIT = 10
+# Meta's timestamps are to the second and its clock is not ours.
+RECENT_MEDIA_SLACK = datetime.timedelta(minutes=1)
 
 # The settings publishing needs, and the one checking the token needs.
 PUBLISH_SETTINGS = ("META_PAGE_ID", "META_IG_USER_ID", "META_PAGE_TOKEN")
@@ -91,6 +105,31 @@ def require_settings(names: Sequence[str] = PUBLISH_SETTINGS) -> None:
     missing = missing_settings(names)
     if missing:
         raise MetaNotConfigured(missing)
+
+
+def _is_the_carousel(
+    item: dict[str, Any], caption: str, since: datetime.datetime
+) -> bool:
+    """Say whether a recent-media item is the carousel posted with ``caption``.
+
+    Args:
+        item: One entry of ``GET /<ig_user_id>/media``'s ``data``.
+        caption: The carousel's caption.
+        since: The earliest it can have been posted.
+
+    Returns:
+        True for a carousel with that caption posted at or after ``since``.
+
+    """
+    if not item.get("id") or item.get("media_type") != "CAROUSEL_ALBUM":
+        return False
+    if str(item.get("caption") or "").strip() != caption.strip():
+        return False
+    try:
+        posted = datetime.datetime.fromisoformat(str(item.get("timestamp")))
+    except ValueError:
+        return False
+    return posted.tzinfo is not None and posted >= since - RECENT_MEDIA_SLACK
 
 
 class MetaClient:
@@ -224,11 +263,16 @@ class MetaClient:
         )
         return self._id(body, "Instagram carousel container")
 
-    def wait_until_finished(self, container_id: str) -> None:
-        """Poll a container's ``status_code`` until it is ``FINISHED``.
+    def wait_until_finished(self, container_id: str) -> str:
+        """Poll a container's ``status_code`` until it can be published or was.
 
         Args:
             container_id: The carousel container.
+
+        Returns:
+            ``FINISHED`` (ready for ``media_publish``) or ``PUBLISHED`` (an
+            earlier ``media_publish`` went through, though its answer may
+            have been lost; publishing again would be refused).
 
         Raises:
             MetaError: It reports ``ERROR`` or ``EXPIRED``, or is still not
@@ -239,8 +283,8 @@ class MetaClient:
         for attempt in range(POLL_ATTEMPTS):
             body = self._call("GET", container_id, {"fields": "status_code"})
             status = str(body.get("status_code", ""))
-            if status == "FINISHED":
-                return
+            if status in {CONTAINER_FINISHED, CONTAINER_PUBLISHED}:
+                return status
             if status in {"ERROR", "EXPIRED"}:
                 raise MetaError(f"Instagram container {container_id} is {status}")
             if attempt < POLL_ATTEMPTS - 1:
@@ -248,6 +292,40 @@ class MetaClient:
         raise MetaError(
             f"Instagram container {container_id} not ready after "
             f"{POLL_ATTEMPTS} checks (last status {status or 'none'})"
+        )
+
+    def find_published_carousel(
+        self, ig_user_id: str, caption: str, since: datetime.datetime
+    ) -> str:
+        """Return the id of the carousel already published with ``caption``.
+
+        Meta's container object does not name the media a ``PUBLISHED``
+        container became, so this reads the account's latest media and picks
+        the carousel with the same caption posted at or after ``since``.
+
+        Args:
+            ig_user_id: The Instagram account.
+            caption: The carousel's caption.
+            since: The earliest it can have been posted.
+
+        Returns:
+            The live media's id.
+
+        Raises:
+            MetaError: The call failed, or no recent carousel matches.
+
+        """
+        body = self._call(
+            "GET",
+            f"{ig_user_id}/media",
+            {"fields": RECENT_MEDIA_FIELDS, "limit": str(RECENT_MEDIA_LIMIT)},
+        )
+        for item in body.get("data") or []:
+            if _is_the_carousel(item, caption, since):
+                return str(item["id"])
+        raise MetaError(
+            "Instagram: the carousel was published but its media could not be "
+            "found among the account's latest posts"
         )
 
     def publish_media(self, ig_user_id: str, creation_id: str) -> str:

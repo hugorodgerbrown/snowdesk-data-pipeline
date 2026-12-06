@@ -13,7 +13,10 @@ ids then let the new run resume.
 
 **Idempotency.** Each Meta step's id is saved the moment Meta returns it, and
 a retry skips every step whose id is already saved, so a run cut off after
-Meta answered never posts Instagram twice. Repeating an action is a no-op
+Meta answered never posts Instagram twice. If ``media_publish`` went through
+but its answer was lost, the carousel container reads ``PUBLISHED``; the
+retry then finds the live carousel among the account's latest media instead
+of publishing again. Repeating an action is a no-op
 that returns the row as it is.
 
 **Order.** Instagram first; Facebook only once Instagram is live. An
@@ -49,7 +52,12 @@ from apps.public.social_briefing import (
 from apps.regions.models import Resort
 from apps.social import rotation
 from apps.social.models import SocialPost
-from apps.social.services.meta import MetaClient, MetaError, missing_settings
+from apps.social.services.meta import (
+    CONTAINER_PUBLISHED,
+    MetaClient,
+    MetaError,
+    missing_settings,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -516,8 +524,22 @@ def _publish_instagram(post: SocialPost, client: MetaClient, ig_user_id: str) ->
                 ig_user_id, containers, post.caption
             )
             _save(post, ig_carousel_id=carousel)
-        client.wait_until_finished(post.ig_carousel_id)
-        _save(post, ig_media_id=client.publish_media(ig_user_id, post.ig_carousel_id))
+        status = client.wait_until_finished(post.ig_carousel_id)
+        if status == CONTAINER_PUBLISHED:
+            # An earlier media_publish went through but its answer was lost
+            # (a timeout, or the run died before saving): find the live
+            # carousel instead of publishing again, which Meta would refuse.
+            media_id = client.find_published_carousel(
+                ig_user_id, post.caption, post.created_at
+            )
+            logger.warning(
+                "social: post %s recovered Instagram media %s from a lost publish",
+                post.pk,
+                media_id,
+            )
+        else:
+            media_id = client.publish_media(ig_user_id, post.ig_carousel_id)
+        _save(post, ig_media_id=media_id)
     if not post.ig_permalink:
         _save(post, ig_permalink=client.media_permalink(post.ig_media_id))
 

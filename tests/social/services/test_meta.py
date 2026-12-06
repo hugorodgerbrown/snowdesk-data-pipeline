@@ -4,17 +4,20 @@ tests/social/services/test_meta.py — The Graph API client (SNOW-1631).
 Covers ``apps/social/services/meta.py`` against ``FakeGraph`` and a few
 hand-made responses: the token sent only as an ``Authorization: Bearer``
 header, each call's path and parameters, the carousel status
-poll and its bound, every way a call can fail turning into ``MetaError``,
+poll and its bound, a ``PUBLISHED`` container and finding the carousel it
+became, every way a call can fail turning into ``MetaError``,
 and the settings checks.
 """
 
 from __future__ import annotations
 
+import datetime
 import json
 from typing import Any
 
 import pytest
 import requests
+from django.utils import timezone
 from pytest_django.fixtures import Settings
 
 from apps.social.services import meta
@@ -120,6 +123,66 @@ class TestToken:
         params, headers = session.seen[0]
         assert params == {"input_token": TOKEN}
         assert headers == {"Authorization": f"Bearer {TOKEN}"}
+
+
+class TestRecovery:
+    """A PUBLISHED container, and finding the carousel it became."""
+
+    SINCE = datetime.datetime(2026, 12, 6, 6, 0, tzinfo=datetime.UTC)
+
+    def test_wait_returns_published_rather_than_failing(self) -> None:
+        """PUBLISHED is a status of its own, not an error."""
+        graph = FakeGraph(published_at=timezone.now())
+        assert graph.client().wait_until_finished("carousel-1") == "PUBLISHED"
+
+    def test_wait_returns_finished(self) -> None:
+        """FINISHED: ready to publish."""
+        assert FakeGraph().client().wait_until_finished("carousel-1") == "FINISHED"
+
+    def test_finds_the_carousel_by_caption_and_time(self) -> None:
+        """The newest carousel with the caption, posted since the row."""
+        graph = FakeGraph(caption="Hi", published_at=timezone.now())
+        client = graph.client()
+        assert client.find_published_carousel(IG_USER_ID, "Hi\n", self.SINCE) == (
+            "media-1"
+        )
+        assert graph.calls[0].path == f"{IG_USER_ID}/media"
+        assert graph.calls[0].params == {
+            "fields": "id,caption,media_type,timestamp",
+            "limit": "10",
+        }
+
+    @pytest.mark.parametrize(
+        "item",
+        [
+            {"id": "m", "caption": "Hi", "media_type": "IMAGE"},
+            {"id": "m", "caption": "Other", "media_type": "CAROUSEL_ALBUM"},
+            {
+                "id": "m",
+                "caption": "Hi",
+                "media_type": "CAROUSEL_ALBUM",
+                "timestamp": "2020-01-01T07:00:00+0000",
+            },
+            {
+                "id": "m",
+                "caption": "Hi",
+                "media_type": "CAROUSEL_ALBUM",
+                "timestamp": "not a time",
+            },
+            {
+                "id": "m",
+                "caption": "Hi",
+                "media_type": "CAROUSEL_ALBUM",
+                "timestamp": "2026-12-06T07:00:00",
+            },
+            {"caption": "Hi", "media_type": "CAROUSEL_ALBUM"},
+        ],
+    )
+    def test_nothing_matching_is_an_error(self, item: dict[str, Any]) -> None:
+        """Wrong type, caption, time, a bad or naive timestamp, no id."""
+        client = _client(FakeResponse({"data": [item]}))
+        with pytest.raises(MetaError, match="could not be found"):
+            client.find_published_carousel(IG_USER_ID, "Hi", self.SINCE)
 
 
 class TestCalls:
