@@ -12,10 +12,12 @@ Covers ``apps/social/services/briefing_post.py``:
   claimants where the second sees PUBLISHING and posts nothing;
 - the publish flow against ``FakeGraph``: Instagram's call order, the
   Facebook post's attachments, no Facebook after an Instagram failure,
-  saved ids resuming a cut-off run without re-posting Instagram, PARTIAL
-  then Retry Facebook, both permalinks stored;
+  saved ids resuming a cut-off run without re-posting Instagram, a lost
+  ``media_publish`` answer recovered from the account's recent media without
+  publishing again, PARTIAL then Retry Facebook, both permalinks stored;
 - Publish now: READY (held), PENDING ("Images not ready"), PUBLISHED;
-- admins mailed once per row, and not marked as told when ADMINS is empty.
+- admins mailed once per row, and not marked as told when ADMINS is empty
+  or the mail could not be sent.
 """
 
 from __future__ import annotations
@@ -224,6 +226,19 @@ class TestRenderCallbacks:
         ):
             briefing_post.mark_render_failed(post.pk, "boom")
         assert _reload(post).error == "boom"
+
+    def test_a_failed_send_gives_the_guard_back(self) -> None:
+        """SMTP down: admins_notified_at stays empty; the next failure mails."""
+        post = SocialPostFactory.create()
+        with mock.patch.object(
+            briefing_post, "mail_admins", side_effect=OSError("smtp down")
+        ):
+            briefing_post.mark_render_failed(post.pk, "boom")
+        assert _reload(post).admins_notified_at is None
+        assert mail.outbox == []
+        briefing_post.mark_deadline_failed(_reload(post))
+        assert len(mail.outbox) == 1
+        assert _reload(post).admins_notified_at is not None
 
     def test_empty_admins_warns_and_leaves_the_row_unmarked(
         self, settings: Settings, caplog: pytest.LogCaptureFixture

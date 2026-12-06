@@ -22,7 +22,8 @@ Facebook failure leaves it ``PARTIAL`` ("Posted to Instagram only"), which
 Retry Facebook resumes.
 
 **Telling Hugo.** Every failure is logged at ERROR (Sentry) and mailed to
-``ADMINS`` once per row, guarded by ``admins_notified_at``.
+``ADMINS`` once per row, guarded by ``admins_notified_at``. A mail that
+could not be sent gives the guard back, so the next failure mails again.
 """
 
 from __future__ import annotations
@@ -129,8 +130,9 @@ def notify_admins(post: SocialPost, subject: str, message: str) -> bool:
     that was never sent.
 
     Returns:
-        True when this call sent the mail, False when one was sent before
-        or there was nobody to send it to.
+        True when this call sent the mail, False when one was sent before,
+        there was nobody to send it to, or sending failed (the row is left
+        unmarked, so a later failure mails again).
 
     """
     if not settings.ADMINS:
@@ -146,11 +148,19 @@ def notify_admins(post: SocialPost, subject: str, message: str) -> bool:
     ).update(admins_notified_at=now)
     if not claimed:
         return False
-    post.admins_notified_at = now
     try:
         mail_admins(subject, message, fail_silently=False)
     except Exception:  # noqa: BLE001 — broad catch intentional: an SMTP failure must not undo the row's state; the error is logged for Sentry
-        logger.exception("social: could not mail admins about post %s", post.pk)
+        # Give the claim back, so the next failure on this row mails again.
+        SocialPost.objects.filter(pk=post.pk, admins_notified_at=now).update(
+            admins_notified_at=None
+        )
+        logger.exception(
+            "social: could not mail admins about post %s; the next failure retries",
+            post.pk,
+        )
+        return False
+    post.admins_notified_at = now
     return True
 
 
