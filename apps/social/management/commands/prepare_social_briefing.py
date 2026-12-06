@@ -9,9 +9,10 @@ Europe/Zurich. Picks the day's resort from ``apps.social.rotation.ROTATION``
 the day is written ``SKIPPED``. A day that already has a row is left alone,
 so a second run is a no-op.
 
-Dry by default: it prints the pick and the caption and writes nothing.
-Needs the Meta settings: without them it exits non-zero naming the missing
-ones, because a row prepared then could never be posted.
+Dry by default: it prints the pick and the caption and writes nothing,
+and needs no Meta settings. ``--commit`` needs them: without them it exits
+non-zero naming the missing ones, because a row prepared then could never
+be posted.
 
 Usage::
 
@@ -69,10 +70,11 @@ class Command(RegisteredCommand):
         day = options["date"] or briefing_post.today()
         for name in ("prepared", "skipped", "existing"):
             self.tally(name, 0)
-        try:
-            require_settings()
-        except MetaNotConfigured as exc:
-            raise CommandError(f"prepare_social_briefing: {exc}") from exc
+        if options["commit"]:
+            try:
+                require_settings()
+            except MetaNotConfigured as exc:
+                raise CommandError(f"prepare_social_briefing: {exc}") from exc
 
         # One row per day: no queryset to stream, so iterate_rows does not
         # apply (AGENTS.md rule 5 exemption — single-row work).

@@ -99,3 +99,10 @@ def test_empty_meta_settings_exit_non_zero(settings: Settings, name: str) -> Non
     with pytest.raises(CommandError, match=name):
         _run("--commit")
     assert not SocialPost.objects.exists()
+
+
+def test_dry_run_needs_no_meta_settings(settings: Settings) -> None:
+    """A preview works before Meta is configured, and writes nothing."""
+    settings.META_PAGE_TOKEN = ""
+    _run()
+    assert not SocialPost.objects.exists()
