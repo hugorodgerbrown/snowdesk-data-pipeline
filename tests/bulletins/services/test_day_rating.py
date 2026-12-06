@@ -36,6 +36,12 @@ SNOW-293 — elevation-band split (Météo-France):
   - Elevation split present AND afternoon-elevated traits → elevation split wins.
   - No danger.ratings in render_model → existing fallback preserved.
   - Empty traits with band split → still picks up the split.
+
+SNOW-1630 — current_streak:
+  - A change of peak level ends the run.
+  - A missing calendar day ends the run.
+  - A run longer than 30 days is counted whole (no fixed window).
+  - An empty series, or no row on the day, answers None.
 """
 
 from __future__ import annotations
@@ -60,6 +66,7 @@ from apps.bulletins.services.day_rating import (
     DAY_RATING_VERSION,
     apply_bulletin_day_ratings,
     apply_day_rating_item,
+    current_streak,
     day_rating_pairs,
     recompute_region_day,
     season_calendar_cache_key,
@@ -2429,3 +2436,90 @@ class TestApplyDayRatingItem:
         assert apply_day_rating_item(_item(), commit=False) == "created"
         assert apply_day_rating_item(_item(version=1), commit=False) == "recomputed"
         assert not RegionDayRating.objects.exists()
+
+
+# ---------------------------------------------------------------------------
+# current_streak (SNOW-1630)
+# ---------------------------------------------------------------------------
+
+
+def _rate_days(region: MicroRegion, last: datetime.date, ratings: list[str]) -> None:
+    """Write one RegionDayRating per rating, oldest first, ending on ``last``."""
+    first = last - datetime.timedelta(days=len(ratings) - 1)
+    for offset, rating in enumerate(ratings):
+        RegionDayRatingFactory.create(
+            region=region,
+            date=first + datetime.timedelta(days=offset),
+            min_rating=rating,
+            max_rating=rating,
+        )
+
+
+@pytest.mark.django_db
+class TestCurrentStreak:
+    """current_streak counts the run at the day's peak, newest first."""
+
+    DAY = datetime.date(2026, 12, 7)
+
+    def test_level_change_ends_the_run(self) -> None:
+        """Three Moderate days after a Considerable one count three."""
+        region = MicroRegionFactory.create()
+        _rate_days(
+            region,
+            self.DAY,
+            [
+                RegionDayRating.Rating.CONSIDERABLE,
+                RegionDayRating.Rating.MODERATE,
+                RegionDayRating.Rating.MODERATE,
+                RegionDayRating.Rating.MODERATE,
+            ],
+        )
+        assert current_streak(region, self.DAY) == 3
+
+    def test_missing_date_ends_the_run(self) -> None:
+        """A day with no row breaks the run, even at the same level."""
+        region = MicroRegionFactory.create()
+        _rate_days(region, self.DAY, [RegionDayRating.Rating.MODERATE] * 2)
+        _rate_days(
+            region,
+            self.DAY - datetime.timedelta(days=3),
+            [RegionDayRating.Rating.MODERATE] * 5,
+        )
+        assert current_streak(region, self.DAY) == 2
+
+    def test_run_longer_than_thirty_days(self) -> None:
+        """Forty days at one level count forty: there is no fixed window."""
+        region = MicroRegionFactory.create()
+        _rate_days(region, self.DAY, [RegionDayRating.Rating.LOW] * 40)
+        assert current_streak(region, self.DAY) == 40
+
+    def test_rows_after_the_day_are_ignored(self) -> None:
+        """The run ends on ``day``; a later row does not count."""
+        region = MicroRegionFactory.create()
+        _rate_days(
+            region,
+            self.DAY + datetime.timedelta(days=1),
+            [RegionDayRating.Rating.MODERATE] * 3,
+        )
+        assert current_streak(region, self.DAY) == 2
+
+    def test_empty_series_is_none(self) -> None:
+        """A region with no rows has no streak."""
+        region = MicroRegionFactory.create()
+        assert current_streak(region, self.DAY) is None
+
+    def test_no_row_on_the_day_is_none(self) -> None:
+        """Rows that stop before the day give no streak for it."""
+        region = MicroRegionFactory.create()
+        _rate_days(
+            region,
+            self.DAY - datetime.timedelta(days=1),
+            [RegionDayRating.Rating.MODERATE] * 3,
+        )
+        assert current_streak(region, self.DAY) is None
+
+    def test_unrated_day_is_none(self) -> None:
+        """A no_rating row on the day is no level to hold."""
+        region = MicroRegionFactory.create()
+        _rate_days(region, self.DAY, [RegionDayRating.Rating.NO_RATING] * 3)
+        assert current_streak(region, self.DAY) is None

@@ -71,6 +71,8 @@ public:sw_version  _sw-version/  apps.public.debug_views.sw_version
 public:ingest_report  _ingest/  apps.public.debug_views.ingest_report
 public:ingest_report_panel  partials/_ingest/  apps.public.debug_views.ingest_report_panel
 public:route_terrain  _route-terrain/<uuid:route_uuid>/  apps.public.debug_views.route_terrain
+public:briefing_preview  _briefing/<slug:slug>/<str:day>/  apps.public.briefing_views.briefing_preview
+public:briefing_slide  social/briefing/<slug:slug>/<str:day>/<int:n>/  apps.public.briefing_views.briefing_slide
 public:examples_random  examples/random/  apps.public.views.examples_random
 public:examples_category  examples/category/<str:danger_level>/  apps.public.views.examples_category
 public:random  random/  apps.public.views.random_redirect

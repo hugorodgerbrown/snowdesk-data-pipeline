@@ -75,3 +75,22 @@ card.save("static/social/og-claude.jpg", "JPEG", quality=85, progressive=True, o
 ```
 
 `tests/public/test_og_image.py` holds it to the same spec as `og-explorer.jpg`.
+
+## `briefing/`
+
+The cover photographs of the daily social briefing (SNOW-1630), the
+Instagram carousel's first slide
+([`apps/public/templates/public/social/_slide_cover.html`](../../apps/public/templates/public/social/_slide_cover.html)).
+`apps.public.social_briefing.hero_path` picks `briefing/<resort slug>.jpg`
+when the static file exists and `briefing/_fallback.jpg` otherwise, so a
+resort gains its own cover by adding a file here and nothing else.
+
+- **`verbier.jpg`** (1600×1143, progressive JPEG): the 3D panorama of the
+  Verbier and Mont Fort terrain from the map, the image the approved cover
+  design was drawn on.
+- **`_fallback.jpg`** (1600×1143): a plain gradient from pale green-grey
+  to the page background, for every resort without a photograph of its own.
+
+Both are cropped to the cover's top 760 px with `object-fit: cover`, so the
+centre of the frame should hold what matters. They were supplied with the
+ticket; there is no committed source artefact.

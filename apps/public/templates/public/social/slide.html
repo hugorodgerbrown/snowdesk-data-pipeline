@@ -1,0 +1,40 @@
+{% load i18n static %}
+{% comment %}
+apps/public/templates/public/social/slide.html — one briefing slide, alone
+on its page at exactly 1080 × 1350 (SNOW-1630). The page a later ticket
+screenshots for the daily Instagram carousel.
+
+Deliberately NOT extending public/base.html: base.html draws the site nav
+and footer, the admin banners (which would land on the screenshot whenever
+one is active), the debug drawer, the app tab bar and a dozen PWA scripts.
+This shell has the head metadata, the stylesheet and the slide, nothing
+else. No JavaScript.
+
+Head metadata still comes from the one emitter, includes/_page_meta.html.
+``sharing=False``: a slide is raw material for a post, not a page to share,
+and a card for it would unfurl a bare artboard. ``noindex``: it must never
+be a search result, and nothing links to it but the staff preview. With no
+base.html there is no og_tags block either, so the site-wide og:image and
+twitter:image are not emitted.
+
+Context:
+  briefing       — the ``Briefing`` (apps/public/social_briefing.py).
+  slide_template — the slide partial to draw.
+  number         — the slide's number, 1–4.
+{% endcomment %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=1080">
+        {% blocktrans with resort=briefing.resort_name day=briefing.day_label asvar slide_title %}{{ resort }} briefing, {{ day }}, slide {{ number }}{% endblocktrans %}
+        {% blocktrans with resort=briefing.resort_name day=briefing.day_label asvar slide_description %}Snowdesk's daily briefing for {{ resort }} on {{ day }}.{% endblocktrans %}
+        {% include "includes/_page_meta.html" with title=slide_title description=slide_description sharing=False noindex=True %}
+        <link rel="icon" type="image/svg+xml" href="{% static 'favicon.svg' %}">
+        <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'fonts/dm-sans-latin.woff2' %}">
+        <link rel="stylesheet" href="{% static 'css/output.css' %}">
+    </head>
+    <body class="bg-bg">
+        {% include slide_template with briefing=briefing %}
+    </body>
+</html>

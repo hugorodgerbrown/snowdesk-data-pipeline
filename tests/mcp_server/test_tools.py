@@ -21,7 +21,7 @@ import pytest
 from django.core.cache import cache
 
 from apps.bulletins.models import Bulletin, RegionDayRating
-from apps.bulletins.services.day_rating import recompute_region_day
+from apps.bulletins.services.day_rating import recompute_region_day, trailing_streak
 from apps.bulletins.services.render_model import (
     RENDER_MODEL_VERSION,
     build_render_model,
@@ -1683,7 +1683,7 @@ class TestChangePointHelper:
 
 
 class TestCurrentStreakHelper:
-    """Unit tests for the pure-function _current_streak helper."""
+    """Unit tests for the shared trailing_streak helper the tool calls (SNOW-1630)."""
 
     def test_trailing_streak_of_four_days(self) -> None:
         """Four days ending at Moderate returns days=4, rating=moderate."""
@@ -1694,7 +1694,7 @@ class TestCurrentStreakHelper:
             RegionDayRating.Rating.MODERATE,
             RegionDayRating.Rating.MODERATE,
         )
-        streak = tools._current_streak(series)
+        streak = trailing_streak(series)
         assert streak == {
             "rating": RegionDayRating.Rating.MODERATE,
             "days": 4,
@@ -1708,7 +1708,7 @@ class TestCurrentStreakHelper:
             RegionDayRating.Rating.MODERATE,
             RegionDayRating.Rating.HIGH,
         )
-        streak = tools._current_streak(series)
+        streak = trailing_streak(series)
         assert streak == {
             "rating": RegionDayRating.Rating.HIGH,
             "days": 1,
@@ -1716,7 +1716,20 @@ class TestCurrentStreakHelper:
 
     def test_empty_series_returns_none(self) -> None:
         """An empty series has no streak."""
-        assert tools._current_streak([]) is None
+        assert trailing_streak([]) is None
+
+    def test_gap_in_dates_ends_the_streak(self) -> None:
+        """A missing day ends the run, even at the same peak."""
+        series = _series(
+            RegionDayRating.Rating.MODERATE,
+            RegionDayRating.Rating.MODERATE,
+            RegionDayRating.Rating.MODERATE,
+        )
+        del series[1]
+        assert trailing_streak(series) == {
+            "rating": RegionDayRating.Rating.MODERATE,
+            "days": 1,
+        }
 
 
 @pytest.mark.django_db

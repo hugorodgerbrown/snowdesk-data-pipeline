@@ -1,0 +1,67 @@
+{% load i18n static %}
+{% comment %}
+apps/public/templates/public/social/_slide_problems.html — briefing slide 2,
+"The avalanche picture" (SNOW-1630).
+
+The region's level with its name, the region and how long it has held, then
+one card per avalanche problem (up to three; a fourth would not fit the
+artboard): its EAWS icon, name, where it is (``_aspect_elevation.html``,
+scaled up in main.css) and the provider's note, quoted. The source line
+names the provider and the issue's Europe/Zurich times.
+
+Context:
+  briefing — the ``Briefing`` (apps/public/social_briefing.py).
+  thumb    — optional; True draws the slide scaled down (staff preview).
+{% endcomment %}
+<div class="briefing-slide map-surface-light{% if thumb %} briefing-slide--thumb{% endif %}" data-briefing-slide="2">
+    <div class="briefing-pad briefing-problems--{{ briefing.problems|slice:':3'|length }}">
+        {% include "public/social/_slide_head.html" with number=2 total=4 %}
+        <h2 class="briefing-title">{% trans "The avalanche picture" %}</h2>
+        <div class="briefing-level">
+            {% include "includes/_danger_tile.html" with day_rating=briefing.level decorative=True %}
+            <div>
+                <div class="briefing-level__name">
+                    {% if briefing.level.label %}
+                        {{ briefing.level.label }}
+                    {% else %}
+                        {% trans "No rating" %}
+                    {% endif %}
+                </div>
+                <div class="briefing-level__sub">
+                    {{ briefing.region_line }}
+                    {% if briefing.streak_line %}· {{ briefing.streak_line }}{% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="briefing-problems-list">
+            {% for problem in briefing.problems|slice:":3" %}
+                <div class="briefing-card briefing-problem" data-briefing-problem>
+                    {% if problem.icon %}
+                        <img class="briefing-problem__icon" src="{% static problem.icon %}" alt="">
+                    {% else %}
+                        <span></span>
+                    {% endif %}
+                    <div>
+                        <h3 class="briefing-problem__name">{{ problem.name }}</h3>
+                        {% if problem.aspects or problem.elevation %}
+                            <div class="briefing-where">
+                                {% include "includes/_aspect_elevation.html" with aspects=problem.aspects elevation=problem.elevation %}
+                            </div>
+                        {% endif %}
+                        {% if problem.note %}
+                            <p class="briefing-note" data-briefing-note>“{{ problem.note }}”</p>
+                        {% endif %}
+                    </div>
+                </div>
+            {% empty %}
+                <div class="briefing-card briefing-problem">
+                    <span></span>
+                    <p class="briefing-problem__name">{{ briefing.headline }}</p>
+                </div>
+            {% endfor %}
+        </div>
+        <div class="briefing-foot">
+            {% blocktrans with provider=briefing.provider issued=briefing.issued_label valid=briefing.valid_to_label %}Source: {{ provider }} bulletin, issued {{ issued }}, valid until {{ valid }}{% endblocktrans %}
+        </div>
+    </div>
+</div>

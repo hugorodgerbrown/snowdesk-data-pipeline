@@ -1,0 +1,62 @@
+{% load i18n static %}
+{% comment %}
+apps/public/templates/public/social/_slide_weather.html — briefing slide 3,
+"Weather by height" (SNOW-1630).
+
+The Base point's sky word with its icon (left out without sun data), then
+one row per forecast point, highest first: name, height, the day's high and
+low and the gusts with their direction. A point with no forecast keeps its
+row with "–" in each value. Three chips under it: sunshine, freezing level
+and new snow.
+
+Context:
+  briefing — the ``Briefing`` (apps/public/social_briefing.py).
+  thumb    — optional; True draws the slide scaled down (staff preview).
+{% endcomment %}
+<div class="briefing-slide map-surface-light{% if thumb %} briefing-slide--thumb{% endif %}" data-briefing-slide="3">
+    <div class="briefing-pad">
+        {% include "public/social/_slide_head.html" with number=3 total=4 %}
+        <h2 class="briefing-title">{% trans "Weather by height" %}</h2>
+        {% if briefing.sky %}
+            <div class="briefing-sky">
+                <img src="{% static briefing.sky.icon %}" alt="">
+                <p>
+                    {% blocktrans with sky=briefing.sky.word place=briefing.base.name hours=briefing.sunshine %}{{ sky }} in {{ place }}. Sunshine {{ hours }}.{% endblocktrans %}
+                </p>
+            </div>
+        {% endif %}
+        {% if briefing.points %}
+            <div class="briefing-card briefing-points">
+                {% for point in briefing.points %}
+                    <div class="briefing-point" data-briefing-point="{{ point.role }}">
+                        <div>
+                            <div class="briefing-point__name">{{ point.name }}</div>
+                            <div class="briefing-point__height">{{ point.elevation }}</div>
+                        </div>
+                        <div>
+                            <div class="briefing-point__temp">
+                                {{ point.high }}<span> / {{ point.low }}</span>
+                            </div>
+                            <div class="briefing-point__wind">{{ point.wind }}</div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+        <div class="briefing-chips">
+            <div class="briefing-chip">
+                <div class="briefing-chip__value">{{ briefing.sunshine }}</div>
+                <div class="briefing-chip__label">{% trans "Sunshine" %}</div>
+            </div>
+            <div class="briefing-chip">
+                <div class="briefing-chip__value">{{ briefing.freezing_level }}</div>
+                <div class="briefing-chip__label">{% trans "Freezing level" %}</div>
+            </div>
+            <div class="briefing-chip">
+                <div class="briefing-chip__value">{{ briefing.new_snow }}</div>
+                <div class="briefing-chip__label">{% trans "New snow" %}</div>
+            </div>
+        </div>
+        <div class="briefing-foot">{% trans "Source: Open-Meteo, daily high / low" %}</div>
+    </div>
+</div>

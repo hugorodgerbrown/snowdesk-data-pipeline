@@ -1,0 +1,98 @@
+{% load card_tags i18n static %}
+{% comment %}
+apps/public/templates/public/social/_slide_cover.html — briefing slide 1,
+the cover (SNOW-1630; the approved "Panorama" design).
+
+The resort's photograph fills the top, with the Snowdesk lock-up and the
+day over it; a sheet carries the resort's name, the REGION's level named
+beside its region (docs/decisions/a-resort-has-no-avalanche-danger.md), the
+main problem's sentence with the weather line, four stats (the main
+problem's rose and band, the Top and Base highs, the sunshine) and the
+sources with the resort page's address.
+
+Context:
+  briefing — the ``Briefing`` (apps/public/social_briefing.py).
+  thumb    — optional; True draws the slide scaled down (staff preview).
+{% endcomment %}
+<div class="briefing-slide map-surface-light{% if thumb %} briefing-slide--thumb{% endif %}" data-briefing-slide="1">
+    <div class="briefing-hero">
+        <img src="{% static briefing.hero %}" alt="">
+    </div>
+    <div class="briefing-head">
+        <div class="briefing-brand">
+            <img src="{% static 'icons/app-icon.svg' %}" alt="">
+            <span>Snowdesk</span>
+        </div>
+        <div class="briefing-kicker">{{ briefing.day_label }}</div>
+    </div>
+    <div class="briefing-sheet">
+        <div class="briefing-sheet__row">
+            <div>
+                <div class="briefing-kicker">{% trans "Daily briefing" %}</div>
+                <h1 class="briefing-resort">{{ briefing.resort_name }}</h1>
+            </div>
+            <div class="briefing-level">
+                {% include "includes/_danger_tile.html" with day_rating=briefing.level decorative=True %}
+                <div>
+                    <div class="briefing-level__name">
+                        {% if briefing.level.label %}
+                            {{ briefing.level.label }}
+                        {% else %}
+                            {% trans "No rating" %}
+                        {% endif %}
+                    </div>
+                    <div class="briefing-level__sub">{{ briefing.region_line }}</div>
+                </div>
+            </div>
+        </div>
+        <p class="briefing-lede">
+            <b>{{ briefing.headline }}</b>
+            {{ briefing.weather_sentence }}
+        </p>
+        <div class="briefing-stats">
+            {% with problem=briefing.main_problem %}
+                <div class="briefing-stat">
+                    <div class="briefing-stat__value">
+                        {% if problem %}
+                            {# aspect_rose and elevation_icon return fixed SVGs built from numeric values and the bound type; safe to render unescaped. #}
+                            <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
+                            {% if problem.aspects %}{{ problem.aspects|aspect_rose:46|safe }}{% endif %}
+                            <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
+                            {% if problem.elevation %}{{ problem.elevation|elevation_icon:38|safe }}{% endif %}
+                        {% else %}
+                            –
+                        {% endif %}
+                    </div>
+                    <div class="briefing-stat__label">
+                        {% if problem %}
+                            {{ problem.name }}
+                        {% else %}
+                            {% trans "No problem" %}
+                        {% endif %}
+                    </div>
+                </div>
+            {% endwith %}
+            {% if briefing.top and briefing.top != briefing.base %}
+                <div class="briefing-stat">
+                    <div class="briefing-stat__value">{{ briefing.top.high }}</div>
+                    <div class="briefing-stat__label">{{ briefing.top.name }}</div>
+                </div>
+            {% endif %}
+            {% if briefing.base %}
+                <div class="briefing-stat">
+                    <div class="briefing-stat__value">{{ briefing.base.high }}</div>
+                    <div class="briefing-stat__label">{{ briefing.base.name }}</div>
+                </div>
+            {% endif %}
+            <div class="briefing-stat">
+                <div class="briefing-stat__value">{{ briefing.sunshine }}</div>
+                <div class="briefing-stat__label">{% trans "Sunshine" %}</div>
+            </div>
+        </div>
+        <div class="briefing-foot">
+            <span
+            >{% blocktrans with provider=briefing.provider %}{{ provider }} bulletin · Open-Meteo{% endblocktrans %}</span>
+            <span class="briefing-link">{{ briefing.site_link }}</span>
+        </div>
+    </div>
+</div>

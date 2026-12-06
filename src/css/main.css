@@ -3346,3 +3346,113 @@ a.season-day:focus-visible {
     display: none !important;
   }
 }
+
+/* —— Social briefing slides (SNOW-1630) ——
+   The daily Instagram carousel's four slides, server-rendered at exactly
+   1080 × 1350 for a screenshot (apps/public/templates/public/social/).
+   A component exception as a whole: the artboard is fixed-pixel artwork,
+   not a responsive page, so its type sizes, insets and radii are the
+   approved design's pixels and cannot be the site's rem-based ramp. Every
+   colour is a token; the slide root also carries .map-surface-light, so a
+   staff preview in dark mode still shows the light slide that is posted.
+
+   The shared partials it reuses (_danger_tile.html, _aspect_elevation.html
+   and the aspect_rose / elevation_icon SVGs) are drawn for 36px cards, so
+   the rules under .briefing-slide scale them up rather than forking them.
+   .briefing-slide--thumb shrinks a whole slide for the staff preview. */
+.briefing-slide {
+  position: relative;
+  width: 1080px;
+  height: 1350px;
+  flex: none;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text-1);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+.briefing-slide--thumb { zoom: 0.3; }
+.briefing-pad { position: absolute; inset: 72px 72px 64px; display: flex; flex-direction: column; }
+.briefing-top { display: flex; justify-content: space-between; align-items: center; }
+.briefing-brand { display: flex; align-items: center; gap: 16px; font-size: 34px; font-weight: 600; letter-spacing: -0.02em; }
+.briefing-brand img { width: 52px; height: 52px; border-radius: 12px; }
+.briefing-kicker { font-family: var(--font-mono); font-size: 26px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-2); }
+.briefing-title { margin-top: 44px; font-size: 72px; font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
+.briefing-card { background: var(--color-card); border-radius: 28px; padding: 36px 40px; }
+.briefing-foot { margin-top: auto; padding-top: 16px; font-size: 24px; color: var(--color-text-2); }
+.briefing-slide .danger-tile { min-width: 96px; height: 96px; padding: 0 12px; border-radius: 18px; font-size: 68px; letter-spacing: -0.04em; }
+
+/* The level line: the region's tile, its name, the region and streak. */
+.briefing-level { display: flex; align-items: center; gap: 32px; margin-top: 32px; }
+.briefing-level__name { font-size: 44px; font-weight: 600; letter-spacing: -0.03em; line-height: 1; }
+.briefing-level__sub { margin-top: 10px; font-size: 26px; color: var(--color-text-2); }
+
+/* Slide 1, the cover: the photograph, the pills over it, the sheet. */
+.briefing-hero { position: absolute; inset: 0 0 auto 0; height: 960px; }
+.briefing-hero img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.briefing-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 60%, color-mix(in srgb, var(--color-bg) 90%, transparent) 100%); }
+.briefing-head { position: absolute; z-index: 2; top: 56px; left: 64px; right: 64px; display: flex; justify-content: space-between; align-items: center; }
+.briefing-head .briefing-brand { padding: 12px 22px 12px 12px; border-radius: 999px; background: color-mix(in srgb, var(--color-card) 82%, transparent); font-size: 30px; }
+.briefing-head .briefing-brand img { width: 44px; height: 44px; border-radius: 10px; }
+.briefing-head .briefing-kicker { padding: 14px 22px; border-radius: 999px; background: color-mix(in srgb, var(--color-card) 82%, transparent); color: var(--color-text-1); font-size: 24px; }
+.briefing-sheet { position: absolute; z-index: 2; left: 32px; right: 32px; bottom: 32px; padding: 48px 52px 40px; border-radius: 40px; background: var(--color-card); box-shadow: 0 -10px 40px var(--color-border); }
+.briefing-sheet__row { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
+.briefing-sheet .briefing-kicker { font-size: 22px; }
+.briefing-resort { margin-top: 8px; font-size: 112px; font-weight: 600; letter-spacing: -0.05em; line-height: 0.95; }
+.briefing-sheet .briefing-level { gap: 18px; margin-top: 0; }
+.briefing-sheet .danger-tile { min-width: 104px; height: 104px; border-radius: 20px; font-size: 76px; }
+.briefing-sheet .briefing-level__sub { font-size: 24px; margin-top: 6px; }
+.briefing-lede { margin-top: 30px; font-size: 38px; line-height: 1.25; letter-spacing: -0.01em; }
+.briefing-lede b { font-weight: 600; }
+.briefing-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 32px; }
+.briefing-stat { padding: 18px 20px; border-radius: 20px; background: var(--color-bg); }
+.briefing-stat__value { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+.briefing-stat__label { margin-top: 8px; font-family: var(--font-mono); font-size: 20px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.briefing-sheet .briefing-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 26px; padding-top: 0; font-size: 22px; }
+.briefing-link { font-family: var(--font-mono); font-size: 24px; font-weight: 500; color: var(--color-text-1); }
+
+/* Slide 2, the avalanche problems. */
+.briefing-problem { display: grid; grid-template-columns: 128px 1fr; gap: 32px; margin-top: 24px; }
+.briefing-problem__icon { width: 128px; height: 128px; }
+.briefing-problem__name { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+.briefing-where { margin-top: 22px; }
+.briefing-where [data-testid="aspect-elevation"] { column-gap: 32px; row-gap: 8px; }
+.briefing-where [data-testid="aspect-elevation"] > span { gap: 12px; }
+.briefing-where .text-sm { font-size: 27px; line-height: 1.2; }
+.briefing-where [data-testid="aspect-elevation-aspects"] svg { width: 72px; height: 72px; }
+.briefing-where [data-testid="aspect-elevation-band"] svg { width: 52px; height: 52px; }
+.briefing-note { margin-top: 12px; font-size: 29px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
+.briefing-problems--2 .briefing-note { -webkit-line-clamp: 6; }
+/* The cards give way before the source line does: a long note is clipped
+   by its line clamp, and anything still too tall is cut here. */
+.briefing-problems-list { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.briefing-problems--3 .briefing-note { -webkit-line-clamp: 2; }
+.briefing-problems--3 .briefing-card { padding-top: 28px; padding-bottom: 28px; }
+
+/* Slide 3, the weather by height. */
+.briefing-sky { display: flex; align-items: center; gap: 20px; margin-top: 28px; font-size: 38px; line-height: 1.2; letter-spacing: -0.01em; }
+.briefing-sky img { width: 96px; height: 96px; }
+.briefing-points { margin-top: 28px; padding: 8px 40px; }
+.briefing-point { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 26px 0; border-bottom: 1.5px solid var(--color-border); }
+.briefing-point:last-child { border-bottom: 0; }
+.briefing-point__name { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
+.briefing-point__height { font-family: var(--font-mono); font-size: 24px; color: var(--color-text-2); }
+.briefing-point__temp { font-size: 72px; font-weight: 600; letter-spacing: -0.03em; text-align: right; }
+.briefing-point__temp span { font-size: 40px; font-weight: 400; color: var(--color-text-2); }
+.briefing-point__wind { font-size: 24px; color: var(--color-text-2); text-align: right; }
+.briefing-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; }
+.briefing-chip { padding: 26px 28px; border-radius: 24px; background: var(--color-card); }
+.briefing-chip__value { font-size: 48px; font-weight: 600; letter-spacing: -0.02em; }
+.briefing-chip__label { margin-top: 4px; font-family: var(--font-mono); font-size: 20px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-2); }
+
+/* Slide 4, the snowpack and the call to the map. */
+.briefing-quote { margin-top: 28px; font-size: 33px; line-height: 1.36; letter-spacing: -0.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 9; overflow: hidden; }
+.briefing-quote--long { font-size: 28px; -webkit-line-clamp: 12; }
+.briefing-quote__source { margin-top: 16px; font-size: 22px; }
+.briefing-cta { position: relative; flex: none; height: 520px; margin-top: auto; overflow: hidden; border-radius: 28px; }
+.briefing-cta > img { width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; }
+.briefing-cta__card { position: absolute; left: 28px; right: 28px; bottom: 28px; display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 26px 30px; border-radius: 22px; background: var(--color-card); }
+.briefing-cta__card > div:first-child { min-width: 0; }
+.briefing-cta__title { font-size: 32px; white-space: nowrap; font-weight: 600; letter-spacing: -0.02em; }
+.briefing-cta__sub { margin-top: 4px; font-size: 22px; white-space: nowrap; color: var(--color-text-2); }
+.briefing-cta .briefing-link { flex: none; font-size: 24px; text-align: right; }
