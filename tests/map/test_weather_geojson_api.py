@@ -324,3 +324,23 @@ class TestQueries:
         ]
         assert weather_reads
         assert all('"hourly"' not in sql for sql in weather_reads)
+
+
+@pytest.mark.django_db
+class TestRequestedListedResort:
+    """SNOW-1628: a listed resort's pin joins the feed once a reader asks."""
+
+    def test_a_requested_listed_pin_is_in_the_feed_named(self) -> None:
+        """Before the request it is absent; after it, named by its resort."""
+        resort = ResortFactory.create(
+            name="Chamonix", curated=False, latitude=45.92, longitude=6.87
+        )
+        assert resort.location is not None
+        assert _get()["features"] == []
+
+        resort.location.weather_requested_at = timezone.now()
+        resort.location.save()
+        cache.clear()
+
+        properties = _get()["features"][0]["properties"]
+        assert properties["resort_name"] == "Chamonix"

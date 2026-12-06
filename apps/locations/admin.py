@@ -211,6 +211,7 @@ class LocationAdmin(admin.ModelAdmin):
     readonly_fields = [
         "id",
         "uuid",
+        "weather_requested_at",
         "created_at",
         "updated_at",
     ]
@@ -225,6 +226,16 @@ class LocationAdmin(admin.ModelAdmin):
                     "Resolved from the coordinate in the background after "
                     "a save that leaves it blank or moves the pin "
                     "(SNOW-1226). Set it here only to override that."
+                ),
+            },
+        ),
+        (
+            "Weather on demand",
+            {
+                "fields": ("weather_requested_at",),
+                "description": (
+                    "When a reader first opened the listed resort this point "
+                    "serves; from then on its weather is fetched (SNOW-1628)."
                 ),
             },
         ),

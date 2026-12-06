@@ -1013,3 +1013,44 @@ class TestOneSheetEitherMode:
         css = (root / "static/css/map.css").read_text()
         assert "data-terrain-only" not in css
         assert "#place-sheet [data-dated]" not in css
+
+
+@pytest.mark.django_db
+class TestResortSheetRequestsWeather:
+    """SNOW-1628: opening a listed resort's sheet asks for its own weather."""
+
+    def test_a_listed_resort_sheet_stamps_its_pin(self) -> None:
+        """The reader's sheet still renders; the pin is now requested."""
+        resort = ResortFactory.create(curated=False, latitude=45.92, longitude=6.87)
+
+        response = _get(Client(), _resort_url(resort.slug))
+
+        assert response.status_code == 200
+        assert resort.location is not None
+        resort.location.refresh_from_db()
+        assert resort.location.weather_requested_at is not None
+
+    def test_a_warmed_sheet_requests_nothing(self) -> None:
+        """A download's warm is not a reader opening the resort."""
+        resort = ResortFactory.create(curated=False, latitude=45.92, longitude=6.87)
+
+        response = Client().get(
+            _resort_url(resort.slug),
+            HTTP_HX_REQUEST="true",
+            HTTP_X_SNOWDESK_WARM="1",
+        )
+
+        assert response.status_code == 200
+        assert resort.location is not None
+        resort.location.refresh_from_db()
+        assert resort.location.weather_requested_at is None
+
+    def test_a_curated_resort_sheet_requests_nothing(self) -> None:
+        """A curated resort fetches its own already."""
+        resort = ResortFactory.create(curated=True, latitude=46.02, longitude=7.75)
+
+        _get(Client(), _resort_url(resort.slug))
+
+        assert resort.location is not None
+        resort.location.refresh_from_db()
+        assert resort.location.weather_requested_at is None

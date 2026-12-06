@@ -1586,6 +1586,29 @@ def _resort_points_by_role(resort: Resort) -> dict[str, Location]:
     return by_role
 
 
+def resort_own_points(resort: Resort) -> list[Location]:
+    """Return the points that are a resort's own weather (SNOW-1628).
+
+    The Base its page and sheet show — the primary BASE link, else the pin,
+    as ``_resort_points_by_role`` chooses it — and the pin, which names the
+    resort's symbol on the map. Deduplicated, in that order. The views pass
+    these to ``request_resort_weather`` when a reader opens a listed resort.
+
+    Args:
+        resort: The resort, with ``location`` loaded.
+
+    Returns:
+        The points; empty for a resort with neither a Base link nor a pin.
+
+    """
+    points: list[Location] = []
+    base = _resort_points_by_role(resort).get(ResortLocation.ROLE.BASE)
+    for point in (base, resort.location):
+        if point is not None and all(point.pk != seen.pk for seen in points):
+            points.append(point)
+    return points
+
+
 def _borrowed_base(
     by_role: dict[str, Location],
     week_by_location: dict[int, list[Weather]],

@@ -4963,7 +4963,9 @@ describe("the map's region sheet is read offline on its day (SNOW-1312)", () => 
     const result = await sw._warmCache([`/partials/region-sheet/ch-4115/?d=${TODAY}`]);
 
     expect(result).toMatchObject({ ok: 1, failed: 0 });
-    expect(fetchSpy.mock.calls[0][1]).toEqual({ headers: { 'HX-Request': 'true' } });
+    expect(fetchSpy.mock.calls[0][1]).toEqual({
+      headers: { 'HX-Request': 'true', 'X-Snowdesk-Warm': '1' },
+    });
     const stored = await (await caches.open(SHELL)).match(KEY);
     expect(await stored.text()).toBe('<p>sheet</p>');
     expect(stored.headers.get(sw.PRINCIPAL_HEADER)).toBeNull();
@@ -5144,7 +5146,9 @@ describe("a saved pin's place sheet is read offline by its owner (SNOW-1313)", (
     const result = await sw._warmCache([WARM]);
 
     expect(result).toMatchObject({ ok: 1, failed: 0 });
-    expect(fetchSpy.mock.calls[0][1]).toEqual({ headers: { 'HX-Request': 'true' } });
+    expect(fetchSpy.mock.calls[0][1]).toEqual({
+      headers: { 'HX-Request': 'true', 'X-Snowdesk-Warm': '1' },
+    });
     const stored = await (await caches.open(SHELL)).match(KEY);
     expect(await stored.text()).toBe('<p>pin</p>');
     expect(stored.headers.get(sw.PRINCIPAL_HEADER)).toBe('acct-a');

@@ -121,10 +121,22 @@ _CURATED = (
 # Snowdesk pays for no forecast at them: they borrow the nearest fetched
 # point (docs/decisions/a-resort-is-listed-before-it-is-curated.md). Region
 # centroids are always fetched.
+#
+# SNOW-1628: until a reader opens it. A listed resort's points are stamped
+# ``weather_requested_at`` on its first view, and a stamped point a resort
+# reaches is fetched from then on. A stamped row no resort reaches — a
+# listed place — stays unfetched.
 _FETCHED = (
     models.Q(resort_locations__resort__curated=True)
     | models.Q(micro_regions__isnull=False)
     | models.Q(pinned_resorts__curated=True)
+    | (
+        models.Q(weather_requested_at__isnull=False)
+        & (
+            models.Q(pinned_resorts__isnull=False)
+            | models.Q(resort_locations__isnull=False)
+        )
+    )
 )
 
 
@@ -229,7 +241,9 @@ class LocationQuerySet(models.QuerySet["Location"]):
         weather feed, ``nearest.forecast_candidates``.
 
         SNOW-1510: only a *curated* resort's pin and links count. An
-        uncurated resort is public, but its points borrow too.
+        uncurated resort is public, but its points borrow too — until a
+        reader first opens it (SNOW-1628, ``weather_requested_at``), after
+        which they are fetched for good.
 
         Returns:
             Filtered queryset of locations reachable from a curated resort
@@ -553,6 +567,16 @@ class Location(BaseModel):
             "Other names search finds this place by — 'Sankt Anton am "
             "Arlberg' for St. Anton — from OpenStreetMap and GeoNames "
             "(SNOW-1609). A list of strings; empty for most rows."
+        ),
+    )
+    weather_requested_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When a reader first opened the listed resort this point serves "
+            "(SNOW-1628). Set once, never cleared: from then on the point "
+            "is fetched like a curated resort's, whether or not anyone "
+            "opens it again. Null on every point nobody has asked for."
         ),
     )
     objects = LocationQuerySet.as_manager()

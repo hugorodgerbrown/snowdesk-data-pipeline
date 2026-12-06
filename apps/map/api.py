@@ -129,6 +129,7 @@ from apps.routes.services.ski_tours import (
 )
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
+from apps.weather.services.resort_weather_request import weather_feed_cache_key
 from apps.weather.services.weather_display import build_point_weather_days
 
 logger = logging.getLogger(__name__)
@@ -876,10 +877,10 @@ def weather_geojson(request: HttpRequest) -> JsonResponse:
     # and a v1 entry cached across the deploy would hand the map a shape
     # its tap handler no longer reads. v3: SNOW-1343 added each day's
     # ``icon`` — the map no longer derives one from ``code`` — so a v2
-    # entry cached across the deploy would draw no symbol at all.
-    # v4: each feature names the resort it is the pin of (``resort_id``,
-    # ``resort_name``), and a v3 entry would leave every symbol unnamed.
-    cache_key = f"weather-geojson:v4:{observed_on.isoformat()}"
+    # entry cached across the deploy would draw no symbol at all. v4 and
+    # its reason: ``WEATHER_FEED_CACHE_VERSION``. SNOW-1628: the key is
+    # named by the weather app, whose on-demand fetch drops it.
+    cache_key = weather_feed_cache_key(observed_on)
     payload, generated_at = cast(
         "tuple[dict[str, Any], datetime | None]",
         cache.get_or_set(

@@ -1044,3 +1044,36 @@ class TestUncuratedResortPoints:
         resort.save(update_fields=["curated"])
 
         assert pin in Location.objects.fetched()
+
+
+@pytest.mark.django_db
+class TestRequestedResortPoints:
+    """SNOW-1628: a listed resort's point is fetched once a reader asks for it."""
+
+    def test_a_requested_listed_resort_pin_is_fetched(self) -> None:
+        """Stamping the pin puts it in fetched() and active()."""
+        pin = LocationFactory.create(anonymous=True)
+        ResortFactory.create(location=pin, curated=False)
+        assert pin not in Location.objects.fetched()
+
+        pin.weather_requested_at = timezone.now()
+        pin.save()
+
+        assert pin in Location.objects.fetched()
+        assert pin in Location.objects.active()
+
+    def test_a_requested_listed_resort_link_is_fetched(self) -> None:
+        """A Base link the page shows is fetched once stamped."""
+        link = ResortLocationFactory.create(resort__curated=False)
+        link.location.weather_requested_at = timezone.now()
+        link.location.save()
+
+        assert link.location in Location.objects.fetched()
+
+    def test_a_requested_point_no_resort_reaches_is_not_fetched(self) -> None:
+        """A stamped listed place stays unfetched: only a resort's point counts."""
+        place = LocationFactory.create(place=True, name="Bruson")
+        place.weather_requested_at = timezone.now()
+        place.save()
+
+        assert place not in Location.objects.fetched()

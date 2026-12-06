@@ -93,7 +93,11 @@ LOCATION_FIELDS: tuple[str, ...] = (
     "osm_id",
     "alt_names",
 )
-LOCATION_NOT_SENT = frozenset({"id", "uuid", "created_at", "updated_at"})
+# SNOW-1628: weather_requested_at is set where a reader opens a listed resort,
+# on the instance that serves them; a pulled copy decides its own fetching.
+LOCATION_NOT_SENT = frozenset(
+    {"id", "uuid", "created_at", "updated_at", "weather_requested_at"}
+)
 
 RESORT_FIELDS: tuple[str, ...] = (
     "name",
