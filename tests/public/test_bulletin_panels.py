@@ -8,7 +8,9 @@ must be importable from the new module, and ``views.py`` must not define a
 second copy. Behaviour is covered where it always was, in the bulletin page,
 detail, sheet and favourites tests, except the since strip's ledger
 helpers (``_since_rows``, ``_since_direction``, ``headline_tile``), which are
-unit-tested at the foot of this file.
+unit-tested at the foot of this file, with the resort page's own section
+builders (SNOW-1627: ``resort_lede``, ``resort_breadcrumb``,
+``resort_glance_facts``, ``resort_about_facts``, ``resort_nearby``).
 """
 
 from __future__ import annotations
@@ -245,3 +247,243 @@ class TestResortIsIndexable:
             .exists()
         )
         assert in_filter is expected
+
+
+# ---------------------------------------------------------------------------
+# The resort page's own sections (SNOW-1627)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestResortLede:
+    """resort_lede: the write-up, or a sentence built from the facts."""
+
+    def test_the_write_up_wins(self) -> None:
+        """A curated why-it-matters line is the lede, whatever the facts."""
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(
+            why_it_matters="  Car-free village under the Matterhorn.  ",
+            base_elevation_m=1620,
+            top_elevation_m=3899,
+        )
+
+        lede = bulletin_panels.resort_lede(resort, resort.region, "SLF")
+
+        assert lede == "Car-free village under the Matterhorn."
+
+    def test_the_facts_build_a_sentence(self) -> None:
+        """Area, country, elevation range and the bulletin that covers it."""
+        from tests.factories import MicroRegionFactory, ResortFactory
+
+        region = MicroRegionFactory.create(name="Zermatt")
+        resort = ResortFactory.create(
+            name="Zermatt",
+            region=region,
+            canton="VS",
+            base_elevation_m=1620,
+            top_elevation_m=3899,
+        )
+
+        lede = bulletin_panels.resort_lede(resort, region, "SLF")
+
+        assert lede == (
+            "Zermatt is a ski resort in Valais, Switzerland, between 1,620 and "
+            "3,899 m. Avalanche danger comes from SLF's Zermatt bulletin."
+        )
+
+    def test_no_elevation_range_drops_the_clause(self) -> None:
+        """One end of the range is not a range, so neither is said."""
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(name="Arolla", base_elevation_m=2000)
+
+        lede = bulletin_panels.resort_lede(resort, resort.region, "SLF")
+
+        assert lede.startswith("Arolla is a ski resort in Valais, Switzerland. ")
+        assert "between" not in lede
+
+    def test_touring_terrain_is_a_touring_area(self) -> None:
+        """Lift-less terrain is never called a ski resort."""
+        from apps.regions.models import Resort
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(
+            name="Haute Route", kind=Resort.Kind.TOURING_TERRAIN
+        )
+
+        lede = bulletin_panels.resort_lede(resort, resort.region, "SLF")
+
+        assert lede.startswith("Haute Route is a touring area in Valais")
+        assert "ski resort" not in lede
+
+    def test_no_provider_names_the_bulletin_alone(self) -> None:
+        """A region never rated has no provider to name."""
+        from tests.factories import MicroRegionFactory, ResortFactory
+
+        region = MicroRegionFactory.create(name="Saas")
+        resort = ResortFactory.create(region=region)
+
+        lede = bulletin_panels.resort_lede(resort, region, "")
+
+        assert lede.endswith("Avalanche danger comes from the Saas bulletin.")
+
+    def test_outside_switzerland_names_the_major_region(self) -> None:
+        """An Austrian resort's area is its major region (SNOW-1509)."""
+        from tests.factories import ResortFactory, non_swiss_micro_region
+
+        resort = ResortFactory.create(
+            name="Ischgl", region=non_swiss_micro_region(), canton=""
+        )
+
+        lede = bulletin_panels.resort_lede(resort, resort.region, "ALBINA")
+
+        assert lede.startswith("Ischgl is a ski resort in Tyrol, Austria.")
+
+
+class TestTrimDescription:
+    """trim_description: a search snippet's length, cut at a word."""
+
+    def test_short_text_is_untouched(self) -> None:
+        """Text inside the budget comes back as it is, whitespace squished."""
+        assert bulletin_panels.trim_description("A  short\nline.") == "A short line."
+
+    def test_long_text_is_cut_at_a_word(self) -> None:
+        """Over the budget, whole words up to it, then an ellipsis."""
+        text = "word " * 60
+        trimmed = bulletin_panels.trim_description(text, limit=30)
+        assert len(trimmed) <= 30
+        assert trimmed.endswith("word…")
+
+
+@pytest.mark.django_db
+class TestResortBreadcrumb:
+    """resort_breadcrumb: Resorts › country › area, each to /resorts/."""
+
+    def test_a_swiss_resort_names_its_country_and_canton(self) -> None:
+        """The country and the canton link to their headings on the index."""
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(canton="VS")
+
+        assert bulletin_panels.resort_breadcrumb(resort) == [
+            {"label": "Resorts", "href": "/resorts/"},
+            {"label": "Switzerland", "href": "/resorts/#country-ch"},
+            {"label": "Valais", "href": "/resorts/#area-ch-valais"},
+        ]
+
+    def test_touring_terrain_links_to_the_touring_list(self) -> None:
+        """The index lists touring terrain apart from the areas."""
+        from apps.regions.models import Resort
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(kind=Resort.Kind.TOURING_TERRAIN)
+
+        crumbs = bulletin_panels.resort_breadcrumb(resort)
+
+        assert crumbs[-1]["href"] == "/resorts/#resorts-touring-heading"
+
+    def test_an_unknown_country_is_left_out(self) -> None:
+        """A code COUNTRY_NAMES does not know is not shown raw."""
+        from tests.factories import ResortFactory, non_swiss_micro_region
+
+        region = non_swiss_micro_region(
+            country="XX", major_prefix="XX-1", name_en="Nowhere"
+        )
+        resort = ResortFactory.create(region=region, canton="")
+
+        labels = [crumb["label"] for crumb in bulletin_panels.resort_breadcrumb(resort)]
+
+        assert labels == ["Resorts", "Nowhere"]
+
+
+@pytest.mark.django_db
+class TestResortGlanceAndAbout:
+    """The glance strip's four cells, and the About card's rows."""
+
+    def test_every_cell_is_drawn_and_a_missing_fact_is_none(self) -> None:
+        """The strip keeps its shape; a blank fact is None (a dash)."""
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(num_lifts=51, total_piste_km=322)
+
+        cells = bulletin_panels.resort_glance_facts(resort)
+
+        assert [(c["key"], c["value"]) for c in cells] == [
+            ("elevation", None),
+            ("lifts", "51"),
+            ("piste", "322 km"),
+            ("season", None),
+        ]
+
+    def test_about_lists_operator_other_names_and_website_never_notes(self) -> None:
+        """Staff notes never reach the page (SNOW-1627)."""
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create(
+            operator_name="Zermatt Bergbahnen AG",
+            name_alt="Matterhorn Paradise",
+            website="https://www.matterhornparadise.ch",
+            notes="Staff only: check the lift count.",
+            num_lifts=51,
+        )
+
+        rows = bulletin_panels.resort_about_facts(resort)
+
+        assert [row.key for row in rows] == ["operator", "other_names", "website"]
+        assert rows[1].value == "Matterhorn Paradise"
+
+
+@pytest.mark.django_db
+class TestResortNearby:
+    """resort_nearby: the nearest live resorts, each with today's level."""
+
+    def test_four_nearest_live_resorts_without_itself(self) -> None:
+        """At most four, nearest first; the resort and retired ones are out."""
+        import datetime
+
+        from tests.factories import (
+            BulletinFactory,
+            RegionDayRatingFactory,
+            ResortFactory,
+        )
+
+        day = datetime.date(2026, 12, 6)
+        resort = ResortFactory.create(name="Here", latitude=46.0, longitude=7.0)
+        ResortFactory.create(
+            name="Retired", retired=True, latitude=46.001, longitude=7.0
+        )
+        near = [
+            ResortFactory.create(
+                name=f"Near {n}", latitude=46.0 + n / 100, longitude=7.0
+            )
+            for n in range(1, 6)
+        ]
+        ResortFactory.create(name="Far", latitude=47.0, longitude=7.0)
+        RegionDayRatingFactory.create(
+            region=near[0].region,
+            date=day,
+            max_rating="considerable",
+            source_bulletin=BulletinFactory.create(),
+        )
+        # A rating no bulletin produced is not a level (as the callout reads).
+        RegionDayRatingFactory.create(region=near[1].region, date=day)
+
+        rows = bulletin_panels.resort_nearby(resort, day)
+
+        assert [row["resort"] for row in rows] == near[:4]
+        assert rows[0]["distance_km"] == 1
+        assert rows[0]["area"] == "Valais"
+        assert rows[0]["day_rating"].max_rating == "considerable"
+        assert rows[0]["level_label"]
+        assert rows[1]["day_rating"] is None
+
+    def test_a_resort_with_no_pin_has_no_neighbours(self) -> None:
+        """No pin, no distance to measure."""
+        import datetime
+
+        from tests.factories import ResortFactory
+
+        resort = ResortFactory.create()
+
+        assert bulletin_panels.resort_nearby(resort, datetime.date(2026, 12, 6)) == []

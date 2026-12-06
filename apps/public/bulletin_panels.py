@@ -6,7 +6,9 @@ page, the map's region and place sheets, favourites and the MCP server all
 render: ``build_bulletin_body`` (a region's day), ``build_resort_body`` (a
 resort's day), ``problem_cards_for_bulletin`` (one bulletin's problem cards)
 and the label tables, day-window builders and ``ElevationBounds`` behind
-them.
+them. The resort page's own sections (SNOW-1627) are built here too:
+``resort_breadcrumb``, ``resort_lede``, ``resort_glance_facts``,
+``resort_about_facts`` and ``resort_nearby``.
 
 Moved out of ``apps/public/views.py`` by SNOW-1426 so other surfaces import
 named functions instead of a view module's privates
@@ -25,6 +27,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import waffle
+from django.contrib.humanize.templatetags.humanize import intcomma
 from django.db import models
 from django.db.models import Q
 from django.http import (
@@ -36,6 +39,7 @@ from django.utils import timezone
 from django.utils.formats import date_format, number_format
 from django.utils.functional import Promise
 from django.utils.html import strip_tags
+from django.utils.text import slugify
 from django.utils.translation import (
     gettext,
     gettext_lazy as _,
@@ -72,8 +76,10 @@ from apps.locations.models import Location, ResortLocation
 from apps.observations.services.ground import ground_for_region
 
 # Re-exported: the map, the MCP server and the views read it from here.
+from apps.regions.cantons import area_label
 from apps.regions.countries import COUNTRY_NAMES as COUNTRY_NAMES
 from apps.regions.models import MicroRegion, Resort
+from apps.regions.services.resort_edit import nearby_resorts
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
 from apps.weather.services.nearest import NearestForecast, nearest_forecast
@@ -81,6 +87,7 @@ from apps.weather.services.weather_display import build_point_forecast_panel
 
 from .guidance import load_field_guidance
 from .headlines import headline_for
+from .resort_facts import ResortFact, resort_facts
 
 if TYPE_CHECKING:
     from django.contrib.auth.base_user import AbstractBaseUser
@@ -1029,6 +1036,288 @@ def build_resort_body(
             None,
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# The resort page's own sections (SNOW-1627)
+# ---------------------------------------------------------------------------
+
+# How far the resort page looks for its neighbours, and how many it lists.
+NEARBY_RADIUS_KM: float = 40.0
+NEARBY_LIMIT: int = 4
+
+# The "At a glance" strip's facts, in its order: the ``resort_facts`` key
+# each reads, and its label.
+_GLANCE_FACTS: tuple[tuple[str, Promise], ...] = (
+    ("elevation", _("Elevation")),
+    ("lifts", _("Lifts")),
+    ("piste", _("Pistes")),
+    ("season", _("Season")),
+)
+
+# The facts the page's "About" card lists under the write-up. Staff notes
+# never reach the page (SNOW-1627), and the measures are the glance's.
+_ABOUT_FACT_KEYS: tuple[str, ...] = ("operator", "website")
+
+
+def resort_country_code(resort: Resort) -> str:
+    """Return the upper-case country code of a resort's EAWS major region.
+
+    Args:
+        resort: The resort, with ``region__subregion__major`` selected.
+
+    Returns:
+        "CH", "AT", "FR", …; "" when the major region names none.
+
+    """
+    return (resort.region.subregion.major.country or "").upper()
+
+
+def resort_index_anchor(country_code: str, area: str = "") -> str:
+    """Return the id of a country's or an area's heading on ``/resorts/``.
+
+    The index (``public/resorts_index.html``) puts these ids on its country
+    and area headings, and the resort page's breadcrumb links to them, so
+    both read this one function. An area's id carries its country, since
+    two countries may name an area alike.
+
+    Args:
+        country_code: The country's code ("CH").
+        area: The area's display name ("Valais"), or "" for the country.
+
+    Returns:
+        ``"country-ch"``, or ``"area-ch-valais"`` for an area.
+
+    """
+    code = country_code.lower()
+    if area:
+        return f"area-{code}-{slugify(area)}"
+    return f"country-{code}"
+
+
+# The touring section's heading id on /resorts/: lift-less terrain is listed
+# there, never under an area.
+RESORT_INDEX_TOURING_ANCHOR = "resorts-touring-heading"
+
+
+def resort_breadcrumb(resort: Resort) -> list[dict[str, str]]:
+    """Return the resort page's breadcrumb: Resorts › country › area.
+
+    Each crumb links to the ``/resorts/`` index, the country and the area to
+    their heading there. A country ``COUNTRY_NAMES`` does not know is left
+    out rather than shown raw, and so is a blank area. Touring terrain is
+    listed under "Touring areas" on the index, so its area crumb links
+    there.
+
+    Args:
+        resort: The resort, with ``region__subregion__major`` selected.
+
+    Returns:
+        One ``{"label", "href"}`` per crumb, the index first.
+
+    """
+    index = reverse("public:resorts")
+    crumbs = [{"label": gettext("Resorts"), "href": index}]
+    code = resort_country_code(resort)
+    country = COUNTRY_NAMES.get(code, "")
+    if country:
+        crumbs.append(
+            {"label": country, "href": f"{index}#{resort_index_anchor(code)}"}
+        )
+    area = area_label(resort)
+    if area:
+        if resort.kind == Resort.Kind.RESORT:
+            anchor = resort_index_anchor(code, area)
+        else:
+            anchor = RESORT_INDEX_TOURING_ANCHOR
+        crumbs.append({"label": area, "href": f"{index}#{anchor}"})
+    return crumbs
+
+
+def resort_lede(resort: Resort, region: MicroRegion, provider_label: str) -> str:
+    """Return the resort page's first paragraph.
+
+    The curated write-up (``why_it_matters``) when there is one; otherwise
+    one sentence about the place built from its facts and one naming the
+    bulletin that covers it: "Zermatt is a ski resort in Valais,
+    Switzerland, between 1,620 and 3,899 m. Avalanche danger comes from
+    SLF's Zermatt bulletin." Touring terrain is a "touring area". Each
+    part is left out when its facts are missing; the elevation needs both
+    ends.
+
+    Args:
+        resort: The resort, with ``region__subregion__major`` selected.
+        region: The resort's MicroRegion.
+        provider_label: The bulletin provider's short name ("SLF"), or "".
+
+    Returns:
+        The paragraph's text.
+
+    """
+    if resort.why_it_matters.strip():
+        return resort.why_it_matters.strip()
+    area = area_label(resort)
+    country = COUNTRY_NAMES.get(resort_country_code(resort), "")
+    if area and country and area != country:
+        place = gettext("%(area)s, %(country)s") % {"area": area, "country": country}
+    else:
+        place = area or country
+    touring = resort.kind != Resort.Kind.RESORT
+    if place and touring:
+        first = gettext("%(name)s is a touring area in %(place)s") % {
+            "name": resort.name,
+            "place": place,
+        }
+    elif place:
+        first = gettext("%(name)s is a ski resort in %(place)s") % {
+            "name": resort.name,
+            "place": place,
+        }
+    elif touring:
+        first = gettext("%(name)s is a touring area") % {"name": resort.name}
+    else:
+        first = gettext("%(name)s is a ski resort") % {"name": resort.name}
+    base, top = resort.base_elevation_m, resort.top_elevation_m
+    if base is not None and top is not None:
+        first = gettext("%(sentence)s, between %(base)s and %(top)s m") % {
+            "sentence": first,
+            "base": intcomma(base),
+            "top": intcomma(top),
+        }
+    if provider_label:
+        second = gettext(
+            "Avalanche danger comes from %(provider)s's %(region)s bulletin."
+        ) % {"provider": provider_label, "region": region.name}
+    else:
+        second = gettext("Avalanche danger comes from the %(region)s bulletin.") % {
+            "region": region.name
+        }
+    return f"{first}. {second}"
+
+
+def trim_description(text: str, limit: int = 155) -> str:
+    """Trim text to a search snippet's length, at a word, with an ellipsis.
+
+    Args:
+        text: The text to trim.
+        limit: The longest result, in characters (``_page_meta.html``
+            budgets ~155 for a description).
+
+    Returns:
+        ``text`` when it fits; otherwise its words up to the limit, then "…".
+
+    """
+    text = " ".join(text.split())
+    if len(text) <= limit:
+        return text
+    cut = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:.")
+    return f"{cut}…"
+
+
+def resort_glance_facts(resort: Resort) -> list[dict[str, Any]]:
+    """Return the "At a glance" strip: elevation, lifts, pistes, season.
+
+    Each fact always has a cell, so the strip keeps its shape; a fact the
+    resort does not have is ``None``, which the strip draws as a dash.
+    The values are ``resort_facts``', so the page and the sheet cannot
+    format a fact two ways.
+
+    Args:
+        resort: The resort.
+
+    Returns:
+        One ``{"key", "label", "value"}`` per fact, ``value`` a str or None.
+
+    """
+    by_key = {fact.key: fact for fact in resort_facts(resort)}
+    return [
+        {
+            "key": key,
+            "label": label,
+            "value": by_key[key].value if key in by_key else None,
+        }
+        for key, label in _GLANCE_FACTS
+    ]
+
+
+def resort_about_facts(resort: Resort) -> list[ResortFact]:
+    """Return the facts the page's "About" card lists: operator, other names, website.
+
+    ``resort_facts`` minus the measures (the glance strip has them) and
+    minus the staff notes, which never reach the page; plus the resort's
+    other name, which the facts card has no row for.
+
+    Args:
+        resort: The resort.
+
+    Returns:
+        ``ResortFact`` rows for ``_resort_facts_list.html``, in display order.
+
+    """
+    by_key = {fact.key: fact for fact in resort_facts(resort)}
+    rows: list[ResortFact] = []
+    if "operator" in by_key:
+        rows.append(by_key["operator"])
+    if resort.name_alt.strip():
+        name = resort.name_alt.strip()
+        rows.append(ResortFact("other_names", gettext("Also called"), name, name))
+    if "website" in by_key:
+        rows.append(by_key["website"])
+    return rows
+
+
+def resort_nearby(resort: Resort, day: datetime.date) -> list[dict[str, Any]]:
+    """Return the resorts nearest this one, each with its region's level.
+
+    Up to ``NEARBY_LIMIT`` live, pinned resorts within
+    ``NEARBY_RADIUS_KM`` of the pin, nearest first, the resort itself left
+    out. Each carries its region's ``RegionDayRating`` for the day, read
+    for all of them in one query, so the list costs two queries however
+    long it is.
+
+    Args:
+        resort: The resort whose neighbours to list.
+        day: The day whose levels to show.
+
+    Returns:
+        One ``{"resort", "distance_km", "area", "day_rating",
+        "level_label"}`` per neighbour; empty for a resort with no pin.
+
+    """
+    pin = resort.pin_coordinates
+    if pin is None:
+        return []
+    hits = [
+        hit
+        for hit in nearby_resorts(
+            pin[0], pin[1], NEARBY_RADIUS_KM, include_retired=False
+        )
+        if hit.resort.pk != resort.pk
+    ][:NEARBY_LIMIT]
+    if not hits:
+        return []
+    ratings = {
+        rating.region_id: rating
+        for rating in RegionDayRating.objects.filter(
+            region_id__in={hit.resort.region_id for hit in hits},
+            date=day,
+            source_bulletin__isnull=False,
+        ).exclude(max_rating=RegionDayRating.Rating.NO_RATING)
+    }
+    rows: list[dict[str, Any]] = []
+    for hit in hits:
+        rating = ratings.get(hit.resort.region_id)
+        meta = DANGER_PANEL_META.get(rating.max_rating) if rating else None
+        rows.append(
+            {
+                "resort": hit.resort,
+                "distance_km": round(hit.distance_km),
+                "area": area_label(hit.resort),
+                "day_rating": rating,
+                "level_label": meta["label"] if meta else "",
+            }
+        )
+    return rows
 
 
 # SNOW-1510: the facts whose presence makes a resort "Described" on the
