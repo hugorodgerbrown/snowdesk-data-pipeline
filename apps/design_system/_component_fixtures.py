@@ -1840,6 +1840,166 @@ RESORT_FACTS_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# The resort page's own sections (SNOW-1627) ---------------------------------
+# Each partial reads plain dicts or a ``SimpleNamespace`` stand-in for the
+# resort, so no fixture needs the database. Values are the signed-off
+# mockup's (Zermatt, Chamonix).
+_ZERMATT = SimpleNamespace(
+    name="Zermatt",
+    slug="zermatt",
+    why_it_matters="",
+    get_absolute_url="/resorts/zermatt/",
+)
+
+RESORT_BREADCRUMB_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Resorts › country › area",
+        "context": {
+            "breadcrumb": [
+                {"label": "Resorts", "href": "#"},
+                {"label": "Switzerland", "href": "#country-ch"},
+                {"label": "Valais", "href": "#area-ch-valais"},
+            ]
+        },
+    },
+    {
+        "caption": "An unknown country is left out",
+        "context": {
+            "breadcrumb": [
+                {"label": "Resorts", "href": "#"},
+                {"label": "Alpes du Nord", "href": "#area-fr-alpes-du-nord"},
+            ]
+        },
+    },
+)
+
+RESORT_GLANCE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Every fact known",
+        "solo": True,
+        "context": {
+            "glance_facts": [
+                {"key": "elevation", "label": "Elevation", "value": "1,620–3,899 m"},
+                {"key": "lifts", "label": "Lifts", "value": "51"},
+                {"key": "piste", "label": "Pistes", "value": "322 km"},
+                {"key": "season", "label": "Season", "value": "1 Nov – 30 Apr"},
+            ]
+        },
+    },
+    {
+        "caption": "Nothing known — a dash in each cell",
+        "solo": True,
+        "context": {
+            "glance_facts": [
+                {"key": "elevation", "label": "Elevation", "value": None},
+                {"key": "lifts", "label": "Lifts", "value": None},
+                {"key": "piste", "label": "Pistes", "value": None},
+                {"key": "season", "label": "Season", "value": None},
+            ]
+        },
+    },
+)
+
+# The map itself is drawn by static/js/resort_map.js, which the component
+# library does not load: the panel shows the card's frame and footer.
+RESORT_MAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A pinned resort (the map draws on the page)",
+        "solo": True,
+        "context": {
+            "resort": _ZERMATT,
+            "map_payload": {
+                "center": [7.7491, 46.0207],
+                "name": "Zermatt",
+                "credits": {"swisstopo_winter": "swisstopo"},
+            },
+            "basemaps": {"swisstopo_winter": "https://example.invalid/style.json"},
+            "default_basemap_key": "swisstopo_winter",
+        },
+    },
+)
+
+_RATED = {"max_rating": "considerable", "max_subdivision": ""}
+
+RESORT_NEARBY_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Four neighbours, one region with no bulletin today",
+        "solo": True,
+        "context": {
+            "nearby": [
+                {
+                    "resort": SimpleNamespace(
+                        name="Saas-Fee", get_absolute_url="#saas-fee"
+                    ),
+                    "distance_km": 14,
+                    "area": "Valais",
+                    "day_rating": _RATED,
+                    "level_label": "Considerable",
+                },
+                {
+                    "resort": SimpleNamespace(
+                        name="Grächen", get_absolute_url="#graechen"
+                    ),
+                    "distance_km": 17,
+                    "area": "Valais",
+                    "day_rating": {"max_rating": "moderate", "max_subdivision": ""},
+                    "level_label": "Moderate",
+                },
+                {
+                    "resort": SimpleNamespace(
+                        name="Cervinia", get_absolute_url="#cervinia"
+                    ),
+                    "distance_km": 9,
+                    "area": "Aosta Valley",
+                    "day_rating": None,
+                    "level_label": "",
+                },
+                {
+                    "resort": SimpleNamespace(
+                        name="Saas-Grund", get_absolute_url="#saas-grund"
+                    ),
+                    "distance_km": 15,
+                    "area": "Valais",
+                    "day_rating": _RATED,
+                    "level_label": "Considerable",
+                },
+            ]
+        },
+    },
+    {
+        "caption": "Nothing within 40 km — renders no section",
+        "context": {"nearby": []},
+    },
+)
+
+RESORT_CONDITIONS_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A rated day: the region's level, no forecast",
+        "solo": True,
+        "context": {
+            "region": SimpleNamespace(name="Zermatt", region_id="CH-4222"),
+            "bulletin_url": "#",
+            "day_rating": _RATED,
+            "level_label": "Considerable",
+            "bulletin_source_label": "SLF",
+            "forecast_points": [],
+        },
+    },
+    {
+        "caption": "No bulletin on the day",
+        "solo": True,
+        "context": {
+            "region": SimpleNamespace(name="Mont-Blanc", region_id="FR-01"),
+            "bulletin_url": "#",
+            "day_rating": None,
+            "level_label": "",
+            "bulletin_source_label": "Météo-France",
+            "forecast_points": [],
+        },
+    },
+)
+
+
 # Place link row (Hugo, 25 Oct 2026) ------------------------------------------
 # ``includes/_place_link_row.html``: the row each map panel ends with, naming
 # the neighbouring kind of place and opening it.
