@@ -13,17 +13,28 @@ from typing import Any
 from unittest import mock
 
 import pytest
+import requests
 from django.core.cache import cache
 from django.utils import timezone
 
+from apps.core.command_tasks import (
+    BULK_TASK_PRIORITY,
+    back_off,
+    backing_off,
+    is_outside,
+)
+from apps.ingest.public import SourceLocation, SourceWeather
 from apps.locations.models import Location, ResortLocation
+from apps.locations.services.elevation import OPEN_METEO
 from apps.public.bulletin_panels import resort_own_points
+from apps.weather.models import Weather
 from apps.weather.services import resort_weather_request
 from apps.weather.services.resort_weather_request import (
     fetch_requested_weather_task,
     request_resort_weather,
     weather_feed_cache_key,
 )
+from apps.weather.services.station_tasks import OpenMeteoThrottled
 from tests.factories import LocationFactory, ResortFactory, ResortLocationFactory
 
 
@@ -129,20 +140,86 @@ class TestRequestResortWeather:
         enqueued.assert_called_once()
 
 
+def _forecast(start: datetime.date, count: int = 2) -> mock.Mock:
+    """Return a mock Open-Meteo response holding ``count`` days from ``start``."""
+    days = [start + datetime.timedelta(days=offset) for offset in range(count)]
+    response = mock.Mock()
+    response.raise_for_status.return_value = None
+    response.json.return_value = {
+        "daily": {
+            "time": [d.isoformat() for d in days],
+            "weather_code": [3] * count,
+            "sunrise": [f"{d.isoformat()}T06:30+02:00" for d in days],
+            "sunset": [f"{d.isoformat()}T18:45+02:00" for d in days],
+            "temperature_2m_max": [4.5] * count,
+            "temperature_2m_min": [-2.0] * count,
+        }
+    }
+    return response
+
+
+def _requested_pin() -> Location:
+    """Return a listed resort's pin, already stamped as requested."""
+    resort = _listed_resort()
+    pin: Location | None = resort.location
+    assert pin is not None
+    Location.objects.filter(pk=pin.pk).update(weather_requested_at=timezone.now())
+    return pin
+
+
 @pytest.mark.django_db
 class TestFetchRequestedWeatherTask:
-    """The task fetches the point, then drops today's feed memo."""
+    """Mirror, fetch the one station like fetch_weather, drop the feed memo."""
 
-    def test_primes_the_point_and_clears_the_feed_memo(self) -> None:
-        """The map feed shows the new point at once, not after its memo."""
+    def test_writes_the_station_and_the_point_and_clears_the_memo(self) -> None:
+        """The service's rows and this host's copy are written; the feed is fresh."""
+        pin = _requested_pin()
         key = weather_feed_cache_key(timezone.localdate())
         cache.set(key, ({"stale": True}, None))
 
-        with mock.patch.object(resort_weather_request, "prime_location") as prime:
-            fetch_requested_weather_task.call(42)
+        with mock.patch(
+            "requests.get", return_value=_forecast(timezone.localdate())
+        ) as get:
+            counts = fetch_requested_weather_task.call(pin.pk)
 
-        prime.assert_called_once_with(42)
+        assert get.call_count == 1
+        assert counts == {"created": 2, "updated": 0}
+        pin.refresh_from_db()
+        assert pin.source_uuid is not None
+        station = SourceLocation.objects.get(uuid=pin.source_uuid)
+        assert station.fetched is True
+        assert SourceWeather.objects.filter(location=station).count() == 2
+        assert Weather.objects.filter(location=pin).count() == 2
         assert cache.get(key) is None
+
+    def test_an_open_breaker_asks_nothing(self) -> None:
+        """Opening resorts never bypasses the shared Open-Meteo breaker."""
+        pin = _requested_pin()
+        back_off(OPEN_METEO, 60)
+
+        with mock.patch("requests.get") as get:
+            assert fetch_requested_weather_task.call(pin.pk) is None
+
+        assert get.call_count == 0
+        assert not Weather.objects.filter(location=pin).exists()
+
+    def test_a_429_opens_the_breaker(self) -> None:
+        """A throttled fetch fails the task and stops the scheduled ones too."""
+        pin = _requested_pin()
+        refused = requests.HTTPError("429", response=mock.Mock(status_code=429))
+
+        with (
+            mock.patch("requests.get", side_effect=refused),
+            pytest.raises(OpenMeteoThrottled),
+        ):
+            fetch_requested_weather_task.call(pin.pk)
+
+        assert backing_off(OPEN_METEO)
+
+    def test_runs_at_bulk_priority_and_is_paced(self) -> None:
+        """It queues behind interactive work and counts as an outside call."""
+        assert fetch_requested_weather_task.priority == BULK_TASK_PRIORITY
+        assert is_outside(fetch_requested_weather_task)
 
 
 def test_the_feed_cache_key_names_the_day() -> None:

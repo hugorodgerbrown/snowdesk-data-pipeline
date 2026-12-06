@@ -15,11 +15,13 @@ fetched()`` for good, and enqueues one ``fetch_requested_weather_task`` per
 point stamped. The stamp is a conditional ``UPDATE`` on the still-null
 column, so two readers opening the resort at once enqueue one fetch.
 
-The task resolves the point's height and fetches today's forecast through
-``apps.locations.services.prime.prime_location`` — the path a point placed
-in the editor takes — then drops today's memo of the map's weather feed, so
-the point's symbol shows at once rather than after the memo expires. The
-scheduled ``fetch_weather`` picks the point up at its next run.
+The task mirrors the estate into ingest (``mirror_reference_locations``), so
+the point's ``SourceLocation`` becomes fetched, then fetches that one station
+through ``fetch_station_task``'s body — the scheduled path, with its Open-Meteo
+breaker, shared slot and ``SourceWeather`` writes — and finally drops today's
+memo of the map's weather feed, so the point's symbol shows at once rather
+than after the memo expires. The scheduled ``fetch_weather`` picks the point
+up at its next run.
 
 ``weather_feed_cache_key`` names that memo; ``apps.map.api.weather_geojson``
 builds its key with it, so the two cannot drift.
@@ -38,8 +40,11 @@ from django.db import transaction
 from django.utils import timezone
 from django_tasks import task
 
+from apps.core.command_tasks import BULK_TASK_PRIORITY, calls_outside
+from apps.ingest.public import SourceLocation
 from apps.locations.models import Location
-from apps.locations.services.prime import prime_location
+from apps.weather.services.reference import mirror_reference_locations
+from apps.weather.services.station_tasks import fetch_station_task
 
 if TYPE_CHECKING:
     # Typing only: the weather app reads a resort's two flags and imports
@@ -66,17 +71,47 @@ def weather_feed_cache_key(day: datetime.date) -> str:
     return f"weather-geojson:v{WEATHER_FEED_CACHE_VERSION}:{day.isoformat()}"
 
 
-@task()
-def fetch_requested_weather_task(location_pk: int) -> None:
+@task(priority=BULK_TASK_PRIORITY)
+def fetch_requested_weather_task(location_pk: int) -> dict[str, int] | None:
     """Background worker: fetch a newly requested point, then refresh the feed.
 
     Args:
         location_pk: Primary key of the ``Location`` just requested.
 
+    Returns:
+        ``fetch_station_task``'s counts, or None when the point is gone, has
+        no station, or the Open-Meteo breaker is open.
+
+    Raises:
+        OpenMeteoThrottled: Open-Meteo answered 429 or is down; the breaker
+            is open (raised by ``fetch_station_task``).
+
     """
-    prime_location(location_pk)
+    mirror_reference_locations()
+    source_uuid = (
+        Location.objects.filter(pk=location_pk)
+        .values_list("source_uuid", flat=True)
+        .first()
+    )
+    station_pk = (
+        SourceLocation.objects.filter(uuid=source_uuid)
+        .values_list("pk", flat=True)
+        .first()
+        if source_uuid
+        else None
+    )
+    if station_pk is None:
+        logger.info("requested weather: location=%s has no station", location_pk)
+        return None
+    counts = fetch_station_task.call(station_pk)
     cache.delete(weather_feed_cache_key(timezone.localdate()))
-    logger.info("requested weather fetched: location=%s", location_pk)
+    logger.info(
+        "requested weather fetched: location=%s station=%s", location_pk, station_pk
+    )
+    return counts
+
+
+calls_outside(fetch_requested_weather_task)
 
 
 def request_resort_weather(resort: "Resort", points: Iterable[Location | None]) -> int:
