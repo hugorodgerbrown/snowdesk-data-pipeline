@@ -2,7 +2,7 @@
 name: map-and-api
 description: /map/ (public:map) MapLibre choropleth, scrubber, calendar, overlay registry, /api/ endpoints (ratings, geojson, groupings), routes.geojson
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-06
 ---
 
 # Map page and JSON API
@@ -198,7 +198,7 @@ deliberately not asserted.
 Thirteen surfaces float over the map, and only one is ever meaningful at
 once: the layers menu (`basemap-menu`), the four UGC panels (downloads,
 favourites, field observations, and routes since SNOW-686), the place
-sheet a resort pin, a favourite pin or the locate-me dot opens
+sheet a resort pin, a favourite pin, a place pin or the locate-me dot opens
 (`place-sheet`; the anchored `map-detail-popup` went with SNOW-1519),
 the legend card (`#map-legend-card`), the help
 tour's coachmark (`#map-help-overlay`), the date picker (`map-calendar`, SNOW-792), the
@@ -460,6 +460,47 @@ inline rename and the place sheet's resort star still post to them. The "Add
 favourite" flow itself (placement, drag-to-refine, the create sheet, CSRF
 handling) is documented in `apps/favourites/views.py`'s module docstring and
 `static/js/favourites.js`'s header comment.
+
+**Places — listed before they are curated (SNOW-1608,
+[why](decisions/a-place-is-listed-before-it-is-curated.md))**: a place is a
+named `Location` of kind `VILLAGE` with `listed` set, that no resort reaches
+yet — found by search or flown to from the bulk import's review (below) —
+and it opens the place sheet as its fourth kind, `place_sheet_partial`
+(`apps/map/place_sheet.py`). The body is the same shape the favourite and
+locate-me kinds use: a status ladder (Located · Described · Curated
+resort), the region's bulletin row for the map's day, the day's weather
+borrowed from the nearest curated point, and the place's facts, each
+showing where it came from or "Not known yet". The star alone reads the
+reader (saved or not, or the sign-in link), so the answer is `private,
+no-cache` rather than public. Once a resort is created at the place, the
+sheet is the resort's.
+
+**Suggestions (SNOW-1610,
+[why](decisions/place-suggestions-are-unchecked-until-staff-check-them.md))**:
+any signed-in reader can suggest a place's lifts, base/top lift height,
+website or one sentence on why it matters, each with a source, through an
+Add on that fact's row; the sheet posts to `public:place_suggest`
+(`apps/map/place_suggest.py`'s `place_suggest_partial`, an uncached
+mutation — the mutation queue is deliberately not used, since the reader
+needs the 400/409/429 at once). A suggestion shows at once, tagged
+unchecked ("You · unchecked", or "From a skier · unchecked" to everyone
+else), until staff check or reject it from the admin or from chat; a
+checked fact lights **Described** on the ladder. "Not a ski village?" is a
+suggestion too, once per reader and place.
+
+**Reviewing imported places on the map (SNOW-1616,
+[why](decisions/place-candidates-are-a-committed-file-reviewed-in-batches.md))**:
+`/map/?edit=places` is the third superuser editor, gated the same way as
+`?edit=resorts` and `?edit=locations` (404, never 403, for anyone else).
+It draws every `PlaceCandidate` still to decide as a dot coloured by its
+match band, with a leader to its matched resort's pin where it has one;
+tapping one opens an object sheet with one-click Approve, Rename and Drop,
+and a decision shows an Undo for six seconds. The three endpoints
+(`/api/edit/places/queue/`, `<uuid>/decide/`, `<uuid>/undo/`) are documented
+in full in `apps/map/editor.py`'s module docstring (moved out of
+`apps/public/api.py` by SNOW-1428); the batch import and scoring that fills
+the queue, and the chat tools that review it alongside the map, are the
+linked decision doc's.
 
 **Routes panel (SNOW-686)**: the fourth UGC roundel (`#route-add-btn`,
 `.map-utility-pill--route`) and the panel it opens (`#route-sheet`,
@@ -885,6 +926,16 @@ the `edit_locations_panel.html` partial, and five endpoints under
 `<short_id>/link/`, `links/<uuid>/unlink/`), gated the same way. The
 `apps/map/editor.py` module docstring documents each (moved from
 `apps/public/api.py` by SNOW-1428).
+
+`/map/?edit=places` (SNOW-1616) is the third sibling editor, for the
+place-candidate review queue rather than a curated estate —
+`map_edit_places.js` + `map_edit_places_core.js`, the `_edit_mode_bar.html`
+bar (no side panel: the queue has no fields to fill) and the
+`_edit_place_sheet.html` decision sheet, and the three `/api/edit/places/`
+endpoints (`queue`, `<uuid>/decide/`, `<uuid>/undo/`), gated the same way
+and documented in full in `apps/map/editor.py`'s own module docstring. See
+"Reviewing imported places on the map" above for what it draws and how a
+decision is made.
 
 Coordinate-ordering pitfall (called out in `static/js/map_edit_resorts.js`):
 
