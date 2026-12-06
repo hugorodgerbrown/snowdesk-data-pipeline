@@ -33,31 +33,33 @@ Context:
                 </div>
             </div>
         </div>
-        {% for problem in briefing.problems|slice:":3" %}
-            <div class="briefing-card briefing-problem" data-briefing-problem>
-                {% if problem.icon %}
-                    <img class="briefing-problem__icon" src="{% static problem.icon %}" alt="">
-                {% else %}
-                    <span></span>
-                {% endif %}
-                <div>
-                    <h3 class="briefing-problem__name">{{ problem.name }}</h3>
-                    {% if problem.aspects or problem.elevation %}
-                        <div class="briefing-where">
-                            {% include "includes/_aspect_elevation.html" with aspects=problem.aspects elevation=problem.elevation %}
-                        </div>
+        <div class="briefing-problems-list">
+            {% for problem in briefing.problems|slice:":3" %}
+                <div class="briefing-card briefing-problem" data-briefing-problem>
+                    {% if problem.icon %}
+                        <img class="briefing-problem__icon" src="{% static problem.icon %}" alt="">
+                    {% else %}
+                        <span></span>
                     {% endif %}
-                    {% if problem.note %}
-                        <p class="briefing-note">{{ problem.note }}</p>
-                    {% endif %}
+                    <div>
+                        <h3 class="briefing-problem__name">{{ problem.name }}</h3>
+                        {% if problem.aspects or problem.elevation %}
+                            <div class="briefing-where">
+                                {% include "includes/_aspect_elevation.html" with aspects=problem.aspects elevation=problem.elevation %}
+                            </div>
+                        {% endif %}
+                        {% if problem.note %}
+                            <p class="briefing-note">{{ problem.note }}</p>
+                        {% endif %}
+                    </div>
                 </div>
-            </div>
-        {% empty %}
-            <div class="briefing-card briefing-problem">
-                <span></span>
-                <p class="briefing-problem__name">{{ briefing.headline }}</p>
-            </div>
-        {% endfor %}
+            {% empty %}
+                <div class="briefing-card briefing-problem">
+                    <span></span>
+                    <p class="briefing-problem__name">{{ briefing.headline }}</p>
+                </div>
+            {% endfor %}
+        </div>
         <div class="briefing-foot">
             {% blocktrans with provider=briefing.provider issued=briefing.issued_label valid=briefing.valid_to_label %}Source: {{ provider }} bulletin, issued {{ issued }}, valid until {{ valid }}{% endblocktrans %}
         </div>

@@ -3422,7 +3422,10 @@ a.season-day:focus-visible {
 .briefing-where [data-testid="aspect-elevation-aspects"] svg { width: 72px; height: 72px; }
 .briefing-where [data-testid="aspect-elevation-band"] svg { width: 52px; height: 52px; }
 .briefing-note { margin-top: 12px; font-size: 29px; line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
-.briefing-problems--2 .briefing-note { -webkit-line-clamp: 5; }
+.briefing-problems--2 .briefing-note { -webkit-line-clamp: 6; }
+/* The cards give way before the source line does: a long note is clipped
+   by its line clamp, and anything still too tall is cut here. */
+.briefing-problems-list { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .briefing-problems--3 .briefing-note { -webkit-line-clamp: 2; }
 .briefing-problems--3 .briefing-card { padding-top: 28px; padding-bottom: 28px; }
 
@@ -3449,6 +3452,7 @@ a.season-day:focus-visible {
 .briefing-cta { position: relative; flex: none; height: 520px; margin-top: auto; overflow: hidden; border-radius: 28px; }
 .briefing-cta > img { width: 100%; height: 100%; object-fit: cover; object-position: 60% 40%; }
 .briefing-cta__card { position: absolute; left: 28px; right: 28px; bottom: 28px; display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 26px 30px; border-radius: 22px; background: var(--color-card); }
-.briefing-cta__title { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; }
-.briefing-cta__sub { margin-top: 4px; font-size: 24px; color: var(--color-text-2); }
-.briefing-cta .briefing-link { font-size: 28px; text-align: right; }
+.briefing-cta__card > div:first-child { min-width: 0; }
+.briefing-cta__title { font-size: 32px; white-space: nowrap; font-weight: 600; letter-spacing: -0.02em; }
+.briefing-cta__sub { margin-top: 4px; font-size: 22px; white-space: nowrap; color: var(--color-text-2); }
+.briefing-cta .briefing-link { flex: none; font-size: 24px; text-align: right; }
