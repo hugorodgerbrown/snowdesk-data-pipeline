@@ -1333,6 +1333,11 @@ const OFFLINE_MISS_HEADER = 'X-SW-Offline-Miss';
 // SNOW-965: what `_warmCache` hands `_classifySync` to ask a url's class.
 // A plain same-origin GET — not a navigation, whatever the url is.
 const WARM_CLASSIFY_REQUEST = Object.freeze({ method: 'GET', mode: 'cors', destination: '' });
+
+// SNOW-1628: sent on every sheet a download warms, so the server can tell a
+// warm from a reader opening the sheet. A warmed listed resort must not get
+// weather of its own (``apps.map.place_sheet.WARM_REQUEST_HEADER``).
+const WARM_REQUEST_HEADER = 'X-Snowdesk-Warm';
 // SNOW-1416: what `_heldForOffline` classifies a page url as, the way the
 // reader will open it.
 const HELD_NAVIGATE_REQUEST = Object.freeze({
@@ -2708,7 +2713,9 @@ async function _warmCache(urls, options) {
     let status = null;
     try {
       const response = partial || privatePartial
-        ? await fetch(url.toString(), { headers: { 'HX-Request': 'true' } })
+        ? await fetch(url.toString(), {
+          headers: { 'HX-Request': 'true', [WARM_REQUEST_HEADER]: '1' },
+        })
         : await fetch(url.toString());
       if (!response) return fail('other', 'status', null);
       status = response.status;

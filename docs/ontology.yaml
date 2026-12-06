@@ -68,7 +68,7 @@ concepts:
       anonymous: no name, no kind — minted for a favourite, an observation or a trip's meeting point.
       kind: VILLAGE | MID | PEAK — what the place is, whoever looks at it.
       public: rows a public feed may publish — the curated ones and the listed places (Location.objects.public()).
-      fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()). A resort's pin and points count only when the resort is curated (SNOW-1510).
+      fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()). A resort's pin and points count only when the resort is curated (SNOW-1510), or once a reader has opened the listed resort (Location.weather_requested_at, SNOW-1628).
       listed: staff listed it as a place (Location.listed); it stays set as provenance once a resort is made of it.
       imported: a place approved from a PlaceCandidate carries Location.osm_id and alt_names (other names search finds it by).
     rel:
@@ -124,7 +124,7 @@ concepts:
       kind: RESORT ("Ski resort") | TOURING_TERRAIN (a pass or basin with no lifts)
       tier: CORE | STANDARD | MINOR — curated map prominence, not size
       retired: a state with a reason, never a deletion
-      curated: Resort.curated (SNOW-1510). True — its pin and points are fetched. False — a listed resort, on the map, search and its page with its pin and region, a Base forecast borrowed from the nearest fetched point and the status ladder (Located, Described once a fact is set); no Mid or Top. Resort.objects.curated() / listed().
+      curated: Resort.curated (SNOW-1510). True — its pin and points are fetched. False — a listed resort, on the map, search and its page with its pin and region, a Base forecast borrowed from the nearest fetched point and the status ladder (Located, Described once a fact is set); no Mid or Top. Its first view asks for weather of its own, fetched from then on (SNOW-1628). Resort.objects.curated() / listed().
     rel:
       pinned_at: Location (Resort.location — the resort pin)
       has_point: Location via ResortLocation (role BASE | MID | TOP)

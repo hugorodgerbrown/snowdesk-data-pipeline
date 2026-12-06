@@ -1665,6 +1665,11 @@ class TestUncuratedResortBody:
         )
         link = _section(content, "resort-forecast-provenance-base")
         assert f'href="{lender.get_absolute_url()}"' in link
+        # SNOW-1628: the same first view asks for the resort's own weather,
+        # and borrows meanwhile — nothing is fetched on the request path.
+        assert resort.location is not None
+        resort.location.refresh_from_db()
+        assert resort.location.weather_requested_at is not None
 
     def test_an_uncurated_resort_shows_no_mid_or_top(self) -> None:
         """Its MID and TOP links are not points: they are not fetched."""
@@ -2020,3 +2025,29 @@ class TestResortPageSections:
             "resort-nearby",
         ):
             assert f'data-testid="{testid}"' in content, testid
+
+
+@pytest.mark.django_db
+class TestResortPageRequestsWeather:
+    """SNOW-1628: opening a listed resort's page asks for its own weather."""
+
+    def test_a_listed_resort_page_stamps_its_pin(self) -> None:
+        """The page renders as before; the pin is now requested."""
+        resort = ResortFactory.create(curated=False, latitude=45.92, longitude=6.87)
+
+        response = Client().get(resort.get_absolute_url())
+
+        assert response.status_code == 200
+        assert resort.location is not None
+        resort.location.refresh_from_db()
+        assert resort.location.weather_requested_at is not None
+
+    def test_a_curated_resort_page_requests_nothing(self) -> None:
+        """A curated resort fetches its own already."""
+        resort = ResortFactory.create(curated=True, latitude=46.02, longitude=7.75)
+
+        Client().get(resort.get_absolute_url())
+
+        assert resort.location is not None
+        resort.location.refresh_from_db()
+        assert resort.location.weather_requested_at is None

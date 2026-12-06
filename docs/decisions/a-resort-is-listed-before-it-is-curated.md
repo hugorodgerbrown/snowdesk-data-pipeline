@@ -1,8 +1,8 @@
 ---
 name: a-resort-is-listed-before-it-is-curated
-description: Resort.curated — a listed resort is public, not fetched; borrowed Base forecast, no Mid/Top, status ladder, sheet column
+description: Resort.curated — listed resort is public, fetched once first opened (weather_requested_at); borrowed forecast, status ladder
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-06
 ---
 
 # A resort is listed before it is curated
@@ -83,3 +83,26 @@ is).
   seed recipe, because the sheet's listed resorts lie outside Switzerland.
 - A listed resort's pin is mirrored to the weather service with
   `fetched=False`; curating the resort and re-mirroring sets it True.
+
+## Amendment: weather on demand (SNOW-1628, 6 Dec 2026)
+
+Hugo, 5 Dec 2026: a listed resort should get weather of its own the first
+time a reader opens it, and keep it. So "not fetched" now holds only until
+then.
+
+- The resort page (`resort_detail`) and the map's resort sheet
+  (`resort_sheet_partial`) call `request_resort_weather` with the resort's own
+  points (`bulletin_panels.resort_own_points`: the Base the page shows, then
+  the pin). Each point not yet asked for is stamped
+  `Location.weather_requested_at` by a conditional update, so concurrent first
+  views enqueue one fetch.
+- `_FETCHED` admits a stamped point that a resort reaches by pin or link, so
+  it joins `fetched()` for good: the scheduled `fetch_weather`, the map feed
+  and `nearest` all see it. A stamped row no resort reaches stays unfetched.
+- `fetch_requested_weather_task` fetches the point at once (the editor's
+  `prime_location` path) and drops today's map-feed memo. That first view
+  still shows the borrowed forecast.
+- A sheet warmed for a downloaded area carries `X-Snowdesk-Warm` and asks for
+  nothing: a download is not a reader opening the resort.
+- Permanent by choice (Hugo, 5 Dec 2026): no expiry for a resort nobody opens
+  again. A crawler's visit counts; at most every listed resort switches on.

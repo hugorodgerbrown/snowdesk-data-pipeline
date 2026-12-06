@@ -134,6 +134,20 @@ def _worker_prime_location(location_pk: int, moved: bool = False) -> None:
         moved: Whether the pin has just moved.
 
     """
+    prime_location(location_pk, moved=moved)
+
+
+def prime_location(location_pk: int, *, moved: bool = False) -> None:
+    """Resolve one location's height, then fetch today's forecast for it.
+
+    The body of ``_worker_prime_location``, callable from another task —
+    SNOW-1628's on-demand fetch runs it, then refreshes the map's feed.
+
+    Args:
+        location_pk: Primary key of the ``Location``.
+        moved: Whether the pin has just moved.
+
+    """
     location = Location.objects.filter(pk=location_pk).first()
     if location is None:
         logger.info(

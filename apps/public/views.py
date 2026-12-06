@@ -122,6 +122,7 @@ from apps.regions.cantons import area_label
 from apps.regions.models import MicroRegion, Resort
 from apps.routes.models import RouteShare
 from apps.trips.models import Trip
+from apps.weather.services.resort_weather_request import request_resort_weather
 
 from . import competitor_matrix
 from .bulletin_panels import (
@@ -142,6 +143,7 @@ from .bulletin_panels import (
     resort_is_indexable,
     resort_lede,
     resort_nearby,
+    resort_own_points,
     rm_elevation_bounds,
     trim_description,
 )
@@ -3618,6 +3620,10 @@ def resort_detail(
         return error_response(request, "410")
     if date_str is not None and target_date == today:
         return redirect(resort.get_absolute_url())
+    if not resort.curated:
+        # SNOW-1628: a reader opened a listed resort, so it gets weather of
+        # its own from now on. This view still shows the borrowed forecast.
+        request_resort_weather(resort, resort_own_points(resort))
 
     can_favourite = False
     favourite = None

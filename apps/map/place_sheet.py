@@ -95,11 +95,13 @@ from apps.public.bulletin_panels import (
     PROBLEM_LABELS,
     build_resort_body,
     problem_cards_for_bulletin,
+    resort_own_points,
 )
 from apps.public.errors import error_response
 from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.point_match import region_for_point
 from apps.weather.services.nearest import nearest_forecast
+from apps.weather.services.resort_weather_request import request_resort_weather
 from apps.weather.services.weather_display import (
     build_point_forecast_panel,
     build_weather_display,
@@ -110,6 +112,11 @@ logger = logging.getLogger(__name__)
 FIELD_REMOVAL = PlaceSuggestion.FIELD.REMOVAL
 STATUS_OPEN = PlaceSuggestion.STATUS.OPEN
 STATUS_CHECKED = PlaceSuggestion.STATUS.CHECKED
+
+# SNOW-1628: the header the service worker sends when it warms a sheet for a
+# downloaded area (``sw.js`` ``WARM_REQUEST_HEADER``). A warm is not a reader
+# opening the resort, so it requests no weather.
+WARM_REQUEST_HEADER = "X-Snowdesk-Warm"
 
 
 def _target_date(request: HttpRequest) -> date | None:
@@ -285,6 +292,10 @@ def resort_sheet_partial(request: HttpRequest, slug: str) -> HttpResponse:
     if resort.is_retired:
         # SNOW-1404: the same answer the resort page gives.
         return error_response(request, "410")
+    if not resort.curated and not request.headers.get(WARM_REQUEST_HEADER):
+        # SNOW-1628: a reader opened a listed resort, so it gets weather of
+        # its own from now on. This sheet still shows the borrowed forecast.
+        request_resort_weather(resort, resort_own_points(resort))
 
     # SNOW-1164: under the peek row, the resort page's own body for the
     # map's day — built by the page's own builder, so the two cannot drift.
