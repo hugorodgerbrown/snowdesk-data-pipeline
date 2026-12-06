@@ -123,7 +123,13 @@ def test_a_signed_in_reader_outside_the_flag_gets_3d_from_a_grant(
     request = _request(rf, signed_in=True)
     request.session[GRANT_SESSION_KEY] = share.token
 
-    assert map_3d_view_enabled(request) is True
+    try:
+        assert map_3d_view_enabled(request) is True
+    finally:
+        # Waffle caches the flag and its user pks outside the database, so
+        # the rollback leaves them behind. Without this flush the next test
+        # on the worker whose user reuses the sharer's pk sees map_3d on.
+        flag.flush()
 
 
 @pytest.mark.django_db
