@@ -44,7 +44,8 @@ earlier email: the title as subject, the body, "Open the bulletin".
 SNOW-1575: ``snow_rows`` (``alert_wording.email_snow_rows``) add a line per
 place where new snow is about to fall — "Verbier: 35 cm by Saturday.
 Danger rising to 3." — under the bulletin rows, or alone in a powder-only
-email, whose button opens the forecast. The account's alert email setting
+email, whose button opens the forecast; each leads with the same level
+tile as a place's row. The account's alert email setting
 decides whether it goes, as for every alert email.
 """
 
@@ -91,9 +92,15 @@ UNRATED_CHIP: tuple[str, str] = ("#f5f3ef", "#6b6860")
 # The Snowdesk mark shown beside the wordmark: the production app icon.
 MARK_PATH = "icons/pwa/icon-192.png"
 
-# SNOW-1576: the alert icon beside each new-snow line, the same tile in the
-# level's EAWS colour the push shows (bin/build-pwa-icons).
-LEVEL_ICON_PATH = "icons/pwa/alert-level-{level}.png"
+# A new-snow line carries only its level (1–5), so its tile's colours are
+# looked up through the level's CHIP_COLOURS key.
+LEVEL_CLASSES: dict[int, str] = {
+    1: "low",
+    2: "moderate",
+    3: "considerable",
+    4: "high",
+    5: "very_high",
+}
 
 
 def _absolute(path: str) -> str:
@@ -249,22 +256,31 @@ def _chip_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _snow_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """
-    Return the email's snow lines with each level's alert icon added.
+    Return the email's snow lines with each level tile's text and colours added.
 
     Args:
         rows: ``alert_wording.email_snow_rows`` dicts.
 
     Returns:
-        Copies carrying ``icon_url`` ("" with no level), as :func:`_chip_rows`.
+        Copies carrying ``tile`` (the level, "–" with none), ``chip`` (the
+        tile's title, "Danger level 3"), ``chip_bg`` and ``chip_fg``, in the
+        same EAWS colours as :func:`_chip_rows`.
 
     """
     out = []
     for row in rows:
         level = int(row.get("level") or 0)
-        icon_url = (
-            _image_url(LEVEL_ICON_PATH.format(level=level)) if 1 <= level <= 5 else ""
+        bg, fg = CHIP_COLOURS.get(LEVEL_CLASSES.get(level, ""), UNRATED_CHIP)
+        chip = _("Danger level %(level)s") % {"level": level} if level else ""
+        out.append(
+            {
+                **row,
+                "tile": str(level) if level in LEVEL_CLASSES else "–",
+                "chip": chip,
+                "chip_bg": bg,
+                "chip_fg": fg,
+            }
         )
-        out.append({**row, "icon_url": icon_url})
     return out
 
 

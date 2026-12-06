@@ -2,7 +2,7 @@
 name: alerts
 description: Bulletin and powder alerts — send_bulletin_alerts, BulletinAlert, PowderAlert, SnowOutlook, notify_when, trip_places, /today/, today_target
 status: current
-last-reviewed: 2026-12-05
+last-reviewed: 2026-12-06
 ---
 
 # Bulletin alerts
@@ -266,7 +266,8 @@ A push when a real snowfall is about to hit a saved place
   riding the run's first country message only. The payload's
   `level` is the snow day's danger, or today's.
 - **Email** follows `alert_email` as every alert does: a "New snow" line
-  per place under the bulletin rows, or a powder-only email whose button
+  per place, led by the same level tile as a place's row (the payload's
+  `level`, "–" with none), under the bulletin rows, or a powder-only email whose button
   reads "See the forecast".
 - **Delivery.** Urgency `normal`, `high` on a trip's day; held until the
   snow starts; a powder-only push takes the topic `snow-<YYYYMMDD>`.
