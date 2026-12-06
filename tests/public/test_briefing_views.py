@@ -155,6 +155,12 @@ class TestBriefingSlide:
         assert "“At elevated altitudes" in html
         assert "SLF, Sun 6 Dec 17:00" in html
 
+    def test_problem_notes_are_quoted(self, scene: Scene) -> None:
+        """Slide 2 puts the forecaster's problem note in quotation marks."""
+        html = Client().get(_slide(2)).content.decode()
+        assert "“On steep grassy slopes" in html
+        assert "with glide cracks.”" in html
+
     def test_snowpack_slide_without_snowpack_keeps_the_issue_time(
         self, scene: Scene
     ) -> None:

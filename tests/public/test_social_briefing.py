@@ -388,6 +388,24 @@ class TestBuildBriefing:
         )
         assert briefing.problems[1].note == ""
 
+    def test_failed_render_model_is_not_briefed(self, db: None) -> None:
+        """A failed build's error sentinel is no briefing, not "no problem"."""
+        region = MicroRegionFactory.create()
+        resort = ResortFactory.create(region=region)
+        briefing_bulletin(
+            region, {"version": 0, "error": "boom", "error_type": "ValueError"}
+        )
+        assert build_briefing(resort, DAY) is None
+
+    def test_stale_render_model_is_not_briefed(self, db: None) -> None:
+        """A render model older than the current version is not briefed."""
+        region = MicroRegionFactory.create()
+        resort = ResortFactory.create(region=region)
+        bulletin = briefing_bulletin(region, verbier_render_model())
+        bulletin.render_model_version = 0
+        bulletin.save(update_fields=["render_model_version"])
+        assert build_briefing(resort, DAY) is None
+
     def test_missing_snowpack_leaves_the_quote_out(self, db: None) -> None:
         """No snowpack_structure is an empty quote, not invented text."""
         region = MicroRegionFactory.create()

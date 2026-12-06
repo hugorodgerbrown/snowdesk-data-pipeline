@@ -549,7 +549,10 @@ def build_briefing(resort: Resort, day: datetime.date) -> Briefing | None:
 
     Returns:
         The ``Briefing``, or ``None`` when the resort's region has no
-        bulletin for the day.
+        bulletin for the day, or the day's bulletin has no readable render
+        model (a failed or stale build's version-0 error sentinel). An
+        unreadable bulletin is not a bulletin with no problems, so it is
+        never briefed as one.
 
     """
     region = resort.region
@@ -557,6 +560,15 @@ def build_briefing(resort: Resort, day: datetime.date) -> Briefing | None:
     if bulletin is None:
         return None
     render_model = get_render_model(bulletin)
+    if not render_model.get("version") or render_model.get("error"):
+        logger.warning(
+            "Social briefing skipped for %s on %s: bulletin %s has no readable"
+            " render model",
+            resort.slug,
+            day.isoformat(),
+            bulletin.bulletin_id,
+        )
+        return None
     problems = _problems(render_model)
     main = problems[0] if problems else None
     headline = main.sentence if main else _("The bulletin names no avalanche problem.")

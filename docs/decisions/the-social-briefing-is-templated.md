@@ -30,7 +30,12 @@ problems, the weather by height and the snowpack, plus the caption — is
   `prose.snowpack_structure` and each problem's note its `comment_html`,
   both as visible text (`plain_text`, headings dropped). A field the
   bulletin lacks leaves its quote out. A quote too long for the artboard is
-  clipped, not reworded.
+  clipped, not reworded. Both sit in quotation marks on the slides, so a
+  forecaster's words never read as Snowdesk's.
+- **An unreadable bulletin is no briefing.** A failed or stale render model
+  (the version-0 error sentinel `get_render_model` returns) gives `None`,
+  as no bulletin does; it is never read as "the bulletin names no avalanche
+  problem".
 - **The level is the region's, named beside it** — "Moderate" over
   "Martigny-Verbier region", "Avalanche danger in the Martigny-Verbier
   region: Moderate (2)" — as
