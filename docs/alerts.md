@@ -120,12 +120,11 @@ admin rather than in code. The scheduled sender is behind the
   "+N more" in `place_order` (`alert_wording.email_subject`). A hidden
   preheader writes the inbox preview, led by the first place in that
   order: "Considerable (3) in Verbier, up from Moderate. SLF released it
-  at 16:00." (`email_preheader`). The email opens with the Snowdesk mark
-  and name, the title and "Released by SLF at 16:00 your time (17:00 in
-  the Alps)", then one row per place (`email_rows`): a tile in the EAWS
+  at 16:00 GMT." (`email_preheader`). The email opens with the Snowdesk mark
+  and name, the title and "Released by SLF at 16:00 GMT", then one row per place (`email_rows`): a tile in the EAWS
   colour holding the level's figure, "2" or "2−" (`CHIP_COLOURS` in
   `alert_email.py`), then the place, its lead problem with where it is,
-  and its move (`trend`) only when it moved: "no change" is left out, so
+  and its move (`trend`) only when it moved: a held level says nothing, so
   the problem has the row's full width in a phone mail client. The lead problem is
   the first the stored bulletin lists (`lead_problem_type`, read from the
   render model, since `BulletinState` sorts its problems by type). A trip
@@ -134,11 +133,11 @@ admin rather than in code. The scheduled sender is behind the
   (`PlaceAlert.regions`), and it is ordered by its most dangerous region. The button "See Monday's bulletins" opens `/today/`;
   the footer keeps "Change what you get", "Stop alert emails" and "Tell
   me what you think".
-- **The email's clock.** The release time is written in the account's
-  zone (`account_zone`, SNOW-1551), with the Alps' time after it when the
-  two clocks differ ("16:00 your time (17:00 in the Alps)"), "your time"
-  alone when they agree, and "17:00 Alps time" while the account has no
-  zone saved. With several providers, or one at several times, it names
+- **The email's clock (Hugo, 2026-12-06).** The release time is one
+  time with its zone's abbreviation, in the account's zone
+  (`account_zone`, SNOW-1551): "16:00 GMT", "17:00 CET", "17:00 CEST",
+  "11:00 EST", and the Alps' ("17:00 CET") while the account has no zone
+  saved. "Your time" and "in the Alps" read as unclear and are gone. With several providers, or one at several times, it names
   who and not when, as the push does.
 - **One email per issue.** Every alert email carries a fresh
   `X-Entity-Ref-ID`, and the subject carries the day and places, so Gmail
@@ -164,7 +163,8 @@ admin rather than in code. The scheduled sender is behind the
   fold by the total across every section. An alert still opens the page at
   the top. A card shows the
   danger tile, the level and its move since the day before
-  (`alert_wording.trend`: "up from Moderate", "up from 2−", "no change"),
+  (`alert_wording.trend`: "up from Moderate", "up from 2−"; nothing when
+  it held),
   each problem with its aspect rose and band as the bulletin page lists it
   (`problem_cards_for_bulletin`, so a split day keeps each period apart),
   the forecast new snow

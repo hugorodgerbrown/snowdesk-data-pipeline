@@ -224,7 +224,7 @@ class TestTheEmailNamesEachPlace:
         )
         assert (
             "Considerable (3) in Verbier, up from Moderate. "
-            "SLF released it at 16:00." in html_of(message)
+            "SLF released it at 16:00 GMT." in html_of(message)
         )
         assert "display: none" in html_of(message)
 
@@ -251,25 +251,51 @@ class TestTheEmailNamesEachPlace:
         assert 'src="https://snowdesk.example/static/icons/pwa/icon-192' in html
 
     def test_release_line_in_a_london_account(self) -> None:
-        """A zone whose clock differs: its time, then the Alps'."""
+        """One time, in the account's zone, named by its abbreviation."""
         message = send_new(AccountFactory.create(time_zone="Europe/London"))
-        line = "Released by SLF at 16:00 your time (17:00 in the Alps)"
+        line = "Released by SLF at 16:00 GMT"
         assert line in html_of(message)
         assert line in message.body
+        assert "SLF released it at 16:00 GMT." in html_of(message)
+        assert "your time" not in html_of(message)
+        assert "in the Alps" not in html_of(message)
 
     def test_release_line_with_no_zone_is_alps_time(self) -> None:
-        """No zone saved: the Alps' clock only."""
+        """No zone saved: the Alps' clock, named CET."""
         message = send_new(AccountFactory.create(time_zone=""))
-        assert "Released by SLF at 17:00 Alps time" in html_of(message)
-        assert "your time" not in html_of(message)
-        assert "SLF released it at 17:00." in html_of(message)
+        assert "Released by SLF at 17:00 CET" in html_of(message)
+        assert "Alps time" not in html_of(message)
+        assert "SLF released it at 17:00 CET." in html_of(message)
+
+    @pytest.mark.parametrize(
+        ("zone", "released", "expected"),
+        [
+            ("Europe/Zurich", "2026-07-18T15:00:00+00:00", "17:00 CEST"),
+            ("America/New_York", "2026-01-18T16:00:00+00:00", "11:00 EST"),
+            ("UTC", "2026-01-18T16:00:00+00:00", "16:00 UTC"),
+        ],
+    )
+    def test_release_line_names_the_zone(
+        self, zone: str, released: str, expected: str
+    ) -> None:
+        """Summer time and other zones carry their own abbreviation."""
+        account = AccountFactory.create(time_zone=zone)
+        line, preview = release_lines(account, "SLF", released)
+        assert line == f"Released by SLF at {expected}"
+        assert preview == f"SLF released it at {expected}."
+
+    def test_a_queued_no_change_is_still_blanked(self) -> None:
+        """A row queued before 2026-12-06 may carry "no change": left out."""
+        rows = email_rows([_place("Verbier", "considerable", "considerable", WIND)])
+        [row] = _chip_rows([{**rows[0], "trend": "no change"}])
+        assert row["trend"] == ""
 
     def test_release_lines(self) -> None:
         """A zone on the Alps' clock, several times, and no provider."""
         paris = AccountFactory.create(time_zone="Europe/Paris")
         assert release_lines(paris, "SLF", RELEASED) == (
-            "Released by SLF at 17:00 your time",
-            "SLF released it at 17:00.",
+            "Released by SLF at 17:00 CET",
+            "SLF released it at 17:00 CET.",
         )
         assert release_lines(paris, "SLF and ALBINA", "") == (
             "Released by SLF and ALBINA",

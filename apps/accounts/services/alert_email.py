@@ -34,9 +34,9 @@ then the place, its lead problem and, only when the level moved, the move
 ("up from Low"): "no change" is left out, since the email is short of
 room on a phone. (SNOW-1576's alert icon beside each place gave way to the
 tile, which says the same thing.) The
-release time is written in the account's zone (``account_zone``, SNOW-1551)
-with the Alps' clock after it when the two differ, and in the Alps' clock
-alone while no zone is saved. Every message carries a fresh
+release time is one time with its zone's abbreviation ("16:00 GMT"), in the
+account's zone (``account_zone``, SNOW-1551) or the Alps' ("17:00 CET")
+while no zone is saved. Every message carries a fresh
 ``X-Entity-Ref-ID`` so Gmail never threads two issues together. A call
 with no ``rows`` (a delivery task queued before SNOW-1552) renders the
 earlier email: the title as subject, the body, "Open the bulletin".
@@ -65,13 +65,13 @@ from django.utils.translation import gettext as _
 
 from apps.accounts.logging_utils import mask_email
 from apps.accounts.models import Account
-from apps.accounts.services.time_zone import account_zone, valid_zone
+from apps.accounts.services.time_zone import account_zone
 from apps.accounts.services.token import (
     SALT_ALERT_UNSUBSCRIBE,
     generate_token,
     verify_token,
 )
-from apps.bulletins.services.alert_wording import ALERT_TZ, email_preheader
+from apps.bulletins.services.alert_wording import email_preheader
 
 logger = logging.getLogger(__name__)
 
@@ -186,12 +186,12 @@ def release_lines(account: Account, provider: str, released_at: str) -> tuple[st
             bulletins name no single time.
 
     Returns:
-        ``(line, preview)``. The line is "Released by SLF at 16:00 your
-        time (17:00 in the Alps)" for a zone whose clock differs from the
-        Alps', "… at 17:00 your time" for one that agrees, "… at 17:00 Alps
-        time" while no zone is saved, and "Released by SLF and ALBINA" with
-        no single time. The preview is the inbox's shorter sentence ("SLF
-        released it at 16:00."). Both are "" when no provider is known.
+        ``(line, preview)``. The line is "Released by SLF at 16:00 GMT":
+        one time, in the account's zone with that zone's abbreviation
+        (Hugo, 2026-12-06), or the Alps' ("17:00 CET") while no zone is
+        saved; "Released by SLF and ALBINA" with no single time. The
+        preview is the inbox's shorter sentence ("SLF released it at 16:00
+        GMT."). Both are "" when no provider is known.
 
     """
     if not provider:
@@ -202,22 +202,12 @@ def release_lines(account: Account, provider: str, released_at: str) -> tuple[st
             _("Released by %(provider)s.") % {"provider": provider},
         )
     instant = datetime.datetime.fromisoformat(released_at)
-    alps = _hhmm(instant.astimezone(ALERT_TZ))
-    if valid_zone(account.time_zone) is None:
-        values = {"provider": provider, "time": alps}
-        return (
-            _("Released by %(provider)s at %(time)s Alps time") % values,
-            _("%(provider)s released it at %(time)s.") % values,
-        )
-    local = _hhmm(instant.astimezone(account_zone(account)))
-    values = {"provider": provider, "time": local, "alps": alps}
-    line = (
-        _("Released by %(provider)s at %(time)s your time") % values
-        if local == alps
-        else _("Released by %(provider)s at %(time)s your time (%(alps)s in the Alps)")
-        % values
+    local = instant.astimezone(account_zone(account))
+    values = {"provider": provider, "time": f"{_hhmm(local)} {local.tzname()}"}
+    return (
+        _("Released by %(provider)s at %(time)s") % values,
+        _("%(provider)s released it at %(time)s.") % values,
     )
-    return line, _("%(provider)s released it at %(time)s.") % values
 
 
 def _chip_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

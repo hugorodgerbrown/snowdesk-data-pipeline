@@ -224,7 +224,10 @@ class TestFetchWeatherCommand:
         ):
             call_command("fetch_weather", "--commit", stdout=stdout)
 
-        assert f"{location.pk} " in stdout.getvalue()
+        # Each row is the station's id and label: the mirrored SourceLocation,
+        # whose pk need not match the Location's.
+        station = SourceLocation.objects.get()
+        assert f"\n{station.pk} Mont Fort " in stdout.getvalue()
 
     def test_a_past_row_is_left_alone(self) -> None:
         """The command writes today onwards; yesterday's account is not touched.

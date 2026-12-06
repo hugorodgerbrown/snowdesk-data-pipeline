@@ -364,7 +364,8 @@ class TestCards:
         assert f"Haute · {region.name}" in content
         assert "Haute · Arolla" in content
         assert "Considerable · up from Moderate" in content
-        assert "Moderate · no change" in content
+        # A held level says nothing beside it (Hugo, 2026-12-06).
+        assert "no change" not in content
         assert content.count(f"/trips/{trip.uuid}/") == 2
 
     def test_todays_trip_stays_on_tomorrows_page(
