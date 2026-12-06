@@ -155,6 +155,18 @@ class TestBriefingSlide:
         assert "“At elevated altitudes" in html
         assert "SLF, Sun 6 Dec 17:00" in html
 
+    def test_snowpack_slide_without_snowpack_keeps_the_issue_time(
+        self, scene: Scene
+    ) -> None:
+        """With no snowpack text, slide 4 drops the quote but not the issue time."""
+        model = dict(scene.bulletin.render_model)
+        model["prose"] = {**model.get("prose", {}), "snowpack_structure": None}
+        scene.bulletin.render_model = model
+        scene.bulletin.save(update_fields=["render_model"])
+        html = Client().get(_slide(4)).content.decode()
+        assert "data-briefing-quote" not in html
+        assert "SLF, Sun 6 Dec 17:00" in html
+
     @pytest.mark.parametrize(
         ("args"),
         [

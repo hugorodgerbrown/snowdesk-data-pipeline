@@ -48,10 +48,10 @@ def _resort_and_day(slug: str, day_str: str) -> tuple[Resort, datetime.date]:
         day_str: The ``YYYY-MM-DD`` segment.
 
     Returns:
-        The live resort, with its region and pin loaded, and the day.
+        The resort, with its region and pin loaded, and the day.
 
     Raises:
-        Http404: The date is malformed or no live resort has the slug.
+        Http404: The date is malformed or no resort has the slug.
 
     """
     try:

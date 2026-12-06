@@ -4,7 +4,8 @@ apps/public/templates/public/social/_slide_snowpack.html — briefing slide 4,
 "The snowpack" (SNOW-1630).
 
 The provider's snowpack text quoted as published (left out when the
-bulletin has none), the provider and its Europe/Zurich issue time under it,
+bulletin has none), the provider and its Europe/Zurich issue time under it
+(always shown, quote or not),
 then the call to the map over the resort's photograph, and the disclaimer.
 A long quote sets smaller, and anything past the artboard is clipped
 rather than reworded.
@@ -24,8 +25,8 @@ Context:
             >
                 “{{ briefing.snowpack }}”
             </p>
-            <p class="briefing-kicker briefing-quote__source">{{ briefing.provider }}, {{ briefing.issued_label }}</p>
         {% endif %}
+        <p class="briefing-kicker briefing-quote__source">{{ briefing.provider }}, {{ briefing.issued_label }}</p>
         <div class="briefing-cta">
             <img src="{% static briefing.hero %}" alt="">
             <div class="briefing-cta__card">
