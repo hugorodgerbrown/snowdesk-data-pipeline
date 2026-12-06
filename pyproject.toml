@@ -331,6 +331,7 @@ extend-include = [
     "bin/record-slope-fixtures",
     "bin/render-churn",
     "bin/render-plan",
+    "bin/render-social-briefing",
     "bin/render-day-summary-matrix",
     "bin/render-testing-scenarios",
 ]
