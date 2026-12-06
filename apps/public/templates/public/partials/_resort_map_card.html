@@ -18,9 +18,11 @@ catalogue, the trip page's pattern). The container has an explicit height,
 which MapLibre needs; without JavaScript, or before it draws, it is an
 empty panel that still links to the map.
 
-The map link is taken out of the tab order and hidden from assistive
-technology: the footer row is the same link, with words, so a keyboard or
-screen-reader user meets it once.
+The map link is taken out of the tab order, since the footer row is the
+same link with words, so a keyboard user meets it once. It is NOT
+aria-hidden: MapLibre puts a focusable attribution button inside it, and a
+focusable element under aria-hidden fails axe's aria-hidden-focus rule.
+It carries its own label instead.
 
 Only a pinned resort is on the map feed (``Resort.objects.geocoded()``), so
 the page renders this card only when ``map_payload`` is set.
@@ -41,7 +43,7 @@ Context:
             href="{{ map_url }}?resort={{ resort.slug|urlencode }}"
             class="block"
             tabindex="-1"
-            aria-hidden="true"
+            aria-label="{% blocktranslate trimmed with name=resort.name %}{{ name }} on the map{% endblocktranslate %}"
             data-testid="resort-map-area"
         >
             <div
