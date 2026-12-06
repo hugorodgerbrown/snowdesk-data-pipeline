@@ -258,7 +258,9 @@ def mark_ready(post_id: int, image_urls: Sequence[str]) -> Outcome:
     """Move a ``PENDING`` row to ``READY`` with its images.
 
     Allowed while held: rendering runs whatever Hold says. A ``READY`` row
-    given the same images again is a no-op.
+    given the same images again is a no-op. A render error recorded by an
+    earlier attempt is cleared, and with it ``admins_notified_at``: that
+    problem is over, and a later failure is news again.
 
     Args:
         post_id: The row.
@@ -279,13 +281,26 @@ def mark_ready(post_id: int, image_urls: Sequence[str]) -> Outcome:
             return Outcome(post, "Already ready.", changed=False)
         if post.status != STATUS.PENDING:
             raise TransitionRefused(post, f"Post is {post.status}, not PENDING.")
-        _save(post, status=STATUS.READY, image_urls=urls, error="", error_stage="")
+        fields: dict[str, Any] = {
+            "status": STATUS.READY,
+            "image_urls": urls,
+            "error": "",
+            "error_stage": "",
+        }
+        if post.error_stage == STAGE.RENDER:
+            fields["admins_notified_at"] = None
+        _save(post, **fields)
     logger.info("social: post %s (%s) is READY", post.pk, post.day)
     return Outcome(post, "Ready.", changed=True)
 
 
 def mark_render_failed(post_id: int, message: str) -> Outcome:
-    """Record that the images could not be made: ``FAILED`` at ``RENDER``.
+    """Record a failed render on a row that stays ``PENDING``.
+
+    The row keeps its place so the next render run (the workflow's later
+    cron) tries again; ``error`` and ``error_stage=RENDER`` show the failure
+    on the staff page, and admins are mailed once. Only the 08:55 deadline
+    (``mark_deadline_failed``) turns a row still ``PENDING`` into ``FAILED``.
 
     Args:
         post_id: The row.
@@ -305,15 +320,17 @@ def mark_render_failed(post_id: int, message: str) -> Outcome:
             return Outcome(post, "Already failed.", changed=False)
         if post.status != STATUS.PENDING:
             raise TransitionRefused(post, f"Post is {post.status}, not PENDING.")
-        _save(post, status=STATUS.FAILED, error_stage=STAGE.RENDER, error=message)
+        _save(post, error_stage=STAGE.RENDER, error=message)
     logger.error("social: post %s (%s) render failed: %s", post.pk, post.day, message)
     notify_admins(
         post,
-        f"Social briefing {post.day.isoformat()} failed (render)",
-        f"The slide images for {post.day.isoformat()} could not be made, so "
-        f"nothing was posted.\n\n{message}\n\nSee /_social/ on the site.",
+        f"Social briefing {post.day.isoformat()}: render failed",
+        f"The slide images for {post.day.isoformat()} could not be made.\n\n"
+        f"{message}\n\nThe next render run tries again; if the images are "
+        "still missing at the 08:55 attempt, nothing is posted that day. "
+        "See /_social/ on the site.",
     )
-    return Outcome(post, "Failed.", changed=True)
+    return Outcome(post, "Render failed; it will be retried.", changed=True)
 
 
 def mark_deadline_failed(post: SocialPost) -> Outcome:

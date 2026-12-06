@@ -17,11 +17,12 @@
 #   4. POSTs their URLs to /api/social/briefing/<id>/ready/, which moves the
 #      post PENDING → READY.
 #
-# Any error after the post is known is POSTed to .../<id>/failed/ (FAILED at
-# render; Hugo is mailed) and the script exits 1. A day with no PENDING post
-# — not prepared yet, already rendered, held rows included — exits 0 having
-# done nothing, so the workflow's two daily runs (05:20 and 06:20 UTC, one of
-# them 07:20 in Zurich whatever the season) are both safe.
+# Any error after the post is known is POSTed to .../<id>/failed/ and the
+# script exits 1: the post records the error at render and stays PENDING
+# (Hugo is mailed once), so the workflow's next scheduled run renders it
+# again; only the 08:55 publish attempt fails a post still PENDING. A day
+# with no PENDING post — not prepared yet, already rendered — exits 0 having
+# done nothing, so every one of the workflow's runs is safe.
 #
 # --dry-run renders the slides into --out-dir and stops: no upload, no POST,
 # never Meta (this script never calls Meta at all). --resort renders another

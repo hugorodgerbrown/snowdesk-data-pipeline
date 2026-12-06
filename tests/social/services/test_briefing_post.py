@@ -5,7 +5,8 @@ Covers ``apps/social/services/briefing_post.py``:
 
 - planning and preparing a day (rotation, unreadable briefing, SKIPPED,
   one row per day);
-- the render callbacks (PENDING → READY, render failure, refusals);
+- the render callbacks (PENDING → READY, a render failure that stays
+  PENDING for the next run, refusals);
 - Hold and Release, repeated, and Hold on PENDING → Release → render;
 - claiming: the scheduler and a person, held rows, a stale claim, and two
   claimants where the second sees PUBLISHING and posts nothing;
@@ -168,19 +169,46 @@ class TestRenderCallbacks:
         with pytest.raises(TransitionRefused):
             briefing_post.mark_ready(post.pk, URLS)
 
-    def test_render_failure_fails_and_mails_once(self) -> None:
-        """FAILED at RENDER with the message; one mail, even reported twice."""
+    def test_render_failure_stays_pending_and_mails_once(self) -> None:
+        """PENDING with the error at RENDER; one mail, even reported twice."""
         post = SocialPostFactory.create()
         briefing_post.mark_render_failed(post.pk, "Playwright timed out")
         briefing_post.mark_render_failed(post.pk, "Playwright timed out")
         stored = _reload(post)
-        assert stored.status == STATUS.FAILED
+        assert stored.status == STATUS.PENDING
         assert stored.error_stage == STAGE.RENDER
         assert stored.error == "Playwright timed out"
         assert stored.admins_notified_at is not None
         assert len(mail.outbox) == 1
         assert "render" in mail.outbox[0].subject
         assert mail.outbox[0].to == ["hugo@example.com"]
+
+    def test_the_next_render_succeeds(self) -> None:
+        """A retried render clears the error and makes the row READY."""
+        post = SocialPostFactory.create()
+        briefing_post.mark_render_failed(post.pk, "Playwright timed out")
+        briefing_post.mark_ready(post.pk, URLS)
+        stored = _reload(post)
+        assert stored.status == STATUS.READY
+        assert (stored.error, stored.error_stage) == ("", "")
+        assert stored.admins_notified_at is None
+
+    def test_the_deadline_still_fails_a_failed_render(self) -> None:
+        """Still PENDING at 08:55 after a failed render: FAILED at DEADLINE."""
+        post = SocialPostFactory.create()
+        briefing_post.mark_render_failed(post.pk, "Playwright timed out")
+        assert briefing_post.mark_deadline_failed(_reload(post)).changed
+        stored = _reload(post)
+        assert stored.status == STATUS.FAILED
+        assert stored.error_stage == STAGE.DEADLINE
+        assert len(mail.outbox) == 1
+
+    def test_a_failed_row_ignores_a_late_render_report(self) -> None:
+        """Already FAILED: a no-op."""
+        post = SocialPostFactory.create(
+            status=STATUS.FAILED, error_stage=STAGE.DEADLINE, error="images not ready"
+        )
+        assert not briefing_post.mark_render_failed(post.pk, "late").changed
 
     def test_render_failure_past_pending_is_refused(self) -> None:
         """A READY row does not fail at render."""
@@ -189,13 +217,13 @@ class TestRenderCallbacks:
             briefing_post.mark_render_failed(post.pk, "late")
 
     def test_a_mail_failure_does_not_undo_the_state(self) -> None:
-        """SMTP down: the row is still FAILED, the error logged."""
+        """SMTP down: the error is still recorded."""
         post = SocialPostFactory.create()
         with mock.patch.object(
             briefing_post, "mail_admins", side_effect=OSError("smtp down")
         ):
             briefing_post.mark_render_failed(post.pk, "boom")
-        assert _reload(post).status == STATUS.FAILED
+        assert _reload(post).error == "boom"
 
 
 # ---------------------------------------------------------------------------

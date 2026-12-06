@@ -38,6 +38,8 @@ Context:
         {% if post.error %}
             {% if post.status == "PARTIAL" %}
                 {% trans "Posted to Instagram only" as error_heading %}
+            {% elif post.status == "PENDING" %}
+                {% trans "Render failed; the next render run retries" as error_heading %}
             {% else %}
                 {% blocktrans with stage=post.get_error_stage_display asvar error_heading %}Failed at {{ stage }}{% endblocktrans %}
             {% endif %}

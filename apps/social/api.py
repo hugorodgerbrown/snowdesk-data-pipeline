@@ -12,7 +12,8 @@ empty ``SOCIAL_RENDER_TOKEN`` refuses every call.
 - ``POST /api/social/briefing/<id>/ready/`` — ``{"image_urls": [4 URLs]}``
   moves the row ``PENDING → READY``.
 - ``POST /api/social/briefing/<id>/failed/`` — ``{"stage": "render",
-  "message": "…"}`` sets ``FAILED`` at ``RENDER`` and mails admins.
+  "message": "…"}`` records the error at ``RENDER`` and mails admins once;
+  the row stays ``PENDING`` so the next render run retries it.
 
 A malformed body is a 400; a row past the state a call needs is a 409 with
 the row as it is; repeating a call is a no-op that answers 200.
@@ -221,7 +222,7 @@ def briefing_ready(request: HttpRequest, pk: int) -> HttpResponse:
 @require_POST
 @require_render_token
 def briefing_failed(request: HttpRequest, pk: int) -> HttpResponse:
-    """Record that the images could not be made: ``FAILED`` at ``RENDER``.
+    """Record that the images could not be made, at ``RENDER``; stays ``PENDING``.
 
     Args:
         request: ``{"stage": "render", "message": "..."}``.

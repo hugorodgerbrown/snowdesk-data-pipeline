@@ -4,8 +4,8 @@ tests/social/test_api.py — The render job's endpoints (SNOW-1631).
 Covers ``apps/social/api.py``: 401 without the bearer token, with the wrong
 one, and whenever ``SOCIAL_RENDER_TOKEN`` is empty; the GET writing nothing,
 including the rotation preview when the day has no row; 400 on a bad
-payload; ``PENDING → READY``; the failure callback setting FAILED at RENDER
-and mailing admins; 409 when the row is past PENDING; 404 for no row.
+payload; ``PENDING → READY``; the failure callback recording the error at RENDER (the row stays
+PENDING for the next run) and mailing admins; 409 when the row is past PENDING; 404 for no row.
 """
 
 from __future__ import annotations
@@ -200,8 +200,8 @@ class TestReady:
 class TestFailed:
     """POST …/<id>/failed/ records a render failure."""
 
-    def test_sets_failed_at_render_and_mails_admins(self) -> None:
-        """FAILED, RENDER, the message; one mail to admins."""
+    def test_records_the_render_error_and_mails_admins(self) -> None:
+        """Still PENDING for the next run, RENDER, the message; one mail."""
         post = SocialPostFactory.create(day=DAY)
         response = _post(
             "api_briefing_failed",
@@ -211,7 +211,7 @@ class TestFailed:
         )
         assert response.status_code == 200
         post.refresh_from_db()
-        assert post.status == STATUS.FAILED
+        assert post.status == STATUS.PENDING
         assert post.error_stage == SocialPost.ERROR_STAGE.RENDER
         assert post.error == "Timeout on slide 3"
         assert len(mail.outbox) == 1

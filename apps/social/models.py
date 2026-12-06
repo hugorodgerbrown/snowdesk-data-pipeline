@@ -13,8 +13,9 @@ retry resumes where the last attempt stopped.
 - ``PUBLISHED`` — live on Instagram and on the Facebook Page;
 - ``PARTIAL`` — live on Instagram, Facebook failed ("Posted to Instagram
   only" on the staff page);
-- ``FAILED`` — the images failed, the deadline passed before they were
-  ready, or Instagram refused the post;
+- ``FAILED`` — the deadline passed before the images were ready, or
+  Instagram refused the post (a failed render leaves the row ``PENDING``
+  with its error, for the next render run);
 - ``SKIPPED`` — no resort in the rotation had a bulletin.
 
 Holding is a separate flag, ``held``, so a held row keeps its place in the
