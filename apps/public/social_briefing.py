@@ -127,6 +127,10 @@ class BriefingLevel:
     label: str
     figure: str
 
+    def __bool__(self) -> bool:
+        """Return False for no rating, so the danger tile draws its dash."""
+        return bool(self.label)
+
 
 @dataclass(frozen=True)
 class BriefingProblem:

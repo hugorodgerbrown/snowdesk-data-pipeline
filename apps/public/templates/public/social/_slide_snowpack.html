@@ -1,0 +1,41 @@
+{% load i18n static %}
+{% comment %}
+apps/public/templates/public/social/_slide_snowpack.html — briefing slide 4,
+"The snowpack" (SNOW-1630).
+
+The provider's snowpack text quoted as published (left out when the
+bulletin has none), the provider and its Europe/Zurich issue time under it,
+then the call to the map over the resort's photograph, and the disclaimer.
+A long quote sets smaller, and anything past the artboard is clipped
+rather than reworded.
+
+Context:
+  briefing — the ``Briefing`` (apps/public/social_briefing.py).
+  thumb    — optional; True draws the slide scaled down (staff preview).
+{% endcomment %}
+<div class="briefing-slide map-surface-light{% if thumb %} briefing-slide--thumb{% endif %}" data-briefing-slide="4">
+    <div class="briefing-pad">
+        {% include "public/social/_slide_head.html" with number=4 total=4 %}
+        <h2 class="briefing-title">{% trans "The snowpack" %}</h2>
+        {% if briefing.snowpack %}
+            <p
+                class="briefing-quote{% if briefing.snowpack|length > 520 %} briefing-quote--long{% endif %}"
+                data-briefing-quote
+            >
+                “{{ briefing.snowpack }}”
+            </p>
+            <p class="briefing-kicker briefing-quote__source">{{ briefing.provider }}, {{ briefing.issued_label }}</p>
+        {% endif %}
+        <div class="briefing-cta">
+            <img src="{% static briefing.hero %}" alt="">
+            <div class="briefing-cta__card">
+                <div>
+                    <div class="briefing-cta__title">{% trans "Plan your line on the map" %}</div>
+                    <div class="briefing-cta__sub">{% trans "Danger, terrain and weather, together" %}</div>
+                </div>
+                <div class="briefing-link">{{ briefing.site_link }}</div>
+            </div>
+        </div>
+        <div class="briefing-foot">{% trans "Not a substitute for the full bulletin or your own judgement." %}</div>
+    </div>
+</div>

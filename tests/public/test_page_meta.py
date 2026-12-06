@@ -41,6 +41,11 @@ from tests.factories import (
     SubRegionFactory,
     TripFactory,
 )
+from tests.public.test_social_briefing import (
+    DAY as BRIEFING_DAY,
+    briefing_bulletin,
+    verbier_render_model,
+)
 
 # Every meta/title tag this module reasons about.
 IDENTITY_PROPERTIES = ("og:title", "og:description")
@@ -142,7 +147,20 @@ def opted_out_pages(db: None) -> dict[str, str]:
         # A _status_page.html child, so this also covers the eleven
         # confirmation pages that share that parent.
         "account_deleted": reverse("accounts:account_deleted"),
+        # SNOW-1630. A briefing slide is raw material for a post, public
+        # only so the screenshot job needs no session: no card, noindex.
+        "briefing_slide": _briefing_slide_url(),
     }
+
+
+def _briefing_slide_url() -> str:
+    """Return the cover slide's URL for a resort whose region has a bulletin."""
+    region = MicroRegionFactory.create(subregion=SubRegionFactory.create())
+    resort = ResortFactory.create(name="Bruson", region=region)
+    briefing_bulletin(region, verbier_render_model())
+    return reverse(
+        "public:briefing_slide", args=[resort.slug, BRIEFING_DAY.isoformat(), 1]
+    )
 
 
 class TestSharingPages:

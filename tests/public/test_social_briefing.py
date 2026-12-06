@@ -117,7 +117,9 @@ def verbier_render_model() -> dict[str, Any]:
     }
 
 
-def _bulletin(region: Any, render_model: dict[str, Any], **kwargs: Any) -> Bulletin:
+def briefing_bulletin(
+    region: Any, render_model: dict[str, Any], **kwargs: Any
+) -> Bulletin:
     """Create a bulletin forecasting ``DAY`` for ``region``, issued Sun 6 Dec 17:00 CET."""
     bulletin = BulletinFactory.create(
         render_model=render_model,
@@ -198,7 +200,7 @@ def verbier_scene(*, weather: bool = True) -> Scene:
         date=DAY - datetime.timedelta(days=11),
         max_rating=RegionDayRating.Rating.CONSIDERABLE,
     )
-    bulletin = _bulletin(region, verbier_render_model())
+    bulletin = briefing_bulletin(region, verbier_render_model())
     # The day's rating names its bulletin, as recompute_region_day writes it.
     RegionDayRating.objects.filter(region=region, date=DAY).update(
         source_bulletin=bulletin
@@ -322,7 +324,7 @@ class TestBuildBriefing:
         """With no rating row yet the bulletin's headline key is the level."""
         region = MicroRegionFactory.create(name="Val d'Hérens")
         resort = ResortFactory.create(region=region)
-        _bulletin(region, verbier_render_model())
+        briefing_bulletin(region, verbier_render_model())
         briefing = build_briefing(resort, DAY)
         assert briefing is not None
         assert briefing.level.max_rating == "moderate"
@@ -354,7 +356,7 @@ class TestBuildBriefing:
                 ]
             }
         ]
-        _bulletin(region, model)
+        briefing_bulletin(region, model)
         briefing = build_briefing(resort, DAY)
         assert briefing is not None
         assert briefing.headline == "Wind slab."
@@ -365,7 +367,7 @@ class TestBuildBriefing:
         resort = ResortFactory.create(region=region)
         model = verbier_render_model()
         model["traits"] = []
-        _bulletin(region, model)
+        briefing_bulletin(region, model)
         briefing = build_briefing(resort, DAY)
         assert briefing is not None
         assert briefing.problems == ()
@@ -392,7 +394,7 @@ class TestBuildBriefing:
         resort = ResortFactory.create(region=region)
         model = verbier_render_model()
         model["prose"] = {"snowpack_structure": None}
-        _bulletin(region, model)
+        briefing_bulletin(region, model)
         briefing = build_briefing(resort, DAY)
         assert briefing is not None
         assert briefing.snowpack == ""
@@ -491,7 +493,7 @@ class TestBuildBriefing:
         resort = ResortFactory.create(
             name="Bruson", region=region, latitude=46.07, longitude=7.23
         )
-        _bulletin(region, verbier_render_model())
+        briefing_bulletin(region, verbier_render_model())
         resort = Resort.objects.select_related("region", "location").get(pk=resort.pk)
         briefing = build_briefing(resort, DAY)
         assert briefing is not None
@@ -561,7 +563,7 @@ class TestBuildCaption:
         """No streak, no weather line; the slug's hyphens leave its hashtag."""
         region = MicroRegionFactory.create(name="Montana")
         resort = ResortFactory.create(name="Crans-Montana", region=region)
-        _bulletin(region, verbier_render_model())
+        briefing_bulletin(region, verbier_render_model())
         caption = build_caption(build_briefing(resort, DAY))  # type: ignore[arg-type]
         assert "Avalanche danger in the Montana region: Moderate (2).\n" in caption
         assert "Weather: sunny" not in caption
@@ -584,7 +586,7 @@ class TestBuildCaption:
         resort = ResortFactory.create(region=region)
         model = verbier_render_model()
         model["danger"] = {"key": "no_rating"}
-        _bulletin(region, model)
+        briefing_bulletin(region, model)
         caption = build_caption(build_briefing(resort, DAY))  # type: ignore[arg-type]
         assert "Avalanche danger in the Goms region: no rating." in caption
 

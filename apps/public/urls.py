@@ -54,6 +54,12 @@ URL structure:
   /examples/category/<danger_level>/           Renders a random bulletin matching
                                                the given danger level inline.
   /random/                                     Deprecated → /examples/random/.
+  /_briefing/<slug>/<date>/                    Staff: the day's social briefing
+                                               — four slides and the caption
+                                               (SNOW-1630).
+  /social/briefing/<slug>/<date>/<n>/          One briefing slide at 1080 ×
+                                               1350, for the screenshot job;
+                                               noindex (SNOW-1630).
   /<region_id>/                                Renders today's bulletin in place.
   /<region_id>/<slug>/                         Renders today's bulletin in place.
   /<region_id>/<slug>/<date>/                  Renders that day's bulletin; 302s
@@ -94,7 +100,7 @@ from apps.map import (
     views as map_views,
 )
 
-from . import alert_views, debug_views, views
+from . import alert_views, briefing_views, debug_views, views
 from .feeds import CountryBulletinFeed
 
 app_name = "public"
@@ -281,6 +287,19 @@ urlpatterns = [
         "_route-terrain/<uuid:route_uuid>/",
         debug_views.route_terrain,
         name="route_terrain",
+    ),
+    # SNOW-1630: the daily social briefing. The staff preview shows a day's
+    # four slides and caption; the slide page is one slide at 1080 × 1350,
+    # public so the screenshot job needs no session, noindex and unlinked.
+    path(
+        "_briefing/<slug:slug>/<str:day>/",
+        briefing_views.briefing_preview,
+        name="briefing_preview",
+    ),
+    path(
+        "social/briefing/<slug:slug>/<str:day>/<int:n>/",
+        briefing_views.briefing_slide,
+        name="briefing_slide",
     ),
     # Examples — sample bulletin links rendered inline using the canonical view.
     path("examples/random/", views.examples_random, name="examples_random"),

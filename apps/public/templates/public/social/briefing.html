@@ -1,0 +1,56 @@
+{% extends "public/base.html" %}
+{% load i18n %}
+{% comment %}
+apps/public/templates/public/social/briefing.html — the staff preview of a
+day's social briefing (SNOW-1630), at /_briefing/<slug>/<date>/.
+
+All four slides, scaled down, each linking to its full-size page
+(/social/briefing/<slug>/<date>/<n>/), and the caption in a read-only
+textarea to copy. With no bulletin for the day it says "No bulletin for
+this day" and renders no slide and no slide link. No JavaScript, no htmx.
+
+Context:
+  resort    — the Resort.
+  day       — the day, a date.
+  briefing  — the ``Briefing``, or None with no bulletin.
+  slides    — ``{number, template, day}`` per slide; empty with no bulletin.
+  caption   — the caption text; empty with no bulletin.
+{% endcomment %}
+{% block page_meta %}
+    {# sharing=False: a staff-only working page, never shared. #}
+    {% blocktrans with resort=resort.name day=day|date:"D j M Y" asvar page_title %}Briefing · {{ resort }} · {{ day }}{% endblocktrans %}
+    {% include "includes/_page_meta.html" with title=page_title description="The day's social briefing slides and caption, for staff." sharing=False noindex=True %}
+{% endblock page_meta %}
+{% block content %}
+    <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-8">
+        <p class="text-meta font-mono uppercase text-text-3">{% trans "Social briefing" %}</p>
+        <h1 class="text-2xl font-semibold tracking-tight mt-1">{{ resort.name }} · {{ day|date:"D j M Y" }}</h1>
+        {% if briefing %}
+            <div class="flex flex-wrap gap-4 mt-6">
+                {% for slide in slides %}
+                    <figure class="space-y-2">
+                        <a
+                            href="{% url 'public:briefing_slide' resort.slug slide.day slide.number %}"
+                            class="block rounded-card overflow-hidden border border-border"
+                            data-briefing-slide-link="{{ slide.number }}"
+                        >
+                            {% include slide.template with briefing=briefing thumb=True %}
+                        </a>
+                        <figcaption class="text-caption font-mono text-text-3">
+                            {% blocktrans with n=slide.number %}Slide {{ n }} · open at 1080 × 1350{% endblocktrans %}
+                        </figcaption>
+                    </figure>
+                {% endfor %}
+            </div>
+            <label for="briefing-caption" class="block text-sm font-semibold mt-8">{% trans "Caption" %}</label>
+            <textarea
+                id="briefing-caption"
+                readonly
+                rows="16"
+                class="mt-2 w-full max-w-2xl p-3 rounded-card border border-border bg-card text-sm font-mono"
+            >{{ caption }}</textarea>
+        {% else %}
+            <p class="mt-6 text-text-2" data-testid="briefing-empty">{% trans "No bulletin for this day" %}</p>
+        {% endif %}
+    </main>
+{% endblock content %}
