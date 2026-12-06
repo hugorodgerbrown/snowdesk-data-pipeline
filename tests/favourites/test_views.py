@@ -794,6 +794,42 @@ class TestFavouriteResortToggleButtonShape:
 
 
 @pytest.mark.django_db
+class TestFavouriteResortToggleIconOnly:
+    """SNOW-1627: the resort page's round icon button keeps its shape."""
+
+    def test_icon_only_comes_back_icon_only(self, client: Client) -> None:
+        """Posting icon_only=1 returns the round button, named by aria-label."""
+        user = UserFactory.create()
+        client.force_login(user)
+        resort = ResortFactory.create(latitude=46.1, longitude=7.4)
+
+        with patch("apps.favourites.services.fetch_elevation", return_value=1500.0):
+            response = client.post(
+                _resort_toggle_url(resort.slug), {"icon_only": "1"}, **HTMX_HEADERS
+            )
+
+        content = response.content.decode()
+        assert response.status_code == 200
+        assert 'aria-label="Saved"' in content
+        assert 'aria-pressed="true"' in content
+        assert "hx-vals" in content
+        assert "border-text-1" not in content  # not the labelled button
+
+    def test_without_the_flag_the_labelled_button_returns(self, client: Client) -> None:
+        """A caller that sends nothing gets the labelled button, as before."""
+        user = UserFactory.create()
+        client.force_login(user)
+        resort = ResortFactory.create(latitude=46.1, longitude=7.4)
+
+        with patch("apps.favourites.services.fetch_elevation", return_value=1500.0):
+            response = client.post(_resort_toggle_url(resort.slug), **HTMX_HEADERS)
+
+        content = response.content.decode()
+        assert "aria-label=" not in content
+        assert "hx-vals" not in content
+
+
+@pytest.mark.django_db
 class TestFavouriteResortToggleCap:
     """Reaching the per-user cap renders the limit-reached partial at 409."""
 
