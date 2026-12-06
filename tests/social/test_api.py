@@ -30,7 +30,7 @@ STATUS = SocialPost.STATUS
 URLS = [f"{IMAGE_BASE}/briefing/{DAY}/verbier-{n}.jpg" for n in range(1, 5)]
 
 
-def _auth(token: str = RENDER_TOKEN) -> dict[str, str]:
+def _auth(token: str = RENDER_TOKEN) -> dict[str, Any]:
     """Return the Authorization header for ``token``."""
     return {"HTTP_AUTHORIZATION": f"Bearer {token}"}
 

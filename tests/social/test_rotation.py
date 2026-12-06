@@ -140,10 +140,12 @@ class TestPickResort:
         cover(st_anton.region)
         assert rotation.pick_resort(DAY, ROTATION) == st_anton
         cover(shared)
-        assert rotation.pick_resort(DAY, ROTATION).slug == "verbier"
+        first = rotation.pick_resort(DAY, ROTATION)
+        assert first is not None and first.slug == "verbier"
         next_day = DAY + datetime.timedelta(days=1)
         cover(shared, next_day)
-        assert rotation.pick_resort(next_day, ROTATION).slug == "chamonix"
+        second = rotation.pick_resort(next_day, ROTATION)
+        assert second is not None and second.slug == "chamonix"
 
     def test_none_when_nothing_qualifies(self, resorts: dict[str, Resort]) -> None:
         """No region covered: no pick."""

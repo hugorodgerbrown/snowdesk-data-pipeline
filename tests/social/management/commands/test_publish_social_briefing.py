@@ -58,7 +58,10 @@ def _run(*args: str) -> str:
 
 def _counts() -> dict[str, int]:
     """Return the last run's tallies."""
-    return CommandRun.objects.filter(command=COMMAND).latest("id").counts
+    counts: dict[str, int] = (
+        CommandRun.objects.filter(command=COMMAND).latest("id").counts
+    )
+    return counts
 
 
 def test_runs_with_no_arguments(graph: FakeGraph) -> None:

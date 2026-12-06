@@ -10,6 +10,7 @@ uploaded URLs, and reports a failure back to Snowdesk.
 from __future__ import annotations
 
 import datetime
+import email.message
 import importlib.machinery
 import importlib.util
 import io
@@ -311,8 +312,8 @@ class TestApi:
                 request.full_url,
                 401,
                 "Unauthorized",
-                {},
-                io.BytesIO(b"no"),  # type: ignore[arg-type]
+                email.message.Message(),
+                io.BytesIO(b"no"),
             )
 
         with pytest.raises(rsb.RenderError, match="HTTP 401"):

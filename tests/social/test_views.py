@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime
 import re
+from typing import Any
 
 import pytest
 from django.test import Client
@@ -32,7 +33,7 @@ pytestmark = pytest.mark.django_db
 
 STATUS = SocialPost.STATUS
 DASHBOARD = "/_social/"
-HTMX = {"HTTP_HX_REQUEST": "true"}
+HTMX: dict[str, Any] = {"HTTP_HX_REQUEST": "true"}
 
 
 @pytest.fixture
