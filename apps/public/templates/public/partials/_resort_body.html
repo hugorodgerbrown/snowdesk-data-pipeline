@@ -18,6 +18,8 @@ readers open a resort, and user testing (27 Oct 2026) found the row lost
 under the facts. On the page the facts are a sidebar on a desktop and the
 last section on a phone, unfolded.
 
+The region row and the forecast are ``_resort_conditions.html`` (SNOW-1627).
+
 THE CALLOUT (Hugo, 27 Oct 2026). The region row shows the REGION's level
 for the day (``day_rating``) as its square, under "Avalanche bulletin •
 <provider>"; with no bulletin on the day it reads "No bulletin available on
@@ -61,52 +63,8 @@ Context (beyond what each included partial documents):
         {% if listed %}
             {% include "includes/_place_status_ladder.html" with reached=ladder_reached only %}
         {% endif %}
-        {# The way to the region's bulletin leads: the danger is the region's. #}
-        <section aria-labelledby="resort-region-heading" data-testid="resort-region">
-            {% if bulletin_source_label %}
-                {% blocktranslate trimmed with source=bulletin_source_label asvar region_eyebrow %}
-                    Avalanche bulletin • {{ source }}
-                {% endblocktranslate %}
-            {% else %}
-                {% translate "Avalanche bulletin" as region_eyebrow %}
-            {% endif %}
-            {% include "includes/_dated_eyebrow.html" with tag="h2" heading_id="resort-region-heading" text=region_eyebrow class_extra="mb-3" day=section_day another_day=another_day only %}
-            {# data-place-link-card: the onboarding guide rings this card, not the row it clips. #}
-            <div class="overflow-hidden rounded-card border border-border bg-card" data-place-link-card>
-                {% if day_rating %}
-                    {% blocktranslate trimmed with region=region.name asvar region_subtitle %}
-                        {{ region }} · View bulletin
-                    {% endblocktranslate %}
-                    {% include "includes/_place_link_row.html" with kind="region" title=level_label subtitle=region_subtitle href=bulletin_url open_id=region.region_id day_rating=day_rating testid="resort-region-link" only %}
-                {% else %}
-                    {# No bulletin on the day: say so, and offer the region's  #}
-                    {# page, whose season calendar is the bulletin history     #}
-                    {# (Hugo, 27 Oct 2026).                                    #}
-                    <div class="flex min-w-0 items-start gap-3 px-4 py-3" data-testid="resort-region-none">
-                        {% include "includes/_danger_tile_empty.html" only %}
-                        <div class="min-w-0 flex-1">
-                            <p class="text-label text-text-1">{% translate "No bulletin available on this date." %}</p>
-                            <a
-                                href="{{ bulletin_url }}"
-                                class="text-sm text-accent hover:text-accent-hover"
-                                data-testid="resort-region-history"
-                            >{% translate "View bulletin history →" %}</a>
-                        </div>
-                    </div>
-                {% endif %}
-            </div>
-        </section>
-        {% if forecast_points and forecast_source %}
-            {# SNOW-1510: a borrowed forecast names its point, under the card. #}
-            <div>
-                {% include "public/partials/_resort_forecast.html" %}
-                <p class="mt-2 text-meta text-text-3" data-testid="resort-forecast-source">
-                    {% include "includes/_forecast_source.html" with source=forecast_source anchor="resort" only %}
-                </p>
-            </div>
-        {% elif forecast_points %}
-            {% include "public/partials/_resort_forecast.html" %}
-        {% endif %}
+        {# The region row, then the forecast: shared with the resort page. #}
+        {% include "public/partials/_resort_conditions.html" %}
         {% if in_map %}
             {% include "public/partials/_resort_facts.html" with folded=True %}
         {% endif %}

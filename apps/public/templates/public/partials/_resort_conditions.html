@@ -1,0 +1,76 @@
+{% load i18n %}
+{% comment %}
+public/partials/_resort_conditions.html — a resort's conditions: the row
+naming the avalanche region it sits in, then its forecast (SNOW-1627).
+
+Extracted from ``_resort_body.html`` so the map's place sheet and the
+resort page show one copy of each: the sheet's body includes it first,
+above the folded facts; the page includes it after "About", under its own
+"Conditions" eyebrow. The partial draws its sections as siblings, with no
+wrapper, so the sheet's markup is what it was before the extraction; the
+caller sets the gap between them.
+
+THE CALLOUT (Hugo, 27 Oct 2026). The region row shows the REGION's level
+for the day (``day_rating``) as its square, under "Avalanche bulletin •
+<provider>"; with no bulletin on the day it reads "No bulletin available on
+this date." with a link to the region's page and its season calendar. A
+borrowed forecast names the point it comes from under the card (SNOW-1510).
+
+Context (from ``apps.public.bulletin_panels.build_resort_body``):
+  region          — the resort's MicroRegion.
+  bulletin_url    — the region's bulletin page for the day shown.
+  day_rating      — the region's RegionDayRating for the day, or None;
+                    ``level_label`` its level's name.
+  bulletin_source_label — the provider's short name, or "".
+  forecast_points — the forecast's (``_resort_forecast.html``).
+  forecast_source — the NearestForecast a Base forecast is borrowed from,
+                    or None.
+  section_day, another_day — the place sheet only: the day the dated
+                    eyebrows name. Absent on the page.
+{% endcomment %}
+{# The way to the region's bulletin leads: the danger is the region's. #}
+<section aria-labelledby="resort-region-heading" data-testid="resort-region">
+    {% if bulletin_source_label %}
+        {% blocktranslate trimmed with source=bulletin_source_label asvar region_eyebrow %}
+            Avalanche bulletin • {{ source }}
+        {% endblocktranslate %}
+    {% else %}
+        {% translate "Avalanche bulletin" as region_eyebrow %}
+    {% endif %}
+    {% include "includes/_dated_eyebrow.html" with tag="h2" heading_id="resort-region-heading" text=region_eyebrow class_extra="mb-3" day=section_day another_day=another_day only %}
+    {# data-place-link-card: the onboarding guide rings this card, not the row it clips. #}
+    <div class="overflow-hidden rounded-card border border-border bg-card" data-place-link-card>
+        {% if day_rating %}
+            {% blocktranslate trimmed with region=region.name asvar region_subtitle %}
+                {{ region }} · View bulletin
+            {% endblocktranslate %}
+            {% include "includes/_place_link_row.html" with kind="region" title=level_label subtitle=region_subtitle href=bulletin_url open_id=region.region_id day_rating=day_rating testid="resort-region-link" only %}
+        {% else %}
+            {# No bulletin on the day: say so, and offer the region's  #}
+            {# page, whose season calendar is the bulletin history     #}
+            {# (Hugo, 27 Oct 2026).                                    #}
+            <div class="flex min-w-0 items-start gap-3 px-4 py-3" data-testid="resort-region-none">
+                {% include "includes/_danger_tile_empty.html" only %}
+                <div class="min-w-0 flex-1">
+                    <p class="text-label text-text-1">{% translate "No bulletin available on this date." %}</p>
+                    <a
+                        href="{{ bulletin_url }}"
+                        class="text-sm text-accent hover:text-accent-hover"
+                        data-testid="resort-region-history"
+                    >{% translate "View bulletin history →" %}</a>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</section>
+{% if forecast_points and forecast_source %}
+    {# SNOW-1510: a borrowed forecast names its point, under the card. #}
+    <div>
+        {% include "public/partials/_resort_forecast.html" %}
+        <p class="mt-2 text-meta text-text-3" data-testid="resort-forecast-source">
+            {% include "includes/_forecast_source.html" with source=forecast_source anchor="resort" only %}
+        </p>
+    </div>
+{% elif forecast_points %}
+    {% include "public/partials/_resort_forecast.html" %}
+{% endif %}
