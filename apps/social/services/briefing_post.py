@@ -70,6 +70,12 @@ MSG_ALREADY_PUBLISHED = "Already published."
 MSG_PUBLISHING = "Already publishing."
 MSG_NOTHING_TO_PUBLISH = "Nothing to publish."
 MSG_NOT_CONFIGURED = "Meta is not configured"
+MSG_CANNOT_RETRY = "Only an Instagram or Facebook failure can be retried."
+
+# The failure stages a person may retry with Publish now: the images exist,
+# and the saved Meta ids let the retry resume. A render or deadline failure
+# has no images to post.
+RETRIABLE_STAGES = frozenset({STAGE.INSTAGRAM, STAGE.FACEBOOK})
 
 
 @dataclass(frozen=True)
@@ -384,12 +390,31 @@ def release(post_id: int) -> Outcome:
 # ---------------------------------------------------------------------------
 
 
+def is_retriable(post: SocialPost) -> bool:
+    """Return whether ``post`` is a FAILED row a person may publish again.
+
+    Args:
+        post: The row.
+
+    Returns:
+        True for ``FAILED`` at ``INSTAGRAM`` or ``FACEBOOK`` with its images.
+
+    """
+    return (
+        post.status == STATUS.FAILED
+        and post.error_stage in RETRIABLE_STAGES
+        and len(post.image_urls or []) == SLIDE_COUNT
+    )
+
+
 def claim(post_id: int, *, manual: bool) -> SocialPost | None:
     """Claim a row for publishing, or return None when it is not claimable.
 
     The scheduler (``manual=False``) claims an unheld ``READY`` row; a person
-    (``manual=True``) claims a ``READY`` row held or not, and a ``PARTIAL``
-    one to retry Facebook. Either may claim a stale ``PUBLISHING`` row.
+    (``manual=True``) claims a ``READY`` row held or not, a ``PARTIAL``
+    one to retry Facebook, and a ``FAILED`` one ``is_retriable`` accepts.
+    Either may claim a stale ``PUBLISHING`` row. A won claim clears the last
+    error; a new failure records its own.
 
     Args:
         post_id: The row.
@@ -408,11 +433,17 @@ def claim(post_id: int, *, manual: bool) -> SocialPost | None:
         stale = post.status == STATUS.PUBLISHING and post.updated_at < now - (
             STALE_CLAIM
         )
-        if post.status not in allowed and not stale:
+        retry = manual and is_retriable(post)
+        if post.status not in allowed and not stale and not retry:
             return None
         if post.held and not manual:
             return None
-        fields: dict[str, Any] = {"status": STATUS.PUBLISHING, "updated_at": now}
+        fields: dict[str, Any] = {
+            "status": STATUS.PUBLISHING,
+            "updated_at": now,
+            "error": "",
+            "error_stage": "",
+        }
         if manual:
             fields["held"] = False
         won = SocialPost.objects.filter(pk=post.pk, status=post.status).update(**fields)
@@ -558,6 +589,8 @@ def _unclaimable_message(post: SocialPost) -> str:
         return MSG_PUBLISHING
     if post.status == STATUS.READY and post.held:
         return "Held."
+    if post.status == STATUS.FAILED:
+        return MSG_CANNOT_RETRY
     return MSG_NOTHING_TO_PUBLISH
 
 
@@ -583,9 +616,11 @@ def publish_post_task(post_id: int) -> str:
 def publish_now(post_id: int) -> Outcome:
     """Staff's Publish now (and Retry Facebook): queue the publish if it can go.
 
-    ``READY`` (held or not) and ``PARTIAL`` are queued; ``PENDING`` answers
-    "Images not ready" and changes nothing; ``PUBLISHED`` and the rest are
-    no-ops. The task claims the row itself, so pressing twice posts once.
+    ``READY`` (held or not), ``PARTIAL`` and a ``FAILED`` row
+    ``is_retriable`` accepts (Retry) are queued; ``PENDING`` answers "Images
+    not ready" and changes nothing; ``PUBLISHED`` and the rest are no-ops.
+    The task claims the row itself, so pressing twice posts once, and a
+    retry resumes from the saved ids, so Instagram is never posted twice.
 
     Args:
         post_id: The row.
@@ -599,15 +634,13 @@ def publish_now(post_id: int) -> Outcome:
 
     """
     post = SocialPost.objects.get(pk=post_id)
-    if post.status not in {STATUS.READY, STATUS.PARTIAL}:
+    if post.status not in {STATUS.READY, STATUS.PARTIAL} and not is_retriable(post):
         return Outcome(post, _unclaimable_message(post), changed=False)
     if missing_settings():
         return Outcome(post, MSG_NOT_CONFIGURED, changed=False)
+    before = post.updated_at
     publish_post_task.enqueue(post.pk)
     post.refresh_from_db()
-    message = (
-        post.get_status_display()
-        if post.status not in {STATUS.READY, STATUS.PARTIAL}
-        else "Queued."
-    )
+    # Untouched: the task is still waiting on the worker.
+    message = "Queued." if post.updated_at == before else post.get_status_display()
     return Outcome(post, message, changed=True)

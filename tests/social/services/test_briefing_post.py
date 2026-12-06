@@ -581,3 +581,72 @@ class TestDeadline:
         post = SocialPostFactory.create(held=True)
         assert not briefing_post.mark_deadline_failed(post).changed
         assert _reload(post).status == STATUS.PENDING
+
+
+@pytest.mark.django_db
+class TestRetryFailed:
+    """Publish now on a FAILED row whose Instagram or Facebook step failed."""
+
+    def test_retry_after_instagram_failure_reuses_saved_containers(
+        self, fake_graph: FakeGraph
+    ) -> None:
+        """The four child ids are reused; the error is cleared; it publishes."""
+        post = SocialPostFactory.create(ready=True)
+        _publish(post, FakeGraph(fail={"carousel"}))
+        failed = _reload(post)
+        assert failed.status == STATUS.FAILED
+        assert failed.error_stage == STAGE.INSTAGRAM
+        assert briefing_post.is_retriable(failed)
+        assert failed.ig_container_ids == ["child-1", "child-2", "child-3", "child-4"]
+
+        outcome = briefing_post.publish_now(post.pk)
+        assert outcome.changed
+        assert "child" not in fake_graph.steps()
+        assert fake_graph.steps()[0] == "carousel"
+        stored = _reload(post)
+        assert stored.status == STATUS.PUBLISHED
+        assert stored.error == ""
+        assert stored.error_stage == ""
+
+    def test_the_claim_clears_the_last_error(self) -> None:
+        """A won claim starts the retry with no error recorded."""
+        post = SocialPostFactory.create(
+            ready=True,
+            status=STATUS.FAILED,
+            error_stage=STAGE.INSTAGRAM,
+            error="publish refused",
+        )
+        claimed = briefing_post.claim(post.pk, manual=True)
+        assert claimed is not None
+        stored = _reload(post)
+        assert stored.status == STATUS.PUBLISHING
+        assert (stored.error, stored.error_stage) == ("", "")
+
+    @pytest.mark.parametrize("stage", [STAGE.RENDER, STAGE.DEADLINE])
+    def test_render_and_deadline_failures_are_refused(
+        self, fake_graph: FakeGraph, stage: str
+    ) -> None:
+        """No images were made: nothing to retry, nothing called."""
+        post = SocialPostFactory.create(
+            ready=True, status=STATUS.FAILED, error_stage=stage, error="x"
+        )
+        outcome = briefing_post.publish_now(post.pk)
+        assert not outcome.changed
+        assert outcome.message == briefing_post.MSG_CANNOT_RETRY
+        assert fake_graph.calls == []
+        assert _reload(post).status == STATUS.FAILED
+        assert briefing_post.claim(post.pk, manual=True) is None
+
+    def test_a_failed_row_without_images_is_refused(self) -> None:
+        """An Instagram failure with no images saved is not retriable."""
+        post = SocialPostFactory.create(
+            status=STATUS.FAILED, error_stage=STAGE.INSTAGRAM, image_urls=[]
+        )
+        assert not briefing_post.is_retriable(post)
+
+    def test_the_scheduler_never_retries_a_failed_row(self) -> None:
+        """Retry is a person's call."""
+        post = SocialPostFactory.create(
+            ready=True, status=STATUS.FAILED, error_stage=STAGE.INSTAGRAM
+        )
+        assert briefing_post.claim(post.pk, manual=False) is None

@@ -192,7 +192,9 @@ class TestDashboard:
 class TestActions:
     """partials/_social/<id>/<action>/."""
 
-    @pytest.mark.parametrize("action", ["hold", "release", "publish", "retry-facebook"])
+    @pytest.mark.parametrize(
+        "action", ["hold", "release", "publish", "retry-facebook", "retry"]
+    )
     def test_without_htmx_is_400(self, staff_client: Client, action: str) -> None:
         """A plain POST is refused, and nothing changes."""
         post = SocialPostFactory.create(ready=True)
@@ -202,7 +204,9 @@ class TestActions:
         assert post.held is False
         assert post.status == STATUS.READY
 
-    @pytest.mark.parametrize("action", ["hold", "release", "publish", "retry-facebook"])
+    @pytest.mark.parametrize(
+        "action", ["hold", "release", "publish", "retry-facebook", "retry"]
+    )
     def test_non_staff_is_refused(self, action: str) -> None:
         """A signed-in reader is sent to the admin login; nothing changes."""
         post = SocialPostFactory.create(ready=True)
@@ -274,5 +278,44 @@ class TestActions:
         )
         staff_client.post(_action(post, "retry-facebook"), **HTMX)
         assert "child" not in graph.steps()
+        post.refresh_from_db()
+        assert post.status == STATUS.PUBLISHED
+
+
+class TestRetryButton:
+    """Retry on a FAILED row whose Instagram or Facebook step failed."""
+
+    def test_shown_for_an_instagram_failure(self, staff_client: Client) -> None:
+        """Labelled Retry, posting to the retry action."""
+        post = SocialPostFactory.create(
+            ready=True,
+            status=STATUS.FAILED,
+            error_stage=SocialPost.ERROR_STAGE.INSTAGRAM,
+            error="publish refused",
+        )
+        html = staff_client.get(DASHBOARD).content.decode()
+        assert _action(post, "retry") in html
+        assert "Retry" in html
+
+    @pytest.mark.parametrize("stage", ["RENDER", "DEADLINE"])
+    def test_hidden_for_render_and_deadline(
+        self, staff_client: Client, stage: str
+    ) -> None:
+        """No images to post: no Retry."""
+        post = SocialPostFactory.create(
+            ready=True, status=STATUS.FAILED, error_stage=stage, error="x"
+        )
+        html = staff_client.get(DASHBOARD).content.decode()
+        assert _action(post, "retry") not in html
+
+    def test_retry_publishes(self, staff_client: Client, graph: FakeGraph) -> None:
+        """Pressed: the row goes out."""
+        post = SocialPostFactory.create(
+            ready=True,
+            status=STATUS.FAILED,
+            error_stage=SocialPost.ERROR_STAGE.INSTAGRAM,
+            error="publish refused",
+        )
+        staff_client.post(_action(post, "retry"), **HTMX)
         post.refresh_from_db()
         assert post.status == STATUS.PUBLISHED

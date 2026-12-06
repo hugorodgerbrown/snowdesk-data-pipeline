@@ -11,7 +11,9 @@ else links to the slide pages; a skipped day has neither.
 Context:
   row — ``_row_context``: ``post`` (with its resort), ``notice`` (what the
         last action did), ``slide_numbers`` and the ``can_hold`` /
-        ``can_publish`` / ``can_retry_facebook`` flags.
+        ``can_publish`` / ``can_retry_facebook`` / ``can_retry`` flags.
+        Retry is Publish now on a FAILED row whose Instagram or Facebook
+        step failed; it resumes from the saved Meta ids.
 {% endcomment %}
 {% with post=row.post %}
     <article class="bg-card border border-border rounded-card p-4 space-y-3" data-status="{{ post.status }}">
@@ -91,7 +93,7 @@ Context:
                 {% endif %}
             </p>
         {% endif %}
-        {% if row.can_hold or post.held or row.can_publish or row.can_retry_facebook %}
+        {% if row.can_hold or post.held or row.can_publish or row.can_retry_facebook or row.can_retry %}
             <div class="flex flex-wrap gap-2">
                 {% if row.can_hold %}
                     {% trans "Hold" as hold_label %}
@@ -112,6 +114,11 @@ Context:
                     {% trans "Retry Facebook" as retry_label %}
                     {% url 'social:post_action' post.pk 'retry-facebook' as retry_url %}
                     {% include "social/partials/_post_action.html" with post=post url=retry_url label=retry_label variant="primary" action="retry-facebook" %}
+                {% endif %}
+                {% if row.can_retry %}
+                    {% trans "Retry" as retry_failed_label %}
+                    {% url 'social:post_action' post.pk 'retry' as retry_failed_url %}
+                    {% include "social/partials/_post_action.html" with post=post url=retry_failed_url label=retry_failed_label variant="primary" action="retry" %}
                 {% endif %}
             </div>
         {% endif %}
