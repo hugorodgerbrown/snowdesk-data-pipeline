@@ -1687,7 +1687,9 @@ class SocialPostFactory(factory.django.DjangoModelFactory[SocialPost]):
             ),
         )
 
-    day = factory.Sequence(lambda n: datetime.date(2026, 12, 1) - datetime.timedelta(days=n))
+    day = factory.Sequence(
+        lambda n: datetime.date(2026, 12, 1) - datetime.timedelta(days=n)
+    )
     resort = factory.SubFactory(ResortFactory)
     status = SocialPost.STATUS.PENDING
     caption = "Verbier · Mon 7 Dec\n\n#verbier #skitouring"
