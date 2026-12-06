@@ -358,6 +358,16 @@ runs Publish now):
 To pause posting, turn `schedule_publish_social_briefing` off, or Hold the
 day on `/_social/`.
 
+With `ADMINS` empty nobody is mailed about a failure: a warning is logged,
+and the row is not marked as told, so a later failure still mails once
+`ADMINS` is set.
+
+**A crash can post to Facebook twice.** If the process dies between Meta
+accepting the Facebook `/feed` post and its id being saved, the row has no
+post id and a retry posts to the Page again; delete the duplicate by hand.
+Instagram is protected: Meta refuses to publish the same container twice, and
+the container ids are saved before publishing.
+
 ## Cutting a release
 
 Releasing is two commands and one click.

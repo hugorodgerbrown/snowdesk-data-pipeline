@@ -21,20 +21,25 @@ idempotent for that day:
    (`apps/social/rotation.py`, by the day's ordinal), passing any resort whose
    region has no `RegionDayRating` with a `source_bulletin` that day, and
    writes a `SocialPost` `PENDING` with the caption, or `SKIPPED`.
-2. **Render** — `.github/workflows/social-briefing.yml`, at 05:20 and 06:20
-   UTC (one is 07:20 in Zurich in either season). `bin/render-social-briefing`
+2. **Render** — `.github/workflows/social-briefing.yml`, at 05:20, 06:20 and
+   07:20 UTC: in either season a first run at 07:20 in Zurich and a retry at
+   08:20. `bin/render-social-briefing`
    reads `GET /api/social/briefing/<date>/`, screenshots the four public slide
    pages with Playwright at 1080 × 1350 as JPEG, uploads them with `aws s3 cp`
    to the R2 bucket `snowdesk-social` behind its public domain
    (`SOCIAL_IMAGE_BASE_URL`), and reports `POST …/<id>/ready/` (`READY`) or
-   `…/<id>/failed/` (`FAILED` at render).
+   `…/<id>/failed/`. A failed render records the error at `RENDER` and
+   leaves the row `PENDING`, so the next run renders it again.
 3. **Publish** — `publish_social_briefing --commit` at 08:15, 08:35 and 08:55
    Europe/Zurich (the last with `--final`). Instagram first, as a four-slide
    carousel; then the Facebook Page, as a four-photo post; both through
    `apps/social/services/meta.py` on the Graph API.
 
 `/_social/` shows staff the last fourteen days and four actions — Hold,
-Release, Publish now and Retry Facebook — as htmx posts.
+Release, Publish now, Retry Facebook and Retry — as htmx posts. Retry is
+Publish now on a `FAILED` row whose Instagram or Facebook step failed and
+whose images exist; it resumes from the saved Meta ids. A row that failed at
+render or at the deadline cannot be retried.
 
 Rules that hold throughout:
 
@@ -52,7 +57,12 @@ Rules that hold throughout:
   live leaves `PARTIAL` ("Posted to Instagram only") with Retry Facebook.
 - **Every failure reaches Hugo once per row**: `logger.error` (Sentry) and
   `mail_admins`, guarded by `admins_notified_at`. A failed scheduled render
-  also opens one GitHub issue.
+  also opens one GitHub issue. With `ADMINS` empty nobody is mailed: a
+  warning is logged and `admins_notified_at` stays empty.
+- **Facebook can post twice; Instagram cannot.** A crash between Meta
+  accepting the Facebook `/feed` post and its id being saved leaves no id, so
+  a retry posts to the Page again. Instagram is protected: Meta refuses to
+  publish the same container twice.
 - **Nothing posts by default.** The three scheduler switches deploy off, and
   with the Meta settings empty every command exits non-zero naming them.
 
@@ -66,8 +76,9 @@ so the slides it photographs are the same pages staff preview. Django keeps the 
 posting because the schedule, the claim, the staff page and the Meta token
 all live there; CI only makes files and reports.
 
-Two UTC crons rather than one because GitHub's cron has no time zone. The
-one that is not 07:20 in Zurich finds no `PENDING` row and exits cleanly.
+Three UTC crons because GitHub's cron has no time zone. Every season gets a
+first render at 07:20 Zurich time and a retry an hour later; a run that finds
+no `PENDING` row (not prepared yet, already rendered) exits cleanly.
 
 R2 rather than Django's media storage because Meta fetches the images from a
 public URL at publish time, and the bucket's own domain keeps that traffic
@@ -79,8 +90,8 @@ off the site.
   `SOCIAL_IMAGE_BASE_URL`) and the Render environment (`META_*`,
   `SOCIAL_RENDER_TOKEN`, `SOCIAL_IMAGE_BASE_URL`, `ADMINS`); the switches go
   on last. Setup: [`docs/deployment.md`](../deployment.md#social-briefing-publishing).
-- A render that misses 08:55 fails the day (`DEADLINE`); there is no later
-  catch-up. A held day can still go out by hand.
+- A row still `PENDING` at 08:55 fails the day (`DEADLINE`), whatever the
+  render runs reported; there is no later catch-up. A held day can still go out by hand.
 - The Meta Page token is checked daily (`check_social_token`); a token that
   expires needs minting by hand.
 - Adding a resort to the rotation is a slug in `ROTATION` and its cover
