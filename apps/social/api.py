@@ -10,7 +10,9 @@ empty ``SOCIAL_RENDER_TOKEN`` refuses every call.
   row, the resort the rotation would pick (``"preview": true``). Writes
   nothing, ever.
 - ``POST /api/social/briefing/<id>/ready/`` — ``{"image_urls": [4 URLs]}``
-  moves the row ``PENDING → READY``.
+  moves the row ``PENDING → READY``. Every URL must sit under
+  ``SOCIAL_IMAGE_BASE_URL``; with that setting empty the call is refused
+  with a 409, as Meta could be pointed at any host.
 - ``POST /api/social/briefing/<id>/failed/`` — ``{"stage": "render",
   "message": "…"}`` records the error at ``RENDER`` and mails admins once;
   the row stays ``PENDING`` so the next render run retries it.
@@ -135,7 +137,7 @@ def _image_urls_problem(urls: object) -> str | None:
 
     Returns:
         An error message, or None when they are four https URLs under
-        ``SOCIAL_IMAGE_BASE_URL`` (when it is set).
+        ``SOCIAL_IMAGE_BASE_URL``, which the caller has checked is set.
 
     """
     if not isinstance(urls, list) or len(urls) != SLIDE_COUNT:
@@ -147,7 +149,7 @@ def _image_urls_problem(urls: object) -> str | None:
         parts = urlsplit(url)
         if parts.scheme != "https" or not parts.hostname:
             return f"{url!r} is not an https URL"
-        if base and not url.startswith(f"{base}/"):
+        if not url.startswith(f"{base}/"):
             return f"{url!r} is not under SOCIAL_IMAGE_BASE_URL"
     return None
 
@@ -200,9 +202,15 @@ def briefing_ready(request: HttpRequest, pk: int) -> HttpResponse:
 
     Returns:
         The row as JSON; 400 for a bad body, 404 for no row, 409 when the
-        row is past ``PENDING``.
+        row is past ``PENDING`` or ``SOCIAL_IMAGE_BASE_URL`` is not set.
 
     """
+    if not settings.SOCIAL_IMAGE_BASE_URL.rstrip("/"):
+        logger.error("Social briefing: ready refused, SOCIAL_IMAGE_BASE_URL is not set")
+        return JsonResponse(
+            {"error": "SOCIAL_IMAGE_BASE_URL is not set; no image URL can be accepted"},
+            status=409,
+        )
     body = _body(request)
     if body is None:
         return _bad("body must be a JSON object")

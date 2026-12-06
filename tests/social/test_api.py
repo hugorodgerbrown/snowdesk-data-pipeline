@@ -4,7 +4,7 @@ tests/social/test_api.py — The render job's endpoints (SNOW-1631).
 Covers ``apps/social/api.py``: 401 without the bearer token, with the wrong
 one, and whenever ``SOCIAL_RENDER_TOKEN`` is empty; the GET writing nothing,
 including the rotation preview when the day has no row; 400 on a bad
-payload; ``PENDING → READY``; the failure callback recording the error at RENDER (the row stays
+payload; 409 when ``SOCIAL_IMAGE_BASE_URL`` is empty; ``PENDING → READY``; the failure callback recording the error at RENDER (the row stays
 PENDING for the next run) and mailing admins; 409 when the row is past PENDING; 404 for no row.
 """
 
@@ -183,6 +183,17 @@ class TestReady:
         assert response.status_code == 400
         post.refresh_from_db()
         assert post.status == STATUS.PENDING
+
+    def test_an_empty_image_base_refuses_every_url(self, settings: Settings) -> None:
+        """No SOCIAL_IMAGE_BASE_URL: 409 naming it, and the row stays PENDING."""
+        settings.SOCIAL_IMAGE_BASE_URL = ""
+        post = SocialPostFactory.create(day=DAY)
+        response = _post("api_briefing_ready", post.pk, {"image_urls": URLS}, **_auth())
+        assert response.status_code == 409
+        assert "SOCIAL_IMAGE_BASE_URL" in response.json()["error"]
+        post.refresh_from_db()
+        assert post.status == STATUS.PENDING
+        assert post.image_urls == []
 
     def test_past_pending_is_409(self) -> None:
         """A published row is not made READY again."""
