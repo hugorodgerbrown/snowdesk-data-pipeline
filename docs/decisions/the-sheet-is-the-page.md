@@ -1,8 +1,8 @@
 ---
 name: the-sheet-is-the-page
-description: Region and resort pages and map sheets share one body (_region_body.html, _resort_body.html, in_map); resort_date URL
+description: Region page and sheet share one body (_region_body.html); resort page and sheet share sections (_resort_conditions.html); resort_date
 status: current
-last-reviewed: 2026-10-29
+last-reviewed: 2026-12-06
 ---
 
 # The sheet is the page
@@ -43,6 +43,34 @@ The sheet follows the map's day, so **the resort page takes a day too**:
 `/resorts/<slug>/<YYYY-MM-DD>/` (`resort_date`). The bare URL is today, the
 dated URL for today redirects to it, and any other day is `noindex`.
 
+## Amended: the resort page and sheet share sections, not their order (SNOW-1627, 6 Dec 2026)
+
+The resort page became a stand-alone page about the resort, to the design
+Hugo signed off on 6 Dec 2026: a breadcrumb, a lede, "At a glance", a still
+map, "About", the conditions, "Resorts nearby". It reads on its own to a
+person and to a search engine, and leads with what the resort is, where the
+sheet leads with the day's conditions. So `public/resort.html` no longer
+includes `_resort_body.html`; it lays out its own sections.
+
+The rule this record exists for still holds: **a fact about a resort is
+said in one place**. Each section the two containers both show is one
+partial they both include:
+
+| Section | Partial | Sheet | Page |
+|---|---|---|---|
+| Region row and forecast | `public/partials/_resort_conditions.html` | first | after About, under "Conditions · <day>" |
+| Facts | `public/partials/_resort_facts_list.html` (formatted by `resort_facts`) | folded, all of them | glance strip (`_resort_glance.html`) and About; never the notes |
+
+`_resort_body.html` is now the sheet's alone, and the sheet is unchanged.
+What only the page shows — the breadcrumb, lede, glance strip, map card and
+nearby resorts — is built in `bulletin_panels` (`resort_breadcrumb`,
+`resort_lede`, `resort_glance_facts`, `resort_about_facts`,
+`resort_nearby`). What only the sheet shows is the status ladder: on the
+page the dashes and the lede say what is known. A new fact goes in the
+shared partial when both should show it, and in one container's
+composition only when it belongs to that one; the region side keeps one
+body.
+
 ## Why
 
 On a phone the sheet at full height already filled the screen, so "Open
@@ -54,8 +82,9 @@ split.
 
 ## Consequences
 
-- **A fact about a region or a resort is added to its body**, never to the
-  page or the sheet alone. Both containers then show it.
+- **A fact about a region is added to its body**, never to the page or the
+  sheet alone. Both containers then show it. A fact about a resort is added
+  to the section partial both include (SNOW-1627, above).
 - The sheets' own links onward ("Open bulletin", "Read the bulletin",
   "View resort") are gone; the body's own links stay — the resort body's
   region row leads to the region.
