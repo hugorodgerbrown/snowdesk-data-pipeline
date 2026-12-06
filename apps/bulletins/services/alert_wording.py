@@ -599,7 +599,9 @@ def trend(change: BulletinChange) -> str:
 
     Returns:
         "up from Moderate", "up from 2−" for a move within a level,
-        "down from …", "no change", or "" with nothing to compare against.
+        "down from …", or "" when it held or there is nothing to compare
+        against: "no change" read as unclear beside a level (Hugo,
+        2026-12-06), so a held level says nothing.
 
     """
     current, previous = change.current, change.previous
@@ -610,7 +612,7 @@ def trend(change: BulletinChange) -> str:
     elif change.subdivision_moved:
         values = {"level": level_figure(previous) or level_word(previous)}
     else:
-        return _("no change")
+        return ""
     if change.rating_direction > 0 or (
         not change.rating_direction and current.rank > previous.rank
     ):
@@ -1133,8 +1135,8 @@ def email_preheader(rows: list[dict[str, str | int]], release_line: str) -> str:
     Write the inbox preview line, led by the first place in order.
 
     "Considerable (3) in Verbier, up from Moderate. SLF released it at 16:00."
-    The level's move is named only when it went up or down; "no change"
-    and nothing to compare against leave it out.
+    The level's move is named only when it went up or down; a row from a
+    task queued before 2026-12-06 may still carry "no change", left out.
 
     Args:
         rows: The email's rows (:func:`email_rows`), at least one.

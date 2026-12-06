@@ -563,7 +563,7 @@ class TestPagePhrases:
             (state("considerable"), state("moderate"), "down from Considerable"),
             (state("moderate", "-"), state("moderate"), "up from 2−"),
             (state("moderate", "+"), state("moderate", "-"), "down from 2+"),
-            (state("moderate"), state("moderate"), "no change"),
+            (state("moderate"), state("moderate"), ""),
         ],
     )
     def test_trend(

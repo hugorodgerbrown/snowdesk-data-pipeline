@@ -58,7 +58,7 @@ TITLE = "Bulletins for your 4 places"
 BODY = "Andermatt, Engelberg, Montana, Anzère and Verbier. Valid from Thursday."
 URL = "/map/?d=2026-11-13"
 ISSUED = datetime.datetime(2026, 11, 12, 16, 0, tzinfo=datetime.UTC)
-RELEASE_LINE = "Released by SLF at 17:00 Alps time"
+RELEASE_LINE = "Released by SLF at 17:00 CET"
 
 
 def push_title(day: datetime.date | None = None) -> str:
