@@ -331,7 +331,7 @@ class TestResortDetailFavouriteState:
             f"{reverse('accounts:sign_in')}?next={resort.get_absolute_url()}"
         )
         assert link.group(2) == "Save resort"
-        assert "rounded-pill" in link.group(3)
+        assert "rounded-full" in link.group(3)
         assert "<svg" in link.group(4)
         assert "Save resort" not in _text(link.group(4))
 
