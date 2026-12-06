@@ -394,6 +394,19 @@ Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
 
+## Requested — 2026-12-06 (competitor-scan routine)
+
+All failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
+not a site's own 403. `www.tirol.gv.at` failed again and is already
+requested under 2026-11-15.
+
+- `powdercanada.com` — ski news site carrying the Avalanche Canada new-app
+  launch (Dec 2026). Add `powdercanada.com` and `*.powdercanada.com`.
+- `snoriderswest.com` — coverage of the same launch. Add
+  `snoriderswest.com` and `*.snoriderswest.com`.
+- `tt.com` — Tiroler Tageszeitung, carrying the Euregio avalanche report's
+  2026/27 relaunch. Add `tt.com` and `*.tt.com`.
+
 ## Requested — 2026-11-29 (competitor-scan routine)
 
 Both failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
