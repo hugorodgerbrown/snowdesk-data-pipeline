@@ -283,6 +283,7 @@ INSTALLED_APPS = [
     "apps.trips",
     "apps.downloads",
     "apps.feedback",
+    "apps.social",
     "apps.mcp_server",
     "apps.data_feed",
     # SNOW-1540: the GPX Explorer, served on its own host (EXPLORER_HOST).
@@ -1536,6 +1537,37 @@ FEEDBACK_NOTIFY_EMAIL = config("FEEDBACK_NOTIFY_EMAIL", default="")
 # SNOW-1503: the Reply-To on bulletin alert emails, so replying to an alert
 # is feedback too (feedback@snowdesk.info in production). Empty adds none.
 ALERTS_REPLY_TO_EMAIL = config("ALERTS_REPLY_TO_EMAIL", default="")
+
+# SNOW-1631: who ``mail_admins`` reaches — the social briefing's failure and
+# token warnings. Comma-separated addresses; empty (the default) sends none.
+# Nothing in LOGGING mails admins, so setting it adds no error emails.
+ADMINS = [
+    address.strip().lower()
+    for address in config("ADMINS", default="", cast=Csv())
+    if address.strip()
+]
+
+# ---------------------------------------------------------------------------
+# Social briefing publishing (SNOW-1631)
+# ---------------------------------------------------------------------------
+# The daily carousel posts to Instagram and the Facebook Page through Meta's
+# Graph API (apps/social/services/meta.py). Every value is empty by default:
+# with any of the first three empty, every social command exits non-zero
+# with a message naming it, and nothing is posted. See docs/deployment.md.
+META_PAGE_ID = config("META_PAGE_ID", default="")
+META_IG_USER_ID = config("META_IG_USER_ID", default="")
+META_PAGE_TOKEN = config("META_PAGE_TOKEN", default="")
+META_GRAPH_VERSION = config("META_GRAPH_VERSION", default="v26.0")
+# The bearer token GitHub Actions' render job presents to /api/social/. Empty
+# refuses every call.
+SOCIAL_RENDER_TOKEN = config("SOCIAL_RENDER_TOKEN", default="")
+# The public origin of the R2 bucket snowdesk-social; a "ready" callback's
+# image URLs must start with it. Empty accepts any https URL.
+SOCIAL_IMAGE_BASE_URL = config("SOCIAL_IMAGE_BASE_URL", default="")
+# The staff page (/_social/) shows the uploaded slides as thumbnails, so the
+# bucket's origin joins img-src when it is set.
+if SOCIAL_IMAGE_BASE_URL:
+    CSP_DEFAULTS["img-src"].append(basemap_origin(SOCIAL_IMAGE_BASE_URL))
 
 # ---------------------------------------------------------------------------
 # Map — basemap style JSON URL consumed by MapLibre on /map/
