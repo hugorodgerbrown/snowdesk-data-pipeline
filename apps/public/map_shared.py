@@ -131,6 +131,34 @@ def map_beyond_switzerland_contours_enabled(request: HttpRequest) -> bool:
     return bool(waffle.flag_is_active(request, "map_beyond_switzerland_contours"))
 
 
+def beyond_switzerland_context(request: HttpRequest) -> dict[str, Any]:
+    """Return what a map needs to draw the winter style past the border.
+
+    The same switch and URLs as /map/ (``apps.map.views``, SNOW-1460 and
+    SNOW-1533), rendered by ``explorer/partials/_beyond_switzerland_attrs.html``
+    on the element ``map_beyond_switzerland.js`` attaches to. Without them a
+    map outside Switzerland on the winter basemap is blank. The GPX Explorer
+    (SNOW-1540) and the resort page's map card (SNOW-1627) use it. Always on
+    since SNOW-1615; only the contour lines keep a kill switch. No relief
+    tuning: that panel is /map/'s, for staff.
+
+    Args:
+        request: The current request.
+
+    Returns:
+        The contours switch, the OpenFreeMap style URL (the OpenStreetMap
+        data source past the border) and the DEM tile URL.
+
+    """
+    return {
+        "map_beyond_switzerland_contours": map_beyond_switzerland_contours_enabled(
+            request
+        ),
+        "osm_style_url": settings.OPENFREEMAP_STYLE_URL,
+        "map_3d_dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+    }
+
+
 def trip_url_templates() -> dict[str, Any]:
     """Build the map's context for the trip deep links (SNOW-828).
 

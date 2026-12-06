@@ -26,6 +26,7 @@ from waffle.testutils import override_flag
 
 from apps.public.map_shared import (
     basemap_context,
+    beyond_switzerland_context,
     map_3d_view_enabled,
     map_beyond_switzerland_contours_enabled,
     map_modes_enabled,
@@ -149,6 +150,22 @@ def test_beyond_switzerland_contours_follow_their_flag(
     request = _request(rf, signed_in=signed_in)
     with override_flag("map_beyond_switzerland_contours", active=flag):
         assert map_beyond_switzerland_contours_enabled(request) is flag
+
+
+@pytest.mark.django_db
+def test_beyond_switzerland_context_is_the_switch_and_the_urls(
+    rf: RequestFactory,
+) -> None:
+    """The contours switch and the two tile URLs map_beyond_switzerland.js reads."""
+    request = _request(rf, signed_in=False)
+    with override_flag("map_beyond_switzerland_contours", active=True):
+        context = beyond_switzerland_context(request)
+
+    assert context == {
+        "map_beyond_switzerland_contours": True,
+        "osm_style_url": settings.OPENFREEMAP_STYLE_URL,
+        "map_3d_dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
+    }
 
 
 def test_basemap_context_is_the_whole_catalogue_and_the_default() -> None:

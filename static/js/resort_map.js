@@ -21,6 +21,15 @@
  * basemap's credit; the server writes the default's, and this module swaps
  * in the resolved one's from the payload's `credits`.
  *
+ * ## Past the Swiss border
+ *
+ * The default winter basemap is swisstopo's, blank outside Switzerland. As
+ * the GPX Explorer does, the map is handed to `map_beyond_switzerland.js`
+ * (`self.pwaBeyondSwitzerlandAttach`) with the container, which carries the
+ * same data-* URLs as /map/'s `#map`; it splices the OpenStreetMap layers
+ * and relief in on every style load. A resort in France, Austria or Italy
+ * gets a map like the full map's.
+ *
  * ## The ⓘ inside a link
  *
  * The attribution control lives inside the card's link, so a tap on it
@@ -198,6 +207,11 @@
     var map = new maplibre.Map(mapOptions(container, style, payload));
     collapseAttribution(map);
     new maplibre.Marker().setLngLat(payload.center).addTo(map);
+    // The winter style past the Swiss border, as in the GPX Explorer:
+    // without it a resort in France, Austria or Italy sits on a blank map.
+    // Nothing when the script is absent or the container has no style URL.
+    var attach = /** @type {any} */ (self).pwaBeyondSwitzerlandAttach;
+    if (typeof attach === 'function') attach(map, container);
 
     var link = /** @type {?HTMLElement} */ (container.closest('a'));
     if (link) keepControlClicks(link);

@@ -267,9 +267,11 @@ keys by ``bulletin_panels.build_resort_body``, documented in
     <script defer src="{% static 'js/share.js' %}"></script>
     <script defer src="{% static 'js/resort_share.js' %}"></script>
     {% if map_payload %}
-        {# The map card: MapLibre, the basemap resolver, then the card. #}
+        {# The map card: MapLibre, the basemap resolver, the winter style #}
+        {# past the Swiss border, then the card, which attaches it.        #}
         <script defer src="{% static 'js/maplibre-gl.min.js' %}"></script>
         <script defer src="{% static 'js/basemap_style_core.js' %}"></script>
+        {% include "explorer/partials/_beyond_switzerland_scripts.html" %}
         <script defer src="{% static 'js/resort_map.js' %}"></script>
     {% endif %}
 {% endblock %}

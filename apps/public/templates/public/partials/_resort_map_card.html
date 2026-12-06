@@ -33,6 +33,12 @@ Context:
                  credit}}`` (``views.resort_detail``).
   basemaps, default_basemap_key — the catalogue the reader's basemap is
                  resolved against (``map_shared.basemap_context``).
+  map_beyond_switzerland_contours, osm_style_url, map_3d_dem_tile_url —
+                 the winter style past the Swiss border
+                 (``map_shared.beyond_switzerland_context``), rendered on the
+                 map container by ``_beyond_switzerland_attrs.html``, which
+                 resort_map.js hands to ``map_beyond_switzerland.js``: without
+                 it a resort in France, Austria or Italy sits on a blank map.
 {% endcomment %}
 {% url 'public:map' as map_url %}
 <section aria-labelledby="resort-map-heading" data-testid="resort-map">
@@ -50,6 +56,7 @@ Context:
                 class="h-56 w-full bg-bg sm:h-72"
                 data-resort-map
                 data-default-basemap-key="{{ default_basemap_key }}"
+                {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
             >
             </div>
         </a>

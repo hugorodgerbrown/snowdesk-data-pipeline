@@ -8,6 +8,8 @@
  *   - a missing or malformed payload draws nothing;
  *   - init draws one marker on the reader's stored basemap and names its
  *     credit in the sources line;
+ *   - init hands the map and its container to map_beyond_switzerland.js,
+ *     when that script is on the page;
  *   - a click on a MapLibre control does not follow the card's link.
  */
 
@@ -153,6 +155,23 @@ describe('init', () => {
     await core.init(document);
     expect(maplibre.made.maps[0].options.style).toBe(CATALOGUE.ign_plan);
     expect(document.querySelector('[data-resort-map-credit]').textContent).toBe('IGN');
+  });
+
+  it('attaches the winter style past the Swiss border to the map', async () => {
+    const calls = [];
+    self.pwaBeyondSwitzerlandAttach = (map, el) => {
+      calls.push({ map, el });
+      return null;
+    };
+    try {
+      render(PAYLOAD);
+      const map = await core.init(document);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].map).toBe(map);
+      expect(calls[0].el).toBe(document.querySelector('[data-resort-map]'));
+    } finally {
+      delete self.pwaBeyondSwitzerlandAttach;
+    }
   });
 });
 

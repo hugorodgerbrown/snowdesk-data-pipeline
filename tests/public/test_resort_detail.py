@@ -51,7 +51,7 @@ from typing import Any
 import pytest
 from django.conf import settings
 from django.db import connection
-from django.test import Client
+from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -1881,6 +1881,23 @@ class TestResortPageSections:
             assert f"js/{script}" in content
         assert "css/maplibre-gl.css" in content
         assert "(map)" in _text(_section(content, "resort-sources"))
+
+    @override_settings(OPENFREEMAP_STYLE_URL="https://tiles.example/styles/liberty")
+    def test_the_map_card_draws_the_winter_style_past_the_border(self) -> None:
+        """A resort outside Switzerland gets the OSM layers, not a blank map."""
+        resort = ResortFactory.create(name="Chamonix", latitude=45.92, longitude=6.87)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        container = re.search(r"<div[^>]*data-resort-map\b[^>]*>", content)
+        assert container is not None
+        assert 'data-osm-style-url="https://tiles.example/styles/liberty"' in (
+            container.group(0)
+        )
+        assert "js/osm_clip_worker.js" in container.group(0)
+        assert content.index("js/map_beyond_switzerland.js") < content.index(
+            "js/resort_map.js"
+        )
 
     def test_a_resort_with_no_pin_draws_no_map_card(self) -> None:
         """No pin, not on the map: no card, no MapLibre, no map credit."""

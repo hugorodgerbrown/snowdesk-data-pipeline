@@ -151,6 +151,7 @@ from .decorators import lowercase_region_id
 from .map_shared import (
     BASEMAP_CREDITS,
     basemap_context,
+    beyond_switzerland_context,
     map_3d_view_enabled,
     map_modes_enabled,
     offline_audit_context,
@@ -3660,6 +3661,10 @@ def resort_detail(
             else None
         ),
         **(basemap_context() if pin is not None else {}),
+        # The winter style past the Swiss border on the card's map, as in
+        # the GPX Explorer: without it a resort in France, Austria or Italy
+        # sits on a blank map under the default basemap.
+        **(beyond_switzerland_context(request) if pin is not None else {}),
         # The sources line's map credit until resort_map.js names the
         # reader's own basemap's.
         "map_credit": BASEMAP_CREDITS.get(settings.BASEMAP, ""),
