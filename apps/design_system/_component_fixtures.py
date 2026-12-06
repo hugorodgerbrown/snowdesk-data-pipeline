@@ -6376,3 +6376,155 @@ DAY_FIGURES_VARIANTS: tuple[dict[str, Any], ...] = (
         },
     },
 )
+
+
+# Social briefing slides (SNOW-1630) -------------------------------------------
+# ``public/social/_slide_*.html``: the daily Instagram carousel's four
+# 1080 × 1350 slides, drawn here scaled down (``thumb``). One frozen
+# ``Briefing`` per variant, built by hand rather than from the database.
+
+
+def _briefing_fixture(*, weather: bool = True, prose: bool = True) -> Any:
+    """Return a Verbier ``Briefing`` for the slide variants.
+
+    Args:
+        weather: False for a day with no forecast rows (every value "–").
+        prose: False for a bulletin with no snowpack text or notes.
+
+    Returns:
+        The ``Briefing``.
+
+    """
+    from apps.public.bulletin_panels import rm_elevation_bounds
+    from apps.public.social_briefing import (
+        MISSING,
+        Briefing,
+        BriefingLevel,
+        BriefingPoint,
+        BriefingProblem,
+        Sky,
+    )
+
+    glide = rm_elevation_bounds({"lower": None, "upper": 2600})
+    quiet = rm_elevation_bounds({"lower": 2200, "upper": None})
+    problems = (
+        BriefingProblem(
+            problem_type="gliding_snow",
+            name="Gliding snow",
+            icon="icons/eaws/avalanche_problems/Gliding-Snow.svg",
+            aspects=("E", "SE", "S", "SW", "W"),
+            aspect_text="All but N, NE, NW",
+            elevation=glide,
+            note=(
+                "On steep grassy slopes individual gliding avalanches are "
+                "possible. These can reach large size."
+            )
+            if prose
+            else "",
+            sentence="Gliding snow on all but N, NE, NW, below 2,600 m.",
+        ),
+        BriefingProblem(
+            problem_type="no_distinct_avalanche_problem",
+            name="No distinct problem",
+            icon="icons/eaws/avalanche_problems/No-Distinct-Avalanche-Problem.svg",
+            aspects=("N", "NE", "E", "W", "NW"),
+            aspect_text="All but SE, S, SW",
+            elevation=quiet,
+            note=(
+                "Dry avalanches can in very isolated cases be released in "
+                "near-surface layers."
+            )
+            if prose
+            else "",
+            sentence="No distinct problem on all but SE, S, SW, above 2,200 m.",
+        ),
+    )
+    sky = (
+        Sky(key="sunny", word="Sunny", icon="icons/weather/snowdesk/clear-day.svg")
+        if weather
+        else None
+    )
+    rows = (
+        ("top", "Mont Fort", "3,292 m", "−5°", "−7°", "26"),
+        ("mid", "Ruinettes", "2,177 m", "2°", "−1°", "27"),
+        ("base", "Verbier", "1,494 m", "4°", "−1°", "10"),
+    )
+    points = tuple(
+        BriefingPoint(
+            role=role,
+            name=name,
+            elevation=height,
+            high=high if weather else MISSING,
+            low=low if weather else MISSING,
+            wind=(
+                f"Gusts to {gust} km/h, from the E"
+                if weather
+                else "Gusts to – km/h, from the –"
+            ),
+            sky=sky if role == "base" else None,
+            has_weather=weather,
+        )
+        for role, name, height, high, low, gust in rows
+    )
+    return Briefing(
+        resort_name="Verbier",
+        resort_slug="verbier",
+        region_name="Martigny-Verbier",
+        day=datetime.date(2026, 12, 7),
+        day_label="Mon 7 Dec",
+        provider="SLF",
+        issued_at=datetime.datetime(2026, 12, 6, 16, 0, tzinfo=datetime.UTC),
+        issued_label="Sun 6 Dec 17:00",
+        valid_to_label="Mon 7 Dec 17:00",
+        level=BriefingLevel("moderate", "", "Moderate", "2"),
+        streak_days=11,
+        problems=problems,
+        headline=problems[0].sentence,
+        snowpack=(
+            "At elevated altitudes, snow depths are well above average for "
+            "the time of year. The snow layering is mostly favourable."
+        )
+        if prose
+        else "",
+        points=points,
+        sky=sky,
+        weather_sentence="Sunny, 4° in Verbier and −5° on Mont Fort."
+        if weather
+        else "",
+        sunshine="8 h" if weather else MISSING,
+        freezing_level="2,900 m" if weather else MISSING,
+        new_snow="0 cm" if weather else MISSING,
+        hero="social/briefing/verbier.jpg",
+        site_link="snowdesk.info/resorts/verbier",
+    )
+
+
+def _briefing_variants(
+    no_data_caption: str, **no_data: bool
+) -> tuple[dict[str, Any], ...]:
+    """Return a slide's two variants: a full day, and one with data missing."""
+    return (
+        {
+            "caption": "A Moderate day at Verbier",
+            "context": {"briefing": _briefing_fixture(), "thumb": True},
+        },
+        {
+            "caption": no_data_caption,
+            "context": {"briefing": _briefing_fixture(**no_data), "thumb": True},
+        },
+    )
+
+
+BRIEFING_COVER_VARIANTS = _briefing_variants(
+    "No forecast for the day: the weather line goes, the stats show –",
+    weather=False,
+)
+BRIEFING_PROBLEMS_VARIANTS = _briefing_variants(
+    "No provider notes: each card keeps its name and where", prose=False
+)
+BRIEFING_WEATHER_VARIANTS = _briefing_variants(
+    "No forecast rows: every point keeps its row with –", weather=False
+)
+BRIEFING_SNOWPACK_VARIANTS = _briefing_variants(
+    "No snowpack text: the quote is left out", prose=False
+)

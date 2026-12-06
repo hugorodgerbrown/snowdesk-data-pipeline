@@ -46,6 +46,10 @@ from apps.design_system._component_fixtures import (
     ASPECT_ELEVATION_VARIANTS,
     ASPECT_WHEEL_VARIANTS,
     ASSISTANT_EXCHANGE_VARIANTS,
+    BRIEFING_COVER_VARIANTS,
+    BRIEFING_PROBLEMS_VARIANTS,
+    BRIEFING_SNOWPACK_VARIANTS,
+    BRIEFING_WEATHER_VARIANTS,
     BULLETIN_HEADLINE_VARIANTS,
     BUTTON_VARIANTS,
     CALLOUT_VARIANTS,
@@ -3649,6 +3653,63 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         partial="includes/_day_figures.html",
         variants=DAY_FIGURES_VARIANTS,
         panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="briefing-cover",
+        label="Briefing slide: cover",
+        description=(
+            "Slide 1 of the daily Instagram briefing (SNOW-1630), the approved "
+            "Panorama cover: the resort's photograph "
+            "(static/social/briefing/<slug>.jpg, else _fallback.jpg) under the "
+            "Snowdesk and date pills, and a sheet with the resort, the REGION's level "
+            "named beside its region, the main problem's sentence, the weather line, "
+            "four stats and the sources. 1080 × 1350, drawn here at 30%."
+        ),
+        kind="components",
+        partial="public/social/_slide_cover.html",
+        variants=BRIEFING_COVER_VARIANTS,
+        panel_layout="two-col",
+    ),
+    FoundationCategory(
+        slug="briefing-problems",
+        label="Briefing slide: avalanche picture",
+        description=(
+            "Slide 2 of the daily briefing (SNOW-1630): the region's level with how "
+            "long it has held, then up to three problem cards, each with its EAWS "
+            "icon, the aspect-and-elevation row scaled up and the provider's note "
+            "quoted. The source line names the provider and the issue's Zurich times."
+        ),
+        kind="components",
+        partial="public/social/_slide_problems.html",
+        variants=BRIEFING_PROBLEMS_VARIANTS,
+        panel_layout="two-col",
+    ),
+    FoundationCategory(
+        slug="briefing-weather",
+        label="Briefing slide: weather by height",
+        description=(
+            "Slide 3 of the daily briefing (SNOW-1630): the Base point's sky word "
+            "(Sunny, Sunny spells, Cloudy, from the sunshine share of the daylight), "
+            "one row per forecast point highest first, and sunshine, freezing level "
+            "and new snow chips. A missing value reads –."
+        ),
+        kind="components",
+        partial="public/social/_slide_weather.html",
+        variants=BRIEFING_WEATHER_VARIANTS,
+        panel_layout="two-col",
+    ),
+    FoundationCategory(
+        slug="briefing-snowpack",
+        label="Briefing slide: snowpack",
+        description=(
+            "Slide 4 of the daily briefing (SNOW-1630): the provider's snowpack text "
+            "quoted with its issue time, the call to the map over the resort's "
+            "photograph, and the disclaimer."
+        ),
+        kind="components",
+        partial="public/social/_slide_snowpack.html",
+        variants=BRIEFING_SNOWPACK_VARIANTS,
+        panel_layout="two-col",
     ),
 )
 
