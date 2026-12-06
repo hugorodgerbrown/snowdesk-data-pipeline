@@ -441,9 +441,18 @@ class TestTheEmailCarriesNewSnow:
         html = html_of(message)
         assert "New snow" in html
         assert "35 cm by Monday. Danger rising to 4." in html
-        assert "icons/pwa/alert-level-4.png" in html
+        assert _tile("#ff0000", "#ffffff", "4").search(html)
+        assert 'title="Danger level 4"' in html
+        assert "alert-level-" not in html
         assert "Zermatt: 35 cm by Monday. Danger rising to 4." in message.body
         assert "See Monday's bulletins" in message.body
+
+    def test_a_line_with_no_level_has_a_neutral_tile(self) -> None:
+        """A place with no level on either day shows the unrated dash."""
+        rows = [{**snow_rows()[0], "level": 0}]
+        html = html_of(send_new(AccountFactory.create(), snow_rows=rows))
+        assert _tile("#f5f3ef", "#6b6860", "–").search(html)
+        assert "Danger level" not in html
 
     def test_a_powder_only_email(self) -> None:
         """No bulletin rows: the snow alone, opening the forecast."""

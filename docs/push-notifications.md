@@ -2,7 +2,7 @@
 name: push-notifications
 description: Web Push — VAPID keypair, /_push-demo/, Declarative Web Push, inactive_at, delivery receipts, retired devices, alert icons by danger level
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-06
 ---
 
 # Web Push notifications
@@ -602,8 +602,8 @@ Only browsers that draw a per-notification icon show them: Chrome on desktop
 and Android. iOS and macOS Safari show the app icon for every web push, and a
 declarative payload has no icon field, so `level` never reaches it
 (`_build_wire_payload` in `apps/accounts/push_service.py`). The alert email
-shows the same icon beside each rated place (`LEVEL_ICON_PATH` in
-`apps/accounts/services/alert_email.py`).
+draws no icon: each row leads with a tile in the level's EAWS colour holding
+the figure (`CHIP_COLOURS` in `apps/accounts/services/alert_email.py`).
 
 ---
 

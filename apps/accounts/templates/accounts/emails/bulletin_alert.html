@@ -7,8 +7,8 @@ fall ("Verbier" / "35 cm by Saturday. Danger rising to 3."), under the
 bulletin rows with a "New snow" heading, or alone in a powder-only email,
 whose button reads "See the forecast".
 
-SNOW-1576: a new-snow line leads with the push's alert icon for its level
-(``icon_url``, the tile in the level's EAWS colour); one with no level has none.
+A new-snow line leads with the same tile, holding its snow day's level
+(else today's), or "–" with none.
 
 SNOW-1552: one row per place. A 40 px tile in the level's EAWS colour holds
 the figure ("2", "2−", "–" unrated) and frees the row's full width for the
@@ -145,25 +145,22 @@ email: the title, the body and "Open the bulletin".
                                                 style="border: 1px solid #e8e8e8; border-radius: 8px; margin: 0 0 8px"
                                             >
                                                 <tr>
-                                                    {% if row.icon_url %}
-                                                        <td
-                                                            width="28"
-                                                            style="padding: 12px 0 12px 16px; vertical-align: middle"
+                                                    <td
+                                                        width="40"
+                                                        style="padding: 12px 0 12px 12px; vertical-align: top"
+                                                    >
+                                                        <div
+                                                            title="{{ row.chip }}"
+                                                            style="width: 40px; height: 40px; line-height: 40px; border-radius: 8px; text-align: center; font-size: 20px; font-weight: 700; white-space: nowrap; background: {{ row.chip_bg }}; color: {{ row.chip_fg }}"
                                                         >
-                                                            <img
-                                                                src="{{ row.icon_url }}"
-                                                                width="28"
-                                                                height="28"
-                                                                alt="{% blocktranslate with level=row.level %}Danger level {{ level }}{% endblocktranslate %}"
-                                                                style="display: block; border: 0"
-                                                            >
-                                                        </td>
-                                                    {% endif %}
-                                                    <td style="padding: 12px 16px; vertical-align: middle">
+                                                            {{ row.tile }}
+                                                        </div>
+                                                    </td>
+                                                    <td style="padding: 12px 16px 12px 12px; vertical-align: top">
                                                         <div style="font-size: 16px; font-weight: 600; color: #1a1916">
                                                             {{ row.label }}
                                                         </div>
-                                                        <div style="margin-top: 2px; font-size: 14px; color: #6b6860">
+                                                        <div style="margin-top: 4px; font-size: 14px; line-height: 1.4; color: #6b6860">
                                                             {{ row.line }}
                                                         </div>
                                                     </td>
