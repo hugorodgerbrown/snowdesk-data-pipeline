@@ -1,0 +1,69 @@
+{% load i18n %}
+{% comment %}
+public/partials/_resort_map_card.html — the resort page's "On the map" card
+(SNOW-1627).
+
+A still map centred on the resort's pin, with the pin, and a footer row
+"Open the map →". The map area is a link to ``/map/?resort=<slug>``, which
+flies the full map to the pin and opens the resort's sheet (SNOW-1161), so
+a tap anywhere on it opens the map at the resort. It replaces the header's
+"See on the map" button.
+
+The map is drawn by ``static/js/resort_map.js`` from the payload below
+(``json_script``: parsed, never executed, so the CSP needs no exception):
+MapLibre with no interaction and no keyboard handling — it is a picture,
+the page still scrolls past it — and its credits folded to the ⓘ, on the
+reader's own basemap (``basemap_style_core.resolveBasemap`` over the
+catalogue, the trip page's pattern). The container has an explicit height,
+which MapLibre needs; without JavaScript, or before it draws, it is an
+empty panel that still links to the map.
+
+The map link is taken out of the tab order and hidden from assistive
+technology: the footer row is the same link, with words, so a keyboard or
+screen-reader user meets it once.
+
+Only a pinned resort is on the map feed (``Resort.objects.geocoded()``), so
+the page renders this card only when ``map_payload`` is set.
+
+Context:
+  resort       — regions.Resort (``slug``, ``name``).
+  map_payload  — ``{"center": [lon, lat], "name": str, "credits": {key:
+                 credit}}`` (``views.resort_detail``).
+  basemaps, default_basemap_key — the catalogue the reader's basemap is
+                 resolved against (``map_shared.basemap_context``).
+{% endcomment %}
+{% url 'public:map' as map_url %}
+<section aria-labelledby="resort-map-heading" data-testid="resort-map">
+    {% translate "On the map" as map_heading %}
+    {% include "includes/_eyebrow.html" with text=map_heading heading_id="resort-map-heading" class_extra="mb-3" only %}
+    <div class="overflow-hidden rounded-card border border-border bg-card">
+        <a
+            href="{{ map_url }}?resort={{ resort.slug|urlencode }}"
+            class="block"
+            tabindex="-1"
+            aria-hidden="true"
+            data-testid="resort-map-area"
+        >
+            <div
+                class="h-56 w-full bg-bg sm:h-72"
+                data-resort-map
+                data-default-basemap-key="{{ default_basemap_key }}"
+            >
+            </div>
+        </a>
+        <a
+            href="{{ map_url }}?resort={{ resort.slug|urlencode }}"
+            class="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm"
+            data-testid="resort-map-link"
+        >
+            <span class="min-w-0 text-text-2">
+                {% blocktranslate trimmed with name=resort.name %}
+                    Danger, weather points, slopes and routes around {{ name }}
+                {% endblocktranslate %}
+            </span>
+            <span class="shrink-0 text-accent hover:text-accent-hover">{% translate "Open the map →" %}</span>
+        </a>
+    </div>
+    {{ map_payload|json_script:"resort-map-payload" }}
+    {{ basemaps|json_script:"resort-basemaps" }}
+</section>

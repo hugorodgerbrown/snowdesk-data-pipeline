@@ -529,14 +529,23 @@ class TestDiscovery:
 
     @freeze_time(OFF_SEASON)
     def test_a_resort_page_links_back_to_the_index(self) -> None:
-        """Two-way linking: every resort page names the hub."""
-        resort = ResortFactory.create(name="Verbier")
+        """Two-way linking: every resort page names the hub.
+
+        SNOW-1627: through its breadcrumb, whose country and area crumbs
+        land on the index's own headings.
+        """
+        resort = ResortFactory.create(name="Verbier", canton="VS")
 
         content = Client().get(resort.get_absolute_url()).content.decode()
+        index = Client().get(reverse("public:resorts")).content.decode()
 
-        link = content[content.index('data-testid="resort-all-resorts-link"') - 200 :]
-        assert f'href="{reverse("public:resorts")}"' in link.split("</a>", 1)[0]
-        assert "All resorts" in link.split("</a>", 1)[0]
+        crumbs = re.findall(
+            r'href="([^"]+)"\s+data-testid="resort-breadcrumb-link"', content
+        )
+        base = reverse("public:resorts")
+        assert crumbs == [base, f"{base}#country-ch", f"{base}#area-ch-valais"]
+        for crumb in crumbs[1:]:
+            assert f'id="{crumb.split("#", 1)[1]}"' in index
 
     def test_llms_txt_lists_the_index(self) -> None:
         """The low-token site index names the resorts page."""

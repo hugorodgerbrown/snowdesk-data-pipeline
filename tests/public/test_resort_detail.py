@@ -9,10 +9,16 @@ Covers ``apps.public.views.resort_detail`` (``/resorts/<slug>/``, SNOW-796):
     its bulletin page for the day; and the title and description make no
     danger claim. This retired the SNOW-1124 / SNOW-1156 / SNOW-1203
     bulletin card and the SNOW-1126 season strip the page carried.
-  - SNOW-1155: the header frame — the mono eyebrow (alternative name ·
-    canton · country, each part omitted when blank, the element omitted
-    when all are; "Tyrol · Austria" outside Switzerland, SNOW-1509), the "See on the map" link to ``/map/?resort=<slug>``,
-    and the facts block as a definition list.
+  - SNOW-1155: the header's mono eyebrow (alternative name · canton ·
+    country, each part omitted when blank, the element omitted when all
+    are; "Tyrol · Austria" outside Switzerland, SNOW-1509).
+  - SNOW-1627: the stand-alone page — the breadcrumb and its
+    BreadcrumbList JSON-LD, the round Save and Share icons, the lede (the
+    write-up, or a sentence from the facts) as the meta description, the
+    "At a glance" strip with dashes, the map card (only with a pin), About
+    without the staff notes, the conditions under one dated eyebrow, the
+    nearby resorts with their levels in a flat number of queries, the
+    sources line, and another day's strip over the same layout.
   - The pre-slug ``/resorts/<id>/<slug>/`` form 301s to the canonical URL
     whatever suffix it carries (``resort_legacy_redirect``), and does not
     loop.
@@ -24,18 +30,13 @@ Covers ``apps.public.views.resort_detail`` (``/resorts/<slug>/``, SNOW-796):
   - SNOW-1125: each location row carries today's brief one-day weather
     (icon, condition, high/low, snowfall, wind — no freezing level, no sun
     times), read in one batched query; no row today means the link alone.
-  - SNOW-855: the meta description branches on whether the resort has any
-    curated locations — it named a village, a mid-station and a summit for
-    every resort, including those with no locations at all.
   - SNOW-1122: the title and description name the resort beside the terms
     people search for, and "weather" only when there are forecasts.
   - SNOW-1123: the schema.org SkiResort JSON-LD — core properties, optional
     ones omitted when unset, and a ``</script>`` that cannot break out.
-  - Resort facts block (SNOW-695, a ``<dl>`` since SNOW-1155): the curated
-    Resort columns the page stored but never rendered. Every row renders
-    when curated, an unset row is omitted, the whole block is omitted
-    rather than rendered empty when nothing is curated at all, elevation
-    carries a thousands separator, and notes is a full-width row.
+  - Resort facts (SNOW-695; the glance strip and About since SNOW-1627):
+    formatted as on the sheet, a genuine zero kept, a one-sided range read
+    "from …", and the notes never rendered.
 """
 
 from __future__ import annotations
@@ -126,6 +127,11 @@ def _todays_bulletin(
     return bulletin
 
 
+def _text(markup: str) -> str:
+    """Return markup's visible text, tags stripped and whitespace squished."""
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", markup)).split())
+
+
 @pytest.mark.django_db
 class TestResortDetailContent:
     """200 response with the expected content."""
@@ -199,15 +205,15 @@ class TestResortDetailContent:
         assert "View bulletin" in row
         assert 'data-level="considerable"' in row
 
-    def test_the_region_row_leads_and_the_facts_stay_open(self) -> None:
-        """The page leads with the region row; its facts are not folded."""
-        resort = ResortFactory.create(num_lifts=34)
+    def test_the_facts_are_open_and_come_before_the_conditions(self) -> None:
+        """SNOW-1627: the page's About is open, above the region row."""
+        resort = ResortFactory.create(num_lifts=34, operator_name="Téléverbier")
         _todays_bulletin(resort.region)
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
-        region = content.index('data-testid="resort-region"')
-        assert region < content.index('data-testid="resort-facts"')
+        about = content.index('data-testid="resort-about"')
+        assert about < content.index('data-testid="resort-region"')
         assert 'data-testid="resort-facts-panel"' not in content
 
 
@@ -307,14 +313,14 @@ class TestResortDetailFavouriteState:
         assert 'data-testid="resort-favourite-signin"' in content
         assert 'data-testid="resort-favourite-toggle"' not in content
 
-    def test_anonymous_signin_cta_is_the_save_resort_button(self) -> None:
-        """SNOW-1155: the same "Save resort" button shape, linking to sign-in."""
+    def test_anonymous_signin_cta_is_the_round_save_icon(self) -> None:
+        """SNOW-1627: the same round star as the toggle, linking to sign-in."""
         resort = ResortFactory.create()
 
         content = Client().get(resort.get_absolute_url()).content.decode()
         link = re.search(
             r'<a\s+href="([^"]+)"\s+data-testid="resort-favourite-signin"'
-            r'\s+class="([^"]+)"\s*>(.*?)</a>',
+            r'\s+aria-label="([^"]+)"[^>]*class="([^"]+)"\s*>(.*?)</a>',
             content,
             re.S,
         )
@@ -324,9 +330,10 @@ class TestResortDetailFavouriteState:
         assert link.group(1) == (
             f"{reverse('accounts:sign_in')}?next={resort.get_absolute_url()}"
         )
-        assert "border-text-1" in link.group(2)  # button_classes secondary
-        assert "Save resort" in link.group(3)
-        assert "<svg" in link.group(3)
+        assert link.group(2) == "Save resort"
+        assert "rounded-pill" in link.group(3)
+        assert "<svg" in link.group(4)
+        assert "Save resort" not in _text(link.group(4))
 
     def test_authenticated_not_favourited_shows_unfavourited_button(self) -> None:
         """An eligible, not-yet-favouriting user sees the toggle, unfavourited."""
@@ -946,75 +953,55 @@ def _meta_description(content: str) -> str:
 
 @pytest.mark.django_db
 class TestResortMetaDescription:
-    """SNOW-855: the description promises only what this resort links to."""
+    """SNOW-1627: the description is the page's own lede, not a template."""
 
-    def test_role_labelled_locations_promise_forecasts_without_naming_tiers(
-        self,
-    ) -> None:
-        """A curated resort gets the forecast sentence, minus the three tiers."""
-        resort = ResortFactory.create(name="Verbier")
-        ResortLocationFactory.create(
-            resort=resort,
-            location=LocationFactory.create(name="Mont Fort", kind="PEAK"),
-            role="TOP",
+    def test_the_write_up_is_the_description(self) -> None:
+        """A curated write-up is the snippet, word for word."""
+        resort = ResortFactory.create(
+            name="Verbier", why_it_matters="Home of the Freeride World Tour."
         )
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
-        description = _meta_description(content)
-        assert "forecast" in description
-        assert "village, mid-station and summit" not in description
-
-    def test_a_pinned_resort_promises_forecasts_without_naming_tiers(
-        self,
-    ) -> None:
-        """SNOW-1157: the pin alone is a Base point, so the forecast is promised."""
-        resort = ResortFactory.create(name="Verbier", geocoded=True)
-
-        content = Client().get(resort.get_absolute_url()).content.decode()
-
-        description = _meta_description(content)
-        assert "forecast" in description
-        assert "village, mid-station and summit" not in description
-
-    def test_a_blank_role_link_alone_claims_no_forecast(self) -> None:
-        """SNOW-1157: a role-less link is no point, so nothing is promised."""
-        resort = ResortFactory.create(name="Verbier")
-        ResortLocationFactory.create(
-            resort=resort, location=LocationFactory.create(anonymous=True), role=""
+        assert html.unescape(_meta_description(content)) == (
+            "Home of the Freeride World Tour."
         )
 
-        content = Client().get(resort.get_absolute_url()).content.decode()
-
-        assert "forecast" not in _meta_description(content)
-        assert "weather" not in _page_title(content)
-
-    def test_no_locations_names_the_bulletin_and_claims_no_forecast(self) -> None:
-        """No Forecast section means no forecast promise in the description."""
+    def test_without_a_write_up_the_facts_sentence_is_the_description(
+        self,
+    ) -> None:
+        """The lede built from the facts names the place and its bulletin."""
         region = MicroRegionFactory.create(name="Val de Bagnes")
-        # Unpinned: since SNOW-1144 a pinned resort always lists its pin.
-        resort = ResortFactory.create(name="Verbier", region=region)
+        resort = ResortFactory.create(
+            name="Verbier",
+            region=region,
+            base_elevation_m=821,
+            top_elevation_m=3330,
+        )
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
-        description = _meta_description(content)
-        assert "Val de Bagnes avalanche bulletin" in description
-        assert "forecast" not in description
-
-    def test_the_with_locations_description_is_one_clean_line(self) -> None:
-        """The second blocktrans is squished too, not just the first.
-
-        ``TestNoWhitespaceLeaks`` in tests/public/test_page_meta.py walks
-        every page, but its resort has no locations, so it only ever renders
-        the other branch. ``|squish`` in the shared emitter protects both —
-        this is what would catch a description that stopped going through it.
-        """
-        resort = ResortFactory.create(name="Verbier")
-        ResortLocationFactory.create(
-            resort=resort,
-            location=LocationFactory.create(name="Mont Fort", kind="PEAK"),
-            role="TOP",
+        description = html.unescape(_meta_description(content))
+        assert description.startswith(
+            "Verbier is a ski resort in Valais, Switzerland, between 821 and 3,330 m."
         )
+        assert "Val de Bagnes bulletin" in description
+        lede = _section(content, "resort-lede")
+        assert description == _text(lede)
+
+    def test_a_long_write_up_is_trimmed_to_a_snippet(self) -> None:
+        """A write-up longer than a snippet is cut at a word, with an ellipsis."""
+        resort = ResortFactory.create(why_it_matters="Steep north faces. " * 12)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        description = html.unescape(_meta_description(content))
+        assert len(description) <= 155
+        assert description.endswith("…")
+
+    def test_the_description_is_one_clean_line(self) -> None:
+        """No newline or doubled space leaks from the lede into the meta tag."""
+        resort = ResortFactory.create(name="Verbier", geocoded=True)
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
@@ -1087,7 +1074,7 @@ class TestResortSearchTerms:
         content = Client().get(resort.get_absolute_url()).content.decode()
 
         description = html.unescape(_meta_description(content))
-        assert "Bernese Oberland avalanche bulletin" in description
+        assert "Bernese Oberland bulletin" in description
         assert len(description) <= 155
 
     def test_body_carries_the_bulletin_heading(self) -> None:
@@ -1306,27 +1293,15 @@ class TestResortHeader:
 
         assert 'data-testid="resort-location"' not in content
 
-    def test_see_on_the_map_links_to_the_resort_on_the_map(self) -> None:
-        """The primary action flies the map to this resort's pin."""
+    def test_the_header_has_no_see_on_the_map_button(self) -> None:
+        """SNOW-1627: the map card replaces the header's map button."""
         resort = ResortFactory.create(name="Verbier", geocoded=True)
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
-        link = re.search(
-            r'<a\s+href="([^"]+)"[^>]*data-testid="resort-map-link"', content
-        )
-        assert link is not None
-        assert link.group(1) == f"{reverse('public:map')}?resort={resort.slug}"
-        assert "See on the map" in content
-
-    def test_see_on_the_map_is_hidden_without_a_pin(self) -> None:
-        """A resort with no pin is not on the map feed, so no map action."""
-        resort = ResortFactory.create(latitude=None, longitude=None, location=None)
-
-        content = Client().get(resort.get_absolute_url()).content.decode()
-
-        assert 'data-testid="resort-map-link"' not in content
+        header = content[: content.index("</header>", content.index("resort-detail"))]
         assert "See on the map" not in content
+        assert "/map/?resort=" not in header
 
     def test_the_reports_link_is_gone(self) -> None:
         """SNOW-807's "Reports near here on the map" was replaced (SNOW-1155)."""
@@ -1338,29 +1313,41 @@ class TestResortHeader:
         assert "panel=reports" not in content
         assert "Reports near here" not in content
 
-    def test_actions_sit_in_the_header_before_the_sections(self) -> None:
-        """Save and the map link are in the header, above the sections."""
+    def test_actions_sit_beside_the_title_before_the_sections(self) -> None:
+        """Save and Share are in the title row, above the sections."""
         resort = ResortFactory.create(geocoded=True)
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
+        heading = content.index('data-testid="resort-heading"')
         actions = content.index('data-testid="resort-actions"')
-        assert actions < content.index('data-testid="resort-region"')
+        assert heading < actions < content.index('data-testid="resort-glance"')
         assert actions < content.index('data-testid="resort-favourite-signin"')
-        assert actions < content.index('data-testid="resort-map-link"')
+        assert actions < content.index('data-testid="resort-share"')
 
-    def test_the_facts_come_after_the_main_column(self) -> None:
-        """About this resort is last in the source — last on a phone."""
-        resort = ResortFactory.create(num_lifts=34, geocoded=True)
+    def test_save_and_share_are_icons_named_by_aria_labels(self) -> None:
+        """Both round icons carry their names for a screen reader."""
+        resort = ResortFactory.create(geocoded=True)
+        client = Client()
+        client.force_login(UserFactory.create())
+
+        content = client.get(resort.get_absolute_url()).content.decode()
+
+        actions = _section(content, "resort-actions")
+        assert 'aria-label="Save resort"' in actions
+        assert 'aria-label="Share"' in actions
+        assert f'data-resort-share="{resort.get_absolute_url()}"' in actions
+        assert _text(actions) == ""
+        # Share's outcomes are the page's own words, hidden until needed.
+        assert re.search(r'data-share-status="copied"\s+hidden', content)
+
+    def test_the_old_all_resorts_link_is_gone(self) -> None:
+        """SNOW-1627: the breadcrumb replaces the "All resorts" link above it."""
+        resort = ResortFactory.create()
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
-        assert content.index('data-testid="resort-facts"') > content.index(
-            'data-testid="resort-region"'
-        )
-        assert content.index('data-testid="resort-facts"') > content.index(
-            'data-testid="resort-forecast"'
-        )
+        assert 'data-testid="resort-all-resorts-link"' not in content
 
 
 @pytest.mark.django_db
@@ -1374,18 +1361,29 @@ class TestResortWhyItMatters:
     — who has no way to contribute copy — gets nothing at all.
     """
 
-    def test_curated_line_renders(self) -> None:
-        """A populated line renders as prose under the heading."""
+    def test_curated_line_is_the_lede(self) -> None:
+        """SNOW-1627: a written line opens the page, and is not said twice."""
         resort = ResortFactory.create(
             why_it_matters="High plateau above Adelboden, own cable car."
         )
 
-        client = Client()
-        response = client.get(resort.get_absolute_url())
+        content = Client().get(resort.get_absolute_url()).content.decode()
 
-        html = response.content.decode()
-        assert 'data-testid="resort-why-it-matters"' in html
-        assert "High plateau above Adelboden, own cable car." in html
+        lede = _section(content, "resort-lede")
+        assert _text(lede) == "High plateau above Adelboden, own cable car."
+        main = _section(content, "resort-detail")
+        assert main.count("High plateau above Adelboden") == 1
+        assert 'data-testid="resort-why-it-matters-signup"' not in content
+
+    def test_the_signup_line_no_longer_opens_the_page(self) -> None:
+        """SNOW-1627: the invitation sits in About, under the lede."""
+        resort = ResortFactory.create(name="Haldigrat")
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        signup = content.index('data-testid="resort-why-it-matters-signup"')
+        assert content.index('data-testid="resort-lede"') < signup
+        assert content.index('data-testid="resort-about"') < signup
 
     def test_blank_line_anonymous_prompts_register(self) -> None:
         """An anonymous visitor sees the register prompt, naming the resort."""
@@ -1418,26 +1416,30 @@ class TestResortWhyItMatters:
         client.force_login(UserFactory.create(is_staff=False))
         response = client.get(resort.get_absolute_url())
 
-        assert "resort-why-it-matters" not in response.content.decode()
+        content = response.content.decode()
+        assert "resort-why-it-matters" not in content
+        # With no facts either, About would be empty, so it is left out.
+        assert 'data-testid="resort-about"' not in content
 
 
 @pytest.mark.django_db
 class TestResortFacts:
-    """The curated Resort columns the page stored but never rendered (SNOW-695).
+    """The resort's facts on its page: the glance strip and About (SNOW-1627).
 
-    Unlike ``_resort_meta_row.html`` — the map popup's row, which keeps a
-    dashed placeholder so missing curation stays visible to staff — this
-    block omits an unset cell entirely and omits the whole container when
-    nothing is curated. It is a public detail page, not a curation surface.
+    The measures are the "At a glance" strip, whose four cells are always
+    drawn — a missing fact is a dash. About lists the operator, other names
+    and website, and never the staff notes. Every value is formatted by
+    ``apps.public.resort_facts``, as on the map's sheet.
     """
 
     @staticmethod
     def _fully_curated() -> dict[str, object]:
-        """Return kwargs setting every field the facts block reads."""
+        """Return kwargs setting every field the facts read."""
         return {
             "operator_name": "Zermatt Bergbahnen AG",
+            "name_alt": "Matterhorn Paradise",
             "website": "https://www.zermatt.ch/",
-            "notes": "Lift-served access to the Theodul glacier.",
+            "notes": "Staff only: lift-served access to the Theodul glacier.",
             "num_lifts": 34,
             "num_runs": 53,
             "total_piste_km": 196.5,
@@ -1447,145 +1449,98 @@ class TestResortFacts:
             "typical_season_close": "04-27",
         }
 
-    def test_every_curated_field_renders(self) -> None:
-        """A fully curated resort renders each cell."""
+    def test_the_glance_strip_shows_the_four_measures(self) -> None:
+        """Elevation, lifts, pistes and season, formatted as on the sheet."""
         resort = ResortFactory.create(**self._fully_curated())
 
-        client = Client()
-        content = client.get(resort.get_absolute_url()).content.decode()
+        content = Client().get(resort.get_absolute_url()).content.decode()
 
-        assert 'data-testid="resort-facts"' in content
-        for testid in (
-            "resort-facts-elevation",
-            "resort-facts-lifts",
-            "resort-facts-runs",
-            "resort-facts-piste",
-            "resort-facts-season",
-            "resort-facts-operator",
-            "resort-facts-website",
-            "resort-facts-notes",
-        ):
-            assert f'data-testid="{testid}"' in content, testid
-        assert "1,620–3,899 m" in content
-        assert "34" in content
-        assert "196.5 km" in content
-        assert "23 Nov – 27 Apr" in content
-        assert "Zermatt Bergbahnen AG" in content
-        assert "Theodul glacier" in content
-        # Compare the rendered href exactly rather than asking whether the
-        # URL appears somewhere on the page: the loose check would pass on a
-        # link pointing anywhere that merely contained this string.
-        website_cell = content.split('data-testid="resort-facts-website"')[1]
-        href = re.search(r'href="([^"]+)"', website_cell)
-        assert href is not None
-        assert href.group(1) == self._fully_curated()["website"]
+        glance = _section(content, "resort-glance")
+        assert "At a glance" in glance
+        cells = {
+            key: _text(_section(glance, f"resort-glance-{key}"))
+            for key in ("elevation", "lifts", "piste", "season")
+        }
+        assert cells == {
+            "elevation": "Elevation 1,620–3,899 m",
+            "lifts": "Lifts 34",
+            "piste": "Pistes 196.5 km",
+            "season": "Season 23 Nov – 27 Apr",
+        }
 
-    def test_nothing_curated_omits_the_whole_block(self) -> None:
-        """No curated field renders no container — not an empty one.
+    def test_a_missing_fact_is_a_dash(self) -> None:
+        """Every cell is drawn; one with no fact shows a dash, said in words."""
+        resort = ResortFactory.create(num_lifts=4)
 
-        The factory's defaults are the uncurated state, which is the
-        majority case for the fixture: this is the assertion that keeps a
-        thin resort page from growing an empty box.
-        """
-        resort = ResortFactory.create()
+        content = Client().get(resort.get_absolute_url()).content.decode()
 
-        client = Client()
-        content = client.get(resort.get_absolute_url()).content.decode()
+        elevation = _section(content, "resort-glance-elevation")
+        assert "—" in elevation
+        assert "Not known yet" in elevation
+        assert "Lifts 4" == _text(_section(content, "resort-glance-lifts"))
 
-        assert "resort-facts" not in content
-        # The page itself still renders.
-        assert 'data-testid="resort-detail"' in content
-
-    def test_partial_curation_renders_only_the_cells_it_has(self) -> None:
+    def test_a_one_sided_range_reads_from(self) -> None:
         """A base elevation with no top degrades to a one-sided reading."""
         resort = ResortFactory.create(
-            num_lifts=4,
-            base_elevation_m=1343,
-            top_elevation_m=None,
-            typical_season_open="12-14",
-            typical_season_close="",
+            base_elevation_m=1343, typical_season_open="12-14"
         )
 
-        client = Client()
-        content = client.get(resort.get_absolute_url()).content.decode()
-
-        assert 'data-testid="resort-facts"' in content
-        assert 'data-testid="resort-facts-elevation"' in content
-        assert "from 1,343 m" in content
-        assert "from 14 Dec" in content
-        # Nothing curated for these, so no cell at all.
-        assert "resort-facts-runs" not in content
-        assert "resort-facts-piste" not in content
-        assert "resort-facts-operator" not in content
-        assert "resort-facts-website" not in content
-        assert "resort-facts-notes" not in content
-
-    def test_facts_are_a_definition_list_under_their_own_eyebrow(self) -> None:
-        """One <dl>, a <dt>/<dd> per row; the eyebrow sits above the card."""
-        resort = ResortFactory.create(**self._fully_curated())
-
-        content = Client().get(resort.get_absolute_url()).content.decode()
-        block = content[content.index('data-testid="resort-facts"') :]
-        block = block[: block.index("</section>")]
-
-        assert block.count("<dl") == 1
-        assert block.count("<dt") == 8
-        assert block.count("<dd") == 8
-        heading = block.index('id="resort-facts-heading"')
-        assert "About this resort" in block[heading : block.index("<dl")]
-        assert heading < block.index("rounded-card")
-
-    def test_website_row_reads_official_website_with_an_external_mark(
-        self,
-    ) -> None:
-        """The value is the words, underlined, with the external-link glyph."""
-        resort = ResortFactory.create(website="https://www.verbier.ch/")
-
-        content = Client().get(resort.get_absolute_url()).content.decode()
-        row = content.split('data-testid="resort-facts-website"')[1]
-        row = row[: row.index("</dd>")]
-
-        assert "Official website" in row
-        assert "underline" in row
-        assert 'target="_blank"' in row
-        assert "M14 4h6v6" in row  # includes/_icon_external_link.html
-
-    def test_notes_is_a_full_width_left_aligned_row(self) -> None:
-        """Notes drops the label/value split and reads as prose."""
-        resort = ResortFactory.create(notes="Glacier access from the top lift.")
-
-        content = Client().get(resort.get_absolute_url()).content.decode()
-        row = content.split('data-testid="resort-facts-notes"')[1]
-        row = row[: row.index("</dd>")]
-
-        assert "Glacier access from the top lift." in row
-        assert "text-left" in row
-        assert (
-            "justify-between"
-            not in content.split('data-testid="resort-facts-notes"')[0].rsplit(
-                "<div", 1
-            )[1]
-        )
-
-    def test_no_notes_means_no_notes_row(self) -> None:
-        """An unset notes field renders no row, even with other facts set."""
-        resort = ResortFactory.create(num_lifts=12, notes="")
-
         content = Client().get(resort.get_absolute_url()).content.decode()
 
-        assert 'data-testid="resort-facts-lifts"' in content
-        assert "resort-facts-notes" not in content
+        assert "from 1,343 m" in _section(content, "resort-glance-elevation")
+        assert "from 14 Dec" in _section(content, "resort-glance-season")
 
-    def test_zero_lifts_renders_rather_than_vanishing(self) -> None:
-        """A genuine zero is a fact; the cells test `is not None`, not truthiness."""
+    def test_zero_lifts_is_a_fact_not_a_dash(self) -> None:
+        """A genuine zero is a fact; the cells test `is not None`."""
         resort = ResortFactory.create(num_lifts=0, total_piste_km=0.0)
 
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert _text(_section(content, "resort-glance-lifts")) == "Lifts 0"
+        assert _text(_section(content, "resort-glance-piste")) == "Pistes 0 km"
+
+    def test_about_lists_operator_other_names_and_website(self) -> None:
+        """One <dl> under "About <name>": operator, other names, website."""
+        resort = ResortFactory.create(name="Zermatt", **self._fully_curated())
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        about = _section(content, "resort-about")
+        assert "About Zermatt" in about
+        assert about.count("<dl") == 1
+        assert about.count("<dt") == 3
+        for testid in ("operator", "other_names", "website"):
+            assert f'data-testid="resort-facts-{testid}"' in about
+        assert "Zermatt Bergbahnen AG" in about
+        assert "Matterhorn Paradise" in about
+        website = _section(about, "resort-facts-website")
+        href = re.search(r'href="([^"]+)"', website)
+        assert href is not None
+        assert href.group(1) == self._fully_curated()["website"]
+        assert "Official website" in website
+        assert 'target="_blank"' in website
+
+    def test_staff_notes_are_never_rendered(self) -> None:
+        """Notes are for staff; the page leaves them out, row and text."""
+        resort = ResortFactory.create(**self._fully_curated())
+
+        for client in (Client(), Client()):
+            content = client.get(resort.get_absolute_url()).content.decode()
+            assert "Theodul glacier" not in content
+            assert "resort-facts-notes" not in content
+            client.force_login(UserFactory.create(is_staff=True))
+
+    def test_nothing_curated_and_signed_in_omits_about(self) -> None:
+        """No fact and no blank state to show renders no empty About card."""
+        resort = ResortFactory.create()
         client = Client()
+        client.force_login(UserFactory.create(is_staff=False))
+
         content = client.get(resort.get_absolute_url()).content.decode()
 
-        assert 'data-testid="resort-facts-lifts"' in content
-        assert 'data-testid="resort-facts-piste"' in content
-        assert "0 km" in content
+        assert 'data-testid="resort-about"' not in content
+        # The glance strip still keeps its shape.
+        assert content.count("Not known yet") == 4
 
 
 @pytest.mark.django_db
@@ -1682,8 +1637,9 @@ class TestUncuratedResortBody:
     """SNOW-1510: a resort listed before it is curated.
 
     It is promised its pin, its region and a forecast borrowed from the
-    nearest fetched point, named under the card; it has no Mid or Top, and
-    the body leads with the status ladder.
+    nearest fetched point, named under the card; it has no Mid or Top. The
+    map's sheet leads with the status ladder; since SNOW-1627 the page does
+    not draw it — its dashes and lede say what is known.
     """
 
     def _lender(self) -> Any:
@@ -1745,22 +1701,32 @@ class TestUncuratedResortBody:
         assert "resort-forecast-source" not in content
         assert 'data-testid="place-status-ladder"' not in content
 
-    def test_the_ladder_lights_located_alone_with_no_facts(self) -> None:
-        """An undescribed resort has reached Located, and nothing more."""
+    def test_the_ladder_leaves_the_page(self) -> None:
+        """SNOW-1627: the page draws no ladder, even for a listed resort."""
         resort = ResortFactory.create(geocoded=True, curated=False)
 
         content = Client().get(resort.get_absolute_url()).content.decode()
 
-        ladder = _section(content, "place-status-ladder")
+        assert 'data-testid="place-status-ladder"' not in content
+
+    @staticmethod
+    def _sheet(resort: Resort) -> str:
+        """Return the resort's place sheet, as the map requests it."""
+        url = reverse("public:resort_sheet_partial", kwargs={"slug": resort.slug})
+        return Client().get(url, HTTP_HX_REQUEST="true").content.decode()
+
+    def test_the_ladder_lights_located_alone_with_no_facts(self) -> None:
+        """An undescribed resort has reached Located, and nothing more."""
+        resort = ResortFactory.create(geocoded=True, curated=False)
+
+        ladder = _section(self._sheet(resort), "place-status-ladder")
         assert re.findall(r'data-step="(\w+)"\s+data-reached', ladder) == ["located"]
 
     def test_a_fact_lights_described(self) -> None:
         """One describing fact set reaches Described; Curated stays dim."""
         resort = ResortFactory.create(geocoded=True, curated=False, num_lifts=4)
 
-        content = Client().get(resort.get_absolute_url()).content.decode()
-
-        ladder = _section(content, "place-status-ladder")
+        ladder = _section(self._sheet(resort), "place-status-ladder")
         assert re.findall(r'data-step="(\w+)"\s+data-reached', ladder) == [
             "located",
             "described",
@@ -1801,3 +1767,239 @@ class TestUncuratedResortBody:
         assert body["described"] is False
         assert body["ladder_reached"] == 1
         assert body["listed"] is True
+
+
+def _all_json_ld(content: str) -> list[dict[str, Any]]:
+    """Return every JSON-LD payload on the page, parsed, in source order."""
+    return [
+        json.loads(re.sub(r"\{#.*?#\}", "", raw, flags=re.S))
+        for raw in re.findall(
+            r'<script type="application/ld\+json"[^>]*>(.*?)</script>', content, re.S
+        )
+    ]
+
+
+@pytest.mark.django_db
+class TestResortPageSections:
+    """SNOW-1627: the stand-alone page's sections, in the signed-off order."""
+
+    def test_the_sections_come_in_order(self) -> None:
+        """Glance, map, About, conditions, nearby, then the sources line."""
+        resort = ResortFactory.create(
+            latitude=46.0, longitude=7.0, operator_name="Bergbahnen AG"
+        )
+        ResortFactory.create(latitude=46.01, longitude=7.0)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        order = [
+            content.index(f'data-testid="{testid}"')
+            for testid in (
+                "resort-breadcrumb",
+                "resort-heading",
+                "resort-lede",
+                "resort-glance",
+                "resort-map",
+                "resort-about",
+                "resort-conditions",
+                "resort-region",
+                "resort-forecast",
+                "resort-nearby",
+                "resort-sources",
+            )
+        ]
+        assert order == sorted(order)
+
+    def test_the_conditions_name_the_day(self) -> None:
+        """One "Conditions · <day>" eyebrow over the region row and forecast."""
+        resort = ResortFactory.create()
+
+        with freeze_time("2026-12-05 12:00:00+00:00"):
+            content = Client().get(resort.get_absolute_url()).content.decode()
+
+        heading = _section(content, "resort-conditions")
+        assert "Conditions · Sat 5 Dec" in _text(heading)
+
+    def test_the_breadcrumb_reaches_search_engines(self) -> None:
+        """A BreadcrumbList follows the SkiResort, ending at the resort."""
+        resort = ResortFactory.create(name="Verbier", canton="VS")
+        base = settings.SITE_BASE_URL.rstrip("/")
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        ski_resort, trail = _all_json_ld(content)
+        assert ski_resort["@type"] == "SkiResort"
+        assert trail["@type"] == "BreadcrumbList"
+        assert [
+            (item["position"], item["name"], item["item"])
+            for item in trail["itemListElement"]
+        ] == [
+            (1, "Resorts", f"{base}/resorts/"),
+            (2, "Switzerland", f"{base}/resorts/#country-ch"),
+            (3, "Valais", f"{base}/resorts/#area-ch-valais"),
+            (4, "Verbier", f"{base}/resorts/verbier/"),
+        ]
+
+    def test_the_ski_resort_carries_the_lede_as_its_description(self) -> None:
+        """The structured data says what the page's first paragraph says."""
+        resort = ResortFactory.create(why_it_matters="Steep north faces.")
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert _json_ld(content)["description"] == "Steep north faces."
+
+    def test_a_script_close_in_the_breadcrumb_cannot_break_out(self) -> None:
+        """The breadcrumb payload is escaped like the SkiResort's."""
+        resort = ResortFactory.create(name="Evil</script><b>x")
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert "Evil</script>" not in content
+        assert _all_json_ld(content)[1]["itemListElement"][-1]["name"] == (
+            "Evil</script><b>x"
+        )
+
+    def test_a_pinned_resort_draws_the_map_card(self) -> None:
+        """The card links to the map at the resort and loads MapLibre."""
+        resort = ResortFactory.create(name="Verbier", latitude=46.1, longitude=7.2)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        card = _section(content, "resort-map")
+        href = f"{reverse('public:map')}?resort={resort.slug}"
+        assert f'href="{href}"' in _section(card, "resort-map-area")
+        assert f'href="{href}"' in _section(card, "resort-map-link")
+        assert "Open the map →" in card
+        payload = re.search(
+            r'<script id="resort-map-payload" type="application/json">(.*?)</script>',
+            card,
+        )
+        assert payload is not None
+        assert json.loads(payload.group(1))["center"] == [7.2, 46.1]
+        assert 'id="resort-basemaps"' in card
+        for script in ("maplibre-gl.min.js", "basemap_style_core.js", "resort_map.js"):
+            assert f"js/{script}" in content
+        assert "css/maplibre-gl.css" in content
+        assert "(map)" in _text(_section(content, "resort-sources"))
+
+    def test_a_resort_with_no_pin_draws_no_map_card(self) -> None:
+        """No pin, not on the map: no card, no MapLibre, no map credit."""
+        resort = ResortFactory.create(latitude=None, longitude=None, location=None)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert 'data-testid="resort-map"' not in content
+        assert "/map/?resort=" not in content
+        assert "maplibre-gl" not in content
+        assert "resort_map.js" not in content
+
+    def test_nearby_lists_four_live_neighbours_with_their_level(self) -> None:
+        """At most four, nearest first; itself and retired ones left out."""
+        resort = ResortFactory.create(name="Here", latitude=46.0, longitude=7.0)
+        ResortFactory.create(
+            name="Retired", retired=True, latitude=46.001, longitude=7.0
+        )
+        near = [
+            ResortFactory.create(
+                name=f"Near {n}", latitude=46.0 + n / 100, longitude=7.0
+            )
+            for n in range(1, 6)
+        ]
+        RegionDayRatingFactory.create(
+            region=near[0].region,
+            date=timezone.localdate(),
+            max_rating="considerable",
+            source_bulletin=BulletinFactory.create(),
+        )
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        section = _section(content, "resort-nearby")
+        items = re.findall(
+            r'<a\s+href="([^"]+)"[^>]*data-testid="resort-nearby-item"', section
+        )
+        assert items == [r.get_absolute_url() for r in near[:4]]
+        assert "Retired" not in section
+        assert "/resorts/here/" not in section
+        assert 'data-level="considerable"' in section
+        assert "Considerable" in section
+        assert "1 km · Valais" in _text(section)
+        # The neighbours with no bulletin today draw the empty tile.
+        assert section.count('data-testid="danger-tile-empty"') == 3
+
+    def test_no_neighbours_means_no_section(self) -> None:
+        """A resort alone in 40 km draws no empty "Resorts nearby"."""
+        resort = ResortFactory.create(latitude=46.0, longitude=7.0)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert 'data-testid="resort-nearby"' not in content
+
+    def test_the_query_count_stays_flat_as_neighbours_grow(
+        self, django_assert_num_queries: Any
+    ) -> None:
+        """The neighbours' levels are read in one query, however many."""
+
+        def neighbours(lat: float, count: int) -> Resort:
+            resort = ResortFactory.create(latitude=lat, longitude=7.0)
+            for n in range(count):
+                neighbour = ResortFactory.create(
+                    latitude=lat + (n + 1) / 200, longitude=7.0
+                )
+                RegionDayRatingFactory.create(
+                    region=neighbour.region,
+                    date=timezone.localdate(),
+                    max_rating="moderate",
+                    source_bulletin=BulletinFactory.create(),
+                )
+            return resort
+
+        one = neighbours(45.0, 1)
+        four = neighbours(47.0, 4)
+        client = Client()
+        client.get(neighbours(49.0, 1).get_absolute_url())  # warm the caches
+
+        with CaptureQueriesContext(connection) as single:
+            client.get(one.get_absolute_url())
+        with django_assert_num_queries(len(single.captured_queries)):
+            content = client.get(four.get_absolute_url()).content.decode()
+
+        assert content.count('data-testid="resort-nearby-item"') == 4
+
+    def test_the_sources_line_names_the_provider_and_the_area(self) -> None:
+        """The bulletin's provider, and "All resorts in <area>" to the index."""
+        resort = ResortFactory.create(canton="VS")
+        RegionDayRatingFactory.create(
+            region=resort.region,
+            date=timezone.localdate(),
+            max_rating="moderate",
+            source="SLF",
+            source_bulletin=BulletinFactory.create(),
+        )
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        sources = _section(content, "resort-sources")
+        assert "SLF (avalanche bulletin)" in _text(sources)
+        link = _section(sources, "resort-area-link")
+        assert 'href="/resorts/#area-ch-valais"' in link
+        assert _text(link) == "All resorts in Valais"
+
+    def test_another_day_keeps_its_strip_and_the_layout(self) -> None:
+        """The dated page has the "Showing …" strip over the same sections."""
+        resort = ResortFactory.create(latitude=46.0, longitude=7.0)
+        ResortFactory.create(latitude=46.01, longitude=7.0)
+        day = timezone.localdate() - datetime.timedelta(days=3)
+
+        content = Client().get(resort.get_absolute_url(day)).content.decode()
+
+        assert 'data-testid="another-day-strip"' in content
+        for testid in (
+            "resort-breadcrumb",
+            "resort-lede",
+            "resort-glance",
+            "resort-map",
+            "resort-conditions",
+            "resort-nearby",
+        ):
+            assert f'data-testid="{testid}"' in content, testid

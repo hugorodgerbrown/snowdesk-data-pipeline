@@ -178,6 +178,16 @@ def trip_url_templates() -> dict[str, Any]:
     }
 
 
+# The credit a page's sources line names for each basemap (SNOW-1627): the
+# provider, as its own attribution writes it. Proper names, not translated.
+BASEMAP_CREDITS: dict[str, str] = {
+    "swisstopo_winter": "swisstopo",
+    "swisstopo_light": "swisstopo",
+    "ign_plan": "IGN",
+    "basemap_at": "basemap.at",
+}
+
+
 def basemap_context() -> dict[str, Any]:
     """Return the basemap catalogue a page's own small map resolves from.
 

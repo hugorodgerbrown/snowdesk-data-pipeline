@@ -1,75 +1,50 @@
 {% load i18n %}
 {% comment %}
-public/partials/_resort_body.html — a resort's body, on its page and in the
-map's place sheet (SNOW-1164).
+public/partials/_resort_body.html — a resort's body in the map's place sheet
+(SNOW-1164; the page's own composition since SNOW-1627).
 
-ONE BODY, TWO CONTAINERS. ``public/resort.html`` wraps it in the page's
-frame (the header with its eyebrow, title, tagline and actions);
-``public/partials/_place_sheet_body.html`` wraps it in the sheet, under the
-one-row peek. On a phone the sheet at full height therefore IS the page,
-and the two cannot drift: a fact about a resort is added here, never to the
-sheet or the page alone. Context from ``apps.public.bulletin_panels.build_resort_body``.
+ONE SET OF SECTIONS, TWO ORDERS. Until SNOW-1627 this body was the resort
+page's too, so on a phone the sheet at full height was the page. The page
+now lays out its own sections (``public/resort.html``) and this body is the
+sheet's alone (``public/partials/_place_sheet_body.html``, under the
+one-row peek). The two still share each section as a partial, so a fact is
+said in one place: the conditions (``_resort_conditions.html``) and the
+facts (``_resort_facts.html``). See
+docs/decisions/the-sheet-is-the-page.md. Context from
+``apps.public.bulletin_panels.build_resort_body``.
 
-The sections, in one order whatever the season: one row naming the
-avalanche region the resort sits in, then the forecast — the resort's own
-data — then, in the map, the curated facts folded behind "About this
-resort". The region row leads because the bulletin is the reason most
-readers open a resort, and user testing (27 Oct 2026) found the row lost
-under the facts. On the page the facts are a sidebar on a desktop and the
-last section on a phone, unfolded.
+The sections, in one order whatever the season: the conditions — one row
+naming the avalanche region the resort sits in, then the forecast — then
+the curated facts folded behind "About this resort". The region row leads
+because the bulletin is the reason most readers open a resort, and user
+testing (27 Oct 2026) found the row lost under the facts.
 
-The region row and the forecast are ``_resort_conditions.html`` (SNOW-1627).
+A RESORT HAS NO AVALANCHE DANGER OF ITS OWN (Hugo, 25 Oct 2026). The
+region row shows the REGION's level and opens it
+(docs/decisions/a-resort-has-no-avalanche-danger.md).
 
-THE CALLOUT (Hugo, 27 Oct 2026). The region row shows the REGION's level
-for the day (``day_rating``) as its square, under "Avalanche bulletin •
-<provider>"; with no bulletin on the day it reads "No bulletin available on
-this date." with a link to the region's page and its season calendar.
-
-A RESORT HAS NO AVALANCHE DANGER OF ITS OWN (Hugo, 25 Oct 2026). Until
-then this body carried the region's bulletin card, the day's problem cards
-and the season's danger calendar (SNOW-1156, SNOW-1164, SNOW-1126), so a
-resort's panel read as a second copy of its region's. They are the
-region's, and live on its panel and page; the resort keeps the one row
-(``includes/_place_link_row.html``) that opens it, with no level on it.
-
-``in_map`` (set by the place sheet) keeps the body to one column whatever
-the viewport, since the desktop inset panel is a phone's width, and
-tightens the gap between sections to the sheet's (gap-6 since 27 Oct 2026, so HALF holds the bulletin and today's weather).
+One column, with the sheet's gap between sections (gap-6 since 27 Oct
+2026, so HALF holds the bulletin and today's weather): the desktop inset
+panel is a phone's width.
 
 Context (beyond what each included partial documents):
-  region          — the resort's MicroRegion.
-  bulletin_url    — the region's bulletin page for the day shown.
-  day_rating      — the region's RegionDayRating for the day, or None with
-                    no bulletin; ``level_label`` its level's name.
-  bulletin_source_label — the provider's short name for the eyebrow, or "".
-  target_date     — the day shown; ``is_today`` — whether it is today.
-  forecast_points — the forecast's (``_resort_forecast.html``).
-  in_map          — bool: rendered inside the map's place sheet.
+  in_map          — True; set by the place sheet, kept for its include.
   listed          — bool: the resort is not curated (SNOW-1510). A resort
                     listed before it is curated
                     (docs/decisions/a-resort-is-listed-before-it-is-curated.md)
-                    — leads with the status ladder
+                    leads with the status ladder
                     (includes/_place_status_ladder.html, ``ladder_reached``
                     steps lit: Described once a fact is set).
-  forecast_source — the NearestForecast an uncurated resort's Base forecast
-                    is borrowed from, named under the forecast; None for a
-                    point read for itself.
-  section_day, another_day — the place sheet only: the day the bulletin
-                    and weather eyebrows name (includes/_dated_eyebrow.html,
-                    Hugo, 29 Oct 2026). Absent on the page.
+  section_day, another_day — the day the bulletin and weather eyebrows
+                    name (includes/_dated_eyebrow.html, Hugo, 29 Oct 2026).
 {% endcomment %}
-<div class="flex flex-col gap-8{% if not in_map %} lg:flex-row lg:items-start lg:gap-10{% endif %}">
-    <div class="flex min-w-0 flex-col {% if in_map %}gap-6{% else %}gap-12 lg:flex-1{% endif %}">
+<div class="flex flex-col gap-8">
+    <div class="flex min-w-0 flex-col gap-6">
         {% if listed %}
             {% include "includes/_place_status_ladder.html" with reached=ladder_reached only %}
         {% endif %}
         {# The region row, then the forecast: shared with the resort page. #}
         {% include "public/partials/_resort_conditions.html" %}
-        {% if in_map %}
-            {% include "public/partials/_resort_facts.html" with folded=True %}
-        {% endif %}
+        {% include "public/partials/_resort_facts.html" with folded=True %}
     </div>
-    {% if not in_map %}
-        {% include "public/partials/_resort_facts.html" with class_extra="lg:w-80 lg:shrink-0" %}
-    {% endif %}
 </div>

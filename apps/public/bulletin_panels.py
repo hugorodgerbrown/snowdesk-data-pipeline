@@ -1060,19 +1060,6 @@ _GLANCE_FACTS: tuple[tuple[str, Promise], ...] = (
 _ABOUT_FACT_KEYS: tuple[str, ...] = ("operator", "website")
 
 
-def resort_country_code(resort: Resort) -> str:
-    """Return the upper-case country code of a resort's EAWS major region.
-
-    Args:
-        resort: The resort, with ``region__subregion__major`` selected.
-
-    Returns:
-        "CH", "AT", "FR", …; "" when the major region names none.
-
-    """
-    return (resort.region.subregion.major.country or "").upper()
-
-
 def resort_index_anchor(country_code: str, area: str = "") -> str:
     """Return the id of a country's or an area's heading on ``/resorts/``.
 
@@ -1118,7 +1105,7 @@ def resort_breadcrumb(resort: Resort) -> list[dict[str, str]]:
     """
     index = reverse("public:resorts")
     crumbs = [{"label": gettext("Resorts"), "href": index}]
-    code = resort_country_code(resort)
+    code = resort.country
     country = COUNTRY_NAMES.get(code, "")
     if country:
         crumbs.append(
@@ -1157,7 +1144,7 @@ def resort_lede(resort: Resort, region: MicroRegion, provider_label: str) -> str
     if resort.why_it_matters.strip():
         return resort.why_it_matters.strip()
     area = area_label(resort)
-    country = COUNTRY_NAMES.get(resort_country_code(resort), "")
+    country = COUNTRY_NAMES.get(resort.country, "")
     if area and country and area != country:
         place = gettext("%(area)s, %(country)s") % {"area": area, "country": country}
     else:

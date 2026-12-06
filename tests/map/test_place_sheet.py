@@ -698,16 +698,33 @@ class TestPinWeather:
 class TestResortBody:
     """SNOW-1164: under the peek row, the resort page's own body."""
 
-    def test_the_body_is_the_resort_pages_body(self, client: Client) -> None:
+    def test_the_sheet_and_the_page_share_their_sections(self, client: Client) -> None:
+        """SNOW-1627: one copy of each section, in each container's order.
+
+        The conditions (region row, then forecast) are the same partial on
+        both; the sheet folds the facts under them, the page puts About
+        above them.
+        """
         resort = _resort(num_lifts=34, operator_name="Téléverbier")
         WeatherFactory.create(location=_primary_location(resort))
         sheet = _get(client, _resort_url(resort.slug)).content.decode()
         page = client.get(resort.get_absolute_url()).content.decode()
         assert 'data-testid="place-sheet-resort-body"' in sheet
-        for testid in ("resort-forecast", "resort-region", "resort-facts"):
+        for testid in ("resort-forecast", "resort-region"):
             assert f'data-testid="{testid}"' in sheet
             assert f'data-testid="{testid}"' in page
+        assert 'data-testid="resort-facts"' in sheet
+        assert 'data-testid="resort-about"' in page
         assert "Téléverbier" in sheet
+        assert "Téléverbier" in page
+        # The sheet: conditions first, facts folded after them.
+        assert sheet.index('data-testid="resort-region"') < sheet.index(
+            'data-testid="resort-facts"'
+        )
+        # The page: About first, then the conditions.
+        assert page.index('data-testid="resort-about"') < page.index(
+            'data-testid="resort-region"'
+        )
 
     def test_the_body_leaves_the_pages_frame_behind(self, client: Client) -> None:
         resort = _resort(latitude=46.1, longitude=7.4)
