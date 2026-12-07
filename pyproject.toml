@@ -35,7 +35,9 @@ dependencies = [
     "shapely>=2.1.2,<3",
     "rapidfuzz>=3.14.5,<4",
     "django-persistent-messages>=0.5",
-    "sentry-sdk[django]>=3,<4",
+    # sentry-sdk 3.x ships no `django` extra (the integration is built in);
+    # requesting it only made uv warn on every lock.
+    "sentry-sdk>=3,<4",
     "mcp-auth",
     # mint_vapid_keypair imports py_vapid directly, and its from_pem()
     # workaround (Vapid.from_string) is specific to 1.9 — don't rely on
@@ -165,7 +167,11 @@ override-dependencies = [
     # CVE-2026-114603: fixed in opentelemetry-api 1.45.1. semgrep 1.181.0 to
     # 1.185.0 pin `opentelemetry-api~=1.37.0` and the rest of the otel set
     # to match, and the otel packages pin one another exactly, so all five
-    # that semgrep names move together.
+    # that semgrep names move together. Because an override replaces every
+    # requirement on a package, it also drops the exact pins the otel
+    # packages place on one another: upgrade the whole opentelemetry-* set
+    # together (one `--upgrade-package` each), or a lone opentelemetry-sdk
+    # bump leaves the api behind and semgrep fails to import (7 Dec 2026).
     "opentelemetry-api>=1.45.1,<2",
     "opentelemetry-sdk>=1.45.1,<2",
     "opentelemetry-exporter-otlp-proto-http>=1.45.1,<2",
