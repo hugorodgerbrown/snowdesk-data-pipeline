@@ -562,7 +562,7 @@ def clock(moment: datetime.datetime) -> str:
 
     """
     local = moment.astimezone(ALERT_TZ)
-    if translation.get_language().startswith("en"):
+    if (translation.get_language() or "en").startswith("en"):
         hour = local.hour % 12 or 12
         minutes = f":{local.minute:02d}" if local.minute else ""
         time = f"{hour}{minutes} {'am' if local.hour < 12 else 'pm'}"
