@@ -1,0 +1,207 @@
+# .github/workflows/social-briefing.yml — Photograph the day's social briefing
+# slides and hand them to Snowdesk (SNOW-1631).
+#
+# Production has no browser, so the four 1080 × 1350 slides are screenshotted
+# here, by bin/render-social-briefing, uploaded to the R2 bucket
+# snowdesk-social and reported to Snowdesk, which posts them at 08:15 Swiss
+# time (docs/decisions/the-social-briefing-is-photographed-in-ci.md).
+#
+# When:
+#   * daily at 05:20, 06:20 and 07:20 UTC. GitHub's cron is UTC only. The
+#     first run after the 07:05 Swiss prepare is 07:20 in Zurich whatever the
+#     season (05:20 UTC in summer, 06:20 UTC in winter), and the next one,
+#     an hour later and still before the 08:35 and 08:55 publish attempts,
+#     is a real retry: a failed render leaves the post PENDING with its error
+#     recorded (Hugo is mailed once), so that run renders it again. A run
+#     that finds no PENDING post — not prepared yet, already READY, or failed
+#     at the 08:55 deadline — exits cleanly;
+#   * by hand (workflow_dispatch): `date` (default today in Zurich), `resort`
+#     (optional, dry run only) and `dry_run` (default true). A dry run renders
+#     the slides and attaches them as an artifact; it uploads nothing, reports
+#     nothing and never touches Meta.
+#
+# Secrets: SOCIAL_RENDER_TOKEN (the same value as Snowdesk's setting),
+# R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT and
+# SOCIAL_IMAGE_BASE_URL (the bucket's public custom domain). Each is given
+# only to the steps that use it: the render step and the failure callback.
+# The variable SNOWDESK_BASE_URL overrides the site rendered (default
+# https://snowdesk.info). The dispatch inputs are validated before use.
+#
+# Failure: a crash before the script could report is still reported to
+# Snowdesk by the `if: failure()` step (the error is recorded at render, the
+# post stays PENDING for the next run, and Hugo is mailed once; the 08:55
+# publish attempt fails it if it is still PENDING then), and a failed
+# scheduled run opens one issue labelled
+# `social-briefing`, or comments on the open one; the next green scheduled run
+# closes it — the dependency-audit.yml pattern.
+
+name: Social briefing
+
+on:
+  schedule:
+    - cron: "20 5 * * *" # 07:20 in Zurich in summer (CEST)
+    - cron: "20 6 * * *" # 07:20 in winter (CET); the retry in summer
+    - cron: "20 7 * * *" # the retry in winter (08:20 CET)
+
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Day to render, YYYY-MM-DD (default today in Zurich)"
+        required: false
+        default: ""
+      resort:
+        description: "Resort slug to render (dry run only; default the day's)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Render only: no upload, no report, no Meta"
+        type: boolean
+        required: false
+        default: true
+
+# One render at a time; a second waits rather than racing the first.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render the slides
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No secrets here: each is given only to the step that uses it.
+    env:
+      SNOWDESK_BASE_URL: ${{ vars.SNOWDESK_BASE_URL || 'https://snowdesk.info' }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      INPUT_DATE: ${{ inputs.date }}
+      INPUT_RESORT: ${{ inputs.resort }}
+
+    steps:
+      # First, so the failure callback always knows the day. The dispatch
+      # inputs reach a shell, so each must match its shape before use.
+      - name: Choose the day
+        id: day
+        run: |
+          day="$INPUT_DATE"
+          if [ -z "$day" ]; then day="$(TZ=Europe/Zurich date +%Y-%m-%d)"; fi
+          if ! [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::The date input must be YYYY-MM-DD."
+            exit 1
+          fi
+          if ! [[ "$INPUT_RESORT" =~ ^[a-z0-9-]*$ ]]; then
+            echo "::error::The resort input must be a slug: a-z, 0-9 and hyphens."
+            exit 1
+          fi
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python (3.14)
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('uv.lock') }}
+
+      # Playwright from the lockfile's e2e group; the script needs nothing
+      # else outside the standard library.
+      - name: Install Playwright and Chromium
+        run: |
+          uv sync --frozen --no-install-project --only-group e2e
+          uv run --no-sync python -m playwright install --with-deps chromium
+
+      - name: Render, upload and report
+        env:
+          DAY: ${{ steps.day.outputs.day }}
+          SOCIAL_RENDER_TOKEN: ${{ secrets.SOCIAL_RENDER_TOKEN }}
+          SOCIAL_IMAGE_BASE_URL: ${{ secrets.SOCIAL_IMAGE_BASE_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          args=(--date "$DAY" --out-dir social-briefing)
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+            if [ -n "$INPUT_RESORT" ]; then args+=(--resort "$INPUT_RESORT"); fi
+          fi
+          uv run --no-sync python bin/render-social-briefing "${args[@]}"
+
+      - name: Attach the slides
+        if: always() && hashFiles('social-briefing/*.jpg') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: social-briefing-${{ steps.day.outputs.day }}
+          path: social-briefing/*.jpg
+          retention-days: 14
+
+      # A crash before the script could report: tell Snowdesk anyway, if the
+      # day's post is still PENDING. Never on a dry run.
+      - name: Report the failure to Snowdesk
+        if: failure() && env.DRY_RUN != 'true'
+        env:
+          DAY: ${{ steps.day.outputs.day }}
+          SOCIAL_RENDER_TOKEN: ${{ secrets.SOCIAL_RENDER_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # No day: the inputs were refused, which is no render failure.
+          [ -n "$DAY" ] || exit 0
+          post="$(curl -fsS -H "Authorization: Bearer $SOCIAL_RENDER_TOKEN" \
+            "$SNOWDESK_BASE_URL/api/social/briefing/$DAY/")" || exit 0
+          id="$(jq -r '.id // empty' <<< "$post")"
+          status="$(jq -r '.status // empty' <<< "$post")"
+          if [ -z "$id" ] || [ "$status" != "PENDING" ]; then exit 0; fi
+          body="$(jq -n --arg m "The render workflow failed: $RUN_URL" \
+            '{stage: "render", message: $m}')"
+          curl -fsS -X POST -H "Authorization: Bearer $SOCIAL_RENDER_TOKEN" \
+            -H "Content-Type: application/json" --data "$body" \
+            "$SNOWDESK_BASE_URL/api/social/briefing/$id/failed/" || true
+
+  notify:
+    name: Open or close the render issue
+    runs-on: ubuntu-latest
+    needs: render
+    # Only scheduled runs report through an issue; a dispatched run's result
+    # is in front of whoever started it.
+    if: always() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+
+    steps:
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ needs.render.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          label=social-briefing
+          gh label create "$label" --color B60205 \
+            --description "The daily social briefing render is failing" --force
+          open="$(gh issue list --label "$label" --state open --json number --jq '.[0].number')"
+          if [ "$RESULT" = success ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "Green again: $RUN_URL"
+            fi
+            exit 0
+          fi
+          body="$(printf '%s\n\n%s\n' \
+            "The social briefing render failed on $(date -u +%Y-%m-%d) ($RESULT): $RUN_URL" \
+            "The day's post is FAILED at render and nothing was posted; see /_social/. This issue closes itself on the next green run.")"
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --label "$label" --assignee "${{ github.repository_owner }}" \
+              --title "Social briefing render failing" --body "$body"
+          fi

@@ -1,8 +1,8 @@
 ---
 name: architecture
-description: Architecture diagrams and repo map — edge, Render services, Postgres, snowdesk-tiles origin, the twenty-one apps, track/, boundaries
+description: Architecture diagrams and repo map — edge, Render services, Postgres, snowdesk-tiles origin, the twenty-two apps, track/, boundaries
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-06
 ---
 
 # Architecture
@@ -45,6 +45,13 @@ owns. The rules that bind them are in [`AGENTS.md`](../AGENTS.md).
   lists what is live;
   [why](decisions/bot-control-lives-at-the-edge.md)).
 
+- **The social briefing** (SNOW-1631) leaves Render once a day: a GitHub
+  Actions workflow (`social-briefing.yml`) photographs the four public slide
+  pages with Playwright, puts the JPEGs in the R2 bucket `snowdesk-social`
+  behind its public domain and reports back to `/api/social/`; the scheduler
+  then posts them to Instagram and the Facebook Page through Meta's Graph API
+  ([`decisions/the-social-briefing-is-photographed-in-ci.md`](decisions/the-social-briefing-is-photographed-in-ci.md)).
+
 Deploys and the release flow: [`deployment.md`](deployment.md). Service
 definitions: [`render.yaml`](../render.yaml).
 
@@ -62,7 +69,7 @@ schedule or a boundary changes.
 ```
 config/          Django project settings (base + development/staging/
                  production/perf overlays — see "Conventions → Code")
-apps/            Parent package for the twenty-one Django apps (SNOW-557 — moved
+apps/            Parent package for the twenty-two Django apps (SNOW-557 — moved
                  here without changing any app label; see
                  docs/decisions/ for the why)
   core/          Shared abstractions (BaseModel), HTTP-layer middleware, the
@@ -238,6 +245,15 @@ apps/            Parent package for the twenty-one Django apps (SNOW-557 — mov
                  ``{% feedback_url %}`` tag every entry point uses, and the
                  task that emails each message to FEEDBACK_NOTIFY_EMAIL with
                  Reply-To set to the sender. The admin changelist is the inbox
+  social/        The daily social briefing's publishing (SNOW-1631) —
+                 ``SocialPost``, one row per day carrying the resort,
+                 caption, slide images and every Meta id through PENDING →
+                 READY → PUBLISHED (or PARTIAL / FAILED / SKIPPED), with
+                 Hold as a flag. The rotation, the Graph API client, the
+                 prepare / publish / check_social_token commands, the
+                 token-guarded render API at /api/social/ and the staff
+                 page at /_social/. Reads the briefing from apps.public
+                 (docs/decisions/the-social-briefing-is-photographed-in-ci.md)
   explorer/      The GPX Explorer at gpx.snowdesk.info (SNOW-1540) — no
                  models of its own (a shared track's page, /t/<token>/,
                  reads apps.trips' TrackShare; SNOW-1572).

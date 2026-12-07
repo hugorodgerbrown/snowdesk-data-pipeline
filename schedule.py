@@ -100,6 +100,21 @@ pre-loaded with the recurring data-pipeline jobs:
   tokens and codes with django-oauth-toolkit's ``clear_expired()``
   (SNOW-1193); nothing else removes them, and a Claude connector
   refreshing hourly writes two rows an hour.
+- **prepare_social_briefing** — fires at 07:05 Europe/Zurich, running
+  ``prepare_social_briefing --commit`` (SNOW-1631): the day's social
+  briefing resort and caption, as a ``PENDING`` post for the GitHub Actions
+  render job to photograph.
+- **publish_social_briefing** — fires at 08:15, 08:35 and 08:55
+  Europe/Zurich, running ``publish_social_briefing --commit``; the 08:55 run
+  adds ``--final``, which fails a post whose images never arrived. Posts the
+  day's ready, unheld briefing to Instagram, then the Facebook Page.
+- **check_social_token** — fires at 09:00 Europe/Zurich, running
+  ``check_social_token --commit``: mails admins a week before the Meta Page
+  token expires, or as soon as it stops working.
+
+The three social jobs are on Swiss wall-clock time, so they keep their hour
+across the change to and from summer time; every other job is on UTC. Their
+switches deploy OFF: nothing posts until an operator turns them on.
 
 Every job carries guard settings (``coalesce=True``, ``max_instances=1``,
 ``misfire_grace_time=300``) so a slow run does not stack up duplicate
@@ -156,6 +171,7 @@ extra package is needed.
 
 from __future__ import annotations
 
+import datetime as dt
 import functools
 import logging
 import os
@@ -164,11 +180,21 @@ import sys
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 logger = logging.getLogger(__name__)
+
+# The social briefing's clock (SNOW-1631): its jobs are on Swiss wall-clock
+# time, as the post is.
+SOCIAL_TZ = "Europe/Zurich"
+
+# From this Swiss time on, a publish run is the day's last (the 08:55 one).
+# Before 08:55 so a late start still counts, after 08:40 so the 08:35 run,
+# even at the end of its misfire grace, never does.
+SOCIAL_FINAL_PUBLISH = dt.time(8, 50)
 
 # The prefix of every job's waffle switch (SNOW-1201).
 SWITCH_PREFIX = "schedule_"
@@ -422,6 +448,40 @@ def _run_purge_expired_oauth_tokens() -> None:
     run_command_in_child("purge_expired_oauth_tokens", "--commit")
 
 
+def _run_prepare_social_briefing() -> None:
+    """Invoke ``prepare_social_briefing --commit``: the day's post (SNOW-1631)."""
+    logger.info("schedule: firing prepare_social_briefing")
+    run_command_in_child("prepare_social_briefing", "--commit")
+
+
+def is_final_publish(now: dt.datetime) -> bool:
+    """Return whether a publish run at ``now`` is the day's last (08:55).
+
+    Args:
+        now: An aware datetime.
+
+    Returns:
+        True at or after ``SOCIAL_FINAL_PUBLISH`` Swiss time.
+
+    """
+    return now.astimezone(ZoneInfo(SOCIAL_TZ)).time() >= SOCIAL_FINAL_PUBLISH
+
+
+def _run_publish_social_briefing() -> None:
+    """Invoke ``publish_social_briefing --commit``, ``--final`` at 08:55 (SNOW-1631)."""
+    args = ["--commit"]
+    if is_final_publish(dt.datetime.now(dt.UTC)):
+        args.append("--final")
+    logger.info("schedule: firing publish_social_briefing %s", " ".join(args))
+    run_command_in_child("publish_social_briefing", *args)
+
+
+def _run_check_social_token() -> None:
+    """Invoke ``check_social_token --commit``: warn before expiry (SNOW-1631)."""
+    logger.info("schedule: firing check_social_token")
+    run_command_in_child("check_social_token", "--commit")
+
+
 def _run_prune_command_runs() -> None:
     """Invoke ``prune_command_runs`` to keep the run register small (SNOW-1189)."""
     logger.info("schedule: firing prune_command_runs")
@@ -437,7 +497,7 @@ def build_scheduler() -> BlockingScheduler:
     Returns
     -------
     BlockingScheduler
-        A scheduler with fifteen jobs pre-registered:
+        A scheduler with eighteen jobs pre-registered:
 
         ``fetch_bulletins``
             Cron: ``minute=2,7`` (every hour at :02 and :07 UTC, SNOW-1380).
@@ -469,6 +529,12 @@ def build_scheduler() -> BlockingScheduler:
             Cron: ``hour=3, minute=50`` (once a day, SNOW-1189).
         ``check_ingest``
             Cron: ``minute=50`` (every hour; read-only alarm, SNOW-1423).
+        ``prepare_social_briefing``
+            Cron: ``hour=7, minute=5`` Europe/Zurich (daily, SNOW-1631).
+        ``publish_social_briefing``
+            Cron: ``hour=8, minute=15,35,55`` Europe/Zurich (SNOW-1631).
+        ``check_social_token``
+            Cron: ``hour=9`` Europe/Zurich (daily, SNOW-1631).
 
     """
     scheduler = BlockingScheduler(timezone="UTC")
@@ -617,6 +683,29 @@ def build_scheduler() -> BlockingScheduler:
         switched("check_ingest", _run_check_ingest),
         trigger=CronTrigger(minute=50, timezone="UTC"),
         id="check_ingest",
+        **_common,
+    )
+
+    # SNOW-1631: the social briefing, on Swiss time. Prepare after the 07:02
+    # bulletin fetch; the render job runs in GitHub Actions at 07:20; publish
+    # at 08:15 and retry twice, the last (08:55) failing a post whose images
+    # never arrived; check the Meta token once the morning's post is out.
+    scheduler.add_job(
+        switched("prepare_social_briefing", _run_prepare_social_briefing),
+        trigger=CronTrigger(hour=7, minute=5, timezone=SOCIAL_TZ),
+        id="prepare_social_briefing",
+        **_common,
+    )
+    scheduler.add_job(
+        switched("publish_social_briefing", _run_publish_social_briefing),
+        trigger=CronTrigger(hour=8, minute="15,35,55", timezone=SOCIAL_TZ),
+        id="publish_social_briefing",
+        **_common,
+    )
+    scheduler.add_job(
+        switched("check_social_token", _run_check_social_token),
+        trigger=CronTrigger(hour=9, minute=0, timezone=SOCIAL_TZ),
+        id="check_social_token",
         **_common,
     )
 

@@ -309,3 +309,36 @@ class TestSpecCoverage:
         ]
 
         assert not unmarked, f"Credential-shaped settings not marked secret: {unmarked}"
+
+
+class TestSocialBriefingSettings:
+    """SNOW-1631: the social briefing's Meta and render settings."""
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "META_PAGE_ID",
+            "META_IG_USER_ID",
+            "META_PAGE_TOKEN",
+            "META_GRAPH_VERSION",
+            "SOCIAL_RENDER_TOKEN",
+            "SOCIAL_IMAGE_BASE_URL",
+            "ADMINS",
+        ],
+    )
+    def test_each_is_declared_and_optional(self, name: str) -> None:
+        """Declared, and never required: empty means nothing posts."""
+        spec = spec_by_name()[name]
+        assert spec.required_in_production is False
+
+    @pytest.mark.parametrize("name", ["META_PAGE_TOKEN", "SOCIAL_RENDER_TOKEN"])
+    def test_the_tokens_are_secret(self, name: str) -> None:
+        """Neither token is ever printed by dump_settings."""
+        assert spec_by_name()[name].secret is True
+
+    def test_the_image_origin_must_be_a_url(self) -> None:
+        """A bare host for the bucket's public origin is a problem."""
+        spec = spec_by_name()["SOCIAL_IMAGE_BASE_URL"]
+        assert spec.validator is not None
+        assert spec.validator("social.snowdesk.info") is not None
+        assert spec.validator("https://social.snowdesk.info") is None

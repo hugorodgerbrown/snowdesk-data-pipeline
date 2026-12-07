@@ -113,11 +113,12 @@ class TestNavAdminMenu:
     """Tests for the staff-only Admin dropdown rendered inside nav.html."""
 
     def test_staff_sees_admin_links(self, rf: RequestFactory, staff_user: User) -> None:
-        """Staff users see the admin menu and all five destination links.
+        """Staff users see the admin menu and all six destination links.
 
         SNOW-755 made it five: the single "Edit map" item pointed only at
         ``?edit=resorts``, so the location editor had no entry point at
-        all and could only be reached by typing the querystring.
+        all and could only be reached by typing the querystring. SNOW-1631
+        added the social posts page.
         """
         request = rf.get("/")
         request.user = staff_user
@@ -127,6 +128,7 @@ class TestNavAdminMenu:
         assert reverse("public:push_demo") in html
         assert reverse("public:map") + "?edit=resorts" in html
         assert reverse("public:map") + "?edit=locations" in html
+        assert reverse("social:dashboard") in html
         assert reverse("admin:index") in html
 
     def test_the_admin_link_is_on_the_admin_host(

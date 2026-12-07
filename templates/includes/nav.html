@@ -486,6 +486,15 @@ Usage
                         <li role="none">
                             <a
                                 role="menuitem"
+                                href="{% url 'social:dashboard' %}"
+                                class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
+                            >
+                                {% trans "Social posts" %}
+                            </a>
+                        </li>
+                        <li role="none">
+                            <a
+                                role="menuitem"
                                 href="{% admin_url 'admin:index' %}"
                                 class="block px-3 py-1.5 text-sm text-text-1 hover:bg-tag"
                             >

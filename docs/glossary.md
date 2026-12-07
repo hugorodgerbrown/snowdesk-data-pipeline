@@ -2,7 +2,7 @@
 name: glossary
 description: Domain term → code symbol map — CAAML, DPBRA, massif, Bulletin/RegionBulletin, render model, day rating, sentinels, Location, Weather
 status: current
-last-reviewed: 2026-12-05
+last-reviewed: 2026-12-06
 ---
 
 # Glossary — domain terms to code symbols
@@ -55,6 +55,8 @@ L3 is deliberately skipped. All in `apps/regions/models.py`.
 | RegionAlias | A hand-curated alternate name for a MicroRegion — an exonym pair sharing no letters ("Sitten" / "Sion") that fuzzy matching cannot bridge; feeds the MCP place search only. `RegionAlias` in `apps/regions/models.py`; `apps/regions/fixtures/region_aliases.json`; `search_places` in `apps/mcp_server/resolvers.py` |
 | Neighbour | The explicit through row of `MicroRegion.neighbours`, the self-referential M2M of regions sharing a boundary. `MicroRegionNeighbour` in `apps/regions/models.py` |
 | Social briefing | The daily Instagram carousel briefing one resort: four 1080 × 1350 slides (cover, avalanche picture, weather by height, snowpack) and a caption, every sentence a template filled from the region's bulletin, its day rating and the resort's forecast points (SNOW-1630). `Briefing`, `build_briefing()`, `build_caption()` in `apps/public/social_briefing.py`; `briefing_slide` / `briefing_preview` in `apps/public/briefing_views.py`; templates `apps/public/templates/public/social/`; [decision](decisions/the-social-briefing-is-templated.md) |
+| Social post | The day's post of the social briefing: its resort, caption, four slide images and every Meta id, moving PENDING → READY → PUBLISHING → PUBLISHED, or PARTIAL ("Posted to Instagram only"), FAILED or SKIPPED; Hold is a flag beside the status (SNOW-1631) | `apps.social.models.SocialPost`; `apps/social/services/briefing_post.py`; staff page `/_social/`; [decision](decisions/the-social-briefing-is-photographed-in-ci.md) |
+| Rotation | The resorts the social briefing cycles through, one a day by the day's ordinal, passing a resort whose region has no bulletin that day (SNOW-1631) | `ROTATION`, `pick_resort()` in `apps/social/rotation.py` |
 | Resorts index | The public `/resorts/` page — today's danger at the CORE resorts as a board grouped by level, or a no-bulletins statement out of season, then every resort by country (Switzerland first) and canton or area, and the touring areas; the crawl hub and search landing page every resort page links back to (SNOW-1150). `public:resorts` route; `resorts_index()` in `apps/public/views.py`; template `apps/public/templates/public/resorts_index.html`; canton and area names from `CANTON_NAMES` / `canton_label()` / `area_label()` in `apps/regions/cantons.py` |
 | Resort editor | The superuser-only in-map editing of resorts and curated locations — a queue of rows, save, create, link/unlink. Gated by an ordinary `is_superuser` check, not a flag (SNOW-724). `api:edit_resorts_queue` / `edit_resort_save` / `edit_locations_queue` … with `_require_edit_map_admin` in `apps/map/editor.py`; `static/js/map_edit_resorts.js` / `map_edit_locations.js`; [resorts-are-editable-data.md](decisions/resorts-are-editable-data.md) |
 | Pass | A season pass sold across several resorts, such as the Magic Pass (magicpass.ch). Groups resorts for filtering; never gates which resorts exist (SNOW-1083). `Pass` and `Resort.passes` in `apps/regions/models.py`; sheet column `passes` (comma-separated slugs); `apps/regions/data/passes.tsv`; [a-pass-groups-resorts-it-never-gates-them.md](decisions/a-pass-groups-resorts-it-never-gates-them.md) |

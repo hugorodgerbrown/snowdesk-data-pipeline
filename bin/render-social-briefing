@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+# bin/render-social-briefing — photograph the day's social briefing slides and
+# hand them to Snowdesk (SNOW-1631).
+#
+# Production has no browser, so GitHub Actions takes the pictures
+# (.github/workflows/social-briefing.yml, at 07:20 Swiss time). This script:
+#
+#   1. reads GET /api/social/briefing/<date>/ with the bearer token
+#      SOCIAL_RENDER_TOKEN — the day's post, or, when there is none yet, the
+#      resort the rotation would pick (nothing is written);
+#   2. screenshots SNOW-1630's four public slide pages,
+#      /social/briefing/<slug>/<date>/<n>/, with Playwright at 1080 × 1350 as
+#      JPEG;
+#   3. uploads them with the runner's `aws` CLI to the R2 bucket
+#      snowdesk-social (R2_ENDPOINT, AWS_* credentials), whose public custom
+#      domain is SOCIAL_IMAGE_BASE_URL;
+#   4. POSTs their URLs to /api/social/briefing/<id>/ready/, which moves the
+#      post PENDING → READY.
+#
+# Any error after the post is known is POSTed to .../<id>/failed/ and the
+# script exits 1: the post records the error at render and stays PENDING
+# (Hugo is mailed once), so the workflow's next scheduled run renders it
+# again; only the 08:55 publish attempt fails a post still PENDING. A day
+# with no PENDING post — not prepared yet, already rendered — exits 0 having
+# done nothing, so every one of the workflow's runs is safe.
+#
+# --dry-run renders the slides into --out-dir and stops: no upload, no POST,
+# never Meta (this script never calls Meta at all). --resort renders another
+# resort's slides in a dry run.
+#
+#     SOCIAL_RENDER_TOKEN=… uv run python bin/render-social-briefing --dry-run
+#     uv run python bin/render-social-briefing --date 2026-12-07 --dry-run \
+#         --resort verbier --out-dir /tmp/slides
+#
+# Needs Chromium for Playwright (`uv run playwright install chromium`).
+# Standard library apart from Playwright, imported only when rendering.
+#
+# ruff: noqa: T201
+# T201 — CLI script; print() is the intended output channel.
+
+"""Photograph the day's social briefing slides — see the header block above."""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+DEFAULT_BASE_URL = "https://snowdesk.info"
+BUCKET = "snowdesk-social"
+SWISS = ZoneInfo("Europe/Zurich")
+WIDTH, HEIGHT = 1080, 1350
+JPEG_QUALITY = 90
+SLIDE_COUNT = 4
+TIMEOUT_S = 60
+
+Opener = Callable[..., Any]
+
+
+class RenderError(Exception):
+    """Something the script cannot go on from."""
+
+
+@dataclass(frozen=True)
+class Config:
+    """One run's settings, from the command line and the environment."""
+
+    base_url: str
+    token: str
+    day: datetime.date
+    resort: str | None
+    dry_run: bool
+    out_dir: Path
+    image_base: str
+    endpoint: str
+
+
+@dataclass(frozen=True)
+class Job:
+    """What to photograph: the post (None in a dry-run preview) and its slides."""
+
+    post_id: int | None
+    slug: str
+    day: datetime.date
+    slide_urls: list[str]
+
+
+def swiss_today(now: datetime.datetime | None = None) -> datetime.date:
+    """Return today's date in Zurich."""
+    moment = now or datetime.datetime.now(datetime.UTC)
+    return moment.astimezone(SWISS).date()
+
+
+class Api:
+    """The three render-job endpoints, over urllib."""
+
+    def __init__(self, base_url: str, token: str, opener: Opener | None = None) -> None:
+        """Hold the site's origin, the bearer token and the opener."""
+        self.base_url = base_url.rstrip("/")
+        self.token = token
+        self.opener = opener or urllib.request.urlopen
+
+    def _call(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        """Make one call and return its JSON; raise RenderError on failure."""
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(  # noqa: S310 — the URL is our own site's https origin
+            f"{self.base_url}{path}",
+            data=data,
+            method=method,
+            headers={
+                "Authorization": f"Bearer {self.token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        try:
+            with self.opener(request, timeout=TIMEOUT_S) as response:
+                return json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors="replace")[:300]
+            raise RenderError(f"{method} {path}: HTTP {exc.code} {detail}") from exc
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            raise RenderError(f"{method} {path}: {exc}") from exc
+
+    def get_day(self, day: datetime.date) -> dict[str, Any]:
+        """Return the day's post, or the rotation's preview."""
+        return self._call("GET", f"/api/social/briefing/{day.isoformat()}/")
+
+    def ready(self, post_id: int, urls: Sequence[str]) -> dict[str, Any]:
+        """Report the uploaded images."""
+        return self._call(
+            "POST", f"/api/social/briefing/{post_id}/ready/", {"image_urls": list(urls)}
+        )
+
+    def failed(self, post_id: int, message: str) -> dict[str, Any]:
+        """Report that the images could not be made."""
+        return self._call(
+            "POST",
+            f"/api/social/briefing/{post_id}/failed/",
+            {"stage": "render", "message": message},
+        )
+
+
+def slide_paths(slug: str, day: datetime.date) -> list[str]:
+    """Return the four slide pages' paths."""
+    return [
+        f"/social/briefing/{slug}/{day.isoformat()}/{n}/"
+        for n in range(1, SLIDE_COUNT + 1)
+    ]
+
+
+def plan(briefing: dict[str, Any], config: Config) -> Job | None:
+    """Decide what this run photographs, or None when there is nothing to do.
+
+    A real run renders only the day's PENDING post, and refuses a --resort
+    that is not its resort. A dry run renders the post's resort, the
+    rotation's preview, or --resort.
+
+    Raises:
+        RenderError: --resort disagrees with the post in a real run.
+
+    """
+    slug = briefing.get("resort")
+    if config.dry_run:
+        slug = config.resort or slug
+        if not slug:
+            print(f"{config.day}: no resort to render (none in the rotation qualifies)")
+            return None
+        paths = slide_paths(slug, config.day)
+        return Job(briefing.get("id"), slug, config.day, _absolute(config, paths))
+    if briefing.get("id") is None or briefing.get("status") != "PENDING":
+        state = briefing.get("status") or "not prepared"
+        print(f"{config.day}: post is {state}; nothing to render")
+        return None
+    if config.resort and config.resort != slug:
+        raise RenderError(f"--resort {config.resort} is not the day's resort ({slug})")
+    return Job(
+        int(briefing["id"]), slug, config.day, _absolute(config, briefing["slides"])
+    )
+
+
+def _absolute(config: Config, paths: Sequence[str]) -> list[str]:
+    """Put each path on the site's origin."""
+    return [f"{config.base_url.rstrip('/')}{path}" for path in paths]
+
+
+def render(urls: Sequence[str], out_dir: Path) -> list[Path]:
+    """Screenshot each slide page at 1080 × 1350 as JPEG; return the files."""
+    from playwright.sync_api import sync_playwright  # noqa: PLC0415 — only a render needs a browser
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths: list[Path] = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            page = browser.new_page(
+                viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1
+            )
+            for number, url in enumerate(urls, start=1):
+                response = page.goto(
+                    url, wait_until="networkidle", timeout=TIMEOUT_S * 1000
+                )
+                if response is None or response.status != 200:
+                    status = response.status if response else "no response"
+                    raise RenderError(f"slide {number}: {url} answered {status}")
+                page.evaluate("document.fonts.ready")
+                path = out_dir / f"slide-{number}.jpg"
+                page.screenshot(
+                    path=str(path),
+                    type="jpeg",
+                    quality=JPEG_QUALITY,
+                    clip={"x": 0, "y": 0, "width": WIDTH, "height": HEIGHT},
+                )
+                paths.append(path)
+        finally:
+            browser.close()
+    return paths
+
+
+def upload(
+    paths: Sequence[Path],
+    job: Job,
+    config: Config,
+    runner: Callable[..., Any] = subprocess.run,
+) -> list[str]:
+    """Copy each image to the bucket with `aws s3 cp`; return the public URLs."""
+    if not config.endpoint or not config.image_base:
+        raise RenderError("R2_ENDPOINT and SOCIAL_IMAGE_BASE_URL must be set to upload")
+    urls = []
+    for number, path in enumerate(paths, start=1):
+        key = f"briefing/{job.day.isoformat()}/{job.slug}-{number}.jpg"
+        runner(
+            [
+                "aws",
+                "s3",
+                "cp",
+                str(path),
+                f"s3://{BUCKET}/{key}",
+                "--endpoint-url",
+                config.endpoint,
+                "--content-type",
+                "image/jpeg",
+                "--only-show-errors",
+            ],
+            check=True,
+        )
+        urls.append(f"{config.image_base.rstrip('/')}/{key}")
+    return urls
+
+
+def run(
+    config: Config,
+    api: Api,
+    *,
+    renderer: Callable[[Sequence[str], Path], list[Path]] = render,
+    uploader: Callable[..., list[str]] = upload,
+) -> int:
+    """Run once; return the exit code.
+
+    The dry-run boundary: with ``config.dry_run`` the only call made is the
+    GET, and nothing leaves the runner but the files in ``out_dir``.
+    """
+    try:
+        briefing = api.get_day(config.day)
+        job = plan(briefing, config)
+    except RenderError as exc:
+        print(f"render-social-briefing: {exc}", file=sys.stderr)
+        return 1
+    if job is None:
+        return 0
+    print(f"{config.day}: rendering {job.slug} ({len(job.slide_urls)} slides)")
+    try:
+        paths = renderer(job.slide_urls, config.out_dir)
+        if config.dry_run:
+            print(f"Dry run: {len(paths)} slides in {config.out_dir}; nothing uploaded")
+            return 0
+        urls = uploader(paths, job, config)
+        api.ready(job.post_id, urls)
+    except Exception as exc:  # noqa: BLE001 — broad catch intentional: any failure is reported to Snowdesk before exiting
+        message = f"{exc.__class__.__name__}: {exc}"
+        print(f"render-social-briefing: {message}", file=sys.stderr)
+        if not config.dry_run and job.post_id is not None:
+            try:
+                api.failed(job.post_id, message)
+            except RenderError as report:
+                print(
+                    f"render-social-briefing: could not report: {report}",
+                    file=sys.stderr,
+                )
+        return 1
+    print(f"{config.day}: {job.slug} READY")
+    return 0
+
+
+def parse_args(argv: Sequence[str] | None = None) -> Config:
+    """Read the command line and the environment."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", type=datetime.date.fromisoformat, default=None)
+    parser.add_argument("--resort", default=None, help="Dry run: render this resort.")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--out-dir", type=Path, default=Path("social-briefing"))
+    parser.add_argument(
+        "--base-url", default=os.environ.get("SNOWDESK_BASE_URL") or DEFAULT_BASE_URL
+    )
+    args = parser.parse_args(argv)
+    token = os.environ.get("SOCIAL_RENDER_TOKEN", "")
+    if not token:
+        parser.error("SOCIAL_RENDER_TOKEN is not set")
+    return Config(
+        base_url=args.base_url,
+        token=token,
+        day=args.date or swiss_today(),
+        resort=args.resort or None,
+        dry_run=args.dry_run,
+        out_dir=args.out_dir,
+        image_base=os.environ.get("SOCIAL_IMAGE_BASE_URL", ""),
+        endpoint=os.environ.get("R2_ENDPOINT", ""),
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Entry point."""
+    config = parse_args(argv)
+    return run(config, Api(config.base_url, config.token))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
