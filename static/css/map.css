@@ -1816,6 +1816,20 @@ html:has(> body.map-fullscreen) > body {
     height: 100%;
 }
 
+/* Since base.html asks for viewport-fit=cover (PR #1863), iPadOS 26 in the
+   installed app lays the page out short of the real screen: height: 100%
+   stopped about 33pt above the bottom edge, leaving a dark band under the
+   footer (Hugo's iPad, 7 Dec 2026). In standalone with viewport-fit=cover,
+   100vh is the whole screen, insets included, so the footer sits on the
+   bottom edge again, as it did before. Browser tabs keep 100%, where 100vh
+   would measure past Safari's toolbar. */
+@media (display-mode: standalone) {
+    html:has(> body.map-fullscreen),
+    html:has(> body.map-fullscreen) > body {
+        height: 100vh;
+    }
+}
+
 /* iOS and iPadOS 26 draw a Liquid Glass "scroll edge" blur over the top
    ~40pt of a web view, in Safari and the home-screen app alike, and
    there is no meta tag or CSS property that turns it off. On the map the

@@ -2867,6 +2867,25 @@ class TestTheMapPageFitsTheScreen:
         )
         assert re.search(r"(^|;|\s)height:\s*100%", body)
 
+    def test_the_installed_app_takes_the_whole_screen(self) -> None:
+        """In standalone the page is 100vh, so the footer meets the bottom edge.
+
+        With viewport-fit=cover, iPadOS 26 lays the installed app out short of
+        the screen, so 100% left a dark band under the footer.
+        """
+        opener = "@media (display-mode: standalone) {"
+        blocks = [
+            self.CSS[at + len(opener) :].split("\n}", 1)[0]
+            for at in (m.start() for m in re.finditer(re.escape(opener), self.CSS))
+        ]
+        sized = [
+            block
+            for block in blocks
+            if "html:has(> body.map-fullscreen) > body" in block
+        ]
+        assert len(sized) == 1
+        assert re.search(r"(^|;|\s)height:\s*100vh", sized[0])
+
     def test_no_viewport_unit_minimum_can_push_the_page_taller(self) -> None:
         """The fallback is a height, not a 100dvh minimum."""
         body = self._body(".map-fullscreen")
