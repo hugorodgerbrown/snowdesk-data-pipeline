@@ -1,6 +1,6 @@
 # Page audits
 
-Most recent audit: [2026-11-29](2026-11-29.html)
+Most recent audit: [2026-12-06](2026-12-06.html)
 
 ## Purpose
 
@@ -83,6 +83,7 @@ Sections in order, omitting any that would be empty:
 
 | Date | Baseline | Headline |
 |------|----------|----------|
+| [2026-12-06](2026-12-06.html) | `18a59f7` → `b5174b2` | Four of last week's findings closed within a day (Privacy §2h, snow alerts in Help and Settings, Stop sharing for a track, trips on the new `/claude/` page); Cloudflare went live on 30 November while Privacy still names two cookies and no edge provider, reader-written place suggestions have no line in Privacy, Help or the Terms, and §2g still says feedback keeps the page it came from |
 | [2026-11-29](2026-11-29.html) | `9500dfa` → `18a59f7` | snowdesk.info now links to the GPX Explorer from the footer, homepage and Help (closing N23); Share track publishes a trip's timed GPS line at a link with no expiry and, since SNOW-1584, no off switch, which Help and Privacy never mention; snow alerts push for saved places and dropped pins while Help and Settings describe bulletin alerts only; Privacy §2h and the Version 1.2 Terms are unchanged |
 | [2026-11-22](2026-11-22.html) | `a83fc1d` → `9500dfa` | The Claude connector is finally named on the homepage and in Help, and slope help now covers the Alps (two closures); the new GPX Explorer at gpx.snowdesk.info is unlinked from snowdesk.info by design, and its Privacy section says nothing is stored while "Open this route in Snowdesk" keeps the parsed route in the session. The Terms are still Version 1.2 and now miss alerts, assistant-made trips and the Explorer |
 | [2026-11-15](2026-11-15.html) | `ababe1f` → `a83fc1d` | Launch week: every rollout flag opened to every reader, and Help now describes alerts (closing N13); the new `/feedback/` and `/today/` pages are both linked, but Feedback filled the footer's fifth and last slot, the Terms of Service still predate alerts and feedback, and 3D has no Help topic now that it is open to everyone |
