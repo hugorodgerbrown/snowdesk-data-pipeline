@@ -46,6 +46,7 @@ from tests.factories import (
     AccountFactory,
     MicroRegionFactory,
     RouteFactory,
+    SocialPostFactory,
     TripFactory,
     UserFactory,
 )
@@ -102,6 +103,8 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
     )
     mint_trip_share(organiser, trip.uuid)
     trip.refresh_from_db()
+    # SNOW-1631: a READY post, so the social page draws Hold and Publish now.
+    SocialPostFactory.create(ready=True)
 
     return {
         # The map, which carries the routes / favourites / observations
@@ -125,6 +128,8 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
         "trips_list": (organiser_client, reverse("trips:list")),
         # SNOW-1423: the staff ingest report polls its panel every minute.
         "ingest_report": (staff_client, reverse("public:ingest_report")),
+        # SNOW-1631: the social briefing's Hold / Release / Publish now.
+        "social_dashboard": (staff_client, reverse("social:dashboard")),
         "region_bulletin": (alerts_client, region.get_absolute_url()),
         # SNOW-1540: the GPX Explorer's drop zone posts the file by htmx.
         "explorer_landing": (Client(HTTP_HOST=_EXPLORER_HOST), "/"),
@@ -165,6 +170,7 @@ class TestHtmxIsLoadedWhereItIsUsed:
             "trip_detail",
             "trip_share_page",
             "ingest_report",
+            "social_dashboard",
             "region_bulletin",
             "explorer_landing",
         ],

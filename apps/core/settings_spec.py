@@ -479,6 +479,31 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Reply-To on bulletin alert emails; empty adds none",
     ),
     SettingSpec(
+        "ADMINS",
+        note="Who mail_admins reaches (social briefing alerts); empty sends none",
+    ),
+    # --- Social briefing publishing (SNOW-1631) ----------------------------
+    # NOT required_in_production: empty means nothing posts, and every social
+    # command says which one is missing rather than failing the deploy.
+    SettingSpec("META_PAGE_ID", note="Facebook Page the briefing posts to"),
+    SettingSpec("META_IG_USER_ID", note="Instagram professional account id"),
+    SettingSpec(
+        "META_PAGE_TOKEN",
+        secret=True,
+        note="Long-lived Page access token for the Graph API",
+    ),
+    SettingSpec("META_GRAPH_VERSION", note="Graph API version, e.g. v26.0"),
+    SettingSpec(
+        "SOCIAL_RENDER_TOKEN",
+        secret=True,
+        note="Bearer token the CI render job presents to /api/social/",
+    ),
+    SettingSpec(
+        "SOCIAL_IMAGE_BASE_URL",
+        validator=absolute_url,
+        note="Public origin of the snowdesk-social R2 bucket",
+    ),
+    SettingSpec(
         "SMTP_USE_TLS", note="STARTTLS on the SMTP connection, env EMAIL_USE_TLS"
     ),
     # --- WebAuthn ---------------------------------------------------------

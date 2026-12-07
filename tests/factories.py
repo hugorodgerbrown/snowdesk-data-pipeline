@@ -83,6 +83,7 @@ from apps.regions.models import (
 )
 from apps.regions.services.basemap_tiles import MICRO_BAND, build_blob
 from apps.routes.models import RestZone, Route, RouteShare, SkiSegment, SkiTour
+from apps.social.models import SocialPost
 from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.weather.models import SnowOutlook, Weather
 from track.lifts import ride_ranges_m
@@ -1658,6 +1659,40 @@ class FeedbackMessageFactory(factory.django.DjangoModelFactory[FeedbackMessage])
     user = None
     release = "v74"
     user_agent = "Mozilla/5.0 (test)"
+
+
+class SocialPostFactory(factory.django.DjangoModelFactory[SocialPost]):
+    """Factory for SocialPost instances (SNOW-1631).
+
+    Defaults to a ``PENDING`` row for a distinct day, with a resort and a
+    caption and no images yet: the row ``prepare_social_briefing`` writes.
+    The ``ready`` trait adds four image URLs and sets ``READY``.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = SocialPost
+
+    class Params:
+        """Traits for common variations."""
+
+        ready = factory.Trait(
+            status=SocialPost.STATUS.READY,
+            image_urls=factory.LazyAttribute(
+                lambda obj: [
+                    f"https://social.example.test/briefing/{obj.day}/{n}.jpg"
+                    for n in range(1, 5)
+                ]
+            ),
+        )
+
+    day = factory.Sequence(
+        lambda n: datetime.date(2026, 12, 1) - datetime.timedelta(days=n)
+    )
+    resort = factory.SubFactory(ResortFactory)
+    status = SocialPost.STATUS.PENDING
+    caption = "Verbier · Mon 7 Dec\n\n#verbier #skitouring"
 
 
 class DownloadAreaFactory(factory.django.DjangoModelFactory[DownloadArea]):

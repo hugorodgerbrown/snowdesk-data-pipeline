@@ -101,6 +101,9 @@ urlpatterns += [
     # falling through to apps.public.api_urls (which does not define it).
     # SNOW-381: first-party telemetry receiver (spec §16).
     path("api/telemetry", include("apps.analytics.urls")),
+    # SNOW-1631: the social briefing's staff page and render-job API, ahead
+    # of api/ so its routes are matched before the public API's.
+    path("", include("apps.social.urls")),
     path("api/", include("apps.public.api_urls")),
     path("csp/", include("csp.urls")),
     # Dismissal endpoint for the admin-managed site banners

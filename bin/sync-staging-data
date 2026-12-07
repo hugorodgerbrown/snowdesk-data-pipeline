@@ -121,6 +121,9 @@ CLEAR_ONLY=(
     # SNOW-1610. Readers' suggestions for places are user data, kept on the
     # instance they were made on; staging's own are cleared and never reloaded.
     locations_placesuggestion
+    # SNOW-1631. The social briefing's daily posts point at resorts; they are
+    # production's publishing record, never copied, and staging posts nothing.
+    social_socialpost
 )
 
 # Only rows a ResortLocation references are curated. apps/favourites/services.py

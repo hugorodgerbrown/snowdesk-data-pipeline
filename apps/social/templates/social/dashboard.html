@@ -1,0 +1,45 @@
+{% extends "public/base.html" %}
+{% load static i18n %}
+{% comment %}
+apps/social/templates/social/dashboard.html — the social briefing's staff page
+(SNOW-1631), at /_social/.
+
+The last fourteen days' posts, newest first, one row each
+(``social/partials/_post_row.html``). Each row's Hold, Release, Publish now
+and Retry Facebook post by htmx to partials/_social/<id>/<action>/ and swap
+the row's own inner HTML, so htmx is loaded in extra_js.
+
+Context:
+  rows — one ``_row_context`` dict per post (see apps/social/views.py).
+{% endcomment %}
+{% block page_meta %}
+    {# sharing=False: a staff-only working page behind staff_member_required, never shared. #}
+    {% include "includes/_page_meta.html" with title="Social briefing" description="Staff-only: the daily social briefing's posts, holds and failures." sharing=False noindex=True %}
+{% endblock page_meta %}
+{% block content %}
+    <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-8 space-y-4">
+        <header>
+            <p class="text-meta font-mono uppercase text-text-3">{% trans "Staff" %}</p>
+            <h1 class="text-2xl font-semibold tracking-tight text-text-1 mt-1">{% trans "Social briefing" %}</h1>
+            <p class="text-sm text-text-2 mt-1">
+                {% trans "Posts at 08:15 Swiss time unless held; retries at 08:35 and 08:55." %}
+            </p>
+        </header>
+        {% for row in rows %}
+            <div
+                id="social-post-{{ row.post.pk }}"
+                data-testid="social-post"
+                data-day="{{ row.post.day|date:'Y-m-d' }}"
+            >
+                {% include "social/partials/_post_row.html" with row=row %}
+            </div>
+        {% empty %}
+            <p class="text-text-2" data-testid="social-empty">
+                {% trans "No briefings yet. The first is prepared at 07:05 Swiss time." %}
+            </p>
+        {% endfor %}
+    </main>
+{% endblock content %}
+{% block extra_js %}
+    <script src="{% static 'js/htmx.min.js' %}"></script>
+{% endblock extra_js %}

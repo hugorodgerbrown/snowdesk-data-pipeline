@@ -1,8 +1,8 @@
 ---
 name: deployment
-description: Path-to-live: main→staging, release→production, release PR via bin/cut-release, Deploy-Step trailer, release-sync fast-forward, CalVer tags
+description: Path-to-live: main→staging, release→production, cut-release, Deploy-Step, CalVer tags, social briefing setup
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-06
 ---
 
 # Deployment / path-to-live
@@ -311,6 +311,62 @@ Every step, the three rule expressions, verification and rollback:
 [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md). Its Status line
 says what is live. A DNS record or a rule changes in the Cloudflare
 dashboard, not at Squarespace, and never by a deploy.
+
+## Social briefing publishing
+
+SNOW-1631. The daily social briefing is prepared and posted by the
+production scheduler and photographed by GitHub Actions
+([why](decisions/the-social-briefing-is-photographed-in-ci.md)). Nothing
+posts until every step below is done; the switches go on last.
+
+**The R2 bucket.** Create the bucket `snowdesk-social` in Cloudflare R2 and
+give it a public custom domain (for example `social.snowdesk.info`), so Meta
+can fetch each image by URL. Mint an R2 API token with object write on that
+bucket only; its access key, secret and the account's S3 endpoint
+(`https://<account id>.r2.cloudflarestorage.com`) are the `R2_*` secrets
+below.
+
+**Render environment** (production web service and scheduler; the worker
+runs Publish now):
+
+| Variable | Value |
+|----------|-------|
+| `META_PAGE_ID` | The Facebook Page's id |
+| `META_IG_USER_ID` | The Instagram professional account's id (linked to the Page) |
+| `META_PAGE_TOKEN` | A long-lived Page access token with `instagram_content_publish`, `instagram_basic`, `pages_manage_posts`, `pages_read_engagement` |
+| `META_GRAPH_VERSION` | `v26.0` unless Meta retires it |
+| `SOCIAL_RENDER_TOKEN` | A long random string, the same as the GitHub secret |
+| `SOCIAL_IMAGE_BASE_URL` | The bucket's public origin, e.g. `https://social.snowdesk.info` (also joins `img-src` for the staff page's thumbnails) |
+| `ADMINS` | Who is mailed about failures and the token, comma-separated |
+
+**GitHub secrets** (repository, for `.github/workflows/social-briefing.yml`):
+`SOCIAL_RENDER_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,
+`R2_ENDPOINT` and `SOCIAL_IMAGE_BASE_URL`. The repository variable
+`SNOWDESK_BASE_URL` overrides the site rendered (default
+`https://snowdesk.info`).
+
+**Check, then switch on.**
+
+1. `check_social_token` on production: the token is valid.
+2. Run the workflow by hand with `dry_run` on and read the four slides in
+   its artifact.
+3. Turn on, in the admin's waffle switches, `schedule_prepare_social_briefing`,
+   `schedule_publish_social_briefing` and `schedule_check_social_token`.
+4. The next morning, watch `/_social/`: prepared at 07:05, ready by about
+   07:25, posted at 08:15 Swiss time.
+
+To pause posting, turn `schedule_publish_social_briefing` off, or Hold the
+day on `/_social/`.
+
+With `ADMINS` empty nobody is mailed about a failure: a warning is logged,
+and the row is not marked as told, so a later failure still mails once
+`ADMINS` is set.
+
+**A crash can post to Facebook twice.** If the process dies between Meta
+accepting the Facebook `/feed` post and its id being saved, the row has no
+post id and a retry posts to the Page again; delete the duplicate by hand.
+Instagram is protected: Meta refuses to publish the same container twice, and
+the container ids are saved before publishing.
 
 ## Cutting a release
 

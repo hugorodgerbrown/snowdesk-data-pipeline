@@ -3,7 +3,7 @@ tests/test_schedule.py — Unit tests for schedule.py.
 
 Covers:
   - ``build_scheduler()`` returns a :class:`BlockingScheduler` with exactly
-    thirteen jobs.
+    eighteen jobs.
   - The jobs have the expected IDs, one per wrapped command in
     ``schedule.py``.
   - Their ``CronTrigger``s have the correct non-default field expressions.
@@ -15,10 +15,14 @@ Covers:
     reads its row in the command register.
   - Each job runs only while its ``schedule_<job id>`` switch is on, and
     runs when the switch is missing (SNOW-1201).
+  - The three social briefing jobs run on Europe/Zurich time, the publish
+    run passing ``--final`` only at 08:55, and their switches deploy off
+    (SNOW-1631).
 """
 
 from __future__ import annotations
 
+import datetime
 import logging
 from typing import Any
 from unittest import mock
@@ -55,9 +59,9 @@ def test_build_scheduler_returns_blocking_scheduler(
     assert isinstance(scheduler, BlockingScheduler)
 
 
-def test_scheduler_has_exactly_fifteen_jobs(scheduler: BlockingScheduler) -> None:
-    """The scheduler has exactly fifteen registered jobs."""
-    assert len(scheduler.get_jobs()) == 15
+def test_scheduler_has_exactly_eighteen_jobs(scheduler: BlockingScheduler) -> None:
+    """The scheduler has exactly eighteen registered jobs."""
+    assert len(scheduler.get_jobs()) == 18
 
 
 def test_job_ids(jobs: dict) -> None:
@@ -78,6 +82,9 @@ def test_job_ids(jobs: dict) -> None:
         "reconcile_slope_samples",
         "render_ski_tours",
         "check_ingest",
+        "prepare_social_briefing",
+        "publish_social_briefing",
+        "check_social_token",
     }
 
 
@@ -201,6 +208,96 @@ def test_check_ingest_calls_the_command_with_no_flags() -> None:
     with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_check_ingest()
     mock_cc.assert_called_once_with("check_ingest")
+
+
+# ---------------------------------------------------------------------------
+# The social briefing (SNOW-1631)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("job_id", "hour", "minutes"),
+    [
+        ("prepare_social_briefing", "7", {"5"}),
+        ("publish_social_briefing", "8", {"15", "35", "55"}),
+        ("check_social_token", "9", {"0"}),
+    ],
+)
+def test_the_social_jobs_run_on_swiss_time(
+    jobs: dict, job_id: str, hour: str, minutes: set[str]
+) -> None:
+    """Each social job is a CronTrigger on Europe/Zurich, at its hour."""
+    trigger = jobs[job_id].trigger
+    assert isinstance(trigger, CronTrigger)
+    assert str(trigger.timezone) == "Europe/Zurich"
+    assert str(_get_field(trigger, "hour")) == hour
+    assert {str(e) for e in _get_field(trigger, "minute").expressions} == minutes
+
+
+def test_prepare_social_briefing_commits() -> None:
+    """Firing the job writes the day's post."""
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
+        schedule_module._run_prepare_social_briefing()
+    mock_cc.assert_called_once_with("prepare_social_briefing", "--commit")
+
+
+def test_check_social_token_commits() -> None:
+    """Firing the job mails admins when the token is due."""
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
+        schedule_module._run_check_social_token()
+    mock_cc.assert_called_once_with("check_social_token", "--commit")
+
+
+@pytest.mark.parametrize(
+    ("utc", "args"),
+    [
+        # 08:15 and 08:35 CET (winter): not the last attempt.
+        (datetime.datetime(2026, 12, 7, 7, 15, tzinfo=datetime.UTC), ("--commit",)),
+        (datetime.datetime(2026, 12, 7, 7, 40, tzinfo=datetime.UTC), ("--commit",)),
+        # 08:55 CET and 08:55 CEST (summer): the last.
+        (
+            datetime.datetime(2026, 12, 7, 7, 55, tzinfo=datetime.UTC),
+            ("--commit", "--final"),
+        ),
+        (
+            datetime.datetime(2027, 4, 7, 6, 55, tzinfo=datetime.UTC),
+            ("--commit", "--final"),
+        ),
+    ],
+)
+def test_publish_passes_final_only_at_08_55(
+    utc: datetime.datetime, args: tuple[str, ...]
+) -> None:
+    """The 08:55 Swiss run is the one that fails a post with no images."""
+    clock = mock.Mock(wraps=datetime.datetime)
+    clock.now.return_value = utc
+    with (
+        mock.patch("schedule.dt.datetime", clock),
+        mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc,
+    ):
+        schedule_module._run_publish_social_briefing()
+    mock_cc.assert_called_once_with("publish_social_briefing", *args)
+
+
+def test_the_social_switches_deploy_off() -> None:
+    """Nothing posts until an operator turns the three switches on."""
+    from pathlib import Path
+
+    from apps.core.services.waffle_sync import load_switch_manifest
+
+    manifest = Path(schedule_module.__file__).parent / (
+        "apps/core/fixtures/waffle_switches.json"
+    )
+    social = {
+        spec.name: spec.active
+        for spec in load_switch_manifest(manifest)
+        if spec.name.endswith(("social_briefing", "social_token"))
+    }
+    assert social == {
+        "schedule_prepare_social_briefing": False,
+        "schedule_publish_social_briefing": False,
+        "schedule_check_social_token": False,
+    }
 
 
 def test_fill_what3words_runs_off_the_fetch_hours(jobs: dict) -> None:
@@ -432,6 +529,9 @@ def test_import_rest_zones_commits() -> None:
         "reconcile_slope_samples",
         "render_ski_tours",
         "check_ingest",
+        "prepare_social_briefing",
+        "publish_social_briefing",
+        "check_social_token",
     ],
 )
 def test_each_job_obeys_its_own_switch(jobs: dict, job_id: str) -> None:

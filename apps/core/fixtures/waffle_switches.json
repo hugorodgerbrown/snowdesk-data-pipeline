@@ -84,6 +84,21 @@
       "name": "map_reload_roundel",
       "note": "SNOW-1624: keeps the reload roundel in /map/'s header all the time, without the pulse, as a manual refresh. Off: it shows (and pulses) only when the map has not started 10 s after opening. Takes effect on the next visit; no deploy.",
       "active": false
+    },
+    {
+      "name": "schedule_prepare_social_briefing",
+      "note": "SNOW-1631: the scheduled job prepare_social_briefing, daily at 07:05 Europe/Zurich (schedule.py) — chooses the day's social briefing resort and writes its post for the render job. Deploys OFF: nothing posts until Hugo turns the three social switches on (docs/deployment.md).",
+      "active": false
+    },
+    {
+      "name": "schedule_publish_social_briefing",
+      "note": "SNOW-1631: the scheduled job publish_social_briefing, at 08:15, 08:35 and 08:55 Europe/Zurich (schedule.py) — posts the day's ready, unheld social briefing to Instagram, then the Facebook Page. Deploys OFF: nothing posts until Hugo turns it on (docs/deployment.md).",
+      "active": false
+    },
+    {
+      "name": "schedule_check_social_token",
+      "note": "SNOW-1631: the scheduled job check_social_token, daily at 09:00 Europe/Zurich (schedule.py) — mails admins a week before the Meta Page token expires, or as soon as it is invalid. Deploys OFF with the other social switches (docs/deployment.md).",
+      "active": false
     }
   ]
 }
