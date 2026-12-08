@@ -8,7 +8,7 @@ retry resumes where the last attempt stopped.
 ``status`` is where the row is in the pipeline:
 
 - ``PENDING`` — prepared, the images are not made yet;
-- ``READY`` — the four images are uploaded;
+- ``READY`` — the slide images (five, SNOW-1637) are uploaded;
 - ``PUBLISHING`` — claimed by one publisher;
 - ``PUBLISHED`` — live on Instagram and on the Facebook Page;
 - ``PARTIAL`` — live on Instagram, Facebook failed ("Posted to Instagram
