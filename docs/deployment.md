@@ -358,6 +358,17 @@ runs Publish now):
 To pause posting, turn `schedule_publish_social_briefing` off, or Hold the
 day on `/_social/`.
 
+To photograph a day again (images wrong, or missing from the bucket), press
+**Re-render** on `/_social/`: a `READY` row goes back to `PENDING` with its
+image URLs cleared, and the next render run, scheduled or run by hand with
+`dry_run` off, uploads and reports it again. The render job photographs only
+a `PENDING` row, so re-running the workflow alone does nothing.
+
+`R2_ENDPOINT` is the bare account endpoint, never ending in the bucket's
+name: the upload names the bucket itself, so an endpoint ending in
+`/snowdesk-social` puts every image under a second `snowdesk-social/`
+folder, where the public URLs do not reach.
+
 With `ADMINS` empty nobody is mailed about a failure: a warning is logged,
 and the row is not marked as told, so a later failure still mails once
 `ADMINS` is set.

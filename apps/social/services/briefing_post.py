@@ -80,6 +80,8 @@ MSG_PUBLISHING = "Already publishing."
 MSG_NOTHING_TO_PUBLISH = "Nothing to publish."
 MSG_NOT_CONFIGURED = "Meta is not configured"
 MSG_CANNOT_RETRY = "Only an Instagram or Facebook failure can be retried."
+MSG_RERENDER = "Back to pending: the next render run photographs it again."
+MSG_CANNOT_RERENDER = "Only a ready post that has not gone out can be re-rendered."
 
 # The failure stages a person may retry with Publish now: the images exist,
 # and the saved Meta ids let the retry resume. A render or deadline failure
@@ -408,6 +410,34 @@ def hold(post_id: int) -> Outcome:
         _save(post, held=True, held_at=timezone.now())
     logger.info("social: post %s (%s) held", post.pk, post.day)
     return Outcome(post, MSG_HELD, changed=True)
+
+
+def rerender(post_id: int) -> Outcome:
+    """Send a ``READY`` row back to ``PENDING``, so the render job runs again.
+
+    For images that are wrong or missing from the bucket: the render job
+    photographs only a ``PENDING`` row, so without this a ``READY`` one can
+    never be rendered again. The uploaded URLs are cleared; nothing has
+    gone to Meta from a ``READY`` row, so there is nothing else to undo.
+    The hold flag is kept.
+
+    Args:
+        post_id: The row.
+
+    Returns:
+        The outcome.
+
+    Raises:
+        SocialPost.DoesNotExist: No such row.
+
+    """
+    with transaction.atomic():
+        post = SocialPost.objects.select_for_update().get(pk=post_id)
+        if post.status != STATUS.READY:
+            return Outcome(post, MSG_CANNOT_RERENDER, changed=False)
+        _save(post, status=STATUS.PENDING, image_urls=[], error="", error_stage="")
+    logger.info("social: post %s (%s) sent back to render", post.pk, post.day)
+    return Outcome(post, MSG_RERENDER, changed=True)
 
 
 def release(post_id: int) -> Outcome:

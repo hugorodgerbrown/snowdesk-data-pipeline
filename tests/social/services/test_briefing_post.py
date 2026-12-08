@@ -325,6 +325,49 @@ class TestHoldAndRelease:
 
 
 # ---------------------------------------------------------------------------
+# Re-render
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestRerender:
+    """READY back to PENDING, so the render job photographs it again."""
+
+    def test_ready_goes_back_to_pending(self) -> None:
+        """The URLs are cleared, the hold kept, and the render can run again."""
+        post = SocialPostFactory.create(ready=True)
+        briefing_post.hold(post.pk)
+        outcome = briefing_post.rerender(post.pk)
+        assert outcome.changed
+        assert outcome.message == briefing_post.MSG_RERENDER
+        stored = _reload(post)
+        assert stored.status == STATUS.PENDING
+        assert stored.image_urls == []
+        assert stored.held
+        briefing_post.mark_ready(post.pk, URLS)
+        assert _reload(post).status == STATUS.READY
+
+    @pytest.mark.parametrize(
+        "status",
+        [
+            STATUS.PENDING,
+            STATUS.PUBLISHING,
+            STATUS.PUBLISHED,
+            STATUS.PARTIAL,
+            STATUS.FAILED,
+            STATUS.SKIPPED,
+        ],
+    )
+    def test_only_ready_is_rerendered(self, status: str) -> None:
+        """Any other status is left alone."""
+        post = SocialPostFactory.create(status=status)
+        outcome = briefing_post.rerender(post.pk)
+        assert not outcome.changed
+        assert outcome.message == briefing_post.MSG_CANNOT_RERENDER
+        assert _reload(post).status == status
+
+
+# ---------------------------------------------------------------------------
 # Claiming
 # ---------------------------------------------------------------------------
 

@@ -21,7 +21,7 @@ Context:
         last action did), ``featured``, ``briefing`` (the live briefing, or
         None), ``slides`` (``number``, ``label`` and ``image_url`` or
         ``template`` each) and the ``can_hold`` / ``can_publish`` /
-        ``can_retry_facebook`` / ``can_retry`` flags. Retry is Publish now
+        ``can_rerender`` / ``can_retry_facebook`` / ``can_retry`` flags. Retry is Publish now
         on a FAILED row whose Instagram or Facebook step failed; it resumes
         from the saved Meta ids.
 {% endcomment %}
@@ -49,7 +49,7 @@ Context:
                 id="social-busy-{{ post.pk }}"
                 class="htmx-indicator text-meta text-text-3"
             >{% trans "Working…" %}</span>
-            {% if row.can_hold or post.held or row.can_publish or row.can_retry_facebook or row.can_retry %}
+            {% if row.can_hold or post.held or row.can_rerender or row.can_publish or row.can_retry_facebook or row.can_retry %}
                 <div class="flex flex-wrap gap-2 ml-auto">
                     {% if row.can_hold %}
                         {% trans "Hold" as hold_label %}
@@ -60,6 +60,11 @@ Context:
                         {% trans "Release" as release_label %}
                         {% url 'social:post_action' post.pk 'release' as release_url %}
                         {% include "social/partials/_post_action.html" with post=post url=release_url label=release_label variant="secondary" action="release" %}
+                    {% endif %}
+                    {% if row.can_rerender %}
+                        {% trans "Re-render" as rerender_label %}
+                        {% url 'social:post_action' post.pk 'rerender' as rerender_url %}
+                        {% include "social/partials/_post_action.html" with post=post url=rerender_url label=rerender_label variant="secondary" action="rerender" %}
                     {% endif %}
                     {% if row.can_publish %}
                         {% trans "Publish now" as publish_label %}
