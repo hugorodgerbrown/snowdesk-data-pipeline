@@ -2,7 +2,7 @@
 name: weather-icons-are-drawn-in-house
 description: Why Snowdesk draws its own weather icons — bin/build-weather-icons, the both-backgrounds palette, the baked silhouette edge
 status: current
-last-reviewed: 2026-10-01
+last-reviewed: 2026-12-08
 ---
 
 # The weather icons are ours, generated from one vocabulary
@@ -30,7 +30,7 @@ flake into a blob at 27 px.
 
 Drawing our own removes the compensation rather than tuning it. The palette
 is chosen against **both** card backgrounds, and the silhouette edge is a
-fixed mid grey painted into the artwork — so there is no `.weather-icon`
+fixed dark slate painted into the artwork — so there is no `.weather-icon`
 class, no `--color-weather-icon-halo`, and no canvas filter for this set.
 
 **Generated, not hand-drawn.** Every shape comes from one vocabulary — a
@@ -75,3 +75,10 @@ best — at 35.1. Method and the full table:
 
 See [`weather-surfaces.md`](../weather-surfaces.md) for the buckets, the
 day/night rule and the surfaces that read them.
+
+**The edge went dark (December 2026).** The edge started as a mid grey
+(`#8a8a8a`, 2.6 units). On the map's pale winter terrain, and under the
+danger tint, that left the clouds almost invisible. It is now `#363c48` at
+6 units, and the map draws the symbol at 34 px rather than 27. Hugo chose
+this over a card behind the label, a round marker and a slate-filled cloud.
+On the dark card the light fill still carries the shape.

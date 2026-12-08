@@ -46,10 +46,12 @@ import pathlib
 # standing in for one it can.
 #
 # The light end sits far below 3:1 on the white card, which is exactly what
-# CLOUD_EDGE is for: a fixed neutral mid grey (3.45 on white, 4.26 on the
-# dark card) carries the silhouette wherever the fill cannot, and sits close
-# enough to the darker fills that no outline shows where none is needed.
-CLOUD_EDGE = "#8a8a8a"  # 3.45 / 4.26  — fixed silhouette edge
+# CLOUD_EDGE is for: a fixed dark slate carries the silhouette wherever the
+# fill cannot. It was a mid grey (#8a8a8a at 2.6 units) until Hugo found the
+# symbols almost invisible on the map's pale winter terrain (Dec 2026): that
+# edge was a hairline at 27 px. On the dark card the light fill carries the
+# shape instead, so the edge's low contrast there costs nothing.
+CLOUD_EDGE = "#363c48"  # 11.07 / 1.33 — fixed silhouette edge
 CLOUD_L2 = "#dddddd"  # 1.36 / 10.82 — partly cloudy, overcast, fog  (= Yr)
 CLOUD_L3 = "#cccccc"  # 1.61 /  9.15 — drizzle, light rain/snow      (= Yr)
 CLOUD_L4 = "#b2b2b2"  # 2.12 /  6.93 — moderate rain/snow            (= Yr)
@@ -73,7 +75,7 @@ if SNOW_SOLID:
 
 MARK = float(os.environ.get("MARK_SCALE", "1.5"))  # precipitation mark size
 SPREAD = float(os.environ.get("SPREAD", "24.0"))
-EDGE_W = float(os.environ.get("EDGE_W", "2.6"))  # silhouette edge width
+EDGE_W = float(os.environ.get("EDGE_W", "6.0"))  # silhouette edge width
 
 
 def _shift(hex_colour: str, amount: float) -> str:
