@@ -42,6 +42,17 @@ logger = logging.getLogger(__name__)
 class SocialPostQuerySet(models.QuerySet["SocialPost"]):
     """Custom queryset for SocialPost."""
 
+    def with_resort(self) -> "SocialPostQuerySet":
+        """Return the rows with each resort's region and location loaded.
+
+        What drawing a row's slides live needs (``build_briefing``).
+
+        Returns:
+            The queryset.
+
+        """
+        return self.select_related("resort__region", "resort__location")
+
     def recent(self, days: int) -> "SocialPostQuerySet":
         """Return the last ``days`` rows, newest day first.
 
@@ -49,10 +60,11 @@ class SocialPostQuerySet(models.QuerySet["SocialPost"]):
             days: How many rows to keep.
 
         Returns:
-            The sliced queryset, with each row's resort loaded.
+            The sliced queryset, with each row's resort, region and
+            location loaded.
 
         """
-        return self.select_related("resort").order_by("-day")[:days]
+        return self.with_resort().order_by("-day")[:days]
 
 
 # ---------------------------------------------------------------------------

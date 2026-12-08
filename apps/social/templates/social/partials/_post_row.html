@@ -1,27 +1,45 @@
-{% load i18n %}
+{% load i18n static %}
 {% comment %}
 apps/social/templates/social/partials/_post_row.html — one day's post on the
 social briefing's staff page (SNOW-1631).
 
 Rendered inside ``#social-post-<id>`` by social/dashboard.html, and alone by
 ``apps.social.views.post_action``, whose answer htmx swaps in as that
-element's inner HTML. Slides are the uploaded images once there are any,
-else links to the slide pages; a skipped day has neither.
+element's inner HTML.
+
+The four slides are on the page, never behind a link: the uploaded images
+once there are any, else each slide drawn live from the day's bulletin
+(``public/social/_slide_*.html``, shrunk by ``.social-slide``). A skipped
+day, or one whose bulletin has gone, shows a line saying so. Beside them is
+the caption as Instagram will show it, and the post's live links.
+
+The newest day is ``featured``: its slides are drawn twice the size and its
+caption is open. Older days are compact, the caption in a disclosure.
 
 Context:
   row — ``_row_context``: ``post`` (with its resort), ``notice`` (what the
-        last action did), ``slide_numbers`` and the ``can_hold`` /
-        ``can_publish`` / ``can_retry_facebook`` / ``can_retry`` flags.
-        Retry is Publish now on a FAILED row whose Instagram or Facebook
-        step failed; it resumes from the saved Meta ids.
+        last action did), ``featured``, ``briefing`` (the live briefing, or
+        None), ``slides`` (``number``, ``label`` and ``image_url`` or
+        ``template`` each) and the ``can_hold`` / ``can_publish`` /
+        ``can_retry_facebook`` / ``can_retry`` flags. Retry is Publish now
+        on a FAILED row whose Instagram or Facebook step failed; it resumes
+        from the saved Meta ids.
 {% endcomment %}
-{% with post=row.post %}
-    <article class="bg-card border border-border rounded-card p-4 space-y-3" data-status="{{ post.status }}">
-        <header class="flex flex-wrap items-center gap-2">
-            <h2 class="font-semibold text-text-1">
-                {{ post.day|date:"D j M Y" }} ·
-                {% if post.resort %}{{ post.resort.name }}{% else %}{% trans "No resort" %}{% endif %}
-            </h2>
+{% with post=row.post featured=row.featured %}
+    <article
+        class="bg-card border border-border rounded-card overflow-hidden"
+        data-status="{{ post.status }}"
+        {% if featured %}data-featured{% endif %}
+    >
+        <header class="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 border-b border-border">
+            <div class="min-w-0">
+                <p class="text-meta font-mono uppercase text-text-3">
+                    {% if post.resort %}{{ post.resort.name }}{% else %}{% trans "No resort" %}{% endif %}
+                </p>
+                <h2 class="{% if featured %}text-xl{% else %}text-base{% endif %} font-semibold tracking-tight text-text-1">
+                    {{ post.day|date:"l j F Y" }}
+                </h2>
+            </div>
             {% include "includes/_chip.html" with text=post.get_status_display data_testid="social-status" %}
             {% if post.held %}
                 {% trans "Held" as held_label %}
@@ -31,98 +49,141 @@ Context:
                 id="social-busy-{{ post.pk }}"
                 class="htmx-indicator text-meta text-text-3"
             >{% trans "Working…" %}</span>
-        </header>
-        {% if row.notice %}
-            <p class="text-sm text-text-2" data-testid="social-notice">{{ row.notice }}</p>
-        {% endif %}
-        {% if post.error %}
-            {% if post.status == "PARTIAL" %}
-                {% trans "Posted to Instagram only" as error_heading %}
-            {% elif post.status == "PENDING" %}
-                {% trans "Render failed; the next render run retries" as error_heading %}
-            {% else %}
-                {% blocktrans with stage=post.get_error_stage_display asvar error_heading %}Failed at {{ stage }}{% endblocktrans %}
+            {% if row.can_hold or post.held or row.can_publish or row.can_retry_facebook or row.can_retry %}
+                <div class="flex flex-wrap gap-2 ml-auto">
+                    {% if row.can_hold %}
+                        {% trans "Hold" as hold_label %}
+                        {% url 'social:post_action' post.pk 'hold' as hold_url %}
+                        {% include "social/partials/_post_action.html" with post=post url=hold_url label=hold_label variant="secondary" action="hold" %}
+                    {% endif %}
+                    {% if post.held %}
+                        {% trans "Release" as release_label %}
+                        {% url 'social:post_action' post.pk 'release' as release_url %}
+                        {% include "social/partials/_post_action.html" with post=post url=release_url label=release_label variant="secondary" action="release" %}
+                    {% endif %}
+                    {% if row.can_publish %}
+                        {% trans "Publish now" as publish_label %}
+                        {% url 'social:post_action' post.pk 'publish' as publish_url %}
+                        {% include "social/partials/_post_action.html" with post=post url=publish_url label=publish_label variant="primary" action="publish" %}
+                    {% endif %}
+                    {% if row.can_retry_facebook %}
+                        {% trans "Retry Facebook" as retry_label %}
+                        {% url 'social:post_action' post.pk 'retry-facebook' as retry_url %}
+                        {% include "social/partials/_post_action.html" with post=post url=retry_url label=retry_label variant="primary" action="retry-facebook" %}
+                    {% endif %}
+                    {% if row.can_retry %}
+                        {% trans "Retry" as retry_failed_label %}
+                        {% url 'social:post_action' post.pk 'retry' as retry_failed_url %}
+                        {% include "social/partials/_post_action.html" with post=post url=retry_failed_url label=retry_failed_label variant="primary" action="retry" %}
+                    {% endif %}
+                </div>
             {% endif %}
-            {% include "includes/_callout.html" with kind="error" heading=error_heading code_block=post.error %}
-        {% endif %}
-        {% if post.image_urls %}
-            <div class="flex flex-wrap gap-2" data-testid="social-slides">
-                {% for url in post.image_urls %}
-                    <a href="{{ url }}" class="block rounded-sm overflow-hidden border border-border">
-                        <img
-                            src="{{ url }}"
-                            alt="{% blocktrans with n=forloop.counter %}Slide {{ n }}{% endblocktrans %}"
-                            width="108"
-                            height="135"
-                            loading="lazy"
-                        >
-                    </a>
-                {% endfor %}
+        </header>
+        {% if row.notice or post.error %}
+            <div class="px-5 pt-4 space-y-3">
+                {% if row.notice %}
+                    <p class="text-sm text-text-2" data-testid="social-notice">{{ row.notice }}</p>
+                {% endif %}
+                {% if post.error %}
+                    {% if post.status == "PARTIAL" %}
+                        {% trans "Posted to Instagram only" as error_heading %}
+                    {% elif post.status == "PENDING" %}
+                        {% trans "Render failed; the next render run retries" as error_heading %}
+                    {% else %}
+                        {% blocktrans with stage=post.get_error_stage_display asvar error_heading %}Failed at {{ stage }}{% endblocktrans %}
+                    {% endif %}
+                    {% include "includes/_callout.html" with kind="error" heading=error_heading code_block=post.error %}
+                {% endif %}
             </div>
-        {% elif post.resort %}
-            <p class="flex flex-wrap gap-3 text-sm" data-testid="social-slide-links">
-                {% for n in row.slide_numbers %}
-                    <a
-                        href="{% url 'public:briefing_slide' post.resort.slug post.day|date:'Y-m-d' n %}"
-                        class="text-text-2 underline underline-offset-2 hover:text-text-1"
-                    >{% blocktrans %}Slide {{ n }}{% endblocktrans %}</a>
-                {% endfor %}
-            </p>
         {% endif %}
-        {% if post.caption %}
-            <details>
-                <summary class="text-sm font-semibold text-text-1 cursor-pointer">{% trans "Caption" %}</summary>
-                <p class="mt-2 whitespace-pre-line text-sm text-text-2 leading-prose" data-testid="social-caption">
-                    {{ post.caption }}
+        <div class="grid gap-5 p-5{% if not featured %} lg:grid-cols-[auto_minmax(0,1fr)]{% endif %}">
+            {% if row.slides %}
+                <ol
+                    class="flex gap-3 overflow-x-auto snap-x pb-1"
+                    data-testid="{% if post.image_urls %}social-slides{% else %}social-slides-live{% endif %}"
+                >
+                    {% for slide in row.slides %}
+                        <li class="snap-start flex-none space-y-1.5">
+                            <div class="social-slide{% if featured %} social-slide--featured{% endif %} rounded-sm overflow-hidden border border-border">
+                                {% if slide.image_url %}
+                                    <img
+                                        src="{{ slide.image_url }}"
+                                        alt="{% blocktrans with n=slide.number label=slide.label %}Slide {{ n }}: {{ label }}{% endblocktrans %}"
+                                        width="1080"
+                                        height="1350"
+                                        loading="lazy"
+                                    >
+                                {% else %}
+                                    {% include slide.template with briefing=row.briefing %}
+                                {% endif %}
+                            </div>
+                            <p class="text-caption font-mono text-text-3">{{ slide.number }} · {{ slide.label }}</p>
+                        </li>
+                    {% endfor %}
+                </ol>
+            {% else %}
+                <p class="text-sm text-text-2" data-testid="social-no-slides">
+                    {% if post.resort %}
+                        {% trans "No slides: there is no bulletin for this day." %}
+                    {% else %}
+                        {% trans "No slides: no resort qualified this day." %}
+                    {% endif %}
                 </p>
-            </details>
-        {% endif %}
-        {% if post.ig_permalink or post.fb_permalink %}
-            <p class="flex flex-wrap gap-3 text-sm" data-testid="social-live-links">
-                {% if post.ig_permalink %}
-                    <a
-                        href="{{ post.ig_permalink }}"
-                        class="text-text-2 underline underline-offset-2 hover:text-text-1"
-                        rel="noopener"
-                    >{% trans "On Instagram" %}</a>
+            {% endif %}
+            <div class="min-w-0 space-y-4{% if featured %} max-w-2xl{% endif %}">
+                {% if post.caption %}
+                    {% if featured %}
+                        <div class="flex items-start gap-3">
+                            <img
+                                src="{% static 'icons/app-icon.svg' %}"
+                                alt=""
+                                width="32"
+                                height="32"
+                                class="rounded-sm flex-none"
+                            >
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-text-1">snowdesk</p>
+                                <p
+                                    class="mt-1 whitespace-pre-line text-sm text-text-2 leading-prose"
+                                    data-testid="social-caption"
+                                >
+                                    {{ post.caption }}
+                                </p>
+                            </div>
+                        </div>
+                    {% else %}
+                        <details>
+                            <summary class="text-sm font-semibold text-text-1 cursor-pointer">
+                                {% trans "Caption" %}
+                            </summary>
+                            <p
+                                class="mt-2 whitespace-pre-line text-sm text-text-2 leading-prose"
+                                data-testid="social-caption"
+                            >
+                                {{ post.caption }}
+                            </p>
+                        </details>
+                    {% endif %}
                 {% endif %}
-                {% if post.fb_permalink %}
-                    <a
-                        href="{{ post.fb_permalink }}"
-                        class="text-text-2 underline underline-offset-2 hover:text-text-1"
-                        rel="noopener"
-                    >{% trans "On Facebook" %}</a>
-                {% endif %}
-            </p>
-        {% endif %}
-        {% if row.can_hold or post.held or row.can_publish or row.can_retry_facebook or row.can_retry %}
-            <div class="flex flex-wrap gap-2">
-                {% if row.can_hold %}
-                    {% trans "Hold" as hold_label %}
-                    {% url 'social:post_action' post.pk 'hold' as hold_url %}
-                    {% include "social/partials/_post_action.html" with post=post url=hold_url label=hold_label variant="secondary" action="hold" %}
-                {% endif %}
-                {% if post.held %}
-                    {% trans "Release" as release_label %}
-                    {% url 'social:post_action' post.pk 'release' as release_url %}
-                    {% include "social/partials/_post_action.html" with post=post url=release_url label=release_label variant="secondary" action="release" %}
-                {% endif %}
-                {% if row.can_publish %}
-                    {% trans "Publish now" as publish_label %}
-                    {% url 'social:post_action' post.pk 'publish' as publish_url %}
-                    {% include "social/partials/_post_action.html" with post=post url=publish_url label=publish_label variant="primary" action="publish" %}
-                {% endif %}
-                {% if row.can_retry_facebook %}
-                    {% trans "Retry Facebook" as retry_label %}
-                    {% url 'social:post_action' post.pk 'retry-facebook' as retry_url %}
-                    {% include "social/partials/_post_action.html" with post=post url=retry_url label=retry_label variant="primary" action="retry-facebook" %}
-                {% endif %}
-                {% if row.can_retry %}
-                    {% trans "Retry" as retry_failed_label %}
-                    {% url 'social:post_action' post.pk 'retry' as retry_failed_url %}
-                    {% include "social/partials/_post_action.html" with post=post url=retry_failed_url label=retry_failed_label variant="primary" action="retry" %}
+                {% if post.ig_permalink or post.fb_permalink %}
+                    <p class="flex flex-wrap gap-3 text-sm" data-testid="social-live-links">
+                        {% if post.ig_permalink %}
+                            <a
+                                href="{{ post.ig_permalink }}"
+                                class="text-text-2 underline underline-offset-2 hover:text-text-1"
+                                rel="noopener"
+                            >{% trans "On Instagram" %}</a>
+                        {% endif %}
+                        {% if post.fb_permalink %}
+                            <a
+                                href="{{ post.fb_permalink }}"
+                                class="text-text-2 underline underline-offset-2 hover:text-text-1"
+                                rel="noopener"
+                            >{% trans "On Facebook" %}</a>
+                        {% endif %}
+                    </p>
                 {% endif %}
             </div>
-        {% endif %}
+        </div>
     </article>
 {% endwith %}

@@ -3372,6 +3372,15 @@ a.season-day:focus-visible {
   -webkit-font-smoothing: antialiased;
 }
 .briefing-slide--thumb { zoom: 0.3; }
+/* The staff page /_social/ (apps/social/templates/social/partials/_post_row.html)
+   shows each day's four slides at a fixed fraction of the artboard: the
+   uploaded JPEG scaled to fit, or the live slide shrunk by zoom. 120px for
+   an older day, 240px for the newest. */
+.social-slide { width: 120px; aspect-ratio: 1080 / 1350; background: var(--color-bg); }
+.social-slide--featured { width: 240px; }
+.social-slide img { display: block; width: 100%; height: auto; }
+.social-slide .briefing-slide { zoom: 0.1111; }
+.social-slide--featured .briefing-slide { zoom: 0.2222; }
 .briefing-pad { position: absolute; inset: 72px 72px 64px; display: flex; flex-direction: column; }
 .briefing-top { display: flex; justify-content: space-between; align-items: center; }
 .briefing-brand { display: flex; align-items: center; gap: 16px; font-size: 34px; font-weight: 600; letter-spacing: -0.02em; }
