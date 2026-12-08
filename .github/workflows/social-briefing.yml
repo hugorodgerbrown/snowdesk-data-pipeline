@@ -1,7 +1,7 @@
 # .github/workflows/social-briefing.yml — Photograph the day's social briefing
 # slides and hand them to Snowdesk (SNOW-1631).
 #
-# Production has no browser, so the four 1080 × 1350 slides are screenshotted
+# Production has no browser, so the five 1080 × 1350 slides are screenshotted
 # here, by bin/render-social-briefing, uploaded to the R2 bucket
 # snowdesk-social and reported to Snowdesk, which posts them at 08:15 Swiss
 # time (docs/decisions/the-social-briefing-is-photographed-in-ci.md).

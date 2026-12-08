@@ -84,7 +84,7 @@ def require_render_token(
 
 
 def _slide_paths(slug: str, day: datetime.date) -> list[str]:
-    """Return the four slide pages' paths for ``slug`` on ``day``."""
+    """Return the five slide pages' paths for ``slug`` on ``day``."""
     return [
         reverse("public:briefing_slide", args=[slug, day.isoformat(), n])
         for n in range(1, SLIDE_COUNT + 1)
@@ -136,7 +136,7 @@ def _image_urls_problem(urls: object) -> str | None:
         urls: The ``image_urls`` value as posted.
 
     Returns:
-        An error message, or None when they are four https URLs under
+        An error message, or None when they are five https URLs under
         ``SOCIAL_IMAGE_BASE_URL``, which the caller has checked is set.
 
     """

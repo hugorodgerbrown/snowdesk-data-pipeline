@@ -8,7 +8,7 @@
 #   1. reads GET /api/social/briefing/<date>/ with the bearer token
 #      SOCIAL_RENDER_TOKEN — the day's post, or, when there is none yet, the
 #      resort the rotation would pick (nothing is written);
-#   2. screenshots SNOW-1630's four public slide pages,
+#   2. screenshots SNOW-1630's five public slide pages (five since SNOW-1637),
 #      /social/briefing/<slug>/<date>/<n>/, with Playwright at 1080 × 1350 as
 #      JPEG;
 #   3. uploads them with the runner's `aws` CLI to the R2 bucket
@@ -61,7 +61,7 @@ BUCKET = "snowdesk-social"
 SWISS = ZoneInfo("Europe/Zurich")
 WIDTH, HEIGHT = 1080, 1350
 JPEG_QUALITY = 90
-SLIDE_COUNT = 4
+SLIDE_COUNT = 5
 TIMEOUT_S = 60
 # Cloudflare's Browser Integrity Check refuses urllib's default
 # "Python-urllib/3.x" with error 1010, so the API calls name themselves.
@@ -156,7 +156,7 @@ class Api:
 
 
 def slide_paths(slug: str, day: datetime.date) -> list[str]:
-    """Return the four slide pages' paths."""
+    """Return the five slide pages' paths."""
     return [
         f"/social/briefing/{slug}/{day.isoformat()}/{n}/"
         for n in range(1, SLIDE_COUNT + 1)

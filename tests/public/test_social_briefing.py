@@ -13,7 +13,11 @@ Covers ``apps/public/social_briefing.py``:
   - a missing Weather row and a missing value rendering as "–";
   - ``None`` with no bulletin;
   - the caption's text, line by line;
-  - the cover photograph and its fallback.
+  - the cover photograph and its fallback;
+  - the snow lead (SNOW-1637): 10 cm or more fallen in the last 48 hours
+    leads, as "bluebird" under a sunny Base and "fallen" otherwise, ahead
+    of 10 cm or more due in the next 48; under 10 cm nothing leads; the
+    week's total, empty under 1 cm; the caption's snow line in each case.
 
 ``verbier_day`` is the shared scene: a Verbier-like resort with Base, Mid
 and Top points in the Martigny-Verbier region, an SLF bulletin for 7 Dec
@@ -23,6 +27,7 @@ uses it too.
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import json
 from dataclasses import dataclass
@@ -32,6 +37,7 @@ from typing import Any
 
 import pytest
 from django.utils import timezone
+from freezegun import freeze_time
 
 from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
@@ -39,12 +45,19 @@ from apps.locations.models import Location, ResortLocation
 from apps.public.social_briefing import (
     HERO_FALLBACK,
     MISSING,
+    SLIDE_COUNT,
+    SNOW_LEAD_MIN_CM,
+    Briefing,
+    Sky,
+    SnowLead,
+    _snow_lead,
     build_briefing,
     build_caption,
     hero_path,
     sky_word,
 )
 from apps.regions.models import Resort
+from apps.weather.services.snow_week import SnowWeek, WeekPointInput, build_snow_week
 from tests.factories import (
     BulletinFactory,
     LocationFactory,
@@ -624,8 +637,9 @@ class TestBuildCaption:
                 "Weather: sunny, 4° in Verbier and −5° on Mont Fort. "
                 "Freezing level 2,900 m.",
                 "",
-                "Swipe for the avalanche problems, the weather by height and the "
-                "snowpack. Plan your line on the live map: link in bio.",
+                "Swipe for the snow this week, the avalanche problems, the "
+                "weather by height and the snowpack. Plan your line on the live "
+                "map: link in bio.",
                 "",
                 "Source: SLF avalanche bulletin, issued Sun 6 Dec 17:00. Weather: "
                 "Open-Meteo. Not a substitute for the full bulletin or your own "
@@ -672,3 +686,193 @@ class TestBuildCaption:
         assert briefing is not None
         assert timezone.is_aware(briefing.issued_at)
         assert "issued Sun 6 Dec 17:00." in build_caption(briefing)
+
+
+# ---------------------------------------------------------------------------
+# The snow lead and the week (SNOW-1637)
+# ---------------------------------------------------------------------------
+
+# Noon on the briefing's day: the 48-hour windows run from here.
+NOON = "2026-12-07T12:00:00+00:00"
+
+
+def snow_days(location: Location, cms: dict[int, float]) -> None:
+    """Give ``location`` ``cm`` of snow on ``DAY + offset``, spread over the hours.
+
+    The day's row is updated where the scene made one; any other day gets a
+    new row. The hourly series is what the 48-hour windows read.
+    """
+    for offset, cm in cms.items():
+        day = DAY + datetime.timedelta(days=offset)
+        values = {
+            "snowfall_sum": cm,
+            "precipitation_sum": 0.0,
+            "hourly": [
+                {"time": f"{day.isoformat()}T{hour:02d}:00", "snowfall": cm / 24}
+                for hour in range(24)
+            ],
+        }
+        if not location.weather.filter(observed_on=day).update(**values):
+            WeatherFactory.create(location=location, observed_on=day, **values)
+
+
+def _briefing(scene: Scene) -> Briefing:
+    """Return the scene's briefing for ``DAY``."""
+    briefing = build_briefing(scene.resort, DAY)
+    assert briefing is not None
+    return briefing
+
+
+SUNNY = Sky(key="sunny", word="Sunny", icon="")
+CLOUDY = Sky(key="cloudy", word="Cloudy", icon="")
+
+
+class TestSnowLeadRule:
+    """``_snow_lead`` on the week's 48-hour figures alone."""
+
+    @pytest.fixture
+    def week(self) -> SnowWeek:
+        """Return a one-point week to set the 48-hour figures on."""
+        built = build_snow_week(
+            [WeekPointInput("top", "Mont Fort", 3292, "", [])],
+            DAY,
+            datetime.datetime(2026, 12, 7, 12, 0, tzinfo=UTC),
+        )
+        assert built is not None
+        return built
+
+    @pytest.mark.parametrize(
+        ("last", "ahead", "sky", "kind"),
+        [
+            (9.9, None, SUNNY, None),
+            (10.0, None, SUNNY, "bluebird"),
+            (10.0, None, CLOUDY, "fallen"),
+            (10.0, None, None, "fallen"),
+            (None, 9.9, SUNNY, None),
+            (0.0, 10.0, SUNNY, "due"),
+            (12.0, 30.0, CLOUDY, "fallen"),
+            (None, None, SUNNY, None),
+        ],
+    )
+    def test_thresholds_and_order(
+        self,
+        week: SnowWeek,
+        last: float | None,
+        ahead: float | None,
+        sky: Sky | None,
+        kind: str | None,
+    ) -> None:
+        """10 cm either side leads; fallen first; bluebird only when sunny."""
+        week = dataclasses.replace(week, last_48h_cm=last, next_48h_cm=ahead)
+        lead = _snow_lead(week, sky)
+        assert (lead.kind if lead else None) == kind
+
+    def test_no_week_no_lead(self) -> None:
+        """No week at all."""
+        assert _snow_lead(None, SUNNY) is None
+
+
+@pytest.mark.django_db
+@freeze_time(NOON)
+class TestSnowLead:
+    """Which snow, if any, leads the cover."""
+
+    def test_snow_due_leads(self, verbier_day: Scene) -> None:
+        """12 cm in the next 48 hours at the Top: "due"."""
+        snow_days(verbier_day.top, {0: 8.0, 1: 8.0, 2: 0.0})
+        lead = _briefing(verbier_day).snow_lead
+        assert lead == SnowLead(kind="due", cm=12, place="Mont Fort")
+        assert lead.sentence == "12 cm of snow due on Mont Fort today and tomorrow."
+        assert (lead.chip_value, lead.chip_label) == ("12 cm", "Next 48 h")
+
+    def test_under_the_threshold_nothing_leads(self, verbier_day: Scene) -> None:
+        """Just under 10 cm either side of now leads nothing."""
+        snow_days(verbier_day.top, {-1: 9.0, 0: 1.0, 1: 8.0, 2: 0.0})
+        briefing = _briefing(verbier_day)
+        assert briefing.snow_week is not None
+        assert briefing.snow_week.last_48h_cm is not None
+        assert briefing.snow_week.last_48h_cm < SNOW_LEAD_MIN_CM
+        assert briefing.snow_lead is None
+
+    def test_the_threshold_itself_leads(self, verbier_day: Scene) -> None:
+        """Exactly 10 cm due is enough."""
+        snow_days(verbier_day.top, {0: 0.0, 1: 10.0, 2: 0.0})
+        lead = _briefing(verbier_day).snow_lead
+        assert lead is not None
+        assert (lead.kind, lead.cm) == ("due", 10)
+
+    def test_a_sunny_day_after_snow_is_bluebird(self, verbier_day: Scene) -> None:
+        """24 cm yesterday and a sunny Base today."""
+        snow_days(verbier_day.top, {-1: 24.0})
+        lead = _briefing(verbier_day).snow_lead
+        assert lead == SnowLead(kind="bluebird", cm=24, place="Mont Fort")
+        assert lead.sentence == ("A bluebird day after 24 cm of new snow on Mont Fort.")
+        assert lead.chip_label == "Last 48 h"
+
+    def test_a_grey_day_after_snow_is_fallen(self, verbier_day: Scene) -> None:
+        """The same snow under a cloudy Base."""
+        verbier_day.base.weather.update(sunshine_duration=0.0)
+        snow_days(verbier_day.top, {-1: 24.0})
+        lead = _briefing(verbier_day).snow_lead
+        assert lead is not None
+        assert lead.kind == "fallen"
+        assert lead.sentence == ("24 cm of new snow on Mont Fort in the last 48 hours.")
+
+    def test_fallen_snow_comes_before_snow_due(self, verbier_day: Scene) -> None:
+        """Both over 10 cm: the snow that has fallen leads."""
+        snow_days(verbier_day.top, {-1: 24.0, 0: 0.0, 1: 30.0})
+        lead = _briefing(verbier_day).snow_lead
+        assert lead is not None
+        assert (lead.kind, lead.cm) == ("bluebird", 24)
+
+    def test_no_forecast_no_week_and_no_lead(self, db: None) -> None:
+        """A resort with no Weather rows: a week that does not show."""
+        briefing = _briefing(verbier_scene(weather=False))
+        assert briefing.snow_week is not None
+        assert briefing.snow_week.state == "no_data"
+        assert not briefing.snow_week.shows
+        assert briefing.snow_lead is None
+        assert briefing.week_total == ""
+
+    def test_week_total_and_slide_count(self, verbier_day: Scene) -> None:
+        """The Top's week, in cm; five slides."""
+        snow_days(verbier_day.top, {1: 3.0, 3: 4.0})
+        briefing = _briefing(verbier_day)
+        assert briefing.week_total == "7 cm"
+        assert briefing.slide_count == SLIDE_COUNT == 5
+
+    def test_a_dry_week_has_no_total(self, verbier_day: Scene) -> None:
+        """Under 1 cm all week reads nothing, not "0 cm"."""
+        snow_days(verbier_day.top, {1: 0.4})
+        assert _briefing(verbier_day).week_total == ""
+
+
+@pytest.mark.django_db
+@freeze_time(NOON)
+class TestCaptionSnowLine:
+    """The caption's snow line follows the danger line."""
+
+    def _lines(self, scene: Scene) -> list[str]:
+        """Return the caption's lines."""
+        return build_caption(_briefing(scene)).split("\n")
+
+    def test_the_lead_sentence(self, verbier_day: Scene) -> None:
+        """Snow due: the cover's sentence, straight after the danger line."""
+        snow_days(verbier_day.top, {0: 8.0, 1: 8.0, 2: 0.0})
+        lines = self._lines(verbier_day)
+        danger = next(i for i, line in enumerate(lines) if "Avalanche danger" in line)
+        assert lines[danger + 1] == (
+            "12 cm of snow due on Mont Fort today and tomorrow."
+        )
+
+    def test_the_week_without_a_lead(self, verbier_day: Scene) -> None:
+        """No lead: the week's total at the Top."""
+        snow_days(verbier_day.top, {1: 3.0, 3: 4.0})
+        assert "Snow forecast this week: 7 cm on Mont Fort." in self._lines(verbier_day)
+
+    def test_nothing_for_a_dry_week(self, verbier_day: Scene) -> None:
+        """No snow line at all."""
+        caption = build_caption(_briefing(verbier_day))
+        assert "snow due" not in caption
+        assert "Snow forecast this week" not in caption
+        assert "new snow" not in caption

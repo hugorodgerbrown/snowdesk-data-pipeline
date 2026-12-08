@@ -2,7 +2,7 @@
 apps/public/briefing_views.py — The daily social briefing's two pages (SNOW-1630).
 
 - ``/_briefing/<slug>/<YYYY-MM-DD>/`` (``briefing_preview``): staff only. All
-  four slides scaled down, a link to each at full size and the caption in a
+  five slides scaled down, a link to each at full size and the caption in a
   read-only textarea, to check a day's post before it goes out. With no
   bulletin for the day it says so and renders no slide.
 - ``/social/briefing/<slug>/<YYYY-MM-DD>/<n>/`` (``briefing_slide``): one
@@ -10,7 +10,7 @@ apps/public/briefing_views.py — The daily social briefing's two pages (SNOW-16
   screenshots. Public, because it shows only public data and the screenshot
   job must reach it without a session; ``noindex``, no share card, and
   nothing links to it but the staff page. 404 for an unknown resort, a bad
-  date, a slide outside 1–4 or no bulletin.
+  date, a slide outside 1–5 or no bulletin.
 
 No JavaScript and no htmx on either. The slides are built by
 ``apps.public.social_briefing``; why the copy is templated:
@@ -34,9 +34,10 @@ logger = logging.getLogger(__name__)
 # The slide partials, by slide number.
 SLIDE_TEMPLATES: dict[int, str] = {
     1: "public/social/_slide_cover.html",
-    2: "public/social/_slide_problems.html",
-    3: "public/social/_slide_weather.html",
-    4: "public/social/_slide_snowpack.html",
+    2: "public/social/_slide_snow.html",
+    3: "public/social/_slide_problems.html",
+    4: "public/social/_slide_weather.html",
+    5: "public/social/_slide_snowpack.html",
 }
 
 
@@ -66,7 +67,7 @@ def _resort_and_day(slug: str, day_str: str) -> tuple[Resort, datetime.date]:
 
 @staff_member_required
 def briefing_preview(request: HttpRequest, slug: str, day: str) -> HttpResponse:
-    """Render a day's four slides, scaled down, with the caption.
+    """Render a day's five slides, scaled down, with the caption.
 
     Args:
         request: The staff request.
@@ -106,13 +107,13 @@ def briefing_slide(request: HttpRequest, slug: str, day: str, n: int) -> HttpRes
         request: The request; no session is needed.
         slug: The resort's slug.
         day: The ``YYYY-MM-DD`` day.
-        n: The slide, 1–4.
+        n: The slide, 1–5.
 
     Returns:
         The slide page.
 
     Raises:
-        Http404: Unknown resort, bad date, ``n`` outside 1–4 or no bulletin.
+        Http404: Unknown resort, bad date, ``n`` outside 1–5 or no bulletin.
 
     """
     if not 1 <= n <= SLIDE_COUNT:

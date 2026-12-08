@@ -992,8 +992,8 @@ uv run python manage.py prepare_social_briefing --date 2026-12-07 -v 2
 
 SNOW-1631. Claims the day's `READY`, unheld `SocialPost` (one transaction,
 `select_for_update` and a conditional update to `PUBLISHING`) and posts it
-through the Graph API: Instagram first as a four-slide carousel, then the
-Facebook Page as a four-photo post, saving each Meta id as it comes back so a
+through the Graph API: Instagram first as a five-slide carousel, then the
+Facebook Page as a five-photo post, saving each Meta id as it comes back so a
 retry never posts Instagram twice. A held row is left alone; a `PENDING` row
 waits, and with `--final` (the 08:55 run) becomes `FAILED` at `DEADLINE`
 and admins are mailed once. An Instagram failure is `FAILED`; a Facebook

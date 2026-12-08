@@ -53,8 +53,8 @@ from tests.social.fake_graph import (
 STATUS = SocialPost.STATUS
 STAGE = SocialPost.ERROR_STAGE
 
-INSTAGRAM_STEPS = ["child"] * 4 + ["carousel", "status", "publish", "ig_permalink"]
-FACEBOOK_STEPS = ["photo"] * 4 + ["feed", "fb_permalink"]
+INSTAGRAM_STEPS = ["child"] * 5 + ["carousel", "status", "publish", "ig_permalink"]
+FACEBOOK_STEPS = ["photo"] * 5 + ["feed", "fb_permalink"]
 
 
 def _publish(post: SocialPost, graph: FakeGraph, *, manual: bool = False) -> Any:
@@ -143,7 +143,7 @@ class TestPrepare:
 # Render callbacks
 # ---------------------------------------------------------------------------
 
-URLS = [f"https://social.example.test/briefing/{n}.jpg" for n in range(1, 5)]
+URLS = [f"https://social.example.test/briefing/{n}.jpg" for n in range(1, 6)]
 
 
 @pytest.mark.django_db
@@ -454,10 +454,22 @@ class TestPublish:
         assert stored.published_at is not None
         assert stored.ig_permalink == IG_PERMALINK
         assert stored.fb_permalink == FB_PERMALINK
-        assert stored.ig_container_ids == ["child-1", "child-2", "child-3", "child-4"]
+        assert stored.ig_container_ids == [
+            "child-1",
+            "child-2",
+            "child-3",
+            "child-4",
+            "child-5",
+        ]
         assert stored.ig_carousel_id == "carousel-1"
         assert stored.ig_media_id == "media-1"
-        assert stored.fb_photo_ids == ["photo-1", "photo-2", "photo-3", "photo-4"]
+        assert stored.fb_photo_ids == [
+            "photo-1",
+            "photo-2",
+            "photo-3",
+            "photo-4",
+            "photo-5",
+        ]
         assert stored.fb_post_id == "page-post-1"
         assert mail.outbox == []
 
@@ -470,12 +482,12 @@ class TestPublish:
         assert [c.params["image_url"] for c in children] == post.image_urls
         assert all(c.path == f"{IG_USER_ID}/media" for c in children)
         carousel = next(c for c in graph.calls if c.step == "carousel")
-        assert carousel.params["children"] == "child-1,child-2,child-3,child-4"
+        assert carousel.params["children"] == "child-1,child-2,child-3,child-4,child-5"
         assert carousel.params["caption"] == "Today at Verbier"
         publish = next(c for c in graph.calls if c.step == "publish")
         assert publish.params == {"creation_id": "carousel-1"}
 
-    def test_facebook_attaches_the_four_photos(self) -> None:
+    def test_facebook_attaches_the_five_photos(self) -> None:
         """Unpublished photos, then one feed post attaching them in order."""
         post = SocialPostFactory.create(ready=True, caption="Today at Verbier")
         graph = FakeGraph()
@@ -485,8 +497,8 @@ class TestPublish:
         assert all(c.path == f"{PAGE_ID}/photos" for c in photos)
         feed = next(c for c in graph.calls if c.step == "feed")
         assert feed.params["message"] == "Today at Verbier"
-        assert [feed.params[f"attached_media[{i}]"] for i in range(4)] == [
-            f'{{"media_fbid": "photo-{n}"}}' for n in range(1, 5)
+        assert [feed.params[f"attached_media[{i}]"] for i in range(5)] == [
+            f'{{"media_fbid": "photo-{n}"}}' for n in range(1, 6)
         ]
 
     @pytest.mark.parametrize("step", ["child", "carousel", "status", "publish"])
@@ -512,11 +524,19 @@ class TestPublish:
             briefing_post.claim_and_publish(post.pk, client, manual=False)
         assert _reload(post).status == STATUS.FAILED
 
-    def test_a_row_without_four_images_fails(self) -> None:
+    def test_a_row_without_five_images_fails(self) -> None:
         """Never posts a short carousel."""
         post = SocialPostFactory.create(
             status=STATUS.READY, image_urls=["https://social.example.test/1.jpg"]
         )
+        graph = FakeGraph()
+        _publish(post, graph)
+        assert _reload(post).status == STATUS.FAILED
+        assert graph.calls == []
+
+    def test_a_four_image_row_from_before_the_snow_slide_fails(self) -> None:
+        """SNOW-1637: a row rendered with four slides is short now."""
+        post = SocialPostFactory.create(status=STATUS.READY, image_urls=URLS[:4])
         graph = FakeGraph()
         _publish(post, graph)
         assert _reload(post).status == STATUS.FAILED
@@ -578,7 +598,7 @@ class TestPublish:
             ready=True,
             status=STATUS.FAILED,
             error_stage=STAGE.INSTAGRAM,
-            ig_container_ids=["child-1", "child-2", "child-3", "child-4"],
+            ig_container_ids=["child-1", "child-2", "child-3", "child-4", "child-5"],
             ig_carousel_id="carousel-1",
         )
         graph = FakeGraph(
@@ -594,11 +614,17 @@ class TestPublish:
         assert "photo" not in graph.steps()
 
     def test_ids_are_saved_after_each_step(self) -> None:
-        """Failing at the carousel keeps the four child ids; the retry reuses them."""
+        """Failing at the carousel keeps the five child ids; the retry reuses them."""
         post = SocialPostFactory.create(ready=True)
         _publish(post, FakeGraph(fail={"carousel"}))
         stored = _reload(post)
-        assert stored.ig_container_ids == ["child-1", "child-2", "child-3", "child-4"]
+        assert stored.ig_container_ids == [
+            "child-1",
+            "child-2",
+            "child-3",
+            "child-4",
+            "child-5",
+        ]
         assert stored.ig_carousel_id == ""
         # Back to READY (as a stale claim would be retaken): the flow
         # reuses the saved children rather than making new ones.
@@ -616,7 +642,13 @@ class TestPublish:
         assert stored.status == STATUS.PARTIAL
         assert stored.error_stage == STAGE.FACEBOOK
         assert stored.ig_permalink == IG_PERMALINK
-        assert stored.fb_photo_ids == ["photo-1", "photo-2", "photo-3", "photo-4"]
+        assert stored.fb_photo_ids == [
+            "photo-1",
+            "photo-2",
+            "photo-3",
+            "photo-4",
+            "photo-5",
+        ]
         assert len(mail.outbox) == 1
         assert "Instagram only" in mail.outbox[0].subject
 
@@ -748,14 +780,20 @@ class TestRetryFailed:
     def test_retry_after_instagram_failure_reuses_saved_containers(
         self, fake_graph: FakeGraph
     ) -> None:
-        """The four child ids are reused; the error is cleared; it publishes."""
+        """The five child ids are reused; the error is cleared; it publishes."""
         post = SocialPostFactory.create(ready=True)
         _publish(post, FakeGraph(fail={"carousel"}))
         failed = _reload(post)
         assert failed.status == STATUS.FAILED
         assert failed.error_stage == STAGE.INSTAGRAM
         assert briefing_post.is_retriable(failed)
-        assert failed.ig_container_ids == ["child-1", "child-2", "child-3", "child-4"]
+        assert failed.ig_container_ids == [
+            "child-1",
+            "child-2",
+            "child-3",
+            "child-4",
+            "child-5",
+        ]
 
         outcome = briefing_post.publish_now(post.pk)
         assert outcome.changed

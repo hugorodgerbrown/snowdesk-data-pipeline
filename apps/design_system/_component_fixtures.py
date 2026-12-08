@@ -818,6 +818,16 @@ _WEEK_NOW = datetime.datetime(
 )
 
 
+def _spread_hourly(day: datetime.date, cm: float | None) -> list[dict[str, Any]] | None:
+    """Return ``cm`` spread evenly over the day's hours, as Open-Meteo's series."""
+    if cm is None:
+        return None
+    return [
+        {"time": f"{day.isoformat()}T{hour:02d}:00", "snowfall": cm / 24}
+        for hour in range(24)
+    ]
+
+
 def _snow_week(
     points: list[tuple[str, str, int, list[float | None], set[int]]],
 ) -> SnowWeek | None:
@@ -834,7 +844,9 @@ def _snow_week(
                         observed_on=_WEEK_TODAY + datetime.timedelta(days=offset - 1),
                         snowfall_sum=cm,
                         precipitation_sum=4.0 if offset in rain else 0.0,
-                        hourly=None,
+                        hourly=_spread_hourly(
+                            _WEEK_TODAY + datetime.timedelta(days=offset - 1), cm
+                        ),
                         fetched_at=_WEEK_NOW,
                     )
                     for offset, cm in enumerate(cms)
@@ -6469,12 +6481,44 @@ DAY_FIGURES_VARIANTS: tuple[dict[str, Any], ...] = (
 # ``Briefing`` per variant, built by hand rather than from the database.
 
 
-def _briefing_fixture(*, weather: bool = True, prose: bool = True) -> Any:
+_BRIEFING_WEEKS: dict[str, SnowWeek | None] = {
+    # 22 cm fell on Mont Fort yesterday: with a sunny Base, a bluebird lead.
+    "fallen": _snow_week(
+        [
+            ("base", "Verbier", 1494, [8, 0, 0, 2, 5, 0, 0, 0], {6}),
+            ("mid", "Ruinettes", 2177, [15, 0, 1, 4, 9, 0, 1, 3], set()),
+            ("top", "Mont Fort", 3292, [22, 0, 2, 6, 14, 0, 2, 8], set()),
+        ]
+    ),
+    # About 30 cm due on Mont Fort in the next 48 hours: a "due" lead.
+    "due": _snow_week(
+        [
+            ("base", "Verbier", 1494, [0, 2, 8, 10, 3, 0, 0, 0], set()),
+            ("mid", "Ruinettes", 2177, [0, 4, 14, 15, 5, 0, 1, 2], set()),
+            ("top", "Mont Fort", 3292, [0, 6, 18, 16, 6, 0, 2, 4], set()),
+        ]
+    ),
+    # A quiet week under the lead threshold: the cover carries the week chip.
+    "quiet": _snow_week(
+        [
+            ("base", "Verbier", 1494, [0, 0, 0, 0, 1, 0, 0, 0], set()),
+            ("mid", "Ruinettes", 2177, [0, 0, 0, 1, 2, 0, 0, 1], set()),
+            ("top", "Mont Fort", 3292, [0, 0, 1, 2, 3, 0, 0, 1], set()),
+        ]
+    ),
+}
+
+
+def _briefing_fixture(
+    *, weather: bool = True, prose: bool = True, snow: str = "fallen"
+) -> Any:
     """Return a Verbier ``Briefing`` for the slide variants.
 
     Args:
-        weather: False for a day with no forecast rows (every value "–").
+        weather: False for a day with no forecast rows (every value "–"),
+            and so no snow week.
         prose: False for a bulletin with no snowpack text or notes.
+        snow: The key of the week in ``_BRIEFING_WEEKS``.
 
     Returns:
         The ``Briefing``.
@@ -6488,6 +6532,7 @@ def _briefing_fixture(*, weather: bool = True, prose: bool = True) -> Any:
         BriefingPoint,
         BriefingProblem,
         Sky,
+        _snow_lead,
     )
 
     glide = rm_elevation_bounds({"lower": None, "upper": 2600})
@@ -6529,6 +6574,7 @@ def _briefing_fixture(*, weather: bool = True, prose: bool = True) -> Any:
         if weather
         else None
     )
+    snow_week = _BRIEFING_WEEKS[snow] if weather else None
     rows = (
         ("top", "Mont Fort", "3,292 m", "−5°", "−7°", "26"),
         ("mid", "Ruinettes", "2,177 m", "2°", "−1°", "27"),
@@ -6581,16 +6627,18 @@ def _briefing_fixture(*, weather: bool = True, prose: bool = True) -> Any:
         new_snow="0 cm" if weather else MISSING,
         hero="social/briefing/verbier.jpg",
         site_link="snowdesk.info/resorts/verbier",
+        snow_week=snow_week,
+        snow_lead=_snow_lead(snow_week, sky),
     )
 
 
 def _briefing_variants(
-    no_data_caption: str, **no_data: bool
+    no_data_caption: str, **no_data: Any
 ) -> tuple[dict[str, Any], ...]:
     """Return a slide's two variants: a full day, and one with data missing."""
     return (
         {
-            "caption": "A Moderate day at Verbier",
+            "caption": "A Moderate day at Verbier, sunny after 22 cm of snow",
             "context": {"briefing": _briefing_fixture(), "thumb": True},
         },
         {
@@ -6600,9 +6648,22 @@ def _briefing_variants(
     )
 
 
-BRIEFING_COVER_VARIANTS = _briefing_variants(
-    "No forecast for the day: the weather line goes, the stats show –",
-    weather=False,
+BRIEFING_COVER_VARIANTS = (
+    *_briefing_variants(
+        "No forecast for the day: the weather line goes, the stats show –",
+        weather=False,
+    ),
+    {
+        "caption": "Snow due: 10 cm or more in the next 48 hours leads the cover",
+        "context": {"briefing": _briefing_fixture(snow="due"), "thumb": True},
+    },
+    {
+        "caption": "A quiet week: the week's total takes the sunshine chip's place",
+        "context": {"briefing": _briefing_fixture(snow="quiet"), "thumb": True},
+    },
+)
+BRIEFING_SNOW_VARIANTS = _briefing_variants(
+    "No forecast rows: the slide says so", weather=False
 )
 BRIEFING_PROBLEMS_VARIANTS = _briefing_variants(
     "No provider notes: each card keeps its name and where", prose=False

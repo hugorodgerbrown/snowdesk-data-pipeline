@@ -1,6 +1,6 @@
 {% load i18n static %}
 {% comment %}
-apps/public/templates/public/social/_slide_snowpack.html — briefing slide 4,
+apps/public/templates/public/social/_slide_snowpack.html — briefing slide 5,
 "The snowpack" (SNOW-1630).
 
 The provider's snowpack text quoted as published (left out when the
@@ -14,9 +14,9 @@ Context:
   briefing — the ``Briefing`` (apps/public/social_briefing.py).
   thumb    — optional; True draws the slide scaled down (staff preview).
 {% endcomment %}
-<div class="briefing-slide map-surface-light{% if thumb %} briefing-slide--thumb{% endif %}" data-briefing-slide="4">
+<div class="briefing-slide map-surface-light{% if thumb %} briefing-slide--thumb{% endif %}" data-briefing-slide="5">
     <div class="briefing-pad">
-        {% include "public/social/_slide_head.html" with number=4 total=4 %}
+        {% include "public/social/_slide_head.html" with number=5 total=briefing.slide_count %}
         <h2 class="briefing-title">{% trans "The snowpack" %}</h2>
         {% if briefing.snowpack %}
             <p

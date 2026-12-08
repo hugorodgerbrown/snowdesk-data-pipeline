@@ -1666,7 +1666,7 @@ class SocialPostFactory(factory.django.DjangoModelFactory[SocialPost]):
 
     Defaults to a ``PENDING`` row for a distinct day, with a resort and a
     caption and no images yet: the row ``prepare_social_briefing`` writes.
-    The ``ready`` trait adds four image URLs and sets ``READY``.
+    The ``ready`` trait adds five image URLs and sets ``READY``.
     """
 
     class Meta:
@@ -1682,7 +1682,7 @@ class SocialPostFactory(factory.django.DjangoModelFactory[SocialPost]):
             image_urls=factory.LazyAttribute(
                 lambda obj: [
                     f"https://social.example.test/briefing/{obj.day}/{n}.jpg"
-                    for n in range(1, 5)
+                    for n in range(1, 6)
                 ]
             ),
         )

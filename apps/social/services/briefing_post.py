@@ -296,7 +296,7 @@ def mark_ready(post_id: int, image_urls: Sequence[str]) -> Outcome:
 
     Args:
         post_id: The row.
-        image_urls: The four images' public URLs, in slide order.
+        image_urls: The five images' public URLs, in slide order.
 
     Returns:
         The outcome.

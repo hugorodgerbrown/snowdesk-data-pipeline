@@ -27,7 +27,7 @@ from tests.social.conftest import IMAGE_BASE, RENDER_TOKEN
 pytestmark = pytest.mark.django_db
 
 STATUS = SocialPost.STATUS
-URLS = [f"{IMAGE_BASE}/briefing/{DAY}/verbier-{n}.jpg" for n in range(1, 5)]
+URLS = [f"{IMAGE_BASE}/briefing/{DAY}/verbier-{n}.jpg" for n in range(1, 6)]
 
 
 def _auth(token: str = RENDER_TOKEN) -> dict[str, Any]:
@@ -104,7 +104,7 @@ class TestBriefingDay:
         assert body["preview"] is False
         assert body["slides"] == [
             reverse("public:briefing_slide", args=["verbier", DAY.isoformat(), n])
-            for n in range(1, 5)
+            for n in range(1, 6)
         ]
 
     def test_previews_the_rotation_without_writing(self) -> None:
@@ -116,7 +116,7 @@ class TestBriefingDay:
         assert body["id"] is None
         assert body["preview"] is True
         assert body["resort"] == "verbier"
-        assert len(body["slides"]) == 4
+        assert len(body["slides"]) == 5
         assert not SocialPost.objects.exists()
 
     def test_preview_with_no_resort(self) -> None:
@@ -170,14 +170,15 @@ class TestReady:
             [],
             {},
             {"image_urls": URLS[:3]},
+            {"image_urls": URLS[:4]},
             {"image_urls": "x"},
-            {"image_urls": [*URLS[:3], 4]},
-            {"image_urls": [*URLS[:3], "http://social.example.test/4.jpg"]},
-            {"image_urls": [*URLS[:3], "https://elsewhere.test/4.jpg"]},
+            {"image_urls": [*URLS[:4], 5]},
+            {"image_urls": [*URLS[:4], "http://social.example.test/5.jpg"]},
+            {"image_urls": [*URLS[:4], "https://elsewhere.test/5.jpg"]},
         ],
     )
     def test_a_bad_payload_is_400(self, body: Any) -> None:
-        """Four https URLs under the image origin, or 400; nothing changes."""
+        """Five https URLs under the image origin, or 400; nothing changes."""
         post = SocialPostFactory.create(day=DAY)
         response = _post("api_briefing_ready", post.pk, body, **_auth())
         assert response.status_code == 400

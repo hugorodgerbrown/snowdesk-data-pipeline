@@ -348,7 +348,7 @@ runs Publish now):
 **Check, then switch on.**
 
 1. `check_social_token` on production: the token is valid.
-2. Run the workflow by hand with `dry_run` on and read the four slides in
+2. Run the workflow by hand with `dry_run` on and read the five slides in
    its artifact.
 3. Turn on, in the admin's waffle switches, `schedule_prepare_social_briefing`,
    `schedule_publish_social_briefing` and `schedule_check_social_token`.
@@ -363,6 +363,10 @@ To photograph a day again (images wrong, or missing from the bucket), press
 image URLs cleared, and the next render run, scheduled or run by hand with
 `dry_run` off, uploads and reports it again. The render job photographs only
 a `PENDING` row, so re-running the workflow alone does nothing.
+
+A day photographed before SNOW-1637 shipped holds four image URLs, not five,
+and publishing it fails the slide count. Press **Re-render** on that row and it
+is photographed again with the snow slide.
 
 `R2_ENDPOINT` is the bare account endpoint, never ending in the bucket's
 name: the upload names the bucket itself, so an endpoint ending in

@@ -2,7 +2,7 @@
 apps/social/views.py — The social briefing's staff page (SNOW-1631).
 
 - ``/_social/`` (``dashboard``): staff only. The last ``RECENT_DAYS`` days'
-  posts, newest first, each with its four slides shown on the page (the
+  posts, newest first, each with its five slides shown on the page (the
   uploaded images once there are any, else the slides drawn live from the
   day's bulletin), caption, status, Hold flag, error and live links. The
   newest day is drawn large, the rest small.
@@ -43,9 +43,10 @@ ROW_TEMPLATE = "social/partials/_post_row.html"
 # What each slide shows, by slide number, for its label under the slide.
 SLIDE_LABELS = {
     1: _("Cover"),
-    2: _("Avalanche"),
-    3: _("Weather"),
-    4: _("Snowpack"),
+    2: _("Snow"),
+    3: _("Avalanche"),
+    4: _("Weather"),
+    5: _("Snowpack"),
 }
 
 # The row actions, by URL segment.
@@ -80,7 +81,7 @@ def _live_briefing(post: SocialPost) -> Briefing | None:
 
 
 def _slides(post: SocialPost, briefing: Briefing | None) -> list[dict[str, object]]:
-    """Return the four slides to show for ``post``, in order.
+    """Return the five slides to show for ``post``, in order.
 
     Each carries its number and label, and either the uploaded image's URL
     or the slide partial to draw live; empty when there is neither.

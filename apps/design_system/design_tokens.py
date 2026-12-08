@@ -48,6 +48,7 @@ from apps.design_system._component_fixtures import (
     ASSISTANT_EXCHANGE_VARIANTS,
     BRIEFING_COVER_VARIANTS,
     BRIEFING_PROBLEMS_VARIANTS,
+    BRIEFING_SNOW_VARIANTS,
     BRIEFING_SNOWPACK_VARIANTS,
     BRIEFING_WEATHER_VARIANTS,
     BULLETIN_HEADLINE_VARIANTS,
@@ -3682,9 +3683,15 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "Slide 1 of the daily Instagram briefing (SNOW-1630), the approved "
             "Panorama cover: the resort's photograph "
             "(static/social/briefing/<slug>.jpg, else _fallback.jpg) under the "
-            "Snowdesk and date pills, and a sheet with the resort, the REGION's level "
-            "named beside its region, the main problem's sentence, the weather line, "
-            "four stats and the sources. 1080 × 1350, drawn here at 30%."
+            "Snowdesk and date pills, and a sheet with the resort, the region's "
+            "level, a bold lead sentence, the weather line, the stats and the "
+            "sources. When 10 cm or more has fallen in the last 48 hours, or is due "
+            "in the next 48, snow leads (SNOW-1637): its sentence replaces the main "
+            "problem's, and its chip comes first, 'bluebird' when the Base is sunny "
+            "after snow. Otherwise a week of 1 cm or more is the last chip ('Snow "
+            "by Sun'). Either snow chip takes the sunshine chip's place, so the "
+            "row holds four at most. 1080 × 1350, "
+            "drawn here at 30%."
         ),
         kind="components",
         partial="public/social/_slide_cover.html",
@@ -3692,10 +3699,24 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="two-col",
     ),
     FoundationCategory(
+        slug="briefing-snow",
+        label="Briefing slide: snow this week",
+        description=(
+            "Slide 2 of the daily briefing (SNOW-1637): the resort page's 'Snow this "
+            "week' figures (includes/_snow_week_chart.html) drawn at twice "
+            "their size, one row per point, highest first, yesterday to six days "
+            "ahead. With no forecast rows the slide says none is available."
+        ),
+        kind="components",
+        partial="public/social/_slide_snow.html",
+        variants=BRIEFING_SNOW_VARIANTS,
+        panel_layout="two-col",
+    ),
+    FoundationCategory(
         slug="briefing-problems",
         label="Briefing slide: avalanche picture",
         description=(
-            "Slide 2 of the daily briefing (SNOW-1630): the region's level with how "
+            "Slide 3 of the daily briefing (SNOW-1630): the region's level with how "
             "long it has held, then up to three problem cards, each with its EAWS "
             "icon, the aspect-and-elevation row scaled up and the provider's note "
             "quoted. The source line names the provider and the issue's Zurich times."
@@ -3709,7 +3730,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="briefing-weather",
         label="Briefing slide: weather by height",
         description=(
-            "Slide 3 of the daily briefing (SNOW-1630): the Base point's sky word "
+            "Slide 4 of the daily briefing (SNOW-1630): the Base point's sky word "
             "(Sunny, Sunny spells, Cloudy, from the sunshine share of the daylight), "
             "one row per forecast point highest first, and sunshine, freezing level "
             "and new snow chips. A missing value reads –."
@@ -3723,7 +3744,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="briefing-snowpack",
         label="Briefing slide: snowpack",
         description=(
-            "Slide 4 of the daily briefing (SNOW-1630): the provider's snowpack text "
+            "Slide 5 of the daily briefing (SNOW-1630): the provider's snowpack text "
             "quoted with its issue time, the call to the map over the resort's "
             "photograph, and the disclaimer."
         ),

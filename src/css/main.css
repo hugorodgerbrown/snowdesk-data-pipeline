@@ -3422,7 +3422,20 @@ a.season-day:focus-visible {
 .briefing-sheet .briefing-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 26px; padding-top: 0; font-size: 22px; }
 .briefing-link { font-family: var(--font-mono); font-size: 24px; font-weight: 500; color: var(--color-text-1); }
 
-/* Slide 2, the avalanche problems. */
+/* The cover's snow chip (SNOW-1637): the lead's 48-hour figure first, or
+   the week's total last, solid accent as in the approved mock (board2). It
+   takes the sunshine chip's place, so the row never holds more than four. */
+.briefing-stat--snow { background: var(--color-accent); color: var(--color-accent-text); }
+.briefing-stat--snow .briefing-stat__label { color: inherit; opacity: 0.85; }
+
+/* Slide 2, the snow this week (SNOW-1637): the resort page's card
+   figures (includes/_snow_week_chart.html) drawn at twice their size.
+   zoom scales the partial's rem-based utilities as one, so the bars, the
+   scale and the type stay the page's own rather than a fork of them. */
+.briefing-snow-week { margin-top: 36px; padding: 20px 36px; }
+.briefing-snow-week__chart { zoom: 2; }
+
+/* Slide 3, the avalanche problems. */
 .briefing-problem { display: grid; grid-template-columns: 128px 1fr; gap: 32px; margin-top: 24px; }
 .briefing-problem__icon { width: 128px; height: 128px; }
 .briefing-problem__name { font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
@@ -3440,7 +3453,7 @@ a.season-day:focus-visible {
 .briefing-problems--3 .briefing-note { -webkit-line-clamp: 2; }
 .briefing-problems--3 .briefing-card { padding-top: 28px; padding-bottom: 28px; }
 
-/* Slide 3, the weather by height. */
+/* Slide 4, the weather by height. */
 .briefing-sky { display: flex; align-items: center; gap: 20px; margin-top: 28px; font-size: 38px; line-height: 1.2; letter-spacing: -0.01em; }
 .briefing-sky img { width: 96px; height: 96px; }
 .briefing-points { margin-top: 28px; padding: 8px 40px; }
@@ -3456,7 +3469,7 @@ a.season-day:focus-visible {
 .briefing-chip__value { font-size: 48px; font-weight: 600; letter-spacing: -0.02em; }
 .briefing-chip__label { margin-top: 4px; font-family: var(--font-mono); font-size: 20px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-2); }
 
-/* Slide 4, the snowpack and the call to the map. */
+/* Slide 5, the snowpack and the call to the map. */
 .briefing-quote { margin-top: 28px; font-size: 33px; line-height: 1.36; letter-spacing: -0.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 9; overflow: hidden; }
 .briefing-quote--long { font-size: 28px; -webkit-line-clamp: 12; }
 .briefing-quote__source { margin-top: 16px; font-size: 22px; }

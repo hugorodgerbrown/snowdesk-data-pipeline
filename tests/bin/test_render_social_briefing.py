@@ -140,7 +140,7 @@ class TestDryRun:
         assert code == 0
         assert site.methods() == ["GET"]
         assert rendered == [
-            [f"{BASE}/social/briefing/verbier/2026-12-07/{n}/" for n in range(1, 5)]
+            [f"{BASE}/social/briefing/verbier/2026-12-07/{n}/" for n in range(1, 6)]
         ]
         assert not any("graph.facebook.com" in url for _m, url, _b in site.requests)
 
@@ -156,7 +156,7 @@ class TestDryRun:
             renderer=_renderer(rendered),
             uploader=_no_upload,
         )
-        assert len(rendered[0]) == 4
+        assert len(rendered[0]) == 5
         assert site.methods() == ["GET"]
 
     def test_resort_override(self, tmp_path: Path) -> None:
@@ -225,10 +225,10 @@ class TestRealRun:
         assert url == f"{BASE}/api/social/briefing/7/ready/"
         assert body == {
             "image_urls": [
-                f"{IMAGES}/briefing/2026-12-07/verbier-{n}.jpg" for n in range(1, 5)
+                f"{IMAGES}/briefing/2026-12-07/verbier-{n}.jpg" for n in range(1, 6)
             ]
         }
-        assert len(commands) == 4
+        assert len(commands) == 5
         assert commands[0][:3] == ["aws", "s3", "cp"]
         assert (
             commands[0][4] == "s3://snowdesk-social/briefing/2026-12-07/verbier-1.jpg"
@@ -358,3 +358,10 @@ class TestArguments:
         """23:30 UTC on 6 Dec is 7 Dec in Zurich."""
         late = datetime.datetime(2026, 12, 6, 23, 30, tzinfo=datetime.UTC)
         assert rsb.swiss_today(late) == DAY
+
+
+def test_the_slide_count_matches_the_app() -> None:
+    """SNOW-1637: the script's own SLIDE_COUNT is the briefing's."""
+    from apps.public.social_briefing import SLIDE_COUNT
+
+    assert rsb.SLIDE_COUNT == SLIDE_COUNT == 5
