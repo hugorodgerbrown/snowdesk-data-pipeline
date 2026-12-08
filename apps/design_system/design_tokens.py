@@ -3689,8 +3689,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "in the next 48, snow leads (SNOW-1637): its sentence replaces the main "
             "problem's, and its chip comes first, 'bluebird' when the Base is sunny "
             "after snow. Otherwise a week of 1 cm or more is the last chip ('Snow "
-            "by Sun'). Either snow chip takes the sunshine chip's place, so the "
-            "row holds four at most. 1080 × 1350, "
+            "by Sun'). There is no problem chip: the rose and band meant nothing "
+            "on Instagram, so the problem is named in words only. 1080 × 1350, "
             "drawn here at 30%."
         ),
         kind="components",
