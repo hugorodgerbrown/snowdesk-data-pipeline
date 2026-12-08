@@ -73,6 +73,8 @@ class FakeSite:
         self.requests.append((request.get_method(), request.full_url, body))
         assert request.full_url.startswith(BASE), request.full_url
         assert request.get_header("Authorization") == "Bearer token"
+        # Cloudflare refuses urllib's default User-Agent (error 1010).
+        assert request.get_header("User-agent") == rsb.USER_AGENT
         if request.get_method() == "GET":
             return _Response(json.dumps(self.briefing).encode())
         return _Response(b'{"status": "READY"}')

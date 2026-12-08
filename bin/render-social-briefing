@@ -63,6 +63,9 @@ WIDTH, HEIGHT = 1080, 1350
 JPEG_QUALITY = 90
 SLIDE_COUNT = 4
 TIMEOUT_S = 60
+# Cloudflare's Browser Integrity Check refuses urllib's default
+# "Python-urllib/3.x" with error 1010, so the API calls name themselves.
+USER_AGENT = "Snowdesk-social-render/1.0 (+https://snowdesk.info)"
 
 Opener = Callable[..., Any]
 
@@ -121,6 +124,7 @@ class Api:
                 "Authorization": f"Bearer {self.token}",
                 "Content-Type": "application/json",
                 "Accept": "application/json",
+                "User-Agent": USER_AGENT,
             },
         )
         try:
