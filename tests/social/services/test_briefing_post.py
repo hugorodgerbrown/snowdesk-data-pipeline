@@ -534,9 +534,28 @@ class TestPublish:
         assert _reload(post).status == STATUS.FAILED
         assert graph.calls == []
 
-    def test_a_four_image_row_from_before_the_snow_slide_fails(self) -> None:
-        """SNOW-1637: a row rendered with four slides is short now."""
+    def test_a_four_image_row_from_before_the_snow_slide_publishes(self) -> None:
+        """SNOW-1637: a row rendered before the snow slide still posts its four."""
         post = SocialPostFactory.create(status=STATUS.READY, image_urls=URLS[:4])
+        graph = FakeGraph()
+        _publish(post, graph)
+        assert _reload(post).status == STATUS.PUBLISHED
+        assert graph.steps().count("child") == 4
+        assert graph.steps().count("photo") == 4
+
+    def test_a_four_image_partial_row_finishes_facebook(self) -> None:
+        """A four-image row left PARTIAL at the deploy finishes on retry."""
+        post = SocialPostFactory.create(status=STATUS.READY, image_urls=URLS[:4])
+        _publish(post, FakeGraph(fail={"feed"}))
+        assert _reload(post).status == STATUS.PARTIAL
+        retry = FakeGraph()
+        assert _publish(post, retry, manual=True).changed
+        assert retry.steps() == ["feed", "fb_permalink"]
+        assert _reload(post).status == STATUS.PUBLISHED
+
+    def test_three_images_fail(self) -> None:
+        """Any other count is refused before Meta is called."""
+        post = SocialPostFactory.create(status=STATUS.READY, image_urls=URLS[:3])
         graph = FakeGraph()
         _publish(post, graph)
         assert _reload(post).status == STATUS.FAILED

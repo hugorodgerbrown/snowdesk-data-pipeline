@@ -88,6 +88,14 @@ MSG_CANNOT_RERENDER = "Only a ready post that has not gone out can be re-rendere
 # has no images to post.
 RETRIABLE_STAGES = frozenset({STAGE.INSTAGRAM, STAGE.FACEBOOK})
 
+# How many images a row may publish with: today's SLIDE_COUNT, or the four a
+# row rendered before SNOW-1637 added the snow slide holds. A four-image row
+# mid-publish at the deploy (PARTIAL, or FAILED and retriable) can then
+# finish with the images and Meta ids it started with. The render API still
+# takes only SLIDE_COUNT, so no new row can hold four.
+PRE_SNOW_SLIDE_COUNT = 4
+PUBLISHABLE_IMAGE_COUNTS = frozenset({SLIDE_COUNT, PRE_SNOW_SLIDE_COUNT})
+
 
 @dataclass(frozen=True)
 class Outcome:
@@ -480,7 +488,7 @@ def is_retriable(post: SocialPost) -> bool:
     return (
         post.status == STATUS.FAILED
         and post.error_stage in RETRIABLE_STAGES
-        and len(post.image_urls or []) == SLIDE_COUNT
+        and len(post.image_urls or []) in PUBLISHABLE_IMAGE_COUNTS
     )
 
 
@@ -611,7 +619,7 @@ def publish(
         The row, now ``PUBLISHED``, ``PARTIAL`` or ``FAILED``.
 
     """
-    if len(post.image_urls) != SLIDE_COUNT:
+    if len(post.image_urls) not in PUBLISHABLE_IMAGE_COUNTS:
         _fail(
             post,
             STAGE.INSTAGRAM,

@@ -74,6 +74,11 @@ logger = logging.getLogger(__name__)
 # The briefing's clock: the Alps' own, whatever the server's zone.
 BRIEFING_TZ = ZoneInfo("Europe/Zurich")
 
+# The instant a dated briefing's snow windows are measured from (SNOW-1637):
+# the morning post's time on that day, Zurich. Today's briefing uses the
+# live instant instead, as the resort page does.
+SNOW_REFERENCE_TIME = datetime.time(8, 15)
+
 # The number of slides in the carousel. bin/render-social-briefing keeps its
 # own copy (it imports no Django); a test holds the two equal.
 SLIDE_COUNT = 5
@@ -664,6 +669,26 @@ def _snow_lead(snow_week: SnowWeek | None, sky: Sky | None) -> SnowLead | None:
     return None
 
 
+def _snow_instant(day: datetime.date, now: datetime.datetime) -> datetime.datetime:
+    """Return the instant the briefing's 48-hour snow windows run from.
+
+    ``now`` for today's briefing; for any other day, ``SNOW_REFERENCE_TIME``
+    in Zurich on that day, so a past day's cover is not led by snow that fell
+    after it, and does not lose its lead as the days pass.
+
+    Args:
+        day: The briefing's day.
+        now: The live instant.
+
+    Returns:
+        The reference instant.
+
+    """
+    if day == timezone.localdate(now):
+        return now
+    return datetime.datetime.combine(day, SNOW_REFERENCE_TIME, tzinfo=BRIEFING_TZ)
+
+
 def hero_path(slug: str) -> str:
     """Return the cover photograph's static path for a resort.
 
@@ -728,7 +753,9 @@ def build_briefing(resort: Resort, day: datetime.date) -> Briefing | None:
     freezing = getattr(base_row, "freezing_level_height", None)
     snow_row = next((row for _point, row in pairs if row is not None), None)
     snowfall = getattr(snow_row, "snowfall_sum", None)
-    snow_week = _resort_snow_week(resort, raw, day, now) if raw else None
+    snow_week = (
+        _resort_snow_week(resort, raw, day, _snow_instant(day, now)) if raw else None
+    )
 
     return Briefing(
         resort_name=resort.name,

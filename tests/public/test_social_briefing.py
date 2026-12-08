@@ -825,6 +825,14 @@ class TestSnowLead:
         assert lead is not None
         assert (lead.kind, lead.cm) == ("bluebird", 24)
 
+    def test_a_past_day_measures_from_its_own_morning(self, verbier_day: Scene) -> None:
+        """Two days on, DAY's cover is still "due", not led by snow since."""
+        snow_days(verbier_day.top, {1: 12.0, 2: 0.0})
+        with freeze_time("2026-12-09T12:00:00+00:00"):
+            lead = _briefing(verbier_day).snow_lead
+        assert lead is not None
+        assert lead.kind == "due"
+
     def test_no_forecast_no_week_and_no_lead(self, db: None) -> None:
         """A resort with no Weather rows: a week that does not show."""
         briefing = _briefing(verbier_scene(weather=False))

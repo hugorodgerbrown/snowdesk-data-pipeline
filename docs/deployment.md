@@ -364,9 +364,10 @@ image URLs cleared, and the next render run, scheduled or run by hand with
 `dry_run` off, uploads and reports it again. The render job photographs only
 a `PENDING` row, so re-running the workflow alone does nothing.
 
-A day photographed before SNOW-1637 shipped holds four image URLs, not five,
-and publishing it fails the slide count. Press **Re-render** on that row and it
-is photographed again with the snow slide.
+A day photographed before SNOW-1637 shipped holds four image URLs, not five.
+It still publishes, or finishes a retry, with those four
+(`PUBLISHABLE_IMAGE_COUNTS`). To post it with the snow slide, press
+**Re-render** while it is `READY`.
 
 `R2_ENDPOINT` is the bare account endpoint, never ending in the bucket's
 name: the upload names the bucket itself, so an endpoint ending in
