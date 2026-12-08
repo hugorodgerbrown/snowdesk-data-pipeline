@@ -1,8 +1,8 @@
 ---
 name: the-social-briefing-is-templated
-description: Social briefing (Instagram) — build_briefing, build_caption, sky_word, current_streak; /social/briefing/ slides; gettext, quoted prose
+description: Social briefing (Instagram) — build_briefing, build_caption, sky_word, SnowLead, bluebird; /social/briefing/ slides; gettext, quoted prose
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-08
 ---
 
 # The social briefing is templated from the site's own data
@@ -12,8 +12,9 @@ slides S2–S4 of the Verbier prototype).
 
 ## Decision
 
-Snowdesk's daily Instagram carousel for one resort — a cover, the avalanche
-problems, the weather by height and the snowpack, plus the caption — is
+Snowdesk's daily Instagram carousel for one resort — a cover, the snow this
+week, the avalanche problems, the weather by height and the snowpack, plus
+the caption — is
 **built from data the site already holds and written only in templates**:
 
 - `apps/public/social_briefing.py` assembles one frozen `Briefing` for a
@@ -46,12 +47,28 @@ problems, the weather by height and the snowpack, plus the caption — is
   otherwise "Cloudy". Precipitation does not change the word; with no sun
   data there is no word.
 - Times are Europe/Zurich wall-clock time ("issued Sun 6 Dec 17:00").
+- **Snow can lead the cover** (SNOW-1637; Hugo, 8 Dec 2026). The week is
+  the resort page's (`_resort_snow_week`, the same `SnowWeek` the "Snow this
+  week" card draws), and its 48-hour figures are the lead point's, by the
+  snow strip's and the powder outlook's rules. `SNOW_LEAD_MIN_CM` (10 cm)
+  or more fallen in the last 48 hours leads first, as **bluebird** ("A
+  bluebird day after 24 cm of new snow on Mont Fort.") when the Base's sky
+  is Sunny and as **fallen** otherwise; else as much due in the next 48
+  hours leads as **due**. A lead replaces the main problem's sentence on the
+  cover and puts its chip first; without one, a week of 1 cm or more is the
+  cover's last chip ("Snow by Sun"). Either snow chip takes the sunshine
+  chip's place, so the row holds four chips at most, as in the approved
+  mock. The caption carries the same line after the danger, or
+  "Snow forecast this week: …", or nothing for a dry week. The danger level
+  never leaves the cover: snow leads the sentence, not the level.
 
 The slides are server-rendered pages: `/social/briefing/<slug>/<date>/<n>/`
 draws one slide at exactly 1080 × 1350 on a bare shell (no site chrome,
 `noindex`, no share card), public so a screenshot job can reach it without a
-session; `/_briefing/<slug>/<date>/` shows staff the four slides and the
-caption. Publishing is a later ticket.
+session; `/_briefing/<slug>/<date>/` shows staff the five slides and the
+caption. Slide 2 is the snow this week: the resort page card's figures
+(`includes/_snow_week_chart.html`) drawn at twice their size, so the page and
+the slide cannot disagree. Publishing is a later ticket.
 
 ## Why
 
@@ -71,7 +88,7 @@ aspect-and-elevation row), so they cannot drift from the app.
 - The cover photograph is a static file per resort
   (`static/social/briefing/<slug>.jpg`) with a shared fallback; adding one is
   adding a file (`static/social/README.md`).
-- Slide 2 shows at most three problems; a fourth would not fit the artboard.
+- Slide 3 shows at most three problems; a fourth would not fit the artboard.
 - The "unchanged for N days" streak reads `RegionDayRating` with no fixed
   window and stops at a change of peak, a missing day or the start of the
   series; the MCP server's `get_danger_trend` shares the rule

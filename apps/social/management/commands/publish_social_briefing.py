@@ -4,7 +4,7 @@ publish_social_briefing — post the day's social briefing to Meta (SNOW-1631).
 The last of the social briefing's three daily steps, scheduled at 08:15
 Europe/Zurich with retries at 08:35 and 08:55 (``--final``). It claims the
 day's ``READY``, unheld ``SocialPost`` and posts it: Instagram first, as a
-four-slide carousel, then the Facebook Page, as a four-photo post, both
+five-slide carousel, then the Facebook Page, as a five-photo post, both
 with the caption (``apps.social.services.briefing_post.publish``).
 
 - A held row is left alone, whatever its status.

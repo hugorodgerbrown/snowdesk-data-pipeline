@@ -1,0 +1,46 @@
+{% load i18n tz %}
+{% comment %}
+apps/public/templates/public/social/_slide_snow.html — briefing slide 2,
+"Snow this week" (SNOW-1637).
+
+The resort page's "Snow this week" card (SNOW-1636) at slide scale: the
+lead point's week total, then one row per forecast point, highest first,
+with a bar per day from yesterday to six days ahead and each point's
+total. It draws the page card's figures, ``includes/_snow_week_chart.html``,
+without the page's heading, card shell and onward link, so the slide and the
+page share the same bars on the same scale; ``.briefing-snow-week__chart``
+in main.css draws them at twice their size. The update time is Zurich's, as
+on the other slides. A resort with no figure for the week says so in one
+line.
+
+Context:
+  briefing — the ``Briefing`` (apps/public/social_briefing.py).
+  thumb    — optional; True draws the slide scaled down (staff preview).
+{% endcomment %}
+<div class="briefing-slide map-surface-light{% if thumb %} briefing-slide--thumb{% endif %}" data-briefing-slide="2">
+    <div class="briefing-pad">
+        {% include "public/social/_slide_head.html" with number=2 total=briefing.slide_count %}
+        <h2 class="briefing-title">{% trans "Snow this week" %}</h2>
+        {% if briefing.snow_week and briefing.snow_week.shows %}
+            <div class="briefing-card briefing-snow-week" data-briefing-snow-week>
+                <div class="briefing-snow-week__chart">
+                    {% include "includes/_snow_week_chart.html" with snow_week=briefing.snow_week only %}
+                </div>
+            </div>
+            <div class="briefing-foot">
+                {% if briefing.snow_week.fetched_at %}
+                    {% blocktrans with updated=briefing.snow_week.fetched_at|timezone:"Europe/Zurich"|time:"H:i" trimmed %}
+                        Source: Open-Meteo forecast, updated {{ updated }}
+                    {% endblocktrans %}
+                {% else %}
+                    {% trans "Source: Open-Meteo forecast" %}
+                {% endif %}
+            </div>
+        {% else %}
+            <p class="briefing-lede" data-briefing-snow-none>
+                {% trans "No snowfall forecast is available for this week." %}
+            </p>
+            <div class="briefing-foot">{% trans "Source: Open-Meteo forecast" %}</div>
+        {% endif %}
+    </div>
+</div>

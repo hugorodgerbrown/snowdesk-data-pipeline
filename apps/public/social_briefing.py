@@ -1,8 +1,9 @@
 """
 apps/public/social_briefing.py — The daily social briefing for one resort (SNOW-1630).
 
-Snowdesk posts a four-slide carousel each day briefing one resort: a cover,
-the avalanche problems, the weather by height and the snowpack. This module
+Snowdesk posts a five-slide carousel each day briefing one resort: a cover,
+the snow this week (SNOW-1637), the avalanche problems, the weather by
+height and the snowpack. This module
 assembles everything those slides and their caption say into one frozen
 ``Briefing``, from what the site already holds:
 
@@ -11,7 +12,14 @@ assembles everything those slides and their caption say into one frozen
 - the region's ``RegionDayRating`` for the level and its streak
   (``current_streak``);
 - the resort's Base / Mid / Top forecast points and their ``Weather`` rows
-  (``_resort_forecast_points``).
+  (``_resort_forecast_points``), and the snow week the resort page builds
+  from them (``_resort_snow_week``, SNOW-1636).
+
+New snow leads the cover when it matters most to a skier (SNOW-1637; Hugo,
+8 Dec 2026: "the best day of the year is a bluebird day after snowfall"):
+``SNOW_LEAD_MIN_CM`` or more in the 48 hours up to now at the lead point
+leads, as a bluebird day when the Base is sunny; otherwise as much due in
+the next 48 hours. Neither, and the week's total is the cover's last chip.
 
 Every sentence is a ``gettext`` template filled from those fields; provider
 prose is quoted as it was published, through ``plain_text``, and a field the
@@ -49,6 +57,7 @@ from apps.public.bulletin_panels import (
     DANGER_PANEL_META,
     PROBLEM_LABELS,
     _resort_forecast_points,
+    _resort_snow_week,
     get_render_model,
     plain_text,
     rm_elevation_bounds,
@@ -57,14 +66,26 @@ from apps.public.templatetags.hazard_icons import hazard_icon
 from apps.public.templatetags.snowdesk_time import danger_level_digit
 from apps.public.templatetags.weather_tags import compass_point
 from apps.regions.models import Resort
+from apps.weather.services.snow_strip import NEW_SNOW_MIN_CM
+from apps.weather.services.snow_week import SnowWeek
 
 logger = logging.getLogger(__name__)
 
 # The briefing's clock: the Alps' own, whatever the server's zone.
 BRIEFING_TZ = ZoneInfo("Europe/Zurich")
 
-# The number of slides in the carousel.
-SLIDE_COUNT = 4
+# The instant a dated briefing's snow windows are measured from (SNOW-1637):
+# the morning post's time on that day, Zurich. Today's briefing uses the
+# live instant instead, as the resort page does.
+SNOW_REFERENCE_TIME = datetime.time(8, 15)
+
+# The number of slides in the carousel. bin/render-social-briefing keeps its
+# own copy (it imports no Django); a test holds the two equal.
+SLIDE_COUNT = 5
+
+# The new snow, in cm, at the lead point in the last or next 48 hours, from
+# which snow leads the cover (Hugo approved 10 cm, 8 Dec 2026).
+SNOW_LEAD_MIN_CM = 10.0
 
 # Shown in place of a value the forecast does not carry.
 MISSING = "–"
@@ -118,6 +139,47 @@ class Sky:
     key: str
     word: str
     icon: str
+
+
+@dataclass(frozen=True)
+class SnowLead:
+    """New snow that leads the cover (SNOW-1637).
+
+    Attributes:
+        kind: ``fallen`` (in the last 48 hours), ``bluebird`` (fallen, and
+            the Base is sunny today) or ``due`` (in the next 48 hours).
+        cm: The snow in whole cm.
+        place: The lead point's name ("Mont Fort").
+
+    """
+
+    kind: str
+    cm: int
+    place: str
+
+    @property
+    def sentence(self) -> str:
+        """Return the cover's bold sentence for the snow."""
+        values = {"cm": self.cm, "place": self.place}
+        if self.kind == "bluebird":
+            return _("A bluebird day after %(cm)s cm of new snow on %(place)s.") % (
+                values
+            )
+        if self.kind == "fallen":
+            return _("%(cm)s cm of new snow on %(place)s in the last 48 hours.") % (
+                values
+            )
+        return _("%(cm)s cm of snow due on %(place)s today and tomorrow.") % values
+
+    @property
+    def chip_value(self) -> str:
+        """Return the snow chip's figure ("31 cm")."""
+        return _("%(cm)s cm") % {"cm": self.cm}
+
+    @property
+    def chip_label(self) -> str:
+        """Return the snow chip's label: which 48 hours the figure covers."""
+        return _("Next 48 h") if self.kind == "due" else _("Last 48 h")
 
 
 @dataclass(frozen=True)
@@ -220,6 +282,9 @@ class Briefing:
         sunshine: The Base point's sunshine ("8 h"), or "–".
         freezing_level: The Base point's freezing level ("2,900 m"), or "–".
         new_snow: The highest point's new snow ("0 cm"), or "–".
+        snow_week: The resort's snow this week (SNOW-1636), or ``None``
+            for a resort with no forecast points.
+        snow_lead: The new snow that leads the cover, or ``None``.
         hero: The cover photograph's static path.
         site_link: The resort page's address without its scheme.
 
@@ -245,8 +310,30 @@ class Briefing:
     sunshine: str
     freezing_level: str
     new_snow: str
+    snow_week: SnowWeek | None
+    snow_lead: SnowLead | None
     hero: str
     site_link: str
+
+    @property
+    def slide_count(self) -> int:
+        """Return how many slides the carousel has, for "2/5"."""
+        return SLIDE_COUNT
+
+    @property
+    def week_total(self) -> str:
+        """Return the week's total at the lead point ("52 cm"), or ``""``.
+
+        The cover's last chip when snow does not lead, and the caption's
+        snow line: empty for a week under ``NEW_SNOW_MIN_CM`` or with no
+        figure, so a dry week says nothing rather than "0 cm".
+        """
+        week = self.snow_week
+        if week is None or not week.shows or week.lead.total is None:
+            return ""
+        if week.lead.total < NEW_SNOW_MIN_CM:
+            return ""
+        return _("%(cm)s cm") % {"cm": week.lead.total_label}
 
     @property
     def main_problem(self) -> BriefingProblem | None:
@@ -481,14 +568,14 @@ def _wind(row: Any) -> str:
     }
 
 
-def _points(resort: Resort, day: datetime.date) -> list[tuple[BriefingPoint, Any]]:
+def _points(
+    resort: Resort, raw: list[dict[str, Any]]
+) -> list[tuple[BriefingPoint, Any]]:
     """Return the resort's forecast points, highest first, with their rows.
 
-    Read through ``_resort_forecast_points``, as the resort page reads
+    ``raw`` is ``_resort_forecast_points``'s, as the resort page reads
     them; the names come from the points' locations.
     """
-    now = timezone.now()
-    raw = _resort_forecast_points(resort, day, now)
     if not raw:
         return []
     # The same choice _resort_points_by_role makes: primary first, then by
@@ -553,6 +640,55 @@ def _weather_sentence(
     return _("%(temps)s.") % {"temps": temps[:1].upper() + temps[1:]}
 
 
+def _snow_lead(snow_week: SnowWeek | None, sky: Sky | None) -> SnowLead | None:
+    """Return the new snow that leads the cover, or ``None`` (SNOW-1637).
+
+    In order: ``SNOW_LEAD_MIN_CM`` or more at the lead point in the 48
+    hours up to now leads, as ``bluebird`` when the Base's sky is sunny
+    and ``fallen`` otherwise; else as much in the next 48 hours leads as
+    ``due``; else nothing does. Snow that has fallen comes first: the day
+    after a storm is the one skiers wait for.
+
+    Args:
+        snow_week: The resort's snow week, or ``None``.
+        sky: The Base point's sky today, or ``None``.
+
+    Returns:
+        The lead, or ``None``.
+
+    """
+    if snow_week is None:
+        return None
+    place = snow_week.lead.name
+    last, ahead = snow_week.last_48h_cm, snow_week.next_48h_cm
+    if last is not None and last >= SNOW_LEAD_MIN_CM:
+        kind = "bluebird" if sky is not None and sky.key == "sunny" else "fallen"
+        return SnowLead(kind=kind, cm=round(last), place=place)
+    if ahead is not None and ahead >= SNOW_LEAD_MIN_CM:
+        return SnowLead(kind="due", cm=round(ahead), place=place)
+    return None
+
+
+def _snow_instant(day: datetime.date, now: datetime.datetime) -> datetime.datetime:
+    """Return the instant the briefing's 48-hour snow windows run from.
+
+    ``now`` for today's briefing; for any other day, ``SNOW_REFERENCE_TIME``
+    in Zurich on that day, so a past day's cover is not led by snow that fell
+    after it, and does not lose its lead as the days pass.
+
+    Args:
+        day: The briefing's day.
+        now: The live instant.
+
+    Returns:
+        The reference instant.
+
+    """
+    if day == timezone.localdate(now):
+        return now
+    return datetime.datetime.combine(day, SNOW_REFERENCE_TIME, tzinfo=BRIEFING_TZ)
+
+
 def hero_path(slug: str) -> str:
     """Return the cover photograph's static path for a resort.
 
@@ -605,7 +741,9 @@ def build_briefing(resort: Resort, day: datetime.date) -> Briefing | None:
     main = problems[0] if problems else None
     headline = main.sentence if main else _("The bulletin names no avalanche problem.")
 
-    pairs = _points(resort, day)
+    now = timezone.now()
+    raw = _resort_forecast_points(resort, day, now)
+    pairs = _points(resort, raw)
     points = tuple(point for point, _row in pairs)
     base_pair = next(((p, r) for p, r in pairs if p.role == "base"), None)
     base, base_row = base_pair if base_pair else (None, None)
@@ -615,6 +753,9 @@ def build_briefing(resort: Resort, day: datetime.date) -> Briefing | None:
     freezing = getattr(base_row, "freezing_level_height", None)
     snow_row = next((row for _point, row in pairs if row is not None), None)
     snowfall = getattr(snow_row, "snowfall_sum", None)
+    snow_week = (
+        _resort_snow_week(resort, raw, day, _snow_instant(day, now)) if raw else None
+    )
 
     return Briefing(
         resort_name=resort.name,
@@ -647,6 +788,8 @@ def build_briefing(resort: Resort, day: datetime.date) -> Briefing | None:
             if snowfall is not None
             else MISSING
         ),
+        snow_week=snow_week,
+        snow_lead=_snow_lead(snow_week, sky),
         hero=hero_path(resort.slug),
         site_link=_site_link(resort),
     )
@@ -708,7 +851,17 @@ def build_caption(briefing: Briefing) -> str:
         if main
         else briefing.headline
     )
-    lines = [title, "", danger, problem]
+    lines = [title, "", danger]
+    # SNOW-1637: the snow line, after the danger: the cover's lead, else
+    # the week's total; nothing for a dry week.
+    if briefing.snow_lead is not None:
+        lines.append(briefing.snow_lead.sentence)
+    elif briefing.week_total and briefing.snow_week is not None:
+        lines.append(
+            _("Snow forecast this week: %(total)s on %(place)s.")
+            % {"total": briefing.week_total, "place": briefing.snow_week.lead.name}
+        )
+    lines.append(problem)
 
     if briefing.weather_sentence:
         weather = _("Weather: %(sentence)s") % {
@@ -726,8 +879,9 @@ def build_caption(briefing: Briefing) -> str:
     lines += [
         "",
         _(
-            "Swipe for the avalanche problems, the weather by height and the "
-            "snowpack. Plan your line on the live map: link in bio."
+            "Swipe for the snow this week, the avalanche problems, the weather "
+            "by height and the snowpack. Plan your line on the live map: link "
+            "in bio."
         ),
         "",
         _(

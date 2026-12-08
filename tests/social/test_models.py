@@ -68,8 +68,8 @@ class TestSocialPost:
             datetime.date(2026, 12, 3),
         ]
 
-    def test_ready_trait_has_four_images(self) -> None:
-        """The factory's ready trait is a READY row with four images."""
+    def test_ready_trait_has_five_images(self) -> None:
+        """The factory's ready trait is a READY row with five images."""
         post = SocialPostFactory.create(ready=True)
         assert post.status == SocialPost.STATUS.READY
-        assert len(post.image_urls) == 4
+        assert len(post.image_urls) == 5

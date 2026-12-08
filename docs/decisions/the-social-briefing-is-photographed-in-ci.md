@@ -2,14 +2,15 @@
 name: the-social-briefing-is-photographed-in-ci
 description: Social briefing posting — SocialPost, Hold, claim, publish_social_briefing, render-social-briefing in CI, R2, Meta Graph API
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-08
 ---
 
 # The social briefing is photographed in CI and posted by Django
 
 SNOW-1631. Builds on
 [the social briefing is templated](the-social-briefing-is-templated.md)
-(SNOW-1630), which made the four slides and the caption.
+(SNOW-1630), which made the slides and the caption. SNOW-1637 added a fifth,
+the snow this week, as slide 2.
 
 ## Decision
 
@@ -24,15 +25,15 @@ idempotent for that day:
 2. **Render** — `.github/workflows/social-briefing.yml`, at 05:20, 06:20 and
    07:20 UTC: in either season a first run at 07:20 in Zurich and a retry at
    08:20. `bin/render-social-briefing`
-   reads `GET /api/social/briefing/<date>/`, screenshots the four public slide
+   reads `GET /api/social/briefing/<date>/`, screenshots the five public slide
    pages with Playwright at 1080 × 1350 as JPEG, uploads them with `aws s3 cp`
    to the R2 bucket `snowdesk-social` behind its public domain
    (`SOCIAL_IMAGE_BASE_URL`), and reports `POST …/<id>/ready/` (`READY`) or
    `…/<id>/failed/`. A failed render records the error at `RENDER` and
    leaves the row `PENDING`, so the next run renders it again.
 3. **Publish** — `publish_social_briefing --commit` at 08:15, 08:35 and 08:55
-   Europe/Zurich (the last with `--final`). Instagram first, as a four-slide
-   carousel; then the Facebook Page, as a four-photo post; both through
+   Europe/Zurich (the last with `--final`). Instagram first, as a five-slide
+   carousel; then the Facebook Page, as a five-photo post; both through
    `apps/social/services/meta.py` on the Graph API.
 
 `/_social/` shows staff the last fourteen days and four actions — Hold,
@@ -72,7 +73,7 @@ Rules that hold throughout:
 ## Why
 
 Production has no image renderer, and adding a browser to the web service or
-the worker for four pictures a day would bring a large dependency and its
+the worker for five pictures a day would bring a large dependency and its
 updates onto the hosts that serve the site. GitHub Actions already runs
 Playwright (the e2e suite), and the render needs only the public slide pages,
 so the slides it photographs are the same pages staff preview. Django keeps the state and the

@@ -103,11 +103,15 @@ class TestDashboard:
     def test_ready_row_shows_images_caption_and_actions(
         self, staff_client: Client
     ) -> None:
-        """READY: the four images, the caption, Hold and Publish now."""
+        """READY: the five images, the caption, Hold and Publish now."""
         post = SocialPostFactory.create(ready=True, caption="Today at Verbier")
         html = staff_client.get(DASHBOARD).content.decode()
         for url in post.image_urls:
             assert f'src="{url}"' in html
+        for n, label in enumerate(
+            ["Cover", "Snow", "Avalanche", "Weather", "Snowpack"], start=1
+        ):
+            assert f"Slide {n}: {label}" in html
         assert "Today at Verbier" in html
         assert _action(post, "hold") in html
         assert _action(post, "publish") in html
@@ -115,13 +119,13 @@ class TestDashboard:
         assert _action(post, "retry-facebook") not in html
 
     def test_pending_row_draws_the_slides_live(self, staff_client: Client) -> None:
-        """PENDING with a bulletin: all four slides on the page, no links out."""
+        """PENDING with a bulletin: all five slides on the page, no links out."""
         scene = verbier_scene()
         post = SocialPostFactory.create(resort=scene.resort, day=DAY)
         html = staff_client.get(DASHBOARD).content.decode()
         assert 'data-testid="social-slides-live"' in html
         assert 'data-testid="social-slides"' not in html
-        for n in range(1, 5):
+        for n in range(1, 6):
             assert f'data-briefing-slide="{n}"' in html
         assert "Martigny-Verbier region" in html
         slide_page = reverse(
@@ -156,7 +160,7 @@ class TestDashboard:
         )
         html = staff_client.get(DASHBOARD).content.decode()
         assert html.count("data-featured") == 1
-        assert html.count("social-slide--featured") == 4
+        assert html.count("social-slide--featured") == 5
         assert (
             html.index("Newest day") < html.index("Earlier") < html.index("Older day")
         )
