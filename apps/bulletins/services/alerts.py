@@ -80,7 +80,7 @@ to the answer they were already given.
 snowfall is about to hit one of its places: 20 cm or more in the next 48
 hours (``SnowOutlook``) with the snow starting within a day, in the two
 latest forecast updates both. The places are the alert places (a saved
-resort at its own Mid, Top or Base point, SNOW-1638), the dropped
+resort at its own Mid or Top point, SNOW-1638), the dropped
 pins with their switch on (``FavouriteQuerySet.powder_pins``, read at their
 nearest forecast) and a saved trip's regions on today and tomorrow, each
 read at a forecast point. One ``PowderAlert`` row per (account, forecast
@@ -829,11 +829,12 @@ def _link_powder_places(by_location: dict[int, PowderPlace]) -> None:
 
 
 # The roles a saved resort's powder alert reads, in the order tried
-# (SNOW-1638): the skiable mountain first, the village last.
+# (SNOW-1638): the skiable mountain. Never the Base: a village is usually
+# lower than the region's centroid, so it would quiet the alert; a resort
+# with neither stays at the centroid (Hugo, 2026-12-08).
 POWDER_RESORT_ROLES: tuple[str, ...] = (
     ResortLocation.ROLE.MID,
     ResortLocation.ROLE.TOP,
-    ResortLocation.ROLE.BASE,
 )
 
 
@@ -841,7 +842,7 @@ def _resort_powder_points(resort_ids: set[int]) -> dict[int, int]:
     """
     Return the forecast point each resort's powder alert is read at (SNOW-1638).
 
-    The resort's Mid-mountain link, else its Top, else its Base; within a
+    The resort's Mid-mountain link, else its Top; within a
     role the primary link first, then by name (the resort page's order).
     Only a fetched (``active()``) location counts, since only a fetched
     point has a ``SnowOutlook``. One query, however many resorts.
@@ -2480,7 +2481,7 @@ def _powder_accounts(
     The points with an outlook over ``POWDER_MIN_CM`` fetched after
     ``window`` (no other outlook can make a place qualify); then whoever reads
     one: a region pin or saved resort whose region's centroid it is, a saved
-    resort one of whose Mid, Top or Base points it is (SNOW-1638), a
+    resort one of whose Mid or Top points it is (SNOW-1638), a
     dropped pin (switch on) that borrows its forecast, and everyone on a
     trip of ``days`` crossing a region whose centroid it is. The queries do
     not grow with the number of accounts; the dropped pins are matched to

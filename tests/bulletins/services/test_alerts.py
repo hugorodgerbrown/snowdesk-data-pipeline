@@ -2509,13 +2509,12 @@ class TestPowderResortPoints:
         [
             ((ROLE.MID, ROLE.TOP, ROLE.BASE), ROLE.MID),
             ((ROLE.TOP, ROLE.BASE), ROLE.TOP),
-            ((ROLE.BASE,), ROLE.BASE),
         ],
     )
-    def test_mid_then_top_then_base(
+    def test_mid_then_top(
         self, follower: tuple, roles: tuple[str, ...], read: str
     ) -> None:
-        """The skiable mountain first, the village last."""
+        """The skiable mountain: Mid first, then Top."""
         account, region, _ = follower
         resort = saved_resort(account, region)
         points = {role: link(resort, role) for role in roles}
@@ -2524,6 +2523,12 @@ class TestPowderResortPoints:
         assert places[points[read].pk].label == "Verbier"
         assert places[points[read].pk].region == region
         assert places[points[read].pk].url == f"/weather/{points[read].short_id}/"
+
+    def test_a_base_alone_reads_the_centroid(self, follower: tuple) -> None:
+        """A village is never read: it would quiet the alert."""
+        account, region, centroid = follower
+        link(saved_resort(account, region), ROLE.BASE)
+        assert list(self.places(account)) == [centroid.pk]
 
     def test_no_point_of_its_own_reads_the_centroid(self, follower: tuple) -> None:
         """A resort with no Mid, Top or Base link stays at the centroid."""
