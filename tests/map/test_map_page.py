@@ -2886,6 +2886,21 @@ class TestTheMapPageFitsTheScreen:
         assert len(sized) == 1
         assert re.search(r"(^|;|\s)height:\s*100vh", sized[0])
 
+    def test_the_bottom_row_sits_on_the_map_edge_gap(self) -> None:
+        """The footer clears the home indicator, so the bottom row does not.
+
+        Adding env(safe-area-inset-bottom) inside #map as well left a band
+        between the bottom controls and the footer in the installed iPad app.
+        Full map hides the footer, so there the row takes the inset back.
+        """
+        assert re.search(
+            r"--map-bottom-row-offset:\s*var\(--map-edge-gap\);", self._body("#map")
+        )
+        assert re.search(
+            r"--map-bottom-row-offset:\s*var\(--map-edge-inset-bottom\);",
+            self._body("html[data-full-map] #map"),
+        )
+
     def test_no_viewport_unit_minimum_can_push_the_page_taller(self) -> None:
         """The fallback is a height, not a 100dvh minimum."""
         body = self._body(".map-fullscreen")
