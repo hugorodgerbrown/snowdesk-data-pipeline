@@ -2524,6 +2524,20 @@ class TestPowderResortPoints:
         assert places[points[read].pk].region == region
         assert places[points[read].pk].url == f"/weather/{points[read].short_id}/"
 
+    def test_within_a_role_the_primary_then_the_name(self, follower: tuple) -> None:
+        """Two Mids: the primary link wins, then the first by name."""
+        account, region, _ = follower
+        resort = saved_resort(account, region)
+        link(resort, ROLE.MID, name="Attelas")
+        primary = LocationFactory.create(name="Ruinettes")
+        ResortLocationFactory.create(
+            resort=resort, location=primary, role=ROLE.MID, is_primary=True
+        )
+        assert list(self.places(account)) == [primary.pk]
+        ResortLocation.objects.filter(location=primary).update(is_primary=False)
+        first = ResortLocation.objects.get(resort=resort, location__name="Attelas")
+        assert list(self.places(account)) == [first.location_id]
+
     def test_a_base_alone_reads_the_centroid(self, follower: tuple) -> None:
         """A village is never read: it would quiet the alert."""
         account, region, centroid = follower
