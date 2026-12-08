@@ -127,11 +127,12 @@ class TestBriefingSlide:
         assert 'data-testid="site-footer"' not in html
         assert "<script" not in html.split("</head>")[1]
 
-    def test_cover_names_the_region_beside_the_level(self, scene: Scene) -> None:
-        """The cover's level sits over the region's name."""
+    def test_cover_names_the_region_once(self, scene: Scene) -> None:
+        """The eyebrow names the region; the level carries no second region line."""
         html = Client().get(_slide(1)).content.decode()
         assert "Moderate" in html
-        assert "Martigny-Verbier region" in html
+        assert html.count("Martigny-Verbier") == 1
+        assert "Martigny-Verbier region" not in html
         assert "Gliding snow on all but N, NE, NW, below 2,600 m." in html
         assert "Sunny, 4° in Verbier and −5° on Mont Fort." in html
         assert "social/briefing/verbier" in html
