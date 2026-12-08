@@ -58,6 +58,8 @@ from apps.bulletins.services.bulletin_change import (
 from apps.bulletins.services.push_delivery import Delivery
 from apps.core.models import CommandRun
 from apps.ingest.public import build_derived
+from apps.locations.models import Location, ResortLocation
+from apps.regions.models import Resort
 from apps.trips.models import Trip
 from tests.factories import (
     AccountFactory,
@@ -73,6 +75,7 @@ from tests.factories import (
     RegionBulletinFactory,
     RegionDayRatingFactory,
     ResortFactory,
+    ResortLocationFactory,
     SnowOutlookFactory,
     TripFactory,
     TripParticipantFactory,
@@ -2470,6 +2473,155 @@ class TestPowderPlaces:
         assert run.pushed.call_args.kwargs["delivery"].urgency == "high"
 
 
+ROLE = ResortLocation.ROLE
+
+
+def saved_resort(account: Account, region: Any, name: str = "Verbier") -> Any:
+    """Save a resort in ``region`` for ``account``, alerts on, and return it."""
+    resort = ResortFactory.create(name=name, region=region)
+    FavouriteFactory.create(user=account.user, resort=resort)
+    return resort
+
+
+def link(resort: Any, role: str, **kwargs: Any) -> Any:
+    """Link ``resort`` to a new point in ``role`` and return the point."""
+    point = kwargs.pop("location", None) or LocationFactory.create(**kwargs)
+    ResortLocationFactory.create(resort=resort, location=point, role=role)
+    return point
+
+
+@pytest.mark.django_db
+class TestPowderResortPoints:
+    """A saved resort is read at its own Mid, Top or Base point (SNOW-1638)."""
+
+    @pytest.fixture()
+    def follower(self, powder: tuple) -> tuple[Account, Any, Any]:
+        """The powder follower, with the region pin swapped for nothing."""
+        account, region, centroid = powder
+        account.user.favourites.all().delete()
+        return account, region, centroid
+
+    def places(self, account: Account) -> dict[int, Any]:
+        """Return the account's powder places by forecast point."""
+        return {p.location_id: p for p in alerts.powder_places(account.user, TODAY)}
+
+    @pytest.mark.parametrize(
+        ("roles", "read"),
+        [
+            ((ROLE.MID, ROLE.TOP, ROLE.BASE), ROLE.MID),
+            ((ROLE.TOP, ROLE.BASE), ROLE.TOP),
+            ((ROLE.BASE,), ROLE.BASE),
+        ],
+    )
+    def test_mid_then_top_then_base(
+        self, follower: tuple, roles: tuple[str, ...], read: str
+    ) -> None:
+        """The skiable mountain first, then the village."""
+        account, region, _ = follower
+        resort = saved_resort(account, region)
+        points = {role: link(resort, role) for role in roles}
+        places = self.places(account)
+        assert list(places) == [points[read].pk]
+        assert places[points[read].pk].label == "Verbier"
+        assert places[points[read].pk].region == region
+        assert places[points[read].pk].url == f"/weather/{points[read].short_id}/"
+
+    def test_within_a_role_the_primary_then_the_name(self, follower: tuple) -> None:
+        """Two Mids: the primary link wins, then the first by name."""
+        account, region, _ = follower
+        resort = saved_resort(account, region)
+        link(resort, ROLE.MID, name="Attelas")
+        primary = LocationFactory.create(name="Ruinettes")
+        ResortLocationFactory.create(
+            resort=resort, location=primary, role=ROLE.MID, is_primary=True
+        )
+        assert list(self.places(account)) == [primary.pk]
+        ResortLocation.objects.filter(location=primary).update(is_primary=False)
+        first = ResortLocation.objects.get(resort=resort, location__name="Attelas")
+        assert list(self.places(account)) == [first.location_id]
+
+    def test_with_no_link_the_pin_is_read(self, follower: tuple) -> None:
+        """The resort's own pin beats the region's centre (Hugo, 2026-12-08)."""
+        account, region, _ = follower
+        pin = LocationFactory.create()
+        resort = ResortFactory.create(name="Verbier", region=region, location=pin)
+        FavouriteFactory.create(user=account.user, resort=resort)
+        assert list(self.places(account)) == [pin.pk]
+        base = link(resort, ROLE.BASE)
+        assert list(self.places(account)) == [base.pk]
+
+    def test_no_point_of_its_own_reads_the_centroid(self, follower: tuple) -> None:
+        """A resort with no link and no pin stays at the centroid."""
+        account, region, centroid = follower
+        saved_resort(account, region)
+        assert list(self.places(account)) == [centroid.pk]
+
+    def test_an_unfetched_point_is_skipped(self, follower: tuple) -> None:
+        """A listed resort's points are not fetched, so it reads the centroid."""
+        account, region, centroid = follower
+        resort = ResortFactory.create(name="Verbier", region=region, curated=False)
+        FavouriteFactory.create(user=account.user, resort=resort)
+        link(resort, ROLE.MID)
+        assert list(self.places(account)) == [centroid.pk]
+
+    def test_a_requested_point_of_a_listed_resort_is_read(
+        self, follower: tuple
+    ) -> None:
+        """Once its weather is requested, a listed resort reads its own point."""
+        account, region, _ = follower
+        resort = ResortFactory.create(name="Verbier", region=region, curated=False)
+        FavouriteFactory.create(user=account.user, resort=resort)
+        mid = link(resort, ROLE.MID, weather_requested_at=NOW)
+        assert list(self.places(account)) == [mid.pk]
+
+    def test_a_resort_and_a_region_pin_in_one_region(self, powder: tuple) -> None:
+        """The resort moves to its Mid; the region pin stays at the centroid."""
+        account, region, centroid = powder
+        mid = link(saved_resort(account, region, name="Bruson"), ROLE.MID)
+        places = self.places(account)
+        assert places[mid.pk].label == "Bruson"
+        assert places[centroid.pk].label == "Verbier"
+        assert len(places) == 2
+
+    def test_a_region_pin_named_like_the_resort_keeps_its_centroid(
+        self, powder: tuple
+    ) -> None:
+        """Places are split by favourite, not by their merged names."""
+        account, region, centroid = powder
+        mid = link(saved_resort(account, region, name="Verbier"), ROLE.MID)
+        places = self.places(account)
+        assert places[mid.pk].label == "Verbier"
+        assert places[centroid.pk].label == "Verbier"
+        assert len(places) == 2
+
+    def test_two_resorts_sharing_a_mid_are_one_place(self, follower: tuple) -> None:
+        """One point, one alert naming both."""
+        account, region, _ = follower
+        mid = link(saved_resort(account, region, name="Verbier"), ROLE.MID)
+        link(saved_resort(account, region, name="Nendaz"), ROLE.MID, location=mid)
+        places = self.places(account)
+        assert list(places) == [mid.pk]
+        assert places[mid.pk].label == "Verbier, Nendaz"
+
+    def test_snow_at_the_mid_alone_sends(self, follower: tuple) -> None:
+        """The Mid's outlook decides, end to end."""
+        account, region, _ = follower
+        mid = link(saved_resort(account, region), ROLE.MID)
+        snowfall(mid)
+        run = send(account)
+        assert run.message.title == "New snow at Verbier"
+        assert run.message.url == f"/weather/{mid.short_id}/"
+
+    def test_snow_at_the_centroid_alone_does_not(self, follower: tuple) -> None:
+        """With a Mid of its own, the region centre no longer speaks for it."""
+        account, region, centroid = follower
+        link(saved_resort(account, region), ROLE.MID)
+        snowfall(centroid)
+        assert not PowderAlert.objects.filter(account=account).exists()
+        send(account)
+        assert not PowderAlert.objects.filter(account=account).exists()
+
+
 @pytest.mark.django_db
 class TestPowderMessage:
     """The words: alone, bundled, merged, and the danger."""
@@ -2881,6 +3033,28 @@ class TestPowderGate:
         snowfall(powder_world.point, now=AFTER + timedelta_h(1))
         assert gate() == powder_world.readers
 
+    def test_a_new_outlook_at_a_resort_mid_selects_its_follower(
+        self, powder_world: PowderWorld
+    ) -> None:
+        """A saved resort is read at its own Mid (SNOW-1638)."""
+        saver = _alerting()
+        resort = ResortFactory.create(region=powder_world.region)
+        FavouriteFactory.create(user=saver.user, resort=resort)
+        mid = link(resort, ROLE.MID)
+        snowfall(mid, now=AFTER + timedelta_h(1))
+        assert gate() == {saver.pk}
+
+    def test_a_new_outlook_at_a_resort_pin_selects_its_follower(
+        self, powder_world: PowderWorld
+    ) -> None:
+        """A saved resort with no link is read at its pin (SNOW-1638)."""
+        saver = _alerting()
+        pin = LocationFactory.create()
+        resort = ResortFactory.create(region=powder_world.region, location=pin)
+        FavouriteFactory.create(user=saver.user, resort=resort)
+        snowfall(pin, now=AFTER + timedelta_h(1))
+        assert gate() == {saver.pk}
+
     def test_an_undelivered_powder_alert_selects(
         self, powder_world: PowderWorld
     ) -> None:
@@ -3145,3 +3319,70 @@ class TestOneMessagePerCountry:
             }
         assert countries == {"CH", "FR"}
         assert len(queries) == 0
+
+
+@pytest.mark.django_db
+class TestRequestSavedResortWeather:
+    """A saved listed resort gets weather at its own points (SNOW-1638)."""
+
+    @pytest.fixture()
+    def enqueued(self) -> Iterator[MagicMock]:
+        """Replace the fetch task with a mock and return its enqueue."""
+        with patch(
+            "apps.weather.services.resort_weather_request.fetch_requested_weather_task"
+        ) as task:
+            yield task.enqueue
+
+    def listed(self, **kwargs: Any) -> Any:
+        """Return a listed resort with a pin, a Mid, a Top and a Base, saved."""
+        resort = ResortFactory.create(
+            curated=False, location=LocationFactory.create(), **kwargs
+        )
+        for role in (ROLE.MID, ROLE.TOP, ROLE.BASE):
+            link(resort, role)
+        FavouriteFactory.create(user=_alerting().user, resort=resort)
+        return resort
+
+    def requested(self, resort: Any) -> set[int]:
+        """Return the pks of the resort's points with weather requested."""
+        own = {resort.location_id} | set(
+            resort.resort_locations.values_list("location_id", flat=True)
+        )
+        return set(
+            Location.objects.filter(
+                pk__in=own, weather_requested_at__isnull=False
+            ).values_list("pk", flat=True)
+        )
+
+    def test_a_dry_run_counts_and_stamps_nothing(self, enqueued: MagicMock) -> None:
+        """Without commit the points are counted, not stamped."""
+        resort = self.listed()
+        assert alerts.request_saved_resort_weather(commit=False) == 4
+        assert self.requested(resort) == set()
+        enqueued.assert_not_called()
+
+    def test_commit_stamps_every_own_point_once(
+        self, enqueued: MagicMock, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """The pin and each link are stamped and fetched, then left alone."""
+        resort = self.listed()
+        with django_capture_on_commit_callbacks(execute=True):
+            assert alerts.request_saved_resort_weather(commit=True) == 4
+        assert len(self.requested(resort)) == 4
+        assert enqueued.call_count == 4
+        assert alerts.request_saved_resort_weather(commit=True) == 0
+        assert alerts.request_saved_resort_weather(commit=False) == 0
+
+    @pytest.mark.parametrize("kind", ["curated", "retired", "alerts_off"])
+    def test_these_are_left_alone(self, kind: str, enqueued: MagicMock) -> None:
+        """A curated or retired resort, or one saved with alerts off."""
+        if kind == "curated":
+            resort = self.listed()
+            Resort.objects.filter(pk=resort.pk).update(curated=True)
+        elif kind == "retired":
+            resort = self.listed(retired=True)
+        else:
+            resort = self.listed()
+            resort.favourites.update(alerts=False)
+        assert alerts.request_saved_resort_weather(commit=True) == 0
+        assert self.requested(resort) == set()

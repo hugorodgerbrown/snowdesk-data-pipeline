@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-08
 ---
 
 # Management commands
@@ -920,10 +920,12 @@ SNOW-1491: only the accounts something changed for since the last
 committed run that evaluated are walked, and with none the run is skipped;
 `--full` walks every alerting account. Outside the night hold, `--commit`
 also enqueues every retired-device email still owed (SNOW-1494, tallied
-`retired_notices_enqueued`, zero on a dry run). Since SNOW-1575 the same
+`retired_notices_enqueued`, zero on a dry run) and requests weather at
+the own points of every listed resort someone gets alerts for (SNOW-1638,
+tallied `resort_points_requested`, counted on a dry run). Since SNOW-1575 the same
 run sends powder alerts (new snow about to fall at a saved place), joined
 to the account's one message. Tallies `held` (1 inside the night hold),
-`gated` (1 when skipped), `accounts`, `messages`, `powder_messages` (the
+`gated` (1 when skipped), `resort_points_requested`, `accounts`, `messages`, `powder_messages` (the
 messages carrying snow), `pushes`, `emails`, `failed`; any failure exits
 non-zero. Rules:
 [`alerts.md`](alerts.md).
