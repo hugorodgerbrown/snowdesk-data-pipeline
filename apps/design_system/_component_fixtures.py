@@ -6658,7 +6658,7 @@ BRIEFING_COVER_VARIANTS = (
         "context": {"briefing": _briefing_fixture(snow="due"), "thumb": True},
     },
     {
-        "caption": "A quiet week: the week's total takes the sunshine chip's place",
+        "caption": "A quiet week: no lead, the week's total is the last chip",
         "context": {"briefing": _briefing_fixture(snow="quiet"), "thumb": True},
     },
 )

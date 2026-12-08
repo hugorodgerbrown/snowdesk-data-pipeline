@@ -96,10 +96,6 @@ QUIET_PROBLEM_TYPES = frozenset(
     {"no_distinct_avalanche_problem", "favourable_situation"}
 )
 
-# The levels at which the cover's problem chip takes two of the stat row's
-# columns. Below them it is one stat among the others.
-WIDE_PROBLEM_RATINGS = frozenset({"considerable", "high", "very_high"})
-
 # Sunshine share of the daylight at or above which the sky is "Sunny", and
 # "Sunny spells"; below the second it is "Cloudy". Precipitation does not
 # change the word.
@@ -345,17 +341,12 @@ class Briefing:
         """Return the first problem that names one, for the cover, or ``None``.
 
         ``QUIET_PROBLEM_TYPES`` are skipped, so a day whose only problem is
-        "No distinct problem" shows no problem chip and no problem sentence.
+        "No distinct problem" shows no problem sentence.
         """
         return next(
             (p for p in self.problems if p.problem_type not in QUIET_PROBLEM_TYPES),
             None,
         )
-
-    @property
-    def cover_problem_is_wide(self) -> bool:
-        """Return whether the cover's problem chip spans two columns (level 3 up)."""
-        return self.level.max_rating in WIDE_PROBLEM_RATINGS
 
     @property
     def eyebrow(self) -> str:

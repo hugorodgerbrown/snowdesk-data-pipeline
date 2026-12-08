@@ -391,24 +391,6 @@ class TestBuildBriefing:
         assert briefing is not None
         assert briefing.cover_problem is None
 
-    @pytest.mark.parametrize(
-        ("rating", "wide"),
-        [
-            (RegionDayRating.Rating.LOW, False),
-            (RegionDayRating.Rating.MODERATE, False),
-            (RegionDayRating.Rating.CONSIDERABLE, True),
-            (RegionDayRating.Rating.HIGH, True),
-        ],
-    )
-    def test_problem_chip_is_wide_from_considerable(
-        self, verbier_day: Scene, rating: str, wide: bool
-    ) -> None:
-        """The cover's problem chip spans two columns at level 3 and up."""
-        RegionDayRating.objects.filter(date=DAY).update(max_rating=rating)
-        briefing = build_briefing(verbier_day.resort, DAY)
-        assert briefing is not None
-        assert briefing.cover_problem_is_wide is wide
-
     def test_eyebrow_names_the_region(self, verbier_day: Scene) -> None:
         """The cover's eyebrow reads "Daily update • {region}"."""
         briefing = build_briefing(verbier_day.resort, DAY)

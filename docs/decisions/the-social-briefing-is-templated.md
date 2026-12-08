@@ -47,6 +47,10 @@ the caption — is
   otherwise "Cloudy". Precipitation does not change the word; with no sun
   data there is no word.
 - Times are Europe/Zurich wall-clock time ("issued Sun 6 Dec 17:00").
+- **The cover carries nothing only an app user can read** (Hugo, 8 Dec
+  2026: "Instagram is everyone"). There is no problem chip: its aspect rose
+  and elevation icon meant nothing there. The problem is named in words in
+  the bold sentence, and drawn in full on slide 3.
 - **Snow can lead the cover** (SNOW-1637; Hugo, 8 Dec 2026). The week is
   the resort page's (`_resort_snow_week`, the same `SnowWeek` the "Snow this
   week" card draws), and its 48-hour figures are the lead point's, by the
@@ -56,9 +60,7 @@ the caption — is
   is Sunny and as **fallen** otherwise; else as much due in the next 48
   hours leads as **due**. A lead replaces the main problem's sentence on the
   cover and puts its chip first; without one, a week of 1 cm or more is the
-  cover's last chip ("Snow by Sun"). Either snow chip takes the sunshine
-  chip's place, so the row holds four chips at most, as in the approved
-  mock. The caption carries the same line after the danger, or
+  cover's last chip ("Snow by Sun"). The caption carries the same line after the danger, or
   "Snow forecast this week: …", or nothing for a dry week. The danger level
   never leaves the cover: snow leads the sentence, not the level.
 

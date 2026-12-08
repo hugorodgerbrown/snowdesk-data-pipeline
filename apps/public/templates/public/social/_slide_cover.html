@@ -8,21 +8,20 @@ day over it; a sheet carries the eyebrow, the resort's name, the REGION's
 level (docs/decisions/a-resort-has-no-avalanche-danger.md: the eyebrow
 names the region over the level, so the level has no region line of its
 own; Hugo, 8 Dec 2026), the
-main problem's sentence with the weather line, the stats (the main
-problem's rose and band, the Top and Base highs, the sunshine) and the
-sources with the resort page's address.
+main problem's sentence with the weather line, the stats (the Top and
+Base highs and the sunshine) and the sources with the resort page's
+address. There is no problem chip: its rose and band meant nothing to
+anyone who does not use the app, and Instagram is everyone (Hugo, 8 Dec
+2026). The problem is named in words, in the bold sentence, and on slide 3.
 
 The eyebrow names the region ("Daily update • Martigny-Verbier"). The
 problem is ``briefing.cover_problem``, which skips "No distinct problem"
-and "Favourable situation": with none left, the problem chip and the bold
-sentence are left out and the other stats share the row. At Considerable
-and above the problem chip spans two columns; below that it is one stat
-among the others (Hugo, 8 Dec 2026).
+and "Favourable situation": with none left, the bold sentence is left out.
 
 New snow can lead (SNOW-1637, ``briefing.snow_lead``): 10 cm or more in
 the last or next 48 hours at the lead point. Its sentence is the bold one
 in place of the problem's, and its chip comes first in the row; the danger
-tile and the problem chip stay. With no lead, the week's total at the lead
+tile stays. With no lead, the week's total at the lead
 point is the last chip (``briefing.week_total``), left out for a dry week.
 
 Context:
@@ -74,23 +73,6 @@ Context:
                     <div class="briefing-stat__label">{{ briefing.snow_lead.chip_label }}</div>
                 </div>
             {% endif %}
-            {% with problem=briefing.cover_problem %}
-                {% if problem %}
-                    <div
-                        class="briefing-stat{% if briefing.cover_problem_is_wide %} briefing-stat--wide{% endif %}"
-                        data-briefing-problem-chip
-                    >
-                        <div class="briefing-stat__value">
-                            {# aspect_rose and elevation_icon return fixed SVGs built from numeric values and the bound type; safe to render unescaped. #}
-                            <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
-                            {% if problem.aspects %}{{ problem.aspects|aspect_rose:46|safe }}{% endif %}
-                            <!-- nosemgrep: python.flask.security.xss.audit.template-unescaped-with-safe.template-unescaped-with-safe -->
-                            {% if problem.elevation %}{{ problem.elevation|elevation_icon:38|safe }}{% endif %}
-                        </div>
-                        <div class="briefing-stat__label">{{ problem.name }}</div>
-                    </div>
-                {% endif %}
-            {% endwith %}
             {% if briefing.top and briefing.top != briefing.base %}
                 <div class="briefing-stat">
                     <div class="briefing-stat__value">{{ briefing.top.high }}</div>
@@ -103,9 +85,11 @@ Context:
                     <div class="briefing-stat__label">{{ briefing.base.name }}</div>
                 </div>
             {% endif %}
-            {% if briefing.snow_lead %}
-                {# The snow chip takes the sunshine chip's place, so the row stays at four. #}
-            {% elif briefing.week_total %}
+            <div class="briefing-stat">
+                <div class="briefing-stat__value">{{ briefing.sunshine }}</div>
+                <div class="briefing-stat__label">{% trans "Sunshine" %}</div>
+            </div>
+            {% if not briefing.snow_lead and briefing.week_total %}
                 <div class="briefing-stat briefing-stat--snow" data-briefing-week-chip>
                     <div class="briefing-stat__value">{{ briefing.week_total }}</div>
                     <div class="briefing-stat__label">
@@ -113,11 +97,6 @@ Context:
                             Snow by {{ day }}
                         {% endblocktrans %}
                     </div>
-                </div>
-            {% else %}
-                <div class="briefing-stat">
-                    <div class="briefing-stat__value">{{ briefing.sunshine }}</div>
-                    <div class="briefing-stat__label">{% trans "Sunshine" %}</div>
                 </div>
             {% endif %}
         </div>

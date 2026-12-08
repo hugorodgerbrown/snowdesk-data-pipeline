@@ -3412,10 +3412,8 @@ a.season-day:focus-visible {
 .briefing-sheet .danger-tile { min-width: 104px; height: 104px; border-radius: 20px; font-size: 76px; }
 .briefing-lede { margin-top: 30px; font-size: 38px; line-height: 1.25; letter-spacing: -0.01em; }
 .briefing-lede b { font-weight: 600; }
-/* The cover's stats share the row equally, however many there are; at
-   Considerable and up the problem chip takes two columns. */
+/* The cover's stats share the row equally, however many there are. */
 .briefing-stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; margin-top: 32px; }
-.briefing-stat--wide { grid-column: span 2; }
 .briefing-stat { padding: 18px 20px; border-radius: 20px; background: var(--color-bg); }
 .briefing-stat__value { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 40px; font-weight: 600; letter-spacing: -0.02em; }
 .briefing-stat__label { margin-top: 8px; font-family: var(--font-mono); font-size: 20px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -3424,7 +3422,7 @@ a.season-day:focus-visible {
 
 /* The cover's snow chip (SNOW-1637): the lead's 48-hour figure first, or
    the week's total last, solid accent as in the approved mock (board2). It
-   takes the sunshine chip's place, so the row never holds more than four. */
+   sits with the temperatures and sunshine. */
 .briefing-stat--snow { background: var(--color-accent); color: var(--color-accent-text); }
 .briefing-stat--snow .briefing-stat__label { color: inherit; opacity: 0.85; }
 
