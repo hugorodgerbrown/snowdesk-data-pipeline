@@ -3410,7 +3410,6 @@ a.season-day:focus-visible {
 .briefing-resort { margin-top: 8px; font-size: 112px; font-weight: 600; letter-spacing: -0.05em; line-height: 0.95; }
 .briefing-sheet .briefing-level { gap: 18px; margin-top: 0; }
 .briefing-sheet .danger-tile { min-width: 104px; height: 104px; border-radius: 20px; font-size: 76px; }
-.briefing-sheet .briefing-level__sub { font-size: 24px; margin-top: 6px; }
 .briefing-lede { margin-top: 30px; font-size: 38px; line-height: 1.25; letter-spacing: -0.01em; }
 .briefing-lede b { font-weight: 600; }
 /* The cover's stats share the row equally, however many there are; at
