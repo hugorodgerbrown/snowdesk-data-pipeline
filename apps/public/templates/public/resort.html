@@ -36,6 +36,10 @@ order:
   * The lede: the write-up when there is one, otherwise a sentence built
     from the facts (``bulletin_panels.resort_lede``). It is also the meta
     description and the JSON-LD's ``description``.
+  * "Snow this week · forecast": each forecast point's snow from yesterday
+    to six days ahead and its total (``includes/_snow_week.html``,
+    SNOW-1636). Today's page only, and only when the lead point holds a
+    figure.
   * "At a glance": elevation, lifts, pistes, season; a dash for a missing
     fact (``public/partials/_resort_glance.html``).
   * "On the map": a still map on the pin, linking to the map at the resort
@@ -193,6 +197,9 @@ keys by ``bulletin_panels.build_resort_body``, documented in
         </header>
 
         <div class="flex flex-col gap-10">
+            {% if snow_week and snow_week.shows %}
+                {% include "includes/_snow_week.html" with snow_week=snow_week only %}
+            {% endif %}
             {% include "public/partials/_resort_glance.html" %}
 
             {% if map_payload %}

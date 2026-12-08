@@ -1,0 +1,179 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_snow_week.html — a resort's snow this week, by height
+(SNOW-1636). The resort page's "Snow this week" card, under the resort's
+intro; the briefing's snow slide (SNOW-1637) draws the same figures.
+
+The lead line is the lead point's week total (Top, else the highest point):
+"52 cm on Mont Fort by Mon". Then one row per point, highest first: its
+name and height, one bar per day from yesterday to six days ahead, and its
+own total. Yesterday has fallen and is drawn in ink (bg-text-1); today and
+after are forecast, in accent blue; today's column is tinted. A bar's height
+is an inline percentage on one fixed scale (20 cm fills it; more is full and
+carries a "+"), as in includes/_snow_strip.html. A day under 1 cm draws only
+its baseline, and says "rain" when the point is forecast rain; a day we hold
+no figure for is an empty slot on a dotted baseline, never zero snow.
+
+States (SnowWeek.state): ``snowy`` leads with the total; ``partial`` says
+"At least" and how many of the seven days it holds; ``no_snow`` reads "No
+snow forecast this week" and still draws the rows. ``no_data`` is never
+drawn: the caller guards on ``snow_week.shows``.
+
+The footer reuses includes/_weather_provenance.html: "Open-Meteo · updated
+HH:MM" and the lead point's hourly forecast.
+
+The columns are aria-hidden; a visually hidden list reads each point's week.
+
+Context:
+  snow_week — a SnowWeek (apps/weather/services/snow_week.py).
+{% endcomment %}
+<section
+    aria-labelledby="snow-week-heading"
+    data-testid="snow-week"
+    data-state="{{ snow_week.state }}"
+>
+    {% translate "Snow this week · forecast" as snow_week_heading %}
+    {% include "includes/_eyebrow.html" with text=snow_week_heading heading_id="snow-week-heading" class_extra="mb-3" only %}
+    <div class="rounded-card border border-border bg-card px-4 py-5 sm:px-6">
+        <p class="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid="snow-week-lead">
+            {% if snow_week.state == "no_snow" %}
+                <span class="text-lg font-semibold text-text-1">{% translate "No snow forecast this week" %}</span>
+            {% else %}
+                {% if snow_week.state == "partial" %}
+                    <span class="text-lg font-semibold text-text-1">{% translate "At least" %}</span>
+                {% endif %}
+                <span class="text-4xl font-semibold leading-none text-accent" data-testid="snow-week-total">
+                    {% blocktrans with cm=snow_week.lead.total_label trimmed %}
+                        {{ cm }} cm
+                    {% endblocktrans %}
+                </span>
+                <span class="text-text-2">
+                    {% blocktrans with place=snow_week.lead.name day=snow_week.last_day|date:"D" trimmed %}
+                        on {{ place }} by {{ day }}
+                    {% endblocktrans %}
+                </span>
+                {% if snow_week.state == "partial" %}
+                    <span class="w-full font-mono text-meta text-text-3" data-testid="snow-week-known">
+                        {% blocktrans with known=snow_week.lead.known_days days=snow_week.ahead_days trimmed %}
+                            {{ known }} of {{ days }} days forecast
+                        {% endblocktrans %}
+                    </span>
+                {% endif %}
+            {% endif %}
+        </p>
+        <div class="mt-5 flex flex-col" aria-hidden="true">
+            {% for point in snow_week.rows %}
+                <div
+                    class="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3 gap-y-1 border-b border-border py-3 sm:grid-cols-[8rem_minmax(0,1fr)_4rem]"
+                    data-testid="snow-week-row"
+                    data-role="{{ point.role }}"
+                >
+                    <div class="min-w-0 sm:pb-6">
+                        <div class="truncate font-semibold text-text-1">{{ point.name }}</div>
+                        {% if point.elevation_m is not None %}
+                            <div class="font-mono text-meta text-text-3">
+                                {{ point.elevation_m|floatformat:0 }}&nbsp;m
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="text-right sm:order-last sm:pb-6" data-testid="snow-week-point-total">
+                        {% if point.total_label %}
+                            <span class="text-xl font-semibold text-text-1">{{ point.total_label }}</span>
+                            <span class="text-sm text-text-3">{% translate "cm" %}</span>
+                        {% else %}
+                            <span class="text-text-3">—</span>
+                        {% endif %}
+                    </div>
+                    <ol class="col-span-2 grid grid-cols-8 gap-1.5 pt-4 sm:col-span-1">
+                        {% for day in point.days %}
+                            <li
+                                class="flex min-w-0 flex-col items-center"
+                                data-testid="snow-week-day"
+                                data-kind="{{ day.kind }}"
+                                {% if day.is_today %}data-today{% endif %}
+                                {% if day.is_gap %}data-gap{% endif %}
+                                {% if day.capped %}data-capped{% endif %}
+                                {% if day.rain %}data-rain{% endif %}
+                            >
+                                <div class="relative flex h-16 w-full items-end justify-center {% if day.is_gap %}border-b-2 border-dotted border-border-strong{% else %}border-b border-border-strong{% endif %}">
+                                    {% if day.has_bar %}
+                                        <span
+                                            class="absolute mb-0.5 font-mono text-meta leading-none text-text-2"
+                                            style="bottom: {{ day.height }}"
+                                            data-testid="snow-week-cm"
+                                        >{{ day.cm_label }}{% if day.capped %}+{% endif %}</span>
+                                        <div
+                                            class="w-full rounded-t-sm {% if day.kind == 'fallen' %}bg-text-1{% else %}bg-accent{% endif %}"
+                                            style="height: {{ day.height }}"
+                                            data-testid="snow-week-bar"
+                                        >
+                                        </div>
+                                    {% elif day.rain %}
+                                        <span
+                                            class="mb-0.5 font-mono text-meta leading-none text-text-3"
+                                            data-testid="snow-week-rain"
+                                        >{% translate "rain" %}</span>
+                                    {% endif %}
+                                </div>
+                                <span
+                                    class="mt-1 font-mono text-meta uppercase leading-none {% if day.is_today %}rounded-sm bg-tag px-0.5 font-semibold text-text-1{% else %}text-text-3{% endif %}"
+                                >{{ day.weekday|slice:":2" }}</span>
+                            </li>
+                        {% endfor %}
+                    </ol>
+                </div>
+            {% endfor %}
+            <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-meta text-text-3">
+                <span class="inline-flex items-center gap-1.5"><span
+                        class="inline-block size-2 rounded-sm bg-text-1"
+                    ></span>{% translate "yesterday" %}</span>
+                <span class="inline-flex items-center gap-1.5"><span
+                        class="inline-block size-2 rounded-sm bg-accent"
+                    ></span>{% translate "forecast" %}</span>
+            </p>
+        </div>
+        <ul class="sr-only">
+            {% for point in snow_week.rows %}
+                <li>
+                    {{ point.name }}:
+                    {% if point.total_label %}
+                        {% blocktrans with cm=point.total_label trimmed %}
+                            {{ cm }} cm this week.
+                        {% endblocktrans %}
+                    {% endif %}
+                    {% for day in point.days %}
+                        {{ day.date|date:"l j F" }}:
+                        {% if day.is_gap %}
+                            {% translate "no figure" %}
+                        {% elif day.rain %}
+                            {% translate "rain" %}
+                        {% elif day.has_bar %}
+                            {% blocktrans with cm=day.cm_label trimmed %}
+                                {{ cm }} cm
+                            {% endblocktrans %}
+                        {% else %}
+                            {% translate "no snow" %}
+                        {% endif %}
+                        {% if day.kind == "fallen" %}
+                            ({% translate "yesterday" %}){% if not forloop.last %};{% endif %}
+                        {% elif day.is_today %}
+                            ({% translate "today" %}){% if not forloop.last %};{% endif %}
+                        {% elif not forloop.last %}
+                            ;
+                        {% endif %}
+                    {% endfor %}
+                </li>
+            {% endfor %}
+        </ul>
+        {% if snow_week.lead.url %}
+            <div class="mt-4">
+                {% translate "Hourly forecast" as hourly_link_text %}
+                {% if snow_week.fetched_at %}
+                    {% include "includes/_weather_provenance.html" with weather=snow_week testid_prefix="snow-week-source" link_url=snow_week.lead.url link_text=hourly_link_text only %}
+                {% else %}
+                    {% include "includes/_weather_provenance.html" with testid_prefix="snow-week-source" link_url=snow_week.lead.url link_text=hourly_link_text only %}
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+</section>
