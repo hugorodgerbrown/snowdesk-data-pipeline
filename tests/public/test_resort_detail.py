@@ -1027,7 +1027,9 @@ class TestResortSnowWeek:
         assert "data-gap" not in days[0]
         assert "data-today" in days[1]
         assert all('data-kind="forecast"' in day for day in days[1:])
-        assert "bg-text-1" in top
+        bars = re.findall(r'class="w-full rounded-t-sm ([^"]+)"', top)
+        assert bars[0] == "bg-accent"
+        assert all(bar == "bg-accent/40" for bar in bars[1:])
 
     def test_a_rain_day_says_rain(self) -> None:
         """The village's snowless wet days read rain."""

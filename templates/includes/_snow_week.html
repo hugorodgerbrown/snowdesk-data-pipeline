@@ -7,8 +7,9 @@ intro; the briefing's snow slide (SNOW-1637) draws the same figures.
 The lead line is the lead point's week total (Top, else the highest point):
 "52 cm on Mont Fort by Mon". Then one row per point, highest first: its
 name and height, one bar per day from yesterday to six days ahead, and its
-own total. Yesterday has fallen and is drawn in ink (bg-text-1); today and
-after are forecast, in accent blue; today's column is tinted. A bar's height
+own total. The colours are the Today card's snow strip's (Hugo, 8 Dec
+2026): yesterday, which has passed, is solid accent blue; today and after,
+still forecast, are accent at 40%; today's day label is marked. A bar's height
 is an inline percentage on one fixed scale (20 cm fills it; more is full and
 carries a "+"), as in includes/_snow_strip.html. A day under 1 cm draws only
 its baseline, and says "rain" when the point is forecast rain; a day we hold
@@ -103,7 +104,7 @@ Context:
                                         data-testid="snow-week-cm"
                                     >{{ day.cm_label }}{% if day.capped %}+{% endif %}</span>
                                     <div
-                                        class="w-full rounded-t-sm {% if day.kind == 'fallen' %}bg-text-1{% else %}bg-accent{% endif %}"
+                                        class="w-full rounded-t-sm {% if day.kind == 'fallen' %}bg-accent{% else %}bg-accent/40{% endif %}"
                                         style="height: {{ day.height }}"
                                         data-testid="snow-week-bar"
                                     >
@@ -125,10 +126,10 @@ Context:
         {% endfor %}
         <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-meta text-text-3">
             <span class="inline-flex items-center gap-1.5"><span
-                    class="inline-block size-2 rounded-sm bg-text-1"
+                    class="inline-block size-2 rounded-sm bg-accent"
                 ></span>{% translate "yesterday" %}</span>
             <span class="inline-flex items-center gap-1.5"><span
-                    class="inline-block size-2 rounded-sm bg-accent"
+                    class="inline-block size-2 rounded-sm bg-accent/40"
                 ></span>{% translate "forecast" %}</span>
         </p>
     </div>
