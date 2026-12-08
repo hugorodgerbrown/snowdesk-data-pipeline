@@ -44,6 +44,7 @@ from apps.routes.models import Route
 from apps.weather.services.day_strips import build_day_strips
 from apps.weather.services.hourly_chart import build_hourly_chart
 from apps.weather.services.snow_strip import SnowStrip, build_snow_strip
+from apps.weather.services.snow_week import SnowWeek, WeekPointInput, build_snow_week
 from apps.weather.services.weather_display import weather_icon_filename
 
 # String constants for elevation bound type — mirror ``apps.public.views`` so the
@@ -806,6 +807,90 @@ SNOW_STRIP_VARIANTS: tuple[dict[str, Any], ...] = (
     },
 )
 
+
+# SNOW-1636: a resort's snow this week, as build_snow_week makes it from its
+# forecast points' Weather rows. Each list is yesterday … today+6, one cm (or
+# None for a day we hold no figure for) per day; rain lists the days with
+# rain at the point.
+_WEEK_TODAY = datetime.date(2026, 12, 8)
+_WEEK_NOW = datetime.datetime(
+    2026, 12, 8, 13, 5, tzinfo=datetime.timezone(datetime.timedelta(hours=1))
+)
+
+
+def _snow_week(
+    points: list[tuple[str, str, int, list[float | None], set[int]]],
+) -> SnowWeek | None:
+    """Return the week for (role, name, height, cms, rain days) points."""
+    return build_snow_week(
+        [
+            WeekPointInput(
+                role=role,
+                name=name,
+                elevation_m=height,
+                url="/weather/verbier/",
+                rows=[
+                    SimpleNamespace(
+                        observed_on=_WEEK_TODAY + datetime.timedelta(days=offset - 1),
+                        snowfall_sum=cm,
+                        precipitation_sum=4.0 if offset in rain else 0.0,
+                        hourly=None,
+                        fetched_at=_WEEK_NOW,
+                    )
+                    for offset, cm in enumerate(cms)
+                ],
+            )
+            for role, name, height, cms, rain in points
+        ],
+        _WEEK_TODAY,
+        _WEEK_NOW,
+    )
+
+
+_WEEK_SNOWY = _snow_week(
+    [
+        ("base", "Verbier village", 1494, [0, 0, 2, 10, 9, 0, 0, 0], {7}),
+        ("mid", "Ruinettes", 2177, [1, 0, 3, 14, 19, 0, 2, 4], set()),
+        ("top", "Mont Fort", 3292, [3, 0, 4, 18, 13, 0, 2, 15], set()),
+    ]
+)
+_WEEK_CAPPED = _snow_week(
+    [
+        ("base", "Village", 1500, [0, 5, 12, 8, 0, 0, 0, 0], set()),
+        ("top", "Summit", 3000, [0, 12, 35, 22, 4, 0, 0, 0], set()),
+    ]
+)
+_WEEK_NO_SNOW = _snow_week(
+    [
+        ("base", "Village", 1500, [0, 0, 0, 0, 0.2, 0, 0, 0], {3, 4}),
+        ("top", "Summit", 2800, [0, 0, 0, 0, 0.4, 0, 0, 0], set()),
+    ]
+)
+_WEEK_PARTIAL = _snow_week(
+    [
+        ("base", "Village", 1500, [0, 2, 6, 3, None, None, None, None], set()),
+        ("top", "Summit", 2800, [2, 4, 11, 7, None, None, None, None], set()),
+    ]
+)
+
+SNOW_WEEK_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Snowy: the Top's total leads; rain in the village",
+        "context": {"snow_week": _WEEK_SNOWY},
+    },
+    {
+        "caption": "20 cm or more fills the bar and carries a +",
+        "context": {"snow_week": _WEEK_CAPPED},
+    },
+    {
+        "caption": "Under 1 cm everywhere: no snow forecast",
+        "context": {"snow_week": _WEEK_NO_SNOW},
+    },
+    {
+        "caption": "Days with no figure are gaps; the total is at least",
+        "context": {"snow_week": _WEEK_PARTIAL},
+    },
+)
 
 # SNOW-1507: one Today card, as apps.public.today_body.build_today_body hands
 # it to includes/_today_card.html — on the Today page and in the map's Today

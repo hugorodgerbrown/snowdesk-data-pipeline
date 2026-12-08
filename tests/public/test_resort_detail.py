@@ -34,6 +34,10 @@ Covers ``apps.public.views.resort_detail`` (``/resorts/<slug>/``, SNOW-796):
     people search for, and "weather" only when there are forecasts.
   - SNOW-1123: the schema.org SkiResort JSON-LD — core properties, optional
     ones omitted when unset, and a ``</script>`` that cannot break out.
+  - SNOW-1636: "Snow this week" under the intro — the Top's week leads,
+    rows highest first with their totals, yesterday drawn as fallen from
+    the same query, rain days, the no-snow and at-least states, no card
+    without a figure or on another day, and a borrowed Base's week.
   - Resort facts (SNOW-695; the glance strip and About since SNOW-1627):
     formatted as on the sheet, a genuine zero kept, a one-sided range read
     "from …", and the notes never rendered.
@@ -945,6 +949,189 @@ class TestResortForecastStrip:
         assert content.count('data-testid="resort-forecast-today"') == 3
 
 
+def _yesterdays_weather(location: Any, snowfall_sum: float) -> Any:
+    """Create the location's row for the day before TODAY."""
+    return WeatherFactory.create(
+        location=location,
+        observed_on=TODAY - datetime.timedelta(days=1),
+        snowfall_sum=snowfall_sum,
+        precipitation_sum=snowfall_sum,
+    )
+
+
+@pytest.mark.django_db
+@freeze_time(MIDDAY)
+class TestResortSnowWeek:
+    """SNOW-1636: "Snow this week", under the resort's intro.
+
+    ``_todays_weather`` writes 12 cm today and nothing for the six days
+    after, so a point's week totals 12 cm unless a test says otherwise.
+    """
+
+    def _verbier(self) -> Resort:
+        """Return a resort with Base, Mid and Top, each with its week."""
+        resort = ResortFactory.create(name="Verbier")
+        _todays_weather(
+            _role_link(resort, "BASE", name="Verbier village", elevation_m=1494.0),
+            snowfall_sum=2.0,
+            forecast=[_forecast_day(1, snowfall_sum=10.0, precipitation_sum=10.0)]
+            + [
+                _forecast_day(offset, snowfall_sum=0.0, precipitation_sum=6.0)
+                for offset in range(2, 7)
+            ],
+        )
+        _todays_weather(_role_link(resort, "MID", name="Ruinettes", elevation_m=2177.0))
+        top = _role_link(resort, "TOP", name="Mont Fort", elevation_m=3292.0)
+        _todays_weather(
+            top,
+            forecast=[_forecast_day(1, snowfall_sum=18.0)]
+            + [_forecast_day(offset, snowfall_sum=4.0) for offset in range(2, 7)],
+        )
+        _yesterdays_weather(top, 5.0)
+        return resort
+
+    def test_the_card_leads_with_the_tops_week(self) -> None:
+        """52 cm on Mont Fort by the week's last day, from today to +6."""
+        content = Client().get(self._verbier().get_absolute_url()).content.decode()
+
+        card = _section(content, "snow-week")
+        assert 'data-state="snowy"' in card
+        assert _text(_section(card, "snow-week-lead")) == ("50 cm on Mont Fort by Wed")
+
+    def test_one_row_per_point_highest_first(self) -> None:
+        """Top, Mid, Base, each with its own total."""
+        card = _section(
+            Client().get(self._verbier().get_absolute_url()).content.decode(),
+            "snow-week",
+        )
+        roles = re.findall(r'data-testid="snow-week-row"\s+data-role="(\w+)"', card)
+        assert roles == ["top", "mid", "base"]
+        totals = [
+            _text(total)
+            for total in re.findall(
+                r'data-testid="snow-week-point-total">(.*?)</div>', card, re.S
+            )
+        ]
+        assert totals == ["50 cm", "12 cm", "12 cm"]
+
+    def test_yesterday_is_drawn_as_fallen_and_today_is_marked(self) -> None:
+        """Yesterday's row is read in the same query and drawn as fallen."""
+        card = _section(
+            Client().get(self._verbier().get_absolute_url()).content.decode(),
+            "snow-week",
+        )
+        top = _section(card, "snow-week-row")
+        days = re.findall(r'data-testid="snow-week-day"[^>]*>', top)
+        assert len(days) == 8
+        assert 'data-kind="fallen"' in days[0]
+        assert "data-gap" not in days[0]
+        assert "data-today" in days[1]
+        assert all('data-kind="forecast"' in day for day in days[1:])
+        assert "bg-text-1" in top
+
+    def test_a_rain_day_says_rain(self) -> None:
+        """The village's snowless wet days read rain."""
+        card = _section(
+            Client().get(self._verbier().get_absolute_url()).content.decode(),
+            "snow-week",
+        )
+        assert card.count('data-testid="snow-week-rain"') == 5
+
+    def test_the_card_sits_under_the_intro_before_at_a_glance(self) -> None:
+        """It is the first section of the page body."""
+        content = Client().get(self._verbier().get_absolute_url()).content.decode()
+        assert content.index('data-testid="snow-week"') < content.index(
+            'data-testid="resort-glance"'
+        )
+
+    def test_the_source_line_and_hourly_link(self) -> None:
+        """Open-Meteo, the fetch time, and the Top's hourly forecast."""
+        resort = self._verbier()
+        content = Client().get(resort.get_absolute_url()).content.decode()
+        source = _section(content, "snow-week-source")
+        assert "Open-Meteo" in source
+        assert "updated 11:00" in source
+        top = resort.resort_locations.get(role="TOP").location
+        assert f'href="{top.get_absolute_url()}"' in source
+
+    def test_a_dry_week_says_no_snow(self) -> None:
+        """Under 1 cm at every point reads "No snow forecast this week"."""
+        resort = ResortFactory.create()
+        _todays_weather(_role_link(resort, "TOP"), snowfall_sum=0.0)
+
+        card = _section(
+            Client().get(resort.get_absolute_url()).content.decode(), "snow-week"
+        )
+        assert 'data-state="no_snow"' in card
+        assert "No snow forecast this week" in _text(card)
+
+    def test_missing_days_say_at_least(self) -> None:
+        """Days with no row: "At least", and how many days are held."""
+        resort = ResortFactory.create()
+        _todays_weather(
+            _role_link(resort, "TOP", name="Summit"),
+            forecast=[_forecast_day(1, snowfall_sum=8.0)],
+        )
+
+        card = _section(
+            Client().get(resort.get_absolute_url()).content.decode(), "snow-week"
+        )
+        assert 'data-state="partial"' in card
+        assert _text(_section(card, "snow-week-lead")) == (
+            "At least 20 cm on Summit by Wed 2 of 7 days forecast"
+        )
+
+    def test_no_row_at_all_draws_no_card(self) -> None:
+        """A resort with no figure for the week has no card."""
+        resort = ResortFactory.create()
+        _yesterdays_weather(_role_link(resort, "TOP"), 10.0)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert 'data-testid="snow-week"' not in content
+
+    def test_another_days_page_draws_no_card(self) -> None:
+        """The week is about the days ahead of today."""
+        resort = self._verbier()
+        url = reverse(
+            "public:resort_date",
+            kwargs={"slug": resort.slug, "date_str": "2026-01-17"},
+        )
+
+        content = Client().get(url).content.decode()
+
+        assert 'data-testid="snow-week"' not in content
+
+    def test_yesterdays_row_leaves_the_forecast_strip_alone(self) -> None:
+        """The Weather card still opens on today, with six days after it."""
+        content = Client().get(self._verbier().get_absolute_url()).content.decode()
+
+        pane = _section(content, "resort-forecast-pane-top")
+        assert pane.count('data-testid="resort-forecast-today"') == 1
+        assert pane.count('data-testid="resort-forecast-day"') == 6
+        assert "New snow 12 cm" in _text(_section(pane, "resort-forecast-today"))
+
+    def test_a_borrowed_base_brings_its_week(self) -> None:
+        """An uncurated resort's card reads the lender's rows, yesterday too."""
+        lender = LocationFactory.create(
+            name="Mont Fort", latitude=46.11, longitude=7.4, elevation_m=3329.0
+        )
+        ResortLocationFactory.create(location=lender, role="TOP")
+        _todays_weather(lender)
+        _yesterdays_weather(lender, 6.0)
+        resort = ResortFactory.create(name="Bruson", geocoded=True, curated=False)
+
+        card = _section(
+            Client().get(resort.get_absolute_url()).content.decode(), "snow-week"
+        )
+
+        assert _text(_section(card, "snow-week-lead")) == "12 cm on Mont Fort by Wed"
+        row = _section(card, "snow-week-row")
+        first = re.search(r'data-testid="snow-week-day"[^>]*>', row)
+        assert first is not None
+        assert "data-gap" not in first.group(0)
+
+
 def _meta_description(content: str) -> str:
     """Return the rendered meta description, or "" when the page emits none."""
     match = re.search(r'<meta name="description" content="([^"]*)"', content)
@@ -1695,6 +1882,17 @@ class TestUncuratedResortBody:
 
         assert 'data-testid="resort-forecast-chip-base"' in content
         assert "resort-forecast-source" not in content
+
+    def test_a_base_with_only_yesterdays_row_still_borrows(self) -> None:
+        """SNOW-1636: yesterday's row is not a forecast of its own."""
+        self._lender()
+        resort = ResortFactory.create(geocoded=True, curated=False)
+        assert resort.location is not None
+        _yesterdays_weather(resort.location, 4.0)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert "resort-forecast-source" in content
 
     def test_a_curated_resort_never_borrows(self) -> None:
         """A curated resort with no row says so, rather than borrowing."""

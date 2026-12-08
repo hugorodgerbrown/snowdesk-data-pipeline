@@ -136,6 +136,7 @@ from apps.design_system._component_fixtures import (
     SINCE_STRIP_VARIANTS,
     SITE_FOOTER_VARIANTS,
     SNOW_STRIP_VARIANTS,
+    SNOW_WEEK_VARIANTS,
     STATUS_PAGE_VARIANTS,
     STOP_POINT_CARD_VARIANTS,
     SWITCH_TRACK_VARIANTS,
@@ -2018,6 +2019,25 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_snow_strip.html",
         variants=SNOW_STRIP_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="snow-week",
+        label="Snow this week",
+        description=(
+            "A resort's snow this week, by height, on the resort page under "
+            "its intro (SNOW-1636): the lead point's total (Top, else the "
+            "highest) and one row per point, highest first, with a bar per "
+            "day from yesterday to six days ahead and the point's own total. "
+            "Yesterday is ink, forecast days accent blue, today tinted; one "
+            "fixed scale (20 cm fills a bar; more is capped with a +). A "
+            "snowless day forecast as rain says rain; a day with no figure "
+            "is a gap and the total reads at least. Built by "
+            "apps/weather/services/snow_week.py."
+        ),
+        kind="components",
+        partial="includes/_snow_week.html",
+        variants=SNOW_WEEK_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

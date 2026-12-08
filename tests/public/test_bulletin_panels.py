@@ -10,7 +10,8 @@ detail, sheet and favourites tests, except the since strip's ledger
 helpers (``_since_rows``, ``_since_direction``, ``headline_tile``), which are
 unit-tested at the foot of this file, with the resort page's own section
 builders (SNOW-1627: ``resort_lede``, ``resort_breadcrumb``,
-``resort_glance_facts``, ``resort_about_facts``, ``resort_nearby``).
+``resort_glance_facts``, ``resort_about_facts``, ``resort_nearby``), and
+the resort body's snow week with yesterday's row kept apart (SNOW-1636).
 """
 
 from __future__ import annotations
@@ -487,3 +488,75 @@ class TestResortNearby:
         resort = ResortFactory.create()
 
         assert bulletin_panels.resort_nearby(resort, datetime.date(2026, 12, 6)) == []
+
+
+@pytest.mark.django_db
+class TestResortBodySnowWeek:
+    """SNOW-1636: build_resort_body's snow week, and yesterday kept apart."""
+
+    def _resort_with_yesterday_only(self) -> Any:
+        """Return a resort whose Top holds only yesterday's row."""
+        import datetime
+
+        from django.utils import timezone
+
+        from tests.factories import (
+            LocationFactory,
+            ResortFactory,
+            ResortLocationFactory,
+            WeatherFactory,
+        )
+
+        resort = ResortFactory.create()
+        location = LocationFactory.create(elevation_m=3000.0)
+        ResortLocationFactory.create(resort=resort, location=location, role="TOP")
+        WeatherFactory.create(
+            location=location,
+            observed_on=timezone.localdate() - datetime.timedelta(days=1),
+            snowfall_sum=8.0,
+        )
+        return resort
+
+    def test_yesterday_alone_is_no_forecast_and_no_card(self) -> None:
+        """Yesterday's row is the week's, never the Weather card's today."""
+        from django.utils import timezone
+
+        resort = self._resort_with_yesterday_only()
+
+        body = bulletin_panels.build_resort_body(resort, timezone.localdate())
+
+        assert body["forecast_available"] is False
+        assert body["forecast_updated_at"] is None
+        assert body["snow_week"] is not None
+        assert body["snow_week"].state == "no_data"
+        assert not body["snow_week"].shows
+
+    def test_another_day_has_no_week(self) -> None:
+        """Only today's body carries a snow week."""
+        import datetime
+
+        from django.utils import timezone
+
+        resort = self._resort_with_yesterday_only()
+        day = timezone.localdate() + datetime.timedelta(days=2)
+
+        assert bulletin_panels.build_resort_body(resort, day)["snow_week"] is None
+
+    def test_split_week_partitions_by_day(self) -> None:
+        """Rows before today go to yesterday; today on, to the week."""
+        import datetime
+        from collections import defaultdict
+        from types import SimpleNamespace
+
+        today = datetime.date(2026, 12, 8)
+        rows = [
+            SimpleNamespace(location_id=1, observed_on=today + datetime.timedelta(n))
+            for n in (-1, 0, 1)
+        ]
+        week: defaultdict[int, list[Any]] = defaultdict(list)
+        yesterday: dict[int, Any] = {}
+
+        bulletin_panels._split_week(rows, today, week, yesterday)  # type: ignore[arg-type]
+
+        assert yesterday[1] is rows[0]
+        assert week[1] == rows[1:]
