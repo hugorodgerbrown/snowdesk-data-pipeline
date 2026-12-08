@@ -344,6 +344,64 @@ class TestBuildBriefing:
         assert quiet.elevation.display == "above 2,200 m"
         assert briefing.headline == "Gliding snow on all but N, NE, NW, below 2,600 m."
 
+    def test_cover_problem_skips_no_distinct_problem(self, db: None) -> None:
+        """The cover's problem is the first that names one, past the quiet ones."""
+        region = MicroRegionFactory.create()
+        resort = ResortFactory.create(region=region)
+        model = verbier_render_model()
+        model["traits"].reverse()
+        briefing_bulletin(region, model)
+        briefing = build_briefing(resort, DAY)
+        assert briefing is not None
+        assert briefing.main_problem is not None
+        assert briefing.main_problem.name == "No distinct problem"
+        assert briefing.cover_problem is not None
+        assert briefing.cover_problem.name == "Gliding snow"
+
+    @pytest.mark.parametrize(
+        "problem_type", ["no_distinct_avalanche_problem", "favourable_situation"]
+    )
+    def test_no_cover_problem_on_a_quiet_day(self, db: None, problem_type: str) -> None:
+        """A day whose only problem names none has no cover problem."""
+        region = MicroRegionFactory.create()
+        resort = ResortFactory.create(region=region)
+        model = verbier_render_model()
+        model["traits"] = [
+            {
+                "problems": [
+                    {"problem_type": problem_type, "aspects": [], "elevation": None}
+                ]
+            }
+        ]
+        briefing_bulletin(region, model)
+        briefing = build_briefing(resort, DAY)
+        assert briefing is not None
+        assert briefing.cover_problem is None
+
+    @pytest.mark.parametrize(
+        ("rating", "wide"),
+        [
+            (RegionDayRating.Rating.LOW, False),
+            (RegionDayRating.Rating.MODERATE, False),
+            (RegionDayRating.Rating.CONSIDERABLE, True),
+            (RegionDayRating.Rating.HIGH, True),
+        ],
+    )
+    def test_problem_chip_is_wide_from_considerable(
+        self, verbier_day: Scene, rating: str, wide: bool
+    ) -> None:
+        """The cover's problem chip spans two columns at level 3 and up."""
+        RegionDayRating.objects.filter(date=DAY).update(max_rating=rating)
+        briefing = build_briefing(verbier_day.resort, DAY)
+        assert briefing is not None
+        assert briefing.cover_problem_is_wide is wide
+
+    def test_eyebrow_names_the_region(self, verbier_day: Scene) -> None:
+        """The cover's eyebrow reads "Daily update • {region}"."""
+        briefing = build_briefing(verbier_day.resort, DAY)
+        assert briefing is not None
+        assert briefing.eyebrow == "Daily update • Martigny-Verbier"
+
     def test_problem_sentence_without_aspects_or_band(self, db: None) -> None:
         """A problem with neither half is named alone."""
         region = MicroRegionFactory.create()

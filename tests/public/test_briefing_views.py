@@ -9,6 +9,9 @@ Covers ``apps/public/briefing_views.py``:
     artboard and no slide link, and never writes a caption;
   - the slide page is 1080 × 1350, public, noindex, with no og:image or
     twitter:image and none of the site's chrome;
+  - the cover's eyebrow names the region, its problem chip spans two
+    columns only from Considerable, and a day with only "No distinct
+    problem" draws no problem chip and no problem sentence;
   - the slide page answers 404 for an unknown resort, a bad date, a slide
     outside 1–4 and a day with no bulletin.
 """
@@ -23,6 +26,7 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
+from apps.bulletins.models import Bulletin, RegionDayRating
 from tests.factories import AccountFactory, UserFactory
 from tests.public.test_social_briefing import DAY, Scene, verbier_scene
 
@@ -131,6 +135,32 @@ class TestBriefingSlide:
         assert "Gliding snow on all but N, NE, NW, below 2,600 m." in html
         assert "Sunny, 4° in Verbier and −5° on Mont Fort." in html
         assert "social/briefing/verbier" in html
+
+    def test_cover_eyebrow_and_problem_chip(self, scene: Scene) -> None:
+        """The eyebrow names the region; at Moderate the problem chip is one column."""
+        html = Client().get(_slide(1)).content.decode()
+        assert "Daily update • Martigny-Verbier" in html
+        assert "Daily briefing" not in html
+        assert "data-briefing-problem-chip" in html
+        assert "briefing-stat--wide" not in html
+
+    def test_cover_problem_chip_is_wide_at_considerable(self, scene: Scene) -> None:
+        """At Considerable the problem chip spans two columns."""
+        RegionDayRating.objects.filter(date=DAY).update(
+            max_rating=RegionDayRating.Rating.CONSIDERABLE
+        )
+        html = Client().get(_slide(1)).content.decode()
+        assert "briefing-stat--wide" in html
+
+    def test_cover_leaves_out_no_distinct_problem(self, scene: Scene) -> None:
+        """A day with only "No distinct problem" has no problem chip or sentence."""
+        model = scene.bulletin.render_model
+        model["traits"] = model["traits"][1:]
+        Bulletin.objects.filter(pk=scene.bulletin.pk).update(render_model=model)
+        html = Client().get(_slide(1)).content.decode()
+        assert "data-briefing-problem-chip" not in html
+        assert "No distinct problem" not in html
+        assert "Sunny, 4° in Verbier and −5° on Mont Fort." in html
 
     def test_problems_slide(self, scene: Scene) -> None:
         """Slide 2 has the streak, each problem and the quoted note."""

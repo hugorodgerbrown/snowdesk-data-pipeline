@@ -69,6 +69,16 @@ SLIDE_COUNT = 4
 # Shown in place of a value the forecast does not carry.
 MISSING = "–"
 
+# Problem types that name no problem. The cover leaves them out: its chip
+# and its bold sentence are for a problem worth naming (Hugo, 8 Dec 2026).
+QUIET_PROBLEM_TYPES = frozenset(
+    {"no_distinct_avalanche_problem", "favourable_situation"}
+)
+
+# The levels at which the cover's problem chip takes two of the stat row's
+# columns. Below them it is one stat among the others.
+WIDE_PROBLEM_RATINGS = frozenset({"considerable", "high", "very_high"})
+
 # Sunshine share of the daylight at or above which the sky is "Sunny", and
 # "Sunny spells"; below the second it is "Cloudy". Precipitation does not
 # change the word.
@@ -242,6 +252,28 @@ class Briefing:
     def main_problem(self) -> BriefingProblem | None:
         """Return the first problem the bulletin names, or ``None``."""
         return self.problems[0] if self.problems else None
+
+    @property
+    def cover_problem(self) -> BriefingProblem | None:
+        """Return the first problem that names one, for the cover, or ``None``.
+
+        ``QUIET_PROBLEM_TYPES`` are skipped, so a day whose only problem is
+        "No distinct problem" shows no problem chip and no problem sentence.
+        """
+        return next(
+            (p for p in self.problems if p.problem_type not in QUIET_PROBLEM_TYPES),
+            None,
+        )
+
+    @property
+    def cover_problem_is_wide(self) -> bool:
+        """Return whether the cover's problem chip spans two columns (level 3 up)."""
+        return self.level.max_rating in WIDE_PROBLEM_RATINGS
+
+    @property
+    def eyebrow(self) -> str:
+        """Return the cover's eyebrow over the resort's name, naming the region."""
+        return _("Daily update • %(region)s") % {"region": self.region_name}
 
     @property
     def top(self) -> BriefingPoint | None:
