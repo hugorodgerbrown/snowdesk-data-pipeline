@@ -80,7 +80,7 @@ to the answer they were already given.
 snowfall is about to hit one of its places: 20 cm or more in the next 48
 hours (``SnowOutlook``) with the snow starting within a day, in the two
 latest forecast updates both. The places are the alert places (a saved
-resort at its own Mid or Top point, SNOW-1638), the dropped
+resort at its own point, Mid then Top then Base then its pin, SNOW-1638), the dropped
 pins with their switch on (``FavouriteQuerySet.powder_pins``, read at their
 nearest forecast) and a saved trip's regions on today and tomorrow, each
 read at a forecast point. One ``PowderAlert`` row per (account, forecast
@@ -146,7 +146,7 @@ from apps.core.models import CommandRun
 from apps.favourites.models import Favourite
 from apps.ingest.public import state_of
 from apps.locations.models import Location, ResortLocation
-from apps.regions.models import MicroRegion
+from apps.regions.models import MicroRegion, Resort
 from apps.regions.services.track_regions import (
     resolve_track_regions,
     track_regions,
@@ -154,6 +154,7 @@ from apps.regions.services.track_regions import (
 from apps.trips.models import Trip, TripParticipant
 from apps.weather.models import SnowOutlook, Weather
 from apps.weather.services.nearest import forecast_candidates, nearest_candidate
+from apps.weather.services.resort_weather_request import request_resort_weather
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -829,12 +830,14 @@ def _link_powder_places(by_location: dict[int, PowderPlace]) -> None:
 
 
 # The roles a saved resort's powder alert reads, in the order tried
-# (SNOW-1638): the skiable mountain. Never the Base: a village is usually
-# lower than the region's centroid, so it would quiet the alert; a resort
-# with neither stays at the centroid (Hugo, 2026-12-08).
+# (SNOW-1638): the skiable mountain, then the village. Any point of the
+# resort's own beats its region's centroid, which may be nowhere near it
+# (Hugo, 2026-12-08: "Base or not, it's the right place at least"). After
+# the links comes the resort's pin (``Resort.location``), then the centroid.
 POWDER_RESORT_ROLES: tuple[str, ...] = (
     ResortLocation.ROLE.MID,
     ResortLocation.ROLE.TOP,
+    ResortLocation.ROLE.BASE,
 )
 
 
@@ -842,17 +845,18 @@ def _resort_powder_points(resort_ids: set[int]) -> dict[int, int]:
     """
     Return the forecast point each resort's powder alert is read at (SNOW-1638).
 
-    The resort's Mid-mountain link, else its Top; within a
+    The resort's Mid-mountain link, else its Top, else its Base; within a
     role the primary link first, then by name (the resort page's order).
+    A resort with none of those is read at its pin (``Resort.location``).
     Only a fetched (``active()``) location counts, since only a fetched
-    point has a ``SnowOutlook``. One query, however many resorts.
+    point has a ``SnowOutlook``. Two queries, however many resorts.
 
     Args:
         resort_ids: ``regions.Resort`` primary keys.
 
     Returns:
-        ``{resort pk: location pk}``; a resort with no such link is absent,
-        and is read at its region's centroid instead.
+        ``{resort pk: location pk}``; a resort with no fetched point of its
+        own is absent, and is read at its region's centroid instead.
 
     """
     if not resort_ids:
@@ -872,7 +876,63 @@ def _resort_powder_points(resort_ids: set[int]) -> dict[int, int]:
         chosen = best.get(resort_id)
         if chosen is None or rank[role] < chosen[0]:
             best[resort_id] = (rank[role], location_id)
-    return {resort_id: location_id for resort_id, (_r, location_id) in best.items()}
+    points = {resort_id: location_id for resort_id, (_r, location_id) in best.items()}
+    pins = Resort.objects.filter(
+        pk__in=resort_ids - points.keys(), location__in=Location.objects.active()
+    ).values_list("pk", "location_id")
+    points.update({resort_id: location_id for resort_id, location_id in pins})
+    return points
+
+
+def request_saved_resort_weather(*, commit: bool) -> int:
+    """
+    Fetch weather at every saved resort's own points, once (SNOW-1638).
+
+    A listed resort (``curated`` False) gets weather of its own only when a
+    reader opens it (SNOW-1628), so a resort saved without being opened
+    would be read at its region's centroid. Each listed, unretired resort
+    someone gets alerts for has its Mid, Top and Base links and its pin
+    requested through ``request_resort_weather``, which stamps a point once
+    and enqueues its fetch. The cost stays bounded by what people save.
+
+    Args:
+        commit: Stamp and enqueue when True; otherwise only count.
+
+    Returns:
+        The points stamped, or that would be.
+
+    """
+    resorts = Resort.objects.filter(
+        curated=False,
+        retired_at__isnull=True,
+        pk__in=Favourite.objects.alert_places().values("resort_id"),
+    )
+    points = Location.objects.filter(weather_requested_at__isnull=True).filter(
+        Q(pinned_resorts__in=resorts)
+        | Q(
+            resort_locations__resort__in=resorts,
+            resort_locations__role__in=POWDER_RESORT_ROLES,
+        )
+    )
+    pending = set(points.values_list("pk", flat=True))
+    if not commit or not pending:
+        return len(pending)
+    owners: dict[int, set[int]] = {}
+    for resort_id, location_id in Resort.objects.filter(
+        pk__in=resorts, location__in=pending
+    ).values_list("pk", "location_id"):
+        owners.setdefault(resort_id, set()).add(location_id)
+    for resort_id, location_id in ResortLocation.objects.filter(
+        resort__in=resorts, role__in=POWDER_RESORT_ROLES, location__in=pending
+    ).values_list("resort_id", "location_id"):
+        owners.setdefault(resort_id, set()).add(location_id)
+    stamped = 0
+    locations = Location.objects.in_bulk({pk for pks in owners.values() for pk in pks})
+    for resort in Resort.objects.filter(pk__in=owners).order_by("pk"):
+        stamped += request_resort_weather(
+            resort, [locations[pk] for pk in sorted(owners[resort.pk])]
+        )
+    return stamped
 
 
 @dataclass
@@ -2481,7 +2541,7 @@ def _powder_accounts(
     The points with an outlook over ``POWDER_MIN_CM`` fetched after
     ``window`` (no other outlook can make a place qualify); then whoever reads
     one: a region pin or saved resort whose region's centroid it is, a saved
-    resort one of whose Mid or Top points it is (SNOW-1638), a
+    resort one of whose own points it is (SNOW-1638), a
     dropped pin (switch on) that borrows its forecast, and everyone on a
     trip of ``days`` crossing a region whose centroid it is. The queries do
     not grow with the number of accounts; the dropped pins are matched to
@@ -2515,6 +2575,7 @@ def _powder_accounts(
                 resort__resort_locations__location_id__in=fresh,
                 resort__resort_locations__role__in=POWDER_RESORT_ROLES,
             )
+            | Q(resort__location_id__in=fresh)
         )
         .values_list("user_id", flat=True)
     )

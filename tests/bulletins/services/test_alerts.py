@@ -58,7 +58,8 @@ from apps.bulletins.services.bulletin_change import (
 from apps.bulletins.services.push_delivery import Delivery
 from apps.core.models import CommandRun
 from apps.ingest.public import build_derived
-from apps.locations.models import ResortLocation
+from apps.locations.models import Location, ResortLocation
+from apps.regions.models import Resort
 from apps.trips.models import Trip
 from tests.factories import (
     AccountFactory,
@@ -2509,12 +2510,13 @@ class TestPowderResortPoints:
         [
             ((ROLE.MID, ROLE.TOP, ROLE.BASE), ROLE.MID),
             ((ROLE.TOP, ROLE.BASE), ROLE.TOP),
+            ((ROLE.BASE,), ROLE.BASE),
         ],
     )
-    def test_mid_then_top(
+    def test_mid_then_top_then_base(
         self, follower: tuple, roles: tuple[str, ...], read: str
     ) -> None:
-        """The skiable mountain: Mid first, then Top."""
+        """The skiable mountain first, then the village."""
         account, region, _ = follower
         resort = saved_resort(account, region)
         points = {role: link(resort, role) for role in roles}
@@ -2538,14 +2540,18 @@ class TestPowderResortPoints:
         first = ResortLocation.objects.get(resort=resort, location__name="Attelas")
         assert list(self.places(account)) == [first.location_id]
 
-    def test_a_base_alone_reads_the_centroid(self, follower: tuple) -> None:
-        """A village is never read: it would quiet the alert."""
-        account, region, centroid = follower
-        link(saved_resort(account, region), ROLE.BASE)
-        assert list(self.places(account)) == [centroid.pk]
+    def test_with_no_link_the_pin_is_read(self, follower: tuple) -> None:
+        """The resort's own pin beats the region's centre (Hugo, 2026-12-08)."""
+        account, region, _ = follower
+        pin = LocationFactory.create()
+        resort = ResortFactory.create(name="Verbier", region=region, location=pin)
+        FavouriteFactory.create(user=account.user, resort=resort)
+        assert list(self.places(account)) == [pin.pk]
+        base = link(resort, ROLE.BASE)
+        assert list(self.places(account)) == [base.pk]
 
     def test_no_point_of_its_own_reads_the_centroid(self, follower: tuple) -> None:
-        """A resort with no Mid, Top or Base link stays at the centroid."""
+        """A resort with no link and no pin stays at the centroid."""
         account, region, centroid = follower
         saved_resort(account, region)
         assert list(self.places(account)) == [centroid.pk]
@@ -2557,6 +2563,16 @@ class TestPowderResortPoints:
         FavouriteFactory.create(user=account.user, resort=resort)
         link(resort, ROLE.MID)
         assert list(self.places(account)) == [centroid.pk]
+
+    def test_a_requested_point_of_a_listed_resort_is_read(
+        self, follower: tuple
+    ) -> None:
+        """Once its weather is requested, a listed resort reads its own point."""
+        account, region, _ = follower
+        resort = ResortFactory.create(name="Verbier", region=region, curated=False)
+        FavouriteFactory.create(user=account.user, resort=resort)
+        mid = link(resort, ROLE.MID, weather_requested_at=NOW)
+        assert list(self.places(account)) == [mid.pk]
 
     def test_a_resort_and_a_region_pin_in_one_region(self, powder: tuple) -> None:
         """The resort moves to its Mid; the region pin stays at the centroid."""
@@ -3028,6 +3044,17 @@ class TestPowderGate:
         snowfall(mid, now=AFTER + timedelta_h(1))
         assert gate() == {saver.pk}
 
+    def test_a_new_outlook_at_a_resort_pin_selects_its_follower(
+        self, powder_world: PowderWorld
+    ) -> None:
+        """A saved resort with no link is read at its pin (SNOW-1638)."""
+        saver = _alerting()
+        pin = LocationFactory.create()
+        resort = ResortFactory.create(region=powder_world.region, location=pin)
+        FavouriteFactory.create(user=saver.user, resort=resort)
+        snowfall(pin, now=AFTER + timedelta_h(1))
+        assert gate() == {saver.pk}
+
     def test_an_undelivered_powder_alert_selects(
         self, powder_world: PowderWorld
     ) -> None:
@@ -3292,3 +3319,70 @@ class TestOneMessagePerCountry:
             }
         assert countries == {"CH", "FR"}
         assert len(queries) == 0
+
+
+@pytest.mark.django_db
+class TestRequestSavedResortWeather:
+    """A saved listed resort gets weather at its own points (SNOW-1638)."""
+
+    @pytest.fixture()
+    def enqueued(self) -> Iterator[MagicMock]:
+        """Replace the fetch task with a mock and return its enqueue."""
+        with patch(
+            "apps.weather.services.resort_weather_request.fetch_requested_weather_task"
+        ) as task:
+            yield task.enqueue
+
+    def listed(self, **kwargs: Any) -> Any:
+        """Return a listed resort with a pin, a Mid, a Top and a Base, saved."""
+        resort = ResortFactory.create(
+            curated=False, location=LocationFactory.create(), **kwargs
+        )
+        for role in (ROLE.MID, ROLE.TOP, ROLE.BASE):
+            link(resort, role)
+        FavouriteFactory.create(user=_alerting().user, resort=resort)
+        return resort
+
+    def requested(self, resort: Any) -> set[int]:
+        """Return the pks of the resort's points with weather requested."""
+        own = {resort.location_id} | set(
+            resort.resort_locations.values_list("location_id", flat=True)
+        )
+        return set(
+            Location.objects.filter(
+                pk__in=own, weather_requested_at__isnull=False
+            ).values_list("pk", flat=True)
+        )
+
+    def test_a_dry_run_counts_and_stamps_nothing(self, enqueued: MagicMock) -> None:
+        """Without commit the points are counted, not stamped."""
+        resort = self.listed()
+        assert alerts.request_saved_resort_weather(commit=False) == 4
+        assert self.requested(resort) == set()
+        enqueued.assert_not_called()
+
+    def test_commit_stamps_every_own_point_once(
+        self, enqueued: MagicMock, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """The pin and each link are stamped and fetched, then left alone."""
+        resort = self.listed()
+        with django_capture_on_commit_callbacks(execute=True):
+            assert alerts.request_saved_resort_weather(commit=True) == 4
+        assert len(self.requested(resort)) == 4
+        assert enqueued.call_count == 4
+        assert alerts.request_saved_resort_weather(commit=True) == 0
+        assert alerts.request_saved_resort_weather(commit=False) == 0
+
+    @pytest.mark.parametrize("kind", ["curated", "retired", "alerts_off"])
+    def test_these_are_left_alone(self, kind: str, enqueued: MagicMock) -> None:
+        """A curated or retired resort, or one saved with alerts off."""
+        if kind == "curated":
+            resort = self.listed()
+            Resort.objects.filter(pk=resort.pk).update(curated=True)
+        elif kind == "retired":
+            resort = self.listed(retired=True)
+        else:
+            resort = self.listed()
+            resort.favourites.update(alerts=False)
+        assert alerts.request_saved_resort_weather(commit=True) == 0
+        assert self.requested(resort) == set()

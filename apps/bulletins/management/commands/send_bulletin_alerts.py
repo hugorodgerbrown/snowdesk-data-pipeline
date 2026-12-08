@@ -37,6 +37,12 @@ every retired device still owed one
 failed goes again within the hour. Tallied ``retired_notices_enqueued``,
 zero on a dry run or in the hold.
 
+**Saved resorts' own weather** (SNOW-1638). A powder alert reads a saved
+resort at a point of its own, so outside the night hold each run requests
+weather at the own points of every listed resort someone gets alerts for
+and nobody has opened yet (``request_saved_resort_weather``). Tallied
+``resort_points_requested``: stamped with ``--commit``, else counted.
+
 Typical use::
 
     python manage.py send_bulletin_alerts            # what would be sent now
@@ -71,6 +77,7 @@ from apps.bulletins.services.alerts import (
     in_night_hold,
     last_evaluated_at,
     local_now,
+    request_saved_resort_weather,
 )
 from apps.core.command_iteration import iterate_rows
 from apps.core.command_register import RegisteredCommand
@@ -137,6 +144,7 @@ class Command(RegisteredCommand):
         self.tally("held", 1)
         self.tally("gated", 0)
         self.tally("retired_notices_enqueued", 0)
+        self.tally("resort_points_requested", 0)
         self._tally_zeros()
 
     def _retired_notices(self, commit: bool, verbosity: int) -> None:
@@ -151,6 +159,20 @@ class Command(RegisteredCommand):
         if enqueued and verbosity:
             self.stdout.write(f"Enqueued {enqueued} retired-device email(s).")
         self.tally("retired_notices_enqueued", enqueued)
+
+    def _resort_weather(self, commit: bool, verbosity: int) -> None:
+        """Request weather at every saved resort's own points (SNOW-1638).
+
+        Args:
+            commit: Stamp and enqueue when True; a dry run only counts.
+            verbosity: The command's verbosity.
+
+        """
+        requested = request_saved_resort_weather(commit=commit)
+        if requested and verbosity:
+            verb = "Requested" if commit else "Would request"
+            self.stdout.write(f"{verb} weather at {requested} saved resort point(s).")
+        self.tally("resort_points_requested", requested)
 
     def _accounts(
         self, now: datetime.datetime, full: bool, verbosity: int
@@ -245,6 +267,7 @@ class Command(RegisteredCommand):
             )
 
         self._retired_notices(commit, verbosity)
+        self._resort_weather(commit, verbosity)
         queryset = self._accounts(now, options["full"], verbosity)
         if queryset is None:
             return

@@ -60,10 +60,14 @@ alert and was cut.
   deleted, so it holds no other run off. A day whose message reached nobody may be claimed
   again later that day.
 - **The places.** A saved resort at its own point: its Mid-mountain
-  link, else Top, among the fetched points (SNOW-1638, Hugo 2026-12-08: a
-  region's centre can be kilometres from the resort and at any height).
-  Never the Base, which is usually lower than the centroid and would quiet
-  the alert. A resort with neither, and every region pin, at the region's
+  link, else Top, else Base, else its pin (`Resort.location`), among the
+  fetched points (SNOW-1638, Hugo 2026-12-08: a region's centre can be
+  kilometres from the resort and at any height; "Base or not, it's the
+  right place at least"). A listed resort someone gets alerts for has its
+  own points requested once by the same run
+  (`request_saved_resort_weather`, through SNOW-1628's
+  `request_resort_weather`), so it need not wait for a reader to open it.
+  A resort with no point of its own, and every region pin, at the region's
   centroid; dropped pins with their switch on (`FavouriteQuerySet.powder_pins`) at
   the forecast point they borrow; a saved trip's regions, today and
   tomorrow, at each region's centroid. A pin outside every region still

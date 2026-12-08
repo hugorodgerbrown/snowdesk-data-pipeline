@@ -23,6 +23,7 @@ from apps.accounts.models import Account, PushSubscription
 from apps.bulletins.models import BulletinAlert, RegionDayRating
 from apps.bulletins.services.alerts import ALERT_TZ, evaluate_account
 from apps.core.models import CommandRun
+from apps.locations.models import Location
 from tests.factories import (
     AccountFactory,
     BulletinFactory,
@@ -32,6 +33,8 @@ from tests.factories import (
     PushSubscriptionFactory,
     RegionBulletinFactory,
     RegionDayRatingFactory,
+    ResortFactory,
+    ResortLocationFactory,
     SnowOutlookFactory,
     non_swiss_micro_region,
 )
@@ -170,11 +173,30 @@ def test_dry_run_enqueues_no_retired_notice(db: Any) -> None:
     assert sub.retired_notice_sent_at is None
 
 
+@pytest.mark.parametrize("args", [(), ("--commit",)])
+def test_saved_resort_points_are_requested(db: Any, args: tuple[str, ...]) -> None:
+    """A saved listed resort's own points are tallied, stamped with --commit."""
+    resort = ResortFactory.create(curated=False, location=LocationFactory.create())
+    for role in ("MID", "TOP", "BASE"):
+        ResortLocationFactory.create(resort=resort, role=role)
+    FavouriteFactory.create(user=AccountFactory.create().user, resort=resort)
+    with patch(
+        "apps.weather.services.resort_weather_request.fetch_requested_weather_task"
+    ):
+        out = run(*args)
+    assert CommandRun.objects.latest("id").counts["resort_points_requested"] == 4
+    verb = "Requested" if args else "Would request"
+    assert f"{verb} weather at 4 saved resort point(s)." in out
+    stamped = Location.objects.filter(weather_requested_at__isnull=False).count()
+    assert stamped == (4 if args else 0)
+
+
 def test_night_hold_enqueues_no_retired_notice(db: Any) -> None:
     """The hold sends nothing overnight, retirement emails included."""
     _owed_notice()
     run("--commit", now=NIGHT)
     assert CommandRun.objects.latest("id").counts["retired_notices_enqueued"] == 0
+    assert CommandRun.objects.latest("id").counts["resort_points_requested"] == 0
     assert mail.outbox == []
 
 
@@ -232,6 +254,7 @@ def test_nothing_changed_is_skipped(followers: list[Account]) -> None:
     tally = CommandRun.objects.latest("id").counts
     assert tally == {
         "retired_notices_enqueued": 0,
+        "resort_points_requested": 0,
         "held": 0,
         "gated": 1,
         "accounts": 0,
@@ -252,9 +275,10 @@ def test_skipped_run_query_count_is_flat(
         for i in range(n):
             make_follower(f"Region {i}")
     run_at(EVENING, "--commit")
-    # Nine: the eight of SNOW-1491's gate and one for new snow outlooks
-    # (SNOW-1575), which with none adds nothing more.
-    with django_assert_max_num_queries(9):
+    # Ten: the eight of SNOW-1491's gate, one for new snow outlooks
+    # (SNOW-1575), which with none adds nothing more, and one for saved
+    # resort points still to request (SNOW-1638).
+    with django_assert_max_num_queries(10):
         tally = run_at(LATER, "--commit")
     assert tally["gated"] == 1
 
