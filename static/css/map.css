@@ -61,7 +61,13 @@
    by design, and the right-hand column (#map-controls-br) stands at the
    right-hand end of the very line the scrubber fills. */
 #map {
-    --map-bottom-row-offset: var(--map-edge-inset-bottom);
+    /* The bare edge gap, not --map-edge-inset-bottom: #map ends above the
+       site footer (or, in the installed phone app, the tab bar), and that
+       is what clears the home indicator. Adding the inset again left the
+       bottom row ~20pt clear of the map's edge in the installed iPad app
+       (Hugo, 8 Dec 2026). Full map hides the footer, so it takes the
+       inset back (html[data-full-map] #map, below). */
+    --map-bottom-row-offset: var(--map-edge-gap);
     /* How tall the bottom-left stack is: four control-height members —
        the zoom control (SNOW-1077), the help roundel, the legend toggle
        and the date row — and the three 8px gaps between them. A surface
@@ -7653,6 +7659,12 @@ html[data-full-map] {
 
 html[data-full-map] body {
     padding-bottom: 0;
+}
+
+/* No footer under the map in full map, so the bottom row clears the home
+   indicator itself (see #map's --map-bottom-row-offset). */
+html[data-full-map] #map {
+    --map-bottom-row-offset: var(--map-edge-inset-bottom);
 }
 
 @media (max-width: 639.98px) {
