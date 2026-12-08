@@ -58,6 +58,7 @@ from apps.bulletins.services.bulletin_change import (
 from apps.bulletins.services.push_delivery import Delivery
 from apps.core.models import CommandRun
 from apps.ingest.public import build_derived
+from apps.locations.models import ResortLocation
 from apps.trips.models import Trip
 from tests.factories import (
     AccountFactory,
@@ -73,6 +74,7 @@ from tests.factories import (
     RegionBulletinFactory,
     RegionDayRatingFactory,
     ResortFactory,
+    ResortLocationFactory,
     SnowOutlookFactory,
     TripFactory,
     TripParticipantFactory,
@@ -2470,6 +2472,110 @@ class TestPowderPlaces:
         assert run.pushed.call_args.kwargs["delivery"].urgency == "high"
 
 
+ROLE = ResortLocation.ROLE
+
+
+def saved_resort(account: Account, region: Any, name: str = "Verbier") -> Any:
+    """Save a resort in ``region`` for ``account``, alerts on, and return it."""
+    resort = ResortFactory.create(name=name, region=region)
+    FavouriteFactory.create(user=account.user, resort=resort)
+    return resort
+
+
+def link(resort: Any, role: str, **kwargs: Any) -> Any:
+    """Link ``resort`` to a new point in ``role`` and return the point."""
+    point = kwargs.pop("location", None) or LocationFactory.create(**kwargs)
+    ResortLocationFactory.create(resort=resort, location=point, role=role)
+    return point
+
+
+@pytest.mark.django_db
+class TestPowderResortPoints:
+    """A saved resort is read at its own Mid, Top or Base point (SNOW-1638)."""
+
+    @pytest.fixture()
+    def follower(self, powder: tuple) -> tuple[Account, Any, Any]:
+        """The powder follower, with the region pin swapped for nothing."""
+        account, region, centroid = powder
+        account.user.favourites.all().delete()
+        return account, region, centroid
+
+    def places(self, account: Account) -> dict[int, Any]:
+        """Return the account's powder places by forecast point."""
+        return {p.location_id: p for p in alerts.powder_places(account.user, TODAY)}
+
+    @pytest.mark.parametrize(
+        ("roles", "read"),
+        [
+            ((ROLE.MID, ROLE.TOP, ROLE.BASE), ROLE.MID),
+            ((ROLE.TOP, ROLE.BASE), ROLE.TOP),
+            ((ROLE.BASE,), ROLE.BASE),
+        ],
+    )
+    def test_mid_then_top_then_base(
+        self, follower: tuple, roles: tuple[str, ...], read: str
+    ) -> None:
+        """The skiable mountain first, the village last."""
+        account, region, _ = follower
+        resort = saved_resort(account, region)
+        points = {role: link(resort, role) for role in roles}
+        places = self.places(account)
+        assert list(places) == [points[read].pk]
+        assert places[points[read].pk].label == "Verbier"
+        assert places[points[read].pk].region == region
+        assert places[points[read].pk].url == f"/weather/{points[read].short_id}/"
+
+    def test_no_point_of_its_own_reads_the_centroid(self, follower: tuple) -> None:
+        """A resort with no Mid, Top or Base link stays at the centroid."""
+        account, region, centroid = follower
+        saved_resort(account, region)
+        assert list(self.places(account)) == [centroid.pk]
+
+    def test_an_unfetched_point_is_skipped(self, follower: tuple) -> None:
+        """A listed resort's points are not fetched, so it reads the centroid."""
+        account, region, centroid = follower
+        resort = ResortFactory.create(name="Verbier", region=region, curated=False)
+        FavouriteFactory.create(user=account.user, resort=resort)
+        link(resort, ROLE.MID)
+        assert list(self.places(account)) == [centroid.pk]
+
+    def test_a_resort_and_a_region_pin_in_one_region(self, powder: tuple) -> None:
+        """The resort moves to its Mid; the region pin stays at the centroid."""
+        account, region, centroid = powder
+        mid = link(saved_resort(account, region, name="Bruson"), ROLE.MID)
+        places = self.places(account)
+        assert places[mid.pk].label == "Bruson"
+        assert places[centroid.pk].label == "Verbier"
+        assert len(places) == 2
+
+    def test_two_resorts_sharing_a_mid_are_one_place(self, follower: tuple) -> None:
+        """One point, one alert naming both."""
+        account, region, _ = follower
+        mid = link(saved_resort(account, region, name="Verbier"), ROLE.MID)
+        link(saved_resort(account, region, name="Nendaz"), ROLE.MID, location=mid)
+        places = self.places(account)
+        assert list(places) == [mid.pk]
+        assert places[mid.pk].label == "Verbier, Nendaz"
+
+    def test_snow_at_the_mid_alone_sends(self, follower: tuple) -> None:
+        """The Mid's outlook decides, end to end."""
+        account, region, _ = follower
+        mid = link(saved_resort(account, region), ROLE.MID)
+        snowfall(mid)
+        run = send(account)
+        assert run.message.title == "New snow at Verbier"
+        assert run.message.url == f"/weather/{mid.short_id}/"
+
+    def test_snow_at_the_centroid_alone_does_not(self, follower: tuple) -> None:
+        """With a Mid of its own, the region centre no longer speaks for it."""
+        account, region, centroid = follower
+        link(saved_resort(account, region), ROLE.MID)
+        snowfall(centroid)
+        assert not PowderAlert.objects.filter(account=account).exists()
+        send(account)
+        assert not PowderAlert.objects.filter(account=account).exists()
+
+
 @pytest.mark.django_db
 class TestPowderMessage:
     """The words: alone, bundled, merged, and the danger."""
@@ -2880,6 +2986,17 @@ class TestPowderGate:
         """A resort, a region pin, a dropped pin and a trip day."""
         snowfall(powder_world.point, now=AFTER + timedelta_h(1))
         assert gate() == powder_world.readers
+
+    def test_a_new_outlook_at_a_resort_mid_selects_its_follower(
+        self, powder_world: PowderWorld
+    ) -> None:
+        """A saved resort is read at its own Mid (SNOW-1638)."""
+        saver = _alerting()
+        resort = ResortFactory.create(region=powder_world.region)
+        FavouriteFactory.create(user=saver.user, resort=resort)
+        mid = link(resort, ROLE.MID)
+        snowfall(mid, now=AFTER + timedelta_h(1))
+        assert gate() == {saver.pk}
 
     def test_an_undelivered_powder_alert_selects(
         self, powder_world: PowderWorld
