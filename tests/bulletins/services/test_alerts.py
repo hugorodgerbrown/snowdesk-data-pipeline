@@ -2548,6 +2548,17 @@ class TestPowderResortPoints:
         assert places[centroid.pk].label == "Verbier"
         assert len(places) == 2
 
+    def test_a_region_pin_named_like_the_resort_keeps_its_centroid(
+        self, powder: tuple
+    ) -> None:
+        """Places are split by favourite, not by their merged names."""
+        account, region, centroid = powder
+        mid = link(saved_resort(account, region, name="Verbier"), ROLE.MID)
+        places = self.places(account)
+        assert places[mid.pk].label == "Verbier"
+        assert places[centroid.pk].label == "Verbier"
+        assert len(places) == 2
+
     def test_two_resorts_sharing_a_mid_are_one_place(self, follower: tuple) -> None:
         """One point, one alert naming both."""
         account, region, _ = follower

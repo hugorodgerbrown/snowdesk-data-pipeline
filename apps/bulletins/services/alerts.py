@@ -874,32 +874,93 @@ def _resort_powder_points(resort_ids: set[int]) -> dict[int, int]:
     return {resort_id: location_id for resort_id, (_r, location_id) in best.items()}
 
 
-def _saved_resort_points(user: User) -> dict[int, list[tuple[str, int]]]:
+@dataclass
+class SavedPoints:
+    """A user's alert places split by where powder reads them (SNOW-1638).
+
+    ``moved`` holds the saved resorts read at a point of their own;
+    ``stays`` the names of every other place, read at its region's
+    centroid. Both are keyed on the region's pk, in save order. Built from
+    each favourite, not from merged labels, so a region pin that shares a
+    resort's name still keeps its centroid.
     """
-    Return the user's alerting saved resorts that have a point of their own.
+
+    moved: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
+    stays: dict[int, list[str]] = field(default_factory=dict)
+
+
+def _saved_resort_points(user: User) -> SavedPoints:
+    """
+    Return the user's alert places, split by where powder reads them.
 
     Args:
         user: The account's user.
 
     Returns:
-        ``{region pk: [(resort name, location pk), ...]}``, in save order.
+        The :class:`SavedPoints`.
 
     """
     saved = list(
         Favourite.objects.for_user(user)
         .alert_places()
-        .filter(resort__isnull=False, resort__region__isnull=False)
-        .select_related("resort")
+        .select_related("resort", "region")
         .order_by("created_at")
     )
-    resorts = [fav.resort for fav in saved if fav.resort is not None]
-    points = _resort_powder_points({resort.pk for resort in resorts})
-    out: dict[int, list[tuple[str, int]]] = {}
-    for resort in resorts:
-        location_id = points.get(resort.pk)
-        if location_id is not None and resort.region_id is not None:
-            out.setdefault(resort.region_id, []).append((resort.name, location_id))
+    points = _resort_powder_points(
+        {fav.resort.pk for fav in saved if fav.resort is not None}
+    )
+    out = SavedPoints()
+    for fav in saved:
+        resort = fav.resort
+        if resort is not None and resort.region_id is not None:
+            location_id = points.get(resort.pk)
+            if location_id is not None:
+                out.moved.setdefault(resort.region_id, []).append(
+                    (resort.name, location_id)
+                )
+            else:
+                names = out.stays.setdefault(resort.region_id, [])
+                if resort.name not in names:
+                    names.append(resort.name)
+        elif fav.region is not None:
+            names = out.stays.setdefault(fav.region.pk, [])
+            label = fav.name or fav.region.name
+            if label not in names:
+                names.append(label)
     return out
+
+
+def _add_alert_pins(
+    by_location: dict[int, PowderPlace], pins: list[AlertPlace], own: SavedPoints
+) -> None:
+    """
+    Add the account's resorts and region pins (SNOW-1638).
+
+    A saved resort with a point of its own is read there; the region's other
+    places stay at its centroid, and a region all of whose places moved
+    adds no centroid place.
+
+    Args:
+        by_location: The places so far, extended here.
+        pins: ``account_places(user)``.
+        own: The places split by where they are read.
+
+    """
+    for pin in pins:
+        region_pk = pin.region.pk
+        for name, location_id in own.moved.get(region_pk, []):
+            _add_powder_place(by_location, location_id, [name], pin.region)
+        labels = pin.labels
+        if region_pk in own.moved:
+            labels = own.stays.get(region_pk, [])
+            if not labels:
+                continue
+        _add_powder_place(
+            by_location,
+            pin.region.centroid_location_id,
+            labels or [pin.region.name],
+            pin.region,
+        )
 
 
 def powder_places(
@@ -938,22 +999,7 @@ def powder_places(
             for p in trip_places(user, day)
         ]
     by_location: dict[int, PowderPlace] = {}
-    own = _saved_resort_points(user)
-    for pin in pins:
-        # SNOW-1638: a saved resort with a point of its own is read there;
-        # the region's other places stay at its centroid.
-        for name, location_id in own.get(pin.region.pk, []):
-            _add_powder_place(by_location, location_id, [name], pin.region)
-        moved = {name for name, _ in own.get(pin.region.pk, [])}
-        labels = [label for label in pin.labels if label not in moved]
-        if pin.labels and not labels:
-            continue
-        _add_powder_place(
-            by_location,
-            pin.region.centroid_location_id,
-            labels or [pin.region.name],
-            pin.region,
-        )
+    _add_alert_pins(by_location, pins, _saved_resort_points(user))
     for trip in trips:
         for region in trip.covered:
             _add_powder_place(
