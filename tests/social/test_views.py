@@ -3,7 +3,8 @@ tests/social/test_views.py — The social briefing's staff page (SNOW-1631).
 
 Covers ``apps/social/views.py``: anonymous and non-staff visitors sent to
 the admin login; exactly fourteen rows, newest first; slides (images once
-READY, slide-page links before), caption, error text and both live links;
+READY, else drawn live from the bulletin; never links), the newest day
+featured, caption, error text and both live links;
 the empty state; ``sharing=False`` page metadata; and each row action —
 400 without htmx, refused to non-staff, and what Hold, Release, Publish now
 and Retry Facebook answer.
@@ -27,6 +28,7 @@ from tests.factories import (
     SocialPostFactory,
     UserFactory,
 )
+from tests.public.test_social_briefing import DAY, verbier_scene
 from tests.social.fake_graph import FB_PERMALINK, IG_PERMALINK, FakeGraph
 
 pytestmark = pytest.mark.django_db
@@ -110,20 +112,53 @@ class TestDashboard:
         assert _action(post, "publish") in html
         assert _action(post, "retry-facebook") not in html
 
-    def test_pending_row_links_the_slide_pages(self, staff_client: Client) -> None:
-        """PENDING: links to the four slide pages, no images."""
-        resort = ResortFactory.create(name="Verbier")
-        post = SocialPostFactory.create(resort=resort)
+    def test_pending_row_draws_the_slides_live(self, staff_client: Client) -> None:
+        """PENDING with a bulletin: all four slides on the page, no links out."""
+        scene = verbier_scene()
+        post = SocialPostFactory.create(resort=scene.resort, day=DAY)
         html = staff_client.get(DASHBOARD).content.decode()
-        for n in range(1, 5):
-            assert (
-                reverse(
-                    "public:briefing_slide", args=["verbier", post.day.isoformat(), n]
-                )
-                in html
-            )
-        assert 'data-testid="social-slide-links"' in html
+        assert 'data-testid="social-slides-live"' in html
         assert 'data-testid="social-slides"' not in html
+        for n in range(1, 5):
+            assert f'data-briefing-slide="{n}"' in html
+        assert "Martigny-Verbier region" in html
+        slide_page = reverse(
+            "public:briefing_slide", args=["verbier", post.day.isoformat(), 1]
+        )
+        assert slide_page not in html
+
+    def test_pending_row_without_a_bulletin_says_so(self, staff_client: Client) -> None:
+        """PENDING with no bulletin: a line saying so, no slides."""
+        SocialPostFactory.create(resort=ResortFactory.create(name="Verbier"))
+        html = staff_client.get(DASHBOARD).content.decode()
+        assert 'data-testid="social-no-slides"' in html
+        assert "no bulletin for this day" in html
+        assert "data-briefing-slide=" not in html
+
+    def test_images_are_shown_not_linked(self, staff_client: Client) -> None:
+        """Uploaded images are drawn on the page, with no link around them."""
+        post = SocialPostFactory.create(ready=True)
+        html = staff_client.get(DASHBOARD).content.decode()
+        assert 'data-testid="social-slides"' in html
+        for url in post.image_urls:
+            assert f'src="{url}"' in html
+            assert f'href="{url}"' not in html
+
+    def test_newest_day_is_featured(self, staff_client: Client) -> None:
+        """The newest day is drawn large with its caption open; older under Earlier."""
+        SocialPostFactory.create(
+            day=datetime.date(2026, 12, 7), ready=True, caption="Older day"
+        )
+        SocialPostFactory.create(
+            day=datetime.date(2026, 12, 8), ready=True, caption="Newest day"
+        )
+        html = staff_client.get(DASHBOARD).content.decode()
+        assert html.count("data-featured") == 1
+        assert html.count("social-slide--featured") == 4
+        assert (
+            html.index("Newest day") < html.index("Earlier") < html.index("Older day")
+        )
+        assert "<details>" in html.split("Earlier")[1]
 
     def test_partial_row_shows_the_error_live_link_and_retry(
         self, staff_client: Client
@@ -245,6 +280,19 @@ class TestActions:
         assert "Released." in released
         post.refresh_from_db()
         assert post.held is False
+
+    def test_an_action_keeps_the_row_its_size(self, staff_client: Client) -> None:
+        """The answered row is featured only when it is the newest day."""
+        older = SocialPostFactory.create(day=datetime.date(2026, 12, 7), ready=True)
+        newest = SocialPostFactory.create(day=datetime.date(2026, 12, 8), ready=True)
+        assert (
+            "data-featured"
+            in staff_client.post(_action(newest, "hold"), **HTMX).content.decode()
+        )
+        assert (
+            "data-featured"
+            not in staff_client.post(_action(older, "hold"), **HTMX).content.decode()
+        )
 
     def test_publish_now_on_pending(
         self, staff_client: Client, graph: FakeGraph
