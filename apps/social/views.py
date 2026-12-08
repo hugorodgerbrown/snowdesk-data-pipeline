@@ -8,8 +8,9 @@ apps/social/views.py — The social briefing's staff page (SNOW-1631).
   newest day is drawn large, the rest small.
 - ``partials/_social/<id>/<action>/`` (``post_action``): staff only, htmx
   only, ``POST`` only. ``hold``, ``release``, ``publish`` (Publish now),
-  ``retry-facebook`` and ``retry`` (a FAILED Instagram or Facebook step)
-  each answer the row's partial with what happened.
+  ``retry-facebook``, ``retry`` (a FAILED Instagram or Facebook step) and
+  ``rerender`` (a READY row back to PENDING, to photograph again) each
+  answer the row's partial with what happened.
   Publish now and Retry Facebook queue the publish on the task runner
   (``briefing_post.publish_now``), never posting on the request path.
 """
@@ -54,6 +55,7 @@ ACTIONS: dict[str, Callable[[int], Outcome]] = {
     "publish": briefing_post.publish_now,
     "retry-facebook": briefing_post.publish_now,
     "retry": briefing_post.publish_now,
+    "rerender": briefing_post.rerender,
 }
 
 
@@ -128,6 +130,7 @@ def _row_context(
         "slides": _slides(post, briefing),
         "can_hold": not post.held and post.status in {status.PENDING, status.READY},
         "can_publish": post.status == status.READY,
+        "can_rerender": post.status == status.READY,
         "can_retry_facebook": post.status == status.PARTIAL,
         "can_retry": briefing_post.is_retriable(post),
     }
@@ -166,8 +169,8 @@ def post_action(request: HttpRequest, pk: int, action: str) -> HttpResponse:
     Args:
         request: The staff htmx ``POST``.
         pk: The row.
-        action: ``hold``, ``release``, ``publish``, ``retry-facebook`` or
-            ``retry``.
+        action: ``hold``, ``release``, ``publish``, ``retry-facebook``,
+            ``retry`` or ``rerender``.
 
     Returns:
         The row partial, carrying the action's message.

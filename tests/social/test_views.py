@@ -21,6 +21,7 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.social.models import SocialPost
+from apps.social.services import briefing_post
 from apps.social.services.meta import MetaClient
 from tests.factories import (
     AccountFactory,
@@ -110,6 +111,7 @@ class TestDashboard:
         assert "Today at Verbier" in html
         assert _action(post, "hold") in html
         assert _action(post, "publish") in html
+        assert _action(post, "rerender") in html
         assert _action(post, "retry-facebook") not in html
 
     def test_pending_row_draws_the_slides_live(self, staff_client: Client) -> None:
@@ -228,7 +230,7 @@ class TestActions:
     """partials/_social/<id>/<action>/."""
 
     @pytest.mark.parametrize(
-        "action", ["hold", "release", "publish", "retry-facebook", "retry"]
+        "action", ["hold", "release", "publish", "retry-facebook", "retry", "rerender"]
     )
     def test_without_htmx_is_400(self, staff_client: Client, action: str) -> None:
         """A plain POST is refused, and nothing changes."""
@@ -240,7 +242,7 @@ class TestActions:
         assert post.status == STATUS.READY
 
     @pytest.mark.parametrize(
-        "action", ["hold", "release", "publish", "retry-facebook", "retry"]
+        "action", ["hold", "release", "publish", "retry-facebook", "retry", "rerender"]
     )
     def test_non_staff_is_refused(self, action: str) -> None:
         """A signed-in reader is sent to the admin login; nothing changes."""
@@ -293,6 +295,16 @@ class TestActions:
             "data-featured"
             not in staff_client.post(_action(older, "hold"), **HTMX).content.decode()
         )
+
+    def test_rerender(self, staff_client: Client) -> None:
+        """Re-render sends a READY row back to PENDING and says so."""
+        post = SocialPostFactory.create(ready=True)
+        html = staff_client.post(_action(post, "rerender"), **HTMX).content.decode()
+        assert briefing_post.MSG_RERENDER in html
+        assert _action(post, "rerender") not in html
+        post.refresh_from_db()
+        assert post.status == STATUS.PENDING
+        assert post.image_urls == []
 
     def test_publish_now_on_pending(
         self, staff_client: Client, graph: FakeGraph
