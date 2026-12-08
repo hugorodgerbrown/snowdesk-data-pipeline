@@ -1111,6 +1111,25 @@ class TestResortSnowWeek:
         assert pane.count('data-testid="resort-forecast-day"') == 6
         assert "New snow 12 cm" in _text(_section(pane, "resort-forecast-today"))
 
+    def test_an_unnamed_lender_keeps_its_own_name(self) -> None:
+        """A borrowed unnamed point is named as the Weather card names it."""
+        lender = LocationFactory.create(
+            name="", latitude=46.11, longitude=7.4, elevation_m=2200.0
+        )
+        ResortLocationFactory.create(
+            location=lender,
+            role="TOP",
+            resort=ResortFactory.create(name="Nendaz"),
+        )
+        _todays_weather(lender)
+        resort = ResortFactory.create(name="Bruson", geocoded=True, curated=False)
+
+        card = _section(
+            Client().get(resort.get_absolute_url()).content.decode(), "snow-week"
+        )
+
+        assert _text(_section(card, "snow-week-lead")) == "12 cm on Nendaz by Wed"
+
     def test_a_borrowed_base_brings_its_week(self) -> None:
         """An uncurated resort's card reads the lender's rows, yesterday too."""
         lender = LocationFactory.create(
@@ -1126,6 +1145,7 @@ class TestResortSnowWeek:
         )
 
         assert _text(_section(card, "snow-week-lead")) == "12 cm on Mont Fort by Wed"
+        assert "Bruson" not in _text(card)
         row = _section(card, "snow-week-row")
         first = re.search(r'data-testid="snow-week-day"[^>]*>', row)
         assert first is not None

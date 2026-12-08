@@ -23,11 +23,13 @@ The rules
   Lead       The Top point, else the highest point with a height, else the
              first. The card leads with its total.
   State      Of the lead's week: ``no_data`` when it holds no day,
-             ``partial`` when it holds some, ``no_snow`` when every day is
-             held and every point's week is under ``NEW_SNOW_MIN_CM``,
-             ``snowy`` otherwise. ``no_data`` draws no card; ``partial``
-             says "at least" and how many days it holds (Claude's
-             recommendation, mirroring the snow strip; Hugo to confirm).
+             ``partial`` when it holds some, ``no_snow`` only when every
+             point holds every day and every point's week is under
+             ``NEW_SNOW_MIN_CM`` (a gap anywhere is not a dry day),
+             ``snowy`` otherwise: the lead's own total leads, even 0 cm.
+             ``no_data`` draws no card; ``partial`` says "at least" and
+             how many days it holds (Claude's recommendation, mirroring
+             the snow strip; Hugo to confirm).
   Scale      One fixed scale on every point and every resort:
              ``WEEK_FULL_CM`` fills a bar, more is full and capped. From
              ``NEW_SNOW_MIN_CM`` a bar is at least ``MIN_BAR_PCT`` tall;
@@ -37,6 +39,8 @@ The rules
              series by the snow strip's and the powder alert's own rules
              (``snow_strip.build_snow_strip`` and
              ``snow_outlook.outlook_from_rows``), so every surface agrees.
+             The caller passes the day before yesterday's row too, for the
+             hours the backward window reaches into it.
 
 Heights leave as formatted ``str`` percentages, for the reason
 ``hourly_chart.py``'s header gives: a float through the template would be
@@ -93,7 +97,9 @@ class WeekPointInput:
         name: The place's name ("Mont Fort").
         elevation_m: Its height in metres, or None.
         url: Its weather page, or "".
-        rows: Its ``Weather`` rows; any outside the window are ignored.
+        rows: Its ``Weather`` rows; any outside the window draw nothing,
+            but the day before yesterday's still counts towards
+            ``last_48h_cm``.
 
     """
 
@@ -262,7 +268,10 @@ def build_snow_week(
         state: WeekState = "no_data"
     elif lead.known_days < AHEAD_DAYS + 1:
         state = "partial"
-    elif all((p.total or 0.0) < NEW_SNOW_MIN_CM for p in built):
+    elif all(
+        p.known_days == AHEAD_DAYS + 1 and (p.total or 0.0) < NEW_SNOW_MIN_CM
+        for p in built
+    ):
         state = "no_snow"
     else:
         state = "snowy"

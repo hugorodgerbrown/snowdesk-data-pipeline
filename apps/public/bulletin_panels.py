@@ -1053,6 +1053,25 @@ def build_resort_body(
     }
 
 
+def _week_point_name(resort: Resort, point: dict[str, Any]) -> str:
+    """Return what the snow week calls a forecast point (SNOW-1636).
+
+    Args:
+        resort: The resort.
+        point: One of ``_resort_forecast_points``'s points.
+
+    Returns:
+        Its own name, else a borrowed lender's label, else the resort's
+        name for a Base (its anonymous pin), else the role's word.
+
+    """
+    if point["name"]:
+        return str(point["name"])
+    if point["source"] is not None and point["source"].label:
+        return str(point["source"].label)
+    return resort.name if point["role"] == "base" else str(point["label"])
+
+
 def _resort_snow_week(
     resort: Resort,
     forecast_points: list[dict[str, Any]],
@@ -1061,10 +1080,11 @@ def _resort_snow_week(
 ) -> SnowWeek | None:
     """Return a resort's snow week from its forecast points (SNOW-1636).
 
-    Each point's rows are yesterday's row and its week from today, as
-    ``_resort_forecast_points`` split them; a Base with no name of its own
-    (the resort's anonymous pin) takes the resort's, another point its
-    role's word.
+    Each point's rows are its rows of the two days before today and its
+    week from today, as ``_resort_forecast_points`` split them. A point
+    with no name of its own takes a borrowed Base's lender label (the
+    Weather card's own "Forecast for …" name), else, for a Base, the
+    resort's (its anonymous pin), else its role's word.
 
     Args:
         resort: The resort.
@@ -1080,14 +1100,10 @@ def _resort_snow_week(
         [
             WeekPointInput(
                 role=point["role"],
-                name=point["name"]
-                or (resort.name if point["role"] == "base" else point["label"]),
+                name=_week_point_name(resort, point),
                 elevation_m=point["elevation_m"],
                 url=point["url"],
-                rows=[
-                    *([point["yesterday"]] if point["yesterday"] else []),
-                    *point["week"],
-                ],
+                rows=[*point["past"], *point["week"]],
             )
             for point in forecast_points
         ],
@@ -1508,6 +1524,13 @@ def _dated_weather_url(location: Location, day: datetime.date | None) -> str:
     return url
 
 
+# SNOW-1636: the days before today the forecast points' query reads — the
+# snow week's yesterday, and the day before it for the backward 48 hours —
+# and the days that query spans in all, through the last forecast day.
+_PAST_DAYS_READ: int = 2
+_WEEK_READ_DAYS: int = FORECAST_DAYS + _PAST_DAYS_READ
+
+
 # SNOW-1157: the resort page's forecast points, in chip order. The role a
 # ``ResortLocation`` plays and the chip's short label — "Mid" rather than the
 # model's "Mid-mountain", and "Top" as the role says, not "Summit": a
@@ -1572,23 +1595,24 @@ def _resort_forecast_points(
     by_role = _resort_points_by_role(resort)
     if not by_role:
         return []
-    # SNOW-1636: the one query reads yesterday too, for the snow week's
-    # "fallen" day — eight days, not the seven moved back one. Yesterday's
-    # row is split off at once, so everything below reads today onwards
-    # exactly as before (``week[0]`` is today, ``week[1:]`` the days after).
+    # SNOW-1636: the one query reads the two days before today too: the
+    # snow week's "fallen" yesterday, and the day before it for the hours
+    # its backward 48-hour total reaches. The past rows are split off at
+    # once, so everything below reads today onwards exactly as before
+    # (``week[0]`` is today, ``week[1:]`` the days after).
     week_by_location: dict[int, list[Weather]] = defaultdict(list)
-    yesterday_by_location: dict[int, Weather] = {}
+    past_by_location: dict[int, list[Weather]] = defaultdict(list)
     _split_week(
         Weather.objects.filter(
             location_id__in=[location.pk for location in by_role.values()]
-        ).window(today - datetime.timedelta(days=1), FORECAST_DAYS + 1),
+        ).window(today - datetime.timedelta(days=_PAST_DAYS_READ), _WEEK_READ_DAYS),
         today,
         week_by_location,
-        yesterday_by_location,
+        past_by_location,
     )
     source = None
     if not resort.curated:
-        source = _borrowed_base(by_role, week_by_location, today, yesterday_by_location)
+        source = _borrowed_base(by_role, week_by_location, today, past_by_location)
     points: list[dict[str, Any]] = []
     for role, label in _RESORT_FORECAST_ROLES:
         location = by_role.get(role)
@@ -1620,10 +1644,10 @@ def _resort_forecast_points(
                 # is borrowed from, or None for a point read for itself.
                 "source": point_source,
                 # SNOW-1636: the snow week's inputs — the place's name, its
-                # rows from today on and yesterday's row (or None).
+                # rows from today on and its rows of the two days before.
                 "name": location.name or "",
                 "week": week,
-                "yesterday": yesterday_by_location.get(location.pk),
+                "past": past_by_location.get(location.pk, []),
             }
         )
     return points
@@ -1685,20 +1709,20 @@ def _split_week(
     rows: Iterable[Weather],
     today: datetime.date,
     week_by_location: dict[int, list[Weather]],
-    yesterday_by_location: dict[int, Weather],
+    past_by_location: dict[int, list[Weather]],
 ) -> None:
-    """Sort rows into each location's week from today, and its yesterday (SNOW-1636).
+    """Sort rows into each location's week from today, and its past (SNOW-1636).
 
     Args:
-        rows: Rows from yesterday on, oldest first.
+        rows: Rows from two days before today on, oldest first.
         today: The day the week starts on.
         week_by_location: Filled with each location's rows from ``today``.
-        yesterday_by_location: Filled with each location's row before it.
+        past_by_location: Filled with each location's rows before it.
 
     """
     for row in rows:
         if row.observed_on < today:
-            yesterday_by_location[row.location_id] = row
+            past_by_location[row.location_id].append(row)
         else:
             week_by_location[row.location_id].append(row)
 
@@ -1707,7 +1731,7 @@ def _borrowed_base(
     by_role: dict[str, Location],
     week_by_location: dict[int, list[Weather]],
     today: datetime.date,
-    yesterday_by_location: dict[int, Weather],
+    past_by_location: dict[int, list[Weather]],
 ) -> NearestForecast | None:
     """Borrow an uncurated resort's Base forecast from the nearest fetched point.
 
@@ -1719,14 +1743,14 @@ def _borrowed_base(
     listed — reads that instead.
 
     The lender's week is added to ``week_by_location`` in one more query,
-    which reads its yesterday too (SNOW-1636); that row goes to
-    ``yesterday_by_location``, never into the week.
+    which reads its two days before today too (SNOW-1636); those rows go
+    to ``past_by_location``, never into the week.
 
     Args:
         by_role: The resort's points by role; only Base is read.
         week_by_location: The batched rows by location id, extended here.
         today: The server's local date.
-        yesterday_by_location: Yesterday's rows by location id, extended
+        past_by_location: The rows before today by location id, extended
             here.
 
     Returns:
@@ -1748,11 +1772,11 @@ def _borrowed_base(
         week_by_location[lender.pk] = []
         _split_week(
             Weather.objects.filter(location=lender).window(
-                today - datetime.timedelta(days=1), FORECAST_DAYS + 1
+                today - datetime.timedelta(days=_PAST_DAYS_READ), _WEEK_READ_DAYS
             ),
             today,
             week_by_location,
-            yesterday_by_location,
+            past_by_location,
         )
     return source
 

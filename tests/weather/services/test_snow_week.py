@@ -272,6 +272,15 @@ class TestState:
         assert week.state == "no_snow"
         assert week.shows
 
+    def test_a_gap_at_any_point_is_not_no_snow(self) -> None:
+        """A dry Top with a gap lower down cannot claim a dry resort."""
+        week = _week(
+            _point("base", [0, 0, 0, None, 0, 0, 0, 0], elevation_m=1500),
+            _point("top", [0] * 8, elevation_m=3000),
+        )
+        assert week.state == "snowy"
+        assert week.lead.total_label == "0"
+
     def test_snow_at_a_lower_point_is_not_no_snow(self) -> None:
         """One point's snow keeps the week snowy."""
         week = _week(

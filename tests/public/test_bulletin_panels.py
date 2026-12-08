@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from freezegun import freeze_time
 
 from apps.bulletins.services.bulletin_change import (
     BulletinState,
@@ -551,12 +552,45 @@ class TestResortBodySnowWeek:
         today = datetime.date(2026, 12, 8)
         rows = [
             SimpleNamespace(location_id=1, observed_on=today + datetime.timedelta(n))
-            for n in (-1, 0, 1)
+            for n in (-2, -1, 0, 1)
         ]
         week: defaultdict[int, list[Any]] = defaultdict(list)
-        yesterday: dict[int, Any] = {}
+        past: defaultdict[int, list[Any]] = defaultdict(list)
 
-        bulletin_panels._split_week(rows, today, week, yesterday)  # type: ignore[arg-type]
+        bulletin_panels._split_week(rows, today, week, past)  # type: ignore[arg-type]
 
-        assert yesterday[1] is rows[0]
-        assert week[1] == rows[1:]
+        assert past[1] == rows[:2]
+        assert week[1] == rows[2:]
+
+    @freeze_time("2026-12-08T12:00:00+00:00")
+    def test_the_backward_48_hours_reach_the_day_before_yesterday(self) -> None:
+        """The query reads two days back, so the 48 h total is whole."""
+        import datetime
+
+        from tests.factories import (
+            LocationFactory,
+            ResortFactory,
+            ResortLocationFactory,
+            WeatherFactory,
+        )
+
+        today = datetime.date(2026, 12, 8)
+        resort = ResortFactory.create()
+        location = LocationFactory.create(elevation_m=3000.0)
+        ResortLocationFactory.create(resort=resort, location=location, role="TOP")
+        for offset in (-2, -1, 0):
+            day = today + datetime.timedelta(days=offset)
+            WeatherFactory.create(
+                location=location,
+                observed_on=day,
+                snowfall_sum=24.0,
+                hourly=[
+                    {"time": f"{day.isoformat()}T{hour:02d}:00", "snowfall": 1.0}
+                    for hour in range(24)
+                ],
+            )
+
+        week = bulletin_panels.build_resort_body(resort, today)["snow_week"]
+
+        assert week is not None
+        assert week.last_48h_cm == 48.0
