@@ -5109,9 +5109,11 @@
     mapEl.dataset.weatherIconDir || '/static/icons/weather/snowdesk/';
   // Whether this set needs the canvas silhouette edge painted for it.
   const WEATHER_ICON_HALO = mapEl.dataset.weatherIconHalo !== 'false';
-  // Logical (CSS-pixel) footprint of the decoded icon — matches the
-  // forecast panel's day-strip icon (`w-8 h-8`).
-  const WEATHER_ICON_RASTER_SIZE = 27;
+  // Logical (CSS-pixel) footprint of the decoded icon. 34 rather than
+  // the 27 it was: at 27 the symbols were almost invisible on the pale
+  // winter terrain and under the danger tint (Hugo, Dec 2026), and the
+  // set's dark silhouette edge (bin/build-weather-icons) needs the room.
+  const WEATHER_ICON_RASTER_SIZE = 34;
   // The icon viewBox, and the box its ink actually occupies inside it.
   // Measured off the rendered alpha channel, not read off the markup.
   //
@@ -5546,8 +5548,8 @@
         // not the whole story: MapLibre
         // advances a row by `lineHeight * maxScale + imageOverhang`, where
         // the overhang is how far a tall inline image sticks out of its
-        // line box (`r[1] * scale - ONE_EM * s` in the shaper). The 27px
-        // symbol contributes 21 em-units of that on its own, so the rows
+        // line box (`r[1] * scale - ONE_EM * s` in the shaper). The 34px
+        // symbol contributes most of that on its own, so the rows
         // are already held apart whatever this says — an earlier 1.66,
         // picked on the belief that this property was what kept the
         // symbol off row 2, was paying for the same clearance twice and
