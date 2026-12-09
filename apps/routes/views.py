@@ -189,8 +189,7 @@ from apps.routes.services.ski_tours import (
 )
 from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import current_render
-from apps.suunto.services import has_connection as has_suunto_connection
-from apps.suunto.views import suunto_enabled
+from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
 from apps.trips.services.trips import (
     TripLimitReached,
     add_to_candidates,

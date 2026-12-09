@@ -19,6 +19,7 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
+from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
 from apps.suunto.client import SuuntoAuthExpired, SuuntoError, SuuntoTokens
@@ -139,6 +140,26 @@ class TestConnect:
     def test_post_is_refused(self, client: Client) -> None:
         client.force_login(UserFactory.create())
         assert client.post(reverse("suunto:connect")).status_code == 405
+
+    @pytest.mark.parametrize(
+        "setting",
+        [
+            "SUUNTO_CLIENT_ID",
+            "SUUNTO_CLIENT_SECRET",
+            "SUUNTO_TOKEN_ENCRYPTION_KEY",
+        ],
+    )
+    def test_unconfigured_goes_back_to_settings(
+        self, client: Client, mock_client: Any, settings: Settings, setting: str
+    ) -> None:
+        setattr(settings, setting, "")
+        client.force_login(UserFactory.create())
+
+        response = client.get(reverse("suunto:connect"))
+
+        assert response.status_code == 302
+        assert response["Location"] == f"{reverse('accounts:settings')}#devices"
+        mock_client.authorize_url.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -336,15 +357,22 @@ class TestSendGates:
         assert client.post(_send_url(route.uuid), **HTMX).status_code == 404
         mock_client.import_route.assert_not_called()
 
-    def test_no_connection_is_404(self, client: Client, mock_client: Any) -> None:
+    def test_no_connection_says_connect_again(
+        self, client: Client, mock_client: Any
+    ) -> None:
         user = UserFactory.create()
         route = RouteFactory.create(user=user)
         client.force_login(user)
 
-        assert client.post(_send_url(route.uuid), **HTMX).status_code == 404
+        response = client.post(_send_url(route.uuid), **HTMX)
+
+        assert response.status_code == 200
+        assert "Connect Suunto again" in response.content.decode()
         mock_client.import_route.assert_not_called()
 
-    def test_rate_limited_is_429(self, client: Client, mock_client: Any) -> None:
+    def test_rate_limited_says_try_again(
+        self, client: Client, mock_client: Any
+    ) -> None:
         connection = SuuntoConnectionFactory.create()
         route = RouteFactory.create(user=connection.user)
         client.force_login(connection.user)
@@ -352,7 +380,8 @@ class TestSendGates:
         with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
             response = client.post(_send_url(route.uuid), **HTMX)
 
-        assert response.status_code == 429
+        assert response.status_code == 200
+        assert "Try again" in response.content.decode()
         mock_client.import_route.assert_not_called()
 
 

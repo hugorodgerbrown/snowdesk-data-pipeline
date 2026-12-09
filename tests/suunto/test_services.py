@@ -9,6 +9,7 @@ retries — and what happens to the stored connection after each outcome.
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -44,6 +45,21 @@ def _client() -> MagicMock:
     client = MagicMock(spec=SuuntoClient)
     client.import_route.return_value = {"id": "r1"}
     return client
+
+
+@pytest.mark.django_db
+class TestSuuntoEnabled:
+    """The flag check the route menu and the views share."""
+
+    def test_follows_the_flag(self, rf: Any) -> None:
+        from waffle.testutils import override_flag
+
+        request = rf.get("/")
+        request.user = AnonymousUser()
+        with override_flag("suunto_route_sync", active=True):
+            assert services.suunto_enabled(request) is True
+        with override_flag("suunto_route_sync", active=False):
+            assert services.suunto_enabled(request) is False
 
 
 @pytest.mark.django_db
@@ -203,6 +219,53 @@ class TestSendOutcomes:
         assert client.refresh.call_count == 1
         assert client.import_route.call_count == 2
         assert not SuuntoConnection.objects.exists()
+
+    def test_a_401_after_a_refresh_does_not_refresh_again(self) -> None:
+        connection = SuuntoConnectionFactory.create(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        client = _client()
+        client.refresh.return_value = _tokens()
+        client.import_route.side_effect = SuuntoAuthExpired("401")
+
+        with pytest.raises(SuuntoAuthExpired):
+            services.send_route(connection, RouteFactory.create(), client)
+
+        assert client.refresh.call_count == 1
+        assert client.import_route.call_count == 1
+        assert not SuuntoConnection.objects.exists()
+
+    def test_a_refresh_done_meanwhile_is_reused(self) -> None:
+        # Another send refreshed the row after this one loaded it: the
+        # stored refresh token differs, so this send uses the new access
+        # token rather than spend the rotated refresh token again.
+        connection = SuuntoConnectionFactory.create(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        other = SuuntoConnection.objects.get(pk=connection.pk)
+        other.access_token = "theirs"
+        other.refresh_token = "rotated"
+        other.expires_at = timezone.now() + timedelta(hours=1)
+        other.save()
+        client = _client()
+
+        services.send_route(connection, RouteFactory.create(), client)
+
+        client.refresh.assert_not_called()
+        assert client.import_route.call_args.args[0] == "theirs"
+        assert SuuntoConnection.objects.exists()
+
+    def test_a_connection_removed_meanwhile_is_expired(self) -> None:
+        connection = SuuntoConnectionFactory.create(
+            expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        SuuntoConnection.objects.filter(pk=connection.pk).delete()
+        client = _client()
+
+        with pytest.raises(SuuntoAuthExpired):
+            services.send_route(connection, RouteFactory.create(), client)
+
+        client.refresh.assert_not_called()
 
     def test_a_refused_refresh_deletes_the_connection(self) -> None:
         connection = SuuntoConnectionFactory.create(

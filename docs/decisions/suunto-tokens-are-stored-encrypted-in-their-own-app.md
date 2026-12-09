@@ -16,7 +16,9 @@ small app of its own, and the OAuth tokens Suunto issues each reader are
 - `apps/suunto/crypto.py` encrypts with Fernet (`cryptography`, already a
   dependency). The key is the URL-safe base64 of the SHA-256 of
   `SUUNTO_TOKEN_ENCRYPTION_KEY`, so the setting can be any long random
-  string. It is read when used: an environment without it runs until
+  string. It must be generated (Render's Generate, or
+  `openssl rand -base64 48`), never a passphrase: SHA-256 is a fine
+  derivation only for a high-entropy input. It is read when used: an environment without it runs until
   something encrypts, then raises `ImproperlyConfigured`.
 - `SuuntoConnection` stores `access_token_encrypted` and
   `refresh_token_encrypted`; code reads and writes them only through the
@@ -27,8 +29,11 @@ small app of its own, and the OAuth tokens Suunto issues each reader are
   `SuuntoAuthExpired` for a 401 (and for a refused refresh grant) and
   `SuuntoError` for everything else.
 - `send_route` (`apps/suunto/services.py`) uploads the same document
-  Download GPX gives (`build_gpx`), refreshes when the token has expired and
-  once more on a 401, and retries once. When Suunto refuses the refresh
+  Download GPX gives (`build_gpx`) and refreshes at most once per send:
+  when the token has expired, or else on a 401, then retries once. The
+  refresh holds the row with `select_for_update`, and a send that finds the
+  stored refresh token already replaced uses the new tokens, so two
+  concurrent sends never spend a rotated refresh token twice. When Suunto refuses the refresh
   token, or a stored token cannot be decrypted, the connection is deleted
   so the reader is asked to connect again. Any other failure keeps it.
 - The send runs **on the request path**. It is one small upload the reader

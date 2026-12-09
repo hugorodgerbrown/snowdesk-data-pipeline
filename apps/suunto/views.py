@@ -37,18 +37,19 @@ import secrets
 from urllib.parse import urlencode
 from uuid import UUID
 
+from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_POST
 from django_ratelimit.decorators import ratelimit
-from waffle import flag_is_active
 
 from apps.core.decorators import require_htmx
 from apps.routes.models import Route
 from apps.suunto import services
 from apps.suunto.client import SuuntoAuthExpired, SuuntoClient, SuuntoError
 from apps.suunto.models import SuuntoConnection
+from apps.suunto.services import suunto_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -65,21 +66,6 @@ _SEND_RATE = "10/m"
 SENT = "sent"
 FAILED = "failed"
 EXPIRED = "expired"
-
-
-def suunto_enabled(request: HttpRequest) -> bool:
-    """Return whether the Suunto feature is on for this request.
-
-    Args:
-        request: The incoming request.
-
-    Returns:
-        True when the ``suunto_route_sync`` flag covers it.
-
-    """
-    # The literal name, not a constant: tests/core/services/
-    # test_waffle_manifest_call_sites.py finds call sites by their literal.
-    return bool(flag_is_active(request, "suunto_route_sync"))
 
 
 def _require_flag(request: HttpRequest) -> None:
@@ -134,6 +120,15 @@ def suunto_connect(request: HttpRequest) -> HttpResponse:
     _require_flag(request)
     if not request.user.is_authenticated:
         return _sign_in_redirect()
+    if not (
+        settings.SUUNTO_CLIENT_ID
+        and settings.SUUNTO_CLIENT_SECRET
+        and settings.SUUNTO_TOKEN_ENCRYPTION_KEY
+    ):
+        # Checked here, before the reader spends a code at Suunto that the
+        # callback could not then store.
+        logger.error("suunto: connect refused, credentials are not configured")
+        return HttpResponseRedirect(_devices_url())
     state = secrets.token_urlsafe(32)
     request.session[_STATE_SESSION_KEY] = state
     url = SuuntoClient().authorize_url(_redirect_uri(request), state)
@@ -167,7 +162,8 @@ def suunto_callback(request: HttpRequest) -> HttpResponse:
         logger.info(
             "suunto: user %s returned without connecting: %s",
             request.user.pk,
-            request.GET.get("error", "")[:100],
+            # repr, so a crafted value cannot forge a log line.
+            repr(request.GET.get("error", "")[:100]),
         )
         return HttpResponseRedirect(_devices_url())
 
@@ -227,9 +223,10 @@ def suunto_send(request: HttpRequest, uuid: UUID) -> HttpResponse:
     Errors:
         400 — non-HTMX request.
         403 — anonymous request.
-        404 — the flag is off; the route is not the reader's; or the reader
-              has no Suunto connection (the menu offered Connect Suunto).
-        429 — rate limit exceeded.
+        404 — the flag is off, or the route is not the reader's.
+
+    Rate-limited, or with no connection left, the answer is still a toast:
+    "Not sent. Try again." or "Not sent. Connect Suunto again."
 
     Args:
         request: The HTMX POST from the route menu.
@@ -244,17 +241,18 @@ def suunto_send(request: HttpRequest, uuid: UUID) -> HttpResponse:
         return HttpResponse("Authentication required.", status=403)
     # After the auth check: the limiter keys on ``user``, as route_create's.
     if getattr(request, "limited", False):
-        return HttpResponse(
-            "Rate limit exceeded — please wait before sending another route.",
-            status=429,
-        )
+        # A toast, at 200, because htmx swaps only a 2xx and the reader
+        # would otherwise see nothing happen.
+        return _send_toast(request, FAILED)
     try:
         route = Route.objects.for_user(request.user).get(uuid=uuid)
     except Route.DoesNotExist:
         return HttpResponse("Route not found.", status=404)
     connection = SuuntoConnection.objects.for_user(request.user).first()
     if connection is None:
-        return HttpResponse("Suunto is not connected.", status=404)
+        # The menu was drawn while connected and Suunto has since been
+        # disconnected (in Settings, or by an expired sign-in): say so.
+        return _send_toast(request, EXPIRED)
 
     try:
         services.send_route(connection, route)
@@ -264,6 +262,20 @@ def suunto_send(request: HttpRequest, uuid: UUID) -> HttpResponse:
         outcome = FAILED
     else:
         outcome = SENT
+    return _send_toast(request, outcome)
+
+
+def _send_toast(request: HttpRequest, outcome: str) -> HttpResponse:
+    """Render the send toast naming ``outcome``.
+
+    Args:
+        request: The send request.
+        outcome: ``SENT``, ``FAILED`` or ``EXPIRED``.
+
+    Returns:
+        ``suunto/partials/_send_toast.html``, at 200.
+
+    """
     return render(
         request,
         "suunto/partials/_send_toast.html",

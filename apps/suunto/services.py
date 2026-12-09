@@ -20,8 +20,10 @@ route with neither, which Snowdesk shows as "Untitled route", is exported
 by ``build_gpx`` as ``route-<uuid>``; the copy sent to Suunto carries the
 name the reader sees instead. Download GPX is unchanged.
 
-TOKENS. A send refreshes first when the stored access token has expired,
-and refreshes once more if Suunto answers 401 anyway, then retries once.
+TOKENS. A send refreshes at most once: first when the stored access token
+has expired, otherwise when Suunto answers 401, then retries once. The
+refresh locks the row, so concurrent sends never spend a rotated refresh
+token twice.
 Refreshed tokens are saved. When Suunto refuses the refresh token itself —
 or the stored tokens cannot be decrypted, because the key was rotated —
 the connection is deleted and ``SuuntoAuthExpired`` raised, so the Settings
@@ -40,7 +42,10 @@ from typing import TYPE_CHECKING, Any
 # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 from xml.sax.saxutils import escape
 
+from django.db import transaction
+from django.http import HttpRequest
 from django.utils.translation import gettext
+from waffle import flag_is_active
 
 from apps.routes.services.gpx_export import build_gpx
 from apps.routes.services.track_render import recording_label
@@ -54,6 +59,24 @@ if TYPE_CHECKING:
     from apps.routes.models import Route
 
 logger = logging.getLogger(__name__)
+
+
+def suunto_enabled(request: HttpRequest) -> bool:
+    """Return whether the Suunto feature is on for this request.
+
+    Here rather than in the views so ``apps.routes`` reads it without
+    importing a view module.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        True when the ``suunto_route_sync`` flag covers it.
+
+    """
+    # The literal name, not a constant: tests/core/services/
+    # test_waffle_manifest_call_sites.py finds call sites by their literal.
+    return bool(flag_is_active(request, "suunto_route_sync"))
 
 
 def has_connection(user: "User | Any") -> bool:
@@ -151,6 +174,10 @@ def _expire(connection: SuuntoConnection, reason: str) -> SuuntoAuthExpired:
     return SuuntoAuthExpired(f"Suunto connection removed: {reason}.")
 
 
+class _RefreshRefused(Exception):
+    """Suunto will not refresh this connection; it must be deleted."""
+
+
 def _refresh(connection: SuuntoConnection, client: SuuntoClient) -> str:
     """Refresh a connection's tokens, save them, and return the new access.
 
@@ -167,14 +194,73 @@ def _refresh(connection: SuuntoConnection, client: SuuntoClient) -> str:
         SuuntoError: Suunto could not be reached; the connection is kept.
 
     """
+    # The row is locked for the refresh, so two sends that both find the
+    # token expired refresh it once between them. Without the lock, the
+    # second would present a refresh token Suunto has already rotated, be
+    # refused, and delete a connection that is in fact fine.
+    try:
+        with transaction.atomic():
+            return _refresh_under_lock(connection, client)
+    except _RefreshRefused as refused:
+        # Deleted only now, outside the transaction the exception rolled back.
+        raise _expire(connection, str(refused)) from None
+
+
+def _refresh_under_lock(connection: SuuntoConnection, client: SuuntoClient) -> str:
+    """Lock the connection's row, then refresh it unless another send has.
+
+    Args:
+        connection: The connection.
+        client: The Suunto client.
+
+    Returns:
+        The access token to use.
+
+    Raises:
+        _RefreshRefused: The refresh token was refused or is unreadable.
+        SuuntoAuthExpired: The connection was removed meanwhile.
+        SuuntoError: Suunto could not be reached; the connection is kept.
+
+    """
+    locked = (
+        SuuntoConnection.objects.select_for_update().filter(pk=connection.pk).first()
+    )
+    if locked is None:
+        raise SuuntoAuthExpired("Suunto connection already removed.")
+    if locked.refresh_token_encrypted != connection.refresh_token_encrypted:
+        # Another request refreshed while this one waited: use its tokens.
+        connection.refresh_from_db()
+        try:
+            return connection.access_token
+        except TokenDecryptionError:
+            raise _RefreshRefused("stored access token unreadable") from None
+    return _refresh_locked(connection, client)
+
+
+def _refresh_locked(connection: SuuntoConnection, client: SuuntoClient) -> str:
+    """Refresh a connection whose row the caller holds locked.
+
+    Args:
+        connection: The connection.
+        client: The Suunto client.
+
+    Returns:
+        The new access token.
+
+    Raises:
+        _RefreshRefused: Suunto refused the refresh token, or it cannot be
+            decrypted.
+        SuuntoError: Suunto could not be reached; the connection is kept.
+
+    """
     try:
         refresh_token = connection.refresh_token
     except TokenDecryptionError:
-        raise _expire(connection, "stored refresh token unreadable") from None
+        raise _RefreshRefused("stored refresh token unreadable") from None
     try:
         tokens = client.refresh(refresh_token)
     except SuuntoAuthExpired:
-        raise _expire(connection, "refresh refused") from None
+        raise _RefreshRefused("refresh refused") from None
     connection.access_token = tokens.access_token
     connection.refresh_token = tokens.refresh_token
     connection.expires_at = tokens.expires_at
@@ -215,7 +301,8 @@ def send_route(
     client = client or SuuntoClient()
     document = suunto_gpx(route)
 
-    if connection.is_expired:
+    refreshed = connection.is_expired
+    if refreshed:
         access = _refresh(connection, client)
     else:
         try:
@@ -226,8 +313,10 @@ def send_route(
     try:
         answer = client.import_route(access, document)
     except SuuntoAuthExpired:
-        # One refresh and one retry. A second 401 on a token Suunto has just
-        # issued means the reader's consent is gone, not that it is stale.
+        # One refresh per send. A 401 on a token Suunto has just issued
+        # means the reader's consent is gone, not that it is stale.
+        if refreshed:
+            raise _expire(connection, "import refused after refresh") from None
         access = _refresh(connection, client)
         try:
             answer = client.import_route(access, document)
