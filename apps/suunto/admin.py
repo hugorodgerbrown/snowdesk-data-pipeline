@@ -1,0 +1,57 @@
+"""
+apps/suunto/admin.py — Django admin registration for the suunto app (SNOW-1535).
+
+``SuuntoConnectionAdmin`` lets staff see who has a Suunto account connected
+and remove a connection, nothing more. The token columns are excluded from
+every view — the change form, the list and search — because a token, even
+encrypted, is a credential for somebody else's Suunto account and staff
+have no use for it. There is no add: a connection is made only by the
+reader's own OAuth consent.
+"""
+
+import logging
+
+from django.contrib import admin
+from django.http import HttpRequest
+
+from .models import SuuntoConnection
+
+logger = logging.getLogger(__name__)
+
+
+@admin.register(SuuntoConnection)
+class SuuntoConnectionAdmin(admin.ModelAdmin):
+    """Read-only admin view for SuuntoConnection that never shows a token."""
+
+    list_display = ["user", "username", "expires_at", "created_at"]
+    list_select_related = ["user"]
+    search_fields = ["user__email", "username"]
+    fields = ["user", "username", "expires_at", "uuid", "created_at", "updated_at"]
+    readonly_fields = fields
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse add: only the reader's own consent makes a connection.
+
+        Args:
+            request: The admin request.
+
+        Returns:
+            Always False.
+
+        """
+        return False
+
+    def has_change_permission(
+        self, request: HttpRequest, obj: SuuntoConnection | None = None
+    ) -> bool:
+        """Refuse change: every field is Suunto's or the reader's.
+
+        Args:
+            request: The admin request.
+            obj: The connection, if any.
+
+        Returns:
+            Always False.
+
+        """
+        return False

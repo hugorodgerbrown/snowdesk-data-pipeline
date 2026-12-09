@@ -213,6 +213,25 @@ def _no_live_fivebar(settings: Settings) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_live_suunto(settings: Settings) -> None:
+    """Pin Suunto's settings to test values (SNOW-1535).
+
+    The hosts point at the closed discard port, so an unmocked call fails
+    at once rather than reaching Suunto, and the credentials are fixed test
+    strings rather than whatever a developer's ``.env`` holds. The
+    encryption key is set so ``SuuntoConnectionFactory`` can store tokens;
+    a test of the missing-key path overrides it.
+    """
+    settings.SUUNTO_API_BASE_URL = LIVE_HOST_STUBS["SUUNTO_API_BASE_URL"]
+    settings.SUUNTO_AUTH_BASE_URL = LIVE_HOST_STUBS["SUUNTO_AUTH_BASE_URL"]
+    settings.SUUNTO_CLIENT_ID = "test-client"
+    settings.SUUNTO_CLIENT_SECRET = "test-secret"
+    settings.SUUNTO_SUBSCRIPTION_KEY = "test-subscription-key"
+    settings.SUUNTO_TOKEN_ENCRYPTION_KEY = "test-encryption-key"
+    settings.SUUNTO_ROUTE_ACTIVITY_IDS = []
+
+
+@pytest.fixture(autouse=True)
 def _no_live_terrain_origin(settings: Settings) -> None:
     """Guarantee no test run reaches the terrain tile origin (SNOW-910).
 
