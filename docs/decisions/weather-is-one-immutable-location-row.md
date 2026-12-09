@@ -1,8 +1,8 @@
 ---
 name: weather-is-one-immutable-location-row
-description: Weather: one row per (Location, observed_on), final once past; forecast_on, lead_days, hourly per row; WeatherQuerySet.window
+description: Weather: one row per (Location, observed_on), final once past; lead_days, hourly; WeatherQuerySet.window; ForecastRecord per-run history
 status: current
-last-reviewed: 2026-11-01
+last-reviewed: 2026-12-09
 ---
 
 # Weather is one immutable row per location per day (SNOW-757)
@@ -73,13 +73,23 @@ Open-Meteo returns the full seven-day hourly block in the one request, so
 this costs no API call, only storage (about 5.6 KB a row). A row without
 one is a row written without it, which every reader still tolerates.
 
-**Convergence history is deliberately not kept** (Hugo, 1 Nov 2026). What
-D-6 said about a day is overwritten by D-5. Until SNOW-1337 a row carried a
-`forecast[]` list of the six days after it as known on it, so the history
-sat in seven copies of each day across seven rows — most of the table's
-161 MB, read by nothing but the outlook. If the convergence is ever wanted
-it is a one-off deep dive against Open-Meteo's historical-forecast API,
-not a stored series.
+**Convergence history is kept, slim** (SNOW-1640, Hugo, 9 Dec 2026). What
+D-6 said about a day is still overwritten by D-5 *on the `Weather` row*,
+and the hourly history stays dropped. But each run also writes a
+`ForecastRecord` per day ahead: six daily scalars (new snow, rain, lowest
+freezing level, minimum temperature, strongest gust, main wind direction),
+one row per (location, `forecast_on`, `observed_on`), kept 365 days from its
+run and pruned by `fetch_weather --commit`. About 4,800 rows a day, roughly
+150–200 MB at the cap.
+
+This replaces the 1 Nov 2026 rule that kept no convergence history at all.
+That rule predates storm prediction: it was right while nothing read the
+history. Inferring an incoming storm needs to know how early the forecast
+saw one and whether it held, run after run, and that can only be measured
+from what each run said. Until SNOW-1337 a row carried a `forecast[]` list
+of the six days after it, so the history sat in seven copies of each day's
+*hourly* series — most of the table's 161 MB, read by nothing but the
+outlook. The slim record keeps a few numbers per day instead.
 
 ## Why
 

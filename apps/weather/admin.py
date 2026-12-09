@@ -29,6 +29,10 @@ JSON instead, on every row rather than only past ones.
 ``SnowOutlookAdmin`` (SNOW-1575) lists the powder alert's forecast history.
 Every field is read-only: a row records what one fetch said, and the alert
 compares the last two, so a hand edit would forge a forecast.
+
+``ForecastRecordAdmin`` (SNOW-1640) lists each run's slim forecast. It
+refuses add, change and delete: only a fetch writes a record and only
+``fetch_weather`` prunes one.
 """
 
 import json
@@ -40,7 +44,7 @@ from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from .models import SnowOutlook, Weather
+from .models import ForecastRecord, SnowOutlook, Weather
 
 logger = logging.getLogger(__name__)
 
@@ -248,4 +252,44 @@ class SnowOutlookAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         """Refuse a hand-made outlook: only a fetch writes one."""
+        return False
+
+
+@admin.register(ForecastRecord)
+class ForecastRecordAdmin(admin.ModelAdmin):
+    """Admin view for ForecastRecord, one run's slim forecast for one day (SNOW-1640).
+
+    Read-only: only a fetch writes a record and only ``fetch_weather``
+    prunes one.
+    """
+
+    list_display = [
+        "location",
+        "observed_on",
+        "lead_days",
+        "forecast_on",
+        "snowfall_cm",
+        "rain_mm",
+        "freezing_level_min_m",
+    ]
+    list_select_related = ["location"]
+    list_filter = ["observed_on", "lead_days"]
+    search_fields = ["location__name", "location__short_id"]
+    raw_id_fields = ["location"]
+    ordering = ["-observed_on", "lead_days"]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field: a record is never edited by hand."""
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made record: only a fetch writes one."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: a record is what the forecast said, as it said it."""
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse a delete: only fetch_weather prunes records."""
         return False

@@ -879,6 +879,11 @@ counts. The register tallies
 `stations_created`, `stations_updated`, `stations_deleted` and
 `stations_linked` beside `enqueued`, `already_queued` and `failed`.
 
+**It also prunes old forecast records** (SNOW-1640). Each run's
+`ForecastRecord` rows are kept 365 days from their run. `--commit` deletes
+the expired ones across every location, including one no longer fetched,
+and a read-only run counts them. Tallied as `forecast_records_pruned`.
+
 **An observation-only location is excluded.** A field report must not mint a
 billable forecast call, and must never raise a forecast panel on a public
 surface. The boundary is `LocationQuerySet.active()`, asserted in
@@ -907,6 +912,26 @@ which also carries the Open-Meteo cost this command's cadence implies.
 ```bash
 uv run python manage.py fetch_weather           # preview (counts)
 uv run python manage.py fetch_weather --commit  # mirror and enqueue
+```
+
+### `forecast_history` — how a storm built up in the forecast
+
+SNOW-1640. For each forecast day (today and the six after it, or `--day`),
+prints for each lead day from six out to the day itself how many ski
+resorts the forecast then had at or above `--threshold` cm (default 20), in
+`--country` (default CH): `N of M resorts`. Each resort is counted once, at
+its Mid, else the resort itself (its Base link, else its pin) —
+`resort_count_points`. M is the resorts with a fetched point; one with a
+point but no record at a lead is shown as "without a forecast" and left out
+of N; resorts with no point are counted once in the footer. Reads
+`ForecastRecord`, which `fetch_station_task` writes on every live fetch.
+
+Read-only, `mcp_runnable`, tallies `days` and `resorts`. No row loop: it
+aggregates one query of records into counts (exempt from `iterate_rows`).
+
+```bash
+uv run python manage.py forecast_history
+uv run python manage.py forecast_history --day 2026-12-11 --threshold 30 --country AT
 ```
 
 ### `send_bulletin_alerts` — tell each person what changed in their places

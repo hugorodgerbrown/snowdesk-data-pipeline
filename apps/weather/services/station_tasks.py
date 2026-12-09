@@ -8,7 +8,8 @@ through ``apps.core.command_tasks.enqueue_each``, one task per unit:
       One station's live forecast, today to six days ahead, written to
       ``SourceWeather`` and applied into ``Weather`` in one transaction,
       which also records the location's ``SnowOutlook`` (SNOW-1575): the
-      one write path for the powder alert's history.
+      one write path for the powder alert's history; and its
+      ``ForecastRecord`` rows (SNOW-1640), the slim record of each run.
       Today is read when the task runs, not when it was enqueued, so a
       task that waited past midnight fetches the day it runs on.
 
@@ -53,6 +54,7 @@ from apps.ingest.public import (
 from apps.locations.services.elevation import OPEN_METEO, OPEN_METEO_BACK_OFF_S
 from apps.weather.models import Weather
 from apps.weather.services.backfill import apply_backfilled_row
+from apps.weather.services.forecast_record import record_forecast
 from apps.weather.services.reference import apply_source_weather
 from apps.weather.services.snow_outlook import record_outlook
 
@@ -133,6 +135,9 @@ def fetch_station_task(station_pk: int, delay_s: float = 0.0) -> dict[str, int] 
             # transaction, so a failed apply leaves no outlook behind.
             if applied:
                 record_outlook(applied[0].location, max(w.fetched_at for w in applied))
+                # SNOW-1640: a slim record of this run, in the same
+                # transaction, so a failed apply leaves no record behind.
+                record_forecast(applied[0].location, applied)
     except requests.RequestException as exc:
         if (
             isinstance(exc, requests.HTTPError)

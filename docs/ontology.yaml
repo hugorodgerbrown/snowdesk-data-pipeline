@@ -256,6 +256,12 @@ concepts:
     rel: {about: Location}
     note: Fetched only for fetched() (curated) locations. Anything else — a listed place or an uncurated resort included — borrows one.
 
+  ForecastRecord:
+    is: What one run of the weather fetch forecast for one Location on one day ahead, reduced to six daily numbers (new snow, rain, lowest freezing level, minimum temperature, strongest gust, main wind direction). Kept a year from its run, so a storm's lead time and persistence can be measured.
+    code: apps.weather.models.ForecastRecord (location, forecast_on, observed_on)
+    rel: {about: Location, summarises: Weather}
+    note: Written only by a live fetch (fetch_station_task), never by a backfill. A resort is counted at its Mid, else the resort itself (its Base, else its pin) — resort_count_points.
+
   BorrowedForecast:
     is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, an uncurated resort's Base, a meeting point, a route's start — always named with its height and distance.
 

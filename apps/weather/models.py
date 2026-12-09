@@ -10,6 +10,10 @@ Defines the two models the Open-Meteo domain needs:
   kept for ``OUTLOOK_RETENTION``, so the powder alert can ask whether two
   forecast updates in a row agree: ``Weather`` is refined in place and
   keeps only the latest.
+* ``ForecastRecord`` — a slim daily summary of what one day's fetch
+  forecast for one ``Location`` on one day ahead (SNOW-1640). One row per
+  ``(location, forecast_on, observed_on)``, kept a year, so a storm's lead
+  time and persistence can be measured after the fact.
 
 **One row per day, created ahead and refined** (SNOW-1337). Each fetch
 covers today and the six days after it and writes one row for each: a day's
@@ -20,7 +24,8 @@ fetch that last wrote the row, so its lead time is
 ``observed_on - forecast_on``: six on creation, zero on the day, and zero
 on every past row. No row holds a list of later days: the outlook from any
 day is simply the next rows for that place. What the forecast for a day
-said at six days out is not retained (Hugo, 2026-11-01).
+said at six days out is not kept on the row; ``ForecastRecord`` keeps a
+slim daily summary of it instead (SNOW-1640, Hugo 2026-12-09).
 
 **A past row is immutable.** Rewriting it would silently replace what we
 said on the day with something else. The rule is enforced in
@@ -479,6 +484,142 @@ class SnowOutlook(BaseModel):
         total = "-" if self.total_48h_cm is None else f"{self.total_48h_cm:g}"
         when = f"{self.fetched_at:%Y-%m-%d %H:%M}"
         return f"SnowOutlook({self.location_id}, {when}, {total} cm)"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# ForecastRecord (SNOW-1640)
+# ---------------------------------------------------------------------------
+
+
+class ForecastRecordQuerySet(models.QuerySet["ForecastRecord"]):
+    """Custom queryset for ForecastRecord."""
+
+    def expired(self, today: date | None = None) -> "ForecastRecordQuerySet":
+        """Return the records whose run is older than the retention window.
+
+        A record's age is its run date, ``forecast_on``: a run is kept
+        ``FORECAST_RECORD_RETENTION_DAYS`` days, then pruned.
+
+        Args:
+            today: The day to measure from. Defaults to the local date.
+
+        Returns:
+            The expired records.
+
+        """
+        today = today or timezone.localdate()
+        cutoff = today - timedelta(days=FORECAST_RECORD_RETENTION_DAYS)
+        return self.filter(forecast_on__lt=cutoff)
+
+    def for_days(self, days: "Iterable[date]") -> "ForecastRecordQuerySet":
+        """Return the records forecasting any of ``days``.
+
+        Args:
+            days: The forecast days (``observed_on``) to keep.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(observed_on__in=list(days))
+
+
+# How long a run's records are kept, in days: one season (Hugo, 2026-12-09).
+FORECAST_RECORD_RETENTION_DAYS = 365
+
+
+class ForecastRecord(BaseModel):
+    """What one day's fetch forecast for one place on one day ahead (SNOW-1640).
+
+    ``Weather`` keeps only the latest forecast for a day, refined in place,
+    so what the forecast said four days out is gone by the day itself. This
+    keeps a slim daily summary of every run: one row per ``(location,
+    forecast_on, observed_on)``, refined by later fetches on the same
+    ``forecast_on`` and frozen once that day has passed. No hourly data.
+
+    Written by ``apps.weather.services.forecast_record.record_forecast`` in
+    ``fetch_station_task``'s transaction; pruned a year after its run by
+    ``fetch_weather --commit``. Every scalar is nullable: it is null when
+    the forecast carried nothing to derive it from.
+    """
+
+    location = models.ForeignKey(
+        "locations.Location",
+        on_delete=models.CASCADE,
+        related_name="forecast_records",
+        help_text="The forecast point this record is for.",
+    )
+    forecast_on = models.DateField(
+        help_text="The local day of the fetch that wrote this record (the run).",
+    )
+    observed_on = models.DateField(
+        help_text="The day this record forecasts.",
+    )
+    lead_days = models.SmallIntegerField(
+        help_text="observed_on - forecast_on, in days: 0 on the day, 6 a week out.",
+    )
+    snowfall_cm = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Forecast new snow for the day, in cm.",
+    )
+    rain_mm = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Forecast rain for the day, in mm: each hour's precipitation less "
+            "the water its snowfall accounts for."
+        ),
+    )
+    freezing_level_min_m = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The day's lowest hourly freezing level, in metres.",
+    )
+    temperature_min_c = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The day's minimum air temperature at 2 m, in °C.",
+    )
+    gust_max_kmh = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The day's strongest gust at 10 m, in km/h.",
+    )
+    wind_direction_deg = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The day's main wind direction (from), in degrees: the "
+            "speed-weighted vector mean of the hourly directions."
+        ),
+    )
+
+    objects = ForecastRecordQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        unique_together = [("location", "forecast_on", "observed_on")]
+        indexes = [
+            models.Index(
+                fields=["observed_on", "lead_days"], name="forecast_record_day_lead"
+            ),
+            models.Index(fields=["forecast_on"], name="forecast_record_run"),
+        ]
+
+    def to_string(self) -> str:
+        """Return ``ForecastRecord(<location pk>, <day> at D-<lead>, <snow> cm)``."""
+        snow = "-" if self.snowfall_cm is None else f"{self.snowfall_cm:g}"
+        return (
+            f"ForecastRecord({self.location_id}, {self.observed_on} at "
+            f"D-{self.lead_days}, {snow} cm)"
+        )
 
     def __str__(self) -> str:
         """Return a human-readable representation."""
