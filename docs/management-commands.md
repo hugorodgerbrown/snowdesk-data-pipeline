@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-08
+last-reviewed: 2026-12-09
 ---
 
 # Management commands
@@ -947,22 +947,34 @@ band, 2,000–2,500 m by default (`--min-elevation`, `--max-elevation`); a
 square with none gives no point. Each point's country is its avalanche
 region's, blank outside every region.
 
-Dry run by default: it still asks for the heights, which is how it counts,
-but writes nothing. `--commit` upserts each `GridPoint` on its coordinate
-and leaves an unchanged one alone, so a second run writes nothing. A point
-a narrower band no longer chooses is not deleted. Tallies `cells`,
-`points_found` and `points_written`. A 429 or an outage opens the
-`open-meteo` breaker and fails the run before anything is written.
+Dry run by default: it walks every square inline and still asks for the
+heights, which is how it counts, but writes nothing. Tallies `cells` and
+`points_found`. A 429 or an outage opens the `open-meteo` breaker and fails
+the run.
 
-Not `mcp_runnable`: it is a one-off per environment, a `Deploy-Step:` on
-production and run by hand on staging, and its ~450 paced elevation
-requests hold the worker for several minutes. See
-[why the grid is not a Location](decisions/the-storm-grid-is-not-a-location.md).
+`--commit` only enqueues (rule 7): one `generate_grid_row_task`
+(`apps/weather/services/grid_tasks.py`) per latitude row of squares, 56
+in all, through `enqueue_each`, staggered by the widest row's requests on
+the `open-meteo` slot. It asks nothing itself and tallies `cells`
+(computed), `enqueued`, `already_queued` and `failed`. Each task looks its
+row's samples up a hundred to a request, chooses and resolves its points
+(`apps/weather/services/storm_grid.py`) and upserts them in one
+transaction: an unchanged point is left alone, so a second run writes
+nothing, and a point a narrower band no longer chooses is not deleted. A
+429 or an outage opens the breaker, fails that row's task with nothing of
+the row written, and every later row task returns at once; run the
+command again to fill the rows left.
+
+`mcp_runnable`: on production `run_command` with `commit: true` enqueues
+the rows and returns in seconds (the dry run walks the grid's ~450 paced
+requests on the worker, a couple of minutes). Staging's `run_command`
+refuses, because its tasks run inline, so staging runs it from a shell.
+See [why the grid is not a Location](decisions/the-storm-grid-is-not-a-location.md).
 
 ```bash
 uv run python manage.py generate_storm_grid               # count the points
 uv run python manage.py generate_storm_grid --min-elevation 1800 --max-elevation 2400
-uv run python manage.py generate_storm_grid --commit      # write the grid
+uv run python manage.py generate_storm_grid --commit      # enqueue a task per row
 ```
 
 ### `fetch_storm_grid` — the storm grid's daily forecast
