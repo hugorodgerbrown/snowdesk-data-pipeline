@@ -63,6 +63,7 @@ from apps.routes.services.pending_uploads import (
     signin_url as upload_signin_url,
 )
 from apps.routes.services.shares import pending_tokens
+from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -297,6 +298,9 @@ def map_page(request: HttpRequest) -> HttpResponse:
       ``reload_roundel_always`` — True while the ``map_reload_roundel``
                                 switch keeps the header's reload roundel on
                                 show (SNOW-1624).
+      ``gpx_download_enabled`` / ``suunto_send_enabled`` /
+      ``suunto_connected`` — the route sheet's Download GPX and Suunto
+                                items (see ``_route_rail_menu_context``).
 
     Args:
         request: The incoming HTTP request.
@@ -364,6 +368,9 @@ def map_page(request: HttpRequest) -> HttpResponse:
     }
     favourites_ctx = _favourites_context(request)
     routes_ctx = _routes_context(request)
+    route_rail_menu_ctx = _route_rail_menu_context(
+        request, gpx_download_enabled=routes_ctx["route_drawing_enabled"]
+    )
     downloads_ctx = _downloads_context(request)
     community_reports_ctx = _community_reports_context(request)
     weather_ctx = _weather_overlay_context()
@@ -388,6 +395,7 @@ def map_page(request: HttpRequest) -> HttpResponse:
             **report_ctx,
             **favourites_ctx,
             **routes_ctx,
+            **route_rail_menu_ctx,
             **downloads_ctx,
             **community_reports_ctx,
             **weather_ctx,
@@ -1012,6 +1020,48 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
             reverse("accounts:sign_in"),
             urlencode({"next": f"{reverse('public:map')}?panel=routes"}),
         ),
+    }
+
+
+def _route_rail_menu_context(
+    request: HttpRequest, *, gpx_download_enabled: bool
+) -> dict[str, bool]:
+    """Return the flags the route sheet's "…" menu decides its items by.
+
+    The same three the Saved routes row's menu reads
+    (``apps.routes.views._route_row_menu_context``), so the two menus offer
+    Download GPX and the Suunto item on the same terms (design-system rule
+    4). The rail is rendered once for the page, not per route, so these are
+    the reader's, not a route's: static/js/route_rail.js writes the open
+    route's uuid onto the items and hides them for a route the reader does
+    not own.
+
+    On this page alone, not in ``_routes_context``: the rail is drawn only
+    by the map (public/partials/_map_embed.html).
+
+    Args:
+        request: The incoming request.
+        gpx_download_enabled: The ``route_drawing`` flag, already read by
+            ``_routes_context`` (``route_drawing_enabled``), so it is not
+            read twice.
+
+    Returns:
+        ``gpx_download_enabled``, ``suunto_send_enabled`` (the
+        ``suunto_route_sync`` flag) and ``suunto_connected`` (whether the
+        reader has Suunto connected; asked only with the flag on, so a
+        reader outside it pays no query).
+
+    A signed-out reader owns no route, so every owner item is hidden for
+    them whatever the flag says: the flag is not read for them at all,
+    which keeps a cold-cache flag lookup off the most-visited page's
+    anonymous request (perf/query_counts.txt).
+
+    """
+    suunto = request.user.is_authenticated and suunto_enabled(request)
+    return {
+        "gpx_download_enabled": bool(gpx_download_enabled),
+        "suunto_send_enabled": suunto,
+        "suunto_connected": suunto and has_suunto_connection(request.user),
     }
 
 

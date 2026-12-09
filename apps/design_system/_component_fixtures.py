@@ -3293,6 +3293,11 @@ _ROUTE_RAIL_SHELL: dict[str, Any] = {
     "route_share_url_template": "/routes/__UUID__/share/",
     "route_delete_url_template": "/routes/partials/__UUID__/delete/",
     "route_name_max_length": Route._meta.get_field("name").max_length,
+    # Every item: Download GPX and Send to Suunto, as an owned route has
+    # them for a connected reader inside both flags.
+    "gpx_download_enabled": True,
+    "suunto_send_enabled": True,
+    "suunto_connected": True,
     "static": True,
 }
 

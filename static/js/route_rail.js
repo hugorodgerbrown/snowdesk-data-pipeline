@@ -113,6 +113,19 @@
  * for it, so its menu holds the zoom items alone, and its Save — `options.claim`, the control map.js builds — sits in the
  * identity block (`[data-route-rail-claim]`), where the recipient lands.
  *
+ * DOWNLOAD GPX AND SEND TO SUUNTO (Hugo, 2026-12-09). Two more owner items,
+ * after Share, each rendered only behind its flag (the routes row's
+ * terms; templates/includes/_route_rail_menu_items.html). Download GPX is
+ * a `download` link whose href is written from routes:gpx for the open
+ * route. Send to Suunto posts to suunto:send for the open route, as Delete
+ * posts, and puts the toast the server answers into the page's
+ * `#suunto-send-toast`: through htmx's own swap where htmx is loaded, so
+ * static/js/overlays.js arms its auto-dismiss on `htmx:load`, and by hand
+ * with that same event announced where it is not. The item is disabled
+ * while a send is in flight and while offline, and a failed send leaves
+ * it ready to try again. Connect Suunto, without a connection, is a plain
+ * link to Settings.
+ *
  * EDIT ROUTE AND RESTORE ORIGINAL (SNOW-1536). Two more owner items, between
  * Share and Rename. Edit route hands the open route's feature and its placed
  * point to window.pwaRouteEdit (static/js/route_edit.js), which shows the
@@ -255,6 +268,7 @@
     'rename-failed': "That name couldn't be saved. Try again.",
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
+    'suunto-failed': 'Not sent. Try again.',
     'terrain-of': '%(index)s of %(count)s',
     'terrain-span': '%(from)s → %(to)s',
     'terrain-deg': '%(value)s°',
@@ -304,6 +318,16 @@
     : null;
   var actionsEl = rail.querySelector('[data-route-rail-actions]');
   var planTripEl = rail.querySelector('[data-route-rail-plan-trip]');
+  // Hugo, 2026-12-09: Download GPX and Send to Suunto, each present only
+  // behind its flag.
+  var gpxEl = rail.querySelector('[data-route-rail-gpx]');
+  var suuntoSendEl = /** @type {HTMLButtonElement|null} */ (
+    rail.querySelector('[data-route-rail-suunto-send]')
+  );
+  var GPX_URL_TEMPLATE = rail.dataset.routeGpxUrlTemplate || '';
+  var SUUNTO_SEND_URL_TEMPLATE = rail.dataset.routeSuuntoSendUrlTemplate || '';
+  /** Whether a Send to Suunto is waiting on its answer. */
+  var suuntoSending = false;
   // A trip's way on to its page (Open the trip), shown for a feature with
   // a `page_url`.
   var tripPageItem = /** @type {HTMLElement|null} */ (
@@ -482,6 +506,9 @@
         PLAN_TRIP_URL + '?route=' + encodeURIComponent(current.uuid),
       );
     }
+    if (gpxEl && GPX_URL_TEMPLATE) {
+      gpxEl.setAttribute('href', GPX_URL_TEMPLATE.replace(NIL_UUID, current.uuid));
+    }
     if (renameEl) renameEl.setAttribute('data-route-rename', current.uuid);
     if (restoreRow) restoreRow.hidden = !current.edited;
     paintEditItems();
@@ -532,11 +559,14 @@
   /**
    * Disable the edit's two items offline (SNOW-1536): each is a write the
    * server makes, and a press that cannot reach it must not look live.
+   * Send to Suunto likewise (Hugo, 2026-12-09), and while a send is in
+   * flight, so one press sends once.
    */
   function paintEditItems() {
     var offline = !online();
     if (editEl) editEl.disabled = offline || !window.pwaRouteEdit;
     if (restoreEl) restoreEl.disabled = offline;
+    if (suuntoSendEl) suuntoSendEl.disabled = offline || suuntoSending;
   }
 
   document.addEventListener('snowdesk:connectivity-changed', paintEditItems);
@@ -1550,6 +1580,59 @@
       });
   }
 
+  /**
+   * Put Send to Suunto's answer, a server-rendered toast already visible,
+   * into the page's `#suunto-send-toast`. htmx's own swap where the page
+   * loads htmx (the map does), which announces `htmx:load` on what it
+   * settles; by hand otherwise, announcing the same event, so either way
+   * static/js/overlays.js arms the toast's auto-dismiss.
+   *
+   * @param {string} html The toast suunto:send answered.
+   */
+  function showSuuntoToast(html) {
+    var slot = document.getElementById('suunto-send-toast');
+    if (!slot) return;
+    if (typeof htmx !== 'undefined' && typeof htmx.swap === 'function') {
+      htmx.swap(slot, html, { swapStyle: 'innerHTML', ignoreTitle: true });
+      return;
+    }
+    slot.innerHTML = html;
+    Array.prototype.forEach.call(slot.children, function (child) {
+      child.dispatchEvent(
+        new CustomEvent('htmx:load', { bubbles: true, detail: { elt: child } }),
+      );
+    });
+  }
+
+  /**
+   * Send the open route to the reader's Suunto account (Hugo, 2026-12-09):
+   * the routes row's Send to Suunto, posted by hand because the rail
+   * renders no `hx-*`. Whatever Suunto made of it, the server answers a
+   * toast; a request that fails outright gets the row's own "Not sent".
+   */
+  function sendToSuunto() {
+    var uuid = current.uuid;
+    if (!uuid || !SUUNTO_SEND_URL_TEMPLATE || suuntoSending || !online()) return;
+    suuntoSending = true;
+    paintEditItems();
+    fetch(SUUNTO_SEND_URL_TEMPLATE.replace(NIL_UUID, uuid), {
+      method: 'POST',
+      headers: { 'HX-Request': 'true', 'X-CSRFToken': csrfToken() },
+    })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('suunto send ' + resp.status);
+        return resp.text();
+      })
+      .then(showSuuntoToast)
+      .catch(function () {
+        toast(STRINGS['suunto-failed']);
+      })
+      .then(function () {
+        suuntoSending = false;
+        paintEditItems();
+      });
+  }
+
   // Bound on the rail, so it runs before overflow_menu.js's document-level
   // listener closes the menu out from under the item that was pressed.
   rail.addEventListener('click', function (event) {
@@ -1598,6 +1681,10 @@
           coordinates: [lon, lat],
         });
       }
+      return;
+    }
+    if (target.closest('[data-route-rail-suunto-send]')) {
+      sendToSuunto();
       return;
     }
     if (target.closest('[data-route-rail-delete]')) {
