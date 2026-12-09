@@ -2,7 +2,7 @@
 name: environment-network-allowlist
 description: Canonical egress allowlist (bare + *. pairs) for Claude Code on the web — EGRESS_BLOCKED hosts, provider APIs, basemaps, scan sites
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-09
 ---
 
 # Environment network allow-list
@@ -135,6 +135,16 @@ What `build_place_candidates` calls to build
 |---|---|---|
 | `overpass-api.de`, `*.overpass-api.de` | `overpass-api.de/api/interpreter` — towns, villages, hamlets, lifts and ski areas from OpenStreetMap | **in the policy, but the connection is reset**: the proxy answers `200 Connection Established` and the TLS exchange is then dropped (`Connection reset by peer`) on every attempt from a cloud session, so the first file was committed with its header only |
 | `geonames.org`, `*.geonames.org` | `download.geonames.org/export/dump/<CC>.zip` — the per-country dumps the alternate names come from | `download.` open |
+
+### Watch integrations (SNOW-1535)
+
+What `apps/suunto` calls for Send to Suunto. Every test mocks the client,
+so neither host is needed to run the suite; only a manual end-to-end check
+of the OAuth flow from a cloud session would be.
+
+| Allow | Hosts actually used | Status 2026-12-09 |
+|---|---|---|
+| `suunto.com`, `*.suunto.com` | `cloudapi.suunto.com` (`SUUNTO_API_BASE_URL`, route import), `cloudapi-oauth.suunto.com` (`SUUNTO_AUTH_BASE_URL`, authorize / token / deauthorize), `apizone.suunto.com` (the partner docs) | `cloudapi.` open; `cloudapi-oauth.` blocked (403 at the proxy); `apizone.` blocked when the scope was written |
 
 ### Basemaps and map overlays
 

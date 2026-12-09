@@ -189,6 +189,7 @@ from apps.routes.services.ski_tours import (
 )
 from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import current_render
+from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
 from apps.trips.services.trips import (
     TripLimitReached,
     add_to_candidates,
@@ -311,6 +312,35 @@ _UPLOAD_UNSAVED_KEYS = ("slope", "legs", "lift_ranges", "terrain", "lifts_pendin
 # keep working for a viewer the flag does not cover (docs/feature-flags.md,
 # the ``route_sharing`` lesson).
 ROUTE_DRAWING_FLAG = "route_drawing"
+
+
+def _route_row_menu_context(request: HttpRequest) -> dict[str, bool]:
+    """Return the flags the route row's "…" menu decides its items by.
+
+    Every view that renders ``routes/partials/_route.html`` for an owned row
+    passes these, so a row swapped in after an upload, a rename or a claim
+    offers what the same row offers when the list is read. Until SNOW-1535
+    only ``route_list`` passed ``gpx_download_enabled``, and a just-uploaded
+    or just-renamed row lost its Download GPX until the panel reopened.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        ``gpx_download_enabled`` (SNOW-1260: the ``route_drawing`` flag),
+        ``suunto_send_enabled`` (SNOW-1535: the ``suunto_route_sync``
+        flag) and ``suunto_connected`` (whether the reader has Suunto
+        connected; only asked with the flag on, so a reader outside it
+        pays no query).
+
+    """
+    suunto = suunto_enabled(request)
+    return {
+        "gpx_download_enabled": bool(flag_is_active(request, ROUTE_DRAWING_FLAG)),
+        "suunto_send_enabled": suunto,
+        "suunto_connected": suunto and has_suunto_connection(request.user),
+    }
+
 
 # The preview's budget, keyed on the client IP because drawing needs no
 # account. One request per waypoint placed, debounced on the client so a
@@ -777,7 +807,12 @@ def route_create(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "routes/partials/_route.html",
-        {"route": route, "map_focus": True, "track_import": track_import},
+        {
+            "route": route,
+            "map_focus": True,
+            "track_import": track_import,
+            **_route_row_menu_context(request),
+        },
     )
 
 
@@ -816,7 +851,9 @@ def route_rename(request: HttpRequest, uuid: UUID) -> HttpResponse:
     route.save(update_fields=["name", "updated_at"])
 
     return render(
-        request, "routes/partials/_route.html", {"route": route, "map_focus": True}
+        request,
+        "routes/partials/_route.html",
+        {"route": route, "map_focus": True, **_route_row_menu_context(request)},
     )
 
 
@@ -909,7 +946,8 @@ def route_list(request: HttpRequest) -> HttpResponse:
         else []
     )
 
-    drawing = flag_is_active(request, ROUTE_DRAWING_FLAG)
+    menu = _route_row_menu_context(request)
+    drawing = menu["gpx_download_enabled"]
     return render(
         request,
         "routes/partials/_route_list_map.html",
@@ -936,8 +974,9 @@ def route_list(request: HttpRequest) -> HttpResponse:
             # surface since SNOW-803, and static/js/routes.js wires Share.
             "sharing_enabled": True,
             # SNOW-1260: the row menu's Download GPX, behind the drawing
-            # flag while that feature is a prototype.
-            "gpx_download_enabled": drawing,
+            # flag while that feature is a prototype; SNOW-1535: its Send
+            # to Suunto / Connect Suunto, behind suunto_route_sync.
+            **menu,
             # SNOW-1278: the empty clause names the three ways to add a
             # route the panel's foot offers while the flag is on.
             "route_drawing_enabled": drawing,
@@ -1651,7 +1690,7 @@ def route_share_claim(request: HttpRequest, token: str) -> HttpResponse:
     return render(
         request,
         "routes/partials/_route.html",
-        {"route": route, "sharing_enabled": True},
+        {"route": route, "sharing_enabled": True, **_route_row_menu_context(request)},
     )
 
 
@@ -1731,7 +1770,7 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "routes/partials/_route.html",
-        {"route": route, "sharing_enabled": True},
+        {"route": route, "sharing_enabled": True, **_route_row_menu_context(request)},
     )
 
 

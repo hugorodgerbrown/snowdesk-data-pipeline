@@ -140,6 +140,8 @@ from apps.design_system._component_fixtures import (
     SNOW_WEEK_VARIANTS,
     STATUS_PAGE_VARIANTS,
     STOP_POINT_CARD_VARIANTS,
+    SUUNTO_DEVICES_ROW_VARIANTS,
+    SUUNTO_SEND_TOAST_VARIANTS,
     SWITCH_TRACK_VARIANTS,
     SWITCH_VARIANTS,
     TENDENCY_OUTLOOK_VARIANTS,
@@ -747,6 +749,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         "village",
         "A listed place — a house, the Village tile and search row (SNOW-1608)",
         18,
+    ),
+    _icon(
+        "watch",
+        "A watch — Send to Suunto and Connect Suunto (SNOW-1535)",
+        17,
+        why="the design's row-action glyph size",
     ),
     _icon(
         "wifi",
@@ -2909,6 +2917,37 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_save_to_routes.html",
         variants=TRIP_SAVE_TO_ROUTES_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="suunto-devices-row",
+        label="Connected devices row",
+        description=(
+            "Settings → Connected devices' Suunto row (SNOW-1535), in the "
+            "Connected apps row's shape: the name over a mono meta line and "
+            "one action on the trailing edge. Not connected: a Connect "
+            "button that goes to Suunto's sign-in. Connected: the Suunto "
+            "username and a bare trash icon that disconnects, after a "
+            "confirm; suunto:disconnect answers the row unconnected."
+        ),
+        kind="components",
+        partial="suunto/partials/_devices_row.html",
+        variants=SUUNTO_DEVICES_ROW_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="suunto-send-toast",
+        label="Send to Suunto toast",
+        description=(
+            "What a route menu's Send to Suunto answers (SNOW-1535), on the "
+            "shared toast, rendered already showing and auto-dismissed: "
+            "Sent to Suunto; Not sent. Try again.; or, when the reader's "
+            "Suunto sign-in has expired, Not sent. Connect Suunto again. "
+            "with a link to Settings."
+        ),
+        kind="components",
+        partial="suunto/partials/_send_toast.html",
+        variants=SUUNTO_SEND_TOAST_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

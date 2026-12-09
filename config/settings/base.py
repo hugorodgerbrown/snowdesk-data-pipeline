@@ -288,6 +288,8 @@ INSTALLED_APPS = [
     "apps.data_feed",
     # SNOW-1540: the GPX Explorer, served on its own host (EXPLORER_HOST).
     "apps.explorer",
+    # SNOW-1535: sending a route to a Suunto watch.
+    "apps.suunto",
     # SNOW-1193: OAuth 2.1 for the MCP endpoints is mcp-auth, on
     # django-oauth-toolkit. apps.oauth is Snowdesk's glue — the connect
     # rule, the consent page's look, the settings-page disconnect — and sits
@@ -823,6 +825,40 @@ WHAT3WORDS_MAP_BASE_URL = config(
 # point would send a group to a square that does not exist. Guarded again
 # in the service, which refuses to fake anything while DEBUG is off.
 WHAT3WORDS_FAKE: bool = config("WHAT3WORDS_FAKE", default=False, cast=bool)
+
+# ---------------------------------------------------------------------------
+# Suunto (SNOW-1535)
+# ---------------------------------------------------------------------------
+# Sending a saved route to a reader's Suunto watch through Suunto's partner
+# API (apps/suunto). Every value defaults to empty so tests and a dev
+# environment run without keys; the ``suunto_route_sync`` waffle flag keeps
+# the feature dark wherever they are missing.
+#
+# The OAuth client and the API Management subscription key come from the
+# Suunto partner programme. ``SUUNTO_TOKEN_ENCRYPTION_KEY`` is ours: any
+# long random string, from which apps/suunto/crypto.py derives the Fernet
+# key that encrypts each reader's stored tokens. Rotating it orphans every
+# stored token, so readers would have to connect again.
+SUUNTO_CLIENT_ID = config("SUUNTO_CLIENT_ID", default="")
+SUUNTO_CLIENT_SECRET = config("SUUNTO_CLIENT_SECRET", default="")
+SUUNTO_SUBSCRIPTION_KEY = config("SUUNTO_SUBSCRIPTION_KEY", default="")
+SUUNTO_TOKEN_ENCRYPTION_KEY = config("SUUNTO_TOKEN_ENCRYPTION_KEY", default="")
+
+# Suunto activity ids sent as ``?activities=`` on a route import, comma
+# separated. Empty omits the parameter and Suunto applies its own default.
+SUUNTO_ROUTE_ACTIVITY_IDS: list[str] = config(
+    "SUUNTO_ROUTE_ACTIVITY_IDS",
+    default="",
+    cast=Csv(),
+)
+
+# The API host (route import) and the OAuth host are different machines.
+SUUNTO_API_BASE_URL = config(
+    "SUUNTO_API_BASE_URL", default="https://cloudapi.suunto.com"
+)
+SUUNTO_AUTH_BASE_URL = config(
+    "SUUNTO_AUTH_BASE_URL", default="https://cloudapi-oauth.suunto.com"
+)
 
 # ---------------------------------------------------------------------------
 # GeoIP

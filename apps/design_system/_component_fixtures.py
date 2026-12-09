@@ -2757,6 +2757,40 @@ TRIP_ADD_TO_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Suunto (SNOW-1535) ----------------------------------------------------------
+# The Settings row in both states, and the three toasts Send to Suunto answers.
+# ``static`` keeps the toasts in the panel's flow rather than fixed at the
+# viewport's foot (includes/_toast.html).
+SUUNTO_DEVICES_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Not connected — Connect goes to Suunto's sign-in",
+        "context": {"suunto_connection": None},
+    },
+    {
+        "caption": "Connected — the Suunto username and a disconnect icon",
+        "context": {"suunto_connection": SimpleNamespace(username="hugo.rb")},
+    },
+)
+
+SUUNTO_SEND_TOAST_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Sent",
+        "context": {"outcome": "sent", "static": True},
+    },
+    {
+        "caption": "Not sent — Suunto refused or could not be reached",
+        "context": {"outcome": "failed", "static": True},
+    },
+    {
+        "caption": "Not sent — the Suunto sign-in has expired",
+        "context": {
+            "outcome": "expired",
+            "devices_url": "/account/settings/#devices",
+            "static": True,
+        },
+    },
+)
+
 # Trip notes ------------------------------------------------------------------
 # SNOW-1563: the Trip notes sheet and its observation row.
 _TRIP_NOTES_OBSERVATIONS = [

@@ -28,6 +28,9 @@ LIVE_HOST_STUBS: dict[str, str] = {
     "LIFT_TILES_OPENFREEMAP_TILEJSON": "http://127.0.0.1:9/planet",
     "FIVEBAR_TOKEN": "",
     "FIVEBAR_DOMAIN": "",
+    # SNOW-1535: Suunto's OAuth and API hosts. Tests mock the client.
+    "SUUNTO_API_BASE_URL": "http://127.0.0.1:9/suunto-api",
+    "SUUNTO_AUTH_BASE_URL": "http://127.0.0.1:9/suunto-oauth",
 }
 
 

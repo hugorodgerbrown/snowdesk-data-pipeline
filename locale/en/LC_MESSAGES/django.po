@@ -12023,3 +12023,40 @@ msgid ""
 "Thank you for suggesting a fact for %(place)s: %(fact)s, %(value)s. We "
 "looked into it and did not accept it, so it no longer shows on the map."
 msgstr ""
+
+msgid "Connected devices"
+msgstr ""
+
+msgid "Not connected"
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Disconnect Suunto? Routes already on your watch stay there."
+msgstr ""
+
+msgid "Disconnect Suunto"
+msgstr ""
+
+msgid "Connect"
+msgstr ""
+
+msgid "Sent to Suunto"
+msgstr ""
+
+msgid "Not sent. Connect Suunto again."
+msgstr ""
+
+msgid "Not sent. Try again."
+msgstr ""
+
+#, python-format
+msgid "Send %(name)s to Suunto"
+msgstr ""
+
+msgid "Send to Suunto"
+msgstr ""
+
+msgid "Connect Suunto"
+msgstr ""

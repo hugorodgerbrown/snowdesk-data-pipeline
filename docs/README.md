@@ -2,7 +2,7 @@
 name: README
 description: Index of every doc, decision record and runbook by topic and code symbol; the router bin/docs-lint checks
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-09
 ---
 
 # Documentation index
@@ -242,6 +242,7 @@ Read these when working in the relevant area:
 | Telemetry pipeline (/api/telemetry receiver, event allowlist, pwa.* signals) | [`docs/telemetry-pipeline.md`](telemetry-pipeline.md) |
 | MCP server (where users connect: the /claude/ page, claude_page, CLAUDE_EXAMPLES_DAY, copy_text.js; POST /api/mcp/ JSON-RPC tools, the 366-day and per-region cost caps, fuzzy region search; trip planning trip_tools — find_trip_options, create_trip, update_trip, my_trips, ToolSpec.required_scope / reads_actor; the staff ops catalogue ops_tools — CommandRun register, build_info, ingest and estate health) | [`docs/mcp-server.md`](mcp-server.md) |
 | Why the MCP docs tools read the deployed docs, split by audience (search_docs, read_doc, list_docs, docs:// resources; docs_corpus public_corpus — help topics, bulletin guide, explainers — vs ops_corpus — every living doc, decision, runbook and CLAUDE.md; BM25 in process, no embeddings; GATED_HELP_TOPICS, DATED_FOLDERS) | [`docs/decisions/docs-are-served-from-the-build.md`](decisions/docs-are-served-from-the-build.md) |
+| Why Send to Suunto is an app of its own whose tokens are stored encrypted (SNOW-1535; apps/suunto, SuuntoConnection, crypto.py and SUUNTO_TOKEN_ENCRYPTION_KEY, SuuntoClient on cloudapi.suunto.com and cloudapi-oauth.suunto.com, SuuntoAuthExpired / SuuntoError, send_route on the request path, refresh once on 401, has_connection, suunto:connect / callback / disconnect / send, Settings → Connected devices, the suunto_route_sync flag) | [`docs/decisions/suunto-tokens-are-stored-encrypted-in-their-own-app.md`](decisions/suunto-tokens-are-stored-encrypted-in-their-own-app.md) |
 | OAuth for the MCP endpoints (mcp-auth on django-oauth-toolkit; /.well-known/oauth-protected-resource, /oauth/authorize, token, register, revoke; scopes mcp, trips, data; verified_account; the verify-first gate; connected apps + oauth:disconnect; CONSENT_RETURN page; MCPAuthContract; mint_mcp_token) | [`docs/oauth.md`](oauth.md) |
 | Why mcp-auth replaced the hand-written OAuth server (SNOW-1193; shared contract test, sibling /api/ops/mcp/, the CSP and the meta-refresh return) | [`docs/decisions/mcp-auth-replaces-the-hand-written-oauth-server.md`](decisions/mcp-auth-replaces-the-hand-written-oauth-server.md) |
 | HISTORICAL — why Snowdesk was its own hand-written OAuth server (SNOW-1035; superseded by SNOW-1193) | [`docs/decisions/snowdesk-is-its-own-oauth-server.md`](decisions/snowdesk-is-its-own-oauth-server.md) |

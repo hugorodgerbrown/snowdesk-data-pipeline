@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.template.loader import render_to_string
@@ -62,7 +64,10 @@ from apps.locations.models import Location
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.gpx import parse_gpx
-from apps.routes.services.pending_uploads import PENDING_UPLOAD_SESSION_KEY
+from apps.routes.services.pending_uploads import (
+    PENDING_UPLOAD_SESSION_KEY,
+    stash_pending_upload,
+)
 from apps.trips.models import Trip
 from tests.factories import (
     DRIFTING_TRACK,
@@ -73,6 +78,7 @@ from tests.factories import (
     UserFactory,
     drifting_track_record,
 )
+from tests.suunto.factories import SuuntoConnectionFactory
 from track.leg_wire import wire_legs
 from track.terrain_detail import terrain_detail
 from track.terrain_heights import climb_totals, terrain_points
@@ -1083,6 +1089,219 @@ class TestRouteRowOverflowMenu:
 
         assert "data-overflow-menu" not in body
         assert f"/routes/partials/share/{share.token}/claim/" in body
+
+
+def _render_from_list(client: Client, user: User) -> str:
+    """The route row as the panel's list renders it."""
+    RouteFactory.create(user=user)
+    return client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
+
+
+def _render_from_create(client: Client, user: User) -> str:
+    """The route row an untimed upload answers."""
+    return client.post(CREATE_URL, {"file": _upload()}, **HTMX_HEADERS).content.decode()
+
+
+def _render_from_rename(client: Client, user: User) -> str:
+    """The route row a rename answers."""
+    route = RouteFactory.create(user=user)
+    return client.post(
+        _rename_url(route.uuid), {"name": "Renamed"}, **HTMX_HEADERS
+    ).content.decode()
+
+
+def _render_from_share_claim(client: Client, user: User) -> str:
+    """The route row a claimed share answers."""
+    share = RouteShareFactory.create()
+    return client.post(
+        f"/routes/partials/share/{share.token}/claim/", **HTMX_HEADERS
+    ).content.decode()
+
+
+def _render_from_upload_claim(client: Client, user: User) -> str:
+    """The route row a saved GPX Explorer upload answers."""
+    session = client.session
+    stash_pending_upload(session, parse_gpx(_fixture("single_track.gpx")), "ride.gpx")
+    session.save()
+    return client.post(
+        "/routes/partials/upload/claim/", **HTMX_HEADERS
+    ).content.decode()
+
+
+_RENDERERS: dict[str, Callable[[Client, User], str]] = {
+    "route_list": _render_from_list,
+    "route_create": _render_from_create,
+    "route_rename": _render_from_rename,
+    "route_share_claim": _render_from_share_claim,
+    "route_upload_claim": _render_from_upload_claim,
+}
+
+
+def _signed_in(client: Client, *, connected: bool) -> User:
+    """Sign in a new reader, with Suunto connected or not."""
+    user = SuuntoConnectionFactory.create().user if connected else UserFactory.create()
+    client.force_login(user)
+    return user
+
+
+@pytest.mark.django_db
+class TestRouteRowMenuFromEveryRenderer:
+    """Every view that renders an owned row passes the menu's flags.
+
+    SNOW-1535 put them in one helper (``_route_row_menu_context``). Before
+    it only ``route_list`` passed ``gpx_download_enabled``, so a row just
+    uploaded, renamed or claimed lost its Download GPX until the panel was
+    read again — a defect fixed with it.
+    """
+
+    @pytest.mark.parametrize("renderer", _RENDERERS)
+    def test_download_gpx_shows_with_route_drawing(
+        self, client: Client, renderer: str
+    ) -> None:
+        """On with route_drawing, whatever Suunto's flag says."""
+        user = _signed_in(client, connected=False)
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=False),
+        ):
+            assert "data-route-gpx" in _RENDERERS[renderer](client, user)
+
+    @pytest.mark.parametrize("renderer", _RENDERERS)
+    def test_download_gpx_hides_without_route_drawing(
+        self, client: Client, renderer: str
+    ) -> None:
+        """Off without route_drawing, even with Suunto's flag on."""
+        user = _signed_in(client, connected=False)
+        with (
+            override_flag("route_drawing", active=False),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            assert "data-route-gpx" not in _RENDERERS[renderer](client, user)
+
+    @pytest.mark.parametrize("renderer", _RENDERERS)
+    def test_without_a_connection_the_item_is_connect_suunto(
+        self, client: Client, renderer: str
+    ) -> None:
+        user = _signed_in(client, connected=False)
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            body = _RENDERERS[renderer](client, user)
+
+        assert "data-route-suunto-connect" in body
+        assert "Connect Suunto" in body
+        assert f'href="{reverse("accounts:settings")}#devices"' in body
+        assert "data-route-suunto-send" not in body
+
+    @pytest.mark.parametrize("renderer", _RENDERERS)
+    def test_with_a_connection_the_item_is_send_to_suunto(
+        self, client: Client, renderer: str
+    ) -> None:
+        user = _signed_in(client, connected=True)
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            body = _RENDERERS[renderer](client, user)
+
+        route = Route.objects.for_user(user).get()
+        assert f'data-route-suunto-send="{route.uuid}"' in body
+        assert f'hx-post="{reverse("suunto:send", args=[route.uuid])}"' in body
+        assert 'hx-target="#suunto-send-toast"' in body
+        assert "Send to Suunto" in body
+        assert "data-route-suunto-connect" not in body
+
+    @pytest.mark.parametrize("renderer", _RENDERERS)
+    def test_no_suunto_item_outside_its_flag(
+        self, client: Client, renderer: str
+    ) -> None:
+        user = _signed_in(client, connected=True)
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=False),
+        ):
+            body = _RENDERERS[renderer](client, user)
+
+        assert "Suunto" not in body
+
+
+@pytest.mark.django_db
+class TestRouteRowMenuSuuntoOrder:
+    """After Download GPX, before the rule; Rename and Delete after it."""
+
+    @staticmethod
+    def _order(body: str, marker: str) -> list[int]:
+        """Return the positions of the menu's landmarks, in menu order."""
+        landmarks = [
+            "data-route-plan-trip",
+            "data-route-share",
+            "data-route-gpx",
+            marker,
+            '<li aria-hidden="true"',
+            "data-route-rename",
+            "data-row-remove",
+        ]
+        return [body.index(landmark) for landmark in landmarks]
+
+    def test_connect_suunto_sits_after_download_gpx(self, client: Client) -> None:
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
+
+        positions = self._order(body, "data-route-suunto-connect")
+        assert positions == sorted(positions)
+        assert body.count('role="menuitem"') == 6
+
+    def test_send_to_suunto_sits_after_download_gpx(self, client: Client) -> None:
+        connection = SuuntoConnectionFactory.create()
+        client.force_login(connection.user)
+        RouteFactory.create(user=connection.user)
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
+
+        positions = self._order(body, "data-route-suunto-send")
+        assert positions == sorted(positions)
+        assert body.count('role="menuitem"') == 6
+
+    def test_both_items_wear_the_watch(self, client: Client) -> None:
+        """includes/_icon_watch.html, on Connect and on Send alike."""
+        watch = 'd="M12 10v2l1.5 1.5"'
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+        with override_flag("suunto_route_sync", active=True):
+            unconnected = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
+            SuuntoConnectionFactory.create(user=user)
+            connected = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
+
+        for body, marker in (
+            (unconnected, "data-route-suunto-connect"),
+            (connected, "data-route-suunto-send"),
+        ):
+            item = body[body.index(marker) :]
+            assert watch in item[: item.index("</li>")]
+
+    def test_the_flag_off_costs_no_connection_query(self, client: Client) -> None:
+        """Outside the flag the connection is never asked about."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+        with (
+            override_flag("suunto_route_sync", active=False),
+            CaptureQueriesContext(connection) as queries,
+        ):
+            client.get(MAP_LIST_URL, **HTMX_HEADERS)
+
+        assert not any("suunto_suuntoconnection" in q["sql"] for q in queries)
 
 
 @pytest.mark.django_db

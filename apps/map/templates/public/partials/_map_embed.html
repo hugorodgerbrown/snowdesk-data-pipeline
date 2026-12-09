@@ -2624,6 +2624,12 @@ Optional context:
 {% trans "View log" as basemap_download_view_log %}
 {% url 'public:offline_page' as offline_page_url %}
 {% include "includes/_toast.html" with id="map-download-failed-toast" kind="error" body=basemap_download_failed_body link_label=basemap_download_view_log link_href=offline_page_url dismissible=True %}
+{# SNOW-1535: where Send to Suunto's answer lands. The route menu's form   #}
+{# posts to suunto:send with hx-target here, and the server renders the    #}
+{# toast already visible (suunto/partials/_send_toast.html); overlays.js   #}
+{# arms its auto-dismiss on htmx:load. Empty until a send, so it costs     #}
+{# nothing; aria-live so a screen reader hears the outcome when it lands.  #}
+<div id="suunto-send-toast" aria-live="polite"></div>
 {# SNOW-586: whole-area-eviction confirm banner — reveals when a download #}
 {# would exceed the standing budget but CAN fit by removing one or more   #}
 {# earlier downloads first (map.js's confirmBasemapEviction). Reuses the  #}

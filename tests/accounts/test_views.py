@@ -54,6 +54,7 @@ from tests.factories import (
     MicroRegionFactory,
     UserFactory,
 )
+from tests.suunto.factories import SuuntoConnectionFactory
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -1135,3 +1136,71 @@ class TestTimeZoneViewAccess:
         )
         assert response.status_code == 302
         assert response["Location"] == reverse("accounts:sign_in")
+
+
+# ---------------------------------------------------------------------------
+# settings_view — Connected devices (SNOW-1535)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestSettingsConnectedDevices:
+    """The Connected devices group, behind suunto_route_sync, in both states."""
+
+    @staticmethod
+    def _settings(client: Client) -> str:
+        """Render the settings page."""
+        return client.get(reverse("accounts:settings")).content.decode()
+
+    def test_absent_without_the_flag(self, client: Client) -> None:
+        account = AccountFactory.create()
+        SuuntoConnectionFactory.create(user=account.user)
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=False):
+            body = self._settings(client)
+        assert 'id="devices"' not in body
+        assert "Connected devices" not in body
+        assert "suunto-device-row" not in body
+
+    def test_not_connected_offers_connect(self, client: Client) -> None:
+        account = AccountFactory.create()
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=True):
+            body = self._settings(client)
+
+        assert 'id="devices"' in body
+        assert "Connected devices" in body
+        row = body[body.index('data-testid="suunto-device-row"') :]
+        row = row[: row.index("</section>")]
+        assert "Suunto" in row
+        assert "Not connected" in row
+        assert f'href="{reverse("suunto:connect")}"' in row
+        assert "suunto-disconnect" not in row
+
+    def test_connected_shows_the_username_and_disconnect(self, client: Client) -> None:
+        account = AccountFactory.create()
+        SuuntoConnectionFactory.create(user=account.user, username="hugo.rb")
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=True):
+            body = self._settings(client)
+
+        row = body[body.index('data-testid="suunto-device-row"') :]
+        row = row[: row.index("</section>")]
+        assert "hugo.rb" in row
+        assert "Not connected" not in row
+        assert f'hx-post="{reverse("suunto:disconnect")}"' in row
+        assert "hx-confirm=" in row
+        assert 'hx-target="closest .suunto-device-row"' in row
+
+    def test_the_group_sits_between_account_and_this_device(
+        self, client: Client
+    ) -> None:
+        account = AccountFactory.create()
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=True):
+            body = self._settings(client)
+
+        account_group = body.index('data-testid="settings-group-account"')
+        devices = body.index('data-testid="settings-group-devices"')
+        this_device = body.index('data-testid="settings-group-device"')
+        assert account_group < devices < this_device
