@@ -6,12 +6,24 @@ said four days before a storm is gone by the time the storm arrives. This
 module keeps a few numbers from every run instead, enough to measure a
 storm's lead time and persistence after the fact:
 
+  summarise_hours(day, hours)
+      Pure: one day's hours reduced to the record's scalars, including the
+      700 and 250 hPa winds where the hours carry them (SNOW-1641). Shared
+      by both kinds of record.
+
   summarise_day(row)
-      Pure: one ``Weather`` row's day reduced to the record's scalars.
+      Pure: one ``Weather`` row's day reduced to the record's scalars —
+      ``summarise_hours`` over its hourly series, with snowfall, minimum
+      temperature and gust read from the row's daily fields.
 
   record_forecast(location, applied_rows)
       Write (or refine) one ``ForecastRecord`` per day the fetch just
       applied. Called by ``fetch_station_task`` in its own transaction.
+
+  record_grid_forecast(point, hours, forecast_on)
+      Write (or refine) one ``ForecastRecord`` per UTC day of a storm-grid
+      point's week (SNOW-1641). Called by ``fetch_grid_point_task`` in its
+      own transaction.
 
   prune_forecast_records(*, commit)
       Delete every record whose run is older than a year, across every
@@ -33,20 +45,28 @@ as rain.
 **Nulls.** A scalar is null when the forecast carried nothing to derive it
 from: a null daily field, a null ``hourly`` block, or no hour with the
 inputs it needs. Partial hours use only the hours that have them.
+
+**The grid's day is a UTC day** (SNOW-1641). Its forecast is asked for in
+UTC, and every daily figure, snowfall, minimum temperature and gust
+included, is derived from that day's hours: snowfall is their sum. A day
+with no hours writes no record. The pressure-level winds are the day's
+strongest speed and its speed-weighted main direction, as at 10 m.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import logging
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from apps.ingest.public import GridHour, parse_dt_preserve_offset
 from apps.locations.models import Location, ResortLocation
 from apps.regions.models import Resort
-from apps.weather.models import ForecastRecord, Weather
+from apps.weather.models import ForecastRecord, GridPoint, Weather
 from apps.weather.services.day_strips import SNOW_CM_PER_MM
 
 logger = logging.getLogger(__name__)
@@ -66,6 +86,16 @@ class DaySummary:
     temperature_min_c: float | None
     gust_max_kmh: float | None
     wind_direction_deg: float | None
+    wind_speed_700_kmh: float | None = None
+    wind_direction_700_deg: float | None = None
+    wind_speed_250_kmh: float | None = None
+    wind_direction_250_deg: float | None = None
+
+
+# The days a grid point's run covers: today and the six after it.
+GRID_RECORD_DAYS = 7
+
+Hour = Mapping[str, Any]
 
 
 def _hours(hourly: Any) -> list[dict[str, Any]]:
@@ -75,7 +105,30 @@ def _hours(hourly: Any) -> list[dict[str, Any]]:
     return [hour for hour in hourly if isinstance(hour, dict)]
 
 
-def _rain_mm(hours: Sequence[dict[str, Any]]) -> float | None:
+def _hour_day(value: Any) -> datetime.date | None:
+    """Return the calendar day an hour's ``time`` falls on, in its own offset.
+
+    Args:
+        value: An ISO-8601 string (a ``Weather`` row's hour, local time) or
+            a datetime (a ``GridHour``, UTC).
+
+    Returns:
+        The day, or None when the hour carries no time.
+
+    """
+    if isinstance(value, datetime.datetime):
+        return value.date()
+    if isinstance(value, str):
+        return parse_dt_preserve_offset(value).date()
+    return None
+
+
+def _values(hours: Sequence[Hour], key: str) -> list[float]:
+    """Return the hours' non-null values of one variable."""
+    return [hour[key] for hour in hours if hour.get(key) is not None]
+
+
+def _rain_mm(hours: Sequence[Hour]) -> float | None:
     """Return the day's rain: precipitation less the water its snow accounts for.
 
     Args:
@@ -97,17 +150,17 @@ def _rain_mm(hours: Sequence[dict[str, Any]]) -> float | None:
     return round(total, 2) if seen else None
 
 
-def _freezing_level_min(hours: Sequence[dict[str, Any]]) -> float | None:
+def _freezing_level_min(hours: Sequence[Hour]) -> float | None:
     """Return the day's lowest hourly freezing level, or None when no hour has one."""
-    levels = [
-        hour["freezing_level_height"]
-        for hour in hours
-        if hour.get("freezing_level_height") is not None
-    ]
+    levels = _values(hours, "freezing_level_height")
     return min(levels) if levels else None
 
 
-def _wind_direction(hours: Sequence[dict[str, Any]]) -> float | None:
+def _wind_direction(
+    hours: Sequence[Hour],
+    direction_key: str = "wind_direction_10m",
+    speed_key: str = "wind_speed_10m",
+) -> float | None:
     """Return the speed-weighted vector mean of the hourly wind directions.
 
     A direction is where the wind blows from, in degrees. Each hour is a
@@ -116,6 +169,9 @@ def _wind_direction(hours: Sequence[dict[str, Any]]) -> float | None:
 
     Args:
         hours: The day's hourly entries.
+        direction_key: The hourly direction variable: 10 m by default, or
+            a pressure level's (SNOW-1641).
+        speed_key: The matching hourly speed variable.
 
     Returns:
         The direction in ``[0, 360)``, or None when no hour has both a
@@ -125,8 +181,8 @@ def _wind_direction(hours: Sequence[dict[str, Any]]) -> float | None:
     east = north = 0.0
     seen = False
     for hour in hours:
-        direction = hour.get("wind_direction_10m")
-        speed = hour.get("wind_speed_10m")
+        direction = hour.get(direction_key)
+        speed = hour.get(speed_key)
         if direction is None or speed is None or speed <= 0:
             continue
         seen = True
@@ -138,8 +194,59 @@ def _wind_direction(hours: Sequence[dict[str, Any]]) -> float | None:
     return round(math.degrees(math.atan2(east, north)) % 360, 1)
 
 
+def _max(hours: Sequence[Hour], key: str) -> float | None:
+    """Return the hours' largest value of one variable, or None when none has one."""
+    values = _values(hours, key)
+    return max(values) if values else None
+
+
+def summarise_hours(day: datetime.date, hours: Iterable[Hour]) -> DaySummary:
+    """Reduce one day's hours to the record's scalars.
+
+    Only the hours whose ``time`` falls on ``day``, in the offset they carry,
+    are read, so a grid point's whole week can be passed one day at a time.
+    Snowfall is the hours' sum, rounded to 2 dp; the minimum temperature,
+    the strongest gust and the lowest freezing level are the hours'; each
+    wind's speed is the strongest and its direction the speed-weighted
+    vector mean. An hour missing a variable is skipped for that variable.
+
+    Args:
+        day: The day to summarise.
+        hours: Hourly entries keyed like ``HourlyRow``, or a ``GridHour``'s
+            fields (which add the 700 and 250 hPa winds).
+
+    Returns:
+        The summary; each scalar None when no hour derives it.
+
+    """
+    today = [hour for hour in hours if _hour_day(hour.get("time")) == day]
+    snow = _values(today, "snowfall")
+    temperatures = _values(today, "temperature_2m")
+    return DaySummary(
+        snowfall_cm=round(sum(snow), 2) if snow else None,
+        rain_mm=_rain_mm(today),
+        freezing_level_min_m=_freezing_level_min(today),
+        temperature_min_c=min(temperatures) if temperatures else None,
+        gust_max_kmh=_max(today, "wind_gusts_10m"),
+        wind_direction_deg=_wind_direction(today),
+        wind_speed_700_kmh=_max(today, "wind_speed_700hpa"),
+        wind_direction_700_deg=_wind_direction(
+            today, "wind_direction_700hpa", "wind_speed_700hpa"
+        ),
+        wind_speed_250_kmh=_max(today, "wind_speed_250hpa"),
+        wind_direction_250_deg=_wind_direction(
+            today, "wind_direction_250hpa", "wind_speed_250hpa"
+        ),
+    )
+
+
 def summarise_day(row: Weather) -> DaySummary:
     """Reduce one ``Weather`` row's day to the record's scalars.
+
+    ``summarise_hours`` over the row's hourly series, except that snowfall,
+    the minimum temperature and the strongest gust are the row's own daily
+    fields, as they have been since SNOW-1640. A resort's hours carry no
+    pressure-level wind, so those four stay None.
 
     Args:
         row: The day's ``Weather`` row, as just applied.
@@ -148,15 +255,17 @@ def summarise_day(row: Weather) -> DaySummary:
         The summary; each scalar None when nothing derives it.
 
     """
-    hours = _hours(row.hourly)
-    return DaySummary(
+    return dataclasses.replace(
+        summarise_hours(row.observed_on, _hours(row.hourly)),
         snowfall_cm=row.snowfall_sum,
-        rain_mm=_rain_mm(hours),
-        freezing_level_min_m=_freezing_level_min(hours),
         temperature_min_c=row.temperature_2m_min,
         gust_max_kmh=row.wind_gusts_10m_max,
-        wind_direction_deg=_wind_direction(hours),
     )
+
+
+def _defaults(lead: int, summary: DaySummary) -> dict[str, Any]:
+    """Return a record's written fields: its lead and every summary scalar."""
+    return {"lead_days": lead, **dataclasses.asdict(summary)}
 
 
 def record_forecast(
@@ -182,23 +291,51 @@ def record_forecast(
         lead = (row.observed_on - row.forecast_on).days
         if lead < 0:
             continue
-        summary = summarise_day(row)
         record, _created = ForecastRecord.objects.update_or_create(
             location=location,
             forecast_on=row.forecast_on,
             observed_on=row.observed_on,
-            defaults={
-                "lead_days": lead,
-                "snowfall_cm": summary.snowfall_cm,
-                "rain_mm": summary.rain_mm,
-                "freezing_level_min_m": summary.freezing_level_min_m,
-                "temperature_min_c": summary.temperature_min_c,
-                "gust_max_kmh": summary.gust_max_kmh,
-                "wind_direction_deg": summary.wind_direction_deg,
-            },
+            defaults=_defaults(lead, summarise_day(row)),
         )
         written.append(record)
     logger.debug("record_forecast: location=%s records=%d", location.pk, len(written))
+    return written
+
+
+def record_grid_forecast(
+    point: GridPoint, hours: Sequence[GridHour], forecast_on: datetime.date
+) -> list[ForecastRecord]:
+    """Write or refine one ``ForecastRecord`` per UTC day of a grid point's week.
+
+    The run is ``forecast_on``, the UTC day the task ran; the days are it
+    and the six after it. A day with no hours writes no record; an hour
+    outside the week is ignored. A second run the same day refines the
+    same records in place.
+
+    Args:
+        point: The storm-grid point just fetched.
+        hours: Its parsed hours, in UTC.
+        forecast_on: The run's UTC day.
+
+    Returns:
+        The records written, oldest day first.
+
+    """
+    entries = [dataclasses.asdict(hour) for hour in hours]
+    present = {hour.time.date() for hour in hours}
+    written: list[ForecastRecord] = []
+    for lead in range(GRID_RECORD_DAYS):
+        day = forecast_on + datetime.timedelta(days=lead)
+        if day not in present:
+            continue
+        record, _created = ForecastRecord.objects.update_or_create(
+            grid_point=point,
+            forecast_on=forecast_on,
+            observed_on=day,
+            defaults=_defaults(lead, summarise_hours(day, entries)),
+        )
+        written.append(record)
+    logger.debug("record_grid_forecast: point=%s records=%d", point.pk, len(written))
     return written
 
 
