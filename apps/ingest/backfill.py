@@ -85,6 +85,7 @@ from apps.ingest import conf
 from apps.ingest.models import SourceLocation, SourceWeather
 from apps.ingest.normalise.weather import (
     DAILY_VARIABLES,
+    GRID_HOURLY_VARIABLES,
     HOURLY_VARIABLES,
     daily_dates,
     daily_fields,
@@ -92,7 +93,11 @@ from apps.ingest.normalise.weather import (
     day_is_complete,
     hourly_rows_for_day,
 )
-from apps.ingest.sources.open_meteo import fetch_forecast, history_base_url
+from apps.ingest.sources.open_meteo import (
+    GRID_FORECAST_DAYS,
+    fetch_forecast,
+    history_base_url,
+)
 from apps.ingest.weather import FORECAST_DAYS, store_source_weather
 
 # Called with each row a backfill writes — the host's apply into its own
@@ -163,6 +168,20 @@ LIVE_FETCHES_PER_DAY = 4
 SWEEPS_PER_DAY = 24
 
 
+def _weight(variables: int, days: int) -> float:
+    """Return Open-Meteo's weighted calls for one request's variables and days.
+
+    Args:
+        variables: The variables the request asks for, daily and hourly.
+        days: The days the request spans, inclusive.
+
+    Returns:
+        ``max(1, variables / 10) × max(1, days / 14)``.
+
+    """
+    return max(1.0, variables / 10) * max(1.0, days / BLOCK_DAYS)
+
+
 def request_weight(days: int) -> float:
     """
     Return the weighted Open-Meteo calls one backfill request costs.
@@ -174,29 +193,38 @@ def request_weight(days: int) -> float:
         ``max(1, variables / 10) × max(1, days / 14)``.
 
     """
-    return max(1.0, REQUEST_VARIABLES / 10) * max(1.0, days / BLOCK_DAYS)
+    return _weight(REQUEST_VARIABLES, days)
 
 
-def sweep_budget(active_locations: int) -> float:
+# What one storm-grid point's daily request costs (SNOW-1641): its hourly
+# variables over its week, weighed like every other request — 1.1 calls.
+GRID_REQUEST_WEIGHT = _weight(len(GRID_HOURLY_VARIABLES.split(",")), GRID_FORECAST_DAYS)
+
+
+def sweep_budget(active_locations: int, grid_points: int = 0) -> float:
     """
     Return the weighted calls one hourly sweep may spend.
 
     What is left of the daily quota once ``fetch_weather`` has had its four
-    runs over the active estate, divided across the day's sweeps. Derived
+    runs over the active estate, and ``fetch_storm_grid`` its one run over
+    the storm grid (SNOW-1641), divided across the day's sweeps. Derived
     rather than fixed, so the sweep shrinks as the estate grows instead of
     tipping the live fetch into a throttle — and stops altogether, rather
-    than going negative, once the live fetch needs the whole quota.
+    than going negative, once the live fetches need the whole quota.
 
     Args:
         active_locations: How many stations the live fetch walks —
             ``SourceLocation.objects.fetched().count()``.
+        grid_points: How many storm-grid points are fetched once a day.
+            Defaults to none.
 
     Returns:
         The per-run budget, never negative.
 
     """
     live = active_locations * request_weight(FORECAST_DAYS) * LIVE_FETCHES_PER_DAY
-    spare = FREE_TIER_DAILY_CALLS * QUOTA_HEADROOM - live
+    grid = grid_points * GRID_REQUEST_WEIGHT
+    spare = FREE_TIER_DAILY_CALLS * QUOTA_HEADROOM - live - grid
     return max(0.0, spare / SWEEPS_PER_DAY)
 
 

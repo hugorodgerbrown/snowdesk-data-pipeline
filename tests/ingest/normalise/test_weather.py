@@ -18,13 +18,16 @@ import pytest
 
 from apps.ingest.normalise.weather import (
     DAILY_VARIABLES,
+    GRID_HOURLY_VARIABLES,
     HOURLY_VARIABLES,
+    GridHour,
     daily_dates,
     daily_fields,
     daily_max_freezing_level,
     day_is_complete,
     hourly_rows_for_day,
     parse_dt_preserve_offset,
+    parse_grid_forecast,
 )
 from apps.ingest.normalise.weather_icons import (
     WEATHER_ICON_BUCKETS_WITH_DAY_NIGHT,
@@ -227,3 +230,69 @@ class TestIconBucketForCode:
     def test_an_unknown_or_missing_code_is_cloudy(self, code: int | None) -> None:
         """Anything outside the table resolves to the neutral default."""
         assert icon_bucket_for_code(code) == "cloudy"
+
+
+class TestParseGridForecast:
+    """parse_grid_forecast — the storm grid's hours, in UTC (SNOW-1641)."""
+
+    def test_every_requested_variable_is_parsed(self) -> None:
+        """A full response fills every GridHour field from its own array."""
+        variables = GRID_HOURLY_VARIABLES.split(",")
+        payload = {
+            "hourly": {
+                "time": ["2026-01-10T00:00", "2026-01-10T01:00"],
+                **{
+                    name: [float(i), float(i) + 0.5] for i, name in enumerate(variables)
+                },
+            }
+        }
+        hours = parse_grid_forecast(payload)
+        assert len(hours) == 2
+        assert hours[0].time == datetime(2026, 1, 10, 0, 0, tzinfo=UTC)
+        assert hours[1].time == datetime(2026, 1, 10, 1, 0, tzinfo=UTC)
+        assert hours[0].precipitation == 0.0
+        assert hours[0].wind_speed_700hpa == float(variables.index("wind_speed_700hPa"))
+        assert hours[1].wind_direction_250hpa == (
+            float(variables.index("wind_direction_250hPa")) + 0.5
+        )
+
+    def test_a_partial_response_leaves_the_rest_none(self) -> None:
+        """A missing variable or a short array is None, not an error."""
+        payload = {
+            "hourly": {
+                "time": ["2026-01-10T00:00", "2026-01-10T01:00"],
+                "snowfall": [1.2],
+                "wind_speed_250hPa": [150.0, 160.0],
+            }
+        }
+        hours = parse_grid_forecast(payload)
+        assert hours[0] == GridHour(
+            time=datetime(2026, 1, 10, 0, 0, tzinfo=UTC),
+            snowfall=1.2,
+            wind_speed_250hpa=150.0,
+        )
+        assert hours[1].snowfall is None
+        assert hours[1].wind_speed_250hpa == 160.0
+
+    def test_null_hours_stay_none(self) -> None:
+        """An hour the model has no value for reads None."""
+        payload = {
+            "hourly": {
+                "time": ["2026-01-10T00:00"],
+                "temperature_2m": [None],
+                "wind_direction_700hPa": [None],
+            }
+        }
+        (hour,) = parse_grid_forecast(payload)
+        assert hour.temperature_2m is None
+        assert hour.wind_direction_700hpa is None
+
+    def test_an_offset_time_is_converted_to_utc(self) -> None:
+        """The hour's day is its UTC day, whatever offset arrived."""
+        (hour,) = parse_grid_forecast({"hourly": {"time": ["2026-01-11T00:30+01:00"]}})
+        assert hour.time == datetime(2026, 1, 10, 23, 30, tzinfo=UTC)
+        assert hour.time.date() == DAY_ONE
+
+    def test_no_hourly_block_is_no_hours(self) -> None:
+        """A response with no hourly block parses to nothing."""
+        assert parse_grid_forecast({}) == []

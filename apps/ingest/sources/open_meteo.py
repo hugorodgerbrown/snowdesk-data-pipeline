@@ -19,6 +19,14 @@ Contains the HTTP side of everything Snowdesk asks Open-Meteo:
       body. ``history_base_url()`` names the historical host the weather
       backfill passes as ``base_url``; the request shape is the same.
 
+  fetch_elevations(coordinates, *, before_request=None, base_url=None)
+      The heights of many coordinates, one request per
+      ``ELEVATION_BATCH_SIZE`` of them, in order (SNOW-1641).
+
+  fetch_grid_forecast(latitude, longitude, *, base_url=None)
+      One storm-grid point's week of hourly forecast in UTC, including the
+      wind at 700 and 250 hPa (SNOW-1641).
+
 The free public API and the paid customer API differ in two ways: the
 customer tier is served from its own hostnames and requires an ``apikey``
 query parameter (SNOW-577). Both are settings, so moving between tiers is
@@ -45,6 +53,7 @@ coordinate travels in ``params``, never in the url.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Sequence
 from datetime import date
 from typing import Any
 from urllib.parse import urlsplit
@@ -52,7 +61,11 @@ from urllib.parse import urlsplit
 import requests
 
 from apps.ingest import conf
-from apps.ingest.normalise.weather import DAILY_VARIABLES, HOURLY_VARIABLES
+from apps.ingest.normalise.weather import (
+    DAILY_VARIABLES,
+    GRID_HOURLY_VARIABLES,
+    HOURLY_VARIABLES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +75,18 @@ REQUEST_TIMEOUT = 30  # seconds
 # and historical-forecast hosts serve the same ``forecast`` path.
 ELEVATION = "elevation"
 FORECAST = "forecast"
+
+# The most coordinates one elevation request carries: Open-Meteo's limit.
+ELEVATION_BATCH_SIZE = 100
+
+# The storm grid's forecast window, in days, today included (SNOW-1641).
+GRID_FORECAST_DAYS = 7
+
+# The weather model the storm grid asks for. ``best_match`` picks the best
+# model for each coordinate. The first production run should confirm it
+# returns non-null 700 and 250 hPa winds across the grid; if it does not,
+# set this to ``icon_seamless``.
+GRID_FORECAST_MODEL = "best_match"
 
 # The free public hosts. A configured host that is still one of these is on
 # the free tier, which takes no key. Matching on hostname rather than the
@@ -277,6 +302,102 @@ def fetch_forecast(
 
     logger.debug("Fetching forecast from %s start=%s end=%s", url, start, end)
 
+    response = requests.get(
+        url, params=with_api_key(params, url), timeout=REQUEST_TIMEOUT
+    )
+    response.raise_for_status()
+    payload: dict[str, Any] = response.json()
+    return payload
+
+
+def fetch_elevations(
+    coordinates: Sequence[tuple[float, float]],
+    *,
+    before_request: Callable[[], object] | None = None,
+    base_url: str | None = None,
+) -> list[float]:
+    """Fetch the elevation of many coordinates, a hundred to a request.
+
+    Each request sends ``ELEVATION_BATCH_SIZE`` coordinates or fewer, as
+    comma-separated ``latitude`` and ``longitude`` lists, and the heights
+    come back in the order asked.
+
+    Args:
+        coordinates: ``(latitude, longitude)`` pairs, in degrees.
+        before_request: Called before each request — the caller's pacing,
+            since this module knows no shared slot.
+        base_url: Overrides the configured host, as for ``fetch_elevation``.
+
+    Returns:
+        One elevation in metres per coordinate, in the same order.
+
+    Raises:
+        requests.HTTPError: The API returned a non-2xx status.
+        ValueError: A response carried a different number of heights than
+            the coordinates asked for.
+
+    """
+    url = request_url(ELEVATION, base_url)
+    heights: list[float] = []
+    for start in range(0, len(coordinates), ELEVATION_BATCH_SIZE):
+        batch = coordinates[start : start + ELEVATION_BATCH_SIZE]
+        params = with_api_key(
+            {
+                "latitude": ",".join(str(lat) for lat, _lon in batch),
+                "longitude": ",".join(str(lon) for _lat, lon in batch),
+            },
+            url,
+        )
+        if before_request is not None:
+            before_request()
+        logger.debug("Fetching %d elevations from %s", len(batch), url)
+        response = requests.get(url, params=params, timeout=REQUEST_TIMEOUT)
+        response.raise_for_status()
+        found: list[float] = response.json()["elevation"]
+        if len(found) != len(batch):
+            raise ValueError(
+                f"Open-Meteo elevation: {len(found)} heights for "
+                f"{len(batch)} coordinates."
+            )
+        heights.extend(float(height) for height in found)
+    return heights
+
+
+def fetch_grid_forecast(
+    latitude: float,
+    longitude: float,
+    *,
+    base_url: str | None = None,
+) -> dict[str, Any]:
+    """Issue one storm-grid point's forecast request (SNOW-1641).
+
+    Asks for ``GRID_HOURLY_VARIABLES`` over the next ``GRID_FORECAST_DAYS``
+    days in UTC from ``GRID_FORECAST_MODEL``, with no daily block. No
+    ``elevation`` is sent: Open-Meteo then downscales to the coordinate's
+    own terrain height, the same lookup the grid point was chosen by.
+
+    Args:
+        latitude: Latitude in degrees.
+        longitude: Longitude in degrees.
+        base_url: Overrides the configured host.
+
+    Returns:
+        The parsed JSON body, for ``parse_grid_forecast``.
+
+    Raises:
+        requests.HTTPError: The API returned a non-2xx status.
+
+    """
+    url = request_url(FORECAST, base_url)
+    params: dict[str, str] = {
+        "latitude": str(latitude),
+        "longitude": str(longitude),
+        "hourly": GRID_HOURLY_VARIABLES,
+        "models": GRID_FORECAST_MODEL,
+        "forecast_days": str(GRID_FORECAST_DAYS),
+        "timezone": "UTC",
+    }
+    logger.debug("Fetching grid forecast from %s", url)
     response = requests.get(
         url, params=with_api_key(params, url), timeout=REQUEST_TIMEOUT
     )

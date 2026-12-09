@@ -16,6 +16,14 @@ Also the shape of one hour, the contract for the ``hourly`` JSON column:
 Every day of the fetch window is its own row since SNOW-1337, each with its
 own hourly series, so there is no forward-day shape any more.
 
+The storm grid's forecast (SNOW-1641) has its own, hourly-only shape:
+
+  GRID_HOURLY_VARIABLES   what one grid point's request asks for, including
+                          the wind at 700 hPa (about 3,000 m) and 250 hPa
+                          (about 9,000 m).
+  GridHour                one parsed hour of it, timed in UTC.
+  parse_grid_forecast     a response's ``hourly`` block as ``GridHour`` rows.
+
 Two behaviours here each have their own test, because each was a bug found the
 hard way: rows key off the provider's own ``daily.time`` (SNOW-466,
 ``daily_dates``), and a day past the model's horizon is dropped rather than
@@ -24,6 +32,7 @@ stored as null (SNOW-628, ``day_is_complete``).
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, TypedDict, cast
 
@@ -65,6 +74,16 @@ HOURLY_VARIABLES = (
     "temperature_2m,snowfall,precipitation,"
     "wind_speed_10m,wind_gusts_10m,wind_direction_10m,"
     "freezing_level_height"
+)
+
+# The storm grid's hourly variables (SNOW-1641), exactly as requested. No
+# daily block: every daily figure the grid keeps is derived from these hours.
+# 700 hPa is about 3,000 m and 250 hPa about 9,000 m: the steering wind.
+GRID_HOURLY_VARIABLES = (
+    "precipitation,snowfall,temperature_2m,freezing_level_height,"
+    "wind_speed_10m,wind_direction_10m,wind_gusts_10m,"
+    "wind_speed_700hPa,wind_direction_700hPa,"
+    "wind_speed_250hPa,wind_direction_250hPa"
 )
 
 # The keys written onto each HourlyRow, in order. Must match ``HourlyRow``
@@ -295,3 +314,70 @@ def daily_fields(daily: dict[str, Any], idx: int) -> dict[str, Any]:
     for key in _OPTIONAL_DAILY_FIELDS:
         fields[key] = _optional(key)
     return fields
+
+
+# ---------------------------------------------------------------------------
+# The storm grid (SNOW-1641)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class GridHour:
+    """One hour of one grid point's forecast, timed in UTC.
+
+    Each variable is None when Open-Meteo omitted it for the hour. Speeds
+    are km/h, directions degrees (where the wind blows from), snowfall cm,
+    precipitation mm, temperature °C and the freezing level metres.
+    """
+
+    time: datetime
+    precipitation: float | None = None
+    snowfall: float | None = None
+    temperature_2m: float | None = None
+    freezing_level_height: float | None = None
+    wind_speed_10m: float | None = None
+    wind_direction_10m: float | None = None
+    wind_gusts_10m: float | None = None
+    wind_speed_700hpa: float | None = None
+    wind_direction_700hpa: float | None = None
+    wind_speed_250hpa: float | None = None
+    wind_direction_250hpa: float | None = None
+
+
+# ``GridHour`` attribute → the response's hourly key. Pressure-level keys
+# carry Open-Meteo's ``hPa`` spelling; the attributes are lower case.
+_GRID_FIELDS = {
+    variable.replace("hPa", "hpa"): variable
+    for variable in GRID_HOURLY_VARIABLES.split(",")
+}
+
+
+def parse_grid_forecast(payload: dict[str, Any]) -> list[GridHour]:
+    """Return a grid forecast response's hours, in response order.
+
+    The request asks for ``timezone=UTC``, so each time is UTC; a naive
+    time is read as UTC and an offset one converted to it, so the day an
+    hour falls on is always its UTC day.
+
+    Args:
+        payload: The parsed body of one grid point's forecast request.
+
+    Returns:
+        One ``GridHour`` per entry of ``hourly.time``; each variable None
+        where the response omitted it or its array ran short. Empty when
+        the response carried no hourly block.
+
+    """
+    hourly = payload.get("hourly") or {}
+    times: list[str] = hourly.get("time") or []
+    hours: list[GridHour] = []
+    for idx, time_str in enumerate(times):
+        values: dict[str, Any] = {}
+        for attribute, key in _GRID_FIELDS.items():
+            series = hourly.get(key)
+            values[attribute] = (
+                series[idx] if series is not None and idx < len(series) else None
+            )
+        when = parse_dt_preserve_offset(time_str).astimezone(UTC)
+        hours.append(GridHour(time=when, **values))
+    return hours
