@@ -3,7 +3,7 @@ tests/test_schedule.py — Unit tests for schedule.py.
 
 Covers:
   - ``build_scheduler()`` returns a :class:`BlockingScheduler` with exactly
-    eighteen jobs.
+    nineteen jobs.
   - The jobs have the expected IDs, one per wrapped command in
     ``schedule.py``.
   - Their ``CronTrigger``s have the correct non-default field expressions.
@@ -59,9 +59,9 @@ def test_build_scheduler_returns_blocking_scheduler(
     assert isinstance(scheduler, BlockingScheduler)
 
 
-def test_scheduler_has_exactly_eighteen_jobs(scheduler: BlockingScheduler) -> None:
-    """The scheduler has exactly eighteen registered jobs."""
-    assert len(scheduler.get_jobs()) == 18
+def test_scheduler_has_exactly_nineteen_jobs(scheduler: BlockingScheduler) -> None:
+    """The scheduler has exactly nineteen registered jobs."""
+    assert len(scheduler.get_jobs()) == 19
 
 
 def test_job_ids(jobs: dict) -> None:
@@ -81,6 +81,7 @@ def test_job_ids(jobs: dict) -> None:
         "prune_command_runs",
         "reconcile_slope_samples",
         "render_ski_tours",
+        "fetch_storm_grid",
         "check_ingest",
         "prepare_social_briefing",
         "publish_social_briefing",
@@ -348,6 +349,21 @@ def test_render_ski_tours_commits() -> None:
     mock_cc.assert_called_once_with("render_ski_tours", "--commit")
 
 
+def test_fetch_storm_grid_runs_daily_at_half_past_five(jobs: dict) -> None:
+    """05:30 UTC — done before the 06:00 fetch_weather run (SNOW-1641)."""
+    trigger = jobs["fetch_storm_grid"].trigger
+    assert str(_get_field(trigger, "hour")) == "5"
+    assert str(_get_field(trigger, "minute")) == "30"
+    assert str(trigger.timezone) == "UTC"
+
+
+def test_fetch_storm_grid_commits() -> None:
+    """The scheduled grid fetch enqueues with --commit."""
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
+        schedule_module._run_fetch_storm_grid()
+    mock_cc.assert_called_once_with("fetch_storm_grid", "--commit")
+
+
 def test_reconcile_slope_samples_runs_the_trip_pass_after_a_route_failure() -> None:
     """A failed route pass must not skip trips; its error still surfaces."""
     from django.core.management.base import CommandError
@@ -528,6 +544,7 @@ def test_import_rest_zones_commits() -> None:
         "prune_command_runs",
         "reconcile_slope_samples",
         "render_ski_tours",
+        "fetch_storm_grid",
         "check_ingest",
         "prepare_social_briefing",
         "publish_social_briefing",
