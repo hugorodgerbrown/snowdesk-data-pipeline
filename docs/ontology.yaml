@@ -37,8 +37,8 @@ meta:
 # ---------------------------------------------------------------------------
 axioms:
   - id: A1
-    rule: A Location is a point and the primitive. Everything that is somewhere reaches a Location.
-    why: docs/decisions/location-is-the-primitive.md
+    rule: A Location is a point and the primitive for every place people go, name or save; each such place reaches a Location. A GridPoint is a weather sampling point nobody visits, and reaches no Location.
+    why: [docs/decisions/location-is-the-primitive.md, docs/decisions/the-storm-grid-is-not-a-location.md]
   - id: A2
     rule: Avalanche danger belongs to a MicroRegion on a day. A Resort, Location, Route or Trip has no danger of its own; it borrows its region's, named as the region's.
     why: docs/decisions/a-resort-has-no-avalanche-danger.md
@@ -257,10 +257,18 @@ concepts:
     note: Fetched only for fetched() (curated) locations. Anything else — a listed place or an uncurated resort included — borrows one.
 
   ForecastRecord:
-    is: What one run of the weather fetch forecast for one Location on one day ahead, reduced to six daily numbers (new snow, rain, lowest freezing level, minimum temperature, strongest gust, main wind direction). Kept a year from its run, so a storm's lead time and persistence can be measured.
-    code: apps.weather.models.ForecastRecord (location, forecast_on, observed_on)
-    rel: {about: Location, summarises: Weather}
-    note: Written only by a live fetch (fetch_station_task), never by a backfill. A resort is counted at its Mid, else the resort itself (its Base, else its pin) — resort_count_points.
+    is: What one run of the weather fetch forecast for one Location or one GridPoint on one day ahead, reduced to six daily numbers (new snow, rain, lowest freezing level, minimum temperature, strongest gust, main wind direction). A GridPoint's also keeps the wind at about 3,000 m and 9,000 m. Kept a year from its run, so a storm's lead time and persistence can be measured.
+    code: apps.weather.models.ForecastRecord (location or grid_point, forecast_on, observed_on)
+    rel: {about: Location | GridPoint (exactly one), summarises: Weather (a Location's only)}
+    note: Written only by a live fetch (fetch_station_task for a Location, fetch_grid_point_task for a GridPoint), never by a backfill. A resort is counted at its Mid, else the resort itself (its Base, else its pin) — resort_count_points.
+
+  GridPoint:
+    is: One point of the storm grid — mountain terrain at 2,000–2,500 m, about one per 10 km square across France, Switzerland, Austria and Italy — forecast once a day to watch storms build. Nobody visits, names or saves it.
+    code: apps.weather.models.GridPoint (latitude, longitude, elevation_m, country)
+    rel: {has_records: ForecastRecord, lies_in: MicroRegion (its country only, stored)}
+    say: [grid point, storm grid]
+    not: [Location, ForecastPoint, ForecastCell, station]
+    note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no page, map, feed or offline download. Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
 
   BorrowedForecast:
     is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, an uncurated resort's Base, a meeting point, a route's start — always named with its height and distance.
