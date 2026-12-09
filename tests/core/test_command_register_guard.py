@@ -137,6 +137,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "fill_location_elevations",
         "fill_what3words",
         "forecast_history",
+        "generate_storm_grid",
         "import_place_candidates",
         "import_resorts",
         "import_rest_zones",

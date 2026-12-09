@@ -1,7 +1,12 @@
 """
-tests/weather/services/test_grid_tasks.py — one grid point's fetch (SNOW-1641).
+tests/weather/services/test_grid_tasks.py — the storm grid's row tasks (SNOW-1641).
 
-The task writes a grid point's week in one transaction, refines the same
+``generate_grid_row_task`` writes one row of squares' points in one
+transaction, writes nothing on a second run, keeps to the band, leaves a
+point outside every region without a country, and on a 429 opens the
+breaker and writes nothing of its row.
+
+``fetch_grid_point_task`` writes a grid point's week in one transaction, refines the same
 records on a second run the same day, and opens the Open-Meteo breaker on
 a 429, leaving the point for the next run. Nothing it writes reaches a
 ``Weather``, ``SourceLocation`` or ``SourceWeather`` row, the map's weather
@@ -25,13 +30,17 @@ from oauth2_provider.models import Application
 from apps.core.command_tasks import backing_off
 from apps.ingest.public import SourceLocation, SourceWeather
 from apps.locations.services.elevation import OPEN_METEO
-from apps.weather.models import ForecastRecord, Weather
-from apps.weather.services.grid_tasks import fetch_grid_point_task
+from apps.weather.models import ForecastRecord, GridPoint, Weather
+from apps.weather.services.grid_tasks import (
+    fetch_grid_point_task,
+    generate_grid_row_task,
+)
 from apps.weather.services.station_tasks import OpenMeteoThrottled
 from tests.factories import (
     GridPointFactory,
     OAuthAccessTokenFactory,
     OAuthApplicationFactory,
+    non_swiss_micro_region,
 )
 
 GET = "apps.ingest.sources.open_meteo.requests.get"
@@ -179,6 +188,94 @@ class TestFetchGridPointTask:
         with mock.patch(GET) as get:
             assert fetch_grid_point_task.call(pk) is None
         get.assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("storm_grid_slope")
+class TestGenerateGridRowTask:
+    """One latitude row of squares, chosen and upserted together."""
+
+    def test_writes_the_rows_points_inside_the_band(self) -> None:
+        """Row 1 reaches the default band; each point is nearest its middle."""
+        written = generate_grid_row_task.call(1, 2000.0, 2500.0)
+        points = list(GridPoint.objects.all())
+        assert written == len(points) > 0
+        assert all(2000 <= p.elevation_m <= 2500 for p in points)
+        # Every point sits in row 1's latitude strip.
+        assert all(46.0898 <= p.latitude < 46.1797 for p in points)
+
+    def test_a_second_run_writes_nothing(self) -> None:
+        """Idempotent: same points, same rows, nothing written."""
+        generate_grid_row_task.call(2, 2000.0, 2500.0)
+        first = sorted(GridPoint.objects.values_list("latitude", "longitude", "uuid"))
+        stamps = sorted(GridPoint.objects.values_list("updated_at", flat=True))
+        assert generate_grid_row_task.call(2, 2000.0, 2500.0) == 0
+        assert (
+            sorted(GridPoint.objects.values_list("latitude", "longitude", "uuid"))
+            == first
+        )
+        assert sorted(GridPoint.objects.values_list("updated_at", flat=True)) == stamps
+
+    def test_the_band_filters(self) -> None:
+        """Row 0 is below the default band but fills a lower one."""
+        assert generate_grid_row_task.call(0, 2000.0, 2500.0) == 0
+        assert not GridPoint.objects.exists()
+        assert generate_grid_row_task.call(0, 1000.0, 1500.0) == 4
+        heights = list(GridPoint.objects.values_list("elevation_m", flat=True))
+        assert all(abs(h - 1250) < 300 for h in heights)
+
+    def test_country_is_the_regions_and_blank_outside(self) -> None:
+        """A point inside an Italian region is IT; one outside every region is blank."""
+        non_swiss_micro_region(
+            country="it",
+            major_prefix="IT-21",
+            name_en="Piemonte",
+            boundary={
+                "type": "Polygon",
+                "coordinates": [
+                    [[7.0, 46.0], [7.25, 46.0], [7.25, 46.4], [7.0, 46.4], [7.0, 46.0]]
+                ],
+            },
+        )
+        generate_grid_row_task.call(1, 2000.0, 2500.0)
+        generate_grid_row_task.call(2, 2000.0, 2500.0)
+        west = GridPoint.objects.filter(longitude__lt=7.25)
+        east = GridPoint.objects.filter(longitude__gte=7.25)
+        assert west.exists() and east.exists()
+        assert set(west.values_list("country", flat=True)) == {"IT"}
+        assert set(east.values_list("country", flat=True)) == {""}
+
+    def test_a_429_opens_the_breaker_and_writes_nothing(
+        self, storm_grid_slope: mock.Mock
+    ) -> None:
+        """The task fails, its row is unwritten, and the next row asks nothing."""
+        storm_grid_slope.side_effect = requests.HTTPError(
+            "429", response=mock.Mock(status_code=429)
+        )
+        with pytest.raises(OpenMeteoThrottled, match="throttled at row 1"):
+            generate_grid_row_task.call(1, 2000.0, 2500.0)
+        assert generate_grid_row_task.call(2, 2000.0, 2500.0) is None
+        assert storm_grid_slope.call_count == 1
+        assert backing_off(OPEN_METEO)
+        assert not GridPoint.objects.exists()
+
+    def test_an_outage_opens_the_breaker(self, storm_grid_slope: mock.Mock) -> None:
+        """A timeout is Open-Meteo's, not the row's."""
+        storm_grid_slope.side_effect = requests.Timeout("slow")
+        with pytest.raises(OpenMeteoThrottled, match="unavailable"):
+            generate_grid_row_task.call(1, 2000.0, 2500.0)
+        assert backing_off(OPEN_METEO)
+
+    def test_a_bad_request_fails_the_row_alone(
+        self, storm_grid_slope: mock.Mock
+    ) -> None:
+        """A 4xx raises as it is and leaves the breaker shut."""
+        storm_grid_slope.side_effect = requests.HTTPError(
+            "400", response=mock.Mock(status_code=400)
+        )
+        with pytest.raises(requests.HTTPError):
+            generate_grid_row_task.call(1, 2000.0, 2500.0)
+        assert not backing_off(OPEN_METEO)
 
 
 @pytest.mark.django_db

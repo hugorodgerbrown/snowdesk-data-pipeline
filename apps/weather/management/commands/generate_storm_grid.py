@@ -3,36 +3,30 @@ apps/weather/management/commands/generate_storm_grid.py — Make the storm grid.
 
 Makes the storm grid (SNOW-1641): about one ``GridPoint`` per 10 km square
 of mountain terrain across France, Switzerland, Austria and Italy, each
-forecast once a day by ``fetch_storm_grid``.
+forecast once a day by ``fetch_storm_grid``. How a square's point is
+chosen, and its country, is ``apps.weather.services.storm_grid``: a fixed
+3×3 lattice per square, heights from Open-Meteo's elevation endpoint a
+hundred to a request, the sample nearest the band's midpoint kept.
+``--min-elevation`` and ``--max-elevation`` move the band (2,000–2,500 m
+by default).
 
-**How a point is chosen.** The box 43.5–48.5 N, 5–16.5 E is cut into
-10 km squares from a fixed corner (43.5 N, 5 E): rows 10 km of latitude
-apart, each row's columns 10 km of longitude apart at the row's centre
-latitude. Each square is sampled at a fixed 3×3 lattice, at 1/6, 3/6 and
-5/6 of each side, rounded to 4 dp: no randomness, so a run gives the same
-coordinates every time. The samples' heights come from Open-Meteo's
-elevation endpoint, a hundred to a request (eleven squares of nine), each
-request after its turn on the shared ``open-meteo`` slot. A square keeps
-the sample nearest the band's midpoint, 2,250 m by default, among those
-inside the band, 2,000–2,500 m; a square with none inside gives no point.
-``--min-elevation`` and ``--max-elevation`` move the band.
+**Dry run by default.** Without ``--commit`` it walks every square inline
+and still asks Open-Meteo for the heights, since that is the only way to
+count, but writes nothing. Tallies ``cells`` and ``points_found``. A 429
+or an outage opens the ``open-meteo`` breaker and fails the run.
 
-**Country.** Each kept point's country is that of the avalanche region
-holding it (``regions_for_points``, then the region's major region);
-blank when it falls outside every region we hold. The grid is collected
-there all the same.
+**``--commit`` only enqueues** (AGENTS.md command rule 7): one
+``generate_grid_row_task`` per latitude row of squares, through
+``enqueue_each``, paced on the shared ``open-meteo`` slot. Each task
+upserts its row's points on their rounded coordinates, so a second run
+writes nothing but a point whose height or country moved; a point a
+narrower band no longer chooses is left in place. Tallies ``cells``
+(computed, no request) and ``enqueued``, ``already_queued`` and
+``failed``; exits non-zero when a task run inline failed.
 
-**Dry run by default.** Without ``--commit`` it still asks Open-Meteo for
-the heights, since that is the only way to count, but writes nothing.
-``--commit`` upserts each point on its rounded coordinate, so a second run
-writes nothing but a point whose height or country moved. A point a
-narrower band no longer chooses is left in place.
-
-Tallies ``cells``, ``points_found`` and ``points_written``.
-
-Not offered to the ops MCP server: it is a one-off per environment (the
-deploy step ``generate_storm_grid --commit``), and its ~450 paced
-elevation requests hold the worker for several minutes.
+Offered to the ops MCP server's ``run_command``: it only enqueues, so it
+finishes in seconds. Staging's ``run_command`` refuses (tasks run inline
+there), so staging runs it from a shell.
 
 Usage:
     # Count the points the default band gives — writes nothing.
@@ -42,7 +36,7 @@ Usage:
     uv run python manage.py generate_storm_grid --min-elevation 1800 \
         --max-elevation 2400
 
-    # Write the grid.
+    # Enqueue one task per row of squares.
     uv run python manage.py generate_storm_grid --commit
 """
 
@@ -51,162 +45,45 @@ from __future__ import annotations
 import logging
 import math
 from argparse import ArgumentParser
-from collections.abc import Iterator
-from typing import Any, NamedTuple
+from typing import Any
 
 import requests
 from django.core.management.base import CommandError
-from django.db import transaction
 
 from apps.core.command_iteration import countdown, non_negative_float
 from apps.core.command_register import RegisteredCommand
-from apps.core.command_tasks import back_off, wait_for_slot
-from apps.ingest.public import fetch_elevations, upstream_unavailable
+from apps.core.command_tasks import back_off, enqueue_each
+from apps.ingest.public import upstream_unavailable
 from apps.locations.services.elevation import OPEN_METEO, OPEN_METEO_BACK_OFF_S
-from apps.regions.models import MicroRegion
-from apps.regions.services.point_match import regions_for_points
-from apps.weather.models import GridPoint
+from apps.weather.services.grid_tasks import generate_grid_row_task
+from apps.weather.services.storm_grid import (
+    CELLS_PER_LOOKUP,
+    DEFAULT_MAX_ELEVATION_M,
+    DEFAULT_MIN_ELEVATION_M,
+    Cell,
+    Choice,
+    choose_points,
+    countries,
+    grid_cells,
+)
 
 logger = logging.getLogger(__name__)
-
-# The box the grid covers, in degrees, and the corner every square is
-# measured from: the Alps from Provence to the Austrian east.
-SOUTH = 43.5
-NORTH = 48.5
-WEST = 5.0
-EAST = 16.5
-
-# A square's side, and the kilometres in a degree of latitude.
-CELL_KM = 10.0
-KM_PER_DEGREE = 111.32
-
-# Where in a square each sample sits, as a share of its side: a 3×3 lattice.
-LATTICE = (1 / 6, 3 / 6, 5 / 6)
-
-# Squares looked up per elevation request: 11 × 9 samples = 99, inside
-# Open-Meteo's 100 coordinates a request.
-CELLS_PER_LOOKUP = 11
-
-# The default height band, in metres; the target is its midpoint.
-DEFAULT_MIN_ELEVATION_M = 2000.0
-DEFAULT_MAX_ELEVATION_M = 2500.0
 
 # Seconds between one elevation request and the next: the courtesy pace
 # fill_location_elevations uses for the same endpoint.
 DEFAULT_DELAY_S = 0.2
 
-# Coordinates are kept to 4 dp: about 10 m, and the key a re-run upserts on.
-PLACES = 4
-
-
-class Cell(NamedTuple):
-    """One 10 km square: its row and column, south-west corner and size."""
-
-    row: int
-    column: int
-    south: float
-    west: float
-    height: float
-    width: float
-
-    def samples(self) -> list[tuple[float, float]]:
-        """Return the square's nine lattice samples, ``(lat, lon)`` to 4 dp."""
-        return [
-            (
-                round(self.south + down * self.height, PLACES),
-                round(self.west + across * self.width, PLACES),
-            )
-            for down in LATTICE
-            for across in LATTICE
-        ]
-
-    def label(self) -> str:
-        """Return the square's countdown label."""
-        return f"r{self.row} c{self.column} ({self.south:.4f},{self.west:.4f})"
-
-
-class Choice(NamedTuple):
-    """The sample a square keeps."""
-
-    latitude: float
-    longitude: float
-    elevation_m: float
-
-
-def grid_cells() -> list[Cell]:
-    """Return every square of the box, south to north, west to east.
-
-    Returns:
-        The squares whose south-west corner lies inside the box.
-
-    """
-    height = CELL_KM / KM_PER_DEGREE
-    cells: list[Cell] = []
-    row = 0
-    while (south := SOUTH + row * height) < NORTH:
-        centre = math.radians(south + height / 2)
-        width = CELL_KM / (KM_PER_DEGREE * math.cos(centre))
-        column = 0
-        while (west := WEST + column * width) < EAST:
-            cells.append(Cell(row, column, south, west, height, width))
-            column += 1
-        row += 1
-    return cells
-
-
-def choose(
-    samples: list[tuple[float, float]],
-    heights: list[float],
-    low: float,
-    high: float,
-) -> Choice | None:
-    """Return the sample nearest the band's midpoint, among those inside it.
-
-    Args:
-        samples: One square's samples, in lattice order.
-        heights: Their heights in metres, in the same order.
-        low: The band's floor, inclusive.
-        high: The band's ceiling, inclusive.
-
-    Returns:
-        The chosen sample — the first in lattice order on a tie — or None
-        when no sample is inside the band.
-
-    """
-    target = (low + high) / 2
-    best: Choice | None = None
-    for (latitude, longitude), height in zip(samples, heights, strict=True):
-        if not low <= height <= high:
-            continue
-        if best is None or abs(height - target) < abs(best.elevation_m - target):
-            best = Choice(latitude, longitude, height)
-    return best
-
-
-def countries(choices: list[Choice]) -> list[str]:
-    """Return each chosen point's country: its avalanche region's, else blank.
-
-    Args:
-        choices: The kept samples.
-
-    Returns:
-        One upper-case ISO code per choice, in order; ``""`` outside every
-        region.
-
-    """
-    regions = regions_for_points([(c.latitude, c.longitude) for c in choices])
-    by_region = dict(MicroRegion.objects.values_list("pk", "subregion__major__country"))
-    return [
-        (by_region.get(region.pk) or "").upper() if region is not None else ""
-        for region in regions
-    ]
-
 
 class Command(RegisteredCommand):
-    """Choose the storm grid's points and, with --commit, write them.
+    """Count the storm grid's points or, with --commit, enqueue their rows.
 
-    Read-only by default: it counts the points the band gives.
+    Read-only by default: it counts the points the band gives. Exits
+    non-zero when a lookup, or a row task run inline, failed.
     """
+
+    # Offered to the ops MCP server's run_command (apps.core.remote_commands):
+    # with --commit it only enqueues, so it finishes in seconds.
+    mcp_runnable = True
 
     help = (
         "Choose about one storm-grid point per 10 km square of terrain in "
@@ -218,7 +95,10 @@ class Command(RegisteredCommand):
         parser.add_argument(
             "--commit",
             action="store_true",
-            help="Write the points. Without this flag the command only counts.",
+            help=(
+                "Enqueue one task per row of squares, each writing its "
+                "points. Without this flag the command only counts."
+            ),
         )
         parser.add_argument(
             "--min-elevation",
@@ -245,7 +125,7 @@ class Command(RegisteredCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        """Walk the squares, choose a point in each, and write them."""
+        """Count the grid's points, or enqueue one task per row to write them."""
         commit: bool = options["commit"]
         low: float = options["min_elevation"]
         high: float = options["max_elevation"]
@@ -264,8 +144,98 @@ class Command(RegisteredCommand):
                 f"{flag_label}"
             )
         )
+        self.tally("cells", len(cells))
+        if commit:
+            self._enqueue(cells, low, high, delay, verbosity)
+        else:
+            self._count(cells, low, high, delay, verbosity)
+
+    def _enqueue(
+        self, cells: list[Cell], low: float, high: float, delay: float, verbosity: int
+    ) -> None:
+        """Enqueue one row task per latitude row of squares.
+
+        Args:
+            cells: Every square, in walk order.
+            low: The band's floor.
+            high: The band's ceiling.
+            delay: The pace on the ``open-meteo`` slot, between requests.
+            verbosity: Django's ``--verbosity``.
+
+        Raises:
+            CommandError: A task run inline failed.
+
+        """
+        souths: dict[int, float] = {}
+        widths: dict[int, int] = {}
+        for cell in cells:
+            souths.setdefault(cell.row, cell.south)
+            widths[cell.row] = widths.get(cell.row, 0) + 1
+        rows = sorted(souths)
+        # A row task makes one request per CELLS_PER_LOOKUP squares, each
+        # after ``delay`` on the slot: the widest row's spread is the stagger.
+        lookups = max(
+            (math.ceil(width / CELLS_PER_LOOKUP) for width in widths.values()),
+            default=1,
+        )
+        counts = enqueue_each(
+            self,
+            rows,
+            generate_grid_row_task,
+            args=lambda row: (row, low, high, delay),
+            describe=lambda row: f"row {row} ({souths[row]:.3f} N)",
+            commit=True,
+            verbosity=verbosity,
+            pace=delay * lookups,
+        )
+        logger.info(
+            "generate_storm_grid finished: cells=%d enqueued=%d "
+            "already_queued=%d failed=%d",
+            len(cells),
+            counts.enqueued,
+            counts.already_queued,
+            counts.failed,
+        )
+        if verbosity >= 1:
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Done. {counts.enqueued} row(s) of {len(cells)} square(s) "
+                    f"enqueued, {counts.already_queued} already queued, "
+                    f"{counts.failed} failed."
+                )
+            )
+        if counts.failed:
+            raise CommandError(
+                f"generate_storm_grid completed with {counts.failed} row "
+                f"failure(s). Check logs for details."
+            )
+
+    def _count(
+        self, cells: list[Cell], low: float, high: float, delay: float, verbosity: int
+    ) -> None:
+        """Walk every square inline and count the points, writing nothing.
+
+        Args:
+            cells: Every square, in walk order.
+            low: The band's floor.
+            high: The band's ceiling.
+            delay: The pace on the ``open-meteo`` slot, between requests.
+            verbosity: Django's ``--verbosity``.
+
+        Raises:
+            CommandError: An elevation lookup failed.
+
+        """
+        walk = countdown(
+            self,
+            cells,
+            total=len(cells),
+            verbosity=verbosity,
+            label="square(s)",
+            describe=Cell.label,
+        )
         try:
-            chosen = list(self._walk(cells, low, high, delay, verbosity))
+            chosen: list[Choice] = list(choose_points(walk, low, high, delay))
         except requests.RequestException as exc:
             if upstream_unavailable(exc) or (
                 isinstance(exc, requests.HTTPError)
@@ -284,111 +254,16 @@ class Command(RegisteredCommand):
                     f"  {choice.latitude:.4f},{choice.longitude:.4f} "
                     f"@{choice.elevation_m:.0f}m {country or '-'}"
                 )
-        written = self._write(chosen, found) if commit else 0
-
-        self.tally("cells", len(cells))
         self.tally("points_found", len(chosen))
-        self.tally("points_written", written)
         logger.info(
-            "generate_storm_grid finished: cells=%d found=%d written=%d commit=%s",
+            "generate_storm_grid finished: cells=%d found=%d (read-only)",
             len(cells),
             len(chosen),
-            written,
-            commit,
         )
         if verbosity >= 1:
-            outcome = f"{written} written" if commit else "nothing written"
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Done. {len(chosen)} point(s) found in {len(cells)} "
-                    f"square(s); {outcome}."
+                    f"square(s); nothing written."
                 )
             )
-
-    def _walk(
-        self, cells: list[Cell], low: float, high: float, delay: float, verbosity: int
-    ) -> Iterator[Choice]:
-        """Yield each square's chosen sample, looking heights up in batches.
-
-        Args:
-            cells: The squares, in walk order.
-            low: The band's floor.
-            high: The band's ceiling.
-            delay: The pace on the ``open-meteo`` slot.
-            verbosity: Django's ``--verbosity``.
-
-        Yields:
-            The chosen sample of each square that has one.
-
-        """
-        pending: list[Cell] = []
-        for cell in countdown(
-            self,
-            cells,
-            total=len(cells),
-            verbosity=verbosity,
-            label="square(s)",
-            describe=Cell.label,
-        ):
-            pending.append(cell)
-            if len(pending) == CELLS_PER_LOOKUP:
-                yield from self._choose(pending, low, high, delay)
-                pending = []
-        if pending:
-            yield from self._choose(pending, low, high, delay)
-
-    @staticmethod
-    def _choose(
-        cells: list[Cell], low: float, high: float, delay: float
-    ) -> Iterator[Choice]:
-        """Look up a batch of squares' samples and yield each square's choice."""
-        samples = [cell.samples() for cell in cells]
-        heights = fetch_elevations(
-            [sample for group in samples for sample in group],
-            before_request=lambda: wait_for_slot(OPEN_METEO, delay),
-        )
-        for index, group in enumerate(samples):
-            start = index * len(LATTICE) ** 2
-            choice = choose(group, heights[start : start + len(group)], low, high)
-            if choice is not None:
-                yield choice
-
-    @staticmethod
-    def _write(chosen: list[Choice], found: list[str]) -> int:
-        """Upsert every chosen point on its coordinate, in one transaction.
-
-        A point already held with the same height and country is left
-        alone, so a second run writes nothing.
-
-        Returns:
-            The points created or changed.
-
-        """
-        held = {
-            (point.latitude, point.longitude): point
-            for point in GridPoint.objects.only(
-                "id", "latitude", "longitude", "elevation_m", "country"
-            )
-        }
-        written = 0
-        with transaction.atomic():
-            for choice, country in zip(chosen, found, strict=True):
-                point = held.get((choice.latitude, choice.longitude))
-                if point is None:
-                    GridPoint.objects.create(
-                        latitude=choice.latitude,
-                        longitude=choice.longitude,
-                        elevation_m=choice.elevation_m,
-                        country=country,
-                    )
-                elif (point.elevation_m, point.country) != (
-                    choice.elevation_m,
-                    country,
-                ):
-                    point.elevation_m = choice.elevation_m
-                    point.country = country
-                    point.save(update_fields=["elevation_m", "country", "updated_at"])
-                else:
-                    continue
-                written += 1
-        return written
