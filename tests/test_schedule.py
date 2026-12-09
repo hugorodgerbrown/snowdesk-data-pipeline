@@ -767,3 +767,36 @@ class TestFetchBulletinsJobReportsOnce:
             ),
         ):
             schedule_module._run_fetch_bulletins()
+
+
+@pytest.mark.django_db
+def test_a_job_recycles_a_dead_connection_before_reading_its_switch(
+    jobs: dict,
+) -> None:
+    """A connection Postgres closed must not fail every later job (9 Dec 2026).
+
+    The worker has no request cycle, so ``switched`` calls
+    ``close_old_connections`` itself, before the switch read.
+    """
+    from waffle.models import Switch
+
+    Switch.objects.create(name="schedule_fetch_bulletins", active=True)
+    calls: list[str] = []
+    real_filter = Switch.objects.filter
+
+    def _filter(*args: object, **kwargs: object) -> object:
+        calls.append("switch read")
+        return real_filter(*args, **kwargs)
+
+    with (
+        mock.patch(
+            "django.db.close_old_connections",
+            side_effect=lambda: calls.append("recycle"),
+        ) as mock_close,
+        mock.patch.object(Switch.objects, "filter", side_effect=_filter),
+        mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc,
+    ):
+        jobs["fetch_bulletins"].func()
+    mock_close.assert_called_once_with()
+    assert calls == ["recycle", "switch read"]
+    mock_cc.assert_called_once()

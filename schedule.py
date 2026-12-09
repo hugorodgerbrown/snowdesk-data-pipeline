@@ -131,6 +131,16 @@ fails a job without one) and created by ``sync_waffle_switches --commit``
 on every deploy. A job whose switch row is missing runs and logs a
 warning: a deploy that races the sync must never silently stop ingest.
 
+Database connections
+--------------------
+The worker reads each job's switch over one long-lived connection, and has
+no request cycle to call ``close_old_connections`` for it. On 9 Dec 2026
+Postgres closed that connection at 06:02 UTC ("terminating connection due
+to administrator command") and every job after it failed on the dead
+socket until the worker restarted. So ``switched`` calls
+``close_old_connections`` before each read: a broken or aged connection is
+dropped and the health check runs, so the next job reconnects.
+
 Entry point
 -----------
 The scheduler is started by the ``run_scheduler`` management command::
@@ -298,10 +308,18 @@ def switched(job_id: str, func: Callable[[], None]) -> Callable[[], None]:
     @functools.wraps(func)
     def run() -> None:
         """Run the job unless its switch is off; run it if the switch is missing."""
+        from django.db import (  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
+            close_old_connections,
+        )
         from waffle.models import (  # noqa: PLC0415 — lazy import; module is import-safe before django.setup(), see docstring
             Switch,
         )
 
+        # The worker has no request cycle to recycle its connection, so do
+        # it here: drop one that died or aged out, and arm the health check
+        # (CONN_HEALTH_CHECKS) so a socket Postgres closed reconnects instead
+        # of failing this and every later job.
+        close_old_connections()
         name = switch_name(job_id)
         switch = Switch.objects.filter(name=name).only("active").first()
         if switch is None:
