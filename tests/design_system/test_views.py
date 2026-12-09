@@ -208,6 +208,34 @@ class TestComponentLibraryPanel:
         ):
             assert caption in body
 
+    def test_the_suunto_panels_show_every_state(
+        self, htmx_staff_client: Client
+    ) -> None:
+        """SNOW-1535: the Settings row both ways, and the three toasts."""
+        row = htmx_staff_client.get(_panel_url("suunto-devices-row"))
+        toast = htmx_staff_client.get(_panel_url("suunto-send-toast"))
+
+        assert row.status_code == toast.status_code == 200
+        rows = row.content.decode()
+        assert rows.count('data-testid="suunto-device-row"') >= 2
+        assert "Not connected" in rows
+        assert "hugo.rb" in rows
+        assert 'data-testid="suunto-disconnect"' in rows
+        toasts = toast.content.decode()
+        for copy in (
+            "Sent to Suunto",
+            "Not sent. Try again.",
+            "Not sent. Connect Suunto again.",
+        ):
+            assert copy in toasts
+        assert 'href="/account/settings/#devices"' in toasts
+
+    def test_the_watch_icon_is_in_the_icon_library(self, staff_client: Client) -> None:
+        """SNOW-1535: the glyph Send to Suunto and Connect Suunto wear."""
+        response = staff_client.get(f"{_index_url()}?slug=ui-icons")
+        assert response.status_code == 200
+        assert "includes/_icon_watch.html" in response.content.decode()
+
     def test_the_assistant_exchange_panel_draws_both_answers(
         self, htmx_staff_client: Client
     ) -> None:
