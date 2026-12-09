@@ -27,7 +27,14 @@ class SuuntoConnectionAdmin(admin.ModelAdmin):
     list_select_related = ["user"]
     search_fields = ["user__email", "username"]
     fields = ["user", "username", "expires_at", "uuid", "created_at", "updated_at"]
-    readonly_fields = fields
+    readonly_fields = [
+        "user",
+        "username",
+        "expires_at",
+        "uuid",
+        "created_at",
+        "updated_at",
+    ]
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         """Refuse add: only the reader's own consent makes a connection.

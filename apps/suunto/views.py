@@ -184,7 +184,7 @@ def suunto_callback(request: HttpRequest) -> HttpResponse:
     except SuuntoError:
         logger.warning("suunto: code exchange failed for user %s", request.user.pk)
         return HttpResponseRedirect(_devices_url())
-    services.connect(request.user, tokens)  # type: ignore[arg-type]
+    services.connect(request.user, tokens)
     return HttpResponseRedirect(_devices_url())
 
 

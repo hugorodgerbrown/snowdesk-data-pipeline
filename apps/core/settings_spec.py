@@ -388,6 +388,41 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "WHAT3WORDS_FAKE",
         note="local UX work only — invent an address instead of calling the API",
     ),
+    # SNOW-1535: Send to Suunto. Every value may be empty — the
+    # suunto_route_sync flag keeps the feature dark where they are.
+    SettingSpec(
+        "SUUNTO_CLIENT_ID",
+        note="Suunto partner OAuth client id",
+    ),
+    SettingSpec(
+        "SUUNTO_CLIENT_SECRET",
+        secret=True,
+        note="Suunto partner OAuth client secret (token endpoint Basic auth)",
+    ),
+    SettingSpec(
+        "SUUNTO_SUBSCRIPTION_KEY",
+        secret=True,
+        note="Ocp-Apim-Subscription-Key header on Suunto API calls",
+    ),
+    SettingSpec(
+        "SUUNTO_TOKEN_ENCRYPTION_KEY",
+        secret=True,
+        note="derives the Fernet key that encrypts stored Suunto tokens",
+    ),
+    SettingSpec(
+        "SUUNTO_ROUTE_ACTIVITY_IDS",
+        note="Suunto activity ids for an imported route; empty lets Suunto choose",
+    ),
+    SettingSpec(
+        "SUUNTO_API_BASE_URL",
+        validator=absolute_url,
+        note="Suunto API host (route import)",
+    ),
+    SettingSpec(
+        "SUUNTO_AUTH_BASE_URL",
+        validator=absolute_url,
+        note="Suunto OAuth host (authorize, token, deauthorize)",
+    ),
     # --- Third-party services ---------------------------------------------
     # SNOW-1180: fivebar. The domain is a bare host (``snowdesk.info``),
     # not a URL, so ``absolute_url`` would reject a correct value.

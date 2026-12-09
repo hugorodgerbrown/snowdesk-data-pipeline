@@ -33,7 +33,7 @@ class TestRegistration:
             registered.readonly_fields,
             registered.search_fields,
         ):
-            assert not _TOKEN_FIELDS & set(names)
+            assert not _TOKEN_FIELDS & {str(name) for name in names or ()}
 
     def test_no_add_and_no_change(self) -> None:
         registered = admin.site._registry[SuuntoConnection]
