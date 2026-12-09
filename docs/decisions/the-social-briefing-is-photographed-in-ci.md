@@ -2,7 +2,7 @@
 name: the-social-briefing-is-photographed-in-ci
 description: Social briefing posting — SocialPost, Hold, claim, publish_social_briefing, render-social-briefing in CI, R2, Meta Graph API
 status: current
-last-reviewed: 2026-12-08
+last-reviewed: 2026-12-09
 ---
 
 # The social briefing is photographed in CI and posted by Django
@@ -22,9 +22,10 @@ idempotent for that day:
    (`apps/social/rotation.py`, by the day's ordinal), passing any resort whose
    region has no `RegionDayRating` with a `source_bulletin` that day, and
    writes a `SocialPost` `PENDING` with the caption, or `SKIPPED`.
-2. **Render** — `.github/workflows/social-briefing.yml`, at 05:20, 06:20 and
-   07:20 UTC: in either season a first run at 07:20 in Zurich and a retry at
-   08:20. `bin/render-social-briefing`
+2. **Render** — `.github/workflows/social-briefing.yml`, started by Snowdesk
+   the moment prepare writes a `PENDING` row, and again when staff press
+   Re-render (`briefing_post.dispatch_render`, SNOW-1647). Its crons at
+   05:20, 06:20 and 07:20 UTC stay as the back-up. `bin/render-social-briefing`
    reads `GET /api/social/briefing/<date>/`, screenshots the five public slide
    pages with Playwright at 1080 × 1350 as JPEG, uploads them with `aws s3 cp`
    to the R2 bucket `snowdesk-social` behind its public domain
@@ -80,9 +81,17 @@ so the slides it photographs are the same pages staff preview. Django keeps the 
 posting because the schedule, the claim, the staff page and the Meta token
 all live there; CI only makes files and reports.
 
-Three UTC crons because GitHub's cron has no time zone. Every season gets a
-first render at 07:20 Zurich time and a retry an hour later; a run that finds
-no `PENDING` row (not prepared yet, already rendered) exits cleanly.
+Snowdesk starts the render itself (SNOW-1647) because GitHub's cron is best
+effort: on 7 and 8 Dec 2026 the 05:20, 06:20 and 07:20 UTC runs landed
+between 16:54 and 20:51 UTC, hours after the 08:55 deadline, so no day could
+post. `dispatch_render` calls the workflow's `workflow_dispatch` endpoint
+with a fine-grained token (`SOCIAL_RENDER_DISPATCH_TOKEN`, Actions read and
+write on this repository only), from production only. A failure to start it
+is mailed to admins once and leaves the row `PENDING`. The three UTC crons
+stay as the back-up; GitHub's cron has no time zone, so they aim at 07:20
+Zurich time in either season and a retry an hour later. A run that finds no
+`PENDING` row (not prepared yet, already rendered) exits cleanly, and the
+workflow's concurrency group runs one render at a time.
 
 R2 rather than Django's media storage because Meta fetches the images from a
 public URL at publish time, and the bucket's own domain keeps that traffic
@@ -92,7 +101,8 @@ off the site.
 
 - A post needs the GitHub secrets (`SOCIAL_RENDER_TOKEN`, `R2_*`,
   `SOCIAL_IMAGE_BASE_URL`) and the Render environment (`META_*`,
-  `SOCIAL_RENDER_TOKEN`, `SOCIAL_IMAGE_BASE_URL`, `ADMINS`); the switches go
+  `SOCIAL_RENDER_TOKEN`, `SOCIAL_RENDER_DISPATCH_TOKEN`,
+  `SOCIAL_IMAGE_BASE_URL`, `ADMINS`); the switches go
   on last. Setup: [`docs/deployment.md`](../deployment.md#social-briefing-publishing).
 - A row still `PENDING` at 08:55 fails the day (`DEADLINE`), whatever the
   render runs reported; there is no later catch-up. A held day can still go out by hand.

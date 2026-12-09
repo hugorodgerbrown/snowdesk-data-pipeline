@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, cut-release, Deploy-Step, CalVer tags, social briefing setup
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-09
 ---
 
 # Deployment / path-to-live
@@ -337,6 +337,7 @@ runs Publish now):
 | `META_GRAPH_VERSION` | `v26.0` unless Meta retires it |
 | `SOCIAL_RENDER_TOKEN` | A long random string, the same as the GitHub secret |
 | `SOCIAL_IMAGE_BASE_URL` | The bucket's public origin, e.g. `https://social.snowdesk.info` (also joins `img-src` for the staff page's thumbnails) |
+| `SOCIAL_RENDER_DISPATCH_TOKEN` | SNOW-1647. A fine-grained GitHub token, resource owner `hugorodgerbrown`, this repository only, with the repository permission **Actions: read and write** and nothing else. Prepare and Re-render use it to start the render at once. Needed on the scheduler (prepare) and the web service (Re-render). Empty in production mails admins each day that the render was not started. A start that fails is not retried by prepare; the crons still render the day |
 | `ADMINS` | Who is mailed about failures and the token, comma-separated |
 
 **GitHub secrets** (repository, for `.github/workflows/social-briefing.yml`):
@@ -353,16 +354,18 @@ runs Publish now):
 3. Turn on, in the admin's waffle switches, `schedule_prepare_social_briefing`,
    `schedule_publish_social_briefing` and `schedule_check_social_token`.
 4. The next morning, watch `/_social/`: prepared at 07:05, ready by about
-   07:25, posted at 08:15 Swiss time.
+   07:15 (the prepare starts the render), posted at 08:15 Swiss time.
 
 To pause posting, turn `schedule_publish_social_briefing` off, or Hold the
 day on `/_social/`.
 
 To photograph a day again (images wrong, or missing from the bucket), press
 **Re-render** on `/_social/`: a `READY` row goes back to `PENDING` with its
-image URLs cleared, and the next render run, scheduled or run by hand with
-`dry_run` off, uploads and reports it again. The render job photographs only
-a `PENDING` row, so re-running the workflow alone does nothing.
+image URLs cleared, and Snowdesk starts the render at once (SNOW-1647). If
+that fails, admins are mailed, and the next render run, scheduled or run by
+hand with `dry_run` off, uploads and reports it again. The render job
+photographs only a `PENDING` row, so re-running the workflow alone does
+nothing.
 
 A day photographed before SNOW-1637 shipped holds four image URLs, not five.
 It still publishes, or finishes a retry, with those four

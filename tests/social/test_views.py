@@ -15,6 +15,7 @@ from __future__ import annotations
 import datetime
 import re
 from typing import Any
+from unittest import mock
 
 import pytest
 from django.test import Client
@@ -309,6 +310,25 @@ class TestActions:
         post.refresh_from_db()
         assert post.status == STATUS.PENDING
         assert post.image_urls == []
+
+    @pytest.mark.usefixtures("production_dispatch")
+    def test_rerender_starts_the_render(
+        self, staff_client: Client, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """SNOW-1647: pressing Re-render asks GitHub to render the day."""
+        post = SocialPostFactory.create(ready=True)
+        with (
+            mock.patch(
+                "apps.social.services.briefing_post.requests.post",
+                return_value=mock.Mock(status_code=204),
+            ) as post_mock,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            staff_client.post(_action(post, "rerender"), **HTMX)
+        post_mock.assert_called_once()
+        assert post_mock.call_args.kwargs["json"]["inputs"]["date"] == (
+            post.day.isoformat()
+        )
 
     def test_publish_now_on_pending(
         self, staff_client: Client, graph: FakeGraph

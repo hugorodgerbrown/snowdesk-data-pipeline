@@ -1600,6 +1600,14 @@ SOCIAL_RENDER_TOKEN = config("SOCIAL_RENDER_TOKEN", default="")
 # The public origin of the R2 bucket snowdesk-social; a "ready" callback's
 # image URLs must start with it. Empty accepts any https URL.
 SOCIAL_IMAGE_BASE_URL = config("SOCIAL_IMAGE_BASE_URL", default="")
+# SNOW-1647: a fine-grained GitHub token (Actions: read and write, this
+# repository only) with which prepare and Re-render start the render job at
+# once, rather than waiting for its cron, which GitHub runs hours late. Only
+# production dispatches; there, empty mails admins that it could not.
+SOCIAL_RENDER_DISPATCH_TOKEN = config("SOCIAL_RENDER_DISPATCH_TOKEN", default="")
+SOCIAL_RENDER_REPO = config(
+    "SOCIAL_RENDER_REPO", default="hugorodgerbrown/snowdesk-data-pipeline"
+)
 # The staff page (/_social/) shows the uploaded slides as thumbnails, so the
 # bucket's origin joins img-src when it is set.
 if SOCIAL_IMAGE_BASE_URL:

@@ -7,8 +7,12 @@
 # time (docs/decisions/the-social-briefing-is-photographed-in-ci.md).
 #
 # When:
-#   * daily at 05:20, 06:20 and 07:20 UTC. GitHub's cron is UTC only. The
-#     first run after the 07:05 Swiss prepare is 07:20 in Zurich whatever the
+#   * at once, when Snowdesk's prepare writes the day's PENDING post or staff
+#     press Re-render: production calls this workflow's workflow_dispatch
+#     with dry_run off (briefing_post.dispatch_render, SNOW-1647), because
+#     GitHub runs the crons below hours late (on 8 Dec 2026, 11 hours);
+#   * as the back-up, daily at 05:20, 06:20 and 07:20 UTC. GitHub's cron is
+#     UTC only. The first run after the 07:05 Swiss prepare is 07:20 in Zurich whatever the
 #     season (05:20 UTC in summer, 06:20 UTC in winter), and the next one,
 #     an hour later and still before the 08:35 and 08:55 publish attempts,
 #     is a real retry: a failed render leaves the post PENDING with its error

@@ -24,6 +24,11 @@ Instagram failure leaves the row ``FAILED`` and Facebook untouched; a
 Facebook failure leaves it ``PARTIAL`` ("Posted to Instagram only"), which
 Retry Facebook resumes.
 
+**Starting the render.** ``dispatch_render`` asks GitHub to run the render
+workflow at once, after prepare writes a ``PENDING`` row and after
+Re-render sends one back (SNOW-1647): GitHub's cron runs it hours late. Only
+production calls GitHub; the cron stays as the back-up.
+
 **Telling Hugo.** Every failure is logged at ERROR (Sentry) and mailed to
 ``ADMINS`` once per row, guarded by ``admins_notified_at``. A mail that
 could not be sent gives the guard back, so the next failure mails again.
@@ -35,8 +40,10 @@ import datetime
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
+from http import HTTPStatus
 from typing import Any
 
+import requests
 from django.conf import settings
 from django.core.mail import mail_admins
 from django.db import transaction
@@ -82,6 +89,13 @@ MSG_NOT_CONFIGURED = "Meta is not configured"
 MSG_CANNOT_RETRY = "Only an Instagram or Facebook failure can be retried."
 MSG_RERENDER = "Back to pending: the next render run photographs it again."
 MSG_CANNOT_RERENDER = "Only a ready post that has not gone out can be re-rendered."
+
+# SNOW-1647: the render workflow GitHub is asked to run, the branch it runs
+# from, and how long the request may take.
+RENDER_WORKFLOW = "social-briefing.yml"
+RENDER_REF = "main"
+DISPATCH_TIMEOUT_SECONDS = 10
+GITHUB_API = "https://api.github.com"
 
 # The failure stages a person may retry with Publish now: the images exist,
 # and the saved Meta ids let the retry resume. A render or deadline failure
@@ -281,6 +295,105 @@ def prepare(plan: Plan) -> tuple[SocialPost, bool]:
 
 
 # ---------------------------------------------------------------------------
+# Starting the render (SNOW-1647)
+# ---------------------------------------------------------------------------
+
+
+def _dispatch_failed(post: SocialPost, reason: str) -> bool:
+    """Log that the render could not be started and tell admins once.
+
+    Args:
+        post: The row left waiting for a render.
+        reason: Why it could not be started.
+
+    Returns:
+        False, for ``dispatch_render`` to return.
+
+    """
+    # Recorded at RENDER, as a failed render is: staff see why on /_social/,
+    # and mark_ready gives the mail guard back once the cron renders the
+    # row, so a later publish failure on it is still mailed.
+    fields = {
+        "error_stage": STAGE.RENDER,
+        "error": reason,
+        "updated_at": timezone.now(),
+    }
+    if SocialPost.objects.filter(pk=post.pk, status=STATUS.PENDING).update(**fields):
+        for name, value in fields.items():
+            setattr(post, name, value)
+    logger.warning(
+        "social: could not start the render for post %s (%s): %s",
+        post.pk,
+        post.day,
+        reason,
+    )
+    notify_admins(
+        post,
+        f"Social briefing {post.day.isoformat()}: render not started",
+        f"Snowdesk could not start the render for {post.day.isoformat()}.\n\n"
+        f"{reason}\n\nThe post stays pending: GitHub's scheduled run, or "
+        "the workflow run by hand with dry_run off, can still render it. "
+        "See /_social/ on the site.",
+    )
+    return False
+
+
+def dispatch_render(post: SocialPost) -> bool:
+    """Ask GitHub to run the render workflow for ``post``'s day now.
+
+    Only production calls GitHub: anywhere else this logs and returns. In
+    production an empty ``SOCIAL_RENDER_DISPATCH_TOKEN``, a refused request
+    or a network error is logged and mailed to admins (once per row), and
+    the row stays ``PENDING`` for the workflow's cron. It never raises.
+
+    Args:
+        post: A ``PENDING`` row.
+
+    Returns:
+        True only when GitHub accepted the dispatch (HTTP 204).
+
+    """
+    if settings.SITE_ENVIRONMENT != "production":
+        logger.info(
+            "social: render not started for post %s (%s): environment %r",
+            post.pk,
+            post.day,
+            settings.SITE_ENVIRONMENT,
+        )
+        return False
+    token = str(settings.SOCIAL_RENDER_DISPATCH_TOKEN).strip()
+    if not token:
+        return _dispatch_failed(post, "SOCIAL_RENDER_DISPATCH_TOKEN is not set.")
+    url = (
+        f"{GITHUB_API}/repos/{settings.SOCIAL_RENDER_REPO}"
+        f"/actions/workflows/{RENDER_WORKFLOW}/dispatches"
+    )
+    try:
+        response = requests.post(
+            url,
+            json={
+                "ref": RENDER_REF,
+                "inputs": {"date": post.day.isoformat(), "dry_run": "false"},
+            },
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            timeout=DISPATCH_TIMEOUT_SECONDS,
+        )
+    except requests.RequestException as exc:
+        return _dispatch_failed(post, f"GitHub could not be reached: {exc}")
+    if response.status_code != HTTPStatus.NO_CONTENT:
+        return _dispatch_failed(
+            post,
+            f"GitHub answered {response.status_code}: {response.text[:500]}",
+        )
+    logger.info("social: render started for post %s (%s)", post.pk, post.day)
+    return True
+
+
+# ---------------------------------------------------------------------------
 # Render callbacks
 # ---------------------------------------------------------------------------
 
@@ -425,7 +538,8 @@ def rerender(post_id: int) -> Outcome:
 
     For images that are wrong or missing from the bucket: the render job
     photographs only a ``PENDING`` row, so without this a ``READY`` one can
-    never be rendered again. The uploaded URLs are cleared; nothing has
+    never be rendered again. Once committed, the render is started at once
+    (``dispatch_render``, SNOW-1647). The uploaded URLs are cleared; nothing has
     gone to Meta from a ``READY`` row, so there is nothing else to undo.
     The hold flag is kept.
 
@@ -444,6 +558,8 @@ def rerender(post_id: int) -> Outcome:
         if post.status != STATUS.READY:
             return Outcome(post, MSG_CANNOT_RERENDER, changed=False)
         _save(post, status=STATUS.PENDING, image_urls=[], error="", error_stage="")
+        # SNOW-1647: start the render once the row is PENDING for it to find.
+        transaction.on_commit(lambda: dispatch_render(post))
     logger.info("social: post %s (%s) sent back to render", post.pk, post.day)
     return Outcome(post, MSG_RERENDER, changed=True)
 
