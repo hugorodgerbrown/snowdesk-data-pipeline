@@ -17,9 +17,10 @@ from django.db.utils import IntegrityError
 from django.utils import timezone
 
 from apps.weather.exceptions import ImmutableWeatherRowError
-from apps.weather.models import ForecastRecord, SnowOutlook, Weather
+from apps.weather.models import ForecastRecord, GridPoint, SnowOutlook, Weather
 from tests.factories import (
     ForecastRecordFactory,
+    GridPointFactory,
     LocationFactory,
     SnowOutlookFactory,
     WeatherFactory,
@@ -279,3 +280,98 @@ class TestForecastRecordModel:
         assert list(ForecastRecord.objects.for_days([datetime.date(2026, 12, 11)])) == [
             wanted
         ]
+
+
+@pytest.mark.django_db
+class TestGridPointModel:
+    """The model kit for GridPoint (SNOW-1641)."""
+
+    def test_to_string_names_the_coordinate_height_and_country(self) -> None:
+        """__str__ delegates to to_string."""
+        point = GridPointFactory.create(
+            latitude=46.1234, longitude=7.5678, elevation_m=2241.4, country="CH"
+        )
+        assert point.to_string() == "GridPoint(46.1234,7.5678 @2241m CH)"
+        assert str(point) == point.to_string()
+
+    def test_to_string_outside_every_region(self) -> None:
+        """A point with no country reads a dash."""
+        point = GridPointFactory.create(country="")
+        assert point.to_string().endswith("m -)")
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is -created_at."""
+        assert GridPoint._meta.ordering == ["-created_at"]
+
+    def test_in_country(self) -> None:
+        """The queryset filters by country, blank for outside every region."""
+        swiss = GridPointFactory.create(country="CH")
+        outside = GridPointFactory.create(country="")
+        GridPointFactory.create(country="FR")
+        assert list(GridPoint.objects.in_country("CH")) == [swiss]
+        assert list(GridPoint.objects.in_country("")) == [outside]
+
+    def test_one_point_per_coordinate(self) -> None:
+        """Two points cannot share a coordinate."""
+        point = GridPointFactory.create()
+        with pytest.raises(IntegrityError):
+            GridPoint.objects.create(
+                latitude=point.latitude, longitude=point.longitude, elevation_m=2100.0
+            )
+
+
+@pytest.mark.django_db
+class TestForecastRecordOwner:
+    """A record is a location's or a grid point's, never both (SNOW-1641)."""
+
+    def test_a_grid_record_names_its_point(self) -> None:
+        """to_string copes with a record with no location."""
+        point = GridPointFactory.create()
+        record = ForecastRecordFactory.create(
+            location=None,
+            grid_point=point,
+            forecast_on=datetime.date(2026, 12, 7),
+            observed_on=datetime.date(2026, 12, 9),
+            snowfall_cm=12.0,
+        )
+        assert record.to_string() == (
+            f"ForecastRecord(grid {point.pk}, 2026-12-09 at D-2, 12 cm)"
+        )
+
+    def test_both_owners_are_refused(self) -> None:
+        """A record cannot be a location's and a grid point's at once."""
+        with pytest.raises(IntegrityError):
+            ForecastRecordFactory.create(grid_point=GridPointFactory.create())
+
+    def test_no_owner_is_refused(self) -> None:
+        """A record must be somebody's."""
+        with pytest.raises(IntegrityError):
+            ForecastRecord.objects.create(
+                forecast_on=datetime.date(2026, 12, 7),
+                observed_on=datetime.date(2026, 12, 9),
+                lead_days=2,
+            )
+
+    def test_one_record_per_grid_point_run_and_day(self) -> None:
+        """The same (grid_point, forecast_on, observed_on) cannot be written twice."""
+        record = ForecastRecordFactory.create(
+            location=None, grid_point=GridPointFactory.create()
+        )
+        with pytest.raises(IntegrityError):
+            ForecastRecord.objects.create(
+                grid_point=record.grid_point,
+                forecast_on=record.forecast_on,
+                observed_on=record.observed_on,
+                lead_days=record.lead_days,
+            )
+
+    def test_two_grid_points_share_a_run_and_day(self) -> None:
+        """The uniqueness binds per point, so neighbours each keep a record."""
+        first = ForecastRecordFactory.create(
+            location=None, grid_point=GridPointFactory.create()
+        )
+        second = ForecastRecordFactory.create(
+            location=None, grid_point=GridPointFactory.create()
+        )
+        assert first.pk != second.pk
+        assert ForecastRecord.objects.count() == 2

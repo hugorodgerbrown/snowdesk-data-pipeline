@@ -13,7 +13,12 @@ Defines the two models the Open-Meteo domain needs:
 * ``ForecastRecord`` — a slim daily summary of what one day's fetch
   forecast for one ``Location`` on one day ahead (SNOW-1640). One row per
   ``(location, forecast_on, observed_on)``, kept a year, so a storm's lead
-  time and persistence can be measured after the fact.
+  time and persistence can be measured after the fact. Since SNOW-1641 a
+  record is for either a ``Location`` or a ``GridPoint``, never both.
+* ``GridPoint`` — one point of the storm grid (SNOW-1641): a sampling
+  point on mountain terrain, about one per 10 km square, forecast once a
+  day. Not a ``Location``: nobody visits, names or saves it, so it reaches
+  none (``docs/decisions/the-storm-grid-is-not-a-location.md``).
 
 **One row per day, created ahead and refined** (SNOW-1337). Each fetch
 covers today and the six days after it and writes one row for each: a day's
@@ -491,6 +496,81 @@ class SnowOutlook(BaseModel):
 
 
 # ---------------------------------------------------------------------------
+# GridPoint (SNOW-1641)
+# ---------------------------------------------------------------------------
+
+
+class GridPointQuerySet(models.QuerySet["GridPoint"]):
+    """Custom queryset for GridPoint."""
+
+    def in_country(self, country: str) -> "GridPointQuerySet":
+        """Return the points in one country; ``""`` for those outside every region.
+
+        Args:
+            country: An ISO-3166-1 alpha-2 code, upper case, or ``""``.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(country=country)
+
+
+class GridPoint(BaseModel):
+    """One point of the storm grid: mountain terrain sampled for weather (SNOW-1641).
+
+    About one per 10 km square across France, Switzerland, Austria and
+    Italy, chosen by ``generate_storm_grid`` as the square's sample nearest
+    2,250 m within 2,000–2,500 m. Forecast once a day by
+    ``fetch_storm_grid``, which writes ``ForecastRecord`` rows and nothing
+    else. Not a ``Location``: it appears on no page, map or feed.
+    """
+
+    latitude = models.FloatField(
+        help_text="Latitude in degrees, rounded to 4 decimal places.",
+    )
+    longitude = models.FloatField(
+        help_text="Longitude in degrees, rounded to 4 decimal places.",
+    )
+    elevation_m = models.FloatField(
+        help_text="The terrain height at the point, in metres (Open-Meteo).",
+    )
+    country = models.CharField(
+        max_length=2,
+        blank=True,
+        db_index=True,
+        help_text=(
+            "ISO-3166-1 alpha-2 code of the avalanche region holding the "
+            "point; blank when it is outside every region we hold."
+        ),
+    )
+
+    objects = GridPointQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["latitude", "longitude"], name="grid_point_coordinate"
+            ),
+        ]
+
+    def to_string(self) -> str:
+        """Return ``GridPoint(<lat>,<lon> @<elevation>m <country>)``."""
+        country = self.country or "-"
+        return (
+            f"GridPoint({self.latitude:.4f},{self.longitude:.4f} "
+            f"@{self.elevation_m:.0f}m {country})"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
 # ForecastRecord (SNOW-1640)
 # ---------------------------------------------------------------------------
 
@@ -541,17 +621,31 @@ class ForecastRecord(BaseModel):
     forecast_on, observed_on)``, refined by later fetches on the same
     ``forecast_on`` and frozen once that day has passed. No hourly data.
 
-    Written by ``apps.weather.services.forecast_record.record_forecast`` in
-    ``fetch_station_task``'s transaction; pruned a year after its run by
-    ``fetch_weather --commit``. Every scalar is nullable: it is null when
-    the forecast carried nothing to derive it from.
+    **For a location or a grid point, never both** (SNOW-1641). A resort's
+    record is written by ``apps.weather.services.forecast_record
+    .record_forecast`` in ``fetch_station_task``'s transaction; a storm-grid
+    point's by ``record_grid_forecast`` in ``fetch_grid_point_task``'s, one
+    row per ``(grid_point, forecast_on, observed_on)``. Only a grid record
+    carries the 700 and 250 hPa winds. Every record is pruned a year after
+    its run by ``fetch_weather --commit``. Every scalar is nullable: it is
+    null when the forecast carried nothing to derive it from.
     """
 
     location = models.ForeignKey(
         "locations.Location",
         on_delete=models.CASCADE,
+        null=True,
+        blank=True,
         related_name="forecast_records",
-        help_text="The forecast point this record is for.",
+        help_text="The forecast point this record is for, when it is a location.",
+    )
+    grid_point = models.ForeignKey(
+        GridPoint,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="forecast_records",
+        help_text="The storm-grid point this record is for, when it is one.",
     )
     forecast_on = models.DateField(
         help_text="The local day of the fetch that wrote this record (the run).",
@@ -598,6 +692,38 @@ class ForecastRecord(BaseModel):
             "speed-weighted vector mean of the hourly directions."
         ),
     )
+    wind_speed_700_kmh = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The day's strongest wind at 700 hPa (about 3,000 m), in km/h. "
+            "Grid records only."
+        ),
+    )
+    wind_direction_700_deg = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The day's main wind direction (from) at 700 hPa, in degrees: the "
+            "speed-weighted vector mean. Grid records only."
+        ),
+    )
+    wind_speed_250_kmh = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The day's strongest wind at 250 hPa (about 9,000 m), in km/h. "
+            "Grid records only."
+        ),
+    )
+    wind_direction_250_deg = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The day's main wind direction (from) at 250 hPa, in degrees: the "
+            "speed-weighted vector mean. Grid records only."
+        ),
+    )
 
     objects = ForecastRecordQuerySet.as_manager()
 
@@ -606,6 +732,22 @@ class ForecastRecord(BaseModel):
 
         ordering = ["-created_at"]
         unique_together = [("location", "forecast_on", "observed_on")]
+        constraints = [
+            # SNOW-1641: a grid point's run has one record per day, as a
+            # location's does (unique_together above). A null owner never
+            # collides, so each constraint binds only its own kind.
+            models.UniqueConstraint(
+                fields=["grid_point", "forecast_on", "observed_on"],
+                name="forecast_record_grid_run_day",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(location__isnull=False, grid_point__isnull=True)
+                    | models.Q(location__isnull=True, grid_point__isnull=False)
+                ),
+                name="forecast_record_one_owner",
+            ),
+        ]
         indexes = [
             models.Index(
                 fields=["observed_on", "lead_days"], name="forecast_record_day_lead"
@@ -614,10 +756,18 @@ class ForecastRecord(BaseModel):
         ]
 
     def to_string(self) -> str:
-        """Return ``ForecastRecord(<location pk>, <day> at D-<lead>, <snow> cm)``."""
+        """Return ``ForecastRecord(<owner>, <day> at D-<lead>, <snow> cm)``.
+
+        The owner is the location's pk, or ``grid <pk>`` for a grid point.
+        """
         snow = "-" if self.snowfall_cm is None else f"{self.snowfall_cm:g}"
+        owner = (
+            self.location_id
+            if self.location_id is not None
+            else f"grid {self.grid_point_id}"
+        )
         return (
-            f"ForecastRecord({self.location_id}, {self.observed_on} at "
+            f"ForecastRecord({owner}, {self.observed_on} at "
             f"D-{self.lead_days}, {snow} cm)"
         )
 

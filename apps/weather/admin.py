@@ -32,7 +32,12 @@ compares the last two, so a hand edit would forge a forecast.
 
 ``ForecastRecordAdmin`` (SNOW-1640) lists each run's slim forecast. It
 refuses add, change and delete: only a fetch writes a record and only
-``fetch_weather`` prunes one.
+``fetch_weather`` prunes one. A record is a location's or, since SNOW-1641,
+a storm-grid point's; the list shows both.
+
+``GridPointAdmin`` (SNOW-1641) lists the storm grid with each point's
+country, filterable by it. Read-only: ``generate_storm_grid`` makes the
+grid, and a hand-edited point would no longer be the one it chose.
 """
 
 import json
@@ -44,7 +49,7 @@ from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from .models import ForecastRecord, SnowOutlook, Weather
+from .models import ForecastRecord, GridPoint, SnowOutlook, Weather
 
 logger = logging.getLogger(__name__)
 
@@ -265,6 +270,7 @@ class ForecastRecordAdmin(admin.ModelAdmin):
 
     list_display = [
         "location",
+        "grid_point",
         "observed_on",
         "lead_days",
         "forecast_on",
@@ -272,10 +278,10 @@ class ForecastRecordAdmin(admin.ModelAdmin):
         "rain_mm",
         "freezing_level_min_m",
     ]
-    list_select_related = ["location"]
-    list_filter = ["observed_on", "lead_days"]
+    list_select_related = ["location", "grid_point"]
+    list_filter = ["observed_on", "lead_days", "grid_point__country"]
     search_fields = ["location__name", "location__short_id"]
-    raw_id_fields = ["location"]
+    raw_id_fields = ["location", "grid_point"]
     ordering = ["-observed_on", "lead_days"]
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
@@ -292,4 +298,29 @@ class ForecastRecordAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Refuse a delete: only fetch_weather prunes records."""
+        return False
+
+
+@admin.register(GridPoint)
+class GridPointAdmin(admin.ModelAdmin):
+    """Admin view for GridPoint, one point of the storm grid (SNOW-1641).
+
+    Read-only: ``generate_storm_grid`` chooses every point.
+    """
+
+    list_display = ["__str__", "latitude", "longitude", "elevation_m", "country"]
+    list_filter = ["country"]
+    search_fields = ["uuid"]
+    ordering = ["-latitude", "longitude"]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field: a point is never edited by hand."""
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made point: only generate_storm_grid makes one."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: a point is the one the grid chose."""
         return False
