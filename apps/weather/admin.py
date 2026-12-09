@@ -324,3 +324,7 @@ class GridPointAdmin(admin.ModelAdmin):
     def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Refuse an edit: a point is the one the grid chose."""
         return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse a delete: fetch_storm_grid fetches only the points that exist."""
+        return False

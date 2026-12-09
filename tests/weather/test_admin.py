@@ -247,13 +247,17 @@ class TestGridPointAdmin:
         assert "46.1000,7.1000" not in body
 
     def test_change_page_renders_read_only(self) -> None:
-        """A point opens, but cannot be added or edited by hand."""
+        """A point opens, but cannot be added, edited or deleted by hand."""
         point = GridPointFactory.create()
         change = reverse("admin:weather_gridpoint_change", args=[point.pk])
         assert self._client().get(change).status_code == 200
         admin_view = GridPointAdmin(GridPoint, AdminSite())
         assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
         assert admin_view.has_change_permission(None, point) is False  # type: ignore[arg-type]
+        assert admin_view.has_delete_permission(None, point) is False  # type: ignore[arg-type]
+        delete = reverse("admin:weather_gridpoint_delete", args=[point.pk])
+        assert self._client().post(delete, {"post": "yes"}).status_code == 403
+        assert GridPoint.objects.filter(pk=point.pk).exists()
 
     def test_forecast_record_list_shows_a_grid_record(self) -> None:
         """A grid point's record lists beside the locations'."""
