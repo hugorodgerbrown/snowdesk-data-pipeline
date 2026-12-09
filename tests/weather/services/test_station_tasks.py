@@ -1,8 +1,9 @@
 """
-tests/weather/services/test_station_tasks.py — the fetch task's outlook (SNOW-1575).
+tests/weather/services/test_station_tasks.py — the fetch task's outlook and records.
 
-A live fetch writes one ``SnowOutlook`` for the station's location, in the
-same transaction as the rows it applies. The command, the breaker and the
+A live fetch writes one ``SnowOutlook`` for the station's location (SNOW-1575)
+and one ``ForecastRecord`` per applied day (SNOW-1640), in the same
+transaction as the rows it applies. The command, the breaker and the
 row writes are covered in ``tests/weather/management/test_fetch_weather.py``.
 """
 
@@ -15,9 +16,10 @@ from unittest import mock
 
 import pytest
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from freezegun import freeze_time
 
-from apps.weather.models import SnowOutlook
+from apps.weather.models import ForecastRecord, SnowOutlook
 from apps.weather.services.snow_outlook import LOCAL_TZ
 from tests.factories import ResortLocationFactory
 
@@ -60,3 +62,45 @@ def test_a_live_fetch_writes_an_outlook() -> None:
     # 10:00–23:00 today and all of tomorrow: 38 hours of 1 cm.
     assert outlook.total_48h_cm == 38.0
     assert outlook.onset_at == NOW
+
+
+@pytest.mark.django_db
+def test_a_live_fetch_writes_a_forecast_record_per_day() -> None:
+    """SNOW-1640: one slim record per applied day, run today."""
+    link = ResortLocationFactory.create()
+    response = mock.Mock()
+    response.json.return_value = _payload()
+    response.raise_for_status.return_value = None
+    with (
+        freeze_time(NOW),
+        mock.patch("requests.get", return_value=response),
+    ):
+        call_command("fetch_weather", "--commit", stdout=StringIO())
+    records = ForecastRecord.objects.order_by("observed_on")
+    assert [
+        (r.location_id, r.forecast_on, r.lead_days, r.snowfall_cm) for r in records
+    ] == [
+        (link.location_id, DAY, 0, 24.0),
+        (link.location_id, DAY, 1, 24.0),
+    ]
+
+
+@pytest.mark.django_db
+def test_a_failed_apply_leaves_no_forecast_record() -> None:
+    """The records share the fetch's transaction: a failure writes none."""
+    ResortLocationFactory.create()
+    response = mock.Mock()
+    response.json.return_value = _payload()
+    response.raise_for_status.return_value = None
+    with (
+        freeze_time(NOW),
+        mock.patch("requests.get", return_value=response),
+        mock.patch(
+            "apps.weather.services.station_tasks.record_forecast",
+            side_effect=RuntimeError("boom"),
+        ),
+        pytest.raises(CommandError),
+    ):
+        call_command("fetch_weather", "--commit", stdout=StringIO())
+    assert not ForecastRecord.objects.exists()
+    assert not SnowOutlook.objects.exists()

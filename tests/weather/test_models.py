@@ -17,8 +17,13 @@ from django.db.utils import IntegrityError
 from django.utils import timezone
 
 from apps.weather.exceptions import ImmutableWeatherRowError
-from apps.weather.models import SnowOutlook, Weather
-from tests.factories import LocationFactory, SnowOutlookFactory, WeatherFactory
+from apps.weather.models import ForecastRecord, SnowOutlook, Weather
+from tests.factories import (
+    ForecastRecordFactory,
+    LocationFactory,
+    SnowOutlookFactory,
+    WeatherFactory,
+)
 
 
 @pytest.mark.django_db
@@ -214,3 +219,63 @@ class TestSnowOutlookModel:
         first = SnowOutlookFactory.create()
         second = SnowOutlookFactory.create()
         assert list(SnowOutlook.objects.all()) == [second, first]
+
+
+@pytest.mark.django_db
+class TestForecastRecordModel:
+    """The model kit for ForecastRecord (SNOW-1640)."""
+
+    def test_to_string_names_the_day_lead_and_snow(self) -> None:
+        """__str__ delegates to to_string."""
+        record = ForecastRecordFactory.create(
+            observed_on=datetime.date(2026, 12, 11),
+            forecast_on=datetime.date(2026, 12, 7),
+            lead_days=4,
+            snowfall_cm=31.0,
+        )
+        expected = f"ForecastRecord({record.location_id}, 2026-12-11 at D-4, 31 cm)"
+        assert record.to_string() == expected
+        assert str(record) == expected
+
+    def test_to_string_without_snow(self) -> None:
+        """A null snowfall reads as a dash."""
+        record = ForecastRecordFactory.create(snowfall_cm=None)
+        assert record.to_string().endswith(", - cm)")
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is -created_at."""
+        assert ForecastRecord._meta.ordering == ["-created_at"]
+
+    def test_one_record_per_location_run_and_day(self) -> None:
+        """The same (location, forecast_on, observed_on) cannot be written twice."""
+        record = ForecastRecordFactory.create()
+        with pytest.raises(IntegrityError):
+            ForecastRecord.objects.create(
+                location=record.location,
+                forecast_on=record.forecast_on,
+                observed_on=record.observed_on,
+                lead_days=record.lead_days,
+            )
+
+    def test_indexes_serve_the_count_and_the_prune(self) -> None:
+        """(observed_on, lead_days) for forecast_history, forecast_on for the prune."""
+        fields = {tuple(index.fields) for index in ForecastRecord._meta.indexes}
+        assert ("observed_on", "lead_days") in fields
+        assert ("forecast_on",) in fields
+
+    def test_expired_is_by_run_date(self) -> None:
+        """A run over 365 days old is expired; one at 365 days is not."""
+        today = datetime.date(2026, 12, 9)
+        old = ForecastRecordFactory.create(
+            forecast_on=today - datetime.timedelta(days=366)
+        )
+        ForecastRecordFactory.create(forecast_on=today - datetime.timedelta(days=365))
+        assert list(ForecastRecord.objects.expired(today)) == [old]
+
+    def test_for_days_filters_by_forecast_day(self) -> None:
+        """Only records forecasting the given days."""
+        wanted = ForecastRecordFactory.create(observed_on=datetime.date(2026, 12, 11))
+        ForecastRecordFactory.create(observed_on=datetime.date(2026, 12, 12))
+        assert list(ForecastRecord.objects.for_days([datetime.date(2026, 12, 11)])) == [
+            wanted
+        ]

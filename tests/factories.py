@@ -85,7 +85,7 @@ from apps.regions.services.basemap_tiles import MICRO_BAND, build_blob
 from apps.routes.models import RestZone, Route, RouteShare, SkiSegment, SkiTour
 from apps.social.models import SocialPost
 from apps.trips.models import TrackShare, Trip, TripParticipant
-from apps.weather.models import SnowOutlook, Weather
+from apps.weather.models import ForecastRecord, SnowOutlook, Weather
 from track.lifts import ride_ranges_m
 from track.render import build_track_render
 from track.slope_samples import stride_coordinates
@@ -2046,3 +2046,31 @@ class SnowOutlookFactory(factory.django.DjangoModelFactory[SnowOutlook]):
     onset_at = factory.LazyAttribute(
         lambda row: row.fetched_at + datetime.timedelta(hours=6)
     )
+
+
+class ForecastRecordFactory(factory.django.DjangoModelFactory[ForecastRecord]):
+    """Factory for ForecastRecord rows (SNOW-1640): one run's slim forecast.
+
+    Defaults to a run today forecasting 25 cm two days out.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = ForecastRecord
+        django_get_or_create = ("location", "forecast_on", "observed_on")
+
+    location = factory.SubFactory(LocationFactory)
+    forecast_on = factory.LazyFunction(django_timezone.localdate)
+    observed_on = factory.LazyAttribute(
+        lambda row: row.forecast_on + datetime.timedelta(days=2)
+    )
+    lead_days = factory.LazyAttribute(
+        lambda row: (row.observed_on - row.forecast_on).days
+    )
+    snowfall_cm = 25.0
+    rain_mm = 0.0
+    freezing_level_min_m = 1200.0
+    temperature_min_c = -6.0
+    gust_max_kmh = 45.0
+    wind_direction_deg = 300.0

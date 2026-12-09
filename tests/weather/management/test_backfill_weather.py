@@ -31,7 +31,7 @@ from apps.core.command_tasks import backing_off
 from apps.ingest.public import SourceLocation
 from apps.locations.models import Location
 from apps.locations.services.elevation import OPEN_METEO
-from apps.weather.models import Weather
+from apps.weather.models import ForecastRecord, Weather
 from apps.weather.services import backfill
 from apps.weather.services.reference import mirror_reference_locations
 from tests.factories import (
@@ -135,6 +135,8 @@ class TestBackfillWeatherCommand:
                 "observed_on", flat=True
             )
         ) == set(days)
+        # SNOW-1640: a backfilled past day is not a forecast.
+        assert not ForecastRecord.objects.exists()
 
     def test_the_countdown_names_each_location(self, yesterday: datetime.date) -> None:
         """The countdown names each station-block, so a run reads as progress."""

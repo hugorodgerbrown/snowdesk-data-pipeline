@@ -15,6 +15,11 @@ station is enqueued (SNOW-1399): each fetches its station into
 production and staging write ``Weather`` from the same rows. A read-only run
 mirrors nothing, asks Open-Meteo nothing and writes nothing: it counts.
 
+**It also prunes old forecast records** (SNOW-1640). Each run's
+``ForecastRecord`` rows are kept a year from their run; ``--commit``
+deletes the expired ones across every location, and a read-only run
+counts them. Tallied as ``forecast_records_pruned``.
+
 **Paced, with a breaker.** ``--delay`` staggers the tasks and is the gap
 each waits for on the shared ``open-meteo`` slot before it calls out, so a
 run never bursts past Open-Meteo's per-minute limit. A 429 opens the
@@ -63,6 +68,7 @@ from apps.core.command_register import RegisteredCommand
 from apps.core.command_tasks import enqueue_each
 from apps.ingest.public import SourceLocation
 from apps.locations.models import Location
+from apps.weather.services.forecast_record import prune_forecast_records
 from apps.weather.services.reference import mirror_reference_locations
 from apps.weather.services.station_tasks import fetch_station_task
 
@@ -139,6 +145,15 @@ class Command(RegisteredCommand):
             # the curated estate the mirror would make them from.
             candidates = Location.objects.active()
         total = candidates.count()
+
+        # SNOW-1640: forecast records are kept a year from their run. The
+        # prune is global, so a point no longer fetched loses its old
+        # records too; a second run the same day finds nothing to delete.
+        pruned = prune_forecast_records(commit=commit)
+        self.tally("forecast_records_pruned", pruned)
+        if verbosity >= 1:
+            verb = "pruned" if commit else "would be pruned"
+            self.stdout.write(f"Forecast records: {pruned} {verb}.")
 
         flag_label = "" if commit else " [READ-ONLY]"
         self.stdout.write(

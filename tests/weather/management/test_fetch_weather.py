@@ -22,12 +22,14 @@ from django.core.management.base import CommandError
 from django.utils import timezone
 
 from apps.core.command_tasks import backing_off
+from apps.core.models import CommandRun
 from apps.ingest.public import SourceLocation, SourceWeather
 from apps.locations.services.elevation import OPEN_METEO
-from apps.weather.models import Weather
+from apps.weather.models import ForecastRecord, Weather
 from tests.factories import (
     FavouriteFactory,
     FieldObservationFactory,
+    ForecastRecordFactory,
     LocationFactory,
     ResortLocationFactory,
     TripFactory,
@@ -307,3 +309,39 @@ class TestReferencePlacesGoThroughTheService:
         assert SourceLocation.objects.count() == 0
         assert SourceWeather.objects.count() == 0
         assert Weather.objects.count() == 0
+
+
+@pytest.mark.django_db
+class TestFetchWeatherPrunesForecastRecords:
+    """SNOW-1640: a run prunes forecast records over a year old, everywhere."""
+
+    def _expired(self) -> None:
+        """Make one record a year and a day old, and one just inside."""
+        today = timezone.localdate()
+        ForecastRecordFactory.create(forecast_on=today - datetime.timedelta(days=366))
+        ForecastRecordFactory.create(forecast_on=today - datetime.timedelta(days=365))
+
+    def test_dry_run_counts_and_deletes_nothing(self) -> None:
+        """Read-only: the count is reported, every record stays."""
+        self._expired()
+        stdout = StringIO()
+        call_command("fetch_weather", stdout=stdout)
+        assert "Forecast records: 1 would be pruned." in stdout.getvalue()
+        assert ForecastRecord.objects.count() == 2
+
+    def test_commit_prunes_and_a_second_run_is_a_no_op(self) -> None:
+        """--commit deletes the expired record; the next run finds none."""
+        self._expired()
+        stdout = StringIO()
+        call_command("fetch_weather", "--commit", stdout=stdout)
+        assert "Forecast records: 1 pruned." in stdout.getvalue()
+        assert ForecastRecord.objects.count() == 1
+        stdout = StringIO()
+        call_command("fetch_weather", "--commit", stdout=stdout)
+        assert "Forecast records: 0 pruned." in stdout.getvalue()
+
+    def test_the_prune_is_tallied(self) -> None:
+        """The run's counts carry forecast_records_pruned, zeros included."""
+        call_command("fetch_weather", "--commit", stdout=StringIO())
+        run = CommandRun.objects.filter(command="fetch_weather").latest("started_at")
+        assert run.counts["forecast_records_pruned"] == 0
