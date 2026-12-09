@@ -17,7 +17,11 @@ Covers ``apps/social/services/briefing_post.py``:
   publishing again, PARTIAL then Retry Facebook, both permalinks stored;
 - Publish now: READY (held), PENDING ("Images not ready"), PUBLISHED;
 - admins mailed once per row, and not marked as told when ADMINS is empty
-  or the mail could not be sent.
+  or the mail could not be sent;
+- starting the render (SNOW-1647): the request GitHub gets, no call outside
+  production, and an empty token, a refusal or a network error mailed once
+  without raising; Re-render starting it only once committed and only when
+  it moved the row.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ from typing import Any
 from unittest import mock
 
 import pytest
+import requests
 from django.core import mail
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -42,6 +47,7 @@ from tests.factories import (
     SocialPostFactory,
 )
 from tests.public.test_social_briefing import DAY, verbier_scene
+from tests.social.conftest import DISPATCH_TOKEN, DISPATCH_URL
 from tests.social.fake_graph import (
     FB_PERMALINK,
     IG_PERMALINK,
@@ -865,3 +871,133 @@ class TestRetryFailed:
             ready=True, status=STATUS.FAILED, error_stage=STAGE.INSTAGRAM
         )
         assert briefing_post.claim(post.pk, manual=False) is None
+
+
+# ---------------------------------------------------------------------------
+# Starting the render (SNOW-1647)
+# ---------------------------------------------------------------------------
+
+
+def _response(status_code: int, text: str = "") -> mock.Mock:
+    """A stand-in for a ``requests`` response."""
+    return mock.Mock(status_code=status_code, text=text)
+
+
+@pytest.mark.django_db
+class TestDispatchRender:
+    """``dispatch_render`` asks GitHub to render, in production only."""
+
+    @pytest.mark.usefixtures("production_dispatch")
+    def test_production_asks_github_for_the_day(self) -> None:
+        """The workflow's dispatch endpoint, the day, dry_run off, the token."""
+        post = SocialPostFactory.create()
+        with mock.patch(
+            "apps.social.services.briefing_post.requests.post",
+            return_value=_response(204),
+        ) as post_mock:
+            assert briefing_post.dispatch_render(post) is True
+        post_mock.assert_called_once_with(
+            DISPATCH_URL,
+            json={
+                "ref": "main",
+                "inputs": {"date": post.day.isoformat(), "dry_run": "false"},
+            },
+            headers={
+                "Authorization": f"Bearer {DISPATCH_TOKEN}",
+                "Accept": "application/vnd.github+json",
+                "X-GitHub-Api-Version": "2022-11-28",
+            },
+            timeout=briefing_post.DISPATCH_TIMEOUT_SECONDS,
+        )
+        assert mail.outbox == []
+
+    def test_elsewhere_nothing_calls_github(
+        self, settings: Settings, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Staging with a token set: no request, a log line, no mail."""
+        settings.SITE_ENVIRONMENT = "staging"
+        settings.SOCIAL_RENDER_DISPATCH_TOKEN = DISPATCH_TOKEN
+        post = SocialPostFactory.create()
+        with (
+            caplog.at_level("INFO", logger="apps.social.services.briefing_post"),
+            mock.patch("apps.social.services.briefing_post.requests.post") as post_mock,
+        ):
+            assert briefing_post.dispatch_render(post) is False
+        post_mock.assert_not_called()
+        assert "render not started" in caplog.text
+        assert mail.outbox == []
+
+    @pytest.mark.usefixtures("production_dispatch")
+    def test_production_without_a_token_mails_admins_once(
+        self, settings: Settings
+    ) -> None:
+        """No request; one mail however often it is tried."""
+        settings.SOCIAL_RENDER_DISPATCH_TOKEN = ""
+        post = SocialPostFactory.create()
+        with mock.patch(
+            "apps.social.services.briefing_post.requests.post"
+        ) as post_mock:
+            assert briefing_post.dispatch_render(post) is False
+            assert briefing_post.dispatch_render(post) is False
+        post_mock.assert_not_called()
+        assert len(mail.outbox) == 1
+        assert "render not started" in mail.outbox[0].subject
+        assert "SOCIAL_RENDER_DISPATCH_TOKEN" in mail.outbox[0].body
+        assert _reload(post).status == STATUS.PENDING
+
+    @pytest.mark.usefixtures("production_dispatch")
+    @pytest.mark.parametrize("status_code", [401, 404, 422, 500])
+    def test_a_refusal_mails_admins_and_does_not_raise(self, status_code: int) -> None:
+        """GitHub's status and answer reach the mail; the row stays PENDING."""
+        post = SocialPostFactory.create()
+        with mock.patch(
+            "apps.social.services.briefing_post.requests.post",
+            return_value=_response(status_code, "Bad credentials"),
+        ):
+            assert briefing_post.dispatch_render(post) is False
+        assert len(mail.outbox) == 1
+        assert f"GitHub answered {status_code}: Bad credentials" in mail.outbox[0].body
+        assert _reload(post).status == STATUS.PENDING
+
+    @pytest.mark.usefixtures("production_dispatch")
+    def test_a_network_error_mails_admins_and_does_not_raise(self) -> None:
+        """A ``RequestException`` is caught."""
+        post = SocialPostFactory.create()
+        with mock.patch(
+            "apps.social.services.briefing_post.requests.post",
+            side_effect=requests.ConnectionError("no route"),
+        ):
+            assert briefing_post.dispatch_render(post) is False
+        assert len(mail.outbox) == 1
+        assert "could not be reached: no route" in mail.outbox[0].body
+
+
+@pytest.mark.django_db
+class TestRerenderStartsTheRender:
+    """Re-render starts the render once committed, only when it moved the row."""
+
+    def test_rerender_dispatches_after_commit(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """READY → PENDING, then the render is started."""
+        post = SocialPostFactory.create(ready=True)
+        with (
+            mock.patch.object(briefing_post, "dispatch_render") as dispatch,
+            django_capture_on_commit_callbacks(execute=True),
+        ):
+            briefing_post.rerender(post.pk)
+        dispatch.assert_called_once()
+        assert dispatch.call_args.args[0].pk == post.pk
+
+    def test_a_refused_rerender_does_not_dispatch(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """A row that is not READY is left alone, and nothing is started."""
+        post = SocialPostFactory.create(status=STATUS.PUBLISHED)
+        with (
+            mock.patch.object(briefing_post, "dispatch_render") as dispatch,
+            django_capture_on_commit_callbacks(execute=True) as callbacks,
+        ):
+            briefing_post.rerender(post.pk)
+        assert callbacks == []
+        dispatch.assert_not_called()

@@ -20,7 +20,13 @@ Usage::
     python manage.py prepare_social_briefing --commit        # write today's row
     python manage.py prepare_social_briefing --date 2026-12-07
 
-Tallies ``prepared``, ``skipped`` and ``existing``.
+Once a new ``PENDING`` row is written, the render workflow is started at
+once (``briefing_post.dispatch_render``, SNOW-1647); a failure to start it
+is mailed to admins and leaves the row for the workflow's cron, without
+failing the command.
+
+Tallies ``prepared``, ``skipped``, ``existing`` and ``render_dispatched``
+(1 only when GitHub accepted the dispatch).
 """
 
 from __future__ import annotations
@@ -68,7 +74,7 @@ class Command(RegisteredCommand):
         """Plan the day and, with ``--commit``, write it."""
         verbosity = int(options["verbosity"])
         day = options["date"] or briefing_post.today()
-        for name in ("prepared", "skipped", "existing"):
+        for name in ("prepared", "skipped", "existing", "render_dispatched"):
             self.tally(name, 0)
         if options["commit"]:
             try:
@@ -98,6 +104,21 @@ class Command(RegisteredCommand):
         post, created = briefing_post.prepare(plan)
         verb = "wrote" if created else "already had"
         self._say(verbosity, f"{post.pk} {post.to_string()}: {verb}")
+        if created and post.status == SocialPost.STATUS.PENDING:
+            self._start_render(post, verbosity)
+
+    def _start_render(self, post: SocialPost, verbosity: int) -> None:
+        """Start the render for a newly written ``PENDING`` row (SNOW-1647).
+
+        Args:
+            post: The row just written.
+            verbosity: The run's verbosity.
+
+        """
+        started = briefing_post.dispatch_render(post)
+        if started:
+            self.tally("render_dispatched")
+        self._say(verbosity, "Render started." if started else "Render not started.")
 
     def _say(self, verbosity: int, line: str, *, level: int = 1) -> None:
         """Write ``line`` when ``verbosity`` reaches ``level``."""
