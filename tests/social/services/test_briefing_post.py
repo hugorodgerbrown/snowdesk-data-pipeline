@@ -971,6 +971,26 @@ class TestDispatchRender:
         assert len(mail.outbox) == 1
         assert "could not be reached: no route" in mail.outbox[0].body
 
+    @pytest.mark.usefixtures("production_dispatch")
+    def test_a_failed_start_is_shown_and_does_not_silence_later_failures(
+        self,
+    ) -> None:
+        """Recorded at RENDER; once the cron renders it, a publish failure mails."""
+        post = SocialPostFactory.create(caption="Caption")
+        with mock.patch(
+            "apps.social.services.briefing_post.requests.post",
+            return_value=_response(401, "Bad credentials"),
+        ):
+            briefing_post.dispatch_render(post)
+        stored = _reload(post)
+        assert stored.error_stage == STAGE.RENDER
+        assert "GitHub answered 401" in stored.error
+        assert len(mail.outbox) == 1
+        briefing_post.mark_ready(post.pk, URLS)
+        _publish(_reload(post), FakeGraph(fail={"carousel"}))
+        assert _reload(post).status == STATUS.FAILED
+        assert len(mail.outbox) == 2
+
 
 @pytest.mark.django_db
 class TestRerenderStartsTheRender:

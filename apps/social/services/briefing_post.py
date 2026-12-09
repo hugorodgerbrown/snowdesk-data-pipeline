@@ -90,9 +90,6 @@ MSG_CANNOT_RETRY = "Only an Instagram or Facebook failure can be retried."
 MSG_RERENDER = "Back to pending: the next render run photographs it again."
 MSG_CANNOT_RERENDER = "Only a ready post that has not gone out can be re-rendered."
 
-# The failure stages a person may retry with Publish now: the images exist,
-# and the saved Meta ids let the retry resume. A render or deadline failure
-# has no images to post.
 # SNOW-1647: the render workflow GitHub is asked to run, the branch it runs
 # from, and how long the request may take.
 RENDER_WORKFLOW = "social-briefing.yml"
@@ -100,6 +97,9 @@ RENDER_REF = "main"
 DISPATCH_TIMEOUT_SECONDS = 10
 GITHUB_API = "https://api.github.com"
 
+# The failure stages a person may retry with Publish now: the images exist,
+# and the saved Meta ids let the retry resume. A render or deadline failure
+# has no images to post.
 RETRIABLE_STAGES = frozenset({STAGE.INSTAGRAM, STAGE.FACEBOOK})
 
 # How many images a row may publish with: today's SLIDE_COUNT, or the four a
@@ -310,6 +310,17 @@ def _dispatch_failed(post: SocialPost, reason: str) -> bool:
         False, for ``dispatch_render`` to return.
 
     """
+    # Recorded at RENDER, as a failed render is: staff see why on /_social/,
+    # and mark_ready gives the mail guard back once the cron renders the
+    # row, so a later publish failure on it is still mailed.
+    fields = {
+        "error_stage": STAGE.RENDER,
+        "error": reason,
+        "updated_at": timezone.now(),
+    }
+    if SocialPost.objects.filter(pk=post.pk, status=STATUS.PENDING).update(**fields):
+        for name, value in fields.items():
+            setattr(post, name, value)
     logger.warning(
         "social: could not start the render for post %s (%s): %s",
         post.pk,

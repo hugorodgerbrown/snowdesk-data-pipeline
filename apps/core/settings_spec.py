@@ -504,6 +504,15 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Public origin of the snowdesk-social R2 bucket",
     ),
     SettingSpec(
+        "SOCIAL_RENDER_DISPATCH_TOKEN",
+        secret=True,
+        note="GitHub token (Actions write) that starts the render (SNOW-1647)",
+    ),
+    SettingSpec(
+        "SOCIAL_RENDER_REPO",
+        note="owner/name of the repository whose render workflow is started",
+    ),
+    SettingSpec(
         "SMTP_USE_TLS", note="STARTTLS on the SMTP connection, env EMAIL_USE_TLS"
     ),
     # --- WebAuthn ---------------------------------------------------------
