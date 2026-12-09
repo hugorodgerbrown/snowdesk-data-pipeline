@@ -50,8 +50,12 @@ hold is still collected, with no country.
 **Staging.** `weather_gridpoint` is not copied by
 `bin/sync-staging-data`: it references no table the script truncates, so it
 sits in neither list. Each environment runs `generate_storm_grid --commit`
-once (the `Deploy-Step:` on the SNOW-1641 commit for production; by hand on
-staging after `main` deploys). Grid records live in
+once, which enqueues one `generate_grid_row_task` per latitude row of
+squares (AGENTS.md command rule 7): on production the `Deploy-Step:` on the
+SNOW-1641 commit, or the ops MCP server's `run_command`, since the command
+only enqueues and is `mcp_runnable`; on staging from a shell after `main`
+deploys, because staging's `run_command` refuses and its row tasks run
+inline. Grid records live in
 `weather_forecastrecord`, which the script already clears and never copies.
 
 **Consequences.**
