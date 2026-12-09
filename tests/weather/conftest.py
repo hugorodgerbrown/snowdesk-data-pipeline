@@ -30,6 +30,13 @@ def _fresh_open_meteo(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         "apps.weather.management.commands.fetch_weather.DEFAULT_DELAY_S", 0.0
     )
     monkeypatch.setattr("apps.weather.services.backfill.INTER_LOCATION_DELAY", 0.0)
+    # SNOW-1641: the storm grid's two commands pace on the same slot.
+    monkeypatch.setattr(
+        "apps.weather.management.commands.fetch_storm_grid.DEFAULT_DELAY_S", 0.0
+    )
+    monkeypatch.setattr(
+        "apps.weather.management.commands.generate_storm_grid.DEFAULT_DELAY_S", 0.0
+    )
     _clear()
     yield
     _clear()
