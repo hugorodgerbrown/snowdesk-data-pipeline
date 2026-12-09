@@ -163,10 +163,21 @@ class TestTokenExchange:
         with pytest.raises(SuuntoError):
             client.refresh("r")
 
-    def test_a_refused_refresh_is_auth_expired(self) -> None:
-        client, _ = _client(_response(401, body={"error": "invalid_grant"}))
-        with pytest.raises(SuuntoAuthExpired):
+    @pytest.mark.parametrize("status", [400, 401])
+    def test_a_refused_refresh_is_auth_expired(self, status: int) -> None:
+        """401, or OAuth's 400 ``invalid_grant``: only reconnecting helps."""
+        client, _ = _client(_response(status, body={"error": "invalid_grant"}))
+        with pytest.raises(SuuntoAuthExpired) as caught:
             client.refresh("r")
+        assert caught.value.status_code == status
+
+    def test_a_refresh_that_fails_otherwise_is_not_auth_expired(self) -> None:
+        """A Suunto outage must not cost the reader their connection."""
+        client, _ = _client(_response(503, text="down"))
+        with pytest.raises(SuuntoError) as caught:
+            client.refresh("r")
+        assert not isinstance(caught.value, SuuntoAuthExpired)
+        assert caught.value.status_code == 503
 
 
 class TestImportRoute:

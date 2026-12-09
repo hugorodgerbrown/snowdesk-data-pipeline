@@ -62,7 +62,24 @@ _FALLBACK_LIFETIME = timedelta(minutes=5)
 
 
 class SuuntoError(Exception):
-    """Suunto refused a call, failed, or could not be reached."""
+    """Suunto refused a call, failed, or could not be reached.
+
+    Attributes:
+        status_code: Suunto's HTTP status, or None when there was no answer
+            (a timeout or a connection failure).
+
+    """
+
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        """Create the error.
+
+        Args:
+            message: What failed.
+            status_code: Suunto's HTTP status, if it answered.
+
+        """
+        super().__init__(message)
+        self.status_code = status_code
 
 
 class SuuntoAuthExpired(SuuntoError):
@@ -224,10 +241,20 @@ class SuuntoClient:
             New tokens; the old refresh token is kept when Suunto issues no
             new one.
 
+        Raises:
+            SuuntoAuthExpired: Suunto refused the refresh token itself — a
+                401, or the 400 an OAuth server gives an ``invalid_grant``.
+                Only connecting again will help.
+
         """
-        payload = self._token_request(
-            {"grant_type": "refresh_token", "refresh_token": refresh_token}
-        )
+        try:
+            payload = self._token_request(
+                {"grant_type": "refresh_token", "refresh_token": refresh_token}
+            )
+        except SuuntoError as exc:
+            if exc.status_code == 400:
+                raise SuuntoAuthExpired(str(exc), 400) from exc
+            raise
         return _tokens_from(payload, refresh_fallback=refresh_token)
 
     def deauthorize(self, access_token: str) -> None:
@@ -354,10 +381,13 @@ class SuuntoClient:
             raise SuuntoError(f"Suunto {what} could not be reached.") from exc
         if response.status_code == 401:
             self._log_refusal(what, response)
-            raise SuuntoAuthExpired(f"Suunto {what} answered 401.")
+            raise SuuntoAuthExpired(f"Suunto {what} answered 401.", 401)
         if not response.ok:
             self._log_refusal(what, response)
-            raise SuuntoError(f"Suunto {what} answered {response.status_code}.")
+            raise SuuntoError(
+                f"Suunto {what} answered {response.status_code}.",
+                response.status_code,
+            )
         return response
 
     @staticmethod
