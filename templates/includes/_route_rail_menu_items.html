@@ -7,10 +7,26 @@ point is placed, on a trip Open the trip, then the owner actions.
 includes/_overflow_menu.html's `items_template` slot, reached from
 includes/_route_rail.html.
 
-THE ROUTES ROW'S ORDER. Plan a trip → Share → rule → Rename → Delete,
-exactly routes/partials/_route_row_menu_items.html's: design-system rule
-4 puts an action where the user already learned it is, and the rail
-offers the same four things for the same route. Destructive stays last.
+THE ROUTES ROW'S ORDER. Plan a trip → Share → Download GPX → Send to
+Suunto (or Connect Suunto) → rule → Rename → Delete, exactly
+routes/partials/_route_row_menu_items.html's: design-system rule 4 puts an
+action where the user already learned it is, and the rail offers the same
+things for the same route. Destructive stays last.
+
+DOWNLOAD GPX AND THE SUUNTO ITEM (Hugo, 2026-12-09) follow Share, before
+the rule, with the row's labels and icons, and on the row's terms: each is
+drawn only behind its flag, from the reader's context
+(apps/map/views.py's _route_rail_menu_context, the row's
+_route_row_menu_context's three values). Download GPX needs route_drawing;
+it is a plain `download` link whose href static/js/route_rail.js writes
+from routes:gpx for the open route. The Suunto item needs
+suunto_route_sync: without a connection it is Connect Suunto, a link to
+Settings → Connected devices; with one it is Send to Suunto, a button
+route_rail.js posts to suunto:send for the open route, as it posts
+Delete, putting the toast the server answers into the map page's
+#suunto-send-toast. The script disables it while a send is in flight and
+offline, and a failed send leaves it ready to try again. Both are owner
+items: a route the reader does not own has no GPX or send to answer it.
 
 EDIT ROUTE AND RESTORE ORIGINAL (SNOW-1536) sit between Share and Rename,
 the two that change the route itself beside the one that renames it. Edit
@@ -47,7 +63,7 @@ participant alike, and sits with the two zoom items above the rule: all are
 about looking at this trip, not changing it, so every action keeps the
 place rule 4 gave it.
 
-THE OWNER ITEMS. The other four are owner-only endpoints addressed by a
+THE OWNER ITEMS. The others are owner-only endpoints addressed by a
 uuid a recipient is never handed, so each ``<li>`` carries
 ``data-route-rail-owner`` and static/js/route_rail.js hides them for a
 route without one, leaving the zoom items alone in the menu.
@@ -56,8 +72,8 @@ WHAT DIFFERS FROM THE ROW, AND WHY. The row is rendered server-side for
 one known route, so its items carry that route's uuid and its Delete is
 an HTMX form. The rail is rendered ONCE, empty, and filled by
 static/js/route_rail.js for whichever route is open — so every item here
-carries a bare hook the script writes the uuid onto, and Delete is a
-button the script confirms and posts. No `hx-*` attribute is rendered
+carries a bare hook the script writes the uuid onto, Delete is a button
+the script confirms and posts, and Send to Suunto a button it posts. No `hx-*` attribute is rendered
 here, which is what keeps home.html's htmx pairing
 (tests/public/test_htmx_is_loaded.py) unchanged.
 
@@ -125,6 +141,46 @@ holds one, named in the heading beside the trigger.
         {% trans "Share" %}
     </button>
 </li>
+{% if gpx_download_enabled %}
+    <li data-route-rail-owner role="none">
+        <a
+            role="menuitem"
+            download
+            data-route-rail-gpx
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_downloads.html" with size=17 only %}
+            {% trans "Download GPX" %}
+        </a>
+    </li>
+{% endif %}
+{% if suunto_send_enabled %}
+    {% if suunto_connected %}
+        <li data-route-rail-owner role="none">
+            <button
+                type="button"
+                role="menuitem"
+                data-route-rail-suunto-send
+                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+                {% include "includes/_icon_watch.html" only %}
+                {% trans "Send to Suunto" %}
+            </button>
+        </li>
+    {% else %}
+        <li data-route-rail-owner role="none">
+            <a
+                href="{% url 'accounts:settings' %}#devices"
+                role="menuitem"
+                data-route-rail-suunto-connect
+                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+            >
+                {% include "includes/_icon_watch.html" only %}
+                {% trans "Connect Suunto" %}
+            </a>
+        </li>
+    {% endif %}
+{% endif %}
 <li data-route-rail-owner aria-hidden="true" class="my-1 border-t border-border"></li>
 <li data-route-rail-owner role="none">
     <button

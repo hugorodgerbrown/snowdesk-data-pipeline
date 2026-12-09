@@ -20,12 +20,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from django.db import connection
 from django.template.loader import render_to_string
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from waffle.testutils import override_flag
 
 from apps.routes.models import Route
+from apps.suunto.models import SuuntoConnection
 from tests.factories import RouteFactory, UserFactory
+from tests.suunto.factories import SuuntoConnectionFactory
 
 # The rail's own markup: from its opening tag to the end of the section.
 _RAIL_RE = re.compile(r'<section\s+id="route-rail".*?</section>', re.S)
@@ -957,3 +962,188 @@ class TestTheTimeLinePartial:
 
         assert re.search(r"<p\b[^>]*\shidden\s", html)
         assert _text(html) == "Time"
+
+
+# The uuid the rail's URL templates carry, for route_rail.js to replace.
+_NIL_UUID = "00000000-0000-0000-0000-000000000000"
+
+
+def _map_for(client: Client, *, connected: bool | None) -> str:
+    """Render the map for a reader and return the rail's menu.
+
+    Args:
+        client: The Django test client.
+        connected: True signs in a reader with Suunto connected, False one
+            without, None leaves the visitor signed out.
+
+    Returns:
+        The ``#route-rail-menu`` list's HTML.
+
+    """
+    if connected is not None:
+        user = (
+            SuuntoConnectionFactory.create().user if connected else UserFactory.create()
+        )
+        client.force_login(user)
+    menu = _MENU_RE.search(_rail(_home(client)))
+    assert menu is not None
+    return menu.group(0)
+
+
+@pytest.mark.django_db
+class TestDownloadGpxAndSuunto:
+    """The route sheet's Download GPX and Suunto item (Hugo, 2026-12-09).
+
+    The routes row's two items, in its order, on its flags: Download GPX
+    with ``route_drawing``; with ``suunto_route_sync``, Connect Suunto or
+    Send to Suunto by whether the reader is connected. Both owner items;
+    static/js/route_rail.js fills and hides them
+    (tests/js/test_route_rail_suunto.js).
+    """
+
+    def test_both_sit_after_share_and_before_the_rule(self, client: Client) -> None:
+        """Share → Download GPX → Send to Suunto → rule → Edit route."""
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            menu = _map_for(client, connected=True)
+
+        positions = [
+            menu.index(marker)
+            for marker in (
+                "data-route-rail-share",
+                "data-route-rail-gpx",
+                "data-route-rail-suunto-send",
+            )
+        ]
+        rule = menu.index('<li data-route-rail-owner aria-hidden="true"', positions[-1])
+        assert positions == sorted(positions)
+        assert rule < menu.index("data-route-rail-edit")
+
+    def test_they_carry_the_rows_labels(self, client: Client) -> None:
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            menu = _map_for(client, connected=True)
+
+        assert "Download GPX" in menu
+        assert "Send to Suunto" in menu
+
+    def test_both_are_owner_items(self, client: Client) -> None:
+        """route_rail.js hides them for a route the reader does not own."""
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            menu = _map_for(client, connected=True)
+
+        for hook in ("data-route-rail-gpx", "data-route-rail-suunto-send"):
+            item = re.search(r"<li\b[^>]*>\s*<(?:a|button)\b[^>]*" + hook, menu)
+            assert item is not None
+            assert "data-route-rail-owner" in item.group(0)
+
+    def test_download_gpx_is_a_download_link(self, client: Client) -> None:
+        with override_flag("route_drawing", active=True):
+            menu = _map_for(client, connected=False)
+
+        item = re.search(r"<a\b[^>]*data-route-rail-gpx[^>]*>", menu)
+        assert item is not None
+        assert " download" in item.group(0)
+
+    def test_download_gpx_hides_without_route_drawing(self, client: Client) -> None:
+        with (
+            override_flag("route_drawing", active=False),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            menu = _map_for(client, connected=True)
+
+        assert "data-route-rail-gpx" not in menu
+        assert "data-route-rail-suunto-send" in menu
+
+    def test_without_a_connection_the_item_is_connect_suunto(
+        self, client: Client
+    ) -> None:
+        with override_flag("suunto_route_sync", active=True):
+            menu = _map_for(client, connected=False)
+
+        assert "data-route-rail-suunto-connect" in menu
+        assert "Connect Suunto" in menu
+        assert f'href="{reverse("accounts:settings")}#devices"' in menu
+        assert "data-route-rail-suunto-send" not in menu
+
+    def test_with_a_connection_the_item_is_send_to_suunto(self, client: Client) -> None:
+        with override_flag("suunto_route_sync", active=True):
+            menu = _map_for(client, connected=True)
+
+        assert "data-route-rail-suunto-send" in menu
+        assert "data-route-rail-suunto-connect" not in menu
+
+    def test_no_suunto_item_outside_its_flag(self, client: Client) -> None:
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=False),
+        ):
+            menu = _map_for(client, connected=True)
+
+        assert "Suunto" not in menu
+
+    def test_their_endpoints_are_templated_on_the_uuid(self, client: Client) -> None:
+        """route_rail.js writes the open route's uuid over the nil one."""
+        tag = _opening_tag(_rail(_home(client)))
+
+        gpx = reverse("routes:gpx", args=[_NIL_UUID])
+        send = reverse("suunto:send", args=[_NIL_UUID])
+        assert f'data-route-gpx-url-template="{gpx}"' in tag
+        assert f'data-route-suunto-send-url-template="{send}"' in tag
+
+    def test_the_failure_string_is_rendered_for_the_script(
+        self, client: Client
+    ) -> None:
+        """The send toast's own msgid, for a request that fails outright."""
+        rail = _rail(_home(client))
+
+        assert '<span data-string="suunto-failed">Not sent. Try again.</span>' in rail
+
+    def test_no_htmx_attribute_ships_with_them(self, client: Client) -> None:
+        """Send to Suunto is a fetch, as Delete is."""
+        with (
+            override_flag("route_drawing", active=True),
+            override_flag("suunto_route_sync", active=True),
+        ):
+            _map_for(client, connected=True)
+            rail = _rail(_home(client))
+
+        assert "data-route-rail-suunto-send" in rail
+        assert " hx-" not in rail
+
+    def test_no_suunto_item_for_a_signed_out_reader(self, client: Client) -> None:
+        """They own no route, so the flag is not even read for them."""
+        with override_flag("suunto_route_sync", active=True):
+            menu = _map_for(client, connected=None)
+
+        assert "Suunto" not in menu
+
+    def test_no_connection_query_outside_the_flag(self, client: Client) -> None:
+        """A reader outside suunto_route_sync pays no query for it."""
+        client.force_login(UserFactory.create())
+        table = SuuntoConnection._meta.db_table
+        with (
+            override_flag("suunto_route_sync", active=False),
+            CaptureQueriesContext(connection) as queries,
+        ):
+            _home(client)
+
+        assert not any(table in query["sql"] for query in queries)
+
+    def test_one_connection_query_inside_the_flag(self, client: Client) -> None:
+        client.force_login(UserFactory.create())
+        table = SuuntoConnection._meta.db_table
+        with (
+            override_flag("suunto_route_sync", active=True),
+            CaptureQueriesContext(connection) as queries,
+        ):
+            _home(client)
+
+        assert sum(table in query["sql"] for query in queries) == 1

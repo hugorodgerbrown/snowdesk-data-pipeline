@@ -145,6 +145,14 @@ Context:
                                 component library ("Route · SAC");
                                 "Route" otherwise, until route_rail.js
                                 fills it (SNOW-1537).
+    gpx_download_enabled      : bool, optional — the menu's Download GPX
+                                (the route_drawing flag).
+    suunto_send_enabled       : bool, optional — the menu's Suunto item
+                                (the suunto_route_sync flag).
+    suunto_connected          : bool, optional — that item is Send to
+                                Suunto rather than Connect Suunto. All three
+                                from apps/map/views.py's
+                                _route_rail_menu_context.
 {% endcomment %}
 {% trans "Route" as route_rail_route %}
 {% firstof eyebrow route_rail_route as route_rail_eyebrow %}
@@ -170,6 +178,11 @@ Context:
         data-route-share-terrain-url-template="{% url 'routes:share_terrain' token='__TOKEN__' %}"
         {# SNOW-1278: and for an SAC tour not yet saved, by the tour's uuid. #}
         data-route-tour-terrain-url-template="{% url 'routes:ski_tour_terrain' uuid='00000000-0000-0000-0000-000000000000' %}"
+        {# The menu's Download GPX and Send to Suunto, for the open route's #}
+        {# uuid. Reverses, no query; each item is drawn only behind its     #}
+        {# flag (includes/_route_rail_menu_items.html).                     #}
+        data-route-gpx-url-template="{% url 'routes:gpx' uuid='00000000-0000-0000-0000-000000000000' %}"
+        data-route-suunto-send-url-template="{% url 'suunto:send' uuid='00000000-0000-0000-0000-000000000000' %}"
     {% endif %}
     class="{% if not static %}route-rail {% endif %}grid grid-cols-1 gap-x-4 gap-y-2 rounded-card border border-border bg-card px-4 py-3 shadow-glass"
 >
@@ -368,7 +381,8 @@ Context:
     {# SNOW-1536: removing the route's start or its end. Hidden until the #}
     {# menu's Edit route; static/js/route_edit.js fills it.               #}
     {% include "includes/_route_edit_panel.html" only %}
-    {# The CSRF token the rail's Share, Rename, Delete and edit posts carry. #}
+    {# The CSRF token the rail's Share, Send to Suunto, Rename, Delete and #}
+    {# edit posts carry.                                                     #}
     <form data-route-rail-csrf hidden>
         {% csrf_token %}
     </form>
@@ -437,6 +451,9 @@ Context:
         <span data-string="rename-failed">{% trans "That name couldn't be saved. Try again." %}</span>
         <span data-string="share-copied">{% trans "Link copied." %}</span>
         <span data-string="share-failed">{% trans "That link couldn't be created. Try again." %}</span>
+        {# Send to Suunto's answer when the request fails outright; the    #}
+        {# msgid of suunto/partials/_send_toast.html's own failure.        #}
+        <span data-string="suunto-failed">{% trans "Not sent. Try again." %}</span>
         {# SNOW-1146: the terrain data's figures. #}
         <span data-string="terrain-of">{% blocktrans %}%(index)s of %(count)s{% endblocktrans %}</span>
         <span data-string="terrain-span">{% blocktrans %}%(from)s → %(to)s{% endblocktrans %}</span>

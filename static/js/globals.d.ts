@@ -694,6 +694,7 @@ interface Window {
 declare const htmx: {
   ajax(method: string, url: string, options: { target: Element; swap?: string }): Promise<void>;
   process(element: Element): void;
+  swap(target: Element | string, content: string, swapSpec: { swapStyle: string; ignoreTitle?: boolean }): void;
 };
 
 /**
