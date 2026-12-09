@@ -14,7 +14,7 @@
  * time) is enough.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/overlays.js';
 
@@ -93,9 +93,84 @@ describe('dismiss click — no [data-overlay] ancestor', () => {
   });
 });
 
-// Note: the module's toast auto-dismiss controller (`data-toast-timeout`) is
-// not covered here — it only wires up via a `querySelectorAll` that runs
-// once at IIFE-load time (before any test fixture exists), and the module
-// header itself documents it as inert today ("No current template passes
-// timeout" — it exists for a future toast to opt into without new JS). Not
-// a regression: the retired Playwright file never covered it either.
+// Note: the controller's LOAD-TIME scan (`querySelectorAll` at IIFE-load
+// time) is not covered here, because it runs before any test fixture
+// exists. The `htmx:load` path below is: it is how a toast swapped in after
+// load (SNOW-1535, Send to Suunto's answer) gets its timer.
+
+describe('toast auto-dismiss — a toast htmx swaps in (SNOW-1535)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /**
+   * Swap a visible, timed toast into a slot and fire htmx's `htmx:load` on
+   * it, as htmx does for each element it settles.
+   */
+  function swapInToast(timeout = 4000) {
+    document.body.innerHTML = '<div id="suunto-send-toast"></div>';
+    const slot = document.getElementById('suunto-send-toast');
+    slot.innerHTML = `
+      <div data-testid="toast" data-overlay data-overlay-hide="class"
+           data-toast-timeout="${timeout}" class="flex fixed">
+        <span data-toast-body>Sent to Suunto</span>
+      </div>`;
+    const toast = slot.querySelector('[data-toast-timeout]');
+    toast.dispatchEvent(
+      new CustomEvent('htmx:load', { bubbles: true, detail: { elt: toast } }),
+    );
+    return toast;
+  }
+
+  it('hides a visible toast once its timeout has passed', () => {
+    const toast = swapInToast(4000);
+    vi.advanceTimersByTime(3999);
+    expect(toast.classList.contains('hidden')).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(toast.classList.contains('hidden')).toBe(true);
+  });
+
+  it('finds the toast inside the element htmx loaded', () => {
+    document.body.innerHTML = `
+      <div id="wrapper">
+        <div data-overlay data-overlay-hide="class" data-toast-timeout="1000"
+             class="flex"></div>
+      </div>`;
+    const wrapper = document.getElementById('wrapper');
+    wrapper.dispatchEvent(
+      new CustomEvent('htmx:load', { bubbles: true, detail: { elt: wrapper } }),
+    );
+    vi.advanceTimersByTime(1000);
+    expect(wrapper.firstElementChild.classList.contains('hidden')).toBe(true);
+  });
+
+  it('leaves a toast that is still hidden alone', () => {
+    document.body.innerHTML = `
+      <div id="t" data-overlay data-overlay-hide="class" data-toast-timeout="1000"
+           class="flex hidden"></div>`;
+    const toast = document.getElementById('t');
+    toast.dispatchEvent(
+      new CustomEvent('htmx:load', { bubbles: true, detail: { elt: toast } }),
+    );
+    toast.classList.remove('hidden');
+    // Shown later: the observer arms it then, not before.
+    return Promise.resolve().then(() => {
+      vi.advanceTimersByTime(1000);
+      expect(toast.classList.contains('hidden')).toBe(true);
+    });
+  });
+
+  it('watches an element met twice only once', () => {
+    const toast = swapInToast(2000);
+    toast.dispatchEvent(
+      new CustomEvent('htmx:load', { bubbles: true, detail: { elt: toast } }),
+    );
+    vi.advanceTimersByTime(2000);
+    expect(toast.classList.contains('hidden')).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

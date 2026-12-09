@@ -76,6 +76,11 @@ Context (all from _route_row_actions.html's own):
     sharing_enabled : bool — draw the Share item. See _route_row_actions.html.
     gpx_download_enabled : bool, optional — draw the Download GPX item
                       (SNOW-1260; the route_drawing flag).
+    suunto_send_enabled : bool, optional — draw the Suunto item (SNOW-1535;
+                      the suunto_route_sync flag).
+    suunto_connected : bool, optional — that item is Send to Suunto rather
+                      than Connect Suunto.
+    All three come from apps/routes/views.py's _route_row_menu_context.
 {% endcomment %}
 {% blocktrans trimmed with name=label asvar share_aria_label %}Share {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar rename_aria_label %}Rename {{ name }}{% endblocktrans %}
@@ -135,6 +140,52 @@ Context (all from _route_row_actions.html's own):
             {% trans "Download GPX" %}
         </a>
     </li>
+{% endif %}
+{# SNOW-1535: the route to a Suunto watch. After Download GPX, before the  #}
+{# rule: both hand the route OUT, and Delete stays last (design rule 4).    #}
+{# Behind the suunto_route_sync flag (`suunto_send_enabled`), separate from #}
+{# route_drawing. Which item is a matter of `suunto_connected`:             #}
+{#   - none connected: "Connect Suunto", a plain link to Settings →        #}
+{#     Connected devices, where connecting lives. Nothing else.            #}
+{#   - connected: "Send to Suunto", an HTMX form posting to suunto:send,   #}
+{#     which answers a toast into the map page's #suunto-send-toast slot   #}
+{#     (public/partials/_map_embed.html). One tap; no other step.          #}
+{% if suunto_send_enabled %}
+    {% if suunto_connected %}
+        {% blocktrans trimmed with name=label asvar suunto_send_aria_label %}Send {{ name }} to
+            Suunto{% endblocktrans %}
+        <li role="none">
+            <form
+                hx-post="{% url 'suunto:send' route.uuid %}"
+                hx-target="#suunto-send-toast"
+                hx-swap="innerHTML"
+                data-route-suunto-send="{{ route.uuid }}"
+            >
+                {% csrf_token %}
+                <button
+                    type="submit"
+                    role="menuitem"
+                    aria-label="{{ suunto_send_aria_label }}"
+                    class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+                >
+                    {% include "includes/_icon_watch.html" only %}
+                    {% trans "Send to Suunto" %}
+                </button>
+            </form>
+        </li>
+    {% else %}
+        <li role="none">
+            <a
+                href="{% url 'accounts:settings' %}#devices"
+                role="menuitem"
+                data-route-suunto-connect
+                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+            >
+                {% include "includes/_icon_watch.html" only %}
+                {% trans "Connect Suunto" %}
+            </a>
+        </li>
+    {% endif %}
 {% endif %}
 {# The rule between the two halves. `aria-hidden` and no separator role:   #}
 {# it groups the items visually and says nothing a screen reader needs,    #}

@@ -37,7 +37,9 @@
  *    public/partials/_map_embed.html opt in at 6000ms; a toast whose text
  *    is rewritten between reveals (map_sheet.js's #map-sheet-toast) runs
  *    its own timer instead, since a text change fires no mutation the
- *    observer below watches for and so would not re-arm this one.
+ *    observer below watches for and so would not re-arm this one. A toast
+ *    htmx swaps in after load (SNOW-1535, Send to Suunto's answer) is
+ *    picked up on `htmx:load` and armed the same way.
  */
 
 (function overlayDismissInit() {
@@ -137,10 +139,37 @@
     );
   }
 
-  document.querySelectorAll('[data-toast-timeout]').forEach(function (el) {
+  /** @type {WeakSet<Element>} */
+  const watched = new WeakSet();
+
+  /**
+   * Start a toast's timer if it is showing, and re-sync it whenever its
+   * visibility changes. Idempotent, so an element met twice is watched once.
+   * @param {Element} el
+   */
+  function watchToast(el) {
+    if (watched.has(el)) return;
+    watched.add(el);
     syncToastTimer(/** @type {HTMLElement} */ (el));
     new MutationObserver(function () {
       syncToastTimer(/** @type {HTMLElement} */ (el));
     }).observe(el, { attributes: true, attributeFilter: ['class', 'hidden'] });
+  }
+
+  document.querySelectorAll('[data-toast-timeout]').forEach(watchToast);
+
+  // SNOW-1535: a toast that arrives AFTER load. Send to Suunto's answer is a
+  // server-rendered toast, already visible, that htmx swaps into an empty
+  // slot — the load-time scan above never saw it, so without this its
+  // timeout would never run. htmx fires `htmx:load` on each element it
+  // settles into the page; the toast is that element or inside it.
+  document.addEventListener('htmx:load', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail;
+    const root = /** @type {Element|null} */ (
+      (detail && detail.elt) || event.target
+    );
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches('[data-toast-timeout]')) watchToast(root);
+    root.querySelectorAll('[data-toast-timeout]').forEach(watchToast);
   });
 })();
