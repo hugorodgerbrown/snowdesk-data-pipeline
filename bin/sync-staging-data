@@ -103,6 +103,9 @@ CLEAR_ONLY=(
     # writes no outlooks (the data feed records none), so both are cleared.
     bulletins_powderalert
     weather_snowoutlook
+    # SNOW-1640. Forecast records point at locations. They are production's
+    # convergence history, never copied, so staging's own are cleared.
+    weather_forecastrecord
     bulletins_bulletinshareclick
     bulletins_bulletinshare
     favourites_favourite
