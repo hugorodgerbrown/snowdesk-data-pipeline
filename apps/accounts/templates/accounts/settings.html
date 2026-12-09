@@ -459,6 +459,33 @@ because the repository is the authority and the mock is a drawing:
                 </section>
 
                 {% comment %}
+                    —— Connected devices ——————————————————————
+
+                    SNOW-1535: watches a route can be sent to, behind the
+                    suunto_route_sync flag (``suunto_devices_enabled`` from
+                    apps.suunto.views.devices_context). Suunto is the only
+                    one. Straight after Account, before This device: it is
+                    a link the ACCOUNT holds, not this browser. ``id`` is
+                    the anchor the route menu's Connect Suunto and the OAuth
+                    callback land on. The row is its own partial because
+                    suunto:disconnect answers it.
+                {% endcomment %}
+                {% if suunto_devices_enabled %}
+                    <section
+                        id="devices"
+                        aria-labelledby="settings-group-devices"
+                        class="mt-8 scroll-mt-20"
+                        data-testid="settings-devices"
+                    >
+                        {% trans "Connected devices" as t_group_devices %}
+                        {% include "includes/_eyebrow.html" with text=t_group_devices heading_id="settings-group-devices" data_testid="settings-group-devices" class_extra="mb-3" %}
+                        {% card padding="p-4" %}
+                        {% include "suunto/partials/_devices_row.html" with suunto_connection=suunto_connection only %}
+                        {% endcard %}
+                    </section>
+                {% endif %}
+
+                {% comment %}
                     —— Alerts ————————————————————————————————
 
                     SNOW-939: behind the bulletin_alerts flag, and only for

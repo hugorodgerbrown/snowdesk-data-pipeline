@@ -1,0 +1,293 @@
+"""
+apps/suunto/views.py — Connect, callback, disconnect and send (SNOW-1535).
+
+Four views, every one behind the ``suunto_route_sync`` waffle flag: a
+request the flag does not cover gets a 404, as though the feature did not
+exist.
+
+- ``suunto_connect`` (GET) — a plain navigation from Settings → Connected
+  devices. Holds a fresh ``state`` nonce in the session and redirects to
+  Suunto's consent page. A signed-out visitor is sent to sign in first.
+- ``suunto_callback`` (GET) — where Suunto sends the reader back. Checks
+  ``state`` against the session (400 when missing or wrong: the request
+  did not start here), exchanges the code, stores the connection and
+  redirects to Settings' Connected devices. A reader who declined at
+  Suunto (``?error=``) goes back to Settings unconnected.
+- ``suunto_disconnect`` (POST, HTMX) — revokes and deletes the reader's
+  connection and answers the Settings row in its not-connected state.
+- ``suunto_send`` (POST, HTMX, rate-limited) — sends one of the reader's
+  own routes and answers a toast: "Sent to Suunto", "Not sent. Try
+  again.", or, when Suunto no longer accepts the reader's sign-in (the
+  connection has been deleted), "Not sent. Connect Suunto again." with a
+  link to Settings. Every outcome is a 200, because htmx swaps only a 2xx
+  and the toast is the answer either way.
+
+The send runs on the request path, not on the task worker: it is one small
+upload the reader is waiting on, the client's timeout is short, and the
+view is rate-limited. Invariant 3 is about subscription email only.
+
+The two HTMX views are owner-scoped like apps.routes': another reader's
+route uuid is a 404, never a 403.
+"""
+
+from __future__ import annotations
+
+import logging
+import secrets
+from urllib.parse import urlencode
+from uuid import UUID
+
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.shortcuts import render
+from django.urls import reverse
+from django.views.decorators.http import require_GET, require_POST
+from django_ratelimit.decorators import ratelimit
+from waffle import flag_is_active
+
+from apps.core.decorators import require_htmx
+from apps.routes.models import Route
+from apps.suunto import services
+from apps.suunto.client import SuuntoAuthExpired, SuuntoClient, SuuntoError
+from apps.suunto.models import SuuntoConnection
+
+logger = logging.getLogger(__name__)
+
+
+# The session key holding the OAuth ``state`` nonce between connect and
+# callback. One at a time: starting a second connect replaces it.
+_STATE_SESSION_KEY = "suunto_oauth_state"
+
+# Sends per reader per minute. As route_create's upload budget: each one is
+# an outbound call on the request path, and nobody sends ten routes a minute.
+_SEND_RATE = "10/m"
+
+# Where the toast's outcome is named; the template maps each to its copy.
+SENT = "sent"
+FAILED = "failed"
+EXPIRED = "expired"
+
+
+def suunto_enabled(request: HttpRequest) -> bool:
+    """Return whether the Suunto feature is on for this request.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        True when the ``suunto_route_sync`` flag covers it.
+
+    """
+    # The literal name, not a constant: tests/core/services/
+    # test_waffle_manifest_call_sites.py finds call sites by their literal.
+    return bool(flag_is_active(request, "suunto_route_sync"))
+
+
+def _require_flag(request: HttpRequest) -> None:
+    """Raise 404 when the flag does not cover ``request``.
+
+    Args:
+        request: The incoming request.
+
+    Raises:
+        Http404: The feature is off for this request.
+
+    """
+    if not suunto_enabled(request):
+        raise Http404("Not found.")
+
+
+def _devices_url() -> str:
+    """Return Settings' Connected devices group, by its anchor."""
+    return f"{reverse('accounts:settings')}#devices"
+
+
+def _sign_in_redirect() -> HttpResponseRedirect:
+    """Send a signed-out visitor to sign in, coming back to Settings."""
+    query = urlencode({"next": reverse("accounts:settings")})
+    return HttpResponseRedirect(f"{reverse('accounts:sign_in')}?{query}")
+
+
+def _redirect_uri(request: HttpRequest) -> str:
+    """Return the absolute callback URL Suunto sends the reader back to.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        The callback's absolute URL on this host.
+
+    """
+    return request.build_absolute_uri(reverse("suunto:callback"))
+
+
+@require_GET
+def suunto_connect(request: HttpRequest) -> HttpResponse:
+    """Send the reader to Suunto to let Snowdesk in.
+
+    Args:
+        request: The incoming GET.
+
+    Returns:
+        A redirect to Suunto's consent page, or to sign-in.
+
+    """
+    _require_flag(request)
+    if not request.user.is_authenticated:
+        return _sign_in_redirect()
+    state = secrets.token_urlsafe(32)
+    request.session[_STATE_SESSION_KEY] = state
+    url = SuuntoClient().authorize_url(_redirect_uri(request), state)
+    return HttpResponseRedirect(url)
+
+
+@require_GET
+def suunto_callback(request: HttpRequest) -> HttpResponse:
+    """Finish connecting: check ``state``, exchange the code, store tokens.
+
+    Errors:
+        400 — ``state`` missing, not this session's, or no ``code``.
+        404 — the flag is off.
+
+    Args:
+        request: Suunto's redirect back, carrying ``code`` and ``state`` (or
+            ``error``).
+
+    Returns:
+        A redirect to Settings' Connected devices, or to sign-in.
+
+    """
+    _require_flag(request)
+    if not request.user.is_authenticated:
+        return _sign_in_redirect()
+
+    expected = request.session.pop(_STATE_SESSION_KEY, None)
+    if request.GET.get("error"):
+        # The reader declined at Suunto, or Suunto could not ask them. Not
+        # an attack and not a fault: back to where they started.
+        logger.info(
+            "suunto: user %s returned without connecting: %s",
+            request.user.pk,
+            request.GET.get("error", "")[:100],
+        )
+        return HttpResponseRedirect(_devices_url())
+
+    state = request.GET.get("state", "")
+    if not expected or not state or not secrets.compare_digest(state, expected):
+        logger.warning("suunto: callback with a bad state for user %s", request.user.pk)
+        return HttpResponse("This sign-in link is not valid.", status=400)
+    code = request.GET.get("code", "")
+    if not code:
+        return HttpResponse("Suunto sent no authorisation code.", status=400)
+
+    try:
+        tokens = SuuntoClient().exchange_code(code, _redirect_uri(request))
+    except SuuntoError:
+        logger.warning("suunto: code exchange failed for user %s", request.user.pk)
+        return HttpResponseRedirect(_devices_url())
+    services.connect(request.user, tokens)  # type: ignore[arg-type]
+    return HttpResponseRedirect(_devices_url())
+
+
+@require_htmx
+@require_POST
+def suunto_disconnect(request: HttpRequest) -> HttpResponse:
+    """Disconnect the reader's Suunto account and answer the row, unconnected.
+
+    Idempotent: with no connection to remove, the answer is the same row.
+
+    Errors:
+        400 — non-HTMX request.
+        403 — anonymous request.
+        404 — the flag is off.
+
+    Args:
+        request: The HTMX POST from the Settings row.
+
+    Returns:
+        ``suunto/partials/_devices_row.html`` with no connection.
+
+    """
+    _require_flag(request)
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    connection = SuuntoConnection.objects.for_user(request.user).first()
+    if connection is not None:
+        services.disconnect(connection)
+    return render(
+        request, "suunto/partials/_devices_row.html", {"suunto_connection": None}
+    )
+
+
+@require_htmx
+@require_POST
+@ratelimit(key="user", rate=_SEND_RATE, block=False)
+def suunto_send(request: HttpRequest, uuid: UUID) -> HttpResponse:
+    """Send one of the reader's routes to Suunto and answer a toast.
+
+    Errors:
+        400 — non-HTMX request.
+        403 — anonymous request.
+        404 — the flag is off; the route is not the reader's; or the reader
+              has no Suunto connection (the menu offered Connect Suunto).
+        429 — rate limit exceeded.
+
+    Args:
+        request: The HTMX POST from the route menu.
+        uuid: The route's uuid.
+
+    Returns:
+        ``suunto/partials/_send_toast.html`` naming the outcome.
+
+    """
+    _require_flag(request)
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    # After the auth check: the limiter keys on ``user``, as route_create's.
+    if getattr(request, "limited", False):
+        return HttpResponse(
+            "Rate limit exceeded — please wait before sending another route.",
+            status=429,
+        )
+    try:
+        route = Route.objects.for_user(request.user).get(uuid=uuid)
+    except Route.DoesNotExist:
+        return HttpResponse("Route not found.", status=404)
+    connection = SuuntoConnection.objects.for_user(request.user).first()
+    if connection is None:
+        return HttpResponse("Suunto is not connected.", status=404)
+
+    try:
+        services.send_route(connection, route)
+    except SuuntoAuthExpired:
+        outcome = EXPIRED
+    except SuuntoError:
+        outcome = FAILED
+    else:
+        outcome = SENT
+    return render(
+        request,
+        "suunto/partials/_send_toast.html",
+        {"outcome": outcome, "devices_url": _devices_url()},
+    )
+
+
+def devices_context(request: HttpRequest) -> dict[str, object]:
+    """Return what Settings' Connected devices group renders from.
+
+    Called by ``apps.accounts.views._settings_context``. Empty when the flag
+    is off, so the group does not render at all.
+
+    Args:
+        request: The settings request, from a signed-in user.
+
+    Returns:
+        ``suunto_devices_enabled`` and the reader's ``suunto_connection``
+        (None when unconnected), or an empty dict.
+
+    """
+    if not suunto_enabled(request):
+        return {}
+    return {
+        "suunto_devices_enabled": True,
+        "suunto_connection": SuuntoConnection.objects.for_user(request.user).first(),
+    }

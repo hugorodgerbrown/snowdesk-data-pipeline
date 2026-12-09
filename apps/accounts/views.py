@@ -90,6 +90,7 @@ from apps import analytics
 from apps.core.decorators import require_htmx
 from apps.core.http import nested_origin_url
 from apps.core.services.request_log import capture as capture_request_log
+from apps.suunto.views import devices_context as suunto_devices_context
 
 from . import alert_views
 from .forms import (
@@ -1246,6 +1247,9 @@ def settings_view(request: HttpRequest) -> HttpResponse:
                            Account.
         time_zone_saved  — True after ``time_zone_view`` redirected back
                            from a save, so the row confirms it.
+        suunto_devices_enabled, suunto_connection
+                         — the Connected devices group (SNOW-1535), present
+                           only with the ``suunto_route_sync`` flag.
 
     Args:
         request: Incoming HTTP request.
@@ -1299,6 +1303,8 @@ def _settings_context(
     if account is not None and alert_views.alerts_enabled(request):
         context["alerts"] = alert_views.alert_settings_context(request, account)
         context["vapid_public_key"] = VAPID_PUBLIC_KEY
+    # SNOW-1535: the Connected devices group, flag-gated; empty when off.
+    context.update(suunto_devices_context(request))
     return context
 
 

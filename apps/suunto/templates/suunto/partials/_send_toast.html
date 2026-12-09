@@ -1,0 +1,35 @@
+{% load i18n %}
+{% comment %}
+suunto/partials/_send_toast.html — what Send to Suunto answers (SNOW-1535).
+
+suunto:send renders it into the map page's ``#suunto-send-toast`` slot
+(public/partials/_map_embed.html), through the shared toast
+(includes/_toast.html), already visible and with a timeout: the server knows
+the outcome when it renders, so no script shows it, and
+static/js/overlays.js arms the auto-dismiss when htmx swaps it in.
+
+Three outcomes:
+
+  sent    — "Sent to Suunto", success. The route reaches the watch at the
+            phone's next sync, which is Suunto's to do.
+  failed  — "Not sent. Try again.", error. Suunto refused or could not be
+            reached; the connection is kept, so the menu still offers Send.
+  expired — "Not sent. Connect Suunto again.", warning, with a link to
+            Settings → Connected devices. Suunto no longer accepts the
+            reader's sign-in and the connection has been deleted.
+
+Context:
+    outcome     : str — "sent", "failed" or "expired".
+    devices_url : str — Settings' Connected devices anchor.
+{% endcomment %}
+{% if outcome == "sent" %}
+    {% trans "Sent to Suunto" as sent_body %}
+    {% include "includes/_toast.html" with kind="success" body=sent_body visible=True timeout=4000 %}
+{% elif outcome == "expired" %}
+    {% trans "Not sent. Connect Suunto again." as expired_body %}
+    {% trans "Settings" as settings_label %}
+    {% include "includes/_toast.html" with kind="warning" body=expired_body link_label=settings_label link_href=devices_url visible=True timeout=8000 %}
+{% else %}
+    {% trans "Not sent. Try again." as failed_body %}
+    {% include "includes/_toast.html" with kind="error" body=failed_body visible=True timeout=6000 %}
+{% endif %}

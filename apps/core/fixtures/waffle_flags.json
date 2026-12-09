@@ -46,6 +46,12 @@
       "note": "Gates the contour lines traced on the device past the Swiss border (SNOW-1533; apps/public/map_shared.py map_beyond_switzerland_contours_enabled): the dem-contours:// source, its two workers and the winter style's contour_line and contour_line_pt layers copied onto it. The winter map past the border is always on since SNOW-1615. On for everyone; a kill switch should the contours make panning and zooming too slow in practice. Off, the map past the border is as it was before SNOW-1533.",
       "superusers": true,
       "everyone": true
+    },
+    {
+      "name": "suunto_route_sync",
+      "note": "Gates sending a route to a Suunto watch (SNOW-1535): the route menu's Send to Suunto / Connect Suunto item, Settings' Connected devices group and every /suunto/ endpoint (404 outside the flag). Separate from route_drawing, which still gates Download GPX alone. Superusers only until the Suunto partner credentials are live; a new environment without SUUNTO_* settings stays dark.",
+      "superusers": true,
+      "everyone": false
     }
   ]
 }
