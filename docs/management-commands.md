@@ -274,6 +274,7 @@ worker logs.
 | Run-register prune | `prune_command_runs --commit` | `50 3 * * *` (daily, 03:50 UTC) | Marks `CommandRun` rows a killed process left `RUNNING` for over six hours as `INTERRUPTED`, and deletes `SCHEDULER` runs older than 90 days (SNOW-1189). Every other run is kept for good. |
 | what3words fill | `fill_what3words --commit` | `0 4 * * *` (daily, 04:00 UTC) | Converts each `Location` still without a three word address (SNOW-881). Sweeps up rows no mint-time fill covers — a field observation's location, and any row where a conversion failed. A clean no-op when `WHAT3WORDS_API_KEY` is unset, which is what lets it be registered unconditionally. Only enqueues since SNOW-1398, one task per location. Daily because the estate grows with user activity rather than the clock. |
 | Slope-sample reconcile | `backfill_route_slope_samples --commit`, then `backfill_trip_slope_samples --commit` | `30 4 * * *` (daily, 04:30 UTC) | The safety net for a terrain-sampling task that was never queued (SNOW-1228). Upload, trip creation and trip edits enqueue sampling after their row has committed, and an enqueue failure there is logged rather than raised — the user's route or trip exists, so a 500 would be a lie — which leaves `slope_samples` null. Both commands select exactly those rows. Deliberately uncapped (SNOW-1243): the commands walk newest-first and leave an unsampleable row (a route outside terrain coverage) eligible, so a `--limit` would let those rows crowd out older ones whose enqueue really failed. Since SNOW-1398 both only enqueue, one task per row, paced on the tile origin's shared slot; a row whose task is still waiting is not enqueued again. The trip pass still runs when the route pass fails, and the first failure is re-raised afterwards. SAC tours are walked by the service instead, in `render_ski_tours` (SNOW-1316). |
+| Storm grid fetch | `fetch_storm_grid --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per storm-grid point; each fetches the point's week of hourly forecast in UTC and keeps one `ForecastRecord` per day with the wind at 700 and 250 hPa (SNOW-1641). Paced on the shared `open-meteo` slot and breaker, done before the 06:00 `fetch_weather`. A no-op until `generate_storm_grid --commit` has made the grid. Switch `schedule_fetch_storm_grid`. |
 | SAC tour render | `render_ski_tours --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per SAC tour the reference-data service has not walked and drawn; each task renders its tour on `SourceSkiTour` and applies it to this host's `SkiTour` (SNOW-1316, SNOW-1345). Idempotent by fingerprint: a normal day finds only the tours a weekly import rewrote. An unanswered tour stores nothing and is tried the next day. |
 | Resort-link detector | `link_resort_locations --check` | `0 5 * * *` (daily, 05:00 UTC) | The only scheduled job that writes nothing (SNOW-885). Reports resorts with a coordinate but no pin `Location` (`Resort.location`, SNOW-1144) — each one a resort whose weather is not fetched, still on the map only through the transitional fallback to its mirrored coordinates (removed by SNOW-1147), with nothing else saying so — and exits NON-ZERO when there are any, so the worker log carries the alarm. Since SNOW-1144 every pin writer goes through `set_resort_pin`, so after the one-time backfill this should never fire; if it does, an operator runs `link_resort_locations --commit` by hand. |
 | Ingest alarm | `check_ingest` | `50 * * * *` (hourly, at :50 UTC) | Writes nothing (SNOW-1423). Builds the [ingest report](ingest-report.md) for the last day and raises `CommandError` naming each red feed — a provider gone quiet mid-season, places without today's weather, a job that stopped — so Sentry alerts on a feed that fails silently. An off-season bulletin provider is never red. `mcp_runnable`. |
@@ -932,6 +933,59 @@ aggregates one query of records into counts (exempt from `iterate_rows`).
 ```bash
 uv run python manage.py forecast_history
 uv run python manage.py forecast_history --day 2026-12-11 --threshold 30 --country AT
+```
+
+### `generate_storm_grid` — choose the storm grid's mountain points
+
+SNOW-1641. Cuts the box 43.5–48.5 N, 5–16.5 E into 10 km squares from a
+fixed corner (43.5 N, 5 E; each row's longitude spacing taken at its centre
+latitude), samples each square at a fixed 3×3 lattice rounded to 4 dp, and
+looks the samples' heights up on Open-Meteo's elevation endpoint a hundred
+to a request, each request after its turn on the `open-meteo` slot. A
+square keeps the sample nearest the band's midpoint among those inside the
+band, 2,000–2,500 m by default (`--min-elevation`, `--max-elevation`); a
+square with none gives no point. Each point's country is its avalanche
+region's, blank outside every region.
+
+Dry run by default: it still asks for the heights, which is how it counts,
+but writes nothing. `--commit` upserts each `GridPoint` on its coordinate
+and leaves an unchanged one alone, so a second run writes nothing. A point
+a narrower band no longer chooses is not deleted. Tallies `cells`,
+`points_found` and `points_written`. A 429 or an outage opens the
+`open-meteo` breaker and fails the run before anything is written.
+
+Not `mcp_runnable`: it is a one-off per environment, a `Deploy-Step:` on
+production and run by hand on staging, and its ~450 paced elevation
+requests hold the worker for several minutes. See
+[why the grid is not a Location](decisions/the-storm-grid-is-not-a-location.md).
+
+```bash
+uv run python manage.py generate_storm_grid               # count the points
+uv run python manage.py generate_storm_grid --min-elevation 1800 --max-elevation 2400
+uv run python manage.py generate_storm_grid --commit      # write the grid
+```
+
+### `fetch_storm_grid` — the storm grid's daily forecast
+
+SNOW-1641. With `--commit`, enqueues one `fetch_grid_point_task` per
+`GridPoint` through `enqueue_each`. Each task fetches the point's next
+seven days of hourly forecast in UTC (`fetch_grid_forecast`, model
+`GRID_FORECAST_MODEL`) and writes, in one transaction, one
+`ForecastRecord` per UTC day: the resort history's six figures plus the
+strongest wind and its main direction at 700 hPa (about 3,000 m) and
+250 hPa (about 9,000 m). A second run the same day refines the same
+records. No `Weather`, `SourceLocation` or `SourceWeather` row is written.
+Paced by `--delay` (default 0.5 s) on the shared `open-meteo` slot; a 429
+or an outage opens the breaker and the rest of the grid waits for the next
+run. Exits non-zero when a task run inline failed.
+
+Read-only by default (counts). `mcp_runnable`: it only enqueues. Scheduled
+daily at 05:30 UTC (`schedule_fetch_storm_grid`). Its records are pruned
+with the rest by `fetch_weather --commit`, a year after their run.
+
+```bash
+uv run python manage.py fetch_storm_grid           # preview (counts)
+uv run python manage.py fetch_storm_grid --commit  # enqueue one fetch per point
 ```
 
 ### `send_bulletin_alerts` — tell each person what changed in their places

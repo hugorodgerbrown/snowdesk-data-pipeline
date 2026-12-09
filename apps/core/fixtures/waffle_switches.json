@@ -31,6 +31,11 @@
       "active": true
     },
     {
+      "name": "schedule_fetch_storm_grid",
+      "note": "SNOW-1641: the scheduled job fetch_storm_grid, daily at 05:30 UTC (schedule.py) — one forecast fetch per storm-grid point. Off skips its runs from the next firing; on resumes them.",
+      "active": true
+    },
+    {
       "name": "schedule_backfill_weather",
       "note": "SNOW-1245: the scheduled job backfill_weather, hourly at :20 (schedule.py) — one budgeted sweep of missing past weather days. Off skips its runs from the next firing; on resumes them.",
       "active": true

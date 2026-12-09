@@ -84,6 +84,13 @@ pre-loaded with the recurring data-pipeline jobs:
   never fails an import and a builder change is redrawn within a day; on
   a day with nothing new, every tour's fingerprint matches and it writes
   nothing.
+- **fetch_storm_grid** — fires at 05:30 UTC, running
+  ``fetch_storm_grid --commit`` (SNOW-1641). Enqueues one paced task per
+  storm-grid point, each keeping a week of slim daily forecast with the
+  steering wind. Once a day, because the grid feeds storm detection, not a
+  page; at 05:30 so its ~1,000 half-second-paced requests are done before
+  the 06:00 ``fetch_weather`` run on the same Open-Meteo slot. A no-op
+  until ``generate_storm_grid --commit`` has made the grid.
 - **check_resort_locations** — fires at 05:00 UTC, running
   ``link_resort_locations --check``. The only job here that writes nothing:
   it asks whether any geocoded resort has no ``ResortLocation``, which means
@@ -373,6 +380,12 @@ def _run_backfill_weather() -> None:
     run_command_in_child("backfill_weather", "--commit")
 
 
+def _run_fetch_storm_grid() -> None:
+    """Invoke ``fetch_storm_grid``: one fetch per storm-grid point (SNOW-1641)."""
+    logger.info("schedule: firing fetch_storm_grid")
+    run_command_in_child("fetch_storm_grid", "--commit")
+
+
 def _run_mirror_reference_data() -> None:
     """Invoke ``mirror_reference_data``: the estate into the service (SNOW-1271)."""
     logger.info("schedule: firing mirror_reference_data")
@@ -515,7 +528,7 @@ def build_scheduler() -> BlockingScheduler:
     Returns
     -------
     BlockingScheduler
-        A scheduler with eighteen jobs pre-registered:
+        A scheduler with nineteen jobs pre-registered:
 
         ``fetch_bulletins``
             Cron: ``minute=2,7`` (every hour at :02 and :07 UTC, SNOW-1380).
@@ -541,6 +554,8 @@ def build_scheduler() -> BlockingScheduler:
             Cron: ``hour=5`` (once a day; read-only detector, SNOW-885).
         ``render_ski_tours``
             Cron: ``hour=5, minute=30`` (once a day, SNOW-1316).
+        ``fetch_storm_grid``
+            Cron: ``hour=5, minute=30`` (once a day, SNOW-1641).
         ``purge_expired_oauth_tokens``
             Cron: ``hour=3, minute=45`` (once a day, SNOW-1035).
         ``prune_command_runs``
@@ -691,6 +706,16 @@ def build_scheduler() -> BlockingScheduler:
         switched("render_ski_tours", _run_render_ski_tours),
         trigger=CronTrigger(hour=5, minute=30, timezone="UTC"),
         id="render_ski_tours",
+        **_common,
+    )
+
+    # SNOW-1641: the storm grid, once a day. Beside render_ski_tours, which
+    # calls the tile origin rather than Open-Meteo; done before the 06:00
+    # fetch_weather run that shares the open-meteo slot.
+    scheduler.add_job(
+        switched("fetch_storm_grid", _run_fetch_storm_grid),
+        trigger=CronTrigger(hour=5, minute=30, timezone="UTC"),
+        id="fetch_storm_grid",
         **_common,
     )
 

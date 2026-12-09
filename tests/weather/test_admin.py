@@ -22,10 +22,16 @@ from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from apps.weather.admin import ForecastRecordAdmin, SnowOutlookAdmin, WeatherAdmin
-from apps.weather.models import ForecastRecord, SnowOutlook, Weather
+from apps.weather.admin import (
+    ForecastRecordAdmin,
+    GridPointAdmin,
+    SnowOutlookAdmin,
+    WeatherAdmin,
+)
+from apps.weather.models import ForecastRecord, GridPoint, SnowOutlook, Weather
 from tests.factories import (
     ForecastRecordFactory,
+    GridPointFactory,
     SnowOutlookFactory,
     UserFactory,
     WeatherFactory,
@@ -207,3 +213,60 @@ class TestForecastRecordAdmin:
         assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
         assert admin_view.has_change_permission(None, record) is False  # type: ignore[arg-type]
         assert admin_view.has_delete_permission(None, record) is False  # type: ignore[arg-type]
+
+
+@pytest.mark.django_db
+class TestGridPointAdmin:
+    """GridPointAdmin (SNOW-1641): the storm grid with its countries."""
+
+    def _client(self) -> Client:
+        """Return a client logged in as a superuser."""
+        client = Client()
+        client.force_login(UserFactory.create(is_superuser=True, is_staff=True))
+        return client
+
+    def test_changelist_shows_each_point_with_its_country(self) -> None:
+        """The list carries the country column and the point's own line."""
+        GridPointFactory.create(latitude=46.1234, longitude=7.5678, country="CH")
+        response = self._client().get(reverse("admin:weather_gridpoint_changelist"))
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "column-country" in body
+        assert "GridPoint(46.1234,7.5678 @2250m CH)" in body
+
+    def test_filters_by_country(self) -> None:
+        """?country=FR lists only the French points."""
+        GridPointFactory.create(latitude=46.1, longitude=7.1, country="CH")
+        GridPointFactory.create(latitude=45.9, longitude=6.9, country="FR")
+        response = self._client().get(
+            reverse("admin:weather_gridpoint_changelist"), {"country": "FR"}
+        )
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "45.9000,6.9000" in body
+        assert "46.1000,7.1000" not in body
+
+    def test_change_page_renders_read_only(self) -> None:
+        """A point opens, but cannot be added, edited or deleted by hand."""
+        point = GridPointFactory.create()
+        change = reverse("admin:weather_gridpoint_change", args=[point.pk])
+        assert self._client().get(change).status_code == 200
+        admin_view = GridPointAdmin(GridPoint, AdminSite())
+        assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
+        assert admin_view.has_change_permission(None, point) is False  # type: ignore[arg-type]
+        assert admin_view.has_delete_permission(None, point) is False  # type: ignore[arg-type]
+        delete = reverse("admin:weather_gridpoint_delete", args=[point.pk])
+        assert self._client().post(delete, {"post": "yes"}).status_code == 403
+        assert GridPoint.objects.filter(pk=point.pk).exists()
+
+    def test_forecast_record_list_shows_a_grid_record(self) -> None:
+        """A grid point's record lists beside the locations'."""
+        record = ForecastRecordFactory.create(
+            location=None, grid_point=GridPointFactory.create(country="AT")
+        )
+        client = self._client()
+        response = client.get(reverse("admin:weather_forecastrecord_changelist"))
+        assert response.status_code == 200
+        assert "column-grid_point" in response.content.decode()
+        change = reverse("admin:weather_forecastrecord_change", args=[record.pk])
+        assert client.get(change).status_code == 200

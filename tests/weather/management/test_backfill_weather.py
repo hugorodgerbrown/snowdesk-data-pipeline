@@ -31,7 +31,7 @@ from apps.core.command_tasks import backing_off
 from apps.ingest.public import SourceLocation
 from apps.locations.models import Location
 from apps.locations.services.elevation import OPEN_METEO
-from apps.weather.models import ForecastRecord, Weather
+from apps.weather.models import ForecastRecord, GridPoint, Weather
 from apps.weather.services import backfill
 from apps.weather.services.reference import mirror_reference_locations
 from tests.factories import (
@@ -349,6 +349,30 @@ class TestBackfillWeatherBudget:
             )
 
         expected = backfill.sweep_budget(Location.objects.active().count())
+        assert f"budget {expected:.0f} weighted call(s)" in out.getvalue()
+
+    def test_the_default_budget_leaves_the_storm_grid_its_share(
+        self, yesterday: datetime.date
+    ) -> None:
+        """SNOW-1641: the grid's daily requests come out of the budget."""
+        _active_location()
+        GridPoint.objects.bulk_create(
+            GridPoint(latitude=46.0, longitude=7.0 + n / 1000, elevation_m=2250.0)
+            for n in range(500)
+        )
+        out = StringIO()
+
+        with mock.patch("requests.get", side_effect=_echo):
+            call_command(
+                "backfill_weather", "--floor", yesterday.isoformat(), stdout=out
+            )
+
+        expected = backfill.sweep_budget(
+            SourceLocation.objects.fetched().count(), grid_points=500
+        )
+        assert expected < backfill.sweep_budget(
+            SourceLocation.objects.fetched().count()
+        )
         assert f"budget {expected:.0f} weighted call(s)" in out.getvalue()
 
     def test_a_throttle_opens_the_breaker(self, yesterday: datetime.date) -> None:

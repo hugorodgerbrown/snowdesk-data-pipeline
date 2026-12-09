@@ -26,15 +26,17 @@ The names are grouped by what they are for:
       massif catalogue.
   Weather
       Parsing an Open-Meteo forecast response, and the hourly shape it
-      returns; the WMO code → icon bucket table (``WMO_CODE_TO_ICON_BUCKET``,
-      ``icon_bucket_for_code``), and the buckets drawn as a day/night pair
-      (SNOW-1343).
+      returns; the storm grid's hours, ``parse_grid_forecast`` into
+      ``GridHour`` (SNOW-1641); the WMO code → icon bucket table
+      (``WMO_CODE_TO_ICON_BUCKET``, ``icon_bucket_for_code``), and the
+      buckets drawn as a day/night pair (SNOW-1343).
   A point
       What Open-Meteo says about one coordinate — ``fetch_forecast`` over a
       date range (``history_base_url`` for the backfill) and
-      ``fetch_elevation`` — and its what3words address, ``convert_to_3wa``
-      (``fake_address`` offline). Each takes a coordinate, never a
-      ``Location`` (SNOW-1249).
+      ``fetch_elevation``, or ``fetch_elevations`` for many at once, and
+      ``fetch_grid_forecast``, one storm-grid point's week (SNOW-1641) —
+      and its what3words address, ``convert_to_3wa`` (``fake_address``
+      offline). Each takes a coordinate, never a ``Location`` (SNOW-1249).
   Fetching bulletins
       ``fetch_bulletins`` walks one provider and yields ``NormalisedBulletin``
       and ``FetchOutcome`` items; what to do with each is the caller's
@@ -77,7 +79,8 @@ The names are grouped by what they are for:
       budgeted walk planned and then filled a unit per task (SNOW-1399), and
       ``backfill_locations``, the admin's whole-window walk, each with an
       ``on_row`` hook for the host's apply; the window helpers and the
-      weighted-call arithmetic.
+      weighted-call arithmetic, including ``GRID_REQUEST_WEIGHT``, what one
+      storm-grid point's daily request costs (SNOW-1641).
   Passes and resorts
       ``SourcePass`` and ``SourceResort``, the curated records held as the
       JSON document a client applies, and ``sync_source_documents``, which
@@ -156,6 +159,7 @@ from apps.ingest.api.weather import (
 )
 from apps.ingest.backfill import (
     ADMIN_MAX_LOCATIONS,
+    GRID_REQUEST_WEIGHT,
     INTER_LOCATION_DELAY,
     LIVE_FETCHES_PER_DAY,
     BackfillResult,
@@ -281,6 +285,7 @@ from apps.ingest.normalise.slf_archive import (
 from apps.ingest.normalise.weather import (
     DAILY_VARIABLES,
     HOURLY_VARIABLES,
+    GridHour,
     HourlyRow,
     daily_dates,
     daily_fields,
@@ -288,6 +293,7 @@ from apps.ingest.normalise.weather import (
     day_is_complete,
     hourly_rows_for_day,
     parse_dt_preserve_offset,
+    parse_grid_forecast,
 )
 from apps.ingest.normalise.weather_icons import (
     WEATHER_ICON_BUCKETS_WITH_DAY_NIGHT,
@@ -313,7 +319,9 @@ from apps.ingest.runs import (
 from apps.ingest.sources.meteofrance import pdf_session
 from apps.ingest.sources.open_meteo import (
     fetch_elevation,
+    fetch_elevations,
     fetch_forecast,
+    fetch_grid_forecast,
     history_base_url,
 )
 from apps.ingest.rest_zones import (
@@ -397,6 +405,7 @@ __all__ = [
     "FEED_PARAMETER_ERRORS",
     "FEED_VERSION",
     "FORECAST_DAYS",
+    "GRID_REQUEST_WEIGHT",
     "HOURLY_DAYS",
     "HOURLY_VARIABLES",
     "INTER_LOCATION_DELAY",
@@ -446,6 +455,7 @@ __all__ = [
     "FeedQueryError",
     "FetchOutcome",
     "FetchStats",
+    "GridHour",
     "HourlyRow",
     "ImmutableSourceWeatherError",
     "LocationRecord",
@@ -501,7 +511,9 @@ __all__ = [
     "feed_page",
     "fetch_bulletins",
     "fetch_elevation",
+    "fetch_elevations",
     "fetch_forecast",
+    "fetch_grid_forecast",
     "fetch_source_location",
     "fetch_source_weather",
     "forecast_rows",
@@ -520,6 +532,7 @@ __all__ = [
     "parse_dpbra_xml",
     "parse_dt",
     "parse_dt_preserve_offset",
+    "parse_grid_forecast",
     "parse_feed_limit",
     "parse_feed_since",
     "parse_prose_for",

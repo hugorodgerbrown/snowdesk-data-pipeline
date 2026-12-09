@@ -105,6 +105,9 @@ CLEAR_ONLY=(
     weather_snowoutlook
     # SNOW-1640. Forecast records point at locations. They are production's
     # convergence history, never copied, so staging's own are cleared.
+    # SNOW-1641: they point at storm-grid points too. weather_gridpoint is
+    # in neither list: it references no table cleared here, so staging keeps
+    # its own grid, made once by generate_storm_grid --commit.
     weather_forecastrecord
     bulletins_bulletinshareclick
     bulletins_bulletinshare

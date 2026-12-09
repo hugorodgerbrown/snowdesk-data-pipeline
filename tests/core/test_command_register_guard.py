@@ -132,6 +132,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "check_social_token",
         "diagnose_region_coverage",
         "fetch_bulletins",
+        "fetch_storm_grid",
         "fetch_weather",
         "fill_location_elevations",
         "fill_what3words",

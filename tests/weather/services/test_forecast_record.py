@@ -6,6 +6,11 @@ states; a second fetch the same day refines rather than adds; a fetch the
 next day adds a lead and keeps the last; the prune is global and by run
 date; a resort is counted at its Mid, else the resort itself (Base, else
 its pin), never its Top.
+
+SNOW-1641: ``summarise_hours`` derives every scalar, the 700 and 250 hPa
+winds included, from one day's hours; the resort path keeps its daily
+snowfall, minimum temperature and gust; a grid point's week is split on
+UTC days, an empty day writing no record; the prune covers grid records.
 """
 
 from __future__ import annotations
@@ -15,16 +20,21 @@ from typing import Any
 
 import pytest
 
+from apps.ingest.public import GridHour
 from apps.locations.models import ResortLocation
 from apps.weather.models import ForecastRecord
 from apps.weather.services.forecast_record import (
+    DaySummary,
     prune_forecast_records,
     record_forecast,
+    record_grid_forecast,
     resort_count_points,
     summarise_day,
+    summarise_hours,
 )
 from tests.factories import (
     ForecastRecordFactory,
+    GridPointFactory,
     LocationFactory,
     ResortFactory,
     ResortLocationFactory,
@@ -52,6 +62,7 @@ class Row:
     def __init__(self, hourly: Any = None, **fields: Any) -> None:
         """Hold the fields, defaulting each daily scalar to None."""
         self.hourly = hourly
+        self.observed_on = fields.get("observed_on", DAY)
         self.snowfall_sum = fields.get("snowfall_sum")
         self.temperature_2m_min = fields.get("temperature_2m_min")
         self.wind_gusts_10m_max = fields.get("wind_gusts_10m_max")
@@ -260,3 +271,201 @@ class TestResortCountPoints:
     def test_no_resorts_no_queries(self) -> None:
         """An empty list returns an empty map."""
         assert resort_count_points([]) == {}
+
+
+def utc(day: datetime.date, hour: int) -> datetime.datetime:
+    """Return ``hour`` o'clock UTC on ``day``."""
+    return datetime.datetime(day.year, day.month, day.day, hour, tzinfo=datetime.UTC)
+
+
+class TestSummariseHours:
+    """SNOW-1641: one day's hours, pressure-level winds included."""
+
+    def test_every_scalar_comes_from_the_hours(self) -> None:
+        """Snow is summed; temperature, gust and freezing level are extremes."""
+        entries = hours(
+            snowfall=[1.25, 2.5, None],
+            precipitation=[2.0, 4.0, 1.0],
+            temperature_2m=[-3.0, -8.5, None],
+            wind_gusts_10m=[40.0, None, 72.0],
+            freezing_level_height=[1500.0, 1200.0, None],
+        )
+        summary = summarise_hours(DAY, entries)
+        assert summary.snowfall_cm == 3.75
+        assert summary.temperature_min_c == -8.5
+        assert summary.gust_max_kmh == 72.0
+        assert summary.freezing_level_min_m == 1200.0
+        # 2 − 1.25/0.7 ≈ 0.21; 4 − 2.5/0.7 ≈ 0.43; 1 − 0 = 1.
+        assert summary.rain_mm == pytest.approx(1.64, abs=0.01)
+
+    def test_pressure_level_speed_is_the_strongest(self) -> None:
+        """Each level's speed is the day's maximum, skipping null hours."""
+        entries = hours(
+            wind_speed_700hpa=[40.0, None, 65.0],
+            wind_speed_250hpa=[180.0, 210.0, None],
+        )
+        summary = summarise_hours(DAY, entries)
+        assert summary.wind_speed_700_kmh == 65.0
+        assert summary.wind_speed_250_kmh == 210.0
+
+    def test_pressure_level_direction_wraps_round_north(self) -> None:
+        """350° and 10° at 700 hPa average to north, not south."""
+        entries = hours(
+            wind_direction_700hpa=[350.0, 10.0], wind_speed_700hpa=[50.0, 50.0]
+        )
+        direction = summarise_hours(DAY, entries).wind_direction_700_deg
+        assert direction is not None
+        assert min(direction, 360 - direction) < 0.5
+
+    def test_pressure_level_direction_is_weighted_by_speed(self) -> None:
+        """A strong westerly jet outweighs a light southerly."""
+        entries = hours(
+            wind_direction_250hpa=[270.0, 180.0], wind_speed_250hpa=[200.0, 5.0]
+        )
+        direction = summarise_hours(DAY, entries).wind_direction_250_deg
+        assert direction is not None
+        assert 268 < direction < 270
+
+    def test_calm_and_cancelling_levels_have_no_direction(self) -> None:
+        """No speed above zero, or equal and opposite winds, name no direction."""
+        calm = hours(wind_direction_700hpa=[90.0, 90.0], wind_speed_700hpa=[0.0, 0.0])
+        cancel = hours(
+            wind_direction_250hpa=[90.0, 270.0], wind_speed_250hpa=[100.0, 100.0]
+        )
+        assert summarise_hours(DAY, calm).wind_direction_700_deg is None
+        assert summarise_hours(DAY, cancel).wind_direction_250_deg is None
+
+    def test_null_inputs_give_null_scalars(self) -> None:
+        """A variable missing from every hour is None."""
+        summary = summarise_hours(DAY, hours(snowfall=[None, None]))
+        assert summary == DaySummary(
+            snowfall_cm=None,
+            rain_mm=None,
+            freezing_level_min_m=None,
+            temperature_min_c=None,
+            gust_max_kmh=None,
+            wind_direction_deg=None,
+        )
+
+    def test_only_the_days_hours_are_read(self) -> None:
+        """Hours on another day, in their own offset, are left out."""
+        entries = [
+            {"time": utc(DAY, 23), "snowfall": 4.0},
+            {"time": utc(DAY + datetime.timedelta(days=1), 0), "snowfall": 9.0},
+        ]
+        assert summarise_hours(DAY, entries).snowfall_cm == 4.0
+
+
+class TestResortPathUnchanged:
+    """SNOW-1641 regression: a resort's record reads as it did in SNOW-1640."""
+
+    def test_daily_fields_win_over_the_hours(self) -> None:
+        """Snow, minimum temperature and gust stay the row's daily fields."""
+        row = Row(
+            hours(
+                snowfall=[5.0, 5.0],
+                precipitation=[10.0, 3.0],
+                temperature_2m=[-20.0, -1.0],
+                wind_gusts_10m=[150.0, 10.0],
+                freezing_level_height=[1800.0, 1600.0],
+                wind_direction_10m=[270.0, 270.0],
+                wind_speed_10m=[20.0, 20.0],
+            ),
+            snowfall_sum=31.0,
+            temperature_2m_min=-7.5,
+            wind_gusts_10m_max=62.0,
+        )
+        assert summarise_day(row) == DaySummary(  # type: ignore[arg-type]
+            snowfall_cm=31.0,
+            # 10 − 5/0.7 ≈ 2.86; 3 − 5/0.7 < 0 → 0.
+            rain_mm=2.86,
+            freezing_level_min_m=1600.0,
+            temperature_min_c=-7.5,
+            gust_max_kmh=62.0,
+            wind_direction_deg=270.0,
+        )
+
+    @pytest.mark.django_db
+    def test_a_resort_record_carries_no_pressure_level_wind(self) -> None:
+        """record_forecast writes the four new columns as null."""
+        location = LocationFactory.create()
+        row = WeatherFactory.create(
+            location=location, observed_on=DAY, forecast_on=DAY, snowfall_sum=6.0
+        )
+        (record,) = record_forecast(location, [row])
+        record.refresh_from_db()
+        assert record.snowfall_cm == 6.0
+        assert record.grid_point_id is None
+        assert record.wind_speed_700_kmh is None
+        assert record.wind_direction_700_deg is None
+        assert record.wind_speed_250_kmh is None
+        assert record.wind_direction_250_deg is None
+
+
+@pytest.mark.django_db
+class TestRecordGridForecast:
+    """SNOW-1641: one record per UTC day of a grid point's week."""
+
+    def test_utc_days_split_the_week(self) -> None:
+        """23:00 and 00:00 UTC fall on different days, each its own record."""
+        point = GridPointFactory.create()
+        tomorrow = DAY + datetime.timedelta(days=1)
+        week = [
+            GridHour(time=utc(DAY, 22), snowfall=1.0, wind_speed_700hpa=40.0),
+            GridHour(time=utc(DAY, 23), snowfall=2.0, wind_speed_700hpa=55.0),
+            GridHour(time=utc(tomorrow, 0), snowfall=7.0, wind_speed_700hpa=90.0),
+        ]
+        records = record_grid_forecast(point, week, DAY)
+        assert [
+            (r.observed_on, r.lead_days, r.snowfall_cm, r.wind_speed_700_kmh)
+            for r in records
+        ] == [(DAY, 0, 3.0, 55.0), (tomorrow, 1, 7.0, 90.0)]
+        assert all(
+            r.grid_point_id == point.pk and r.location_id is None for r in records
+        )
+        assert all(r.forecast_on == DAY for r in records)
+
+    def test_a_day_with_no_hours_writes_no_record(self) -> None:
+        """A gap in the week is no record, not an empty one."""
+        point = GridPointFactory.create()
+        later = DAY + datetime.timedelta(days=3)
+        records = record_grid_forecast(
+            point, [GridHour(time=utc(DAY, 12)), GridHour(time=utc(later, 12))], DAY
+        )
+        assert [r.observed_on for r in records] == [DAY, later]
+        assert ForecastRecord.objects.count() == 2
+
+    def test_hours_outside_the_week_are_ignored(self) -> None:
+        """An hour before the run or past six days ahead writes nothing."""
+        point = GridPointFactory.create()
+        before = DAY - datetime.timedelta(days=1)
+        past = DAY + datetime.timedelta(days=7)
+        assert (
+            record_grid_forecast(
+                point,
+                [GridHour(time=utc(before, 12)), GridHour(time=utc(past, 0))],
+                DAY,
+            )
+            == []
+        )
+
+    def test_a_second_run_the_same_day_refines(self) -> None:
+        """Re-fetching a point the same day updates its records in place."""
+        point = GridPointFactory.create()
+        record_grid_forecast(point, [GridHour(time=utc(DAY, 6), snowfall=1.0)], DAY)
+        record_grid_forecast(point, [GridHour(time=utc(DAY, 6), snowfall=4.0)], DAY)
+        assert ForecastRecord.objects.get().snowfall_cm == 4.0
+
+    def test_prune_expires_grid_records(self) -> None:
+        """The global prune takes a grid point's year-old run too."""
+        point = GridPointFactory.create()
+        ForecastRecordFactory.create(
+            location=None,
+            grid_point=point,
+            forecast_on=DAY - datetime.timedelta(days=366),
+        )
+        kept = ForecastRecordFactory.create(
+            location=None, grid_point=point, forecast_on=DAY
+        )
+        assert prune_forecast_records(commit=True, today=DAY) == 1
+        assert list(ForecastRecord.objects.all()) == [kept]

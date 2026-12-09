@@ -85,7 +85,7 @@ from apps.regions.services.basemap_tiles import MICRO_BAND, build_blob
 from apps.routes.models import RestZone, Route, RouteShare, SkiSegment, SkiTour
 from apps.social.models import SocialPost
 from apps.trips.models import TrackShare, Trip, TripParticipant
-from apps.weather.models import ForecastRecord, SnowOutlook, Weather
+from apps.weather.models import ForecastRecord, GridPoint, SnowOutlook, Weather
 from track.lifts import ride_ranges_m
 from track.render import build_track_render
 from track.slope_samples import stride_coordinates
@@ -2048,19 +2048,39 @@ class SnowOutlookFactory(factory.django.DjangoModelFactory[SnowOutlook]):
     )
 
 
+class GridPointFactory(factory.django.DjangoModelFactory[GridPoint]):
+    """Factory for GridPoint rows (SNOW-1641): one point of the storm grid.
+
+    Defaults to a Swiss point at 2,250 m, each a little further east than
+    the last so the coordinate constraint never collides.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = GridPoint
+
+    latitude = 46.1
+    longitude = factory.Sequence(lambda n: round(7.0 + n * 0.0001, 4))
+    elevation_m = 2250.0
+    country = "CH"
+
+
 class ForecastRecordFactory(factory.django.DjangoModelFactory[ForecastRecord]):
     """Factory for ForecastRecord rows (SNOW-1640): one run's slim forecast.
 
-    Defaults to a run today forecasting 25 cm two days out.
+    Defaults to a location's run today forecasting 25 cm two days out. Pass
+    ``location=None, grid_point=…`` for a storm-grid record (SNOW-1641).
     """
 
     class Meta:
         """Factory metadata."""
 
         model = ForecastRecord
-        django_get_or_create = ("location", "forecast_on", "observed_on")
+        django_get_or_create = ("location", "grid_point", "forecast_on", "observed_on")
 
     location = factory.SubFactory(LocationFactory)
+    grid_point = None
     forecast_on = factory.LazyFunction(django_timezone.localdate)
     observed_on = factory.LazyAttribute(
         lambda row: row.forecast_on + datetime.timedelta(days=2)

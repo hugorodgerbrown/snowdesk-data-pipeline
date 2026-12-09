@@ -18,7 +18,8 @@ location before the next, one unit (one request) per location per block.
 The plan stops before the unit that would take it past ``--budget``
 weighted calls, and one ``backfill_unit_task`` per unit is enqueued through
 ``enqueue_each``. The default budget is this hour's share of what
-``fetch_weather`` leaves of the free tier's daily quota
+``fetch_weather`` and the storm grid's daily ``fetch_storm_grid``
+(SNOW-1641) leave of the free tier's daily quota
 (``backfill.sweep_budget``), so a bare ``--commit`` run is exactly what the
 scheduler fires every hour, and an operator who wants more passes a bigger
 number. A unit whose task has not run yet is planned again next hour,
@@ -77,6 +78,7 @@ from apps.core.command_register import RegisteredCommand
 from apps.core.command_tasks import enqueue_each
 from apps.ingest.public import SourceLocation
 from apps.locations.models import Location
+from apps.weather.models import GridPoint
 from apps.weather.services import backfill
 from apps.weather.services.station_tasks import backfill_unit_task
 
@@ -181,7 +183,12 @@ class Command(RegisteredCommand):
         until: date = min(options["until"] or yesterday, yesterday)
         budget: float | None = options["budget"]
         if budget is None:
-            budget = backfill.sweep_budget(SourceLocation.objects.fetched().count())
+            # SNOW-1641: the storm grid's one daily run spends from the same
+            # quota, so its points are deducted too.
+            budget = backfill.sweep_budget(
+                SourceLocation.objects.fetched().count(),
+                grid_points=GridPoint.objects.count(),
+            )
 
         locations = self._select(options)
         total = backfill.stations_for(locations).count()
