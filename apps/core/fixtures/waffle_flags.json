@@ -50,8 +50,7 @@
     {
       "name": "suunto_route_sync",
       "note": "Gates sending a route to a Suunto watch (SNOW-1535): the route menu's Send to Suunto / Connect Suunto item, Settings' Connected devices group and every /suunto/ endpoint (404 outside the flag). Separate from route_drawing, which still gates Download GPX alone. Superusers only until the Suunto partner credentials are live; a new environment without SUUNTO_* settings stays dark.",
-      "superusers": true,
-      "everyone": false
+      "superusers": true
     }
   ]
 }
