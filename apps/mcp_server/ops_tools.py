@@ -21,6 +21,8 @@ Two families:
 * **Health** — ``build_info``, ``ingest_status``, ``bulletin_coverage``,
   ``task_queue_health``, ``weather_freshness``, ``location_estate_health``,
   ``ingest_report`` (SNOW-1423) and ``feature_flags``.
+* **Storms** (SNOW-1642) — ``storm_candidates`` lists the storms
+  ``detect_storms`` found in recent grid runs.
 * **Commands** — ``list_runnable_commands``, ``run_command`` (writes:
   queues an ``mcp_runnable`` command on the task worker) and
   ``get_command_task``, defined in ``apps.mcp_server.command_tools`` and
@@ -90,7 +92,7 @@ from apps.mcp_server.tools import (
 )
 from apps.public.ingest_report import WINDOWS, as_json, build_report, parse_window
 from apps.regions.models import MicroRegion
-from apps.weather.models import Weather
+from apps.weather.models import StormCandidate, Weather
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +111,10 @@ RECENT: dt.timedelta = dt.timedelta(hours=24)
 
 # How many recent waffle changes feature_flags returns from the admin log.
 RECENT_WAFFLE_CHANGES: int = 10
+
+# storm_candidates' default and longest look back, in daily runs.
+STORM_DAYS: int = 7
+MAX_STORM_DAYS: int = 90
 
 # The longest reason a waffle setter accepts; LogEntry.change_message is a
 # TextField, so this is about a readable History page, not storage.
@@ -867,6 +873,100 @@ def weather_freshness(*, today: dt.date | None = None) -> dict[str, Any]:
     }
 
 
+def _storm_row(candidate: StormCandidate) -> dict[str, Any]:
+    """Return one storm candidate as a JSON-safe dict.
+
+    Args:
+        candidate: The candidate to serialise.
+
+    Returns:
+        Its run, window, pattern, resorts and regions.
+
+    """
+    return {
+        "country": candidate.country,
+        "run": _iso(candidate.forecast_on),
+        "first_day": _iso(candidate.first_day),
+        "last_day": _iso(candidate.last_day),
+        "pattern": candidate.pattern,
+        "pattern_label": candidate.get_pattern_display(),
+        "confirmed": candidate.confirmed,
+        "runs_seen": candidate.runs_seen,
+        "resorts": f"{candidate.resorts_hit} of {candidate.resorts_total} resorts",
+        "resorts_hit": candidate.resorts_hit,
+        "resorts_total": candidate.resorts_total,
+        "threshold_cm": candidate.threshold_cm,
+        "grid_share": candidate.grid_share,
+        "points_total": candidate.points_total,
+        "steering_direction_deg": candidate.steering_direction_deg,
+        "freezing_level_drop_m": candidate.freezing_level_drop_m,
+        "regions": candidate.regions,
+    }
+
+
+def storm_candidates(
+    *,
+    country: str | None = None,
+    confirmed_only: bool = False,
+    days: int = STORM_DAYS,
+    today: dt.date | None = None,
+) -> dict[str, Any]:
+    """Return the storms ``detect_storms`` found in recent grid runs (SNOW-1642).
+
+    Args:
+        country: Only this ISO country code.
+        confirmed_only: Only the storms two runs in a row have found.
+        days: How many daily runs back to look, today's included.
+        today: The day to count back from; defaults to today (UTC). A test
+            seam.
+
+    Returns:
+        ``candidates`` (newest run first, at most ``MAX_LIMIT``), ``total``
+        and ``summary``.
+
+    """
+    today = today or timezone.now().astimezone(dt.UTC).date()
+    since = today - dt.timedelta(days=days - 1)
+    candidates = StormCandidate.objects.filter(forecast_on__gte=since)
+    if country:
+        candidates = candidates.in_country(country)
+    if confirmed_only:
+        candidates = candidates.confirmed()
+    total = candidates.count()
+    rows = [
+        _storm_row(candidate)
+        for candidate in candidates.order_by("-forecast_on", "country", "first_day")[
+            :MAX_LIMIT
+        ]
+    ]
+    kind = "confirmed storm candidate(s)" if confirmed_only else "storm candidate(s)"
+    where = f" in {country.upper()}" if country else ""
+    return {
+        "since": since.isoformat(),
+        "candidates": rows,
+        "total": total,
+        "summary": f"{total} {kind}{where} in the runs since {since}.",
+    }
+
+
+def _handle_storm_candidates(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Validate ``storm_candidates`` arguments and call it."""
+    country = _optional_str(arguments, "country")
+    if country is not None and len(country) != 2:
+        raise ToolError("'country' must be a two-letter ISO code, e.g. 'CH'.")
+    confirmed_only = arguments.get("confirmed_only", False)
+    if not isinstance(confirmed_only, bool):
+        raise ToolError("'confirmed_only' must be true or false.")
+    days = arguments.get("days", STORM_DAYS)
+    if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+        raise ToolError("'days' must be a positive integer.")
+    return storm_candidates(
+        country=country,
+        confirmed_only=confirmed_only,
+        days=min(days, MAX_STORM_DAYS),
+    )
+
+
 def location_estate_health() -> dict[str, Any]:
     """Return the gaps in the Location estate the fill commands close.
 
@@ -1413,6 +1513,38 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             },
         },
         handler=_handle_ingest_report,
+    ),
+    "storm_candidates": ToolSpec(
+        name="storm_candidates",
+        description=(
+            "List the storms detect_storms found in the storm grid's recent "
+            "daily runs (a staff-only shadow run; nothing is sent): per "
+            "candidate its country, run, first and last day, pattern "
+            "(Nordstau, Südstau, Westlage, cold front, other), whether two "
+            "runs in a row confirmed it, how many resorts it brings 20 cm "
+            "to ('18 of 41 resorts') and the avalanche regions they lie in."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "country": {
+                    "type": "string",
+                    "description": "Two-letter ISO code, e.g. 'CH'. Default: all.",
+                },
+                "confirmed_only": {
+                    "type": "boolean",
+                    "description": "Only storms two runs in a row found.",
+                },
+                "days": {
+                    "type": "integer",
+                    "description": (
+                        f"Daily runs to look back, today's included (default "
+                        f"{STORM_DAYS}, max {MAX_STORM_DAYS})."
+                    ),
+                },
+            },
+        },
+        handler=_handle_storm_candidates,
     ),
     "location_estate_health": ToolSpec(
         name="location_estate_health",
