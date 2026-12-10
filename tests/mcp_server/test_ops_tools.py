@@ -24,9 +24,12 @@ from waffle.models import Flag, Sample, Switch
 from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.core.models import CommandRun
 from apps.mcp_server import ops_tools, protocol
+from apps.weather.models import ForecastRecord, GridPoint
 from tests.factories import (
     BulletinFactory,
     CommandRunFactory,
+    ForecastRecordFactory,
+    GridPointFactory,
     LocationFactory,
     MajorRegionFactory,
     MicroRegionFactory,
@@ -478,6 +481,170 @@ class TestStormCandidates:
         assert result["structuredContent"]["total"] == 1
         for bad in ({"country": "AUT"}, {"confirmed_only": "yes"}, {"days": 0}):
             assert _call("storm_candidates", bad)["isError"] is True
+
+
+@pytest.mark.django_db
+class TestStormGridForecast:
+    """storm_grid_forecast: one run's day at every grid point (SNOW-1654)."""
+
+    RUN = dt.date(2026, 12, 10)
+    FRIDAY = dt.date(2026, 12, 11)
+
+    def _record(
+        self,
+        point: GridPoint,
+        snow: float,
+        *,
+        run: dt.date | None = None,
+        day: dt.date | None = None,
+        **kwargs: Any,
+    ) -> ForecastRecord:
+        """Return a live grid record of ``snow`` cm for ``point``."""
+        return ForecastRecordFactory.create(
+            location=None,
+            grid_point=point,
+            forecast_on=run or self.RUN,
+            observed_on=day or self.FRIDAY,
+            snowfall_cm=snow,
+            **kwargs,
+        )
+
+    def test_defaults_to_todays_run_and_tomorrow(self) -> None:
+        """With no arguments: today's run, the day after, every column."""
+        point = GridPointFactory.create(latitude=46.87, longitude=9.01)
+        self._record(
+            point,
+            31.24,
+            freezing_level_min_m=1650.4,
+            temperature_min_c=-12.26,
+            gust_max_kmh=70.2,
+            wind_direction_700_deg=308.0,
+            wind_speed_700_kmh=55.0,
+            rain_mm=0.0,
+        )
+        result = ops_tools.storm_grid_forecast(today=self.RUN)
+        assert (result["run"], result["day"]) == ("2026-12-10", "2026-12-11")
+        assert result["columns"] == list(ops_tools.GRID_COLUMNS)
+        assert result["points"] == [
+            [46.87, 9.01, 2250.0, "CH", 31.2, 1650.0, -12.3, 70.0, 308.0, 55.0, 0.0]
+        ]
+        assert result["countries"] == {
+            "CH": {"significant": 1, "total": 1, "share": 1.0}
+        }
+        assert result["summary"] == (
+            "1 grid point(s), 2026-12-10 run, 2026-12-11. At 10 cm or more: CH 1 of 1."
+        )
+
+    def test_points_come_in_grid_point_order(self) -> None:
+        """Rows follow the grid points' ids, whatever order records came in."""
+        first, second = GridPointFactory.create(), GridPointFactory.create()
+        self._record(second, 2.0)
+        self._record(first, 1.0)
+        result = ops_tools.storm_grid_forecast(run=self.RUN)
+        assert [row[4] for row in result["points"]] == [1.0, 2.0]
+
+    def test_a_null_figure_stays_null(self) -> None:
+        """A missing figure is None, not zero."""
+        self._record(
+            GridPointFactory.create(),
+            4.0,
+            freezing_level_min_m=None,
+            wind_direction_700_deg=None,
+        )
+        [row] = ops_tools.storm_grid_forecast(run=self.RUN)["points"]
+        assert (row[5], row[8]) == (None, None)
+
+    def test_run_and_day_are_honoured(self) -> None:
+        """Another run or day is not mixed in."""
+        point = GridPointFactory.create()
+        self._record(point, 5.0)
+        self._record(point, 9.0, day=dt.date(2026, 12, 12))
+        self._record(point, 7.0, run=dt.date(2026, 12, 9))
+        result = ops_tools.storm_grid_forecast(run=self.RUN, day=dt.date(2026, 12, 12))
+        assert [row[4] for row in result["points"]] == [9.0]
+
+    def test_country_filters_case_insensitively(self) -> None:
+        """country keeps only its points and its own tally."""
+        self._record(GridPointFactory.create(), 12.0)
+        self._record(GridPointFactory.create(country="AT"), 12.0)
+        result = ops_tools.storm_grid_forecast(run=self.RUN, country="at")
+        assert [row[3] for row in result["points"]] == ["AT"]
+        assert list(result["countries"]) == ["AT"]
+        assert " in AT" in result["summary"]
+
+    def test_min_snow_drops_points_but_not_the_share(self) -> None:
+        """The share is the detector's, counted before min_snow_cm filters."""
+        for snow in (2.0, 11.0, 25.0, 40.0):
+            self._record(GridPointFactory.create(), snow)
+        result = ops_tools.storm_grid_forecast(run=self.RUN, min_snow_cm=20)
+        assert [row[4] for row in result["points"]] == [25.0, 40.0]
+        assert result["countries"]["CH"] == {
+            "significant": 3,
+            "total": 4,
+            "share": 0.75,
+        }
+
+    @override_settings(STORM_POINT_SNOW_CM=30.0)
+    def test_share_follows_the_detector_setting(self) -> None:
+        """A point counts at STORM_POINT_SNOW_CM, over all the country's points."""
+        self._record(GridPointFactory.create(), 25.0)
+        self._record(GridPointFactory.create(), 35.0)
+        GridPointFactory.create()  # no record this run, still in the total
+        result = ops_tools.storm_grid_forecast(run=self.RUN)
+        assert result["countries"]["CH"] == {
+            "significant": 1,
+            "total": 3,
+            "share": 0.333,
+        }
+
+    def test_location_and_backfill_records_are_left_out(self) -> None:
+        """Only live records of grid points are read."""
+        ForecastRecordFactory.create(forecast_on=self.RUN, observed_on=self.FRIDAY)
+        self._record(
+            GridPointFactory.create(), 20.0, source=ForecastRecord.Source.BACKFILL
+        )
+        result = ops_tools.storm_grid_forecast(run=self.RUN)
+        assert result["points"] == []
+        assert "hasn't landed" in result["summary"]
+
+    def test_an_empty_run_says_it_has_not_landed(self) -> None:
+        """No records: empty lists and a summary that says why."""
+        GridPointFactory.create()
+        result = ops_tools.storm_grid_forecast(run=self.RUN)
+        assert (result["points"], result["countries"]) == ([], {})
+        assert result["summary"] == (
+            "No grid records for the 2026-12-10 run on 2026-12-11: "
+            "the grid run hasn't landed."
+        )
+
+    def test_through_the_dispatcher(self) -> None:
+        """The handler parses dates and filters."""
+        self._record(GridPointFactory.create(), 12.0)
+        result = _call(
+            "storm_grid_forecast",
+            {"run": "2026-12-10", "day": "2026-12-11", "min_snow_cm": 10},
+        )
+        assert len(result["structuredContent"]["points"]) == 1
+
+    @pytest.mark.parametrize(
+        "bad",
+        [
+            {"run": "10 Dec"},
+            {"run": "2026-12-10", "day": "2026-12-17"},
+            {"run": "2026-12-10", "day": "2026-12-09"},
+            {"country": "AUT"},
+            {"min_snow_cm": -1},
+            {"min_snow_cm": "lots"},
+            {"min_snow_cm": True},
+        ],
+    )
+    def test_bad_arguments_are_refused(self, bad: dict[str, Any]) -> None:
+        """Each invalid argument is a tool error, not a crash."""
+        assert _call("storm_grid_forecast", bad)["isError"] is True
+
+    def test_is_listed(self) -> None:
+        """The ops server offers it."""
+        assert "storm_grid_forecast" in ops_tools.OPS_TOOLS
 
 
 @pytest.mark.django_db

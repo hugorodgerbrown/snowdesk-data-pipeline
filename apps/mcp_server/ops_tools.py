@@ -22,7 +22,8 @@ Two families:
   ``task_queue_health``, ``weather_freshness``, ``location_estate_health``,
   ``ingest_report`` (SNOW-1423) and ``feature_flags``.
 * **Storms** (SNOW-1642) — ``storm_candidates`` lists the storms
-  ``detect_storms`` found in recent grid runs.
+  ``detect_storms`` found in recent grid runs; ``storm_grid_forecast``
+  (SNOW-1654) returns one run's forecast for one day at every grid point.
 * **Commands** — ``list_runnable_commands``, ``run_command`` (writes:
   queues an ``mcp_runnable`` command on the task worker) and
   ``get_command_task``, defined in ``apps.mcp_server.command_tools`` and
@@ -92,7 +93,8 @@ from apps.mcp_server.tools import (
 )
 from apps.public.ingest_report import WINDOWS, as_json, build_report, parse_window
 from apps.regions.models import MicroRegion
-from apps.weather.models import StormCandidate, Weather
+from apps.weather.models import ForecastRecord, StormCandidate, Weather
+from apps.weather.services.storm_detection import grid_countries
 
 logger = logging.getLogger(__name__)
 
@@ -115,6 +117,23 @@ RECENT_WAFFLE_CHANGES: int = 10
 # storm_candidates' default and longest look back, in daily runs.
 STORM_DAYS: int = 7
 MAX_STORM_DAYS: int = 90
+
+# storm_grid_forecast's columns, one value per column in every point's row.
+GRID_COLUMNS: tuple[str, ...] = (
+    "lat",
+    "lon",
+    "elevation_m",
+    "country",
+    "snowfall_cm",
+    "freezing_level_min_m",
+    "temperature_min_c",
+    "gust_max_kmh",
+    "wind_direction_700_deg",
+    "wind_speed_700_kmh",
+    "rain_mm",
+)
+# The last forecast day a grid run holds, in days after the run.
+GRID_LAST_LEAD: int = 6
 
 # The longest reason a waffle setter accepts; LogEntry.change_message is a
 # TextField, so this is about a readable History page, not storage.
@@ -967,6 +986,174 @@ def _handle_storm_candidates(arguments: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _rounded(value: float | None, places: int = 1) -> float | None:
+    """Return ``value`` rounded to ``places``, or None when it is None.
+
+    Args:
+        value: The figure, or None.
+        places: Decimal places to keep.
+
+    Returns:
+        The rounded figure, or None.
+
+    """
+    return None if value is None else round(value, places)
+
+
+def storm_grid_forecast(
+    *,
+    run: dt.date | None = None,
+    day: dt.date | None = None,
+    country: str | None = None,
+    min_snow_cm: float | None = None,
+    today: dt.date | None = None,
+) -> dict[str, Any]:
+    """Return one grid run's forecast for one day at every grid point (SNOW-1654).
+
+    Each point's row follows ``GRID_COLUMNS``. ``countries`` counts, per
+    country, the points at ``STORM_POINT_SNOW_CM`` or more out of the
+    country's grid points, before ``min_snow_cm`` filters, so its share is
+    the one ``detect_storms`` reads for the same run and day.
+
+    Args:
+        run: The grid run (the UTC day it was fetched); defaults to today.
+        day: The forecast day; defaults to the day after the run.
+        country: Only this ISO country code.
+        min_snow_cm: Only points forecast at least this much new snow.
+        today: The day ``run`` defaults to; defaults to today (UTC). A test
+            seam.
+
+    Returns:
+        ``run``, ``day``, ``columns``, ``points``, ``countries`` and
+        ``summary``.
+
+    """
+    run = run or today or timezone.now().astimezone(dt.UTC).date()
+    day = day or run + dt.timedelta(days=1)
+    records = (
+        ForecastRecord.objects.filter(
+            source=ForecastRecord.Source.LIVE,
+            grid_point__isnull=False,
+            forecast_on=run,
+            observed_on=day,
+        )
+        .select_related("grid_point")
+        .order_by("grid_point_id")
+    )
+    if country:
+        records = records.filter(grid_point__country=country.upper())
+    threshold = settings.STORM_POINT_SNOW_CM
+    totals = grid_countries(country)
+    significant: Counter[str] = Counter()
+    points: list[list[Any]] = []
+    read = 0
+    for record in records:
+        read += 1
+        point = record.grid_point
+        if point is None:  # filtered out above; narrows the type
+            continue
+        snow = record.snowfall_cm
+        if point.country and snow is not None and snow >= threshold:
+            significant[point.country] += 1
+        if min_snow_cm is not None and (snow is None or snow < min_snow_cm):
+            continue
+        points.append(
+            [
+                round(point.latitude, 4),
+                round(point.longitude, 4),
+                _rounded(point.elevation_m, 0),
+                point.country,
+                _rounded(snow),
+                _rounded(record.freezing_level_min_m, 0),
+                _rounded(record.temperature_min_c),
+                _rounded(record.gust_max_kmh, 0),
+                _rounded(record.wind_direction_700_deg, 0),
+                _rounded(record.wind_speed_700_kmh, 0),
+                _rounded(record.rain_mm),
+            ]
+        )
+    countries = {
+        code: {
+            "significant": significant[code],
+            "total": total,
+            "share": round(significant[code] / total, 3) if total else 0.0,
+        }
+        for code, total in sorted(totals.items())
+    }
+    where = f" in {country.upper()}" if country else ""
+    if not read:
+        summary = (
+            f"No grid records for the {run} run on {day}{where}: "
+            "the grid run hasn't landed."
+        )
+        countries = {}
+    else:
+        shares = ", ".join(
+            f"{code} {row['significant']} of {row['total']}"
+            for code, row in countries.items()
+        )
+        summary = (
+            f"{len(points)} grid point(s){where}, {run} run, {day}. "
+            f"At {threshold:g} cm or more: {shares}."
+        )
+    return {
+        "run": run.isoformat(),
+        "day": day.isoformat(),
+        "columns": list(GRID_COLUMNS),
+        "points": points,
+        "countries": countries,
+        "summary": summary,
+    }
+
+
+def _optional_date(arguments: dict[str, Any], key: str) -> dt.date | None:
+    """Return ``arguments[key]`` as an ISO date, or None when absent.
+
+    Args:
+        arguments: The raw JSON-RPC ``arguments`` dict.
+        key: The optional argument name.
+
+    Returns:
+        The date, or None when absent or blank.
+
+    Raises:
+        ToolError: The value is not an ISO date.
+
+    """
+    value = _optional_str(arguments, key)
+    if value is None:
+        return None
+    try:
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise ToolError(f"'{key}' must be an ISO date, e.g. '2026-12-10'.") from None
+
+
+def _handle_storm_grid_forecast(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Validate ``storm_grid_forecast`` arguments and call it."""
+    run = _optional_date(arguments, "run")
+    day = _optional_date(arguments, "day")
+    if day is not None:
+        start = run or timezone.now().astimezone(dt.UTC).date()
+        if not 0 <= (day - start).days <= GRID_LAST_LEAD:
+            raise ToolError(
+                f"'day' must be the run's day or up to {GRID_LAST_LEAD} days after it."
+            )
+    country = _optional_str(arguments, "country")
+    if country is not None and len(country) != 2:
+        raise ToolError("'country' must be a two-letter ISO code, e.g. 'CH'.")
+    min_snow_cm = arguments.get("min_snow_cm")
+    if min_snow_cm is not None and (
+        isinstance(min_snow_cm, bool)
+        or not isinstance(min_snow_cm, int | float)
+        or min_snow_cm < 0
+    ):
+        raise ToolError("'min_snow_cm' must be a number, zero or more.")
+    return storm_grid_forecast(
+        run=run, day=day, country=country, min_snow_cm=min_snow_cm
+    )
+
+
 def location_estate_health() -> dict[str, Any]:
     """Return the gaps in the Location estate the fill commands close.
 
@@ -1545,6 +1732,45 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             },
         },
         handler=_handle_storm_candidates,
+    ),
+    "storm_grid_forecast": ToolSpec(
+        name="storm_grid_forecast",
+        description=(
+            "Return one storm grid run's forecast for one day at every grid "
+            "point, to map a storm point by point. The grid has one point per "
+            "10 km square of the Alps, the sample nearest 2,250 m inside "
+            "2,000-2,500 m. Each point: lat, lon, elevation, country, new "
+            "snow, lowest freezing level, overnight low, gusts, 700 hPa wind "
+            "direction and speed, rain (see 'columns'). 'countries' gives the "
+            "points at the detector's 10 cm bar out of each country's total: "
+            "the day's share as detect_storms works it out (a storm's "
+            "grid_share is the highest across its days)."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "run": {
+                    "type": "string",
+                    "description": "The run's day, ISO. Default: today (UTC).",
+                },
+                "day": {
+                    "type": "string",
+                    "description": (
+                        "The forecast day, ISO, up to 6 days after the run. "
+                        "Default: the day after the run."
+                    ),
+                },
+                "country": {
+                    "type": "string",
+                    "description": "Two-letter ISO code, e.g. 'CH'. Default: all.",
+                },
+                "min_snow_cm": {
+                    "type": "number",
+                    "description": "Only points forecast this much new snow or more.",
+                },
+            },
+        },
+        handler=_handle_storm_grid_forecast,
     ),
     "location_estate_health": ToolSpec(
         name="location_estate_health",
