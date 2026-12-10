@@ -341,6 +341,22 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "OPEN_METEO_DAILY_CALLS",
         note="Weighted Open-Meteo calls a day the weather jobs pace to",
     ),
+    # --- storm detection (SNOW-1642) ---------------------------------------
+    SettingSpec(
+        "STORM_BREADTH_SHARE",
+        validator=positive_number,
+        note="Share of a country's grid points that makes a day stormy",
+    ),
+    SettingSpec(
+        "STORM_POINT_SNOW_CM",
+        validator=positive_number,
+        note="New snow in cm that makes a grid point significant",
+    ),
+    SettingSpec(
+        "STORM_RESORT_SNOW_CM",
+        validator=positive_number,
+        note="New snow in cm a resort must reach to count towards a storm",
+    ),
     # --- swisstopo (SNOW-1276) --------------------------------------------
     SettingSpec(
         "SWISSTOPO_STAC_URL",
