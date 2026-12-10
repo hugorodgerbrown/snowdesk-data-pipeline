@@ -85,6 +85,7 @@ from apps.routes.services.pending_uploads import (
 from apps.routes.services.track_render import stamped_fields
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services.happened import recompute_has_happened
+from apps.trips.services.pace import refresh_trip_pace
 from apps.trips.services.shares import share_expiry_for
 from apps.trips.services.slope import enqueue_trip_slope_sampling
 from apps.trips.services.tours import enqueue_tour_lift_kinds
@@ -624,6 +625,9 @@ def create_tour(
         parsed.point_count,
         parsed.source_point_count,
     )
+    # SNOW-1650: the day's pace record, from the device's heights until
+    # the terrain walk lands and refreshes it.
+    refresh_trip_pace(trip)
     # After the commit, never inside it — see enqueue_trip_slope_sampling.
     enqueue_trip_slope_sampling(trip)
     enqueue_tour_lift_kinds(trip)
@@ -770,6 +774,8 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
         trip.has_happened,
         parsed.point_count,
     )
+    # SNOW-1650: the new line's pace record, or none for an untimed file.
+    refresh_trip_pace(trip)
     # After the commit, never inside it — see enqueue_trip_slope_sampling.
     enqueue_trip_slope_sampling(trip)
     if timed:
@@ -916,12 +922,19 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
 
 
 def _queue_recording_work(trip: Trip) -> None:
-    """Queue the terrain walk and the lift naming, after the commit.
+    """Refresh the pace record, then queue the walk and lift naming.
+
+    Called after the commit.
+
+    The pace record is not copied with the recording: it is rebuilt here
+    from the target's own line (SNOW-1650), since a copied terrain record
+    means no walk will land to refresh it later.
 
     Args:
         trip: The trip that has just taken a recording, re-read.
 
     """
+    refresh_trip_pace(trip)
     if trip.slope_samples is None:
         enqueue_trip_slope_sampling(trip)
     enqueue_tour_lift_kinds(trip)

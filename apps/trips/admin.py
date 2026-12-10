@@ -103,6 +103,8 @@ class TripAdmin(admin.ModelAdmin):
         "gpx_element",
         "source_point_count",
         "original",
+        # SNOW-1650: rebuilt from the recording, never set by hand.
+        "pace",
         # SNOW-1604: set only by set_example_trip, never by hand.
         "is_example",
         "uuid",

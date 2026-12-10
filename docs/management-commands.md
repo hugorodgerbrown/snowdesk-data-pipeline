@@ -1735,6 +1735,24 @@ uv run python manage.py backfill_trip_slope_samples --commit --limit 20
 uv run python manage.py backfill_trip_slope_samples --unsurveyed --commit  # after the routes pass
 ```
 
+### `backfill_trip_pace` — give recorded trips their pace record
+
+SNOW-1650. `Trip.pace` is rebuilt inline whenever a trip's recording,
+terrain or render changes (`refresh_trip_pace`), so a trip recorded since
+then has one. An older recorded trip has a null, and nothing else would fill
+it in, so Settings' "Your pace" would not count that day. The command
+selects every trip with a recording's start and no record (`needs_pace`)
+and enqueues one `backfill_trip_pace_task` per trip through
+`enqueue_each`. The task re-reads its row, so it is idempotent. A trip
+whose line has no times answers no record and stays a candidate. Pure
+computation, no outside call, so no `--delay`; `mcp_runnable`.
+
+```bash
+uv run python manage.py backfill_trip_pace                # preview
+uv run python manage.py backfill_trip_pace --commit       # enqueue
+uv run python manage.py backfill_trip_pace --commit --limit 20
+```
+
 ### `render_ski_tours` — enqueue a render task per SAC tour
 
 SNOW-1316, replacing SNOW-1288's `backfill_ski_tour_slope_samples`. A

@@ -15,6 +15,8 @@ Provides forms used in the account flow:
     grouped by area (SNOW-1551).
 """
 
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth.forms import SetPasswordForm
 from django.utils.translation import gettext_lazy as _
@@ -200,3 +202,38 @@ class TimeZoneForm(forms.Form):
                 _("Choose a time zone from the list."), code="invalid_time_zone"
             )
         return zone
+
+
+#: The range a pace set by hand may take, Munter units an hour (SNOW-1650).
+PACE_MIN = Decimal("1.0")
+PACE_MAX = Decimal("20.0")
+
+
+class PaceForm(forms.Form):
+    """Settings' "Your pace" editor: Up and Down, set by hand (SNOW-1650).
+
+    Two Munter rates in steps of 0.1. static/js/pace_stepper.js draws the
+    − and + around each input and keeps its "≈ m/h" line in step; without
+    script they are plain number inputs and save the same.
+    """
+
+    up = forms.DecimalField(
+        min_value=PACE_MIN,
+        max_value=PACE_MAX,
+        max_digits=3,
+        decimal_places=1,
+        label=_("Up"),
+        widget=forms.NumberInput(
+            attrs={"step": "0.1", "min": "1", "max": "20", "inputmode": "decimal"}
+        ),
+    )
+    down = forms.DecimalField(
+        min_value=PACE_MIN,
+        max_value=PACE_MAX,
+        max_digits=3,
+        decimal_places=1,
+        label=_("Down"),
+        widget=forms.NumberInput(
+            attrs={"step": "0.1", "min": "1", "max": "20", "inputmode": "decimal"}
+        ),
+    )

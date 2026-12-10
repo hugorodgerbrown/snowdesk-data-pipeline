@@ -20,6 +20,7 @@ from apps.core.command_tasks import BULK_TASK_PRIORITY
 from apps.routes.services.render_tasks import REBUILT
 from apps.routes.services.track_render import stale_q, store_terrain
 from apps.trips.models import Trip
+from apps.trips.services.pace import refresh_trip_pace
 
 logger = logging.getLogger(__name__)
 
@@ -42,4 +43,6 @@ def rebuild_trip_render_task(trip_pk: int) -> str | None:
             logger.info("trip pk=%s needs no render rebuild; skipping", trip_pk)
             return None
         store_terrain(trip, trip.slope_samples)
+        # SNOW-1650: a new render can move a lift ride, which the record reads.
+        refresh_trip_pace(trip)
     return REBUILT

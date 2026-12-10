@@ -127,6 +127,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
     assert runnable == [
         "backfill_forecast_history",
         "backfill_route_slope_samples",
+        "backfill_trip_pace",
         "backfill_trip_slope_samples",
         "backfill_weather",
         "check_ingest",
