@@ -22,6 +22,7 @@ from typing import Any
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET
 
 from apps.core.decorators import require_htmx
@@ -63,6 +64,15 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
         return None
 
 
+# The border toggles: (EAWS level, label, on at first). National borders
+# are always drawn. Labels are lazy so they translate per request.
+BORDER_LEVELS = (
+    ("l1", _("Major regions (L1)"), True),
+    ("l2", _("Sub-regions (L2)"), False),
+    ("l4", _("Micro-regions (L4)"), False),
+)
+
+
 def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
     """Return the map's template context for one day.
 
@@ -75,9 +85,26 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
 
     """
     outlines = map_svg.outlines(story.region_ids)
+    wind = story.wind.get(day) if day else None
+    box, wind_arrows = map_svg.wind_frame(map_svg.view_box(story, outlines), wind)
+    stormy = {
+        candidate.first_day + dt.timedelta(days=n)
+        for candidate in story.candidates
+        for n in range((candidate.last_day - candidate.first_day).days + 1)
+    }
     return {
         "map_day": day,
-        "view_box": map_svg.view_box(story, outlines),
+        "map_run": story.run,
+        "map_wind": wind,
+        "wind_arrows": wind_arrows,
+        "day_tabs": [
+            {"day": each, "storm": each in stormy, "selected": each == day}
+            for each in story.days
+        ],
+        "borders": map_svg.borders(),
+        "page_url": reverse("storm_page"),
+        "map_url": reverse("storm_map"),
+        "view_box": box,
         "ground": map_svg.ground_path(),
         "dots": map_svg.dots(story, day) if day else [],
         "outlines": outlines,
@@ -125,6 +152,7 @@ def storm_page(request: HttpRequest) -> HttpResponse:
         "heading": heading,
         "dates": dates,
         "cards": cards,
+        "border_levels": BORDER_LEVELS,
         "page_url": reverse("storm_page"),
         "map_url": reverse("storm_map"),
         **_map_context(story, day),

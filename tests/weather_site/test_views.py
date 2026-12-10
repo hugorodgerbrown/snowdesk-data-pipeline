@@ -8,6 +8,7 @@ fragment, and staging's /storms/ path.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Iterator
 
 import pytest
@@ -117,7 +118,8 @@ class TestPage:
         assert html.index('data-country="CH"') < html.index('data-country="AT"')
         assert html.count('data-testid="day-line"') == 14
         assert "18 of 41 resorts ≥20 cm" in html
-        assert "seen twice" in html and "seen once" in html
+        assert "Shown by 2 forecasts running" in html
+        assert "First forecast to show it" in html
         assert "A northwest wind is driving snow into the northern Alps." in html
         assert "Gusts 75 km/h." in html
         assert 'data-testid="storm-outline"' not in html  # no region boundaries
@@ -164,6 +166,55 @@ class TestPage:
         assert 'hx-get="/partials/map/?run=2026-12-10&amp;day=2026-12-12"' in html
         assert 'hx-target="#storm-map"' in html
         assert "js/htmx" in html
+
+    def test_day_tabs_step_the_map(self, staff: Client, stormy_run: None) -> None:
+        """Seven day tabs swap the map; the shown day is current, storm days marked."""
+        html = staff.get("/").content.decode()  # opens on Fri 11
+        assert html.count('data-testid="day-tab"') == 7
+        assert html.count('aria-current="date"') == 1
+        assert html.count('data-testid="storm-day"') == 2  # Fri and Sat
+        assert 'hx-get="/partials/map/?run=2026-12-10&amp;day=2026-12-16"' in html
+        assert 'hx-push-url="/?run=2026-12-10&amp;day=2026-12-16"' in html
+        current = html.index('aria-current="date"')
+        assert html.index("Fri 11", current) - current < 200
+
+    def test_the_run_is_one_line(self, staff: Client, stormy_run: None) -> None:
+        """The run reads as the forecast's day, apart from the map's day."""
+        html = staff.get("/").content.decode()
+        assert "Forecast from" in html
+        assert "Thu 10 Dec" in html
+
+    def test_prevailing_wind(self, staff: Client, build_run: BuildRun) -> None:
+        """The day's 700 hPa wind shows as a compass point and speed."""
+        build_run({1: [12.0] * 2}, wind={1: (315.0, 70.0)})
+        storm()
+        html = staff.get("/").content.decode()
+        assert 'data-testid="map-wind"' in html
+        assert "NW wind 70 km/h at 3,000 m" in html
+        assert "rotate(135)" in html
+        assert 'data-testid="wind-arrow"' in html
+
+    def test_no_wind_no_arrow(self, staff: Client, stormy_run: None) -> None:
+        """Without wind readings the line is left out."""
+        assert 'data-testid="map-wind"' not in staff.get("/").content.decode()
+
+    def test_border_toggles(self, staff: Client, stormy_run: None) -> None:
+        """L1 is on, L2 and L4 off; each layer hides with its box unticked."""
+        html = staff.get("/").content.decode()
+        assert 'data-testid="border-toggles"' in html
+        assert re.search(r'id="border-l1"\s+checked', html)
+        assert re.search(r'id="border-l2"\s+data-testid', html)
+        assert re.search(r'id="border-l4"\s+data-testid', html)
+        for level in ("l1", "l2", "l4"):
+            assert f"group-has-[#border-{level}:not(:checked)]:hidden" in html
+        assert 'data-layer="national"' in html
+
+    def test_the_key_explains_the_dots(self, staff: Client, stormy_run: None) -> None:
+        """Each dot is a grid point; a dry one is in the key too."""
+        html = staff.get("/").content.decode()
+        assert "One dot per grid point, 2,000–2,500 m:" in html
+        assert "0–1 cm" in html
+        assert "region with a resort ≥20 cm" in html
 
 
 @pytest.mark.django_db

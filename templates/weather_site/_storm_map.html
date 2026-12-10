@@ -5,13 +5,52 @@ Every grid point as a dot coloured by the day's new snow, on the avalanche
 regions, with an outline round each region where a storm brings a resort
 20 cm. Also the htmx fragment storm_map returns. Colours are SVG fills.
 
-Context: map_day, view_box, ground, dots, outlines, bands,
-dry_fill.
+Context: map_day, map_run, map_wind, wind_arrows, day_tabs, borders, page_url, map_url,
+view_box, ground, dots, outlines, bands, dry_fill. The border toggles live
+on the page, outside this fragment, so a swap keeps them; each layer hides
+through the page wrapper's ``group-has-[…]`` state.
 {% endcomment %}
-{% load i18n %}
-<p class="text-meta text-text-3 px-1" data-testid="map-day">
-    {% trans "New snow" %} · <b class="text-text-1">{{ map_day|date:"l j M" }}</b>
-</p>
+{% load i18n weather_tags %}
+<div class="flex flex-wrap items-end justify-between gap-3 px-1">
+    <nav class="flex gap-1 overflow-x-auto" aria-label="{% trans 'Days' %}" data-testid="day-tabs">
+        {% for tab in day_tabs %}
+            <a
+                href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ tab.day|date:'Y-m-d' }}"
+                hx-get="{{ map_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ tab.day|date:'Y-m-d' }}"
+                hx-target="#storm-map"
+                hx-swap="innerHTML"
+                hx-push-url="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ tab.day|date:'Y-m-d' }}"
+                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta {% if tab.selected %}border-text-1 text-text-1 font-semibold{% else %}border-border text-text-3 hover:text-text-1{% endif %}"
+                {% if tab.selected %}aria-current="date"{% endif %}
+                data-testid="day-tab"
+            >
+                <span>{{ tab.day|date:"D j" }}</span>
+                <span
+                    class="h-1 w-6 mt-1 rounded-pill {% if tab.storm %}bg-status-info-text{% endif %}"
+                    {% if tab.storm %}data-testid="storm-day"{% endif %}
+                ></span>
+            </a>
+        {% endfor %}
+    </nav>
+    {% if map_wind %}
+        <span class="flex items-center gap-1 text-meta text-text-2" data-testid="map-wind">
+            <svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">
+                <g transform="rotate({{ map_wind.downwind_deg|stringformat:'g' }})">
+                    <line x1="0" y1="8" x2="0" y2="-7" class="stroke-text-1" stroke-width="2" stroke-linecap="round" />
+                    <path
+                        d="M -4.5 -2.5 L 0 -8 L 4.5 -2.5"
+                        fill="none"
+                        class="stroke-text-1"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+                </g>
+            </svg>
+            {% blocktrans with point=map_wind.direction_deg|compass_point speed=map_wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m{% endblocktrans %}
+        </span>
+    {% endif %}
+</div>
 <svg
     viewBox="{{ view_box }}"
     class="w-full h-auto"
@@ -19,7 +58,42 @@ dry_fill.
     aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
     data-testid="storm-map-svg"
 >
-    <path d="{{ ground }}" class="fill-card-hover stroke-card" stroke-width="0.6" />
+    <path d="{{ ground }}" class="fill-card-hover" />
+    <g fill="none" class="stroke-border">
+        <path
+            d="{{ borders.l4 }}"
+            stroke-width="0.6"
+            class="group-has-[#border-l4:not(:checked)]:hidden"
+            data-layer="l4"
+        />
+        <path
+            d="{{ borders.l2 }}"
+            stroke-width="1"
+            class="group-has-[#border-l2:not(:checked)]:hidden"
+            data-layer="l2"
+        />
+        <path
+            d="{{ borders.l1 }}"
+            stroke-width="1.4"
+            class="stroke-text-3 group-has-[#border-l1:not(:checked)]:hidden"
+            data-layer="l1"
+        />
+    </g>
+    <path d="{{ borders.national }}" fill="none" class="stroke-text-2" stroke-width="1.2" data-layer="national" />
+    {% for arrow in wind_arrows %}
+        <g
+            transform="translate({{ arrow.x|stringformat:'g' }} {{ arrow.y|stringformat:'g' }}) rotate({{ arrow.rotate|stringformat:'g' }})"
+            class="stroke-text-2"
+            fill="none"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            data-testid="wind-arrow"
+        >
+            <line x1="0" y1="7" x2="0" y2="-6.5" />
+            <path d="M -3.5 -2.5 L 0 -7 L 3.5 -2.5" />
+        </g>
+    {% endfor %}
     {% for dot in dots %}<circle
             cx="{{ dot.x|stringformat:'g' }}"
             cy="{{ dot.y|stringformat:'g' }}"
@@ -52,7 +126,14 @@ dry_fill.
         </text>
     {% endfor %}
 </svg>
-<ul class="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-meta text-text-3">
+<ul class="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-meta text-text-3" data-testid="map-key">
+    <li class="text-text-2">{% trans "One dot per grid point, 2,000–2,500 m:" %}</li>
+    <li class="flex items-center gap-1">
+        <svg width="10" height="10" aria-hidden="true">
+            <circle cx="5" cy="5" r="1.5" fill="{{ dry_fill }}" />
+        </svg>
+        {% trans "0–1 cm" %}
+    </li>
     {% for band in bands %}
         <li class="flex items-center gap-1">
             <svg width="10" height="10" aria-hidden="true">
@@ -65,6 +146,6 @@ dry_fill.
         <svg width="12" height="10" aria-hidden="true">
             <rect x="1" y="1" width="10" height="8" rx="2" fill="none" class="stroke-text-1" stroke-width="1.6" />
         </svg>
-        {% trans "resort ≥20 cm" %}
+        {% trans "region with a resort ≥20 cm" %}
     </li>
 </ul>

@@ -13,7 +13,10 @@ cosine of the box's middle latitude so the Alps keep their shape.
 
 The ground — every micro-region's boundary — is the heaviest part and the
 same for every request, so it is built once per process and rebuilt only
-when the regions change. Rings are thinned to points ``MIN_STEP_PX`` apart
+when the regions change. So are the borders the page can switch on and
+off: the EAWS levels L1 (major regions), L2 (sub-regions) and L4
+(micro-regions), and the national borders, which are always drawn and are
+each country's major regions merged. Rings are thinned to points ``MIN_STEP_PX`` apart
 on screen, which keeps the page small and is invisible at this scale.
 """
 
@@ -27,10 +30,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.db.models import Count, Max
+from shapely.geometry import mapping, shape
+from shapely.ops import unary_union
 
-from apps.regions.models import MicroRegion
+from apps.regions.models import MajorRegion, MicroRegion, SubRegion
 from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
-from apps.weather_site.services.story import Story
+from apps.weather_site.services.story import Story, Wind
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +62,13 @@ LABEL_GAP_PX = 6.0
 
 # Margin round the drawn points when the map is cropped to them, in px.
 CROP_MARGIN_PX = 24.0
+
+# Wind arrows sit in a band this wide outside the map, on its upwind edges,
+# one every WIND_ARROW_GAP_PX; an edge faces the wind when the downwind
+# direction points into it by more than WIND_EDGE_FACING (a cosine).
+WIND_BAND_PX = 22.0
+WIND_ARROW_GAP_PX = 220.0
+WIND_EDGE_FACING = 0.3
 
 
 @dataclass(frozen=True)
@@ -205,6 +217,70 @@ def ground_path() -> str:
     return str(_GROUND["path"])
 
 
+@dataclass(frozen=True)
+class Borders:
+    """The map's border paths: three EAWS levels and the national borders."""
+
+    l1: str
+    l2: str
+    l4: str
+    national: str
+
+
+_BORDERS: dict[str, Any] = {"key": None, "borders": None}
+
+
+def _national_path(boundaries: Iterable[tuple[str, dict[str, Any] | None]]) -> str:
+    """Return each country's merged major regions as one path.
+
+    Args:
+        boundaries: ``(country, GeoJSON geometry)`` per major region.
+
+    Returns:
+        The path; a tiny buffer closes the slivers between neighbours.
+
+    """
+    by_country: dict[str, list[Any]] = {}
+    for country, geometry in boundaries:
+        if not geometry:  # the query excludes these; narrows the type
+            continue
+        by_country.setdefault(country, []).append(shape(geometry).buffer(0.002))
+    return "".join(
+        geometry_path(mapping(unary_union(shapes).buffer(-0.002)))
+        for _country, shapes in sorted(by_country.items())
+    )
+
+
+def borders() -> Borders:
+    """Return the border paths, cached per process until the regions change.
+
+    Returns:
+        The paths; any level with no boundaries is "".
+
+    """
+    majors = MajorRegion.objects.exclude(boundary__isnull=True)
+    subs = SubRegion.objects.exclude(boundary__isnull=True)
+    key = (
+        tuple(majors.aggregate(n=Count("id"), latest=Max("updated_at")).values()),
+        tuple(subs.aggregate(n=Count("id"), latest=Max("updated_at")).values()),
+        ground_path(),
+    )
+    if _BORDERS["key"] != key:
+        rows = list(majors.order_by("prefix").values_list("country", "boundary"))
+        _BORDERS["borders"] = Borders(
+            l1="".join(geometry_path(boundary) for _c, boundary in rows),
+            l2="".join(
+                geometry_path(boundary)
+                for boundary in subs.order_by("pk").values_list("boundary", flat=True)
+            ),
+            l4=key[2],
+            national=_national_path(rows),
+        )
+        _BORDERS["key"] = key
+    found: Borders = _BORDERS["borders"]
+    return found
+
+
 def outlines(region_ids: set[str]) -> list[Outline]:
     """Return the outline and label of each storm region.
 
@@ -323,3 +399,61 @@ def dots(story: Story, day: dt.date) -> list[Dot]:
         drawn.append((cm or 0.0, Dot(x, y, DOT_R if wet else DRY_DOT_R, fill_for(cm))))
     drawn.sort(key=lambda item: item[0])
     return [dot for _cm, dot in drawn]
+
+
+@dataclass(frozen=True)
+class WindArrow:
+    """One wind arrow outside the map: where it sits and which way it points."""
+
+    x: float
+    y: float
+    rotate: float
+
+
+def wind_frame(box: str, wind: Wind | None) -> tuple[str, list[WindArrow]]:
+    """Return the viewBox widened for wind arrows, and the arrows.
+
+    The arrows run along each edge the wind blows in across, in a band
+    outside the map, all pointing downwind.
+
+    Args:
+        box: The map's ``"x y width height"`` viewBox.
+        wind: The day's prevailing wind, or None.
+
+    Returns:
+        ``(view_box, arrows)``; with no wind, the box unchanged and no arrows.
+
+    """
+    if wind is None:
+        return box, []
+    left, top, width, height = (float(n) for n in box.split())
+    right, bottom = left + width, top + height
+    rad = math.radians(wind.downwind_deg)
+    down_x, down_y = math.sin(rad), -math.cos(rad)  # SVG's y runs down
+    half = WIND_BAND_PX / 2
+    edges = (  # (inward normal, start, end) of each edge's arrow line
+        ((0.0, 1.0), (left, top - half), (right, top - half)),
+        ((-1.0, 0.0), (right + half, top), (right + half, bottom)),
+        ((0.0, -1.0), (left, bottom + half), (right, bottom + half)),
+        ((1.0, 0.0), (left - half, top), (left - half, bottom)),
+    )
+    arrows: list[WindArrow] = []
+    for (in_x, in_y), (x0, y0), (x1, y1) in edges:
+        if down_x * in_x + down_y * in_y <= WIND_EDGE_FACING:
+            continue
+        length = math.hypot(x1 - x0, y1 - y0)
+        count = max(1, int(length // WIND_ARROW_GAP_PX))
+        for k in range(count):
+            share = (k + 0.5) / count
+            arrows.append(
+                WindArrow(
+                    round(x0 + (x1 - x0) * share, 1),
+                    round(y0 + (y1 - y0) * share, 1),
+                    wind.downwind_deg,
+                )
+            )
+    band = WIND_BAND_PX
+    widened = (
+        f"{left - band:g} {top - band:g} {width + 2 * band:g} {height + 2 * band:g}"
+    )
+    return widened, arrows

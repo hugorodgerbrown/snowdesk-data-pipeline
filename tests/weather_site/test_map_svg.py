@@ -13,8 +13,12 @@ import pytest
 
 from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
 from apps.weather_site.services import map_svg
-from apps.weather_site.services.story import Point, Story
-from tests.factories import MicroRegionFactory
+from apps.weather_site.services.story import Point, Story, Wind
+from tests.factories import (
+    MajorRegionFactory,
+    MicroRegionFactory,
+    SubRegionFactory,
+)
 
 DAY = dt.date(2026, 12, 11)
 
@@ -92,6 +96,35 @@ class TestRegions:
         MicroRegionFactory.create(boundary=SQUARE)
         assert map_svg.ground_path().count("M") == 2
 
+    def test_borders_for_each_level(self) -> None:
+        """L1, L2 and L4 each draw their own regions; countries merge."""
+        left = SQUARE
+        right = {
+            "type": "Polygon",
+            "coordinates": [
+                [[9.0, 46.0], [10.0, 46.0], [10.0, 47.0], [9.0, 47.0], [9.0, 46.0]]
+            ],
+        }
+        MajorRegionFactory.create(prefix="CH-1", country="CH", boundary=left)
+        MajorRegionFactory.create(prefix="CH-2", country="CH", boundary=right)
+        SubRegionFactory.create(prefix="CH-11", boundary=left)
+        MicroRegionFactory.create(boundary=left)
+        found = map_svg.borders()
+        assert found.l1.count("M") == 2
+        assert found.l2.count("M") == 1
+        assert found.l4 == map_svg.ground_path()
+        assert found.national.count("M") == 1  # the two squares are one country
+
+    def test_borders_are_cached_until_regions_change(self) -> None:
+        """A second call reuses the paths; a new major region redraws them."""
+        MajorRegionFactory.create(prefix="CH-1", boundary=SQUARE)
+        first = map_svg.borders()
+        assert map_svg.borders() is first
+        MajorRegionFactory.create(prefix="AT-1", country="AT", boundary=SQUARE)
+        again = map_svg.borders()
+        assert again is not first
+        assert again.national.count("M") == 2
+
     def test_outlines_only_for_the_storms_regions(self) -> None:
         """Only the named regions are outlined, labelled at their top."""
         MicroRegionFactory.create(region_id="CH-4115", name="Obergoms", boundary=SQUARE)
@@ -149,3 +182,28 @@ def test_view_box_crops_to_the_points() -> None:
     assert (left + width, top + height) == pytest.approx(
         (x2 + margin, y2 + margin), abs=0.11
     )
+
+
+def test_wind_frame_without_wind_leaves_the_box() -> None:
+    """No wind: the box is unchanged and there are no arrows."""
+    assert map_svg.wind_frame("0 0 400 200", None) == ("0 0 400 200", [])
+
+
+def test_wind_arrows_line_the_upwind_edges() -> None:
+    """A north-west wind fills the top and left bands, pointing south-east."""
+    wind = Wind(direction_deg=315.0, speed_kmh=60.0)
+    box, arrows = map_svg.wind_frame("0 0 880 440", wind)
+    band = map_svg.WIND_BAND_PX
+    assert box == f"{-band:g} {-band:g} {880 + 2 * band:g} {440 + 2 * band:g}"
+    top = [a for a in arrows if a.y == -band / 2]
+    left = [a for a in arrows if a.x == -band / 2]
+    assert len(top) == 4  # 880 / 220
+    assert len(left) == 2  # 440 / 220
+    assert len(arrows) == 6
+    assert {a.rotate for a in arrows} == {135.0}
+
+
+def test_a_due_west_wind_lines_only_the_left_edge() -> None:
+    """Edges the wind runs along get no arrows."""
+    _box, arrows = map_svg.wind_frame("0 0 440 220", Wind(270.0, 50.0))
+    assert arrows and all(a.x == -map_svg.WIND_BAND_PX / 2 for a in arrows)

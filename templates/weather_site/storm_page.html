@@ -14,23 +14,20 @@ map_url, and the map's context (see _storm_map.html).
         · {{ dates }}{% endif %} · {% trans "Snowdesk Weather" %}{% endblock title %}
 {% block content %}
     <main class="w-full max-w-6xl mx-auto px-4 py-6 flex flex-col gap-4">
-        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-            <h1 class="text-2xl font-semibold" data-testid="storm-title">
-                {{ heading }}
-                {% if dates %}<span class="text-summary text-text-3 font-normal ml-2">{{ dates }}</span>{% endif %}
-            </h1>
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+            <h1 class="text-2xl font-semibold" data-testid="storm-title">{{ heading }}</h1>
             {% if story.run %}
-                <nav class="flex items-center gap-2 text-meta text-text-3" aria-label="{% trans 'Runs' %}">
+                <nav class="flex items-center gap-2 text-meta text-text-3" aria-label="{% trans 'Forecasts' %}">
                     {% with previous=story.previous_run next=story.next_run %}
                         {% if previous %}
                             <a
                                 href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}"
                                 class="px-2 rounded-pill border border-border hover:text-text-1"
-                                aria-label="{% trans 'Earlier run' %}"
+                                aria-label="{% trans 'Earlier forecast' %}"
                                 data-testid="run-previous"
                             >‹</a>
                         {% endif %}
-                        <span>{% trans "Run" %} <b
+                        <span>{% trans "Forecast from" %} <b
                                 class="text-text-1"
                                 data-testid="run-day"
                             >{{ story.run|date:"D j M" }}</b></span>
@@ -38,7 +35,7 @@ map_url, and the map's context (see _storm_map.html).
                             <a
                                 href="{{ page_url }}?run={{ next|date:'Y-m-d' }}"
                                 class="px-2 rounded-pill border border-border hover:text-text-1"
-                                aria-label="{% trans 'Later run' %}"
+                                aria-label="{% trans 'Later forecast' %}"
                                 data-testid="run-next"
                             >›</a>
                         {% endif %}
@@ -51,8 +48,29 @@ map_url, and the map's context (see _storm_map.html).
                 {% trans "No storm grid run has landed yet." %}
             </p>
         {% else %}
-            <div id="storm-map" class="bg-card rounded-card border border-border p-3">
-                {% include "weather_site/_storm_map.html" %}
+            <div class="group bg-card rounded-card border border-border p-3 flex flex-col gap-2">
+                <div id="storm-map" class="flex flex-col gap-2">
+                    {% include "weather_site/_storm_map.html" %}
+                </div>
+                <fieldset
+                    class="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-meta text-text-3"
+                    data-testid="border-toggles"
+                >
+                    <legend class="sr-only">{% trans "Borders" %}</legend>
+                    <span aria-hidden="true">{% trans "Borders:" %}</span>
+                    <span>{% trans "Countries (always)" %}</span>
+                    {% for level, label, on in border_levels %}
+                        <label class="flex items-center gap-1 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                id="border-{{ level }}"
+                                {% if on %}checked{% endif %}
+                                data-testid="border-{{ level }}"
+                            >
+                            {{ label }}
+                        </label>
+                    {% endfor %}
+                </fieldset>
             </div>
             <div class="grid gap-4 md:grid-cols-2">
                 {% for card in cards %}
