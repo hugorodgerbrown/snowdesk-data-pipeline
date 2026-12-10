@@ -275,6 +275,7 @@ worker logs.
 | what3words fill | `fill_what3words --commit` | `0 4 * * *` (daily, 04:00 UTC) | Converts each `Location` still without a three word address (SNOW-881). Sweeps up rows no mint-time fill covers — a field observation's location, and any row where a conversion failed. A clean no-op when `WHAT3WORDS_API_KEY` is unset, which is what lets it be registered unconditionally. Only enqueues since SNOW-1398, one task per location. Daily because the estate grows with user activity rather than the clock. |
 | Slope-sample reconcile | `backfill_route_slope_samples --commit`, then `backfill_trip_slope_samples --commit` | `30 4 * * *` (daily, 04:30 UTC) | The safety net for a terrain-sampling task that was never queued (SNOW-1228). Upload, trip creation and trip edits enqueue sampling after their row has committed, and an enqueue failure there is logged rather than raised — the user's route or trip exists, so a 500 would be a lie — which leaves `slope_samples` null. Both commands select exactly those rows. Deliberately uncapped (SNOW-1243): the commands walk newest-first and leave an unsampleable row (a route outside terrain coverage) eligible, so a `--limit` would let those rows crowd out older ones whose enqueue really failed. Since SNOW-1398 both only enqueue, one task per row, paced on the tile origin's shared slot; a row whose task is still waiting is not enqueued again. The trip pass still runs when the route pass fails, and the first failure is re-raised afterwards. SAC tours are walked by the service instead, in `render_ski_tours` (SNOW-1316). |
 | Storm grid fetch | `fetch_storm_grid --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per storm-grid point; each fetches the point's week of hourly forecast in UTC and keeps one `ForecastRecord` per day with the wind at 700 and 250 hPa (SNOW-1641). Paced on the shared `open-meteo` slot and breaker, done before the 06:00 `fetch_weather`. A no-op until `generate_storm_grid --commit` has made the grid. Switch `schedule_fetch_storm_grid`. |
+| Storm detection | `detect_storms --commit` | `0 7 * * *` (daily, 07:00 UTC) | Finds the storms one to four days ahead in the morning's storm-grid run, country by country, and records them as `StormCandidate` rows for staff (SNOW-1642); nothing is sent. After the 05:30 grid fetch and the 06:00 `fetch_weather` run whose resort records it counts. Database-only. Exits non-zero when the grid exists but the run has no records. Switch `schedule_detect_storms`. |
 | SAC tour render | `render_ski_tours --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per SAC tour the reference-data service has not walked and drawn; each task renders its tour on `SourceSkiTour` and applies it to this host's `SkiTour` (SNOW-1316, SNOW-1345). Idempotent by fingerprint: a normal day finds only the tours a weekly import rewrote. An unanswered tour stores nothing and is tried the next day. |
 | Resort-link detector | `link_resort_locations --check` | `0 5 * * *` (daily, 05:00 UTC) | The only scheduled job that writes nothing (SNOW-885). Reports resorts with a coordinate but no pin `Location` (`Resort.location`, SNOW-1144) — each one a resort whose weather is not fetched, still on the map only through the transitional fallback to its mirrored coordinates (removed by SNOW-1147), with nothing else saying so — and exits NON-ZERO when there are any, so the worker log carries the alarm. Since SNOW-1144 every pin writer goes through `set_resort_pin`, so after the one-time backfill this should never fire; if it does, an operator runs `link_resort_locations --commit` by hand. |
 | Ingest alarm | `check_ingest` | `50 * * * *` (hourly, at :50 UTC) | Writes nothing (SNOW-1423). Builds the [ingest report](ingest-report.md) for the last day and raises `CommandError` naming each red feed — a provider gone quiet mid-season, places without today's weather, a job that stopped — so Sentry alerts on a feed that fails silently. An off-season bulletin provider is never red. `mcp_runnable`. |
@@ -999,6 +1000,36 @@ grid's backfilled history (`backfill_forecast_history`) is kept.
 ```bash
 uv run python manage.py fetch_storm_grid           # preview (counts)
 uv run python manage.py fetch_storm_grid --commit  # enqueue one fetch per point
+```
+
+### `detect_storms` — find the storms in the grid's forecast
+
+SNOW-1642. Reads one run of the storm grid's forecast (live
+`ForecastRecord` rows of grid points with a country, leads 0–4; `--day`,
+default today's UTC run) and finds, per country (`--country` for one), the
+windows of consecutive days one to four days ahead on which at least
+`--breadth` of the country's grid points get `--point-threshold` cm or more.
+Each is labelled (Nordstau, Südstau, Westlage, cold front, other), counted
+as "N of M resorts" at `--threshold` cm on a day of it, the way
+`forecast_history` counts, named with its resorts' avalanche regions, and
+linked to the day before's overlapping candidate. The flags default to the
+`STORM_BREADTH_SHARE`, `STORM_POINT_SNOW_CM` and `STORM_RESORT_SNOW_CM`
+settings. Rules and why:
+[storm candidates](decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md).
+
+Read-only by default: prints each window and what it would write and
+remove. `--commit` reconciles each country's candidates for the run in one
+transaction, removing the ones a refined forecast no longer has. Tallies
+`candidates`, `confirmed` and `removed`. Exits non-zero when the grid
+exists but the run has no records (the fetch has not landed). `-v 2` lists
+each window's regions. `mcp_runnable`; no row loop: one aggregated pass
+(exempt from `iterate_rows`). Scheduled daily at 07:00 UTC
+(`schedule_detect_storms`).
+
+```bash
+uv run python manage.py detect_storms                        # today's run, read-only
+uv run python manage.py detect_storms --commit               # record it
+uv run python manage.py detect_storms --day 2026-12-08 --country AT --threshold 30
 ```
 
 ### `send_bulletin_alerts` — tell each person what changed in their places

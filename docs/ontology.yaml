@@ -267,10 +267,21 @@ concepts:
   GridPoint:
     is: One point of the storm grid — mountain terrain at 2,000–2,500 m, about one per 10 km square across France, Switzerland, Austria and Italy — forecast once a day to watch storms build. Nobody visits, names or saves it.
     code: apps.weather.models.GridPoint (latitude, longitude, elevation_m, country)
-    rel: {has_records: ForecastRecord, lies_in: MicroRegion (its country only, stored)}
+    rel: {has_records: ForecastRecord, country: the ISO code of the MicroRegion it falls in (stored as a code; no link to the MicroRegion)}
     say: [grid point, storm grid]
     not: [Location, ForecastPoint, ForecastCell, station]
     note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no page, map, feed or offline download. Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
+
+  StormCandidate:
+    is: A storm one daily run of the grid forecast found in one country, one to four days ahead — consecutive days on which a large enough share of the country's grid points are forecast significant snow — with its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. Staff only; nothing is sent from it.
+    code: apps.weather.models.StormCandidate (country, forecast_on, first_day, last_day, pattern, runs_seen, continues)
+    facets:
+      pattern: NORDSTAU | SUEDSTAU | WESTLAGE | COLD_FRONT (freezing level falls 800 m or more; checked first) | OTHER
+      confirmed: two daily runs in a row have found it (runs_seen >= 2)
+    rel: {found_in: ForecastRecord (a GridPoint's, live, one run), counts: Resort (at resort_count_points), names: MicroRegion (of the resorts counted), continues: StormCandidate (the day before's, overlapping)}
+    say: [storm candidate, storm]
+    not: [storm alert, powder alert]
+    note: Written only by detect_storms, which reconciles each run and country as a whole (docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md). Thresholds are the STORM_* settings. A shadow run; the alerts are SNOW-1644.
 
   BorrowedForecast:
     is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, an uncurated resort's Base, a meeting point, a route's start — always named with its height and distance.
