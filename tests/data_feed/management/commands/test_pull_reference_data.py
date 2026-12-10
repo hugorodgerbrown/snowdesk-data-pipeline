@@ -298,6 +298,7 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert counts["storm-candidates_created"] == 1
     assert not Location.objects.exists()
     assert not GridPoint.objects.exists()
+    assert not StormCandidate.objects.exists()
     assert not SkiSegment.objects.exists()
 
     _run("--commit")

@@ -83,6 +83,9 @@ def test_a_grid_record_round_trips_and_skips_an_unknown_point() -> None:
     assert copy.snowfall_cm == 12.5
     assert copy.source == ForecastRecord.Source.LIVE
     item["fields"]["snowfall_cm"] = 30.0
+    assert apply_grid_forecast(item, commit=False, index=index) == UPDATED
+    copy.refresh_from_db()
+    assert copy.snowfall_cm == 12.5
     assert apply_grid_forecast(item, commit=True, index=index) == UPDATED
     assert apply_grid_forecast(item, commit=True, index={}) == SKIPPED
 
@@ -96,12 +99,19 @@ def test_a_storm_round_trips_without_its_continues_link() -> None:
     assert candidate_key(item) == ("CH", RUN, storm.first_day)
     assert apply_storm_candidate(item, commit=True) == UNCHANGED
     storm.delete()
+    assert apply_storm_candidate(item, commit=False) == CREATED
+    assert not StormCandidate.objects.filter(forecast_on=RUN).exists()
     assert apply_storm_candidate(item, commit=True) == CREATED
     copy = StormCandidate.objects.get(forecast_on=RUN)
     assert copy.continues is None
     assert copy.regions == storm.regions
     item["fields"]["resorts_hit"] = 99
+    assert apply_storm_candidate(item, commit=False) == UPDATED
+    copy.refresh_from_db()
+    assert copy.resorts_hit != 99
     assert apply_storm_candidate(item, commit=True) == UPDATED
+    copy.refresh_from_db()
+    assert copy.resorts_hit == 99
 
 
 def test_reconcile_removes_only_unserved_storms_of_served_runs() -> None:
