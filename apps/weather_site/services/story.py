@@ -257,15 +257,11 @@ def summarise_day(day: dt.date, rows: list[tuple[Point, ForecastRecord]]) -> Day
     # Rain needs both readings; a point missing either is left out of the
     # share, not counted as dry.
     judged = [
-        (point, r)
+        r.rain_mm >= RAIN_MM and r.freezing_level_min_m > point.elevation_m
         for point, r in rows
         if r.rain_mm is not None and r.freezing_level_min_m is not None
     ]
-    raining = sum(
-        1
-        for point, r in judged
-        if r.rain_mm >= RAIN_MM and r.freezing_level_min_m > point.elevation_m
-    )
+    raining = sum(judged)
     return DaySummary(
         day=day,
         points=len(rows),
