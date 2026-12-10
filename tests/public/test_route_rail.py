@@ -885,6 +885,10 @@ class TestTheTimeLineAndTheEyebrow:
             "eyebrow-drawn": "Route · Drawn",
             "time-recorded": "%(total)s total · %(moving)s moving",
             "time-planned": "≈%(estimate)s estimated",
+            # SNOW-1651: an SAC tour's Time line.
+            "time-sac": "%(time)s SAC",
+            "time-sac-you": "%(sac)s · %(you)s at %(munter)s",
+            "time-you": "%(you)s at %(munter)s",
         }
 
     def test_the_time_strings_read_as_the_time_line_does(self, client: Client) -> None:
