@@ -25,9 +25,16 @@ storm's lead time and persistence after the fact:
       point's week (SNOW-1641). Called by ``fetch_grid_point_task`` in its
       own transaction.
 
+  record_backfilled_forecast(owner, parsed, start, end)
+      Insert one ``source=backfill`` record per (run, day) that the
+      Previous Runs API returned hours for (SNOW-1646), never touching a
+      record already held. Called by ``backfill_forecast_history_task`` in
+      its own transaction.
+
   prune_forecast_records(*, commit)
-      Delete every record whose run is older than a year, across every
-      location — including one no longer fetched. Called by
+      Delete every live record whose run is older than a year, across
+      every location — including one no longer fetched. A backfilled
+      record is kept for good (SNOW-1646). Called by
       ``fetch_weather --commit``.
 
   resort_count_points(resort_ids)
@@ -51,6 +58,13 @@ UTC, and every daily figure, snowfall, minimum temperature and gust
 included, is derived from that day's hours: snowfall is their sum. A day
 with no hours writes no record. The pressure-level winds are the day's
 strongest speed and its speed-weighted main direction, as at 10 m.
+
+**A backfilled record** (SNOW-1646) is summarised from its hours alone,
+snowfall included, by ``summarise_hours``, a location's on its local day
+and a grid point's on its UTC day. Its run is ``observed_on`` less its
+lead: a lead-N value is the run N × 24 hours earlier. Leads 1 to 6 carry
+no freezing level and no pressure-level wind, because the Previous Runs
+API keeps none; lead 0 carries what the live request asks for.
 """
 
 from __future__ import annotations
@@ -70,6 +84,9 @@ from apps.weather.models import ForecastRecord, GridPoint, Weather
 from apps.weather.services.day_strips import SNOW_CM_PER_MM
 
 logger = logging.getLogger(__name__)
+
+# The owner of a record: a location or a storm-grid point.
+Owner = Location | GridPoint
 
 # Below this the vector sum is treated as zero: the winds cancel and there
 # is no main direction to name.
@@ -339,10 +356,74 @@ def record_grid_forecast(
     return written
 
 
-def prune_forecast_records(*, commit: bool, today: datetime.date | None = None) -> int:
-    """Delete every record whose run is older than a year, across all locations.
+def _owner_field(owner: Owner) -> str:
+    """Return the record's foreign key that names ``owner``."""
+    return "grid_point" if isinstance(owner, GridPoint) else "location"
 
-    Global rather than per location, so a point that is no longer fetched
+
+def record_backfilled_forecast(
+    owner: Owner,
+    parsed: Mapping[int, Sequence[Hour]],
+    start: datetime.date,
+    end: datetime.date,
+) -> int:
+    """Insert the backfilled records one Previous Runs response holds (SNOW-1646).
+
+    For each lead and each day of ``[start, end]`` the lead has hours for,
+    one record with ``forecast_on = day - lead``, ``lead_days = lead`` and
+    ``source = backfill``. A (run, day) the owner already holds a record
+    for, live or backfilled, is skipped, so a live record always wins and
+    a re-run writes nothing; the insert ignores a conflict besides, so a
+    live fetch racing it cannot fail it.
+
+    Args:
+        owner: The location or grid point the hours are for.
+        parsed: ``parse_previous_runs``'s hours per lead.
+        start: First day of the window.
+        end: Last day of the window, inclusive.
+
+    Returns:
+        The records inserted.
+
+    """
+    field = _owner_field(owner)
+    held = set(
+        ForecastRecord.objects.filter(
+            **{field: owner}, observed_on__gte=start, observed_on__lte=end
+        ).values_list("forecast_on", "observed_on")
+    )
+    records: list[ForecastRecord] = []
+    for lead, hours in sorted(parsed.items()):
+        days: dict[datetime.date, list[Hour]] = {}
+        for hour in hours:
+            day = _hour_day(hour.get("time"))
+            if day is not None and start <= day <= end:
+                days.setdefault(day, []).append(hour)
+        for day, day_hours in sorted(days.items()):
+            forecast_on = day - datetime.timedelta(days=lead)
+            if (forecast_on, day) in held:
+                continue
+            records.append(
+                ForecastRecord(
+                    **{field: owner},
+                    forecast_on=forecast_on,
+                    observed_on=day,
+                    source=ForecastRecord.Source.BACKFILL,
+                    **_defaults(lead, summarise_hours(day, day_hours)),
+                )
+            )
+    ForecastRecord.objects.bulk_create(records, ignore_conflicts=True)
+    logger.debug(
+        "record_backfilled_forecast: %s=%s records=%d", field, owner.pk, len(records)
+    )
+    return len(records)
+
+
+def prune_forecast_records(*, commit: bool, today: datetime.date | None = None) -> int:
+    """Delete every live record whose run is older than a year, everywhere.
+
+    A backfilled record is never pruned (SNOW-1646). Global rather than
+    per location, so a point that is no longer fetched
     still loses its old records. Idempotent: a second run finds nothing.
 
     Args:

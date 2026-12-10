@@ -11,6 +11,11 @@ SNOW-1641: ``summarise_hours`` derives every scalar, the 700 and 250 hPa
 winds included, from one day's hours; the resort path keeps its daily
 snowfall, minimum temperature and gust; a grid point's week is split on
 UTC days, an empty day writing no record; the prune covers grid records.
+
+SNOW-1646: a backfilled record's run is its day less its lead and its
+source is ``backfill``; leads 1–6 carry no freezing level or pressure-level
+wind; a live record is never overwritten; a re-run writes nothing; and the
+prune spares backfilled records while still pruning old live ones.
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from apps.weather.models import ForecastRecord
 from apps.weather.services.forecast_record import (
     DaySummary,
     prune_forecast_records,
+    record_backfilled_forecast,
     record_forecast,
     record_grid_forecast,
     resort_count_points,
@@ -469,3 +475,147 @@ class TestRecordGridForecast:
         )
         assert prune_forecast_records(commit=True, today=DAY) == 1
         assert list(ForecastRecord.objects.all()) == [kept]
+
+
+# A Previous Runs window of two days, as parse_previous_runs returns it.
+BACKFILL_START = datetime.date(2025, 1, 10)
+BACKFILL_END = datetime.date(2025, 1, 11)
+
+
+def previous_runs(*, grid: bool, leads: tuple[int, ...] = (0, 1, 6)) -> dict[int, Any]:
+    """Return hours per lead over the window, as parse_previous_runs would.
+
+    Lead 0 carries every plain variable (the pressure-level winds too, for
+    a grid point); a lead carries only the surface ones. Each lead's
+    snowfall is ``lead + 1`` cm an hour, so a record shows which lead wrote
+    it. An hour outside the window is included and must be ignored.
+    """
+    days = [BACKFILL_START, BACKFILL_END, BACKFILL_END + datetime.timedelta(days=1)]
+    times = [f"{day.isoformat()}T{h:02d}:00" for day in days for h in range(24)]
+    parsed: dict[int, list[dict[str, Any]]] = {}
+    for lead in leads:
+        surface = {
+            "temperature_2m": -5.0,
+            "snowfall": float(lead + 1),
+            "precipitation": 0.0,
+            "wind_speed_10m": 20.0,
+            "wind_gusts_10m": 50.0,
+            "wind_direction_10m": 270.0,
+        }
+        if lead == 0:
+            surface["freezing_level_height"] = 1500.0
+            if grid:
+                surface |= {
+                    "wind_speed_700hpa": 60.0,
+                    "wind_direction_700hpa": 270.0,
+                    "wind_speed_250hpa": 150.0,
+                    "wind_direction_250hpa": 260.0,
+                }
+        parsed[lead] = [{"time": time, **surface} for time in times]
+    return parsed
+
+
+@pytest.mark.django_db
+class TestRecordBackfilledForecast:
+    """record_backfilled_forecast: one marked record per run-day (SNOW-1646)."""
+
+    def test_each_lead_dates_its_run_back_from_the_day(self) -> None:
+        """forecast_on is observed_on less the lead; source is backfill."""
+        location = LocationFactory.create()
+        written = record_backfilled_forecast(
+            location, previous_runs(grid=False), BACKFILL_START, BACKFILL_END
+        )
+        assert written == 6
+        records = ForecastRecord.objects.filter(location=location)
+        assert {r.source for r in records} == {ForecastRecord.Source.BACKFILL}
+        keys = {(r.observed_on, r.lead_days, r.forecast_on) for r in records}
+        for day in (BACKFILL_START, BACKFILL_END):
+            for lead in (0, 1, 6):
+                assert (day, lead, day - datetime.timedelta(days=lead)) in keys
+        six = records.get(observed_on=BACKFILL_END, lead_days=6)
+        assert six.snowfall_cm == pytest.approx(24 * 7.0)
+
+    def test_leads_lack_freezing_level_and_upper_winds(self) -> None:
+        """Lead 0 carries them on a grid point; leads 1–6 are null."""
+        point = GridPointFactory.create()
+        record_backfilled_forecast(
+            point, previous_runs(grid=True), BACKFILL_START, BACKFILL_END
+        )
+        day_of = ForecastRecord.objects.get(
+            grid_point=point, observed_on=BACKFILL_START, lead_days=0
+        )
+        assert day_of.freezing_level_min_m == 1500.0
+        assert day_of.wind_speed_700_kmh == 60.0
+        assert day_of.wind_direction_250_deg == pytest.approx(260.0)
+        ahead = ForecastRecord.objects.get(
+            grid_point=point, observed_on=BACKFILL_START, lead_days=1
+        )
+        assert ahead.freezing_level_min_m is None
+        assert ahead.wind_speed_700_kmh is None
+        assert ahead.wind_speed_250_kmh is None
+        assert ahead.gust_max_kmh == 50.0
+        assert ahead.temperature_min_c == -5.0
+
+    def test_a_location_has_freezing_level_but_no_upper_wind_at_lead_zero(
+        self,
+    ) -> None:
+        """A location asks the live location set: no pressure levels."""
+        location = LocationFactory.create()
+        record_backfilled_forecast(
+            location, previous_runs(grid=False), BACKFILL_START, BACKFILL_END
+        )
+        day_of = ForecastRecord.objects.get(
+            location=location, observed_on=BACKFILL_START, lead_days=0
+        )
+        assert day_of.freezing_level_min_m == 1500.0
+        assert day_of.wind_speed_700_kmh is None
+
+    def test_a_live_record_is_never_overwritten(self) -> None:
+        """A (run, day) held live keeps its live figures and source."""
+        location = LocationFactory.create()
+        live = ForecastRecordFactory.create(
+            location=location,
+            forecast_on=BACKFILL_START - datetime.timedelta(days=1),
+            observed_on=BACKFILL_START,
+            snowfall_cm=99.0,
+        )
+        written = record_backfilled_forecast(
+            location, previous_runs(grid=False), BACKFILL_START, BACKFILL_END
+        )
+        assert written == 5
+        live.refresh_from_db()
+        assert live.snowfall_cm == 99.0
+        assert live.source == ForecastRecord.Source.LIVE
+
+    def test_a_rerun_writes_nothing(self) -> None:
+        """The second pass over the same window finds every record held."""
+        point = GridPointFactory.create()
+        parsed = previous_runs(grid=True)
+        record_backfilled_forecast(point, parsed, BACKFILL_START, BACKFILL_END)
+        assert (
+            record_backfilled_forecast(point, parsed, BACKFILL_START, BACKFILL_END) == 0
+        )
+        assert ForecastRecord.objects.filter(grid_point=point).count() == 6
+
+    def test_a_day_with_no_hours_writes_no_record(self) -> None:
+        """A lead the response carried no hours for writes nothing."""
+        location = LocationFactory.create()
+        parsed = previous_runs(grid=False)
+        parsed[6] = []
+        assert (
+            record_backfilled_forecast(location, parsed, BACKFILL_START, BACKFILL_END)
+            == 4
+        )
+
+    def test_the_prune_spares_backfilled_records(self) -> None:
+        """A backfilled run two years old stays; a live one a year old goes."""
+        location = LocationFactory.create()
+        record_backfilled_forecast(
+            location, previous_runs(grid=False), BACKFILL_START, BACKFILL_END
+        )
+        old_live = ForecastRecordFactory.create(
+            forecast_on=DAY - datetime.timedelta(days=366)
+        )
+        assert prune_forecast_records(commit=True, today=DAY) == 1
+        assert not ForecastRecord.objects.filter(pk=old_live.pk).exists()
+        assert ForecastRecord.objects.filter(location=location).count() == 6
