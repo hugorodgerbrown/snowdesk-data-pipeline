@@ -2006,6 +2006,20 @@ class TestTripPageLayout:
             'data-testid="explorer-review"'
         )
 
+    def test_a_recorded_trip_reads_munter_on_its_legs(
+        self, client: Client, settings: Any
+    ) -> None:
+        """SNOW-1649: each leg card's rate is a hint linking to Help."""
+        settings.SITE_BASE_URL = "https://snowdesk.info"
+        html = _page_html(client, verbier_trip())
+
+        hints = re.findall(r'popovertarget="(munter-leg-\d+)"', html)
+        assert hints
+        assert len(hints) == len(set(hints))
+        for hint in hints:
+            assert html.count(f'id="{hint}"') == 1
+        assert 'href="https://snowdesk.info/help/#help-topic-munter"' in html
+
     def test_a_recorded_trip_reviews_full_width(self, client: Client) -> None:
         """The review runs wider than the cards on a desktop (Hugo, 29 Nov)."""
         html = _page_html(client, verbier_trip())

@@ -1,0 +1,29 @@
+{% load i18n site_urls %}
+{% comment %}
+templates/explorer/partials/_munter_hint.html — a Munter rate, "M3.7", as a
+hint (SNOW-1649).
+
+The day header and every climb and descent leg card print the rate the
+same way: "M" and the rate (track.speeds.round_munter keeps one decimal
+under 10 and none from 10 up, and ``floatformat:"-1"`` drops a ".0"), as
+the dotted-underlined term of includes/_hint.html, whose popover says what
+a unit is and links to the Help topic "Munter pace" on the main site. The
+link is absolute (``{% site_url … absolute=True %}``) because the Explorer
+is served on its own host, and a trip's page and a shared track include
+this through ``only`` chains that carry no URL.
+
+Context:
+    munter  : float — the rate, units an hour.
+    hint_id : str — the popover's id, unique on the page
+              ("munter-day-climb", "munter-leg-7").
+{% endcomment %}
+{% blocktrans trimmed asvar munter_label with rate=munter|floatformat:"-1" %}M{{ rate }}{% endblocktrans %}
+{% blocktrans trimmed asvar munter_body %}
+    Munter is the standard unit for moving in the mountains. One unit is 1 km along, or 100 m up or down. Your rate is
+    units an hour: textbook 4 up and 10 down on skis.
+{% endblocktrans %}
+{% trans "How Munter works" as munter_link_label %}
+{% site_url "public:help" absolute=True as help_url %}
+{% with munter_link=help_url|add:"#help-topic-munter" %}
+    {% include "includes/_hint.html" with hint_id=hint_id label=munter_label body=munter_body link_url=munter_link link_label=munter_link_label term_testid="explorer-munter" only %}
+{% endwith %}

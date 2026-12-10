@@ -13,7 +13,11 @@ nothing changes:
 
 1. **Stops fold into the leg they interrupt.** A stop is a pause, not a
    leg: its time joins the row before it (the next, at the very start),
-   as standing time, never moving time.
+   as standing time, never moving time. SNOW-1649: the folded seconds are
+   also kept in the leg's ``stop_s``, so its **leg time**, ``leg_s``
+   (``duration_s`` less ``stop_s``), leaves the stop out. ``duration_s``
+   still tiles the day for the timeline; speed and Munter read ``leg_s``
+   (``track.speeds.leg_seconds``), breathers in, stops and lifts out.
 2. **Like joins like.** Two climbs, or two descents, side by side are one
    leg. Two lifts side by side stay two: they are two rides.
 3. **A small climb or descent is not a leg.** One that gains or loses
@@ -126,6 +130,7 @@ def join(first: dict[str, Any], second: dict[str, Any], kind: str) -> dict[str, 
             "descent_m": _add(first.get("descent_m"), second.get("descent_m")),
             "duration_s": _add(first.get("duration_s"), second.get("duration_s")),
             "moving_s": _add(first.get("moving_s"), second.get("moving_s")),
+            "stop_s": (first.get("stop_s") or 0.0) + (second.get("stop_s") or 0.0),
         }
     )
     if kind != "lift":
@@ -156,17 +161,38 @@ def _joined_kind(first: dict[str, Any], second: dict[str, Any]) -> str:
     return "climb" if up > down else "descent"
 
 
+def _with_stop(row: dict[str, Any], stop: dict[str, Any]) -> dict[str, Any]:
+    """Return a row with a stop's time folded into it.
+
+    Args:
+        row: The lift, climb or descent the stop joins.
+        stop: The stop row.
+
+    Returns:
+        The row, its ``duration_s`` and its ``stop_s`` each longer by the
+        stop's time.
+
+    """
+    seconds = stop.get("duration_s")
+    return {
+        **row,
+        "duration_s": _add(row.get("duration_s"), seconds),
+        "stop_s": (row.get("stop_s") or 0.0) + (seconds or 0.0),
+    }
+
+
 def _fold_stops(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return the rows with each stop folded into the row before it.
 
     A stop's segments are its neighbour's, so only its time moves: into
-    the row before it, or the row after a stop that opens the day.
+    the row before it, or the row after a stop that opens the day. Each
+    row keeps the seconds folded into it in ``stop_s`` (SNOW-1649).
 
     Args:
         rows: The day's rows, in order.
 
     Returns:
-        The rows with no stop among them.
+        The rows with no stop among them, each with its ``stop_s``.
 
     """
     out: list[dict[str, Any]] = []
@@ -174,23 +200,32 @@ def _fold_stops(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for row in rows:
         if row["kind"] == "stop":
             if out:
-                out[-1] = {
-                    **out[-1],
-                    "duration_s": _add(
-                        out[-1].get("duration_s"), row.get("duration_s")
-                    ),
-                }
+                out[-1] = _with_stop(out[-1], row)
             else:
                 pending.append(row)
             continue
+        row = {**row, "stop_s": 0.0}
         for stop in pending:
-            row = {
-                **row,
-                "duration_s": _add(row.get("duration_s"), stop.get("duration_s")),
-            }
+            row = _with_stop(row, stop)
         pending = []
         out.append(row)
     return out
+
+
+def _leg_s(row: dict[str, Any]) -> float | None:
+    """Return a leg's leg time: its span less the stops folded into it.
+
+    Args:
+        row: A leg, after ``_fold_stops``.
+
+    Returns:
+        Seconds, or None on an untimed leg.
+
+    """
+    duration = row.get("duration_s")
+    if duration is None:
+        return None
+    return float(duration) - float(row.get("stop_s") or 0.0)
 
 
 def _join_alike(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], bool]:
@@ -261,7 +296,8 @@ def simplify(
     Returns:
         Lift, climb and descent rows: no stops, no two climbs or two
         descents side by side, and no climb or descent under
-        ``min_height_m`` while it has a neighbour to join.
+        ``min_height_m`` while it has a neighbour to join. Each carries
+        ``stop_s``, the stops folded into it, and ``leg_s``, its leg time.
 
     """
     legs = _fold_stops(rows)
@@ -270,7 +306,7 @@ def simplify(
         if not _join_smallest(legs, min_height_m):
             break
     logger.debug("Explorer legs: %s rows -> %s legs", len(rows), len(legs))
-    return legs
+    return [{**leg, "leg_s": _leg_s(leg)} for leg in legs]
 
 
 def timeline(

@@ -1301,6 +1301,38 @@ GLOSSARY_TERM_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# ── Hint (SNOW-1649) ────────────────────────────────────────────────────────
+HINT_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A heading with its explanation · tap to open",
+        "context": {
+            "hint_id": "ds-hint-daily-read",
+            "label": "Avalanche danger · 14 days",
+            "label_short": "Avalanche danger · 7 days",
+            "body": (
+                "Each column is one day, and its height is all 149 regions. The "
+                "colours show how many regions the provider rated at each danger "
+                "level."
+            ),
+        },
+    },
+    {
+        "caption": "A Munter rate · with a link to Help",
+        "context": {
+            "hint_id": "ds-hint-munter",
+            "label": "M3.7",
+            "body": (
+                "Munter is the standard unit for moving in the mountains. One unit "
+                "is 1 km along, or 100 m up or down. Your rate is units an hour: "
+                "textbook 4 up and 10 down on skis."
+            ),
+            "link_url": "/help/#help-topic-munter",
+            "link_label": "How Munter works",
+        },
+    },
+)
+
+
 # ── Form field (SNOW-672) ───────────────────────────────────────────────────
 # A real Django form rather than a SimpleNamespace, because the partial
 # renders the widget: ``{{ field }}`` has to produce an <input>, not a repr.
@@ -1563,8 +1595,31 @@ def _explorer_day(**figures: Any) -> SimpleNamespace:
 
 EXPLORER_DAY_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "Recorded — the file's track name, and the key",
-        "context": {"analysis": _explorer_day(), "file_name": ""},
+        "caption": "Recorded — the file's track name, and the key with Munter",
+        "context": {
+            # SNOW-1649: Munter on this variant only, so the library page
+            # holds each hint id once.
+            "analysis": _explorer_day(
+                key=[
+                    {"kind": "lift", "count": 5, "height_m": 1952, "speed": None},
+                    {
+                        "kind": "climb",
+                        "count": 5,
+                        "height_m": 863,
+                        "speed": 471.0,
+                        "munter": 7.1,
+                    },
+                    {
+                        "kind": "descent",
+                        "count": 8,
+                        "height_m": 3283,
+                        "speed": 9.4,
+                        "munter": 24.0,
+                    },
+                ]
+            ),
+            "file_name": "",
+        },
     },
     {
         "caption": "No track name — the file's own name",
@@ -1646,37 +1701,41 @@ def _leg(kind: str, number: int, **figures: Any) -> dict[str, Any]:
         "descent_m": 0.0,
         "duration_hm": None,
         "moving_hm": None,
+        "leg_hm": None,
         "speed": None,
+        "munter": None,
         **figures,
     }
 
 
 EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": "A descent — its drop, distance, moving time and speed",
+        "caption": "A descent — its drop, distance, leg time, speed and Munter",
         "context": {
             "row": _leg(
                 "descent",
                 1,
                 distance_km=2.7,
                 descent_m=466.0,
-                moving_hm={"hours": "0", "minutes": "06"},
+                leg_hm={"hours": "0", "minutes": "06"},
                 speed=26.8,
+                munter=73.0,
             ),
             "index": 0,
             "shown": True,
         },
     },
     {
-        "caption": "A climb — its gain and vertical metres an hour",
+        "caption": "A climb — its gain, vertical metres an hour and Munter",
         "context": {
             "row": _leg(
                 "climb",
                 3,
                 distance_km=2.3,
                 ascent_m=410.0,
-                moving_hm={"hours": "1", "minutes": "05"},
+                leg_hm={"hours": "1", "minutes": "05"},
                 speed=378.0,
+                munter=5.9,
             ),
             "index": 6,
             "shown": True,
@@ -1744,8 +1803,9 @@ EXPLORER_LEG_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
                 4,
                 distance_km=2.7,
                 descent_m=466.0,
-                moving_hm={"hours": "0", "minutes": "06"},
+                leg_hm={"hours": "0", "minutes": "06"},
                 speed=26.8,
+                munter=73.0,
             ),
             "index": 3,
             "shown": True,

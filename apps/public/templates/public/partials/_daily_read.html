@@ -146,31 +146,20 @@ Context:
                         <div>
                             {# The explainer sits behind the title in the native popover the #}
                             {# glossary terms use (.glossary-term/-def), so it is there when  #}
-                            {# the reader wants it (Hugo).                                    #}
+                            {# the reader wants it (Hugo). SNOW-1649 extracted the markup to  #}
+                            {# includes/_hint.html, which the GPX Explorer's Munter uses too. #}
                             <h4 class="text-label font-semibold text-text-1">
-                                <button
-                                    type="button"
-                                    popovertarget="daily-read-hint-{{ country.country }}"
-                                    aria-haspopup="dialog"
-                                    class="glossary-term"
-                                    data-testid="daily-read-hint-term"
-                                >
-                                    <span class="md:hidden">{% trans "Avalanche danger · 7 days" %}</span>
-                                    <span class="hidden md:inline">{% trans "Avalanche danger · 14 days" %}</span>
-                                </button>
-                            </h4>
-                            <span
-                                popover
-                                id="daily-read-hint-{{ country.country }}"
-                                class="glossary-def"
-                                data-testid="daily-read-hint"
-                            >
-                                {% blocktrans trimmed with total=country.total %}
+                                {% trans "Avalanche danger · 14 days" as hint_label %}
+                                {% trans "Avalanche danger · 7 days" as hint_label_short %}
+                                {% blocktrans trimmed asvar hint_body with total=country.total %}
                                     Each column is one day, and its height is all {{ total }} regions. The colours show
                                     how many regions the provider rated at each danger level, and the blue strip under
                                     the dates how many recorded new snow.
                                 {% endblocktrans %}
-                            </span>
+                                {% with hint_id="daily-read-hint-"|add:country.country %}
+                                    {% include "includes/_hint.html" with hint_id=hint_id label=hint_label label_short=hint_label_short body=hint_body term_testid="daily-read-hint-term" def_testid="daily-read-hint" only %}
+                                {% endwith %}
+                            </h4>
                         </div>
                         <ul
                             class="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-text-3"

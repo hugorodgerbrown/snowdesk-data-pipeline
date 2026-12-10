@@ -1,0 +1,48 @@
+{% comment %}
+apps/public/templates/public/help/_topic_munter.html — "Munter pace" panel body.
+
+Content partial for the help page (SNOW-1649); included via the
+body_template parameter of includes/_collapsible_panel.html. Rendered for
+every visitor. Every Munter figure in the GPX Explorer is a hint
+(templates/explorer/partials/_munter_hint.html) whose "How Munter works"
+links here, to #help-topic-munter, so this is a navigation target.
+
+What a unit is, the textbook rates with a worked example, how a rate is
+read from a recording (leg time: breathers in, stops of ten minutes or
+more and lift rides out; track/speeds.py), and what Munter cannot know.
+The worked example is a real SAC tour's figures (5.2 km, 1,320 m up).
+{% endcomment %}
+{% load i18n %}
+<div class="text-sm leading-prose text-text-2">
+    <p class="mb-3 last:mb-0" data-testid="help-munter-unit">
+        {% blocktrans trimmed %}
+            Munter is the unit mountain guides use to plan how long a day will take, named after the Swiss guide Werner
+            Munter. One unit is a kilometre along the ground, or 100 metres up or down. Divide a route&rsquo;s units by
+            a rate, in units an hour, and you have its time.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-munter-rates">
+        {% blocktrans trimmed %}
+            The textbook rates on skis are 4 going up, flat stretches included, and 10 coming down. On foot they are 4
+            up and 6 on the flat or down. A climb of 1,320 metres over 5.2 kilometres is 5.2 + 13.2 = 18.4 units: 4h36m
+            at 4, and 5h00m at 3.7.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-munter-recording">
+        {% blocktrans trimmed %}
+            The GPX Explorer reads a rate from a recording. Each climb and descent is timed from its start to its end,
+            so breathers and short pauses count, as they do on a real day. Stops of ten minutes or more and lift rides
+            do not: add your transitions and breaks to a plan yourself. A rate beside the speed, such as
+            &ldquo;M4.2&rdquo;, is that leg&rsquo;s units an hour; in the day&rsquo;s summary it is every climb, or
+            every descent, together.
+        {% endblocktrans %}
+    </p>
+    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "What it cannot tell you" %}</h3>
+    <p class="mb-3 last:mb-0" data-testid="help-munter-limits">
+        {% blocktrans trimmed %}
+            Munter knows distance and height, not snow. Breaking trail, crust, a slow group, route finding and the
+            weather all change a day. A rate from a lift-served day&rsquo;s short climbs is quicker than you will hold
+            on a long tour. Treat a time as an estimate, and set a turn-around time as well.
+        {% endblocktrans %}
+    </p>
+</div>

@@ -253,7 +253,7 @@ def _structured_data(canonical_url: str) -> str:
         "featureList": [
             str(_("View a GPX track on a winter topographic map of the Alps")),
             str(_("Split a ski day into lifts, climbs, descents and stops")),
-            str(_("Climbing speed in m/h and descent speed in km/h")),
+            str(_("Climbing speed in m/h, descent speed in km/h, and Munter rates")),
             str(_("Elevation profile and timeline of the day")),
             str(_("Trim the first or last leg and download the GPX")),
         ],

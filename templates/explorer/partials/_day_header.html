@@ -5,7 +5,7 @@ the top of the result (Hugo's mockup, 23 Nov 2026).
 
     suuntoapp-DownhillSkiing-2026-03-13T09-18-26Z            ( Start again )
     13 March 2026 · 35.1 km · 7h 42m
-    ● 4 lifts 1,952 m   ● 5 climbs 863 m · 549 m/h   ● 7 descents 3,937 m · 11 km/h
+    ● 5 lifts 1,952 m   ● 5 climbs 863 m · 471 m/h · M7.1   ● 8 descents 3,283 m · 9 km/h · M24
 
 The title is the file's own: the track's name, or the file's name with no
 track name, or "Your route" (Hugo: "the title should come from the file").
@@ -14,7 +14,9 @@ The date and the time are a recording's only.
 The third line is the map's key: a dot in each kind's colour on the map
 and the profile, then the legs of that kind, their height (a lift's and a
 climb's gain, a descent's drop; Analysis.key) and, on a recorded day, the
-day's speed for them (track/speeds.py).
+day's speed and Munter rate for them (track/speeds.py), both over leg
+time. SNOW-1649: the rate is a hint (partials/_munter_hint.html), "M7.1"
+dotted-underlined, explaining Munter and linking to Help.
 
 Start again clears the result and puts the empty page, with its drop
 zone, back (static/js/explorer.js, ``data-action="start-again"``).
@@ -129,6 +131,12 @@ Context:
                                 {% blocktrans trimmed with speed=entry.speed|floatformat:0 %}{{ speed }}
                                     km/h{% endblocktrans %}
                             {% endif %}
+                        {% endif %}
+                        {% if entry.munter is not None %}
+                            ·
+                            {% with hint_id="munter-day-"|add:entry.kind %}
+                                {% include "explorer/partials/_munter_hint.html" with munter=entry.munter hint_id=hint_id only %}
+                            {% endwith %}
                         {% endif %}
                     </span>
                 </li>

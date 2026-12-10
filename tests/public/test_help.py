@@ -72,6 +72,7 @@ ALWAYS_ON_TESTIDS = [
     "help-topic-favourites",
     "help-topic-observations",
     "help-topic-routes",
+    "help-topic-munter",
     "help-topic-downloads",
     "help-topic-accounts",
     "help-topic-claude",
@@ -154,7 +155,8 @@ class TestHelpTopicAnchorsAndFilter:
 
         SNOW-1377 took the problem-terrain topic's flag off, so it is in
         both counts. The map key topic (3 Nov 2026) is in both as well, and
-        so is "Use Snowdesk in Claude" (17 Nov 2026).
+        so is "Use Snowdesk in Claude" (17 Nov 2026), and "Munter pace"
+        (SNOW-1649).
         """
         with (
             override_flag("sync_log", active=gated_on),
@@ -162,7 +164,7 @@ class TestHelpTopicAnchorsAndFilter:
         ):
             content = client.get(reverse("public:help")).content.decode()
         panels = _panel_attrs(content)
-        assert len(panels) == (22 if gated_on else 20)
+        assert len(panels) == (23 if gated_on else 21)
         for attrs in panels:
             assert attrs.get("id") == attrs["data-testid"], attrs
         ids = re.findall(r'\bid="(help-topic-[a-z0-9-]+)"', content)
@@ -391,6 +393,20 @@ class TestHelpPage:
         """
         content = client.get(reverse("public:help")).content
         assert b"help-install-network-toggle" in content
+
+    def test_munter_topic_explains_the_unit_rates_and_limits(
+        self, client: Client
+    ) -> None:
+        """SNOW-1649: the topic every Munter hint links to."""
+        content = client.get(reverse("public:help")).content.decode()
+        topic = _text(content[content.index('id="help-topic-munter"') :])
+        assert (
+            "One unit is a kilometre along the ground, or 100 metres up or down"
+            in topic
+        )
+        assert "5.2 + 13.2 = 18.4 units: 4h36m at 4, and 5h00m at 3.7" in topic
+        assert "Stops of ten minutes or more and lift rides do not" in topic
+        assert "What it cannot tell you" in topic
 
     @override_settings(SITE_BASE_URL="https://snowdesk.example/")
     def test_claude_topic_links_to_the_claude_page(self, client: Client) -> None:

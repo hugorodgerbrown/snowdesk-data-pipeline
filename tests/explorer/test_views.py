@@ -319,6 +319,14 @@ class TestLanding:
 
         assert 'data-domain="gpx.snowdesk.info"' in html
 
+    def test_carries_the_munter_hints(self, explorer: Client) -> None:
+        """SNOW-1649: the shared day reads Munter as the Explorer does."""
+        html = explorer.get(_track_url(_shared())).content.decode()
+
+        assert 'popovertarget="munter-day-climb"' in html
+        assert 'href="https://snowdesk.info/help/#help-topic-munter"' in html
+        _assert_hints_pair_up(html)
+
     @override_flag("map_beyond_switzerland_contours", active=True)
     def test_the_map_is_drawn_past_the_swiss_border(
         self, explorer: Client, settings: Settings
@@ -995,7 +1003,9 @@ class TestDayHeader:
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
 
         key = {
-            kind: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", text)).strip()
+            kind: re.sub(
+                r"\s+", " ", re.sub(r"<[^>]+>", "", _without_popovers(text))
+            ).strip()
             for kind, text in re.findall(
                 r'data-testid="explorer-key-(\w+)">(.*?)</li>', html, re.DOTALL
             )
@@ -1004,8 +1014,9 @@ class TestDayHeader:
         for entry in analyse_gpx(views.EXAMPLE_GPX.read_bytes()).key:
             unit = "m/h" if entry["kind"] == "climb" else "km/h"
             speed = "" if entry["speed"] is None else f" · {entry['speed']:,.0f} {unit}"
+            munter = "" if entry["munter"] is None else f" · M{entry['munter']:g}"
             expected[entry["kind"]] = (
-                f"{entry['count']} {entry['kind']}s {entry['height_m']:,} m{speed}"
+                f"{entry['count']} {entry['kind']}s {entry['height_m']:,} m{speed}{munter}"
             )
         assert key == expected
         assert set(key) == {"lift", "climb", "descent"}
@@ -1132,7 +1143,7 @@ class TestLegCards:
         assert 'data-testid="explorer-leg-hint"' in html
 
     def test_the_first_descent_reads_as_the_mockup(self, explorer: Client) -> None:
-        """The card reads 'Leg 1 · Descent · 472 m' over 'km · time · km/h'."""
+        """The card reads 'Leg 1 · Descent · 472 m' over 'km · time · km/h · M'."""
         html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
         row = analyse_gpx(views.EXAMPLE_GPX.read_bytes()).breakdown[0]
 
@@ -1153,8 +1164,9 @@ class TestLegCards:
             f"Leg 1 · Descent · {round(row['descent_m']):,} m"
         )
         assert re.fullmatch(
-            rf"{row['distance_km']} km · \d+ min · {row['speed']:.0f} km/h",
-            _words(meta.group(1)),
+            rf"{row['distance_km']} km · \d+ min · {row['speed']:.0f} km/h"
+            rf" · M{row['munter']:g}",
+            _words(_without_popovers(meta.group(1))),
         )
 
     def test_a_lift_reads_its_gain_and_ride(self, explorer: Client) -> None:
@@ -1254,6 +1266,74 @@ class TestLegCards:
 
         assert "js/route_cursor_core.js" not in html
         assert "js/route_cursor_map_core.js" not in html
+
+
+def _assert_hints_pair_up(html: str) -> None:
+    """Assert every Munter hint's popover id is on the page exactly once."""
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    targets = re.findall(r'popovertarget="(munter-[^"]+)"', html)
+    assert targets
+    assert len(targets) == len(set(targets))
+    for target in targets:
+        assert ids.count(target) == 1, target
+
+
+@pytest.mark.django_db
+class TestMunterHints:
+    """SNOW-1649: every Munter rate is a hint, read over leg time."""
+
+    def test_the_day_key_and_every_leg_card_carry_a_hint(
+        self, explorer: Client
+    ) -> None:
+        """Climbs and descents in the key, and each leg with a rate."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
+
+        assert 'popovertarget="munter-day-climb"' in html
+        assert 'popovertarget="munter-day-descent"' in html
+        assert 'popovertarget="munter-day-lift"' not in html
+        with_rate = [i for i, row in analysis.legs if row["munter"] is not None]
+        assert len(with_rate) > 3
+        for index in with_rate:
+            assert f'popovertarget="munter-leg-{index}"' in html
+        _assert_hints_pair_up(html)
+
+    def test_a_hint_explains_munter_and_links_to_help_on_the_main_site(
+        self, explorer: Client
+    ) -> None:
+        """The popover defines a unit and links to the Help topic."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+
+        popover = re.search(
+            r'<span\s+popover\s+id="munter-day-climb"(.*?)</span>', html, re.DOTALL
+        )
+        assert popover is not None
+        assert "One unit is 1 km along, or 100 m up or down." in popover.group(1)
+        assert 'href="https://snowdesk.info/help/#help-topic-munter"' in popover.group(
+            1
+        )
+        assert "How Munter works" in popover.group(1)
+        assert 'class="glossary-term"' in html
+
+    def test_a_climb_card_shows_its_leg_time(self, explorer: Client) -> None:
+        """Leg time, not moving time: breathers in, the stop at the top out."""
+        html = _post(explorer, {"gpx": _verbier_file()}).content.decode()
+        analysis = analyse_gpx(views.EXAMPLE_GPX.read_bytes())
+        index, row = next(
+            (i, r)
+            for i, r in analysis.legs
+            if r["kind"] == "climb" and r["leg_hm"] != r["moving_hm"] and r["stop_s"]
+        )
+
+        card = re.search(
+            rf'data-leg-card="{index}"(.*?)data-action="clear-leg"', html, re.DOTALL
+        )
+        assert card is not None
+        text = _words(_without_popovers(card.group(1)))
+        leg_time = f"{int(row['leg_hm']['minutes'])} min"
+        assert leg_time in text
+        assert f"{int(row['moving_hm']['minutes'])} min" not in text
+        assert row["leg_s"] < row["duration_s"]
 
 
 @pytest.mark.django_db
@@ -1490,6 +1570,15 @@ def _words(fragment: str) -> str:
     """
     text = " ".join(re.sub(r"<[^>]+>", " ", fragment).split())
     return text.removeprefix("· ")
+
+
+def _without_popovers(fragment: str) -> str:
+    """Return a fragment with each hint's popover dropped (SNOW-1649).
+
+    The popover is in the markup but not in the line: it shows only when
+    its term is tapped.
+    """
+    return re.sub(r"<span\s+popover\b.*?</span>", "", fragment, flags=re.DOTALL)
 
 
 def _leg_cards(html: str) -> list[str]:
