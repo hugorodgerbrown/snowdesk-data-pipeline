@@ -125,6 +125,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         if getattr(load_command_class(app, name), "mcp_runnable", False)
     )
     assert runnable == [
+        "backfill_forecast_history",
         "backfill_route_slope_samples",
         "backfill_trip_slope_samples",
         "backfill_weather",
