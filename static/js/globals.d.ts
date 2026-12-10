@@ -240,6 +240,7 @@ interface Window {
   pwaMeetingPlaceCore: any;
   /** static/js/alerts_optin_core.js — can this device take a bulletin alert (SNOW-1325). */
   pwaAlertsOptinCore: any;
+  pwaPaceStepperCore: any;
   /** SNOW-1513: static/js/alerts_optin.js — the Turn on operation, for the first-launch card. */
   pwaAlertsOptin: { enable(): Promise<boolean> };
   /** SNOW-1513: static/js/pwa_install_core.js — when Snowdesk may ask to be installed. */

@@ -37,6 +37,7 @@ from apps.routes.services.edits import (
 )
 from apps.routes.services.lift_kinds import enqueue_lift_kinds, run_lift_kinds
 from apps.trips.models import Trip
+from apps.trips.services.pace import refresh_trip_pace
 from apps.trips.services.slope import enqueue_trip_slope_sampling
 
 if TYPE_CHECKING:
@@ -95,7 +96,7 @@ def edit_tour(
             made.
 
     """
-    return edit_recording(
+    result = edit_recording(
         Trip,
         _organised_tour_pk(user, uuid),
         enqueue_walk=enqueue_trip_slope_sampling,
@@ -103,6 +104,9 @@ def edit_tour(
         cut_m=cut_m,
         kept=kept,
     )
+    # SNOW-1650: here, not in the generic editor, which imports no trips.
+    refresh_trip_pace(result.route)
+    return result
 
 
 def restore_tour(user: "User", uuid: UUID) -> EditResult:
@@ -120,11 +124,13 @@ def restore_tour(user: "User", uuid: UUID) -> EditResult:
         apps.routes.services.edits.RouteEditError: When it was never edited.
 
     """
-    return restore_recording(
+    result = restore_recording(
         Trip,
         _organised_tour_pk(user, uuid),
         enqueue_walk=enqueue_trip_slope_sampling,
     )
+    refresh_trip_pace(result.route)  # SNOW-1650
+    return result
 
 
 @task()

@@ -29,6 +29,7 @@ Implements the account flow built around Django's TimestampSigner:
   time_zone_view      POST — save, fill or decline the account's time zone
                             (SNOW-1551): the settings select, and the sign-in
                             notice's fetch() actions.
+  pace_view           POST — save or clear the pace set by hand (SNOW-1650).
   delete_account      POST — HTMX: hard-delete the account and redirect to the
                             account-deleted page.
   account_deleted_view
@@ -62,6 +63,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
@@ -91,11 +93,13 @@ from apps.core.decorators import require_htmx
 from apps.core.http import nested_origin_url
 from apps.core.services.request_log import capture as capture_request_log
 from apps.suunto.views import devices_context as suunto_devices_context
+from apps.trips.services.pace import personal_pace
 
 from . import alert_views
 from .forms import (
     ChangeEmailForm,
     EmailForm,
+    PaceForm,
     PasswordSignInForm,
     RegisterForm,
     SnowdeskSetPasswordForm,
@@ -1250,6 +1254,9 @@ def settings_view(request: HttpRequest) -> HttpResponse:
         suunto_devices_enabled, suunto_connection
                          — the Connected devices group (SNOW-1535), present
                            only with the ``suunto_route_sync`` flag.
+        pace, pace_form  — the "Your pace" group (SNOW-1650): the Up and
+                           Down rows (``personal_pace``), and the editor's
+                           form when ``?edit=pace`` asks for it.
 
     Args:
         request: Incoming HTTP request.
@@ -1262,7 +1269,12 @@ def settings_view(request: HttpRequest) -> HttpResponse:
         return redirect("accounts:sign_in")
 
     account = _get_account(request)
-    context = _settings_context(request, request.user, account)
+    context = _settings_context(
+        request,
+        request.user,
+        account,
+        edit_pace=request.GET.get("edit") == _PACE_EDIT_VALUE,
+    )
     context["time_zone_saved"] = request.GET.get(_TIME_ZONE_SAVED_PARAMETER) == "1"
     return render(request, "accounts/settings.html", context)
 
@@ -1272,8 +1284,11 @@ def _settings_context(
     user: UserType,
     account: Account | None,
     time_zone_form: TimeZoneForm | None = None,
+    *,
+    edit_pace: bool = False,
+    pace_form: PaceForm | None = None,
 ) -> dict[str, Any]:
-    """Build the settings page's context, shared with ``time_zone_view``.
+    """Build the settings page's context, shared with the settings POSTs.
 
     Args:
         request: The incoming request, from a signed-in user.
@@ -1281,6 +1296,9 @@ def _settings_context(
         account: The user's Account, or None for staff without one.
         time_zone_form: A bound form to re-render with its errors, or None
             for one showing the saved zone.
+        edit_pace: Render "Your pace" as its editor (``?edit=pace``).
+        pace_form: A bound pace form to re-render with its errors; it
+            opens the editor.
 
     Returns:
         The context ``accounts/settings.html`` renders.
@@ -1298,6 +1316,17 @@ def _settings_context(
                 initial={"time_zone": account_zone(account).key}
             )
         context["time_zone_form"] = time_zone_form
+        # SNOW-1650: "Your pace", read on each visit (a few small rows).
+        pace = personal_pace(account)
+        context["pace"] = pace
+        if pace_form is None and edit_pace:
+            pace_form = PaceForm(
+                initial={
+                    "up": Decimal(str(pace["up"]["munter"])),
+                    "down": Decimal(str(pace["down"]["munter"])),
+                }
+            )
+        context["pace_form"] = pace_form
     # SNOW-939: the Alerts group, flag-gated and only for a user with an
     # Account profile (the preferences live on it).
     if account is not None and alert_views.alerts_enabled(request):
@@ -1343,6 +1372,64 @@ def _time_zone_fetch(account: Account, action: str, name: str | None) -> HttpRes
         account.time_zone_declined = zone
         account.save(update_fields=["time_zone_declined", "updated_at"])
     return HttpResponse(status=204)
+
+
+# SNOW-1650: ``?edit=pace`` opens "Your pace" as its editor, and ``#pace``
+# is the group's anchor, where a save or Cancel lands.
+_PACE_EDIT_VALUE = "pace"
+_PACE_ANCHOR = "#pace"
+
+
+@require_POST
+def pace_view(request: HttpRequest) -> HttpResponse:
+    """Save or clear the pace the signed-in account set by hand (SNOW-1650).
+
+    ``action=save`` stores both Munter rates from ``PaceForm``, which wins
+    over the recorded pace until cleared. ``action=clear`` ("Use my days")
+    clears both, so the recorded pace, or the textbook one, shows again.
+    Either redirects to the settings page's "Your pace" group. An invalid
+    rate re-renders the page with the editor open and the error, and a
+    ``400``.
+
+    Anonymous requests redirect to sign-in; a signed-in user with no Account
+    (staff) gets a ``400``, as there is nowhere to save a pace.
+
+    Args:
+        request: Incoming HTTP request.
+
+    Returns:
+        A redirect, or a ``400`` response.
+
+    """
+    if not request.user.is_authenticated:
+        return redirect("accounts:sign_in")
+    account = _get_account(request)
+    if account is None:
+        return HttpResponse(status=400)
+
+    action = request.POST.get("action", "")
+    if action == "clear":
+        account.pace_up_munter = None
+        account.pace_down_munter = None
+        account.save(update_fields=["pace_up_munter", "pace_down_munter", "updated_at"])
+        logger.info("Pace cleared: account=%s", account.pk)
+        return redirect(f"{reverse('accounts:settings')}{_PACE_ANCHOR}")
+    form = PaceForm(request.POST)
+    if action == "save" and form.is_valid():
+        account.pace_up_munter = form.cleaned_data["up"]
+        account.pace_down_munter = form.cleaned_data["down"]
+        account.save(update_fields=["pace_up_munter", "pace_down_munter", "updated_at"])
+        logger.info("Pace set: account=%s", account.pk)
+        return redirect(f"{reverse('accounts:settings')}{_PACE_ANCHOR}")
+    if action != "save":
+        form.is_valid()
+        form.add_error(None, _lazy("That change could not be saved."))
+    return render(
+        request,
+        "accounts/settings.html",
+        _settings_context(request, request.user, account, pace_form=form),
+        status=400,
+    )
 
 
 @require_POST

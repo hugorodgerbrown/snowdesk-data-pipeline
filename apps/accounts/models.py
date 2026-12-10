@@ -19,10 +19,12 @@ Keep business logic out of models — put it in apps/accounts/services/ instead.
 from __future__ import annotations
 
 import logging
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -265,6 +267,33 @@ class Account(BaseModel):
         blank=True,
         validators=[validate_zone],
         help_text="Browser zone the reader declined to switch to.",
+    )
+
+    # SNOW-1650: the pace the account set by hand, as Munter rates. Null is
+    # "not set": apps.trips.services.pace.personal_pace then reads the
+    # account's recorded days, or the textbook rates. A set rate wins and
+    # recordings never overwrite it; "Use my days" clears both.
+    pace_up_munter = models.DecimalField(
+        max_digits=3,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[
+            MinValueValidator(Decimal("1.0")),
+            MaxValueValidator(Decimal("20.0")),
+        ],
+        help_text="Climbing pace set by hand, Munter units an hour. Null: not set.",
+    )
+    pace_down_munter = models.DecimalField(
+        max_digits=3,
+        decimal_places=1,
+        null=True,
+        blank=True,
+        validators=[
+            MinValueValidator(Decimal("1.0")),
+            MaxValueValidator(Decimal("20.0")),
+        ],
+        help_text="Descending pace set by hand, Munter units an hour. Null: not set.",
     )
 
     objects = AccountManager()

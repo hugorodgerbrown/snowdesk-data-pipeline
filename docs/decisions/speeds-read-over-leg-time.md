@@ -1,6 +1,6 @@
 ---
 name: speeds-read-over-leg-time
-description: Speeds and Munter rates (track.speeds row_munter) read over leg time — breathers in, stops of 10 min and lifts out
+description: Speeds, Munter rates and personal pace (track.speeds, track.pace) read over leg time — breathers in, stops of 10 min and lifts out
 status: current
 last-reviewed: 2026-12-10
 ---
@@ -45,3 +45,11 @@ and breaks you expect on top of the time.
   is read over.
 - A rate from a lift-served day's short climbs is quicker than a long tour
   will hold. Help's "Munter pace" topic says so.
+- A personal pace (SNOW-1650, `apps/trips/services/pace.py`) is read the
+  same way, from each recorded trip's pace record (`Trip.pace`), so Settings
+  and the Explorer agree. It reads only legs of 100 m or more over ten
+  minutes or more, the latest ten touring days, one per date, and stands
+  once two days and 500 m hold it. Down reads only days with no lift ride:
+  a piste descent is far quicker than a descent you skinned up for. A rate
+  set by hand wins until "Use my days" clears it, since someone may know
+  their pace without recording a day.

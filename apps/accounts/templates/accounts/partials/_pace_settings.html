@@ -1,0 +1,195 @@
+{% load i18n components %}
+{% comment %}
+apps/accounts/templates/accounts/partials/_pace_settings.html — Settings'
+"Your pace" group (SNOW-1650; Hugo's board personal-pace/edit-pace).
+
+    YOUR PACE
+    ┌──────────────────────────────────────────────┐
+    │ Up                                           │
+    │ M3.7 · 250 m/h · 2 days                      │
+    │ Down                                         │
+    │ M10 · 670 m/h · default                      │
+    │ Use my days · M3.7                     Edit  │
+    └──────────────────────────────────────────────┘
+
+Two rows, Up and Down, from apps.trips.services.pace.personal_pace: the
+Munter rate as a hint (explorer/partials/_munter_hint.html, the same as
+GPX Explorer's), its m/h, and where it comes from: "yours" (set by hand,
+which wins and recordings never overwrite), "N days" (recorded, once it
+stands) or "default" (the textbook 4 up, 10 down). A set rate's m/h is an
+estimate at a typical tour's gradient; a recorded one's is real.
+
+"Use my days · M3.7" shows once a row is "yours" and the recorded pace
+stands for it; it posts ``action=clear`` to accounts:pace, which clears
+both. Edit is a link to ``?edit=pace#pace``, which renders the editor:
+both rows as M inputs in steps of 0.1 with Cancel and Save, posting
+``action=save``. static/js/pace_stepper.js draws the − and + (rendered
+here, hidden until it runs) and keeps each "≈ m/h" in step; without it
+the number inputs work alone.
+
+Context:
+    pace      : dict — ``personal_pace(account)``.
+    pace_form : PaceForm or None — the editor's form; None shows the rows.
+    csrf_token: passed through, as the include is `only`.
+{% endcomment %}
+<section
+    id="pace"
+    aria-labelledby="settings-group-pace"
+    class="mt-8 scroll-mt-20"
+    data-testid="settings-pace"
+>
+    {% trans "Your pace" as t_group_pace %}
+    {% include "includes/_eyebrow.html" with text=t_group_pace heading_id="settings-group-pace" data_testid="settings-group-pace" class_extra="mb-3" %}
+    {% card padding="p-0" extra="overflow-hidden divide-y divide-border" %}
+    {% if pace_form %}
+        <form
+            method="post"
+            action="{% url 'accounts:pace' %}"
+            class="divide-y divide-border"
+            data-pace-editor
+            data-testid="pace-editor"
+        >
+            {% csrf_token %}
+            <input type="hidden" name="action" value="save">
+            {% trans "Slower" as minus_label %}
+            {% trans "Faster" as plus_label %}
+            {% for field in pace_form %}
+                <div class="flex items-center justify-between gap-4 p-4" data-pace-row>
+                    <div class="min-w-0">
+                        <h3 class="text-sm font-semibold text-text-1">
+                            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        </h3>
+                        <p class="text-sm text-accent tabular-nums">
+                            {% if field.name == "up" %}
+                                {% blocktrans trimmed with mph=pace.up.m_per_h %}
+                                    ≈ <span data-pace-mph>{{ mph }}</span> m/h
+                                {% endblocktrans %}
+                            {% else %}
+                                {% blocktrans trimmed with mph=pace.down.m_per_h %}
+                                    ≈ <span data-pace-mph>{{ mph }}</span> m/h
+                                {% endblocktrans %}
+                            {% endif %}
+                        </p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-1 rounded-pill border border-border px-1">
+                        <button
+                            type="button"
+                            class="{% icon_button_classes %}"
+                            aria-label="{{ minus_label }}"
+                            data-pace-step="-1"
+                            hidden
+                        >
+                            {% include "includes/_icon_minus.html" only %}
+                        </button>
+                        <span class="text-sm font-semibold text-text-1" aria-hidden="true">M</span>
+                        <input
+                            type="number"
+                            name="{{ field.html_name }}"
+                            id="{{ field.id_for_label }}"
+                            value="{{ field.value|default_if_none:'' }}"
+                            step="0.1"
+                            min="1"
+                            max="20"
+                            inputmode="decimal"
+                            required
+                            class="w-14 bg-transparent text-center text-sm font-semibold text-text-1 tabular-nums"
+                            data-pace-input
+                        >
+                        <button
+                            type="button"
+                            class="{% icon_button_classes %}"
+                            aria-label="{{ plus_label }}"
+                            data-pace-step="1"
+                            hidden
+                        >
+                            {% include "includes/_icon_plus.html" only %}
+                        </button>
+                    </div>
+                </div>
+                {% if field.errors %}
+                    <ul class="space-y-0.5 px-4 py-2">
+                        {% for error in field.errors %}<li class="text-xs text-form-error">
+                                {{ field.label }}: {{ error }}
+                            </li>{% endfor %}
+                    </ul>
+                {% endif %}
+            {% endfor %}
+            {% if pace_form.non_field_errors %}
+                <ul class="space-y-0.5 px-4 py-2">
+                    {% for error in pace_form.non_field_errors %}<li class="text-xs text-form-error">
+                            {{ error }}
+                        </li>{% endfor %}
+                </ul>
+            {% endif %}
+            <div class="flex justify-end gap-2 p-4">
+                {% trans "Cancel" as cancel_label %}
+                {% url 'accounts:settings' as settings_href %}
+                {% with cancel_href=settings_href|add:"#pace" %}
+                    {% include "includes/_button.html" with label=cancel_label href=cancel_href variant="ghost" size="compact" %}
+                {% endwith %}
+                {% trans "Save" as save_label %}
+                {% include "includes/_button.html" with label=save_label button_type="submit" size="compact" %}
+            </div>
+        </form>
+    {% else %}
+        {% for direction, row in pace.items %}
+            <div class="p-4" data-testid="pace-{{ direction }}">
+                <h3 class="text-sm font-semibold text-text-1">
+                    {% if direction == "up" %}
+                        {% trans "Up" %}
+                    {% else %}
+                        {% trans "Down" %}
+                    {% endif %}
+                </h3>
+                <p class="text-sm text-text-2 tabular-nums" data-testid="pace-{{ direction }}-figures">
+                    {% with hint_id="munter-pace-"|add:direction %}
+                        {% include "explorer/partials/_munter_hint.html" with munter=row.munter hint_id=hint_id only %}
+                    {% endwith %}
+                    ·
+                    {% blocktrans trimmed with mph=row.m_per_h %}{{ mph }} m/h{% endblocktrans %}
+                    ·
+                    {% if row.source == "yours" %}
+                        {% trans "yours" %}
+                    {% elif row.source == "days" %}
+                        {% blocktrans trimmed count days=row.days %}{{ days }} day{% plural %}{{ days }}
+                            days{% endblocktrans %}
+                    {% else %}
+                        {% trans "default" %}
+                    {% endif %}
+                </p>
+            </div>
+        {% endfor %}
+        <div class="flex items-center justify-between gap-2 p-4">
+            {% if pace.up.source == "yours" and pace.up.recorded or pace.down.source == "yours" and pace.down.recorded %}
+                <form method="post" action="{% url 'accounts:pace' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="clear">
+                    {% if pace.up.source == "yours" and pace.up.recorded %}
+                        {% blocktrans trimmed asvar use_days_label with rate=pace.up.recorded.munter|floatformat:"-1" %}
+                            Use my days · M{{ rate }}
+                        {% endblocktrans %}
+                    {% else %}
+                        {% blocktrans trimmed asvar use_days_label with rate=pace.down.recorded.munter|floatformat:"-1" %}
+                            Use my days · M{{ rate }}
+                        {% endblocktrans %}
+                    {% endif %}
+                    <button
+                        type="submit"
+                        class="text-sm font-semibold text-accent hover:underline"
+                        data-testid="pace-use-days"
+                    >
+                        {{ use_days_label }}
+                    </button>
+                </form>
+            {% else %}
+                <span></span>
+            {% endif %}
+            {% trans "Edit" as edit_label %}
+            {% url 'accounts:settings' as settings_href %}
+            {% with edit_href=settings_href|add:"?edit=pace#pace" %}
+                {% include "includes/_button.html" with label=edit_label href=edit_href variant="ghost" size="compact" %}
+            {% endwith %}
+        </div>
+    {% endif %}
+    {% endcard %}
+</section>

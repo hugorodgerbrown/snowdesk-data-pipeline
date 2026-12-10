@@ -10,6 +10,7 @@ URL map
 /account/                             hub                   301 → /map/?panel=favourites
 /account/settings/                    settings               GET  — settings (authed)
 /account/settings/time-zone/          time_zone              POST — SNOW-1551
+/account/settings/pace/               pace                   POST — SNOW-1650
 /account/favourites/                  favourites            301 → /map/?panel=favourites
 /account/observations/                observations           301 → /map/?panel=reports
 /account/routes/                      routes                 301 → /map/?panel=routes
@@ -65,6 +66,8 @@ urlpatterns = [
     path("settings/", views.settings_view, name="settings"),
     # SNOW-1551: the settings select and the sign-in notice's actions.
     path("settings/time-zone/", views.time_zone_view, name="time_zone"),
+    # SNOW-1650: "Your pace" — save the rates set by hand, or clear them.
+    path("settings/pace/", views.pace_view, name="pace"),
     # SNOW-803: the three account list pages were second renderings of
     # sheets the map already has (docs/decisions/two-documents-and-a-map.md).
     # Each URL stays as a permanent redirect to the map with the matching

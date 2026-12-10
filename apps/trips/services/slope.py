@@ -59,6 +59,7 @@ from apps.routes.services.slope_segments import (
 )
 from apps.routes.services.track_render import store_terrain
 from apps.trips.models import Trip
+from apps.trips.services.pace import refresh_trip_pace
 from track.timing import same_geometry
 
 logger = logging.getLogger(__name__)
@@ -143,6 +144,8 @@ def _walk_and_store(trip: Trip) -> str:
             return "stale"
         # SNOW-1309: the record and its render, written together.
         store_terrain(trip, samples)
+        # SNOW-1650: the pace record reads the terrain's heights.
+        refresh_trip_pace(trip)
     logger.info(
         "trip slopes sampled: pk=%s uuid=%s segments=%d unknown=%d",
         trip.pk,
@@ -227,6 +230,7 @@ def backfill_trip_slopes_task(
     if inherited is not None:
         # SNOW-1309: the record and its render, written together.
         store_terrain(trip, inherited)
+        refresh_trip_pace(trip)  # SNOW-1650
         return "copied"
     if backing_off(TILE_ORIGIN):
         # The copy above needs no origin; only a walk waits out the breaker.

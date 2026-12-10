@@ -482,6 +482,19 @@ class Trip(BaseModel):
             "condition as started_at; the pair is read together."
         ),
     )
+    # SNOW-1650: the day's pace record (track/pace.py), rebuilt by
+    # apps.trips.services.pace.refresh_trip_pace whenever the recording,
+    # its terrain or its render changes. Null for a plan and an untimed
+    # tour; personal_pace reads the organiser's records.
+    pace = models.JSONField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The recorded day's pace record: lift rides, and Munter units, "
+            "leg time and height for its climbs and descents (track/pace.py). "
+            "Null for a plan or an untimed tour."
+        ),
+    )
     gpx_creator = models.CharField(
         max_length=64,
         blank=True,
