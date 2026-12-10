@@ -520,6 +520,8 @@ def apply_persistence(
         previous: That country's candidates from the run the day before.
 
     """
+    if not found:
+        return
     earlier = list(previous)
     for item in found:
         best: StormCandidate | None = None
