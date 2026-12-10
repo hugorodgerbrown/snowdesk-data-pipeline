@@ -158,8 +158,10 @@ class TestFetchGridPointTask:
             with pytest.raises(OpenMeteoThrottled, match="throttled"):
                 fetch_grid_point_task.call(point.pk)
             assert fetch_grid_point_task.call(other.pk) is None
+            # Inside the frozen clock: the breaker is five minutes from NOW,
+            # so read outside it, it has long since closed.
+            assert backing_off(OPEN_METEO)
         assert get.call_count == 1
-        assert backing_off(OPEN_METEO)
         assert not ForecastRecord.objects.exists()
 
     def test_an_outage_opens_the_breaker(self) -> None:
