@@ -17,12 +17,19 @@ from django.db.utils import IntegrityError
 from django.utils import timezone
 
 from apps.weather.exceptions import ImmutableWeatherRowError
-from apps.weather.models import ForecastRecord, GridPoint, SnowOutlook, Weather
+from apps.weather.models import (
+    ForecastRecord,
+    GridPoint,
+    SnowOutlook,
+    StormCandidate,
+    Weather,
+)
 from tests.factories import (
     ForecastRecordFactory,
     GridPointFactory,
     LocationFactory,
     SnowOutlookFactory,
+    StormCandidateFactory,
     WeatherFactory,
 )
 
@@ -392,3 +399,59 @@ class TestForecastRecordOwner:
         )
         assert first.pk != second.pk
         assert ForecastRecord.objects.count() == 2
+
+
+@pytest.mark.django_db
+class TestStormCandidateModel:
+    """The model kit for StormCandidate (SNOW-1642)."""
+
+    def test_to_string_names_the_run_window_pattern_and_resorts(self) -> None:
+        """__str__ delegates to to_string."""
+        candidate = StormCandidateFactory.create(
+            forecast_on=datetime.date(2026, 12, 8),
+            first_day=datetime.date(2026, 12, 9),
+            last_day=datetime.date(2026, 12, 10),
+            pattern=StormCandidate.Pattern.SUEDSTAU,
+        )
+        assert candidate.to_string() == (
+            "StormCandidate(CH 2026-12-08: 12-09..12-10 Südstau, 18 of 41)"
+        )
+        assert str(candidate) == candidate.to_string()
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is -created_at."""
+        assert StormCandidate._meta.ordering == ["-created_at"]
+
+    def test_confirmed_needs_two_runs(self) -> None:
+        """confirmed() and the property agree: two runs or more."""
+        once = StormCandidateFactory.create(runs_seen=1)
+        twice = StormCandidateFactory.create(
+            runs_seen=2, first_day=once.first_day + datetime.timedelta(days=1)
+        )
+        assert list(StormCandidate.objects.confirmed()) == [twice]
+        assert (once.confirmed, twice.confirmed) == (False, True)
+
+    def test_in_country_is_case_blind(self) -> None:
+        """in_country("at") finds the Austrian candidates only."""
+        StormCandidateFactory.create(country="CH")
+        austrian = StormCandidateFactory.create(country="AT")
+        assert list(StormCandidate.objects.in_country("at")) == [austrian]
+
+    def test_one_candidate_per_run_country_and_first_day(self) -> None:
+        """A run holds one window per first day in a country."""
+        candidate = StormCandidateFactory.create()
+        with pytest.raises(IntegrityError):
+            StormCandidateFactory.create(
+                forecast_on=candidate.forecast_on, first_day=candidate.first_day
+            )
+
+    def test_a_deleted_predecessor_leaves_a_null_link(self) -> None:
+        """continues is SET_NULL: deleting the earlier run keeps this one."""
+        earlier = StormCandidateFactory.create(
+            forecast_on=timezone.localdate() - datetime.timedelta(days=1)
+        )
+        later = StormCandidateFactory.create(continues=earlier, runs_seen=2)
+        earlier.delete()
+        later.refresh_from_db()
+        assert later.continues is None
+        assert later.runs_seen == 2

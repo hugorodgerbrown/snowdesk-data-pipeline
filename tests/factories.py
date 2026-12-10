@@ -85,7 +85,13 @@ from apps.regions.services.basemap_tiles import MICRO_BAND, build_blob
 from apps.routes.models import RestZone, Route, RouteShare, SkiSegment, SkiTour
 from apps.social.models import SocialPost
 from apps.trips.models import TrackShare, Trip, TripParticipant
-from apps.weather.models import ForecastRecord, GridPoint, SnowOutlook, Weather
+from apps.weather.models import (
+    ForecastRecord,
+    GridPoint,
+    SnowOutlook,
+    StormCandidate,
+    Weather,
+)
 from track.lifts import ride_ranges_m
 from track.render import build_track_render
 from track.slope_samples import stride_coordinates
@@ -2095,3 +2101,38 @@ class ForecastRecordFactory(factory.django.DjangoModelFactory[ForecastRecord]):
     temperature_min_c = -6.0
     gust_max_kmh = 45.0
     wind_direction_deg = 300.0
+
+
+class StormCandidateFactory(factory.django.DjangoModelFactory[StormCandidate]):
+    """Factory for StormCandidate rows (SNOW-1642): one run's storm window.
+
+    Defaults to an unconfirmed Swiss Nordstau found by today's run, one
+    and two days ahead, bringing 20 cm to 18 of 41 resorts.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = StormCandidate
+
+    country = "CH"
+    forecast_on = factory.LazyFunction(django_timezone.localdate)
+    first_day = factory.LazyAttribute(
+        lambda row: row.forecast_on + datetime.timedelta(days=1)
+    )
+    last_day = factory.LazyAttribute(
+        lambda row: row.first_day + datetime.timedelta(days=1)
+    )
+    pattern = StormCandidate.Pattern.NORDSTAU
+    grid_share = 0.42
+    points_total = 120
+    steering_direction_deg = 330.0
+    freezing_level_drop_m = 300.0
+    resorts_hit = 18
+    resorts_total = 41
+    threshold_cm = 20.0
+    regions = factory.LazyFunction(
+        lambda: [{"region_id": "CH-4115", "name": "Obergoms", "count": 18}]
+    )
+    runs_seen = 1
+    continues = None

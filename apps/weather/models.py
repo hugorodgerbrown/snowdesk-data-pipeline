@@ -19,6 +19,12 @@ Defines the two models the Open-Meteo domain needs:
   point on mountain terrain, about one per 10 km square, forecast once a
   day. Not a ``Location``: nobody visits, names or saves it, so it reaches
   none (``docs/decisions/the-storm-grid-is-not-a-location.md``).
+* ``StormCandidate`` — one storm window ``detect_storms`` found in one
+  country's grid forecast for one run (SNOW-1642): its days, a pattern
+  label, the share of the grid it covers and how many resorts it brings
+  20 cm to. Confirmed once two daily runs in a row have found it. Staff
+  only; nothing is sent from it
+  (``docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md``).
 
 **One row per day, created ahead and refined** (SNOW-1337). Each fetch
 covers today and the six days after it and writes one row for each: a day's
@@ -793,6 +799,174 @@ class ForecastRecord(BaseModel):
         return (
             f"ForecastRecord({owner}, {self.observed_on} at "
             f"D-{self.lead_days}, {snow} cm)"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# StormCandidate (SNOW-1642)
+# ---------------------------------------------------------------------------
+
+# How many daily runs in a row must find a storm before it is confirmed.
+CONFIRMED_RUNS = 2
+
+
+class StormCandidateQuerySet(models.QuerySet["StormCandidate"]):
+    """Custom queryset for StormCandidate."""
+
+    def confirmed(self) -> "StormCandidateQuerySet":
+        """Return the candidates at least two daily runs in a row have found.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(runs_seen__gte=CONFIRMED_RUNS)
+
+    def in_country(self, country: str) -> "StormCandidateQuerySet":
+        """Return one country's candidates.
+
+        Args:
+            country: An ISO-3166-1 alpha-2 code, any case.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(country=country.upper())
+
+
+class StormCandidate(BaseModel):
+    """One storm window found in one country's grid forecast by one run (SNOW-1642).
+
+    Written by ``apps.weather.services.storm_detection.detect_storms``
+    (``detect_storms --commit``), never by hand. A run's day is
+    ``forecast_on``: the UTC day of the grid fetch it reads. A day of the
+    window is stormy when at least ``STORM_BREADTH_SHARE`` of the
+    country's grid points are forecast ``STORM_POINT_SNOW_CM`` or more;
+    consecutive stormy days one to four days ahead make one window.
+
+    Each run reconciles its own candidates for a country as a whole, so a
+    window the forecast later moved or split leaves no stale row.
+    ``continues`` points at the previous day's candidate whose window
+    overlaps this one; ``runs_seen`` counts the runs in that chain, and a
+    candidate is confirmed once it reaches ``CONFIRMED_RUNS``.
+    """
+
+    class Pattern(models.TextChoices):
+        """The weather pattern a storm is labelled with."""
+
+        NORDSTAU = "NORDSTAU", "Nordstau"
+        SUEDSTAU = "SUEDSTAU", "Südstau"
+        WESTLAGE = "WESTLAGE", "Westlage"
+        COLD_FRONT = "COLD_FRONT", "Cold front"
+        OTHER = "OTHER", "Other"
+
+    country = models.CharField(
+        max_length=2,
+        db_index=True,
+        help_text="ISO-3166-1 alpha-2 code of the grid points the storm was found on.",
+    )
+    forecast_on = models.DateField(
+        help_text="The run: the UTC day of the grid forecast this was found in.",
+    )
+    first_day = models.DateField(
+        help_text="The window's first stormy day.",
+    )
+    last_day = models.DateField(
+        help_text="The window's last stormy day, inclusive.",
+    )
+    pattern = models.CharField(
+        max_length=10,
+        choices=Pattern.choices,
+        help_text=(
+            "Cold front when the freezing level drops 800 m or more; "
+            "otherwise named from the steering wind's direction."
+        ),
+    )
+    grid_share = models.FloatField(
+        help_text=(
+            "The largest share (0–1) of the country's grid points forecast "
+            "significant snow on any day of the window."
+        ),
+    )
+    points_total = models.PositiveIntegerField(
+        help_text="The country's grid points the share is out of.",
+    )
+    steering_direction_deg = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The steering wind (from), in degrees: the speed-weighted vector "
+            "mean of the 700 hPa wind over the significant points."
+        ),
+    )
+    freezing_level_drop_m = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The day before's median freezing level less the window's lowest "
+            "daily median, in metres. Null when the day before has none."
+        ),
+    )
+    resorts_hit = models.PositiveIntegerField(
+        help_text="Resorts forecast at least threshold_cm on a day of the window.",
+    )
+    resorts_total = models.PositiveIntegerField(
+        help_text="Resorts in the country with a forecast point.",
+    )
+    threshold_cm = models.FloatField(
+        help_text="The new snow in cm a resort had to reach to count.",
+    )
+    regions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "The avalanche regions the counted resorts lie in: a list of "
+            "{region_id, name, count}, most resorts first."
+        ),
+    )
+    runs_seen = models.PositiveSmallIntegerField(
+        default=1,
+        help_text="How many daily runs in a row have found this storm.",
+    )
+    continues = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="continued_by",
+        help_text="The previous run's candidate this one carries on.",
+    )
+
+    objects = StormCandidateQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["country", "forecast_on", "first_day"],
+                name="storm_candidate_run_window",
+            ),
+        ]
+
+    @property
+    def confirmed(self) -> bool:
+        """Whether at least two daily runs in a row have found this storm."""
+        return self.runs_seen >= CONFIRMED_RUNS
+
+    def to_string(self) -> str:
+        """Return ``StormCandidate(CH 2026-12-10: 12-11..12-12 Nordstau, 18 of 41)``."""
+        return (
+            f"StormCandidate({self.country} {self.forecast_on}: "
+            f"{self.first_day:%m-%d}..{self.last_day:%m-%d} "
+            f"{self.get_pattern_display()}, "
+            f"{self.resorts_hit} of {self.resorts_total})"
         )
 
     def __str__(self) -> str:
