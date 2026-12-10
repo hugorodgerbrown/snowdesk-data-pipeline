@@ -29,6 +29,11 @@ instance loads with its migrations, so the pull starts after them:
    ``RegionDayRating``.
 5. ``weather`` — each place's days, through ``upsert_weather``; a past day
    already recorded here is kept.
+6. The storm grid (SNOW-1657), for the staff storm page: ``grid-points``
+   whole, then ``grid-forecasts`` and ``storm-candidates`` for the window
+   (by run day), through ``apps/data_feed/services/storm_grid.py``. Once
+   ``storm-candidates`` is read to the end, a storm production no longer
+   has for a run it served is removed.
 
 One feed that cannot be read — refused, unreachable, or not served yet
 by the service's release — costs only itself: the feeds after it are
@@ -100,6 +105,14 @@ from apps.data_feed.services.reference import (
     apply_tombstone,
     reference_weather_lookups,
 )
+from apps.data_feed.services.storm_grid import (
+    apply_grid_forecast,
+    apply_grid_point,
+    apply_storm_candidate,
+    candidate_key,
+    grid_point_index,
+    reconcile_candidates,
+)
 from apps.routes.services.ski_network import (
     FAILED as SKI_FAILED,
     OUTCOMES as SKI_OUTCOMES,
@@ -124,8 +137,19 @@ REFERENCE_APPLY: dict[str, Callable[..., str]] = {
     "passes": apply_reference_pass,
     "resorts": apply_reference_resort,
 }
-# The time series, pulled for a window of days.
-SERIES_FEEDS: tuple[str, ...] = ("bulletins", "day-ratings", "weather")
+# The time series, pulled for a window of days. SNOW-1657: the storm grid's
+# records and storms come last, windowed by run day.
+SERIES_FEEDS: tuple[str, ...] = (
+    "bulletins",
+    "day-ratings",
+    "weather",
+    "grid-forecasts",
+    "storm-candidates",
+)
+# The series applied by ``_apply_storm_grid`` rather than page lookups.
+STORM_GRID_SERIES: frozenset[str] = frozenset({"grid-forecasts", "storm-candidates"})
+# SNOW-1657: the storm grid's points, pulled whole (about 740 rows).
+GRID_POINTS_FEED = "grid-points"
 
 # Every outcome each feed can tally, so the register records zeros too.
 FAILED = "failed"
@@ -141,6 +165,9 @@ OUTCOMES: dict[str, tuple[str, ...]] = {
     "bulletins": (CREATED, UPDATED, UNCHANGED, FAILED),
     "day-ratings": (CREATED, UPDATED, UNCHANGED, RECOMPUTED, SKIPPED, FAILED),
     "weather": (CREATED, UPDATED, UNCHANGED, KEPT, SKIPPED, FAILED),
+    "grid-points": (CREATED, UPDATED, UNCHANGED, FAILED),
+    "grid-forecasts": (CREATED, UPDATED, UNCHANGED, SKIPPED, FAILED),
+    "storm-candidates": (CREATED, UPDATED, UNCHANGED, DELETED, FAILED),
     **dict.fromkeys((*SKI_KINDS, *REST_ZONE_KINDS), SKI_OUTCOMES),
 }
 
@@ -193,6 +220,17 @@ def describe_item(
         return lambda item: f"{item['bulletin_id']} {item.get('target_date') or ''}"
     if feed == "day-ratings":
         return lambda item: f"{item['region_code']} {item['date']}"
+    if feed == "grid-points":
+        return lambda item: f"{item['latitude']}, {item['longitude']}"
+    if feed == "grid-forecasts":
+        return lambda item: (
+            f"{item['grid_point'][0]}, {item['grid_point'][1]} · "
+            f"run {item['forecast_on']}, {item['observed_on']}"
+        )
+    if feed == "storm-candidates":
+        return lambda item: (
+            f"{item['country']} run {item['forecast_on']}, from {item['first_day']}"
+        )
     names = places or {}
     return lambda item: (
         f"{item['observed_on']} at "
@@ -202,12 +240,16 @@ def describe_item(
 
 def item_key(item: dict[str, Any]) -> object:
     """Return what names a failed item in the log."""
-    return (
-        item.get("uuid")
-        or item.get("slug")
-        or item.get("bulletin_id")
-        or (item.get("region_code"), item.get("date"))
-    )
+    named = item.get("uuid") or item.get("slug") or item.get("bulletin_id")
+    if named:
+        return named
+    if item.get("region_code"):
+        return (item.get("region_code"), item.get("date"))
+    if item.get("grid_point"):
+        return (item["grid_point"], item.get("forecast_on"), item.get("observed_on"))
+    if item.get("country") and item.get("first_day"):
+        return (item["country"], item.get("forecast_on"), item.get("first_day"))
+    return (item.get("latitude"), item.get("longitude"))
 
 
 class Command(RegisteredCommand):
@@ -319,6 +361,7 @@ class Command(RegisteredCommand):
         self._pull_estate(client)
         for feed in (*SKI_KINDS, *REST_ZONE_KINDS):
             self._isolated(feed, lambda f: self._pull_ski(client, f))
+        self._isolated(GRID_POINTS_FEED, lambda f: self._pull_grid_points(client))
         for feed in SERIES_FEEDS:
             self._isolated(
                 feed,
@@ -604,6 +647,50 @@ class Command(RegisteredCommand):
                 break
         self._report(feed)
 
+    def _apply_storm_grid(self, feed: str, items: Iterator[dict[str, Any]]) -> None:
+        """Apply one page of grid records or storms (SNOW-1657).
+
+        Every storm the feed served joins the set reconciliation keeps, one
+        that failed to apply included: a failure must not delete it here.
+
+        Args:
+            feed: ``grid-forecasts`` or ``storm-candidates``.
+            items: The page's items, through the countdown.
+
+        """
+        commit = self._commit
+        if feed == "grid-forecasts":
+            index = grid_point_index()
+            for item in items:
+                self._record(
+                    feed,
+                    item,
+                    lambda i: apply_grid_forecast(i, commit=commit, index=index),
+                )
+            return
+        for item in items:
+            self._record(feed, item, lambda i: apply_storm_candidate(i, commit=commit))
+            try:
+                self._served_storms.add(candidate_key(item))
+            except KeyError, ValueError, TypeError:
+                # Malformed: already counted failed, and keys nothing.
+                continue
+
+    def _pull_grid_points(self, client: FeedClient) -> None:
+        """Apply every storm grid point, the whole grid (SNOW-1657).
+
+        Args:
+            client: The feed client.
+
+        """
+        commit = self._commit
+        for _page, items in self._walk(client, GRID_POINTS_FEED):
+            for item in items:
+                self._record(
+                    GRID_POINTS_FEED, item, lambda i: apply_grid_point(i, commit=commit)
+                )
+        self._report(GRID_POINTS_FEED)
+
     def _note_place(self, item: dict[str, Any]) -> None:
         """Remember one place's label, and whether the service buried it.
 
@@ -640,6 +727,7 @@ class Command(RegisteredCommand):
         )
         if run is not None:
             run.mark_running()
+        self._served_storms: set[tuple[str, dt.date, dt.date]] = set()
         try:
             for page, items in self._walk(
                 client,
@@ -655,6 +743,12 @@ class Command(RegisteredCommand):
         if run is not None:
             counts = self._outcomes[feed]
             run.mark_finished(counts[CREATED], counts[UPDATED])
+        if feed == "storm-candidates":
+            # Read to the end without error: the served set is whole.
+            for outcome in reconcile_candidates(
+                self._served_storms, commit=self._commit
+            ):
+                self._outcomes[feed][outcome] += 1
         self._report(feed)
 
     def _apply_page(
@@ -667,7 +761,7 @@ class Command(RegisteredCommand):
         """Apply one page of a time series, its lookups read once.
 
         Args:
-            feed: ``bulletins``, ``day-ratings`` or ``weather``.
+            feed: A name from ``SERIES_FEEDS``.
             page: The page's items, for its lookups.
             items: The same items, through the countdown.
             run: The bulletins ``PipelineRun``, when committing bulletins.
@@ -679,6 +773,9 @@ class Command(RegisteredCommand):
                 self._record(
                     feed, item, lambda i: apply_reference_day_rating(i, commit=commit)
                 )
+            return
+        if feed in STORM_GRID_SERIES:
+            self._apply_storm_grid(feed, items)
             return
         try:
             lookups = (

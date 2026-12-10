@@ -1,0 +1,129 @@
+"""
+tests/data_feed/services/test_storm_grid.py — apply the storm grid's v2 feeds (SNOW-1657).
+
+Each apply is checked for its three outcomes and for writing nothing on a
+dry run; reconciliation for touching only the runs the feed served.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Any
+
+import pytest
+
+from apps.data_feed.feeds import (
+    serialise_grid_forecast,
+    serialise_grid_point,
+    serialise_storm_candidate,
+)
+from apps.data_feed.services.reference import CREATED, DELETED, UNCHANGED, UPDATED
+from apps.data_feed.services.storm_grid import (
+    SKIPPED,
+    apply_grid_forecast,
+    apply_grid_point,
+    apply_storm_candidate,
+    candidate_key,
+    grid_point_index,
+    reconcile_candidates,
+)
+from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
+from tests.factories import (
+    ForecastRecordFactory,
+    GridPointFactory,
+    StormCandidateFactory,
+)
+
+RUN = dt.date(2026, 12, 10)
+
+pytestmark = pytest.mark.django_db
+
+
+def _point_item(**fields: Any) -> dict[str, Any]:
+    """A ``grid-points`` item at 46.5, 8.0."""
+    return {
+        "latitude": 46.5,
+        "longitude": 8.0,
+        "fields": {"elevation_m": 2250.0, "country": "CH", **fields},
+    }
+
+
+def test_a_grid_point_is_created_then_unchanged_then_updated() -> None:
+    """Matched on its coordinates; a changed field updates it."""
+    assert apply_grid_point(_point_item(), commit=False) == CREATED
+    assert not GridPoint.objects.exists()
+    assert apply_grid_point(_point_item(), commit=True) == CREATED
+    assert apply_grid_point(_point_item(), commit=True) == UNCHANGED
+    assert apply_grid_point(_point_item(country="AT"), commit=False) == UPDATED
+    assert GridPoint.objects.get().country == "CH"
+    assert apply_grid_point(_point_item(country="AT"), commit=True) == UPDATED
+    assert GridPoint.objects.get().country == "AT"
+
+
+def test_a_grid_record_round_trips_and_skips_an_unknown_point() -> None:
+    """A served record applies onto its point; with no point it is skipped."""
+    point = GridPointFactory.create(latitude=46.5, longitude=8.0)
+    record = ForecastRecordFactory.create(
+        location=None,
+        grid_point=point,
+        forecast_on=RUN,
+        observed_on=RUN + dt.timedelta(days=1),
+        snowfall_cm=12.5,
+    )
+    item = serialise_grid_forecast(record)
+    assert item["grid_point"] == [46.5, 8.0]
+    index = grid_point_index()
+    assert apply_grid_forecast(item, commit=True, index=index) == UNCHANGED
+    record.delete()
+    assert apply_grid_forecast(item, commit=False, index=index) == CREATED
+    assert not ForecastRecord.objects.exists()
+    assert apply_grid_forecast(item, commit=True, index=index) == CREATED
+    copy = ForecastRecord.objects.get()
+    assert (copy.grid_point_id, copy.location_id) == (point.pk, None)
+    assert copy.snowfall_cm == 12.5
+    assert copy.source == ForecastRecord.Source.LIVE
+    item["fields"]["snowfall_cm"] = 30.0
+    assert apply_grid_forecast(item, commit=True, index=index) == UPDATED
+    assert apply_grid_forecast(item, commit=True, index={}) == SKIPPED
+
+
+def test_a_storm_round_trips_without_its_continues_link() -> None:
+    """Matched on country, run and first day; ``continues`` is not sent."""
+    earlier = StormCandidateFactory.create(forecast_on=RUN - dt.timedelta(days=1))
+    storm = StormCandidateFactory.create(forecast_on=RUN, continues=earlier)
+    item = serialise_storm_candidate(storm)
+    assert "continues" not in item["fields"]
+    assert candidate_key(item) == ("CH", RUN, storm.first_day)
+    assert apply_storm_candidate(item, commit=True) == UNCHANGED
+    storm.delete()
+    assert apply_storm_candidate(item, commit=True) == CREATED
+    copy = StormCandidate.objects.get(forecast_on=RUN)
+    assert copy.continues is None
+    assert copy.regions == storm.regions
+    item["fields"]["resorts_hit"] = 99
+    assert apply_storm_candidate(item, commit=True) == UPDATED
+
+
+def test_reconcile_removes_only_unserved_storms_of_served_runs() -> None:
+    """A run the feed served nothing for is left alone."""
+    kept = StormCandidateFactory.create(forecast_on=RUN)
+    stale = StormCandidateFactory.create(forecast_on=RUN, country="AT")
+    other_run = StormCandidateFactory.create(forecast_on=RUN - dt.timedelta(days=3))
+    served = [candidate_key(serialise_storm_candidate(kept))]
+    assert reconcile_candidates(served, commit=False) == [DELETED]
+    assert StormCandidate.objects.count() == 3
+    assert reconcile_candidates(served, commit=True) == [DELETED]
+    assert set(StormCandidate.objects.values_list("pk", flat=True)) == {
+        kept.pk,
+        other_run.pk,
+    }
+    assert not StormCandidate.objects.filter(pk=stale.pk).exists()
+    assert reconcile_candidates([], commit=True) == []
+
+
+def test_a_grid_point_serialises_by_its_coordinates() -> None:
+    """The coordinates are the key; the fields carry the rest."""
+    point = GridPointFactory.create(latitude=46.5, longitude=8.0, country="IT")
+    item = serialise_grid_point(point)
+    assert (item["latitude"], item["longitude"]) == (46.5, 8.0)
+    assert item["fields"] == {"elevation_m": 2250.0, "country": "IT"}

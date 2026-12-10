@@ -27,7 +27,7 @@ Why a feed and not a database copy:
 
 ## Endpoints
 
-All ten are `GET`, take the same parameters and answer the same shape.
+All thirteen are `GET`, take the same parameters and answer the same shape.
 
 | URL | Item key | What is served |
 |-----|----------|----------------|
@@ -44,6 +44,9 @@ All ten are `GET`, take the same parameters and answer the same shape.
 | `/api/data/v2/ski-tours/` | `uuid` (`SourceSkiTour`, swisstopo's `route_uuid`) | Every named SAC ski tour, in the same shape: SAC ids, `name` and `names` by language, `grade` and `difficulty`, `ascent_m` and time, `descent_m`, the summit, the SAC `urls` and the line (SNOW-1276); beside `document`, the service's walk and drawing of it, `slope_samples` and `track_render`, null until `render_ski_tours` reaches it (SNOW-1316) |
 | `/api/data/v2/rest-zones/` | `uuid` (`SourceRestZone`, a uuid5 of the geo.admin feature id) | Every FOEN wildlife rest zone, with `slug`, `deleted_at` and the `document`: `feature_id`, `name`, `binding`, `status` and `restriction` by language, `restriction_code`, `period`, `basis`, `decided`, `note`, `canton`, the canton's `url` (or null) and the polygon as WGS84 GeoJSON (SNOW-1263) |
 | `/api/data/v2/day-ratings/` | `region_code` + `date` | Every `SourceDayRating`: the danger range the governing bulletin gives a region's day, naming that bulletin by `bulletin_id`, with the `version` of the rule it was computed under (SNOW-1270) |
+| `/api/data/v2/grid-points/` | `latitude` + `longitude` | Every storm grid point: `elevation_m` and `country` (SNOW-1657) |
+| `/api/data/v2/grid-forecasts/` | `grid_point` `[lat, lon]` + `forecast_on` + `observed_on` | Every live `ForecastRecord` a grid point owns, windowed by run day (`forecast_on`); a place's records are never served (SNOW-1657) |
+| `/api/data/v2/storm-candidates/` | `country` + `forecast_on` + `first_day` | Every `StormCandidate`, windowed by run day; `continues` is not sent (SNOW-1657) |
 
 **v2 weather (SNOW-1253).** The item has the same shape and the same columns
 as v1's. The one change is the key: `location` is the weather service's id
@@ -163,7 +166,7 @@ they are a few thousand rows, read whole. On the client,
 `FeedClient.pages` is a generator and the command applies items as they
 arrive, so a pull holds only one page (at most 100 items) in memory.
 
-**What is never served.** The eight querysets are the only reads, and no
+**What is never served.** The querysets in `feeds.py` are the only reads, and no
 user-owned table is among them. A favourite's pin is never fetched: it
 borrows the nearest curated forecast (SNOW-1265), so nothing about it
 leaves production. The column lists in
@@ -334,6 +337,14 @@ uv run python manage.py pull_reference_data --golden-week --commit   # estate + 
   ratings through `apply_day_rating_item`, weather through `apply_weather`
   (a past day already here is `kept`; a day of a place this run
   tombstoned is `skipped`).
+- **The storm grid is pulled for the staff storm page (SNOW-1657):**
+  `grid-points` whole after the estate, then `grid-forecasts` and
+  `storm-candidates` in the same window, by run day, through
+  `apps/data_feed/services/storm_grid.py`. A record whose point is not here
+  is `skipped` (only on a dry run). Once `storm-candidates` is read to the
+  end without error, each run it served is reconciled: a candidate here
+  that production no longer has for that run is `deleted`. A run the feed
+  served nothing for is left alone.
 - **The regions are not pulled.** They are code-held fixtures every
   instance loads with its migrations.
 

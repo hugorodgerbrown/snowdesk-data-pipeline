@@ -24,6 +24,10 @@ below are the only reads, and none of them touches a user-owned table:
 * ``resorts`` — every ``Resort`` with a slug, with its region, pin, passes
   and location links as natural keys.
 
+On v2 only (SNOW-1657), the storm grid, for staging's storm page:
+``grid-points`` (terrain, nobody's place), ``grid-forecasts`` (the grid's
+own live records, never a place's) and ``storm-candidates``.
+
 Paging is a keyset on ``(updated_at, id)``; see ``apps/ingest/api/paging.py``.
 """
 
@@ -49,7 +53,7 @@ from apps.ingest.public import (
 )
 from apps.locations.models import Location, ResortLocation
 from apps.regions.models import MicroRegion, Pass, Resort
-from apps.weather.models import Weather
+from apps.weather.models import ForecastRecord, GridPoint, StormCandidate, Weather
 
 # ---------------------------------------------------------------------------
 # Serialisers — one row, one item
@@ -170,6 +174,80 @@ def _resorts() -> QuerySet[Resort]:
     )
 
 
+def serialise_grid_point(point: GridPoint) -> dict[str, Any]:
+    """Return one storm grid point, keyed by its coordinates (SNOW-1657).
+
+    Args:
+        point: The grid point.
+
+    Returns:
+        The wire item.
+
+    """
+    return {
+        "latitude": point.latitude,
+        "longitude": point.longitude,
+        "updated_at": contract.to_wire(point.updated_at),
+        "fields": contract.dump_fields(point, contract.GRID_POINT_FIELDS),
+    }
+
+
+def serialise_grid_forecast(record: ForecastRecord) -> dict[str, Any]:
+    """Return one grid point's record for one day of one run (SNOW-1657).
+
+    Args:
+        record: A grid-owned record with its ``grid_point`` selected.
+
+    Returns:
+        The wire item; the point travels as ``[latitude, longitude]``.
+
+    """
+    point = record.grid_point
+    return {
+        "grid_point": [point.latitude, point.longitude] if point else None,
+        "forecast_on": contract.to_wire(record.forecast_on),
+        "observed_on": contract.to_wire(record.observed_on),
+        "updated_at": contract.to_wire(record.updated_at),
+        "fields": contract.dump_fields(record, contract.GRID_FORECAST_FIELDS),
+    }
+
+
+def serialise_storm_candidate(candidate: StormCandidate) -> dict[str, Any]:
+    """Return one storm the detector found, keyed by country, run and first day.
+
+    Args:
+        candidate: The storm candidate.
+
+    Returns:
+        The wire item.
+
+    """
+    return {
+        "country": candidate.country,
+        "forecast_on": contract.to_wire(candidate.forecast_on),
+        "first_day": contract.to_wire(candidate.first_day),
+        "updated_at": contract.to_wire(candidate.updated_at),
+        "fields": contract.dump_fields(candidate, contract.STORM_CANDIDATE_FIELDS),
+    }
+
+
+def _grid_points() -> QuerySet[GridPoint]:
+    """Every storm grid point."""
+    return GridPoint.objects.all()
+
+
+def _grid_forecasts() -> QuerySet[ForecastRecord]:
+    """Return the grid's own live records, never a place's."""
+    return ForecastRecord.objects.filter(
+        grid_point__isnull=False, source=ForecastRecord.Source.LIVE
+    ).select_related("grid_point")
+
+
+def _storm_candidates() -> QuerySet[StormCandidate]:
+    """Every storm candidate."""
+    return StormCandidate.objects.all()
+
+
 FEEDS: dict[str, Feed] = {
     "bulletins": BULLETINS_FEED,
     "weather": Feed("weather", _weather, serialise_weather),
@@ -196,4 +274,20 @@ FEEDS_V2: dict[str, Feed] = {
     "ski-network": SKI_NETWORK_FEED,
     "ski-tours": SKI_TOURS_FEED,
     "rest-zones": REST_ZONES_FEED,
+    # SNOW-1657: the storm grid, for staging's storm page.
+    "grid-points": Feed("grid-points", _grid_points, serialise_grid_point, version=2),
+    "grid-forecasts": Feed(
+        "grid-forecasts",
+        _grid_forecasts,
+        serialise_grid_forecast,
+        version=2,
+        day_field="forecast_on",
+    ),
+    "storm-candidates": Feed(
+        "storm-candidates",
+        _storm_candidates,
+        serialise_storm_candidate,
+        version=2,
+        day_field="forecast_on",
+    ),
 }

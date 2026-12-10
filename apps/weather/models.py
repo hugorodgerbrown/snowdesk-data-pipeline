@@ -529,7 +529,9 @@ class GridPoint(BaseModel):
     Italy, chosen by ``generate_storm_grid`` as the square's sample nearest
     2,250 m within 2,000–2,500 m. Forecast once a day by
     ``fetch_storm_grid``, which writes ``ForecastRecord`` rows and nothing
-    else. Not a ``Location``: it appears on no page, map or feed.
+    else. Not a ``Location``: on no public page, map or download. Its
+    points, records and storms reach staging on the v2 data feed
+    (SNOW-1657) for the staff storm page.
     """
 
     latitude = models.FloatField(

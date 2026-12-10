@@ -58,6 +58,13 @@ deploys, because staging's `run_command` refuses and its row tasks run
 inline. Grid records live in
 `weather_forecastrecord`, which the script already clears and never copies.
 
+**Update, SNOW-1657.** Staging now gets production's grid, its live grid
+records and its storm candidates from `pull_reference_data`, through the v2
+feeds `grid-points`, `grid-forecasts` and `storm-candidates`, so the staff
+storm page shows production's runs. Staging still runs neither
+`fetch_storm_grid` nor `detect_storms`: it has no scheduler. A place's own
+records are still never served.
+
 **Consequences.**
 
 - `fetch_storm_grid --commit` runs daily at 05:30 UTC and enqueues one
