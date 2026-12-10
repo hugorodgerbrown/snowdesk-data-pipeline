@@ -4,6 +4,7 @@ behind the ``route_drawing`` flag.
 
 * ``routes:ski_tour_feature`` — GET, the tour as the route panel draws it,
   at once without the terrain and with it on ``?sample=1``;
+* ``routes:ski_tour_your_time`` — GET, the reader's own time (SNOW-1651);
 * ``routes:ski_tour_terrain`` — GET, the tour's terrain rows for the
   point card (SNOW-1282);
 * ``routes:ski_tour_save`` — POST, a copy onto the reader's routes.
@@ -75,30 +76,18 @@ class TestFeature:
         assert "uuid" not in props
         assert "token" not in props
 
-    def test_the_readers_own_time_beside_sacs(self, client: Client) -> None:
-        """SNOW-1651: a reader with a pace of their own gets their time."""
+    def test_the_readers_own_time_is_never_in_the_shared_feature(
+        self, client: Client
+    ) -> None:
+        """SNOW-1651: the service worker shares this answer, so no own time."""
         account = AccountFactory.create(pace_up_munter=Decimal("4.2"))
         client.force_login(account.user)
-        tour = SkiTourFactory.create(ascent_time_label="04:00 h")
-        with patch("apps.routes.views.estimate_for", return_value=18000) as estimate:
-            props = client.get(_feature_url(tour)).json()["feature"]["properties"]
-        assert estimate.call_args.args[3] == {"up": 4.2, "down": 10.0}
-        assert props["your_time_s"] == 18000
-        assert props["your_munter"] == 4.2
-        assert props["sac_time_s"] == 4 * 3600
-
-    @pytest.mark.parametrize("signed_in", [False, True])
-    def test_no_own_time_signed_out_or_on_the_default(
-        self, client: Client, signed_in: bool
-    ) -> None:
-        """SNOW-1651: signed out, or on the textbook pace, SAC's time alone."""
-        if signed_in:
-            client.force_login(AccountFactory.create().user)
         tour = SkiTourFactory.create(ascent_time_label="04:00 h")
         with patch("apps.routes.views.estimate_for") as estimate:
             props = client.get(_feature_url(tour)).json()["feature"]["properties"]
         estimate.assert_not_called()
         assert "your_time_s" not in props
+        assert props["sac_time_s"] == 4 * 3600
 
     def test_a_tour_with_no_terrain_has_no_legs(self, client: Client) -> None:
         """No heights, no legs: one line, in no direction (SNOW-1310).
@@ -246,6 +235,67 @@ class TestSkiTourFeatureRate:
 def _terrain_url(tour: Any) -> str:
     """The tour's terrain rows URL."""
     return reverse("routes:ski_tour_terrain", args=[tour.source_uuid])
+
+
+def _your_time_url(tour: Any) -> str:
+    """The tour's own-time URL (SNOW-1651)."""
+    return reverse("routes:ski_tour_your_time", args=[tour.source_uuid])
+
+
+class TestYourTime:
+    """``routes:ski_tour_your_time`` (SNOW-1651)."""
+
+    def test_the_readers_own_time_at_their_pace(self, client: Client) -> None:
+        """A pace of their own and the tour's terrain: their time and rate."""
+        account = AccountFactory.create(pace_up_munter=Decimal("4.2"))
+        client.force_login(account.user)
+        tour = SkiTourFactory.create()
+        with (
+            patch("apps.routes.views.tour_slope_samples", return_value=RECORD),
+            patch("apps.routes.views.estimate_for", return_value=18000) as estimate,
+        ):
+            response = client.get(_your_time_url(tour))
+        assert estimate.call_args.args[3] == {"up": 4.2, "down": 10.0}
+        assert response.json() == {"your_time_s": 18000, "your_munter": 4.2}
+
+    def test_no_cache_keeps_it(self, client: Client) -> None:
+        """no-store, so the service worker never shares it between readers."""
+        client.force_login(AccountFactory.create(pace_up_munter=Decimal("4.2")).user)
+        response = client.get(_your_time_url(SkiTourFactory.create()))
+        assert "no-store" in response["Cache-Control"]
+        assert "private" in response["Cache-Control"]
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    def test_nothing_signed_out_or_on_the_default(
+        self, client: Client, signed_in: bool
+    ) -> None:
+        """Signed out, or on the textbook pace, SAC's time alone."""
+        if signed_in:
+            client.force_login(AccountFactory.create().user)
+        with patch("apps.routes.views.estimate_for") as estimate:
+            response = client.get(_your_time_url(SkiTourFactory.create()))
+        estimate.assert_not_called()
+        assert response.json() == {}
+
+    def test_nothing_before_the_terrain_is_held(self, client: Client) -> None:
+        """A tour never sampled has no heights to time, and is not walked."""
+        client.force_login(AccountFactory.create(pace_up_munter=Decimal("4.2")).user)
+        with patch("apps.routes.services.ski_tours.build_slope_samples") as build:
+            response = client.get(_your_time_url(SkiTourFactory.create()))
+        build.assert_not_called()
+        assert response.json() == {}
+
+    def test_an_unknown_tour_is_404(self, client: Client) -> None:
+        """No such tour."""
+        url = reverse(
+            "routes:ski_tour_your_time", args=["00000000-0000-0000-0000-000000000000"]
+        )
+        assert client.get(url).status_code == 404
+
+    @override_flag("route_drawing", active=False)
+    def test_the_flag_off_is_404(self, client: Client) -> None:
+        """Behind ``route_drawing``, as the feature is."""
+        assert client.get(_your_time_url(SkiTourFactory.create())).status_code == 404
 
 
 class TestTerrain:

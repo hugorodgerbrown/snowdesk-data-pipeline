@@ -2178,18 +2178,57 @@ def ski_tour_feature(request: HttpRequest, uuid: UUID) -> JsonResponse:
     # SNOW-1309: the tour's stored render, built with the record it holds
     # in this order. A tour with none held is drawn from the draft, flat.
     draft.track_render = tour.track_render if samples is not None else None
-    identity: dict[str, Any] = {
-        "tour": True,
-        **tour_properties(tour),
-        # SNOW-1651: "5h00m at M4.2" beside SAC's time, for a reader with
-        # a pace of their own.
-        **_your_time(draft, own_pace(request.user)),
-    }
+    # SNOW-1651: nothing here is the reader's. The service worker keeps
+    # this answer for every reader of the device (sw.js PUBLIC_JSON_PATH),
+    # so their own time comes from ski_tour_your_time, which it never keeps.
+    identity: dict[str, Any] = {"tour": True, **tour_properties(tour)}
     if draft.slope_samples is None and not sample:
         identity["terrain_pending"] = True
     # SNOW-1310: a tour's legs are a route's, cut from its terrain where
     # the ground turns, and read from its render like a route's.
     return JsonResponse({"feature": _route_feature(draft, identity)})
+
+
+@require_GET
+# The reader's own: never held by a cache, the service worker's included
+# (sw.js leaves a no-store answer out of every cache it keeps).
+@cache_control(private=True, no_store=True)
+def ski_tour_your_time(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Return the reader's own time for one SAC tour (SNOW-1651).
+
+    The "5h00m at M4.2" the route panel's Time line puts beside SAC's
+    guide time: the tour's line timed at the reader's pace. Kept out of
+    ``ski_tour_feature``, whose answer the service worker shares between
+    everyone who reads the map on the device; this one is network-only,
+    so offline the line shows SAC's time alone. Reads the tour's held
+    terrain only, as ``ski_tour_terrain`` does: a tour never sampled has
+    no heights to time, and the panel asks again after its refill.
+
+    Errors:
+        404 — no such tour, or the ``route_drawing`` flag is off.
+
+    Args:
+        request: The incoming GET request.
+        uuid: The tour's swisstopo uuid (``SkiTour.source_uuid``).
+
+    Returns:
+        ``{"your_time_s", "your_munter"}``, or ``{}`` signed out, on the
+        default pace, or with no terrain held.
+
+    """
+    if not flag_is_active(request, ROUTE_DRAWING_FLAG):
+        raise Http404("Not found.")
+    tour = _ski_tour_or_404(uuid)
+    pace = own_pace(request.user)
+    if pace is None:
+        return JsonResponse({})
+    samples = tour_slope_samples(tour, sample=False)
+    if samples is None:
+        return JsonResponse({})
+    draft = draft_tour_route(tour)
+    draft.slope_samples = samples
+    draft.track_render = tour.track_render
+    return JsonResponse(_your_time(draft, pace))
 
 
 @require_GET

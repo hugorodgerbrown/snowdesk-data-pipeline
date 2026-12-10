@@ -79,6 +79,9 @@
   const NIL_UUID = '00000000-0000-0000-0000-000000000000';
   const GEOJSON_URL = config.dataset.geojsonUrl || '';
   const FEATURE_URL = (config.dataset.featureUrl || '').replace(NIL_UUID, '__UUID__');
+  // SNOW-1651: the reader's own time, signed in only. Apart from the
+  // feature, which the service worker shares between readers.
+  const YOUR_TIME_URL = (config.dataset.yourTimeUrl || '').replace(NIL_UUID, '__UUID__');
   const SAVE_URL = (config.dataset.saveUrl || '').replace(NIL_UUID, '__UUID__');
   const SIGNIN_URL = config.dataset.signinUrl || '';
   const SAVE_ELIGIBLE = config.dataset.saveEligible === 'true';
@@ -733,6 +736,40 @@
   }
 
   /**
+   * Fetch the reader's own time for one tour (SNOW-1651): `{}` signed
+   * out, offline or on any failure, so the Time line shows SAC's alone.
+   *
+   * @param {string} uuid
+   * @returns {Promise<Object>}
+   */
+  function fetchYourTime(uuid) {
+    if (!YOUR_TIME_URL) return Promise.resolve({});
+    return fetch(core.featureUrl(YOUR_TIME_URL, uuid, false), { credentials: 'same-origin' })
+      .then(function (resp) {
+        return resp.ok ? resp.json() : {};
+      })
+      .then(function (body) {
+        return body && typeof body === 'object' ? body : {};
+      })
+      .catch(function () {
+        return {};
+      });
+  }
+
+  /**
+   * A tour's Feature with the reader's own time in its properties.
+   *
+   * @param {any} feature
+   * @param {Object} yours `fetchYourTime`'s answer.
+   * @returns {any}
+   */
+  function withYourTime(feature, yours) {
+    return Object.assign({}, feature, {
+      properties: Object.assign({}, feature.properties || {}, yours),
+    });
+  }
+
+  /**
    * Open a tour in the route panel, leaving the camera where it is, and
    * follow with its terrain when the server has not sampled it before.
    *
@@ -742,7 +779,8 @@
     if (!FEATURE_URL || !window.pwaSkiTourRoute) return;
     state.opening = uuid;
     showHint(false);
-    fetchFeature(uuid, false).then(function (feature) {
+    Promise.all([fetchFeature(uuid, false), fetchYourTime(uuid)]).then(function (answers) {
+      const feature = answers[0];
       if (state.opening !== uuid) return;
       if (!feature) {
         window.MapSheet.toast(STRINGS.failed);
@@ -752,12 +790,17 @@
       // Like a saved route, a tapped tour is lit and the camera stays put
       // (Hugo, 2026-11-29): the reader tapped a line they can already
       // see. Zoom to route, in the panel's "…" menu, frames it on request.
-      window.pwaSkiTourRoute.open(feature, { claim: claim });
+      window.pwaSkiTourRoute.open(withYourTime(feature, answers[1]), { claim: claim });
       if (!(feature.properties && feature.properties.terrain_pending)) return;
+      // The reader's time needs the heights the refill samples, so it is
+      // asked for again once they are held.
       fetchFeature(uuid, true).then(function (sampled) {
         if (!sampled || state.opening !== uuid) return;
-        if (window.pwaSkiTourRoute.openUuid() !== uuid) return;
-        window.pwaSkiTourRoute.open(sampled, { claim: claim });
+        return fetchYourTime(uuid).then(function (yours) {
+          if (state.opening !== uuid) return;
+          if (window.pwaSkiTourRoute.openUuid() !== uuid) return;
+          window.pwaSkiTourRoute.open(withYourTime(sampled, yours), { claim: claim });
+        });
       });
     });
   }
