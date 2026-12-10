@@ -1,0 +1,187 @@
+"""
+tests/weather_site/test_story.py — one run, summarised (SNOW-1655).
+
+The run picked by default, the per-country day summaries, storm totals
+and the order storms are told in.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from apps.weather.models import ForecastRecord
+from apps.weather_site.services import story as story_module
+from apps.weather_site.services.story import load_story, quantile, summarise_day
+from tests.factories import GridPointFactory, MicroRegionFactory
+from tests.weather_site.conftest import RUN, BuildRun, storm
+
+FRIDAY = RUN + dt.timedelta(days=1)
+
+
+def test_quantile_is_nearest_rank() -> None:
+    """The middle and top tenth come from the values themselves."""
+    values = [float(n) for n in range(1, 11)]
+    assert quantile(values, 0.5) == 5.0
+    assert quantile(values, 0.9) == 9.0
+    assert quantile([], 0.5) is None
+
+
+@pytest.mark.django_db
+class TestLoadStory:
+    """load_story: which run, and what is summarised."""
+
+    def test_no_run_at_all(self) -> None:
+        """With no grid records, there is no run and nothing to tell."""
+        story = load_story()
+        assert (story.run, story.countries, story.runs) == (None, [], [])
+        assert story.opening_day() is None
+
+    def test_defaults_to_the_latest_complete_run(self, build_run: BuildRun) -> None:
+        """A run still landing (under 90% of points at lead 1) is skipped."""
+        grid = build_run({0: [5.0] * 10, 1: [5.0] * 10})
+        build_run({1: [9.0] * 5}, run=RUN + dt.timedelta(days=1), points=grid[:5])
+        story = load_story()
+        assert story.run == RUN
+        assert story.runs == [RUN + dt.timedelta(days=1), RUN]
+        assert story.next_run() == RUN + dt.timedelta(days=1)
+        assert story.previous_run() is None
+
+    def test_an_asked_for_run_is_shown_whatever_its_state(
+        self, build_run: BuildRun
+    ) -> None:
+        """?run= shows a partial run as it stands."""
+        grid = build_run({1: [5.0] * 10})
+        late = RUN + dt.timedelta(days=1)
+        build_run({1: [9.0] * 2}, run=late, points=grid[:2])
+        story = load_story(late)
+        assert story.run == late
+        assert story.previous_run() == RUN
+        assert story.days[0] == late and len(story.days) == 7
+
+    def test_day_summaries(self, build_run: BuildRun) -> None:
+        """Each day's middle, top tenth, levels and rain share."""
+        build_run(
+            {1: [2.0, 4.0, 6.0, 8.0, 30.0], 2: [0.0] * 5},
+            freezing={1: 1650.0},
+            temperature={1: -12.0},
+            gust={1: 70.0},
+            rain={2: 3.0},
+        )
+        swiss = load_story(RUN).countries[0]
+        friday, saturday = swiss.days[1], swiss.days[2]
+        assert (friday.points, friday.snow_mid, friday.snow_top) == (5, 6.0, 30.0)
+        assert (friday.freezing_m, friday.temperature_c, friday.gust_kmh) == (
+            1650.0,
+            -12.0,
+            70.0,
+        )
+        assert friday.rain_share == 0.0
+        # Rain counts only where the freezing level is above the point.
+        assert saturday.rain_share == 0.0
+        assert swiss.days[0].points == 0
+
+    def test_rain_needs_the_freezing_level_above_the_point(
+        self, build_run: BuildRun
+    ) -> None:
+        """1 mm or more, with the freezing level over 2,250 m, is rain."""
+        build_run({1: [0.0, 0.0]}, freezing={1: 2400.0}, rain={1: 4.0})
+        assert load_story(RUN).countries[0].days[1].rain_share == 1.0
+
+    def test_missing_values_are_left_out(self, build_run: BuildRun) -> None:
+        """A None figure is skipped, not read as zero."""
+        build_run(
+            {1: [None, 10.0, 20.0]},
+            freezing={1: None},
+            temperature={1: None},
+            gust={1: None},
+        )
+        friday = load_story(RUN).countries[0].days[1]
+        assert (friday.snow_mid, friday.snow_top) == (10.0, 20.0)
+        assert (friday.freezing_m, friday.temperature_c, friday.gust_kmh) == (
+            None,
+            None,
+            None,
+        )
+
+    def test_rain_share_leaves_out_points_missing_a_reading(self) -> None:
+        """Only points with both rain and freezing level are judged."""
+        point = story_module.Point(46.5, 8.0, 2250.0, "CH")
+        wet = ForecastRecord(rain_mm=4.0, freezing_level_min_m=2600.0)
+        unknown = ForecastRecord(rain_mm=None, freezing_level_min_m=None)
+        rows = [(point, wet)] * 3 + [(point, unknown)] * 7
+        assert summarise_day(FRIDAY, rows).rain_share == 1.0
+
+    def test_summarise_an_empty_day(self) -> None:
+        """No records: zero points and no figures."""
+        summary = summarise_day(FRIDAY, [])
+        assert (summary.points, summary.snow_mid, summary.rain_share) == (0, None, 0.0)
+
+    def test_switzerland_always_and_first(self, build_run: BuildRun) -> None:
+        """CH has a card with no storm; a country with a storm follows it."""
+        build_run({1: [12.0] * 3}, country="AT")
+        GridPointFactory.create(country="CH")
+        storm(country="AT")
+        codes = [c.country for c in load_story(RUN).countries]
+        assert codes == ["CH", "AT"]
+
+    def test_storm_totals_and_the_snowiest_point(self, build_run: BuildRun) -> None:
+        """Totals run over the first storm's days; the top point is named."""
+        grid = build_run({1: [10.0, 20.0, 40.0], 2: [5.0, 10.0, 38.0]})
+        top = grid[2]
+        MicroRegionFactory.create(
+            name="Glarus Süd",
+            boundary={
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [top.longitude - 0.1, top.latitude - 0.1],
+                        [top.longitude + 0.1, top.latitude - 0.1],
+                        [top.longitude + 0.1, top.latitude + 0.1],
+                        [top.longitude - 0.1, top.latitude + 0.1],
+                        [top.longitude - 0.1, top.latitude - 0.1],
+                    ]
+                ],
+            },
+        )
+        storm()
+        swiss = load_story(RUN).countries[0]
+        assert (swiss.total_mid, swiss.total_top) == (30.0, 78.0)
+        assert swiss.snowiest is not None
+        assert (swiss.snowiest.total_cm, swiss.snowiest.region) == (78.0, "Glarus Süd")
+
+    def test_storm_totals_need_snow_in_the_window(self, build_run: BuildRun) -> None:
+        """A storm with no records in its window leaves the totals empty."""
+        build_run({5: [3.0]})
+        storm()
+        swiss = load_story(RUN).countries[0]
+        assert (swiss.total_mid, swiss.snowiest) == (None, None)
+
+    def test_lead_storm_is_earliest_then_switzerland(self, build_run: BuildRun) -> None:
+        """The title's storm: earliest first day; CH wins a tie."""
+        build_run({1: [12.0]})
+        austrian = storm(country="AT")
+        swiss = storm(country="CH", first_day=RUN + dt.timedelta(days=1))
+        story = load_story(RUN)
+        assert story.lead == swiss
+        assert story.candidates == [swiss, austrian]
+        assert story.opening_day() == FRIDAY
+        assert story.region_ids == {"CH-4115"}
+
+    def test_opening_day_without_a_storm_is_tomorrow(self, build_run: BuildRun) -> None:
+        """No storm: the map opens on the day after the run."""
+        build_run({1: [1.0]})
+        assert load_story(RUN).opening_day() == FRIDAY
+
+    def test_only_live_grid_records_are_read(self, build_run: BuildRun) -> None:
+        """Backfilled records are not a run."""
+        grid = build_run({1: [5.0]})
+        ForecastRecord.objects.filter(grid_point=grid[0]).update(
+            source=ForecastRecord.Source.BACKFILL
+        )
+        assert load_story().run is None
+
+    def test_complete_share_is_a_setting_of_the_module(self) -> None:
+        """The 90% rule is one constant."""
+        assert story_module.COMPLETE_SHARE == 0.9

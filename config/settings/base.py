@@ -288,6 +288,8 @@ INSTALLED_APPS = [
     "apps.data_feed",
     # SNOW-1540: the GPX Explorer, served on its own host (EXPLORER_HOST).
     "apps.explorer",
+    # SNOW-1655: the staff storm page, served on its own host (WEATHER_HOST).
+    "apps.weather_site",
     # SNOW-1535: sending a route to a Suunto watch.
     "apps.suunto",
     # SNOW-1193: OAuth 2.1 for the MCP endpoints is mcp-auth, on
@@ -309,6 +311,9 @@ MIDDLEWARE = [
     # SNOW-1612: swaps in config.admin_urls on ADMIN_HOST, before
     # CommonMiddleware for the same reason.
     "apps.core.admin_host.AdminHostMiddleware",
+    # SNOW-1655: swaps in apps.weather_site.urls on WEATHER_HOST (or under
+    # /storms/ with WEATHER_SITE_AT_PATH), before CommonMiddleware likewise.
+    "apps.weather_site.middleware.WeatherHostMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -1386,6 +1391,19 @@ EXPLORER_HOST = config("EXPLORER_HOST", default="")
 # which has no explorer host (config/settings/staging.py turns it on). Off
 # here and in production.
 EXPLORER_AT_PATH = config("EXPLORER_AT_PATH", default=False, cast=bool)
+
+# ---------------------------------------------------------------------------
+# Staff storm page (SNOW-1655)
+# ---------------------------------------------------------------------------
+# WEATHER_HOST is the host the staff storm page answers on
+# (``weather.snowdesk.info``); apps.weather_site.middleware serves
+# apps.weather_site.urls to a request for it. Empty, the default, routes
+# nothing. The host must also be in ALLOWED_HOSTS.
+WEATHER_HOST = config("WEATHER_HOST", default="")
+
+# WEATHER_SITE_AT_PATH serves the page at /storms/ on any host, for staging,
+# which has no weather host (config/settings/staging.py turns it on).
+WEATHER_SITE_AT_PATH = config("WEATHER_SITE_AT_PATH", default=False, cast=bool)
 
 # Largest .gpx the explorer will analyse, in bytes; larger gets a 413. The
 # same 5 MB as ROUTE_UPLOAD_MAX_BYTES, for the same reason, but its own

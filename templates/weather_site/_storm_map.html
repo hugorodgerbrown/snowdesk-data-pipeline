@@ -1,0 +1,70 @@
+{% comment %}
+templates/weather_site/_storm_map.html — the storm grid map for one day (SNOW-1655).
+
+Every grid point as a dot coloured by the day's new snow, on the avalanche
+regions, with an outline round each region where a storm brings a resort
+20 cm. Also the htmx fragment storm_map returns. Colours are SVG fills.
+
+Context: map_day, view_box, ground, dots, outlines, bands,
+dry_fill.
+{% endcomment %}
+{% load i18n %}
+<p class="text-meta text-text-3 px-1" data-testid="map-day">
+    {% trans "New snow" %} · <b class="text-text-1">{{ map_day|date:"l j M" }}</b>
+</p>
+<svg
+    viewBox="{{ view_box }}"
+    class="w-full h-auto"
+    role="img"
+    aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
+    data-testid="storm-map-svg"
+>
+    <path d="{{ ground }}" class="fill-card-hover stroke-card" stroke-width="0.6" />
+    {% for dot in dots %}<circle
+            cx="{{ dot.x|stringformat:'g' }}"
+            cy="{{ dot.y|stringformat:'g' }}"
+            r="{{ dot.r|stringformat:'g' }}"
+            fill="{{ dot.fill }}"
+        />{% endfor %}
+    {% for outline in outlines %}
+        <path d="{{ outline.path }}" fill="none" class="stroke-text-1" stroke-width="1.6" data-testid="storm-outline" />
+        {% if outline.has_leader %}
+            <line
+                x1="{{ outline.label_x|stringformat:'g' }}"
+                y1="{{ outline.label_y|stringformat:'g' }}"
+                x2="{{ outline.anchor_x|stringformat:'g' }}"
+                y2="{{ outline.anchor_y|stringformat:'g' }}"
+                class="stroke-text-1"
+                stroke-width="0.8"
+            />
+        {% endif %}
+        <text
+            text-anchor="middle"
+            x="{{ outline.label_x|stringformat:'g' }}"
+            y="{{ outline.label_y|stringformat:'g' }}"
+            font-size="13"
+            font-weight="600"
+            class="fill-text-1 stroke-card"
+            stroke-width="3"
+            paint-order="stroke"
+        >
+            {{ outline.label }}
+        </text>
+    {% endfor %}
+</svg>
+<ul class="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-meta text-text-3">
+    {% for band in bands %}
+        <li class="flex items-center gap-1">
+            <svg width="10" height="10" aria-hidden="true">
+                <circle cx="5" cy="5" r="5" fill="{{ band.fill }}" />
+            </svg>
+            {{ band.label }}
+        </li>
+    {% endfor %}
+    <li class="flex items-center gap-1">
+        <svg width="12" height="10" aria-hidden="true">
+            <rect x="1" y="1" width="10" height="8" rx="2" fill="none" class="stroke-text-1" stroke-width="1.6" />
+        </svg>
+        {% trans "resort ≥20 cm" %}
+    </li>
+</ul>
