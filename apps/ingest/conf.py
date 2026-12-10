@@ -13,6 +13,8 @@ below (SNOW-1249):
   METEOFRANCE_ARCHIVE_LIST_URL, METEOFRANCE_ARCHIVE_FILE_URL (the BRA
       archive on data.gouv.fr)
   OPEN_METEO_API_BASE_URL, OPEN_METEO_HISTORY_BASE_URL, OPEN_METEO_API_KEY
+  OPEN_METEO_PREVIOUS_RUNS_BASE_URL (the forecast history backfill's host)
+  OPEN_METEO_DAILY_CALLS (the weighted calls a day the weather jobs pace to)
   WEATHER_BACKFILL_FLOOR (the earliest day the backfill asks for)
   WHAT3WORDS_API_BASE_URL, WHAT3WORDS_API_KEY, WHAT3WORDS_FAKE
   SWISSTOPO_STAC_URL (the ski-touring GeoPackage's STAC host)

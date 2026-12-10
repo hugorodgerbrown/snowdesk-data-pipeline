@@ -27,6 +27,11 @@ Contains the HTTP side of everything Snowdesk asks Open-Meteo:
       One storm-grid point's week of hourly forecast in UTC, including the
       wind at 700 and 250 hPa (SNOW-1641).
 
+  fetch_previous_runs(latitude, longitude, start, end, *, grid, ...)
+      One location's or grid point's past runs over ``[start, end]``
+      from the Previous Runs API, leads 0 to 6 (SNOW-1646).
+      ``previous_runs_base_url()`` names its host.
+
 The free public API and the paid customer API differ in two ways: the
 customer tier is served from its own hostnames and requires an ``apikey``
 query parameter (SNOW-577). Both are settings, so moving between tiers is
@@ -65,6 +70,7 @@ from apps.ingest.normalise.weather import (
     DAILY_VARIABLES,
     GRID_HOURLY_VARIABLES,
     HOURLY_VARIABLES,
+    previous_runs_variables,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,6 +108,7 @@ FREE_HOSTNAMES = frozenset(
     {
         "api.open-meteo.com",
         "historical-forecast-api.open-meteo.com",
+        "previous-runs-api.open-meteo.com",
     }
 )
 
@@ -109,7 +116,11 @@ FREE_HOSTNAMES = frozenset(
 # independently: an operator can move one tier onto the paid subscription
 # and leave the other on the free public host, and the key follows the
 # host rather than the deploy.
-_BASE_URL_SETTINGS = ("OPEN_METEO_API_BASE_URL", "OPEN_METEO_HISTORY_BASE_URL")
+_BASE_URL_SETTINGS = (
+    "OPEN_METEO_API_BASE_URL",
+    "OPEN_METEO_HISTORY_BASE_URL",
+    "OPEN_METEO_PREVIOUS_RUNS_BASE_URL",
+)
 
 
 def request_url(endpoint: str, base_url: str | None = None) -> str:
@@ -145,9 +156,10 @@ def _customer_hostnames() -> frozenset[str]:
     convention, which Open-Meteo documents but which should not be taken
     on trust.
 
-    Both base-URL settings are considered, so the forecast tier and the
-    historical tier (SNOW-731) can be moved independently — pointing one
-    at the customer host does not start sending the key to the other.
+    Every base-URL setting is considered, so the forecast tier, the
+    historical tier (SNOW-731) and the previous-runs tier (SNOW-1646) can
+    be moved independently — pointing one at the customer host does not
+    start sending the key to the others.
 
     Returns:
         The hostnames the ``apikey`` parameter may be sent to. Empty on
@@ -197,6 +209,16 @@ def history_base_url() -> str:
 
     """
     return conf.text("OPEN_METEO_HISTORY_BASE_URL")
+
+
+def previous_runs_base_url() -> str:
+    """Return the configured Previous Runs host (SNOW-1646).
+
+    Returns:
+        ``OPEN_METEO_PREVIOUS_RUNS_BASE_URL``.
+
+    """
+    return conf.text("OPEN_METEO_PREVIOUS_RUNS_BASE_URL")
 
 
 def fetch_elevation(
@@ -398,6 +420,69 @@ def fetch_grid_forecast(
         "timezone": "UTC",
     }
     logger.debug("Fetching grid forecast from %s", url)
+    response = requests.get(
+        url, params=with_api_key(params, url), timeout=REQUEST_TIMEOUT
+    )
+    response.raise_for_status()
+    payload: dict[str, Any] = response.json()
+    return payload
+
+
+def fetch_previous_runs(
+    latitude: float,
+    longitude: float,
+    start: date,
+    end: date,
+    *,
+    grid: bool,
+    elevation: float | None = None,
+    base_url: str | None = None,
+) -> dict[str, Any]:
+    """Issue one Previous Runs request over ``[start, end]`` (SNOW-1646).
+
+    Asks for ``previous_runs_variables``: the live request's own hourly
+    variables (lead 0) and the surface ones' ``_previous_dayN`` series
+    for leads 1 to 6. A location's request keeps the live conventions:
+    its own time zone and, when known, its ``elevation``. A grid point's
+    asks in UTC from ``GRID_FORECAST_MODEL`` and sends no elevation, as
+    ``fetch_grid_forecast`` does.
+
+    Args:
+        latitude: Latitude in degrees.
+        longitude: Longitude in degrees.
+        start: First day of the window.
+        end: Last day of the window, inclusive.
+        grid: True for a storm-grid point, False for a location.
+        elevation: A location's height in metres, or None. Ignored for a
+            grid point.
+        base_url: Overrides the configured host. Defaults to None, which
+            uses ``previous_runs_base_url()``.
+
+    Returns:
+        The parsed JSON body, for ``parse_previous_runs``.
+
+    Raises:
+        requests.HTTPError: The API returned a non-2xx status.
+
+    """
+    url = request_url(
+        FORECAST, previous_runs_base_url() if base_url is None else base_url
+    )
+    params: dict[str, str] = {
+        "latitude": str(latitude),
+        "longitude": str(longitude),
+        "hourly": previous_runs_variables(grid=grid),
+        "start_date": start.isoformat(),
+        "end_date": end.isoformat(),
+    }
+    if grid:
+        params["models"] = GRID_FORECAST_MODEL
+        params["timezone"] = "UTC"
+    else:
+        params["timezone"] = "auto"
+        if elevation is not None:
+            params["elevation"] = str(elevation)
+    logger.debug("Fetching previous runs from %s start=%s end=%s", url, start, end)
     response = requests.get(
         url, params=with_api_key(params, url), timeout=REQUEST_TIMEOUT
     )

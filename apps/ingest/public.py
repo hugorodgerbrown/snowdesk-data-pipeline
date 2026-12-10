@@ -34,7 +34,9 @@ The names are grouped by what they are for:
       What Open-Meteo says about one coordinate — ``fetch_forecast`` over a
       date range (``history_base_url`` for the backfill) and
       ``fetch_elevation``, or ``fetch_elevations`` for many at once, and
-      ``fetch_grid_forecast``, one storm-grid point's week (SNOW-1641) —
+      ``fetch_grid_forecast``, one storm-grid point's week (SNOW-1641),
+      and ``fetch_previous_runs``, a point's past runs over a window, parsed
+      by ``parse_previous_runs`` into hours per lead (SNOW-1646) —
       and its what3words address, ``convert_to_3wa`` (``fake_address``
       offline). Each takes a coordinate, never a ``Location`` (SNOW-1249).
   Fetching bulletins
@@ -80,7 +82,10 @@ The names are grouped by what they are for:
       ``backfill_locations``, the admin's whole-window walk, each with an
       ``on_row`` hook for the host's apply; the window helpers and the
       weighted-call arithmetic, including ``GRID_REQUEST_WEIGHT``, what one
-      storm-grid point's daily request costs (SNOW-1641).
+      storm-grid point's daily request costs (SNOW-1641), and
+      ``daily_calls``, ``daily_spare`` and ``previous_runs_weight``, the
+      allowance a day, what the live fetches leave of it and what a
+      forecast history request costs (SNOW-1646).
   Passes and resorts
       ``SourcePass`` and ``SourceResort``, the curated records held as the
       JSON document a client applies, and ``sync_source_documents``, which
@@ -168,8 +173,11 @@ from apps.ingest.backfill import (
     backfill_floor,
     backfill_locations,
     backfill_until,
+    daily_calls,
+    daily_spare,
     expected_days,
     plan_sweep,
+    previous_runs_weight,
     request_weight,
     sweep_block,
     sweep_budget,
@@ -294,6 +302,7 @@ from apps.ingest.normalise.weather import (
     hourly_rows_for_day,
     parse_dt_preserve_offset,
     parse_grid_forecast,
+    parse_previous_runs,
 )
 from apps.ingest.normalise.weather_icons import (
     WEATHER_ICON_BUCKETS_WITH_DAY_NIGHT,
@@ -322,6 +331,7 @@ from apps.ingest.sources.open_meteo import (
     fetch_elevations,
     fetch_forecast,
     fetch_grid_forecast,
+    fetch_previous_runs,
     history_base_url,
 )
 from apps.ingest.rest_zones import (
@@ -494,9 +504,11 @@ __all__ = [
     "compact_publication_stamp",
     "compute_period_transition",
     "convert_to_3wa",
+    "daily_calls",
     "daily_dates",
     "daily_fields",
     "daily_max_freezing_level",
+    "daily_spare",
     "day_character_key",
     "day_is_complete",
     "day_pairs",
@@ -514,6 +526,7 @@ __all__ = [
     "fetch_elevations",
     "fetch_forecast",
     "fetch_grid_forecast",
+    "fetch_previous_runs",
     "fetch_source_location",
     "fetch_source_weather",
     "forecast_rows",
@@ -533,10 +546,12 @@ __all__ = [
     "parse_dt",
     "parse_dt_preserve_offset",
     "parse_grid_forecast",
+    "parse_previous_runs",
     "parse_feed_limit",
     "parse_feed_since",
     "parse_prose_for",
     "plan_sweep",
+    "previous_runs_weight",
     "period_transition_of",
     "pdf_session",
     "problem_types_for",

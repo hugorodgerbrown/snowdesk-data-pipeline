@@ -24,6 +24,16 @@ The storm grid's forecast (SNOW-1641) has its own, hourly-only shape:
   GridHour                one parsed hour of it, timed in UTC.
   parse_grid_forecast     a response's ``hourly`` block as ``GridHour`` rows.
 
+Open-Meteo's Previous Runs API (SNOW-1646) answers the past runs of the
+same variables, each ``_previous_dayN`` series being the run ``N`` days
+earlier, stitched together hour by hour:
+
+  PREVIOUS_RUN_LEADS      the leads backfilled: 1 to 6 days.
+  previous_runs_variables what one location's or grid point's request asks
+                          for: the plain variables (lead 0) and the surface
+                          ones at every lead.
+  parse_previous_runs     a response's ``hourly`` block as hours per lead.
+
 Two behaviours here each have their own test, because each was a bug found the
 hard way: rows key off the provider's own ``daily.time`` (SNOW-466,
 ``daily_dates``), and a day past the model's horizon is dropped rather than
@@ -381,3 +391,110 @@ def parse_grid_forecast(payload: dict[str, Any]) -> list[GridHour]:
         when = parse_dt_preserve_offset(time_str).astimezone(UTC)
         hours.append(GridHour(time=when, **values))
     return hours
+
+
+# ---------------------------------------------------------------------------
+# Previous runs (SNOW-1646)
+# ---------------------------------------------------------------------------
+
+# The leads a forecast history backfill asks for, in days. Lead 7 is skipped:
+# a live run reaches six days ahead.
+PREVIOUS_RUN_LEADS = (1, 2, 3, 4, 5, 6)
+
+# The variables the Previous Runs API keeps per lead. It answers
+# ``freezing_level_height_previous_dayN`` with nulls and refuses the
+# pressure-level winds at any lead (probed 10 Dec 2026), so those are asked
+# for at lead 0 alone.
+PREVIOUS_RUN_SURFACE_VARIABLES = (
+    "temperature_2m",
+    "snowfall",
+    "precipitation",
+    "wind_speed_10m",
+    "wind_gusts_10m",
+    "wind_direction_10m",
+)
+
+
+def previous_runs_variables(*, grid: bool) -> str:
+    """Return the ``hourly`` parameter of one Previous Runs request.
+
+    The live request's own variables, for lead 0, then each surface
+    variable's ``_previous_dayN`` series for every lead in
+    ``PREVIOUS_RUN_LEADS``.
+
+    Args:
+        grid: True for a storm-grid point (``GRID_HOURLY_VARIABLES``),
+            False for a location (``HOURLY_VARIABLES``).
+
+    Returns:
+        The comma-separated variable list.
+
+    """
+    plain = GRID_HOURLY_VARIABLES if grid else HOURLY_VARIABLES
+    leads = [
+        f"{variable}_previous_day{lead}"
+        for lead in PREVIOUS_RUN_LEADS
+        for variable in PREVIOUS_RUN_SURFACE_VARIABLES
+    ]
+    return ",".join([plain, *leads])
+
+
+def _lead_of(key: str) -> tuple[str, int]:
+    """Return a response key's variable and lead: ``snowfall_previous_day3`` → 3.
+
+    Args:
+        key: One key of the ``hourly`` block.
+
+    Returns:
+        The plain variable, its ``hPa`` spelt ``hpa`` as ``summarise_hours``
+        reads it, and the lead in days; 0 for a key with no suffix.
+
+    """
+    variable, _, lead = key.rpartition("_previous_day")
+    if variable and lead.isdigit():
+        return variable.replace("hPa", "hpa"), int(lead)
+    return key.replace("hPa", "hpa"), 0
+
+
+def parse_previous_runs(payload: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:
+    """Return a Previous Runs response's hours, grouped by lead.
+
+    Each hour is a dict keyed like ``HourlyRow`` (and, at lead 0 for a grid
+    point, ``GridHour``'s pressure-level names), with ``time`` the
+    response's own string, so ``summarise_hours`` reads it as it reads a
+    live hour. A variable whose series is null, absent or short is None for
+    the hour. An hour where every variable of its lead is None is dropped:
+    the run did not reach it, so it has nothing to record.
+
+    Args:
+        payload: The parsed body of one Previous Runs request.
+
+    Returns:
+        ``{lead: [hour, ...]}`` for every lead the response carried a
+        series for, each in response order. Empty when it carried no
+        hourly block.
+
+    """
+    hourly = payload.get("hourly") or {}
+    times: list[str] = hourly.get("time") or []
+    series: dict[int, dict[str, list[Any] | None]] = {}
+    for key, values in hourly.items():
+        if key == "time":
+            continue
+        variable, lead = _lead_of(key)
+        series.setdefault(lead, {})[variable] = values
+    by_lead: dict[int, list[dict[str, Any]]] = {}
+    for lead, variables in sorted(series.items()):
+        hours: list[dict[str, Any]] = []
+        for idx, time_str in enumerate(times):
+            hour: dict[str, Any] = {
+                variable: (
+                    values[idx] if values is not None and idx < len(values) else None
+                )
+                for variable, values in variables.items()
+            }
+            if all(value is None for value in hour.values()):
+                continue
+            hours.append({"time": time_str, **hour})
+        by_lead[lead] = hours
+    return by_lead

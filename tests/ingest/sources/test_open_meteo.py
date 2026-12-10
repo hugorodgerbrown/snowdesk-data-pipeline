@@ -252,3 +252,90 @@ class TestFetchGridForecast:
             "timezone": "UTC",
         }
         assert open_meteo.GRID_FORECAST_MODEL == "best_match"
+
+
+class TestFetchPreviousRuns:
+    """fetch_previous_runs: one point's past runs over a window (SNOW-1646)."""
+
+    PREVIOUS = "https://previous.example/v1"
+    CUSTOMER = "https://customer-previous.example/v1"
+
+    def _get(self, **kwargs: Any) -> MagicMock:
+        """Call fetch_previous_runs with requests.get patched; return the mock."""
+        response = MagicMock()
+        response.json.return_value = {"hourly": {}}
+        with patch(
+            "apps.ingest.sources.open_meteo.requests.get", return_value=response
+        ) as get:
+            payload = open_meteo.fetch_previous_runs(
+                46.1, 7.2, date(2025, 1, 1), date(2025, 1, 31), **kwargs
+            )
+        assert payload == {"hourly": {}}
+        return get
+
+    @override_settings(OPEN_METEO_PREVIOUS_RUNS_BASE_URL=PREVIOUS)
+    def test_a_location_asks_in_its_own_time_zone_at_its_height(self) -> None:
+        """Lead 0's live variables, six surface variables at leads 1–6."""
+        get = self._get(grid=False, elevation=2150.0)
+        assert get.call_args.args[0] == f"{self.PREVIOUS}/forecast"
+        params = get.call_args.kwargs["params"]
+        variables = params.pop("hourly").split(",")
+        assert params == {
+            "latitude": "46.1",
+            "longitude": "7.2",
+            "start_date": "2025-01-01",
+            "end_date": "2025-01-31",
+            "timezone": "auto",
+            "elevation": "2150.0",
+        }
+        assert len(variables) == 43
+        assert variables[:7] == open_meteo.HOURLY_VARIABLES.split(",")
+        assert "snowfall_previous_day1" in variables
+        assert "wind_direction_10m_previous_day6" in variables
+        assert not any("previous_day7" in v for v in variables)
+        assert not any(v.startswith("freezing_level_height_") for v in variables)
+
+    @override_settings(OPEN_METEO_PREVIOUS_RUNS_BASE_URL=PREVIOUS)
+    def test_a_location_with_no_height_sends_none(self) -> None:
+        """No elevation known, none sent."""
+        get = self._get(grid=False)
+        assert "elevation" not in get.call_args.kwargs["params"]
+
+    @override_settings(OPEN_METEO_PREVIOUS_RUNS_BASE_URL=PREVIOUS)
+    def test_a_grid_point_asks_in_utc_from_the_grid_model(self) -> None:
+        """Lead 0 carries the pressure-level winds; no leads ask for them."""
+        get = self._get(grid=True, elevation=2150.0)
+        params = get.call_args.kwargs["params"]
+        variables = params.pop("hourly").split(",")
+        assert params == {
+            "latitude": "46.1",
+            "longitude": "7.2",
+            "start_date": "2025-01-01",
+            "end_date": "2025-01-31",
+            "models": "best_match",
+            "timezone": "UTC",
+        }
+        assert len(variables) == 47
+        assert variables[:11] == open_meteo.GRID_HOURLY_VARIABLES.split(",")
+        assert not any("hPa_previous" in v for v in variables)
+
+    @override_settings(
+        OPEN_METEO_API_KEY="sk-test",
+        OPEN_METEO_PREVIOUS_RUNS_BASE_URL=CUSTOMER,
+    )
+    def test_the_key_goes_to_the_customer_host(self) -> None:
+        """A previous-runs host moved off its free default gets the key."""
+        get = self._get(grid=False)
+        assert get.call_args.kwargs["params"]["apikey"] == "sk-test"
+
+    @override_settings(
+        OPEN_METEO_API_KEY="sk-test",
+        OPEN_METEO_API_BASE_URL="https://customer-api.example/v1",
+    )
+    def test_the_key_stays_off_the_free_previous_runs_host(self) -> None:
+        """Only the forecast host moved: the free previous-runs host gets none."""
+        get = self._get(grid=False)
+        assert get.call_args.args[0] == (
+            "https://previous-runs-api.open-meteo.com/v1/forecast"
+        )
+        assert "apikey" not in get.call_args.kwargs["params"]

@@ -727,6 +727,31 @@ OPEN_METEO_HISTORY_BASE_URL = config(
     default="https://historical-forecast-api.open-meteo.com/v1",
 )
 
+# ---------------------------------------------------------------------------
+# Open-Meteo Previous Runs API — the forecast history backfill (SNOW-1646)
+# ---------------------------------------------------------------------------
+# Live endpoint:
+#   GET {OPEN_METEO_PREVIOUS_RUNS_BASE_URL}/forecast?start_date=…&end_date=…
+#
+# Each ``_previous_dayN`` variable is the run N days earlier, stitched hour
+# by hour: ``backfill_forecast_history`` reads leads 1 to 6 from it. The
+# default is the free public host. On the paid plan, set it to
+# ``https://customer-previous-runs-api.open-meteo.com/v1``; as for the hosts
+# above, the key is sent only to a host moved off its free default.
+OPEN_METEO_PREVIOUS_RUNS_BASE_URL = config(
+    "OPEN_METEO_PREVIOUS_RUNS_BASE_URL",
+    default="https://previous-runs-api.open-meteo.com/v1",
+)
+
+# The weighted Open-Meteo calls a day the weather jobs pace to (SNOW-1646):
+# backfill_weather's hourly budget and backfill_forecast_history's default
+# budget are what the live fetches leave of 90% of it. The free tier's
+# quota by default; on a paid plan it is our own pacing, not a provider cap.
+# Read through ``apps.ingest.conf.positive_int`` rather than cast here, so a
+# mistyped value falls back to the default with a warning instead of
+# stopping the boot.
+OPEN_METEO_DAILY_CALLS = config("OPEN_METEO_DAILY_CALLS", default=10_000)
+
 # SNOW-1276: swisstopo's STAC API, where the ski-touring GeoPackage the
 # service imports weekly (import_ski_tours) is published. Public, no key.
 SWISSTOPO_STAC_URL = config(

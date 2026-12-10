@@ -519,6 +519,48 @@ class TestWeighting:
         """The sweep stops, rather than going negative, as the estate grows."""
         assert backfill.sweep_budget(2000) == 0.0
 
+    def test_the_budget_scales_with_the_daily_allowance(self, settings: Any) -> None:
+        """SNOW-1646: a paid allowance of 33,000 widens the spare to match."""
+        settings.OPEN_METEO_DAILY_CALLS = 33_000
+        assert backfill.daily_calls() == 33_000
+        assert backfill.sweep_budget(590) == pytest.approx(
+            (33_000 * 0.9 - 590 * 2.4 * 4) / 24
+        )
+
+    def test_the_allowance_reads_an_environment_string(self, settings: Any) -> None:
+        """decouple hands the setting over as text when it is set."""
+        settings.OPEN_METEO_DAILY_CALLS = "100000"
+        assert backfill.daily_calls() == 100_000
+
+    @pytest.mark.parametrize("bad", ["lots", "0", -5, None])
+    def test_a_bad_allowance_falls_back_to_the_free_tier(
+        self, settings: Any, bad: object
+    ) -> None:
+        """A mistyped allowance degrades to 10,000 rather than breaking the sweep."""
+        settings.OPEN_METEO_DAILY_CALLS = bad
+        assert backfill.daily_calls() == backfill.FREE_TIER_DAILY_CALLS
+        assert backfill.sweep_budget(590) == pytest.approx(139.0)
+
+    def test_the_daily_spare_is_the_whole_day(self) -> None:
+        """The forecast history backfill's default: the spare before /24."""
+        assert backfill.daily_spare(680, grid_points=740) == pytest.approx(
+            9000 - 680 * 2.4 * 4 - 740 * 1.1
+        )
+
+    def test_a_previous_runs_request_weighs_its_variables(self) -> None:
+        """SNOW-1646: 43 variables for a location, 47 for a grid point."""
+        assert backfill.previous_runs_weight(14, grid=False) == pytest.approx(4.3)
+        assert backfill.previous_runs_weight(14, grid=True) == pytest.approx(4.7)
+        assert backfill.previous_runs_weight(1, grid=True) == pytest.approx(4.7)
+
+    def test_the_three_windows_cost_what_the_scope_says(self) -> None:
+        """151 + 151 + 39 days: about 105 calls a location, 114.5 a grid point."""
+        days = (151, 151, 39)
+        location = sum(backfill.previous_runs_weight(d, grid=False) for d in days)
+        grid = sum(backfill.previous_runs_weight(d, grid=True) for d in days)
+        assert location == pytest.approx(104.7, abs=0.1)
+        assert grid == pytest.approx(114.5, abs=0.1)
+
     def test_live_fetches_per_day_matches_the_schedule(self) -> None:
         """The budget's arithmetic must follow fetch_weather's real cadence."""
         from schedule import build_scheduler

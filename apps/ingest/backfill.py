@@ -92,6 +92,7 @@ from apps.ingest.normalise.weather import (
     daily_max_freezing_level,
     day_is_complete,
     hourly_rows_for_day,
+    previous_runs_variables,
 )
 from apps.ingest.sources.open_meteo import (
     GRID_FORECAST_DAYS,
@@ -153,6 +154,8 @@ BLOCK_DAYS = 14
 
 # The free tier's per-IP daily quota, shared by every Open-Meteo host this
 # project calls — the live forecast, the history host and the elevation API.
+# The default of ``OPEN_METEO_DAILY_CALLS``, which a paid plan raises
+# (SNOW-1646): read it through ``daily_calls()``.
 FREE_TIER_DAILY_CALLS = 10_000
 
 # The share of that quota the two weather jobs may plan to spend. The rest
@@ -201,16 +204,54 @@ def request_weight(days: int) -> float:
 GRID_REQUEST_WEIGHT = _weight(len(GRID_HOURLY_VARIABLES.split(",")), GRID_FORECAST_DAYS)
 
 
+def daily_calls() -> int:
+    """Return the weighted Open-Meteo calls a day the weather jobs pace to.
+
+    ``OPEN_METEO_DAILY_CALLS`` (SNOW-1646): the free tier's quota by
+    default, raised on a paid plan, where it is our own pacing rather than
+    a provider cap. A missing, non-numeric or below-one value falls back to
+    ``FREE_TIER_DAILY_CALLS`` with a warning.
+
+    Returns:
+        The daily allowance.
+
+    """
+    return conf.positive_int("OPEN_METEO_DAILY_CALLS", FREE_TIER_DAILY_CALLS)
+
+
+def daily_spare(active_locations: int, grid_points: int = 0) -> float:
+    """
+    Return the weighted calls a day the live fetches leave of the allowance.
+
+    ``daily_calls()`` less ``QUOTA_HEADROOM``'s margin, less
+    ``fetch_weather``'s four runs over the active estate and
+    ``fetch_storm_grid``'s one run over the storm grid (SNOW-1641). Never
+    negative: once the live fetches need the whole allowance, nothing is
+    spare.
+
+    Args:
+        active_locations: How many stations the live fetch walks —
+            ``SourceLocation.objects.fetched().count()``.
+        grid_points: How many storm-grid points are fetched once a day.
+            Defaults to none.
+
+    Returns:
+        The day's spare weighted calls.
+
+    """
+    live = active_locations * request_weight(FORECAST_DAYS) * LIVE_FETCHES_PER_DAY
+    grid = grid_points * GRID_REQUEST_WEIGHT
+    return max(0.0, daily_calls() * QUOTA_HEADROOM - live - grid)
+
+
 def sweep_budget(active_locations: int, grid_points: int = 0) -> float:
     """
     Return the weighted calls one hourly sweep may spend.
 
-    What is left of the daily quota once ``fetch_weather`` has had its four
-    runs over the active estate, and ``fetch_storm_grid`` its one run over
-    the storm grid (SNOW-1641), divided across the day's sweeps. Derived
-    rather than fixed, so the sweep shrinks as the estate grows instead of
-    tipping the live fetch into a throttle — and stops altogether, rather
-    than going negative, once the live fetches need the whole quota.
+    ``daily_spare`` divided across the day's sweeps. Derived rather than
+    fixed, so the sweep shrinks as the estate grows instead of tipping the
+    live fetch into a throttle — and stops altogether, rather than going
+    negative, once the live fetches need the whole allowance.
 
     Args:
         active_locations: How many stations the live fetch walks —
@@ -222,10 +263,26 @@ def sweep_budget(active_locations: int, grid_points: int = 0) -> float:
         The per-run budget, never negative.
 
     """
-    live = active_locations * request_weight(FORECAST_DAYS) * LIVE_FETCHES_PER_DAY
-    grid = grid_points * GRID_REQUEST_WEIGHT
-    spare = FREE_TIER_DAILY_CALLS * QUOTA_HEADROOM - live - grid
-    return max(0.0, spare / SWEEPS_PER_DAY)
+    return daily_spare(active_locations, grid_points) / SWEEPS_PER_DAY
+
+
+def previous_runs_weight(days: int, *, grid: bool) -> float:
+    """Return the weighted calls one Previous Runs request costs (SNOW-1646).
+
+    A location's request asks 43 variables (4.3 calls a fortnight), a grid
+    point's 47 (4.7): six surface variables at each of six leads, plus the
+    live request's own variables at lead 0.
+
+    Args:
+        days: The days the request spans, inclusive.
+        grid: True for a storm-grid point, False for a location.
+
+    Returns:
+        ``max(1, variables / 10) × max(1, days / 14)``.
+
+    """
+    variables = len(previous_runs_variables(grid=grid).split(","))
+    return _weight(variables, days)
 
 
 @dataclass

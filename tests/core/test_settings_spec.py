@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from django.test import override_settings
@@ -342,3 +343,30 @@ class TestSocialBriefingSettings:
         assert spec.validator is not None
         assert spec.validator("social.snowdesk.info") is not None
         assert spec.validator("https://social.snowdesk.info") is None
+
+
+class TestOpenMeteoPreviousRunsSettings:
+    """SNOW-1646: the Previous Runs host and the daily allowance."""
+
+    def test_the_host_must_be_a_url_and_is_required(self) -> None:
+        """A bare host is a problem, and production must set one."""
+        spec = spec_by_name()["OPEN_METEO_PREVIOUS_RUNS_BASE_URL"]
+        assert spec.required_in_production is True
+        assert spec.validator is not None
+        assert spec.validator("previous-runs-api.open-meteo.com") is not None
+        assert spec.validator("https://previous-runs-api.open-meteo.com/v1") is None
+
+    def test_the_default_host_is_free(self) -> None:
+        """The shipped default reads as the free tier, which takes no key."""
+        from django.conf import settings as dj_settings
+
+        from apps.core.settings_spec import FREE_OPEN_METEO_HOSTS
+
+        host = urlsplit(dj_settings.OPEN_METEO_PREVIOUS_RUNS_BASE_URL).hostname
+        assert host in FREE_OPEN_METEO_HOSTS
+
+    def test_the_allowance_is_declared_and_optional(self) -> None:
+        """Unset means the free tier's 10,000; a bad value falls back at read."""
+        spec = spec_by_name()["OPEN_METEO_DAILY_CALLS"]
+        assert spec.required_in_production is False
+        assert spec.validator is None
