@@ -13,7 +13,13 @@ import pytest
 
 from apps.weather.models import ForecastRecord
 from apps.weather_site.services import story as story_module
-from apps.weather_site.services.story import load_story, quantile, summarise_day
+from apps.weather_site.services.story import (
+    Wind,
+    load_story,
+    prevailing_wind,
+    quantile,
+    summarise_day,
+)
 from tests.factories import GridPointFactory, MicroRegionFactory
 from tests.weather_site.conftest import RUN, BuildRun, storm
 
@@ -26,6 +32,35 @@ def test_quantile_is_nearest_rank() -> None:
     assert quantile(values, 0.5) == 5.0
     assert quantile(values, 0.9) == 9.0
     assert quantile([], 0.5) is None
+
+
+def test_prevailing_wind_is_a_speed_weighted_vector_mean() -> None:
+    """Directions average as vectors, so north-west and north make NNW."""
+    wind = prevailing_wind([(315.0, 50.0), (0.0, 50.0)])
+    assert wind is not None
+    assert wind.direction_deg == pytest.approx(337.5)
+    assert wind.speed_kmh == pytest.approx(46.2)
+
+
+def test_prevailing_wind_wraps_and_cancels() -> None:
+    """350° and 10° mean north; opposite winds cancel to calm."""
+    north = prevailing_wind([(350.0, 40.0), (10.0, 40.0)])
+    assert north is not None
+    assert north.direction_deg in (0.0, 360.0)
+    calm = prevailing_wind([(90.0, 30.0), (270.0, 30.0)])
+    assert calm is not None
+    assert calm.speed_kmh == 0.0
+
+
+def test_prevailing_wind_needs_samples() -> None:
+    """No readings, no wind."""
+    assert prevailing_wind([]) is None
+
+
+def test_downwind_is_where_it_blows_to() -> None:
+    """A north-west wind blows to the south-east."""
+    assert Wind(direction_deg=315.0, speed_kmh=60.0).downwind_deg == 135.0
+    assert Wind(direction_deg=90.0, speed_kmh=60.0).downwind_deg == 270.0
 
 
 @pytest.mark.django_db
@@ -181,6 +216,15 @@ class TestLoadStory:
             source=ForecastRecord.Source.BACKFILL
         )
         assert load_story().run is None
+
+    def test_wind_by_day(self, build_run: BuildRun) -> None:
+        """Each day with readings has a prevailing wind; others have none."""
+        build_run({1: [5.0] * 2, 2: [5.0] * 2}, wind={1: (300.0, 80.0)})
+        story = load_story()
+        wind = story.wind[RUN + dt.timedelta(days=1)]
+        assert wind.direction_deg == pytest.approx(300.0)
+        assert wind.speed_kmh == pytest.approx(80.0)
+        assert RUN + dt.timedelta(days=2) not in story.wind
 
     def test_complete_share_is_a_setting_of_the_module(self) -> None:
         """The 90% rule is one constant."""

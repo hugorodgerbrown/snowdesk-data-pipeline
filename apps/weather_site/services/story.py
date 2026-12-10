@@ -75,6 +75,51 @@ class Point:
 
 
 @dataclass(frozen=True)
+class Wind:
+    """A day's prevailing wind at 700 hPa (about 3,000 m), across the grid.
+
+    ``direction_deg`` is where it blows from, as forecast records store it.
+    """
+
+    direction_deg: float
+    speed_kmh: float
+
+    @property
+    def downwind_deg(self) -> float:
+        """Return the bearing it blows towards, for an arrow along the flow."""
+        return (self.direction_deg + 180) % 360
+
+
+def prevailing_wind(samples: Iterable[tuple[float, float]]) -> Wind | None:
+    """Return the vector mean of ``(direction_deg, speed_kmh)`` samples.
+
+    Speeds weight the directions, so a calm point barely counts; opposite
+    winds cancel rather than averaging to a direction nobody had.
+
+    Args:
+        samples: Each point's 700 hPa wind: from-direction and speed.
+
+    Returns:
+        The mean wind, or None with no samples.
+
+    """
+    east = north = 0.0
+    count = 0
+    for direction, speed in samples:
+        rad = math.radians(direction)
+        east += speed * math.sin(rad)
+        north += speed * math.cos(rad)
+        count += 1
+    if not count:
+        return None
+    east, north = east / count, north / count
+    direction = math.degrees(math.atan2(east, north)) % 360
+    return Wind(
+        direction_deg=round(direction, 1), speed_kmh=round(math.hypot(east, north), 1)
+    )
+
+
+@dataclass(frozen=True)
 class DaySummary:
     """One country's day: what the narrative reads.
 
@@ -130,6 +175,7 @@ class Story:
     points: dict[int, Point]
     snow: dict[dt.date, dict[int, float]]
     countries: list[CountryStory]
+    wind: dict[dt.date, Wind] = field(default_factory=dict)
 
     @property
     def candidates(self) -> list[StormCandidate]:
@@ -353,6 +399,18 @@ def _read_records(
     return points, dict(snow), by_country
 
 
+def _prevailing_by_day(records: Iterable[ForecastRecord]) -> dict[dt.date, Wind]:
+    """Return each day's prevailing 700 hPa wind across every grid point."""
+    samples: dict[dt.date, list[tuple[float, float]]] = defaultdict(list)
+    for record in records:
+        direction = record.wind_direction_700_deg
+        speed = record.wind_speed_700_kmh
+        if direction is not None and speed is not None:
+            samples[record.observed_on].append((direction, speed))
+    found = {day: prevailing_wind(values) for day, values in samples.items()}
+    return {day: wind for day, wind in found.items() if wind is not None}
+
+
 def load_story(run: dt.date | None = None) -> Story:
     """Return the story of one run: the asked-for one, else the latest complete.
 
@@ -368,14 +426,17 @@ def load_story(run: dt.date | None = None) -> Story:
     if run is None:
         return Story(run=None, runs=runs, days=[], points={}, snow={}, countries=[])
     days = [run + dt.timedelta(days=n) for n in range(DAYS)]
-    records = ForecastRecord.objects.filter(
-        source=ForecastRecord.Source.LIVE,
-        grid_point__isnull=False,
-        forecast_on=run,
-        observed_on__in=days,
-    ).select_related("grid_point")
+    records = list(
+        ForecastRecord.objects.filter(
+            source=ForecastRecord.Source.LIVE,
+            grid_point__isnull=False,
+            forecast_on=run,
+            observed_on__in=days,
+        ).select_related("grid_point")
+    )
 
     points, snow, by_country = _read_records(records)
+    wind = _prevailing_by_day(records)
 
     candidates: dict[str, list[StormCandidate]] = defaultdict(list)
     for candidate in StormCandidate.objects.filter(forecast_on=run).order_by(
@@ -404,4 +465,5 @@ def load_story(run: dt.date | None = None) -> Story:
         points=points,
         snow=snow,
         countries=countries,
+        wind=wind,
     )

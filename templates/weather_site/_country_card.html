@@ -20,7 +20,7 @@ Context: card ({story, lead, lines}), story (the run), page_url, map_url.
                 {% if storm %}
                     {% blocktrans with hit=storm.resorts_hit total=storm.resorts_total threshold=storm.threshold_cm|floatformat:0 %}{{ hit }} of {{ total }} resorts ≥{{ threshold }} cm{% endblocktrans %}
                     ·
-                    {% if storm.runs_seen > 1 %}{% trans "seen twice" %}{% else %}{% trans "seen once" %}{% endif %}
+                    {% if storm.runs_seen > 1 %}{% blocktrans with n=storm.runs_seen %}Shown by {{ n }} forecasts running{% endblocktrans %}{% else %}{% trans "First forecast to show it" %}{% endif %}
                 {% else %}
                     {% trans "No storm" %}
                 {% endif %}

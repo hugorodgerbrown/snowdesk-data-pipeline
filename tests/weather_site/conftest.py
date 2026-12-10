@@ -31,7 +31,8 @@ def build_run() -> BuildRun:
 
     The builder takes ``snow``: per day offset (0-6), the snowfall at each
     point; plus optional per-day ``freezing``, ``temperature``, ``gust`` and
-    ``rain`` (one value for every point), ``country`` and ``run``.
+    ``rain`` (one value for every point), per-day 700 hPa ``wind`` as
+    ``(direction, speed)``, ``country`` and ``run``.
     """
 
     def build(
@@ -43,6 +44,7 @@ def build_run() -> BuildRun:
         temperature: dict[int, float | None] | None = None,
         gust: dict[int, float | None] | None = None,
         rain: dict[int, float] | None = None,
+        wind: dict[int, tuple[float, float]] | None = None,
         points: list[GridPoint] | None = None,
     ) -> list[GridPoint]:
         width = max(len(values) for values in snow.values())
@@ -53,6 +55,7 @@ def build_run() -> BuildRun:
             for n in range(width)
         ]
         for offset, values in snow.items():
+            direction, speed = (wind or {}).get(offset, (None, None))
             for point, cm in zip(grid, values, strict=False):
                 ForecastRecordFactory.create(
                     location=None,
@@ -64,6 +67,8 @@ def build_run() -> BuildRun:
                     temperature_min_c=(temperature or {}).get(offset, -6.0),
                     gust_max_kmh=(gust or {}).get(offset, 40.0),
                     rain_mm=(rain or {}).get(offset, 0.0),
+                    wind_direction_700_deg=direction,
+                    wind_speed_700_kmh=speed,
                 )
         return grid
 
