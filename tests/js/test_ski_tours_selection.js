@@ -13,7 +13,10 @@
  *     layer is faded to the GPX Explorer's 0.3 (route_drawing_core.js
  *     `selectionPaint`), and closing the panel puts them back;
  *   - a basemap swap, which re-installs the layers at full strength,
- *     paints the fade again.
+ *     paints the fade again;
+ *   - SNOW-1651: a signed-in reader's own time, asked for apart from the
+ *     shared feature, joins the tour's properties, and its failure
+ *     leaves the tour opening without it.
  *
  * ski_tours.js is booted alone against stubs: the map, the ski-touring
  * switches (window.pwaSkiRoutes), the route panel (window.pwaRouteRail)
@@ -27,6 +30,7 @@ import '../../static/js/route_drawing_core.js';
 
 const GEOJSON_URL = '/api/ski-tours.geojson';
 const FEATURE_URL = '/routes/ski-tours/00000000-0000-0000-0000-000000000000/feature/';
+const YOUR_TIME_URL = '/routes/ski-tours/00000000-0000-0000-0000-000000000000/your-time.json';
 const TOUR_UUID = '11111111-1111-1111-1111-111111111111';
 const LINES = ['ski-tours-line', 'ski-tours-line-down'];
 const TOUR = {
@@ -103,11 +107,14 @@ function setRail(open) {
 /**
  * Boot ski_tours.js with the tours on and the panel closed.
  *
+ * @param {{yourTime?: ?Object}} [options] SNOW-1651: the own-time answer,
+ *   null for a failed request; with none, no own-time url (signed out).
  * @returns {Promise<any>} The map stub.
  */
-async function boot() {
+async function boot(options = {}) {
+  const yourTimeAttr = 'yourTime' in options ? ` data-your-time-url="${YOUR_TIME_URL}"` : '';
   document.body.innerHTML = `
-    <div id="ski-tours-config" data-geojson-url="${GEOJSON_URL}" data-feature-url="${FEATURE_URL}"></div>
+    <div id="ski-tours-config" data-geojson-url="${GEOJSON_URL}" data-feature-url="${FEATURE_URL}"${yourTimeAttr}></div>
     <div id="ski-tours-hint" hidden><span data-ski-tours-hint-text></span></div>
     <template id="ski-tour-claim-template"><div><div data-ski-tour-actions><a data-ski-tour-guide href="#">SAC guide</a></div><p data-credit></p></div></template>`;
   window.MapSheet = { toast: vi.fn() };
@@ -128,6 +135,11 @@ async function boot() {
   vi.stubGlobal(
     'fetch',
     vi.fn((url) => {
+      if (String(url).includes('/your-time.json')) {
+        return options.yourTime
+          ? Promise.resolve({ ok: true, json: () => Promise.resolve(options.yourTime) })
+          : Promise.reject(new TypeError('Failed to fetch'));
+      }
       const body = String(url).startsWith(GEOJSON_URL)
         ? { type: 'FeatureCollection', features: [TOUR] }
         : { feature: { ...TOUR, properties: { tour_uuid: TOUR_UUID } } };
@@ -187,5 +199,39 @@ describe('the tours while a route is open', () => {
     for (const id of LINES) {
       expect(map.paint[`${id} line-opacity`]).toBe(self.pwaRouteDrawingCore.SELECTION_FADE);
     }
+  });
+});
+
+describe('the reader\'s own time (SNOW-1651)', () => {
+  it('joins the tour\'s properties from its own request', async () => {
+    await boot({ yourTime: { your_time_s: 18000, your_munter: 4.2 } });
+
+    window.pwaSkiTours.tap({ x: 50, y: 50 });
+    await waitFor(() => opened.length > 0);
+
+    const props = opened[0].feature.properties;
+    expect(props.your_time_s).toBe(18000);
+    expect(props.your_munter).toBe(4.2);
+    expect(props.tour_uuid).toBe(TOUR_UUID);
+    const asked = fetch.mock.calls.map((call) => String(call[0]));
+    expect(asked).toContain(YOUR_TIME_URL.replace('00000000-0000-0000-0000-000000000000', TOUR_UUID));
+  });
+
+  it('leaves the tour opening without it when the request fails', async () => {
+    await boot({ yourTime: null });
+
+    window.pwaSkiTours.tap({ x: 50, y: 50 });
+    await waitFor(() => opened.length > 0);
+
+    expect(opened[0].feature.properties).not.toHaveProperty('your_time_s');
+  });
+
+  it('is not asked for signed out', async () => {
+    await boot();
+
+    window.pwaSkiTours.tap({ x: 50, y: 50 });
+    await waitFor(() => opened.length > 0);
+
+    expect(fetch.mock.calls.some((call) => String(call[0]).includes('your-time'))).toBe(false);
   });
 });

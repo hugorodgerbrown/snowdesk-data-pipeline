@@ -25,12 +25,15 @@ Context expected:
 {# ski_tours.js replaces with the tour's own.                              #}
 {% url 'routes:ski_tour_feature' '00000000-0000-0000-0000-000000000000' as ski_tour_feature_url %}
 {% url 'routes:ski_tour_save' '00000000-0000-0000-0000-000000000000' as ski_tour_save_url %}
+{% url 'routes:ski_tour_your_time' '00000000-0000-0000-0000-000000000000' as ski_tour_your_time_url %}
 <form
     id="ski-tours-config"
     hidden
     data-geojson-url="{% url 'api:ski_tours_geojson' %}"
     data-feature-url="{{ ski_tour_feature_url }}"
     data-save-url="{{ ski_tour_save_url }}"
+    {# SNOW-1651: the reader's own time, network-only; signed in only. #}
+    {% if user.is_authenticated %}data-your-time-url="{{ ski_tour_your_time_url }}"{% endif %}
     data-signin-url="{{ route_draw_signin_url }}"
     data-save-eligible="{{ routes_upload_eligible|yesno:'true,false' }}"
 >

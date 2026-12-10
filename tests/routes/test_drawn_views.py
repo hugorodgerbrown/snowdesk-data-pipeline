@@ -517,6 +517,9 @@ class TestMapPageDrawSurface:
         assert f'data-ski-tours-url="{reverse("api:ski_tours_geojson")}"' in body
         assert f'data-ski-tour-feature-url="{tour_feature}"' in body
         assert f'data-ski-tour-terrain-url="{tour_terrain}"' in body
+        # SNOW-1651: a signed-in reader's own time, from its own endpoint.
+        your_time = reverse("routes:ski_tour_your_time", args=[nil])
+        assert f'data-your-time-url="{your_time}"' in body
         # The panel's own add button is gone: "Add a route" names only the
         # + roundel now. (The Trips picker's "Add a route first", for a
         # reader with no routes, is another label.)
@@ -531,6 +534,8 @@ class TestMapPageDrawSurface:
 
         assert 'data-overlay-key="ski_tours"' in body
         assert 'data-ski-routes-eligible="true"' in body
+        # SNOW-1651: no pace to read, so no own-time fetch.
+        assert "data-your-time-url" not in body
 
     def test_absent_with_the_flag_off(self, client: Client) -> None:
         """The panel reads as it did before."""

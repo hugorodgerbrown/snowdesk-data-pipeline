@@ -393,6 +393,11 @@ Context:
     <template id="route-rail-observation-template">
         {% include "trips/partials/_trip_observation_row.html" only %}
     </template>
+    {# SNOW-1651: the Munter hint on an SAC tour's Time line, cloned by   #}
+    {# route_rail.js, which writes the reader's rate into its term.       #}
+    <template id="route-rail-munter-hint-template">
+        {% include "explorer/partials/_munter_hint.html" with munter=4 hint_id="munter-route-rail" only %}
+    </template>
     <template id="route-rail-strings-template">
         <span data-string="unit-m">{% blocktrans %}%(value)s m{% endblocktrans %}</span>
         <span data-string="unit-km">{% blocktrans %}%(value)s km{% endblocktrans %}</span>
@@ -443,6 +448,19 @@ Context:
                 moving{% endblocktrans %}</span>
         <span data-string="time-planned">{% blocktrans trimmed with estimate="%(estimate)s" %}≈{{ estimate }}
                 estimated{% endblocktrans %}</span>
+        {# SNOW-1651: an SAC tour's Time line, "4h00m SAC · 5h00m at M4.2". #}
+        <span data-string="time-sac">{% blocktrans trimmed with time="%(time)s" %}{{ time }}
+                SAC{% endblocktrans %}</span>
+        <span
+            data-string="time-sac-you"
+        >{% blocktrans trimmed with sac="%(sac)s" you="%(you)s" munter="%(munter)s" %}{{ sac }}
+                · {{ you }} at {{ munter }}{% endblocktrans %}</span>
+        <span data-string="time-you">{% blocktrans trimmed with you="%(you)s" munter="%(munter)s" %}{{ you }} at
+                {{ munter }}{% endblocktrans %}</span>
+        {# The Munter hint's label: _munter_hint.html's msgid, byte for byte. #}
+        <span
+            data-string="munter-label"
+        >{% blocktrans trimmed with rate="%(rate)s" %}M{{ rate }}{% endblocktrans %}</span>
         <span data-string="lane-label">{% blocktrans %}Elevation profile of %(name)s{% endblocktrans %}</span>
         <span data-string="untitled">{% trans "Untitled route" %}</span>
         <span data-string="delete-confirm">{% blocktrans %}Delete %(name)s? You'll need the .gpx file again to put it

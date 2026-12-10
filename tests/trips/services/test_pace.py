@@ -28,6 +28,7 @@ from apps.routes.services.gpx import parse_gpx
 from apps.trips.models import Trip
 from apps.trips.services.pace import (
     backfill_trip_pace_task,
+    own_pace,
     personal_pace,
     recorded_days,
     refresh_trip_pace,
@@ -285,3 +286,29 @@ class TestPersonalPace:
         assert (up["munter"], up["m_per_h"], up["source"]) == (3.5, 230, "yours")
         assert up["recorded"]["munter"] == 6.0
         assert personal_pace(account)["down"]["source"] == "default"
+
+
+class TestOwnPace:
+    """The rates a reader's estimates use: their own, never the default."""
+
+    def test_signed_out_and_staff(self) -> None:
+        """No Account, no pace."""
+        from django.contrib.auth.models import AnonymousUser
+
+        from tests.factories import UserFactory
+
+        assert own_pace(AnonymousUser()) is None
+        assert own_pace(UserFactory.create(is_staff=True)) is None
+
+    def test_default_is_not_yours(self) -> None:
+        """The textbook rate times nothing."""
+        assert own_pace(AccountFactory.create().user) is None
+
+    def test_set_or_recorded(self) -> None:
+        """A set Up rate, or recorded days that stand, give a pace."""
+        account = AccountFactory.create(pace_up_munter=Decimal("3.7"))
+        assert own_pace(account.user) == {"up": 3.7, "down": 10.0}
+        recorded = AccountFactory.create()
+        _day(recorded, 0)
+        _day(recorded, 1)
+        assert own_pace(recorded.user) == {"up": 6.0, "down": 10.0}

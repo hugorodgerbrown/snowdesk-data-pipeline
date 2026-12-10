@@ -22,7 +22,6 @@ from apps.routes.services.drawn import (
     clean_waypoints,
     draft_route,
 )
-from apps.routes.services.estimate import estimate_duration_s
 from apps.routes.services.gpx import MAX_POINTS
 from apps.routes.services.routes import RouteLimitReached, create_drawn_route
 from tests.factories import MicroRegionFactory, RouteFactory, UserFactory
@@ -121,37 +120,6 @@ class TestDraftRoute:
         assert draft.descent_m is None
         assert draft.started_at is None
         assert draft.source_point_count is None
-
-
-class TestEstimateDurationS:
-    """DIN 33466 for the climb and the flat, a skied descent."""
-
-    def test_the_larger_plus_half_the_smaller(self) -> None:
-        """8 km and 900 m up: 2 h flat, 3 h vertical — 3 h + 1 h = 4 h."""
-        assert estimate_duration_s(8_000.0, 900.0, 0.0) == 4 * 3600
-
-    def test_a_descent_is_skied(self) -> None:
-        """1,500 m down adds an hour to the vertical half, not three."""
-        assert estimate_duration_s(0.0, 900.0, 1_500.0) == 4 * 3600
-
-    def test_rounds_to_ten_minutes(self) -> None:
-        """An estimate is not quoted to the minute."""
-        estimate = estimate_duration_s(1_000.0, 100.0, 0.0)
-
-        assert estimate is not None
-        assert estimate % 600 == 0
-
-    def test_never_below_ten_minutes(self) -> None:
-        """A short line still takes some time."""
-        assert estimate_duration_s(50.0, 1.0, 0.0) == 600
-
-    def test_unknown_climb_is_no_estimate(self) -> None:
-        """Outside the terrain model there is nothing to estimate from."""
-        assert estimate_duration_s(5_000.0, None, None) is None
-
-    def test_nothing_is_no_estimate(self) -> None:
-        """A route of no length and no climb takes no time."""
-        assert estimate_duration_s(0.0, 0.0, 0.0) is None
 
 
 @pytest.mark.django_db

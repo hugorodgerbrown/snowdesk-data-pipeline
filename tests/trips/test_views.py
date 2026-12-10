@@ -41,6 +41,7 @@ from __future__ import annotations
 import datetime
 import json
 import re
+from decimal import Decimal
 from typing import Any
 from unittest.mock import patch
 
@@ -61,6 +62,7 @@ from apps.trips.services.shares import mint_trip_share
 from apps.trips.services.track_shares import mint_track_share
 from tests.factories import (
     DRIFTING_TRACK,
+    AccountFactory,
     FieldObservationFactory,
     LocationFactory,
     MicroRegionFactory,
@@ -68,6 +70,7 @@ from tests.factories import (
     ResortLocationFactory,
     RouteFactory,
     TripFactory,
+    TripParticipantFactory,
     UserFactory,
     WeatherFactory,
     drifting_track_record,
@@ -1861,6 +1864,91 @@ class TestTripShareBand:
             "Shared track",
         ):
             assert absent not in html, absent
+
+
+#: Up 600 m over 2.2 km and back down: 8.2 units each way (SNOW-1651).
+_UP = [[7.0, 46.0 + index * 0.002, 1500.0 + index * 60] for index in range(11)]
+_THERE_AND_BACK = [*_UP, *reversed(_UP[:-1])]
+
+
+def _paced(up: str, down: str = "10") -> Any:
+    """Return a user whose Account has set its own pace."""
+    return AccountFactory.create(
+        pace_up_munter=Decimal(up), pace_down_munter=Decimal(down)
+    ).user
+
+
+@pytest.mark.django_db
+class TestTripPageEstimateAtYourPace:
+    """SNOW-1651: a plan with no recording is timed at the reader's pace."""
+
+    def _plan(self, organiser: Any, **fields: Any) -> Trip:
+        """Return an untimed there-and-back plan the user organises."""
+        return TripFactory.create(
+            created_by=organiser,
+            points=_THERE_AND_BACK,
+            point_count=len(_THERE_AND_BACK),
+            **{"planned_duration": None, **fields},
+        )
+
+    def _estimate(self, html: str) -> str:
+        """Return the figures line's estimate, or ""."""
+        found = re.search(r'data-testid="trip-estimate"[^>]*>(.*?)</span>', html, re.S)
+        return " ".join(found.group(1).split()) if found else ""
+
+    def test_the_plan_is_timed_at_your_pace(self, client: Client) -> None:
+        """M4 up, M10 down: 2.056 h + 0.822 h, to the ten minutes."""
+        plan = self._plan(_paced("4"))
+        assert self._estimate(_page_html(client, plan)) == "· ~2h50m at your pace"
+
+    def test_each_participant_sees_their_own(self, client: Client) -> None:
+        """A slower friend on the same plan sees a longer time."""
+        plan = self._plan(_paced("4"))
+        friend = _paced("2")
+        TripParticipantFactory.create(trip=plan, user=friend)
+        # 8.224 / 2 + 8.224 / 10 = 4.934 h, so 5h00m.
+        assert self._estimate(_page_html(client, plan, friend)) == (
+            "· ~5h00m at your pace"
+        )
+
+    def test_the_recordings_time_wins(self, client: Client) -> None:
+        """A plan planned from a recording keeps that time."""
+        plan = self._plan(
+            _paced("4"), planned_duration=datetime.timedelta(hours=4, minutes=30)
+        )
+        assert self._estimate(_page_html(client, plan)) == "· ~4h30m"
+
+    def test_no_time_on_the_default_pace(self, client: Client) -> None:
+        """No pace of your own: no time at all."""
+        plan = self._plan(AccountFactory.create().user)
+        assert 'data-testid="trip-estimate"' not in _page_html(client, plan)
+
+    def test_a_happened_trip_with_no_recording_shows_it_as_planned(
+        self, client: Client
+    ) -> None:
+        """The recap's Planned cell reads the same value as the figures line."""
+        trip = self._plan(_paced("4"), notes="Lovely day.")
+        Trip.objects.filter(pk=trip.pk).update(has_happened=True)
+        html = _page_html(client, trip)
+        planned = re.search(
+            r'data-testid="trip-recap-planned"[^>]*>(.*?)</dd>', html, re.S
+        )
+        assert planned
+        assert planned.group(1).strip() == "~2h50m at your pace"
+
+    def test_a_recorded_trip_is_not_estimated(self, client: Client) -> None:
+        """A trip with a recording has its own time."""
+        trip = verbier_trip(created_by=_paced("4"))
+        assert "at your pace" not in _page_html(client, trip)
+
+    def test_the_share_page_times_it_at_the_readers_pace(self, client: Client) -> None:
+        """A signed-in reader of a shared plan sees their own time; signed out, none."""
+        plan = self._plan(_paced("4"))
+        token = mint_trip_share(plan.created_by, plan.uuid).share_token
+        url = reverse("trips:share_page", args=[token])
+        assert "at your pace" not in client.get(url).content.decode()
+        client.force_login(_paced("2"))
+        assert "~5h00m at your pace" in client.get(url).content.decode()
 
 
 @pytest.mark.django_db

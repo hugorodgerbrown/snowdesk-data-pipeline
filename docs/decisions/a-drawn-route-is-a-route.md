@@ -2,7 +2,7 @@
 name: a-drawn-route-is-a-route
 description: A route drawn on the map is a Route (source DRAWN), previewed by routes:draw_preview with the routes layer's Feature
 status: current
-last-reviewed: 2026-10-30
+last-reviewed: 2026-12-10
 ---
 
 # A drawn route is a route
@@ -29,12 +29,17 @@ code that draws the route once it is saved. It needs no account: drawing
 is free and saving is not. It is rate-limited by IP, and a draft is capped
 at `MAX_DRAWN_DISTANCE_M` (100 km).
 
-**A drawn route carries an estimate, never a duration.**
-`estimate.estimate_duration_s` applies DIN 33466 (4 km/h on the flat,
-300 m/h climbing, the larger plus half the smaller) with the descent skied
-at 1,500 m/h, and rounds to ten minutes. It travels as `estimate_s` and is
-quoted with a "≈". `duration_s` stays null, because that slot means "this
-is how long it took".
+**A drawn route carries an estimate, never a duration.** `duration_s`
+stays null, because that slot means "this is how long it took".
+
+_Superseded in part._ The estimate was DIN 33466 (`estimate_duration_s`:
+4 km/h on the flat, 300 m/h climbing, the larger plus half the smaller,
+the descent skied at 1,500 m/h), sent as `estimate_s`. SNOW-1568 took every
+time off a route, which left the rule with no callers, and SNOW-1651
+replaced it with Munter at the reader's own pace
+(`apps/routes/services/estimate.py`: `munter_duration_s`, `estimate_for`),
+worked out on read and shown only to a reader with a pace of their own
+(`docs/decisions/speeds-read-over-leg-time.md`).
 
 **The flag (`route_drawing`) is on the minting surfaces only:** the
 preview, the save, the "Draw on the map" CTA and the GPX download. A saved

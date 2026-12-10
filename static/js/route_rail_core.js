@@ -90,6 +90,10 @@
  *   formatMetaLine(figures, strings?)        → the routes list's meta line
  *   formatTimeLine(figures, strings?)        → the Time line's value, or ''
  *                                              (SNOW-1537)
+ *   sacTimeLine(sac, strings?)               → an SAC tour's Time line,
+ *                                              split round its Munter hint,
+ *                                              or null (SNOW-1651)
+ *   munterRate(munter)                       → "4.2", "12" (SNOW-1651)
  *   eyebrow(provenance, strings?)            → the header's kind line
  *                                              (SNOW-1537)
  *   stopMarks(profile, stops, box?)          → a pause mark per stop, placed
@@ -211,7 +215,14 @@
     'meta-hm': '%(hours)sh%(minutes)sm',
     'time-recorded': '%(total)s total · %(moving)s moving',
     'time-planned': '≈%(estimate)s estimated',
+    'time-sac': '%(time)s SAC',
+    'time-sac-you': '%(sac)s · %(you)s at %(munter)s',
+    'time-you': '%(you)s at %(munter)s',
+    'munter-label': 'M%(rate)s',
   });
+
+  /** Where the Munter hint goes in a Time line, until it is split out. */
+  var MUNTER_SLOT = '\u0001';
 
   /**
    * The English eyebrows (SNOW-1568), keyed by provenance kind; a skied
@@ -464,6 +475,57 @@
     var estimate = formatDuration(f.estimate_s);
     if (estimate) return interpolate(t['time-planned'], { estimate: spell(estimate, t) });
     return '';
+  }
+
+  /**
+   * A Munter rate as the Explorer's hint prints it: one decimal under 10,
+   * none from 10 up, never a trailing ".0" ("4", "4.2", "12").
+   *
+   * @param {number} munter Units an hour.
+   * @returns {string}
+   */
+  function munterRate(munter) {
+    var rounded = munter < 10 ? Math.round(munter * 10) / 10 : Math.round(munter);
+    return String(rounded);
+  }
+
+  /**
+   * An SAC tour's Time line (SNOW-1651): "4h00m SAC · 5h00m at M4.2".
+   *
+   * SAC's guide time, as `sac_time_s` or, with no seconds, SAC's own text
+   * ("2-3 h"); then the reader's own time at their pace, when the server
+   * sent one (`your_time_s` and the Up rate `your_munter`, only for a
+   * signed-in reader with a pace of their own). The rate is a hint in the
+   * panel, so the line comes back in three parts: the text before it, its
+   * label, and the text after; `munter` is '' when there is no own time.
+   *
+   * @param {?{sac_time_s?: ?number, sac_time?: string, your_time_s?: ?number,
+   *   your_munter?: ?number}} sac The tour's properties, or a copy's `sac`.
+   * @param {Object<string, string>} [strings] Templates keyed as
+   *   `DEFAULT_TIME_LINE`.
+   * @returns {?{before: string, munter: string, after: string}} null with
+   *   no time of either kind.
+   */
+  function sacTimeLine(sac, strings) {
+    if (!sac || typeof sac !== 'object') return null;
+    var t = { ...DEFAULT_TIME_LINE, ...(strings || {}) };
+    var guide = formatDuration(sac.sac_time_s);
+    var time = guide ? spell(guide, t) : sac.sac_time ? String(sac.sac_time) : '';
+    var sacText = time ? interpolate(t['time-sac'], { time: time }) : '';
+    var yours = formatDuration(sac.your_time_s);
+    if (!yours || !isKnown(sac.your_munter)) {
+      return sacText ? { before: sacText, munter: '', after: '' } : null;
+    }
+    var you = spell(yours, t);
+    var line = sacText
+      ? interpolate(t['time-sac-you'], { sac: sacText, you: you, munter: MUNTER_SLOT })
+      : interpolate(t['time-you'], { you: you, munter: MUNTER_SLOT });
+    var at = line.indexOf(MUNTER_SLOT);
+    return {
+      before: line.slice(0, at),
+      munter: interpolate(t['munter-label'], { rate: munterRate(Number(sac.your_munter)) }),
+      after: line.slice(at + MUNTER_SLOT.length),
+    };
   }
 
   /**
@@ -866,6 +928,8 @@
     formatDuration: formatDuration,
     formatMetaLine: formatMetaLine,
     formatTimeLine: formatTimeLine,
+    sacTimeLine: sacTimeLine,
+    munterRate: munterRate,
     eyebrow: eyebrow,
     stopMarks: stopMarks,
     stopAt: stopAt,

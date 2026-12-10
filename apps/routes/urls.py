@@ -38,6 +38,9 @@ URL structure:
   routes/ski-tours/<uuid>/feature.json
                                      GET  — an SAC tour as the route panel
                                             draws it (SNOW-1278)
+  routes/ski-tours/<uuid>/your-time.json
+                                     GET  — the reader's own time for an
+                                            SAC tour, never cached (SNOW-1651)
   routes/ski-tours/<uuid>/terrain.json
                                      GET  — an SAC tour's terrain rows
                                             (SNOW-1278)
@@ -119,6 +122,12 @@ urlpatterns = [
         "ski-tours/<uuid:uuid>/feature.json",
         views.ski_tour_feature,
         name="ski_tour_feature",
+    ),
+    # SNOW-1651: the reader's own time, apart from the shared feature.
+    path(
+        "ski-tours/<uuid:uuid>/your-time.json",
+        views.ski_tour_your_time,
+        name="ski_tour_your_time",
     ),
     path(
         "ski-tours/<uuid:uuid>/terrain.json",

@@ -292,6 +292,11 @@
     'the-route': 'The route',
     'time-recorded': '%(total)s total · %(moving)s moving',
     'time-planned': '≈%(estimate)s estimated',
+    // SNOW-1651: an SAC tour's Time line, and its Munter hint's label.
+    'time-sac': '%(time)s SAC',
+    'time-sac-you': '%(sac)s · %(you)s at %(munter)s',
+    'time-you': '%(you)s at %(munter)s',
+    'munter-label': 'M%(rate)s',
   });
   var interpolate = self.pwaStrings.interpolate;
 
@@ -837,11 +842,41 @@
   /**
    * Write the Time line (SNOW-1537), or hide it for a route with no time.
    *
+   * SNOW-1651: an SAC tour with no recorded time reads SAC's guide time
+   * and, for a reader with a pace of their own, theirs: "4h00m SAC ·
+   * 5h00m at M4.2", the rate as the Munter hint cloned from
+   * #route-rail-munter-hint-template (one rail, so one id).
+   *
    * @param {string} text The line's value, '' for none.
+   * @param {?{before: string, munter: string, after: string}} [sac]
+   *   `sacTimeLine`'s parts, used when `text` is ''.
    */
-  function fillTimeLine(text) {
-    if (timeValueEl) timeValueEl.textContent = text;
-    if (timeLineEl) timeLineEl.hidden = !text;
+  function fillTimeLine(text, sac) {
+    if (!timeValueEl) return;
+    timeValueEl.textContent = text;
+    if (!text && sac) {
+      timeValueEl.append(sac.before);
+      var hint = sac.munter ? munterHint(sac.munter) : null;
+      if (hint) timeValueEl.append(hint, sac.after);
+    }
+    if (timeLineEl) timeLineEl.hidden = !timeValueEl.textContent;
+  }
+
+  /**
+   * The Munter hint, labelled with a rate, or null with no template.
+   *
+   * @param {string} label "M4.2".
+   * @returns {?DocumentFragment}
+   */
+  function munterHint(label) {
+    var template = /** @type {HTMLTemplateElement|null} */ (
+      document.getElementById('route-rail-munter-hint-template')
+    );
+    if (!template) return null;
+    var hint = /** @type {DocumentFragment} */ (template.content.cloneNode(true));
+    var term = hint.querySelector('.glossary-term');
+    if (term) term.textContent = label;
+    return hint;
   }
 
   /**
@@ -934,10 +969,14 @@
         : railCore.eyebrow(provenance, STRINGS);
     }
     fillLinkRow(props, provenance);
-    fillTimeLine(railCore.formatTimeLine(
-      { timing_summary: readJson(props.timing_summary), estimate_s: props.estimate_s },
-      STRINGS,
-    ));
+    fillTimeLine(
+      railCore.formatTimeLine(
+        { timing_summary: readJson(props.timing_summary), estimate_s: props.estimate_s },
+        STRINGS,
+      ),
+      // SNOW-1651: a tour's own properties, or a saved copy's `sac`.
+      railCore.sacTimeLine(props.tour ? props : readJson(props.sac), STRINGS),
+    );
     currentProfile = profile;
     // SNOW-994: no cursor, no index space for the rides either.
     var lifts = sampleCount > 0 ? read.lifts || [] : [];

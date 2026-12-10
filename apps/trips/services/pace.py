@@ -33,6 +33,7 @@ from collections import defaultdict
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import Q
 from django_tasks import task
@@ -218,3 +219,30 @@ def personal_pace(account: Account) -> dict[str, dict[str, Any]]:
             }
         pace[direction] = {**row, "days": rate["days"], "recorded": recorded}
     return pace
+
+
+def own_pace(user: Any) -> dict[str, float] | None:
+    """Return the rates a reader's estimates are timed at, or None.
+
+    SNOW-1651. An estimate is the reader's own, so it is shown only for a
+    signed-in account whose Up rate is its own, recorded or set by hand,
+    and never on the textbook default.
+
+    Args:
+        user: ``request.user``, signed in or not.
+
+    Returns:
+        ``{"up": munter, "down": munter}``, or None when signed out, with
+        no Account, or on the default Up rate.
+
+    """
+    if not getattr(user, "is_authenticated", False):
+        return None
+    try:
+        account = user.account
+    except ObjectDoesNotExist:  # staff with no Account
+        return None
+    pace = personal_pace(account)
+    if pace["up"]["source"] == "default":
+        return None
+    return {"up": pace["up"]["munter"], "down": pace["down"]["munter"]}
