@@ -21,7 +21,7 @@ meta:
   name: snowdesk
   version: 1
   status: current
-  last_reviewed: 2026-12-01
+  last_reviewed: 2026-12-10
   owner: Hugo
   sources:
     - snowdesk-data-pipeline @ 53e8de5 (models, docs/glossary.md, docs/decisions/)
@@ -264,6 +264,20 @@ concepts:
     rel: {about: Location | GridPoint (exactly one), summarises: Weather (a live Location record's only)}
     note: Written by a live fetch (fetch_station_task for a Location, fetch_grid_point_task for a GridPoint) and by backfill_forecast_history_task, which marks its records source=BACKFILL, never overwrites a live one and is never pruned (docs/decisions/backfilled-forecast-records-are-marked-and-kept.md). A backfilled record at leads 1–6 has no freezing level and no 700/250 hPa wind. Never written by the SourceWeather backfill (backfill_weather). A resort is counted at its Mid, else the resort itself (its Base, else its pin) — resort_count_points.
 
+  StormGrid:
+    is: The fixed set of GridPoints a storm is looked for on — the box 43.5–48.5 N, 5–16.5 E cut into 10 km squares, each holding at most one GridPoint (about 740 do). The same squares and points every time; nothing about it is random.
+    code: grid_cells, choose_points (storm_grid.py); generate_storm_grid makes it, fetch_storm_grid runs it
+    facets:
+      square: one 10 km × 10 km cell, measured from the fixed corner 43.5 N, 5 E — rows 10 km of latitude apart, columns 10 km of longitude apart at the row's middle latitude. Neighbouring GridPoints are about 10 km apart.
+      sample: one of the nine candidate spots in a square, on a 3×3 sample lattice at 1/6, 3/6 and 5/6 of each side (about 3 km apart). Only a sample's height is fetched; at most one sample becomes the square's GridPoint.
+      height band: 2,000–2,500 m. A square keeps the sample in the band nearest its middle, 2,250 m; a square with no sample in the band has no GridPoint, which is why valleys and lowland are empty.
+      grid run: one day's forecast for every GridPoint (fetch_storm_grid, daily), known by its UTC day (ForecastRecord.forecast_on). detect_storms reads one grid run.
+      lead day: a day a grid run forecasts, counted from the run's day (lead 0 is the run day; storms are looked for at leads 1–4).
+    rel: {has: GridPoint (at most one per square)}
+    say: [storm grid, square, sample, sample lattice, height band, grid run, lead day]
+    not: [ForecastCell, mesh, settlement-free grid (the grid excludes no villages; it keeps only terrain in the height band)]
+    note: Hugo asked for these terms to be fixed here (2026-12-10).
+
   GridPoint:
     is: One point of the storm grid — mountain terrain at 2,000–2,500 m, about one per 10 km square across France, Switzerland, Austria and Italy — forecast once a day to watch storms build. Nobody visits, names or saves it.
     code: apps.weather.models.GridPoint (latitude, longitude, elevation_m, country)
@@ -278,6 +292,11 @@ concepts:
     facets:
       pattern: NORDSTAU | SUEDSTAU | WESTLAGE | COLD_FRONT (freezing level falls 800 m or more; checked first) | OTHER
       confirmed: two daily runs in a row have found it (runs_seen >= 2)
+      significant point: a GridPoint forecast STORM_POINT_SNOW_CM (10 cm) or more on a day
+      stormy day: a lead day on which significant points are at least STORM_BREADTH_SHARE (30%) of the country's GridPoints — the breadth share. Consecutive stormy days make one StormCandidate.
+      steering wind: the speed-weighted mean of the 700 hPa wind over every significant point on every stormy day; it names the pattern
+      freezing-level drop: how far the median lowest freezing level of the significant points falls from the day before the storm to its lowest day
+      resorts hit: N of M — resorts in the country forecast STORM_RESORT_SNOW_CM (20 cm) or more on any stormy day, each read at resort_count_points
     rel: {found_in: ForecastRecord (a GridPoint's, live, one run), counts: Resort (at resort_count_points), names: MicroRegion (of the resorts counted), continues: StormCandidate (the day before's, overlapping)}
     say: [storm candidate, storm]
     not: [storm alert, powder alert]
@@ -373,7 +392,7 @@ concepts:
     facets:
       family: warning signs | snow surface | on the trail — ranked in that order
     rel: {at: Location, in: MicroRegion, on: Trip (optional), by: Account}
-    say: [observation, field report, report (UI: community reports)]
+    say: [observation, field report, report (UI copy, community reports)]
 
   # ---- People and what they keep -------------------------------------------
   Account:
@@ -416,7 +435,7 @@ ambiguous_words:
   tour:
     meanings:
       - SAC tour (SkiTour, reference data)
-      - a trip that has happened (legacy code: create_tour, write_tour, apps/trips/services/tours.py)
+      - a trip that has happened (legacy code create_tour, write_tour, apps/trips/services/tours.py)
       - canonical tours (the committed GPX test corpus, loaded as Routes)
       - touring terrain (Resort.Kind.TOURING_TERRAIN)
     rule: Say "SAC tour", "recorded trip", "canonical track" or "touring terrain". "Tour" alone is banned in copy, docs and conversation. The legacy code names (create_tour, write_tour, tours.py) are renamed under SNOW-1598; read them as recorded trip until then.
@@ -426,13 +445,22 @@ ambiguous_words:
   band:
     meanings:
       - slope band — a run of segments sharing a slope class (pipeline)
-      - a 5° slope bucket 0..17 in the terrain-class tiles, both repos (now: slope step)
+      - a 5° slope bucket 0..17 in the terrain-class tiles, both repos (now called a slope step)
       - elevation band — the height a danger level applies above / below
-    rule: Slope band is a run of segments. A 5° bucket is a slope step; a six-way bucket is a slope class. A danger level's height split is an elevation band.
+      - height band — the 2,000–2,500 m window a storm grid sample must sit in
+    rule: Slope band is a run of segments. A 5° bucket is a slope step; a six-way bucket is a slope class. A danger level's height split is an elevation band. The storm grid's is the height band.
+  lattice:
+    meanings:
+      - sample lattice — the 3×3 spots a storm grid square is sampled at (storm_grid.LATTICE), about 3 km apart
+      - the look of the storm grid on a map — GridPoints about 10 km apart, one per square
+    rule: Say "sample lattice" for the first and "the storm grid's 10 km squares" for the second. GridPoints are never 3 km apart.
+  run:
+    meanings: [grid run / forecast run (one day's forecast, known by its day), command run (CommandRun, one execution of a management command), a ski run]
+    rule: Always qualify. A storm candidate is found in a grid run; "seen by two runs" means two grid runs on consecutive days.
   area:
     meanings:
       - download area (an offline download's definition)
-      - supported area (two things: the map's pan frame bbox, and the 3-D elevation copy's tile area)
+      - supported area (two things — the map's pan frame bbox, and the 3-D elevation copy's tile area)
       - a resort's area label (its canton in Switzerland, its EAWS major region elsewhere)
     rule: Always qualify. Never use "area" for a MicroRegion.
   pin:
