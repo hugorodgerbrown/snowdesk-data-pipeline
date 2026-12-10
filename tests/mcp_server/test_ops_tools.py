@@ -33,6 +33,7 @@ from tests.factories import (
     PipelineRunFactory,
     RegionDayRatingFactory,
     ResortLocationFactory,
+    StormCandidateFactory,
     SubRegionFactory,
     UserFactory,
     WeatherFactory,
@@ -423,6 +424,60 @@ class TestWeatherFreshness:
 
         assert (result["active_locations"], result["with_today"]) == (2, 1)
         assert result["missing_today"] == 1
+
+
+@pytest.mark.django_db
+class TestStormCandidates:
+    """storm_candidates: the storms detect_storms found (SNOW-1642)."""
+
+    TODAY = dt.date(2026, 12, 10)
+
+    def test_shape(self) -> None:
+        """A row carries its window, pattern, N of M and regions."""
+        StormCandidateFactory.create(
+            forecast_on=self.TODAY,
+            first_day=dt.date(2026, 12, 11),
+            last_day=dt.date(2026, 12, 12),
+            runs_seen=2,
+        )
+        result = ops_tools.storm_candidates(today=self.TODAY)
+        [row] = result["candidates"]
+        assert row["country"] == "CH"
+        assert (row["run"], row["first_day"], row["last_day"]) == (
+            "2026-12-10",
+            "2026-12-11",
+            "2026-12-12",
+        )
+        assert (row["pattern"], row["pattern_label"]) == ("NORDSTAU", "Nordstau")
+        assert row["confirmed"] is True
+        assert row["resorts"] == "18 of 41 resorts"
+        assert row["regions"] == [
+            {"region_id": "CH-4115", "name": "Obergoms", "count": 18}
+        ]
+        assert result["summary"] == "1 storm candidate(s) in the runs since 2026-12-04."
+
+    def test_filters(self) -> None:
+        """country, confirmed_only and days each narrow the list."""
+        StormCandidateFactory.create(forecast_on=self.TODAY, runs_seen=2)
+        StormCandidateFactory.create(country="AT", forecast_on=self.TODAY)
+        StormCandidateFactory.create(forecast_on=self.TODAY - dt.timedelta(days=3))
+
+        def count(**kwargs: Any) -> int:
+            result = ops_tools.storm_candidates(today=self.TODAY, **kwargs)
+            return int(result["total"])
+
+        assert count() == 3
+        assert count(country="at") == 1
+        assert count(confirmed_only=True) == 1
+        assert count(days=3) == 2
+
+    def test_through_the_dispatcher(self) -> None:
+        """The handler validates its arguments."""
+        StormCandidateFactory.create(country="AT")
+        result = _call("storm_candidates", {"country": "AT", "days": 500})
+        assert result["structuredContent"]["total"] == 1
+        for bad in ({"country": "AUT"}, {"confirmed_only": "yes"}, {"days": 0}):
+            assert _call("storm_candidates", bad)["isError"] is True
 
 
 @pytest.mark.django_db

@@ -26,13 +26,21 @@ from apps.weather.admin import (
     ForecastRecordAdmin,
     GridPointAdmin,
     SnowOutlookAdmin,
+    StormCandidateAdmin,
     WeatherAdmin,
 )
-from apps.weather.models import ForecastRecord, GridPoint, SnowOutlook, Weather
+from apps.weather.models import (
+    ForecastRecord,
+    GridPoint,
+    SnowOutlook,
+    StormCandidate,
+    Weather,
+)
 from tests.factories import (
     ForecastRecordFactory,
     GridPointFactory,
     SnowOutlookFactory,
+    StormCandidateFactory,
     UserFactory,
     WeatherFactory,
 )
@@ -290,3 +298,57 @@ class TestGridPointAdmin:
         assert "column-grid_point" in response.content.decode()
         change = reverse("admin:weather_forecastrecord_change", args=[record.pk])
         assert client.get(change).status_code == 200
+
+
+@pytest.mark.django_db
+class TestStormCandidateAdmin:
+    """StormCandidateAdmin (SNOW-1642): the storms a run found, read-only."""
+
+    URL = "admin:weather_stormcandidate_changelist"
+
+    def _client(self) -> Client:
+        """Return a client logged in as a superuser."""
+        client = Client()
+        client.force_login(UserFactory.create(is_superuser=True, is_staff=True))
+        return client
+
+    def test_lists_candidates_with_n_of_m(self) -> None:
+        """The list shows each candidate's window and its resorts."""
+        candidate = StormCandidateFactory.create(resorts_hit=18, resorts_total=41)
+        response = self._client().get(reverse(self.URL))
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "18 of 41" in body
+        assert "Nordstau" in body
+        change = reverse("admin:weather_stormcandidate_change", args=[candidate.pk])
+        assert self._client().get(change).status_code == 200
+
+    def test_filters_by_country_pattern_and_confirmed(self) -> None:
+        """Each filter narrows the list."""
+        StormCandidateFactory.create(country="CH", resorts_hit=11, runs_seen=1)
+        StormCandidateFactory.create(
+            country="AT",
+            resorts_hit=22,
+            runs_seen=2,
+            pattern=StormCandidate.Pattern.SUEDSTAU,
+        )
+        client = self._client()
+        for params in (
+            {"country": "AT"},
+            {"pattern__exact": "SUEDSTAU"},
+            {"confirmed": "yes"},
+        ):
+            body = client.get(reverse(self.URL), params).content.decode()
+            assert "22 of 41" in body
+            assert "11 of 41" not in body
+        body = client.get(reverse(self.URL), {"confirmed": "no"}).content.decode()
+        assert "11 of 41" in body
+        assert "22 of 41" not in body
+
+    def test_refuses_add_change_and_delete(self) -> None:
+        """Only detect_storms writes or removes a candidate."""
+        admin_view = StormCandidateAdmin(StormCandidate, AdminSite())
+        candidate = StormCandidateFactory.create()
+        assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
+        assert admin_view.has_change_permission(None, candidate) is False  # type: ignore[arg-type]
+        assert admin_view.has_delete_permission(None, candidate) is False  # type: ignore[arg-type]

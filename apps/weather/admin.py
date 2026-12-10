@@ -38,6 +38,11 @@ a storm-grid point's; the list shows both.
 ``GridPointAdmin`` (SNOW-1641) lists the storm grid with each point's
 country, filterable by it. Read-only: ``generate_storm_grid`` makes the
 grid, and a hand-edited point would no longer be the one it chose.
+
+``StormCandidateAdmin`` (SNOW-1642) lists the storms ``detect_storms``
+found, filterable by country, pattern and whether two runs have confirmed
+them. Read-only: a candidate is what a run found, and the next run
+reconciles its own.
 """
 
 import json
@@ -49,7 +54,14 @@ from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
 
-from .models import ForecastRecord, GridPoint, SnowOutlook, Weather
+from .models import (
+    CONFIRMED_RUNS,
+    ForecastRecord,
+    GridPoint,
+    SnowOutlook,
+    StormCandidate,
+    Weather,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -329,4 +341,74 @@ class GridPointAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Refuse a delete: fetch_storm_grid fetches only the points that exist."""
+        return False
+
+
+class ConfirmedFilter(admin.SimpleListFilter):
+    """Filter storm candidates by whether two runs in a row have found them."""
+
+    title = "confirmed"
+    parameter_name = "confirmed"
+
+    def lookups(self, request: HttpRequest, model_admin: Any) -> list[tuple[str, str]]:
+        """Return the two choices."""
+        return [("yes", "Yes"), ("no", "No")]
+
+    def queryset(self, request: HttpRequest, queryset: Any) -> Any:
+        """Return the confirmed or unconfirmed candidates, or all of them."""
+        if self.value() == "yes":
+            return queryset.confirmed()
+        if self.value() == "no":
+            return queryset.filter(runs_seen__lt=CONFIRMED_RUNS)
+        return queryset
+
+
+@admin.register(StormCandidate)
+class StormCandidateAdmin(admin.ModelAdmin):
+    """Admin view for StormCandidate, one run's storm window (SNOW-1642).
+
+    Read-only: only ``detect_storms`` writes or removes a candidate.
+    """
+
+    list_display = [
+        "country",
+        "forecast_on",
+        "first_day",
+        "last_day",
+        "pattern",
+        "resorts",
+        "grid_share",
+        "steering_direction_deg",
+        "freezing_level_drop_m",
+        "runs_seen",
+        "is_confirmed",
+    ]
+    list_filter = ["country", "pattern", ConfirmedFilter, "forecast_on"]
+    raw_id_fields = ["continues"]
+    ordering = ["-forecast_on", "country", "first_day"]
+
+    @admin.display(description="Resorts")
+    def resorts(self, obj: StormCandidate) -> str:
+        """Return ``N of M`` resorts."""
+        return f"{obj.resorts_hit} of {obj.resorts_total}"
+
+    @admin.display(description="Confirmed", boolean=True)
+    def is_confirmed(self, obj: StormCandidate) -> bool:
+        """Return whether two runs in a row have found it."""
+        return obj.confirmed
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field: a candidate is never edited by hand."""
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made candidate: only detect_storms finds one."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: a candidate is what one run found."""
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse a delete: detect_storms reconciles its own run."""
         return False

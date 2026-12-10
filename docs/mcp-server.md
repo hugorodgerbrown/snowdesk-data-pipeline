@@ -823,6 +823,7 @@ writes below.
 | `bulletin_coverage` | Per provider, for a day: regions expected versus rated, and which are missing |
 | `task_queue_health` | `django_tasks_db` backlog by status, oldest waiting task, 24 h of failures (inline backends report no queue) |
 | `weather_freshness` | Active locations with today's `Weather` row, the last fetch time and the last `fetch_weather` run |
+| `storm_candidates` | The storms `detect_storms` found in the grid's recent daily runs (SNOW-1642), newest run first: country, run, first and last day, pattern, whether two runs confirmed it, "N of M resorts" and the avalanche regions; filtered by `country`, `confirmed_only` and `days` (runs back, default 7, max 90) |
 | `location_estate_health` | Location count by kind, and rows without elevation, without what3words, and orphaned (`LocationQuerySet.orphaned()`) |
 | `ingest_report` | What each scheduled feed pulled in over `window` (`1h`, `24h`, `7d`): per feed its state (ok, warn, red, off), figures, run strip, newest data and next run; the runs that changed something or failed; the task queue. The `/_ingest/` page's data ([`ingest-report.md`](ingest-report.md), SNOW-1423) |
 | `feature_flags` | Each waffle flag's live targeting, each switch's state and note, each sample's percent, drift from `apps/core/fixtures/waffle_flags.json`, and the last ten waffle changes from the admin log (`recent_changes`: who, when, why) |
