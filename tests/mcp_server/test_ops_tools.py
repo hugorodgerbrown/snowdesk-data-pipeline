@@ -535,6 +535,25 @@ class TestStormGridForecast:
             "1 grid point(s), 2026-12-10 run, 2026-12-11. At 10 cm or more: CH 1 of 1."
         )
 
+    def test_points_come_in_grid_point_order(self) -> None:
+        """Rows follow the grid points' ids, whatever order records came in."""
+        first, second = GridPointFactory.create(), GridPointFactory.create()
+        self._record(second, 2.0)
+        self._record(first, 1.0)
+        result = ops_tools.storm_grid_forecast(run=self.RUN)
+        assert [row[4] for row in result["points"]] == [1.0, 2.0]
+
+    def test_a_null_figure_stays_null(self) -> None:
+        """A missing figure is None, not zero."""
+        self._record(
+            GridPointFactory.create(),
+            4.0,
+            freezing_level_min_m=None,
+            wind_direction_700_deg=None,
+        )
+        [row] = ops_tools.storm_grid_forecast(run=self.RUN)["points"]
+        assert (row[5], row[8]) == (None, None)
+
     def test_run_and_day_are_honoured(self) -> None:
         """Another run or day is not mixed in."""
         point = GridPointFactory.create()

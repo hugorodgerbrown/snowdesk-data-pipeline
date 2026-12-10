@@ -1742,8 +1742,9 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             "2,000-2,500 m. Each point: lat, lon, elevation, country, new "
             "snow, lowest freezing level, overnight low, gusts, 700 hPa wind "
             "direction and speed, rain (see 'columns'). 'countries' gives the "
-            "points at the detector's 10 cm bar out of each country's total, "
-            "the share storm_candidates reports."
+            "points at the detector's 10 cm bar out of each country's total: "
+            "the day's share as detect_storms works it out (a storm's "
+            "grid_share is the highest across its days)."
         ),
         input_schema={
             "type": "object",
