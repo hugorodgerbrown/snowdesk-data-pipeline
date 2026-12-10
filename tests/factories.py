@@ -2088,6 +2088,7 @@ class ForecastRecordFactory(factory.django.DjangoModelFactory[ForecastRecord]):
     lead_days = factory.LazyAttribute(
         lambda row: (row.observed_on - row.forecast_on).days
     )
+    source = ForecastRecord.Source.LIVE
     snowfall_cm = 25.0
     rain_mm = 0.0
     freezing_level_min_m = 1200.0

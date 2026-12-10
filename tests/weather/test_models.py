@@ -273,6 +273,23 @@ class TestForecastRecordModel:
         ForecastRecordFactory.create(forecast_on=today - datetime.timedelta(days=365))
         assert list(ForecastRecord.objects.expired(today)) == [old]
 
+    def test_source_defaults_to_live(self) -> None:
+        """SNOW-1646: a record written without a source is a live one."""
+        record = ForecastRecordFactory.create()
+        assert record.source == ForecastRecord.Source.LIVE
+        assert ForecastRecord._meta.get_field("source").default == "live"
+        assert set(ForecastRecord.Source.values) == {"live", "backfill"}
+
+    def test_expired_spares_backfilled_records(self) -> None:
+        """SNOW-1646: an old backfilled run is kept; an old live one is not."""
+        today = datetime.date(2026, 12, 9)
+        run = today - datetime.timedelta(days=600)
+        old = ForecastRecordFactory.create(forecast_on=run)
+        ForecastRecordFactory.create(
+            forecast_on=run, source=ForecastRecord.Source.BACKFILL
+        )
+        assert list(ForecastRecord.objects.expired(today)) == [old]
+
     def test_for_days_filters_by_forecast_day(self) -> None:
         """Only records forecasting the given days."""
         wanted = ForecastRecordFactory.create(observed_on=datetime.date(2026, 12, 11))

@@ -264,8 +264,9 @@ class SnowOutlookAdmin(admin.ModelAdmin):
 class ForecastRecordAdmin(admin.ModelAdmin):
     """Admin view for ForecastRecord, one run's slim forecast for one day (SNOW-1640).
 
-    Read-only: only a fetch writes a record and only ``fetch_weather``
-    prunes one.
+    Read-only: only a fetch or the forecast history backfill writes a
+    record, and only ``fetch_weather`` prunes one. ``source`` tells the
+    two apart (SNOW-1646).
     """
 
     list_display = [
@@ -274,12 +275,13 @@ class ForecastRecordAdmin(admin.ModelAdmin):
         "observed_on",
         "lead_days",
         "forecast_on",
+        "source",
         "snowfall_cm",
         "rain_mm",
         "freezing_level_min_m",
     ]
     list_select_related = ["location", "grid_point"]
-    list_filter = ["observed_on", "lead_days", "grid_point__country"]
+    list_filter = ["source", "observed_on", "lead_days", "grid_point__country"]
     search_fields = ["location__name", "location__short_id"]
     raw_id_fields = ["location", "grid_point"]
     ordering = ["-observed_on", "lead_days"]
