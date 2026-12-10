@@ -2,7 +2,7 @@
 name: weather-backfill-sweeps-newest-fortnight-first
 description: backfill_weather as an hourly budgeted sweep — fortnight blocks newest first, sweep_budget from Open-Meteo weighted quota
 status: current
-last-reviewed: 2026-11-03
+last-reviewed: 2026-12-10
 ---
 
 # The weather backfill sweeps newest fortnight first, inside a derived budget
@@ -52,6 +52,10 @@ sweep:
   **weighted** Open-Meteo calls, and stops at once on a 429.
 - The default budget is `sweep_budget`: 90% of the free tier's 10,000 calls
   a day, minus `fetch_weather`'s four runs over the active estate, over 24.
+  Since SNOW-1646 the 10,000 is `OPEN_METEO_DAILY_CALLS` (`daily_calls()`),
+  which a paid plan raises; the spare before the division is `daily_spare`,
+  which `backfill_forecast_history` takes as its default budget
+  ([why](backfilled-forecast-records-are-marked-and-kept.md)).
 
 ## Why
 

@@ -2,7 +2,7 @@
 name: the-storm-grid-is-not-a-location
 description: Why a storm GridPoint is its own model, not a Location — narrows axiom A1; ForecastRecord for either; staging regenerates the grid
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-10
 ---
 
 # The storm grid is not a Location
@@ -65,7 +65,10 @@ inline. Grid records live in
   breaker; `backfill_weather`'s budget (`sweep_budget(…, grid_points=…)`)
   leaves the grid its 1.1 weighted calls a point a day.
 - `prune_forecast_records` already deletes by run date across every
-  record, so grid records are kept a year like the resort history.
+  record, so grid records are kept a year like the resort history. Since
+  SNOW-1646 only live records are: a grid point's backfilled history from
+  `backfill_forecast_history` is kept for good
+  ([why](backfilled-forecast-records-are-marked-and-kept.md)).
 - Readers of resort history (`forecast_history`, `resort_count_points`)
   filter by location, so grid records never enter a resort count.
 - The first production run should confirm `best_match` returns 700 and

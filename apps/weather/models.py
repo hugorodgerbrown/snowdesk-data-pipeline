@@ -581,8 +581,9 @@ class ForecastRecordQuerySet(models.QuerySet["ForecastRecord"]):
     def expired(self, today: date | None = None) -> "ForecastRecordQuerySet":
         """Return the records whose run is older than the retention window.
 
-        A record's age is its run date, ``forecast_on``: a run is kept
-        ``FORECAST_RECORD_RETENTION_DAYS`` days, then pruned.
+        A record's age is its run date, ``forecast_on``: a live run is kept
+        ``FORECAST_RECORD_RETENTION_DAYS`` days, then pruned. A backfilled
+        record (SNOW-1646) never expires.
 
         Args:
             today: The day to measure from. Defaults to the local date.
@@ -593,7 +594,9 @@ class ForecastRecordQuerySet(models.QuerySet["ForecastRecord"]):
         """
         today = today or timezone.localdate()
         cutoff = today - timedelta(days=FORECAST_RECORD_RETENTION_DAYS)
-        return self.filter(forecast_on__lt=cutoff)
+        # SNOW-1646: a backfilled record is history bought once; only a
+        # live run's records age out.
+        return self.filter(source=ForecastRecord.Source.LIVE, forecast_on__lt=cutoff)
 
     def for_days(self, days: "Iterable[date]") -> "ForecastRecordQuerySet":
         """Return the records forecasting any of ``days``.
@@ -626,10 +629,22 @@ class ForecastRecord(BaseModel):
     .record_forecast`` in ``fetch_station_task``'s transaction; a storm-grid
     point's by ``record_grid_forecast`` in ``fetch_grid_point_task``'s, one
     row per ``(grid_point, forecast_on, observed_on)``. Only a grid record
-    carries the 700 and 250 hPa winds. Every record is pruned a year after
-    its run by ``fetch_weather --commit``. Every scalar is nullable: it is
-    null when the forecast carried nothing to derive it from.
+    carries the 700 and 250 hPa winds. Every live record is pruned a year
+    after its run by ``fetch_weather --commit``. Every scalar is nullable:
+    it is null when the forecast carried nothing to derive it from.
+
+    **Live or backfilled** (SNOW-1646). ``source`` says which wrote it:
+    a fetch (``LIVE``) or ``backfill_forecast_history`` from Open-Meteo's
+    Previous Runs API (``BACKFILL``). A backfilled record's ``forecast_on``
+    is ``observed_on`` less its lead, not a fetch day; it never overwrites
+    a live one and is never pruned.
     """
+
+    class Source(models.TextChoices):
+        """What wrote a record (SNOW-1646)."""
+
+        LIVE = "LIVE", "Live"
+        BACKFILL = "BACKFILL", "Backfill"
 
     location = models.ForeignKey(
         "locations.Location",
@@ -655,6 +670,15 @@ class ForecastRecord(BaseModel):
     )
     lead_days = models.SmallIntegerField(
         help_text="observed_on - forecast_on, in days: 0 on the day, 6 a week out.",
+    )
+    source = models.CharField(
+        max_length=8,
+        choices=Source.choices,
+        default=Source.LIVE,
+        help_text=(
+            "What wrote this record: a live fetch, or the forecast history "
+            "backfill from Open-Meteo's past runs, which is kept for good."
+        ),
     )
     snowfall_cm = models.FloatField(
         null=True,

@@ -331,6 +331,16 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         required_in_production=True,
         note="Historical forecast host (SNOW-731 backfill)",
     ),
+    SettingSpec(
+        "OPEN_METEO_PREVIOUS_RUNS_BASE_URL",
+        validator=absolute_url,
+        required_in_production=True,
+        note="Previous Runs host (SNOW-1646 forecast history backfill)",
+    ),
+    SettingSpec(
+        "OPEN_METEO_DAILY_CALLS",
+        note="Weighted Open-Meteo calls a day the weather jobs pace to",
+    ),
     # --- swisstopo (SNOW-1276) --------------------------------------------
     SettingSpec(
         "SWISSTOPO_STAC_URL",
@@ -671,6 +681,7 @@ FREE_OPEN_METEO_HOSTS: frozenset[str] = frozenset(
     {
         "api.open-meteo.com",
         "historical-forecast-api.open-meteo.com",
+        "previous-runs-api.open-meteo.com",
     }
 )
 

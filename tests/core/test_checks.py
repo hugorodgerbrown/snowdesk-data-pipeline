@@ -340,6 +340,48 @@ def test_open_meteo_pairing_is_skipped_under_debug() -> None:
     assert checks.check_open_meteo_key_host_pairing(app_configs=None) == []
 
 
+@override_settings(
+    DEBUG=False,
+    OPEN_METEO_API_BASE_URL="https://api.open-meteo.com/v1",
+    OPEN_METEO_HISTORY_BASE_URL="https://historical-forecast-api.open-meteo.com/v1",
+    OPEN_METEO_PREVIOUS_RUNS_BASE_URL=(
+        "https://customer-previous-runs-api.open-meteo.com/v1"
+    ),
+    OPEN_METEO_API_KEY="",
+)
+def test_open_meteo_previous_runs_customer_host_without_key_fails() -> None:
+    """SNOW-1646: the previous-runs host moved alone still needs the key."""
+    errors = checks.check_open_meteo_key_host_pairing(app_configs=None)
+
+    assert [e.id for e in errors] == ["core.open_meteo.E002"]
+
+
+@override_settings(
+    DEBUG=False,
+    OPEN_METEO_API_BASE_URL="https://api.open-meteo.com/v1",
+    OPEN_METEO_HISTORY_BASE_URL="https://historical-forecast-api.open-meteo.com/v1",
+    OPEN_METEO_PREVIOUS_RUNS_BASE_URL=(
+        "https://customer-previous-runs-api.open-meteo.com/v1"
+    ),
+    OPEN_METEO_API_KEY="sk-live-something",
+)
+def test_open_meteo_previous_runs_customer_host_with_key_passes() -> None:
+    """SNOW-1646: a key with only the previous-runs host moved is a pair."""
+    assert checks.check_open_meteo_key_host_pairing(app_configs=None) == []
+
+
+@override_settings(
+    DEBUG=False,
+    OPEN_METEO_API_BASE_URL="https://api.open-meteo.com/v1",
+    OPEN_METEO_HISTORY_BASE_URL="https://historical-forecast-api.open-meteo.com/v1",
+    OPEN_METEO_PREVIOUS_RUNS_BASE_URL="https://previous-runs-api.open-meteo.com/v1",
+    OPEN_METEO_API_KEY="",
+)
+def test_open_meteo_free_previous_runs_host_without_key_passes() -> None:
+    """SNOW-1646: the shipped previous-runs default is a free host."""
+    assert checks.check_open_meteo_key_host_pairing(app_configs=None) == []
+
+
 def test_open_meteo_pairing_check_is_registered() -> None:
     """The check is wired into Django's registry, not just importable."""
     from django.core.checks import registry

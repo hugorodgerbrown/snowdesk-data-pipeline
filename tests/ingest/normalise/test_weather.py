@@ -28,6 +28,8 @@ from apps.ingest.normalise.weather import (
     hourly_rows_for_day,
     parse_dt_preserve_offset,
     parse_grid_forecast,
+    parse_previous_runs,
+    previous_runs_variables,
 )
 from apps.ingest.normalise.weather_icons import (
     WEATHER_ICON_BUCKETS_WITH_DAY_NIGHT,
@@ -296,3 +298,79 @@ class TestParseGridForecast:
     def test_no_hourly_block_is_no_hours(self) -> None:
         """A response with no hourly block parses to nothing."""
         assert parse_grid_forecast({}) == []
+
+
+class TestPreviousRunsVariables:
+    """previous_runs_variables: lead 0's live set, then six surface ones per lead."""
+
+    def test_a_location_asks_forty_three(self) -> None:
+        """Seven plain variables plus six at each of six leads."""
+        variables = previous_runs_variables(grid=False).split(",")
+        assert len(variables) == 43
+        assert variables[:7] == HOURLY_VARIABLES.split(",")
+        assert variables[7] == "temperature_2m_previous_day1"
+        assert variables[-1] == "wind_direction_10m_previous_day6"
+
+    def test_a_grid_point_asks_forty_seven(self) -> None:
+        """Eleven plain variables plus the same thirty-six leads."""
+        variables = previous_runs_variables(grid=True).split(",")
+        assert len(variables) == 47
+        assert variables[:11] == GRID_HOURLY_VARIABLES.split(",")
+
+
+class TestParsePreviousRuns:
+    """parse_previous_runs: hours grouped by lead, keyed as summarise_hours reads."""
+
+    def test_groups_hours_by_lead_with_plain_keys(self) -> None:
+        """Lead 0 keeps every plain key; a lead keeps its own variables, unsuffixed."""
+        payload = {
+            "hourly": {
+                "time": ["2025-01-10T00:00", "2025-01-10T01:00"],
+                "snowfall": [0.5, 1.0],
+                "wind_speed_700hPa": [40.0, 45.0],
+                "snowfall_previous_day1": [0.2, 0.3],
+                "temperature_2m_previous_day6": [-5.0, -6.0],
+            }
+        }
+        parsed = parse_previous_runs(payload)
+        assert sorted(parsed) == [0, 1, 6]
+        assert parsed[0] == [
+            {"time": "2025-01-10T00:00", "snowfall": 0.5, "wind_speed_700hpa": 40.0},
+            {"time": "2025-01-10T01:00", "snowfall": 1.0, "wind_speed_700hpa": 45.0},
+        ]
+        assert parsed[1][1] == {"time": "2025-01-10T01:00", "snowfall": 0.3}
+        assert parsed[6][0] == {"time": "2025-01-10T00:00", "temperature_2m": -5.0}
+
+    def test_null_and_short_series_are_none(self) -> None:
+        """A null array, or one that runs short, reads as None for the hour."""
+        payload = {
+            "hourly": {
+                "time": ["2025-01-10T00:00", "2025-01-10T01:00"],
+                "snowfall_previous_day2": [0.2, 0.4],
+                "precipitation_previous_day2": None,
+                "temperature_2m_previous_day2": [-3.0],
+            }
+        }
+        hours = parse_previous_runs(payload)[2]
+        assert hours[1] == {
+            "time": "2025-01-10T01:00",
+            "snowfall": 0.4,
+            "precipitation": None,
+            "temperature_2m": None,
+        }
+
+    def test_an_hour_with_nothing_for_its_lead_is_dropped(self) -> None:
+        """An all-null hour is one the run never reached: no hour, no record."""
+        payload = {
+            "hourly": {
+                "time": ["2025-01-10T00:00", "2025-01-10T01:00"],
+                "snowfall_previous_day3": [None, 0.1],
+                "freezing_level_height_previous_day3": [None, None],
+            }
+        }
+        hours = parse_previous_runs(payload)[3]
+        assert [hour["time"] for hour in hours] == ["2025-01-10T01:00"]
+
+    def test_no_hourly_block_is_empty(self) -> None:
+        """A response with no hours parses to nothing."""
+        assert parse_previous_runs({}) == {}
