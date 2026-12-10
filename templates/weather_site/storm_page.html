@@ -1,0 +1,67 @@
+{% extends "weather_site/base.html" %}
+{% comment %}
+templates/weather_site/storm_page.html — one storm grid run, told (SNOW-1655).
+
+The title names the run's lead storm and its days; arrows step through
+runs. The map shows one day; each card's day lines swap the map to their
+day with htmx, and link to the full page for that day without it.
+
+Context: story, heading, dates, cards ({story, lead, lines}), page_url,
+map_url, and the map's context (see _storm_map.html).
+{% endcomment %}
+{% load i18n static %}
+{% block title %}{{ heading }}{% if dates %}
+        · {{ dates }}{% endif %} · {% trans "Snowdesk Weather" %}{% endblock title %}
+{% block content %}
+    <main class="w-full max-w-6xl mx-auto px-4 py-6 flex flex-col gap-4">
+        <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2">
+            <h1 class="text-2xl font-semibold" data-testid="storm-title">
+                {{ heading }}
+                {% if dates %}<span class="text-summary text-text-3 font-normal ml-2">{{ dates }}</span>{% endif %}
+            </h1>
+            {% if story.run %}
+                <nav class="flex items-center gap-2 text-meta text-text-3" aria-label="{% trans 'Runs' %}">
+                    {% with previous=story.previous_run next=story.next_run %}
+                        {% if previous %}
+                            <a
+                                href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}"
+                                class="px-2 rounded-pill border border-border hover:text-text-1"
+                                aria-label="{% trans 'Earlier run' %}"
+                                data-testid="run-previous"
+                            >‹</a>
+                        {% endif %}
+                        <span>{% trans "Run" %} <b
+                                class="text-text-1"
+                                data-testid="run-day"
+                            >{{ story.run|date:"D j M" }}</b></span>
+                        {% if next %}
+                            <a
+                                href="{{ page_url }}?run={{ next|date:'Y-m-d' }}"
+                                class="px-2 rounded-pill border border-border hover:text-text-1"
+                                aria-label="{% trans 'Later run' %}"
+                                data-testid="run-next"
+                            >›</a>
+                        {% endif %}
+                    {% endwith %}
+                </nav>
+            {% endif %}
+        </div>
+        {% if not story.run %}
+            <p class="bg-card rounded-card border border-border p-5 text-text-2" data-testid="no-run">
+                {% trans "No storm grid run has landed yet." %}
+            </p>
+        {% else %}
+            <div id="storm-map" class="bg-card rounded-card border border-border p-3">
+                {% include "weather_site/_storm_map.html" %}
+            </div>
+            <div class="grid gap-4 md:grid-cols-2">
+                {% for card in cards %}
+                    {% include "weather_site/_country_card.html" %}
+                {% endfor %}
+            </div>
+        {% endif %}
+    </main>
+{% endblock content %}
+{% block extra_js %}
+    <script src="{% static 'js/htmx.min.js' %}" defer></script>
+{% endblock extra_js %}

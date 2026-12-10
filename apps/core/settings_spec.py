@@ -478,6 +478,15 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "EXPLORER_AT_PATH",
         note="Serve the GPX Explorer at /gpx/ on any host (staging)",
     ),
+    # SNOW-1655: the staff storm page's host, and its path form for staging.
+    SettingSpec(
+        "WEATHER_HOST",
+        note="Host served the staff storm page's URL conf (empty: off)",
+    ),
+    SettingSpec(
+        "WEATHER_SITE_AT_PATH",
+        note="Serve the staff storm page at /storms/ on any host (staging)",
+    ),
     # SNOW-1181: a DSN is an https URL with the public key as its userinfo,
     # so ``absolute_url`` checks its shape; empty means Sentry is off.
     SettingSpec(

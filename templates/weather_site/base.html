@@ -1,0 +1,45 @@
+{% comment %}
+templates/weather_site/base.html — the staff storm page's shell (SNOW-1655).
+
+weather.snowdesk.info is a staff tool, not the Snowdesk app, so it does not
+extend public/base.html: no service worker, no telemetry, no tab bar, no
+share card. It keeps the theme and the stylesheet. Its header resolves no
+URL name, because the main site's do not exist under this host's URL conf.
+Never indexed: robots meta here, X-Robots-Tag from the middleware.
+
+Blocks
+------
+title   : the <title>.
+content : the page body.
+extra_js: scripts loaded at the end of <body>.
+{% endcomment %}
+{% load i18n static %}
+<!DOCTYPE html>
+<html lang="{{ LANGUAGE_CODE }}">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="robots" content="noindex, nofollow">
+        <title>
+            {% block title %}{% trans "Snowdesk Weather" %}{% endblock title %}
+        </title>
+        <link rel="icon" type="image/svg+xml" href="{% static SITE_FAVICON %}">
+        <meta name="theme-color" content="{{ PWA_THEME_COLOR }}">
+        {% include "includes/theme_head.html" %}
+        <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'fonts/dm-sans-latin.woff2' %}">
+        <link rel="stylesheet" href="{% static 'css/output.css' %}">
+    </head>
+    <body class="bg-bg text-text-1 font-sans min-h-screen flex flex-col">
+        <header class="flex items-center gap-3 px-5 py-3 border-b border-border">
+            <span class="font-semibold">Snowdesk <span
+                    class="text-text-3 font-normal"
+                >{% trans "Weather" %}</span></span>
+            <span
+                class="text-chip px-2 py-0.5 rounded-pill bg-status-warning-bg text-status-warning-text"
+                data-testid="staff-tag"
+            >{% trans "Staff" %}</span>
+        </header>
+        {% block content %}{% endblock content %}
+        {% block extra_js %}{% endblock extra_js %}
+    </body>
+</html>

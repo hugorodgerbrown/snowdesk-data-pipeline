@@ -22,7 +22,9 @@ owns. The rules that bind them are in [`AGENTS.md`](../AGENTS.md).
   the database — [`async-operations.md`](async-operations.md)).
   `snowdesk-website` also answers on gpx.snowdesk.info, the GPX Explorer,
   which gets its own URL conf by host (SNOW-1540,
-  [`decisions/the-explorer-is-a-host-routed-app.md`](decisions/the-explorer-is-a-host-routed-app.md)).
+  [`decisions/the-explorer-is-a-host-routed-app.md`](decisions/the-explorer-is-a-host-routed-app.md)),
+  and on weather.snowdesk.info, the staff storm page, the same way (SNOW-1655,
+  [`decisions/the-weather-site-is-a-host-routed-app.md`](decisions/the-weather-site-is-a-host-routed-app.md)).
 - **Staging** is one web service on `main` plus a 07:20 UTC cron job that
   pulls production's data feed (`pull_reference_data`). It has no scheduler
   and no worker, so its tasks run inline. Its database, `snowdesk_staging`,
@@ -266,6 +268,12 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
                  stores nothing. Its fivebar goals go to its own site,
                  EXPLORER_FIVEBAR_DOMAIN
                  (docs/decisions/the-explorer-is-a-host-routed-app.md)
+  weather_site/  The staff storm page at weather.snowdesk.info (SNOW-1655),
+                 no models. WeatherHostMiddleware gives WEATHER_HOST its own
+                 URL conf (on staging, /storms/: WEATHER_SITE_AT_PATH);
+                 services/story.py summarises a storm grid run,
+                 narrative.py tells it by fixed rules, map_svg.py draws it
+                 (docs/decisions/the-weather-site-is-a-host-routed-app.md)
   analytics/     fivebar goals and the /api/telemetry receiver (see
                  docs/telemetry-pipeline.md). NOTE: signals.py here means
                  *telemetry* signals, not django.db.models.signals — it does

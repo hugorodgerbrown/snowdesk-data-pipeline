@@ -297,6 +297,27 @@ To roll back, unset `ADMIN_HOST`. The admin is back at
 snowdesk.info/admin/ on the next deploy; the DNS record and the Render
 domain can stay.
 
+## Weather host: weather.snowdesk.info
+
+Production serves the staff storm page at the root of weather.snowdesk.info
+(SNOW-1655, [why](decisions/the-weather-site-is-a-host-routed-app.md)).
+Until `WEATHER_HOST` is set, production does not serve it at all. Staging
+serves it at staging.snowdesk.info/storms/. In order:
+
+1. **Cloudflare** (DNS → Records): add a CNAME `weather` →
+   `snowdesk-data-pipeline.onrender.com`, **DNS only** for now.
+2. **Render**: add `weather.snowdesk.info` as a custom domain on the
+   `snowdesk-website` service and wait until its certificate is issued.
+3. **Cloudflare**: switch the `weather` record to **Proxied**, and update
+   the DNS table in
+   [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md#what-is-live).
+4. **Production env group**: append `weather.snowdesk.info` to
+   `ALLOWED_HOSTS`, then set `WEATHER_HOST=weather.snowdesk.info`.
+5. **Check**: signed in as staff, https://weather.snowdesk.info/ shows the
+   storm page; signed out, it is a 404.
+
+To roll back, unset `WEATHER_HOST`.
+
 ## Edge: Cloudflare in front of snowdesk.info
 
 Since 30 November 2026 snowdesk.info's DNS is in our own Cloudflare account,

@@ -41,6 +41,14 @@ CSRF_COOKIE_NAME = "staging_snowdesk_csrftoken"
 EXPLORER_AT_PATH = True
 
 # ---------------------------------------------------------------------------
+# Staff storm page at /storms/ — staging has no weather host (SNOW-1655)
+# ---------------------------------------------------------------------------
+# Production serves it on weather.snowdesk.info (WEATHER_HOST); staging
+# serves the same routes at /storms/ (apps.weather_site.prefixed_urls).
+
+WEATHER_SITE_AT_PATH = True
+
+# ---------------------------------------------------------------------------
 # django-tasks background task queue — inline send, no worker required
 # ---------------------------------------------------------------------------
 # Staging has no db_worker service (render.yaml), so the production
