@@ -16,17 +16,20 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from apps.data_feed.feeds import FEEDS
+from apps.data_feed.feeds import FEEDS, FEEDS_V2
 from apps.ingest.public import feed_page
 from apps.locations.models import ResortLocation
 from apps.weather.models import Weather
 from tests.factories import (
     FavouriteFactory,
+    ForecastRecordFactory,
+    GridPointFactory,
     LocationFactory,
     MicroRegionFactory,
     PassFactory,
     ResortFactory,
     ResortLocationFactory,
+    StormCandidateFactory,
     WeatherFactory,
 )
 
@@ -77,6 +80,53 @@ class TestAllowlist:
         (item,) = _all("locations")
         assert item["uuid"] == str(place.uuid)
         assert item["fields"]["listed"] is True
+
+
+@pytest.mark.django_db
+class TestStormGridFeeds:
+    """SNOW-1657: the storm grid's three v2 feeds."""
+
+    def _all(self, name: str) -> list[dict]:
+        """Return every item of v2 feed ``name``."""
+        body = feed_page(FEEDS_V2[name], since=None, cursor=None, limit=100)
+        return list(body["results"])
+
+    def test_only_the_grid_records_are_served(self) -> None:
+        """A place's own forecast record never leaves production."""
+        point = GridPointFactory.create(latitude=46.5, longitude=8.0)
+        ForecastRecordFactory.create(location=None, grid_point=point)
+        ForecastRecordFactory.create()  # a place's
+        (item,) = self._all("grid-forecasts")
+        assert item["grid_point"] == [46.5, 8.0]
+        assert set(item["fields"]) == {
+            "lead_days",
+            "snowfall_cm",
+            "rain_mm",
+            "freezing_level_min_m",
+            "temperature_min_c",
+            "gust_max_kmh",
+            "wind_direction_deg",
+            "wind_speed_700_kmh",
+            "wind_direction_700_deg",
+            "wind_speed_250_kmh",
+            "wind_direction_250_deg",
+        }
+
+    def test_a_storm_carries_what_the_page_reads(self) -> None:
+        """Every field the storm page reads; never ``continues``."""
+        StormCandidateFactory.create()
+        (item,) = self._all("storm-candidates")
+        assert {"country", "forecast_on", "first_day"} <= set(item)
+        fields = item["fields"]
+        assert "continues" not in fields
+        for name in ("last_day", "pattern", "regions", "runs_seen", "resorts_hit"):
+            assert name in fields
+
+    def test_every_grid_point_is_served(self) -> None:
+        """The grid is terrain: every point goes."""
+        GridPointFactory.create()
+        GridPointFactory.create(country="")
+        assert len(self._all("grid-points")) == 2
 
 
 @pytest.mark.django_db

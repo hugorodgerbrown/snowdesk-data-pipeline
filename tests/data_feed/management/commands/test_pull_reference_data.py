@@ -646,6 +646,24 @@ def test_an_unread_feed_costs_only_itself(
     assert counts["ski-tours_unchanged"] == 1
 
 
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_an_unread_storm_feed_deletes_nothing(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1657: reconciliation needs the feed read to the end."""
+    capture = _capture()
+    local = StormCandidateFactory.create(country="AT")
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, "/api/data/v2/storm-candidates/"),
+    )
+    with pytest.raises(CommandError, match="could not read storm-candidates"):
+        _run("--commit")
+    assert StormCandidate.objects.filter(pk=local.pk).exists()
+    assert _counts()["storm-candidates_deleted"] == 0
+
+
 class _Counting(_ReplaySession):
     """A replay that counts the pages asked of each feed."""
 

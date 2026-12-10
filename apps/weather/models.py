@@ -856,6 +856,9 @@ class StormCandidate(BaseModel):
     ``continues`` points at the previous day's candidate whose window
     overlaps this one; ``runs_seen`` counts the runs in that chain, and a
     candidate is confirmed once it reaches ``CONFIRMED_RUNS``.
+
+    Staff only; never sent to a user. Staging copies production's through
+    the v2 ``storm-candidates`` feed (SNOW-1657), ``continues`` left null.
     """
 
     class Pattern(models.TextChoices):
