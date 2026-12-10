@@ -75,6 +75,7 @@ from apps.design_system._component_fixtures import (
     FORECAST_SOURCE_VARIANTS,
     FORM_FIELD_VARIANTS,
     GLOSSARY_TERM_VARIANTS,
+    HINT_VARIANTS,
     HOME_3D_CARD_VARIANTS,
     HOURLY_CHART_VARIANTS,
     LIFT_POINT_CARD_VARIANTS,
@@ -2248,6 +2249,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_tendency_body.html",
         variants=GLOSSARY_TERM_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="hint",
+        label="Hint",
+        description=(
+            "A dotted-underlined term in a template that opens a short "
+            "explanation (SNOW-1649): the glossary term's markup and native "
+            "[popover], written by a template rather than spliced into prose. "
+            'The daily read\'s "Avalanche danger" heading and the GPX '
+            "Explorer's Munter rates use it. Each caller passes a hint_id the "
+            "page holds once. Two variants: a plain hint, and one with a link."
+        ),
+        kind="components",
+        partial="includes/_hint.html",
+        variants=HINT_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

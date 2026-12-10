@@ -23,7 +23,8 @@ copied, so a file draws on the explorer exactly as it would once saved:
 4. SNOW-1545: ``track.timing_summary.timing_summary`` — the total and
    moving time and the stops — and ``track.day_breakdown.day_breakdown``,
    the day cut into lift, climb, descent and stop rows, each climb and
-   descent with its speed (``track.speeds``). An untimed file has no
+   descent with its speed and, SNOW-1649, its Munter rate
+   (``track.speeds``), both over its leg time. An untimed file has no
    summary, and its rows are its legs alone, with no time.
 
 The route Feature carries ``lift_ranges`` and ``timing_summary`` as a
@@ -68,7 +69,7 @@ from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import lift_ranges_of
 from track.day_breakdown import day_breakdown
 from track.render import build_track_render
-from track.speeds import day_speeds, row_speed
+from track.speeds import day_speeds, row_munter, row_speed
 from track.timing import strip_time
 from track.timing_summary import timing_summary
 
@@ -100,12 +101,15 @@ class Analysis:
         timed: SNOW-1545 — whether the file carried times, so lifts,
             stops, moving time and speeds could be read.
         breakdown: The day's rows (``track.day_breakdown``), each with
-            its ``speed`` (``track.speeds.row_speed``) and its
-            ``duration_hm``, ``moving_hm`` and ``distance_km`` for display.
+            its ``speed`` (``track.speeds.row_speed``), its ``munter``
+            (``track.speeds.row_munter``, SNOW-1649) and its
+            ``duration_hm``, ``moving_hm``, ``leg_hm`` (its leg time) and
+            ``distance_km`` for display.
         day: The day's summary figures: ``rides`` (how many lift rows),
             ``lift_gain_m``, ``total_hm`` and ``moving_hm``
-            (``split_hours_minutes``), ``ascent_m_per_h`` and
-            ``descent_km_per_h``. Empty for an untimed file.
+            (``split_hours_minutes``), ``ascent_m_per_h``,
+            ``descent_km_per_h``, ``ascent_munter`` and
+            ``descent_munter``. Empty for an untimed file.
         started_at: When the recording started, or None for an untimed
             file; the day header's date.
         timeline: A recorded day by the clock (``legs.timeline``): its
@@ -141,12 +145,14 @@ class Analysis:
 
         One entry per kind the day has, lifts, climbs then descents, each
         with its count, its height (a lift's and a climb's gain, a
-        descent's drop) and, on a recorded day, the day's speed for it
-        (``track.speeds.day_speeds``): m/h up a climb, km/h down a run.
+        descent's drop) and, on a recorded day, the day's speed and Munter
+        rate for it (``track.speeds.day_speeds``): m/h up a climb, km/h
+        down a run, and units an hour either way (SNOW-1649).
         """
+        day = self.day or {}
         speeds = {
-            "climb": (self.day or {}).get("ascent_m_per_h"),
-            "descent": (self.day or {}).get("descent_km_per_h"),
+            "climb": (day.get("ascent_m_per_h"), day.get("ascent_munter")),
+            "descent": (day.get("descent_km_per_h"), day.get("descent_munter")),
         }
         key = []
         for kind in ("lift", "climb", "descent"):
@@ -159,7 +165,8 @@ class Analysis:
                     "kind": kind,
                     "count": len(rows),
                     "height_m": round(sum(row[height_key] or 0.0 for row in rows)),
-                    "speed": speeds.get(kind),
+                    "speed": speeds.get(kind, (None, None))[0],
+                    "munter": speeds.get(kind, (None, None))[1],
                 }
             )
         return key
@@ -475,8 +482,10 @@ def analyse_recording(
             {
                 **row,
                 "speed": row_speed(row),
+                "munter": row_munter(row),
                 "duration_hm": _hm(row["duration_s"]),
                 "moving_hm": _hm(row["moving_s"]),
+                "leg_hm": _hm(row["leg_s"]),
                 "distance_km": round(row["distance_m"] / 1000, 1),
             }
             for row in simplify(

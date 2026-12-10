@@ -1,0 +1,60 @@
+{% comment %}
+templates/includes/_hint.html — a hint: a dotted-underlined term that opens
+a short explanation (SNOW-1649).
+
+    Avalanche danger · 14 days        M3.7
+    ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄          ┄┄┄┄
+
+The same markup, CSS and behaviour as the bulletin's glossary terms
+(``.glossary-term`` / ``.glossary-def`` in src/css/main.css, spliced into
+provider prose by apps/public/templatetags/snowdesk_html.py): the term is a
+<button> that opens a native ``[popover]`` holding the explanation, a
+bottom sheet on a phone and a centred card from the tablet breakpoint. No
+JavaScript. Extracted from the daily read's "Avalanche danger" heading,
+where it was written inline, when the GPX Explorer's Munter figures needed
+the same thing (Hugo, 10 Dec 2026: "the hint concept we have elsewhere").
+
+``hint_id`` is the popover's id, and the page must hold it once: the leg
+cards render together, so each caller passes its own ("munter-leg-7").
+
+The popover sets ``whitespace-normal``, ``font-normal`` and ``text-left``
+because it is rendered inside the term's line and would otherwise inherit
+a key's ``whitespace-nowrap`` or a title's weight; the top layer frees it
+from the line's box, not from its inherited text styles.
+
+Context:
+    hint_id     : str — the popover's id, unique on the page. Required.
+    label       : str — the term, as it reads in the line.
+    label_short : str — optional; the term below ``md``, ``label`` from
+                  ``md`` up (the daily read's "· 7 days" / "· 14 days").
+    body        : str — the explanation, plain text.
+    link_url    : str — optional; a page that explains more.
+    link_label  : str — the link's words ("How Munter works").
+    term_testid : str — optional ``data-testid`` on the term.
+    def_testid  : str — optional ``data-testid`` on the popover.
+{% endcomment %}
+<button
+    type="button"
+    popovertarget="{{ hint_id }}"
+    aria-haspopup="dialog"
+    class="glossary-term"
+    {% if term_testid %}data-testid="{{ term_testid }}"{% endif %}
+>
+    {% if label_short %}
+        <span class="md:hidden">{{ label_short }}</span>
+        <span class="hidden md:inline">{{ label }}</span>
+    {% else %}
+        {{ label }}
+    {% endif %}
+</button>
+<span
+    popover
+    id="{{ hint_id }}"
+    class="glossary-def whitespace-normal font-normal text-left"
+    {% if def_testid %}data-testid="{{ def_testid }}"{% endif %}
+>
+    {{ body }}
+    {% if link_url %}
+        <a href="{{ link_url }}" target="_blank" rel="noopener" class="glossary-src">{{ link_label }}</a>
+    {% endif %}
+</span>

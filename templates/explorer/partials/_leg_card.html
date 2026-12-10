@@ -4,7 +4,7 @@ templates/explorer/partials/_leg_card.html — one leg of the day, in the
 leg strip between the map and the profile while it is selected (Hugo,
 24 Nov 2026).
 
-    ▌ Leg 1 · Descent · 472 m · 2.7 km · 6 min · 27 km/h          ⋯  ×
+    ▌ Leg 7 · Climb · 251 m · 1.2 km · 32 min · 464 m/h · M6.9      ⋯  ×
 
 Every lift, climb and descent gets one, rendered hidden;
 static/js/explorer.js shows the selected leg's (``data-leg-card``, the
@@ -22,10 +22,12 @@ The number counts the legs through the day, whatever their kind
 (apps/explorer/services/analyse.py; Hugo, 23 Nov 2026). The height is a
 descent's drop and a lift's or a climb's gain; a lift ridden down
 (SNOW-1559) reads its drop, "Leg 16 · Lift · 654 m down". The time is a
-climb's and a descent's MOVING time, which its speed is read over
+climb's and a descent's LEG time (SNOW-1649: breathers in, stops of ten
+minutes or more out), which its speed and its Munter rate are read over
 (track/speeds.py), and a lift's whole ride; a file with no times shows
-the distance alone. The swatch is the leg's colour on the map and the
-profile.
+the distance alone. The rate is a hint (partials/_munter_hint.html), its
+popover id ``munter-leg-<index>`` because every card renders at once.
+The swatch is the leg's colour on the map and the profile.
 
 The ⋯ menu (includes/_overflow_menu.html, partials/_leg_menu_items.html)
 holds the edits, on a recorded day of two legs or more (``trimmable``):
@@ -84,8 +86,8 @@ Context:
             {% blocktrans trimmed with km=row.distance_km %}{{ km }} km{% endblocktrans %}
             {% if row.kind == "lift" and row.duration_hm %}
                 · {% include "explorer/partials/_hm.html" with hm=row.duration_hm only %}
-            {% elif row.kind != "lift" and row.moving_hm %}
-                · {% include "explorer/partials/_hm.html" with hm=row.moving_hm only %}
+            {% elif row.kind != "lift" and row.leg_hm %}
+                · {% include "explorer/partials/_hm.html" with hm=row.leg_hm only %}
             {% endif %}
             {% if row.kind != "lift" and row.speed is not None %}
                 <span class="max-sm:hidden max-sm:group-data-[open]/strip:inline" data-testid="explorer-leg-speed">
@@ -95,6 +97,14 @@ Context:
                             m/h{% endblocktrans %}
                     {% else %}
                         {% blocktrans trimmed with speed=row.speed|floatformat:0 %}{{ speed }} km/h{% endblocktrans %}
+                    {% endif %}
+                    {% if row.munter is not None %}
+                        ·
+                        {% with index_str=index|stringformat:"d" %}
+                            {% with hint_id="munter-leg-"|add:index_str %}
+                                {% include "explorer/partials/_munter_hint.html" with munter=row.munter hint_id=hint_id only %}
+                            {% endwith %}
+                        {% endwith %}
                     {% endif %}
                 </span>
             {% endif %}

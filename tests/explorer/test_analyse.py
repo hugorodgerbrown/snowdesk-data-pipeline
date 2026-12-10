@@ -215,6 +215,36 @@ class TestDayBreakdown:
         climbs = [row for row in analysis.breakdown if row["kind"] == "climb"]
         assert any(row["speed"] for row in climbs)
 
+    def test_the_day_and_its_legs_carry_munter_over_leg_time(
+        self, verbier_gpx: bytes
+    ) -> None:
+        """SNOW-1649: the stops at the tops of the climbs do not slow the rate.
+
+        Counted, they would read about M3.7; left out, the day reads M6 to
+        M7, as fast as the leg time allows (the figure moves with whether
+        the terrain model is reachable, so it is bounded, not pinned).
+        """
+        analysis = analyse_gpx(verbier_gpx)
+
+        assert analysis.day is not None
+        climbs = [row for row in analysis.breakdown if row["kind"] == "climb"]
+        units = sum(row["distance_m"] / 1000 + row["ascent_m"] / 100 for row in climbs)
+        with_stops = units / (sum(row["duration_s"] for row in climbs) / 3600)
+        assert with_stops < 4.5
+        assert 5.5 < analysis.day["ascent_munter"] < 8
+        assert analysis.day["descent_munter"] is not None
+        legs = [row for row in analysis.breakdown if row["kind"] != "lift"]
+        assert any(row["munter"] for row in legs)
+        assert all(
+            row["munter"] is None for row in analysis.breakdown if row["kind"] == "lift"
+        )
+        for row in legs:
+            if row["duration_s"] is not None:
+                assert row["leg_s"] == row["duration_s"] - row["stop_s"]
+        key = {entry["kind"]: entry for entry in analysis.key}
+        assert key["climb"]["munter"] == analysis.day["ascent_munter"]
+        assert key["lift"]["munter"] is None
+
     def test_the_payload_rows_carry_the_highlight_indices(
         self, verbier_gpx: bytes
     ) -> None:

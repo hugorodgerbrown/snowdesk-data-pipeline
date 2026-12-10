@@ -191,6 +191,9 @@ Routes and Offline downloads came to have neither.
         {% include "includes/_collapsible_panel.html" with title=t_terrain_filter data_testid="help-topic-terrain-filter" anchor_id="help-topic-terrain-filter" body_template="public/help/_topic_terrain_filter.html" %}
         {% translate "Problem terrain" as t_bulletin_terrain %}
         {% include "includes/_collapsible_panel.html" with title=t_bulletin_terrain data_testid="help-topic-bulletin-terrain" anchor_id="help-topic-bulletin-terrain" body_template="public/help/_topic_bulletin_terrain.html" %}
+        {# SNOW-1649: every Munter figure in the GPX Explorer links here.  #}
+        {% translate "Munter pace" as t_munter %}
+        {% include "includes/_collapsible_panel.html" with title=t_munter data_testid="help-topic-munter" anchor_id="help-topic-munter" body_template="public/help/_topic_munter.html" %}
 
         {# SNOW-744: these four topics illustrate themselves with the SAME    #}
         {# component (includes/_ugc_panel.html), each passing its own entry   #}

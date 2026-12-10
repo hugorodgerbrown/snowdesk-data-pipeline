@@ -198,10 +198,83 @@ class TestSimplify:
 
         assert legs[0]["duration_s"] is None
         assert legs[0]["moving_s"] is None
+        assert legs[0]["leg_s"] is None
 
     def test_an_empty_day_has_no_legs(self) -> None:
         """Nothing in, nothing out."""
         assert simplify([]) == []
+
+
+class TestLegTime:
+    """SNOW-1649: a leg's leg time leaves out the stops folded into it."""
+
+    def test_a_breather_inside_a_climb_stays_in_its_leg_time(self) -> None:
+        """A pause under STOP_MIN_S is inside the climb row, so it counts."""
+        rows = _rows(("climb", 300, 0, 3600))
+        rows[0]["moving_s"] = 3000.0  # ten minutes of breathers
+
+        legs = simplify(rows)
+
+        assert legs[0]["stop_s"] == 0.0
+        assert legs[0]["leg_s"] == 3600.0
+
+    def test_a_stop_folded_into_a_climb_is_not_leg_time(self) -> None:
+        """The 20-minute stop at the top is in the span, not the leg time."""
+        legs = simplify(_rows(("climb", 300, 0, 3600), ("stop", 0, 0, 1200)))
+
+        assert legs[0]["duration_s"] == 4800.0
+        assert legs[0]["stop_s"] == 1200.0
+        assert legs[0]["leg_s"] == 3600.0
+
+    def test_a_stop_that_opens_the_day_is_not_leg_time(self) -> None:
+        """Folded forward into the first leg, it is still left out."""
+        legs = simplify(_rows(("stop", 0, 0, 900), ("climb", 300, 0, 3600)))
+
+        assert legs[0]["stop_s"] == 900.0
+        assert legs[0]["leg_s"] == 3600.0
+
+    def test_stop_time_survives_joining_alike(self) -> None:
+        """A climb cut by a stop is one leg; the stop stays out."""
+        legs = simplify(
+            _rows(
+                ("climb", 200, 0, 1800),
+                ("stop", 0, 0, 700),
+                ("climb", 150, 0, 1500),
+            )
+        )
+
+        assert _kinds(legs) == ["climb"]
+        assert legs[0]["stop_s"] == 700.0
+        assert legs[0]["leg_s"] == 3300.0
+
+    def test_stop_time_survives_the_short_leg_merge(self) -> None:
+        """A small descent with a stop joins its climb, stop time and all."""
+        legs = simplify(
+            _rows(
+                ("climb", 300, 0, 3600),
+                ("descent", 0, 5, 60),
+                ("stop", 0, 0, 800),
+            )
+        )
+
+        assert _kinds(legs) == ["climb"]
+        assert legs[0]["stop_s"] == 800.0
+        assert legs[0]["leg_s"] == 3660.0
+
+    def test_the_timeline_still_tiles_the_day(self) -> None:
+        """Leg time is beside the span; the blocks still add up to the day."""
+        rows = _rows(
+            ("lift", 400, 0, 600),
+            ("climb", 300, 0, 3600),
+            ("stop", 0, 0, 1200),
+            ("descent", 0, 700, 900),
+        )
+        legs = simplify(rows)
+
+        blocks = timeline(rows, legs)
+
+        assert sum(block["duration_s"] for block in blocks) == 6300.0
+        assert sum(leg["duration_s"] for leg in legs) == 6300.0
 
 
 class TestTimeline:
