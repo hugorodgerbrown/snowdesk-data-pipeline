@@ -215,6 +215,7 @@ class TestPage:
         assert "One dot per grid point, 2,000–2,500 m:" in html
         assert "0–1 cm" in html
         assert "region with a resort ≥20 cm" in html
+        assert 'data-testid="storm-day-key"' in html
 
 
 @pytest.mark.django_db

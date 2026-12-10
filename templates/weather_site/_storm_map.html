@@ -20,7 +20,7 @@ through the page wrapper's ``group-has-[…]`` state.
                 hx-target="#storm-map"
                 hx-swap="innerHTML"
                 hx-push-url="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ tab.day|date:'Y-m-d' }}"
-                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta {% if tab.selected %}border-text-1 text-text-1 font-semibold{% else %}border-border text-text-3 hover:text-text-1{% endif %}"
+                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta {% if tab.selected %}bg-text-1 border-text-1 text-card font-semibold{% else %}border-border text-text-3 hover:text-text-1{% endif %}"
                 {% if tab.selected %}aria-current="date"{% endif %}
                 data-testid="day-tab"
             >
@@ -147,5 +147,9 @@ through the page wrapper's ``group-has-[…]`` state.
             <rect x="1" y="1" width="10" height="8" rx="2" fill="none" class="stroke-text-1" stroke-width="1.6" />
         </svg>
         {% trans "region with a resort ≥20 cm" %}
+    </li>
+    <li class="flex items-center gap-1" data-testid="storm-day-key">
+        <span class="h-1 w-4 rounded-pill bg-status-info-text" aria-hidden="true"></span>
+        {% trans "storm day" %}
     </li>
 </ul>
