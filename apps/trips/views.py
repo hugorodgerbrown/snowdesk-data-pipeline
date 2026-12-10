@@ -123,6 +123,7 @@ from apps.public.map_shared import basemap_context
 from apps.regions.services.track_regions import track_regions
 from apps.routes.models import Route
 from apps.routes.services.edits import EditResult, RouteEditError
+from apps.routes.services.estimate import estimate_for
 from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
@@ -133,6 +134,7 @@ from apps.trips.forms import TripForm
 from apps.trips.models import Trip, TripQuerySet
 from apps.trips.services import meeting_place
 from apps.trips.services.example import example_trip
+from apps.trips.services.pace import own_pace
 from apps.trips.services.participants import (
     OrganiserCannotLeave,
     display_label_for,
@@ -603,15 +605,20 @@ def _spell(seconds: float | None) -> str:
     return f"{parts['minutes']}m"
 
 
-def _estimate_text(trip: Trip) -> str:
-    """Return a plan's estimate, "~4h30m, 3h00m moving" or "~4h30m" (SNOW-1570).
+def _estimate_text(trip: Trip, pace: dict[str, float] | None) -> str:
+    """Return a plan's estimate, from its recording or at the reader's pace.
 
-    Read from ``planned_duration`` and ``planned_moving``, which the plan
-    copied from the recording it was planned from. Plain text: the plan's
-    own line carries no times.
+    The recording's time wins (SNOW-1570): ``planned_duration`` and
+    ``planned_moving``, copied from the recording the plan was planned
+    from. Otherwise a trip with no recording of its own is timed at the
+    reader's pace (SNOW-1651, ``apps.routes.services.estimate``), so each
+    participant sees their own time. Plain text: the plan's own line
+    carries no times. The figures line and the recap's Planned cell both
+    read this one value.
 
     Args:
         trip: The trip.
+        pace: The reader's ``own_pace``, or None.
 
     Returns:
         The translated estimate, or "" when there is none.
@@ -619,7 +626,7 @@ def _estimate_text(trip: Trip) -> str:
     """
     total = trip.planned_duration
     if total is None or total.total_seconds() <= 0:
-        return ""
+        return _pace_estimate_text(trip, pace)
     moving = trip.planned_moving
     if moving is None or moving.total_seconds() <= 0:
         return gettext("~%(total)s") % {"total": _spell(total.total_seconds())}
@@ -627,6 +634,26 @@ def _estimate_text(trip: Trip) -> str:
         "total": _spell(total.total_seconds()),
         "moving": _spell(moving.total_seconds()),
     }
+
+
+def _pace_estimate_text(trip: Trip, pace: dict[str, float] | None) -> str:
+    """Return "~5h20m at your pace" for a trip with no recording, or "".
+
+    Args:
+        trip: The trip.
+        pace: The reader's ``own_pace``, or None.
+
+    Returns:
+        The translated estimate, or "" with no pace, a recording, or a
+        line whose climb is unknown.
+
+    """
+    if pace is None or trip.started_at is not None or not trip.points:
+        return ""
+    seconds = estimate_for(trip.points, current_render(trip), trip.slope_samples, pace)
+    if seconds is None:
+        return ""
+    return gettext("~%(total)s at your pace") % {"total": _spell(seconds)}
 
 
 def _tour_urls(trip: Trip, viewer: Any) -> dict[str, str]:
@@ -1343,12 +1370,12 @@ def trip_detail(request: HttpRequest, uuid: UUID) -> HttpResponse:
     # ``Trip.objects.for_user`` filtered on above.
     if not context["is_organiser"]:
         context["remove_url"] = reverse("trips:leave", args=[trip.uuid])
-    context.update(_trip_page_context(trip, context))
+    context.update(_trip_page_context(trip, context, request.user))
     return render(request, "trips/trip.html", context)
 
 
 def _trip_page_context(
-    trip: Trip, context: dict[str, Any], *, public_view: bool = False
+    trip: Trip, context: dict[str, Any], viewer: Any, *, public_view: bool = False
 ) -> dict[str, Any]:
     """Return what trips/trip.html adds to ``_trip_context`` (SNOW-1570).
 
@@ -1367,6 +1394,7 @@ def _trip_page_context(
         trip: The trip.
         context: ``_trip_context``'s answer, read for ``is_organiser`` and
             ``saved_route_url``.
+        viewer: ``request.user``, whose pace times the estimate.
         public_view: The share page, not the trip's own.
 
     Returns:
@@ -1389,7 +1417,7 @@ def _trip_page_context(
         "trip_observations": trip_observation_rows(trip),
         # "~4h30m, 3h00m moving": a plan's estimate, plain text on its
         # route line and the Planned cell of a trip's recap.
-        "trip_estimate": _estimate_text(trip),
+        "trip_estimate": _estimate_text(trip, own_pace(viewer)),
         # A plan's route line carries no times.
         "plan_line": not trip.has_happened,
         # + Add observation opens the map on the trip and starts the
@@ -2159,7 +2187,7 @@ def trip_share_page(request: HttpRequest, token: str) -> HttpResponse:
     _present_example(trip)
     context = _trip_context(trip, request)
     # SNOW-1584: the trip's own page, every action stripped.
-    context.update(_trip_page_context(trip, context, public_view=True))
+    context.update(_trip_page_context(trip, context, request.user, public_view=True))
     context["share_token"] = token
     # "Join this trip" is addressed by TOKEN, never by uuid: somebody who
     # holds the link but has not saved the trip must not be handed the
