@@ -1024,7 +1024,8 @@ transaction, removing the ones a refined forecast no longer has. Tallies
 exists but the run has no records (the fetch has not landed). `-v 2` lists
 each window's regions. `mcp_runnable`; no row loop: one aggregated pass
 (exempt from `iterate_rows`). Scheduled daily at 07:00 UTC
-(`schedule_detect_storms`).
+(`schedule_detect_storms`). Staging does not run it: it copies production's
+candidates through `pull_reference_data` (SNOW-1657).
 
 ```bash
 uv run python manage.py detect_storms                        # today's run, read-only
@@ -1886,7 +1887,10 @@ whole from `/api/data/v2/`, matched on `source_uuid`, then applies their
 tombstones (a row a favourite, trip or field report points at is
 detached, not deleted), then what changed in the ski-touring network and
 tours since the newest line held (SNOW-1276), then a window of bulletins,
-day ratings and weather.
+day ratings and weather. Since SNOW-1657 it also pulls the storm grid's
+points whole, and its live records and storm candidates for the same
+window by run day, for the staff storm page; a candidate production no
+longer has for a run it served is removed.
 
 ```bash
 uv run python manage.py pull_reference_data                          # preview
@@ -1897,7 +1901,9 @@ uv run python manage.py pull_reference_data --golden-week --commit   # estate + 
 `--recent N` (default 14) pulls the time series from N days ago with no
 upper bound; `--golden-week` pulls `seed_test_week`'s seven days instead.
 Tallies are `<feed>_<outcome>`, zeros included, with `deleted`, `detached`
-and `absent` for tombstones and `recomputed`/`skipped` for day ratings.
+and `absent` for tombstones, `recomputed`/`skipped` for day ratings,
+`skipped` for a grid record whose point is not here and `deleted` for a
+storm candidate production no longer has.
 Any failed item exits non-zero. It reads `DATA_FEED_URL` (its `/v1/` read
 as `/v2/`) and `DATA_FEED_V2_TOKEN` or the client-credentials pair. The
 countdown names each place (an unnamed region centre by its regions), and

@@ -18,7 +18,7 @@ from django.db import models
 from apps.data_feed import contract
 from apps.locations.models import Location
 from apps.regions.models import Resort
-from apps.weather.models import Weather
+from apps.weather.models import ForecastRecord, GridPoint, StormCandidate, Weather
 
 
 @pytest.mark.parametrize(
@@ -27,6 +27,17 @@ from apps.weather.models import Weather
         (Weather, contract.WEATHER_FIELDS, contract.WEATHER_NOT_SENT),
         (Location, contract.LOCATION_FIELDS, contract.LOCATION_NOT_SENT),
         (Resort, contract.RESORT_FIELDS, contract.RESORT_NOT_SENT),
+        (GridPoint, contract.GRID_POINT_FIELDS, contract.GRID_POINT_NOT_SENT),
+        (
+            ForecastRecord,
+            contract.GRID_FORECAST_FIELDS,
+            contract.GRID_FORECAST_NOT_SENT,
+        ),
+        (
+            StormCandidate,
+            contract.STORM_CANDIDATE_FIELDS,
+            contract.STORM_CANDIDATE_NOT_SENT,
+        ),
     ],
 )
 def test_every_column_is_classified(

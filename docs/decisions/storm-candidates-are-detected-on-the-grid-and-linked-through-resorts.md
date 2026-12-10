@@ -91,3 +91,11 @@ is nothing to do and it exits cleanly.
   `iterate_rows`, as `forecast_history` is.
 - **No region on the grid.** A `GridPoint` stores its country, not a
   `MicroRegion`; the regions come from the resorts.
+
+## Staging (SNOW-1657)
+
+Staging copies production's candidates rather than detecting its own:
+`pull_reference_data` reads the v2 `storm-candidates` feed, windowed by run
+day, and once the feed is read to the end removes any candidate for a run it
+served that production no longer has. `continues` is not sent; a pulled
+copy reads `runs_seen` instead.

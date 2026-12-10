@@ -164,6 +164,73 @@ RESORT_NOT_SENT = frozenset(
 )
 
 
+# SNOW-1657: the storm grid, its daily records and the storms found on it,
+# so staging's storm page shows production's runs. A grid point travels by
+# its coordinates (unique, ``grid_point_coordinate``), a record by its point
+# and days, a storm by its country, run and first day.
+GRID_POINT_FIELDS: tuple[str, ...] = ("elevation_m", "country")
+GRID_POINT_NOT_SENT = frozenset(
+    {"id", "uuid", "created_at", "updated_at", "latitude", "longitude"}
+)
+
+GRID_FORECAST_FIELDS: tuple[str, ...] = (
+    "lead_days",
+    "snowfall_cm",
+    "rain_mm",
+    "freezing_level_min_m",
+    "temperature_min_c",
+    "gust_max_kmh",
+    "wind_direction_deg",
+    "wind_speed_700_kmh",
+    "wind_direction_700_deg",
+    "wind_speed_250_kmh",
+    "wind_direction_250_deg",
+)
+# location is never sent: only grid-owned records are served, and a place's
+# records stay on production. source is always LIVE on the wire.
+GRID_FORECAST_NOT_SENT = frozenset(
+    {
+        "id",
+        "uuid",
+        "created_at",
+        "updated_at",
+        "location",
+        "grid_point",
+        "forecast_on",
+        "observed_on",
+        "source",
+    }
+)
+
+STORM_CANDIDATE_FIELDS: tuple[str, ...] = (
+    "last_day",
+    "pattern",
+    "grid_share",
+    "points_total",
+    "steering_direction_deg",
+    "freezing_level_drop_m",
+    "resorts_hit",
+    "resorts_total",
+    "threshold_cm",
+    "regions",
+    "runs_seen",
+)
+# continues links to production's row for the day before; the storm page
+# reads runs_seen instead, so the link stays null on a pulled copy.
+STORM_CANDIDATE_NOT_SENT = frozenset(
+    {
+        "id",
+        "uuid",
+        "created_at",
+        "updated_at",
+        "country",
+        "forecast_on",
+        "first_day",
+        "continues",
+    }
+)
+
+
 def to_wire(value: Any) -> Any:
     """Return a column value as JSON: dates and datetimes as ISO 8601.
 

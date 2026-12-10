@@ -55,7 +55,7 @@ from apps.regions.models import MicroRegion, Pass, Resort
 from apps.regions.services.reference import mirror_reference_data
 from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.ski_network import REST_ZONE_KINDS, apply_from_service
-from apps.weather.models import Weather
+from apps.weather.models import ForecastRecord, GridPoint, StormCandidate, Weather
 from apps.weather.services.reference import apply_source_weather
 from tests.data_feed.management.commands.test_pull_production_data import (
     SECRET,
@@ -64,6 +64,8 @@ from tests.data_feed.management.commands.test_pull_production_data import (
 )
 from tests.factories import (
     FavouriteFactory,
+    ForecastRecordFactory,
+    GridPointFactory,
     LocationFactory,
     MicroRegionFactory,
     OAuthApplicationFactory,
@@ -76,6 +78,7 @@ from tests.factories import (
     SourceSkiSegmentFactory,
     SourceSkiTourFactory,
     SourceWeatherFactory,
+    StormCandidateFactory,
 )
 
 FEED = "http://localhost/api/data/v1/"
@@ -97,6 +100,9 @@ FEEDS = (
     "bulletins",
     "day-ratings",
     "weather",
+    "grid-points",
+    "grid-forecasts",
+    "storm-candidates",
 )
 
 
@@ -157,6 +163,14 @@ def estate(db: None) -> dict[str, Any]:
     # SNOW-1263: a rest zone, imported and applied the same way.
     SourceRestZoneFactory.create()
     apply_from_service(commit=True, kinds=REST_ZONE_KINDS)
+    # SNOW-1657: a grid point, its record for tomorrow and a storm. A
+    # place's own record stays on production.
+    point = GridPointFactory.create()
+    ForecastRecordFactory.create(
+        location=None, grid_point=point, observed_on=today + dt.timedelta(days=1)
+    )
+    ForecastRecordFactory.create(location=link.location)
+    StormCandidateFactory.create(forecast_on=today)
     return {"resort": resort, "link": link, "centroid": centroid}
 
 
@@ -226,6 +240,10 @@ def test_live_pull_against_itself_changes_nothing(
     assert counts["weather_unchanged"] == 1
     assert counts["ski-network_unchanged"] == counts["ski-tours_unchanged"] == 1
     assert counts["rest-zones_unchanged"] == 1
+    assert counts["grid-points_unchanged"] == 1
+    assert counts["grid-forecasts_unchanged"] == 1  # the place's is not sent
+    assert counts["storm-candidates_unchanged"] == 1
+    assert counts["storm-candidates_deleted"] == 0
     assert counts["failed"] == 0
     assert _written(counts) == 0
     assert "verbier" in output  # the countdown names each resort
@@ -258,6 +276,9 @@ def test_replay_into_an_empty_instance_restores_everything(
     SkiSegment.objects.all().delete()
     SkiTour.objects.all().delete()
     RestZone.objects.all().delete()
+    StormCandidate.objects.all().delete()
+    ForecastRecord.objects.all().delete()
+    GridPoint.objects.all().delete()
     monkeypatch.setattr(
         "apps.data_feed.client.requests.Session", lambda: _ReplaySession(capture)
     )
@@ -271,7 +292,13 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert counts["weather_created"] == 1
     assert counts["ski-network_created"] == counts["ski-tours_created"] == 1
     assert counts["rest-zones_created"] == 1
+    assert counts["grid-points_created"] == 1
+    # The record's point is only planned on a dry run.
+    assert counts["grid-forecasts_skipped"] == 1
+    assert counts["storm-candidates_created"] == 1
     assert not Location.objects.exists()
+    assert not GridPoint.objects.exists()
+    assert not StormCandidate.objects.exists()
     assert not SkiSegment.objects.exists()
 
     _run("--commit")
@@ -293,9 +320,21 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert SkiSegment.objects.count() == SkiTour.objects.count() == 1
     zone = RestZone.objects.get()
     assert zone.binding and zone.canton == "GR"
+    record = ForecastRecord.objects.get()
+    assert record.grid_point is not None and record.location is None
+    assert record.source == ForecastRecord.Source.LIVE
+    storm = StormCandidate.objects.get()
+    assert storm.continues is None
 
     _run("--commit")
     assert _written(_counts()) == 0
+
+    # SNOW-1657: a storm production no longer has for a run it served goes.
+    gone = StormCandidateFactory.create(forecast_on=storm.forecast_on, country="AT")
+    _run("--commit")
+    assert _counts()["storm-candidates_deleted"] == 1
+    assert not StormCandidate.objects.filter(pk=gone.pk).exists()
+    assert StormCandidate.objects.filter(pk=storm.pk).exists()
 
 
 @pytest.mark.django_db
@@ -393,7 +432,13 @@ def test_the_window_reaches_the_series_and_not_the_estate(
     if day_from.startswith("recent:"):
         days = int(day_from.split(":")[1])
         day_from = (timezone.localdate() - dt.timedelta(days=days)).isoformat()
-    for feed in ("bulletins", "day-ratings", "weather"):
+    for feed in (
+        "bulletins",
+        "day-ratings",
+        "weather",
+        "grid-forecasts",
+        "storm-candidates",
+    ):
         assert session.seen[feed].get("from") == day_from
         assert session.seen[feed].get("to") == day_to
     for feed in (
@@ -403,6 +448,7 @@ def test_the_window_reaches_the_series_and_not_the_estate(
         "ski-network",
         "ski-tours",
         "rest-zones",
+        "grid-points",
     ):
         assert "from" not in session.seen[feed]
         assert "since" not in session.seen[feed]
@@ -599,6 +645,24 @@ def test_an_unread_feed_costs_only_itself(
     assert counts["feeds_unread"] == 1
     assert counts["weather_created"] == Weather.objects.count()
     assert counts["ski-tours_unchanged"] == 1
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_an_unread_storm_feed_deletes_nothing(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1657: reconciliation needs the feed read to the end."""
+    capture = _capture()
+    local = StormCandidateFactory.create(country="AT")
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, "/api/data/v2/storm-candidates/"),
+    )
+    with pytest.raises(CommandError, match="could not read storm-candidates"):
+        _run("--commit")
+    assert StormCandidate.objects.filter(pk=local.pk).exists()
+    assert _counts()["storm-candidates_deleted"] == 0
 
 
 class _Counting(_ReplaySession):

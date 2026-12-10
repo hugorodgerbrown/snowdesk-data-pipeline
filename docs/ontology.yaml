@@ -284,7 +284,7 @@ concepts:
     rel: {has_records: ForecastRecord, country: the ISO code of the MicroRegion it falls in (stored as a code; no link to the MicroRegion)}
     say: [grid point, storm grid]
     not: [Location, ForecastPoint, ForecastCell, station]
-    note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no page, map, feed or offline download. Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
+    note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no public page, map or offline download; the v2 data feed carries it to staging for the staff storm page (SNOW-1657). Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
 
   StormCandidate:
     is: A storm one daily run of the grid forecast found in one country, one to four days ahead — consecutive days on which a large enough share of the country's grid points are forecast significant snow — with its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. Staff only; nothing is sent from it.

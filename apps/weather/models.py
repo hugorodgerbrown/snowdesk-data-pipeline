@@ -529,7 +529,9 @@ class GridPoint(BaseModel):
     Italy, chosen by ``generate_storm_grid`` as the square's sample nearest
     2,250 m within 2,000–2,500 m. Forecast once a day by
     ``fetch_storm_grid``, which writes ``ForecastRecord`` rows and nothing
-    else. Not a ``Location``: it appears on no page, map or feed.
+    else. Not a ``Location``: on no public page, map or download. Its
+    points, records and storms reach staging on the v2 data feed
+    (SNOW-1657) for the staff storm page.
     """
 
     latitude = models.FloatField(
@@ -854,6 +856,9 @@ class StormCandidate(BaseModel):
     ``continues`` points at the previous day's candidate whose window
     overlaps this one; ``runs_seen`` counts the runs in that chain, and a
     candidate is confirmed once it reaches ``CONFIRMED_RUNS``.
+
+    Staff only; never sent to a user. Staging copies production's through
+    the v2 ``storm-candidates`` feed (SNOW-1657), ``continues`` left null.
     """
 
     class Pattern(models.TextChoices):
