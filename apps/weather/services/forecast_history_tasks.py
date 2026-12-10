@@ -39,7 +39,7 @@ from apps.locations.services.elevation import OPEN_METEO
 from apps.weather.models import GridPoint
 from apps.weather.services.forecast_history_backfill import GRID, is_done
 from apps.weather.services.forecast_record import record_backfilled_forecast
-from apps.weather.services.grid_tasks import _raise_if_throttled
+from apps.weather.services.grid_tasks import raise_if_throttled
 
 logger = logging.getLogger(__name__)
 
@@ -104,7 +104,7 @@ def backfill_forecast_history_task(
             elevation=None if grid else owner.elevation_m,
         )
     except requests.RequestException as exc:
-        _raise_if_throttled(exc, COMMAND, at)
+        raise_if_throttled(exc, COMMAND, at)
         raise
     parsed = parse_previous_runs(payload)
     # One transaction: a failed write leaves none of the window behind, so

@@ -77,7 +77,7 @@ def _throttled(command: str, at: str, why: str) -> OpenMeteoThrottled:
     return OpenMeteoThrottled(f"{command}: Open-Meteo {why} at {at}")
 
 
-def _raise_if_throttled(exc: requests.RequestException, command: str, at: str) -> None:
+def raise_if_throttled(exc: requests.RequestException, command: str, at: str) -> None:
     """Open the breaker and raise when ``exc`` is a 429 or an outage.
 
     Args:
@@ -130,7 +130,7 @@ def generate_grid_row_task(
     try:
         chosen = list(choose_points(cells, min_elevation, max_elevation, delay_s))
     except requests.RequestException as exc:
-        _raise_if_throttled(exc, "generate_storm_grid", f"row {row}")
+        raise_if_throttled(exc, "generate_storm_grid", f"row {row}")
         raise
     found = countries(chosen)
     written = upsert_points(chosen, found)
@@ -179,7 +179,7 @@ def fetch_grid_point_task(point_pk: int, delay_s: float = 0.0) -> int | None:
     try:
         payload = fetch_grid_forecast(point.latitude, point.longitude)
     except requests.RequestException as exc:
-        _raise_if_throttled(exc, "fetch_storm_grid", f"grid point pk={point_pk}")
+        raise_if_throttled(exc, "fetch_storm_grid", f"grid point pk={point_pk}")
         raise
     hours = parse_grid_forecast(payload)
     forecast_on = timezone.now().astimezone(UTC).date()
