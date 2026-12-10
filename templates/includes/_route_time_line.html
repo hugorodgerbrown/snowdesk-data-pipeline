@@ -9,6 +9,11 @@ how long a route took, or would take, in one line under its profile.
   planned   "Time  ≈5h30m estimated" — the drawing tools' estimate
             (apps/routes/services/estimate.py), from ``estimate_s``, served
             for a drawn or SAC route only. No rate is shown;
+  SAC tour  "Time  4h00m SAC · 5h00m at M4.2" (SNOW-1651) — SAC's guide time
+            and, for a reader with a pace of their own, the line timed at it
+            (apps/routes/services/estimate.py), the rate as the Munter hint.
+            Written by route_rail.js only (``sacTimeLine``), from a tour's
+            properties or a saved copy's ``sac``;
   untimed   no line at all: an upload with no times, a GPX <rte> included.
 
 The route panel's subtitle carries no time since this line exists. The

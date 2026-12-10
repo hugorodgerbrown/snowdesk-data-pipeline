@@ -147,6 +147,7 @@ from apps.routes.services.edits import (
     edit_route,
     restore_route,
 )
+from apps.routes.services.estimate import estimate_for
 from apps.routes.services.example import example_share
 from apps.routes.services.gpx import GPXParseError, ParsedRoute, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
@@ -190,6 +191,7 @@ from apps.routes.services.ski_tours import (
 from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import current_render
 from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
+from apps.trips.services.pace import own_pace
 from apps.trips.services.trips import (
     TripLimitReached,
     add_to_candidates,
@@ -489,7 +491,10 @@ def _sac_tours_for(routes: list[Route]) -> dict[Any, SkiTour]:
 
 
 def _with_sac(
-    feature: dict[str, Any], route: Route, tours: dict[Any, SkiTour]
+    feature: dict[str, Any],
+    route: Route,
+    tours: dict[Any, SkiTour],
+    pace: dict[str, float] | None = None,
 ) -> dict[str, Any]:
     """Add ``sac`` — what the tour panel says beyond the line — to a copy's Feature.
 
@@ -497,6 +502,7 @@ def _with_sac(
         feature: The route's Feature, from ``_route_feature``.
         route: The route it describes.
         tours: ``_sac_tours_for``'s answer.
+        pace: The reader's ``own_pace``, for their own time (SNOW-1651).
 
     Returns:
         ``feature``, with ``properties.sac`` when the route came from a
@@ -505,8 +511,37 @@ def _with_sac(
     """
     tour = tours.get(route.ski_tour_uuid) if route.ski_tour_uuid else None
     if tour is not None:
-        feature["properties"]["sac"] = tour_properties(tour)
+        feature["properties"]["sac"] = {
+            **tour_properties(tour),
+            **_your_time(route, pace),
+        }
     return feature
+
+
+def _your_time(route: Route, pace: dict[str, float] | None) -> dict[str, Any]:
+    """Return the reader's own time for an SAC tour's line (SNOW-1651).
+
+    The Time line's "5h00m at M4.2" beside SAC's guide time: the line
+    timed at the reader's pace (``estimate_for``), and their Up rate.
+    Worked out on read; nothing is stored.
+
+    Args:
+        route: The tour's line, saved or a draft.
+        pace: The reader's ``own_pace``, or None.
+
+    Returns:
+        ``{"your_time_s", "your_munter"}``, or ``{}`` with no pace or no
+        known climb.
+
+    """
+    if pace is None or not route.points:
+        return {}
+    seconds = estimate_for(
+        route.points, current_render(route), route.slope_samples, pace
+    )
+    if seconds is None:
+        return {}
+    return {"your_time_s": seconds, "your_munter": pace["up"]}
 
 
 def _provenance(route: Route, *, owner: bool = True) -> dict[str, str]:
@@ -1100,13 +1135,17 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
     tours = _sac_tours_for(
         routes + [share.route for share in pending if share.route is not None]
     )
+    # SNOW-1651: a saved SAC copy carries the reader's own time.
+    pace = own_pace(request.user) if tours else None
     newest: datetime | None = None
     features: list[dict[str, Any]] = []
     for route in routes:
         if newest is None or route.updated_at > newest:
             newest = route.updated_at
         features.append(
-            _with_sac(_route_feature(route, {"uuid": str(route.uuid)}), route, tours)
+            _with_sac(
+                _route_feature(route, {"uuid": str(route.uuid)}), route, tours, pace
+            )
         )
 
     for share in pending:
@@ -1123,7 +1162,9 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
             identity["example_date"] = (
                 share.example_date.isoformat() if share.example_date else None
             )
-        features.append(_with_sac(_route_feature(shared, identity), shared, tours))
+        features.append(
+            _with_sac(_route_feature(shared, identity), shared, tours, pace)
+        )
 
     if upload is not None:
         features.append(_upload_feature(upload))
@@ -1784,7 +1825,7 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
 # ---------------------------------------------------------------------------
 
 
-def _edited_response(result: EditResult) -> JsonResponse:
+def _edited_response(result: EditResult, viewer: Any) -> JsonResponse:
     """Return an edit's or a Restore's answer: the route's Feature, re-read.
 
     The Feature ``routes_geojson`` builds for the route as it now is, so
@@ -1796,6 +1837,7 @@ def _edited_response(result: EditResult) -> JsonResponse:
 
     Args:
         result: The service's ``EditResult``.
+        viewer: ``request.user``, whose pace times an SAC copy (SNOW-1651).
 
     Returns:
         The JsonResponse.
@@ -1806,6 +1848,7 @@ def _edited_response(result: EditResult) -> JsonResponse:
         _route_feature(route, {"uuid": str(route.uuid)}),
         route,
         _sac_tours_for([route]),
+        own_pace(viewer),
     )
     return JsonResponse({**feature, "previous_kept": result.previous_kept})
 
@@ -1874,7 +1917,7 @@ def route_edit(request: HttpRequest, uuid: UUID) -> JsonResponse:
         logger.info("Route edit rejected: user=%s %s", request.user.pk, exc)
         return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
 
-    return _edited_response(result)
+    return _edited_response(result, request.user)
 
 
 @require_POST
@@ -1913,7 +1956,7 @@ def route_restore(request: HttpRequest, uuid: UUID) -> JsonResponse:
         logger.info("Route restore rejected: user=%s %s", request.user.pk, exc)
         return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
 
-    return _edited_response(result)
+    return _edited_response(result, request.user)
 
 
 # ---------------------------------------------------------------------------
@@ -2135,7 +2178,13 @@ def ski_tour_feature(request: HttpRequest, uuid: UUID) -> JsonResponse:
     # SNOW-1309: the tour's stored render, built with the record it holds
     # in this order. A tour with none held is drawn from the draft, flat.
     draft.track_render = tour.track_render if samples is not None else None
-    identity: dict[str, Any] = {"tour": True, **tour_properties(tour)}
+    identity: dict[str, Any] = {
+        "tour": True,
+        **tour_properties(tour),
+        # SNOW-1651: "5h00m at M4.2" beside SAC's time, for a reader with
+        # a pace of their own.
+        **_your_time(draft, own_pace(request.user)),
+    }
     if draft.slope_samples is None and not sample:
         identity["terrain_pending"] = True
     # SNOW-1310: a tour's legs are a route's, cut from its terrain where

@@ -43,6 +43,7 @@ import json
 import re
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -71,6 +72,7 @@ from apps.routes.services.pending_uploads import (
 from apps.trips.models import Trip
 from tests.factories import (
     DRIFTING_TRACK,
+    AccountFactory,
     RouteFactory,
     RouteShareFactory,
     SkiTourFactory,
@@ -2693,6 +2695,47 @@ class TestRoutesGeojsonSacTour:
         assert held[0]["sac_time"] == "3 h 30"
         assert held[0]["sac_url"] == "https://www.sac-cas.ch/de/"
         assert held[0]["down"] is False
+
+    def _copy_for(self, user: User) -> None:
+        """Save a there-and-back SAC copy, 600 m up and down, for ``user``."""
+        tour = SkiTourFactory.create(ascent_time_label="04:00 h")
+        up = [[7.0, 46.0 + index * 0.002, 1500.0 + index * 60] for index in range(11)]
+        points = [*up, *reversed(up[:-1])]
+        RouteFactory.create(
+            user=user,
+            source=Route.Source.SKI_TOUR,
+            ski_tour_uuid=tour.source_uuid,
+            points=points,
+            point_count=len(points),
+            slope_samples=None,
+            track_render=None,
+        )
+
+    def _sac(self, client: Client) -> dict[str, Any]:
+        """Return the one copy's ``sac``."""
+        features = client.get(GEOJSON_URL).json()["features"]
+        return next(
+            f["properties"]["sac"] for f in features if "sac" in f["properties"]
+        )
+
+    def test_a_copy_carries_the_readers_own_time(self, client: Client) -> None:
+        """SNOW-1651: at M4 up, M10 down, the line takes 2h50m."""
+        account = AccountFactory.create(pace_up_munter=Decimal("4.2"))
+        client.force_login(account.user)
+        self._copy_for(account.user)
+        sac = self._sac(client)
+        # 8.224 units at 4.2 (1.958 h) + 8.224 at 10 (0.822 h) = 2.78 h.
+        assert sac["your_time_s"] == 2 * 3600 + 50 * 60
+        assert sac["your_munter"] == 4.2
+
+    def test_no_own_time_on_the_default_pace(self, client: Client) -> None:
+        """SNOW-1651: SAC's time alone for a reader with no pace of their own."""
+        account = AccountFactory.create()
+        client.force_login(account.user)
+        self._copy_for(account.user)
+        sac = self._sac(client)
+        assert "your_time_s" not in sac
+        assert sac["sac_time_s"] == 4 * 3600
 
     def test_a_copy_of_a_tour_since_removed_reads_as_any_route(
         self, client: Client

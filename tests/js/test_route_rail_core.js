@@ -455,3 +455,49 @@ describe('stopMarks, stopAt and stopIndex (SNOW-1537)', () => {
     expect(core.stopIndex(stops[0], profile, 0)).toBeNull();
   });
 });
+
+describe('sacTimeLine (SNOW-1651)', () => {
+  it("reads SAC's time and the reader's own, split round the Munter rate", () => {
+    expect(
+      core.sacTimeLine({ sac_time_s: 14400, your_time_s: 18000, your_munter: 4.2 }),
+    ).toEqual({ before: '4h00m SAC · 5h00m at ', munter: 'M4.2', after: '' });
+  });
+
+  it("reads SAC's time alone with no own time", () => {
+    expect(core.sacTimeLine({ sac_time_s: 14400 })).toEqual({
+      before: '4h00m SAC',
+      munter: '',
+      after: '',
+    });
+    expect(core.sacTimeLine({ sac_time_s: null, sac_time: '2-3 h' }).before).toBe('2-3 h SAC');
+  });
+
+  it('reads the own time alone when SAC gives none', () => {
+    expect(core.sacTimeLine({ your_time_s: 18000, your_munter: 12 })).toEqual({
+      before: '5h00m at ',
+      munter: 'M12',
+      after: '',
+    });
+  });
+
+  it('keeps text after the rate when a translation puts it there', () => {
+    const parts = core.sacTimeLine(
+      { sac_time_s: 3600, your_time_s: 7200, your_munter: 4 },
+      { 'time-sac-you': '%(sac)s · %(you)s (%(munter)s)' },
+    );
+    expect(parts).toEqual({ before: '1h00m SAC · 2h00m (', munter: 'M4', after: ')' });
+  });
+
+  it('is null with no time of either kind', () => {
+    expect(core.sacTimeLine(null)).toBeNull();
+    expect(core.sacTimeLine({ grade: 'PD' })).toBeNull();
+  });
+});
+
+describe('munterRate (SNOW-1651)', () => {
+  it('prints one decimal under 10 and none from 10 up', () => {
+    expect(core.munterRate(4.0)).toBe('4');
+    expect(core.munterRate(4.24)).toBe('4.2');
+    expect(core.munterRate(12.4)).toBe('12');
+  });
+});

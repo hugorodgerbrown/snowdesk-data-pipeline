@@ -12,6 +12,7 @@ behind the ``route_drawing`` flag.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Any
 from unittest.mock import patch
 
@@ -23,7 +24,12 @@ from waffle.testutils import override_flag
 
 from apps.routes import views
 from apps.routes.models import Route, SkiTour
-from tests.factories import RouteFactory, SkiTourFactory, UserFactory
+from tests.factories import (
+    AccountFactory,
+    RouteFactory,
+    SkiTourFactory,
+    UserFactory,
+)
 from track.render import TRACK_RENDER_VERSION
 
 pytestmark = pytest.mark.django_db
@@ -68,6 +74,31 @@ class TestFeature:
         assert props["sac_time"] == "3 h 30"
         assert "uuid" not in props
         assert "token" not in props
+
+    def test_the_readers_own_time_beside_sacs(self, client: Client) -> None:
+        """SNOW-1651: a reader with a pace of their own gets their time."""
+        account = AccountFactory.create(pace_up_munter=Decimal("4.2"))
+        client.force_login(account.user)
+        tour = SkiTourFactory.create(ascent_time_label="04:00 h")
+        with patch("apps.routes.views.estimate_for", return_value=18000) as estimate:
+            props = client.get(_feature_url(tour)).json()["feature"]["properties"]
+        assert estimate.call_args.args[3] == {"up": 4.2, "down": 10.0}
+        assert props["your_time_s"] == 18000
+        assert props["your_munter"] == 4.2
+        assert props["sac_time_s"] == 4 * 3600
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    def test_no_own_time_signed_out_or_on_the_default(
+        self, client: Client, signed_in: bool
+    ) -> None:
+        """SNOW-1651: signed out, or on the textbook pace, SAC's time alone."""
+        if signed_in:
+            client.force_login(AccountFactory.create().user)
+        tour = SkiTourFactory.create(ascent_time_label="04:00 h")
+        with patch("apps.routes.views.estimate_for") as estimate:
+            props = client.get(_feature_url(tour)).json()["feature"]["properties"]
+        estimate.assert_not_called()
+        assert "your_time_s" not in props
 
     def test_a_tour_with_no_terrain_has_no_legs(self, client: Client) -> None:
         """No heights, no legs: one line, in no direction (SNOW-1310).
