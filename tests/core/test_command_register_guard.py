@@ -131,6 +131,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "backfill_weather",
         "check_ingest",
         "check_social_token",
+        "detect_storms",
         "diagnose_region_coverage",
         "fetch_bulletins",
         "fetch_storm_grid",

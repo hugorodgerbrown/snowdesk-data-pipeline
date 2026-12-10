@@ -499,9 +499,17 @@ class TestReconcile:
         assert detect_storms(RUN, thresholds=DEFAULTS, commit=True).removed == 1
         assert not StormCandidate.objects.exists()
 
+    def test_a_run_with_no_records_removes_nothing(self) -> None:
+        """A run that has not landed is not a clear sky."""
+        grid(4)
+        held = StormCandidateFactory.create(forecast_on=RUN)
+        detection = detect_storms(RUN, thresholds=DEFAULTS, commit=True)
+        assert (detection.records, detection.removed) == (0, 0)
+        assert list(StormCandidate.objects.all()) == [held]
+
     def test_other_runs_and_countries_are_left_alone(self) -> None:
         """Only this run's candidates in the countries read are reconciled."""
-        grid(4)
+        storm(grid(4), 0, [1])
         yesterday = StormCandidateFactory.create(
             forecast_on=RUN - datetime.timedelta(days=1)
         )

@@ -680,7 +680,8 @@ def detect_storms(
 
     Every country the grid covers is reconciled, a country with no storm
     included, so a window a later run of the same day no longer sees is
-    removed.
+    removed. A run with no grid records at all is left untouched: it has
+    not landed, and an empty forecast is not a clear one.
 
     Args:
         run_day: The run: the UTC day the grid was fetched.
@@ -701,6 +702,11 @@ def detect_storms(
     countries |= set(held.values_list("country", flat=True))
     runs, read = load_run(run_day, countries)
     detection = Detection(run_day=run_day, records=read)
+    if not read:
+        # No record at all means the run has not landed, not that the sky
+        # is clear: reconciling would remove every candidate it holds.
+        logger.warning("detect_storms: no grid records for the %s run", run_day)
+        return detection
     yesterday = run_day - datetime.timedelta(days=1)
     for code in sorted(countries):
         found = find_country(
