@@ -103,7 +103,14 @@ class TestMunter:
 
     @pytest.mark.parametrize(
         ("rate", "printed"),
-        [(3.74, 3.7), (3.75, 3.8), (9.94, 9.9), (9.96, 10.0), (14.2, 14.0)],
+        [
+            (3.74, 3.7),
+            (3.75, 3.8),
+            (9.94, 9.9),
+            (9.96, 10.0),
+            (14.2, 14.0),
+            (14.5, 15.0),
+        ],
     )
     def test_one_decimal_under_ten_whole_from_ten(
         self, rate: float, printed: float

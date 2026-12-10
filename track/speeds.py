@@ -40,6 +40,7 @@ Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterable
 from typing import Any
 
@@ -135,12 +136,13 @@ def round_munter(rate: float) -> float:
         rate: Units an hour.
 
     Returns:
-        3.74 → 3.7; 14.2 → 14.0.
+        3.74 → 3.7; 3.75 → 3.8; 14.2 → 14.0; 14.5 → 15.0.
 
     """
+    # Half up, not Python's half-to-even: 14.5 prints "M15".
     if rate < MUNTER_WHOLE_FROM:
-        return round(rate, 1)
-    return float(round(rate))
+        return math.floor(rate * 10 + 0.5) / 10
+    return float(math.floor(rate + 0.5))
 
 
 def munter_units(distance_m: float, height_m: float) -> float:
