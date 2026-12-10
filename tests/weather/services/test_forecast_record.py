@@ -13,7 +13,7 @@ snowfall, minimum temperature and gust; a grid point's week is split on
 UTC days, an empty day writing no record; the prune covers grid records.
 
 SNOW-1646: a backfilled record's run is its day less its lead and its
-source is ``backfill``; leads 1–6 carry no freezing level or pressure-level
+source is ``BACKFILL``; leads 1–6 carry no freezing level or pressure-level
 wind; a live record is never overwritten; a re-run writes nothing; and the
 prune spares backfilled records while still pruning old live ones.
 """

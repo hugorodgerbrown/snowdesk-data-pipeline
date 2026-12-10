@@ -1316,7 +1316,7 @@ the owner's first live record. One unit is one owner's window: one
 request to `OPEN_METEO_PREVIOUS_RUNS_BASE_URL` asking leads 1 to 6
 (`_previous_dayN`) and the day itself, and one
 `backfill_forecast_history_task` that writes the window's records in one
-transaction, marked `source=backfill`. Leads 1–6 carry no freezing level
+transaction, marked `source=BACKFILL`. Leads 1–6 carry no freezing level
 and no 700/250 hPa wind; a live record is never overwritten; backfilled
 records are never pruned. Why:
 [`decisions/backfilled-forecast-records-are-marked-and-kept.md`](decisions/backfilled-forecast-records-are-marked-and-kept.md).

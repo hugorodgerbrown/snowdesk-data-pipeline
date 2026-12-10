@@ -10,8 +10,8 @@ last-reviewed: 2026-12-10
 SNOW-1646. Amends [`the-storm-grid-is-not-a-location`](the-storm-grid-is-not-a-location.md)
 and [`weather-backfill-sweeps-newest-fortnight-first`](weather-backfill-sweeps-newest-fortnight-first.md).
 
-**Decision.** `ForecastRecord` gains `source`: `live` for a record a fetch
-wrote, `backfill` for one `backfill_forecast_history` bought from
+**Decision.** `ForecastRecord` gains `source`: `LIVE` for a record a fetch
+wrote, `BACKFILL` for one `backfill_forecast_history` bought from
 Open-Meteo's Previous Runs API. The backfill fills three windows for every
 storm-grid point and every active location — 1 Dec–30 Apr 2024-25,
 1 Dec–30 Apr 2025-26 and 1 Nov–8 Dec 2026, each ending the day before the
@@ -28,7 +28,7 @@ owner's first live record — at leads 1 to 6 and the day itself (lead 0).
   live request asks.
 - A live record always wins: the backfill inserts only (run, day) pairs the
   owner does not hold, and ignores a conflict.
-- `expired()` matches `source=live` only, so `prune_forecast_records` never
+- `expired()` matches `source=LIVE` only, so `prune_forecast_records` never
   deletes a backfilled record.
 - The daily call allowance is a setting, `OPEN_METEO_DAILY_CALLS` (default
   10,000), read by `sweep_budget` and by the backfill's default budget.

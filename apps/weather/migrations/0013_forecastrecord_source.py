@@ -13,8 +13,8 @@ class Migration(migrations.Migration):
             model_name="forecastrecord",
             name="source",
             field=models.CharField(
-                choices=[("live", "Live"), ("backfill", "Backfill")],
-                default="live",
+                choices=[("LIVE", "Live"), ("BACKFILL", "Backfill")],
+                default="LIVE",
                 help_text="What wrote this record: a live fetch, or the forecast history backfill from Open-Meteo's past runs, which is kept for good.",
                 max_length=8,
             ),

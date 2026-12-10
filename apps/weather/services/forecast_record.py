@@ -26,7 +26,7 @@ storm's lead time and persistence after the fact:
       own transaction.
 
   record_backfilled_forecast(owner, parsed, start, end)
-      Insert one ``source=backfill`` record per (run, day) that the
+      Insert one ``source=BACKFILL`` record per (run, day) that the
       Previous Runs API returned hours for (SNOW-1646), never touching a
       record already held. Called by ``backfill_forecast_history_task`` in
       its own transaction.
@@ -371,7 +371,7 @@ def record_backfilled_forecast(
 
     For each lead and each day of ``[start, end]`` the lead has hours for,
     one record with ``forecast_on = day - lead``, ``lead_days = lead`` and
-    ``source = backfill``. A (run, day) the owner already holds a record
+    ``source = BACKFILL``. A (run, day) the owner already holds a record
     for, live or backfilled, is skipped, so a live record always wins and
     a re-run writes nothing; the insert ignores a conflict besides, so a
     live fetch racing it cannot fail it.

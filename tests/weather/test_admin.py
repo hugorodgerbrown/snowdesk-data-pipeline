@@ -215,7 +215,7 @@ class TestForecastRecordAdmin:
         assert admin_view.has_delete_permission(None, record) is False  # type: ignore[arg-type]
 
     def test_lists_and_filters_by_source(self) -> None:
-        """SNOW-1646: the list shows source and ?source=backfill narrows it."""
+        """SNOW-1646: the list shows source and ?source=BACKFILL narrows it."""
         user = UserFactory.create(is_superuser=True, is_staff=True)
         client = Client()
         client.force_login(user)
@@ -228,7 +228,7 @@ class TestForecastRecordAdmin:
         assert listed.status_code == 200
         assert "column-source" in listed.content.decode()
         assert "source" in ForecastRecordAdmin.list_filter
-        filtered = client.get(url, {"source__exact": "backfill"})
+        filtered = client.get(url, {"source__exact": "BACKFILL"})
         assert filtered.status_code == 200
         body = filtered.content.decode()
         assert "77.0" in body

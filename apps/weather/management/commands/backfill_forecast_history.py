@@ -5,7 +5,7 @@ Buys the forecast history ``ForecastRecord`` never had (SNOW-1646): for
 every storm-grid point and every active location, the runs of 1 Dec–30 Apr
 2024-25, 1 Dec–30 Apr 2025-26 and 1 Nov–8 Dec 2026 from Open-Meteo's
 Previous Runs API, leads 1 to 6 and the day itself (lead 0), written as
-``source=backfill`` records that never overwrite a live one and are never
+``source=BACKFILL`` records that never overwrite a live one and are never
 pruned. Each window ends the day before the owner's first live record.
 
 **Planned here, filled on the task runner.** ``plan_history`` yields one

@@ -7,7 +7,7 @@ per unit through ``apps.core.command_tasks.enqueue_each``:
 
   backfill_forecast_history_task(kind, pk, start, end, delay_s)
       One location's or grid point's window from Open-Meteo's Previous
-      Runs API, leads 0 to 6, written as ``source=backfill``
+      Runs API, leads 0 to 6, written as ``source=BACKFILL``
       ``ForecastRecord`` rows in one transaction. A unit already done, or
       an owner gone, asks nothing.
 

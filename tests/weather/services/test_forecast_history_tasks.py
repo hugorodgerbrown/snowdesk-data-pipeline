@@ -2,7 +2,7 @@
 tests/weather/services/test_forecast_history_tasks.py — the forecast history task (SNOW-1646).
 
 ``backfill_forecast_history_task`` asks the Previous Runs host once for its
-owner's window and writes ``source=backfill`` records in one transaction;
+owner's window and writes ``source=BACKFILL`` records in one transaction;
 a unit already done or an owner gone makes no call; a 429 opens the
 Open-Meteo breaker so the next task returns without asking; a failed write
 leaves nothing behind.

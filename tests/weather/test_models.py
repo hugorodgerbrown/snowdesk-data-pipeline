@@ -277,8 +277,8 @@ class TestForecastRecordModel:
         """SNOW-1646: a record written without a source is a live one."""
         record = ForecastRecordFactory.create()
         assert record.source == ForecastRecord.Source.LIVE
-        assert ForecastRecord._meta.get_field("source").default == "live"
-        assert set(ForecastRecord.Source.values) == {"live", "backfill"}
+        assert ForecastRecord._meta.get_field("source").default == "LIVE"
+        assert set(ForecastRecord.Source.values) == {"LIVE", "BACKFILL"}
 
     def test_expired_spares_backfilled_records(self) -> None:
         """SNOW-1646: an old backfilled run is kept; an old live one is not."""

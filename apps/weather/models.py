@@ -634,8 +634,8 @@ class ForecastRecord(BaseModel):
     it is null when the forecast carried nothing to derive it from.
 
     **Live or backfilled** (SNOW-1646). ``source`` says which wrote it:
-    a fetch (``live``) or ``backfill_forecast_history`` from Open-Meteo's
-    Previous Runs API (``backfill``). A backfilled record's ``forecast_on``
+    a fetch (``LIVE``) or ``backfill_forecast_history`` from Open-Meteo's
+    Previous Runs API (``BACKFILL``). A backfilled record's ``forecast_on``
     is ``observed_on`` less its lead, not a fetch day; it never overwrites
     a live one and is never pruned.
     """
@@ -643,8 +643,8 @@ class ForecastRecord(BaseModel):
     class Source(models.TextChoices):
         """What wrote a record (SNOW-1646)."""
 
-        LIVE = "live", "Live"
-        BACKFILL = "backfill", "Backfill"
+        LIVE = "LIVE", "Live"
+        BACKFILL = "BACKFILL", "Backfill"
 
     location = models.ForeignKey(
         "locations.Location",
