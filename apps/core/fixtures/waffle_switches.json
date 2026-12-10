@@ -36,6 +36,11 @@
       "active": true
     },
     {
+      "name": "schedule_detect_storms",
+      "note": "SNOW-1642: the scheduled job detect_storms, daily at 07:00 UTC (schedule.py) — records the storms in the morning's grid forecast for staff; sends nothing. Off skips its runs from the next firing; on resumes them.",
+      "active": true
+    },
+    {
       "name": "schedule_backfill_weather",
       "note": "SNOW-1245: the scheduled job backfill_weather, hourly at :20 (schedule.py) — one budgeted sweep of missing past weather days. Off skips its runs from the next firing; on resumes them.",
       "active": true
