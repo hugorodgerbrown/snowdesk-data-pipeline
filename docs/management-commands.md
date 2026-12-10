@@ -1323,7 +1323,8 @@ records are never pruned. Why:
 
 Planned grid points first, newest window first, newest owner first, and
 stopped before the unit that would pass the budget. A unit already done
-(any backfilled record in its window) or already waiting in the queue is
+(a backfilled day-itself record on its first and last day, so a
+narrower `--floor`/`--until` run does not count for the whole window) or already waiting in the queue is
 not enqueued again, so run it until it plans nothing; stopping part way
 loses nothing. A window the API answers with no data at all (a point no
 model covered then) writes nothing, so it is planned again each run: a

@@ -59,8 +59,10 @@ owner's first live record — at leads 1 to 6 and the day itself (lead 0).
   weighted calls a fortnight. The three windows cost about 105 calls a
   location and 114.5 a grid point.
 - `backfill_forecast_history` is run by hand, through `run_command`, until
-  it plans nothing. A unit is done once any backfilled record lies in its
-  window: a unit writes in one transaction, so a record proves it ran.
+  it plans nothing. A unit is done once backfilled day-itself (lead 0)
+  records sit on both its first and last day: a unit writes in one
+  transaction, so both ends prove a unit covering the whole window ran,
+  and a narrower `--floor`/`--until` run does not pass for it.
 - Production needs `OPEN_METEO_PREVIOUS_RUNS_BASE_URL` set to the customer
   host (`https://customer-previous-runs-api.open-meteo.com/v1`) and
   `OPEN_METEO_DAILY_CALLS=33000` before the run; the key pairing check

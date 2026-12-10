@@ -201,14 +201,15 @@ class TestBackfillForecastHistory:
         }
 
     def test_a_done_window_is_not_planned(self) -> None:
-        """A window holding a backfilled record is left alone."""
+        """A window holding backfilled day-itself records at both ends is left alone."""
         point = GridPointFactory.create()
-        ForecastRecord.objects.create(
-            grid_point=point,
-            forecast_on=datetime.date(2026, 11, 3),
-            observed_on=datetime.date(2026, 11, 4),
-            lead_days=1,
-            source=ForecastRecord.Source.BACKFILL,
-        )
+        for day in (datetime.date(2026, 11, 1), datetime.date(2026, 12, 8)):
+            ForecastRecord.objects.create(
+                grid_point=point,
+                forecast_on=day,
+                observed_on=day,
+                lead_days=0,
+                source=ForecastRecord.Source.BACKFILL,
+            )
         call_command("backfill_forecast_history", stdout=StringIO())
         assert _counts()["enqueued"] == 2

@@ -120,15 +120,16 @@ class TestBackfillForecastHistoryTask:
         assert ForecastRecord.objects.filter(location=location).count() == 4
 
     def test_a_unit_already_done_makes_no_call(self) -> None:
-        """One backfilled record in the window: the task returns 0 and asks nothing."""
+        """Lead-0 records on both ends: the task returns 0 and asks nothing."""
         point = GridPointFactory.create()
-        ForecastRecordFactory.create(
-            location=None,
-            grid_point=point,
-            forecast_on=datetime.date(2025, 1, 10),
-            observed_on=datetime.date(2025, 1, 10),
-            source=ForecastRecord.Source.BACKFILL,
-        )
+        for day in (datetime.date(2025, 1, 10), datetime.date(2025, 1, 11)):
+            ForecastRecordFactory.create(
+                location=None,
+                grid_point=point,
+                forecast_on=day,
+                observed_on=day,
+                source=ForecastRecord.Source.BACKFILL,
+            )
         with mock.patch(GET) as get:
             assert backfill_forecast_history_task.call(GRID, point.pk, START, END) == 0
         get.assert_not_called()

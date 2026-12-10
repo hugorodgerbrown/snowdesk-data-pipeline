@@ -35,6 +35,17 @@ from tests.factories import (
 NEWEST, MIDDLE, OLDEST = WINDOWS
 
 
+def _backfilled_day(point: object, day: datetime.date) -> ForecastRecord:
+    """Create a grid point's backfilled day-itself (lead 0) record on ``day``."""
+    return ForecastRecordFactory.create(
+        location=None,
+        grid_point=point,
+        forecast_on=day,
+        observed_on=day,
+        source=ForecastRecord.Source.BACKFILL,
+    )
+
+
 def active_location() -> Location:
     """Return a location ``Location.objects.active()`` reaches: a resort's link."""
     location = LocationFactory.create()
@@ -119,19 +130,24 @@ class TestPlanHistory:
         assert starts == [MIDDLE[0], OLDEST[0]]
 
     def test_a_done_window_is_not_planned_again(self) -> None:
-        """One backfilled record in a window marks the unit done."""
+        """Backfilled lead-0 records on both ends of a window mark it done."""
         point = GridPointFactory.create()
-        ForecastRecordFactory.create(
-            location=None,
-            grid_point=point,
-            forecast_on=datetime.date(2026, 1, 9),
-            observed_on=datetime.date(2026, 1, 10),
-            source=ForecastRecord.Source.BACKFILL,
-        )
+        for day in MIDDLE:
+            _backfilled_day(point, day)
         assert is_done(GRID, point.pk, *MIDDLE)
         assert not is_done(GRID, point.pk, *OLDEST)
         starts = [u.start for u in plan_history(budget=None, kinds=[GRID])]
         assert starts == [NEWEST[0], OLDEST[0]]
+
+    def test_a_narrower_run_does_not_mark_the_whole_window_done(self) -> None:
+        """A --floor 1 Jan run holds Jan–Apr only: Dec–Apr is planned again."""
+        point = GridPointFactory.create()
+        _backfilled_day(point, datetime.date(2026, 1, 1))
+        _backfilled_day(point, MIDDLE[1])
+        assert is_done(GRID, point.pk, datetime.date(2026, 1, 1), MIDDLE[1])
+        assert not is_done(GRID, point.pk, *MIDDLE)
+        starts = [u.start for u in plan_history(budget=None, kinds=[GRID])]
+        assert MIDDLE[0] in starts
 
     def test_a_live_record_does_not_mark_a_window_done(self) -> None:
         """Only a backfilled record proves the unit ran."""

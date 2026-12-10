@@ -19,8 +19,11 @@ buys them once, one request per owner per window:
       before it, so a backfill never reaches a day the live fetch covers.
 
   is_done(kind, pk, start, end)
-      Whether the owner already holds a backfilled record in the window.
-      A unit writes in one transaction, so one record means the unit ran.
+      Whether the owner already holds a backfilled day-itself (lead 0)
+      record on both the window's first and last day. A unit writes in one
+      transaction, so both ends held means a unit covering this whole
+      window ran; a narrower run (``--floor``/``--until``) leaves an end
+      missing and the wider window is planned again.
 
   plan_history(*, budget, kinds, floor, until)
       The units one run buys: grid points first, then active locations;
@@ -130,33 +133,37 @@ def first_live_runs(kind: str) -> dict[int, datetime.date]:
     return dict(rows)
 
 
-def _done_in(kind: str, start: datetime.date, end: datetime.date) -> set[int]:
-    """Return the owners already holding a backfilled record in ``[start, end]``.
+def _held_ends(
+    kind: str, days: Iterable[datetime.date]
+) -> set[tuple[int, datetime.date]]:
+    """Return the (owner pk, day) pairs holding a backfilled lead-0 record.
+
+    Lead 0 is the day itself, which every unit asks for on every day of its
+    window, so a unit's first and last day are where its coverage shows.
 
     Args:
         kind: ``GRID`` or ``LOCATION``.
-        start: Window start.
-        end: Window end, inclusive.
+        days: The days to look on.
 
     """
     field = owner_field(kind)
     return set(
         ForecastRecord.objects.filter(
             source=ForecastRecord.Source.BACKFILL,
-            observed_on__gte=start,
-            observed_on__lte=end,
+            lead_days=0,
+            observed_on__in=set(days),
             **{f"{field}__isnull": False},
-        )
-        .values_list(field, flat=True)
-        .distinct()
+        ).values_list(field, "observed_on")
     )
 
 
 def is_done(kind: str, pk: int, start: datetime.date, end: datetime.date) -> bool:
-    """Return whether one owner's window was already backfilled.
+    """Return whether one owner's whole window was already backfilled.
 
-    A unit's records are written in one transaction, so a single backfilled
-    record in the window means its unit ran.
+    A unit's records are written in one transaction, so a backfilled lead-0
+    record on both the window's first and last day means a unit covering
+    the whole window ran. A run narrowed by ``--floor`` or ``--until``
+    leaves one end missing, so the full window is not mistaken for done.
 
     Args:
         kind: ``GRID`` or ``LOCATION``.
@@ -165,16 +172,8 @@ def is_done(kind: str, pk: int, start: datetime.date, end: datetime.date) -> boo
         end: Window end, inclusive.
 
     """
-    return (
-        ForecastRecord.objects.filter(
-            source=ForecastRecord.Source.BACKFILL,
-            observed_on__gte=start,
-            observed_on__lte=end,
-            **{owner_field(kind): pk},
-        )
-        .only("id")
-        .exists()
-    )
+    held = {day for owner, day in _held_ends(kind, (start, end)) if owner == pk}
+    return start in held and end in held
 
 
 def windows(
@@ -228,14 +227,16 @@ def plan_history(
     for kind in kinds:
         first_live = first_live_runs(kind)
         for start, end in windows(floor, until):
-            done = _done_in(kind, start, end)
+            stops = {
+                pk: min(end, day - datetime.timedelta(days=1))
+                for pk, day in first_live.items()
+            }
+            held = _held_ends(kind, {start, end, *stops.values()})
             for owner in owners(kind).order_by("-id").iterator():
-                if owner.pk in done:
-                    continue
-                stop = end
-                if owner.pk in first_live:
-                    stop = min(end, first_live[owner.pk] - datetime.timedelta(days=1))
+                stop = stops.get(owner.pk, end)
                 if stop < start:
+                    continue
+                if (owner.pk, start) in held and (owner.pk, stop) in held:
                     continue
                 weight = previous_runs_weight(
                     (stop - start).days + 1, grid=kind == GRID
