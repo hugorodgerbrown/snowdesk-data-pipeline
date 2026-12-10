@@ -993,7 +993,8 @@ run. Exits non-zero when a task run inline failed.
 
 Read-only by default (counts). `mcp_runnable`: it only enqueues. Scheduled
 daily at 05:30 UTC (`schedule_fetch_storm_grid`). Its records are pruned
-with the rest by `fetch_weather --commit`, a year after their run.
+with the rest by `fetch_weather --commit`, a year after their run; the
+grid's backfilled history (`backfill_forecast_history`) is kept.
 
 ```bash
 uv run python manage.py fetch_storm_grid           # preview (counts)
@@ -1272,8 +1273,10 @@ the free tier's 10,000 calls a day, keeps 10% back, subtracts what
 `fetch_weather`'s four runs over the active estate cost (2.4 calls a
 location a run), and divides the rest across 24 hourly sweeps — 139 calls a
 run at 590 locations, about 57 requests. It shrinks as the estate grows and
-reaches zero, doing nothing, once the live fetch needs the whole quota. On a
-paid Open-Meteo key, pass `--budget` explicitly.
+reaches zero, doing nothing, once the live fetch needs the whole quota.
+Since SNOW-1646 the 10,000 is the `OPEN_METEO_DAILY_CALLS` setting: on a
+paid Open-Meteo plan, raise it (production: 33,000) rather than passing
+`--budget` every hour.
 
 | Flag | Effect |
 |------|--------|
@@ -1302,6 +1305,46 @@ uv run python manage.py backfill_weather --commit        # enqueue one sweep (wh
 uv run python manage.py backfill_weather --commit \
     --floor 2026-04-10 --until 2026-04-10 --resort verbier --resort zermatt
 uv run python manage.py backfill_weather --commit --location 42 --budget 100
+```
+
+### `backfill_forecast_history` — buy past runs from Open-Meteo's Previous Runs API
+
+SNOW-1646. Fills `ForecastRecord` history for every storm-grid point and
+every active location over three windows — 1 Dec–30 Apr 2024-25,
+1 Dec–30 Apr 2025-26 and 1 Nov–8 Dec 2026 — each ending the day before
+the owner's first live record. One unit is one owner's window: one
+request to `OPEN_METEO_PREVIOUS_RUNS_BASE_URL` asking leads 1 to 6
+(`_previous_dayN`) and the day itself, and one
+`backfill_forecast_history_task` that writes the window's records in one
+transaction, marked `source=backfill`. Leads 1–6 carry no freezing level
+and no 700/250 hPa wind; a live record is never overwritten; backfilled
+records are never pruned. Why:
+[`decisions/backfilled-forecast-records-are-marked-and-kept.md`](decisions/backfilled-forecast-records-are-marked-and-kept.md).
+
+Planned grid points first, newest window first, newest owner first, and
+stopped before the unit that would pass the budget. A unit already done
+(any backfilled record in its window) or already waiting in the queue is
+not enqueued again, so run it until it plans nothing; stopping part way
+loses nothing. A 429 or an outage opens the `open-meteo` breaker and the
+tasks behind it leave their units for the next run. Not scheduled;
+`mcp_runnable`, so run it through `run_command`. Exits non-zero when a task
+run inline failed.
+
+A location's unit weighs 4.3 weighted calls a fortnight (43 variables), a
+grid point's 4.7 (47): about 105 and 114.5 calls for the three windows.
+
+| Flag | Effect |
+|------|--------|
+| `--commit` | Enqueue one task per planned unit. Without it the plan is counted and nothing is asked or written. |
+| `--budget CALLS` | Weighted calls this run may plan. Default: one day's spare, `daily_spare` — 90% of `OPEN_METEO_DAILY_CALLS` less the live fetches. |
+| `--delay SECONDS` | Seconds between one request's start and the next (default 5): the tasks' stagger and their gap on the `open-meteo` slot. |
+| `--floor DATE` / `--until DATE` | Narrow every window to this range, inclusive. |
+| `--grid-only` / `--locations-only` | Plan one kind of owner. |
+
+```bash
+uv run python manage.py backfill_forecast_history                  # preview the plan
+uv run python manage.py backfill_forecast_history --commit         # one day's spare
+uv run python manage.py backfill_forecast_history --commit --budget 60000
 ```
 
 ### `link_region_centroid_locations` — anchor each region to a Location

@@ -257,10 +257,12 @@ concepts:
     note: Fetched only for fetched() (curated) locations. Anything else — a listed place or an uncurated resort included — borrows one.
 
   ForecastRecord:
-    is: What one run of the weather fetch forecast for one Location or one GridPoint on one day ahead, reduced to six daily numbers (new snow, rain, lowest freezing level, minimum temperature, strongest gust, main wind direction). A GridPoint's also keeps the wind at about 3,000 m and 9,000 m. Kept a year from its run, so a storm's lead time and persistence can be measured.
-    code: apps.weather.models.ForecastRecord (location or grid_point, forecast_on, observed_on)
-    rel: {about: Location | GridPoint (exactly one), summarises: Weather (a Location's only)}
-    note: Written only by a live fetch (fetch_station_task for a Location, fetch_grid_point_task for a GridPoint), never by a backfill. A resort is counted at its Mid, else the resort itself (its Base, else its pin) — resort_count_points.
+    is: What one run of the weather forecast for one Location or one GridPoint said about one day ahead, reduced to six daily numbers (new snow, rain, lowest freezing level, minimum temperature, strongest gust, main wind direction). A GridPoint's also keeps the wind at about 3,000 m and 9,000 m. A live record is kept a year from its run; a backfilled one for good, so a storm's lead time and persistence can be measured.
+    code: apps.weather.models.ForecastRecord (location or grid_point, forecast_on, observed_on, source)
+    facets:
+      source: live (a fetch wrote it) | backfill (backfill_forecast_history bought it from Open-Meteo's Previous Runs API, SNOW-1646)
+    rel: {about: Location | GridPoint (exactly one), summarises: Weather (a live Location record's only)}
+    note: Written by a live fetch (fetch_station_task for a Location, fetch_grid_point_task for a GridPoint) and by backfill_forecast_history_task, which marks its records source=backfill, never overwrites a live one and is never pruned (docs/decisions/backfilled-forecast-records-are-marked-and-kept.md). A backfilled record at leads 1–6 has no freezing level and no 700/250 hPa wind. Never written by the SourceWeather backfill (backfill_weather). A resort is counted at its Mid, else the resort itself (its Base, else its pin) — resort_count_points.
 
   GridPoint:
     is: One point of the storm grid — mountain terrain at 2,000–2,500 m, about one per 10 km square across France, Switzerland, Austria and Italy — forecast once a day to watch storms build. Nobody visits, names or saves it.
