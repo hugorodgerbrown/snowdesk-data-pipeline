@@ -10,8 +10,9 @@ SNOW-1650. Two halves:
   ``track.day_breakdown``. Every trip-side writer that changes what the
   breakdown reads calls it inline, with no signal
   (``docs/decisions/no-signals-for-side-effects.md``): ``create_tour`` and
-  ``replace_trip_line`` (``trips.py``), ``edit_tour`` and ``restore_tour``
-  (``tours.py``), the terrain walk (``slope.py``) and the render rebuild
+  ``replace_trip_line``, and Add to through ``_queue_recording_work``
+  (``trips.py``), ``edit_tour`` and ``restore_tour`` (``tours.py``), the
+  terrain walk (``slope.py``) and the render rebuild
   (``render_tasks.py``), each after its write.
 * ``personal_pace`` reads an account's pace for Settings, row by row, Up
   and Down: the rate the account set by hand when there is one, else the
@@ -32,6 +33,7 @@ from collections import defaultdict
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from django.db import transaction
 from django.db.models import Q
 from django_tasks import task
 
@@ -123,9 +125,9 @@ def backfill_trip_pace_task(trip_pk: int) -> str | None:
     """Background worker: give one recorded trip its pace record.
 
     ``backfill_trip_pace --commit`` enqueues it once per candidate. It
-    re-reads its row through ``needs_pace``, so a duplicate enqueue or a
-    trip refreshed since is a no-op. Pure computation: no pace is needed
-    between tasks.
+    re-reads and locks its row through ``needs_pace`` and writes in that
+    transaction, so a duplicate enqueue or a trip refreshed since is a
+    no-op. Pure computation: no pace is needed between tasks.
 
     Args:
         trip_pk: The ``Trip``'s primary key.
@@ -135,11 +137,15 @@ def backfill_trip_pace_task(trip_pk: int) -> str | None:
         when the trip is gone or already has its record.
 
     """
-    trip = Trip.objects.filter(needs_pace(), pk=trip_pk).first()
-    if trip is None:
-        logger.info("trip pk=%s needs no pace record; skipping", trip_pk)
-        return None
-    return "recorded" if refresh_trip_pace(trip) is not None else "untimed"
+    # Locked, so an edit landing between the read and the write cannot be
+    # overwritten by a record built from the line as it was.
+    with transaction.atomic():
+        trip = Trip.objects.select_for_update().filter(needs_pace(), pk=trip_pk).first()
+        if trip is None:
+            logger.info("trip pk=%s needs no pace record; skipping", trip_pk)
+            return None
+        record = refresh_trip_pace(trip)
+    return "recorded" if record is not None else "untimed"
 
 
 def recorded_days(account: Account) -> list[dict[str, Any]]:

@@ -36,7 +36,7 @@ from apps.trips.services.pace import (
 from apps.trips.services.render_tasks import rebuild_trip_render_task
 from apps.trips.services.slope import _walk_and_store
 from apps.trips.services.tours import edit_tour, restore_tour
-from apps.trips.services.trips import create_tour, replace_trip_line
+from apps.trips.services.trips import attach_recording, create_tour, replace_trip_line
 from tests.factories import AccountFactory, TripFactory
 from tests.trips.recordings import verbier_trip
 from tests.trips.test_services_trips import _timed_gpx
@@ -68,6 +68,13 @@ def _day(account: Any, day: int, **record: Any) -> Trip:
         date=datetime.date(2026, 2, 1) + datetime.timedelta(days=day),
         pace=_record(**record),
     )
+
+
+def _unrecorded_trip() -> Trip:
+    """Return the Verbier trip with its record cleared, as before SNOW-1650."""
+    trip = verbier_trip()
+    Trip.objects.filter(pk=trip.pk).update(pace=None)
+    return trip
 
 
 class TestTripRecord:
@@ -116,6 +123,19 @@ class TestWritersRefresh:
         trip.refresh_from_db()
         assert trip.pace is not None
 
+    def test_add_to_rebuilds_the_record_on_the_target(self) -> None:
+        """Add to moves the recording; the target gets its own record."""
+        source = verbier_trip()
+        plan = TripFactory.create(
+            created_by=source.created_by, date=source.date, duration=None
+        )
+        assert plan.pace is None
+        with patch(_WALK), patch(_LIFTS):
+            trip = attach_recording(source.created_by, source, plan)
+        trip.refresh_from_db()
+        assert trip.pace is not None
+        assert trip.pace == trip_pace_record(trip)
+
     def test_edit_and_restore_refresh(self) -> None:
         """A cut and its Restore each refresh the tour's record."""
         points = [
@@ -160,8 +180,7 @@ class TestBackfillTask:
 
     def test_records_then_skips(self) -> None:
         """A recorded trip gets its record; a second run does nothing."""
-        trip = verbier_trip()
-        Trip.objects.filter(pk=trip.pk).update(pace=None)
+        trip = _unrecorded_trip()
         assert backfill_trip_pace_task.call(trip.pk) == "recorded"
         trip.refresh_from_db()
         assert trip.pace is not None
@@ -174,6 +193,16 @@ class TestBackfillTask:
         )
         assert backfill_trip_pace_task.call(trip.pk) == "untimed"
         assert backfill_trip_pace_task.call(999_999) is None
+
+    def test_the_row_is_locked_while_it_is_refreshed(self) -> None:
+        """Read with select_for_update, so an edit cannot land in between."""
+        trip = _unrecorded_trip()
+        with patch(
+            "apps.trips.services.pace.Trip.objects.select_for_update",
+            wraps=Trip.objects.select_for_update,
+        ) as locked:
+            assert backfill_trip_pace_task.call(trip.pk) == "recorded"
+        locked.assert_called_once()
 
 
 class TestRecordedDays:

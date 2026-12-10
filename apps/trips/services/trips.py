@@ -922,12 +922,19 @@ def _write_recording(target: Trip, fields: dict[str, Any]) -> None:
 
 
 def _queue_recording_work(trip: Trip) -> None:
-    """Queue the terrain walk and the lift naming, after the commit.
+    """Refresh the pace record, then queue the walk and lift naming.
+
+    Called after the commit.
+
+    The pace record is not copied with the recording: it is rebuilt here
+    from the target's own line (SNOW-1650), since a copied terrain record
+    means no walk will land to refresh it later.
 
     Args:
         trip: The trip that has just taken a recording, re-read.
 
     """
+    refresh_trip_pace(trip)
     if trip.slope_samples is None:
         enqueue_trip_slope_sampling(trip)
     enqueue_tour_lift_kinds(trip)
