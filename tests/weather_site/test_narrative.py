@@ -55,7 +55,7 @@ def _week(**overrides: DaySummary) -> list[DaySummary]:
         (_day(1, 0.0, 0.4), "dry"),
         (_day(1, 0.0, 1.9), "dry"),
         (_day(1, 0.2, 4.0), "up to 4 cm"),
-        (_day(1, None, None), "dry"),
+        (_day(1, None, None), "no data"),  # unknown snowfall is not dry
         (_day(1, 3.0, 7.0), "3–7 cm"),
         (_day(1, 12.0, 27.0), "10–25 cm"),
         (_day(1, 8.0, 8.0), "8 cm"),
@@ -226,6 +226,24 @@ class TestLead:
         assert narrative.lead(story, RUN) == (
             "No storm in the next four days, and no snow worth the name."
         )
+        # A day of unknown snowfall: no claim that it stays dry.
+        story.days = _week(d3=_day(3, None, None))
+        assert narrative.lead(story, RUN) == "No storm in the next four days."
+
+    def test_unknown_snowfall_after_snow_is_not_clearing(self) -> None:
+        """A day with no snowfall readings is not announced as clearing."""
+        lines = [
+            line.text
+            for line in narrative.day_lines(
+                CountryStory(
+                    country="CH",
+                    name="Switzerland",
+                    days=_week(d1=_day(1, 10.0, 25.0), d2=_day(2, None, None)),
+                    candidates=[],
+                )
+            )
+        ]
+        assert "Clearing." not in lines[2]
 
     def test_title(self) -> None:
         """Pattern and dates; one day; 'Storm' for other; none."""

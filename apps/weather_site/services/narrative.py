@@ -121,12 +121,18 @@ def short_day(day: dt.date) -> str:
 
 
 def amount(summary: DaySummary) -> str:
-    """Return a day's amount label: no data, rain, dry or a cm range."""
+    """Return a day's amount label: no data, rain, dry or a cm range.
+
+    A day whose snowfall is missing at every point is ``no data``, never
+    dry: unknown is not zero.
+    """
     if summary.points == 0:
         return NO_DATA
     if summary.rain_share > RAIN_SHARE:
         return RAIN
-    if summary.snow_top is None or summary.snow_top < SNOWY_CM:
+    if summary.snow_top is None:
+        return NO_DATA
+    if summary.snow_top < SNOWY_CM:
         return DRY
     return cm_range(summary.snow_mid, summary.snow_top)
 
@@ -293,6 +299,9 @@ def _quiet_lead(story: CountryStory) -> str:
     """Return the lead for a country with no storm in the run."""
     peak = heaviest(story.days)
     if peak is None:
+        if any(d.snow_top is None for d in story.days):
+            # Some day's snowfall is unknown: claim no storm, not no snow.
+            return "No storm in the next four days."
         return "No storm in the next four days, and no snow worth the name."
     return (
         f"No storm in the next four days. The most snow falls on "

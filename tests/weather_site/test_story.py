@@ -105,6 +105,14 @@ class TestLoadStory:
             None,
         )
 
+    def test_rain_share_leaves_out_points_missing_a_reading(self) -> None:
+        """Only points with both rain and freezing level are judged."""
+        point = story_module.Point(46.5, 8.0, 2250.0, "CH")
+        wet = ForecastRecord(rain_mm=4.0, freezing_level_min_m=2600.0)
+        unknown = ForecastRecord(rain_mm=None, freezing_level_min_m=None)
+        rows = [(point, wet)] * 3 + [(point, unknown)] * 7
+        assert summarise_day(FRIDAY, rows).rain_share == 1.0
+
     def test_summarise_an_empty_day(self) -> None:
         """No records: zero points and no figures."""
         summary = summarise_day(FRIDAY, [])
