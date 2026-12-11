@@ -18,7 +18,6 @@ from apps.weather_site import views
 
 page_patterns: list[URLPattern | URLResolver] = [
     path("", views.storm_page, name="storm_page"),
-    path("partials/map/", views.storm_map, name="storm_map"),
     path("csp/", include("csp.urls")),
 ]
 

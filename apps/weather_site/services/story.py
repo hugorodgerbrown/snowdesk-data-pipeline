@@ -18,6 +18,10 @@ of the grid. The page defaults to the latest complete run, so a run still
 landing (the 05:30 UTC fetch takes a while) never shows half-filled. An
 asked-for run is shown whatever its state. Missing values are left out of
 every median and share; a day with no records has ``points == 0``.
+
+``cached_story`` keeps a run's story in the cache (SNOW-1661). Its key
+carries the run's record and storm counts and their newest change, and the
+newest run, so a fetch, a detector run or a new run each build it afresh.
 """
 
 from __future__ import annotations
@@ -29,7 +33,8 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from django.db.models import Count
+from django.core.cache import cache
+from django.db.models import Count, Max
 
 from apps.regions.services.point_match import region_for_point
 from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
@@ -42,6 +47,10 @@ COMPLETE_SHARE = 0.9
 
 # How many days the story tells, from the run's own day.
 DAYS = 7
+
+# How long a run's story is kept. The key changes whenever the run's data
+# does, so this only bounds how long an unread entry lingers.
+STORY_CACHE_SECONDS = 60 * 60 * 24
 
 # How many earlier runs the arrows can step back through.
 MAX_RUNS = 60
@@ -467,3 +476,44 @@ def load_story(run: dt.date | None = None) -> Story:
         countries=countries,
         wind=wind,
     )
+
+
+def cached_story(run: dt.date | None = None) -> Story:
+    """Return ``load_story(run)``, built once per state of the run's data.
+
+    Args:
+        run: The run's day, or None for the latest complete run.
+
+    Returns:
+        The story, from the cache when the run has not changed since.
+
+    """
+    run = run or latest_complete_run()
+    if run is None:
+        return load_story(None)
+    records = ForecastRecord.objects.filter(
+        source=ForecastRecord.Source.LIVE, grid_point__isnull=False, forecast_on=run
+    ).aggregate(n=Count("id"), latest=Max("updated_at"))
+    storms = StormCandidate.objects.filter(forecast_on=run).aggregate(
+        n=Count("id"), latest=Max("updated_at")
+    )
+    newest = list_runs()[:1]
+    key = ":".join(
+        str(part)
+        for part in (
+            "storm-story:v1",
+            run.isoformat(),
+            records["n"],
+            records["latest"] and records["latest"].isoformat(),
+            storms["n"],
+            storms["latest"] and storms["latest"].isoformat(),
+            newest[0].isoformat() if newest else None,
+        )
+    )
+    hit = cache.get(key)
+    if isinstance(hit, Story):
+        return hit
+    story = load_story(run)
+    cache.set(key, story, STORY_CACHE_SECONDS)
+    logger.debug("Built storm story for run %s", run)
+    return story

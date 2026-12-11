@@ -1,55 +1,74 @@
 {% comment %}
-templates/weather_site/_storm_map.html — the storm grid map for one day (SNOW-1655).
+templates/weather_site/_storm_map.html — the storm grid map, every day of the run (SNOW-1655).
 
 Every grid point as a dot coloured by the day's new snow, on the avalanche
 regions, with an outline round each region where a storm brings a resort
-20 cm. Also the htmx fragment storm_map returns. Colours are SVG fills.
+20 cm. Colours are SVG fills.
 
-Context: map_day, map_run, map_wind, wind_arrows, day_tabs, borders, page_url, map_url,
-view_box, ground, dots, outlines, bands, dry_fill. The border toggles live
-on the page, outside this fragment, so a swap keeps them; each layer hides
-through the page wrapper's ``group-has-[…]`` state.
+All seven days are drawn at once (SNOW-1661): each day's dots, wind arrows
+and wind line sit in their own [data-map-day] layer, hidden but the shown
+one, and static/js/storm_days.js switches days with no request. The ground,
+borders, outlines and key are drawn once. Each day link's href is the full
+page for that day, so the page works without the script.
+
+Context: map_day, map_run, map_days ({day, storm, selected, wind,
+wind_arrows, view_box, dots}), view_box (the shown day's), borders,
+page_url, ground, outlines, bands, dry_fill. The border toggles live on the
+page, outside this partial; each layer hides through the page wrapper's
+``group-has-[…]`` state.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div class="flex flex-wrap items-end justify-between gap-3 px-1">
     <nav class="flex gap-1 overflow-x-auto" aria-label="{% trans 'Days' %}" data-testid="day-tabs">
-        {% for tab in day_tabs %}
+        {% for entry in map_days %}
             <a
-                href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ tab.day|date:'Y-m-d' }}"
-                hx-get="{{ map_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ tab.day|date:'Y-m-d' }}"
-                hx-target="#storm-map"
-                hx-swap="innerHTML"
-                hx-push-url="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ tab.day|date:'Y-m-d' }}"
-                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta {% if tab.selected %}bg-text-1 border-text-1 text-card font-semibold{% else %}border-border text-text-3 hover:text-text-1{% endif %}"
-                {% if tab.selected %}aria-current="date"{% endif %}
+                href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ entry.day|date:'Y-m-d' }}"
+                data-day-link="{{ entry.day|date:'Y-m-d' }}"
+                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta border-border text-text-3 not-aria-[current=date]:hover:text-text-1 aria-[current=date]:bg-text-1 aria-[current=date]:border-text-1 aria-[current=date]:text-card aria-[current=date]:font-semibold"
+                {% if entry.selected %}aria-current="date"{% endif %}
                 data-testid="day-tab"
             >
-                <span>{{ tab.day|date:"D j" }}</span>
+                <span>{{ entry.day|date:"D j" }}</span>
                 <span
-                    class="h-1 w-6 mt-1 rounded-pill {% if tab.storm %}bg-status-info-text{% endif %}"
-                    {% if tab.storm %}data-testid="storm-day"{% endif %}
+                    class="h-1 w-6 mt-1 rounded-pill {% if entry.storm %}bg-status-info-text{% endif %}"
+                    {% if entry.storm %}data-testid="storm-day"{% endif %}
                 ></span>
             </a>
         {% endfor %}
     </nav>
-    {% if map_wind %}
-        <span class="flex items-center gap-1 text-meta text-text-2" data-testid="map-wind">
-            <svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">
-                <g transform="rotate({{ map_wind.downwind_deg|stringformat:'g' }})">
-                    <line x1="0" y1="8" x2="0" y2="-7" class="stroke-text-1" stroke-width="2" stroke-linecap="round" />
-                    <path
-                        d="M -4.5 -2.5 L 0 -8 L 4.5 -2.5"
-                        fill="none"
-                        class="stroke-text-1"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    />
-                </g>
-            </svg>
-            {% blocktrans with point=map_wind.direction_deg|compass_point speed=map_wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m{% endblocktrans %}
-        </span>
-    {% endif %}
+    {% for entry in map_days %}
+        {% if entry.wind %}
+            <span
+                class="flex items-center gap-1 text-meta text-text-2"
+                data-map-day="{{ entry.day|date:'Y-m-d' }}"
+                data-testid="map-wind"
+                {% if not entry.selected %}hidden{% endif %}
+            >
+                <svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">
+                    <g transform="rotate({{ entry.wind.downwind_deg|stringformat:'g' }})">
+                        <line
+                            x1="0"
+                            y1="8"
+                            x2="0"
+                            y2="-7"
+                            class="stroke-text-1"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                        />
+                        <path
+                            d="M -4.5 -2.5 L 0 -8 L 4.5 -2.5"
+                            fill="none"
+                            class="stroke-text-1"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        />
+                    </g>
+                </svg>
+                {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m{% endblocktrans %}
+            </span>
+        {% endif %}
+    {% endfor %}
 </div>
 <svg
     viewBox="{{ view_box }}"
@@ -57,6 +76,7 @@ through the page wrapper's ``group-has-[…]`` state.
     role="img"
     aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
     data-testid="storm-map-svg"
+    data-storm-map
 >
     <path d="{{ ground }}" class="fill-card-hover" />
     <g fill="none" class="stroke-border">
@@ -87,29 +107,38 @@ through the page wrapper's ``group-has-[…]`` state.
         stroke-linejoin="round"
         data-layer="national"
     />
-    {% for arrow in wind_arrows %}
+    {% for entry in map_days %}
         <g
-            transform="translate({{ arrow.x|stringformat:'g' }} {{ arrow.y|stringformat:'g' }}) rotate({{ arrow.rotate|stringformat:'g' }})"
-            class="stroke-text-2"
-            fill="none"
-            stroke-width="2.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            data-testid="wind-arrow"
+            data-map-day="{{ entry.day|date:'Y-m-d' }}"
+            data-view-box="{{ entry.view_box }}"
+            data-label="{% blocktrans with day=entry.day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
+            {% if not entry.selected %}hidden{% endif %}
         >
-            <line x1="0" y1="7" x2="0" y2="-6.5" />
-            <path d="M -3.5 -2.5 L 0 -7 L 3.5 -2.5" />
+            {% for arrow in entry.wind_arrows %}
+                <g
+                    transform="translate({{ arrow.x|stringformat:'g' }} {{ arrow.y|stringformat:'g' }}) rotate({{ arrow.rotate|stringformat:'g' }})"
+                    class="stroke-text-2"
+                    fill="none"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    data-testid="wind-arrow"
+                >
+                    <line x1="0" y1="7" x2="0" y2="-6.5" />
+                    <path d="M -3.5 -2.5 L 0 -7 L 3.5 -2.5" />
+                </g>
+            {% endfor %}
+            {# A thin ring in the text colour keeps pale dots visible on either theme. #}
+            <g class="stroke-text-1" stroke-opacity="0.45" stroke-width="0.6">
+                {% for dot in entry.dots %}<circle
+                        cx="{{ dot.x|stringformat:'g' }}"
+                        cy="{{ dot.y|stringformat:'g' }}"
+                        r="{{ dot.r|stringformat:'g' }}"
+                        class="{{ dot.fill }}"
+                    />{% endfor %}
+            </g>
         </g>
     {% endfor %}
-    {# A thin ring in the text colour keeps pale dots visible on either theme. #}
-    <g class="stroke-text-1" stroke-opacity="0.45" stroke-width="0.6">
-        {% for dot in dots %}<circle
-                cx="{{ dot.x|stringformat:'g' }}"
-                cy="{{ dot.y|stringformat:'g' }}"
-                r="{{ dot.r|stringformat:'g' }}"
-                class="{{ dot.fill }}"
-            />{% endfor %}
-    </g>
     {% for outline in outlines %}
         <path d="{{ outline.path }}" fill="none" class="stroke-text-1" stroke-width="1.6" data-testid="storm-outline" />
         {% if outline.has_leader %}

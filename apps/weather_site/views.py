@@ -4,9 +4,10 @@ apps/weather_site/views.py — the staff storm page and its map fragment (SNOW-1
 * ``storm_page`` — the page: the run's title, the map on one day and a card
   per country telling its storm. ``?run=`` picks a run (default: the latest
   complete one) and ``?day=`` the map's day (default: the first storm day).
-* ``storm_map`` — the map for another day, swapped in by htmx when a day
-  line is tapped. Each day line's ``href`` is the full page for that day,
-  so the page works without it.
+  Every day of the run is drawn into the map at once, each day's dots
+  and wind in its own layer, so ``static/js/storm_days.js`` switches days
+  with no request (SNOW-1661). Each day link's ``href`` is the full page
+  for that day, so the page works without it.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff only: anyone else gets the not-found page, so the page does not
@@ -25,9 +26,8 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET
 
-from apps.core.decorators import require_htmx
 from apps.weather_site.services import map_svg, narrative
-from apps.weather_site.services.story import Story, load_story
+from apps.weather_site.services.story import Story, cached_story
 
 logger = logging.getLogger(__name__)
 
@@ -74,39 +74,48 @@ BORDER_LEVELS = (
 
 
 def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
-    """Return the map's template context for one day.
+    """Return the map's template context: every day of the run, one selected.
 
     Args:
         story: The run.
-        day: The map's day.
+        day: The day the map opens on.
 
     Returns:
-        The geometry, the legend and the day it shows.
+        The geometry, the legend and one entry per day under ``map_days``,
+        each with its own dots, wind, arrows and viewBox.
 
     """
     outlines = map_svg.outlines(story.region_ids)
-    wind = story.wind.get(day) if day else None
-    box, wind_arrows = map_svg.wind_frame(map_svg.view_box(story, outlines), wind)
+    base_box = map_svg.view_box(story, outlines)
     stormy = {
         candidate.first_day + dt.timedelta(days=n)
         for candidate in story.candidates
         for n in range((candidate.last_day - candidate.first_day).days + 1)
     }
+    map_days = []
+    for each in story.days:
+        wind = story.wind.get(each)
+        box, arrows = map_svg.wind_frame(base_box, wind)
+        map_days.append(
+            {
+                "day": each,
+                "storm": each in stormy,
+                "selected": each == day,
+                "wind": wind,
+                "wind_arrows": arrows,
+                "view_box": box,
+                "dots": map_svg.dots(story, each),
+            }
+        )
+    shown = next((entry for entry in map_days if entry["selected"]), None)
     return {
         "map_day": day,
         "map_run": story.run,
-        "map_wind": wind,
-        "wind_arrows": wind_arrows,
-        "day_tabs": [
-            {"day": each, "storm": each in stormy, "selected": each == day}
-            for each in story.days
-        ],
+        "map_days": map_days,
+        "view_box": shown["view_box"] if shown else base_box,
         "borders": map_svg.borders(),
         "page_url": reverse("storm_page"),
-        "map_url": reverse("storm_map"),
-        "view_box": box,
         "ground": map_svg.ground_path(),
-        "dots": map_svg.dots(story, day) if day else [],
         "outlines": outlines,
         "bands": map_svg.BANDS,
         "dry_fill": map_svg.DRY_FILL,
@@ -136,7 +145,7 @@ def storm_page(request: HttpRequest) -> HttpResponse:
 
     """
     _require_staff(request)
-    story = load_story(_date(request, "run"))
+    story = cached_story(_date(request, "run"))
     day = _day_for(story, request)
     heading, dates = narrative.title(story.lead)
     cards = [
@@ -153,35 +162,9 @@ def storm_page(request: HttpRequest) -> HttpResponse:
         "dates": dates,
         "cards": cards,
         "border_levels": BORDER_LEVELS,
-        "page_url": reverse("storm_page"),
-        "map_url": reverse("storm_map"),
         **_map_context(story, day),
     }
     return render(request, "weather_site/storm_page.html", context)
-
-
-@require_GET
-@require_htmx
-def storm_map(request: HttpRequest) -> HttpResponse:
-    """Render the map for one day of one run, for htmx to swap in.
-
-    Args:
-        request: An htmx request with ``?run=`` and ``?day=``.
-
-    Returns:
-        The map fragment.
-
-    Raises:
-        Http404: The reader is not staff.
-
-    """
-    _require_staff(request)
-    story = load_story(_date(request, "run"))
-    return render(
-        request,
-        "weather_site/_storm_map.html",
-        _map_context(story, _day_for(story, request)),
-    )
 
 
 def robots(request: HttpRequest) -> HttpResponse:

@@ -2,7 +2,7 @@
 name: the-weather-site-is-a-host-routed-app
 description: Staff storm page weather.snowdesk.info — apps/weather_site, WEATHER_HOST, /storms/ on staging, SVG map, rules-written narrative
 status: current
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-11
 ---
 
 # The weather site is a host-routed app (SNOW-1655)
@@ -31,8 +31,11 @@ exactly as the GPX Explorer is
   setting. No second service to deploy for one staff page.
 - **The map is drawn on the server, as an inline SVG**, not with MapLibre.
   It is about 740 dots on a pale ground of avalanche regions: no tiles, no
-  JavaScript, and it renders in pytest. Stepping through the days swaps
-  the map fragment with htmx, and each day line is also a plain link.
+  map library, and it renders in pytest. Every day of the run is drawn
+  into the page at once, each day's dots and wind in a hidden layer, and
+  `static/js/storm_days.js` shows another day with no request (SNOW-1661;
+  an htmx swap per day refetched the run and 780 KB of unchanging borders
+  each tap). Each day link is also a plain link to that day's page.
 - **The words come from fixed rules**
   (`apps/weather_site/services/narrative.py`), and every figure comes
   straight from the run. Hugo, 10 Dec 2026: rules first; Claude-written
@@ -45,6 +48,9 @@ exactly as the GPX Explorer is
   `templates/weather_site/base.html`. `csp.urls` is repeated in its URL
   conf, as the explorer's is, because django-csp-plus reverses it on every
   response.
+- The run's story is cached (`cached_story`), keyed on the run's record
+  and storm counts, their newest change and the newest run, so it is built
+  once per state of the data, not per visit.
 - A run is shown only once it is complete: at least 90% of grid points
   have a lead-1 record. Otherwise a fetch still landing at 05:30 UTC would
   show half a map. An asked-for run (`?run=`) is shown as it stands.

@@ -12,6 +12,7 @@ import datetime as dt
 from collections.abc import Callable, Sequence
 
 import pytest
+from django.core.cache import cache
 
 from apps.weather.models import GridPoint, StormCandidate
 from tests.factories import (
@@ -23,6 +24,12 @@ from tests.factories import (
 RUN = dt.date(2026, 12, 10)
 
 BuildRun = Callable[..., list[GridPoint]]
+
+
+@pytest.fixture(autouse=True)
+def _empty_cache() -> None:
+    """Start each test with no cached story (SNOW-1661)."""
+    cache.clear()
 
 
 @pytest.fixture
