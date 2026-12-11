@@ -73,7 +73,10 @@ WIND_EDGE_FACING = 0.3
 
 @dataclass(frozen=True)
 class Band:
-    """One colour band of new snow, in cm: ``low`` inclusive, ``high`` exclusive."""
+    """One colour band of new snow, in cm: ``low`` inclusive, ``high`` exclusive.
+
+    ``fill`` is the band's CSS class, such as ``fill-snow-1``.
+    """
 
     low: float
     high: float | None
@@ -81,21 +84,21 @@ class Band:
     label: str
 
 
-# The mockup's five bands. Hex colours are SVG fills (ds-lint rule 3 allows
-# them in SVG fill and stroke).
+# The mockup's five bands. Each fill is a Tailwind class on a --color-snow-*
+# token in src/css/main.css, so light and dark mode each get their own shade.
 BANDS: tuple[Band, ...] = (
-    Band(1, 5, "#dbeafe", "1–5"),
-    Band(5, 10, "#93c5fd", "5–10"),
-    Band(10, 20, "#3b82f6", "10–20"),
-    Band(20, 30, "#1d4ed8", "20–30"),
-    Band(30, None, "#7c3aed", "30+ cm"),
+    Band(1, 5, "fill-snow-1", "1–5"),
+    Band(5, 10, "fill-snow-2", "5–10"),
+    Band(10, 20, "fill-snow-3", "10–20"),
+    Band(20, 30, "fill-snow-4", "20–30"),
+    Band(30, None, "fill-snow-5", "30+ cm"),
 )
-DRY_FILL = "#b9b5ad"
+DRY_FILL = "fill-snow-dry"
 
 
 @dataclass(frozen=True)
 class Dot:
-    """One grid point on the map."""
+    """One grid point on the map; ``fill`` is its CSS class."""
 
     x: float
     y: float
