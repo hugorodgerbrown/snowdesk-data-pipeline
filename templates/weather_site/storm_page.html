@@ -3,11 +3,12 @@
 templates/weather_site/storm_page.html — one storm grid run, told (SNOW-1655).
 
 The title names the run's lead storm and its days; arrows step through
-runs. The map shows one day; each card's day lines swap the map to their
-day with htmx, and link to the full page for that day without it.
+runs. The map holds every day and shows one; the day tabs and each card's
+day lines switch it in the browser through static/js/storm_days.js
+(SNOW-1661), and link to the full page for that day without it.
 
 Context: story, heading, dates, cards ({story, lead, lines}), page_url,
-map_url, and the map's context (see _storm_map.html).
+and the map's context (see _storm_map.html).
 {% endcomment %}
 {% load i18n static %}
 {% block title %}{{ heading }}{% if dates %}
@@ -81,5 +82,5 @@ map_url, and the map's context (see _storm_map.html).
     </main>
 {% endblock content %}
 {% block extra_js %}
-    <script src="{% static 'js/htmx.min.js' %}" defer></script>
+    <script src="{% static 'js/storm_days.js' %}" defer></script>
 {% endblock extra_js %}

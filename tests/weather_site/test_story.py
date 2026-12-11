@@ -14,7 +14,9 @@ import pytest
 from apps.weather.models import ForecastRecord
 from apps.weather_site.services import story as story_module
 from apps.weather_site.services.story import (
+    Story,
     Wind,
+    cached_story,
     load_story,
     prevailing_wind,
     quantile,
@@ -229,3 +231,68 @@ class TestLoadStory:
     def test_complete_share_is_a_setting_of_the_module(self) -> None:
         """The 90% rule is one constant."""
         assert story_module.COMPLETE_SHARE == 0.9
+
+
+@pytest.mark.django_db
+class TestCachedStory:
+    """The run's story is built once per state of its data (SNOW-1661)."""
+
+    def test_no_run_is_an_empty_story(self) -> None:
+        """With no grid run there is nothing to cache."""
+        assert cached_story().run is None
+
+    def test_a_second_read_is_the_cached_story(
+        self, build_run: BuildRun, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The second read does not build the story again."""
+        build_run({1: [5.0] * 2})
+        built: list[object] = []
+        real = story_module.load_story
+
+        def counting(run: dt.date | None = None) -> Story:
+            built.append(run)
+            return real(run)
+
+        monkeypatch.setattr(story_module, "load_story", counting)
+        first = cached_story(RUN)
+        second = cached_story()
+        assert built == [RUN]
+        assert first.run == second.run == RUN
+        assert second.snow == first.snow
+
+    def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
+        """A fetch adding records, or a detector run, changes the story."""
+        grid = build_run({1: [5.0] * 2})
+        assert cached_story(RUN).countries[0].candidates == []
+        storm()
+        assert len(cached_story(RUN).countries[0].candidates) == 1
+        build_run({2: [9.0] * 2}, points=grid)
+        assert set(cached_story(RUN).snow) == {
+            RUN + dt.timedelta(days=1),
+            RUN + dt.timedelta(days=2),
+        }
+
+    def test_edited_records_or_storms_build_it_afresh(
+        self, build_run: BuildRun
+    ) -> None:
+        """A refetched record or a re-run storm, same counts, changes the story."""
+        build_run({1: [5.0] * 2})
+        found = storm(resorts_hit=3)
+        tomorrow = RUN + dt.timedelta(days=1)
+        assert set(cached_story(RUN).snow[tomorrow].values()) == {5.0}
+        record = ForecastRecord.objects.filter(forecast_on=RUN).first()
+        assert record is not None
+        record.snowfall_cm = 25.0
+        record.save()
+        assert 25.0 in cached_story(RUN).snow[tomorrow].values()
+        found.resorts_hit = 7
+        found.save()
+        assert cached_story(RUN).countries[0].candidates[0].resorts_hit == 7
+
+    def test_a_newer_run_refreshes_the_arrows(self, build_run: BuildRun) -> None:
+        """An older run's cached story learns of the run after it."""
+        older = RUN - dt.timedelta(days=1)
+        grid = build_run({1: [5.0] * 2}, run=older)
+        assert cached_story(older).next_run() is None
+        build_run({1: [6.0] * 2}, points=grid)
+        assert cached_story(older).next_run() == RUN

@@ -69,7 +69,7 @@ class TestWeatherHostMiddleware:
     @override_settings(WEATHER_SITE_AT_PATH=True)
     def test_storms_path_gets_the_prefixed_urlconf(self) -> None:
         """With WEATHER_SITE_AT_PATH, /storms/ and /storms are the page's."""
-        for path in ("/storms/", "/storms", "/storms/partials/map/"):
+        for path in ("/storms/", "/storms", "/storms/csp/"):
             request, response = _run(RequestFactory().get(path))
             assert getattr(request, "urlconf", None) == WEATHER_PREFIXED_URLCONF
             assert response["X-Robots-Tag"] == "noindex, nofollow"

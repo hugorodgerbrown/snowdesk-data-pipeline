@@ -1,8 +1,8 @@
 """
 tests/weather_site/test_views.py — the storm page on its host and at /storms/ (SNOW-1655).
 
-Access, crawler controls, what the page says about a run, the map
-fragment, and staging's /storms/ path.
+Access, crawler controls, what the page says about a run, every day drawn
+into one map (SNOW-1661), and staging's /storms/ path.
 """
 
 from __future__ import annotations
@@ -12,7 +12,9 @@ import re
 from collections.abc import Iterator
 
 import pytest
+from django.db import connection
 from django.test import Client, override_settings
+from django.test.utils import CaptureQueriesContext
 from pytest_django.fixtures import Settings
 
 from tests.factories import AccountFactory, UserFactory
@@ -157,26 +159,53 @@ class TestPage:
         older = staff.get("/?run=2026-12-09").content.decode()
         assert "?run=2026-12-10" in older and 'data-testid="run-next"' in older
 
-    def test_day_lines_link_and_swap_the_map(
+    def test_day_lines_link_and_show_their_day(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """Each line is a full-page link and an htmx swap of the map."""
+        """Each line is a full-page link the script turns into a day switch."""
         html = staff.get("/").content.decode()
         assert 'href="/?run=2026-12-10&amp;day=2026-12-12"' in html
-        assert 'hx-get="/partials/map/?run=2026-12-10&amp;day=2026-12-12"' in html
-        assert 'hx-target="#storm-map"' in html
-        assert "js/htmx" in html
+        assert 'data-day-link="2026-12-12"' in html
+        assert "js/storm_days.js" in html
+        assert "hx-" not in html and "js/htmx" not in html
 
     def test_day_tabs_step_the_map(self, staff: Client, stormy_run: None) -> None:
-        """Seven day tabs swap the map; the shown day is current, storm days marked."""
+        """Seven day tabs; the shown day is current, storm days marked."""
         html = staff.get("/").content.decode()  # opens on Fri 11
         assert html.count('data-testid="day-tab"') == 7
         assert html.count('aria-current="date"') == 1
         assert html.count('data-testid="storm-day"') == 2  # Fri and Sat
-        assert 'hx-get="/partials/map/?run=2026-12-10&amp;day=2026-12-16"' in html
-        assert 'hx-push-url="/?run=2026-12-10&amp;day=2026-12-16"' in html
+        assert 'href="/?run=2026-12-10&amp;day=2026-12-16"' in html
         current = html.index('aria-current="date"')
         assert html.index("Fri 11", current) - current < 200
+
+    def test_every_day_is_drawn_and_one_shown(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Each day has its own layer of dots; only the shown day's is visible."""
+        html = staff.get("/?day=2026-12-12").content.decode()
+        layers = re.findall(r"<g\s+data-map-day=\"([\d-]+)\"[^>]*>", html)
+        assert len(layers) == 7
+        shown = re.findall(r"<g\s+data-map-day=\"([\d-]+)\"(?:(?!hidden)[^>])*>", html)
+        assert shown == ["2026-12-12"]
+        assert 'data-label="New snow at every grid point on Saturday 12 Dec"' in html
+        assert "data-view-box=" in html
+        # Four Swiss and two Austrian points, on each of seven days.
+        assert html.count("<circle") >= 6 * 7
+
+    def test_a_second_visit_reads_the_cached_story(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The run's records are read once; the next visit is the same page."""
+        first = staff.get("/").content.decode()
+        with CaptureQueriesContext(connection) as warm:
+            second = staff.get("/").content.decode()
+        nonce = re.compile(r'nonce="[^"]*"')
+        assert nonce.sub("", first) == nonce.sub("", second)
+        assert not any(
+            "weather_forecastrecord" in query["sql"] and "JOIN" in query["sql"]
+            for query in warm.captured_queries
+        ), "the run's records were read again"
 
     def test_the_run_is_one_line(self, staff: Client, stormy_run: None) -> None:
         """The run reads as the forecast's day, apart from the map's day."""
@@ -219,31 +248,6 @@ class TestPage:
 
 
 @pytest.mark.django_db
-class TestMapPartial:
-    """The map fragment a day line swaps in."""
-
-    def test_needs_htmx(self, staff: Client) -> None:
-        """A plain request is refused."""
-        assert staff.get("/partials/map/").status_code == 400
-
-    def test_returns_the_days_map(self, staff: Client, stormy_run: None) -> None:
-        """The fragment shows the asked-for day's dots, never indexed."""
-        response = staff.get(
-            "/partials/map/?run=2026-12-10&day=2026-12-12", HTTP_HX_REQUEST="true"
-        )
-        html = response.content.decode()
-        assert response.status_code == 200
-        assert "Saturday 12 Dec" in html and "<html" not in html
-        assert html.count("<circle") >= 6
-        assert response["X-Robots-Tag"] == "noindex, nofollow"
-
-    def test_non_staff_gets_404(self) -> None:
-        """The fragment is staff only too."""
-        response = Client(HTTP_HOST=HOST).get("/partials/map/", HTTP_HX_REQUEST="true")
-        assert response.status_code == 404
-
-
-@pytest.mark.django_db
 class TestStagingPath:
     """Staging serves the same page at /storms/."""
 
@@ -259,7 +263,7 @@ class TestStagingPath:
         client.force_login(UserFactory.create())
         html = client.get("/storms/").content.decode()
         assert "Nordstau" in html
-        assert 'hx-get="/storms/partials/map/?run=2026-12-10' in html
+        assert 'href="/storms/?run=2026-12-10&amp;day=2026-12-11"' in html
 
     def test_robots_is_not_under_the_path(self) -> None:
         """/storms/robots.txt is not a page; the staging root keeps its own."""

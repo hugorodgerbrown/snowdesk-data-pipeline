@@ -44,8 +44,6 @@ from apps.routes.models import Route
 from apps.trips.services.shares import mint_trip_share
 from tests.factories import (
     AccountFactory,
-    ForecastRecordFactory,
-    GridPointFactory,
     MicroRegionFactory,
     RouteFactory,
     SocialPostFactory,
@@ -66,9 +64,6 @@ _HTMX_SCRIPT = "js/htmx"
 # SNOW-1540: the GPX Explorer answers only on its own host, so its page is
 # fetched with a client on that host (see the ``_explorer_host`` fixture).
 _EXPLORER_HOST = "gpx.example.test"
-
-# SNOW-1655: the staff storm page answers only on its own host too.
-_WEATHER_HOST = "weather.example.test"
 
 
 def _htmx_pages() -> dict[str, tuple[Client, str]]:
@@ -110,15 +105,6 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
     trip.refresh_from_db()
     # SNOW-1631: a READY post, so the social page draws Hold and Publish now.
     SocialPostFactory.create(ready=True)
-    # SNOW-1655: a grid run, so the storm page draws its day lines.
-    weather_client = Client(HTTP_HOST=_WEATHER_HOST)
-    weather_client.force_login(UserFactory.create())
-    ForecastRecordFactory.create(
-        location=None,
-        grid_point=GridPointFactory.create(),
-        observed_on=timezone.localdate() + datetime.timedelta(days=1),
-    )
-
     return {
         # The map, which carries the routes / favourites / observations
         # panels and their partials.
@@ -146,8 +132,6 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
         "region_bulletin": (alerts_client, region.get_absolute_url()),
         # SNOW-1540: the GPX Explorer's drop zone posts the file by htmx.
         "explorer_landing": (Client(HTTP_HOST=_EXPLORER_HOST), "/"),
-        # SNOW-1655: the storm page's day lines swap the map by htmx.
-        "storm_page": (weather_client, "/"),
     }
 
 
@@ -163,14 +147,9 @@ class TestHtmxIsLoadedWhereItIsUsed:
 
     @pytest.fixture(autouse=True)
     def _explorer_host(self, settings: Settings) -> None:
-        """Serve the GPX Explorer and the storm page on test hosts."""
+        """Serve the GPX Explorer on a test host."""
         settings.EXPLORER_HOST = _EXPLORER_HOST
-        settings.WEATHER_HOST = _WEATHER_HOST
-        settings.ALLOWED_HOSTS = [
-            *settings.ALLOWED_HOSTS,
-            _EXPLORER_HOST,
-            _WEATHER_HOST,
-        ]
+        settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, _EXPLORER_HOST]
 
     def test_every_page_with_hx_attributes_loads_htmx(self) -> None:
         """A page that renders an hx-* attribute also loads the library."""
@@ -193,7 +172,6 @@ class TestHtmxIsLoadedWhereItIsUsed:
             "social_dashboard",
             "region_bulletin",
             "explorer_landing",
-            "storm_page",
         ],
     )
     def test_the_trips_pages_still_render_the_attributes(self, label: str) -> None:

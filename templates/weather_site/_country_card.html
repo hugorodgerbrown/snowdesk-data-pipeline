@@ -2,10 +2,11 @@
 templates/weather_site/_country_card.html — one country's storm, told (SNOW-1655).
 
 The lead paragraph, the storm's resort count and how many runs have seen
-it, then one line per day. A day line swaps the map to its day with htmx,
-and is a plain link to the full page for that day without it.
+it, then one line per day. A day line shows its day on the map through
+static/js/storm_days.js (SNOW-1661), and is a plain link to the full page
+for that day without it.
 
-Context: card ({story, lead, lines}), story (the run), page_url, map_url.
+Context: card ({story, lead, lines}), story (the run), page_url.
 {% endcomment %}
 {% load i18n %}
 <section
@@ -33,10 +34,7 @@ Context: card ({story, lead, lines}), story (the run), page_url, map_url.
             <li class="border-t border-border">
                 <a
                     href="{{ page_url }}?run={{ story.run|date:'Y-m-d' }}&amp;day={{ line.day|date:'Y-m-d' }}"
-                    hx-get="{{ map_url }}?run={{ story.run|date:'Y-m-d' }}&amp;day={{ line.day|date:'Y-m-d' }}"
-                    hx-target="#storm-map"
-                    hx-swap="innerHTML"
-                    hx-push-url="{{ page_url }}?run={{ story.run|date:'Y-m-d' }}&amp;day={{ line.day|date:'Y-m-d' }}"
+                    data-day-link="{{ line.day|date:'Y-m-d' }}"
                     class="grid grid-cols-[4rem_5.5rem_1fr] gap-3 py-2 text-meta hover:bg-card-hover"
                     data-testid="day-line"
                 >
