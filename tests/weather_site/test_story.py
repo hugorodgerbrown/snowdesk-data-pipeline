@@ -272,6 +272,23 @@ class TestCachedStory:
             RUN + dt.timedelta(days=2),
         }
 
+    def test_edited_records_or_storms_build_it_afresh(
+        self, build_run: BuildRun
+    ) -> None:
+        """A refetched record or a re-run storm, same counts, changes the story."""
+        build_run({1: [5.0] * 2})
+        found = storm(resorts_hit=3)
+        tomorrow = RUN + dt.timedelta(days=1)
+        assert set(cached_story(RUN).snow[tomorrow].values()) == {5.0}
+        record = ForecastRecord.objects.filter(forecast_on=RUN).first()
+        assert record is not None
+        record.snowfall_cm = 25.0
+        record.save()
+        assert 25.0 in cached_story(RUN).snow[tomorrow].values()
+        found.resorts_hit = 7
+        found.save()
+        assert cached_story(RUN).countries[0].candidates[0].resorts_hit == 7
+
     def test_a_newer_run_refreshes_the_arrows(self, build_run: BuildRun) -> None:
         """An older run's cached story learns of the run after it."""
         older = RUN - dt.timedelta(days=1)
