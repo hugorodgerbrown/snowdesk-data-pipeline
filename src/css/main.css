@@ -1061,6 +1061,12 @@
   --color-basemap-ign-plan: #9333ea;
   --color-basemap-basemap-at: #0d9488;
   --color-card-hover: #eeeae2;
+  --color-snow-dry: #9c978d;
+  --color-snow-1: #93c5fd;
+  --color-snow-2: #60a5fa;
+  --color-snow-3: #2563eb;
+  --color-snow-4: #1e3a8a;
+  --color-snow-5: #7c3aed;
   --color-ring-selected: #3b82f6;
   --color-chip: rgba(0, 0, 0, 0.06);
   --color-chip-strong: rgba(0, 0, 0, 0.08);
