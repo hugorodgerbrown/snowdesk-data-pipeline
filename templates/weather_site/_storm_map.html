@@ -79,7 +79,14 @@ through the page wrapper's ``group-has-[…]`` state.
             data-layer="l1"
         />
     </g>
-    <path d="{{ borders.national }}" fill="none" class="stroke-text-2" stroke-width="1.2" data-layer="national" />
+    <path
+        d="{{ borders.national }}"
+        fill="none"
+        class="stroke-text-1"
+        stroke-width="2.4"
+        stroke-linejoin="round"
+        data-layer="national"
+    />
     {% for arrow in wind_arrows %}
         <g
             transform="translate({{ arrow.x|stringformat:'g' }} {{ arrow.y|stringformat:'g' }}) rotate({{ arrow.rotate|stringformat:'g' }})"
@@ -94,12 +101,15 @@ through the page wrapper's ``group-has-[…]`` state.
             <path d="M -3.5 -2.5 L 0 -7 L 3.5 -2.5" />
         </g>
     {% endfor %}
-    {% for dot in dots %}<circle
-            cx="{{ dot.x|stringformat:'g' }}"
-            cy="{{ dot.y|stringformat:'g' }}"
-            r="{{ dot.r|stringformat:'g' }}"
-            fill="{{ dot.fill }}"
-        />{% endfor %}
+    {# A thin ring in the text colour keeps pale dots visible on either theme. #}
+    <g class="stroke-text-1" stroke-opacity="0.45" stroke-width="0.6">
+        {% for dot in dots %}<circle
+                cx="{{ dot.x|stringformat:'g' }}"
+                cy="{{ dot.y|stringformat:'g' }}"
+                r="{{ dot.r|stringformat:'g' }}"
+                class="{{ dot.fill }}"
+            />{% endfor %}
+    </g>
     {% for outline in outlines %}
         <path d="{{ outline.path }}" fill="none" class="stroke-text-1" stroke-width="1.6" data-testid="storm-outline" />
         {% if outline.has_leader %}
@@ -130,14 +140,21 @@ through the page wrapper's ``group-has-[…]`` state.
     <li class="text-text-2">{% trans "One dot per grid point, 2,000–2,500 m:" %}</li>
     <li class="flex items-center gap-1">
         <svg width="10" height="10" aria-hidden="true">
-            <circle cx="5" cy="5" r="1.5" fill="{{ dry_fill }}" />
+            <circle cx="5" cy="5" r="1.5" class="{{ dry_fill }}" />
         </svg>
         {% trans "0–1 cm" %}
     </li>
     {% for band in bands %}
         <li class="flex items-center gap-1">
             <svg width="10" height="10" aria-hidden="true">
-                <circle cx="5" cy="5" r="5" fill="{{ band.fill }}" />
+                <circle
+                    cx="5"
+                    cy="5"
+                    r="4.5"
+                    class="{{ band.fill }} stroke-text-1"
+                    stroke-opacity="0.45"
+                    stroke-width="0.8"
+                />
             </svg>
             {{ band.label }}
         </li>

@@ -41,11 +41,11 @@ def test_the_box_fills_the_view() -> None:
     [
         (None, map_svg.DRY_FILL),
         (0.5, map_svg.DRY_FILL),
-        (1.0, "#dbeafe"),
-        (7.0, "#93c5fd"),
-        (12.0, "#3b82f6"),
-        (25.0, "#1d4ed8"),
-        (80.0, "#7c3aed"),
+        (1.0, "fill-snow-1"),
+        (7.0, "fill-snow-2"),
+        (12.0, "fill-snow-3"),
+        (25.0, "fill-snow-4"),
+        (80.0, "fill-snow-5"),
     ],
 )
 def test_bands(cm: float | None, fill: str) -> None:
@@ -80,7 +80,7 @@ def test_dots_colour_by_the_day_and_draw_snow_on_top() -> None:
     )
     first, second = map_svg.dots(story, DAY)
     assert (first.fill, first.r) == (map_svg.DRY_FILL, map_svg.DRY_DOT_R)
-    assert (second.fill, second.r) == ("#7c3aed", map_svg.DOT_R)
+    assert (second.fill, second.r) == ("fill-snow-5", map_svg.DOT_R)
 
 
 @pytest.mark.django_db

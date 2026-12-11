@@ -292,6 +292,15 @@
 
   /* Misc interactive */
   --color-card-hover:     #eeeae2;   /* subtle card footer hover            */
+
+  /* Storm map snow bands (weather_site map_svg.BANDS): one step darker in
+     light mode than in dark, so the palest band still reads on the ground. */
+  --color-snow-dry: #9c978d;
+  --color-snow-1:   #93c5fd;   /* 1–5 cm,   blue-300 */
+  --color-snow-2:   #60a5fa;   /* 5–10 cm,  blue-400 */
+  --color-snow-3:   #2563eb;   /* 10–20 cm, blue-600 */
+  --color-snow-4:   #1e3a8a;   /* 20–30 cm, blue-900 */
+  --color-snow-5:   #7c3aed;   /* 30+ cm,   violet-600 */
   --color-ring-selected:  #3b82f6;   /* calendar selected-date ring (blue-500) */
 
   /* Chip surfaces (SNOW-645 review) — translucent-black fills for a resting
@@ -918,6 +927,12 @@
 
   /* Misc interactive */
   --color-card-hover:     #353330;
+  --color-snow-dry: #b9b5ad;
+  --color-snow-1:   #dbeafe;
+  --color-snow-2:   #93c5fd;
+  --color-snow-3:   #3b82f6;
+  --color-snow-4:   #1d4ed8;
+  --color-snow-5:   #7c3aed;
   --color-ring-selected:  #60a5fa;
 
   /* Chip surfaces — see the light-mode definition above for what these are

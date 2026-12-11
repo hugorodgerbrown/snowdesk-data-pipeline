@@ -890,6 +890,24 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         ),
     ),
     FoundationCategory(
+        slug="snow-bands",
+        label="Storm map snow",
+        description=(
+            "The staff storm map's new-snow bands (weather_site "
+            "map_svg.BANDS) and its dry dot. Light mode is one step darker "
+            "than dark, so the palest band still reads on the map's ground."
+        ),
+        kind="swatches",
+        tokens=(
+            Token("--color-snow-dry", "Under 1 cm", "#9c978d", "#b9b5ad"),
+            Token("--color-snow-1", "1–5 cm", "#93c5fd", "#dbeafe"),
+            Token("--color-snow-2", "5–10 cm", "#60a5fa", "#93c5fd"),
+            Token("--color-snow-3", "10–20 cm", "#2563eb", "#3b82f6"),
+            Token("--color-snow-4", "20–30 cm", "#1e3a8a", "#1d4ed8"),
+            Token("--color-snow-5", "30+ cm", "#7c3aed", "#7c3aed"),
+        ),
+    ),
+    FoundationCategory(
         slug="accent",
         label="Accent",
         description=(
