@@ -8,7 +8,8 @@ retries — and what happens to the stored connection after each outcome.
 SNOW-1652: connect turns the workout import on and sets import_since; a
 username another reader holds moves to the one connecting; the switch,
 turned back on, counts from then; with_fresh_token runs any call under the
-same refresh rules.
+same refresh rules; a refresh never takes a username another connection
+holds, but still saves its tokens.
 """
 
 from __future__ import annotations
@@ -302,6 +303,41 @@ class TestSendOutcomes:
         assert connection.refresh_token == "new-refresh"
         assert connection.username == "renamed"
         assert not connection.is_expired
+
+    def test_a_refresh_naming_another_readers_username_keeps_this_one(
+        self,
+    ) -> None:
+        """The tokens are saved; the name stays, so no IntegrityError."""
+        theirs = SuuntoConnectionFactory.create(username="hugo860611")
+        connection = SuuntoConnectionFactory.create(
+            username="mine",
+            expires_at=timezone.now() - timedelta(minutes=1),
+            refresh="old-refresh",
+        )
+        client = _client()
+        client.refresh.return_value = _tokens("refreshed", "hugo860611")
+
+        services.send_route(connection, RouteFactory.create(), client)
+
+        connection.refresh_from_db()
+        theirs.refresh_from_db()
+        assert connection.access_token == "refreshed"
+        assert connection.refresh_token == "new-refresh"
+        assert connection.username == "mine"
+        assert theirs.username == "hugo860611"
+
+    def test_a_refresh_with_no_username_keeps_the_old_one(self) -> None:
+        connection = SuuntoConnectionFactory.create(
+            username="mine", expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        client = _client()
+        client.refresh.return_value = _tokens("refreshed", "")
+
+        services.send_route(connection, RouteFactory.create(), client)
+
+        connection.refresh_from_db()
+        assert connection.access_token == "refreshed"
+        assert connection.username == "mine"
 
     def test_a_401_refreshes_once_and_retries_once(self) -> None:
         connection = SuuntoConnectionFactory.create(access="stale")

@@ -32,7 +32,9 @@ TOKENS. A call refreshes at most once: first when the stored access token
 has expired, otherwise when Suunto answers 401, then retries once. The
 refresh locks the row, so concurrent sends never spend a rotated refresh
 token twice.
-Refreshed tokens are saved. When Suunto refuses the refresh token itself —
+Refreshed tokens are saved, and the username Suunto reports with them
+unless it is blank or another connection holds it (then the old one is
+kept and a warning logged; only ``connect`` moves a username). When Suunto refuses the refresh token itself —
 or the stored tokens cannot be decrypted, because the key was rotated —
 the connection is deleted and ``SuuntoAuthExpired`` raised, so the Settings
 row and the route menu both go back to "connect". Any other failure
@@ -340,11 +342,43 @@ def _refresh_locked(connection: SuuntoConnection, client: SuuntoClient) -> str:
         "expires_at",
         "updated_at",
     ]
-    if tokens.username:
+    if _username_may_change(connection, tokens.username[:150]):
         connection.username = tokens.username[:150]
         update_fields.append("username")
     connection.save(update_fields=update_fields)
     return tokens.access_token
+
+
+def _username_may_change(connection: SuuntoConnection, username: str) -> bool:
+    """Return whether a refresh may set ``connection.username`` to ``username``.
+
+    Only a non-blank, different name that no other connection holds: the
+    unique constraint would otherwise fail the save and lose the new
+    tokens. A name another reader holds is left to ``connect``, which
+    moves it deliberately; a refresh keeps the old one and says so.
+
+    Args:
+        connection: The connection being refreshed.
+        username: The username Suunto reported, already truncated.
+
+    Returns:
+        True when the username should be saved.
+
+    """
+    if not username or username == connection.username:
+        return False
+    if (
+        SuuntoConnection.objects.filter(username=username)
+        .exclude(pk=connection.pk)
+        .exists()
+    ):
+        logger.warning(
+            "suunto: refresh for user %s named a username another "
+            "connection holds; keeping the old one",
+            connection.user_id,
+        )
+        return False
+    return True
 
 
 def send_route(
