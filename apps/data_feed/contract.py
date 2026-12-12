@@ -185,6 +185,10 @@ GRID_FORECAST_FIELDS: tuple[str, ...] = (
     "wind_direction_700_deg",
     "wind_speed_250_kmh",
     "wind_direction_250_deg",
+    # SNOW-1664: the day's highs, appended. An older producer omits them,
+    # which load_fields ignores, so the feed stays /v2/.
+    "temperature_max_c",
+    "freezing_level_max_m",
 )
 # location is never sent: only grid-owned records are served, and a place's
 # records stay on production. source is always LIVE on the wire.
