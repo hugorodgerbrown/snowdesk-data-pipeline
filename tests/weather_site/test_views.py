@@ -2,7 +2,8 @@
 tests/weather_site/test_views.py — the storm page on its host and at /storms/ (SNOW-1655).
 
 Access, crawler controls, what the page says about a run, every day drawn
-into one map (SNOW-1661), and staging's /storms/ path.
+into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), and
+staging's /storms/ path.
 """
 
 from __future__ import annotations
@@ -125,6 +126,20 @@ class TestPage:
         assert "A northwest wind is driving snow into the northern Alps." in html
         assert "Gusts 75 km/h." in html
         assert 'data-testid="storm-outline"' not in html  # no region boundaries
+
+    def test_the_warm_up_after_the_storm(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """A mild Monday after the storm is in its line and the lead (SNOW-1664)."""
+        build_run(
+            {1: [10.0, 20.0], 2: [5.0, 10.0], 3: [0.0] * 2, 4: [0.0] * 2},
+            temperature_max={4: 3.0},
+            freezing_max={4: 2800.0},
+        )
+        storm()
+        html = staff.get("/").content.decode()
+        assert "Turns mild on Monday: freezing level rises to about 2,800 m." in html
+        assert "Mild: freezing level rises to about 2,800 m, high +3 °C." in html
 
     def test_switzerland_without_a_storm(
         self, staff: Client, build_run: BuildRun
