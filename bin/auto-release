@@ -9,13 +9,18 @@
 # GitHub App token and calls the two steps below; everything that decides
 # whether to ship lives here, where it is tested (tests/bin/test_auto_release.py).
 #
-#   bin/auto-release wait <sha>
-#       1. Stop if the commit changed VERSION: it is a release's own merge.
-#       2. Poll staging's /api/version until it runs <sha>. Stop if `main`
-#          moves on first ("superseded"): the newer commit's run takes over.
-#       3. Run bin/staging-smoke <sha>. A failure exits 1, so the run goes
-#          red and GitHub emails the repository owner.
-#       Writes proceed=true|false to GITHUB_OUTPUT.
+#   bin/auto-release check          (every few minutes, on a schedule)
+#       Looks at `main`'s tip and does nothing unless all of these hold:
+#       production does not run it yet; it is not a release's own merge (a
+#       VERSION-only diff); staging runs it; no release PR is open; and its
+#       smoke test has not already failed. Then it runs bin/staging-smoke
+#       once and records the result as the commit status "Staging smoke
+#       test". A failure exits 1, once per commit, so GitHub emails the
+#       owner. Writes proceed=true|false and sha to GITHUB_OUTPUT.
+#
+#       It never waits for staging to deploy. A run that did would hold a
+#       check on the very commit Render is waiting to see go green
+#       (`autoDeployTrigger: checksPass`): each would wait for the other.
 #
 #   bin/auto-release release <sha>
 #       4. Stop if `main` has moved on. Otherwise open the release PR with
@@ -29,11 +34,13 @@
 #          leaves the PR open for a person and exits 1.
 #
 # Every "stop" exits 0 with a one-line reason: stepping aside is the normal
-# outcome when merges land close together, not a failure.
+# outcome when merges land close together, not a failure. Only the newest
+# commit is ever looked at, so merges close together make one release.
 #
-# Reads GITHUB_REPOSITORY and GH_TOKEN (the App installation token; a merge
-# made with GITHUB_TOKEN would start no workflows, so nothing after it would
-# run). docs/deployment.md, "Automatic releases", has the whole path.
+# Reads GITHUB_REPOSITORY and GH_TOKEN: the workflow's own token for
+# `check` (it writes the commit status), the release App's for `release` (a
+# merge made with GITHUB_TOKEN would start no workflows, so nothing after it
+# would run). docs/deployment.md, "Automatic releases", has the whole path.
 
 """Release a commit once staging runs it and passes its smoke test."""
 
@@ -58,7 +65,6 @@ logger = logging.getLogger(__name__)
 BIN = Path(__file__).resolve().parent
 STAGING_URL = "https://staging.snowdesk.info"
 
-STAGING_DEADLINE_SECONDS = 45 * 60
 MERGE_DEADLINE_SECONDS = 40 * 60
 POLL_SECONDS = 30
 
@@ -66,6 +72,8 @@ POLL_SECONDS = 30
 RELEASE_FILES = {"VERSION", "DEPLOY_STEPS"}
 # Check conclusions that mean the PR will never go green on its own.
 FAILED = {"failure", "cancelled", "timed_out", "action_required"}
+# The commit status that records a smoke test, so each commit is tested once.
+SMOKE_CONTEXT = "Staging smoke test"
 # bin/cut-release's refusal while the previous release is still syncing.
 IN_FLIGHT = "A release is already in flight"
 
@@ -117,6 +125,56 @@ class GitHub:
         """Return the sha `main` points at, or None when unreadable."""
         ref = self._api(f"repos/{self.repo}/git/ref/heads/main")
         return ref.get("object", {}).get("sha") if isinstance(ref, dict) else None
+
+    def release_tip(self) -> str | None:
+        """Return the sha `release` (production) points at, or None."""
+        ref = self._api(f"repos/{self.repo}/git/ref/heads/release")
+        return ref.get("object", {}).get("sha") if isinstance(ref, dict) else None
+
+    def open_release_pr(self) -> int | None:
+        """Return the number of an open release PR (`release-vNN` head), or None."""
+        pulls = self._api(f"repos/{self.repo}/pulls?state=open&base=main&per_page=100")
+        for pull in pulls or []:
+            if pull["head"]["ref"].startswith("release-v"):
+                return int(pull["number"])
+        return None
+
+    def smoke_status(self, sha: str) -> str | None:
+        """Return this commit's smoke-test status, or None when it has none.
+
+        Args:
+            sha: The commit.
+
+        Returns:
+            "success", "failure", or None when it was never smoke tested.
+
+        """
+        body = self._api(f"repos/{self.repo}/commits/{sha}/status")
+        statuses = body.get("statuses", []) if isinstance(body, dict) else []
+        for status in statuses:
+            if status.get("context") == SMOKE_CONTEXT:
+                return status.get("state")
+        return None
+
+    def set_smoke_status(self, sha: str, passed: bool) -> None:
+        """Record the smoke-test result on the commit, so it runs once.
+
+        Args:
+            sha: The commit.
+            passed: Whether the smoke test passed.
+
+        """
+        self._api(
+            "-X",
+            "POST",
+            f"repos/{self.repo}/statuses/{sha}",
+            "-f",
+            f"state={'success' if passed else 'failure'}",
+            "-f",
+            f"context={SMOKE_CONTEXT}",
+            "-f",
+            f"description=staging smoke test {'passed' if passed else 'failed'}",
+        )
 
     def changed_files(self, sha: str) -> set[str] | None:
         """Return the paths a commit changed, or None when unreadable.
@@ -253,6 +311,11 @@ class Clock:
     sleep: Callable[[float], None] = time.sleep
 
 
+def _short(sha: str | None) -> str:
+    """Return the first 12 characters of a sha, or "unknown"."""
+    return (sha or "unknown")[:12]
+
+
 def output(key: str, value: str) -> None:
     """Write `key=value` to GITHUB_OUTPUT (stdout when unset).
 
@@ -269,52 +332,67 @@ def output(key: str, value: str) -> None:
         print(f"{key}={value}")
 
 
-def wait(sha: str, gh: GitHub, staging: Staging, clock: Clock) -> int:
-    """Wait for staging to run `sha`, then smoke test it.
+def not_ready(tip: str | None, gh: GitHub, staging: Staging) -> str | None:
+    """Return why `main`'s tip is not ready to smoke test, or None if it is.
 
     Args:
-        sha: The `main` commit to release.
+        tip: `main`'s tip, or None when unreadable.
         gh: The GitHub client.
         staging: The staging client.
-        clock: Time source.
 
     Returns:
-        0 when it passed or stood aside (see the `proceed` output), 1 on failure.
+        A one-line reason to stop, green, or None to go on.
 
     """
-    files = gh.changed_files(sha)
+    if tip is None:
+        return "Could not read main's tip; trying again next run."
+    if gh.release_tip() == tip:
+        return f"Production already runs main ({_short(tip)}); nothing to release."
+    files = gh.changed_files(tip)
     if files is not None and "VERSION" in files and files <= RELEASE_FILES:
-        print(
-            f"{sha[:12]} is a release's own merge (it changes VERSION); "
-            "nothing to release."
-        )
-        output("proceed", "false")
+        return f"{_short(tip)} is a release's own merge; release sync ships it."
+    if staging.deployed_sha() != tip:
+        return f"Staging is not running {_short(tip)} yet; trying again next run."
+    pr = gh.open_release_pr()
+    if pr is not None:
+        return f"Release PR #{pr} is already open; it needs a person."
+    return None
+
+
+def check(gh: GitHub, staging: Staging) -> int:
+    """Decide whether `main`'s tip is ready to release, smoke testing it once.
+
+    Never waits for anything: a run that waited for the staging deploy would
+    hold a check on the very commit Render is waiting to see go green
+    (`autoDeployTrigger: checksPass`), and neither would ever finish. The
+    schedule calls this again in a few minutes instead.
+
+    Args:
+        gh: The GitHub client.
+        staging: The staging client.
+
+    Returns:
+        0 when ready (outputs `proceed=true` and `sha`) or when there is
+        nothing to do yet; 1 when the smoke test fails, once per commit.
+
+    """
+    output("proceed", "false")
+    tip = gh.main_tip()
+    reason = not_ready(tip, gh, staging)
+    if reason or tip is None:
+        print(reason or "Could not read main's tip; trying again next run.")
         return 0
 
-    deadline = clock.now() + STAGING_DEADLINE_SECONDS
-    while True:
-        tip = gh.main_tip()
-        if tip and tip != sha:
-            print(
-                f"Superseded: main moved on to {tip[:12]}; "
-                "that commit's run releases it."
-            )
-            output("proceed", "false")
-            return 0
-        if staging.deployed_sha() == sha:
-            break
-        if clock.now() >= deadline:
-            print(
-                f"Staging did not start running {sha[:12]} within "
-                f"{STAGING_DEADLINE_SECONDS // 60} minutes."
-            )
-            output("proceed", "false")
+    state = gh.smoke_status(tip)
+    if state == "failure":
+        print(f"The smoke test already failed on {_short(tip)}; waiting for a fix.")
+        return 0
+    if state != "success":
+        passed = staging.smoke(tip)
+        gh.set_smoke_status(tip, passed)
+        if not passed:
             return 1
-        clock.sleep(POLL_SECONDS)
-
-    if not staging.smoke(sha):
-        output("proceed", "false")
-        return 1
+    output("sha", tip)
     output("proceed", "true")
     return 0
 
@@ -333,11 +411,6 @@ def release_branch(cut_output: str) -> str | None:
         if line.startswith("Branch:"):
             return line.split(":", 1)[1].strip()
     return None
-
-
-def _short(sha: str | None) -> str:
-    """Return the first 12 characters of a sha, or "unknown"."""
-    return (sha or "unknown")[:12]
 
 
 def cut_release(
@@ -443,7 +516,7 @@ def release(sha: str, gh: GitHub, clock: Clock, run: Runner = run_command) -> in
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Dispatch `wait <sha>` or `release <sha>`.
+    """Dispatch `check` or `release <sha>`.
 
     Args:
         argv: Command-line arguments (sys.argv[1:] when None).
@@ -453,14 +526,12 @@ def main(argv: list[str] | None = None) -> int:
 
     """
     args = sys.argv[1:] if argv is None else argv
-    if len(args) != 2 or args[0] not in {"wait", "release"}:
-        print("Usage: bin/auto-release wait|release <sha>", file=sys.stderr)
-        return 64
-    step, sha = args
-    gh = GitHub(os.environ["GITHUB_REPOSITORY"])
-    if step == "wait":
-        return wait(sha, gh, Staging(), Clock())
-    return release(sha, gh, Clock())
+    if args == ["check"]:
+        return check(GitHub(os.environ["GITHUB_REPOSITORY"]), Staging())
+    if len(args) == 2 and args[0] == "release":
+        return release(args[1], GitHub(os.environ["GITHUB_REPOSITORY"]), Clock())
+    print("Usage: bin/auto-release check | release <sha>", file=sys.stderr)
+    return 64
 
 
 if __name__ == "__main__":

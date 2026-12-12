@@ -59,6 +59,26 @@ class FakeGitHub:
     merged: list[tuple[int, str]] = field(default_factory=list)
     closed: list[tuple[int, str]] = field(default_factory=list)
     merge_attempts: int = 0
+    production: str | None = "0" * 40
+    release_pr: int | None = None
+    smoke_state: str | None = None
+    statuses: list[tuple[str, bool]] = field(default_factory=list)
+
+    def release_tip(self) -> str | None:
+        """Return the configured production sha."""
+        return self.production
+
+    def open_release_pr(self) -> int | None:
+        """Return the configured open release PR."""
+        return self.release_pr
+
+    def smoke_status(self, sha: str) -> str | None:
+        """Return the configured smoke status."""
+        return self.smoke_state
+
+    def set_smoke_status(self, sha: str, passed: bool) -> None:
+        """Record a status write."""
+        self.statuses.append((sha, passed))
 
     def main_tip(self) -> str | None:
         """Return the next tip, repeating the last one."""
@@ -160,54 +180,82 @@ def _proceed(path: Path) -> str:
     return lines[-1].split("=", 1)[1]
 
 
-# ── wait ────────────────────────────────────────────────────────────────
+# ── check ───────────────────────────────────────────────────────────
 
 
-def test_a_release_merge_releases_nothing(outputs: Path) -> None:
-    """A push that changes VERSION (and DEPLOY_STEPS) is a release's own merge."""
-    staging = FakeStaging()
-    gh = FakeGitHub(files={"VERSION", "DEPLOY_STEPS"})
-    assert auto.wait(SHA, gh, staging, _clock()) == 0
+def _outputs(path: Path) -> dict[str, str]:
+    """Read the last value of each key written to GITHUB_OUTPUT."""
+    return dict(
+        line.split("=", 1) for line in path.read_text().splitlines() if "=" in line
+    )
+
+
+def test_ready_tip_is_smoke_tested_once_and_proceeds(outputs: Path) -> None:
+    """Staging on the tip, nothing open: smoke, record success, proceed."""
+    staging, gh = FakeStaging(), FakeGitHub()
+    assert auto.check(gh, staging) == 0
+    assert staging.smoked == [SHA]
+    assert gh.statuses == [(SHA, True)]
+    assert _outputs(outputs) == {"proceed": "true", "sha": SHA}
+
+
+def test_a_failed_smoke_test_is_recorded_and_fails(outputs: Path) -> None:
+    """A smoke failure goes red, records the status and does not proceed."""
+    gh = FakeGitHub()
+    assert auto.check(gh, FakeStaging(passes=False)) == 1
+    assert gh.statuses == [(SHA, False)]
     assert _proceed(outputs) == "false"
+
+
+def test_a_commit_that_already_failed_is_not_tested_again(outputs: Path) -> None:
+    """One email per bad commit, not one per scheduled run."""
+    staging = FakeStaging()
+    assert auto.check(FakeGitHub(smoke_state="failure"), staging) == 0
     assert staging.smoked == []
+    assert _proceed(outputs) == "false"
+
+
+def test_a_commit_that_already_passed_proceeds_without_retesting(
+    outputs: Path,
+) -> None:
+    """A pass recorded earlier (say, before the App existed) is reused."""
+    staging, gh = FakeStaging(), FakeGitHub(smoke_state="success")
+    assert auto.check(gh, staging) == 0
+    assert staging.smoked == []
+    assert gh.statuses == []
+    assert _proceed(outputs) == "true"
+
+
+@pytest.mark.parametrize(
+    ("gh", "staging"),
+    [
+        # main's tip unreadable
+        (FakeGitHub(tips=[None]), FakeStaging()),  # type: ignore[list-item]
+        # production already runs the tip
+        (FakeGitHub(production=SHA), FakeStaging()),
+        # a release's own merge
+        (FakeGitHub(files={"VERSION", "DEPLOY_STEPS"}), FakeStaging()),
+        # staging is not on the tip yet: never wait, try next run
+        (FakeGitHub(), FakeStaging(deployed=[NEWER])),
+        # a release PR is already open
+        (FakeGitHub(release_pr=12), FakeStaging()),
+    ],
+    ids=["no-tip", "released", "release-merge", "staging-behind", "pr-open"],
+)
+def test_nothing_to_do_ends_green_without_testing(
+    outputs: Path, gh: FakeGitHub, staging: FakeStaging
+) -> None:
+    """Each "not yet" stops at once, green, with no smoke test."""
+    assert auto.check(gh, staging) == 0
+    assert staging.smoked == []
+    assert _proceed(outputs) == "false"
 
 
 def test_a_version_change_beside_code_is_still_released(outputs: Path) -> None:
     """Only a VERSION-only diff counts as a release merge."""
     gh = FakeGitHub(files={"VERSION", "apps/x.py"})
-    assert auto.wait(SHA, gh, FakeStaging(), _clock()) == 0
+    assert auto.check(gh, FakeStaging()) == 0
     assert _proceed(outputs) == "true"
-
-
-def test_waits_for_staging_then_smoke_tests(outputs: Path) -> None:
-    """Staging still on the old commit is waited out, then smoked."""
-    staging = FakeStaging(deployed=[NEWER, None, SHA])
-    assert auto.wait(SHA, FakeGitHub(), staging, _clock()) == 0
-    assert staging.smoked == [SHA]
-    assert _proceed(outputs) == "true"
-
-
-def test_a_newer_commit_while_waiting_stands_aside(outputs: Path) -> None:
-    """main moving on means the newer run releases; this one stops green."""
-    staging = FakeStaging(deployed=[None])
-    gh = FakeGitHub(tips=[SHA, NEWER])
-    assert auto.wait(SHA, gh, staging, _clock()) == 0
-    assert _proceed(outputs) == "false"
-    assert staging.smoked == []
-
-
-def test_staging_that_never_deploys_fails(outputs: Path) -> None:
-    """A deploy that never arrives goes red after the deadline."""
-    staging = FakeStaging(deployed=[None])
-    assert auto.wait(SHA, FakeGitHub(), staging, _clock()) == 1
-    assert _proceed(outputs) == "false"
-
-
-def test_a_failed_smoke_test_fails_and_does_not_proceed(outputs: Path) -> None:
-    """A smoke failure goes red, so nothing is released."""
-    staging = FakeStaging(passes=False)
-    assert auto.wait(SHA, FakeGitHub(), staging, _clock()) == 1
-    assert _proceed(outputs) == "false"
 
 
 # ── release ─────────────────────────────────────────────────────────────
@@ -396,7 +444,7 @@ def test_release_branch_is_read_from_cut_release_output() -> None:
 
 def test_usage_error_exits_64(capsys: pytest.CaptureFixture[str]) -> None:
     """A wrong step name is a usage error."""
-    assert auto.main(["deploy", SHA]) == 64
+    assert auto.main(["wait", SHA]) == 64
     assert "Usage" in capsys.readouterr().err
 
 
@@ -446,3 +494,43 @@ def test_an_unreadable_tip_while_waiting_neither_merges_nor_closes() -> None:
     assert gh.closed == []
     assert gh.merge_attempts == 1
     assert gh.merged == [(7, HEAD)]
+
+
+def test_client_reads_production_open_release_pr_and_smoke_status() -> None:
+    """The reads `check` makes map the REST answers it needs."""
+    calls: list[list[str]] = []
+    gh = _gh(
+        {
+            "repos/o/r/git/ref/heads/release": {"object": {"sha": SHA}},
+            "repos/o/r/pulls": [
+                {"number": 3, "head": {"ref": "feature/SNOW-1-x"}},
+                {"number": 9, "head": {"ref": BRANCH}},
+            ],
+            f"repos/o/r/commits/{SHA}/status": {
+                "statuses": [
+                    {"context": "other", "state": "failure"},
+                    {"context": auto.SMOKE_CONTEXT, "state": "success"},
+                ]
+            },
+        },
+        calls,
+    )
+    assert gh.release_tip() == SHA
+    assert gh.open_release_pr() == 9
+    assert gh.smoke_status(SHA) == "success"
+    assert gh.smoke_status(NEWER) is None
+
+
+def test_client_has_no_release_pr_when_none_is_open() -> None:
+    """Only a release-vNN head counts as a release PR."""
+    gh = _gh({"repos/o/r/pulls": [{"number": 3, "head": {"ref": "fix/x"}}]}, [])
+    assert gh.open_release_pr() is None
+
+
+def test_client_records_the_smoke_result_as_a_commit_status() -> None:
+    """The status names the context the next run looks for."""
+    calls: list[list[str]] = []
+    gh = _gh({f"repos/o/r/statuses/{SHA}": {}}, calls)
+    gh.set_smoke_status(SHA, passed=False)
+    assert "state=failure" in calls[0]
+    assert f"context={auto.SMOKE_CONTEXT}" in calls[0]

@@ -16,7 +16,7 @@ disable-model-invocation: true
 
 # Cut a Snowdesk release
 
-**Releases normally cut themselves** (SNOW-1639). After each staging deploy,
+**Releases normally cut themselves** (SNOW-1639). Every ten minutes,
 [`staging-release.yml`](../../../.github/workflows/staging-release.yml) runs
 `bin/staging-smoke` and, on a pass, opens and merges the release PR
 (`bin/auto-release`; `docs/deployment.md` → "Automatic releases"). Run this

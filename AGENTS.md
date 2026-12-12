@@ -316,7 +316,10 @@ contract and PR body template:
 - **Merging.** A PR needs no human approval, however it was opened. It squash-merges once every required
   check is green and Codex's one PR review has arrived and is resolved: a 👍, or
   each comment verified, fixed or answered, and resolved. Do not use
-  `gh pr merge --auto`, which merges before Codex has reported.
+  `gh pr merge --auto`, which merges before Codex has reported. The one
+  exception is the automatic release PR (`bin/auto-release`): it changes only
+  `VERSION` and `DEPLOY_STEPS`, and merges on green checks alone
+  ([why](docs/decisions/a-smoke-tested-staging-deploy-ships-itself.md)).
 - **Stop and ask** when either part of the scope is missing, a test failure has no
   obvious fix, or the work shows the scope was wrong (comment on the ticket first).
 

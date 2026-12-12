@@ -27,24 +27,41 @@ check, against the real deploy and the real database, so it joins them rather
 than contradicting them. Every other suite still belongs on the feature PR or a
 schedule.
 
-**Newest commit only.** A run that sees `main` move past its commit steps
-aside, closing its release PR and deleting its branch if it opened one. Merges
-close together make one release. The tip is read on every poll and again
-right before the merge, which passes the PR's head sha. **Cost:** a merge that
-lands in the round trip between that last read and the merge call ships with
-the release without its own staging check. The window is about a second, and
-the commit has still passed CI.
+**A schedule, not an event.** Every ten minutes from 05:03 to 22:53 UTC,
+`bin/auto-release check` looks at `main`'s tip. If staging runs it,
+production does not, it is not a release's own merge, no release PR is open
+and it has not failed before, it is smoke tested once and the result is
+recorded on the commit as the status `Staging smoke test`. A failure emails
+once per commit, not once per run. Nothing tells GitHub when Render has
+finished a deploy. A job that waited for one would hold a check on the very
+commit Render waits to see go green (`autoDeployTrigger: checksPass`), and
+each would wait for the other: Codex caught this on the PR. A run with
+nothing to do ends in seconds, so it never holds up a deploy. **Cost:** a
+release follows a staging deploy by up to ten minutes plus GitHub's schedule
+lag, and about 110 billed minutes a day
+([ci-jobs-are-billed-by-the-whole-minute](ci-jobs-are-billed-by-the-whole-minute.md)).
+A merge after 23:00 UTC ships at 05:03, or on a manual dispatch.
+
+**Newest commit only.** Only the tip is ever looked at, so merges close
+together make one release. Once the release PR is open, the tip is read on
+every poll and again right before the merge, which passes the PR's head sha.
+If `main` moves on, the run closes the PR and deletes its branch, so the next
+run can release the newer commit. **Cost:** a merge that lands in the round
+trip between that last read and the merge call ships with the release
+without its own staging check. The window is about a second, and the commit
+has still passed CI.
+
+**No Codex review on the release PR.** AGENTS.md waits for Codex's review
+before any merge. The automatic release PR is exempt: its diff is `VERSION`
+and `DEPLOY_STEPS`, written by a script, and waiting would turn an unattended
+release into one that waits on a reviewer with nothing to review. Its
+required checks still gate it.
 
 **A GitHub App, not `GITHUB_TOKEN`.** A PR opened or merged with the
 workflow's own token starts no workflows, so the release PR's required checks
 would never report and `release-sync.yml` would never see the bump. An App
 token, unlike a personal token, does not expire and is not attributed to a
 person. Setup: [deployment.md](../deployment.md#the-release-app-one-time-setup).
-
-**Started by CI finishing, not by the push.** The workflow runs on
-`workflow_run` of `Python / Django`, main's slowest check. A runner that waited
-on CI from the push would bill about five minutes on every merge for nothing
-([ci-jobs-are-billed-by-the-whole-minute](ci-jobs-are-billed-by-the-whole-minute.md)).
 
 **Unknown until the first run.** The Main ruleset carries
 `require_extra_approval_for_unattributed_changes`, which GitHub does not
