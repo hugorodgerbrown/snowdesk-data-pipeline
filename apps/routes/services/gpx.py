@@ -5,8 +5,9 @@ One public entry point, ``parse_gpx``: raw ``.gpx`` bytes in, a
 ``ParsedRoute`` out. Its second half, ``build_parsed_route`` (with
 ``time_span``), measures, times and thins a track whatever it was read
 from, and is shared with ``apps.routes.services.fit.parse_fit``
-(SNOW-1652), so a FIT and a GPX of one day give the same figures. Nothing here touches the database, and nothing here
-writes the uploaded file anywhere — the bytes are parsed and dropped (see
+(SNOW-1652), so a FIT and a GPX of one day give the same figures.
+Nothing here touches the database, and nothing here writes the uploaded
+file anywhere — the bytes are parsed and dropped (see
 ``docs/decisions/gpx-uploads-are-parsed-not-stored.md``).
 
 What the parser accepts, and why:
