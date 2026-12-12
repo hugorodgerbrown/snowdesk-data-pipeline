@@ -34,8 +34,9 @@ refresh locks the row, so concurrent sends never spend a rotated refresh
 token twice.
 Refreshed tokens are saved, and the username Suunto reports with them
 unless it is blank or another connection holds it (then the old one is
-kept and a warning logged; only ``connect`` moves a username). When Suunto refuses the refresh token itself —
-or the stored tokens cannot be decrypted, because the key was rotated —
+kept and a warning logged; only ``connect`` moves a username). When
+Suunto refuses the refresh token itself — or the stored tokens cannot be
+decrypted, because the key was rotated —
 the connection is deleted and ``SuuntoAuthExpired`` raised, so the Settings
 row and the route menu both go back to "connect". Any other failure
 (``SuuntoError``: an outage, a timeout, a refused upload) leaves the

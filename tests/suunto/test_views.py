@@ -576,9 +576,7 @@ class TestWebhook:
         self, client: Client, connection: SuuntoConnection, enqueue: Any
     ) -> None:
         body = _notification() + b" " * (16 * 1024)
-        with patch(
-            "apps.suunto.workout_import.valid_signature"
-        ) as valid_signature:
+        with patch("apps.suunto.workout_import.valid_signature") as valid_signature:
             response = _post(client, body)
 
         assert response.status_code == 413
@@ -757,9 +755,7 @@ class TestImportToggle:
         assert "Last: Sat 12 Dec, 13:05" in body
 
     @override_flag(IMPORT_FLAG, active=True)
-    def test_the_last_import_line_is_in_the_accounts_zone(
-        self, client: Client
-    ) -> None:
+    def test_the_last_import_line_is_in_the_accounts_zone(self, client: Client) -> None:
         account = AccountFactory.create(time_zone="Europe/London")
         SuuntoConnectionFactory.create(
             user=account.user,
