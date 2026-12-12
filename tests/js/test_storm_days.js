@@ -6,6 +6,7 @@
  *   - a day tab or a card's day line shows that day's layers and hides the
  *     rest, moves aria-current, sets the map's viewBox and label, and
  *     pushes the link's URL;
+ *   - the earlier and later forecast arrows follow the shown day;
  *   - Back shows the day the history entry names;
  *   - a modified click, or a day the page does not hold, is left to the
  *     browser.
@@ -29,6 +30,8 @@ function render() {
          data-label="Snow on ${day}" ${n ? 'hidden' : ''}><circle r="1"></circle></g>`,
   ).join('');
   document.body.innerHTML = `
+    <a href="/?run=2026-12-09&amp;day=2026-12-11" data-run-link data-testid="run-previous">‹</a>
+    <a href="/?run=2026-12-11&amp;day=2026-12-11" data-run-link data-testid="run-next">›</a>
     <nav>${tabs}</nav>${winds}
     <svg data-storm-map viewBox="0 0 100 50" aria-label="Snow on ${DAYS[0]}">${layers}</svg>
     <a href="/?run=2026-12-10&day=2026-12-12" data-day-link="2026-12-12"
@@ -88,6 +91,14 @@ describe('storm_days', () => {
     expect(svg().getAttribute('viewBox')).toBe('0 0 101 50');
     expect(svg().getAttribute('aria-label')).toBe('Snow on 2026-12-12');
     expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
+  });
+
+  it('points the forecast arrows at the shown day', () => {
+    click(find('day-tab', '2026-12-12'));
+    expect(find('run-previous').getAttribute('href')).toBe('/?run=2026-12-09&day=2026-12-12');
+    expect(find('run-next').getAttribute('href')).toBe('/?run=2026-12-11&day=2026-12-12');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { stormDay: '2026-12-11' } }));
+    expect(find('run-previous').getAttribute('href')).toBe('/?run=2026-12-09&day=2026-12-11');
   });
 
   it("switches from a card's day line, tapped on its label", () => {
