@@ -91,6 +91,20 @@ def suunto_enabled(request: HttpRequest) -> bool:
     return bool(flag_is_active(request, "suunto_route_sync"))
 
 
+def workout_import_enabled(request: HttpRequest) -> bool:
+    """Return whether the workout import's switch is on offer (SNOW-1652).
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        True when the ``suunto_workout_import`` flag covers it.
+
+    """
+    # The literal name, as suunto_enabled's: the manifest guard reads it.
+    return bool(flag_is_active(request, "suunto_workout_import"))
+
+
 def has_connection(user: "User | Any") -> bool:
     """Return whether ``user`` has a Suunto account connected.
 

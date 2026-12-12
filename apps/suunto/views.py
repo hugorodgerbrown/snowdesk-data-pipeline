@@ -1,9 +1,10 @@
 """
-apps/suunto/views.py — Connect, callback, disconnect and send (SNOW-1535).
+apps/suunto/views.py — Connect, callback, disconnect, send, and workouts in.
 
-Four views, every one behind the ``suunto_route_sync`` waffle flag: a
-request the flag does not cover gets a 404, as though the feature did not
-exist.
+Four views from SNOW-1535, every one behind the ``suunto_route_sync``
+waffle flag: a request the flag does not cover gets a 404, as though the
+feature did not exist. Two from SNOW-1652, for Suunto workouts arriving as
+trips, listed after them.
 
 - ``suunto_connect`` (GET) — a plain navigation from Settings → Connected
   devices. Holds a fresh ``state`` nonce in the session and redirects to
@@ -22,6 +23,17 @@ exist.
   link to Settings. Every outcome is a 200, because htmx swaps only a 2xx
   and the toast is the answer either way.
 
+SNOW-1652:
+
+- ``suunto_webhook`` (POST, csrf-exempt) — Suunto's workout notification.
+  Answers 401 unless ``X-HMAC-SHA256-Signature`` is the HMAC of the body,
+  else 200, whatever it then does: the import, if wanted, is enqueued
+  (``apps.suunto.workout_import.handle_notification``) and never awaited.
+  Not flag-gated, since there is no request user; it is inert for a
+  reader without the switch on, and the task checks the flag.
+- ``suunto_import_toggle`` (POST, HTMX) — the "Bring in my tours" switch
+  under the Settings row, behind both flags; answers the row.
+
 The send runs on the request path, not on the task worker: it is one small
 upload the reader is waiting on, the client's timeout is short, and the
 view is rate-limited. Invariant 3 is about subscription email only.
@@ -32,6 +44,7 @@ route uuid is a 404, never a 403.
 
 from __future__ import annotations
 
+import json
 import logging
 import secrets
 from urllib.parse import urlencode
@@ -41,15 +54,16 @@ from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from django_ratelimit.decorators import ratelimit
 
 from apps.core.decorators import require_htmx
 from apps.routes.models import Route
-from apps.suunto import services
+from apps.suunto import services, workout_import
 from apps.suunto.client import SuuntoAuthExpired, SuuntoClient, SuuntoError
 from apps.suunto.models import SuuntoConnection
-from apps.suunto.services import suunto_enabled
+from apps.suunto.services import suunto_enabled, workout_import_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -210,7 +224,9 @@ def suunto_disconnect(request: HttpRequest) -> HttpResponse:
     if connection is not None:
         services.disconnect(connection)
     return render(
-        request, "suunto/partials/_devices_row.html", {"suunto_connection": None}
+        request,
+        "suunto/partials/_devices_row.html",
+        {"suunto_connection": None, "suunto_import_offered": False},
     )
 
 
@@ -293,8 +309,10 @@ def devices_context(request: HttpRequest) -> dict[str, object]:
         request: The settings request, from a signed-in user.
 
     Returns:
-        ``suunto_devices_enabled`` and the reader's ``suunto_connection``
-        (None when unconnected), or an empty dict.
+        ``suunto_devices_enabled``, the reader's ``suunto_connection``
+        (None when unconnected; it carries the switch's state and the last
+        import time, SNOW-1652) and ``suunto_import_offered``, whether the
+        ``suunto_workout_import`` flag shows the switch; or an empty dict.
 
     """
     if not suunto_enabled(request):
@@ -302,4 +320,78 @@ def devices_context(request: HttpRequest) -> dict[str, object]:
     return {
         "suunto_devices_enabled": True,
         "suunto_connection": SuuntoConnection.objects.for_user(request.user).first(),
+        "suunto_import_offered": workout_import_enabled(request),
     }
+
+
+@csrf_exempt
+@require_POST
+def suunto_webhook(request: HttpRequest) -> HttpResponse:
+    """Take Suunto's workout notification and queue the import (SNOW-1652).
+
+    CSRF-exempt: Suunto's server posts it, with no session, and the
+    signature is the authentication. Nothing here calls Suunto, so the
+    answer is quick.
+
+    Errors:
+        401 — the signature is missing or wrong, or no secret is set.
+        405 — not a POST.
+
+    Args:
+        request: Suunto's POST, a JSON body signed in
+            ``X-HMAC-SHA256-Signature``.
+
+    Returns:
+        An empty 200 once the signature checks, whether or not the
+        workout is wanted, so Suunto does not retry a deliberate drop.
+
+    """
+    signature = request.headers.get(workout_import.SIGNATURE_HEADER, "")
+    if not workout_import.valid_signature(request.body, signature):
+        logger.warning("suunto: webhook with a bad or missing signature")
+        return HttpResponse(status=401)
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        logger.warning("suunto: signed webhook body was not JSON")
+        return HttpResponse(status=200)
+    workout_import.handle_notification(payload)
+    return HttpResponse(status=200)
+
+
+@require_htmx
+@require_POST
+def suunto_import_toggle(request: HttpRequest) -> HttpResponse:
+    """Turn "Bring in my tours" on or off and answer the row (SNOW-1652).
+
+    The switch posts ``import_enabled=on`` when on and nothing when off,
+    as a checkbox does. With no connection the answer is the row,
+    unconnected.
+
+    Errors:
+        400 — non-HTMX request.
+        403 — anonymous request.
+        404 — either flag is off.
+
+    Args:
+        request: The HTMX POST from the switch.
+
+    Returns:
+        ``suunto/partials/_devices_row.html``.
+
+    """
+    _require_flag(request)
+    if not workout_import_enabled(request):
+        raise Http404("Not found.")
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    connection = SuuntoConnection.objects.for_user(request.user).first()
+    if connection is not None:
+        services.set_import_enabled(
+            connection, request.POST.get("import_enabled") == "on"
+        )
+    return render(
+        request,
+        "suunto/partials/_devices_row.html",
+        {"suunto_connection": connection, "suunto_import_offered": True},
+    )

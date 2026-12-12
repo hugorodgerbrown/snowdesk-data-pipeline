@@ -5,12 +5,23 @@ Every Suunto call is mocked: ``SuuntoClient`` is patched where the views and
 services import it. What is asserted is each view's gates (the flag, the
 sign-in, HTMX, ownership), the OAuth ``state`` check, and what each outcome
 leaves stored and renders.
+
+SNOW-1652, suunto_webhook: a valid signature answers 200 and enqueues
+exactly one import, a bad or missing one answers 401 and enqueues none;
+a wrong type, an unknown username, a non-snow activity, the switch off, a
+start one second before ``import_since`` and a workout already in each
+enqueue none; one second after enqueues one. suunto_import_toggle: a plain
+request is 400, the switch's state and the last-import line render, and
+either flag off is 404.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
@@ -25,7 +36,10 @@ from waffle.testutils import override_flag
 from apps.suunto.client import SuuntoAuthExpired, SuuntoError, SuuntoTokens
 from apps.suunto.models import SuuntoConnection
 from tests.factories import RouteFactory, UserFactory
-from tests.suunto.factories import SuuntoConnectionFactory
+from tests.suunto.factories import (
+    SuuntoConnectionFactory,
+    SuuntoImportedWorkoutFactory,
+)
 
 HTMX: dict[str, Any] = {"HTTP_HX_REQUEST": "true"}
 FLAG = "suunto_route_sync"
@@ -444,3 +458,283 @@ class TestSendOutcomes:
         assert "Not sent. Connect Suunto again." in body
         assert f'href="{reverse("accounts:settings")}#devices"' in body
         assert not SuuntoConnection.objects.exists()
+
+
+# ---------------------------------------------------------------------------
+# suunto_webhook (SNOW-1652)
+# ---------------------------------------------------------------------------
+
+_SINCE = datetime(2026, 12, 12, 8, 0, tzinfo=UTC)
+_SINCE_MS = int(_SINCE.timestamp() * 1000)
+
+
+def _notification(
+    username: str = "hugo860611",
+    *,
+    kind: str = "WORKOUT_CREATED",
+    activity_id: int = 901,
+    start_ms: int = _SINCE_MS + 3_600_000,
+    key: str = "wk-1",
+) -> bytes:
+    """Return a webhook body as Suunto sends it."""
+    return json.dumps(
+        {
+            "type": kind,
+            "username": username,
+            "workout": {
+                "workoutKey": key,
+                "activityId": activity_id,
+                "startTime": start_ms,
+            },
+        }
+    ).encode()
+
+
+# The conftest's webhook secret (tests/conftest.py, _no_live_suunto).
+_SECRET = "test-notification-secret"  # noqa: S105 - a test value, not a credential
+
+
+def _sign(body: bytes, secret: str = _SECRET) -> str:
+    """Return Suunto's signature for ``body``: lower-case hex HMAC-SHA256."""
+    return hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+def _post(client: Client, body: bytes, signature: str | None = None) -> Any:
+    """POST ``body`` to the webhook, signed unless ``signature`` says otherwise."""
+    headers: dict[str, str] = {}
+    sig = _sign(body) if signature is None else signature
+    if sig:
+        headers["HTTP_X_HMAC_SHA256_SIGNATURE"] = sig
+    return client.post(
+        reverse("suunto:webhook"), body, content_type="application/json", **headers
+    )
+
+
+@pytest.fixture
+def connection() -> SuuntoConnection:
+    """A connection with the switch on since ``_SINCE``."""
+    return SuuntoConnectionFactory.create(
+        username="hugo860611", import_enabled=True, import_since=_SINCE
+    )
+
+
+@pytest.fixture
+def enqueue() -> Any:
+    """Patch the import task's enqueue, so nothing runs."""
+    with patch("apps.suunto.workout_import.import_suunto_workout") as patched:
+        yield patched.enqueue
+
+
+@pytest.mark.django_db
+class TestWebhook:
+    """Suunto's workout notification."""
+
+    def test_reverses_to_its_url(self) -> None:
+        assert reverse("suunto:webhook") == "/suunto/webhook/"
+
+    def test_a_signed_snow_workout_is_queued_once(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        response = _post(client, _notification())
+
+        assert response.status_code == 200
+        enqueue.assert_called_once_with(connection.pk, "wk-1")
+
+    def test_an_upper_case_signature_is_accepted(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        body = _notification()
+        assert _post(client, body, _sign(body).upper()).status_code == 200
+        enqueue.assert_called_once()
+
+    @pytest.mark.parametrize("signature", ["", "deadbeef", "wrong-secret"])
+    def test_a_bad_or_missing_signature_is_401(
+        self,
+        client: Client,
+        connection: SuuntoConnection,
+        enqueue: Any,
+        signature: str,
+    ) -> None:
+        body = _notification()
+        if signature == "wrong-secret":
+            signature = _sign(body, "another-secret")
+
+        assert _post(client, body, signature).status_code == 401
+        enqueue.assert_not_called()
+
+    def test_no_secret_set_refuses_everything(
+        self,
+        client: Client,
+        connection: SuuntoConnection,
+        enqueue: Any,
+        settings: Settings,
+    ) -> None:
+        settings.SUUNTO_NOTIFICATION_SECRET = ""
+        body = _notification()
+
+        assert _post(client, body, _sign(body, "")).status_code == 401
+        enqueue.assert_not_called()
+
+    def test_a_signed_body_that_is_not_json_is_200_and_ignored(
+        self, client: Client, enqueue: Any
+    ) -> None:
+        assert _post(client, b"not json").status_code == 200
+        enqueue.assert_not_called()
+
+    def test_get_is_refused(self, client: Client) -> None:
+        assert client.get(reverse("suunto:webhook")).status_code == 405
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            _notification(kind="WORKOUT_UPDATED"),
+            _notification(username="somebody-else"),
+            _notification(activity_id=3),
+            _notification(start_ms=_SINCE_MS - 1000),
+            _notification(key="../../etc"),
+        ],
+        ids=["wrong type", "unknown username", "not snow", "before since", "bad key"],
+    )
+    def test_dropped_workouts_answer_200_and_queue_nothing(
+        self,
+        client: Client,
+        connection: SuuntoConnection,
+        enqueue: Any,
+        body: bytes,
+    ) -> None:
+        assert _post(client, body).status_code == 200
+        enqueue.assert_not_called()
+
+    def test_one_second_after_import_since_is_queued(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        _post(client, _notification(start_ms=_SINCE_MS + 1000))
+        enqueue.assert_called_once_with(connection.pk, "wk-1")
+
+    def test_the_switch_off_queues_nothing(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        connection.import_enabled = False
+        connection.save()
+
+        assert _post(client, _notification()).status_code == 200
+        enqueue.assert_not_called()
+
+    def test_a_workout_already_in_is_not_queued_again(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        SuuntoImportedWorkoutFactory.create(user=connection.user, workout_key="wk-1")
+
+        assert _post(client, _notification()).status_code == 200
+        enqueue.assert_not_called()
+
+    def test_it_needs_neither_flag_nor_session(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        """No request user: the endpoint is not flag-gated."""
+        with override_flag(FLAG, active=False):
+            assert _post(client, _notification()).status_code == 200
+        enqueue.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# suunto_import_toggle (SNOW-1652)
+# ---------------------------------------------------------------------------
+
+IMPORT_FLAG = "suunto_workout_import"
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("flag_on")
+class TestImportToggle:
+    """The "Bring in my tours" switch under the Settings row."""
+
+    def _url(self) -> str:
+        return reverse("suunto:import_toggle")
+
+    def test_reverses_under_partials(self) -> None:
+        assert self._url() == "/suunto/partials/import/"
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_a_plain_request_is_400(self, client: Client) -> None:
+        client.force_login(SuuntoConnectionFactory.create().user)
+        assert client.post(self._url()).status_code == 400
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_anonymous_is_403(self, client: Client) -> None:
+        assert client.post(self._url(), **HTMX).status_code == 403
+
+    @override_flag(IMPORT_FLAG, active=False)
+    def test_the_import_flag_off_is_404(self, client: Client) -> None:
+        connection = SuuntoConnectionFactory.create(import_enabled=True)
+        client.force_login(connection.user)
+
+        assert client.post(self._url(), **HTMX).status_code == 404
+        connection.refresh_from_db()
+        assert connection.import_enabled is True
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_the_route_flag_off_is_404(self, client: Client) -> None:
+        connection = SuuntoConnectionFactory.create(import_enabled=True)
+        client.force_login(connection.user)
+        with override_flag(FLAG, active=False):
+            assert client.post(self._url(), **HTMX).status_code == 404
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_off_then_on_and_the_row_says_so(self, client: Client) -> None:
+        connection = SuuntoConnectionFactory.create(
+            import_enabled=True, import_since=_SINCE
+        )
+        client.force_login(connection.user)
+
+        off = client.post(self._url(), {}, **HTMX)
+        connection.refresh_from_db()
+        assert connection.import_enabled is False
+        assert 'data-testid="suunto-import-row"' in off.content.decode()
+        assert " checked" not in off.content.decode()
+
+        on = client.post(self._url(), {"import_enabled": "on"}, **HTMX)
+        connection.refresh_from_db()
+        assert connection.import_enabled is True
+        assert connection.import_since is not None
+        assert connection.import_since > _SINCE
+        assert re.search(
+            r'id="suunto-import-switch"[^>]*checked', on.content.decode(), re.S
+        )
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_the_last_import_line(self, client: Client) -> None:
+        connection = SuuntoConnectionFactory.create(
+            import_enabled=True,
+            last_imported_at=datetime(2026, 12, 12, 12, 5, tzinfo=UTC),
+        )
+        client.force_login(connection.user)
+
+        body = client.post(
+            self._url(), {"import_enabled": "on"}, **HTMX
+        ).content.decode()
+
+        assert "Last: Sat 12 Dec, 13:05" in body
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_nothing_imported_yet(self, client: Client) -> None:
+        connection = SuuntoConnectionFactory.create(import_enabled=True)
+        client.force_login(connection.user)
+
+        body = client.post(
+            self._url(), {"import_enabled": "on"}, **HTMX
+        ).content.decode()
+
+        assert "No tours yet" in body
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_disconnect_answers_no_switch(
+        self, client: Client, mock_client: Any
+    ) -> None:
+        connection = SuuntoConnectionFactory.create(import_enabled=True)
+        client.force_login(connection.user)
+
+        body = client.post(reverse("suunto:disconnect"), **HTMX).content.decode()
+
+        assert "suunto-import-row" not in body
+        assert 'data-testid="suunto-devices"' in body
