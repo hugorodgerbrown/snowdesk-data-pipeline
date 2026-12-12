@@ -1,20 +1,21 @@
 ---
 name: deployment
-description: Path-to-live: main→staging, release→production, cut-release, Deploy-Step, CalVer tags, social briefing setup
+description: Path-to-live: main→staging, release→production, auto-release after staging smoke test, release App, cut-release, Deploy-Step, CalVer
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-12
 ---
 
 # Deployment / path-to-live
 
 Snowdesk runs on [Render](https://render.com). Deploys are split across two
 long-lived branches so changes reach a staging environment automatically
-and production only on an explicit release.
+and production on a release, which cuts itself once staging passes its
+smoke test ([Automatic releases](#automatic-releases)).
 
 ```
 feature/SNOW-xxx ──PR──▶ main ──────────────▶ Staging   (auto, 1 web dyno)
-                          │
- release PR (VERSION) ────┤
+                          │                      │ smoke test passes
+ release PR (VERSION) ────┤◀─────────────────────┘ (staging-release.yml)
                           └──fast-forward──▶ release ───▶ Production (3 services)
                             (release-sync)                + GitHub Release (CalVer tag)
 ```
@@ -408,9 +409,87 @@ post id and a retry posts to the Page again; delete the duplicate by hand.
 Instagram is protected: Meta refuses to publish the same container twice, and
 the container ids are saved before publishing.
 
+## Automatic releases
+
+Since SNOW-1639 a release normally cuts itself. Each time a commit on `main`
+is green and deployed to staging,
+[`staging-release.yml`](../.github/workflows/staging-release.yml) smoke tests
+staging and, on a pass, opens the release PR and merges it. From that merge on,
+the path is the one in "Cutting a release" below.
+
+```
+merge to main ─▶ CI green ─▶ staging deploys ─▶ bin/staging-smoke ─pass─▶ release PR
+                                                       │                 opened + merged
+                                                     fail                     │
+                                                       ▼                      ▼
+                                              run goes red,           release-sync.yml
+                                              nothing ships           ─▶ production
+```
+
+The workflow starts when `Python / Django` completes on a `main` push, and
+hands everything else to [`bin/auto-release`](../bin/auto-release):
+
+1. **A release's own merge releases nothing.** A commit that changes
+   `VERSION` (and at most `DEPLOY_STEPS`) stops at once.
+2. **It waits for staging to run the commit**, by polling `/api/version`,
+   for up to 45 minutes. Staging deploys only once the commit's checks pass
+   (`autoDeployTrigger: checksPass`), so a deploy that never arrives is a red
+   run.
+3. **It smoke tests staging** with
+   [`bin/staging-smoke`](../bin/staging-smoke): `/api/version` names the
+   commit, and `/healthz`, `/`, `/map/` and yesterday's Martigny–Verbier
+   bulletin answer 200, with no redirect. A failure turns the run red, so
+   GitHub emails the owner, and nothing ships.
+4. **It opens the release PR** with `bin/cut-release --commit --unsigned`.
+   GitHub signs the squash-merge it makes, so `main` still gets a signed
+   commit. If the previous release is still syncing, it waits for that to
+   finish.
+5. **It merges the PR once its required checks are green**, passing the PR's
+   head sha so GitHub refuses a moved PR. A failed check, or no merge within
+   40 minutes, leaves the PR open and the run red: merge it by hand.
+
+**Only the newest commit is released.** Every poll reads `main`'s tip. If
+another merge has landed, the run steps aside: before cutting it releases
+nothing, and after cutting it closes the PR and deletes its `release-vNN`
+branch, so the newer commit's run can cut its own. Several merges close
+together make one release. An unreadable tip counts as neither: the run asks
+again on the next poll. The one gap is the API round trip between the last tip read and the
+merge: a merge landing inside it ships along with the release
+([why](decisions/a-smoke-tested-staging-deploy-ships-itself.md)).
+
+**Post-deploy steps still need a person.** Nobody reads an automatic release
+PR, so [`release.yml`](../.github/workflows/release.yml) copies the steps from
+the released `DEPLOY_STEPS` into the GitHub Release, under "Run after this
+deploys".
+
+### The release App (one-time setup)
+
+A PR opened, or a merge made, with the workflow's own `GITHUB_TOKEN` starts no
+other workflows. The release PR's required checks would never report, and the
+merged bump would never reach `release-sync.yml`. So the release job acts as
+a GitHub App:
+
+1. github.com → avatar → **Settings** → **Developer settings** → **GitHub
+   Apps** → **New GitHub App**. Any name, homepage `https://snowdesk.info`,
+   **Webhook → Active** unticked.
+2. **Repository permissions:** Contents *Read and write*, Pull requests
+   *Read and write*, Checks *Read-only*, Commit statuses *Read-only*
+   (Metadata *Read-only* is automatic). Nothing else.
+3. **Only on this account** → **Create GitHub App**. Note the **App ID**,
+   then **Private keys** → **Generate a private key**.
+4. **Install App** → this repository only.
+5. Repository → **Settings** → **Secrets and variables** → **Actions**:
+   `RELEASE_APP_ID` (the App ID) and `RELEASE_APP_PRIVATE_KEY` (the whole
+   `.pem`).
+
+Without both secrets the release job logs a notice and ends green. The smoke
+test still runs and reports. Removing either secret switches automatic releases
+off. The manual path below keeps working either way.
+
 ## Cutting a release
 
-Releasing is two commands and one click.
+The manual path, for when the automation is off or a release needs a person:
+two commands and one click.
 
 ```bash
 bin/cut-release            # dry run — prints the version, tickets and PR body
@@ -428,8 +507,9 @@ staging (<https://staging.snowdesk.info>; take hosts from this file, never
 guess one) and reports the result; Hugo decides whether to ship. A cloud
 session reaches it only if the host is in its environment's allowed domains:
 
-- `current` from `https://staging.snowdesk.info/api/version` is `main`'s head commit.
-- `/`, `/map/` and a dated bulletin page answer 200.
+- `bin/staging-smoke <main's head sha>` passes: staging runs that commit,
+  and `/healthz`, `/`, `/map/` and a dated bulletin page answer 200. It is
+  the same check the automatic release runs.
 - The `main` workflows on that commit are green.
 
 **Merging the PR is the release.**

@@ -2,7 +2,7 @@
 name: only-smoke-tests-fail-a-release
 description: What may fail a release — Playwright smoke tests only; Offline maps assurance weekly on main, Security audit skips VERSION
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-12
 ---
 
 # Only the smoke tests fail a release
@@ -40,6 +40,12 @@ check of the shipped build itself.
 **Cost.** A download-path regression can now reach production and is found
 by the next Monday run, not stopped at the release. Dispatch the workflow on
 a branch to check a risky offline change before it merges.
+
+**Amended 12 December 2026** (SNOW-1639): a release is now also gated by
+the staging smoke test, which runs before the release PR is even opened
+([a-smoke-tested-staging-deploy-ships-itself](a-smoke-tested-staging-deploy-ships-itself.md)).
+It checks the deployed build, so this record's reason holds for it too. No
+other suite joins the release gates.
 
 **Supersedes** [a-real-download-gates-release-prs](a-real-download-gates-release-prs.md)
 (24 November 2026), which made the offline suite a release gate.

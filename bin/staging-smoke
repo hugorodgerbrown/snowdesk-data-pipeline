@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+# bin/staging-smoke — check that staging runs a commit and serves its pages.
+#
+# The release gate for an automatic release (SNOW-1639): staging deploys every
+# merge to `main`, and `bin/auto-release` ships a commit to production only
+# once this script passes against it. It is also the staging check an agent
+# runs by hand before cutting a release (docs/deployment.md, "Cutting a
+# release").
+#
+# Passes when ALL of these hold:
+#
+#   * `/api/version` answers 200 and its `current` is the expected sha;
+#   * `/healthz` (the process plus one database read), `/`, `/map/` and one
+#     dated bulletin page answer 200 without a redirect.
+#
+# The bulletin page is Martigny–Verbier for yesterday (UTC). Yesterday, not
+# today, because staging's copy of the day's bulletins arrives with the
+# morning data pull, and a check that failed every night before it would
+# block every early release for a reason that is not a defect.
+#
+# Stdlib only, so it runs on a bare Actions runner and on a laptop alike.
+#
+# Usage:
+#   bin/staging-smoke <sha>                 # against https://staging.snowdesk.info
+#   bin/staging-smoke <sha> --base-url URL  # against another host
+#
+# Exit 0 when every check passes, 1 when any fails (each failure is printed
+# with its URL), 64 on a usage error.
+
+"""Smoke test a staging deploy: right commit, pages answer 200."""
+
+# ruff: noqa: T201
+# CLI script — print() is the intended output channel.
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import json
+import logging
+import sys
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_BASE_URL = "https://staging.snowdesk.info"
+BULLETIN_PATH = "/ch-4115/martigny-verbier/{date}/"
+PAGE_PATHS = ("/healthz", "/", "/map/")
+TIMEOUT_SECONDS = 30
+
+# One fetch: (status, body). A transport error is status 0.
+Fetch = Callable[[str], tuple[int, str]]
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuse redirects, so a 301 or 302 reads as itself rather than as 200."""
+
+    def redirect_request(self, *args, **kwargs) -> None:  # type: ignore[no-untyped-def]
+        """Return None, which makes urllib raise the redirect as an HTTPError."""
+        return None
+
+
+def fetch(url: str) -> tuple[int, str]:
+    """GET a URL without following redirects.
+
+    Args:
+        url: The absolute URL.
+
+    Returns:
+        The status code and body; status 0 and the error text when the
+        request never got an HTTP answer.
+
+    """
+    opener = urllib.request.build_opener(_NoRedirect)
+    request = urllib.request.Request(  # noqa: S310 — the URL is built from an https base this script controls
+        url, headers={"User-Agent": "snowdesk-staging-smoke"}
+    )
+    try:
+        with opener.open(request, timeout=TIMEOUT_SECONDS) as response:
+            return response.status, response.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as error:
+        return error.code, ""
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        return 0, str(error)
+
+
+def bulletin_path(today: datetime.date) -> str:
+    """Return the dated bulletin page the smoke test reads.
+
+    Args:
+        today: Today's date in UTC.
+
+    Returns:
+        The path of yesterday's Martigny–Verbier bulletin.
+
+    """
+    return BULLETIN_PATH.format(date=(today - datetime.timedelta(days=1)).isoformat())
+
+
+def deployed_sha(base_url: str, get: Fetch = fetch) -> str | None:
+    """Return the commit staging reports in `/api/version`, or None.
+
+    Args:
+        base_url: The staging origin, no trailing slash.
+        get: The fetch function (a stub in tests).
+
+    Returns:
+        The `current` sha, or None when the endpoint fails or is unreadable.
+
+    """
+    status, body = get(f"{base_url}/api/version")
+    if status != 200:
+        return None
+    try:
+        current = json.loads(body).get("current")
+    except ValueError, AttributeError:
+        return None
+    return current if isinstance(current, str) else None
+
+
+def smoke(
+    sha: str,
+    base_url: str = DEFAULT_BASE_URL,
+    get: Fetch = fetch,
+    today: datetime.date | None = None,
+) -> list[str]:
+    """Run every check and return the failures.
+
+    Args:
+        sha: The commit staging must be running.
+        base_url: The staging origin, no trailing slash.
+        get: The fetch function (a stub in tests).
+        today: Today's date in UTC (fixed in tests).
+
+    Returns:
+        One line per failed check, naming its URL; empty when all pass.
+
+    """
+    today = today or datetime.datetime.now(datetime.UTC).date()
+    failures: list[str] = []
+    current = deployed_sha(base_url, get)
+    if current != sha:
+        failures.append(
+            f"{base_url}/api/version reports {current or 'nothing'}, expected {sha}"
+        )
+    for path in (*PAGE_PATHS, bulletin_path(today)):
+        url = f"{base_url}{path}"
+        status, _ = get(url)
+        if status != 200:
+            failures.append(f"{url} answered {status or 'no response'}, expected 200")
+    return failures
+
+
+def main(argv: list[str] | None = None, get: Fetch = fetch) -> int:
+    """Parse arguments, run the smoke test and report.
+
+    Args:
+        argv: Command-line arguments (sys.argv[1:] when None).
+        get: The fetch function (a stub in tests).
+
+    Returns:
+        The process exit code.
+
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("sha", help="the commit staging must be running")
+    parser.add_argument("--base-url", default=DEFAULT_BASE_URL)
+    args = parser.parse_args(argv)
+    base_url = args.base_url.rstrip("/")
+
+    failures = smoke(args.sha, base_url, get)
+    if failures:
+        print(f"Staging smoke test FAILED for {args.sha[:12]}:")
+        for line in failures:
+            print(f"  - {line}")
+        return 1
+    print(
+        f"Staging smoke test passed: {base_url} runs {args.sha[:12]} "
+        "and every page answers 200."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

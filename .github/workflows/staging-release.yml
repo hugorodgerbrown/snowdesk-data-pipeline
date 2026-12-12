@@ -1,0 +1,112 @@
+# .github/workflows/staging-release.yml — Ship to production once staging
+# passes its smoke test (SNOW-1639).
+#
+# Staging deploys each `main` commit once its checks pass (render.yaml,
+# `autoDeployTrigger: checksPass`). This workflow waits for that deploy,
+# smoke tests it with bin/staging-smoke, and on a pass opens and merges the
+# release PR, after which release-sync.yml and release.yml run as they do for
+# a release cut by hand. The decisions all live in bin/auto-release, which is
+# tested; this file only wires it up.
+#
+# It starts when "Python / Django" (ci.yml), the slowest of main's checks,
+# completes, not on the push itself: a runner waiting on CI is billed by the
+# minute and the deploy cannot start before CI is green anyway. A cancelled
+# or failed CI run starts nothing, and neither does a run superseded by a
+# newer push.
+#
+# Only the newest commit is released: bin/auto-release steps aside whenever
+# `main` has moved past its commit. The `wait` job has no concurrency group on
+# purpose. Runs start in the order CI finishes, which is not always commit
+# order, so a cancel-in-progress group could let an older commit's run cancel
+# a newer one's. The `release` job is in a group that never cancels, because
+# cancelling between opening the release PR and merging it would leave the PR
+# behind.
+#
+# The release job needs a GitHub App token (secrets RELEASE_APP_ID and
+# RELEASE_APP_PRIVATE_KEY; setup in docs/deployment.md, "Automatic
+# releases"). A PR opened or merged with GITHUB_TOKEN starts no workflows, so
+# the release PR's required checks would never report and the merged bump
+# would never reach release-sync.yml. Without the secrets the job says so and
+# ends green: the smoke test still runs and reports.
+
+name: Staging release
+
+on:
+  workflow_run:
+    workflows: ["Python / Django"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  wait:
+    name: Smoke test staging
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      proceed: ${{ steps.wait.outputs.proceed }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Wait for staging to run this commit, then smoke test it
+        id: wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/auto-release wait "${{ github.event.workflow_run.head_sha }}"
+
+  release:
+    name: Cut and merge the release
+    needs: wait
+    if: needs.wait.outputs.proceed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: auto-release
+      cancel-in-progress: false
+    env:
+      HAS_APP: ${{ secrets.RELEASE_APP_ID != '' && secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+    steps:
+      - name: No release App configured
+        if: env.HAS_APP != 'true'
+        run: >-
+          echo "::notice::RELEASE_APP_ID / RELEASE_APP_PRIVATE_KEY are not set, so
+          nothing is released. See docs/deployment.md, 'Automatic releases'."
+
+      - name: Mint the release App's token
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Check out the repository
+        if: env.HAS_APP == 'true'
+        uses: actions/checkout@v7
+        with:
+          # bin/cut-release reads the history since `release` and every tag.
+          fetch-depth: 0
+          # Pushes the release-vNN branch as the App, so its PR runs CI.
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Commit as the release App
+        if: env.HAS_APP == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "users/${SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+
+      - name: Open the release PR and merge it
+        if: env.HAS_APP == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bin/auto-release release "${{ github.event.workflow_run.head_sha }}"

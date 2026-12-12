@@ -1,0 +1,468 @@
+#!/usr/bin/env python3
+# bin/auto-release — ship a commit to production once staging passes its
+# smoke test (SNOW-1639).
+#
+# Staging deploys every merge to `main`. Production deploys when a release PR
+# (bin/cut-release) merges and release-sync.yml fast-forwards `release`. This
+# script joins the two, so a passing staging deploy releases itself. It is
+# the body of .github/workflows/staging-release.yml, which only mints the
+# GitHub App token and calls the two steps below; everything that decides
+# whether to ship lives here, where it is tested (tests/bin/test_auto_release.py).
+#
+#   bin/auto-release wait <sha>
+#       1. Stop if the commit changed VERSION: it is a release's own merge.
+#       2. Poll staging's /api/version until it runs <sha>. Stop if `main`
+#          moves on first ("superseded"): the newer commit's run takes over.
+#       3. Run bin/staging-smoke <sha>. A failure exits 1, so the run goes
+#          red and GitHub emails the repository owner.
+#       Writes proceed=true|false to GITHUB_OUTPUT.
+#
+#   bin/auto-release release <sha>
+#       4. Stop if `main` has moved on. Otherwise open the release PR with
+#          `bin/cut-release --commit --unsigned`.
+#       5. Until the PR merges: re-read `main`'s tip every poll, and step aside
+#          (close the PR, delete its branch) the moment it is not <sha>. Try
+#          the squash-merge, passing the PR's head sha so GitHub refuses if
+#          the PR has moved. The ruleset refuses the merge until the PR's
+#          required checks are green, so a refusal early on means "not yet";
+#          a failed check on the PR, or no merge within the time limit,
+#          leaves the PR open for a person and exits 1.
+#
+# Every "stop" exits 0 with a one-line reason: stepping aside is the normal
+# outcome when merges land close together, not a failure.
+#
+# Reads GITHUB_REPOSITORY and GH_TOKEN (the App installation token; a merge
+# made with GITHUB_TOKEN would start no workflows, so nothing after it would
+# run). docs/deployment.md, "Automatic releases", has the whole path.
+
+"""Release a commit once staging runs it and passes its smoke test."""
+
+# ruff: noqa: T201
+# CLI script — print() is the intended output channel.
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import subprocess  # noqa: S404 — runs gh, git and this repo's own bin scripts, argv lists only
+import sys
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+BIN = Path(__file__).resolve().parent
+STAGING_URL = "https://staging.snowdesk.info"
+
+STAGING_DEADLINE_SECONDS = 45 * 60
+MERGE_DEADLINE_SECONDS = 40 * 60
+POLL_SECONDS = 30
+
+# The files a release PR's merge changes, and nothing else.
+RELEASE_FILES = {"VERSION", "DEPLOY_STEPS"}
+# Check conclusions that mean the PR will never go green on its own.
+FAILED = {"failure", "cancelled", "timed_out", "action_required"}
+# bin/cut-release's refusal while the previous release is still syncing.
+IN_FLIGHT = "A release is already in flight"
+
+Runner = Callable[[Sequence[str]], subprocess.CompletedProcess[str]]
+
+
+def run_command(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    """Run one command and capture its output, never raising on exit status.
+
+    Args:
+        argv: Full argv, executable first. Always a list, never a shell line.
+
+    Returns:
+        The completed process, stdout and stderr as text.
+
+    """
+    return subprocess.run(  # noqa: S603 — argv list built here; no shell
+        list(argv), capture_output=True, text=True, check=False
+    )
+
+
+@dataclass
+class GitHub:
+    """The handful of GitHub REST calls this script makes, through `gh api`."""
+
+    repo: str
+    run: Runner = run_command
+
+    def _api(self, *args: str) -> Any:
+        """Call `gh api` and return the parsed JSON, or None on any failure.
+
+        Args:
+            *args: Arguments after `gh api`.
+
+        Returns:
+            The decoded response body, or None when gh failed.
+
+        """
+        result = self.run(["gh", "api", *args])
+        if result.returncode != 0:
+            logger.warning("gh api %s failed: %s", args[0], result.stderr.strip())
+            return None
+        try:
+            return json.loads(result.stdout or "null")
+        except ValueError:
+            return None
+
+    def main_tip(self) -> str | None:
+        """Return the sha `main` points at, or None when unreadable."""
+        ref = self._api(f"repos/{self.repo}/git/ref/heads/main")
+        return ref.get("object", {}).get("sha") if isinstance(ref, dict) else None
+
+    def changed_files(self, sha: str) -> set[str] | None:
+        """Return the paths a commit changed, or None when unreadable.
+
+        Args:
+            sha: The commit.
+
+        Returns:
+            The set of changed paths.
+
+        """
+        commit = self._api(f"repos/{self.repo}/commits/{sha}")
+        if not isinstance(commit, dict):
+            return None
+        return {f["filename"] for f in commit.get("files", [])}
+
+    def open_pr(self, branch: str) -> dict[str, Any] | None:
+        """Return the open PR whose head is `branch`, or None.
+
+        Args:
+            branch: The head branch name, in this repository.
+
+        Returns:
+            `{"number": int, "head_sha": str}`, or None.
+
+        """
+        owner = self.repo.split("/")[0]
+        pulls = self._api(f"repos/{self.repo}/pulls?state=open&head={owner}:{branch}")
+        if not pulls:
+            return None
+        return {"number": pulls[0]["number"], "head_sha": pulls[0]["head"]["sha"]}
+
+    def failed_checks(self, sha: str) -> list[str]:
+        """Return the names of check runs on `sha` that concluded in failure.
+
+        Args:
+            sha: The commit.
+
+        Returns:
+            Names of failed, cancelled or timed-out check runs.
+
+        """
+        body = self._api(f"repos/{self.repo}/commits/{sha}/check-runs?per_page=100")
+        runs = body.get("check_runs", []) if isinstance(body, dict) else []
+        return sorted({r["name"] for r in runs if r.get("conclusion") in FAILED})
+
+    def merge(self, number: int, head_sha: str) -> bool:
+        """Squash-merge a PR, only if its head is still `head_sha`.
+
+        Args:
+            number: The PR number.
+            head_sha: The head the merge must match.
+
+        Returns:
+            True when GitHub merged it.
+
+        """
+        body = self._api(
+            "-X",
+            "PUT",
+            f"repos/{self.repo}/pulls/{number}/merge",
+            "-f",
+            "merge_method=squash",
+            "-f",
+            f"sha={head_sha}",
+        )
+        return isinstance(body, dict) and bool(body.get("merged"))
+
+    def close(self, number: int, branch: str) -> None:
+        """Close a PR and delete its branch.
+
+        Args:
+            number: The PR number.
+            branch: Its head branch, deleted so the next cut-release is not refused.
+
+        """
+        self._api(
+            "-X", "PATCH", f"repos/{self.repo}/pulls/{number}", "-f", "state=closed"
+        )
+        self._api("-X", "DELETE", f"repos/{self.repo}/git/refs/heads/{branch}")
+
+
+@dataclass
+class Staging:
+    """Staging's version endpoint and smoke test, through bin/staging-smoke."""
+
+    run: Runner = run_command
+    base_url: str = STAGING_URL
+    _module: Any = field(default=None, repr=False)
+
+    def deployed_sha(self) -> str | None:
+        """Return the commit staging runs, or None when it does not answer."""
+        if self._module is None:
+            import importlib.machinery
+            import importlib.util
+
+            loader = importlib.machinery.SourceFileLoader(
+                "staging_smoke", str(BIN / "staging-smoke")
+            )
+            spec = importlib.util.spec_from_loader("staging_smoke", loader)
+            assert spec is not None  # noqa: S101 — a spec from an explicit loader is never None
+            self._module = importlib.util.module_from_spec(spec)
+            loader.exec_module(self._module)
+        return self._module.deployed_sha(self.base_url)
+
+    def smoke(self, sha: str) -> bool:
+        """Run bin/staging-smoke against `sha`, echoing its report.
+
+        Args:
+            sha: The commit staging must be running.
+
+        Returns:
+            True when every check passed.
+
+        """
+        result = self.run(
+            [
+                sys.executable,
+                str(BIN / "staging-smoke"),
+                sha,
+                "--base-url",
+                self.base_url,
+            ]
+        )
+        print(result.stdout, end="")
+        return result.returncode == 0
+
+
+@dataclass
+class Clock:
+    """Time and sleep, injectable so tests never wait."""
+
+    now: Callable[[], float] = time.monotonic
+    sleep: Callable[[float], None] = time.sleep
+
+
+def output(key: str, value: str) -> None:
+    """Write `key=value` to GITHUB_OUTPUT (stdout when unset).
+
+    Args:
+        key: The output name.
+        value: Its value.
+
+    """
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{key}={value}\n")
+    else:
+        print(f"{key}={value}")
+
+
+def wait(sha: str, gh: GitHub, staging: Staging, clock: Clock) -> int:
+    """Wait for staging to run `sha`, then smoke test it.
+
+    Args:
+        sha: The `main` commit to release.
+        gh: The GitHub client.
+        staging: The staging client.
+        clock: Time source.
+
+    Returns:
+        0 when it passed or stood aside (see the `proceed` output), 1 on failure.
+
+    """
+    files = gh.changed_files(sha)
+    if files is not None and "VERSION" in files and files <= RELEASE_FILES:
+        print(
+            f"{sha[:12]} is a release's own merge (it changes VERSION); "
+            "nothing to release."
+        )
+        output("proceed", "false")
+        return 0
+
+    deadline = clock.now() + STAGING_DEADLINE_SECONDS
+    while True:
+        tip = gh.main_tip()
+        if tip and tip != sha:
+            print(
+                f"Superseded: main moved on to {tip[:12]}; "
+                "that commit's run releases it."
+            )
+            output("proceed", "false")
+            return 0
+        if staging.deployed_sha() == sha:
+            break
+        if clock.now() >= deadline:
+            print(
+                f"Staging did not start running {sha[:12]} within "
+                f"{STAGING_DEADLINE_SECONDS // 60} minutes."
+            )
+            output("proceed", "false")
+            return 1
+        clock.sleep(POLL_SECONDS)
+
+    if not staging.smoke(sha):
+        output("proceed", "false")
+        return 1
+    output("proceed", "true")
+    return 0
+
+
+def release_branch(cut_output: str) -> str | None:
+    """Find the `release-vNN` branch name in bin/cut-release's output.
+
+    Args:
+        cut_output: Its stdout.
+
+    Returns:
+        The branch, or None when the script printed none.
+
+    """
+    for line in cut_output.splitlines():
+        if line.startswith("Branch:"):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
+def _short(sha: str | None) -> str:
+    """Return the first 12 characters of a sha, or "unknown"."""
+    return (sha or "unknown")[:12]
+
+
+def cut_release(
+    sha: str, gh: GitHub, clock: Clock, run: Runner
+) -> subprocess.CompletedProcess[str] | int:
+    """Run bin/cut-release while `main` is still `sha`.
+
+    Args:
+        sha: The smoke-tested `main` commit.
+        gh: The GitHub client.
+        clock: Time source.
+        run: Runs bin/cut-release.
+
+    Returns:
+        The successful run, or the exit code to stop with.
+
+    """
+    deadline = clock.now() + MERGE_DEADLINE_SECONDS
+    while True:
+        tip = gh.main_tip()
+        if tip and tip != sha:
+            print(f"Superseded: main is at {_short(tip)}, not {_short(sha)}.")
+            return 0
+        if tip is None:
+            # An unreadable tip is not a newer commit: ask again.
+            if clock.now() >= deadline:
+                return 1
+            clock.sleep(POLL_SECONDS)
+            continue
+        cut = run([str(BIN / "cut-release"), "--commit", "--unsigned"])
+        print(cut.stdout, end="")
+        if cut.returncode == 0:
+            return cut
+        print(cut.stderr, end="", file=sys.stderr)
+        # The previous release merged and its sync has not finished; it will
+        # within minutes, so wait for it rather than fail.
+        if IN_FLIGHT not in cut.stderr or clock.now() >= deadline:
+            return 1
+        clock.sleep(POLL_SECONDS)
+
+
+def merge_while_current(
+    sha: str, number: int, head: str, branch: str, gh: GitHub, clock: Clock
+) -> int:
+    """Merge PR `number` once it may, stepping aside if `main` moves.
+
+    Args:
+        sha: The smoke-tested `main` commit.
+        number: The release PR.
+        head: Its head sha, which the merge must match.
+        branch: Its head branch, deleted when stepping aside.
+        gh: The GitHub client.
+        clock: Time source.
+
+    Returns:
+        0 when merged or stood aside, 1 when a person is needed.
+
+    """
+    deadline = clock.now() + MERGE_DEADLINE_SECONDS
+    while True:
+        tip = gh.main_tip()
+        if tip and tip != sha:
+            print(f"Superseded: main is at {_short(tip)}. Closing PR #{number}.")
+            gh.close(number, branch)
+            return 0
+        # An unreadable tip is not a newer commit, and not proof that main
+        # is still this one either: never merge on it, ask again next poll.
+        if tip == sha and gh.merge(number, head):
+            print(f"Merged release PR #{number}; release sync ships it.")
+            return 0
+        failed = gh.failed_checks(head)
+        if failed:
+            print(f"PR #{number} failed {', '.join(failed)}; left open for a person.")
+            return 1
+        if clock.now() >= deadline:
+            print(f"PR #{number} did not merge in time; left open for a person.")
+            return 1
+        clock.sleep(POLL_SECONDS)
+
+
+def release(sha: str, gh: GitHub, clock: Clock, run: Runner = run_command) -> int:
+    """Open the release PR for `sha` and merge it while `main` still is `sha`.
+
+    Args:
+        sha: The smoke-tested `main` commit.
+        gh: The GitHub client.
+        clock: Time source.
+        run: Runs bin/cut-release.
+
+    Returns:
+        0 when merged or stood aside, 1 when a person is needed.
+
+    """
+    cut = cut_release(sha, gh, clock, run)
+    if isinstance(cut, int):
+        return cut
+    branch = release_branch(cut.stdout)
+    pr = gh.open_pr(branch) if branch else None
+    if branch is None or pr is None:
+        print("cut-release opened no release PR; nothing to merge.")
+        return 0 if "nothing to release" in cut.stdout else 1
+    return merge_while_current(sha, pr["number"], pr["head_sha"], branch, gh, clock)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Dispatch `wait <sha>` or `release <sha>`.
+
+    Args:
+        argv: Command-line arguments (sys.argv[1:] when None).
+
+    Returns:
+        The process exit code.
+
+    """
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 2 or args[0] not in {"wait", "release"}:
+        print("Usage: bin/auto-release wait|release <sha>", file=sys.stderr)
+        return 64
+    step, sha = args
+    gh = GitHub(os.environ["GITHUB_REPOSITORY"])
+    if step == "wait":
+        return wait(sha, gh, Staging(), Clock())
+    return release(sha, gh, Clock())
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    sys.exit(main())

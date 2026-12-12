@@ -41,17 +41,25 @@
 # Usage:
 #   bin/cut-release            # dry run: print the version, tickets and body
 #   bin/cut-release --commit   # push the branch and open the release PR
+#   bin/cut-release --commit --unsigned
+#                              # the same, without signing the bump commit:
+#                              # for bin/auto-release in CI, which has no GPG
+#                              # key. The squash-merge GitHub makes of the PR
+#                              # is signed by GitHub, so `main` still gets a
+#                              # signed commit (SNOW-1639).
 #
 # Requires git and gh, both authenticated against a push-authorised `origin`.
 
 set -euo pipefail
 
 COMMIT=0
+SIGN=1
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --commit) COMMIT=1 ;;
+        --unsigned) SIGN=0 ;;
         *)
-            echo "Usage: $0 [--commit]" >&2
+            echo "Usage: $0 [--commit] [--unsigned]" >&2
             exit 64  # EX_USAGE
             ;;
     esac
@@ -325,10 +333,14 @@ git update-index --add --cacheinfo "100644,${STEPS_BLOB},DEPLOY_STEPS"
 TREE="$(git write-tree)"
 unset GIT_INDEX_FILE
 
+SIGN_FLAG=()
+if [[ "$SIGN" -eq 1 ]]; then
+    SIGN_FLAG=(-S)
+fi
 NEW_COMMIT="$(
     GIT_AUTHOR_NAME="Claude" \
     GIT_AUTHOR_EMAIL="noreply@anthropic.com" \
-    git commit-tree -S "$TREE" -p "$MAIN_SHA" -m "$COMMIT_MSG"
+    git commit-tree "${SIGN_FLAG[@]}" "$TREE" -p "$MAIN_SHA" -m "$COMMIT_MSG"
 )"
 
 echo "Pushing ${NEW_COMMIT:0:12} to ${BRANCH}…"
