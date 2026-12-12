@@ -1,7 +1,7 @@
 # .github/workflows/staging-release.yml — Ship to production once staging
 # passes its smoke test (SNOW-1639).
 #
-# Every few minutes, `bin/auto-release check` looks at `main`'s tip. Once
+# Every hour, `bin/auto-release check` looks at `main`'s tip. Once
 # staging runs it (render.yaml deploys each green commit, `autoDeployTrigger:
 # checksPass`), it smoke tests staging with bin/staging-smoke, once per
 # commit, and records the result as the commit status "Staging smoke test".
@@ -15,10 +15,13 @@
 # very commit Render is waiting to see go green: each would wait for the
 # other. A scheduled run that finds nothing to do ends in seconds, so it
 # never holds up a deploy. Only the newest commit is ever looked at, so
-# merges close together make one release. The hours skip the night (UTC),
-# when nobody merges; each run costs a billed minute
-# (docs/decisions/ci-jobs-are-billed-by-the-whole-minute.md). A merge late
-# in the evening ships at 05:03 UTC, or on a manual dispatch.
+# merges close together make one release. Hourly, because each run costs a
+# billed minute (docs/decisions/ci-jobs-are-billed-by-the-whole-minute.md)
+# and Hugo chose a release within the hour over a faster, costlier schedule.
+#
+# Deploy now: Actions → Staging release → Run workflow. It does the same
+# check at once; it still releases only a tip staging already runs and that
+# passes the smoke test.
 #
 # The release step needs a GitHub App token (secrets RELEASE_APP_ID and
 # RELEASE_APP_PRIVATE_KEY; setup in docs/deployment.md, "Automatic
@@ -31,7 +34,7 @@ name: Staging release
 
 on:
   schedule:
-    - cron: "3-59/10 5-22 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:

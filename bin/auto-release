@@ -9,7 +9,7 @@
 # GitHub App token and calls the two steps below; everything that decides
 # whether to ship lives here, where it is tested (tests/bin/test_auto_release.py).
 #
-#   bin/auto-release check          (every few minutes, on a schedule)
+#   bin/auto-release check          (hourly, or Run workflow to deploy now)
 #       Looks at `main`'s tip and does nothing unless all of these hold:
 #       production does not run it yet; it is not a release's own merge (a
 #       VERSION-only diff); staging runs it; no release PR is open; and its

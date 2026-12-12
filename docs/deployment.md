@@ -426,8 +426,11 @@ merge to main ─▶ CI green ─▶ staging deploys ─▶ bin/staging-smoke �
                                               nothing ships           ─▶ production
 ```
 
-The workflow runs every ten minutes from 05:03 to 22:53 UTC (and on a manual
-**Run workflow**). It hands everything to [`bin/auto-release`](../bin/auto-release):
+The workflow runs every hour, at minute 17 (UTC). **To deploy now:** Actions →
+**Staging release** → **Run workflow**. A manual run does the same check at
+once, so it still ships only a commit that staging already runs and that
+passes the smoke test. It hands everything to
+[`bin/auto-release`](../bin/auto-release):
 
 1. **`check` looks at `main`'s tip and never waits.** It does nothing unless
    all of these hold: production does not run the tip yet, the tip is not a

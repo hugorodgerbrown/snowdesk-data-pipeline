@@ -27,7 +27,7 @@ check, against the real deploy and the real database, so it joins them rather
 than contradicting them. Every other suite still belongs on the feature PR or a
 schedule.
 
-**A schedule, not an event.** Every ten minutes from 05:03 to 22:53 UTC,
+**A schedule, not an event.** Every hour, at minute 17,
 `bin/auto-release check` looks at `main`'s tip. If staging runs it,
 production does not, it is not a release's own merge, no release PR is open
 and it has not failed before, it is smoke tested once and the result is
@@ -37,10 +37,11 @@ finished a deploy. A job that waited for one would hold a check on the very
 commit Render waits to see go green (`autoDeployTrigger: checksPass`), and
 each would wait for the other: Codex caught this on the PR. A run with
 nothing to do ends in seconds, so it never holds up a deploy. **Cost:** a
-release follows a staging deploy by up to ten minutes plus GitHub's schedule
-lag, and about 110 billed minutes a day
+release follows a staging deploy by up to an hour plus GitHub's schedule lag,
+for about 24 billed minutes a day
 ([ci-jobs-are-billed-by-the-whole-minute](ci-jobs-are-billed-by-the-whole-minute.md)).
-A merge after 23:00 UTC ships at 05:03, or on a manual dispatch.
+Hugo chose hourly (12 December 2026), with **Run workflow** on the Actions
+tab as "deploy now".
 
 **Newest commit only.** Only the tip is ever looked at, so merges close
 together make one release. Once the release PR is open, the tip is read on
