@@ -21,7 +21,7 @@ meta:
   name: snowdesk
   version: 1
   status: current
-  last_reviewed: 2026-12-10
+  last_reviewed: 2026-12-12
   owner: Hugo
   sources:
     - snowdesk-data-pipeline @ 53e8de5 (models, docs/glossary.md, docs/decisions/)
@@ -257,7 +257,7 @@ concepts:
     note: Fetched only for fetched() (curated) locations. Anything else — a listed place or an uncurated resort included — borrows one.
 
   ForecastRecord:
-    is: What one run of the weather forecast for one Location or one GridPoint said about one day ahead, reduced to six daily numbers (new snow, rain, lowest freezing level, minimum temperature, strongest gust, main wind direction). A GridPoint's also keeps the wind at about 3,000 m and 9,000 m. A live record is kept a year from its run; a backfilled one for good, so a storm's lead time and persistence can be measured.
+    is: What one run of the weather forecast for one Location or one GridPoint said about one day ahead, reduced to eight daily numbers (new snow, rain, lowest and highest freezing level, minimum and maximum temperature, strongest gust, main wind direction). A GridPoint's also keeps the wind at about 3,000 m and 9,000 m. A live record is kept a year from its run; a backfilled one for good, so a storm's lead time and persistence can be measured.
     code: apps.weather.models.ForecastRecord (location or grid_point, forecast_on, observed_on, source)
     facets:
       source: LIVE (a fetch wrote it) | BACKFILL (backfill_forecast_history bought it from Open-Meteo's Previous Runs API, SNOW-1646)
