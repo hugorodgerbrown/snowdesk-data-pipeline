@@ -1,8 +1,12 @@
 """
-tests/suunto/test_models.py — The SuuntoConnection model (SNOW-1535).
+tests/suunto/test_models.py — The Suunto models (SNOW-1535, SNOW-1652).
 
-The model kit (queryset, ``to_string``, ordering) and the encryption round
-trip: a token goes in through the property and is stored as ciphertext.
+SuuntoConnection: the model kit (queryset, ``to_string``, ordering), the
+encryption round trip, the workout import's field defaults and the unique
+non-blank username.
+
+SuuntoImportedWorkout: the model kit, one row per (user, workout key), its
+factory, and the row outliving its trip.
 """
 
 from __future__ import annotations
@@ -14,9 +18,12 @@ from django.contrib.auth.models import AnonymousUser
 from django.db import IntegrityError
 from django.utils import timezone
 
-from apps.suunto.models import SuuntoConnection
+from apps.suunto.models import SuuntoConnection, SuuntoImportedWorkout
 from tests.factories import UserFactory
-from tests.suunto.factories import SuuntoConnectionFactory
+from tests.suunto.factories import (
+    SuuntoConnectionFactory,
+    SuuntoImportedWorkoutFactory,
+)
 
 
 @pytest.mark.django_db
@@ -93,3 +100,62 @@ class TestModelKit:
         connection = SuuntoConnectionFactory.create()
         connection.user.delete()
         assert not SuuntoConnection.objects.exists()
+
+
+@pytest.mark.django_db
+class TestWorkoutImportFields:
+    """SNOW-1652: the switch is off and nothing has arrived by default."""
+
+    def test_the_defaults(self) -> None:
+        connection = SuuntoConnectionFactory.create()
+        assert connection.import_enabled is False
+        assert connection.import_since is None
+        assert connection.last_imported_at is None
+
+    def test_a_username_belongs_to_one_connection(self) -> None:
+        SuuntoConnectionFactory.create(username="hugo860611")
+        with pytest.raises(IntegrityError):
+            SuuntoConnectionFactory.create(username="hugo860611")
+
+    def test_a_blank_username_may_repeat(self) -> None:
+        SuuntoConnectionFactory.create(username="")
+        SuuntoConnectionFactory.create(username="")
+        assert SuuntoConnection.objects.filter(username="").count() == 2
+
+
+@pytest.mark.django_db
+class TestSuuntoImportedWorkout:
+    """SNOW-1652: the ledger of workouts already brought in."""
+
+    def test_the_factory_links_a_tour_of_the_same_reader(self) -> None:
+        row = SuuntoImportedWorkoutFactory.create()
+        assert row.trip is not None
+        assert row.trip.created_by_id == row.user_id
+        assert row.trip.started_at is not None
+
+    def test_one_row_per_user_and_key(self) -> None:
+        row = SuuntoImportedWorkoutFactory.create(workout_key="abc")
+        with pytest.raises(IntegrityError):
+            SuuntoImportedWorkoutFactory.create(user=row.user, workout_key="abc")
+
+    def test_another_reader_may_hold_the_same_key(self) -> None:
+        SuuntoImportedWorkoutFactory.create(workout_key="abc")
+        SuuntoImportedWorkoutFactory.create(workout_key="abc")
+        assert SuuntoImportedWorkout.objects.filter(workout_key="abc").count() == 2
+
+    def test_the_row_outlives_its_trip(self) -> None:
+        row = SuuntoImportedWorkoutFactory.create()
+        row.trip.delete()
+        row.refresh_from_db()
+        assert row.trip is None
+
+    def test_for_user(self) -> None:
+        mine = SuuntoImportedWorkoutFactory.create()
+        SuuntoImportedWorkoutFactory.create()
+        assert list(SuuntoImportedWorkout.objects.for_user(mine.user)) == [mine]
+        assert not SuuntoImportedWorkout.objects.for_user(AnonymousUser()).exists()
+
+    def test_to_string_and_ordering(self) -> None:
+        row = SuuntoImportedWorkoutFactory.create(workout_key="abc")
+        assert str(row) == f"SuuntoImportedWorkout({row.user_id}, abc)"
+        assert SuuntoImportedWorkout._meta.ordering == ["-created_at"]
