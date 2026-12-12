@@ -60,7 +60,7 @@
  *
  * ## Exports (frozen `self.pwaStormMapCore`)
  *
- *   DAY_EVENT, LAYERS, FIT_PADDING, HIDDEN_BASEMAP_LABELS
+ *   DAY_EVENT, LAYERS, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
@@ -68,6 +68,7 @@
  *   addLayers(map, layers, borders, colours, day) → adds them all
  *   showDay(map, day)            → filters the dots to a day
  *   hideBasemapLabels(map)       → hides the country and boundary labels
+ *   setFade(map, percent)        → lays or sets the white veil over the tiles
  *   mapOptions(container, style, bounds) → the Map constructor's options
  *   init(doc)                    → draws the map; the map, or null
  *
@@ -88,6 +89,20 @@
     outline: 'storm-outline',
     label: 'storm-outline-label',
     border: 'storm-border',
+    fade: 'storm-fade',
+  });
+
+  /** Where the map fade slider's setting is kept, as a percentage. */
+  var FADE_KEY = 'snowdesk:storm-map-fade';
+
+  /** A box over the whole drawn world, for the white veil that fades the tiles. */
+  var FADE_BOX = Object.freeze({
+    type: 'Feature',
+    properties: {},
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]],
+    },
   });
 
   /** Padding round the points when the map frames them, in px. */
@@ -358,6 +373,62 @@
   }
 
   /**
+   * The slider's stored fade, as a percentage, or null when none is kept
+   * (or storage is refused).
+   *
+   * @returns {?number}
+   */
+  function storedFade() {
+    try {
+      var raw = self.localStorage.getItem(FADE_KEY);
+      var value = raw === null ? NaN : Number(raw);
+      return isNaN(value) ? null : value;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /**
+   * Keep the slider's fade for the next visit. Storage refused: nothing kept.
+   *
+   * @param {number} percent
+   */
+  function storeFade(percent) {
+    try {
+      self.localStorage.setItem(FADE_KEY, String(percent));
+    } catch (error) {
+      // Private mode or storage off: the fade lasts this visit only.
+    }
+  }
+
+  /**
+   * Lay the white veil over the tiles, under the borders and dots, or set
+   * how opaque it is.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {number} percent 0 (tiles as they are) to 85.
+   */
+  function setFade(map, percent) {
+    var opacity = Math.max(0, Math.min(percent, 100)) / 100;
+    if (map.getLayer(LAYERS.fade)) {
+      map.setPaintProperty(LAYERS.fade, 'fill-opacity', opacity);
+      return;
+    }
+    if (!map.getLayer(LAYERS.dots)) return;
+    map.addSource(LAYERS.fade, { type: 'geojson', data: FADE_BOX });
+    var below = map.getLayer(LAYERS.border) ? LAYERS.border : LAYERS.dots;
+    map.addLayer(
+      {
+        id: LAYERS.fade,
+        type: 'fill',
+        source: LAYERS.fade,
+        paint: { 'fill-color': WHITE, 'fill-opacity': opacity },
+      },
+      below,
+    );
+  }
+
+  /**
    * Draw the storm map, if the page has one and MapLibre is loaded.
    *
    * @param {Document} doc
@@ -384,6 +455,7 @@
     if (typeof attach === 'function') attach(map, root);
 
     var shown = /** @type {HTMLElement} */ (root);
+    var fade = /** @type {?HTMLInputElement} */ (root.querySelector('[data-storm-map-fade]'));
     var surface = /** @type {Element} */ (root.closest('.map-surface-light') || root);
     map.on('styledata', function () {
       hideBasemapLabels(map);
@@ -396,7 +468,17 @@
         readColours(surface),
         shown.getAttribute('data-shown-day'),
       );
+      if (fade) setFade(map, Number(fade.value));
     });
+    if (fade) {
+      var kept = storedFade();
+      if (kept !== null) fade.value = String(kept);
+      fade.addEventListener('input', function () {
+        var input = /** @type {HTMLInputElement} */ (fade);
+        setFade(map, Number(input.value));
+        storeFade(Number(input.value));
+      });
+    }
 
     root.addEventListener(DAY_EVENT, function (event) {
       var detail = /** @type {CustomEvent} */ (event).detail;
@@ -425,6 +507,8 @@
     addLayers: addLayers,
     showDay: showDay,
     hideBasemapLabels: hideBasemapLabels,
+    setFade: setFade,
+    FADE_KEY: FADE_KEY,
     mapOptions: mapOptions,
     init: init,
   });

@@ -38,6 +38,7 @@ describe('storm_map', () => {
   });
 
   afterEach(() => {
+    self.localStorage.clear();
     delete self.maplibregl;
     delete self.pwaBeyondSwitzerlandAttach;
     document.body.innerHTML = '';
@@ -98,6 +99,7 @@ describe('storm_map', () => {
     const map = core.init(document);
     map.fire('load');
     expect(map.layers.map((each) => each.id)).toEqual([
+      'storm-fade',
       'storm-border',
       'storm-dots',
       'storm-outline-casing',
@@ -108,7 +110,7 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('load');
-    expect(map.layers).toHaveLength(5); // added once
+    expect(map.layers).toHaveLength(6); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -153,6 +155,32 @@ describe('storm_map', () => {
     expect(map.getLayoutProperty('boundary_label_l', 'visibility')).toBe('none');
     expect(map.getLayoutProperty('place_city', 'visibility')).toBeUndefined();
     expect(map.getLayoutProperty('boundary_country', 'visibility')).toBeUndefined();
+  });
+
+  it('fades the tiles under the borders and dots, 40% at first', () => {
+    const map = core.init(document);
+    map.fire('load');
+    const ids = map.layers.map((each) => each.id);
+    expect(ids.indexOf('storm-fade')).toBe(ids.indexOf('storm-border') - 1);
+    expect(layer(map, 'storm-fade').paint).toEqual({ 'fill-color': '#ffffff', 'fill-opacity': 0.4 });
+  });
+
+  it('sets the fade from the slider and keeps it for the next visit', () => {
+    const map = core.init(document);
+    map.fire('load');
+    const slider = /** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]'));
+    slider.value = '70';
+    slider.dispatchEvent(new Event('input'));
+    expect(layer(map, 'storm-fade').paint['fill-opacity']).toBe(0.7);
+    expect(self.localStorage.getItem(core.FADE_KEY)).toBe('70');
+  });
+
+  it('opens at the kept fade', () => {
+    self.localStorage.setItem(core.FADE_KEY, '0');
+    const map = core.init(document);
+    map.fire('load');
+    expect(layer(map, 'storm-fade').paint['fill-opacity']).toBe(0);
+    expect(/** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]')).value).toBe('0');
   });
 
   it('filters the dots to the day storm_days.js shows', () => {

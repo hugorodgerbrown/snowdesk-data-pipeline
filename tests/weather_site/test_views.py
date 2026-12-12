@@ -282,6 +282,15 @@ class TestPage:
         """Without wind readings the line is left out."""
         assert 'data-testid="map-wind"' not in staff.get("/").content.decode()
 
+    def test_the_map_has_a_fade_slider(self, staff: Client, stormy_run: None) -> None:
+        """The map carries the fade slider, 0 to 85, at 40 until moved."""
+        html = staff.get("/").content.decode()
+        assert re.search(
+            r'type="range"[^>]*min="0"[^>]*max="85"[^>]*value="40"[^>]*data-storm-map-fade',
+            html,
+            re.DOTALL,
+        )
+
     def test_l4_borders_with_no_switches(self, staff: Client, stormy_run: None) -> None:
         """The map gets the L4 borders as one collection, and no border switches."""
         html = staff.get("/").content.decode()
