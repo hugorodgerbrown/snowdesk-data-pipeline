@@ -370,6 +370,9 @@ def _content_length(request: HttpRequest) -> int:
         return 0
 
 
+# Suunto's server posts the notification with no session and no CSRF token;
+# the HMAC signature over the raw body is the authentication.
+# nosemgrep: python.django.security.audit.csrf-exempt.no-csrf-exempt
 @csrf_exempt
 @require_POST
 @ratelimit(key="ip", rate=_WEBHOOK_RATE, method="POST", block=False)
