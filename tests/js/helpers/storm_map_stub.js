@@ -67,8 +67,10 @@ export function fakeMaplibre() {
     addSource(id, source) {
       this.sources[id] = source;
     }
-    addLayer(layer) {
-      this.layers.push(layer);
+    addLayer(layer, beforeId) {
+      const at = beforeId ? this.layers.findIndex((each) => each.id === beforeId) : -1;
+      if (at >= 0) this.layers.splice(at, 0, layer);
+      else this.layers.push(layer);
       if (layer.layout && layer.layout.visibility) {
         this.layout[`${layer.id}.visibility`] = layer.layout.visibility;
       }
@@ -88,6 +90,9 @@ export function fakeMaplibre() {
     }
     setFilter(id, filter) {
       this.filters[id] = filter;
+    }
+    setPaintProperty(id, name, value) {
+      this.getLayer(id).paint[name] = value;
     }
   }
   class FakeNavigationControl {
@@ -146,6 +151,7 @@ export function renderStormMap(doc, { days, shown, layers }) {
       <div data-storm-map-canvas></div>
       <svg data-testid="wind-overlay">${arrows}</svg>
       <button type="button" data-storm-map-reset></button>
+      <input type="range" min="0" max="85" step="5" value="40" data-storm-map-fade>
     </div>
     <script id="storm-map-layers" type="application/json">${JSON.stringify(payload)}</script>
     <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>`;
