@@ -56,9 +56,7 @@ def test_the_newest_connection_for_a_username_is_kept() -> None:
     new = _migrate(AFTER).loader.project_state(AFTER).apps
 
     kept = set(
-        new.get_model("suunto", "SuuntoConnection").objects.values_list(
-            "pk", flat=True
-        )
+        new.get_model("suunto", "SuuntoConnection").objects.values_list("pk", flat=True)
     )
     assert kept == {newer.pk, blank_a.pk, blank_b.pk}
     new.get_model("suunto", "SuuntoConnection").objects.all().delete()
