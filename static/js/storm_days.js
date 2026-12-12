@@ -3,22 +3,26 @@
  * static/js/storm_days.js — switch the storm page's map between days at once
  * (SNOW-1661).
  *
- * The storm page (templates/weather_site/_storm_map.html) draws every day of
- * the run into the map, each day's dots, wind arrows and wind line in its own
- * [data-map-day] layer, all but the shown one ``hidden``. A click on any
- * [data-day-link] — a day tab or a country card's day line — shows that day's
- * layers, moves aria-current="date" to its tab, points the forecast arrows
- * at the same day, sets the map's viewBox and label from the day's layer,
- * and pushes the link's URL, so the address bar, Back and a shared link all
- * name the day. Nothing is fetched.
+ * The storm page (templates/weather_site/_storm_map.html) holds every day of
+ * the run: each day's wind line and wind arrows in its own [data-map-day]
+ * element, all but the shown one ``hidden``, and every day's dots in the
+ * map's one dots layer (SNOW-1665). A click on any [data-day-link] — a day
+ * tab or a country card's day line — shows that day's wind, moves
+ * aria-current="date" to its tab, points the forecast arrows at the same
+ * day, sets the map's label from the day's arrow layer, sets the map root's
+ * data-shown-day and dispatches DAY_EVENT on it, so storm_map.js filters
+ * the dots to the day, and pushes the link's URL, so the address bar, Back
+ * and a shared link all name the day. Nothing is fetched, and the camera is
+ * left where the reader put it.
  *
  * Without this script each link is a plain link to the full page for its day.
  * A modified click (new tab, new window) is left to the browser.
  *
  * Markup contract:
- *   [data-storm-map]          the map's <svg>.
- *   [data-map-day="YYYY-MM-DD"]  a day's layers; the one inside the svg also
- *                             carries data-view-box and data-label.
+ *   [data-storm-map]          the map's root; its data-shown-day names the
+ *                             shown day, and it hears DAY_EVENT.
+ *   [data-map-day="YYYY-MM-DD"]  a day's wind; the arrow layer inside the
+ *                             map root also carries data-label.
  *   [data-day-link="YYYY-MM-DD"]  a link that shows that day; the day tabs
  *                             also carry data-testid="day-tab".
  *   [data-run-link]           an earlier or later forecast's arrow; its
@@ -30,16 +34,19 @@
 (function () {
   'use strict';
 
+  /** The event storm_map.js hears on the map root: `detail.day` is shown. */
+  var DAY_EVENT = 'storm-map:day';
+
   /**
-   * Show one day: its layers, its tab, its viewBox and label.
+   * Show one day: its wind, its tab, its label and its dots.
    *
    * @param {string} day The day, as YYYY-MM-DD.
    * @returns {boolean} Whether the page holds that day.
    */
   function show(day) {
-    var svg = document.querySelector('[data-storm-map]');
-    if (!svg) return false;
-    var layer = svg.querySelector('[data-map-day="' + day + '"]');
+    var root = document.querySelector('[data-storm-map]');
+    if (!root) return false;
+    var layer = root.querySelector('[data-map-day="' + day + '"]');
     if (!layer) return false;
     document.querySelectorAll('[data-map-day]').forEach(function (each) {
       each.toggleAttribute('hidden', each.getAttribute('data-map-day') !== day);
@@ -58,10 +65,10 @@
       url.searchParams.set('day', day);
       link.setAttribute('href', url.pathname + url.search);
     });
-    var box = layer.getAttribute('data-view-box');
-    if (box) svg.setAttribute('viewBox', box);
     var label = layer.getAttribute('data-label');
-    if (label) svg.setAttribute('aria-label', label);
+    if (label) root.setAttribute('aria-label', label);
+    root.setAttribute('data-shown-day', day);
+    root.dispatchEvent(new CustomEvent(DAY_EVENT, { detail: { day: day } }));
     return true;
   }
 

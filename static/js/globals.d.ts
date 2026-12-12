@@ -672,6 +672,10 @@ interface Window {
   pwaResortMapCore: any;
   /** SNOW-1627: static/js/resort_share.js — the resort page's Share button. */
   pwaResortShareCore: any;
+  /** SNOW-1665: static/js/storm_map.js — the storm page's map on the winter basemap. */
+  pwaStormMapCore: any;
+  /** SNOW-1665: the storm page's MapLibre map, for the browser test and the console. */
+  pwaStormMap?: any;
   /** static/js/row_rename_commit.js — commit a panel row's inline rename. */
   pwaRowRenameCommit: {
     handleClick(event: Event, options: {
