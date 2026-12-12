@@ -387,6 +387,7 @@
     var attach = /** @type {any} */ (self).pwaBeyondSwitzerlandAttach;
     if (typeof attach === 'function') attach(map, root);
 
+    var shown = /** @type {HTMLElement} */ (root);
     var surface = /** @type {Element} */ (root.closest('.map-surface-light') || root);
     map.on('styledata', function () {
       hideBasemapLabels(map);
@@ -398,7 +399,7 @@
         borders,
         readColours(surface),
         readToggles(doc),
-        root.getAttribute('data-shown-day'),
+        shown.getAttribute('data-shown-day'),
       );
     });
 
