@@ -16,6 +16,10 @@ SNOW-1646: a backfilled record's run is its day less its lead and its
 source is ``BACKFILL``; leads 1–6 carry no freezing level or pressure-level
 wind; a live record is never overwritten; a re-run writes nothing; and the
 prune spares backfilled records while still pruning old live ones.
+
+SNOW-1664: each record keeps the day's high temperature and highest
+freezing level too; a resort's high is its daily maximum, a grid point's
+the hours'.
 """
 
 from __future__ import annotations
@@ -71,6 +75,7 @@ class Row:
         self.observed_on = fields.get("observed_on", DAY)
         self.snowfall_sum = fields.get("snowfall_sum")
         self.temperature_2m_min = fields.get("temperature_2m_min")
+        self.temperature_2m_max = fields.get("temperature_2m_max")
         self.wind_gusts_10m_max = fields.get("wind_gusts_10m_max")
 
 
@@ -85,6 +90,16 @@ class TestSummariseDay:
         assert summary.snowfall_cm == 31.0
         assert summary.temperature_min_c == -7.5
         assert summary.gust_max_kmh == 62.0
+
+    def test_the_high_is_the_days_maximum(self) -> None:
+        """The high temperature is the row's daily maximum, not the hours'."""
+        row = Row(hours(temperature_2m=[-4.0, 9.0]), temperature_2m_max=3.5)
+        assert summarise_day(row).temperature_max_c == 3.5  # type: ignore[arg-type]
+
+    def test_highest_freezing_level_comes_from_the_hours(self) -> None:
+        """The highest hourly freezing level, skipping missing hours."""
+        row = Row(hours(freezing_level_height=[1900.0, None, 2740.0]))
+        assert summarise_day(row).freezing_level_max_m == 2740.0  # type: ignore[arg-type]
 
     def test_vector_mean_of_350_and_10_is_north(self) -> None:
         """Directions either side of north average to north, not south."""
@@ -124,6 +139,8 @@ class TestSummariseDay:
         assert summary.wind_direction_deg is None
         assert summary.snowfall_cm is None
         assert summary.temperature_min_c is None
+        assert summary.temperature_max_c is None
+        assert summary.freezing_level_max_m is None
         assert summary.gust_max_kmh is None
 
     def test_hours_without_the_inputs_give_null(self) -> None:
@@ -301,8 +318,27 @@ class TestSummariseHours:
         assert summary.temperature_min_c == -8.5
         assert summary.gust_max_kmh == 72.0
         assert summary.freezing_level_min_m == 1200.0
+        assert summary.temperature_max_c == -3.0
+        assert summary.freezing_level_max_m == 1500.0
         # 2 − 1.25/0.7 ≈ 0.21; 4 − 2.5/0.7 ≈ 0.43; 1 − 0 = 1.
         assert summary.rain_mm == pytest.approx(1.64, abs=0.01)
+
+    def test_highs_skip_null_hours(self) -> None:
+        """The high and the highest freezing level skip hours without them."""
+        entries = hours(
+            temperature_2m=[None, 2.5, -1.0],
+            freezing_level_height=[2900.0, None, 2100.0],
+        )
+        summary = summarise_hours(DAY, entries)
+        assert summary.temperature_max_c == 2.5
+        assert summary.freezing_level_max_m == 2900.0
+
+    def test_highs_are_none_when_every_hour_lacks_them(self) -> None:
+        """No hour with a temperature or a freezing level gives None."""
+        entries = hours(temperature_2m=[None, None], freezing_level_height=[None, None])
+        summary = summarise_hours(DAY, entries)
+        assert summary.temperature_max_c is None
+        assert summary.freezing_level_max_m is None
 
     def test_pressure_level_speed_is_the_strongest(self) -> None:
         """Each level's speed is the day's maximum, skipping null hours."""
@@ -379,6 +415,7 @@ class TestResortPathUnchanged:
             ),
             snowfall_sum=31.0,
             temperature_2m_min=-7.5,
+            temperature_2m_max=0.5,
             wind_gusts_10m_max=62.0,
         )
         assert summarise_day(row) == DaySummary(  # type: ignore[arg-type]
@@ -389,6 +426,8 @@ class TestResortPathUnchanged:
             temperature_min_c=-7.5,
             gust_max_kmh=62.0,
             wind_direction_deg=270.0,
+            temperature_max_c=0.5,
+            freezing_level_max_m=1800.0,
         )
 
     @pytest.mark.django_db
@@ -454,6 +493,24 @@ class TestRecordGridForecast:
             )
             == []
         )
+
+    def test_the_highs_are_written(self) -> None:
+        """A grid record keeps the day's high and highest freezing level."""
+        point = GridPointFactory.create()
+        week = [
+            GridHour(
+                time=utc(DAY, 6), temperature_2m=-5.0, freezing_level_height=1900.0
+            ),
+            GridHour(
+                time=utc(DAY, 14), temperature_2m=2.0, freezing_level_height=2800.0
+            ),
+        ]
+        (record,) = record_grid_forecast(point, week, DAY)
+        record.refresh_from_db()
+        assert record.temperature_max_c == 2.0
+        assert record.freezing_level_max_m == 2800.0
+        assert record.temperature_min_c == -5.0
+        assert record.freezing_level_min_m == 1900.0
 
     def test_a_second_run_the_same_day_refines(self) -> None:
         """Re-fetching a point the same day updates its records in place."""

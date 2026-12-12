@@ -711,6 +711,16 @@ class ForecastRecord(BaseModel):
         blank=True,
         help_text="The day's minimum air temperature at 2 m, in °C.",
     )
+    temperature_max_c = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The day's maximum air temperature at 2 m, in °C.",
+    )
+    freezing_level_max_m = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The day's highest hourly freezing level, in metres.",
+    )
     gust_max_kmh = models.FloatField(
         null=True,
         blank=True,
