@@ -14,5 +14,7 @@ No Django imports: ``config/settings/base.py`` reads it.
 
 from __future__ import annotations
 
-# Filled from Suunto's Activities.pdf before merge (SNOW-1652)
-SNOW_ACTIVITY_IDS: tuple[int, ...] = ()
+# Suunto activity ids, read off Activities.pdf on 12 Dec 2026: ski touring
+# 31, splitboarding 110, snowshoeing 65, backcountry skiing 107, downhill
+# skiing 13.
+SNOW_ACTIVITY_IDS: tuple[int, ...] = (31, 110, 65, 107, 13)

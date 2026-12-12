@@ -96,8 +96,10 @@ new tokens.
   enter the notification URL (`https://<host>/suunto/webhook/`) and the
   same secret in the Suunto partner profile. Without the secret every
   notification is a 401 and only the daily catch-up brings workouts in.
-- `SUUNTO_WORKOUT_ACTIVITY_IDS` ships empty until the ids are read off
-  Suunto's Activities list; with it empty nothing is imported.
+- `SUUNTO_WORKOUT_ACTIVITY_IDS` defaults to the five ids read off
+  Suunto's Activities list (12 Dec 2026): ski touring 31, splitboarding
+  110, snowshoeing 65, backcountry skiing 107, downhill skiing 13. Set the
+  key only to override them.
 - A reader at the trips cap gets no trip and no ledger row. Because
   nothing is claimed, each daily catch-up lists the workout again and
   re-runs the task (downloading the FIT each time) for as long as it sits

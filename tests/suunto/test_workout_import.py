@@ -370,13 +370,9 @@ class TestSignatureAndPayload:
         assert workout.started_at is None
 
 
-@pytest.mark.xfail(strict=True, reason="activity ids pending from Hugo")
 def test_the_default_activity_list_is_the_five_snow_sports() -> None:
     """Ski touring, splitboarding, snowshoeing, backcountry and downhill skiing.
 
-    THE TEST TO UPDATE when the ids arrive: write them here, in that order,
-    from Suunto's Activities.pdf, fill ``SNOW_ACTIVITY_IDS`` to match, and
-    drop the xfail.
+    The ids are Suunto's, from its Activities.pdf, in that order.
     """
-    assert len(SNOW_ACTIVITY_IDS) == 5
-    assert len(set(SNOW_ACTIVITY_IDS)) == 5
+    assert SNOW_ACTIVITY_IDS == (31, 110, 65, 107, 13)
