@@ -9,7 +9,7 @@
 # GitHub App token and calls the two steps below; everything that decides
 # whether to ship lives here, where it is tested (tests/bin/test_auto_release.py).
 #
-#   bin/auto-release check          (hourly, or Run workflow to deploy now)
+#   bin/auto-release check          (on Run workflow)
 #       Looks at `main`'s tip and does nothing unless all of these hold:
 #       production does not run it yet; it is not a release's own merge (a
 #       VERSION-only diff); staging runs it; no release PR is open; and its
@@ -345,14 +345,14 @@ def not_ready(tip: str | None, gh: GitHub, staging: Staging) -> str | None:
 
     """
     if tip is None:
-        return "Could not read main's tip; trying again next run."
+        return "Could not read main's tip; run it again later."
     if gh.release_tip() == tip:
         return f"Production already runs main ({_short(tip)}); nothing to release."
     files = gh.changed_files(tip)
     if files is not None and "VERSION" in files and files <= RELEASE_FILES:
         return f"{_short(tip)} is a release's own merge; release sync ships it."
     if staging.deployed_sha() != tip:
-        return f"Staging is not running {_short(tip)} yet; trying again next run."
+        return f"Staging is not running {_short(tip)} yet; run it again later."
     pr = gh.open_release_pr()
     if pr is not None:
         return f"Release PR #{pr} is already open; it needs a person."
@@ -365,7 +365,7 @@ def check(gh: GitHub, staging: Staging) -> int:
     Never waits for anything: a run that waited for the staging deploy would
     hold a check on the very commit Render is waiting to see go green
     (`autoDeployTrigger: checksPass`), and neither would ever finish. The
-    schedule calls this again in a few minutes instead.
+    person runs it again instead.
 
     Args:
         gh: The GitHub client.
@@ -380,7 +380,7 @@ def check(gh: GitHub, staging: Staging) -> int:
     tip = gh.main_tip()
     reason = not_ready(tip, gh, staging)
     if reason or tip is None:
-        print(reason or "Could not read main's tip; trying again next run.")
+        print(reason or "Could not read main's tip; run it again later.")
         return 0
 
     state = gh.smoke_status(tip)
