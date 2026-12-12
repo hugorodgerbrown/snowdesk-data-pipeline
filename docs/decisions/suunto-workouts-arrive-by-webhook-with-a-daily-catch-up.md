@@ -17,7 +17,9 @@ workout their watch records as a recorded trip of its own (SNOW-1652).
   `X-HMAC-SHA256-Signature`, the lower-case hex HMAC-SHA256 of the raw
   body keyed by `SUUNTO_NOTIFICATION_SECRET`, in constant time; a bad
   signature is a 401, anything else a 200, so Suunto never retries a
-  notification we chose to drop. `handle_notification` finds the
+  notification we chose to drop. Before the body is read, a declared
+  body over 16 KiB is a 413 and more than 120 posts a minute from one IP
+  a 429 (`django-ratelimit`). `handle_notification` finds the
   connection by its Suunto username and enqueues
   `import_suunto_workout` when the workout is wanted. Once a day at 06:30
   UTC, `import_suunto_workouts --commit` lists each enabled connection's
@@ -82,7 +84,11 @@ route, and be switchable off on its own if it misbehaves.
 username, not our user. Two accounts linked to one Suunto account would
 make the notification ambiguous, so connecting deletes any other user's
 connection with the same username, and a partial unique constraint holds
-it (migration `0002_workout_import` keeps the newest of any duplicates).
+it (migration `0002_workout_import` keeps the most recently updated of
+any duplicates, since a reconnect updates its row in place). A token
+refresh never moves a username: if Suunto reports one another connection
+holds, the refresh keeps the old name, logs a warning and still saves the
+new tokens.
 
 ## Consequences
 
@@ -92,7 +98,10 @@ it (migration `0002_workout_import` keeps the newest of any duplicates).
   notification is a 401 and only the daily catch-up brings workouts in.
 - `SUUNTO_WORKOUT_ACTIVITY_IDS` ships empty until the ids are read off
   Suunto's Activities list; with it empty nothing is imported.
-- A reader at the trips cap gets no trip and no ledger row; the next
-  catch-up tries again inside the week's window.
+- A reader at the trips cap gets no trip and no ledger row. Because
+  nothing is claimed, each daily catch-up lists the workout again and
+  re-runs the task (downloading the FIT each time) for as long as it sits
+  inside the 7-day window; once it is older than that it is never
+  imported. Freeing a slot within the week brings it in on the next run.
 - The scheduled job is held off by the `schedule_import_suunto_workouts`
   switch, as every scheduled job is.
