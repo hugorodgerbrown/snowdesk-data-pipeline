@@ -235,8 +235,9 @@
   function hideBasemapLabels(map) {
     var style = map.getStyle && map.getStyle();
     var layers = (style && style.layers) || [];
-    layers.forEach(function (/** @type {{id: string}} */ layer) {
-      if (!HIDDEN_BASEMAP_LABELS.test(layer.id)) return;
+    layers.forEach(function (/** @type {{id: string, type: string}} */ layer) {
+      // Labels only: a border line whose id names a country stays drawn.
+      if (layer.type !== 'symbol' || !HIDDEN_BASEMAP_LABELS.test(layer.id)) return;
       if (map.getLayoutProperty(layer.id, 'visibility') === 'none') return;
       map.setLayoutProperty(layer.id, 'visibility', 'none');
     });

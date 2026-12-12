@@ -133,13 +133,19 @@ describe('storm_map', () => {
     expect(paint['circle-opacity']).toEqual(['case', dry, 0.8, 1]);
   });
 
-  it("hides the winter style's country and boundary labels", () => {
+  it("hides the winter style's country and boundary labels, not its border lines", () => {
     const map = core.init(document);
-    map.styleLayers = [{ id: 'place_country' }, { id: 'boundary_label_l' }, { id: 'place_city' }];
+    map.styleLayers = [
+      { id: 'place_country', type: 'symbol' },
+      { id: 'boundary_label_l', type: 'symbol' },
+      { id: 'place_city', type: 'symbol' },
+      { id: 'boundary_country', type: 'line' },
+    ];
     map.fire('styledata');
     expect(map.getLayoutProperty('place_country', 'visibility')).toBe('none');
     expect(map.getLayoutProperty('boundary_label_l', 'visibility')).toBe('none');
     expect(map.getLayoutProperty('place_city', 'visibility')).toBeUndefined();
+    expect(map.getLayoutProperty('boundary_country', 'visibility')).toBeUndefined();
   });
 
   it('shows and hides a border level from its box', () => {
