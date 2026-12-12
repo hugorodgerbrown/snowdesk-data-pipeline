@@ -1,8 +1,8 @@
 # .github/workflows/staging-release.yml — Ship to production once staging
 # passes its smoke test (SNOW-1639).
 #
-# Every hour, `bin/auto-release check` looks at `main`'s tip. Once
-# staging runs it (render.yaml deploys each green commit, `autoDeployTrigger:
+# Started by hand: Actions → Staging release → Run workflow. Then
+# `bin/auto-release check` looks at `main`'s tip. Once staging runs it (render.yaml deploys each green commit, `autoDeployTrigger:
 # checksPass`), it smoke tests staging with bin/staging-smoke, once per
 # commit, and records the result as the commit status "Staging smoke test".
 # On a pass, `bin/auto-release release` opens and merges the release PR,
@@ -10,18 +10,12 @@
 # cut by hand. The decisions all live in bin/auto-release, which is tested;
 # this file only wires it up.
 #
-# Why a schedule and not an event. Nothing tells GitHub when Render has
-# finished a deploy, and a job that waited for it would hold a check on the
-# very commit Render is waiting to see go green: each would wait for the
-# other. A scheduled run that finds nothing to do ends in seconds, so it
-# never holds up a deploy. Only the newest commit is ever looked at, so
-# merges close together make one release. Hourly, because each run costs a
-# billed minute (docs/decisions/ci-jobs-are-billed-by-the-whole-minute.md)
-# and Hugo chose a release within the hour over a faster, costlier schedule.
-#
-# Deploy now: Actions → Staging release → Run workflow. It does the same
-# check at once; it still releases only a tip staging already runs and that
-# passes the smoke test.
+# Why by hand. Nothing tells GitHub when Render has finished a deploy, and a
+# job that waited for it would hold a check on the very commit Render is
+# waiting to see go green: each would wait for the other. An hourly schedule
+# ran 10 to 17 hours late on this repository, and Hugo ruled out having
+# anything poll (12 December 2026), so a person presses the button. It still
+# releases only a tip staging already runs and that passes the smoke test.
 #
 # The release step needs a GitHub App token (secrets RELEASE_APP_ID and
 # RELEASE_APP_PRIVATE_KEY; setup in docs/deployment.md, "Automatic
@@ -33,8 +27,6 @@
 name: Staging release
 
 on:
-  schedule:
-    - cron: "17 * * * *"
   workflow_dispatch:
 
 permissions:

@@ -9,7 +9,7 @@ last-reviewed: 2026-12-12
 
 Snowdesk runs on [Render](https://render.com). Deploys are split across two
 long-lived branches so changes reach a staging environment automatically
-and production on a release, which cuts itself once staging passes its
+and production on a release, cut by one button press once staging passes its
 smoke test ([Automatic releases](#automatic-releases)).
 
 ```
@@ -411,8 +411,8 @@ the container ids are saved before publishing.
 
 ## Automatic releases
 
-Since SNOW-1639 a release normally cuts itself. Once a commit on `main` is
-deployed to staging,
+Since SNOW-1639 a release takes one button press. Once a commit on `main` is
+deployed to staging, run
 [`staging-release.yml`](../.github/workflows/staging-release.yml) smoke tests
 staging and, on a pass, opens the release PR and merges it. From that merge on,
 the path is the one in "Cutting a release" below.
@@ -426,10 +426,10 @@ merge to main ─▶ CI green ─▶ staging deploys ─▶ bin/staging-smoke �
                                               nothing ships           ─▶ production
 ```
 
-The workflow runs every hour, at minute 17 (UTC). **To deploy now:** Actions →
-**Staging release** → **Run workflow**. A manual run does the same check at
-once, so it still ships only a commit that staging already runs and that
-passes the smoke test. It hands everything to
+**To release:** Actions → **Staging release** → **Run workflow**. It has no
+schedule: GitHub ran an hourly one 10 to 17 hours late, and Hugo ruled out
+polling (12 December 2026). It ships only a commit that staging already runs
+and that passes the smoke test. It hands everything to
 [`bin/auto-release`](../bin/auto-release):
 
 1. **`check` looks at `main`'s tip and never waits.** It does nothing unless
@@ -457,12 +457,12 @@ passes the smoke test. It hands everything to
 **Why it never waits for the deploy.** A workflow run holds a check on
 `main`'s tip, and Render deploys staging only once every check on the commit
 is green. A run that waited for staging would hold up the deploy it was
-waiting for. A scheduled run with nothing to do ends in seconds.
+waiting for. A run with nothing to do ends in seconds.
 
 **Only the newest commit is released.** Only the tip is ever looked at, so
 several merges close together make one release. Once the release PR is open,
 every poll reads `main`'s tip. If another merge lands, the run closes the PR
-and deletes its `release-vNN` branch, and the next run releases the newer
+and deletes its `release-vNN` branch; run it again to release the newer
 commit. An unreadable tip counts as neither a newer commit nor the same one:
 the run asks again. The one gap is the API round trip between the last read
 and the merge: a merge landing inside it ships along with the release
