@@ -50,7 +50,17 @@ class SuuntoConnectionAdmin(admin.ModelAdmin):
         "created_at",
         "updated_at",
     ]
-    readonly_fields = fields
+    readonly_fields = [
+        "user",
+        "username",
+        "expires_at",
+        "import_enabled",
+        "import_since",
+        "last_imported_at",
+        "uuid",
+        "created_at",
+        "updated_at",
+    ]
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         """Refuse add: only the reader's own consent makes a connection.
@@ -88,7 +98,14 @@ class SuuntoImportedWorkoutAdmin(admin.ModelAdmin):
     list_select_related = ["user", "trip"]
     search_fields = ["user__email", "workout_key"]
     fields = ["user", "workout_key", "trip", "uuid", "created_at", "updated_at"]
-    readonly_fields = fields
+    readonly_fields = [
+        "user",
+        "workout_key",
+        "trip",
+        "uuid",
+        "created_at",
+        "updated_at",
+    ]
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         """Refuse add: only an import writes a ledger row.
