@@ -124,8 +124,19 @@ describe('storm_map', () => {
     const paint = core.dotsPaint({ 'snow-dry': '#9c978d', 'snow-1': '#93c5fd' });
     expect(paint['circle-stroke-color']).toBe('#ffffff');
     const dry = ['==', ['get', 'band'], 'snow-dry'];
-    expect(paint['circle-radius']).toEqual(['case', dry, 1.3, 3.6]);
-    expect(paint['circle-stroke-width']).toEqual(['case', dry, 0, 1.1]);
+    const zoom = ['interpolate', ['linear'], ['zoom']];
+    expect(paint['circle-radius']).toEqual([
+      ...zoom,
+      5, ['case', dry, 0.8, 1.8],
+      7, ['case', dry, 1.3, 3.6],
+      10, ['case', dry, 2.5, 7],
+    ]);
+    expect(paint['circle-stroke-width']).toEqual([
+      ...zoom,
+      5, ['case', dry, 0, 0.6],
+      7, ['case', dry, 0, 1.1],
+      10, ['case', dry, 0, 1.6],
+    ]);
     expect(paint['circle-opacity']).toEqual(['case', dry, 0.8, 1]);
   });
 

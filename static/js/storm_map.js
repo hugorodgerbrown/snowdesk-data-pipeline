@@ -117,8 +117,33 @@
   /** The ring round a snow dot, the outline's casing and the label's halo. */
   var WHITE = '#ffffff';
 
-  /** Dot sizes, in px: a point with snow and its ring, and a dry one. */
-  var DOT = Object.freeze({ radius: 3.6, stroke: 1.1, dryRadius: 1.3, dryOpacity: 0.8 });
+  /**
+   * Dot sizes, in px, at zoom 5, 7 and 10: a point with snow, its ring and a
+   * dry one. They grow with the zoom (Hugo, 12 Dec 2026), so the whole Alps
+   * on a phone is not one blob and a valley zoomed in still reads.
+   */
+  var DOT = Object.freeze({
+    zooms: [5, 7, 10],
+    radius: [1.8, 3.6, 7],
+    stroke: [0.6, 1.1, 1.6],
+    dryRadius: [0.8, 1.3, 2.5],
+    dryOpacity: 0.8,
+  });
+
+  /**
+   * A paint value that grows with the zoom through DOT.zooms.
+   *
+   * @param {Array<any>} values One value (or expression) per zoom stop.
+   * @returns {Array<any>}
+   */
+  function byZoom(values) {
+    /** @type {Array<any>} */
+    var stops = ['interpolate', ['linear'], ['zoom']];
+    DOT.zooms.forEach(function (zoom, index) {
+      stops.push(zoom, values[index]);
+    });
+    return stops;
+  }
 
   /** A bold face the swisstopo glyph server serves. */
   var LABEL_FONT = ['Frutiger Neue Bold'];
@@ -190,10 +215,19 @@
     var dry = ['==', ['get', 'band'], 'snow-dry'];
     return {
       'circle-color': match,
-      'circle-radius': ['case', dry, DOT.dryRadius, DOT.radius],
+      'circle-radius': byZoom(
+        DOT.zooms.map(function (_zoom, index) {
+          return ['case', dry, DOT.dryRadius[index], DOT.radius[index]];
+        }),
+      ),
       'circle-opacity': ['case', dry, DOT.dryOpacity, 1],
       'circle-stroke-color': WHITE,
-      'circle-stroke-width': ['case', dry, 0, DOT.stroke],
+      // MapLibre needs the zoom curve outermost, so the case sits in each stop.
+      'circle-stroke-width': byZoom(
+        DOT.stroke.map(function (width) {
+          return ['case', dry, 0, width];
+        }),
+      ),
     };
   }
 
