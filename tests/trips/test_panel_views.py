@@ -21,6 +21,13 @@ mode:
     saved"), Plan a trip, Share, Edit route, Rename, Delete, after View on
     the map; a participant's is a "…" of View on the map, Add observation
     and Plan a trip, with no Share even with a live link.
+  - SNOW-1652: an Earlier row leads with the day while its name is the
+    generated one, else with its name, and carries the figures, "Suunto"
+    and "near <place>"; a row re-rendered after a rename carries the same;
+    "Add to <plan>" follows Upload GPX on the organiser's recorded trip,
+    once per same-day plan with no recording, and never when the plan is
+    recorded, on another day, or the tour holds more than its recording;
+    the query count stays flat as rows are added.
 """
 
 from __future__ import annotations
@@ -39,7 +46,14 @@ from pytest_django.fixtures import Settings
 
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
-from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.factories import (
+    FieldObservationFactory,
+    ResortFactory,
+    RouteFactory,
+    TripFactory,
+    UserFactory,
+)
+from tests.suunto.factories import SuuntoImportedWorkoutFactory
 
 _HTMX: dict[str, Any] = {"HTTP_HX_REQUEST": "true"}
 LIST_URL = "/trips/partials/list/"
@@ -506,3 +520,215 @@ class TestTripPanelShareTrack:
         content = client.get(LIST_URL, **_HTMX).content.decode()
 
         assert "data-trip-panel-track-share" not in content
+
+
+def _row(content: str, uuid: object) -> str:
+    """Return the words of one panel row, its menu left out."""
+    match = re.search(
+        r'<li[^>]*id="trip-%s".*?</li>\s*(?=<li|</ul>|$)' % uuid, content, re.S
+    )
+    assert match, "no row for that trip"
+    row = re.sub(
+        r'<ul\s+id="trip-actions-menu-.*?</ul>', "", match.group(0), flags=re.S
+    )
+    return " ".join(re.sub(r"<[^>]+>", " ", row).split())
+
+
+def _label(content: str, uuid: object) -> str:
+    """Return one row's label text."""
+    match = re.search(
+        r'id="trip-%s".*?data-testid="trip-panel-row-label"[^>]*>([^<]*)<' % uuid,
+        content,
+        re.S,
+    )
+    assert match
+    return match.group(1).strip()
+
+
+@pytest.mark.django_db
+class TestTripPanelPastRows:
+    """SNOW-1652: an Earlier row reads by its day and figures."""
+
+    def _suunto_tour(self, **fields: Any) -> Trip:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        tour = TripFactory.create(
+            tour=True,
+            name="Verbier · Fri 13 Mar",
+            distance_m=9800.0,
+            ascent_m=1240.0,
+            descent_m=1240.0,
+            slope_samples=None,
+            duration=datetime.timedelta(hours=4, minutes=40),
+            **fields,
+        )
+        SuuntoImportedWorkoutFactory.create(user=tour.created_by, trip=tour)
+        return tour
+
+    def test_a_generated_name_gives_the_day_figures_watch_and_place(
+        self, client: Client
+    ) -> None:
+        tour = self._suunto_tour()
+        client.force_login(tour.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert _label(content, tour.uuid) == "Fri 13 Mar"
+        figures = re.search(
+            r'data-testid="trip-panel-row-figures"[^>]*>(.*?)</span>', content, re.S
+        )
+        assert figures and figures.group(1).strip() == "9.8km · 1240m ↑ · 4h40m"
+        assert 'data-testid="trip-from-suunto"' in content
+        assert "near Verbier" in content
+
+    def test_a_typed_name_and_a_routes_name_are_the_title(self, client: Client) -> None:
+        reader = UserFactory.create()
+        typed = TripFactory.create(created_by=reader, tour=True, name="Dawn patrol")
+        planned = TripFactory.create(
+            created_by=reader,
+            date=datetime.date(2026, 3, 1),
+            name="",
+            route_name="Mont Fort",
+        )
+        client.force_login(reader)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert _label(content, typed.uuid) == "Dawn patrol"
+        assert _label(content, planned.uuid) == "Mont Fort"
+        assert "Fri 13 Mar" in _row(content, typed.uuid)
+
+    def test_an_upcoming_row_keeps_its_day_and_time(self, client: Client) -> None:
+        plan = TripFactory.create(
+            date=timezone.localdate() + datetime.timedelta(days=2),
+            start_time=datetime.time(8, 0),
+            name="Pigne",
+        )
+        client.force_login(plan.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert _label(content, plan.uuid) == "Pigne"
+        assert "08:00" in _row(content, plan.uuid)
+        assert 'data-testid="trip-panel-row-figures"' not in content
+
+    def test_a_renamed_row_carries_what_the_list_drew(self, client: Client) -> None:
+        tour = self._suunto_tour()
+        plan = TripFactory.create(
+            created_by=tour.created_by, date=tour.date, name="Mont Fort"
+        )
+        client.force_login(tour.created_by)
+
+        response = client.post(
+            reverse("trips:rename", args=[tour.uuid]), {"name": "Big day"}, **_HTMX
+        )
+
+        body = response.content.decode()
+        assert _label(body, tour.uuid) == "Big day"
+        assert "9.8km · 1240m ↑ · 4h40m" in body
+        assert 'data-testid="trip-from-suunto"' in body
+        assert "near Verbier" in body
+        assert "Fri 13 Mar" in body
+        assert f"Add to {plan.name}" in _items(body, tour.uuid)
+
+
+@pytest.mark.django_db
+class TestTripPanelAddTo:
+    """SNOW-1652: a recorded trip's menu offers its same-day plans."""
+
+    def _pair(self, **plan_fields: Any) -> tuple[Trip, Trip]:
+        tour = TripFactory.create(tour=True, name="Verbier · Fri 13 Mar")
+        plan = TripFactory.create(
+            created_by=tour.created_by,
+            date=plan_fields.pop("date", tour.date),
+            name="Mont Fort with Anna",
+            **plan_fields,
+        )
+        return tour, plan
+
+    def test_after_upload_gpx_once_per_plan(self, client: Client) -> None:
+        tour, _plan = self._pair()
+        TripFactory.create(
+            created_by=tour.created_by, date=tour.date, name="Backup plan"
+        )
+        client.force_login(tour.created_by)
+
+        items = _items(client.get(LIST_URL, **_HTMX).content.decode(), tour.uuid)
+
+        upload = items.index("Upload GPX")
+        assert items[upload + 1 : upload + 3] == [
+            "Add to Mont Fort with Anna",
+            "Add to Backup plan",
+        ]
+
+    def test_it_posts_to_the_plan_naming_the_tour(self, client: Client) -> None:
+        tour, plan = self._pair()
+        client.force_login(tour.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert reverse("trips:attach_recording", args=[plan.uuid]) in content
+        assert f'name="source" value="{tour.uuid}"' in content
+
+    def test_the_plan_offers_nothing_itself(self, client: Client) -> None:
+        tour, plan = self._pair()
+        client.force_login(tour.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert not [w for w in _items(content, plan.uuid) if w.startswith("Add to")]
+
+    @pytest.mark.parametrize(
+        "case", ["recorded plan", "another day", "tour has notes", "observation"]
+    )
+    def test_not_offered_when_add_to_would_refuse(
+        self, client: Client, case: str
+    ) -> None:
+        if case == "recorded plan":
+            tour = TripFactory.create(tour=True)
+            TripFactory.create(created_by=tour.created_by, tour=True, name="Other")
+        elif case == "another day":
+            tour, _plan = self._pair(date=datetime.date(2026, 3, 12))
+        elif case == "tour has notes":
+            tour, _plan = self._pair()
+            Trip.objects.filter(pk=tour.pk).update(notes="Great snow.")
+        else:
+            tour, _plan = self._pair()
+            FieldObservationFactory.create(trip=tour)
+        client.force_login(tour.created_by)
+
+        items = _items(client.get(LIST_URL, **_HTMX).content.decode(), tour.uuid)
+
+        assert not [word for word in items if word.startswith("Add to")]
+
+    def test_a_participant_is_not_offered_it(self, client: Client) -> None:
+        tour, _plan = self._pair()
+        reader = UserFactory.create()
+        join_trip(reader, tour)
+        client.force_login(reader)
+
+        items = _items(client.get(LIST_URL, **_HTMX).content.decode(), tour.uuid)
+
+        assert not [word for word in items if word.startswith("Add to")]
+
+    def test_the_query_count_stays_flat(self, client: Client) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        reader = UserFactory.create()
+
+        def _day(day: int) -> None:
+            date = datetime.date(2026, 3, day)
+            tour = TripFactory.create(created_by=reader, tour=True, date=date)
+            TripFactory.create(created_by=reader, date=date)
+            SuuntoImportedWorkoutFactory.create(user=reader, trip=tour)
+
+        _day(1)
+        _day(2)
+        client.force_login(reader)
+        with CaptureQueriesContext(connection) as few:
+            client.get(LIST_URL, **_HTMX)
+        _day(3)
+        _day(4)
+
+        with CaptureQueriesContext(connection) as more:
+            client.get(LIST_URL, **_HTMX)
+
+        assert len(more) == len(few)

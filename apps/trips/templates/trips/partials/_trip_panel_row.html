@@ -30,24 +30,47 @@ principle 5).
 A participant has no Share: minting or rotating the trip's link is the
 organiser's. Remove lives on the trip's page.
 
+A PAST TRIP'S ROW LEADS WITH THE DAY (SNOW-1652), as the trips list's
+Earlier row does: the label is the day while the trip carries its
+automatic place-and-date name, else its name, and the meta slot holds the
+figures and the small "Suunto · near <place>" line
+(trips/partials/_trip_panel_past_meta.html). A row dated today or later
+keeps its day-and-time meta line.
+
+The organiser's recorded trip also offers "Add to <plan>" after Upload
+GPX, one per same-day plan with no recording (``add_to``).
+
 Context:
     trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
            ``start_time``, ``has_happened`` and ``started_at`` loaded,
            ``has_saved_route`` annotated (SNOW-1568), and
            ``viewer_organises`` hung on it by the view: whether the reader
-           organised it, which decides the menu.
+           organised it, which decides the menu. SNOW-1652: dressed by
+           apps.trips.views._dress_rows (``is_past``, ``title_is_day``,
+           ``figures``, ``place``, ``add_to``), ``from_suunto`` annotated.
 {% endcomment %}
 {% with uuid=trip.uuid|stringformat:"s" %}
     {% firstof "trip-"|add:uuid as row_dom_id %}
-    {% blocktrans trimmed with day=trip.date|date:"D j M" time=trip.start_time|time:"H:i" asvar row_meta %}{{ day }} ·
-        {{ time }}{% endblocktrans %}
+    {% if trip.is_past %}
+        {% if trip.title_is_day %}
+            {% firstof trip.date|date:"D j M" as row_label %}
+        {% else %}
+            {% firstof trip.display_name as row_label %}
+        {% endif %}
+        {% firstof "trips/partials/_trip_panel_past_meta.html" as row_meta_template %}
+    {% else %}
+        {% firstof trip.display_name as row_label %}
+        {% blocktrans trimmed with day=trip.date|date:"D j M" time=trip.start_time|time:"H:i" asvar row_meta %}{{ day }}
+            ·
+            {{ time }}{% endblocktrans %}
+    {% endif %}
     {% url 'trips:detail' trip.uuid as trip_url %}
     {% blocktrans trimmed with name=trip.display_name asvar row_actions_aria_label %}Actions for
         {{ name }}{% endblocktrans %}
     {% if trip.viewer_organises %}
         {% trans "Trip name" as rename_label %}
-        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta renameable=True rename_label=rename_label actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
+        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=row_label label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta meta_template=row_meta_template renameable=True rename_label=rename_label actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
     {% else %}
-        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=trip.display_name label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
+        {% include "includes/_ugc_panel_row.html" with row_id=row_dom_id row_target="#"|add:row_dom_id label=row_label label_testid="trip-panel-row-label" label_href=trip_url meta=row_meta meta_template=row_meta_template actions_template="includes/_overflow_menu.html" trigger_id="trip-actions-"|add:uuid menu_id="trip-actions-menu-"|add:uuid trigger_label=row_actions_aria_label items_template="trips/partials/_trip_row_menu_items.html" %}
     {% endif %}
 {% endwith %}

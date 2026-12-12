@@ -1,0 +1,46 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_add_to_menu_item.html — "Add to <plan>", one item in a
+recorded trip's "…" menu (SNOW-1652).
+
+A Suunto tour arrives as its own trip, even on a day that was planned. This
+item, after Upload GPX, joins the two: one per same-day plan of the
+organiser's with no recording yet (apps.trips.services.trips.add_to_offers,
+which leaves it out when Add to would refuse the tour). Choosing it makes
+one trip: the plan, with the tour's track and times, its people, notes and
+observations kept, and the tour gone (``attach_recording``).
+
+An htmx form posting ``source`` (this trip) and ``menu=1`` to
+trips:attach_recording for the plan, which answers ``HX-Redirect`` to the
+plan's page. No JS of its own. The upload card's button
+(trips/partials/_trip_add_to.html) is the other way in and is unchanged.
+
+Two menus include it: the Trips row's (trips/partials/_trip_row_menu_items.html)
+and the trip page's (trips/partials/_trip_page_menu_items.html).
+
+Context:
+    trip   : Trip — the recorded trip, the organiser's.
+    target : Trip — the same-day plan with no recording.
+{% endcomment %}
+{% blocktrans trimmed with name=target.display_name asvar add_to_label %}Add to {{ name }}{% endblocktrans %}
+<li role="none">
+    <form
+        hx-post="{% url 'trips:attach_recording' target.uuid %}"
+        hx-swap="none"
+        role="none"
+        data-trip-add-to="{{ target.uuid }}"
+    >
+        {% csrf_token %}
+        <input type="hidden" name="source" value="{{ trip.uuid }}">
+        <input type="hidden" name="menu" value="1">
+        <button
+            type="submit"
+            role="menuitem"
+            data-testid="trip-add-to"
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_plus.html" only %}
+            <span class="truncate">{{ add_to_label }}</span>
+        </button>
+    </form>
+</li>
