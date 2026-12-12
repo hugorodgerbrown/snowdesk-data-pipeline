@@ -4,10 +4,11 @@ Adds the workout import's three fields to ``SuuntoConnection``, the
 ``SuuntoImportedWorkout`` ledger, and a unique constraint on a non-blank
 ``username``, so a webhook naming a Suunto account finds one reader.
 
-Before the constraint, ``dedupe_usernames`` deletes all but the newest
-connection for any username two readers share (the latest connect wins,
-as ``apps.suunto.services.connect`` makes it from now on). The other
-readers see "Not connected" and may connect again.
+Before the constraint, ``dedupe_usernames`` deletes all but the most
+recently updated connection for any username two readers share (the
+latest connect wins, as ``apps.suunto.services.connect`` makes it from now
+on). ``updated_at``, not ``created_at``, because a reconnect updates the
+row in place. The other readers see "Not connected" and may connect again.
 """
 
 import uuid
@@ -18,13 +19,13 @@ from django.db import migrations, models
 
 
 def dedupe_usernames(apps, schema_editor):  # noqa: ARG001 — migration signature
-    """Keep only the newest connection for each non-blank Suunto username."""
+    """Keep only the latest-updated connection for each non-blank username."""
     connection_model = apps.get_model("suunto", "SuuntoConnection")
     seen: set[str] = set()
     stale: list[int] = []
     rows = (
         connection_model.objects.exclude(username="")
-        .order_by("-created_at", "-pk")
+        .order_by("-updated_at", "-pk")
         .values_list("pk", "username")
     )
     for pk, username in rows:
