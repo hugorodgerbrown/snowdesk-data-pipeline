@@ -894,7 +894,7 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Storm map snow",
         description=(
             "The staff storm map's new-snow bands (weather_site "
-            "map_svg.BANDS) and its dry dot. Light mode is one step darker "
+            "map_layers.BANDS) and its dry dot. Light mode is one step darker "
             "than dark, so the palest band still reads on the map's ground."
         ),
         kind="swatches",

@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-12
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -1627,6 +1627,31 @@ release it only at step 2.
 | 5 | Delete one area's `snowdesk-basemap-pinned-*` bucket (Application → Cache Storage), then repeat step 2 | That row reads "Tiles gone · Download again", with no retry. Pressing **Download again** closes the menu and opens the Manage downloads sheet |
 | 6 | On a bulletin page, open the menu and press **Get ready for offline** | The browser goes to `/offline/`; the report runs, then the status line counts "Getting ready… (n of N)", the report runs again, and the status line ends on the summary. The address bar shows `/offline/` with no `?sync=` |
 | 7 | Switch **Offline mode** on and open the menu | The button is disabled and "Syncing needs a connection." shows |
+
+---
+
+## Staff storm page
+
+The storm page is staff only: weather.snowdesk.info in production, and
+http://localhost:8000/storms/ with `WEATHER_SITE_AT_PATH=True` in `.env`.
+It needs a storm grid run: `generate_storm_grid --commit` once, then
+`fetch_storm_grid --commit` and `detect_storms --commit` (or use staging).
+
+### Scenario W1: Read the storm map on the winter map
+
+**Goal**: Verify the storm map (SNOW-1665) is MapLibre on the swisstopo
+winter map, with pan and zoom, and that switching days changes only the
+dots and the wind.
+
+| Step | Action | Expected Result |
+|------|--------|-----------------|
+| 1 | Signed in as staff, open http://localhost:8000/storms/ | The map shows the winter map with relief and towns, framed on the grid's dots; no country names sit under the dots. Snow dots have a white ring; dry dots are small and grey. Each storm region has a dark outline on a white edge, its name in bold above it |
+| 2 | Scroll on the map, or pinch on a phone, then drag it | It zooms and pans; it does not turn or tilt. The + and − buttons are top right, and the credits are folded to an (i) bottom right |
+| 3 | Tap another day tab | The dots change to that day, the wind line and the wind arrows round the map's edges follow, and the address bar names the day. The map stays where you put it |
+| 4 | Press Back | The previous day comes back: dots, wind, tab and address |
+| 5 | Look under the map | No border switches; the micro-region (L4) borders are always drawn |
+| 6 | Tap the reset button (top left) | The map frames the whole grid again |
+| 7 | Switch the site to dark mode and reload | The card goes dark; the map, its dots and the key's swatches keep their light colours |
 
 ---
 

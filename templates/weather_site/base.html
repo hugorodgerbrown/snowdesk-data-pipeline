@@ -9,9 +9,10 @@ Never indexed: robots meta here, X-Robots-Tag from the middleware.
 
 Blocks
 ------
-title   : the <title>.
-content : the page body.
-extra_js: scripts loaded at the end of <body>.
+title     : the <title>.
+extra_head: tags at the end of <head>, such as a page's own stylesheet.
+content   : the page body.
+extra_js  : scripts loaded at the end of <body>.
 {% endcomment %}
 {% load i18n static %}
 <!DOCTYPE html>
@@ -28,6 +29,7 @@ extra_js: scripts loaded at the end of <body>.
         {% include "includes/theme_head.html" %}
         <link rel="preload" as="font" type="font/woff2" crossorigin href="{% static 'fonts/dm-sans-latin.woff2' %}">
         <link rel="stylesheet" href="{% static 'css/output.css' %}">
+        {% block extra_head %}{% endblock extra_head %}
     </head>
     <body class="bg-bg text-text-1 font-sans min-h-screen flex flex-col">
         <header class="flex items-center gap-3 px-5 py-3 border-b border-border">

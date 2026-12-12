@@ -2,21 +2,25 @@
 tests/weather_site/test_views.py — the storm page on its host and at /storms/ (SNOW-1655).
 
 Access, crawler controls, what the page says about a run, every day drawn
-into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), and
-staging's /storms/ path.
+into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), the map on
+the winter basemap (SNOW-1665), and staging's /storms/ path.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 import re
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
+from django.conf import settings as django_settings
 from django.db import connection
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from pytest_django.fixtures import Settings
+from waffle.testutils import override_flag
 
 from tests.factories import AccountFactory, UserFactory
 from tests.weather_site.conftest import RUN, BuildRun, storm
@@ -41,6 +45,28 @@ def _weather_host() -> Iterator[None]:
     """Serve the storm page on a test host."""
     with _ON_HOST:
         yield
+
+
+def _json_script(html: str, element_id: str) -> Any:
+    """Return the value a page's ``json_script`` block holds."""
+    found = re.search(
+        rf'<script id="{element_id}" type="application/json">(.*?)</script>',
+        html,
+        re.DOTALL,
+    )
+    assert found is not None, element_id
+    return json.loads(found.group(1))
+
+
+def _csp_sources(response: Any, directive: str) -> set[str]:
+    """Return one directive's sources from the response's CSP headers."""
+    sources: set[str] = set()
+    for header in ("Content-Security-Policy", "Content-Security-Policy-Report-Only"):
+        for chunk in str(response.headers.get(header, "")).split(";"):
+            name, _, values = chunk.strip().partition(" ")
+            if name == directive:
+                sources |= set(values.split())
+    return sources
 
 
 @pytest.fixture
@@ -207,16 +233,20 @@ class TestPage:
     def test_every_day_is_drawn_and_one_shown(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """Each day has its own layer of dots; only the shown day's is visible."""
+        """Every day's dots are in the page; only the shown day's wind layer is visible."""
         html = staff.get("/?day=2026-12-12").content.decode()
         layers = re.findall(r"<g\s+data-map-day=\"([\d-]+)\"[^>]*>", html)
         assert len(layers) == 7
         shown = re.findall(r"<g\s+data-map-day=\"([\d-]+)\"(?:(?!hidden)[^>])*>", html)
         assert shown == ["2026-12-12"]
         assert 'data-label="New snow at every grid point on Saturday 12 Dec"' in html
-        assert "data-view-box=" in html
+        assert 'data-shown-day="2026-12-12"' in html
+        dots = _json_script(html, "storm-map-layers")["dots"]["features"]
         # Four Swiss and two Austrian points, on each of seven days.
-        assert html.count("<circle") >= 6 * 7
+        assert len(dots) == 6 * 7
+        assert {dot["properties"]["day"] for dot in dots} == {
+            f"2026-12-{day}" for day in range(10, 17)
+        }
 
     def test_a_second_visit_reads_the_cached_story(
         self, staff: Client, stormy_run: None
@@ -252,16 +282,13 @@ class TestPage:
         """Without wind readings the line is left out."""
         assert 'data-testid="map-wind"' not in staff.get("/").content.decode()
 
-    def test_border_toggles(self, staff: Client, stormy_run: None) -> None:
-        """L1 is on, L2 and L4 off; each layer hides with its box unticked."""
+    def test_l4_borders_with_no_switches(self, staff: Client, stormy_run: None) -> None:
+        """The map gets the L4 borders as one collection, and no border switches."""
         html = staff.get("/").content.decode()
-        assert 'data-testid="border-toggles"' in html
-        assert re.search(r'id="border-l1"\s+checked', html)
-        assert re.search(r'id="border-l2"\s+data-testid', html)
-        assert re.search(r'id="border-l4"\s+data-testid', html)
-        for level in ("l1", "l2", "l4"):
-            assert f"group-has-[#border-{level}:not(:checked)]:hidden" in html
-        assert 'data-layer="national"' in html
+        assert "data-border-toggle" not in html
+        assert "Countries (always)" not in html
+        borders = _json_script(html, "storm-map-borders")
+        assert borders["type"] == "FeatureCollection"
 
     def test_the_key_explains_the_dots(self, staff: Client, stormy_run: None) -> None:
         """Each dot is a grid point; a dry one is in the key too."""
@@ -269,7 +296,94 @@ class TestPage:
         assert "One dot per grid point, 2,000–2,500 m:" in html
         assert "0–1 cm" in html
         assert "region with a resort ≥20 cm" in html
+        assert 'data-testid="outline-key"' in html
         assert 'data-testid="storm-day-key"' in html
+
+
+@pytest.mark.django_db
+class TestMap:
+    """SNOW-1665: the map is MapLibre on the winter basemap."""
+
+    def test_the_map_svg_is_gone(self, staff: Client, stormy_run: None) -> None:
+        """No server-drawn map: no storm-map-svg, no dots as circles, no viewBox."""
+        html = staff.get("/").content.decode()
+        assert 'data-testid="storm-map-svg"' not in html
+        assert "data-view-box" not in html
+        assert 'data-layer="national"' not in html
+        assert 'data-testid="storm-map"' in html
+
+    def test_the_map_root_and_its_payloads(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """A light map surface on the winter style, with its GeoJSON embedded."""
+        html = staff.get("/").content.decode()
+        root = re.search(r"<div[^>]*data-storm-map[^>]*>", html)
+        assert root is not None
+        tag = root.group(0)
+        assert "map-surface-light" in tag
+        style = django_settings.BASEMAP_STYLES["swisstopo_winter"]
+        assert f'data-style-url="{style}"' in tag
+        layers = _json_script(html, "storm-map-layers")
+        assert set(layers) == {"dots", "outlines", "bounds"}
+        assert layers["outlines"]["type"] == "FeatureCollection"
+        (west, south), (east, north) = layers["bounds"]
+        for dot in layers["dots"]["features"]:
+            lon, lat = dot["geometry"]["coordinates"]
+            assert west <= lon <= east and south <= lat <= north
+        assert 'data-testid="storm-map-reset"' in html
+
+    @override_flag("map_beyond_switzerland_contours", active=True)
+    def test_the_map_carries_the_winter_style_past_the_border(
+        self, staff: Client, settings: Settings, stormy_run: None
+    ) -> None:
+        """The root has every beyond-Switzerland attribute; the scripts load."""
+        settings.OPENFREEMAP_STYLE_URL = "https://tiles.example/styles/liberty"
+        settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
+        html = staff.get("/").content.decode()
+        root = re.search(r"<div[^>]*data-storm-map[^>]*>", html)
+        assert root is not None
+        tag = root.group(0)
+        assert 'data-osm-style-url="https://tiles.example/styles/liberty"' in tag
+        assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in tag
+        for attribute, script in (
+            ("data-osm-clip-worker-url", "osm_clip_worker.js"),
+            ("data-alpine-relief-worker-url", "alpine_relief_worker.js"),
+            ("data-contour-worker-url", "contour_worker.js"),
+            ("data-contour-core-url", "contour_core.js"),
+            ("data-vector-tile-kit-url", "vector_tile_kit.min.js"),
+            ("data-osm-clip-core-url", "osm_clip_core.js"),
+            ("data-alpine-relief-core-url", "alpine_relief_core.js"),
+        ):
+            assert re.search(rf'{attribute}="[^"]*js/{script}"', tag), attribute
+        scripts = (
+            "maplibre-gl.min.js",
+            "swisstopo_extent.js",
+            "beyond_switzerland_core.js",
+            "map_beyond_switzerland.js",
+            "explorer_core.js",
+            "storm_map.js",
+            "storm_days.js",
+        )
+        at = [html.index(f"js/{script}") for script in scripts]
+        assert at == sorted(at)
+        assert "css/maplibre-gl.css" in html
+
+    def test_the_csp_names_the_map_origins(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The style, glyph and tile hosts, OpenFreeMap and the DEM are allowed."""
+        connect = _csp_sources(staff.get("/"), "connect-src")
+        assert "https://vectortiles.geo.admin.ch" in connect  # style, glyphs
+        for shard in range(5):
+            assert f"https://vectortiles{shard}.geo.admin.ch" in connect  # tiles
+        assert django_settings.OPENFREEMAP_ORIGIN in connect
+        assert django_settings.MAP_3D_DEM_TILE_ORIGIN in connect
+
+    def test_no_run_no_map(self, staff: Client) -> None:
+        """Without a run there is no map and MapLibre is not loaded."""
+        html = staff.get("/").content.decode()
+        assert "data-storm-map" not in html
+        assert "maplibre-gl.min.js" not in html
 
 
 @pytest.mark.django_db

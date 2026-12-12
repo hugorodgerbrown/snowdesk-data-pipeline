@@ -4,10 +4,13 @@ apps/weather_site/views.py — the staff storm page and its map fragment (SNOW-1
 * ``storm_page`` — the page: the run's title, the map on one day and a card
   per country telling its storm. ``?run=`` picks a run (default: the latest
   complete one) and ``?day=`` the map's day (default: the first storm day).
-  Every day of the run is drawn into the map at once, each day's dots
-  and wind in its own layer, so ``static/js/storm_days.js`` switches days
-  with no request (SNOW-1661). Each day link's ``href`` is the full page
-  for that day, so the page works without it.
+  Every day of the run is in the page at once, so ``static/js/storm_days.js``
+  switches days with no request (SNOW-1661). The map is MapLibre on the
+  swisstopo winter basemap (SNOW-1665), drawn by ``static/js/storm_map.js``
+  from the GeoJSON ``services/map_layers.py`` builds, with the winter
+  style carried past the Swiss border as the GPX Explorer does
+  (``apps.public.map_shared.beyond_switzerland_context``). Each day link's
+  ``href`` is the full page for that day.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff only: anyone else gets the not-found page, so the page does not
@@ -20,13 +23,14 @@ import datetime as dt
 import logging
 from typing import Any
 
+from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
-from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET
 
-from apps.weather_site.services import map_svg, narrative
+from apps.public.map_shared import beyond_switzerland_context
+from apps.weather_site.services import map_layers, narrative
 from apps.weather_site.services.story import Story, cached_story
 
 logger = logging.getLogger(__name__)
@@ -64,15 +68,6 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
         return None
 
 
-# The border toggles: (EAWS level, label, on at first). National borders
-# are always drawn. Labels are lazy so they translate per request.
-BORDER_LEVELS = (
-    ("l1", _("Major regions (L1)"), True),
-    ("l2", _("Sub-regions (L2)"), False),
-    ("l4", _("Micro-regions (L4)"), False),
-)
-
-
 def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
     """Return the map's template context: every day of the run, one selected.
 
@@ -81,12 +76,12 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
         day: The day the map opens on.
 
     Returns:
-        The geometry, the legend and one entry per day under ``map_days``,
-        each with its own dots, wind, arrows and viewBox.
+        The map's GeoJSON under ``map_layers`` (dots for every day, the
+        storm outlines and the bounds) and ``map_borders``, the winter
+        style's URL, the legend, and one entry per day under ``map_days``
+        with its wind and wind arrows.
 
     """
-    outlines = map_svg.outlines(story.region_ids)
-    base_box = map_svg.view_box(story, outlines)
     stormy = {
         candidate.first_day + dt.timedelta(days=n)
         for candidate in story.candidates
@@ -95,30 +90,29 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
     map_days = []
     for each in story.days:
         wind = story.wind.get(each)
-        box, arrows = map_svg.wind_frame(base_box, wind)
         map_days.append(
             {
                 "day": each,
                 "storm": each in stormy,
                 "selected": each == day,
                 "wind": wind,
-                "wind_arrows": arrows,
-                "view_box": box,
-                "dots": map_svg.dots(story, each),
+                "wind_arrows": map_layers.wind_arrows(wind),
             }
         )
-    shown = next((entry for entry in map_days if entry["selected"]), None)
     return {
         "map_day": day,
         "map_run": story.run,
         "map_days": map_days,
-        "view_box": shown["view_box"] if shown else base_box,
-        "borders": map_svg.borders(),
+        "map_layers": {
+            "dots": map_layers.dots(story),
+            "outlines": map_layers.outlines(story.region_ids),
+            "bounds": map_layers.bounds(story),
+        },
+        "map_borders": map_layers.borders(),
+        "map_style_url": settings.BASEMAP_STYLES["swisstopo_winter"],
         "page_url": reverse("storm_page"),
-        "ground": map_svg.ground_path(),
-        "outlines": outlines,
-        "bands": map_svg.BANDS,
-        "dry_fill": map_svg.DRY_FILL,
+        "bands": map_layers.BANDS,
+        "dry_fill": map_layers.DRY_FILL,
     }
 
 
@@ -161,8 +155,8 @@ def storm_page(request: HttpRequest) -> HttpResponse:
         "heading": heading,
         "dates": dates,
         "cards": cards,
-        "border_levels": BORDER_LEVELS,
         **_map_context(story, day),
+        **beyond_switzerland_context(request),
     }
     return render(request, "weather_site/storm_page.html", context)
 

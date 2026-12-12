@@ -272,7 +272,8 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
                  no models. WeatherHostMiddleware gives WEATHER_HOST its own
                  URL conf (on staging, /storms/: WEATHER_SITE_AT_PATH);
                  services/story.py summarises a storm grid run,
-                 narrative.py tells it by fixed rules, map_svg.py draws it
+                 narrative.py tells it by fixed rules, map_layers.py builds
+                 its map's GeoJSON for MapLibre on the winter basemap
                  (docs/decisions/the-weather-site-is-a-host-routed-app.md)
   analytics/     fivebar goals and the /api/telemetry receiver (see
                  docs/telemetry-pipeline.md). NOTE: signals.py here means

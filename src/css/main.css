@@ -293,7 +293,7 @@
   /* Misc interactive */
   --color-card-hover:     #eeeae2;   /* subtle card footer hover            */
 
-  /* Storm map snow bands (weather_site map_svg.BANDS): one step darker in
+  /* Storm map snow bands (weather_site map_layers.BANDS): one step darker in
      light mode than in dark, so the palest band still reads on the ground. */
   --color-snow-dry: #9c978d;
   --color-snow-1:   #93c5fd;   /* 1–5 cm,   blue-300 */
