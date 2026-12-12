@@ -521,13 +521,34 @@ class TestStormGridForecast:
             wind_direction_700_deg=308.0,
             wind_speed_700_kmh=55.0,
             rain_mm=0.0,
+            temperature_max_c=2.46,
+            freezing_level_max_m=2810.6,
         )
         result = ops_tools.storm_grid_forecast(today=self.RUN)
         assert (result["run"], result["day"]) == ("2026-12-10", "2026-12-11")
         assert result["columns"] == list(ops_tools.GRID_COLUMNS)
         assert result["points"] == [
-            [46.87, 9.01, 2250.0, "CH", 31.2, 1650.0, -12.3, 70.0, 308.0, 55.0, 0.0]
+            [
+                46.87,
+                9.01,
+                2250.0,
+                "CH",
+                31.2,
+                1650.0,
+                -12.3,
+                70.0,
+                308.0,
+                55.0,
+                0.0,
+                2.5,
+                2811.0,
+            ]
         ]
+        row = dict(zip(result["columns"], result["points"][0], strict=True))
+        assert (row["temperature_max_c"], row["freezing_level_max_m"]) == (
+            2.5,
+            2811.0,
+        )
         assert result["countries"] == {
             "CH": {"significant": 1, "total": 1, "share": 1.0}
         }
@@ -550,9 +571,11 @@ class TestStormGridForecast:
             4.0,
             freezing_level_min_m=None,
             wind_direction_700_deg=None,
+            temperature_max_c=None,
+            freezing_level_max_m=None,
         )
         [row] = ops_tools.storm_grid_forecast(run=self.RUN)["points"]
-        assert (row[5], row[8]) == (None, None)
+        assert (row[5], row[8], row[11], row[12]) == (None, None, None, None)
 
     def test_run_and_day_are_honoured(self) -> None:
         """Another run or day is not mixed in."""

@@ -184,6 +184,9 @@ class Command(RegisteredCommand):
         # Generate a fresh P-256 keypair via cryptography directly. We avoid
         # py_vapid.Vapid().generate_keys() so the keypair is decoupled from
         # py_vapid's representation — it's just an EC private key.
+        # Web Push (VAPID, RFC 8292) requires P-256; another curve breaks push.
+        # The noqa is because semgrep needs the rule id unbroken.
+        # nosemgrep: python.cryptography.security.insufficient-ec-key-size.insufficient-ec-key-size  # noqa: E501
         private_key = ec.generate_private_key(ec.SECP256R1())
 
         pub_b64 = _public_key_b64(private_key)

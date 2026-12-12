@@ -131,6 +131,9 @@ GRID_COLUMNS: tuple[str, ...] = (
     "wind_direction_700_deg",
     "wind_speed_700_kmh",
     "rain_mm",
+    # SNOW-1664: appended, so the earlier columns keep their positions.
+    "temperature_max_c",
+    "freezing_level_max_m",
 )
 # The last forecast day a grid run holds, in days after the run.
 GRID_LAST_LEAD: int = 6
@@ -1070,6 +1073,8 @@ def storm_grid_forecast(
                 _rounded(record.wind_direction_700_deg, 0),
                 _rounded(record.wind_speed_700_kmh, 0),
                 _rounded(record.rain_mm),
+                _rounded(record.temperature_max_c),
+                _rounded(record.freezing_level_max_m, 0),
             ]
         )
     countries = {
@@ -1741,7 +1746,8 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             "10 km square of the Alps, the sample nearest 2,250 m inside "
             "2,000-2,500 m. Each point: lat, lon, elevation, country, new "
             "snow, lowest freezing level, overnight low, gusts, 700 hPa wind "
-            "direction and speed, rain (see 'columns'). 'countries' gives the "
+            "direction and speed, rain, daytime high, highest freezing level "
+            "(see 'columns'). 'countries' gives the "
             "points at the detector's 10 cm bar out of each country's total: "
             "the day's share as detect_storms works it out (a storm's "
             "grid_share is the highest across its days)."

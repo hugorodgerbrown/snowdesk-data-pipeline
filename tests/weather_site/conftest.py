@@ -37,8 +37,9 @@ def build_run() -> BuildRun:
     """Return a builder for one run's grid records.
 
     The builder takes ``snow``: per day offset (0-6), the snowfall at each
-    point; plus optional per-day ``freezing``, ``temperature``, ``gust`` and
-    ``rain`` (one value for every point), per-day 700 hPa ``wind`` as
+    point; plus optional per-day ``freezing``, ``temperature``, ``gust``,
+    ``rain``, ``temperature_max`` and ``freezing_max`` (one value for every
+    point; SNOW-1664 the last two), per-day 700 hPa ``wind`` as
     ``(direction, speed)``, ``country`` and ``run``.
     """
 
@@ -52,6 +53,8 @@ def build_run() -> BuildRun:
         gust: dict[int, float | None] | None = None,
         rain: dict[int, float] | None = None,
         wind: dict[int, tuple[float, float]] | None = None,
+        temperature_max: dict[int, float | None] | None = None,
+        freezing_max: dict[int, float | None] | None = None,
         points: list[GridPoint] | None = None,
     ) -> list[GridPoint]:
         width = max(len(values) for values in snow.values())
@@ -74,6 +77,8 @@ def build_run() -> BuildRun:
                     temperature_min_c=(temperature or {}).get(offset, -6.0),
                     gust_max_kmh=(gust or {}).get(offset, 40.0),
                     rain_mm=(rain or {}).get(offset, 0.0),
+                    temperature_max_c=(temperature_max or {}).get(offset, -1.0),
+                    freezing_level_max_m=(freezing_max or {}).get(offset, 2000.0),
                     wind_direction_700_deg=direction,
                     wind_speed_700_kmh=speed,
                 )
