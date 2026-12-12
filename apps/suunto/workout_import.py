@@ -383,6 +383,9 @@ def _write_tour(
         The tour, or None at the trips cap or when another task claimed
         the workout first (its tour rolled back).
 
+    Raises:
+        IntegrityError: A constraint other than the ledger's failed.
+
     """
     user = connection.user
     try:
@@ -400,6 +403,14 @@ def _write_tour(
         )
         return None
     except IntegrityError:
+        # Only the ledger's unique key means "another task claimed it";
+        # any other constraint failing is a defect and must surface. The
+        # ledger is queried directly, not through ``already_imported``, so
+        # a test standing in for the gate's read does not hide the claim.
+        if not SuuntoImportedWorkout.objects.filter(
+            user_id=user.pk, workout_key=workout_key
+        ).exists():
+            raise
         logger.info("suunto: workout %s already claimed", workout_key)
         return None
     connection.last_imported_at = timezone.now()

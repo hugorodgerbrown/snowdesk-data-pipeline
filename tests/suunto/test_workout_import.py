@@ -10,7 +10,8 @@ import_suunto_workout:
     the ledger, and the row's last import time is set;
   a same-day plan is left untouched;
   deleted, then caught up, it is not imported again;
-  a concurrent claim makes one trip;
+  a concurrent claim makes one trip; an IntegrityError that is not the
+    ledger's propagates;
   a failure after the trip is written rolls the trip and the ledger back
     together, and a retry then imports it;
   an expired token is refreshed first; a refused one removes the
@@ -19,7 +20,8 @@ import_suunto_workout:
     nothing; a FIT with no track is claimed with no trip.
 
 valid_signature, workout_from and the activity list:
-  the signature is lower-case hex HMAC-SHA256 of the body;
+  the signature is lower-case hex HMAC-SHA256 of the body; a non-ASCII
+    one is refused, not an error;
   a workout's startTime is epoch milliseconds, in UTC;
   the default activity list is the five snow sports.
 """
@@ -34,6 +36,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db import IntegrityError
 from django.test import override_settings
 from django.utils import timezone
 from waffle.testutils import override_flag
@@ -194,6 +197,26 @@ class TestImport:
 
         assert import_suunto_workout.call(connection.pk, "wk-1") is not None
         assert SuuntoImportedWorkout.objects.get(workout_key="wk-1").trip is not None
+
+    def test_an_integrity_error_with_no_ledger_row_propagates(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        """Only the ledger's own key counts as "already claimed"."""
+
+        def broken_claim(user: Any, key: str) -> Any:
+            def after(trip: Trip) -> None:
+                raise IntegrityError("some other constraint")
+
+            return after
+
+        with (
+            patch("apps.suunto.workout_import._claim", broken_claim),
+            pytest.raises(IntegrityError),
+        ):
+            import_suunto_workout.call(connection.pk, "wk-1")
+
+        assert not Trip.objects.filter(created_by=connection.user).exists()
+        assert not SuuntoImportedWorkout.objects.exists()
 
     def test_the_trips_cap_imports_nothing(
         self, client: MagicMock, connection: SuuntoConnection
