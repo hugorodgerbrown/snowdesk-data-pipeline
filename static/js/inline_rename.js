@@ -100,8 +100,10 @@
 
     // The label's own text is the truth, not the input's stale `value`:
     // the row may have been re-rendered, or a previous edit cancelled,
-    // since the input was last written to.
-    var current = label.textContent.trim();
+    // since the input was last written to. A label that shows something
+    // other than the name (SNOW-1652: a past trip's day) carries the name
+    // in `data-rename-value`, rendered with the row, and that wins.
+    var current = (label.dataset.renameValue ?? label.textContent).trim();
     input.value = current;
     label.hidden = true;
     input.hidden = false;

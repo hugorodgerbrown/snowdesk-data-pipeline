@@ -86,6 +86,29 @@ describe('opening an edit', () => {
     expect(row.querySelector('[data-row-rename-input]').value).toBe('Old name');
   });
 
+  it('seeds from data-rename-value when the label shows something else', () => {
+    // SNOW-1652: a past trip's row is labelled with its day; the name the
+    // reader is renaming rides along in data-rename-value.
+    const label = row.querySelector('[data-row-label]');
+    label.textContent = 'Fri 13 Mar';
+    label.dataset.renameValue = ' Verbier · Fri 13 Mar ';
+
+    window.pwaInlineRename.begin(row, commit);
+
+    expect(row.querySelector('[data-row-rename-input]').value).toBe('Verbier · Fri 13 Mar');
+  });
+
+  it('does not commit an untouched name seeded from data-rename-value', () => {
+    const label = row.querySelector('[data-row-label]');
+    label.textContent = 'Fri 13 Mar';
+    label.dataset.renameValue = 'Verbier · Fri 13 Mar';
+
+    window.pwaInlineRename.begin(row, commit);
+    press(row, 'Enter');
+
+    expect(commit).not.toHaveBeenCalled();
+  });
+
   it('reports false, and changes nothing, for a row with no editor', () => {
     row.querySelector('[data-row-rename-input]').remove();
 

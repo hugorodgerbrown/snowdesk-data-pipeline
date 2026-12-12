@@ -580,6 +580,31 @@ class TestTripPanelPastRows:
         assert 'data-testid="trip-from-suunto"' in content
         assert "near Verbier" in content
 
+    def test_a_day_titled_row_renames_from_its_name_not_its_day(
+        self, client: Client
+    ) -> None:
+        tour = self._suunto_tour()
+        client.force_login(tour.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert _label(content, tour.uuid) == "Fri 13 Mar"
+        row = re.search(r'<li[^>]*id="trip-%s".*?</li>' % tour.uuid, content, re.S)
+        assert row
+        assert 'data-rename-value="Verbier · Fri 13 Mar"' in row.group(0)
+        assert re.search(
+            r'data-row-rename-input[^>]*value="Verbier · Fri 13 Mar"', row.group(0)
+        )
+
+    def test_a_name_titled_row_carries_no_rename_value(self, client: Client) -> None:
+        typed = TripFactory.create(tour=True, name="Dawn patrol")
+        client.force_login(typed.created_by)
+
+        content = client.get(LIST_URL, **_HTMX).content.decode()
+
+        assert _label(content, typed.uuid) == "Dawn patrol"
+        assert "data-rename-value" not in content
+
     def test_a_typed_name_and_a_routes_name_are_the_title(self, client: Client) -> None:
         reader = UserFactory.create()
         typed = TripFactory.create(created_by=reader, tour=True, name="Dawn patrol")
