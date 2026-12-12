@@ -504,9 +504,12 @@ def _post(client: Client, body: bytes, signature: str | None = None) -> Any:
     headers: dict[str, str] = {}
     sig = _sign(body) if signature is None else signature
     if sig:
-        headers["HTTP_X_HMAC_SHA256_SIGNATURE"] = sig
+        headers["X-HMAC-SHA256-Signature"] = sig
     return client.post(
-        reverse("suunto:webhook"), body, content_type="application/json", **headers
+        reverse("suunto:webhook"),
+        body,
+        content_type="application/json",
+        headers=headers,
     )
 
 
@@ -688,8 +691,7 @@ class TestImportToggle:
         client.force_login(connection.user)
 
         off = client.post(self._url(), {}, **HTMX)
-        connection.refresh_from_db()
-        assert connection.import_enabled is False
+        assert SuuntoConnection.objects.get(pk=connection.pk).import_enabled is False
         assert 'data-testid="suunto-import-row"' in off.content.decode()
         assert " checked" not in off.content.decode()
 

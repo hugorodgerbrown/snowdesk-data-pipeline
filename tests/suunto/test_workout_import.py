@@ -99,6 +99,7 @@ class TestImport:
         self, client: MagicMock, connection: SuuntoConnection
     ) -> None:
         uuid = import_suunto_workout.call(connection.pk, "wk-1")
+        assert uuid is not None
 
         trip = Trip.objects.get(uuid=uuid)
         assert trip.created_by_id == connection.user_id
@@ -133,6 +134,7 @@ class TestImport:
         self, client: MagicMock, connection: SuuntoConnection
     ) -> None:
         uuid = import_suunto_workout.call(connection.pk, "wk-1")
+        assert uuid is not None
         Trip.objects.get(uuid=uuid).delete()
         client.list_workouts.return_value = [
             {

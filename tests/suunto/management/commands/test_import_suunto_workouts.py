@@ -100,11 +100,12 @@ def _run(*args: str) -> str:
 
 def _counts() -> dict[str, int]:
     """Return the latest run's tallies."""
-    return (
+    counts: dict[str, int] = (
         CommandRun.objects.filter(command="import_suunto_workouts")
         .latest("started_at")
         .counts
     )
+    return counts
 
 
 def test_a_dry_run_changes_nothing(client: MagicMock) -> None:

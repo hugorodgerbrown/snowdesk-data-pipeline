@@ -145,6 +145,7 @@ class TestSuuntoImportedWorkout:
 
     def test_the_row_outlives_its_trip(self) -> None:
         row = SuuntoImportedWorkoutFactory.create()
+        assert row.trip is not None
         row.trip.delete()
         row.refresh_from_db()
         assert row.trip is None

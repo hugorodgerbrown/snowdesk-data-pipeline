@@ -1643,10 +1643,8 @@ class TestSuuntoLedgerAndOffers:
         tour, plan = self._pair()
         SuuntoImportedWorkoutFactory.create(user=tour.created_by, trip=tour)
 
-        marks = dict(
-            with_from_suunto(
-                Trip.objects.filter(pk__in=[tour.pk, plan.pk])
-            ).values_list("pk", "from_suunto")
-        )
+        annotated = with_from_suunto(Trip.objects.filter(pk__in=[tour.pk, plan.pk]))
+        # The django-stubs plugin cannot see an annotation added by a helper.
+        marks = dict(annotated.values_list("pk", "from_suunto"))  # type: ignore[misc]
 
         assert marks == {tour.pk: True, plan.pk: False}
