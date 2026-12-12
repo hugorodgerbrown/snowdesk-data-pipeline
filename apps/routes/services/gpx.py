@@ -2,7 +2,10 @@
 apps/routes/services/gpx.py — Parse an uploaded GPX file into a stored track.
 
 One public entry point, ``parse_gpx``: raw ``.gpx`` bytes in, a
-``ParsedRoute`` out. Nothing here touches the database, and nothing here
+``ParsedRoute`` out. Its second half, ``build_parsed_route`` (with
+``time_span``), measures, times and thins a track whatever it was read
+from, and is shared with ``apps.routes.services.fit.parse_fit``
+(SNOW-1652), so a FIT and a GPX of one day give the same figures. Nothing here touches the database, and nothing here
 writes the uploaded file anywhere — the bytes are parsed and dropped (see
 ``docs/decisions/gpx-uploads-are-parsed-not-stored.md``).
 
@@ -325,16 +328,33 @@ def _track_span(
 ) -> tuple[datetime | None, datetime | None, list[int] | None]:
     """Return a track's two ends and every point's offset, or all ``None``.
 
-    All or nothing (SNOW-751): every point must carry a parseable
-    ``<time>`` and the series must never run backwards. A file timed at
-    one end only cannot yield a duration, one timed with holes cannot
-    give every stored point its time, and a series that runs backwards is
-    corrupt or hand-edited; each answers ``(None, None, None)`` rather
-    than half a fact.
+    Reads each point's ``<time>`` and hands the series to ``time_span``.
 
     Args:
         point_elements: The chosen track's point elements, in document
             order.
+
+    Returns:
+        ``time_span``'s triple.
+
+    """
+    return time_span([_point_time(element) for element in point_elements])
+
+
+def time_span(
+    times: list[datetime | None],
+) -> tuple[datetime | None, datetime | None, list[int] | None]:
+    """Return a series' two ends and every point's offset, or all ``None``.
+
+    All or nothing (SNOW-751): every point must carry a time and the
+    series must never run backwards. A file timed at one end only cannot
+    yield a duration, one timed with holes cannot give every stored point
+    its time, and a series that runs backwards is corrupt or hand-edited;
+    each answers ``(None, None, None)`` rather than half a fact. Shared by
+    the GPX and FIT readers (SNOW-1652).
+
+    Args:
+        times: One tz-aware time per point, ``None`` where unknown.
 
     Returns:
         A ``(started_at, finished_at, offsets)`` triple — both ends
@@ -342,7 +362,6 @@ def _track_span(
         ``started_at`` per point — or ``(None, None, None)``.
 
     """
-    times = [_point_time(element) for element in point_elements]
     known = [time for time in times if time is not None]
     if not known or len(known) != len(times):
         return None, None, None
@@ -762,11 +781,52 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
             f"A route needs at least {_MIN_POINTS} points; found {len(source_points)}."
         )
 
+    started_at, finished_at, offsets = _track_span(point_elements)
+    return build_parsed_route(
+        source_points,
+        (started_at, finished_at, offsets),
+        name=track_name or _child_text_in_metadata(root),
+        track_count=track_count,
+        track_position=track_position,
+        element=kind,
+        creator=_creator(root),
+    )
+
+
+def build_parsed_route(
+    source_points: list[tuple[float, float, float | None]],
+    span: tuple[datetime | None, datetime | None, list[int] | None],
+    *,
+    name: str = "",
+    track_count: int = 1,
+    track_position: int = 1,
+    element: str = "trk",
+    creator: str = "",
+) -> ParsedRoute:
+    """Measure a full-resolution track and thin it into a ``ParsedRoute``.
+
+    The half of ``parse_gpx`` that knows nothing of XML, shared with
+    ``apps.routes.services.fit.parse_fit`` (SNOW-1652) so a watch's FIT
+    file and its GPX export of the same day give the same figures.
+
+    Args:
+        source_points: Every point read, ``(lon, lat, ele)``, at least two.
+        span: ``time_span``'s triple for the same points.
+        name: The name the file carries, or "".
+        track_count: How many tracks of the chosen kind the file held.
+        track_position: The chosen track's 1-based position.
+        element: ``"trk"`` or ``"rte"``.
+        creator: The file's creator, already cut to ``CREATOR_MAX_LENGTH``.
+
+    Returns:
+        The ``ParsedRoute``.
+
+    """
+    started_at, finished_at, offsets = span
     # Distance, ascent and descent come from the full-resolution track —
     # simplifying first would shorten the line and flatten both the climb
     # and the drop.
     distance_m = _total_distance_m(source_points)
-    started_at, finished_at, offsets = _track_span(point_elements)
 
     # SNOW-751: a timed file's points carry their own offset through
     # simplification, and its pauses and gaps are read off the full
@@ -794,7 +854,6 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
 
     points: list[list[float | None]] = [list(point) for point in _simplify(series)]
 
-    name = track_name or _child_text_in_metadata(root)
     return ParsedRoute(
         name=name,
         points=points,
@@ -809,6 +868,6 @@ def parse_gpx(raw: bytes) -> ParsedRoute:
         source_point_count=len(source_points),
         track_position=track_position,
         timing=timing,
-        element=kind,
-        creator=_creator(root),
+        element=element,
+        creator=creator,
     )
