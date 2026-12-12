@@ -41,8 +41,8 @@ exactly as the GPX Explorer is
   `apps.map`.
 - **The server builds GeoJSON, the browser draws it.**
   `apps/weather_site/services/map_layers.py` turns the run into each day's
-  dots, the storm regions' outlines and labels, the L1/L2/L4 borders
-  (cached per process) and the bounds of the drawn points; the page embeds
+  dots, the storm regions' outlines and labels, the L4 borders (always
+  drawn, no switches; Hugo, 12 Dec 2026; cached per process) and the bounds of the drawn points; the page embeds
   them with `json_script`, so there is no new URL, and
   `static/js/storm_map.js` draws them. The basemap draws the national
   borders, so the SVG's merged national border went with it.

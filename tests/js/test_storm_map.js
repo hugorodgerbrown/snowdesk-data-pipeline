@@ -6,12 +6,11 @@
  *   - the map is framed on the points, with no rotation or pitch, zoom
  *     buttons and compact credits, folded after styledata or sourcedata;
  *   - it is handed to map_beyond_switzerland.js with its root;
- *   - on load it adds the borders as their boxes say, the dots filtered
+ *   - on load it adds the L4 borders, the dots filtered
  *     to the shown day, the outlines and their labels;
  *   - band colours are read off .map-surface-light, not <html>;
  *   - the winter style's country and boundary labels are hidden;
- *   - a border box shows and hides its level, DAY_EVENT filters the dots,
- *     and reset frames the points again.
+ *   - DAY_EVENT filters the dots, and reset frames the points again.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,20 +98,17 @@ describe('storm_map', () => {
     const map = core.init(document);
     map.fire('load');
     expect(map.layers.map((each) => each.id)).toEqual([
-      'storm-border-l4',
-      'storm-border-l2',
-      'storm-border-l1',
+      'storm-border',
       'storm-dots',
       'storm-outline-casing',
       'storm-outline',
       'storm-outline-label',
     ]);
-    expect(map.getLayoutProperty('storm-border-l1', 'visibility')).toBe('visible');
-    expect(map.getLayoutProperty('storm-border-l2', 'visibility')).toBe('none');
+    expect(map.getLayoutProperty('storm-border', 'visibility')).toBeUndefined(); // always drawn
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('load');
-    expect(map.layers).toHaveLength(7); // added once
+    expect(map.layers).toHaveLength(5); // added once
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -146,18 +142,6 @@ describe('storm_map', () => {
     expect(map.getLayoutProperty('boundary_label_l', 'visibility')).toBe('none');
     expect(map.getLayoutProperty('place_city', 'visibility')).toBeUndefined();
     expect(map.getLayoutProperty('boundary_country', 'visibility')).toBeUndefined();
-  });
-
-  it('shows and hides a border level from its box', () => {
-    const map = core.init(document);
-    map.fire('load');
-    const box = /** @type {HTMLInputElement} */ (document.getElementById('border-l2'));
-    box.checked = true;
-    box.dispatchEvent(new Event('change'));
-    expect(map.getLayoutProperty('storm-border-l2', 'visibility')).toBe('visible');
-    box.checked = false;
-    box.dispatchEvent(new Event('change'));
-    expect(map.getLayoutProperty('storm-border-l2', 'visibility')).toBe('none');
   });
 
   it('filters the dots to the day storm_days.js shows', () => {

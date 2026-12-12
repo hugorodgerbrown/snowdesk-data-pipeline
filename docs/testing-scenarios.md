@@ -1649,7 +1649,7 @@ dots and the wind.
 | 2 | Scroll on the map, or pinch on a phone, then drag it | It zooms and pans; it does not turn or tilt. The + and − buttons are top right, and the credits are folded to an (i) bottom right |
 | 3 | Tap another day tab | The dots change to that day, the wind line and the wind arrows round the map's edges follow, and the address bar names the day. The map stays where you put it |
 | 4 | Press Back | The previous day comes back: dots, wind, tab and address |
-| 5 | Tick "Sub-regions (L2)", then untick "Major regions (L1)" | The L2 borders appear; the L1 borders go |
+| 5 | Look under the map | No border switches; the micro-region (L4) borders are always drawn |
 | 6 | Tap the reset button (top left) | The map frames the whole grid again |
 | 7 | Switch the site to dark mode and reload | The card goes dark; the map, its dots and the key's swatches keep their light colours |
 

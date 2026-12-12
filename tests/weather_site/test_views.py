@@ -282,19 +282,13 @@ class TestPage:
         """Without wind readings the line is left out."""
         assert 'data-testid="map-wind"' not in staff.get("/").content.decode()
 
-    def test_border_toggles(self, staff: Client, stormy_run: None) -> None:
-        """L1 is on, L2 and L4 off; each box names the level storm_map.js toggles."""
+    def test_l4_borders_with_no_switches(self, staff: Client, stormy_run: None) -> None:
+        """The map gets the L4 borders as one collection, and no border switches."""
         html = staff.get("/").content.decode()
-        assert 'data-testid="border-toggles"' in html
-        assert re.search(r'id="border-l1"\s+data-border-toggle="l1"\s+checked', html)
-        assert re.search(
-            r'id="border-l2"\s+data-border-toggle="l2"\s+data-testid', html
-        )
-        assert re.search(
-            r'id="border-l4"\s+data-border-toggle="l4"\s+data-testid', html
-        )
+        assert "data-border-toggle" not in html
+        assert "Countries (always)" not in html
         borders = _json_script(html, "storm-map-borders")
-        assert set(borders) == {"l1", "l2", "l4"}
+        assert borders["type"] == "FeatureCollection"
 
     def test_the_key_explains_the_dots(self, staff: Client, stormy_run: None) -> None:
         """Each dot is a grid point; a dry one is in the key too."""

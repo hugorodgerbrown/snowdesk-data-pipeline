@@ -10,10 +10,10 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
   the dots layer by day, so a day switch fetches nothing.
 - ``outlines`` — the outline of each region where a storm brings a resort
   20 cm, and a label point at its northern edge.
-- ``borders`` — the EAWS levels L1 (major regions), L2 (sub-regions) and
-  L4 (micro-regions), each a collection the page can switch on and off.
-  They are the same for every request, so they are built once per process
-  and rebuilt only when the regions change.
+- ``borders`` — the EAWS micro-region (L4) borders, always drawn; they
+  hold the major and sub-region lines too. They are the same for every
+  request, so they are built once per process and rebuilt only when the
+  regions change.
 - ``bounds`` — the box round every drawn point, the map's opening camera.
 - ``wind_arrows`` — the day's wind arrows, placed along the map's upwind
   edges in screen space, since they point with the wind and not at a place.
@@ -34,7 +34,7 @@ from typing import Any
 from django.db.models import Count, Max
 from shapely.geometry import LineString
 
-from apps.regions.models import MajorRegion, MicroRegion, SubRegion
+from apps.regions.models import MicroRegion
 from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
 from apps.weather_site.services.story import Story, Wind
 
@@ -224,41 +224,24 @@ def _line_features(boundaries: Iterable[dict[str, Any] | None]) -> dict[str, Any
 _BORDERS: dict[str, Any] = {"key": None, "borders": None}
 
 
-def borders() -> dict[str, dict[str, Any]]:
-    """Return the L1, L2 and L4 borders, cached per process until the regions change.
+def borders() -> dict[str, Any]:
+    """Return the L4 borders, cached per process until the regions change.
 
-    The cache is keyed on each level's count and newest change, so a
+    The cache is keyed on the regions' count and newest change, so a
     region import redraws them.
 
     Returns:
-        ``{"l1": …, "l2": …, "l4": …}``, each a FeatureCollection; a level
-        with no boundaries is an empty one.
+        One FeatureCollection, empty when no region has a boundary.
 
     """
-    levels = (
-        MajorRegion.objects.exclude(boundary__isnull=True),
-        SubRegion.objects.exclude(boundary__isnull=True),
-        MicroRegion.objects.exclude(boundary__isnull=True),
-    )
-    key = tuple(
-        tuple(level.aggregate(n=Count("id"), latest=Max("updated_at")).values())
-        for level in levels
-    )
+    micros = MicroRegion.objects.exclude(boundary__isnull=True)
+    key = tuple(micros.aggregate(n=Count("id"), latest=Max("updated_at")).values())
     if _BORDERS["key"] != key:
-        majors, subs, micros = levels
-        _BORDERS["borders"] = {
-            "l1": _line_features(
-                majors.order_by("prefix").values_list("boundary", flat=True)
-            ),
-            "l2": _line_features(
-                subs.order_by("pk").values_list("boundary", flat=True)
-            ),
-            "l4": _line_features(
-                micros.order_by("region_id").values_list("boundary", flat=True)
-            ),
-        }
+        _BORDERS["borders"] = _line_features(
+            micros.order_by("region_id").values_list("boundary", flat=True)
+        )
         _BORDERS["key"] = key
-    found: dict[str, dict[str, Any]] = _BORDERS["borders"]
+    found: dict[str, Any] = _BORDERS["borders"]
     return found
 
 

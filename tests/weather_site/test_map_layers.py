@@ -148,32 +148,26 @@ def test_bounds_with_no_points_are_the_grid() -> None:
 class TestRegions:
     """The borders and the storm outlines come from the regions."""
 
-    def test_borders_for_each_level(self) -> None:
-        """L1, L2 and L4 each draw their own regions as line features."""
+    def test_borders_are_the_micro_regions(self) -> None:
+        """Only the L4 regions with a boundary are drawn, as line features."""
         MajorRegionFactory.create(prefix="CH-1", country="CH", boundary=SQUARE)
-        MajorRegionFactory.create(prefix="CH-2", country="CH", boundary=RIGHT)
-        SubRegionFactory.create(prefix="CH-11", boundary=SQUARE)
+        SubRegionFactory.create(prefix="CH-11", boundary=RIGHT)
         MicroRegionFactory.create(boundary=SQUARE)
         MicroRegionFactory.create(boundary=None)
         found = map_layers.borders()
-        assert set(found) == {"l1", "l2", "l4"}
-        assert len(found["l1"]["features"]) == 2
-        assert len(found["l2"]["features"]) == 1
-        assert len(found["l4"]["features"]) == 1
-        for collection in found.values():
-            assert collection["type"] == "FeatureCollection"
-            for feature in collection["features"]:
-                assert feature["geometry"]["type"] == "MultiLineString"
+        assert found["type"] == "FeatureCollection"
+        assert len(found["features"]) == 1
+        assert found["features"][0]["geometry"]["type"] == "MultiLineString"
 
     def test_borders_are_cached_until_regions_change(self) -> None:
         """A second call reuses the collections; a new region redraws them."""
-        MajorRegionFactory.create(prefix="CH-1", boundary=SQUARE)
+        MicroRegionFactory.create(region_id="CH-1111", boundary=SQUARE)
         first = map_layers.borders()
         assert map_layers.borders() is first
         MicroRegionFactory.create(boundary=SQUARE)
         again = map_layers.borders()
         assert again is not first
-        assert len(again["l4"]["features"]) == 1
+        assert len(again["features"]) == 2
 
     def test_outlines_only_for_the_storms_regions(self) -> None:
         """Only the named regions are outlined, each with a label at its top."""

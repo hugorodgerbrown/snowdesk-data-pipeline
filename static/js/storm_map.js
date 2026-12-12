@@ -13,12 +13,12 @@
  *                       day (a feature per point and day, with its `day`
  *                       and `band`), the storm regions' outlines and their
  *                       label points, and the box round the points.
- *   #storm-map-borders  {l1, l2, l4}: the EAWS borders, one collection each.
+ *   #storm-map-borders  the EAWS micro-region (L4) borders, one collection.
  *
  * ## Layers, bottom to top
  *
- * The three border levels, each shown while its checkbox
- * (`[data-border-toggle]`) is ticked; the dots, filtered to the shown day;
+ * The micro-region (L4) borders, always drawn; the dots, filtered to the
+ * shown day;
  * the outlines, ink on a white casing; their labels, bold ink on a white
  * halo above each region. The winter style's country and boundary labels
  * are hidden (layer ids matching HIDDEN_BASEMAP_LABELS), so they do not
@@ -65,9 +65,8 @@
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
  *   dotsPaint(colours)           → the dots layer's paint
- *   addLayers(map, layers, borders, colours, toggles, day) → adds them all
+ *   addLayers(map, layers, borders, colours, day) → adds them all
  *   showDay(map, day)            → filters the dots to a day
- *   setBorder(map, level, on)    → shows or hides a border level
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   mapOptions(container, style, bounds) → the Map constructor's options
  *   init(doc)                    → draws the map; the map, or null
@@ -88,7 +87,7 @@
     outlineCasing: 'storm-outline-casing',
     outline: 'storm-outline',
     label: 'storm-outline-label',
-    border: Object.freeze({ l1: 'storm-border-l1', l2: 'storm-border-l2', l4: 'storm-border-l4' }),
+    border: 'storm-border',
   });
 
   /** Padding round the points when the map frames them, in px. */
@@ -125,14 +124,10 @@
   var LABEL_FONT = ['Frutiger Neue Bold'];
 
   /**
-   * Each border level's line width, in px, and opacity, all in text-3: the
-   * SVG's --color-border hairline vanished over the tiles.
+   * The border line's width, in px, and opacity, in text-3: the SVG's
+   * --color-border hairline vanished over the tiles.
    */
-  var BORDER_LINES = Object.freeze({
-    l4: { width: 0.6, opacity: 0.45 },
-    l2: { width: 1, opacity: 0.6 },
-    l1: { width: 1.4, opacity: 0.85 },
-  });
+  var BORDER_LINE = Object.freeze({ width: 0.6, opacity: 0.45 });
 
   /**
    * Read a json_script payload.
@@ -203,19 +198,6 @@
   }
 
   /**
-   * Show or hide one border level.
-   *
-   * @param {any} map The MapLibre map.
-   * @param {string} level `l1`, `l2` or `l4`.
-   * @param {boolean} on Whether to show it.
-   */
-  function setBorder(map, level, on) {
-    var id = LAYERS.border[/** @type {'l1'|'l2'|'l4'} */ (level)];
-    if (!id || !map.getLayer(id)) return;
-    map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-  }
-
-  /**
    * Filter the dots to one day. Nothing before the layer exists.
    *
    * @param {any} map The MapLibre map.
@@ -251,29 +233,24 @@
    * @param {{dots: any, outlines: any}} layers From #storm-map-layers.
    * @param {?Object<string, any>} borders From #storm-map-borders.
    * @param {Object<string, string>} colours From readColours.
-   * @param {Object<string, boolean>} toggles Each border level's checkbox.
    * @param {?string} day The shown day.
    */
-  function addLayers(map, layers, borders, colours, toggles, day) {
+  function addLayers(map, layers, borders, colours, day) {
     if (map.getLayer(LAYERS.dots)) return;
-    ['l4', 'l2', 'l1'].forEach(function (level) {
-      var data = borders && borders[level];
-      if (!data) return;
-      var id = LAYERS.border[/** @type {'l1'|'l2'|'l4'} */ (level)];
-      var line = BORDER_LINES[/** @type {'l1'|'l2'|'l4'} */ (level)];
-      map.addSource(id, { type: 'geojson', data: data });
+    if (borders) {
+      map.addSource(LAYERS.border, { type: 'geojson', data: borders });
       map.addLayer({
-        id: id,
+        id: LAYERS.border,
         type: 'line',
-        source: id,
-        layout: { visibility: toggles[level] ? 'visible' : 'none', 'line-join': 'round' },
+        source: LAYERS.border,
+        layout: { 'line-join': 'round' },
         paint: {
           'line-color': colours['text-3'],
-          'line-width': line.width,
-          'line-opacity': line.opacity,
+          'line-width': BORDER_LINE.width,
+          'line-opacity': BORDER_LINE.opacity,
         },
       });
-    });
+    }
     map.addSource(LAYERS.dots, { type: 'geojson', data: layers.dots });
     map.addLayer({
       id: LAYERS.dots,
@@ -347,22 +324,6 @@
   }
 
   /**
-   * Read which border levels are ticked.
-   *
-   * @param {Document} doc
-   * @returns {Object<string, boolean>} Each level's checkbox state.
-   */
-  function readToggles(doc) {
-    /** @type {Object<string, boolean>} */
-    var toggles = {};
-    doc.querySelectorAll('[data-border-toggle]').forEach(function (box) {
-      var input = /** @type {HTMLInputElement} */ (box);
-      toggles[input.getAttribute('data-border-toggle') || ''] = input.checked;
-    });
-    return toggles;
-  }
-
-  /**
    * Draw the storm map, if the page has one and MapLibre is loaded.
    *
    * @param {Document} doc
@@ -399,7 +360,6 @@
         layers,
         borders,
         readColours(surface),
-        readToggles(doc),
         shown.getAttribute('data-shown-day'),
       );
     });
@@ -407,12 +367,6 @@
     root.addEventListener(DAY_EVENT, function (event) {
       var detail = /** @type {CustomEvent} */ (event).detail;
       showDay(map, detail && detail.day);
-    });
-    doc.querySelectorAll('[data-border-toggle]').forEach(function (box) {
-      box.addEventListener('change', function () {
-        var input = /** @type {HTMLInputElement} */ (box);
-        setBorder(map, input.getAttribute('data-border-toggle') || '', input.checked);
-      });
     });
     // For the browser test (tests/e2e/test_storm_map.py) and the console.
     self.pwaStormMap = map;
@@ -436,7 +390,6 @@
     dotsPaint: dotsPaint,
     addLayers: addLayers,
     showDay: showDay,
-    setBorder: setBorder,
     hideBasemapLabels: hideBasemapLabels,
     mapOptions: mapOptions,
     init: init,

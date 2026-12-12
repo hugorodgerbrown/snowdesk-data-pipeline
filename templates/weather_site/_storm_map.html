@@ -22,10 +22,9 @@ the wind's direction, not a place. Each day link's href is the full page
 for that day.
 
 Context: map_day, map_run, map_days ({day, storm, selected, wind,
-wind_arrows}), map_layers ({dots, outlines, bounds}), map_borders ({l1,
-l2, l4}), map_style_url, page_url, bands, dry_fill, and
-beyond_switzerland_context's keys. The border toggles live on the page,
-outside this partial; storm_map.js reads them.
+wind_arrows}), map_layers ({dots, outlines, bounds}), map_borders (the
+L4 borders, one FeatureCollection, always drawn), map_style_url, page_url,
+bands, dry_fill, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div class="flex flex-wrap items-end justify-between gap-3 px-1">

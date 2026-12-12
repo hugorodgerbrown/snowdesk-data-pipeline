@@ -7,7 +7,7 @@ runs. The map holds every day and shows one; the day tabs and each card's
 day lines switch it in the browser through static/js/storm_days.js
 (SNOW-1661), and link to the full page for that day without it. The map
 is MapLibre on the swisstopo winter basemap (SNOW-1665), drawn by
-static/js/storm_map.js, which also wires the border checkboxes. It loads
+static/js/storm_map.js. It loads
 the beyond-Switzerland scripts the resort page's map card does, and
 explorer_core.js for collapseAttribution.
 
@@ -62,26 +62,6 @@ and the map's context (see _storm_map.html).
                 <div id="storm-map" class="flex flex-col gap-2">
                     {% include "weather_site/_storm_map.html" %}
                 </div>
-                <fieldset
-                    class="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-meta text-text-3"
-                    data-testid="border-toggles"
-                >
-                    <legend class="sr-only">{% trans "Borders" %}</legend>
-                    <span aria-hidden="true">{% trans "Borders:" %}</span>
-                    <span>{% trans "Countries (always)" %}</span>
-                    {% for level, label, on in border_levels %}
-                        <label class="flex items-center gap-1 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                id="border-{{ level }}"
-                                data-border-toggle="{{ level }}"
-                                {% if on %}checked{% endif %}
-                                data-testid="border-{{ level }}"
-                            >
-                            {{ label }}
-                        </label>
-                    {% endfor %}
-                </fieldset>
             </div>
             <div class="grid gap-4 md:grid-cols-2">
                 {% for card in cards %}

@@ -117,11 +117,7 @@ export function renderStormMap(doc, { days, shown, layers }) {
     outlines: { type: 'FeatureCollection', features: [] },
     bounds: BOUNDS,
   };
-  const borders = {
-    l1: { type: 'FeatureCollection', features: [] },
-    l2: { type: 'FeatureCollection', features: [] },
-    l4: { type: 'FeatureCollection', features: [] },
-  };
+  const borders = { type: 'FeatureCollection', features: [] };
   const tabs = days
     .map(
       (day) => `<a href="/?run=2026-12-10&day=${day}" data-day-link="${day}"
@@ -152,8 +148,5 @@ export function renderStormMap(doc, { days, shown, layers }) {
       <button type="button" data-storm-map-reset></button>
     </div>
     <script id="storm-map-layers" type="application/json">${JSON.stringify(payload)}</script>
-    <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>
-    <input type="checkbox" id="border-l1" data-border-toggle="l1" checked>
-    <input type="checkbox" id="border-l2" data-border-toggle="l2">
-    <input type="checkbox" id="border-l4" data-border-toggle="l4">`;
+    <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>`;
 }

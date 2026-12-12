@@ -27,7 +27,6 @@ from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.urls import reverse
-from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET
 
 from apps.public.map_shared import beyond_switzerland_context
@@ -67,15 +66,6 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
         return dt.date.fromisoformat(raw) if raw else None
     except ValueError:
         return None
-
-
-# The border toggles: (EAWS level, label, on at first). The basemap draws
-# the national borders. Labels are lazy so they translate per request.
-BORDER_LEVELS = (
-    ("l1", _("Major regions (L1)"), True),
-    ("l2", _("Sub-regions (L2)"), False),
-    ("l4", _("Micro-regions (L4)"), False),
-)
 
 
 def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
@@ -165,7 +155,6 @@ def storm_page(request: HttpRequest) -> HttpResponse:
         "heading": heading,
         "dates": dates,
         "cards": cards,
-        "border_levels": BORDER_LEVELS,
         **_map_context(story, day),
         **beyond_switzerland_context(request),
     }
