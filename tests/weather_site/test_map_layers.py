@@ -1,0 +1,222 @@
+"""
+tests/weather_site/test_map_layers.py — the storm map's GeoJSON (SNOW-1655, SNOW-1665).
+
+The snow bands, every day's dots, ring simplification, the cached
+borders, the storm outlines and their labels, the bounds of the drawn
+points, and the screen-space wind arrows.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
+from apps.weather_site.services import map_layers
+from apps.weather_site.services.story import Point, Story, Wind
+from tests.factories import (
+    MajorRegionFactory,
+    MicroRegionFactory,
+    SubRegionFactory,
+)
+
+DAY = dt.date(2026, 12, 11)
+NEXT = dt.date(2026, 12, 12)
+
+SQUARE = {
+    "type": "Polygon",
+    "coordinates": [[[8.0, 46.0], [9.0, 46.0], [9.0, 47.0], [8.0, 47.0], [8.0, 46.0]]],
+}
+RIGHT = {
+    "type": "Polygon",
+    "coordinates": [
+        [[9.0, 46.0], [10.0, 46.0], [10.0, 47.0], [9.0, 47.0], [9.0, 46.0]]
+    ],
+}
+
+
+TWO_POINTS = {
+    1: Point(46.5, 8.5, 2250.0, "CH"),
+    2: Point(46.6, 8.61234, 2250.0, "CH"),
+}
+
+
+def _story(points: dict[int, Point] | None = None) -> Story:
+    """Return a two-day story, on two points unless ``points`` are given."""
+    return Story(
+        run=DAY,
+        runs=[DAY],
+        days=[DAY, NEXT],
+        points=TWO_POINTS if points is None else points,
+        snow={DAY: {1: 35.0}, NEXT: {2: 7.0}},
+        countries=[],
+    )
+
+
+@pytest.mark.parametrize(
+    ("cm", "band"),
+    [
+        (None, map_layers.DRY_KEY),
+        (0.5, map_layers.DRY_KEY),
+        (1.0, "snow-1"),
+        (7.0, "snow-2"),
+        (12.0, "snow-3"),
+        (25.0, "snow-4"),
+        (80.0, "snow-5"),
+    ],
+)
+def test_bands(cm: float | None, band: str) -> None:
+    """Each band's token, and dry under 1 cm."""
+    assert map_layers.band_for(cm) == band
+
+
+def test_band_keys_are_their_fill_tokens() -> None:
+    """The key's fill class and the map's token name the same colour."""
+    assert [band.key for band in map_layers.BANDS] == [f"snow-{n}" for n in range(1, 6)]
+    assert map_layers.DRY_FILL == f"fill-{map_layers.DRY_KEY}"
+
+
+def test_dots_are_one_point_per_grid_point_and_day() -> None:
+    """Each day gets every point, as a GeoJSON Point with its day and band."""
+    collection = map_layers.dots(_story())
+    assert collection["type"] == "FeatureCollection"
+    features = collection["features"]
+    assert len(features) == 4
+    assert {f["properties"]["day"] for f in features} == {"2026-12-11", "2026-12-12"}
+    friday = [f for f in features if f["properties"]["day"] == "2026-12-11"]
+    assert [f["properties"]["band"] for f in friday] == [map_layers.DRY_KEY, "snow-5"]
+    assert friday[1]["geometry"] == {"type": "Point", "coordinates": [8.5, 46.5]}
+    assert friday[1]["properties"]["cm"] == 35.0
+    assert friday[0]["properties"]["cm"] == 0.0
+    saturday = [f for f in features if f["properties"]["day"] == "2026-12-12"]
+    assert [f["properties"]["band"] for f in saturday] == [map_layers.DRY_KEY, "snow-2"]
+    assert saturday[1]["geometry"]["coordinates"] == [8.6123, 46.6]
+
+
+def test_no_points_no_dots() -> None:
+    """A run with no points draws nothing."""
+    assert map_layers.dots(_story(points={}))["features"] == []
+
+
+def test_simplify_ring_drops_near_vertices_and_specks() -> None:
+    """Vertices within the tolerance go; a ring too small to draw is empty."""
+    ring = [[8.0, 46.0], [8.5, 46.00001], [9.0, 46.0], [9.0, 47.0], [8.0, 46.0]]
+    assert map_layers.simplify_ring(ring) == [
+        [8.0, 46.0],
+        [9.0, 46.0],
+        [9.0, 47.0],
+        [8.0, 46.0],
+    ]
+    assert map_layers.simplify_ring([[8.0, 46.0], [8.00001, 46.0]]) == []
+    speck = [[8.0, 46.0], [8.0001, 46.0], [8.0001, 46.0001], [8.0, 46.0]]
+    assert map_layers.simplify_ring(speck) == []
+
+
+def test_outline_geometry_reads_multipolygons() -> None:
+    """Each polygon's outer ring is a line; no geometry draws nothing."""
+    multi = {"type": "MultiPolygon", "coordinates": [SQUARE["coordinates"]] * 2}
+    geometry = map_layers.outline_geometry(multi)
+    assert geometry is not None
+    assert geometry["type"] == "MultiLineString"
+    assert len(geometry["coordinates"]) == 2
+    assert map_layers.outline_geometry(None) is None
+
+
+def test_bounds_cover_every_drawn_point() -> None:
+    """The box runs from the south-west point to the north-east one."""
+    story = _story(
+        points={
+            1: Point(46.0, 8.0, 2250.0, "CH"),
+            2: Point(47.0, 10.0, 2250.0, "AT"),
+            3: Point(46.5, 9.0, 2250.0, "CH"),
+        }
+    )
+    (west, south), (east, north) = map_layers.bounds(story)
+    for point in story.points.values():
+        assert west <= point.longitude <= east
+        assert south <= point.latitude <= north
+    assert (west, south, east, north) == (8.0, 46.0, 10.0, 47.0)
+
+
+def test_bounds_with_no_points_are_the_grid() -> None:
+    """Without points the map frames the storm grid's box."""
+    assert map_layers.bounds(_story(points={})) == [[WEST, SOUTH], [EAST, NORTH]]
+
+
+@pytest.mark.django_db
+class TestRegions:
+    """The borders and the storm outlines come from the regions."""
+
+    def test_borders_for_each_level(self) -> None:
+        """L1, L2 and L4 each draw their own regions as line features."""
+        MajorRegionFactory.create(prefix="CH-1", country="CH", boundary=SQUARE)
+        MajorRegionFactory.create(prefix="CH-2", country="CH", boundary=RIGHT)
+        SubRegionFactory.create(prefix="CH-11", boundary=SQUARE)
+        MicroRegionFactory.create(boundary=SQUARE)
+        MicroRegionFactory.create(boundary=None)
+        found = map_layers.borders()
+        assert set(found) == {"l1", "l2", "l4"}
+        assert len(found["l1"]["features"]) == 2
+        assert len(found["l2"]["features"]) == 1
+        assert len(found["l4"]["features"]) == 1
+        for collection in found.values():
+            assert collection["type"] == "FeatureCollection"
+            for feature in collection["features"]:
+                assert feature["geometry"]["type"] == "MultiLineString"
+
+    def test_borders_are_cached_until_regions_change(self) -> None:
+        """A second call reuses the collections; a new region redraws them."""
+        MajorRegionFactory.create(prefix="CH-1", boundary=SQUARE)
+        first = map_layers.borders()
+        assert map_layers.borders() is first
+        MicroRegionFactory.create(boundary=SQUARE)
+        again = map_layers.borders()
+        assert again is not first
+        assert len(again["l4"]["features"]) == 1
+
+    def test_outlines_only_for_the_storms_regions(self) -> None:
+        """Only the named regions are outlined, each with a label at its top."""
+        MicroRegionFactory.create(region_id="CH-4115", name="Obergoms", boundary=SQUARE)
+        MicroRegionFactory.create(
+            region_id="CH-9999", name="Elsewhere", boundary=SQUARE
+        )
+        MicroRegionFactory.create(region_id="CH-1111", name="No shape", boundary=None)
+        outline, label = map_layers.outlines({"CH-4115", "CH-1111"})["features"]
+        assert outline["properties"] == {"name": "Obergoms", "kind": "outline"}
+        assert outline["geometry"]["type"] == "MultiLineString"
+        assert label["properties"] == {"name": "Obergoms", "kind": "label"}
+        assert label["geometry"]["type"] == "Point"
+        assert label["geometry"]["coordinates"][1] == 47.0  # its northern edge
+        assert map_layers.outlines(set()) == {
+            "type": "FeatureCollection",
+            "features": [],
+        }
+
+
+def test_no_wind_no_arrows() -> None:
+    """No wind: no arrows."""
+    assert map_layers.wind_arrows(None) == []
+
+
+def test_wind_arrows_line_the_upwind_edges() -> None:
+    """A north-west wind fills the top and left edges, pointing south-east."""
+    arrows = map_layers.wind_arrows(Wind(direction_deg=315.0, speed_kmh=60.0))
+    inset = map_layers.WIND_INSET_PX
+    top = [a for a in arrows if a.y == "0%"]
+    left = [a for a in arrows if a.x == "0%"]
+    assert [a.x for a in top] == ["12.5%", "37.5%", "62.5%", "87.5%"]
+    assert all((a.dx, a.dy) == (0.0, inset) for a in top)
+    assert [a.y for a in left] == ["25%", "75%"]
+    assert all((a.dx, a.dy) == (inset, 0.0) for a in left)
+    assert len(arrows) == 6
+    assert {a.rotate for a in arrows} == {135.0}
+
+
+def test_a_due_east_wind_lines_only_the_right_edge() -> None:
+    """Edges the wind runs along get no arrows; the inset points inward."""
+    arrows = map_layers.wind_arrows(Wind(90.0, 50.0))
+    assert arrows and all(a.x == "100%" for a in arrows)
+    assert all(a.dx == -map_layers.WIND_INSET_PX for a in arrows)
+    south = map_layers.wind_arrows(Wind(180.0, 50.0))
+    assert south and all(a.y == "100%" and a.dy < 0 for a in south)

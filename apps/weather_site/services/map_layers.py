@@ -1,0 +1,400 @@
+"""
+apps/weather_site/services/map_layers.py — the storm map's GeoJSON (SNOW-1665).
+
+The storm page draws a MapLibre map on swisstopo's winter basemap
+(SNOW-1665; until then an inline SVG, map_svg.py). This module builds
+what goes on it, as GeoJSON the page embeds with ``json_script``:
+
+- ``dots`` — every grid point on every day of the run, one feature per
+  point and day, carrying the day and its snow band. The page filters
+  the dots layer by day, so a day switch fetches nothing.
+- ``outlines`` — the outline of each region where a storm brings a resort
+  20 cm, and a label point at its northern edge.
+- ``borders`` — the EAWS levels L1 (major regions), L2 (sub-regions) and
+  L4 (micro-regions), each a collection the page can switch on and off.
+  They are the same for every request, so they are built once per process
+  and rebuilt only when the regions change.
+- ``bounds`` — the box round every drawn point, the map's opening camera.
+- ``wind_arrows`` — the day's wind arrows, placed along the map's upwind
+  edges in screen space, since they point with the wind and not at a place.
+
+Rings are simplified to ``SIMPLIFY_DEG`` and coordinates rounded to
+``COORD_DECIMALS`` places (about 10 m), which keeps the page small and is
+invisible at the zooms the page is read at.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any
+
+from django.db.models import Count, Max
+from shapely.geometry import LineString
+
+from apps.regions.models import MajorRegion, MicroRegion, SubRegion
+from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
+from apps.weather_site.services.story import Story, Wind
+
+logger = logging.getLogger(__name__)
+
+# Douglas-Peucker tolerance for region rings, in degrees (about 150–220 m).
+SIMPLIFY_DEG = 0.002
+
+# Decimal places kept on every coordinate: 4 is about 10 m.
+COORD_DECIMALS = 4
+
+# A dot with less than this much new snow, in cm, is drawn dry.
+DRY_BELOW_CM = 1.0
+
+# Wind arrows: how many along the top and bottom edges, and along the left
+# and right ones; an edge gets arrows when the downwind direction points
+# into the map through it by more than WIND_EDGE_FACING (a cosine).
+WIND_ARROWS_ACROSS = 4
+WIND_ARROWS_DOWN = 2
+WIND_EDGE_FACING = 0.3
+# How far in from its edge an arrow's centre sits, in px.
+WIND_INSET_PX = 16.0
+
+
+@dataclass(frozen=True)
+class Band:
+    """One colour band of new snow, in cm: ``low`` inclusive, ``high`` exclusive.
+
+    ``fill`` is the band's CSS class, such as ``fill-snow-1``, for the key;
+    ``key`` is its token, such as ``snow-1``, which the map's script reads
+    as ``--color-snow-1``.
+    """
+
+    low: float
+    high: float | None
+    fill: str
+    label: str
+
+    @property
+    def key(self) -> str:
+        """Return the band's token name, the fill class without ``fill-``."""
+        return self.fill.removeprefix("fill-")
+
+
+# The mockup's five bands. Each fill is a Tailwind class on a --color-snow-*
+# token in src/css/main.css; the map reads the same tokens off its
+# .map-surface-light root, so the dots keep the light palette in dark mode.
+BANDS: tuple[Band, ...] = (
+    Band(1, 5, "fill-snow-1", "1–5"),
+    Band(5, 10, "fill-snow-2", "5–10"),
+    Band(10, 20, "fill-snow-3", "10–20"),
+    Band(20, 30, "fill-snow-4", "20–30"),
+    Band(30, None, "fill-snow-5", "30+ cm"),
+)
+DRY_FILL = "fill-snow-dry"
+DRY_KEY = "snow-dry"
+
+
+def band_for(cm: float | None) -> str:
+    """Return the band token for a day's new snow at a point.
+
+    Args:
+        cm: The new snow, or None when the point has no reading.
+
+    Returns:
+        ``snow-dry`` under ``DRY_BELOW_CM``, else the band's key.
+
+    """
+    if cm is None or cm < DRY_BELOW_CM:
+        return DRY_KEY
+    for band in BANDS:
+        if band.high is None or cm < band.high:
+            return band.key
+    return BANDS[-1].key  # pragma: no cover - the last band is open-ended
+
+
+def _collection(features: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return a GeoJSON FeatureCollection of ``features``."""
+    return {"type": "FeatureCollection", "features": features}
+
+
+def _round(lon: float, lat: float) -> list[float]:
+    """Return a position rounded to ``COORD_DECIMALS``."""
+    return [round(lon, COORD_DECIMALS), round(lat, COORD_DECIMALS)]
+
+
+def dots(story: Story) -> dict[str, Any]:
+    """Return every grid point on every day as one FeatureCollection.
+
+    Each feature is a Point with ``day`` (ISO date), ``band`` (a token
+    from ``band_for``) and ``cm`` (the new snow, 0 with no reading). Within
+    a day the snowier dots come last, so MapLibre draws them on top.
+
+    Args:
+        story: The run.
+
+    Returns:
+        The collection; empty with no points.
+
+    """
+    features: list[dict[str, Any]] = []
+    for day in story.days:
+        snow = story.snow.get(day, {})
+        drawn = sorted(
+            ((snow.get(pk) or 0.0, pk, point) for pk, point in story.points.items()),
+            key=lambda item: (item[0], item[1]),
+        )
+        iso = day.isoformat()
+        for cm, pk, point in drawn:
+            features.append(
+                {
+                    "type": "Feature",
+                    "geometry": {
+                        "type": "Point",
+                        "coordinates": _round(point.longitude, point.latitude),
+                    },
+                    "properties": {
+                        "day": iso,
+                        "band": band_for(snow.get(pk)),
+                        "cm": round(cm, 1),
+                    },
+                }
+            )
+    return _collection(features)
+
+
+def _rings(geometry: dict[str, Any] | None) -> Iterable[list[list[float]]]:
+    """Yield the outer rings of a GeoJSON Polygon or MultiPolygon."""
+    if not geometry:
+        return
+    kind = geometry.get("type")
+    coordinates = geometry.get("coordinates") or []
+    if kind == "Polygon" and coordinates:
+        yield coordinates[0]
+    elif kind == "MultiPolygon":
+        for polygon in coordinates:
+            if polygon:
+                yield polygon[0]
+
+
+def simplify_ring(ring: list[list[float]]) -> list[list[float]]:
+    """Return one ring simplified to ``SIMPLIFY_DEG`` and rounded.
+
+    Args:
+        ring: ``[[lon, lat], …]``.
+
+    Returns:
+        The ring's kept positions, or ``[]`` for one too small to draw.
+
+    """
+    positions = [(float(lon), float(lat)) for lon, lat, *_rest in ring]
+    if len(positions) < 3:
+        return []
+    line = LineString(positions).simplify(SIMPLIFY_DEG, preserve_topology=False)
+    kept = [_round(lon, lat) for lon, lat in line.coords]
+    if len(kept) < 3:
+        return []
+    return kept
+
+
+def outline_geometry(geometry: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Return a region's outer rings as one simplified MultiLineString.
+
+    Args:
+        geometry: The region's GeoJSON Polygon or MultiPolygon.
+
+    Returns:
+        The geometry, or None when no ring is big enough to draw.
+
+    """
+    lines = [kept for ring in _rings(geometry) if (kept := simplify_ring(ring))]
+    if not lines:
+        return None
+    return {"type": "MultiLineString", "coordinates": lines}
+
+
+def _line_features(boundaries: Iterable[dict[str, Any] | None]) -> dict[str, Any]:
+    """Return each boundary's outline as one FeatureCollection."""
+    features = []
+    for boundary in boundaries:
+        geometry = outline_geometry(boundary)
+        if geometry is not None:
+            features.append({"type": "Feature", "geometry": geometry, "properties": {}})
+    return _collection(features)
+
+
+_BORDERS: dict[str, Any] = {"key": None, "borders": None}
+
+
+def borders() -> dict[str, dict[str, Any]]:
+    """Return the L1, L2 and L4 borders, cached per process until the regions change.
+
+    The cache is keyed on each level's count and newest change, so a
+    region import redraws them.
+
+    Returns:
+        ``{"l1": …, "l2": …, "l4": …}``, each a FeatureCollection; a level
+        with no boundaries is an empty one.
+
+    """
+    levels = (
+        MajorRegion.objects.exclude(boundary__isnull=True),
+        SubRegion.objects.exclude(boundary__isnull=True),
+        MicroRegion.objects.exclude(boundary__isnull=True),
+    )
+    key = tuple(
+        tuple(level.aggregate(n=Count("id"), latest=Max("updated_at")).values())
+        for level in levels
+    )
+    if _BORDERS["key"] != key:
+        majors, subs, micros = levels
+        _BORDERS["borders"] = {
+            "l1": _line_features(
+                majors.order_by("prefix").values_list("boundary", flat=True)
+            ),
+            "l2": _line_features(
+                subs.order_by("pk").values_list("boundary", flat=True)
+            ),
+            "l4": _line_features(
+                micros.order_by("region_id").values_list("boundary", flat=True)
+            ),
+        }
+        _BORDERS["key"] = key
+    found: dict[str, dict[str, Any]] = _BORDERS["borders"]
+    return found
+
+
+def outlines(region_ids: set[str]) -> dict[str, Any]:
+    """Return each storm region's outline and its label point.
+
+    Each region gives two features, both with its ``name``: a
+    MultiLineString with ``kind: "outline"``, and a Point with
+    ``kind: "label"`` at the region's northernmost vertex, where the page
+    hangs the label above it.
+
+    Args:
+        region_ids: The regions' codes, from the run's storm candidates.
+
+    Returns:
+        The FeatureCollection; empty with no region or no boundary.
+
+    """
+    if not region_ids:
+        return _collection([])
+    features: list[dict[str, Any]] = []
+    for region in MicroRegion.objects.filter(
+        region_id__in=region_ids, boundary__isnull=False
+    ).order_by("region_id"):
+        geometry = outline_geometry(region.boundary)
+        if geometry is None:
+            continue
+        top = max(
+            (position for line in geometry["coordinates"] for position in line),
+            key=lambda position: position[1],
+        )
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": geometry,
+                "properties": {"name": region.name, "kind": "outline"},
+            }
+        )
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": list(top)},
+                "properties": {"name": region.name, "kind": "label"},
+            }
+        )
+    return _collection(features)
+
+
+def bounds(story: Story) -> list[list[float]]:
+    """Return the box round every drawn point, for the opening camera.
+
+    Args:
+        story: The run, whose points are drawn.
+
+    Returns:
+        ``[[west, south], [east, north]]``; the storm grid's box when
+        there are no points.
+
+    """
+    if not story.points:
+        return [[WEST, SOUTH], [EAST, NORTH]]
+    lons = [point.longitude for point in story.points.values()]
+    lats = [point.latitude for point in story.points.values()]
+    return [_round(min(lons), min(lats)), _round(max(lons), max(lats))]
+
+
+@dataclass(frozen=True)
+class WindArrow:
+    """One wind arrow over the map, in screen space.
+
+    ``x`` and ``y`` place it on an edge, as percentages of the map's width
+    and height; ``dx`` and ``dy`` move it in from that edge, in px; it is
+    turned ``rotate`` degrees to point downwind.
+    """
+
+    x: str
+    y: str
+    dx: float
+    dy: float
+    rotate: float
+
+
+def _place(edge: str, k: int, count: int) -> tuple[str, str, float, float]:
+    """Return arrow ``k`` of ``count`` on one edge as ``(x, y, dx, dy)``.
+
+    Args:
+        edge: ``top``, ``right``, ``bottom`` or ``left``.
+        k: The arrow's place along the edge, from 0.
+        count: How many arrows the edge holds, evenly spaced.
+
+    Returns:
+        Its place on the edge, in percent, and its step in from it, in px.
+
+    """
+    along = f"{(k + 0.5) / count * 100:g}%"
+    inset = WIND_INSET_PX
+    return {
+        "top": (along, "0%", 0.0, inset),
+        "right": ("100%", along, -inset, 0.0),
+        "bottom": (along, "100%", 0.0, -inset),
+        "left": ("0%", along, inset, 0.0),
+    }[edge]
+
+
+# Each edge's inward normal in screen space (y runs down) and arrow count.
+_EDGES: tuple[tuple[str, float, float, int], ...] = (
+    ("top", 0.0, 1.0, WIND_ARROWS_ACROSS),
+    ("right", -1.0, 0.0, WIND_ARROWS_DOWN),
+    ("bottom", 0.0, -1.0, WIND_ARROWS_ACROSS),
+    ("left", 1.0, 0.0, WIND_ARROWS_DOWN),
+)
+
+
+def wind_arrows(wind: Wind | None) -> list[WindArrow]:
+    """Return the arrows along each edge the wind blows in across.
+
+    The arrows sit just inside the map's edges, all pointing downwind.
+    Screen y runs down, so a north wind (blowing south) points down and
+    enters through the top edge.
+
+    Args:
+        wind: The day's prevailing wind, or None.
+
+    Returns:
+        The arrows; none with no wind.
+
+    """
+    if wind is None:
+        return []
+    rad = math.radians(wind.downwind_deg)
+    down_x, down_y = math.sin(rad), -math.cos(rad)
+    arrows: list[WindArrow] = []
+    for edge, in_x, in_y, count in _EDGES:
+        if down_x * in_x + down_y * in_y <= WIND_EDGE_FACING:
+            continue
+        for k in range(count):
+            x, y, dx, dy = _place(edge, k, count)
+            arrows.append(WindArrow(x, y, dx, dy, wind.downwind_deg))
+    return arrows
