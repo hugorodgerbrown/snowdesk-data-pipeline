@@ -161,6 +161,11 @@ Parameters (passed via {% include … with … %}):
                 not a trigger.
   rename_label  (string, optional) — the edit field's aria-label; the
                 revealed input has no visible label of its own.
+  rename_value  (string, optional) — what the editor starts from when the
+                label shows something other than the name (SNOW-1652: a
+                past trip's row whose label is its day). Rendered as
+                `data-rename-value` on the label, which inline_rename.js
+                prefers to the label's text, and as the input's value.
   js_filled     (bool, optional) — render every hook, and the rename
                 input, even with no text: this copy is a `<template>`
                 that JS clones and fills. buildRow strips the rename
@@ -302,6 +307,7 @@ buildRow still finds its hooks by attribute, not by depth.
                     {% endif %}
                     aria-label="{{ focus_label }}"
                     {% if label_testid %}data-testid="{{ label_testid }}"{% endif %}
+                    {% if rename_value %}data-rename-value="{{ rename_value }}"{% endif %}
                     class="hover-affordance -mx-1.5 truncate rounded-pill border border-transparent px-1.5 py-0.5 text-left {% if label_size %}{{ label_size }}{% else %}text-label{% endif %} font-medium text-text-1"
                 >
                     {{ label }}
@@ -311,12 +317,14 @@ buildRow still finds its hooks by attribute, not by depth.
                     href="{{ label_href }}"
                     data-row-label
                     {% if label_testid %}data-testid="{{ label_testid }}"{% endif %}
+                    {% if rename_value %}data-rename-value="{{ rename_value }}"{% endif %}
                     class="hover-affordance -mx-1.5 truncate rounded-pill border border-transparent px-1.5 py-0.5 {% if label_size %}{{ label_size }}{% else %}text-label{% endif %} font-medium text-text-1"
                 >{{ label }}</a>
             {% else %}
                 <span
                     data-row-label
                     {% if label_testid %}data-testid="{{ label_testid }}"{% endif %}
+                    {% if rename_value %}data-rename-value="{{ rename_value }}"{% endif %}
                     class="-mx-1.5 truncate rounded-pill border border-transparent px-1.5 py-0.5 {% if label_size %}{{ label_size }}{% else %}text-label{% endif %} font-medium text-text-1"
                 >{{ label }}</span>
             {% endif %}
@@ -334,7 +342,7 @@ buildRow still finds its hooks by attribute, not by depth.
                     type="text"
                     data-row-rename-input
                     hidden
-                    value="{{ label }}"
+                    value="{% firstof rename_value label %}"
                     maxlength="100"
                     aria-label="{{ rename_label }}"
                     class="-mx-1.5 min-w-0 rounded-pill border border-accent bg-card px-1.5 py-0.5 {% if label_size %}{{ label_size }}{% else %}text-label{% endif %} font-medium text-text-1 focus:outline-none"

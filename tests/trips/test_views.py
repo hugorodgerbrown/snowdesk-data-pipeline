@@ -1621,6 +1621,26 @@ class TestTripPageActions:
             "Delete",
         ]
 
+    def test_a_tour_with_a_same_day_plan_offers_add_to(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """SNOW-1652: "Add to <plan>" follows Upload GPX on the page's menu."""
+        _menu_on(settings)
+        tour = TripFactory.create(tour=True)
+        TripFactory.create(created_by=tour.created_by, date=tour.date, name="Mont Fort")
+        html = _page_html(client, tour)
+
+        assert _page_menu_items(html) == [
+            "Plan again",
+            "Share trip",
+            "Share track",
+            "Upload GPX",
+            "Add to Mont Fort",
+            "Save to my routes",
+            "Rename",
+            "Delete",
+        ]
+
     def test_no_button_row(self, client: Client) -> None:
         """The title row holds the name and the "…"; no row under it."""
         html = _page_html(client, TripFactory.create())

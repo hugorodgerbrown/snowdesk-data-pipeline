@@ -56,12 +56,20 @@ source's recording once for its total and moving time and stores them as
 ``planned_duration`` and ``planned_moving``, before the times are
 stripped. ``replace_trip_line`` never writes them, so Upload GPX cannot
 erase the estimate the plan was made with.
+
+**A Suunto workout is a tour too** (SNOW-1652).
+``apps.suunto.workout_import`` calls ``create_tour`` with an
+``after_create`` callback that claims the workout's ledger row inside the
+tour's own transaction. ``attach_recording`` moves that row to the plan
+the tour is added to, and ``with_from_suunto`` marks the rows it links.
+``add_to_offers`` lists, for a page of trips, the plans each recorded trip
+may be added to from its "…" menu.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -70,11 +78,12 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
 
 from apps.locations.models import Location
 from apps.locations.services.orphans import delete_location_if_orphaned
+from apps.observations.models import FieldObservation
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
 from apps.routes.services.pending_uploads import (
@@ -83,7 +92,8 @@ from apps.routes.services.pending_uploads import (
     pending_upload,
 )
 from apps.routes.services.track_render import stamped_fields
-from apps.trips.models import Trip, TripParticipant
+from apps.suunto.models import SuuntoImportedWorkout
+from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.trips.services.happened import recompute_has_happened
 from apps.trips.services.pace import refresh_trip_pace
 from apps.trips.services.shares import share_expiry_for
@@ -488,6 +498,7 @@ def write_tour(
     crossed_regions: list[str] | None,
     lock_cap: bool = True,
     inside_transaction: Callable[[], None] | None = None,
+    after_create: Callable[[Trip], None] | None = None,
 ) -> Trip:
     """Write one tour, its meeting point and its organiser's row (SNOW-1562).
 
@@ -513,6 +524,10 @@ def write_tour(
             re-check and before any row is written, so what it does commits
             or rolls back with the tour. A pending upload's Save takes its
             session entry here; raising stops the write.
+        after_create: Called inside the transaction with the saved tour,
+            after its organiser's row (SNOW-1652). A Suunto import claims
+            its ledger row here, so the claim and the tour commit or roll
+            back together; raising undoes the tour.
 
     Returns:
         The tour.
@@ -553,6 +568,8 @@ def write_tour(
             **stamped_fields({"slope_samples": None, **fields}),
         )
         TripParticipant.objects.create(trip=trip, user=user)
+        if after_create is not None:
+            after_create(trip)
     return trip
 
 
@@ -562,6 +579,7 @@ def create_tour(
     source_filename: str = "",
     *,
     inside_transaction: Callable[[], None] | None = None,
+    after_create: Callable[[Trip], None] | None = None,
 ) -> Trip:
     """Make a tour from an uploaded GPX with times (SNOW-1562).
 
@@ -579,6 +597,9 @@ def create_tour(
             transaction, before the tour is written. The GPX Explorer's
             pending upload takes its session entry here, so a Save refused
             at the cap leaves the entry in place.
+        after_create: Passed to ``write_tour``: run inside its transaction
+            with the saved tour (SNOW-1652). A Suunto import links its
+            ledger row to the tour here.
 
     Returns:
         The tour.
@@ -616,6 +637,7 @@ def create_tour(
         name=name,
         crossed_regions=crossed,
         inside_transaction=inside_transaction,
+        after_create=after_create,
     )
     logger.info(
         "Tour created: user=%s uuid=%s file=%r points=%d/%d",
@@ -960,6 +982,44 @@ _RECORDING_FIELDS = (
 )
 
 
+def _pks_holding_more(trips: Sequence[Trip]) -> set[int]:
+    """Return the pks of ``trips`` that hold more than their recording.
+
+    THE ONE PLACE the rule lives: what Add to would lose by deleting the
+    source. ``attach_recording`` asks it of one locked trip; a list asks it
+    of every row at once (``add_to_offers``, SNOW-1652), in three queries
+    however many rows there are.
+
+    Args:
+        trips: The source trips, with ``notes`` and ``share_token`` loaded.
+
+    Returns:
+        The pks of those with notes, a share link, a live track share,
+        observations or a participant other than their organiser.
+
+    """
+    holding = {trip.pk for trip in trips if trip.notes.strip() or trip.share_token}
+    rest = [trip.pk for trip in trips if trip.pk not in holding]
+    if not rest:
+        return holding
+    holding.update(
+        TrackShare.objects.live()
+        .filter(trip_id__in=rest)
+        .values_list("trip_id", flat=True)
+    )
+    holding.update(
+        FieldObservation.objects.filter(trip_id__in=rest).values_list(
+            "trip_id", flat=True
+        )
+    )
+    holding.update(
+        TripParticipant.objects.filter(trip_id__in=rest)
+        .exclude(user_id=F("trip__created_by_id"))
+        .values_list("trip_id", flat=True)
+    )
+    return holding
+
+
 def _holds_more_than_its_recording(trip: Trip) -> bool:
     """Return whether ``trip`` holds anything Add to would lose by deleting it.
 
@@ -971,12 +1031,70 @@ def _holds_more_than_its_recording(trip: Trip) -> bool:
         or a participant other than its organiser.
 
     """
-    return bool(
-        trip.notes.strip()
-        or trip.share_token
-        or trip.track_shares.live().exists()
-        or trip.observations.exists()
-        or trip.participants.exclude(user_id=trip.created_by_id).exists()
+    return trip.pk in _pks_holding_more([trip])
+
+
+def add_to_offers(user: "User", trips: Sequence[Trip]) -> dict[int, list[Trip]]:
+    """Return the plans each of ``user``'s recorded trips may be added to.
+
+    The "…" menu's "Add to <plan>" items (SNOW-1652): one per same-day trip
+    of the organiser's with no recording (``recording_target_filter``),
+    for each recorded trip they organise that ``attach_recording`` would
+    take, so the menu never offers what the write would refuse. A list of
+    any length costs one query for the plans and, only when a recorded trip
+    has a same-day plan, three for ``_pks_holding_more``.
+
+    Args:
+        user: The viewer; only their own recorded trips are offered.
+        trips: The trips on the page, with ``created_by_id``, ``date``,
+            ``started_at``, ``notes`` and ``share_token`` loaded.
+
+    Returns:
+        ``{trip pk: [plan, …]}``, earliest plan first, for each trip that
+        has any; trips with none are absent.
+
+    """
+    sources = [
+        trip
+        for trip in trips
+        if trip.created_by_id == user.pk and trip.started_at is not None
+    ]
+    if not sources:
+        return {}
+    plans_by_day: dict[datetime.date, list[Trip]] = {}
+    plans = (
+        Trip.objects.filter(created_by=user, date__in={trip.date for trip in sources})
+        .filter(recording_target_filter())
+        .only("uuid", "name", "route_name", "date")
+        .order_by("start_time", "created_at")
+    )
+    for plan in plans:
+        plans_by_day.setdefault(plan.date, []).append(plan)
+    offered = [trip for trip in sources if plans_by_day.get(trip.date)]
+    if not offered:
+        return {}
+    refused = _pks_holding_more(offered)
+    return {
+        trip.pk: plans_by_day[trip.date] for trip in offered if trip.pk not in refused
+    }
+
+
+def with_from_suunto(trips: "TripQuerySet") -> "TripQuerySet":
+    """Annotate each trip with ``from_suunto`` (SNOW-1652).
+
+    Whether a Suunto workout became it, by the ledger
+    (``SuuntoImportedWorkout``): the past row's watch mark. An ``Exists``,
+    so the list stays one query.
+
+    Args:
+        trips: A Trip queryset.
+
+    Returns:
+        The queryset, annotated.
+
+    """
+    return trips.annotate(
+        from_suunto=Exists(SuuntoImportedWorkout.objects.filter(trip_id=OuterRef("pk")))
     )
 
 
@@ -985,8 +1103,9 @@ def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
 
     Add to on the upload's result card. In one transaction: the recording
     is copied onto ``target``; a route saved from ``source`` is re-linked
-    to ``target``, BEFORE the delete so ``SET_NULL`` never runs on it; then
-    ``source`` goes, through ``delete_trip_instance``. The terrain walk and
+    to ``target``, BEFORE the delete so ``SET_NULL`` never runs on it, as
+    is a Suunto ledger row (SNOW-1652); then ``source`` goes, through
+    ``delete_trip_instance``. The terrain walk and
     the lift naming are queued after the commit.
 
     Args:
@@ -1032,6 +1151,10 @@ def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
         _write_recording(target, fields)
         if not Route.objects.filter(skied_on_trip=target).exists():
             Route.objects.filter(skied_on_trip=locked).update(skied_on_trip=target)
+        # SNOW-1652: the Suunto ledger row follows the recording, before
+        # the delete so SET_NULL never runs on it; the target is then the
+        # workout's trip, and the "Suunto" mark moves with the track.
+        SuuntoImportedWorkout.objects.filter(trip=locked).update(trip=target)
         delete_trip_instance(locked)
     target.refresh_from_db()
     logger.info(

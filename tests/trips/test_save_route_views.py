@@ -380,6 +380,23 @@ class TestAttachRecordingView:
         assert "Added to Mont Fort." in body
         assert not Trip.objects.filter(pk=source.pk).exists()
 
+    def test_the_menu_copy_lands_on_the_plan(self, client: Client) -> None:
+        """SNOW-1652: "Add to <plan>" from a "…" menu leaves one trip."""
+        plan, source = self._pair()
+        client.force_login(plan.created_by)
+
+        response = client.post(
+            self._url(plan), {"source": source.uuid, "menu": "1"}, **_HTMX
+        )
+
+        assert response.status_code == 200
+        assert response["HX-Redirect"] == reverse("trips:detail", args=[plan.uuid])
+        assert list(
+            Trip.objects.filter(created_by=plan.created_by).values_list("pk", flat=True)
+        ) == [plan.pk]
+        plan.refresh_from_db()
+        assert plan.started_at == source.started_at
+
     def test_a_recorded_target_is_409(self, client: Client) -> None:
         _plan, source = self._pair()
         recorded = TripFactory.create(created_by=source.created_by, tour=True)

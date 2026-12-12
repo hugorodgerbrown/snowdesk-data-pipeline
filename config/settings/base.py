@@ -25,6 +25,7 @@ from mcp_auth.conf import (
 # expects, so it is active before the first request and in every management
 # command. The module imports nothing from Django.
 from apps.core.sentry import init_sentry
+from apps.suunto.activities import SNOW_ACTIVITY_IDS
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -890,6 +891,24 @@ SUUNTO_ROUTE_ACTIVITY_IDS: list[str] = config(
     "SUUNTO_ROUTE_ACTIVITY_IDS",
     default="",
     cast=Csv(),
+)
+
+# SNOW-1652: Suunto workouts arrive as trips. Suunto signs each workout
+# webhook with this secret (HMAC-SHA256 of the body), which is also set in
+# the Suunto partner profile beside the notification URL. Empty refuses
+# every webhook, so nothing arrives until it is set.
+SUUNTO_NOTIFICATION_SECRET = config("SUUNTO_NOTIFICATION_SECRET", default="")
+# Where tasks run inline (staging's ImmediateBackend), the webhook runs the
+# import on a daemon thread so it still answers inside Suunto's 2 s budget.
+# Not an environment key: the test suite turns it off to see the enqueue.
+SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS = True
+
+# The Suunto activity ids that arrive as trips, comma separated. The
+# default is the five snow sports (apps/suunto/activities.py).
+SUUNTO_WORKOUT_ACTIVITY_IDS: list[int] = config(
+    "SUUNTO_WORKOUT_ACTIVITY_IDS",
+    default=",".join(str(activity) for activity in SNOW_ACTIVITY_IDS),
+    cast=Csv(cast=int),
 )
 
 # The API host (route import) and the OAuth host are different machines.

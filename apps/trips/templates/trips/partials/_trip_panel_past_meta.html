@@ -1,0 +1,20 @@
+{% comment %}
+trips/partials/_trip_panel_past_meta.html — a past trip's two secondary
+lines on the Saved tab's Trips list (SNOW-1652).
+
+includes/_ugc_panel_row.html's ``meta_template`` slot, passed by
+trips/partials/_trip_panel_row.html for an Earlier row, so the row says
+what the trips list's Earlier row says (trips/partials/_trip_past_row.html):
+the figures, "9.8km · 1240m ↑ · 4h40m", then the small line
+(trips/partials/_trip_past_meta.html). Both sit inside the row's one mono
+meta node, each truncating on its own line.
+
+Context:
+    trip : Trip — dressed by apps.trips.views._dress_rows.
+{% endcomment %}
+{% if trip.figures %}
+    <span class="block truncate text-text-2" data-testid="trip-panel-row-figures">{{ trip.figures }}</span>
+{% endif %}
+<span class="flex min-w-0 items-center gap-1.5 truncate uppercase" data-testid="trip-panel-row-place">
+    {% include "trips/partials/_trip_past_meta.html" with trip=trip only %}
+</span>

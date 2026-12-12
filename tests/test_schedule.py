@@ -3,7 +3,7 @@ tests/test_schedule.py — Unit tests for schedule.py.
 
 Covers:
   - ``build_scheduler()`` returns a :class:`BlockingScheduler` with exactly
-    twenty jobs.
+    twenty-one jobs.
   - The jobs have the expected IDs, one per wrapped command in
     ``schedule.py``.
   - Their ``CronTrigger``s have the correct non-default field expressions.
@@ -59,9 +59,9 @@ def test_build_scheduler_returns_blocking_scheduler(
     assert isinstance(scheduler, BlockingScheduler)
 
 
-def test_scheduler_has_exactly_twenty_jobs(scheduler: BlockingScheduler) -> None:
-    """The scheduler has exactly twenty registered jobs."""
-    assert len(scheduler.get_jobs()) == 20
+def test_scheduler_has_exactly_twenty_one_jobs(scheduler: BlockingScheduler) -> None:
+    """The scheduler has exactly twenty-one registered jobs."""
+    assert len(scheduler.get_jobs()) == 21
 
 
 def test_job_ids(jobs: dict) -> None:
@@ -76,6 +76,7 @@ def test_job_ids(jobs: dict) -> None:
         "import_rest_zones",
         "purge_request_logs",
         "fill_what3words",
+        "import_suunto_workouts",
         "check_resort_locations",
         "purge_expired_oauth_tokens",
         "prune_command_runs",
@@ -311,6 +312,20 @@ def test_fill_what3words_runs_off_the_fetch_hours(jobs: dict) -> None:
     trigger = jobs["fill_what3words"].trigger
     assert str(_get_field(trigger, "hour")) == "4"
     assert str(_get_field(trigger, "minute")) == "0"
+
+
+def test_import_suunto_workouts_runs_daily_at_half_past_six(jobs: dict) -> None:
+    """06:30 UTC — the Suunto catch-up, clear of fetch_weather (SNOW-1652)."""
+    trigger = jobs["import_suunto_workouts"].trigger
+    assert str(_get_field(trigger, "hour")) == "6"
+    assert str(_get_field(trigger, "minute")) == "30"
+
+
+def test_import_suunto_workouts_commits() -> None:
+    """The job runs the catch-up with --commit, in a child process."""
+    with mock.patch.object(schedule_module, "run_command_in_child") as run:
+        schedule_module._run_import_suunto_workouts()
+    run.assert_called_once_with("import_suunto_workouts", "--commit")
 
 
 def test_reconcile_slope_samples_runs_after_fill_what3words(jobs: dict) -> None:

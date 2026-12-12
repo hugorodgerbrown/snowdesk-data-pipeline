@@ -220,7 +220,8 @@ def _no_live_suunto(settings: Settings) -> None:
     at once rather than reaching Suunto, and the credentials are fixed test
     strings rather than whatever a developer's ``.env`` holds. The
     encryption key is set so ``SuuntoConnectionFactory`` can store tokens;
-    a test of the missing-key path overrides it.
+    a test of the missing-key path overrides it. SNOW-1652 adds the webhook
+    secret and two stand-in activity ids.
     """
     settings.SUUNTO_API_BASE_URL = LIVE_HOST_STUBS["SUUNTO_API_BASE_URL"]
     settings.SUUNTO_AUTH_BASE_URL = LIVE_HOST_STUBS["SUUNTO_AUTH_BASE_URL"]
@@ -229,6 +230,11 @@ def _no_live_suunto(settings: Settings) -> None:
     settings.SUUNTO_SUBSCRIPTION_KEY = "test-subscription-key"
     settings.SUUNTO_TOKEN_ENCRYPTION_KEY = "test-encryption-key"
     settings.SUUNTO_ROUTE_ACTIVITY_IDS = []
+    # SNOW-1652: a known secret to sign test webhooks with, and two
+    # stand-in snow sports, whatever the shipped default holds.
+    settings.SUUNTO_NOTIFICATION_SECRET = "test-notification-secret"
+    settings.SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS = False
+    settings.SUUNTO_WORKOUT_ACTIVITY_IDS = [901, 902]
 
 
 @pytest.fixture(autouse=True)

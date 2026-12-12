@@ -3,7 +3,8 @@ apps/suunto/client.py — Talking to Suunto's partner API over HTTPS (SNOW-1535)
 
 ``SuuntoClient`` is Snowdesk acting as an OAuth 2 CLIENT of Suunto: it
 builds the consent URL a reader is sent to, exchanges the code Suunto sends
-back for tokens, refreshes them, revokes them, and uploads a route.
+back for tokens, refreshes them, revokes them, uploads a route, and
+(SNOW-1652) lists a reader's workouts and downloads one as FIT.
 
 Two hosts, which is Suunto's arrangement rather than ours:
 
@@ -19,6 +20,12 @@ A route is imported with ``POST /v2/route/import``, whose body is the GPX
 document itself (``application/gpx+xml``). Import always creates a new
 route in the reader's Suunto library; sending the same route twice gives
 them two copies, which the scope accepts.
+
+A workout is listed with ``GET /v3/workouts`` (start-time window, paged by
+``offset``; the answer is the envelope ``{"error", "payload",
+"metadata"}``, and a non-null ``error`` is a failure) and downloaded with
+``GET /v3/workouts/{key}/fit``. Both carry the same two headers as the
+route import.
 
 Errors are two exceptions: ``SuuntoAuthExpired`` for a 401 — the reader's
 tokens are no longer accepted, which the caller answers by refreshing or by
@@ -39,7 +46,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import requests
 from django.conf import settings
@@ -318,6 +325,104 @@ class SuuntoClient:
         except ValueError:
             return {}
         return answer if isinstance(answer, dict) else {"result": answer}
+
+    # -- Workouts (SNOW-1652) ----------------------------------------------
+
+    def _api_headers(self, access_token: str) -> dict[str, str]:
+        """Return the bearer and subscription-key headers every data call sends.
+
+        Args:
+            access_token: The reader's access token.
+
+        Returns:
+            The headers.
+
+        """
+        return {
+            "Authorization": f"Bearer {access_token}",
+            "Ocp-Apim-Subscription-Key": self.subscription_key,
+        }
+
+    def list_workouts(
+        self,
+        access_token: str,
+        since: datetime,
+        until: datetime,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Return one page of the reader's workouts that started in a window.
+
+        Args:
+            access_token: The reader's access token.
+            since: The window's start, aware.
+            until: The window's end, aware.
+            limit: The page size.
+            offset: How many workouts to skip.
+
+        Returns:
+            The page's workouts, each a dict with at least ``workoutKey``,
+            ``activityId`` and ``startTime`` (epoch milliseconds).
+
+        Raises:
+            SuuntoAuthExpired: Suunto answered 401.
+            SuuntoError: Any other failure, an answer that is not the
+                envelope, or one whose ``error`` is set.
+
+        """
+        params = {
+            "since": str(int(since.timestamp() * 1000)),
+            "until": str(int(until.timestamp() * 1000)),
+            "limit": str(limit),
+            "offset": str(offset),
+            # Filter by when the workout started, not when it last changed.
+            "filter-by-modification-time": "false",
+        }
+        response = self._send(
+            "workout list",
+            "GET",
+            f"{self.api_base}/v3/workouts",
+            params=params,
+            headers=self._api_headers(access_token),
+        )
+        try:
+            envelope = response.json()
+        except ValueError as exc:
+            raise SuuntoError("Suunto's workout list was not JSON.") from exc
+        if not isinstance(envelope, dict):
+            raise SuuntoError("Suunto's workout list was not an object.")
+        if envelope.get("error") is not None:
+            raise SuuntoError(
+                f"Suunto's workout list carried an error: {envelope['error']!r:.200}"
+            )
+        payload = envelope.get("payload") or []
+        if not isinstance(payload, list):
+            raise SuuntoError("Suunto's workout list payload was not a list.")
+        return [item for item in payload if isinstance(item, dict)]
+
+    def export_fit(self, access_token: str, workout_key: str) -> bytes:
+        """Download one workout as a FIT file.
+
+        Args:
+            access_token: The reader's access token.
+            workout_key: Suunto's key for the workout.
+
+        Returns:
+            The FIT file's bytes.
+
+        Raises:
+            SuuntoAuthExpired: Suunto answered 401.
+            SuuntoError: Any other failure, or an empty answer.
+
+        """
+        url = f"{self.api_base}/v3/workouts/{quote(workout_key, safe='')}/fit"
+        response = self._send(
+            "workout export", "GET", url, headers=self._api_headers(access_token)
+        )
+        if not response.content:
+            raise SuuntoError("Suunto's workout export was empty.")
+        return response.content
 
     # -- Plumbing ----------------------------------------------------------
 

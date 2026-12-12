@@ -1,0 +1,35 @@
+{% load i18n %}
+{% comment %}
+trips/partials/_trip_past_meta.html — the small line under a past trip's
+figures (SNOW-1652): "⌚ Suunto · near Verbier".
+
+Rendered inside a past row's own line by trips/partials/_trip_past_row.html
+(the trips list's Earlier) and trips/partials/_trip_panel_past_meta.html
+(the Saved tab's Earlier), so the two say the same thing in the same order:
+
+  * the watch and "Suunto", when a Suunto workout became the trip
+    (``from_suunto``, the ledger's ``Exists`` annotation);
+  * the day, when the row's title is the trip's name rather than its day
+    (``title_is_day`` False), so a named row still says when it was;
+  * "near <place>", the nearest resort or the first region crossed, when
+    anything names it.
+
+Parts are joined by " · " and a missing one leaves no separator.
+
+Context:
+    trip : Trip — with ``from_suunto`` annotated and ``title_is_day`` and
+           ``place`` hung on it (apps.trips.views._dress_rows).
+{% endcomment %}
+{% if trip.from_suunto %}<span
+        class="inline-flex items-center gap-1"
+        data-testid="trip-from-suunto"
+    >{% include "includes/_icon_watch.html" with size=12 only %}Suunto</span>{% endif %}
+{% if not trip.title_is_day %}
+    {% if trip.from_suunto %}<span aria-hidden="true">·</span>{% endif %}
+    <span data-testid="trip-past-day">{{ trip.date|date:"D j M" }}</span>
+{% endif %}
+{% if trip.place %}
+    {% if trip.from_suunto or not trip.title_is_day %}<span aria-hidden="true">·</span>{% endif %}
+    <span data-testid="trip-past-place">{% blocktrans trimmed with place=trip.place %}near
+            {{ place }}{% endblocktrans %}</span>
+{% endif %}

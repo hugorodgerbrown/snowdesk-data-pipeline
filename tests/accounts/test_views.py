@@ -1190,7 +1190,23 @@ class TestSettingsConnectedDevices:
         assert "Not connected" not in row
         assert f'hx-post="{reverse("suunto:disconnect")}"' in row
         assert "hx-confirm=" in row
-        assert 'hx-target="closest .suunto-device-row"' in row
+        # SNOW-1652: the answer replaces the account chip and the switch.
+        assert 'hx-target="closest .suunto-devices"' in row
+
+    def test_the_import_switch_shows_with_its_flag(self, client: Client) -> None:
+        """SNOW-1652: "Bring in my tours" under the row, behind its flag."""
+        account = AccountFactory.create()
+        SuuntoConnectionFactory.create(user=account.user, import_enabled=True)
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=True):
+            with override_flag("suunto_workout_import", active=False):
+                without = self._settings(client)
+            with override_flag("suunto_workout_import", active=True):
+                shown = self._settings(client)
+
+        assert "Bring in my tours" not in without
+        assert "Bring in my tours" in shown
+        assert f'hx-post="{reverse("suunto:import_toggle")}"' in shown
 
     def test_the_group_sits_between_account_and_this_device(
         self, client: Client

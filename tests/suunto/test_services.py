@@ -4,6 +4,12 @@ tests/suunto/test_services.py — Connecting, disconnecting and sending (SNOW-15
 The client is a mock throughout: what is asserted is what the service asks
 it to do — the document it uploads, when it refreshes, how many times it
 retries — and what happens to the stored connection after each outcome.
+
+SNOW-1652: connect turns the workout import on and sets import_since; a
+username another reader holds moves to the one connecting; the switch,
+turned back on, counts from then; with_fresh_token runs any call under the
+same refresh rules; a refresh never takes a username another connection
+holds, but still saves its tokens.
 """
 
 from __future__ import annotations
@@ -99,6 +105,115 @@ class TestConnect:
 
 
 @pytest.mark.django_db
+class TestConnectTurnsTheImportOn:
+    """SNOW-1652: the switch is on from connect, counting from then."""
+
+    def test_the_switch_is_on_and_counts_from_now(self) -> None:
+        before = timezone.now()
+        connection = services.connect(UserFactory.create(), _tokens("a", "hugo"))
+        connection.refresh_from_db()
+        assert connection.import_enabled is True
+        assert connection.import_since is not None
+        assert before <= connection.import_since <= timezone.now()
+
+    def test_a_username_another_reader_holds_moves_to_this_one(self) -> None:
+        theirs = SuuntoConnectionFactory.create(username="hugo860611")
+        reader = UserFactory.create()
+
+        mine = services.connect(reader, _tokens("a", "hugo860611"))
+
+        assert not SuuntoConnection.objects.filter(pk=theirs.pk).exists()
+        assert list(
+            SuuntoConnection.objects.filter(username="hugo860611").values_list(
+                "pk", flat=True
+            )
+        ) == [mine.pk]
+
+    def test_a_blank_username_takes_nothing(self) -> None:
+        other = SuuntoConnectionFactory.create(username="")
+        services.connect(UserFactory.create(), _tokens("a", ""))
+        assert SuuntoConnection.objects.filter(pk=other.pk).exists()
+
+
+@pytest.mark.django_db
+class TestSetImportEnabled:
+    """SNOW-1652: the "Bring in my tours" switch."""
+
+    def test_off_keeps_import_since(self) -> None:
+        since = timezone.now() - timedelta(days=3)
+        connection = SuuntoConnectionFactory.create(
+            import_enabled=True, import_since=since
+        )
+        services.set_import_enabled(connection, False)
+        connection.refresh_from_db()
+        assert connection.import_enabled is False
+        assert connection.import_since == since
+
+    def test_back_on_counts_from_now(self) -> None:
+        since = timezone.now() - timedelta(days=3)
+        connection = SuuntoConnectionFactory.create(
+            import_enabled=False, import_since=since
+        )
+        services.set_import_enabled(connection, True)
+        connection.refresh_from_db()
+        assert connection.import_enabled is True
+        assert connection.import_since is not None
+        assert connection.import_since > since
+
+    def test_on_while_on_keeps_import_since(self) -> None:
+        since = timezone.now() - timedelta(days=3)
+        connection = SuuntoConnectionFactory.create(
+            import_enabled=True, import_since=since
+        )
+        services.set_import_enabled(connection, True)
+        connection.refresh_from_db()
+        assert connection.import_since == since
+
+
+@pytest.mark.django_db
+class TestWithFreshToken:
+    """SNOW-1652: any call runs under the send's refresh rules."""
+
+    def test_passes_the_live_token_and_returns_the_answer(self) -> None:
+        connection = SuuntoConnectionFactory.create(access="live")
+        client = MagicMock(spec=SuuntoClient)
+
+        answer = services.with_fresh_token(
+            connection, lambda access: f"called with {access}", client=client
+        )
+
+        assert answer == "called with live"
+        client.refresh.assert_not_called()
+
+    def test_a_401_refreshes_once_then_retries(self) -> None:
+        connection = SuuntoConnectionFactory.create(access="old")
+        client = MagicMock(spec=SuuntoClient)
+        client.refresh.return_value = _tokens("new")
+        seen: list[str] = []
+
+        def call(access: str) -> str:
+            seen.append(access)
+            if access == "old":
+                raise SuuntoAuthExpired("401", 401)
+            return "ok"
+
+        assert services.with_fresh_token(connection, call, client=client) == "ok"
+        assert seen == ["old", "new"]
+
+    def test_a_second_401_removes_the_connection(self) -> None:
+        connection = SuuntoConnectionFactory.create()
+        client = MagicMock(spec=SuuntoClient)
+        client.refresh.return_value = _tokens("new")
+
+        def call(access: str) -> str:
+            raise SuuntoAuthExpired("401", 401)
+
+        with pytest.raises(SuuntoAuthExpired):
+            services.with_fresh_token(connection, call, client=client, what="export")
+        assert not SuuntoConnection.objects.filter(pk=connection.pk).exists()
+
+
+@pytest.mark.django_db
 class TestDisconnect:
     """Revoke at Suunto, then delete — whatever Suunto says."""
 
@@ -188,6 +303,41 @@ class TestSendOutcomes:
         assert connection.refresh_token == "new-refresh"
         assert connection.username == "renamed"
         assert not connection.is_expired
+
+    def test_a_refresh_naming_another_readers_username_keeps_this_one(
+        self,
+    ) -> None:
+        """The tokens are saved; the name stays, so no IntegrityError."""
+        theirs = SuuntoConnectionFactory.create(username="hugo860611")
+        connection = SuuntoConnectionFactory.create(
+            username="mine",
+            expires_at=timezone.now() - timedelta(minutes=1),
+            refresh="old-refresh",
+        )
+        client = _client()
+        client.refresh.return_value = _tokens("refreshed", "hugo860611")
+
+        services.send_route(connection, RouteFactory.create(), client)
+
+        connection.refresh_from_db()
+        theirs.refresh_from_db()
+        assert connection.access_token == "refreshed"
+        assert connection.refresh_token == "new-refresh"
+        assert connection.username == "mine"
+        assert theirs.username == "hugo860611"
+
+    def test_a_refresh_with_no_username_keeps_the_old_one(self) -> None:
+        connection = SuuntoConnectionFactory.create(
+            username="mine", expires_at=timezone.now() - timedelta(minutes=1)
+        )
+        client = _client()
+        client.refresh.return_value = _tokens("refreshed", "")
+
+        services.send_route(connection, RouteFactory.create(), client)
+
+        connection.refresh_from_db()
+        assert connection.access_token == "refreshed"
+        assert connection.username == "mine"
 
     def test_a_401_refreshes_once_and_retries_once(self) -> None:
         connection = SuuntoConnectionFactory.create(access="stale")

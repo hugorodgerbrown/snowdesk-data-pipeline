@@ -6,6 +6,11 @@ the request Snowdesk would send (URL, headers, body, timeout) and how each
 kind of answer maps onto ``SuuntoAuthExpired`` / ``SuuntoError``. The
 refresh-once-on-401 rule is the service's and is covered in
 ``tests/suunto/test_services.py``.
+
+SNOW-1652: ``list_workouts`` sends its window in epoch milliseconds with
+``limit``, ``offset`` and ``filter-by-modification-time=false`` and reads
+the ``payload`` of Suunto's envelope; a non-null ``error`` raises.
+``export_fit`` gets the FIT bytes for a quoted key.
 """
 
 from __future__ import annotations
@@ -247,6 +252,103 @@ class TestImportRoute:
         assert "answered 500" in caplog.text
         assert "x" * 501 not in caplog.text
         assert "secret-access-token" not in caplog.text
+
+
+class TestListWorkouts:
+    """SNOW-1652: one page of workouts, by start time."""
+
+    _SINCE = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
+    _UNTIL = datetime(2026, 12, 12, 9, 0, tzinfo=UTC)
+
+    def test_sends_the_window_and_the_two_headers(self) -> None:
+        workout = {"workoutKey": "wk1", "activityId": 5, "startTime": 1}
+        client, session = _client(
+            _response(
+                body={
+                    "error": None,
+                    "payload": [workout],
+                    "metadata": {"workoutcount": "1", "until": "1"},
+                }
+            )
+        )
+
+        page = client.list_workouts(
+            "acc", self._SINCE, self._UNTIL, limit=50, offset=100
+        )
+
+        method, url = session.request.call_args.args
+        kwargs = session.request.call_args.kwargs
+        assert method == "GET"
+        assert url == "http://127.0.0.1:9/suunto-api/v3/workouts"
+        assert kwargs["params"] == {
+            "since": str(int(self._SINCE.timestamp() * 1000)),
+            "until": str(int(self._UNTIL.timestamp() * 1000)),
+            "limit": "50",
+            "offset": "100",
+            "filter-by-modification-time": "false",
+        }
+        assert kwargs["headers"] == {
+            "Authorization": "Bearer acc",
+            "Ocp-Apim-Subscription-Key": "test-subscription-key",
+        }
+        assert page == [workout]
+
+    def test_a_null_payload_is_an_empty_page(self) -> None:
+        client, _ = _client(_response(body={"error": None, "payload": None}))
+        assert client.list_workouts("acc", self._SINCE, self._UNTIL) == []
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            {"error": {"code": "E1", "description": "bad"}, "payload": []},
+            {"error": None, "payload": {"not": "a list"}},
+            ["not", "an", "object"],
+        ],
+    )
+    def test_an_error_or_a_bad_envelope_raises(self, body: Any) -> None:
+        client, _ = _client(_response(body=body))
+        with pytest.raises(SuuntoError):
+            client.list_workouts("acc", self._SINCE, self._UNTIL)
+
+    def test_an_answer_that_is_not_json_raises(self) -> None:
+        client, _ = _client(_response(text="<html>"))
+        with pytest.raises(SuuntoError):
+            client.list_workouts("acc", self._SINCE, self._UNTIL)
+
+    def test_401_is_auth_expired(self) -> None:
+        client, _ = _client(_response(401, text="expired"))
+        with pytest.raises(SuuntoAuthExpired):
+            client.list_workouts("acc", self._SINCE, self._UNTIL)
+
+
+class TestExportFit:
+    """SNOW-1652: one workout's FIT file."""
+
+    def test_gets_the_fit_bytes_for_the_key(self) -> None:
+        response = _response()
+        response._content = b"\x0e\x20FIT-bytes"
+        client, session = _client(response)
+
+        raw = client.export_fit("acc", "wk/1")
+
+        method, url = session.request.call_args.args
+        assert method == "GET"
+        assert url == "http://127.0.0.1:9/suunto-api/v3/workouts/wk%2F1/fit"
+        assert session.request.call_args.kwargs["headers"] == {
+            "Authorization": "Bearer acc",
+            "Ocp-Apim-Subscription-Key": "test-subscription-key",
+        }
+        assert raw == b"\x0e\x20FIT-bytes"
+
+    def test_an_empty_answer_raises(self) -> None:
+        client, _ = _client(_response(200))
+        with pytest.raises(SuuntoError):
+            client.export_fit("acc", "wk1")
+
+    def test_401_is_auth_expired(self) -> None:
+        client, _ = _client(_response(401, text="expired"))
+        with pytest.raises(SuuntoAuthExpired):
+            client.export_fit("acc", "wk1")
 
 
 class TestDeauthorize:

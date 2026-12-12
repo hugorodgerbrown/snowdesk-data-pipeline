@@ -46,6 +46,7 @@ dependencies = [
     # SNOW-994: decodes the swisstopo and OpenFreeMap vector tiles a lift
     # ride's kind is read from (apps/routes/services/lift_kinds.py).
     "mapbox-vector-tile>=2.2.0,<3",
+    "fitdecode>=0.11.0",
 ]
 
 [dependency-groups]

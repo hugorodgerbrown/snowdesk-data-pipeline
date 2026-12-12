@@ -145,6 +145,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "import_resorts",
         "import_rest_zones",
         "import_ski_tours",
+        "import_suunto_workouts",
         "link_region_centroid_locations",
         "link_resort_locations",
         "mirror_reference_data",

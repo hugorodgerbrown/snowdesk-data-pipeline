@@ -439,6 +439,16 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         "SUUNTO_ROUTE_ACTIVITY_IDS",
         note="Suunto activity ids for an imported route; empty lets Suunto choose",
     ),
+    # SNOW-1652: Suunto workouts arrive as trips.
+    SettingSpec(
+        "SUUNTO_NOTIFICATION_SECRET",
+        secret=True,
+        note="signs Suunto's workout webhooks; empty refuses every one",
+    ),
+    SettingSpec(
+        "SUUNTO_WORKOUT_ACTIVITY_IDS",
+        note="Suunto activity ids that arrive as trips; default the five snow sports",
+    ),
     SettingSpec(
         "SUUNTO_API_BASE_URL",
         validator=absolute_url,

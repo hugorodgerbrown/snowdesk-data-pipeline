@@ -8,14 +8,15 @@ title row (trips/partials/_trip_header.html), so the page's context is in
 scope. Not rendered on the share page (``public_view``).
 
 THE ORDER (SNOW-1584): Plan again, Share trip, Share track, Upload GPX,
-Save to my routes, Rename, rule, Delete. Delete is last as the
+Add to <plan> (SNOW-1652), Save to my routes, Rename, rule, Delete. Delete is last as the
 destructive item (interaction principle 4). Share track shows only on a
 recorded trip (``offer_track_share``), and Save to my routes only under
 SNOW-1568's own gate (``offer_save_route``), or as "Route saved" once the
 line is a route.
 
   Organiser:   Plan again → Share trip → (Share track) → Upload GPX →
-               (Save to my routes) → Rename → rule → Delete.
+               (Add to <plan>) → (Save to my routes) → Rename → rule →
+               Delete.
   Participant: Plan again.
 
   * Plan again links to trips:new?trip=<uuid>: the day planned again, as a
@@ -26,6 +27,9 @@ line is a route.
   * Upload GPX is trips/partials/_trip_upload_form.html's page menu copy:
     a <label> round a hidden file input, posted on change to trips:upload
     with ``?page=1``, which answers HX-Redirect. No JS.
+  * Add to <plan> (SNOW-1652, trips/partials/_trip_add_to_menu_item.html):
+    once per same-day plan with no recording, on a recorded trip Add to
+    would take. It lands on the plan's page, now holding the track.
   * Save to my routes posts to trips:save_recorded_route; its answer swaps
     the item to "Route saved" and says so in the page's status line.
   * Rename (``data-trip-page-rename``) opens the details card's Edit in
@@ -41,6 +45,7 @@ Context:
     offer_track_share : bool — a recorded trip: Share track too.
     offer_save_route  : bool — SNOW-1568's gate.
     route_saved       : bool — the line is already a route.
+    add_to_targets    : list[Trip] — the plans Add to offers (SNOW-1652).
 {% endcomment %}
 <li role="none">
     <a
@@ -60,6 +65,9 @@ Context:
         {% include "trips/partials/_trip_share_menu_items.html" with share_trip_only=True %}
     {% endif %}
     {% include "trips/partials/_trip_upload_form.html" with trip=trip page=True menu=True %}
+    {% for target in add_to_targets %}
+        {% include "trips/partials/_trip_add_to_menu_item.html" with trip=trip target=target %}
+    {% endfor %}
     {% if offer_save_route %}
         {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=route_saved menu=True page=True %}
     {% endif %}

@@ -44,3 +44,20 @@ paths = [
 ]
 regexTarget = "line"
 regexes = ['''FIELD_ENCRYPTION_KEY''']
+
+# The Suunto workout ledger's `workout_key` field (SNOW-1652) carries the
+# help text "Suunto's key for the workout." — the word "key" next to a
+# quoted string trips generic-api-key. It is prose, not a credential: the
+# workout key is Suunto's public identifier for a workout (e.g.
+# "5b190f5c52ce7b316acbd520"), and the line holds no value at all. Scoped
+# to the migration and model that declare the field, and to that phrase.
+[[allowlists]]
+description = "Suunto workout_key help text is prose, not a credential (SNOW-1652)"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = [
+    '''^apps/suunto/migrations/0002_workout_import\.py$''',
+    '''^apps/suunto/models\.py$''',
+]
+regexTarget = "line"
+regexes = ['''help_text="Suunto's key for the workout\.?"''']

@@ -387,6 +387,17 @@ concepts:
     is: The timed points of an uploaded GPX, copied onto a trip in Route's field names.
     not: [track (as a model), activity]
 
+  SuuntoWorkout:
+    is: A workout a reader's Suunto watch recorded and synced to their Suunto account. A snow sport (SUUNTO_WORKOUT_ACTIVITY_IDS) arrives as a recorded trip of its own, its FIT track copied on as a Recording; other sports never come in.
+    code: apps.suunto.models.SuuntoImportedWorkout (the ledger row — one per workout key, holding the trip it became)
+    rel:
+      of: Account (through its SuuntoConnection, import_enabled)
+      became: Trip (SuuntoImportedWorkout.trip; null when the FIT held no track, or the trip was deleted)
+    rule: A workout never joins a planned trip by itself. The reader may fold it into a same-day planned trip with no recording (Add to), which moves the ledger row onto that trip. Never a Trip column.
+    say: [Suunto workout, a recorded trip from Suunto]
+    not: [tour, activity (as the noun for the trip it became)]
+    why: docs/decisions/suunto-workouts-arrive-by-webhook-with-a-daily-catch-up.md
+
   PersonalPace:
     is: An account's Up and Down Munter rates — set by hand, or read from the pace records of the trips it organised and recorded, or the textbook M4 / M10.
     rel: {of: Account, from: Recording (via each Trip's pace record)}
