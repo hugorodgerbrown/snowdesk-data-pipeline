@@ -12060,3 +12060,29 @@ msgstr ""
 
 msgid "Connect Suunto"
 msgstr ""
+
+msgid "Bring in my tours"
+msgstr ""
+
+#, python-format
+msgid "Last: %(when)s"
+msgstr ""
+
+msgid "No tours yet"
+msgstr ""
+
+#, python-format
+msgid "%(place)s · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "Add to %(name)s"
+msgstr ""
+
+#, python-format
+msgid "near %(place)s"
+msgstr ""
+
+#, python-format
+msgid "%(metres)sm ↑"
+msgstr ""

@@ -144,7 +144,13 @@ of the OAuth flow from a cloud session would be.
 
 | Allow | Hosts actually used | Status 2026-12-09 |
 |---|---|---|
-| `suunto.com`, `*.suunto.com` | `cloudapi.suunto.com` (`SUUNTO_API_BASE_URL`, route import), `cloudapi-oauth.suunto.com` (`SUUNTO_AUTH_BASE_URL`, authorize / token / deauthorize), `apizone.suunto.com` (the partner docs) | `cloudapi.` open; `cloudapi-oauth.` blocked (403 at the proxy); `apizone.` blocked when the scope was written |
+| `suunto.com`, `*.suunto.com` | `cloudapi.suunto.com` (`SUUNTO_API_BASE_URL`, route import; since SNOW-1652 also `GET /v3/workouts` and `GET /v3/workouts/{key}/fit` for the workout import), `cloudapi-oauth.suunto.com` (`SUUNTO_AUTH_BASE_URL`, authorize / token / deauthorize), `apizone.suunto.com` (the partner docs) | `cloudapi.` open; `cloudapi-oauth.` blocked (403 at the proxy); `apizone.` blocked when the scope was written |
+
+The workout import (SNOW-1652) is also called INTO: Suunto POSTs
+`WORKOUT_CREATED` notifications to `/suunto/webhook/` on the deployed
+host. That is inbound, so no allowlist entry covers it; the partner
+profile on apizone.suunto.com holds the notification URL and the secret
+that `SUUNTO_NOTIFICATION_SECRET` must match on staging and production.
 
 ### Basemaps and map overlays
 
