@@ -48,6 +48,7 @@ import hashlib
 import hmac
 import logging
 import re
+import threading
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -55,9 +56,10 @@ from typing import TYPE_CHECKING, Any
 
 import waffle
 from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, close_old_connections
 from django.utils import timezone
-from django_tasks import task
+from django_tasks import task, task_backends
+from django_tasks.backends.immediate import ImmediateBackend
 
 from apps.core.command_tasks import (
     BULK_TASK_PRIORITY,
@@ -66,7 +68,7 @@ from apps.core.command_tasks import (
     calls_outside,
     wait_for_slot,
 )
-from apps.routes.services.fit import FITParseError, parse_fit
+from apps.routes.services.fit import FITNoTrackError, FITParseError, parse_fit
 from apps.suunto.client import SuuntoAuthExpired, SuuntoClient, SuuntoError
 from apps.suunto.models import SuuntoConnection, SuuntoImportedWorkout
 from apps.suunto.services import with_fresh_token
@@ -253,11 +255,61 @@ def handle_notification(payload: Any) -> bool:
         return False
     if already_imported(connection.user_id, workout.key):
         return False
-    import_suunto_workout.enqueue(connection.pk, workout.key)
+    queue_import(connection.pk, workout.key)
     logger.info(
         "suunto: workout %s queued for user %s", workout.key, connection.user_id
     )
     return True
+
+
+def _runs_inline() -> bool:
+    """Return whether the default task backend runs a task in the caller.
+
+    Staging (and development) use ``ImmediateBackend``: an ``.enqueue()``
+    there is the whole import, run before the webhook can answer.
+    """
+    return isinstance(task_backends["default"], ImmediateBackend)
+
+
+def _enqueue_then_close(connection_pk: int, workout_key: str) -> None:
+    """Run the import off the request thread, then release its DB connection.
+
+    Args:
+        connection_pk: The ``SuuntoConnection`` to import for.
+        workout_key: Suunto's key for the workout.
+
+    """
+    try:
+        import_suunto_workout.enqueue(connection_pk, workout_key)
+    except Exception:  # A thread has no caller to raise to; log it.
+        logger.exception("suunto: inline import of %s failed", workout_key)
+    finally:
+        close_old_connections()
+
+
+def queue_import(connection_pk: int, workout_key: str) -> None:
+    """Queue one workout's import without holding up Suunto's webhook.
+
+    With a worker (production) this is a plain ``.enqueue()``. Where the
+    task backend runs inline (staging has no worker), the import goes on a
+    daemon thread, so the webhook still answers inside Suunto's 2 s
+    budget. ``SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS`` turns the thread off,
+    which the test suite does so a test sees the enqueue at once.
+
+    Args:
+        connection_pk: The ``SuuntoConnection`` to import for.
+        workout_key: Suunto's key for the workout.
+
+    """
+    if _runs_inline() and settings.SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS:
+        threading.Thread(
+            target=_enqueue_then_close,
+            args=(connection_pk, workout_key),
+            name=f"suunto-import-{workout_key}",
+            daemon=True,
+        ).start()
+        return
+    import_suunto_workout.enqueue(connection_pk, workout_key)
 
 
 def flag_on_for(user: "User") -> bool:
@@ -446,13 +498,18 @@ def import_suunto_workout(
         return None
     try:
         parsed = parse_fit(raw)
-    except FITParseError as exc:
+    except FITNoTrackError as exc:
         # Not a track (an indoor session, no GPS): claimed with no trip so
         # neither the webhook nor the catch-up fetches it again.
         logger.warning("suunto: workout %s is not a track: %s", workout_key, exc)
         SuuntoImportedWorkout.objects.get_or_create(
             user=connection.user, workout_key=workout_key
         )
+        return None
+    except FITParseError as exc:
+        # Unreadable (truncated, bad CRC): left unclaimed, so the daily
+        # catch-up fetches it again while it is in its window.
+        logger.warning("suunto: workout %s FIT unreadable: %s", workout_key, exc)
         return None
     since = connection.import_since
     if (

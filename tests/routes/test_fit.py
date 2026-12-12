@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from apps.routes.services.fit import FITParseError, parse_fit
+from apps.routes.services.fit import FITNoTrackError, FITParseError, parse_fit
 from apps.routes.services.gpx import parse_gpx
 from tests.routes.fit_files import fit_activity
 
@@ -88,14 +88,15 @@ class TestParseFit:
         assert parsed.points[0][2] is None
 
     def test_no_positioned_records_is_refused(self) -> None:
-        with pytest.raises(FITParseError, match="positioned"):
+        with pytest.raises(FITNoTrackError, match="positioned"):
             parse_fit(fit_activity([], start=_START, no_position=True))
 
     def test_a_truncated_file_is_refused(self) -> None:
         raw = fit_activity(_POINTS, start=_START)
 
-        with pytest.raises(FITParseError):
+        with pytest.raises(FITParseError) as caught:
             parse_fit(raw[: len(raw) - 20])
+        assert not isinstance(caught.value, FITNoTrackError)
 
     def test_bytes_that_are_not_fit_are_refused(self) -> None:
         with pytest.raises(FITParseError):

@@ -47,7 +47,10 @@ from apps.suunto.activities import SNOW_ACTIVITY_IDS
 from apps.suunto.client import SuuntoAuthExpired, SuuntoError, SuuntoTokens
 from apps.suunto.models import SuuntoConnection, SuuntoImportedWorkout
 from apps.suunto.workout_import import (
+    _enqueue_then_close,
+    _runs_inline,
     import_suunto_workout,
+    queue_import,
     valid_signature,
     workout_from,
 )
@@ -244,6 +247,17 @@ class TestImport:
         row = SuuntoImportedWorkout.objects.get(workout_key="wk-1")
         assert row.trip is None
 
+    def test_an_unreadable_fit_is_left_for_the_catch_up(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        raw = _fit(_SINCE + timedelta(hours=1))
+        client.export_fit.return_value = raw[: len(raw) - 20]
+
+        assert import_suunto_workout.call(connection.pk, "wk-1") is None
+
+        assert not SuuntoImportedWorkout.objects.exists()
+        assert not Trip.objects.exists()
+
 
 @pytest.mark.django_db
 class TestImportGates:
@@ -376,3 +390,59 @@ def test_the_default_activity_list_is_the_five_snow_sports() -> None:
     The ids are Suunto's, from its Activities.pdf, in that order.
     """
     assert SNOW_ACTIVITY_IDS == (31, 110, 65, 107, 13)
+
+
+@pytest.mark.django_db
+class TestQueueImport:
+    """The webhook never runs an inline import on the request thread."""
+
+    def test_an_inline_backend_runs_the_import_on_a_daemon_thread(
+        self, settings: Any
+    ) -> None:
+        settings.SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS = True
+        with (
+            patch("apps.suunto.workout_import.threading.Thread") as thread,
+            patch("apps.suunto.workout_import.import_suunto_workout") as task_,
+        ):
+            queue_import(7, "wk-1")
+
+        task_.enqueue.assert_not_called()
+        kwargs = thread.call_args.kwargs
+        assert kwargs["daemon"] is True
+        assert kwargs["args"] == (7, "wk-1")
+        thread.return_value.start.assert_called_once()
+
+    def test_the_thread_enqueues_and_closes_its_connection(self) -> None:
+        with (
+            patch("apps.suunto.workout_import.import_suunto_workout") as task_,
+            patch("apps.suunto.workout_import.close_old_connections") as close,
+        ):
+            _enqueue_then_close(7, "wk-1")
+
+        task_.enqueue.assert_called_once_with(7, "wk-1")
+        close.assert_called_once()
+
+    def test_a_failure_on_the_thread_is_logged_not_raised(self) -> None:
+        with (
+            patch("apps.suunto.workout_import.import_suunto_workout") as task_,
+            patch("apps.suunto.workout_import.close_old_connections") as close,
+        ):
+            task_.enqueue.side_effect = RuntimeError("boom")
+            _enqueue_then_close(7, "wk-1")
+
+        close.assert_called_once()
+
+    def test_a_worker_backend_enqueues_directly(self, settings: Any) -> None:
+        settings.SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS = True
+        with (
+            patch("apps.suunto.workout_import._runs_inline", return_value=False),
+            patch("apps.suunto.workout_import.threading.Thread") as thread,
+            patch("apps.suunto.workout_import.import_suunto_workout") as task_,
+        ):
+            queue_import(7, "wk-1")
+
+        thread.assert_not_called()
+        task_.enqueue.assert_called_once_with(7, "wk-1")
+
+    def test_the_test_suite_runs_inline(self) -> None:
+        assert _runs_inline() is True

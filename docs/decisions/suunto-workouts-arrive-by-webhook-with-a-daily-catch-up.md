@@ -100,6 +100,13 @@ new tokens.
   Suunto's Activities list (12 Dec 2026): ski touring 31, splitboarding
   110, snowshoeing 65, backcountry skiing 107, downhill skiing 13. Set the
   key only to override them.
+- Staging has no task worker (`ImmediateBackend` runs a task inline), so
+  there the webhook runs the import on a daemon thread
+  (`queue_import`, `SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS`) and still answers
+  within Suunto's 2 s budget. Production enqueues for `db_worker`.
+- A FIT that is readable but holds no track (`FITNoTrackError`) is claimed
+  with no trip; an unreadable one (truncated, bad CRC) is left unclaimed,
+  so the catch-up fetches it again within its window.
 - A reader at the trips cap gets no trip and no ledger row. Because
   nothing is claimed, each daily catch-up lists the workout again and
   re-runs the task (downloading the FIT each time) for as long as it sits

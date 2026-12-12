@@ -898,6 +898,10 @@ SUUNTO_ROUTE_ACTIVITY_IDS: list[str] = config(
 # the Suunto partner profile beside the notification URL. Empty refuses
 # every webhook, so nothing arrives until it is set.
 SUUNTO_NOTIFICATION_SECRET = config("SUUNTO_NOTIFICATION_SECRET", default="")
+# Where tasks run inline (staging's ImmediateBackend), the webhook runs the
+# import on a daemon thread so it still answers inside Suunto's 2 s budget.
+# Not an environment key: the test suite turns it off to see the enqueue.
+SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS = True
 
 # The Suunto activity ids that arrive as trips, comma separated. The
 # default is the five snow sports (apps/suunto/activities.py).

@@ -70,6 +70,15 @@ class FITParseError(Exception):
     """
 
 
+class FITNoTrackError(FITParseError):
+    """Raised when a readable FIT file has too few positioned records.
+
+    An indoor session or a watch with GPS off: the file is fine, it simply
+    holds no track. Told apart from an unreadable file so a caller can stop
+    asking for it, where a corrupt download is worth fetching again.
+    """
+
+
 def _number(value: Any) -> float | None:
     """Return ``value`` as a finite float, or ``None``.
 
@@ -189,7 +198,7 @@ def parse_fit(raw: bytes) -> ParsedRoute:
         raise FITParseError(f"Not a readable FIT file: {exc}") from exc
 
     if len(source_points) < _MIN_POINTS:
-        raise FITParseError(
+        raise FITNoTrackError(
             f"A track needs at least {_MIN_POINTS} positioned records; "
             f"found {len(source_points)}."
         )

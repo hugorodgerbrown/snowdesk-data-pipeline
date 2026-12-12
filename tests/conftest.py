@@ -233,6 +233,7 @@ def _no_live_suunto(settings: Settings) -> None:
     # SNOW-1652: a known secret to sign test webhooks with, and two
     # stand-in snow sports, whatever the shipped default holds.
     settings.SUUNTO_NOTIFICATION_SECRET = "test-notification-secret"
+    settings.SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS = False
     settings.SUUNTO_WORKOUT_ACTIVITY_IDS = [901, 902]
 
 
