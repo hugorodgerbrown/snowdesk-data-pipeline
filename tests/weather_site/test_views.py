@@ -174,6 +174,16 @@ class TestPage:
         older = staff.get("/?run=2026-12-09").content.decode()
         assert "?run=2026-12-10" in older and 'data-testid="run-next"' in older
 
+    def test_run_arrows_keep_the_day(self, staff: Client, build_run: BuildRun) -> None:
+        """Stepping between forecasts keeps the day, to compare one day across runs."""
+        grid = build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
+        build_run({1: [6.0] * 2}, points=grid)
+        latest = staff.get("/?day=2026-12-13").content.decode()
+        assert 'href="/?run=2026-12-09&amp;day=2026-12-13"' in latest
+        older = staff.get("/?run=2026-12-09&day=2026-12-13").content.decode()
+        assert "Sunday 13 Dec" in older
+        assert 'href="/?run=2026-12-10&amp;day=2026-12-13"' in older
+
     def test_day_lines_link_and_show_their_day(
         self, staff: Client, stormy_run: None
     ) -> None:

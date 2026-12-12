@@ -22,7 +22,8 @@ and the map's context (see _storm_map.html).
                     {% with previous=story.previous_run next=story.next_run %}
                         {% if previous %}
                             <a
-                                href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}"
+                                href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                                data-run-link
                                 class="px-2 rounded-pill border border-border hover:text-text-1"
                                 aria-label="{% trans 'Earlier forecast' %}"
                                 data-testid="run-previous"
@@ -34,7 +35,8 @@ and the map's context (see _storm_map.html).
                             >{{ story.run|date:"D j M" }}</b></span>
                         {% if next %}
                             <a
-                                href="{{ page_url }}?run={{ next|date:'Y-m-d' }}"
+                                href="{{ page_url }}?run={{ next|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                                data-run-link
                                 class="px-2 rounded-pill border border-border hover:text-text-1"
                                 aria-label="{% trans 'Later forecast' %}"
                                 data-testid="run-next"
