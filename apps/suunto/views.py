@@ -26,9 +26,11 @@ trips, listed after them.
 SNOW-1652:
 
 - ``suunto_webhook`` (POST, csrf-exempt) — Suunto's workout notification.
-  Answers 401 unless ``X-HMAC-SHA256-Signature`` is the HMAC of the body,
-  else 200, whatever it then does: the import, if wanted, is enqueued
-  (``apps.suunto.workout_import.handle_notification``) and never awaited.
+  Answers 413 for a body over 16 KiB and 429 past a per-IP rate, both
+  before the body is read, and 401 unless ``X-HMAC-SHA256-Signature`` is
+  the HMAC of the body, else 200, whatever it then does: the import, if
+  wanted, is enqueued (``apps.suunto.workout_import.handle_notification``)
+  and never awaited.
   Not flag-gated, since there is no request user; it is inert for a
   reader without the switch on, and the task checks the flag.
 - ``suunto_import_toggle`` (POST, HTMX) — the "Bring in my tours" switch
@@ -75,6 +77,14 @@ _STATE_SESSION_KEY = "suunto_oauth_state"
 # Sends per reader per minute. As route_create's upload budget: each one is
 # an outbound call on the request path, and nobody sends ten routes a minute.
 _SEND_RATE = "10/m"
+
+# The largest webhook body taken. A notification is a few hundred bytes;
+# anything far bigger is refused before it is read.
+_WEBHOOK_MAX_BYTES = 16 * 1024
+
+# Webhook posts per sending IP per minute. Suunto's servers send them all,
+# so the budget is generous; it only caps a flood from one address.
+_WEBHOOK_RATE = "120/m"
 
 # Where the toast's outcome is named; the template maps each to its copy.
 SENT = "sent"
@@ -324,18 +334,38 @@ def devices_context(request: HttpRequest) -> dict[str, object]:
     }
 
 
+def _content_length(request: HttpRequest) -> int:
+    """Return the request's declared body length, 0 when absent or unreadable.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        ``CONTENT_LENGTH`` as a number of bytes.
+
+    """
+    try:
+        return int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        return 0
+
+
 @csrf_exempt
 @require_POST
+@ratelimit(key="ip", rate=_WEBHOOK_RATE, method="POST", block=False)
 def suunto_webhook(request: HttpRequest) -> HttpResponse:
     """Take Suunto's workout notification and queue the import (SNOW-1652).
 
     CSRF-exempt: Suunto's server posts it, with no session, and the
     signature is the authentication. Nothing here calls Suunto, so the
-    answer is quick.
+    answer is quick. The size and rate checks come before the body is
+    read.
 
     Errors:
         401 — the signature is missing or wrong, or no secret is set.
         405 — not a POST.
+        413 — the declared body is over 16 KiB.
+        429 — too many posts from one IP.
 
     Args:
         request: Suunto's POST, a JSON body signed in
@@ -346,6 +376,12 @@ def suunto_webhook(request: HttpRequest) -> HttpResponse:
         workout is wanted, so Suunto does not retry a deliberate drop.
 
     """
+    if getattr(request, "limited", False):
+        logger.warning("suunto: webhook rate-limited")
+        return HttpResponse(status=429)
+    if _content_length(request) > _WEBHOOK_MAX_BYTES:
+        logger.warning("suunto: webhook body over the size limit")
+        return HttpResponse(status=413)
     signature = request.headers.get(workout_import.SIGNATURE_HEADER, "")
     if not workout_import.valid_signature(request.body, signature):
         logger.warning("suunto: webhook with a bad or missing signature")

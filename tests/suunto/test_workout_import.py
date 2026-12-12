@@ -321,6 +321,7 @@ class TestSignatureAndPayload:
         assert valid_signature(body, signature)
         assert not valid_signature(body + b" ", signature)
         assert not valid_signature(body, "")
+        assert not valid_signature(body, "caf\u00e9")
 
     def test_start_time_is_epoch_milliseconds_in_utc(self) -> None:
         workout = workout_from(

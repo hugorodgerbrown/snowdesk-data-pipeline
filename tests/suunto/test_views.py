@@ -7,7 +7,8 @@ sign-in, HTMX, ownership), the OAuth ``state`` check, and what each outcome
 leaves stored and renders.
 
 SNOW-1652, suunto_webhook: a valid signature answers 200 and enqueues
-exactly one import, a bad or missing one answers 401 and enqueues none;
+exactly one import, a bad, missing or non-ASCII one answers 401 and
+enqueues none; a body over 16 KiB is 413 and a rate-limited post 429;
 a wrong type, an unknown username, a non-snow activity, the switch off, a
 start one second before ``import_since`` and a workout already in each
 enqueue none; one second after enqueues one. suunto_import_toggle: a plain
@@ -563,6 +564,43 @@ class TestWebhook:
             signature = _sign(body, "another-secret")
 
         assert _post(client, body, signature).status_code == 401
+        enqueue.assert_not_called()
+
+    def test_a_non_ascii_signature_is_401_not_an_error(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        assert _post(client, _notification(), "caf\u00e9").status_code == 401
+        enqueue.assert_not_called()
+
+    def test_a_body_over_16_kib_is_413_before_it_is_read(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        body = _notification() + b" " * (16 * 1024)
+        with patch(
+            "apps.suunto.workout_import.valid_signature"
+        ) as valid_signature:
+            response = _post(client, body)
+
+        assert response.status_code == 413
+        valid_signature.assert_not_called()
+        enqueue.assert_not_called()
+
+    def test_a_body_of_exactly_16_kib_is_taken(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        body = _notification()
+        body += b" " * (16 * 1024 - len(body))
+
+        assert _post(client, body).status_code == 200
+        enqueue.assert_called_once()
+
+    def test_rate_limited_is_429(
+        self, client: Client, connection: SuuntoConnection, enqueue: Any
+    ) -> None:
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            response = _post(client, _notification())
+
+        assert response.status_code == 429
         enqueue.assert_not_called()
 
     def test_no_secret_set_refuses_everything(

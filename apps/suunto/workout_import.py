@@ -143,7 +143,11 @@ def valid_signature(body: bytes, signature: str) -> bool:
     if not secret or not signature:
         return False
     expected = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, signature.strip().lower())
+    # Compared as bytes: ``compare_digest`` raises TypeError on a str with
+    # non-ASCII characters, and the header is whatever the sender put.
+    return hmac.compare_digest(
+        expected.encode(), signature.strip().lower().encode()
+    )
 
 
 def workout_from(payload: Any) -> Workout | None:
