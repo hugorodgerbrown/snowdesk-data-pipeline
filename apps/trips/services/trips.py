@@ -488,6 +488,7 @@ def write_tour(
     crossed_regions: list[str] | None,
     lock_cap: bool = True,
     inside_transaction: Callable[[], None] | None = None,
+    after_create: Callable[[Trip], None] | None = None,
 ) -> Trip:
     """Write one tour, its meeting point and its organiser's row (SNOW-1562).
 
@@ -513,6 +514,10 @@ def write_tour(
             re-check and before any row is written, so what it does commits
             or rolls back with the tour. A pending upload's Save takes its
             session entry here; raising stops the write.
+        after_create: Called inside the transaction with the saved tour,
+            after its organiser's row (SNOW-1652). A Suunto import claims
+            its ledger row here, so the claim and the tour commit or roll
+            back together; raising undoes the tour.
 
     Returns:
         The tour.
@@ -553,6 +558,8 @@ def write_tour(
             **stamped_fields({"slope_samples": None, **fields}),
         )
         TripParticipant.objects.create(trip=trip, user=user)
+        if after_create is not None:
+            after_create(trip)
     return trip
 
 
@@ -562,6 +569,7 @@ def create_tour(
     source_filename: str = "",
     *,
     inside_transaction: Callable[[], None] | None = None,
+    after_create: Callable[[Trip], None] | None = None,
 ) -> Trip:
     """Make a tour from an uploaded GPX with times (SNOW-1562).
 
@@ -579,6 +587,9 @@ def create_tour(
             transaction, before the tour is written. The GPX Explorer's
             pending upload takes its session entry here, so a Save refused
             at the cap leaves the entry in place.
+        after_create: Passed to ``write_tour``: run inside its transaction
+            with the saved tour (SNOW-1652). A Suunto import links its
+            ledger row to the tour here.
 
     Returns:
         The tour.
@@ -616,6 +627,7 @@ def create_tour(
         name=name,
         crossed_regions=crossed,
         inside_transaction=inside_transaction,
+        after_create=after_create,
     )
     logger.info(
         "Tour created: user=%s uuid=%s file=%r points=%d/%d",

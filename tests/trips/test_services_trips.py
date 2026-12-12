@@ -897,6 +897,27 @@ class TestCreateTour:
             TripParticipant.objects.count(),
         ) == before
 
+    def test_after_create_sees_the_saved_tour_inside_the_write(self) -> None:
+        """SNOW-1652: the callback gets the tour, its organiser row written."""
+        seen: list[tuple[int, bool]] = []
+
+        def _after(trip: Trip) -> None:
+            seen.append((trip.pk, trip.participants.exists()))
+
+        tour = create_tour(UserFactory.create(), self._parsed(), after_create=_after)
+        assert seen == [(tour.pk, True)]
+
+    def test_a_raising_after_create_rolls_the_tour_back(self) -> None:
+        """SNOW-1652: the callback's failure leaves no trip behind."""
+        before = (Trip.objects.count(), Location.objects.count())
+
+        def _after(trip: Trip) -> None:
+            raise RuntimeError("claim refused")
+
+        with pytest.raises(RuntimeError):
+            create_tour(UserFactory.create(), self._parsed(), after_create=_after)
+        assert (Trip.objects.count(), Location.objects.count()) == before
+
 
 @pytest.mark.django_db
 class TestPlanFromATour:
