@@ -81,7 +81,7 @@ outside this partial; storm_map.js reads them.
     {% endfor %}
 </div>
 <div
-    class="map-surface-light relative h-96 sm:h-[32rem] overflow-hidden rounded-sm border border-border bg-bg"
+    class="map-surface-light relative aspect-[4/3] sm:aspect-auto sm:h-[32rem] overflow-hidden rounded-sm border border-border bg-bg"
     role="region"
     aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
     data-storm-map
@@ -90,7 +90,8 @@ outside this partial; storm_map.js reads them.
     data-testid="storm-map"
     {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
 >
-    <div class="absolute inset-0" data-storm-map-canvas></div>
+    {# h-full w-full: MapLibre sets position: relative on its container, which cancels inset-0. #}
+    <div class="absolute inset-0 h-full w-full" data-storm-map-canvas></div>
     <svg class="absolute inset-0 z-[1] size-full pointer-events-none" aria-hidden="true" data-testid="wind-overlay">
         {% for entry in map_days %}
             <g

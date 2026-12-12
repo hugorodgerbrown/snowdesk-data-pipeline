@@ -73,6 +73,11 @@ def test_storm_map_zooms_and_resets(
     page.goto(f"{live_server.url}/storms/")
     page.wait_for_function(_LOADED, timeout=30_000)
     assert page.evaluate("self.pwaStormMap.getStyle().name") == "e2e-basemap"
+    # The canvas fills the frame (MapLibre's position: relative once cancelled inset-0).
+    frame = page.get_by_test_id("storm-map").bounding_box()
+    assert frame is not None
+    canvas = page.evaluate("self.pwaStormMap.getCanvas().clientHeight")
+    assert abs(canvas - frame["height"]) <= 3
     opening = page.evaluate("self.pwaStormMap.getZoom()")
 
     page.get_by_test_id("storm-map").hover()
