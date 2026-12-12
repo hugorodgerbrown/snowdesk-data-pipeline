@@ -308,6 +308,16 @@ class TestWarmUp:
             "Turns mild on Monday: freezing level rises to about 2,800 m."
         )
 
+    def test_replaces_the_milder_sentence(self) -> None:
+        """On the warm-up day the line names one freezing level, not two."""
+        story = self._story(
+            self._storm(),
+            d4=_day(4, freezing=2200.0, high=2.6, freezing_max=2763.0),
+        )
+        text = self._texts(story)[4]
+        assert text == self.MILD
+        assert "Milder" not in text
+
     def test_comes_before_a_later_round(self) -> None:
         """The warm-up sentence precedes the next storm's."""
         story = self._story(

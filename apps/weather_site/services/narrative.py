@@ -25,7 +25,7 @@ storm's last day whose median highest freezing level reaches
 ``WARM_LEVEL_M`` and whose median high reaches ``WARM_C``. A day missing
 either figure never qualifies, nor does a day inside any storm. Its line
 gains "Mild: freezing level rises to about 2,800 m, high +3 °C.", the
-level to the nearest 100 m.
+level to the nearest 100 m, in place of that day's freezing level sentence.
 
 The lead opens with the storm's pattern, says when it starts and peaks,
 the total by its last night (middle to top tenth) and the most at any
@@ -304,10 +304,12 @@ def day_text(
     if today.points == 0:
         return "No forecast for this day."
     before = days[index - 1] if index else None
+    warm = _mild(today, mild)
     parts = [
         _change(today, before, peak),
-        _level(today, before),
-        _mild(today, mild),
+        # On the warm-up day its sentence replaces the lowest freezing level,
+        # so the line never names two different levels.
+        warm or _level(today, before),
         _low(today, coldest),
         _wind(today, before),
     ]
