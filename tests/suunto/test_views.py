@@ -36,7 +36,7 @@ from waffle.testutils import override_flag
 
 from apps.suunto.client import SuuntoAuthExpired, SuuntoError, SuuntoTokens
 from apps.suunto.models import SuuntoConnection
-from tests.factories import RouteFactory, UserFactory
+from tests.factories import AccountFactory, RouteFactory, UserFactory
 from tests.suunto.factories import (
     SuuntoConnectionFactory,
     SuuntoImportedWorkoutFactory,
@@ -755,6 +755,24 @@ class TestImportToggle:
         ).content.decode()
 
         assert "Last: Sat 12 Dec, 13:05" in body
+
+    @override_flag(IMPORT_FLAG, active=True)
+    def test_the_last_import_line_is_in_the_accounts_zone(
+        self, client: Client
+    ) -> None:
+        account = AccountFactory.create(time_zone="Europe/London")
+        SuuntoConnectionFactory.create(
+            user=account.user,
+            import_enabled=True,
+            last_imported_at=datetime(2026, 12, 12, 12, 5, tzinfo=UTC),
+        )
+        client.force_login(account.user)
+
+        body = client.post(
+            self._url(), {"import_enabled": "on"}, **HTMX
+        ).content.decode()
+
+        assert "Last: Sat 12 Dec, 12:05" in body
 
     @override_flag(IMPORT_FLAG, active=True)
     def test_nothing_imported_yet(self, client: Client) -> None:

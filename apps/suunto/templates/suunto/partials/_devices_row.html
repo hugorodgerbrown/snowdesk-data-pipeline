@@ -27,8 +27,9 @@ reads as one list of things you have linked.
 
 BRING IN MY TOURS (SNOW-1652). Under the connected chip, behind the
 suunto_workout_import flag (``suunto_import_offered``): the label, a mono
-"Last: Sat 12 Dec, 13:05" line (when a tour last arrived, in the Alps'
-wall-clock as every trip time is, or "No tours yet")
+"Last: Sat 12 Dec, 13:05" line (when a tour last arrived, in the
+reader's own zone, ``suunto_zone``: the account's saved zone, else Swiss
+time, as the Today page's cards; or "No tours yet")
 and includes/_switch.html, in its own bg-tag box, as Settings' alert
 places draw theirs. The form posts on change to suunto:import_toggle,
 ``import_enabled=on`` when on and nothing when off, and its answer
@@ -37,6 +38,8 @@ replaces this block. On from connect; turned back on, it counts from then.
 Context:
     suunto_connection     : SuuntoConnection | None — the reader's connection.
     suunto_import_offered : bool — the suunto_workout_import flag is on.
+    suunto_zone           : str — the IANA zone the last import time is
+                            shown in (apps.suunto.views._reader_zone).
 {% endcomment %}
 <div class="suunto-devices flex flex-col gap-2" data-testid="suunto-devices">
     <div
@@ -87,7 +90,7 @@ Context:
                 >{% trans "Bring in my tours" %}</label>
                 <p class="mt-0.5 truncate font-mono text-xs text-text-3" data-testid="suunto-import-last">
                     {% if suunto_connection.last_imported_at %}
-                        {% blocktrans trimmed with when=suunto_connection.last_imported_at|timezone:"Europe/Zurich"|date:"D j M, H:i" %}Last:
+                        {% blocktrans trimmed with when=suunto_connection.last_imported_at|timezone:suunto_zone|date:"D j M, H:i" %}Last:
                             {{ when }}{% endblocktrans %}
                     {% else %}
                         {% trans "No tours yet" %}

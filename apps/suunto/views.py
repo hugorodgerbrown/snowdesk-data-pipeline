@@ -60,6 +60,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from django_ratelimit.decorators import ratelimit
 
+from apps.accounts.services.time_zone import DEFAULT_ZONE, account_zone
 from apps.core.decorators import require_htmx
 from apps.routes.models import Route
 from apps.suunto import services, workout_import
@@ -309,6 +310,23 @@ def _send_toast(request: HttpRequest, outcome: str) -> HttpResponse:
     )
 
 
+def _reader_zone(request: HttpRequest) -> str:
+    """Return the IANA zone the reader's times are shown in.
+
+    The account's saved zone (SNOW-1551), else Swiss time, as the Today
+    page's cards name theirs; a user with no account gets Swiss time too.
+
+    Args:
+        request: A request from a signed-in user.
+
+    Returns:
+        The zone's name, for the template's ``timezone`` filter.
+
+    """
+    account = getattr(request.user, "account", None)
+    return account_zone(account).key if account is not None else DEFAULT_ZONE
+
+
 def devices_context(request: HttpRequest) -> dict[str, object]:
     """Return what Settings' Connected devices group renders from.
 
@@ -321,8 +339,9 @@ def devices_context(request: HttpRequest) -> dict[str, object]:
     Returns:
         ``suunto_devices_enabled``, the reader's ``suunto_connection``
         (None when unconnected; it carries the switch's state and the last
-        import time, SNOW-1652) and ``suunto_import_offered``, whether the
-        ``suunto_workout_import`` flag shows the switch; or an empty dict.
+        import time, SNOW-1652), ``suunto_import_offered``, whether the
+        ``suunto_workout_import`` flag shows the switch, and ``suunto_zone``,
+        the zone the last import time is shown in; or an empty dict.
 
     """
     if not suunto_enabled(request):
@@ -331,6 +350,7 @@ def devices_context(request: HttpRequest) -> dict[str, object]:
         "suunto_devices_enabled": True,
         "suunto_connection": SuuntoConnection.objects.for_user(request.user).first(),
         "suunto_import_offered": workout_import_enabled(request),
+        "suunto_zone": _reader_zone(request),
     }
 
 
@@ -429,5 +449,9 @@ def suunto_import_toggle(request: HttpRequest) -> HttpResponse:
     return render(
         request,
         "suunto/partials/_devices_row.html",
-        {"suunto_connection": connection, "suunto_import_offered": True},
+        {
+            "suunto_connection": connection,
+            "suunto_import_offered": True,
+            "suunto_zone": _reader_zone(request),
+        },
     )
