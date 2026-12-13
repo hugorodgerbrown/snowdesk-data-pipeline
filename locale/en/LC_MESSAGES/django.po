@@ -12061,14 +12061,14 @@ msgstr ""
 msgid "Connect Suunto"
 msgstr ""
 
-msgid "Bring in my tours"
+msgid "Import new trips"
 msgstr ""
 
 #, python-format
 msgid "Last: %(when)s"
 msgstr ""
 
-msgid "No tours yet"
+msgid "No trips yet"
 msgstr ""
 
 #, python-format
@@ -12086,3 +12086,63 @@ msgstr ""
 #, python-format
 msgid "%(metres)sm ↑"
 msgstr ""
+
+msgid "Ski touring"
+msgstr ""
+
+msgid "Splitboarding"
+msgstr ""
+
+msgid "Snowshoeing"
+msgstr ""
+
+msgid "Backcountry skiing"
+msgstr ""
+
+msgid "Downhill skiing"
+msgstr ""
+
+msgid "Import old trips"
+msgstr ""
+
+msgid "Choose →"
+msgstr ""
+
+msgid "Choose older snow workouts from Suunto to bring in as trips."
+msgstr ""
+
+msgid ""
+"Snow workouts from Suunto, newest first. Tick the ones to bring in; each "
+"arrives as a trip of its own."
+msgstr ""
+
+msgid "Suunto didn't answer. Try again in a minute."
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+#, python-format
+msgid "%%(count)s chosen"
+msgstr ""
+
+#, python-format
+msgid "Import %%(count)s"
+msgstr ""
+
+#, python-format
+msgid "No snow trips from %(since)s to %(until)s"
+msgstr ""
+
+msgid "Show older"
+msgstr ""
+
+msgid "✓ In Snowdesk"
+msgstr ""
+
+#, python-format
+msgid "Importing %(n)s trip. It appears in Your trips in a minute or two."
+msgid_plural ""
+"Importing %(n)s trips. They appear in Your trips in a minute or two."
+msgstr[0] ""
+msgstr[1] ""
