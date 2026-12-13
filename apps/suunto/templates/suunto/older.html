@@ -1,0 +1,86 @@
+{% extends "public/base.html" %}
+{% load i18n components static %}
+{% comment %}
+suunto/older.html — "Import old trips" (SNOW-1670): choose older Suunto
+workouts to bring in as trips.
+
+Reached from Settings → Connected devices' "Import old trips · Choose →"
+(suunto/partials/_devices_row.html), whether the "Import new trips" switch
+is on or off. apps.suunto.views.suunto_older renders it.
+
+Twelve months of the reader's snow workouts, read from Suunto's workout
+list (nothing is downloaded until they choose), newest first, grouped by
+month in the reader's zone (suunto/partials/_older_months.html). Each
+workout is a day-first row with a tick box (suunto/partials/_older_row.html);
+one already in Snowdesk says so and cannot be ticked. "Show older" (htmx)
+brings in the twelve months before.
+
+ONE FORM, A PLAIN POST. The tick boxes and the months "Show older" adds
+all sit inside the form, so "Import N" posts every box ticked, then lands
+on Your trips with a toast (trips:list ?importing=<n>). The bar holding
+the count and the button is sticky at the foot of the screen, so it stays
+in reach as "Show older" grows the list. static/js/suunto_older.js keeps
+"N chosen" and "Import N" and disables the button at 0; without it the
+button reads "Import" and still submits.
+
+No share card: the page is one signed-in reader's own workouts.
+
+Context:
+    older_error      : bool — Suunto's list could not be read.
+    older_months     : list[_OlderMonth] — the month groups.
+    older_since      : date — the window's start, for the empty line.
+    older_until      : date — the window's end, for the empty line.
+    older_next_until : int | None — "Show older"'s ?until=, epoch ms.
+{% endcomment %}
+
+{% block page_meta %}
+    {% trans "Import old trips" as page_name %}
+    {% trans "Choose older snow workouts from Suunto to bring in as trips." as page_description %}
+    {# sharing=False: a signed-in reader's own Suunto workouts; nothing to unfurl. #}
+    {% include "includes/_page_meta.html" with title=page_name|add:" · Snowdesk" description=page_description sharing=False %}
+{% endblock page_meta %}
+
+{% block content %}
+    <main class="{% page_shell_classes %}">
+        <div class="max-w-narrow mx-auto">
+            {% trans "Import old trips" as page_heading %}
+            {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="suunto-older-heading" %}
+            <p class="mb-6 text-sm text-text-2 max-w-prose">
+                {% trans "Snow workouts from Suunto, newest first. Tick the ones to bring in; each arrives as a trip of its own." %}
+            </p>
+            {% if older_error %}
+                <p class="text-sm text-status-error-text" data-testid="suunto-older-error">
+                    {% trans "Suunto didn't answer. Try again in a minute." %}
+                </p>
+            {% else %}
+                <form method="post" action="{% url 'suunto:older_import' %}" data-testid="suunto-older-form">
+                    {% csrf_token %}
+                    <div class="flex flex-col gap-2">
+                        {% include "suunto/partials/_older_months.html" %}
+                    </div>
+                    <div class="sticky bottom-0 mt-4 flex items-center justify-between gap-3 bg-bg py-3">
+                        <span
+                            class="font-mono text-meta text-text-3"
+                            data-suunto-older-count
+                            data-testid="suunto-older-count"
+                            hidden
+                        ></span>
+                        {% trans "Import" as import_label %}
+                        {% include "includes/_button.html" with label=import_label button_id="suunto-older-import" extra_classes="ml-auto" %}
+                    </div>
+                </form>
+                <template id="suunto-older-strings-template">
+                    <span data-string="chosen">{% blocktrans trimmed %}%(count)s chosen{% endblocktrans %}</span>
+                    <span data-string="importN">{% blocktrans trimmed %}Import %(count)s{% endblocktrans %}</span>
+                    <span data-string="import">{% trans "Import" %}</span>
+                </template>
+            {% endif %}
+        </div>
+    </main>
+{% endblock content %}
+
+{% block extra_js %}
+    {# "Show older" is an hx-get; the count and the button's label are suunto_older.js. #}
+    <script defer src="{% static 'js/htmx.min.js' %}"></script>
+    <script defer src="{% static 'js/suunto_older.js' %}"></script>
+{% endblock extra_js %}

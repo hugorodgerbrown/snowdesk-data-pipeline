@@ -1,9 +1,9 @@
 """
 apps/suunto/workout_import.py — Suunto workouts arrive as trips (SNOW-1652).
 
-A reader with Suunto connected and "Bring in my tours" on finds each snow
+A reader with Suunto connected and "Import new trips" on finds each snow
 day their watch records arrive as a trip a minute or so after it syncs.
-Two ways in, one task:
+Three ways in, one task:
 
 * **The webhook.** Suunto POSTs a ``WORKOUT_CREATED`` notification
   (``apps.suunto.views.suunto_webhook``). ``valid_signature`` checks its
@@ -19,6 +19,13 @@ Two ways in, one task:
   connection's recent workouts (``snow_workouts_to_import``) and enqueues
   the same task for each one the ledger lacks, so a missed webhook costs
   a day at most.
+* **Chosen by the reader** (SNOW-1670). "Import old trips"
+  (``apps.suunto.views.suunto_older``) lists twelve months of the reader's
+  snow workouts at a time (``older_workouts``), marking those already in
+  Snowdesk, and queues the ones they tick (``queue_chosen``) with
+  ``chosen=True``. A chosen import ignores the switch and ``import_since``,
+  and its ledger gate (``has_live_import``) lets through a row whose trip
+  was deleted, which ``_write_tour`` then replaces.
 
 ``import_suunto_workout(connection_pk, workout_key)`` re-checks its row
 (the switch on, the ``suunto_workout_import`` flag on for the reader, the
@@ -49,8 +56,8 @@ import hmac
 import logging
 import re
 import threading
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -108,6 +115,13 @@ CATCH_UP_WINDOW = timedelta(days=7)
 # One page of the workout list.
 CATCH_UP_PAGE_SIZE = 50
 
+# How far back "Import old trips" reads at a time (SNOW-1670).
+OLDER_WINDOW = timedelta(days=365)
+
+# How far back "Import old trips" ever reads: a guard so "Show older" cannot
+# page back for ever through empty years.
+OLDER_FLOOR = datetime(2010, 1, 1, tzinfo=UTC)
+
 # A workout key, as Suunto issues them; anything else is refused before it
 # reaches a URL.
 _WORKOUT_KEY = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
@@ -128,6 +142,33 @@ class Workout:
     key: str
     activity_id: int | None
     started_at: datetime | None
+
+
+@dataclass(frozen=True)
+class OlderWorkout:
+    """One snow workout in "Import old trips" (SNOW-1670).
+
+    Read from Suunto's workout list, so nothing is downloaded until the
+    reader chooses it.
+
+    Attributes:
+        key: Suunto's ``workoutKey``.
+        started_at: ``startTime`` as an aware UTC datetime.
+        activity_id: Suunto's ``activityId``.
+        distance_m: ``totalDistance`` in metres, or None when absent.
+        ascent_m: ``totalAscent`` in metres, or None when absent.
+        duration_s: ``totalTime`` in seconds, or None when absent.
+        in_snowdesk: The ledger links it to a trip that still exists.
+
+    """
+
+    key: str
+    started_at: datetime
+    activity_id: int
+    distance_m: float | None
+    ascent_m: float | None
+    duration_s: float | None
+    in_snowdesk: bool = False
 
 
 def valid_signature(body: bytes, signature: str) -> bool:
@@ -234,6 +275,45 @@ def already_imported(user_id: int, workout_key: str) -> bool:
     ).exists()
 
 
+def has_live_import(user_id: int, workout_key: str) -> bool:
+    """Return whether ``workout_key`` is in Snowdesk as a trip that still exists.
+
+    A ledger row whose trip was deleted, or that never had one, does not
+    count: the reader may choose that workout again (SNOW-1670).
+
+    Args:
+        user_id: The reader's pk.
+        workout_key: Suunto's key.
+
+    Returns:
+        True when the ledger links the workout to a trip.
+
+    """
+    return SuuntoImportedWorkout.objects.filter(
+        user_id=user_id, workout_key=workout_key, trip__isnull=False
+    ).exists()
+
+
+def live_import_keys(user_id: int, workout_keys: Iterable[str]) -> set[str]:
+    """Return which of ``workout_keys`` are in Snowdesk as live trips.
+
+    One query for a page of keys: ``has_live_import``'s rule, in bulk.
+
+    Args:
+        user_id: The reader's pk.
+        workout_keys: Suunto's keys.
+
+    Returns:
+        The keys the ledger links to a trip.
+
+    """
+    return set(
+        SuuntoImportedWorkout.objects.filter(
+            user_id=user_id, workout_key__in=list(workout_keys), trip__isnull=False
+        ).values_list("workout_key", flat=True)
+    )
+
+
 def handle_notification(payload: Any) -> bool:
     """Enqueue the import a ``WORKOUT_CREATED`` webhook asks for, if wanted.
 
@@ -287,6 +367,28 @@ def _enqueue_then_close(connection_pk: int, workout_key: str) -> None:
         close_old_connections()
 
 
+def _enqueue_chosen_then_close(connection_pk: int, workout_keys: list[str]) -> None:
+    """Run each chosen import off the request thread, then release its DB connection.
+
+    One failure is logged and the rest still run.
+
+    Args:
+        connection_pk: The ``SuuntoConnection`` to import for.
+        workout_keys: Suunto's keys, in the order chosen.
+
+    """
+    try:
+        for workout_key in workout_keys:
+            try:
+                import_suunto_workout.enqueue(connection_pk, workout_key, chosen=True)
+            except Exception:  # A thread has no caller to raise to; log it.
+                logger.exception(
+                    "suunto: inline chosen import of %s failed", workout_key
+                )
+    finally:
+        close_old_connections()
+
+
 def queue_import(connection_pk: int, workout_key: str) -> None:
     """Queue one workout's import without holding up Suunto's webhook.
 
@@ -312,6 +414,34 @@ def queue_import(connection_pk: int, workout_key: str) -> None:
     import_suunto_workout.enqueue(connection_pk, workout_key)
 
 
+def queue_chosen(connection_pk: int, workout_keys: list[str]) -> None:
+    """Queue the imports a reader chose in "Import old trips" (SNOW-1670).
+
+    One task per key, each with ``chosen=True``. Where the task backend
+    runs inline (staging has no worker) and
+    ``SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS`` is on, one daemon thread runs
+    them all, so the reader's request does not download every FIT before
+    it answers.
+
+    Args:
+        connection_pk: The ``SuuntoConnection`` to import for.
+        workout_keys: Suunto's keys, deduplicated by the caller.
+
+    """
+    if not workout_keys:
+        return
+    if _runs_inline() and settings.SUUNTO_WEBHOOK_DEFERS_INLINE_TASKS:
+        threading.Thread(
+            target=_enqueue_chosen_then_close,
+            args=(connection_pk, list(workout_keys)),
+            name=f"suunto-import-chosen-{connection_pk}",
+            daemon=True,
+        ).start()
+        return
+    for workout_key in workout_keys:
+        import_suunto_workout.enqueue(connection_pk, workout_key, chosen=True)
+
+
 def flag_on_for(user: "User") -> bool:
     """Return whether ``suunto_workout_import`` covers ``user``.
 
@@ -330,12 +460,18 @@ def flag_on_for(user: "User") -> bool:
     return bool(flag.is_active_for_user(user))
 
 
-def _claim(user: "User", workout_key: str) -> Callable[["Trip"], None]:
+def _claim(
+    user: "User", workout_key: str, *, replace_stale: bool = False
+) -> Callable[["Trip"], None]:
     """Return the ``after_create`` that claims the ledger row for a tour.
 
     Args:
         user: The reader.
         workout_key: Suunto's key.
+        replace_stale: Delete a ledger row with no trip first, inside the
+            tour's transaction (SNOW-1670: a reader chose a workout whose
+            trip they had deleted). A row with a trip is never touched,
+            so the unique key still stops a second live trip.
 
     Returns:
         A callable taking the saved tour.
@@ -344,6 +480,10 @@ def _claim(user: "User", workout_key: str) -> Callable[["Trip"], None]:
 
     def claim(trip: "Trip") -> None:
         """Write the ledger row linking the workout to ``trip``."""
+        if replace_stale:
+            SuuntoImportedWorkout.objects.filter(
+                user=user, workout_key=workout_key, trip__isnull=True
+            ).delete()
         SuuntoImportedWorkout.objects.create(
             user=user, workout_key=workout_key, trip=trip
         )
@@ -389,16 +529,22 @@ def _download(connection: SuuntoConnection, workout_key: str) -> bytes | None:
 
 
 def _connection_to_import(
-    connection_pk: int, workout_key: str
+    connection_pk: int, workout_key: str, *, chosen: bool = False
 ) -> SuuntoConnection | None:
     """Re-check the task's row: return the connection, or None to stop.
 
     None when the breaker is open, the connection is gone or switched off,
     the flag does not cover its reader, or the workout is already in.
 
+    A ``chosen`` import (SNOW-1670) skips the switch, and asks the ledger
+    only whether the workout is in as a trip that still exists
+    (``has_live_import``), so a workout whose trip was deleted may come in
+    again.
+
     Args:
         connection_pk: The ``SuuntoConnection``'s pk.
         workout_key: Suunto's key.
+        chosen: The reader chose it in "Import old trips".
 
     Returns:
         The connection, with its user, or None.
@@ -407,20 +553,28 @@ def _connection_to_import(
     if backing_off(SUUNTO):
         logger.info("suunto: backing off; workout %s left for later", workout_key)
         return None
-    connection = (
-        SuuntoConnection.objects.select_related("user")
-        .filter(pk=connection_pk, import_enabled=True)
-        .first()
+    connections = SuuntoConnection.objects.select_related("user").filter(
+        pk=connection_pk
     )
+    if not chosen:
+        connections = connections.filter(import_enabled=True)
+    connection = connections.first()
     if connection is None or not flag_on_for(connection.user):
         return None
-    if already_imported(connection.user_id, workout_key):
+    if chosen:
+        if has_live_import(connection.user_id, workout_key):
+            return None
+    elif already_imported(connection.user_id, workout_key):
         return None
     return connection
 
 
 def _write_tour(
-    connection: SuuntoConnection, workout_key: str, parsed: ParsedRoute
+    connection: SuuntoConnection,
+    workout_key: str,
+    parsed: ParsedRoute,
+    *,
+    chosen: bool = False,
 ) -> Trip | None:
     """Make the tour and claim the ledger row in one transaction.
 
@@ -428,6 +582,8 @@ def _write_tour(
         connection: The reader's connection.
         workout_key: Suunto's key.
         parsed: The workout's track.
+        chosen: The reader chose it (SNOW-1670): a ledger row with no
+            trip is replaced inside the same transaction.
 
     Returns:
         The tour, or None at the trips cap or when another task claimed
@@ -443,7 +599,7 @@ def _write_tour(
             user,
             parsed,
             f"suunto-{workout_key}.fit",
-            after_create=_claim(user, workout_key),
+            after_create=_claim(user, workout_key, replace_stale=chosen),
         )
     except TripLimitReached:
         logger.info(
@@ -470,7 +626,10 @@ def _write_tour(
 
 @task(priority=BULK_TASK_PRIORITY)
 def import_suunto_workout(
-    connection_pk: int, workout_key: str, delay_s: float | None = None
+    connection_pk: int,
+    workout_key: str,
+    delay_s: float | None = None,
+    chosen: bool = False,
 ) -> str | None:
     """Background worker: bring one Suunto workout in as a trip.
 
@@ -479,6 +638,9 @@ def import_suunto_workout(
         workout_key: Suunto's key for the workout.
         delay_s: Seconds between two downloads; ``SUUNTO_PACE_S`` by
             default.
+        chosen: The reader chose it in "Import old trips" (SNOW-1670):
+            the switch and ``import_since`` are not asked, and a ledger
+            row whose trip was deleted does not stop it.
 
     Returns:
         The new trip's uuid, kept on the task result, or None when nothing
@@ -489,7 +651,7 @@ def import_suunto_workout(
         SuuntoError: Suunto failed; the workout stays a candidate.
 
     """
-    connection = _connection_to_import(connection_pk, workout_key)
+    connection = _connection_to_import(connection_pk, workout_key, chosen=chosen)
     if connection is None:
         return None
     wait_for_slot(SUUNTO, SUUNTO_PACE_S if delay_s is None else delay_s)
@@ -513,12 +675,13 @@ def import_suunto_workout(
         return None
     since = connection.import_since
     if (
-        since is not None
+        not chosen
+        and since is not None
         and parsed.started_at is not None
         and parsed.started_at < since
     ):
         return None
-    trip = _write_tour(connection, workout_key, parsed)
+    trip = _write_tour(connection, workout_key, parsed, chosen=chosen)
     if trip is None:
         return None
     logger.info("suunto: workout %s became trip %s", workout_key, trip.uuid)
@@ -587,3 +750,100 @@ def snow_workouts_to_import(
         if len(page) < CATCH_UP_PAGE_SIZE:
             return
         offset += CATCH_UP_PAGE_SIZE
+
+
+def _number(payload: dict[str, Any], name: str) -> float | None:
+    """Return a non-negative number from a workout list item, or None.
+
+    Args:
+        payload: One item of the workout list.
+        name: The field, such as ``totalDistance``.
+
+    Returns:
+        The value as a float, or None when absent, not a number or
+        negative.
+
+    """
+    value = payload.get(name)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if value >= 0 else None
+
+
+def older_window_start(until: datetime) -> datetime:
+    """Return where the "Import old trips" window ending at ``until`` starts.
+
+    Twelve months back, but never before ``OLDER_FLOOR``.
+
+    Args:
+        until: The window's end.
+
+    Returns:
+        The window's start.
+
+    """
+    return max(until - OLDER_WINDOW, OLDER_FLOOR)
+
+
+def older_workouts(
+    connection: SuuntoConnection,
+    access_token: str,
+    client: SuuntoClient,
+    until: datetime,
+) -> list[OlderWorkout]:
+    """Return the reader's snow workouts in the twelve months before ``until``.
+
+    "Import old trips" (SNOW-1670). Pages through ``list_workouts`` over
+    ``[older_window_start(until), until)``, as ``snow_workouts_to_import``
+    does, and keeps every snow sport whatever the switch or
+    ``import_since`` say. Each is marked ``in_snowdesk`` from one ledger
+    query (``live_import_keys``). Sorted newest first here rather than
+    trusting Suunto's order.
+
+    Args:
+        connection: The reader's connection.
+        access_token: A working access token.
+        client: The Suunto client.
+        until: The window's end, aware.
+
+    Returns:
+        The workouts, newest first.
+
+    Raises:
+        SuuntoError: A page failed, or carried an error.
+
+    """
+    since = older_window_start(until)
+    found: dict[str, OlderWorkout] = {}
+    offset = 0
+    while True:
+        page = client.list_workouts(
+            access_token, since, until, limit=CATCH_UP_PAGE_SIZE, offset=offset
+        )
+        for item in page:
+            workout = workout_from(item)
+            if (
+                workout is None
+                or workout.activity_id is None
+                or workout.started_at is None
+                or not is_snow_sport(workout.activity_id)
+                or not since <= workout.started_at < until
+            ):
+                continue
+            found[workout.key] = OlderWorkout(
+                key=workout.key,
+                started_at=workout.started_at,
+                activity_id=workout.activity_id,
+                distance_m=_number(item, "totalDistance"),
+                ascent_m=_number(item, "totalAscent"),
+                duration_s=_number(item, "totalTime"),
+            )
+        if len(page) < CATCH_UP_PAGE_SIZE:
+            break
+        offset += CATCH_UP_PAGE_SIZE
+    live = live_import_keys(connection.user_id, found) if found else set()
+    workouts = [
+        replace(workout, in_snowdesk=workout.key in live) for workout in found.values()
+    ]
+    workouts.sort(key=lambda workout: workout.started_at, reverse=True)
+    return workouts

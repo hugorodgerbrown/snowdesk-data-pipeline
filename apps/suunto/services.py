@@ -165,7 +165,7 @@ def connect(user: "User", tokens: SuuntoTokens) -> SuuntoConnection:
 
 
 def set_import_enabled(connection: SuuntoConnection, enabled: bool) -> None:
-    """Turn the "Bring in my tours" switch on or off (SNOW-1652).
+    """Turn the "Import new trips" switch on or off (SNOW-1652).
 
     Turning it on from off counts from now: workouts recorded while it was
     off never come in, as nothing before connecting does.

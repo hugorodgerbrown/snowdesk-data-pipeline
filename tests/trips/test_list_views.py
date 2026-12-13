@@ -26,6 +26,9 @@ trip_list (GET /trips/):
     one, else with its name (a renamed trip, a plan carrying its route's
     name), then its figures, then "Suunto" and "near <place>"; the page's
     query count does not grow with its past rows.
+  SNOW-1670: ?importing=<n>, which "Import old trips" lands here with,
+    shows "Importing n trips…" in the success toast, already shown; a junk
+    or out-of-range value shows nothing.
 
 Every date assertion runs under a frozen clock. "A trip dated today is
 upcoming" is a claim about a boundary, and a suite that crossed midnight
@@ -457,6 +460,40 @@ class TestTripCreatedLanding:
 
         assert response.status_code == 200
         assert "Trip created." not in response.content.decode()
+
+
+@freeze_time(_TODAY)
+@pytest.mark.django_db
+class TestTripImportingLanding:
+    """?importing=<n>, which suunto:older_import redirects here with (SNOW-1670)."""
+
+    def _toast(self, client: Client, query: str) -> str:
+        """Return the success toast's markup on the list at ``query``."""
+        client.force_login(UserFactory.create())
+        html = client.get(f"{reverse('trips:list')}{query}").content.decode()
+        return html.split('id="trip-toast-success"')[1].split("</div>")[0]
+
+    def test_says_the_trips_are_coming(self, client: Client) -> None:
+        toast = self._toast(client, "?importing=2")
+
+        assert (
+            "Importing 2 trips. They appear in Your trips in a minute or two." in toast
+        )
+        assert "hidden" not in toast.split(">")[0]
+
+    def test_one_trip_is_singular(self, client: Client) -> None:
+        toast = self._toast(client, "?importing=1")
+
+        assert "Importing 1 trip. It appears in Your trips in a minute or two." in toast
+
+    @pytest.mark.parametrize("value", ["", "two", "0", "-3", "51", "2.5"])
+    def test_a_junk_or_out_of_range_value_shows_nothing(
+        self, client: Client, value: str
+    ) -> None:
+        toast = self._toast(client, f"?importing={value}")
+
+        assert "Importing" not in toast
+        assert "hidden" in toast.split(">")[0]
 
 
 @freeze_time(_TODAY)

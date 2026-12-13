@@ -2830,6 +2830,18 @@ SUUNTO_DEVICES_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Connected — the Suunto username and a disconnect icon",
         "context": {"suunto_connection": SimpleNamespace(username="hugo.rb")},
     },
+    {
+        "caption": (
+            "Connected, with the import — Import new trips and Import old trips"
+        ),
+        "context": {
+            "suunto_connection": SimpleNamespace(
+                username="hugo.rb", import_enabled=True, last_imported_at=None
+            ),
+            "suunto_import_offered": True,
+            "suunto_zone": "Europe/Zurich",
+        },
+    },
 )
 
 SUUNTO_SEND_TOAST_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -2847,6 +2859,34 @@ SUUNTO_SEND_TOAST_VARIANTS: tuple[dict[str, Any], ...] = (
             "outcome": "expired",
             "devices_url": "/account/settings/#devices",
             "static": True,
+        },
+    },
+)
+
+# SNOW-1670: one workout in "Import old trips", free to tick and already in.
+SUUNTO_OLDER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A workout to choose — the day, its figures and the sport",
+        "context": {
+            "row": SimpleNamespace(
+                value="fixture-signed-key",
+                day=datetime.date(2026, 12, 6),
+                figures="14.2km · 1610m ↑ · 6h05m",
+                sport="Downhill skiing",
+                in_snowdesk=False,
+            )
+        },
+    },
+    {
+        "caption": "Already in Snowdesk — muted, and its box cannot be ticked",
+        "context": {
+            "row": SimpleNamespace(
+                value="fixture-signed-key",
+                day=datetime.date(2026, 12, 12),
+                figures="9.8km · 1240m ↑ · 4h40m",
+                sport="Ski touring",
+                in_snowdesk=True,
+            )
         },
     },
 )
