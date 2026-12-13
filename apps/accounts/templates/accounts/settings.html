@@ -498,7 +498,7 @@ because the repository is the authority and the mock is a drawing:
                         {% trans "Connected devices" as t_group_devices %}
                         {% include "includes/_eyebrow.html" with text=t_group_devices heading_id="settings-group-devices" data_testid="settings-group-devices" class_extra="mb-3" %}
                         {% card padding="p-4" %}
-                        {% include "suunto/partials/_devices_row.html" with suunto_connection=suunto_connection suunto_import_offered=suunto_import_offered only %}
+                        {% include "suunto/partials/_devices_row.html" with suunto_connection=suunto_connection suunto_import_offered=suunto_import_offered suunto_zone=suunto_zone only %}
                         {% endcard %}
                     </section>
                 {% endif %}

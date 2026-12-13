@@ -1208,6 +1208,27 @@ class TestSettingsConnectedDevices:
         assert "Import new trips" in shown
         assert f'hx-post="{reverse("suunto:import_toggle")}"' in shown
 
+    def test_the_last_import_time_renders_in_the_readers_zone(
+        self, client: Client
+    ) -> None:
+        """A connection with a last import renders, not a 500.
+
+        Settings' include passed ``only`` without ``suunto_zone``, so the
+        ``timezone`` filter raised once a tour had arrived.
+        """
+        account = AccountFactory.create()
+        SuuntoConnectionFactory.create(
+            user=account.user,
+            import_enabled=True,
+            last_imported_at=datetime(2026, 12, 12, 12, 5, tzinfo=UTC),
+        )
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=True):
+            with override_flag("suunto_workout_import", active=True):
+                body = self._settings(client)
+
+        assert "Sat 12 Dec, 13:05" in body
+
     def test_the_group_sits_between_account_and_this_device(
         self, client: Client
     ) -> None:
