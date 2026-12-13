@@ -989,6 +989,18 @@ class TestOlderPage:
         assert response.status_code == 200
         assert 'data-testid="suunto-older-error"' in response.content.decode()
 
+    def test_rate_limited_renders_the_error_line_without_calling_suunto(
+        self, client: Client, mock_client: Any
+    ) -> None:
+        client.force_login(SuuntoConnectionFactory.create().user)
+
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            response = client.get(self._url())
+
+        assert response.status_code == 200
+        assert 'data-testid="suunto-older-error"' in response.content.decode()
+        mock_client.list_workouts.assert_not_called()
+
     def test_a_refused_sign_in_goes_to_settings(
         self, client: Client, mock_client: Any
     ) -> None:
@@ -1097,6 +1109,19 @@ class TestOlderShowOlder:
 
         assert 'data-testid="suunto-older-error"' in body
         assert f"?until={until}" in body
+
+    def test_rate_limited_offers_the_same_window_without_calling_suunto(
+        self, client: Client, mock_client: Any
+    ) -> None:
+        client.force_login(SuuntoConnectionFactory.create().user)
+        until = _NOW_MS - 1000
+
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            body = client.get(self._url(until), **HTMX).content.decode()
+
+        assert 'data-testid="suunto-older-error"' in body
+        assert f"?until={until}" in body
+        mock_client.list_workouts.assert_not_called()
 
     def test_a_refused_sign_in_redirects_htmx_to_settings(
         self, client: Client, mock_client: Any

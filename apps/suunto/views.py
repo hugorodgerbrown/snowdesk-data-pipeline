@@ -123,6 +123,12 @@ _WEBHOOK_MAX_BYTES = 16 * 1024
 # so the budget is generous; it only caps a flood from one address.
 _WEBHOOK_RATE = "120/m"
 
+# SNOW-1670: "Import old trips" loads per reader per minute. Each one pages
+# through Suunto's workout list on the request path; nobody reads twenty
+# years of workouts a minute, so the budget only stops a hammered button
+# from draining Suunto's quota.
+_OLDER_RATE = "20/m"
+
 # SNOW-1670: how long a tick box's signed workout key is good for. A page
 # left open overnight and then posted lists its workouts again.
 _OLDER_TOKEN_MAX_AGE_S = 24 * 60 * 60
@@ -705,6 +711,7 @@ def _older_gate(
 
 
 @require_GET
+@ratelimit(key="user_or_ip", rate=_OLDER_RATE, block=False)
 def suunto_older(request: HttpRequest) -> HttpResponse:
     """Render "Import old trips": the last twelve months of snow workouts.
 
@@ -724,6 +731,10 @@ def suunto_older(request: HttpRequest) -> HttpResponse:
     if isinstance(gate, HttpResponse):
         return gate
     context: dict[str, object] = {"older_error": False}
+    if getattr(request, "limited", False):
+        logger.warning("suunto: older list rate-limited for user %s", request.user.pk)
+        context["older_error"] = True
+        return render(request, "suunto/older.html", context)
     try:
         context.update(_older_window(request, gate, timezone.now()))
     except SuuntoAuthExpired:
@@ -760,6 +771,7 @@ def _until_from(raw: str) -> datetime | None:
 
 @require_htmx
 @require_GET
+@ratelimit(key="user_or_ip", rate=_OLDER_RATE, block=False)
 def suunto_older_page(request: HttpRequest) -> HttpResponse:
     """Answer "Show older": the twelve months before ``?until=``.
 
@@ -786,6 +798,8 @@ def suunto_older_page(request: HttpRequest) -> HttpResponse:
     if until is None:
         return HttpResponseBadRequest("Not a valid window.")
     try:
+        if getattr(request, "limited", False):
+            raise SuuntoError("Rate-limited before calling Suunto.")
         context = _older_window(request, gate, until)
     except SuuntoAuthExpired:
         response = HttpResponse(status=204)
