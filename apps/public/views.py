@@ -957,6 +957,8 @@ def help_page(request: HttpRequest) -> HttpResponse:
     the layer's). A reader is never shown documentation for a feature their
     own pages do not have. ``map_modes_visible`` (SNOW-1394) is the third
     gated topic, the Conditions switch, read from ``map_modes_enabled``.
+    ``install_on_android`` opens the install topic's steps on Android for
+    an Android User-Agent, and on iPhone & iPad for everyone else.
 
     Args:
         request: The incoming HTTP request.
@@ -975,6 +977,8 @@ def help_page(request: HttpRequest) -> HttpResponse:
         "what3words_visible": waffle.flag_is_active(request, "what3words"),
         # SNOW-1394: the map-modes topic, with the toggle it describes.
         "map_modes_visible": map_modes_enabled(request),
+        # The install topic opens on the reader's own platform.
+        "install_on_android": "Android" in request.headers.get("User-Agent", ""),
     }
     context.update(help_illustrations())
     return render(request, "public/help.html", context)
