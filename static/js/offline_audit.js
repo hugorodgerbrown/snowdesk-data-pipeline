@@ -3605,6 +3605,9 @@
    *
    * Call it from the click handler, before any `await`.
    *
+   * It answers once the report has been taken, even when the clipboard
+   * refused it first, so no collection outlives the call (SNOW-1634).
+   *
    * @param {HTMLElement|null} host
    * @returns {Promise<boolean>} Whether the clipboard took it.
    */
@@ -3633,10 +3636,10 @@
           return clipboard.writeText(value);
         });
       }
-    } catch (_err) {
-      return Promise.resolve(false);
+    } catch (err) {
+      written = Promise.reject(err);
     }
-    return Promise.resolve(written).then(
+    var answered = Promise.resolve(written).then(
       function () {
         return true;
       },
@@ -3644,6 +3647,17 @@
         return false;
       },
     );
+    // SNOW-1634: answer only once the report has been taken as well. A
+    // clipboard that refuses at once would otherwise answer while the
+    // collection is still running, and that work would outlive the caller:
+    // in Vitest it ran on past its file's teardown and threw from there.
+    var taken = text.then(
+      function () {},
+      function () {},
+    );
+    return Promise.all([answered, taken]).then(function (results) {
+      return results[0];
+    });
   }
 
   /**

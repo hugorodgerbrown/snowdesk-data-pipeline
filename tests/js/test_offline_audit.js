@@ -2963,6 +2963,20 @@ describe('copyReport — the Downloads sheet’s Copy report (SNOW-1488)', () =>
     document.body.innerHTML = '';
   });
 
+  /**
+   * Count the report texts made, through a copy of the (frozen) core that
+   * stands in for it until the test ends (SNOW-1634).
+   */
+  function spyOnReportText() {
+    const core = window.pwaOfflineAuditCore;
+    const reportText = vi.fn((...args) => core.reportText(...args));
+    window.pwaOfflineAuditCore = { ...core, reportText };
+    onTestFinished(() => {
+      window.pwaOfflineAuditCore = core;
+    });
+    return reportText;
+  }
+
   /** Put `writeText` on the clipboard, recording what it is handed. */
   function stubClipboard(writeText) {
     Object.defineProperty(navigator, 'clipboard', {
@@ -3029,6 +3043,26 @@ describe('copyReport — the Downloads sheet’s Copy report (SNOW-1488)', () =>
     expect(await audit.copyReport(document.createElement('div'))).toBe(false);
   });
 
+  it('answers only once the report is taken, when the clipboard refuses at once (SNOW-1634)', async () => {
+    await seedVerbier();
+    const reportText = spyOnReportText();
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        write: () => {
+          throw new Error('NotAllowedError');
+        },
+      },
+      configurable: true,
+    });
+    vi.stubGlobal('ClipboardItem', class {});
+    onTestFinished(() => vi.unstubAllGlobals());
+
+    expect(await audit.copyReport(document.createElement('div'))).toBe(false);
+    // The collection ran to its end inside the call, so nothing it started
+    // is left running past this test.
+    expect(reportText).toHaveBeenCalledTimes(1);
+  });
+
   describe('where ClipboardItem exists (WebKit keeps the tap only until the first await)', () => {
     /** A ClipboardItem stand-in that keeps what it was built with. */
     class FakeClipboardItem {
@@ -3075,7 +3109,12 @@ describe('copyReport — the Downloads sheet’s Copy report (SNOW-1488)', () =>
         configurable: true,
       });
 
+      const reportText = spyOnReportText();
+
       expect(await audit.copyReport(document.createElement('div'))).toBe(false);
+      // SNOW-1634: the report was taken before the answer came back, so no
+      // collection outlives the test and throws after its teardown.
+      expect(reportText).toHaveBeenCalledTimes(1);
     });
   });
 });
