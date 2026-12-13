@@ -85,6 +85,7 @@ def _render_model_with_traits(
         "tendency": [],
         "avalanche_activity": {"highlights": "", "comment": ""},
         "tendency_lead": None,
+        "highlights": None,
     }
     # Merge caller-supplied prose over the default so callers don't need to
     # repeat keys they don't care about; always ensure avalanche_activity and
@@ -536,6 +537,49 @@ class TestProseFull:
             "Particularly dangerous are north and east facing slopes above 2200m"
             in content
         )
+
+
+@pytest.mark.django_db
+class TestKeyMessage:
+    """The bulletin's top-level highlights render as a key message (SNOW-1458)."""
+
+    def test_key_message_rendered_when_present(
+        self, client: Client, region: MicroRegion
+    ) -> None:
+        """prose.highlights appears above the avalanche activity section."""
+        day = date(2026, 3, 15)
+        rm = _render_model_with_traits(
+            [_dry_trait_problems([_problem()])],
+            prose={
+                "highlights": "The danger of wet avalanches will increase.",
+                "avalanche_activity": {"highlights": "Wet slides.", "comment": ""},
+            },
+        )
+        _make_am_bulletin(
+            region, day, render_model=rm, render_model_version=RENDER_MODEL_VERSION
+        )
+
+        content = client.get(_url("ch-4115", "valais", "2026-03-15")).content.decode()
+
+        assert 'data-testid="bulletin-highlights-section"' in content
+        assert "The danger of wet avalanches will increase." in content
+        assert content.index('data-testid="bulletin-highlights"') < content.index(
+            'data-testid="avalanche-activity-section"'
+        )
+
+    def test_key_message_absent_when_none(
+        self, client: Client, region: MicroRegion
+    ) -> None:
+        """No key message section when the bulletin sends no highlights."""
+        day = date(2026, 3, 15)
+        rm = _render_model_with_traits([_dry_trait_problems([_problem()])])
+        _make_am_bulletin(
+            region, day, render_model=rm, render_model_version=RENDER_MODEL_VERSION
+        )
+
+        content = client.get(_url("ch-4115", "valais", "2026-03-15")).content.decode()
+
+        assert 'data-testid="bulletin-highlights-section"' not in content
 
 
 # ---------------------------------------------------------------------------
