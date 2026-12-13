@@ -61,6 +61,7 @@ import re
 import shlex
 import uuid
 from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -779,7 +780,9 @@ def bulletin_coverage(day: dt.date) -> dict[str, Any]:
     """Return, per provider, which of its regions have a rating for a day.
 
     A region counts as rated when its ``RegionDayRating`` for the day
-    carries a rating other than ``no_rating``.
+    carries a rating other than ``no_rating``. A region split into finer
+    ones (``AT-03-01`` into ``AT-03-01-01`` and ``AT-03-01-02``) is no
+    longer published, so it is not expected (SNOW-1458).
 
     Args:
         day: The day to check.
@@ -798,7 +801,7 @@ def bulletin_coverage(day: dt.date) -> dict[str, Any]:
     providers = []
     for source in Bulletin.Source:
         countries = [c for c, p in _PROVIDER_BY_COUNTRY.items() if p == source.value]
-        expected = set(
+        expected = _published_regions(
             MicroRegion.objects.filter(
                 subregion__major__country__in=countries
             ).values_list("region_id", flat=True)
@@ -827,6 +830,30 @@ def bulletin_coverage(day: dt.date) -> dict[str, Any]:
             + "."
         ),
     }
+
+
+def _published_regions(region_ids: Iterable[str]) -> set[str]:
+    """Drop every region another region's id extends, a split region's parent.
+
+    The EAWS keeps a retired region beside the regions that replaced it,
+    and the fixtures keep its row because ratings and resorts point at it;
+    a provider no longer rates it, so counting it would report a gap that
+    is not one.
+
+    Args:
+        region_ids: Micro-region ids.
+
+    Returns:
+        The ids that no other id in ``region_ids`` begins with ``id + "-"``.
+
+    """
+    ids = set(region_ids)
+    prefixes = {
+        "-".join(parts[:end])
+        for parts in (region_id.split("-") for region_id in ids)
+        for end in range(1, len(parts))
+    }
+    return ids - prefixes
 
 
 def _handle_bulletin_coverage(arguments: dict[str, Any]) -> dict[str, Any]:
