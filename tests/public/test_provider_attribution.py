@@ -295,6 +295,15 @@ class TestTermsOfServicePage:
         assert "avalanche.report/more/open-data" in content
         assert "portail-api.meteofrance.fr" in content
 
+    def test_cc_by_covers_every_austrian_and_italian_service(
+        self, client: Client
+    ) -> None:
+        """SNOW-1458: the licence statement reaches beyond the EUREGIO three."""
+        content = client.get(reverse("public:terms_of_service")).content.decode()
+
+        assert "those of every Austrian and northern-Italian service" in content
+        assert "Tyrol, South Tyrol and Trentino" not in content
+
     def test_links_to_cc_by_4_0(self, client: Client) -> None:
         response = client.get(reverse("public:terms_of_service"))
         assert b"creativecommons.org/licenses/by/4.0/" in response.content

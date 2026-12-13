@@ -161,6 +161,15 @@ class TestColophonPage:
         response = client.get(reverse("public:colophon"))
         assert b"avalanche.report" in response.content
 
+    def test_albina_credit_covers_austria_and_northern_italy(
+        self, client: Client
+    ) -> None:
+        """SNOW-1458: the ALBINA line covers every Austrian and Italian service."""
+        response = client.get(reverse("public:colophon"))
+        content = response.content.decode()
+        assert "avalanche bulletins for Austria and northern Italy" in content
+        assert "Tyrol, South Tyrol, and Trentino" not in content
+
     def test_meteofrance_link_present(self, client: Client) -> None:
         response = client.get(reverse("public:colophon"))
         assert "Météo-France".encode() in response.content
