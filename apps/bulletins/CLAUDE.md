@@ -21,11 +21,22 @@ via the `fetch_bulletins` command.
   is a counted duplicate when identical (paging overlap) and
   `SlfConflictingBulletinIdError` — a failed run — when it differs.
   Per-season storage figures: `bin/measure-slf-sentinels`.
-- **ALBINA** (`apps/bulletins/services/albina_fetcher.py`) — EUREGIO
-  avalanche.report CDN, no auth; per-day CAAML v6 JSON URLs for the AT-07,
-  IT-32-BZ, and IT-32-TN regions. 404 means "no bulletin". The default
-  start is at most 3 days back (SNOW-1566), so an off-season run does not
-  walk every day since the last spring bulletin.
+- **ALBINA** (`apps/bulletins/services/albina_fetcher.py`) — the EAWS feed
+  on the avalanche.report CDN, no auth:
+  `https://static.avalanche.report/eaws_bulletins/{date}/{date}-{region}.json`,
+  a `{"bulletins": [...]}` envelope of CAAML v6 bulletins. Since SNOW-1458 it
+  covers every Austrian and northern-Italian warning service, fourteen
+  regions in `ALBINA_REGIONS` (AT-02 to AT-08; IT-21, IT-23, IT-25,
+  IT-32-BZ, IT-32-TN, IT-34, IT-36)
+  ([why](docs/decisions/albina-reads-the-eaws-feed.md)). A file holds the
+  bulletins valid on its date, so the walk also reads the day after its
+  window, where the evening bulletin is filed. 404 means "no bulletin". Each
+  bulletin names its service in `source.provider`; the page credits it from
+  `ALBINA_SERVICE_LINKS` (`apps/public/bulletin_panels.py`). AINEVA's
+  validity runs from 23:00Z, not 16:00Z. Only AT-02, AT-07, IT-32-BZ and
+  IT-32-TN have an ALBINA PDF. The default start is at most 3 days back
+  (SNOW-1566), so an off-season run does not walk every day since the last
+  spring bulletin.
 - **Météo-France** (`apps/bulletins/services/meteofrance_fetcher.py`,
   `apps/ingest/normalise/meteofrance/translator.py`) — DPBRA XML per massif behind an API key
   (`METEOFRANCE_API_KEY`), translated to the CAAML v6 shape that
@@ -53,7 +64,8 @@ envelope before storage — `{ type: "Feature", geometry: null, properties: {…
 cases (A single-level, B structurally-enhanced, C split-day multi-problem)
 per provider, each with a README, enforced by a round-trip test. SLF has
 two more, D and E, from the 2026/27 per-region export (A–C are the
-aggregated 2025/26 shape), plus `slf/per-region-slice.ndjson`, twelve
+aggregated 2025/26 shape); so does ALBINA, D (LWD Salzburg) and E (AINEVA
+Lombardia), from the EAWS feed (A–C are EUREGIO only), plus `slf/per-region-slice.ndjson`, twelve
 per-region bulletins that are not a sentinel but the fixture for the
 end-to-end `--local-mirror` test. Read a
 sentinel before reasoning about any provider's payload shape; don't trust

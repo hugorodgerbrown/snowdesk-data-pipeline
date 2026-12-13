@@ -820,7 +820,7 @@ writes below.
 | `deploy_steps_status` | Each step in the release's `DEPLOY_STEPS` (from its `Deploy-Step:` trailers) as `DONE`, `FAILED`, `DRY_RUN_ONLY`, `PENDING` or `UNKNOWN_COMMAND` on the release now deployed |
 | `build_info` | Git SHA, release, `released_at` (the `BUILT_AT` stamp `bin/build.sh` writes), `booted_at`, Python/Django, unapplied migrations |
 | `ingest_status` | Per provider: latest issue, hours since, target date; the last `fetch_bulletins` run; 24 h of `PipelineRun` by status, the summary counting `FAILED` and `PARTIAL` runs (a finished run with failed records, SNOW-1228) |
-| `bulletin_coverage` | Per provider, for a day: regions expected versus rated, and which are missing |
+| `bulletin_coverage` | Per provider, for a day: regions expected versus rated, and which are missing. A region split into finer ones is not expected (SNOW-1458) |
 | `task_queue_health` | `django_tasks_db` backlog by status, oldest waiting task, 24 h of failures (inline backends report no queue) |
 | `weather_freshness` | Active locations with today's `Weather` row, the last fetch time and the last `fetch_weather` run |
 | `storm_candidates` | The storms `detect_storms` found in the grid's recent daily runs (SNOW-1642), newest run first: country, run, first and last day, pattern, whether two runs confirmed it, "N of M resorts" and the avalanche regions; filtered by `country`, `confirmed_only` and `days` (runs back, default 7, max 90) |
