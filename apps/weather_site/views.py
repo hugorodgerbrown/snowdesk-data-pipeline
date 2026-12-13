@@ -154,6 +154,7 @@ def storm_page(request: HttpRequest) -> HttpResponse:
         "story": story,
         "heading": heading,
         "dates": dates,
+        "storm_country": narrative.title_country(story.lead),
         "cards": cards,
         **_map_context(story, day),
         **beyond_switzerland_context(request),
