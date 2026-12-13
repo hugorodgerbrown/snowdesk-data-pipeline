@@ -32,6 +32,7 @@ from __future__ import annotations
 import datetime
 import re
 from collections.abc import Iterator
+from unittest.mock import MagicMock, patch
 
 import pytest
 from django.test import Client
@@ -51,6 +52,7 @@ from tests.factories import (
     UserFactory,
 )
 from tests.public.test_alert_pages import _publish
+from tests.suunto.factories import SuuntoConnectionFactory
 
 # Any hx-* attribute in the rendered markup. Deliberately broad: the fault
 # is a page carrying ANY htmx instruction with no htmx to read it, not a
@@ -91,6 +93,9 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
     # "Alerts for this region" switch, which posts itself.
     alerts_client = Client()
     alerts_client.force_login(AccountFactory.create().user)
+    # SNOW-1670: "Import old trips" needs a reader with Suunto connected.
+    suunto_client = Client()
+    suunto_client.force_login(SuuntoConnectionFactory.create().user)
     region = MicroRegionFactory.create()
     _publish(region, timezone.localdate(), "moderate")
 
@@ -132,6 +137,8 @@ def _htmx_pages() -> dict[str, tuple[Client, str]]:
         "region_bulletin": (alerts_client, region.get_absolute_url()),
         # SNOW-1540: the GPX Explorer's drop zone posts the file by htmx.
         "explorer_landing": (Client(HTTP_HOST=_EXPLORER_HOST), "/"),
+        # SNOW-1670: "Show older" fetches the next twelve months by htmx.
+        "suunto_older": (suunto_client, reverse("suunto:older")),
     }
 
 
@@ -143,6 +150,18 @@ class TestHtmxIsLoadedWhereItIsUsed:
     def _bulletin_alerts(self) -> Iterator[None]:
         """Turn bulletin_alerts on, so the region page draws its switch."""
         with override_flag("bulletin_alerts", active=True):
+            yield
+
+    @pytest.fixture(autouse=True)
+    def _suunto_older(self) -> Iterator[None]:
+        """Turn the Suunto flags on, with a workout list that answers empty."""
+        instance = MagicMock()
+        instance.list_workouts.return_value = []
+        with (
+            override_flag("suunto_route_sync", active=True),
+            override_flag("suunto_workout_import", active=True),
+            patch("apps.suunto.views.SuuntoClient", return_value=instance),
+        ):
             yield
 
     @pytest.fixture(autouse=True)
@@ -172,6 +191,7 @@ class TestHtmxIsLoadedWhereItIsUsed:
             "social_dashboard",
             "region_bulletin",
             "explorer_landing",
+            "suunto_older",
         ],
     )
     def test_the_trips_pages_still_render_the_attributes(self, label: str) -> None:

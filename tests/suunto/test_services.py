@@ -137,7 +137,7 @@ class TestConnectTurnsTheImportOn:
 
 @pytest.mark.django_db
 class TestSetImportEnabled:
-    """SNOW-1652: the "Bring in my tours" switch."""
+    """SNOW-1652: the "Import new trips" switch."""
 
     def test_off_keeps_import_since(self) -> None:
         since = timezone.now() - timedelta(days=3)
