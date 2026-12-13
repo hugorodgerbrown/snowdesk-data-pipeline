@@ -5827,11 +5827,24 @@ self.addEventListener('message', (event) => {
           type: 'activation-check',
           othersVisible: othersVisible,
           warming: _warmCacheActiveIds.size > 0,
+          // SNOW-1558: an update's carry and re-warm (``_settleShell``) is
+          // running. ``_extendForSettle`` holds every fetch and message in
+          // it meanwhile, and Chromium will not activate a waiting worker
+          // while the active one holds an event open. Reported, not acted
+          // on: the page's ``activationIsSafe`` does not read it, since the
+          // browser simply waits for the settle. The offline suite reads it
+          // so it applies an update only to an idle worker.
+          settling: !!_shellSettling,
         });
       })
       .catch(() => {
         // Could not look: say so, and the page treats that as "not safe".
-        port?.postMessage({ type: 'activation-check', othersVisible: true, warming: false });
+        port?.postMessage({
+          type: 'activation-check',
+          othersVisible: true,
+          warming: false,
+          settling: !!_shellSettling,
+        });
       });
     if (typeof event.waitUntil === 'function') event.waitUntil(replied);
   }

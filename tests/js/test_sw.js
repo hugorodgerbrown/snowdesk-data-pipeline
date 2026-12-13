@@ -5803,6 +5803,44 @@ describe('activate carries the old shell caches into the new one (SNOW-1311)', (
     expect(await (await sw._openShellCache()).match(ROUTE)).toBeUndefined();
   });
 
+  it('says it is settling while the carry runs, and not once it ends (SNOW-1558)', async () => {
+    const gate = { release: null };
+    const caches = interceptPuts(makeCaches(), (request, response, put) =>
+      gate.release
+        ? put(request, response)
+        : new Promise((resolve) => {
+            gate.release = () => resolve(put(request, response));
+          }),
+    );
+    caches.seed(OLD, SHEET, stored('{"html":"x"}'));
+    const sw = await offlineSw(caches);
+    /** Ask the worker the page's activation-check, and read its answer. */
+    const ask = () =>
+      new Promise((resolve) => {
+        sw.__listeners.message({
+          data: { type: 'activation-check' },
+          ports: [{ postMessage: resolve }],
+          waitUntil: () => {},
+        });
+      });
+    let activating = null;
+    sw.__listeners.activate({
+      waitUntil(value) {
+        activating = value;
+      },
+    });
+    await activating;
+    while (!gate.release) await flush();
+
+    // The carry holds every event open meanwhile, so a new worker could
+    // not activate: the offline suite waits on this before an update.
+    expect(await ask()).toMatchObject({ warming: false, settling: true });
+    gate.release();
+    await sw._settleShell();
+
+    expect(await ask()).toMatchObject({ warming: false, settling: false });
+  });
+
   it('lists the old caches\' entries, so a path-wide drop reaches them', async () => {
     const caches = makeCaches();
     caches.seed(OLD, SHEET, stored('{"html":"x"}'));

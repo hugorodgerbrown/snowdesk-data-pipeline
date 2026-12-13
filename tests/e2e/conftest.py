@@ -78,7 +78,8 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Iterator
+from collections import deque
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -90,7 +91,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.core.cache import cache
 from django.db import connection
 from django.test import Client
-from playwright.sync_api import Browser, BrowserContext, Page, Route
+from playwright.sync_api import Browser, BrowserContext, Error, Page, Route
 from pytest_django.live_server_helper import LiveServer
 
 from apps.accounts.models import Account
@@ -107,6 +108,9 @@ _PWA_DB_NAME = "snowdesk-pwa-v1"
 # apps/accounts/backends.py. Matches the pattern in
 # tests/accounts/test_passkey_views.py's _make_session_client.
 _TOKEN_BACKEND = "apps.accounts.backends.TokenBackend"
+
+# SNOW-1669: how many console errors and warnings a page error carries.
+_CONSOLE_TAIL = 10
 
 
 @pytest.fixture()
@@ -286,6 +290,28 @@ def _delete_pwa_db(page: Page) -> None:
     )
 
 
+def _describe_page_error(err: Error, url: str, console_tail: Iterable[str]) -> str:
+    """Describe a page error with enough to find what raised it (SNOW-1669).
+
+    Args:
+        err: The error Playwright reported.
+        url: The page's URL when it was raised.
+        console_tail: The console's last errors and warnings before it.
+
+    Returns:
+        The message and page, then the stack, or a note that there was
+        none, then the console tail.
+
+    """
+    lines = [f"{err.message or err.name or 'Error'} on {url}"]
+    lines.append(err.stack or "(no stack: not raised by page script)")
+    tail = list(console_tail)
+    if tail:
+        lines.append("Console before it:")
+        lines.extend(f"  {line}" for line in tail)
+    return "\n".join(lines)
+
+
 def _unregister_service_workers(page: Page) -> None:
     """Unregister every SW registration for the current origin, best-effort."""
     page.evaluate(
@@ -418,7 +444,30 @@ def pwa_page(live_server: LiveServer, page: Page) -> Iterator[PwaPage]:
 
     """
     page_errors: list[str] = []
-    page.on("pageerror", lambda err: page_errors.append(str(err)))
+    # SNOW-1669: an error with no message reads "Error" alone, which names
+    # neither what threw nor where. So each one carries the page it was
+    # raised on, its stack, and the console's last errors and warnings
+    # before it (bar the GPU driver's WebGL notes, which are noise). An error
+    # with no stack at all was not made by page script, and the console is
+    # then the only trace of what failed just before it.
+    console_tail: deque[str] = deque(maxlen=_CONSOLE_TAIL)
+    page.on(
+        "console",
+        lambda message: (
+            console_tail.append(
+                f"{message.type}: {message.text} ({message.location.get('url', '')})"
+            )
+            if message.type in ("error", "warning")
+            and not message.text.startswith("[.WebGL-")
+            else None
+        ),
+    )
+    page.on(
+        "pageerror",
+        lambda err: page_errors.append(
+            _describe_page_error(err, page.url, console_tail)
+        ),
+    )
     page.add_init_script("Math.random = () => 0;")
     # Guarantee 1 above — answer the telemetry drain POST with a synthetic
     # 503 so queue:events rows stay observable for the whole test.
@@ -475,7 +524,9 @@ def pwa_page(live_server: LiveServer, page: Page) -> Iterator[PwaPage]:
     # the first wait's guarantee still holds post-reload.
     _wait_for_sw_control(page)
     yield PwaPage(page=page, live_server_url=live_server.url, page_errors=page_errors)
-    assert page_errors == [], f"JS errors during the test: {page_errors}"
+    assert page_errors == [], "JS errors during the test:\n\n" + "\n\n".join(
+        page_errors
+    )
     _unregister_service_workers(page)
     _delete_pwa_db(page)
 
