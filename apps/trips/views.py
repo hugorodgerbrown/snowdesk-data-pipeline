@@ -256,6 +256,13 @@ _SHARE_WRITE_RATE = "20/m"
 # there.
 _CREATED_PARAMETER = "created"
 
+# SNOW-1670: the query parameter "Import old trips" (suunto:older_import)
+# hands the list, the number of Suunto workouts it queued, so the page can
+# say they are on their way. A number in a URL anyone can type, so it is
+# only ever a count in a sentence, clamped to what one post may queue.
+_IMPORTING_PARAMETER = "importing"
+_IMPORTING_MAX = 50
+
 # SNOW-1479: the query parameter the Saved tab's Trips list adds to a row's
 # Delete, so ``trip_delete`` answers the row's swap rather than a redirect.
 _PANEL_PARAMETER = "panel"
@@ -2707,6 +2714,24 @@ def _created_trip(request: HttpRequest, trips: list[Trip]) -> Trip | None:
     return next((trip for trip in trips if trip.uuid == created), None)
 
 
+def _importing_count(request: HttpRequest) -> int | None:
+    """Return the number of Suunto imports named by ``?importing=`` (SNOW-1670).
+
+    Args:
+        request: The incoming GET request.
+
+    Returns:
+        A whole number from 1 to 50, or None when the parameter is absent,
+        not a number, or out of that range.
+
+    """
+    try:
+        count = int(request.GET.get(_IMPORTING_PARAMETER, ""))
+    except ValueError:
+        return None
+    return count if 1 <= count <= _IMPORTING_MAX else None
+
+
 def _attach_meeting_addresses(request: HttpRequest, trips: list[Trip]) -> None:
     """Hang each trip's three word address on the instance, for the list.
 
@@ -2893,6 +2918,7 @@ def trip_list(request: HttpRequest) -> HttpResponse:
             "upcoming_trips": upcoming,
             "past_trips": past,
             "created_trip": _created_trip(request, upcoming + past),
+            "importing": _importing_count(request),
             **_share_url_templates(),
         },
     )
