@@ -210,3 +210,12 @@ def test_reads_no_bulletin_tables(client: Client) -> None:
         or "regions_microregion" in q["sql"].lower()
     ]
     assert data_queries == []
+
+
+@pytest.mark.django_db
+def test_albina_covers_austria_and_northern_italy(client: Client) -> None:
+    """SNOW-1458: the intro no longer limits ALBINA to the EUREGIO three."""
+    body = " ".join(_page(client).split())
+
+    assert "ALBINA (avalanche.report) for Austria and northern Italy" in body
+    assert "Tyrol, South Tyrol and Trentino" not in body

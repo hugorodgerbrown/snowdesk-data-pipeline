@@ -671,3 +671,17 @@ class TestAttributionListsMatchTheWorker:
 
         assert names(prefixes.group(1)) == set(views._ATTRIBUTION_PARAM_PREFIXES)
         assert names(params.group(1)) == set(views._ATTRIBUTION_PARAMS)
+
+
+class TestHomepageCoverage:
+    """SNOW-1458: the coverage line names Austria and northern Italy."""
+
+    def test_albina_covers_austria_and_northern_italy(self, client: Client) -> None:
+        """``home-coverage`` no longer limits ALBINA to the EUREGIO three."""
+        content = client.get(reverse("public:home")).content.decode()
+        start = content.index('data-testid="home-coverage"')
+        paragraph = " ".join(content[start : content.index("</p>", start)].split())
+
+        assert "ALBINA (Austria and northern Italy)" in paragraph
+        assert "Tyrol, South Tyrol" not in paragraph
+        assert "Trentino" not in paragraph
