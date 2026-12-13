@@ -28,9 +28,9 @@ def _loaded(load_eaws_fixture_once: Callable[[str], None]) -> None:
 
 @pytest.mark.django_db
 def test_austria_fixture_loads() -> None:
-    """loaddata succeeds and inserts 7 + 111 + 153 rows."""
+    """loaddata succeeds and inserts 7 + 111 + 173 rows."""
     assert MajorRegion.objects.filter(country="AT").count() == 7
-    assert MicroRegion.objects.filter(subregion__major__country="AT").count() == 153
+    assert MicroRegion.objects.filter(subregion__major__country="AT").count() == 173
 
 
 @pytest.mark.django_db
