@@ -410,6 +410,16 @@ Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
 
+## Requested — 2026-12-13 (competitor-scan routine)
+
+Failed with `getaddrinfo ENOTFOUND` (outside the allowed domains), not a
+site's own 403.
+
+- `no.linkedin.com` — Norwegian LinkedIn profile carrying the unconfirmed
+  report that Skida has a new CEO. Add `linkedin.com` and `*.linkedin.com`.
+  LinkedIn walls most profile content behind a login, so even once allowed
+  a fetch may return little; low priority.
+
 ## Requested — 2026-12-06 (competitor-scan routine)
 
 All failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
