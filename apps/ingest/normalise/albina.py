@@ -19,7 +19,9 @@ _ALBINA_PDF_API = "https://api.avalanche.report/albina/api/bulletins/pdf"
 # Carinthia, the services that write their bulletins in ALBINA itself.
 # The other services publish into the EAWS feed from their own systems,
 # and the PDF endpoint has nothing for them (SNOW-1458).
-ALBINA_PDF_REGIONS: frozenset[str] = frozenset({"AT-02", "AT-07", "IT-32-BZ", "IT-32-TN"})
+ALBINA_PDF_REGIONS: frozenset[str] = frozenset(
+    {"AT-02", "AT-07", "IT-32-BZ", "IT-32-TN"}
+)
 
 
 def albina_pdf_url(raw: dict[str, Any], region: str) -> str:
