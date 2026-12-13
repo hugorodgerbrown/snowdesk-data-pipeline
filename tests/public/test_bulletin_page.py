@@ -19,13 +19,16 @@ from typing import Any
 
 import pytest
 from django.conf import settings
-from django.test import Client
+from django.contrib.auth.models import AnonymousUser
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.text import slugify
 from django.utils.translation import override as language_override
 from pytest_django.fixtures import Settings
 
 from apps.bulletins.models import Bulletin
+from apps.ingest.public import albina_pdf_url
 from apps.bulletins.services.render_model import (
     RENDER_MODEL_VERSION,
     build_render_model,
@@ -33,6 +36,7 @@ from apps.bulletins.services.render_model import (
 from apps.public import bulletin_panels
 from apps.public.bulletin_panels import (
     BULLETIN_SOURCE_LINKS,
+    build_bulletin_body,
     bulletin_source_link,
 )
 from apps.regions.models import MicroRegion
@@ -3513,6 +3517,125 @@ class TestAlbinaServiceCredit:
             bulletin_source_link(Bulletin.Source.SLF, region)
             == (BULLETIN_SOURCE_LINKS[Bulletin.Source.SLF])
         )
+
+
+def _albina_region(prefix: str, region_id: str, name: str) -> MicroRegion:
+    """An ALBINA micro-region under the ``prefix`` major region."""
+    major = MajorRegionFactory.create(prefix=prefix)
+    sub = SubRegionFactory.create(prefix=region_id, major=major)
+    return MicroRegionFactory.create(
+        region_id=region_id, name=name, slug=region_id.lower(), subregion=sub
+    )
+
+
+def _albina_bulletin(*regions: MicroRegion, **kwargs: Any) -> Bulletin:
+    """An ALBINA bulletin for 2026-03-15, issued for every one of ``regions``."""
+    rm = _render_model_with_traits([_dry_trait_problems([_problem()])])
+    rm["source"] = "ALBINA"
+    bulletin = _make_am_bulletin(
+        regions[0],
+        date(2026, 3, 15),
+        source=Bulletin.Source.ALBINA,
+        render_model=rm,
+        render_model_version=RENDER_MODEL_VERSION,
+        **kwargs,
+    )
+    for region in regions[1:]:
+        RegionBulletinFactory.create(
+            bulletin=bulletin, region=region, region_name_at_time=region.name
+        )
+    return bulletin
+
+
+def _source_cell(region: MicroRegion, bulletin: Bulletin) -> tuple[str, str]:
+    """The (label, URL) ``build_bulletin_body`` gives the Source cell."""
+    request = RequestFactory().get("/")
+    request.user = AnonymousUser()
+    body = build_bulletin_body(request, region, date(2026, 3, 15), bulletin)
+    return body["bulletin_source_label"], body["bulletin_source_url"]
+
+
+def _source_organisation(client: Client, region: MicroRegion) -> tuple[str, str]:
+    """The (name, url) of the bulletin page's JSON-LD ``sourceOrganization``."""
+    response = client.get(_url(region.slug, slugify(region.name), "2026-03-15"))
+    assert response.status_code == 200
+    data = _extract_jsonld(response.content.decode())
+    assert data is not None
+    organisation = data["mainEntity"]["sourceOrganization"]
+    return organisation["name"], organisation["url"]
+
+
+@pytest.mark.django_db
+class TestAlbinaServiceCreditInTheBody:
+    """``build_bulletin_body`` credits the region's service (SNOW-1458)."""
+
+    def test_lombardy_names_aineva_lombardia(self, client: Client) -> None:
+        """IT-25 credits AINEVA Lombardia, linked to the AINEVA bulletins."""
+        region = _albina_region("IT-25", "IT-25-SO-03", "Upper Valtellina")
+        bulletin = _albina_bulletin(region)
+
+        cell = _source_cell(region, bulletin)
+
+        assert cell == ("AINEVA Lombardia", "https://bollettini-en.aineva.it")
+        assert _source_organisation(client, region) == cell
+
+    def test_a_joint_euregio_bulletin_credits_each_regions_service(
+        self, client: Client
+    ) -> None:
+        """One bulletin for Tyrol and Carinthia names the viewer's service."""
+        carinthia = _albina_region("AT-02", "AT-02-01", "Glocknergruppe")
+        tyrol = _albina_region("AT-07", "AT-07-01", "Allgäu Alps")
+        bulletin = _albina_bulletin(tyrol, carinthia)
+
+        carinthia_cell = _source_cell(carinthia, bulletin)
+
+        assert carinthia_cell == (
+            "LWD Kärnten",
+            "https://lawinenwarndienst.ktn.gv.at/?lang=en",
+        )
+        assert _source_cell(tyrol, bulletin) == (
+            "LWD Tirol",
+            "https://avalanche.report",
+        )
+        assert _source_organisation(client, carinthia) == carinthia_cell
+
+    def test_an_unlisted_region_falls_back_in_the_cell_and_json_ld(
+        self, client: Client
+    ) -> None:
+        """A region outside the table gets the generic ALBINA credit in both."""
+        region = _albina_region("AT-99", "AT-99-01", "Nowhere")
+        bulletin = _albina_bulletin(region)
+
+        cell = _source_cell(region, bulletin)
+
+        assert cell == BULLETIN_SOURCE_LINKS[Bulletin.Source.ALBINA]
+        assert _source_organisation(client, region) == cell
+
+    def test_a_salzburg_bulletin_page_has_no_pdf_link(
+        self, client: Client, settings: Settings
+    ) -> None:
+        """AT-05 has no avalanche.report PDF, so the page links none.
+
+        The link is shown to a superuser only, so one is signed in; the
+        bulletin carries the link ingest resolves for AT-05.
+        """
+        settings.DEBUG = False
+        region = _albina_region("AT-05", "AT-05-01", "Salzburg Region")
+        raw = {"validTime": {"startTime": "2026-03-14T16:00:00+00:00"}, "lang": "en"}
+        _albina_bulletin(region, pdf_url=albina_pdf_url(raw, "AT-05"))
+        superuser = AccountFactory.create(
+            user__email="super-at05@example.com",
+            user__is_superuser=True,
+            user__is_staff=True,
+        )
+        client.force_login(superuser.user)
+
+        response = client.get(_url("at-05-01", "salzburg-region", "2026-03-15"))
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert "View source PDF" not in content
+        assert "api.avalanche.report/albina/api/bulletins/pdf" not in content
 
 
 @pytest.mark.django_db
