@@ -142,6 +142,7 @@ from apps.design_system._component_fixtures import (
     STATUS_PAGE_VARIANTS,
     STOP_POINT_CARD_VARIANTS,
     SUUNTO_DEVICES_ROW_VARIANTS,
+    SUUNTO_OLDER_ROW_VARIANTS,
     SUUNTO_SEND_TOAST_VARIANTS,
     SWITCH_TRACK_VARIANTS,
     SWITCH_VARIANTS,
@@ -2983,6 +2984,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="suunto/partials/_send_toast.html",
         variants=SUUNTO_SEND_TOAST_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="suunto-older-row",
+        label="Import old trips row",
+        description=(
+            "One Suunto workout in Import old trips (SNOW-1670), in the "
+            "day-first shape of a past trip's row: the day, the figures "
+            "from Suunto's list in mono, the sport in mono caps, and a tick "
+            "box; the whole row is its label. One already in Snowdesk is "
+            "muted, says ✓ In Snowdesk and cannot be ticked."
+        ),
+        kind="components",
+        partial="suunto/partials/_older_row.html",
+        variants=SUUNTO_OLDER_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

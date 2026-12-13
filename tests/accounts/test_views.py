@@ -1194,7 +1194,7 @@ class TestSettingsConnectedDevices:
         assert 'hx-target="closest .suunto-devices"' in row
 
     def test_the_import_switch_shows_with_its_flag(self, client: Client) -> None:
-        """SNOW-1652: "Bring in my tours" under the row, behind its flag."""
+        """SNOW-1652: the switch under the row, behind its flag (SNOW-1670 label)."""
         account = AccountFactory.create()
         SuuntoConnectionFactory.create(user=account.user, import_enabled=True)
         client.force_login(account.user)
@@ -1204,8 +1204,8 @@ class TestSettingsConnectedDevices:
             with override_flag("suunto_workout_import", active=True):
                 shown = self._settings(client)
 
-        assert "Bring in my tours" not in without
-        assert "Bring in my tours" in shown
+        assert "Import new trips" not in without
+        assert "Import new trips" in shown
         assert f'hx-post="{reverse("suunto:import_toggle")}"' in shown
 
     def test_the_group_sits_between_account_and_this_device(

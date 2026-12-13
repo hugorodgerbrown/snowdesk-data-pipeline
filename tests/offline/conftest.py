@@ -141,14 +141,21 @@ _SLOW_REQUEST_S = 5.0
 # its own (``activation-check``, the question ``sw_register.js`` asks before
 # it posts SKIP_WAITING). The page-side tracker above counts only the runs
 # this page posted; the worker counts every run it holds open, and any one
-# of them stops a new worker activating. ``null`` when nothing answers in
-# 2 s (no controller, or a worker too old to know the message).
+# of them stops a new worker activating. So does its own settle after an
+# activation (``settling``, SNOW-1558): the carry and re-warm hold every
+# fetch and message open until they end. Answers what it holds open,
+# ``'warming'`` or ``'settling'``, or ``''`` for nothing; ``null`` when
+# nothing answers in 2 s (no controller, or a worker too old to know the
+# message).
 _WORKER_WARMING_JS = """async () => {
     const controller = navigator.serviceWorker.controller;
     if (!controller) return null;
     const channel = new MessageChannel();
     const answer = new Promise((resolve) => {
-        channel.port1.onmessage = (event) => resolve(!!event.data?.warming);
+        channel.port1.onmessage = (event) =>
+            resolve(
+                event.data?.warming ? 'warming' : event.data?.settling ? 'settling' : '',
+            );
     });
     controller.postMessage({ type: 'activation-check' }, [channel.port2]);
     return Promise.race([answer, new Promise((r) => setTimeout(() => r(null), 2000))]);
@@ -586,7 +593,9 @@ class OfflineMapPage:
         warming = self.page.evaluate(_WORKER_WARMING_JS)
         raise AssertionError(
             f"The {new} worker ended {state!r}, not activated. "
-            f"The old worker reports a warm-cache run open: {warming!r}. "
+            f"The old worker reports it is holding open: {warming!r} "
+            "('warming' is a warm-cache run, 'settling' its post-update settle, "
+            "'' nothing, None no answer). "
             + (
                 "Page requests still open:\n  " + "\n  ".join(open_requests[:10])
                 if open_requests
@@ -597,20 +606,22 @@ class OfflineMapPage:
     def wait_for_worker_warms_to_drain(
         self, timeout_s: float = _UPDATE_DRAIN_TIMEOUT_S
     ) -> None:
-        """Wait until the controlling worker holds no warm-cache run.
+        """Wait until the controlling worker holds no warm-cache run or settle.
 
         ``wait_for_requests_to_drain`` sees the runs this page posted. This
         asks the worker, which counts every run it holds open, since any of
         them keeps a waiting worker from activating (twice on release runs,
         v83 and v84: "ended 'installed', not activated" with no page
-        request open). A worker that does not answer counts as drained.
+        request open). The worker's settle after its own activation does
+        the same (SNOW-1558), so it waits for that too. A worker that does
+        not answer counts as drained.
 
         Args:
             timeout_s: Seconds to wait before failing.
 
         Raises:
-            AssertionError: The worker still held a warm-cache run after
-                ``timeout_s``.
+            AssertionError: The worker still held a warm-cache run or a
+                settle after ``timeout_s``.
 
         """
         deadline = time.monotonic() + timeout_s
@@ -619,7 +630,8 @@ class OfflineMapPage:
                 return
             self.page.wait_for_timeout(500)
         raise AssertionError(
-            f"The worker still held a warm-cache run after {timeout_s:.0f}s, "
+            f"The worker still held a {self.page.evaluate(_WORKER_WARMING_JS)!r} "
+            f"run open after {timeout_s:.0f}s, "
             "so it could not hand over to the new one."
         )
 

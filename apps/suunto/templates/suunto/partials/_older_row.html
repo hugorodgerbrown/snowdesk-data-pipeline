@@ -1,0 +1,60 @@
+{% load i18n %}
+{% comment %}
+suunto/partials/_older_row.html — one Suunto workout in "Import old trips"
+(SNOW-1670), with its tick box.
+
+The day-first row a past trip has under Earlier
+(trips/partials/_trip_past_row.html), so a workout reads the way the trip
+it becomes will: the day ("Sun 6 Dec", in the reader's zone), the figures
+from Suunto's list, mono ("14.2km · 1610m ↑ · 6h05m", each part left out
+when Suunto does not give it), and the sport, mono caps.
+
+The whole row is the tick box's label, so a tap anywhere ticks it. Its
+value is the workout key signed for this reader
+(apps.suunto.views._older_signer). A workout already in Snowdesk is drawn
+muted with "✓ In Snowdesk" and its box disabled, so it cannot be posted.
+
+Context:
+    row : _OlderRow — apps.suunto.views (``value``, ``day``, ``figures``,
+          ``sport``, ``in_snowdesk``).
+{% endcomment %}
+<li>
+    <label
+        class="flex items-start gap-3 rounded-tag border border-border px-4 py-3 {% if row.in_snowdesk %}bg-card-subtle opacity-70{% else %}cursor-pointer bg-card hover:bg-card-hover has-checked:border-text-1{% endif %}"
+        data-testid="suunto-older-row"
+    >
+        <input
+            type="checkbox"
+            name="workout"
+            value="{{ row.value }}"
+            class="mt-1 h-4 w-4 shrink-0 accent-text-1"
+            {% if row.in_snowdesk %}disabled{% endif %}
+        >
+        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span class="flex items-baseline justify-between gap-3">
+                <span
+                    class="truncate text-label font-medium text-text-1"
+                    data-testid="suunto-older-day"
+                >{{ row.day|date:"D j M" }}</span>
+                {% if row.in_snowdesk %}
+                    <span
+                        class="shrink-0 whitespace-nowrap text-chip font-medium text-status-low-text"
+                        data-testid="suunto-older-in"
+                    >{% trans "✓ In Snowdesk" %}</span>
+                {% endif %}
+            </span>
+            {% if row.figures %}
+                <span
+                    class="block truncate font-mono text-summary text-text-2"
+                    data-testid="suunto-older-figures"
+                >{{ row.figures }}</span>
+            {% endif %}
+            {% if row.sport %}
+                <span
+                    class="block truncate font-mono text-meta uppercase text-text-3"
+                    data-testid="suunto-older-sport"
+                >{{ row.sport }}</span>
+            {% endif %}
+        </span>
+    </label>
+</li>

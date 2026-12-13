@@ -25,15 +25,21 @@ reads as one list of things you have linked.
   Disconnect does. The CSRF header comes from the hx-headers on
   accounts/settings.html's wrapper.
 
-BRING IN MY TOURS (SNOW-1652). Under the connected chip, behind the
-suunto_workout_import flag (``suunto_import_offered``): the label, a mono
-"Last: Sat 12 Dec, 13:05" line (when a tour last arrived, in the
-reader's own zone, ``suunto_zone``: the account's saved zone, else Swiss
-time, as the Today page's cards; or "No tours yet")
+IMPORT NEW TRIPS (SNOW-1652; "Bring in my tours" until SNOW-1670). Under
+the connected chip, behind the suunto_workout_import flag
+(``suunto_import_offered``): the label, a mono "Last: Sat 12 Dec, 13:05"
+line (when a trip last arrived, in the reader's own zone, ``suunto_zone``:
+the account's saved zone, else Swiss time, as the Today page's cards; or
+"No trips yet")
 and includes/_switch.html, in its own bg-tag box, as Settings' alert
 places draw theirs. The form posts on change to suunto:import_toggle,
 ``import_enabled=on`` when on and nothing when off, and its answer
 replaces this block. On from connect; turned back on, it counts from then.
+
+IMPORT OLD TRIPS (SNOW-1670). Under the switch, behind the same flag, and
+whether the switch is on or off: "Import old trips" and "Choose →" in the
+same bg-tag box, the whole box a plain link to suunto:older (a
+navigation, so not htmx).
 
 Context:
     suunto_connection     : SuuntoConnection | None — the reader's connection.
@@ -87,17 +93,25 @@ Context:
                 <label
                     for="suunto-import-switch"
                     class="block truncate text-sm font-medium text-text-1"
-                >{% trans "Bring in my tours" %}</label>
+                >{% trans "Import new trips" %}</label>
                 <p class="mt-0.5 truncate font-mono text-xs text-text-3" data-testid="suunto-import-last">
                     {% if suunto_connection.last_imported_at %}
                         {% blocktrans trimmed with when=suunto_connection.last_imported_at|timezone:suunto_zone|date:"D j M, H:i" %}Last:
                             {{ when }}{% endblocktrans %}
                     {% else %}
-                        {% trans "No tours yet" %}
+                        {% trans "No trips yet" %}
                     {% endif %}
                 </p>
             </div>
             {% include "includes/_switch.html" with id="suunto-import-switch" name="import_enabled" checked=suunto_connection.import_enabled only %}
         </form>
+        <a
+            href="{% url 'suunto:older' %}"
+            class="flex items-center justify-between gap-3 rounded-tag bg-tag p-3 hover:bg-card-hover"
+            data-testid="suunto-older-link"
+        >
+            <span class="min-w-0 truncate text-sm font-medium text-text-1">{% trans "Import old trips" %}</span>
+            <span class="shrink-0 text-sm font-medium text-text-2">{% trans "Choose →" %}</span>
+        </a>
     {% endif %}
 </div>

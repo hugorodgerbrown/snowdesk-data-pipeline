@@ -1,16 +1,18 @@
 ---
 name: suunto-workouts-arrive-by-webhook-with-a-daily-catch-up
-description: Suunto workout import — WORKOUT_CREATED webhook, daily catch-up, SuuntoImportedWorkout ledger, suunto_workout_import flag
+description: Suunto workout import — WORKOUT_CREATED webhook, daily catch-up, Import old trips (suunto:older), SuuntoImportedWorkout ledger, flag
 status: current
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # Suunto workouts arrive by webhook, with a daily catch-up
 
 ## Decision
 
-A reader with Suunto connected and "Bring in my tours" on gets each snow
-workout their watch records as a recorded trip of its own (SNOW-1652).
+A reader with Suunto connected and "Import new trips" on ("Bring in my
+tours" until SNOW-1670) gets each snow workout their watch records as a
+recorded trip of its own (SNOW-1652). Older workouts come in only when the
+reader chooses them (SNOW-1670).
 
 - **Two ways in, one task.** Suunto POSTs a `WORKOUT_CREATED`
   notification to `/suunto/webhook/` (`suunto:webhook`). The view checks
@@ -38,6 +40,17 @@ workout their watch records as a recorded trip of its own (SNOW-1652).
   `fitdecode` package) into the `ParsedRoute` a GPX upload gives, and
   calls `create_tour`: the timed-upload path, so naming, regions, pace and
   the terrain walk come with it.
+- **A third way in: chosen by the reader (SNOW-1670).** "Import old
+  trips" (`suunto:older`, linked from Settings → Connected devices with
+  the switch on or off) lists twelve months of the reader's snow
+  workouts at a time from `GET /v3/workouts` (`older_workouts`), newest
+  first, with "Show older" (`suunto:older_page`) paging back to
+  `OLDER_FLOOR` (1 Jan 2010). Each tick box carries the workout key
+  signed for that reader (`TimestampSigner`, a day's life), so the post
+  (`suunto:older_import`) can only name workouts the page listed. The
+  same task runs with `chosen=True` (`queue_chosen`): it skips the switch
+  and `import_since`, which exist to keep the automatic ways in from
+  back-filling, and nothing else.
 - **A ledger, not a Trip column.** `SuuntoImportedWorkout` holds one row
   per (user, workout key), pointing at the trip it became. It is written
   in `create_tour`'s `after_create`, inside the trip's own transaction.
@@ -75,6 +88,23 @@ it inside the trip's transaction means a concurrent duplicate (webhook and
 catch-up racing) fails on the unique constraint and leaves no trip, and a
 crash leaves no claim, so the catch-up tries again. A FIT with no
 positioned records is claimed with no trip, so it is not fetched daily.
+
+**Why a chosen workout may replace a deleted trip's row.** The ledger row
+with a null trip is there so the webhook and the catch-up do not undo a
+deletion behind the reader's back. A reader ticking that workout in
+"Import old trips" is the opposite case: they asked for it. So a chosen
+import's gate asks only whether the workout is in as a trip that still
+exists (`has_live_import`), and `_write_tour` deletes the null-trip row
+inside the tour's transaction before claiming, so the unique key still
+holds and a crash leaves the old row. A row claimed as "not a track" is
+tickable too; choosing it re-downloads the FIT, finds no track, and
+leaves the row as it was.
+
+**Why signed keys on the tick boxes.** The post must not become a way to
+import any workout key at all: the list is where the snow-sport filter
+and the reader's own account were checked. Signing each key with a salt
+holding the reader's pk carries that check to the post without a second
+call to Suunto.
 
 **Why a separate flag.** The import writes trips into a reader's account
 without asking. It should open later and more carefully than sending a
@@ -114,3 +144,8 @@ new tokens.
   imported. Freeing a slot within the week brings it in on the next run.
 - The scheduled job is held off by the `schedule_import_suunto_workouts`
   switch, as every scheduled job is.
+- "Import old trips" sits behind the same two flags as the switch; no
+  flag of its own (Hugo, 13 Dec 2026). One post queues at most 50
+  workouts; where tasks run inline (staging) they run on one daemon
+  thread, so the reader's request does not download every FIT first.
+  Pacing is the task's own `wait_for_slot`.
