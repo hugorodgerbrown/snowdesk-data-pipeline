@@ -204,11 +204,14 @@ class SuuntoImportedWorkout(BaseModel):
     The ledger that makes an import happen once. ``workout_key`` is
     Suunto's own key for the workout, unique per user. ``trip`` is the tour
     it became, re-pointed when Add to merges that tour into a plan, and set
-    null when the trip is deleted; the row stays either way, so neither
-    the webhook nor the daily catch-up brings the workout in again. The
-    row is written inside the same transaction as its trip
-    (``create_tour``'s ``after_create``), so a claim never outlives a
-    failed import.
+    null when the trip is deleted, or never set when the FIT held no
+    track. A row with no trip still stops the webhook and the daily
+    catch-up, so neither brings a deleted workout back on its own; the
+    reader may choose it again in "Import old trips" (SNOW-1670), and
+    that import replaces the row inside its own transaction. A row with a
+    trip stops every way in. The row is written inside the same
+    transaction as its trip (``create_tour``'s ``after_create``), so a
+    claim never outlives a failed import.
     """
 
     user = models.ForeignKey(
