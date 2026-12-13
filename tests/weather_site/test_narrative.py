@@ -263,6 +263,12 @@ class TestLead:
         assert narrative.title(other)[0] == "Storm"
         assert narrative.title(None) == ("No storm in the next four days", "")
 
+    def test_title_country(self) -> None:
+        """The title's storm's country by name; none without a storm."""
+        assert narrative.title_country(self._storm()) == "Switzerland"
+        assert narrative.title_country(self._storm(country="AT")) == "Austria"
+        assert narrative.title_country(None) == ""
+
 
 @pytest.mark.django_db
 class TestWarmUp:

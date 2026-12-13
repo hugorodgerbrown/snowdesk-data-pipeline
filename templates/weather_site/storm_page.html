@@ -11,19 +11,29 @@ static/js/storm_map.js. It loads
 the beyond-Switzerland scripts the resort page's map card does, and
 explorer_core.js for collapseAttribution.
 
-Context: story, heading, dates, cards ({story, lead, lines}), page_url,
+Under the title, the storm's country and days: it names the first storm
+in any country, so it says which one.
+
+Context: story, heading, dates, storm_country, cards ({story, lead, lines}), page_url,
 and the map's context (see _storm_map.html).
 {% endcomment %}
 {% load i18n static %}
 {% block title %}{{ heading }}{% if dates %}
-        · {{ dates }}{% endif %} · {% trans "Snowdesk Weather" %}{% endblock title %}
+        · {{ storm_country }} {{ dates }}{% endif %} · {% trans "Snowdesk Weather" %}{% endblock title %}
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
 {% endblock extra_head %}
 {% block content %}
     <main class="w-full max-w-6xl mx-auto px-4 py-6 flex flex-col gap-4">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-            <h1 class="text-2xl font-semibold" data-testid="storm-title">{{ heading }}</h1>
+            <div>
+                <h1 class="text-2xl font-semibold" data-testid="storm-title">{{ heading }}</h1>
+                {% if dates %}
+                    <p class="mt-1 text-text-3" data-testid="storm-where">
+                        <b class="font-semibold text-text-1">{{ storm_country }}</b> · {{ dates }}
+                    </p>
+                {% endif %}
+            </div>
             {% if story.run %}
                 <nav class="flex items-center gap-2 text-meta text-text-3" aria-label="{% trans 'Forecasts' %}">
                     {% with previous=story.previous_run next=story.next_run %}

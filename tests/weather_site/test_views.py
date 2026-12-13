@@ -144,6 +144,7 @@ class TestPage:
         """The lead storm's title, CH then AT cards, seven lines each."""
         html = staff.get("/").content.decode()
         assert "Nordstau" in html and "Fri 11 – Sat 12 Dec" in html
+        assert '<b class="font-semibold text-text-1">Switzerland</b>' in html
         assert html.index('data-country="CH"') < html.index('data-country="AT"')
         assert html.count('data-testid="day-line"') == 14
         assert "18 of 41 resorts ≥20 cm" in html
@@ -170,12 +171,14 @@ class TestPage:
     def test_switzerland_without_a_storm(
         self, staff: Client, build_run: BuildRun
     ) -> None:
-        """CH gets a card even when only Austria has a storm."""
+        """CH gets a card even when only Austria has a storm, which the title places."""
         build_run({1: [12.0] * 2}, country="AT")
         build_run({1: [1.0] * 2})
         storm(country="AT")
         html = staff.get("/").content.decode()
         assert 'data-country="CH"' in html and "No storm" in html
+        where = html[html.index('data-testid="storm-where"') :]
+        assert where.index("Austria") < where.index("</p>")
 
     def test_opens_on_the_first_storm_day(
         self, staff: Client, stormy_run: None

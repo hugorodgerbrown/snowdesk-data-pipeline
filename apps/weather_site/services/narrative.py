@@ -44,7 +44,7 @@ import datetime as dt
 from dataclasses import dataclass
 
 from apps.weather.models import StormCandidate
-from apps.weather_site.services.story import CountryStory, DaySummary
+from apps.weather_site.services.story import COUNTRY_NAMES, CountryStory, DaySummary
 
 # The freezing level change, in metres, that makes a day "Colder"/"Milder".
 LEVEL_STEP_M = 200
@@ -422,3 +422,22 @@ def title(candidate: StormCandidate | None) -> tuple[str, str]:
     if first == last:
         return str(label), f"{short_day(first)} {first:%b}"
     return str(label), f"{short_day(first)} – {short_day(last)} {last:%b}"
+
+
+def title_country(candidate: StormCandidate | None) -> str:
+    """Return the name of the country the title's storm is in, or "".
+
+    The title names the run's first storm in any country, so the line under
+    it says where (Hugo, 13 Dec 2026: an Austrian Nordstau read as the
+    whole week's weather in Switzerland).
+
+    Args:
+        candidate: The storm the title names, or None.
+
+    Returns:
+        ``"Austria"``, or an empty string with no storm.
+
+    """
+    if candidate is None:
+        return ""
+    return COUNTRY_NAMES.get(candidate.country, candidate.country)
