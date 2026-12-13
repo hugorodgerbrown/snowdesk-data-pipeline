@@ -28,11 +28,11 @@ from django.utils.translation import override as language_override
 from pytest_django.fixtures import Settings
 
 from apps.bulletins.models import Bulletin
-from apps.ingest.public import albina_pdf_url
 from apps.bulletins.services.render_model import (
     RENDER_MODEL_VERSION,
     build_render_model,
 )
+from apps.ingest.public import albina_pdf_url
 from apps.public import bulletin_panels
 from apps.public.bulletin_panels import (
     BULLETIN_SOURCE_LINKS,

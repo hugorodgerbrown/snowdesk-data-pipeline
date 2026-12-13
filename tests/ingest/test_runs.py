@@ -316,7 +316,6 @@ class TestAlbinaWalk:
         assert items[0].pdf_url() == ""
         assert items[1] == FetchOutcome(OUTCOME_SKIPPED)
 
-
     @patch("apps.ingest.sources.albina.fetch_albina_for_date")
     def test_a_joint_bulletin_is_yielded_from_tyrol_and_repeated_in_carinthia(
         self, fetch: MagicMock
