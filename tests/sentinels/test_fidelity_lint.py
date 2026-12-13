@@ -94,6 +94,22 @@ class TestFlatten:
             "validTime.startTime"
         }
 
+    def test_region_id_keys_collapse_to_one_path(self) -> None:
+        """SNOW-1458: a dict keyed by region id is one path, like a list."""
+        result = flatten(
+            {"tendencyProgression": {"AT-05-11": ["low"], "IT-32-BZ-01": ["high"]}}
+        )
+        assert result == {"tendencyProgression.{region}[]": ["low", "high"]}
+
+    def test_provider_keys_are_not_region_ids(self) -> None:
+        """customData's provider namespaces keep their own names."""
+        assert set(
+            flatten({"customData": {"CH": {"a": 1}, "LWD_Tyrol": {"b": 2}}})
+        ) == {
+            "customData.CH.a",
+            "customData.LWD_Tyrol.b",
+        }
+
     def test_empty_containers_yield_no_path(self) -> None:
         """An empty dict or list carries nothing for a page to show.
 

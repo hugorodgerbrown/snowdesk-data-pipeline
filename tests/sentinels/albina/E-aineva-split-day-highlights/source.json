@@ -1,0 +1,206 @@
+{
+  "avalancheActivity": {
+    "comment": "Wind slabs require caution. Weak layers in the old snowpack can be released even easily by individual winter sport participants, especially on steep west, north and east facing slopes at high altitudes and in high Alpine regions. Avalanches can penetrate down to the ground and reach large size. The avalanche prone locations are prevalent barely recognisable for beginners. <br/> Whumpfing sounds and the formation of shooting cracks when stepping on the snowpack serve as an alarm indicating the danger. <br/> As a consequence of warming during the day, the likelihood of moist and wet avalanches being released will increase on south facing slopes below approximately 2500 m.",
+    "highlights": "The snowpack will be prone to triggering above approximately 1800 m. Wind slabs and weakly bonded old snow represent the main danger. Weak layers in the old snowpack necessitate defensive route selection. <br/> As a consequence of warming during the day, the likelihood of moist avalanches being released will increase on south facing slopes below approximately 2500 m."
+  },
+  "avalancheProblems": [
+    {
+      "aspects": [
+        "SE",
+        "S",
+        "N",
+        "NW",
+        "SW",
+        "E",
+        "W",
+        "NE"
+      ],
+      "avalancheSize": 3,
+      "elevation": {
+        "lowerBound": "treeline"
+      },
+      "frequency": "some",
+      "problemType": "wind_slab",
+      "snowpackStability": "poor",
+      "validTimePeriod": "earlier"
+    },
+    {
+      "aspects": [
+        "N",
+        "NW",
+        "E",
+        "W",
+        "NE"
+      ],
+      "avalancheSize": 3,
+      "elevation": {
+        "lowerBound": "treeline"
+      },
+      "frequency": "some",
+      "problemType": "persistent_weak_layers",
+      "snowpackStability": "poor",
+      "validTimePeriod": "earlier"
+    },
+    {
+      "aspects": [
+        "SE",
+        "S",
+        "SW",
+        "E",
+        "W"
+      ],
+      "avalancheSize": 2,
+      "elevation": {
+        "upperBound": "2500"
+      },
+      "frequency": "few",
+      "problemType": "wet_snow",
+      "snowpackStability": "fair",
+      "validTimePeriod": "earlier"
+    },
+    {
+      "aspects": [
+        "SE",
+        "S",
+        "N",
+        "NW",
+        "SW",
+        "E",
+        "W",
+        "NE"
+      ],
+      "avalancheSize": 2,
+      "elevation": {
+        "upperBound": "2000"
+      },
+      "frequency": "few",
+      "problemType": "wet_snow",
+      "snowpackStability": "poor",
+      "validTimePeriod": "later"
+    },
+    {
+      "aspects": [
+        "SE",
+        "S",
+        "N",
+        "NW",
+        "SW",
+        "E",
+        "W",
+        "NE"
+      ],
+      "avalancheSize": 3,
+      "elevation": {
+        "lowerBound": "treeline"
+      },
+      "frequency": "some",
+      "problemType": "wind_slab",
+      "snowpackStability": "poor",
+      "validTimePeriod": "later"
+    },
+    {
+      "aspects": [
+        "N",
+        "NW",
+        "E",
+        "W",
+        "NE"
+      ],
+      "avalancheSize": 3,
+      "elevation": {
+        "lowerBound": "treeline"
+      },
+      "frequency": "some",
+      "problemType": "persistent_weak_layers",
+      "snowpackStability": "poor",
+      "validTimePeriod": "later"
+    }
+  ],
+  "bulletinID": "c57f6133-572e-42c0-86ed-da890d138f8c",
+  "customData": {
+    "ALBINA": {
+      "mainDate": "2026-03-01"
+    },
+    "LWD_Tyrol": {
+      "dangerPatterns": [
+        "DP4",
+        "DP1"
+      ]
+    }
+  },
+  "dangerRatings": [
+    {
+      "elevation": {
+        "upperBound": "treeline"
+      },
+      "mainValue": "low",
+      "validTimePeriod": "earlier"
+    },
+    {
+      "elevation": {
+        "lowerBound": "treeline"
+      },
+      "mainValue": "considerable",
+      "validTimePeriod": "earlier"
+    },
+    {
+      "elevation": {
+        "upperBound": "2000"
+      },
+      "mainValue": "moderate",
+      "validTimePeriod": "later"
+    },
+    {
+      "elevation": {
+        "lowerBound": "2000"
+      },
+      "mainValue": "considerable",
+      "validTimePeriod": "later"
+    }
+  ],
+  "highlights": "The weather was very mild. The danger of moist and wet avalanches will increase significantly during the day.",
+  "lang": "en",
+  "publicationTime": "2026-03-01T07:00:00+00:00",
+  "regions": [
+    {
+      "name": "RETICHE ORIENTALI",
+      "regionID": "IT-25-SO-03"
+    },
+    {
+      "name": "RETICHE OCCIDENTALI",
+      "regionID": "IT-25-SO-01"
+    },
+    {
+      "name": "RETICHE CENTRALI",
+      "regionID": "IT-25-SO-02"
+    },
+    {
+      "name": "ADAMELLO",
+      "regionID": "IT-25-BS-01"
+    }
+  ],
+  "snowpackStructure": {
+    "comment": "Towards its base, the snowpack is faceted and weak. Avalanches can be released in deeper layers also. <br/> In addition the fresh wind slabs adjacent to ridgelines and in gullies and bowls are easily triggered."
+  },
+  "source": {
+    "provider": {
+      "name": "AINEVA Lombardia",
+      "website": "https://bollettini-en.aineva.it"
+    }
+  },
+  "tendency": [
+    {
+      "highlights": "As a consequence of warming during the day the prevalence of the avalanche prone locations will increase as the day progresses.",
+      "tendencyType": "steady",
+      "validTime": {
+        "endTime": "2026-03-02T23:00:00+00:00",
+        "startTime": "2026-03-01T23:00:00+00:00"
+      }
+    }
+  ],
+  "unscheduled": true,
+  "validTime": {
+    "endTime": "2026-03-01T23:00:00+00:00",
+    "startTime": "2026-02-28T23:00:00+00:00"
+  }
+}
