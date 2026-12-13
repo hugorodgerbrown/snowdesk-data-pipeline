@@ -142,7 +142,7 @@ class SourceBulletin(models.Model):
         """The provider a bulletin came from."""
 
         SLF = "SLF", "SLF (Switzerland)"
-        ALBINA = "ALBINA", "ALBINA (Austria/South Tyrol/Trentino)"
+        ALBINA = "ALBINA", "ALBINA (Austria/Italy)"
         METEOFRANCE = "METEOFRANCE", "Météo-France (France)"
 
     id = models.BigAutoField(primary_key=True)
