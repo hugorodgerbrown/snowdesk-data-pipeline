@@ -230,3 +230,28 @@ class TestFetchEuregioForDate:
             date(2026, 1, 15), "AT-07", base_url="https://cdn"
         )
         assert result == bulletins
+
+    @patch("apps.ingest.sources.albina.requests.get")
+    def test_default_base_is_the_eaws_feed(self, mock_get: MagicMock) -> None:
+        """SNOW-1458: with no override, a Salzburg slot reads the EAWS feed."""
+        mock_get.return_value = _mock_ok([])
+        fetch_albina_for_date(date(2026, 12, 13), "AT-05")
+        mock_get.assert_called_once_with(
+            "https://static.avalanche.report/eaws_bulletins/2026-12-13/"
+            "2026-12-13-AT-05.json",
+            timeout=30,
+        )
+
+    @patch("apps.ingest.sources.albina.requests.get")
+    def test_drops_the_file_level_custom_data(self, mock_get: MagicMock) -> None:
+        """SNOW-1458: the EAWS envelope's file-level ``customData`` is dropped."""
+        bulletins = [_make_raw_bulletin(), _make_raw_bulletin("albina-002")]
+        mock_get.return_value = _mock_ok([])
+        mock_get.return_value.json.return_value = {
+            "bulletins": bulletins,
+            "customData": {"ALBINA": {"mainDate": "2026-01-15"}},
+        }
+        result = fetch_albina_for_date(
+            date(2026, 1, 15), "AT-07", base_url="https://cdn"
+        )
+        assert result == bulletins
