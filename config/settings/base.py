@@ -605,13 +605,15 @@ SLF_ARCHIVE_PATH = (
     BASE_DIR / "apps" / "bulletins" / "local_mirrors" / "slf_archive.ndjson"
 )
 
-# ALBINA bulletin API. The CDN publishes per-date, per-region files
-# at ``{base}/{date}/{date}_{region}_en_CAAMLv6.json``. Each file is a JSON
-# array of bulletins (same shape the SLF list API returns). Covers the
-# Tyrol / South Tyrol / Trentino EUREGIO area.
+# ALBINA bulletin API: the EAWS feed on the avalanche.report CDN (SNOW-1458).
+# One file per date and region at ``{base}/{date}/{date}-{region}.json``,
+# a ``{"bulletins": [...]}`` envelope of CAAML v6 bulletins. The file for
+# a date holds the bulletins valid on that date, so tomorrow's evening
+# bulletin sits in tomorrow's file. Every Austrian and northern-Italian
+# warning service publishes into it, not only the EUREGIO three.
 ALBINA_API_BASE_URL = config(
     "ALBINA_API_BASE_URL",
-    default="https://static.avalanche.report/bulletins",
+    default="https://static.avalanche.report/eaws_bulletins",
 )
 
 # On-disk archive of ALBINA bulletins captured from the avalanche.report CDN.
@@ -620,10 +622,28 @@ ALBINA_ARCHIVE_PATH = (
     BASE_DIR / "apps" / "bulletins" / "local_mirrors" / "albina_archive.ndjson"
 )
 
-# ALBINA region identifiers covered by the fetcher. These map to the three
-# top-level avalanche.report CDN paths: Tyrol (AT-07), South Tyrol (IT-32-BZ),
-# and Trentino (IT-32-TN).
-ALBINA_REGIONS: tuple[str, ...] = ("AT-07", "IT-32-BZ", "IT-32-TN")
+# ALBINA region identifiers covered by the fetcher, one EAWS feed file each:
+# the EUREGIO three (Tyrol AT-07, South Tyrol IT-32-BZ, Trentino IT-32-TN),
+# the rest of Austria (Carinthia AT-02, Lower Austria AT-03, Upper Austria
+# AT-04, Salzburg AT-05, Styria AT-06, Vorarlberg AT-08) and the AINEVA
+# regions of northern Italy (Piedmont IT-21, Aosta Valley IT-23, Lombardy
+# IT-25, Veneto IT-34, Friuli Venezia Giulia IT-36).
+ALBINA_REGIONS: tuple[str, ...] = (
+    "AT-07",
+    "IT-32-BZ",
+    "IT-32-TN",
+    "AT-02",
+    "AT-03",
+    "AT-04",
+    "AT-05",
+    "AT-06",
+    "AT-08",
+    "IT-21",
+    "IT-23",
+    "IT-25",
+    "IT-34",
+    "IT-36",
+)
 
 # MeteoFrance / DPBRA bulletin API.
 # Live endpoint:

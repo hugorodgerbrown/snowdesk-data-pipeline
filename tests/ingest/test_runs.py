@@ -9,7 +9,7 @@ pipelines that consume them are tested in tests/bulletins/services/
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -270,21 +270,51 @@ class TestAlbinaWalk:
             requests.HTTPError("500"),
             [bulletin],
             [bulletin, {"bulletinID": ""}],
+            [],
+            [],
+            [],
         ]
         stats = FetchStats()
         items = list(
             fetch_bulletins(
-                PROVIDER_ALBINA, DAY, DAY, regions=("A", "B", "C"), stats=stats
+                PROVIDER_ALBINA,
+                DAY,
+                DAY,
+                regions=("AT-05", "AT-07", "IT-32-TN"),
+                stats=stats,
             )
         )
         assert items[0] == FetchOutcome(OUTCOME_FAILED)
         assert isinstance(items[1], NormalisedBulletin)
-        assert "region=B" in items[1].pdf_url()
+        assert "region=AT-07" in items[1].pdf_url()
         assert items[2:] == [
             FetchOutcome(OUTCOME_DUPLICATE),
             FetchOutcome(OUTCOME_SKIPPED),
         ]
-        assert stats.requests == 3
+        assert stats.requests == 6
+
+    @patch("apps.ingest.sources.albina.fetch_albina_for_date")
+    def test_the_next_days_file_is_visited(self, fetch: MagicMock) -> None:
+        """Tonight's bulletin for tomorrow, filed under tomorrow, is kept.
+
+        The EAWS feed files a bulletin under the date it is valid for, so
+        the walk reads the file for the day after its window; a bulletin
+        that file holds but which was issued after the window is skipped.
+        """
+        tonight = _raw("tonight", "2026-01-15T16:00:00Z")
+        later = _raw("later", "2026-01-16T16:00:00Z")
+        fetch.side_effect = [[], [tonight, later]]
+
+        items = list(fetch_bulletins(PROVIDER_ALBINA, DAY, DAY, regions=("AT-05",)))
+
+        assert [call.args[0] for call in fetch.call_args_list] == [
+            DAY,
+            DAY + timedelta(days=1),
+        ]
+        assert isinstance(items[0], NormalisedBulletin)
+        assert items[0].bulletin_id == "tonight"
+        assert items[0].pdf_url() == ""
+        assert items[1] == FetchOutcome(OUTCOME_SKIPPED)
 
 
 class TestMeteofranceWalk:

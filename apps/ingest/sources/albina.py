@@ -1,11 +1,15 @@
 """
-apps/ingest/sources/albina.py — The ALBINA (EUREGIO) avalanche.report CDN.
+apps/ingest/sources/albina.py — The ALBINA EAWS feed on avalanche.report.
 
 The HTTP half of the ALBINA pipeline, moved out of
-``apps/bulletins/services/albina_fetcher.py`` (SNOW-1249). The CDN publishes
-one CAAML v6 file per date and region at::
+``apps/bulletins/services/albina_fetcher.py`` (SNOW-1249). The EAWS feed
+publishes one CAAML v6 file per date and region at::
 
-    {base}/{date}/{date}_{region}_en_CAAMLv6.json
+    {base}/{date}/{date}-{region}.json
+
+The file for a date holds the bulletins valid on that date. Since SNOW-1458
+it carries every Austrian and northern-Italian warning service, not only
+the EUREGIO three.
 
   fetch_albina_for_date        one (date, region) slot; a 404 is an empty
                                slot, not an error.
@@ -38,11 +42,14 @@ def fetch_albina_for_date(
     base_url: str | None = None,
 ) -> list[dict[str, Any]]:
     """
-    Fetch ALBINA bulletins for one (date, region) pair from the ALBINA CDN.
+    Fetch ALBINA bulletins for one (date, region) pair from the EAWS feed.
 
-    The CDN publishes per-date, per-region CAAMLv6 files at::
+    The feed publishes per-date, per-region CAAML v6 files at::
 
-        {base}/{date}/{date}_{region}_en_CAAMLv6.json
+        {base}/{date}/{date}-{region}.json
+
+    Each file is a ``{"bulletins": [...]}`` envelope, sometimes with a
+    file-level ``customData`` beside it, which is dropped.
 
     A 404 response means no bulletin was published for this date/region
     combination (off-season gap, or the region didn't publish that day).
@@ -66,7 +73,7 @@ def fetch_albina_for_date(
         base_url if base_url is not None else conf.text("ALBINA_API_BASE_URL")
     )
     date_str = target_date.isoformat()
-    url = f"{resolved_base}/{date_str}/{date_str}_{region}_en_CAAMLv6.json"
+    url = f"{resolved_base}/{date_str}/{date_str}-{region}.json"
 
     logger.debug(
         "Fetching ALBINA bulletins: date=%s region=%s url=%s",

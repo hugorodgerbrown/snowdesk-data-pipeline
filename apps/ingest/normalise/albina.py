@@ -15,6 +15,12 @@ from urllib.parse import urlencode
 
 _ALBINA_PDF_API = "https://api.avalanche.report/albina/api/bulletins/pdf"
 
+# The regions avalanche.report renders a PDF for: the EUREGIO three and
+# Carinthia, the services that write their bulletins in ALBINA itself.
+# The other services publish into the EAWS feed from their own systems,
+# and the PDF endpoint has nothing for them (SNOW-1458).
+ALBINA_PDF_REGIONS: frozenset[str] = frozenset({"AT-02", "AT-07", "IT-32-BZ", "IT-32-TN"})
+
 
 def albina_pdf_url(raw: dict[str, Any], region: str) -> str:
     """
@@ -35,9 +41,13 @@ def albina_pdf_url(raw: dict[str, Any], region: str) -> str:
     Returns:
         The full ALBINA PDF API URL, e.g.
         ``https://api.avalanche.report/albina/api/bulletins/pdf
-        ?date=2025-11-30T16%3A00%3A00Z&region=AT-07&lang=en&grayscale=false``.
+        ?date=2025-11-30T16%3A00%3A00Z&region=AT-07&lang=en&grayscale=false``,
+        or ``""`` for a region outside ``ALBINA_PDF_REGIONS``, which has
+        no PDF to link.
 
     """
+    if region not in ALBINA_PDF_REGIONS:
+        return ""
     start_time: str = (raw.get("validTime") or {}).get("startTime", "")
     lang: str = raw.get("lang", "en")
     params = {

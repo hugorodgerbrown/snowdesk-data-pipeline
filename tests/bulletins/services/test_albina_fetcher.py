@@ -171,7 +171,9 @@ class TestRunEuregioPipeline:
                 triggered_by="test",
             )
 
-        assert run.records_failed == 1
+        # One failed slot for the day and one for the day after, whose file
+        # holds that evening's bulletin (SNOW-1458).
+        assert run.records_failed == 2
         # SNOW-1228: a run with a failed record finishes PARTIAL.
         run.refresh_from_db()
         assert run.status == PipelineRun.Status.PARTIAL
@@ -214,9 +216,9 @@ class TestRunEuregioPipeline:
                 triggered_by="test",
             )
 
-        # Three regions × one bulletin each = three CDN responses, but only
-        # one unique bulletinID → callback fires once.
-        assert mock_fetch.call_count == 3
+        # Three regions × two files (the day and the day after) = six feed
+        # responses, but only one unique bulletinID → callback fires once.
+        assert mock_fetch.call_count == 6
         assert len(collected) == 1
         assert collected[0]["bulletinID"] == "shared-id"
 
@@ -240,7 +242,11 @@ class TestRunEuregioPipeline:
         assert collected == []
 
     def test_multi_day_range_fetches_each_day(self) -> None:
-        """A multi-day range makes one CDN request per (date, region) pair."""
+        """A multi-day range makes one request per (date, region) pair.
+
+        The walk reads one date past the range: the feed files the evening
+        bulletin under the day it is valid for (SNOW-1458).
+        """
         with patch("apps.ingest.sources.albina.fetch_albina_for_date") as mock_fetch:
             mock_fetch.return_value = []
             run_albina_pipeline(
@@ -251,8 +257,8 @@ class TestRunEuregioPipeline:
                 triggered_by="test",
             )
 
-        # 3 dates × 1 region = 3 calls
-        assert mock_fetch.call_count == 3
+        # (3 dates + the day after) × 1 region = 4 calls
+        assert mock_fetch.call_count == 4
 
     def test_bulletin_outside_date_range_not_stored(self) -> None:
         """A bulletin published outside the requested range is skipped."""

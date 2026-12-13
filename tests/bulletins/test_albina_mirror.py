@@ -53,7 +53,7 @@ def _write_archive(path: Path, bulletins: list[dict[str, Any]]) -> None:
 
 def _url(date_str: str, region: str) -> str:
     """Build the ALBINA mirror URL for a (date, region) pair."""
-    return f"/dev/albina-mirror/{date_str}/{date_str}_{region}_en_CAAMLv6.json"
+    return f"/dev/albina-mirror/{date_str}/{date_str}-{region}.json"
 
 
 # ---------------------------------------------------------------------------
@@ -77,12 +77,12 @@ class TestEuregioMirror:
             response = Client().get(_url("2026-01-15", "AT-07"))
 
         assert response.status_code == 200
-        body = response.json()
+        body = response.json()["bulletins"]
         assert len(body) == 1
         assert body[0]["bulletinID"] == "id-1"
 
     def test_returns_empty_list_when_no_match(self, tmp_path: Path) -> None:
-        """An empty JSON array is returned when no bulletins match."""
+        """An empty envelope is returned when no bulletins match."""
         archive_path = tmp_path / "albina.ndjson"
         b1 = _make_bulletin("id-1", "2026-01-15", ["AT-07-01"])
         _write_archive(archive_path, [b1])
@@ -91,7 +91,7 @@ class TestEuregioMirror:
             response = Client().get(_url("2026-01-20", "AT-07"))
 
         assert response.status_code == 200
-        assert response.json() == []
+        assert response.json() == {"bulletins": []}
 
     def test_returns_400_on_invalid_date(self, tmp_path: Path) -> None:
         r"""A date that passes the regex but fails ISO parsing returns 400.
@@ -107,7 +107,7 @@ class TestEuregioMirror:
         with override_settings(ALBINA_ARCHIVE_PATH=archive_path):
             # Month 13 is syntactically a date-string but semantically invalid.
             response = Client().get(
-                "/dev/albina-mirror/2026-13-01/2026-13-01_AT-07_en_CAAMLv6.json"
+                "/dev/albina-mirror/2026-13-01/2026-13-01-AT-07.json"
             )
 
         assert response.status_code == 400
@@ -124,7 +124,7 @@ class TestEuregioMirror:
             response = Client().get(_url("2026-01-15", "IT-32-BZ"))
 
         assert response.status_code == 200
-        body = response.json()
+        body = response.json()["bulletins"]
         assert len(body) == 1
         assert body[0]["bulletinID"] == "id-1"
 
@@ -140,10 +140,10 @@ class TestEuregioMirror:
             response = Client().get(_url("2026-01-15", "AT-07"))
 
         assert response.status_code == 200
-        assert response.json() == []
+        assert response.json() == {"bulletins": []}
 
     def test_empty_archive_returns_empty_list(self, tmp_path: Path) -> None:
-        """An empty archive returns an empty JSON array."""
+        """An empty archive returns an empty envelope."""
         archive_path = tmp_path / "albina.ndjson"
         _write_archive(archive_path, [])
 
@@ -151,4 +151,4 @@ class TestEuregioMirror:
             response = Client().get(_url("2026-01-15", "AT-07"))
 
         assert response.status_code == 200
-        assert response.json() == []
+        assert response.json() == {"bulletins": []}

@@ -174,10 +174,10 @@ class TestFetchEuregioForDate:
 
     @patch("apps.ingest.sources.albina.requests.get")
     def test_url_construction(self, mock_get: MagicMock) -> None:
-        """URL uses {base}/{date}/{date}_{region}_en_CAAMLv6.json shape."""
+        """URL uses the EAWS feed's {base}/{date}/{date}-{region}.json shape."""
         mock_get.return_value = _mock_ok([])
         fetch_albina_for_date(date(2026, 1, 15), "AT-07", base_url="https://cdn")
-        expected_url = "https://cdn/2026-01-15/2026-01-15_AT-07_en_CAAMLv6.json"
+        expected_url = "https://cdn/2026-01-15/2026-01-15-AT-07.json"
         mock_get.assert_called_once_with(expected_url, timeout=30)
 
     @patch("apps.ingest.sources.albina.requests.get")
