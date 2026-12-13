@@ -72,7 +72,7 @@ describe('storm_days', () => {
     addDayLines();
     self.maplibregl = fakeMaplibre().ns;
     map = self.pwaStormMapCore.init(document);
-    map.fire('load');
+    map.fire('style.load');
     vi.resetModules();
     await import('../../static/js/storm_days.js');
   });

@@ -38,8 +38,14 @@
  * `storm_days.js` owns the day tabs, the URL and the wind line and arrows.
  * When it shows a day it sets the root's `data-shown-day` and dispatches
  * DAY_EVENT on it; this module sets the dots layer's filter to that day.
- * The camera is left alone. Before the map has loaded, the load handler
- * reads `data-shown-day` itself.
+ * The camera is left alone. Before the style has loaded, the style.load
+ * handler reads `data-shown-day` itself.
+ *
+ * ## Drawn once the style is in, not the tiles
+ *
+ * The layers go on at `style.load`, as soon as the winter style is parsed.
+ * MapLibre's `load` waits for every tile in view, so the dots waited on
+ * the basemap and, with one tile stalled, never came.
  *
  * ## Moving the map
  *
@@ -460,7 +466,10 @@
     map.on('styledata', function () {
       hideBasemapLabels(map);
     });
-    map.on('load', function () {
+    // style.load, not load: MapLibre fires load only once every tile in view
+    // is in, so on a slow link the dots, borders and fade waited on the
+    // basemap and never came if a tile stalled (Hugo, 13 Dec 2026).
+    map.on('style.load', function () {
       addLayers(
         map,
         layers,

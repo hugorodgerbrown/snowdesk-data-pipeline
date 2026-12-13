@@ -95,9 +95,9 @@ describe('storm_map', () => {
     expect(credits.classList.contains('maplibregl-compact-show')).toBe(true);
   });
 
-  it('adds the borders, the day\'s dots, the outlines and labels on load', () => {
+  it('adds the borders, the day\'s dots, the outlines and labels once the style is in', () => {
     const map = core.init(document);
-    map.fire('load');
+    map.fire('style.load');
     expect(map.layers.map((each) => each.id)).toEqual([
       'storm-fade',
       'storm-border',
@@ -109,7 +109,7 @@ describe('storm_map', () => {
     expect(map.getLayoutProperty('storm-border', 'visibility')).toBeUndefined(); // always drawn
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
-    map.fire('load');
+    map.fire('style.load');
     expect(map.layers).toHaveLength(6); // added once, with the fade
   });
 
@@ -117,7 +117,7 @@ describe('storm_map', () => {
     document.documentElement.style.setProperty('--color-snow-3', '#000033');
     root().style.setProperty('--color-snow-3', '#123456');
     const map = core.init(document);
-    map.fire('load');
+    map.fire('style.load');
     const colour = layer(map, 'storm-dots').paint['circle-color'];
     expect(colour[colour.indexOf('snow-3') + 1]).toBe('#123456');
   });
@@ -159,7 +159,7 @@ describe('storm_map', () => {
 
   it('fades the tiles under the borders and dots, 40% at first', () => {
     const map = core.init(document);
-    map.fire('load');
+    map.fire('style.load');
     const ids = map.layers.map((each) => each.id);
     expect(ids.indexOf('storm-fade')).toBe(ids.indexOf('storm-border') - 1);
     expect(layer(map, 'storm-fade').paint).toEqual({ 'fill-color': '#ffffff', 'fill-opacity': 0.4 });
@@ -167,7 +167,7 @@ describe('storm_map', () => {
 
   it('sets the fade from the slider and keeps it for the next visit', () => {
     const map = core.init(document);
-    map.fire('load');
+    map.fire('style.load');
     const slider = /** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]'));
     slider.value = '70';
     slider.dispatchEvent(new Event('input'));
@@ -178,7 +178,7 @@ describe('storm_map', () => {
   it('opens at the kept fade', () => {
     self.localStorage.setItem(core.FADE_KEY, '0');
     const map = core.init(document);
-    map.fire('load');
+    map.fire('style.load');
     expect(layer(map, 'storm-fade').paint['fill-opacity']).toBe(0);
     expect(/** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]')).value).toBe('0');
   });
@@ -188,7 +188,7 @@ describe('storm_map', () => {
     root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
     expect(map.filters['storm-dots']).toBeUndefined(); // not loaded yet
     root().setAttribute('data-shown-day', DAYS[1]);
-    map.fire('load');
+    map.fire('style.load');
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[1]]);
     root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[0] } }));
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
