@@ -7,8 +7,10 @@ the WebGL map itself: that the style loads with the dots layer on it, and
 that a wheel really zooms it and the reset button really frames it again.
 
 The winter style is answered with the one-layer e2e basemap, as every
-other journey here does (``_offline_basemap``); the dots come from the
-live server.
+other journey here does (``_offline_basemap``), plus a tile source whose
+tiles never come: the dots must not wait for the basemap's tiles, as they
+did when they went on at MapLibre's ``load`` (13 Dec 2026). The dots come
+from the live server.
 
 Scenario: W1
 """
@@ -16,6 +18,7 @@ Scenario: W1
 from __future__ import annotations
 
 import datetime as dt
+import json
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +35,21 @@ from tests.factories import (
 
 _STYLE = Path(__file__).resolve().parent / "fixtures" / "basemap" / "style.json"
 _LOADED = (
-    "() => { const m = self.pwaStormMap;"
-    " return !!(m && m.isStyleLoaded() && m.getLayer('storm-dots')); }"
+    "() => { const m = self.pwaStormMap; return !!(m && m.getLayer('storm-dots')); }"
 )
+_STALLED_TILES = "https://tiles.invalid/"
+
+
+def _stalled_style() -> str:
+    """Return the e2e basemap with a raster source whose tiles are never answered."""
+    style = json.loads(_STYLE.read_text(encoding="utf-8"))
+    style["sources"]["stalled"] = {
+        "type": "raster",
+        "tiles": [_STALLED_TILES + "{z}/{x}/{y}.png"],
+        "tileSize": 256,
+    }
+    style["layers"].append({"id": "stalled", "type": "raster", "source": "stalled"})
+    return json.dumps(style)
 
 
 def _seed_run() -> None:
@@ -58,7 +73,7 @@ def _seed_run() -> None:
 def test_storm_map_zooms_and_resets(
     live_server: LiveServer, page: Page, settings: Any, django_db_blocker: Any
 ) -> None:
-    """The winter map draws the dots; a wheel zooms in; reset frames the grid again."""
+    """The dots draw with a tile still out; a wheel zooms in; reset frames the grid again."""
     settings.WEATHER_SITE_AT_PATH = True
     with django_db_blocker.unblock():
         _seed_run()
@@ -66,12 +81,15 @@ def test_storm_map_zooms_and_resets(
     page.context.route(
         settings.BASEMAP_STYLES["swisstopo_winter"],
         lambda route: route.fulfill(
-            body=_STYLE.read_text(encoding="utf-8"), content_type="application/json"
+            body=_stalled_style(), content_type="application/json"
         ),
     )
+    held: list[Any] = []  # never answered, so MapLibre's load never fires
+    page.context.route(f"{_STALLED_TILES}**", lambda route: held.append(route))
     _session_login(page.context, live_server.url, staff)
     page.goto(f"{live_server.url}/storms/")
     page.wait_for_function(_LOADED, timeout=30_000)
+    assert held and page.evaluate("self.pwaStormMap.loaded()") is False
     assert page.evaluate("self.pwaStormMap.getStyle().name") == "e2e-basemap"
     # The canvas fills the frame (MapLibre's position: relative once cancelled inset-0).
     frame = page.get_by_test_id("storm-map").bounding_box()
