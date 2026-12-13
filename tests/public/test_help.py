@@ -121,6 +121,15 @@ _DETAILS = re.compile(r"<details\b[^>]*>", re.S)
 _TAG = re.compile(r"<[^>]+>")
 
 
+def _checked_platform(content: str) -> str:
+    """Return the value of the checked install-platform radio on the page."""
+    match = re.search(
+        r'name="install-platform"\s+value="(\w+)"\s+class="[^"]*"\s+checked', content
+    )
+    assert match, "no install-platform radio is checked"
+    return match.group(1)
+
+
 def _text(html: str) -> str:
     """Collapse a fragment to its words: tags dropped, whitespace single."""
     return " ".join(_TAG.sub(" ", html).split())
@@ -381,18 +390,45 @@ class TestHelpPage:
         assert b"never shows you a stale danger rating" not in content
         assert b"help-install-staleness" in content
 
-    def test_install_panel_documents_the_network_toggle(self, client: Client) -> None:
-        """Offline mode is explained where the offline copy already is.
+    def test_install_panel_shows_three_pictured_steps_per_platform(
+        self, client: Client
+    ) -> None:
+        """Install is three numbered pictures for each platform, not prose.
 
-        SNOW-748 moved the control out of the offline banner and into the
-        account menu, leaving a symbol in the header that reports the mode
-        — a phone's aeroplane mode. A control a user meets before they meet
-        the state it produces needs a sentence saying what it does, where
-        it is, and, more to the point, that Snowdesk will not quietly undo
-        it.
+        Hugo (13 Dec 2026): the old copy was a paragraph with no pictures.
+        Each picture's alt text is its caption, so the step reads the same
+        to a screen reader.
         """
-        content = client.get(reverse("public:help")).content
-        assert b"help-install-network-toggle" in content
+        content = client.get(reverse("public:help")).content.decode()
+        assert content.count('data-testid="help-install-step"') == 6
+        for name in ("ios-1", "ios-2", "ios-3", "android-1", "android-2", "android-3"):
+            assert f"img/help/install/{name}" in content
+        assert 'alt="Add to Home Screen"' in content
+        assert 'alt="Install"' in content
+
+    def test_install_panel_opens_on_iphone_by_default(self, client: Client) -> None:
+        """A reader who is not on Android starts on the iPhone & iPad steps."""
+        content = client.get(
+            reverse("public:help"),
+            HTTP_USER_AGENT=(
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) "
+                "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/604.1"
+            ),
+        ).content.decode()
+        assert _checked_platform(content) == "ios"
+
+    def test_install_panel_opens_on_android_for_an_android_reader(
+        self, client: Client
+    ) -> None:
+        """An Android User-Agent opens the install topic on the Android steps."""
+        content = client.get(
+            reverse("public:help"),
+            HTTP_USER_AGENT=(
+                "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
+                "(KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+            ),
+        ).content.decode()
+        assert _checked_platform(content) == "android"
 
     def test_munter_topic_explains_the_unit_rates_and_limits(
         self, client: Client
