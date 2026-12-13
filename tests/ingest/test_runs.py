@@ -317,6 +317,41 @@ class TestAlbinaWalk:
         assert items[1] == FetchOutcome(OUTCOME_SKIPPED)
 
 
+    @patch("apps.ingest.sources.albina.fetch_albina_for_date")
+    def test_a_joint_bulletin_is_yielded_from_tyrol_and_repeated_in_carinthia(
+        self, fetch: MagicMock
+    ) -> None:
+        """A joint EUREGIO bulletin is kept once, from the AT-07 slot.
+
+        The EAWS feed publishes a bulletin covering Tyrol and Carinthia in
+        both region files. ``ALBINA_REGIONS`` lists AT-07 before AT-02, so
+        the Tyrol copy is yielded and the Carinthia copy is a duplicate.
+        """
+        joint = _raw("joint", "2026-01-15T16:00:00Z")
+        joint["regions"] = [
+            {"regionID": "AT-07-01", "name": "Allgäu Alps"},
+            {"regionID": "AT-02-01", "name": "Lienz Dolomites"},
+        ]
+        files = {("AT-07", DAY): [joint], ("AT-02", DAY): [dict(joint)]}
+
+        def _file(day: date, region: str, base_url: str | None = None) -> list[Any]:
+            """Return the region's file for ``day``; every other slot is empty."""
+            return files.get((region, day), [])
+
+        fetch.side_effect = _file
+        stats = FetchStats()
+
+        items = list(fetch_bulletins(PROVIDER_ALBINA, DAY, DAY, stats=stats))
+
+        assert len(items) == 2
+        assert isinstance(items[0], NormalisedBulletin)
+        assert items[0].bulletin_id == "joint"
+        assert "region=AT-07" in items[0].pdf_url()
+        assert items[1] == FetchOutcome(OUTCOME_DUPLICATE)
+        slots = [(call.args[1], call.args[0]) for call in fetch.call_args_list]
+        assert slots.index(("AT-07", DAY)) < slots.index(("AT-02", DAY))
+
+
 class TestMeteofranceWalk:
     """iter_meteofrance's live walk, through fetch_bulletins, for today."""
 
