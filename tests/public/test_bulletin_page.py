@@ -31,7 +31,10 @@ from apps.bulletins.services.render_model import (
     build_render_model,
 )
 from apps.public import bulletin_panels
-from apps.public.bulletin_panels import BULLETIN_SOURCE_LINKS
+from apps.public.bulletin_panels import (
+    BULLETIN_SOURCE_LINKS,
+    bulletin_source_link,
+)
 from apps.regions.models import MicroRegion
 from tests.factories import (
     AccountFactory,
@@ -3449,6 +3452,67 @@ class TestKeyMessageFromRenderModel:
         response = client.get(_url("ch-4115", "valais", "2026-03-15"))
         assert response.context["og_description"].endswith("Rendered prose only.")
         assert "key_message_source" not in response.context["panel"]
+
+
+@pytest.mark.django_db
+class TestAlbinaServiceCredit:
+    """An ALBINA bulletin credits the warning service that wrote it (SNOW-1458)."""
+
+    @staticmethod
+    def _salzburg_region() -> MicroRegion:
+        """A Salzburg micro-region under the AT-05 major region."""
+        major = MajorRegionFactory.create(prefix="AT-05")
+        sub = SubRegionFactory.create(prefix="AT-05-01", major=major)
+        return MicroRegionFactory.create(
+            region_id="AT-05-01", name="Salzburg Region", slug="at-05-01", subregion=sub
+        )
+
+    def test_source_cell_and_jsonld_name_the_service(self, client: Client) -> None:
+        """The Source cell and sourceOrganization both name LWD Salzburg."""
+        region = self._salzburg_region()
+        rm = _render_model_with_traits([_dry_trait_problems([_problem()])])
+        rm["source"] = "ALBINA"
+        _make_am_bulletin(
+            region,
+            date(2026, 3, 15),
+            source=Bulletin.Source.ALBINA,
+            render_model=rm,
+            render_model_version=RENDER_MODEL_VERSION,
+        )
+
+        response = client.get(_url("at-05-01", "salzburg-region", "2026-03-15"))
+        content = response.content.decode()
+
+        assert response.status_code == 200
+        assert 'href="https://lawine.salzburg.at/en"' in content
+        assert ">LWD Salzburg</a>" in content
+        data = _extract_jsonld(content)
+        assert data is not None
+        assert data["mainEntity"]["sourceOrganization"]["name"] == "LWD Salzburg"
+        assert (
+            data["mainEntity"]["sourceOrganization"]["url"]
+            == "https://lawine.salzburg.at/en"
+        )
+
+    def test_an_unlisted_albina_region_falls_back_to_albina(self) -> None:
+        """A major region outside the table keeps the generic ALBINA credit."""
+        major = MajorRegionFactory.create(prefix="AT-99")
+        sub = SubRegionFactory.create(prefix="AT-99-01", major=major)
+        region = MicroRegionFactory.create(region_id="AT-99-01", subregion=sub)
+
+        assert (
+            bulletin_source_link(Bulletin.Source.ALBINA, region)
+            == (BULLETIN_SOURCE_LINKS[Bulletin.Source.ALBINA])
+        )
+
+    def test_other_sources_are_unchanged(self) -> None:
+        """An SLF bulletin keeps its own credit whatever its region."""
+        region = self._salzburg_region()
+
+        assert (
+            bulletin_source_link(Bulletin.Source.SLF, region)
+            == (BULLETIN_SOURCE_LINKS[Bulletin.Source.SLF])
+        )
 
 
 @pytest.mark.django_db

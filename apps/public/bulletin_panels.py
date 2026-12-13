@@ -169,6 +169,63 @@ BULLETIN_SOURCE_LINKS: dict[str, tuple[str, str]] = {
 }
 
 
+# The warning service behind each region the ALBINA source covers, keyed by
+# ``MajorRegion.prefix`` (SNOW-1458). The EAWS feed carries every Austrian
+# and northern-Italian service; each bulletin is credited to the service
+# that wrote it, under the name and website its own payload gives in
+# ``source.provider`` (read from the feed on 2026-12-13).
+ALBINA_SERVICE_LINKS: dict[str, tuple[str, str]] = {
+    "AT-02": ("LWD Kärnten", "https://lawinenwarndienst.ktn.gv.at/?lang=en"),
+    "AT-03": (
+        "LWD Niederösterreich",
+        "https://www.lawinenwarndienst-niederoesterreich.at",
+    ),
+    "AT-04": ("LWD Oberösterreich", "https://oberoesterreich.avalanche-warnings.eu"),
+    "AT-05": ("LWD Salzburg", "https://lawine.salzburg.at/en"),
+    "AT-06": ("LWD Steiermark", "https://www.lawine-steiermark.at"),
+    "AT-07": ("LWD Tirol", "https://avalanche.report"),
+    "AT-08": (
+        "LWD Vorarlberg",
+        "https://warnung.vorarlberg.at/vtgdb/dist/index.html#//lwd_lagebericht_en.html",
+    ),
+    "IT-21": ("AINEVA Piemonte", "https://bollettini-en.aineva.it"),
+    "IT-23": ("AINEVA Valle d'Aosta", "https://bollettini-en.aineva.it"),
+    "IT-25": ("AINEVA Lombardia", "https://bollettini-en.aineva.it"),
+    "IT-32-BZ": (
+        "AINEVA Provinz Bozen / Provincia Bolzano",
+        "https://avalanche.report",
+    ),
+    "IT-32-TN": ("AINEVA Trentino", "https://avalanche.report"),
+    "IT-34": ("AINEVA Veneto", "https://bollettini-en.aineva.it"),
+    "IT-36": ("AINEVA Friuli Venezia Giulia", "https://bollettini-en.aineva.it"),
+}
+
+
+def bulletin_source_link(source: str, region: MicroRegion) -> tuple[str, str]:
+    """
+    Return the (label, URL) a bulletin's Source credit names.
+
+    An ALBINA bulletin is credited to the warning service of the region's
+    major region, from ``ALBINA_SERVICE_LINKS`` (SNOW-1458). Every other
+    source, and an ALBINA region outside that table, falls back to
+    ``BULLETIN_SOURCE_LINKS``.
+
+    Args:
+        source: The bulletin's ``Bulletin.source`` value.
+        region: The micro-region the bulletin is shown for.
+
+    Returns:
+        ``(label, url)``; ``("", "")`` for an unknown source.
+
+    """
+    if source == Bulletin.Source.ALBINA:
+        subregion = region.subregion
+        major = subregion.major if subregion is not None else None
+        if major is not None and major.prefix in ALBINA_SERVICE_LINKS:
+            return ALBINA_SERVICE_LINKS[major.prefix]
+    return BULLETIN_SOURCE_LINKS.get(source, ("", ""))
+
+
 def plain_text(html: str | None) -> str:
     """
     Strip HTML tags and collapse whitespace to produce readable plain text.
@@ -697,9 +754,10 @@ def build_bulletin_body(
 
     # Derive the source label and URL for the metadata strip Source cell
     # (SNOW-211) from the row's own ``source`` column, so it reads the same
-    # whether or not the render model is current (SNOW-1342).
-    bulletin_source_label, bulletin_source_url = BULLETIN_SOURCE_LINKS.get(
-        selected.source, ("", "")
+    # whether or not the render model is current (SNOW-1342). An ALBINA
+    # bulletin names the warning service that wrote it (SNOW-1458).
+    bulletin_source_label, bulletin_source_url = bulletin_source_link(
+        selected.source, region
     )
 
     # Period transition — rise/fall/flat-but-split (SNOW-248), read by the
