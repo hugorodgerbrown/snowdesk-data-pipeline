@@ -191372,7 +191372,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-03-01"
-      ]
+      ],
+      "centroid_elevation_m": 889.0
     }
   },
   {
@@ -191955,7 +191956,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-03-01"
-      ]
+      ],
+      "centroid_elevation_m": 686.0
     }
   },
   {
@@ -195934,7 +195936,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-03-03"
-      ]
+      ],
+      "centroid_elevation_m": 837.0
     }
   },
   {
@@ -197037,7 +197040,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-03-03"
-      ]
+      ],
+      "centroid_elevation_m": 577.0
     }
   },
   {
@@ -198980,7 +198984,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-03-05"
-      ]
+      ],
+      "centroid_elevation_m": 946.0
     }
   },
   {
@@ -199979,7 +199984,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-03-05"
-      ]
+      ],
+      "centroid_elevation_m": 653.0
     }
   },
   {
@@ -231784,7 +231790,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-07"
-      ]
+      ],
+      "centroid_elevation_m": 1756.0
     }
   },
   {
@@ -232671,7 +232678,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-07"
-      ]
+      ],
+      "centroid_elevation_m": 1332.0
     }
   },
   {
@@ -241102,7 +241110,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-10"
-      ]
+      ],
+      "centroid_elevation_m": 659.0
     }
   },
   {
@@ -242065,7 +242074,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-10"
-      ]
+      ],
+      "centroid_elevation_m": 1646.0
     }
   },
   {
@@ -248216,7 +248226,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-13"
-      ]
+      ],
+      "centroid_elevation_m": 1199.0
     }
   },
   {
@@ -248731,7 +248742,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-13"
-      ]
+      ],
+      "centroid_elevation_m": 883.0
     }
   },
   {
@@ -250142,7 +250154,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-13"
-      ]
+      ],
+      "centroid_elevation_m": 698.0
     }
   },
   {
@@ -255741,7 +255754,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-14"
-      ]
+      ],
+      "centroid_elevation_m": 1106.0
     }
   },
   {
@@ -256720,7 +256734,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-14"
-      ]
+      ],
+      "centroid_elevation_m": 720.0
     }
   },
   {
@@ -261047,7 +261062,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-15"
-      ]
+      ],
+      "centroid_elevation_m": 1190.0
     }
   },
   {
@@ -261814,7 +261830,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-15"
-      ]
+      ],
+      "centroid_elevation_m": 775.0
     }
   },
   {
@@ -265137,7 +265154,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-18"
-      ]
+      ],
+      "centroid_elevation_m": 1765.0
     }
   },
   {
@@ -265384,7 +265402,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-18"
-      ]
+      ],
+      "centroid_elevation_m": 1161.0
     }
   },
   {
@@ -265787,7 +265806,8 @@
       "updated_at": "2026-05-14T00:00:00Z",
       "subregion": [
         "AT-06-18"
-      ]
+      ],
+      "centroid_elevation_m": 1457.0
     }
   },
   {
