@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-14
 ---
 
 # Management commands
@@ -531,9 +531,11 @@ The operator workflow for a fixture change is therefore:
    `build_austria_fixture --commit`, `build_italy_fixture --commit`, or
    `build_france_fixture --commit`).
 3. Commit and push.
-4. Run `loaddata` against the target environment **by hand**, then re-run
-   `link_region_centroid_locations --commit` to restore the centroid links
-   the reload cleared. (Resort pins are not fixture data and are untouched;
+4. Run `load_region_fixtures <CC>… --commit` against the target environment
+   (below). It runs `loaddata` and then `link_region_centroid_locations
+   --commit` in one go, restoring the centroid links the reload cleared, and
+   the ops MCP server's `run_command` can start it, so a release can name it
+   as a `Deploy-Step:`. (Resort pins are not fixture data and are untouched;
    `link_resort_locations --commit` is only the one-time SNOW-1144
    backfill.)
    The full sequence is in
@@ -541,6 +543,22 @@ The operator workflow for a fixture change is therefore:
 
 `loaddata` is idempotent by primary key and deletes no orphans, so
 re-running it is safe — the hazard is the columns it resets, not repetition.
+
+### `load_region_fixtures` — reload region fixtures, then relink centroids
+
+SNOW-1674. Loads `apps/regions/fixtures/eaws_<CC>.json` for each country
+named (`CH`, `AT`, `FR`, `IT`; none means all four), then runs
+`link_region_centroid_locations --commit`, because `loaddata` resets every
+centroid link it touches. A dry run (the default) reads each fixture and
+prints its object count per model; `--commit` loads and relinks. Tallies
+`fixtures` and `objects`. Exits non-zero when the relink fails.
+`mcp_runnable`: four fixtures load in under a minute. Exempt from rule 5:
+the unit of work is a fixture file, not a queryset row.
+
+```bash
+uv run python manage.py load_region_fixtures                 # preview all four
+uv run python manage.py load_region_fixtures AT IT --commit  # reload and relink
+```
 
 **Resorts are not a fixture at all.** They are described by one file,
 `apps/regions/data/resorts.tsv`, applied by `import_resorts` and written
@@ -642,7 +660,9 @@ uv run python manage.py compute_basemap_download
 uv run python manage.py compute_basemap_download --commit
 ```
 
-Read-only by default; `--commit` is the only flag.
+Read-only by default; `--commit` is the only flag. `mcp_runnable` (SNOW-1674):
+offline geometry over ~1,500 regions, done in well under a minute, so a
+release can name it as a `Deploy-Step:`.
 
 ### `export_supported_area` — the 3-D elevation copy's coverage as GeoJSON
 

@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, auto-release after staging smoke test, release App, cut-release, Deploy-Step, CalVer
 status: current
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-14
 ---
 
 # Deployment / path-to-live
@@ -601,6 +601,20 @@ convention, not a dependency: the instance rebuild builds from the
 service's stored CAAML (`SourceBulletin.caaml`, SNOW-1337), never from the
 service's model, and the two write different tables
 ([why](decisions/day-ratings-are-recomputed-inside-each-rebuild-task.md)).
+
+**Withdrawing a step.** A trailer cannot be edited once its commit has
+merged. When a step turns out to be wrong — SNOW-1674's case was a bare
+`loaddata`, which the ops MCP server cannot run, so the release's own guard
+test refused it — a later commit names it exactly in a `Deploy-Step-Drop:`
+trailer and adds its replacement:
+
+```
+Deploy-Step-Drop: loaddata eaws_AT eaws_IT
+Deploy-Step: load_region_fixtures AT IT --commit
+```
+
+`cut-release` removes every dropped step from both the PR body and
+`DEPLOY_STEPS`, wherever in the range it was named.
 
 **The examples, once per environment.** The example route (SNOW-1230) and
 the example trip (SNOW-1604) are user data, never synced between
