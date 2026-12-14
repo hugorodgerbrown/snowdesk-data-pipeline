@@ -65,12 +65,19 @@ SENTINELS_DIR = Path(__file__).resolve().parent
 # ---------------------------------------------------------------------------
 
 
+#: A dict key that is an EAWS region id (``AT-05-11``, ``IT-32-BZ``). ALBINA's
+#: ``tendencyProgression.dangerRatings`` is keyed by micro-region (SNOW-1458);
+#: like a list index, the key names an occurrence, not a field.
+_REGION_KEY = re.compile(r"^[A-Z]{2}(?:-[A-Za-z0-9]+)+$")
+
+
 def _walk(node: Any, prefix: str) -> Iterator[tuple[str, Any]]:
     """Yield ``(path, leaf_value)`` pairs for every scalar under *node*.
 
     Empty dicts and empty lists yield nothing: they carry no value, so
     there is nothing a page could be expected to show and nothing for a
-    reviewer to make a decision about.
+    reviewer to make a decision about. A key that is a region id collapses
+    to ``{region}``.
 
     Args:
         node: The current subtree — dict, list, or scalar.
@@ -82,7 +89,8 @@ def _walk(node: Any, prefix: str) -> Iterator[tuple[str, Any]]:
     """
     if isinstance(node, dict):
         for key, value in node.items():
-            yield from _walk(value, f"{prefix}.{key}" if prefix else key)
+            name = "{region}" if _REGION_KEY.match(key) else key
+            yield from _walk(value, f"{prefix}.{name}" if prefix else name)
     elif isinstance(node, list):
         for value in node:
             yield from _walk(value, f"{prefix}[]")
@@ -700,9 +708,20 @@ RENDERED: dict[str, Rendered] = {
     "dangerRatings[].validTimePeriod": Rendered(
         time_period_label(), "Problem card title bar (SNOW-1234)"
     ),
+    "highlights": Rendered(
+        literal(),
+        "Key message section above the avalanche activity section (SNOW-1458)",
+    ),
     "nextUpdate": Rendered(timestamp(), "Metadata strip, Next update cell"),
     "publicationTime": Rendered(timestamp(), "Metadata strip, Issued cell"),
     "snowpackStructure.comment": Rendered(prose(), "Snowpack collapsible panel"),
+    "source.provider.name": Rendered(
+        literal(),
+        "Metadata strip, Source cell: the warning service that wrote an ALBINA "
+        "bulletin (SNOW-1458). Read from ALBINA_SERVICE_LINKS by the region's "
+        "major region, which holds the same name the payload gives, so the "
+        "credit reads the same whether or not the payload carries it.",
+    ),
     "tendency[].comment": Rendered(prose(), "Outlook collapsible panel"),
     "tendency[].highlights": Rendered(literal(), "Outlook block prose"),
     "tendency[].tendencyType": Rendered(
@@ -729,6 +748,15 @@ _CH_WEATHER_REASON = (
     "snow, snowfall limit, temperatures over three periods); until that "
     "ticket decides how it reaches a reader, the reader gets the same "
     "days in prose through weatherReview.comment, which is rendered."
+)
+
+
+#: Why ALBINA's tendency progression is excluded (SNOW-1458).
+_ALBINA_PROGRESSION_REASON = (
+    "The past week's danger levels per micro-region, which avalanche.report "
+    "draws as a trend. Snowdesk shows the same history from the day ratings "
+    "it stored on each of those days (the bulletin page's season sheet), so "
+    "the payload's copy of it is not read."
 )
 
 
@@ -760,6 +788,12 @@ EXCLUDED: dict[str, Excluded] = {
         "validity window and the URL (target_day_for_valid_from) rather "
         "than read from here — the page has one answer for which day it "
         "is showing and does not take a second one from the payload."
+    ),
+    "customData.ALBINA.tendencyProgression.dangerRatings.{region}[]": Excluded(
+        _ALBINA_PROGRESSION_REASON
+    ),
+    "customData.ALBINA.tendencyProgression.dates[]": Excluded(
+        _ALBINA_PROGRESSION_REASON
     ),
     "customData.CH.weather[].newSnow[].elevationM": Excluded(_CH_WEATHER_REASON),
     "customData.CH.weather[].newSnow[].precipitationType": Excluded(_CH_WEATHER_REASON),
@@ -920,6 +954,11 @@ EXCLUDED: dict[str, Excluded] = {
         "The list of regions this bulletin is served under. It is a "
         "routing key: each region gets its own page, and a reader on one "
         "of them has no use for the other ninety-nine."
+    ),
+    "source.provider.website": Excluded(
+        "The warning service's website. The Source cell links the service's "
+        "name to it (ALBINA_SERVICE_LINKS, SNOW-1458), so it is the link's "
+        "target, not text a reader reads."
     ),
     "tendency[].validTime.startTime": Excluded(
         "When the outlook window opens, which is the end of the bulletin's "

@@ -6,13 +6,16 @@ avalanche-service states and produces a Django fixture with one L1
 entries per state file.
 
 Source files (vendored under reference_data/eaws/micro-regions/):
-    AT-02_micro-regions.geojson.json  — Niederösterreich / Steiermark
-    AT-03_micro-regions.geojson.json  — Oberösterreich
-    AT-04_micro-regions.geojson.json  — Salzburg (city region)
-    AT-05_micro-regions.geojson.json  — Salzburg (alpine)
-    AT-06_micro-regions.geojson.json  — Kärnten
-    AT-07_micro-regions.geojson.json  — Tirol
+    AT-02_micro-regions.geojson.json  — Kärnten (Carinthia)
+    AT-03_micro-regions.geojson.json  — Niederösterreich (Lower Austria)
+    AT-04_micro-regions.geojson.json  — Oberösterreich (Upper Austria)
+    AT-05_micro-regions.geojson.json  — Salzburg
+    AT-06_micro-regions.geojson.json  — Steiermark (Styria)
+    AT-07_micro-regions.geojson.json  — Tirol (Tyrol)
     AT-08_micro-regions.geojson.json  — Vorarlberg
+
+Each file keeps every dated version of a micro-region; the builder reads
+the version in force (``current_features``, SNOW-1458).
 
 L1 / L2 / L4 hierarchy derived from EAWS feature IDs:
     L1: one MajorRegion per source file, prefix = the state code

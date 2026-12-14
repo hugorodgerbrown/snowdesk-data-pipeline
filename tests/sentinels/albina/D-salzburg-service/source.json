@@ -1,0 +1,114 @@
+{
+  "avalancheActivity": {
+    "comment": "Fresh drift snow can be triggered by individual winter sports enthusiasts as snow slabs in some places on north-west, east and south-facing slopes from the tree line onwards, and can reach a moderate size.\nTake particular care in gullies, hollows and behind terrain edges. The hazardous areas are difficult to spot.",
+    "highlights": "Be aware of fresh drift snow"
+  },
+  "avalancheProblems": [
+    {
+      "aspects": [
+        "E",
+        "S",
+        "SE",
+        "NW",
+        "N",
+        "NE"
+      ],
+      "avalancheSize": 2,
+      "customData": {
+        "ALBINA": {
+          "avalancheType": "slab"
+        }
+      },
+      "dangerRatingValue": "moderate",
+      "elevation": {
+        "lowerBound": "treeline"
+      },
+      "frequency": "some",
+      "problemType": "wind_slab",
+      "snowpackStability": "poor",
+      "validTimePeriod": "all_day"
+    }
+  ],
+  "bulletinID": "c3de1c93-6634-4ae8-a82d-34ea31e9a67c",
+  "customData": {
+    "ALBINA": {
+      "mainDate": "2026-12-13",
+      "tendencyProgression": {
+        "dangerRatings": {
+          "AT-05-01": [
+            "low",
+            "low",
+            "low",
+            "low",
+            "moderate",
+            "moderate",
+            "moderate"
+          ]
+        },
+        "dates": [
+          "2026-12-06",
+          "2026-12-07",
+          "2026-12-08",
+          "2026-12-09",
+          "2026-12-10",
+          "2026-12-11",
+          "2026-12-12"
+        ]
+      }
+    },
+    "LWD_Tyrol": {
+      "dangerPatterns": []
+    }
+  },
+  "dangerRatings": [
+    {
+      "elevation": {
+        "upperBound": "treeline"
+      },
+      "mainValue": "low",
+      "validTimePeriod": "all_day"
+    },
+    {
+      "elevation": {
+        "lowerBound": "treeline"
+      },
+      "mainValue": "moderate",
+      "validTimePeriod": "all_day"
+    }
+  ],
+  "lang": "en",
+  "publicationTime": "2026-12-12T16:00:00+00:00",
+  "regions": [
+    {
+      "name": "Nock Mountains",
+      "regionID": "AT-05-01"
+    }
+  ],
+  "snowpackStructure": {
+    "comment": "A few centimetres of fresh snow will fall this afternoon. Beneath the fresh and drifted snow, there is a widespread, distinct weak layer consisting of angular crystals and hoar frost. The bond between the drifted/fresh snow and the old snow surface is poor. The bond is also poor in places between the layers of fresh and drift snow."
+  },
+  "source": {
+    "provider": {
+      "name": "LWD Salzburg",
+      "website": "https://lawine.salzburg.at/en"
+    }
+  },
+  "tendency": [
+    {
+      "highlights": "Little change – watch out for fresh drift snow (unfavourable snowpack structure).",
+      "tendencyType": "steady",
+      "validTime": {
+        "endTime": "2026-12-14T16:00:00+00:00",
+        "startTime": "2026-12-13T16:00:00+00:00"
+      }
+    }
+  ],
+  "unscheduled": false,
+  "validTime": {
+    "endTime": "2026-12-13T16:00:00+00:00",
+    "startTime": "2026-12-12T16:00:00+00:00"
+  },
+  "weatherForecast": {
+    "comment": "The night leading into Sunday will be mostly clear, with little cloud and largely dry conditions. \nOn Sunday, there will initially be some clear spells, but the clouds will soon thicken. From midday onwards, precipitation will spread in from the north-west, with the snow line rising to around 1,300 metres by the evening. A brisk north-westerly wind will continue to blow. Temperatures will rise at all altitudes – at 2,000 m: -3 to 0 degrees; at 3,000 m: around -8 degrees."
+  }
+}

@@ -1258,11 +1258,11 @@ class TestComputeDayCharacterRoundTrip:
 
 
 class TestRenderModelVersion:
-    """Tests that RENDER_MODEL_VERSION and built version are both 10."""
+    """Tests that RENDER_MODEL_VERSION and built version are both 12."""
 
     def test_constant_is_current(self) -> None:
         """RENDER_MODEL_VERSION constant equals the current version."""
-        assert RENDER_MODEL_VERSION == 11
+        assert RENDER_MODEL_VERSION == 12
 
     def test_build_render_model_returns_current_version(self) -> None:
         """build_render_model returns a dict with the current version."""
@@ -1629,7 +1629,23 @@ class TestBuildProseHappyPath:
             "tendency",
             "avalanche_activity",
             "tendency_lead",
+            "highlights",
         }
+
+    def test_highlights_read_from_the_top_level_key(self) -> None:
+        """The bulletin's top-level highlights become prose.highlights (v12)."""
+        props = {
+            **_load_sample("sample_variable_day.json"),
+            "highlights": "  The danger of wet avalanches will increase.  ",
+        }
+        prose = _build_prose(props)
+        assert prose["highlights"] == "The danger of wet avalanches will increase."
+
+    @pytest.mark.parametrize("value", [None, "", "   "])
+    def test_highlights_absent_or_blank_is_none(self, value: str | None) -> None:
+        """No top-level highlights, or a blank one, is None."""
+        props = {**_load_sample("sample_variable_day.json"), "highlights": value}
+        assert _build_prose(props)["highlights"] is None
 
     def test_snowpack_structure_is_html_string(self) -> None:
         """snowpack_structure is a non-empty HTML string."""

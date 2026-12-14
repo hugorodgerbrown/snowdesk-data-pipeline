@@ -11,12 +11,12 @@ Contains two mirrors:
 
 ``albina_mirror``
     Replays ``apps/bulletins/local_mirrors/albina_archive.ndjson`` with the
-    same per-date, per-region URL shape as the ALBINA CDN:
-    ``/<date>/<date>_<region>_en_CAAMLv6.json``. Returns bulletins whose
-    ``customData.ALBINA.mainDate`` matches ``date_str`` and which cover at
-    least one region whose prefix matches ``region``. Returns an empty JSON
-    array when no matching bulletins are found (same semantics as a CDN
-    404 gap).
+    same per-date, per-region URL shape as the ALBINA EAWS feed:
+    ``/<date>/<date>-<region>.json``. Returns a ``{"bulletins": [...]}``
+    envelope of the bulletins whose ``customData.ALBINA.mainDate`` matches
+    ``date_str`` and which cover at least one region whose prefix matches
+    ``region``. The envelope is empty when nothing matches (same semantics
+    as a feed 404 gap).
 
 Both views are wired up only when ``settings.DEBUG`` is true (see
 ``config/urls.py``); production never imports this module. Companion
@@ -99,19 +99,19 @@ def _read_albina_archive(path: Path) -> list[dict]:
 
 def albina_mirror(request: HttpRequest, date_str: str, region: str) -> JsonResponse:
     """
-    Replay ``albina_archive.ndjson`` in the same shape as the ALBINA CDN.
+    Replay ``albina_archive.ndjson`` in the same shape as the EAWS feed.
 
-    URL pattern: ``/dev/albina-mirror/<date>/<date>_<region>_en_CAAMLv6.json``
+    URL pattern: ``/dev/albina-mirror/<date>/<date>-<region>.json``
 
     Returns the subset of bulletins from the archive whose
     ``customData.ALBINA.mainDate`` equals ``date_str`` and which cover at
     least one region whose ``regionID`` starts with the requested ``region``
     prefix (e.g. ``"AT-07"`` matches ``"AT-07-01"``, ``"AT-07-02"`` etc.).
 
-    Returns an empty JSON array when no matching bulletins are found —
-    same semantics as a CDN 404 gap, but without a real 404 status so the
+    Returns an empty envelope when no matching bulletins are found —
+    same semantics as a feed 404 gap, but without a real 404 status so the
     fetcher's 404-tolerance path is not triggered (the fetcher treats an
-    empty array as "no data for this slot", which is the intended dev
+    empty list as "no data for this slot", which is the intended dev
     behaviour).
 
     Returns a 400 JSON response when ``date_str`` is not a valid ISO date.
@@ -122,7 +122,8 @@ def albina_mirror(request: HttpRequest, date_str: str, region: str) -> JsonRespo
         region: ALBINA region code extracted from the URL (e.g. ``"AT-07"``).
 
     Returns:
-        A ``JsonResponse`` with a flat JSON array of matching bulletin dicts.
+        A ``JsonResponse`` with a ``{"bulletins": [...]}`` envelope of the
+        matching bulletin dicts, the shape the EAWS feed serves.
 
     """
     try:
@@ -149,4 +150,4 @@ def albina_mirror(request: HttpRequest, date_str: str, region: str) -> JsonRespo
         len(matching),
         len(archive),
     )
-    return JsonResponse(matching, safe=False)
+    return JsonResponse({"bulletins": matching})

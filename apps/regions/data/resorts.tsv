@@ -326,7 +326,7 @@ c523ab33-aefd-5708-8f57-e53c29138d02	Vars	RESORT	CORE			FR-21	44.57357	6.68131		
 caf5ee17-0f66-582f-854c-f86e00e78e80	Alleghe	RESORT	CORE			IT-34-BL-01	46.40754	12.02401																IMPORT		true	false
 7affaf14-18ab-569e-a55e-6e3460f7bf47	Aprica	RESORT	CORE			IT-25-SO-04	46.15375	10.15633																IMPORT		true	false
 a3440328-5115-5d99-93a5-109399f39fd2	Arabba	RESORT	CORE			IT-34-BL-01	46.49688	11.87439																IMPORT		true	false
-f471ddd9-2639-595f-84fd-a365dc7146bd	Bardonecchia	RESORT	CORE			IT-21-TO-02	45.075	6.70095																IMPORT		true	false
+f471ddd9-2639-595f-84fd-a365dc7146bd	Bardonecchia	RESORT	CORE			IT-21-TO-03	45.075	6.70095																IMPORT		true	false
 a5f68949-62ae-5df8-9f9e-7572485623ba	Bormio	RESORT	CORE			IT-25-SO-03	46.46592	10.37107																IMPORT		true	false
 66987b20-336c-59ee-89d6-d96089dac4d9	Canazei	RESORT	CORE			IT-32-TN-16	46.47521	11.76961																IMPORT		true	false
 f1e6914d-11ca-5c3f-b2f4-8ad2b63a9e14	Cervinia	RESORT	CORE			IT-23-AO-20	45.93589	7.63291	Breuil-Cervinia															IMPORT		true	false
@@ -337,7 +337,7 @@ c52291d1-06aa-5294-a879-c3c6f9f5e611	Cogne	RESORT	CORE			IT-23-AO-12	45.608	7.35
 7bebe40a-4a39-535b-ac55-9cfbccddda63	Courmayeur	RESORT	CORE			IT-23-AO-14	45.79157	6.97081																IMPORT		true	false
 d5bf0877-a3ac-5af7-b6ba-dfae2f7db00a	Gressoney	RESORT	CORE			IT-23-AO-08	45.82872	7.82376	Gressoney-La-Trinité															IMPORT		true	false
 b4c3688b-bef2-594a-bc52-5ba0f2d41cda	La Thuile	RESORT	CORE			IT-23-AO-15	45.71209	6.94764																IMPORT		true	false
-085ba37a-d25f-5827-bf6e-3559a93d8b68	Limone Piemonte	RESORT	CORE			IT-21-CN-04	44.20076	7.58089																IMPORT		true	false
+085ba37a-d25f-5827-bf6e-3559a93d8b68	Limone Piemonte	RESORT	CORE			IT-21-CN-02	44.20076	7.58089																IMPORT		true	false
 ded4399a-f62e-5192-8552-bdec8cf4ac3e	Livigno	RESORT	CORE			IT-25-SO-03	46.53315	10.13366																IMPORT		true	false
 661c5a08-d512-5e43-8980-936196cbc7f6	Macugnaga	RESORT	CORE			IT-21-VB-01	45.96934	7.96242																IMPORT		true	false
 94d10d25-29e3-556f-9607-297dd25901d7	Madesimo	RESORT	CORE			IT-25-SO-01	46.43724	9.35881																IMPORT		true	false
@@ -350,11 +350,11 @@ f24bee26-e650-55fc-8d01-f22664cb610c	Ponte di Legno	RESORT	CORE			IT-25-BS-01	46
 3b2cc807-037d-5c87-bfbb-efa7118fb249	San Martino di Castrozza	RESORT	CORE			IT-32-TN-13	46.26221	11.80344																IMPORT		true	false
 09454b55-52c7-5efc-b79c-c41468a300d7	Santa Caterina di Valfurva	RESORT	CORE			IT-25-SO-03	46.41488	10.49066																IMPORT		true	false
 c978751f-4235-5a03-9bec-c69eb097e4f2	Sappada	RESORT	CORE			IT-36-UD-01	46.56715	12.69184																IMPORT		true	false
-f4019109-5d00-5d7d-8cf6-d639a721d715	Sauze d'Oulx	RESORT	CORE			IT-21-TO-02	45.02571	6.8557																IMPORT		true	false
+f4019109-5d00-5d7d-8cf6-d639a721d715	Sauze d'Oulx	RESORT	CORE			IT-21-TO-03	45.02571	6.8557																IMPORT		true	false
 40d18a2f-b9e8-598d-bfe4-19587516c15c	Sella Nevea	RESORT	CORE			IT-36-UD-04	46.38946	13.47507																IMPORT		true	false
 4c55d9ad-442f-5b2d-bb93-36c1cb89da78	Selva	RESORT	CORE			IT-32-BZ-18-02	46.55725	11.75675	Wolkenstein															IMPORT		true	false
 2a20234b-da7b-5a1c-bede-d0fbb3e170c8	Sesto	RESORT	CORE			IT-32-BZ-20	46.70048	12.35257	Sexten															IMPORT		true	false
-ee24d45b-7755-5e16-8d9d-082583dd13fd	Sestriere	RESORT	CORE			IT-21-TO-02	44.9579	6.87673																IMPORT		true	false
+ee24d45b-7755-5e16-8d9d-082583dd13fd	Sestriere	RESORT	CORE			IT-21-TO-03	44.9579	6.87673																IMPORT		true	false
 8c051f12-d59e-577f-9720-8587c480c1a9	Solda	RESORT	CORE			IT-32-BZ-14	46.52242	10.59035	Sulden															IMPORT		true	false
 98965c69-7c3d-54a8-81e6-65d06e1b58e4	Tarvisio	RESORT	CORE			IT-36-UD-03	46.50492	13.57564																IMPORT		true	false
 5c9aed9e-7559-51e3-9c03-961b942a8297	Valtournenche	RESORT	CORE			IT-23-AO-24	45.88029	7.6248																IMPORT		true	false

@@ -9,7 +9,7 @@ pipelines that consume them are tested in tests/bulletins/services/
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -270,21 +270,85 @@ class TestAlbinaWalk:
             requests.HTTPError("500"),
             [bulletin],
             [bulletin, {"bulletinID": ""}],
+            [],
+            [],
+            [],
         ]
         stats = FetchStats()
         items = list(
             fetch_bulletins(
-                PROVIDER_ALBINA, DAY, DAY, regions=("A", "B", "C"), stats=stats
+                PROVIDER_ALBINA,
+                DAY,
+                DAY,
+                regions=("AT-05", "AT-07", "IT-32-TN"),
+                stats=stats,
             )
         )
         assert items[0] == FetchOutcome(OUTCOME_FAILED)
         assert isinstance(items[1], NormalisedBulletin)
-        assert "region=B" in items[1].pdf_url()
+        assert "region=AT-07" in items[1].pdf_url()
         assert items[2:] == [
             FetchOutcome(OUTCOME_DUPLICATE),
             FetchOutcome(OUTCOME_SKIPPED),
         ]
-        assert stats.requests == 3
+        assert stats.requests == 6
+
+    @patch("apps.ingest.sources.albina.fetch_albina_for_date")
+    def test_the_next_days_file_is_visited(self, fetch: MagicMock) -> None:
+        """Tonight's bulletin for tomorrow, filed under tomorrow, is kept.
+
+        The EAWS feed files a bulletin under the date it is valid for, so
+        the walk reads the file for the day after its window; a bulletin
+        that file holds but which was issued after the window is skipped.
+        """
+        tonight = _raw("tonight", "2026-01-15T16:00:00Z")
+        later = _raw("later", "2026-01-16T16:00:00Z")
+        fetch.side_effect = [[], [tonight, later]]
+
+        items = list(fetch_bulletins(PROVIDER_ALBINA, DAY, DAY, regions=("AT-05",)))
+
+        assert [call.args[0] for call in fetch.call_args_list] == [
+            DAY,
+            DAY + timedelta(days=1),
+        ]
+        assert isinstance(items[0], NormalisedBulletin)
+        assert items[0].bulletin_id == "tonight"
+        assert items[0].pdf_url() == ""
+        assert items[1] == FetchOutcome(OUTCOME_SKIPPED)
+
+    @patch("apps.ingest.sources.albina.fetch_albina_for_date")
+    def test_a_joint_bulletin_is_yielded_from_tyrol_and_repeated_in_carinthia(
+        self, fetch: MagicMock
+    ) -> None:
+        """A joint EUREGIO bulletin is kept once, from the AT-07 slot.
+
+        The EAWS feed publishes a bulletin covering Tyrol and Carinthia in
+        both region files. ``ALBINA_REGIONS`` lists AT-07 before AT-02, so
+        the Tyrol copy is yielded and the Carinthia copy is a duplicate.
+        """
+        joint = _raw("joint", "2026-01-15T16:00:00Z")
+        joint["regions"] = [
+            {"regionID": "AT-07-01", "name": "Allgäu Alps"},
+            {"regionID": "AT-02-01", "name": "Lienz Dolomites"},
+        ]
+        files = {("AT-07", DAY): [joint], ("AT-02", DAY): [dict(joint)]}
+
+        def _file(day: date, region: str, base_url: str | None = None) -> list[Any]:
+            """Return the region's file for ``day``; every other slot is empty."""
+            return files.get((region, day), [])
+
+        fetch.side_effect = _file
+        stats = FetchStats()
+
+        items = list(fetch_bulletins(PROVIDER_ALBINA, DAY, DAY, stats=stats))
+
+        assert len(items) == 2
+        assert isinstance(items[0], NormalisedBulletin)
+        assert items[0].bulletin_id == "joint"
+        assert "region=AT-07" in items[0].pdf_url()
+        assert items[1] == FetchOutcome(OUTCOME_DUPLICATE)
+        slots = [(call.args[1], call.args[0]) for call in fetch.call_args_list]
+        assert slots.index(("AT-07", DAY)) < slots.index(("AT-02", DAY))
 
 
 class TestMeteofranceWalk:

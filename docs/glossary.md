@@ -2,7 +2,7 @@
 name: glossary
 description: Domain term → code symbol map — CAAML, DPBRA, massif, Bulletin/RegionBulletin, render model, day rating, sentinels, Location, Weather
 status: current
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-13
 ---
 
 # Glossary — domain terms to code symbols
@@ -20,7 +20,8 @@ a code symbol. What each thing *is* and how it relates to the others is in
 | CAAML | Open avalanche-bulletin interchange standard ("CAA Markup Language"); this project consumes **CAAML v6 JSON** | consumed throughout `apps/bulletins/` |
 | SLF | Swiss Institute for Snow and Avalanche Research — primary provider | `apps/bulletins/services/slf_fetcher.py` |
 | Tendency bulletin | SLF's reduced next-day bulletin (CAAML v5), valid from 24 h after it is published; held back from ingest until it has its own surface (SNOW-1436, SNOW-999) | `is_slf_tendency` in `apps/ingest/normalise/slf.py`; `OUTCOME_SKIPPED_TENDENCY` in `apps/ingest/runs.py` |
-| ALBINA | EUREGIO (Tyrol/South Tyrol/Trentino) avalanche service | `apps/bulletins/services/albina_fetcher.py` |
+| ALBINA | The avalanche.report system, and the source that reads its EAWS feed: since SNOW-1458 every Austrian and northern-Italian warning service, fourteen regions (until then the EUREGIO three, Tyrol, South Tyrol and Trentino) | `apps/bulletins/services/albina_fetcher.py`, `apps/ingest/sources/albina.py`, `ALBINA_REGIONS`; `docs/decisions/albina-reads-the-eaws-feed.md` |
+| Warning service | The body that writes a bulletin for its regions — LWD Salzburg, AINEVA Lombardia — named in the bulletin's `source.provider`. One source can carry several: ALBINA carries fourteen. The page credits an ALBINA bulletin to its service by the region's major region (SNOW-1458) | `ALBINA_SERVICE_LINKS`, `bulletin_source_link` in `apps/public/bulletin_panels.py` |
 | Météo-France | French provider; serves DPBRA XML, not CAAML | `apps/bulletins/services/meteofrance_fetcher.py` |
 | Ingest | The rehostable unit that fetches and normalises the providers' data, importing no other `apps.*` package; the rest of the project imports it only through its facade | `apps/ingest/`, facade `apps/ingest/public.py`, guard `tests/ingest/test_boundary.py`; `docs/decisions/ingestion-is-a-rehostable-unit.md` |
 | Ingest report | Staff view of what each scheduled feed pulled in over a window, each feed `ok`, `warn`, `red` or `off` (off-season); a red feed fails the hourly `check_ingest` | `apps/public/ingest_report.py` (`build_report`, `FEEDS`, `red_feeds`), `/_ingest/` |
@@ -31,7 +32,7 @@ a code symbol. What each thing *is* and how it relates to the others is in
 | Source bulletin | One bulletin as a provider published it, normalised to CAAML and kept by ingest; written only when its content hash changes, served by the bulletins data feed, and the row each `Bulletin` is applied from | `apps.ingest.models.SourceBulletin`, `content_hash`, `store_bulletin`; `apply_bulletin` / `apply_feed_item` in `apps/bulletins/services/apply.py` |
 | DPBRA | Météo-France's public avalanche-risk-bulletin product (XML, one document per massif) at `public-api.meteofrance.fr/public/DPBRA/v1/` | translated to CAAML v6 JSON by `apps/ingest/normalise/meteofrance/translator.py` |
 | Source | The provider a bulletin was ingested from, stored on the indexed `Bulletin.source` column and named by the `Bulletin.Source` TextChoices — `"SLF"`, `"ALBINA"`, `"METEOFRANCE"` (upper-cased by SNOW-582). Detected by the ingest service from the CAAML (`detect_source`) and filed from the feed item's `source` by `write_bulletin`, never read back out of `render_model["source"]` | `apps/bulletins/models.py` |
-| Fidelity | The rule that every field the provider published reaches a rendered surface, and anything excluded carries a written reason. One row per dotted CAAML path across the eleven sentinels | `tests/sentinels/fidelity.py` (`Rendered` / `Excluded`), checked by `bin/fidelity-lint` and `tests/sentinels/test_fidelity.py` |
+| Fidelity | The rule that every field the provider published reaches a rendered surface, and anything excluded carries a written reason. One row per dotted CAAML path across the thirteen sentinels | `tests/sentinels/fidelity.py` (`Rendered` / `Excluded`), checked by `bin/fidelity-lint` and `tests/sentinels/test_fidelity.py` |
 | GeoJSON Feature envelope | Raw bulletins are stored wrapped as `{type: "Feature", geometry: null, properties: <raw CAAML>}` | `upsert_bulletin()` in `apps/bulletins/services/slf_fetcher.py` (shared by all fetchers) |
 | EAWS | European Avalanche Warning Services — defines the region hierarchy and the 1–5 danger scale | `apps/regions/fixtures/eaws_{CH,AT,FR,IT}.json` |
 | BRA archive | Météo-France's open-data archive of every BRA issue on data.gouv.fr, XML and PDF filed by issue day; the source of every past French day (SNOW-1538) and of the committed `meteofrance_archive.ndjson` | `list_archive_day`, `fetch_archive_file` in `apps/ingest/sources/meteofrance.py`; `scripts/fetch_meteofrance_archive.py` |

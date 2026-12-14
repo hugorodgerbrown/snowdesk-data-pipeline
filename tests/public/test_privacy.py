@@ -203,3 +203,16 @@ class TestPrivacySharedTracks:
         text = _plain(client.get(reverse("public:privacy")).content.decode())
 
         assert "Effective 30 November 2026 · Version 1.8" in text
+
+
+@pytest.mark.django_db
+class TestPrivacyProviderCoverage:
+    """SNOW-1458: the policy names ALBINA's whole coverage."""
+
+    def test_albina_covers_austria_and_northern_italy(self, client: Client) -> None:
+        """Sections 1 and 5 name Austria and northern Italy, not the EUREGIO three."""
+        text = _plain(client.get(reverse("public:privacy")).content.decode())
+
+        assert "by ALBINA (avalanche.report) for Austria and northern Italy" in text
+        assert "bulletin data for Austria and northern Italy" in text
+        assert "Tyrol, South Tyrol and Trentino" not in text

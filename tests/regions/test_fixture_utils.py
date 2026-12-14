@@ -6,6 +6,7 @@ Covers the helper functions shared across the fixture-build commands
 build_italy_fixture, refresh_eaws_fixtures):
 
 * build_entries_from_eaws_dir
+* current_features
 * bbox_from_children
 * centre_from_children
 * boundary_from_children
@@ -47,7 +48,7 @@ class TestBuildEntriesFromEawsDir:
         """Output is L1 entries, then L2 entries, then L4 entries sorted by region_id."""
         from apps.regions.fixture_utils import build_entries_from_eaws_dir
 
-        _write_eaws_file(tmp_path, "AT-02", [{"id": "AT-02-01"}])
+        _write_eaws_file(tmp_path, "AT-02", [{"properties": {"id": "AT-02-01"}}])
 
         def build_code_entries(
             code: str,
@@ -149,6 +150,76 @@ class TestBuildEntriesFromEawsDir:
 
         assert entries == []
         assert invocations == []
+
+
+def _feature(region_id: str, start: str | None, end: str | None) -> dict[str, Any]:
+    """Return a dated EAWS feature whose geometry names its version."""
+    return {
+        "properties": {"id": region_id, "start_date": start, "end_date": end},
+        "geometry": {"type": "Point", "coordinates": [0, 0], "version": end},
+    }
+
+
+class TestCurrentFeatures:
+    """current_features keeps the version of each micro-region in force (SNOW-1458)."""
+
+    def test_the_version_in_force_wins_over_a_later_listed_retired_one(
+        self,
+    ) -> None:
+        """A retired outline listed after the current one does not replace it."""
+        from apps.regions.fixture_utils import current_features
+
+        current = _feature("AT-04-09", "2026-08-01", None)
+        retired = _feature("AT-04-09", None, "2026-08-01")
+
+        assert current_features([current, retired]) == [current]
+        assert current_features([retired, current]) == [current]
+
+    def test_the_latest_end_date_wins_when_none_is_in_force(self) -> None:
+        """With every version retired, the most recent one is kept."""
+        from apps.regions.fixture_utils import current_features
+
+        older = _feature("AT-02-04-01", None, "2022-10-01")
+        newer = _feature("AT-02-04-01", "2022-10-01", "2026-10-31")
+
+        assert current_features([newer, older]) == [newer]
+
+    def test_order_follows_first_appearance(self) -> None:
+        """Ids keep the order they first appear in, so fixtures diff cleanly."""
+        from apps.regions.fixture_utils import current_features
+
+        features = [
+            _feature("AT-03-01", None, "2026-08-01"),
+            _feature("AT-03-02", None, None),
+            _feature("AT-03-01-01", "2026-08-01", None),
+        ]
+
+        assert [f["properties"]["id"] for f in current_features(features)] == [
+            "AT-03-01",
+            "AT-03-02",
+            "AT-03-01-01",
+        ]
+
+    def test_build_entries_sees_one_feature_per_id(self, tmp_path: Path) -> None:
+        """build_entries_from_eaws_dir hands the builder the current versions."""
+        from apps.regions.fixture_utils import build_entries_from_eaws_dir
+
+        current = _feature("AT-04-09", "2026-08-01", None)
+        _write_eaws_file(
+            tmp_path, "AT-04", [current, _feature("AT-04-09", None, "2026-08-01")]
+        )
+        seen: list[list[dict[str, Any]]] = []
+
+        def build_code_entries(
+            code: str,
+            features: list[dict[str, Any]],
+        ) -> tuple[dict[str, Any], dict[str, dict[str, Any]], list[dict[str, Any]]]:
+            seen.append(features)
+            return ({"model": "regions.majorregion", "fields": {}}, {}, [])
+
+        build_entries_from_eaws_dir(tmp_path, ["AT-04"], build_code_entries, "test")
+
+        assert seen == [[current]]
 
 
 # ---------------------------------------------------------------------------

@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from apps.ingest.normalise.albina import albina_pdf_url
 
 
@@ -45,8 +47,8 @@ def _make_raw_bulletin(
 class TestAlbinaPdfUrl:
     """Tests for albina_pdf_url URL derivation (pure, no DB)."""
 
-    def test_euregio_region_produces_correct_url(self) -> None:
-        """EUREGIO region and English language produce the expected URL."""
+    def test_carinthia_produces_correct_url(self) -> None:
+        """Carinthia, which writes in ALBINA, gets the expected PDF URL."""
         raw = _make_raw_bulletin(
             validTime={
                 "startTime": "2025-11-30T16:00:00Z",
@@ -54,9 +56,9 @@ class TestAlbinaPdfUrl:
             },
             lang="en",
         )
-        url = albina_pdf_url(raw, "EUREGIO")
+        url = albina_pdf_url(raw, "AT-02")
         assert "date=2025-11-30T16%3A00%3A00Z" in url
-        assert "region=EUREGIO" in url
+        assert "region=AT-02" in url
         assert "lang=en" in url
         assert "grayscale=false" in url
         assert url.startswith("https://api.avalanche.report/albina/api/bulletins/pdf?")
@@ -97,3 +99,18 @@ class TestAlbinaPdfUrl:
         )
         url = albina_pdf_url(raw, "AT-07")
         assert "grayscale=false" in url
+
+    @pytest.mark.parametrize(
+        "region",
+        ["AT-03", "AT-04", "AT-05", "AT-06", "AT-08", "IT-21", "IT-23", "IT-25"]
+        + ["IT-34", "IT-36"],
+    )
+    def test_region_without_an_albina_pdf_gets_none(self, region: str) -> None:
+        """A service that does not write in ALBINA has no PDF to link."""
+        raw = _make_raw_bulletin(
+            validTime={
+                "startTime": "2026-12-12T16:00:00Z",
+                "endTime": "2026-12-13T16:00:00Z",
+            },
+        )
+        assert albina_pdf_url(raw, region) == ""

@@ -1,9 +1,10 @@
 r"""
 scripts/fetch_albina_archive.py — One-off season fetcher for ALBINA bulletins.
 
-Walks the ALBINA CDN at ``static.avalanche.report/bulletins/YYYY-MM-DD/``
-and pulls every ALBINA regional CAAMLv6 bulletin (AT-07, IT-32-BZ,
-IT-32-TN) for the date range, then writes one bulletin per line to
+Walks the ALBINA EAWS feed at ``static.avalanche.report/eaws_bulletins/YYYY-MM-DD/``
+and pulls every Austrian and northern-Italian CAAML v6 bulletin (the
+fourteen ``ALBINA_REGIONS``, SNOW-1458) for the date range, then writes one
+bulletin per line to
 ``apps/bulletins/local_mirrors/albina_archive.ndjson`` (ascending by
 ``validTime.startTime``).
 
@@ -47,15 +48,29 @@ DEFAULT_OUTPUT = (
     REPO_ROOT / "apps" / "bulletins" / "local_mirrors" / "albina_archive.ndjson"
 )
 
-# Regions Snowdesk has fixture coverage for. Pulling other ALBINA regions
-# (AT-02..AT-08, etc.) would 200 but the resulting bulletins would fail
-# ``upsert_bulletin`` with UnknownRegionError until fixtures are seeded.
-DEFAULT_REGIONS: tuple[str, ...] = ("AT-07", "IT-32-BZ", "IT-32-TN")
+# Every region the EAWS feed carries for Austria and northern Italy, as
+# ``settings.ALBINA_REGIONS`` (SNOW-1458).
+DEFAULT_REGIONS: tuple[str, ...] = (
+    "AT-07",
+    "IT-32-BZ",
+    "IT-32-TN",
+    "AT-02",
+    "AT-03",
+    "AT-04",
+    "AT-05",
+    "AT-06",
+    "AT-08",
+    "IT-21",
+    "IT-23",
+    "IT-25",
+    "IT-34",
+    "IT-36",
+)
 
 # Current Snowdesk season. Update before re-running for a future season.
 DEFAULT_START_DATE = date(2025, 11, 1)
 
-BASE_URL = "https://static.avalanche.report/bulletins"
+BASE_URL = "https://static.avalanche.report/eaws_bulletins"
 REQUEST_TIMEOUT = 30  # seconds
 REQUEST_DELAY = 0.3  # seconds between requests — courteous to ALBINA's CDN
 
@@ -96,7 +111,7 @@ def _fetch_day_region(
 
     """
     date_str = target_date.isoformat()
-    url = f"{BASE_URL}/{date_str}/{date_str}_{region}_en_CAAMLv6.json"
+    url = f"{BASE_URL}/{date_str}/{date_str}-{region}.json"
     try:
         response = session.get(url, timeout=REQUEST_TIMEOUT)
     except requests.RequestException as exc:

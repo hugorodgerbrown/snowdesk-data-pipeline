@@ -15,6 +15,9 @@ Covers the unified fetch_bulletins command introduced in SNOW-190:
   * SLF's 2026/27 per-region export end to end through --local-mirror
     (SNOW-998): the twelve-bulletin sentinel slice, its day ratings against
     the aggregated equivalent, and a stale region failing one record.
+  * ALBINA's EAWS feed end to end through --local-mirror (SNOW-1458): one
+    winter day of the committed archive rates every micro-region the
+    eleven non-EUREGIO services name.
 """
 
 import json
@@ -33,7 +36,7 @@ from django.core.management.base import CommandError
 from django.test import RequestFactory, override_settings
 from freezegun import freeze_time
 
-from apps.bulletins.dev_views import slf_mirror
+from apps.bulletins.dev_views import albina_mirror, slf_mirror
 from apps.bulletins.management.commands.fetch_bulletins import (
     Command as FetchBulletinsCommand,
 )
@@ -1734,3 +1737,126 @@ class TestFetchBulletinsMeteofranceArchive:
         assert run.status == PipelineRun.Status.SUCCESS
         assert run.records_failed == 0
         assert not Bulletin.objects.exists()
+
+
+# ---------------------------------------------------------------------------
+# ALBINA's EAWS feed through --local-mirror (SNOW-1458)
+# ---------------------------------------------------------------------------
+
+_ALBINA_MIRROR_URL = "http://testserver/dev/albina-mirror"
+# A winter day on which all eleven services issue inside the run's window.
+# Not every day does: the archive keeps a bulletin's last version, so a
+# service that re-issued the next morning (Vorarlberg on 2026-02-11, say)
+# has nothing issued on the day before.
+_ALBINA_DAY = "2026-02-11"
+_ALBINA_NEXT_DAY = "2026-02-12"
+# The services that write their bulletins in ALBINA itself; every other
+# provider in the archive is one of the eleven the EAWS feed added.
+_EUREGIO_SERVICES = frozenset(
+    {"LWD Tirol", "AINEVA Provinz Bozen / Provincia Bolzano", "AINEVA Trentino"}
+)
+
+
+def _albina_archive_days(*days: str) -> list[dict[str, Any]]:
+    """Return the committed ALBINA archive's bulletins for ``days``."""
+    from django.conf import settings
+
+    kept: list[dict[str, Any]] = []
+    with Path(settings.ALBINA_ARCHIVE_PATH).open(encoding="utf-8") as archive:
+        for line in archive:
+            if not line.strip():
+                continue
+            bulletin = json.loads(line)
+            main_date = (bulletin.get("customData") or {}).get("ALBINA", {})
+            if main_date.get("mainDate") in days:
+                kept.append(bulletin)
+    return kept
+
+
+def _get_from_albina_mirror(url: str, timeout: int) -> _MirrorResponse:
+    """Route ``requests.get`` into ``dev_views.albina_mirror``.
+
+    The mirror is mounted only under DEBUG, so the view is called directly
+    with the date and region parsed out of the EAWS-feed URL the source
+    built.
+
+    Args:
+        url: ``{mirror}/{date}/{date}-{region}.json``.
+        timeout: Ignored.
+
+    Returns:
+        A response-like object carrying the mirror's envelope.
+
+    """
+    assert url.startswith(f"{_ALBINA_MIRROR_URL}/"), url
+    date_str, filename = url.removeprefix(f"{_ALBINA_MIRROR_URL}/").split("/")
+    region = filename.removeprefix(f"{date_str}-").removesuffix(".json")
+    response = albina_mirror(RequestFactory().get("/"), date_str, region)
+    return _MirrorResponse(response.content, response.status_code)
+
+
+@pytest.mark.django_db
+class TestFetchBulletinsAlbinaEawsMirror:
+    """SNOW-1458: one winter day of the EAWS feed, through the real path."""
+
+    def test_every_region_the_eleven_services_name_is_rated(
+        self, tmp_path: Path
+    ) -> None:
+        """A one-day run rates every region the non-EUREGIO services name.
+
+        The archive's two files the walk reads (the day and the day after)
+        are replayed through the mirror. Every micro-region in them is
+        created so that no bulletin fails for want of one; then each region
+        named by a bulletin from the eleven services the EAWS feed added,
+        issued inside the run's window, has a rated RegionDayRating.
+        """
+        bulletins = _albina_archive_days(_ALBINA_DAY, _ALBINA_NEXT_DAY)
+        archive = _write_archive(tmp_path / "albina.ndjson", bulletins)
+        names: dict[str, str] = {}
+        for bulletin in bulletins:
+            for region in bulletin["regions"]:
+                names[region["regionID"]] = region["name"]
+        for region_id, name in names.items():
+            MicroRegionFactory.create(region_id=region_id, name=name)
+
+        in_window = [
+            b for b in bulletins if b["publicationTime"].startswith(_ALBINA_DAY)
+        ]
+        services = {b["source"]["provider"]["name"] for b in in_window}
+        eleven = services - _EUREGIO_SERVICES
+        assert len(eleven) == 11, sorted(eleven)
+        expected = {
+            region["regionID"]
+            for b in in_window
+            if b["source"]["provider"]["name"] in eleven
+            for region in b["regions"]
+        }
+
+        with (
+            override_settings(
+                ALBINA_ARCHIVE_PATH=archive,
+                ALBINA_API_LOCAL_MIRROR_URL=_ALBINA_MIRROR_URL,
+            ),
+            patch(
+                "apps.ingest.sources.albina.requests.get",
+                side_effect=_get_from_albina_mirror,
+            ),
+        ):
+            call_command(
+                "fetch_bulletins",
+                "--source",
+                "albina",
+                "--local-mirror",
+                "--date",
+                _ALBINA_DAY,
+                "--commit",
+                stdout=StringIO(),
+            )
+
+        run = PipelineRun.objects.get()
+        assert run.status == PipelineRun.Status.SUCCESS
+        assert run.records_failed == 0
+        rated = set(
+            RegionDayRating.objects.rated().values_list("region__region_id", flat=True)
+        )
+        assert expected - rated == set()

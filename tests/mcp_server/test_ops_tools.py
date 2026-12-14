@@ -406,6 +406,23 @@ class TestBulletinCoverage:
         assert slf["missing"] == ["CH-4112", "CH-4113"]
         assert "SLF 1/3 rated" in result["summary"]
 
+    def test_a_split_region_is_not_expected(self) -> None:
+        """SNOW-1458: a region replaced by finer ones is not reported missing."""
+        day = dt.date(2026, 12, 13)
+        major = MajorRegionFactory.create(prefix="AT-03", country="AT")
+        sub = SubRegionFactory.create(prefix="AT-03-01", major=major)
+        MicroRegionFactory.create(region_id="AT-03-01", subregion=sub)
+        first = MicroRegionFactory.create(region_id="AT-03-01-01", subregion=sub)
+        second = MicroRegionFactory.create(region_id="AT-03-01-02", subregion=sub)
+        RegionDayRatingFactory.create(region=first, date=day)
+        RegionDayRatingFactory.create(region=second, date=day)
+
+        result = ops_tools.bulletin_coverage(day)
+
+        albina = next(p for p in result["providers"] if p["source"] == "ALBINA")
+        assert (albina["expected"], albina["rated"]) == (2, 2)
+        assert albina["missing"] == []
+
     def test_full_coverage(self) -> None:
         """No regions means nothing is missing."""
         result = ops_tools.bulletin_coverage(dt.date(2026, 1, 15))

@@ -1382,3 +1382,18 @@ def test_the_footer_links_feedback_on_every_page(client: Client) -> None:
     html = client.get("/help/").content.decode()
     assert ">Help</a>" in html
     assert ">Feedback</a>" in html
+
+
+@pytest.mark.django_db
+class TestHelpOverviewCoverage:
+    """SNOW-1458: the overview topic names Austria and northern Italy."""
+
+    def test_albina_covers_austria_and_northern_italy(self, client: Client) -> None:
+        """The overview no longer limits ALBINA to Austria/EUREGIO."""
+        content = client.get(reverse("public:help")).content.decode()
+        start = content.index('data-testid="help-topic-overview"')
+        overview = _text(content[start : content.index("</details>", start)])
+
+        assert "ALBINA (Austria and northern Italy)" in overview
+        assert "Austria/EUREGIO" not in overview
+        assert "Tyrol, South Tyrol and Trentino" not in content

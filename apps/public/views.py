@@ -126,7 +126,6 @@ from apps.weather.services.resort_weather_request import request_resort_weather
 
 from . import competitor_matrix
 from .bulletin_panels import (
-    BULLETIN_SOURCE_LINKS,
     COUNTRY_NAMES,
     DANGER_ORDER,
     ELEVATION_LOWER,
@@ -134,6 +133,7 @@ from .bulletin_panels import (
     ElevationBounds,
     build_bulletin_body,
     build_resort_body,
+    bulletin_source_link,
     resolve_region_for_bulletin,
     resolve_selected_pick,
     resort_about_facts,
@@ -1714,8 +1714,8 @@ def serve_llms_txt(request: HttpRequest) -> HttpResponse:
         "# Snowdesk",
         "",
         "> Daily avalanche bulletins for the Alps — Switzerland (SLF / WSL",
-        "> Institute for Snow and Avalanche Research), Austria + South Tyrol +",
-        "> Trentino (ALBINA / EUREGIO avalanche.report), and France",
+        "> Institute for Snow and Avalanche Research), Austria and northern",
+        "> Italy (ALBINA avalanche.report), and France",
         "> (Météo-France). All providers normalised to CAAML v6 and rendered",
         "> per micro-region with danger ratings, avalanche problems, and",
         "> weather context. Bulletin pages carry schema.org JSON-LD; the",
@@ -2432,9 +2432,10 @@ def _build_structured_data(
         ``{{ structured_data_json|safe }}`` in a template.
 
     """
-    # Source organisation details (SLF / ALBINA / METEOFRANCE), from the
-    # row's own ``source`` column — its values are BULLETIN_SOURCE_LINKS' keys.
-    source_name, source_url = BULLETIN_SOURCE_LINKS.get(bulletin.source, ("", ""))
+    # Source organisation details, from the row's own ``source`` column: the
+    # warning service for an ALBINA bulletin (SNOW-1458), else SLF / ALBINA /
+    # METEOFRANCE from BULLETIN_SOURCE_LINKS — the same credit the page shows.
+    source_name, source_url = bulletin_source_link(bulletin.source, region)
 
     # Major-region name for spatialCoverage.containedInPlace.
     major = region.subregion.major if region.subregion else None

@@ -206,6 +206,23 @@ Context:
             {% endif %}
 
             {% comment %}
+                   SECTION 3a — Key message (SNOW-1458). The bulletin's
+                   top-level CAAML highlights, which some EAWS-feed services
+                   send on some days. Rendered when prose.highlights is set.
+            {% endcomment %}
+            {% if rm.prose.highlights %}
+                <section class="mb-4" data-testid="bulletin-highlights-section">
+                    {% translate "Key message" as key_message_label %}
+                    {% include "includes/_eyebrow.html" with text=key_message_label class_extra="mb-3" %}
+                    <div class="rounded-card border border-border bg-card px-4 py-4">
+                        <p class="text-sm font-semibold text-text-1" data-testid="bulletin-highlights">
+                            {{ rm.prose.highlights }}
+                        </p>
+                    </div>
+                </section>
+            {% endif %}
+
+            {% comment %}
                    SECTION 3b — Avalanche activity (ALBINA and Météo-France).
                    Rendered when prose.avalanche_activity carries non-empty
                    highlights or comment strings. Suppressed for SLF bulletins

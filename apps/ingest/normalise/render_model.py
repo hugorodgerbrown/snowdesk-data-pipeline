@@ -150,6 +150,13 @@ Version 11 changes (SNOW-1437):
     region SLF did not assess read as danger level 1.
   - ``day_character_key`` returns ``""`` (no character) for such a model.
 
+Version 12 changes (SNOW-1458):
+  - Added ``prose.highlights`` (str|None): the bulletin's top-level CAAML
+    ``highlights``, the forecaster's key message for the day. The EAWS
+    feed's AINEVA and Austrian services send it on some days; SLF has not
+    since 2023 and Météo-France never does, so it is ``None`` for them in
+    practice. Read for every provider, not dispatched per adapter.
+
 Also exposes ``compute_period_transition``, a pure function that inspects the
 ``danger.ratings`` list in a render model and derives a ``PeriodTransition``
 dataclass describing whether the day escalates, de-escalates, is flat-but-split,
@@ -195,7 +202,11 @@ logger = logging.getLogger(__name__)
 # Stored v10 models read as stale until production runs
 # ``rebuild_source_render_models --commit`` then ``rebuild_render_models
 # --commit`` (the Deploy-Step trailers on this change).
-RENDER_MODEL_VERSION: int = 11
+#
+# v12 (SNOW-1458): ``prose.highlights``, the bulletin's top-level key
+# message, which the EAWS feed's services send on some days. Stored v11
+# models are rebuilt the same way.
+RENDER_MODEL_VERSION: int = 12
 
 # The headline danger key of a bulletin that carries no valid rating — the
 # same value as ``RegionDayRating.Rating.NO_RATING`` (SNOW-1437).
@@ -1974,16 +1985,21 @@ def _build_prose(
     short editorial lead at ``tendency[0].highlights`` — a forecaster-authored
     one-liner. SLF and MeteoFrance always return ``None`` here.
 
+    And ``highlights`` (str|None): the bulletin's top-level ``highlights``,
+    the forecaster's key message for the day (SNOW-1458). Blank → ``None``.
+
     Args:
         properties: The CAAML properties dict.
         source: A provider code (``PROVIDER_*``).
 
     Returns:
         A prose dict with ``snowpack_structure``, ``weather_review``,
-        ``weather_forecast``, ``tendency``, ``avalanche_activity``, and
-        ``tendency_lead`` keys.
+        ``weather_forecast``, ``tendency``, ``avalanche_activity``,
+        ``tendency_lead`` and ``highlights`` keys.
 
     """
+    highlights: str | None = (properties.get("highlights") or "").strip() or None
+
     snowpack_structure: str | None = (properties.get("snowpackStructure") or {}).get(
         "comment"
     ) or None
@@ -2019,6 +2035,7 @@ def _build_prose(
         "tendency": tendency,
         "avalanche_activity": avalanche_activity,
         "tendency_lead": tendency_lead,
+        "highlights": highlights,
     }
 
 

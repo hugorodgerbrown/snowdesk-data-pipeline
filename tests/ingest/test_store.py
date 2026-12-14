@@ -299,3 +299,60 @@ class TestRebuildRenderModel:
         stale = set(SourceBulletin.objects.stale_render_model(RENDER_MODEL_VERSION))
         assert stale == {old, failed, unindexed}
         assert current not in stale
+
+
+_ALBINA_SENTINEL = (
+    Path(__file__).resolve().parents[1]
+    / "sentinels"
+    / "albina"
+    / "A-single-level"
+    / "source.json"
+)
+
+
+def _eaws_copy(value: object) -> object:
+    """Return ``value`` with every ``Z`` timestamp written as ``+00:00``."""
+    if isinstance(value, dict):
+        return {key: _eaws_copy(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_eaws_copy(item) for item in value]
+    if isinstance(value, str) and value.endswith("Z") and "T" in value:
+        return value[:-1] + "+00:00"
+    return value
+
+
+def _albina(caaml: dict) -> NormalisedBulletin:
+    """An ALBINA record for ``caaml``, under its own bulletin id."""
+    lookup = MagicMock(return_value="https://x/a.pdf")
+    return NormalisedBulletin(caaml["bulletinID"], "ALBINA", caaml, lookup)
+
+
+def test_the_eaws_copy_of_a_legacy_albina_bulletin_updates_once() -> None:
+    """SNOW-1458: the move to the EAWS feed rewrites a held row once.
+
+    A bulletin stored from the legacy EUREGIO file (``Z`` timestamps, no
+    ``source.provider``) is met again as its EAWS-feed copy (``+00:00``,
+    with ``source.provider``). That copy hashes differently, so it updates
+    the row; a second run of the same copy is unchanged and writes nothing.
+    """
+    legacy = json.loads(_ALBINA_SENTINEL.read_text())
+    assert "source" not in legacy
+    assert legacy["publicationTime"].endswith("Z")
+    eaws = _eaws_copy(legacy)
+    assert isinstance(eaws, dict)
+    eaws["source"] = {
+        "provider": {"name": "LWD Tirol", "website": "https://avalanche.report"}
+    }
+
+    _, created = store_bulletin(_albina(legacy))
+    assert created == OUTCOME_CREATED
+
+    updated_row, updated = store_bulletin(_albina(eaws))
+    assert updated == OUTCOME_UPDATED
+    assert updated_row.caaml["publicationTime"].endswith("+00:00")
+
+    _, again = store_bulletin(_albina(eaws))
+    assert again == OUTCOME_UNCHANGED
+    stored = SourceBulletin.objects.get()
+    assert stored.updated_at == updated_row.updated_at
+    assert stored.caaml == eaws

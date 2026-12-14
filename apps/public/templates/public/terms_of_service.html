@@ -52,9 +52,9 @@ Content is authored directly in this template; no runtime context required.
                 {% blocktrans trimmed %}
                     Snowdesk is operated by Hugo Rodger-Brown ("I", "me", "my"), an individual based in London, UK.
                     Snowdesk displays avalanche bulletins published by the WSL Institute for Snow and Avalanche Research
-                    (SLF) for Switzerland, by ALBINA / EUREGIO for Tyrol, South Tyrol and Trentino, and by Météo-France
-                    for the French mountain ranges. It publishes no avalanche forecast of its own. There are no
-                    employees; the service is run entirely by the sole operator.
+                    (SLF) for Switzerland, by ALBINA (avalanche.report) for Austria and northern Italy, and by
+                    Météo-France for the French mountain ranges. It publishes no avalanche forecast of its own. There
+                    are no employees; the service is run entirely by the sole operator.
                 {% endblocktrans %}
             </p>
         </section>
@@ -74,7 +74,7 @@ Content is authored directly in this template; no runtime context required.
             <p class="mb-2">{% trans "Snowdesk provides:" %}</p>
             <ul class="list-disc pl-5 space-y-1 mb-3">
                 <li>
-                    {% trans "A viewer for avalanche bulletins published by SLF (Switzerland), ALBINA / EUREGIO (Tyrol, South Tyrol, Trentino) and Météo-France (the French ranges)" %}
+                    {% trans "A viewer for avalanche bulletins published by SLF (Switzerland), ALBINA (Austria and northern Italy) and Météo-France (the French ranges)" %}
                 </li>
                 <li>{% trans "An interactive map showing current avalanche danger ratings by region" %}</li>
                 <li>
@@ -164,18 +164,17 @@ Content is authored directly in this template; no runtime context required.
             <p>
                 {% url 'public:colophon' as colophon_url %}
                 {% blocktrans trimmed %}
-                    The avalanche bulletin data displayed on Snowdesk is published by three avalanche warning services —
+                    The avalanche bulletin data displayed on Snowdesk is published by the avalanche warning services —
                     the
                     <a class="underline" href="https://www.slf.ch" target="_blank" rel="noopener">WSL Institute for Snow
-                        and Avalanche Research SLF</a>,
-                    <a class="underline" href="https://avalanche.report" target="_blank" rel="noopener">ALBINA /
-                        EUREGIO</a>
-                    and
+                        and Avalanche Research SLF</a>, every Austrian and northern-Italian warning service, through
+                    <a class="underline" href="https://avalanche.report" target="_blank" rel="noopener">ALBINA</a>, and
                     <a
                         class="underline"
                         href="https://meteofrance.com/meteo-montagne"
                         target="_blank"
-                        rel="noopener">Météo-France</a>. The SLF and ALBINA bulletins are licensed under
+                        rel="noopener">Météo-France</a>. The SLF bulletins and those of every Austrian and
+                    northern-Italian service are licensed under
                     <a
                         class="underline"
                         href="https://creativecommons.org/licenses/by/4.0/"
@@ -228,12 +227,13 @@ Content is authored directly in this template; no runtime context required.
                     or open-data page, so nothing is quoted or paraphrased from it here — only the
                     CC BY 4.0 licence (corroborated by public/colophon.html, the reviewed
                     attribution source) and a pointer to the provider's own page. Confirm the
-                    wording with ALBINA / EUREGIO and replace this block before relying on it.
+                    wording with ALBINA and replace this block before relying on it.
                     Same pattern as the unverified EAWS icon licence noted in colophon.html.
                 {% endcomment %}
                 <li>
                     {% blocktrans trimmed %}
-                        ALBINA / EUREGIO publishes the Tyrol, South Tyrol and Trentino bulletin under CC BY 4.0. See
+                        ALBINA publishes the bulletins of every Austrian and northern-Italian warning service under CC
+                        BY 4.0. See
                         <a
                             class="underline"
                             href="https://avalanche.report/more/open-data"
@@ -263,7 +263,8 @@ Content is authored directly in this template; no runtime context required.
                 <li>
                     {% blocktrans trimmed %}
                         Scrape or republish bulletin data commercially without the issuing service's permission — each
-                        of SLF, ALBINA / EUREGIO and Météo-France licenses its own data and retains the rights in it
+                        of SLF, the Austrian and northern-Italian services and Météo-France licenses its own data and
+                        retains the rights in it
                     {% endblocktrans %}
                 </li>
                 <li>{% trans "Attempt to gain unauthorised access to Snowdesk's systems or data" %}</li>
