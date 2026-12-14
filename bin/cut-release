@@ -191,6 +191,19 @@ DEPLOY_STEPS="$(git log "$RANGE" --format='%B' \
     | grep -v '^[[:space:]]*$' \
     | awk '!seen[$0]++' || true)"
 
+# SNOW-1674: a later commit can withdraw a step an earlier one named, with a
+# `Deploy-Step-Drop: <step>` trailer naming it exactly — the way to replace a
+# step that turned out not to be runnable once its commit has merged. The
+# drop applies across the whole range, whichever commit came first.
+DROPPED_STEPS="$(git log "$RANGE" --format='%B' \
+    | grep -E '^Deploy-Step-Drop:[[:space:]]*' \
+    | sed -E 's/^Deploy-Step-Drop:[[:space:]]*//' \
+    | grep -v '^[[:space:]]*$' || true)"
+if [[ -n "$DROPPED_STEPS" && -n "$DEPLOY_STEPS" ]]; then
+    DEPLOY_STEPS="$(grep -vxF -f <(printf '%s\n' "$DROPPED_STEPS") \
+        <<<"$DEPLOY_STEPS" || true)"
+fi
+
 DEPLOY_STEP_LINES=""
 if [[ -n "$DEPLOY_STEPS" ]]; then
     while read -r step; do
