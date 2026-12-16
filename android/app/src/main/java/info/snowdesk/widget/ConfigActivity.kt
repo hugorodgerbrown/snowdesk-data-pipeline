@@ -79,10 +79,9 @@ class ConfigActivity : ComponentActivity() {
                 null
             }
             val initial = WidgetState.weekRole(this@ConfigActivity, role)
-            // The day-to-day danger widget shows no height, so its picker
-            // asks only for the place (SNOW-1683).
-            val showRole = AppWidgetManager.getInstance(this@ConfigActivity)
-                .getAppWidgetInfo(appWidgetId)?.provider?.className != DangerDaysWidgetReceiver::class.java.name
+            // A kind that shows no height (the danger widget) asks only for
+            // the place (SNOW-1683).
+            val showRole = WidgetKinds.asksForHeight(this@ConfigActivity, appWidgetId)
             setContent { MaterialTheme { Picker(initialRole = initial, showRole = showRole, onPick = ::pick) } }
         }
     }

@@ -61,8 +61,8 @@ internal val Card = Color(0xFFFFFFFF)
 internal val Ink1 = Color(0xFF0F2A44)
 internal val Ink2 = Color(0xFF4A6680)
 internal val Rule = Color(0xFFC9D3DC)
-private val SnowBlue = Color(0xFF1F6FB2)
-private val TodayWash = Color(0xFFEEF3F8)
+internal val SnowBlue = Color(0xFF1F6FB2)
+internal val TodayWash = Color(0xFFEEF3F8)
 
 /** EAWS badge colours, from src/css/main.css's --color-eaws-* tokens. */
 internal fun dangerColours(key: String?): Pair<Color, Color> = when (key) {

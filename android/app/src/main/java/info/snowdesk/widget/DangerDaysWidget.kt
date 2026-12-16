@@ -24,7 +24,6 @@ import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -55,7 +54,7 @@ class DangerDaysWidget : GlanceAppWidget() {
 
     companion object {
         /** One size per cell count, 1 to 5: see [cellsForWidth]. */
-        val SIZES = (1..MAX_DANGER_DAYS).map { DpSize((70 * it - 30).dp, 40.dp) }.toSet()
+        val SIZES = (1..MAX_DAY_CELLS).map { DpSize((70 * it - 30).dp, 40.dp) }.toSet()
     }
 
     override val sizeMode = SizeMode.Responsive(SIZES)
@@ -70,28 +69,8 @@ class DangerDaysWidget : GlanceAppWidget() {
 }
 
 /** The launcher's entry point for the day-to-day widget; shares the hourly refresh. */
-class DangerDaysWidgetReceiver : GlanceAppWidgetReceiver() {
+class DangerDaysWidgetReceiver : SnowdeskReceiver() {
     override val glanceAppWidget: GlanceAppWidget = DangerDaysWidget()
-
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        RefreshWorker.schedule(context)
-    }
-
-    override fun onUpdate(
-        context: Context,
-        appWidgetManager: android.appwidget.AppWidgetManager,
-        appWidgetIds: IntArray,
-    ) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        RefreshWorker.schedule(context)
-        RefreshWorker.runNow(context)
-    }
-
-    override fun onDisabled(context: Context) {
-        super.onDisabled(context)
-        RefreshWorker.cancelIfNoneLeft(context)
-    }
 }
 
 @Composable

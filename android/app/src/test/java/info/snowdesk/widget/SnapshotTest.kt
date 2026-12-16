@@ -2,7 +2,9 @@
 package info.snowdesk.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -282,12 +284,35 @@ class SnapshotTest {
     }
 
     @Test
+    fun weatherStartsTodayOneDayPerCell() {
+        val week = parseSnapshot(body).points[0].week
+        assertEquals(listOf(DEC_16), weatherDaysShown(week, count = 1, today = DEC_16).map { it.date })
+        assertEquals(3, weatherDaysShown(week, count = 5, today = DEC_16).size)
+    }
+
+    @Test
+    fun weatherKeptPastMidnightDropsTheDayThatHasGone() {
+        val week = parseSnapshot(body).points[0].week
+        val shown = weatherDaysShown(week, count = 2, today = DEC_16.plusDays(1))
+        assertEquals(listOf(LocalDate.of(2026, 12, 17), LocalDate.of(2026, 12, 18)), shown.map { it.date })
+        assertEquals(emptyList<Day>(), weatherDaysShown(week, count = 3, today = DEC_16.plusDays(5)))
+    }
+
+    @Test
     fun cellsFollowTheWidth() {
         assertEquals(1, cellsForWidth(40f))
         assertEquals(2, cellsForWidth(110f))
         assertEquals(3, cellsForWidth(180f))
         assertEquals(5, cellsForWidth(320f))
         assertEquals(5, cellsForWidth(500f))
+    }
+
+    @Test
+    fun narrowCellsStackTheLowUnderTheHigh() {
+        assertTrue(stacksHighLow(40f, 1))
+        assertTrue(stacksHighLow(110f, 2))
+        assertFalse(stacksHighLow(190f, 3))
+        assertFalse(stacksHighLow(330f, 5))
     }
 
     private companion object {

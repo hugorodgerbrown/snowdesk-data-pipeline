@@ -61,20 +61,16 @@ object WidgetState {
         }
     }
 
-    /** Every Snowdesk widget kind. Each placed widget keeps its own state. */
-    private val KINDS = listOf(SnowdeskWidget::class.java, DangerDaysWidget::class.java)
-
-    /** Every placed widget, of every kind. */
+    /** Every placed widget, of every kind (WidgetKinds). Each keeps its own state. */
     suspend fun allIds(context: Context): List<GlanceId> {
         val manager = GlanceAppWidgetManager(context)
-        return KINDS.flatMap { manager.getGlanceIds(it) }
+        return WidgetKinds.KINDS.flatMap { manager.getGlanceIds(it.widget) }
     }
 
     /** Redraw one widget with the composition of its own kind. */
     suspend fun redraw(context: Context, glanceId: GlanceId) {
-        val dangerDays = GlanceAppWidgetManager(context).getGlanceIds(DangerDaysWidget::class.java)
-        if (glanceId in dangerDays) DangerDaysWidget().update(context, glanceId)
-        else SnowdeskWidget().update(context, glanceId)
+        val kind = WidgetKinds.kindOf(context, glanceId) ?: return
+        kind.make().update(context, glanceId)
     }
 
     /**
