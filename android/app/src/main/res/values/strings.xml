@@ -3,6 +3,7 @@
     <string name="app_name">Snowdesk</string>
     <string name="widget_name">Snowdesk conditions (retired)</string>
     <string name="widget_retired">This widget has been replaced. Add Danger, Weather, Temperature or Freezing level from the Snowdesk widgets instead.</string>
+    <string name="widget_retired_short">Replaced: add Danger, Weather, Temperature or Freezing level from the Snowdesk widgets.</string>
     <string name="widget_description">Avalanche danger and weather for one resort</string>
     <string name="widget_danger_name">Danger, day to day</string>
     <string name="widget_danger_description">How the avalanche danger has moved, one day per cell</string>
