@@ -4,8 +4,6 @@
 // Android 15+ always lets use the network.
 package info.snowdesk.widget
 
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.os.Build
 import androidx.work.BackoffPolicy
@@ -66,14 +64,11 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
 
         /**
-         * Stop the hourly refresh once the last widget of either kind is
-         * gone: removing every danger widget must not stop the main one's.
+         * Stop the hourly refresh once the last widget of any kind is gone:
+         * removing every widget of one kind must not stop the others'.
          */
         fun cancelIfNoneLeft(context: Context) {
-            val manager = AppWidgetManager.getInstance(context)
-            val left = listOf(SnowdeskWidgetReceiver::class.java, DangerDaysWidgetReceiver::class.java)
-                .sumOf { manager.getAppWidgetIds(ComponentName(context, it)).size }
-            if (left == 0) WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
+            if (WidgetKinds.placedCount(context) == 0) WorkManager.getInstance(context).cancelUniqueWork(PERIODIC)
         }
     }
 }

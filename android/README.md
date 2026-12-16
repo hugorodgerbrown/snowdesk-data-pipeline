@@ -41,6 +41,13 @@ evening issue, usually 5 pm), not a fixed time. It shares the picker
 refreshes the widget. Days are matched to the phone's date, so a snapshot kept
 past midnight moves along and a day it does not hold shows a dash.
 
+### Weather, day by day (SNOW-1686)
+
+A third widget, one row tall and 1 to 5 cells wide, one day per cell from
+today: the day's name, its sky, the high and low, and new snow when there is
+any. It shows one height (Top, Mid or Base), chosen in the picker, and says
+so plainly when that height has no forecast.
+
 - **Tap the date** to refresh now. **Tap anywhere else** to open the resort page.
 - It refreshes itself every hour while online (WorkManager).
 - A new widget shows **Verbier**. To change it, long-press the widget →
@@ -94,6 +101,8 @@ cd android
 | `Snapshot.kt` | Parses the endpoint and formats figures as the mockup does |
 | `SnowdeskApi.kt` | The two GETs (snapshot, resort list) |
 | `DangerDaysWidget.kt` | The day-to-day danger widget and its receiver |
+| `WeatherDaysWidget.kt` | The weather widget, one day per cell, and its receiver |
+| `WidgetKinds.kt` | Every widget kind, and the receiver they share |
 | `WidgetState.kt` | Each widget's resort, chosen height and last good body; the refresh |
 | `RefreshWorker.kt` | Hourly refresh, and the first one for a new widget |
 | `RefreshActivity.kt` | A tap's refresh, from an invisible foreground activity (Android 15+ denies a background fetch); it can open a page too |

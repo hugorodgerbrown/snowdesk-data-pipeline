@@ -138,8 +138,8 @@ private fun parseDangerDays(days: JSONArray?): List<DangerDay> {
 /** Where a shown [DangerDay] sits against today: before it, today or tomorrow. */
 enum class DayRole { PAST, TODAY, TOMORROW }
 
-/** The most days the day-to-day widget draws: one per cell, five cells wide (SNOW-1687). */
-const val MAX_DANGER_DAYS = 5
+/** The most days a day-based widget draws: one per cell, five cells wide (SNOW-1686, SNOW-1687). */
+const val MAX_DAY_CELLS = 5
 
 /**
  * The days the day-to-day widget draws (SNOW-1687, Hugo 16 Dec 2026): one per
@@ -159,7 +159,7 @@ fun dangerDaysShown(days: List<DangerDay>, count: Int, today: LocalDate): List<P
     fun on(date: LocalDate) = byDate[date] ?: DangerDay(date, level = null, key = null)
     val tomorrow = today.plusDays(1)
     val newest = if (on(tomorrow).level != null) tomorrow else today
-    val shown = count.coerceIn(1, MAX_DANGER_DAYS)
+    val shown = count.coerceIn(1, MAX_DAY_CELLS)
     return (shown - 1 downTo 0).map { back ->
         val date = newest.minusDays(back.toLong())
         val role = when {
@@ -176,7 +176,16 @@ fun dangerDaysShown(days: List<DangerDay>, count: Int, today: LocalDate): List<P
  * launcher gives a widget n cells about 70n − 30 dp (a Pixel 9's cell is
  * about 73 dp less its padding), so each extra 70 dp is one more day.
  */
-fun cellsForWidth(widthDp: Float): Int = (((widthDp + 30f) / 70f).toInt()).coerceIn(1, MAX_DANGER_DAYS)
+fun cellsForWidth(widthDp: Float): Int = (((widthDp + 30f) / 70f).toInt()).coerceIn(1, MAX_DAY_CELLS)
+
+/**
+ * The days the weather widget draws (SNOW-1686): one per cell, [count] of
+ * them, starting today. Matched by date, so a snapshot kept past midnight
+ * drops the day that has gone rather than showing it as today's; fewer than
+ * [count] when the week runs out.
+ */
+fun weatherDaysShown(week: List<Day>, count: Int, today: LocalDate): List<Day> =
+    week.filter { !it.date.isBefore(today) }.sortedBy { it.date }.take(count.coerceIn(1, MAX_DAY_CELLS))
 
 private fun parseWeek(days: JSONArray?): List<Day> {
     if (days == null) return emptyList()
