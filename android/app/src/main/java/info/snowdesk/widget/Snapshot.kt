@@ -140,12 +140,17 @@ fun iconBucket(filename: String): String {
 }
 
 /**
- * The point the week is for: the chosen role, or null when that point has no
- * week, so the widget says there is no forecast rather than quietly showing
- * another point's.
+ * The point the week is for. The chosen role when the resort has it: null
+ * when that point has no week, so the widget says there is no forecast rather
+ * than quietly showing another point's. A resort with no point in that role
+ * (staging's Verbier has no Top) uses its highest point instead, which the
+ * section's heading names.
  */
-fun weekPoint(points: List<Point>, role: String): Point? =
-    points.firstOrNull { it.role == role && it.week.isNotEmpty() }
+fun weekPoint(points: List<Point>, role: String): Point? {
+    val chosen = points.firstOrNull { it.role == role }
+    val point = chosen ?: points.maxByOrNull { it.elevationM ?: Int.MIN_VALUE }
+    return point?.takeIf { it.week.isNotEmpty() }
+}
 
 /** Parse /api/resorts.geojson into picker rows, sorted by name. */
 fun parseResorts(body: String): List<ResortChoice> {

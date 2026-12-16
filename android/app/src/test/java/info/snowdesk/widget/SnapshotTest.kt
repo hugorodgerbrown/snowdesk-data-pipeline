@@ -171,6 +171,8 @@ class SnapshotTest {
         assertEquals("base", weekPoint(points, "base")?.role)
         // Top has no week: the widget shows its empty state, not Mid's week.
         assertNull(weekPoint(points, "top"))
-        assertNull(weekPoint(points.take(1), "mid"))
+        // A resort with no Mid at all uses its highest point.
+        assertEquals("base", weekPoint(points.take(1), "mid")?.role)
+        assertEquals("mid", weekPoint(points.take(2), "top")?.role)
     }
 }

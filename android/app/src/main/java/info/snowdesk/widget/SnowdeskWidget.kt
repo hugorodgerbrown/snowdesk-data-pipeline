@@ -78,8 +78,12 @@ class SnowdeskWidget : GlanceAppWidget() {
         /** 4x4 and taller: one row per forecast point. */
         val EXPANDED = DpSize(250.dp, 270.dp)
 
-        /** 4x5 and taller: the expanded layout, then one point's week. */
-        val TALL = DpSize(250.dp, 400.dp)
+        /**
+         * 4x5 and taller: the expanded layout, then one point's week. A
+         * Pixel 9 reports a 4x5 widget as less than 400 dp tall, so 400 never
+         * matched; 360 sits between its 4x4 and 4x5 heights.
+         */
+        val TALL = DpSize(250.dp, 360.dp)
     }
 
     override val sizeMode = SizeMode.Responsive(setOf(COMPACT, EXPANDED, TALL))
@@ -223,7 +227,7 @@ private fun androidx.glance.layout.RowScope.DayColumn(day: Day, today: Boolean) 
         Image(
             provider = ImageProvider(iconDrawable(day.icon)),
             contentDescription = day.icon.replace('_', ' '),
-            modifier = GlanceModifier.size(28.dp),
+            modifier = GlanceModifier.size(24.dp),
         )
         Text(formatDegrees(day.tempMaxC), style = text(14, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
         Text(formatDegrees(day.tempMinC), style = text(12, Ink2, align = TextAlign.Center), maxLines = 1)
