@@ -18,7 +18,7 @@ with an arrow pointing downwind ("↙ 18 km/h"). The 0° level is the
 resort's, drawn once as a dashed line between the rows at its height.
 
 The layout follows the height Glance draws, not the row count: each
-threshold is what that layout needs (135, 205 and 280 dp), so a phone with
+threshold is what that layout needs (145, 205 and 280 dp), so a phone with
 tall cells shows a fuller layout a row sooner.
 
 - **Tap the date** to refresh now. **Tap anywhere else** to open the resort page.

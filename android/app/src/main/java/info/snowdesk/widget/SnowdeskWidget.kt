@@ -96,7 +96,7 @@ class SnowdeskWidget : GlanceAppWidget() {
         val STRIP = DpSize(250.dp, 48.dp)
 
         /** About two rows on a Pixel 9: adds the summary and one height row. */
-        val TODAY = DpSize(250.dp, 135.dp)
+        val TODAY = DpSize(250.dp, 145.dp)
 
         /** About three rows: a row for each height. */
         val ALL = DpSize(250.dp, 205.dp)
@@ -173,15 +173,17 @@ private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?, role:
         StripBody(card, snapshot, chosenPoint(snapshot.points, role), noBulletin)
         return
     }
-    Column(modifier = card.padding(horizontal = 18.dp, vertical = 12.dp)) {
+    Column(modifier = card.padding(horizontal = 14.dp, vertical = 12.dp)) {
         Header(snapshot)
         Spacer(GlanceModifier.height(6.dp))
         DangerRow(snapshot.danger, noBulletin, summaryLines = if (layout == Layout.WEEK) 0 else 2)
         Spacer(GlanceModifier.height(6.dp))
         Divider()
         when (layout) {
+            // One height, with the 0° line above or below it, as the taller
+            // sizes draw it among all three.
             Layout.TODAY -> chosenPoint(snapshot.points, role)?.let { point ->
-                Column(modifier = GlanceModifier.fillMaxWidth()) { PointRow(point) }
+                HeightRows(listOf(point), snapshot.freezingLevelM, lender = false)
             }
             else -> Heights(snapshot, lender = layout == Layout.ALL)
         }
@@ -203,7 +205,14 @@ private fun StripBody(card: GlanceModifier, snapshot: Snapshot, point: Point?, n
         Spacer(GlanceModifier.width(12.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(snapshot.name, style = text(16, Ink1, bold = true), maxLines = 1)
-            Text(danger?.label ?: noBulletin, style = text(14, Ink1, bold = true), maxLines = 1)
+            // The level is the region's, so the region is named beside it
+            // here too (docs/decisions/a-resort-has-no-avalanche-danger.md).
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(danger?.label ?: noBulletin, style = text(14, Ink1, bold = true), maxLines = 1)
+                if (danger != null && danger.regionName.isNotEmpty()) {
+                    Text(" · ${danger.regionName}", style = text(11, Ink2), maxLines = 1)
+                }
+            }
         }
         if (point != null) {
             point.week.firstOrNull()?.let { day ->
@@ -247,14 +256,19 @@ private fun Badge(danger: Danger?, size: Int) {
  */
 @Composable
 private fun Heights(snapshot: Snapshot, lender: Boolean) {
-    val rows = pointsTopDown(snapshot.points)
-    val zeroAt = zeroLineIndex(rows, snapshot.freezingLevelM)
+    HeightRows(pointsTopDown(snapshot.points), snapshot.freezingLevelM, lender)
+}
+
+/** [rows] (highest first) with the 0° line among them at its height. */
+@Composable
+private fun HeightRows(rows: List<Point>, freezingLevelM: Int?, lender: Boolean) {
+    val zeroAt = zeroLineIndex(rows, freezingLevelM)
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         rows.forEachIndexed { index, point ->
-            if (index == zeroAt) ZeroLine(snapshot.freezingLevelM!!)
+            if (index == zeroAt) ZeroLine(freezingLevelM!!)
             PointRow(point)
         }
-        if (zeroAt == rows.size) ZeroLine(snapshot.freezingLevelM!!)
+        if (zeroAt == rows.size) ZeroLine(freezingLevelM!!)
         if (lender) {
             rows.firstNotNullOfOrNull { it.borrowedFrom }?.let {
                 Text(
@@ -292,26 +306,29 @@ private fun PointRow(point: Point) {
         Image(
             provider = ImageProvider(iconDrawable(point.week.firstOrNull()?.icon ?: "cloudy")),
             contentDescription = point.week.firstOrNull()?.icon?.replace('_', ' '),
-            modifier = GlanceModifier.size(22.dp),
+            modifier = GlanceModifier.size(20.dp),
         )
-        Spacer(GlanceModifier.width(6.dp))
-        Text(roleLabel(point.role), modifier = GlanceModifier.width(38.dp), style = text(14, Ink1, bold = true), maxLines = 1)
+        Spacer(GlanceModifier.width(4.dp))
+        // Fixed columns take 164 dp, so at the narrowest width allowed
+        // (250 dp less 28 dp of padding) the high / low keeps about 58 dp,
+        // enough for "−1 / −4°" at 13 sp.
+        Text(roleLabel(point.role), modifier = GlanceModifier.width(36.dp), style = text(13, Ink1, bold = true), maxLines = 1)
         Text(
             formatHighLow(point.tempMaxC, point.tempMinC),
             modifier = GlanceModifier.defaultWeight(),
-            style = text(14, Ink1, bold = true),
+            style = text(13, Ink1, bold = true),
             maxLines = 1,
         )
         Text(
             formatSnow(point.snowCm),
-            modifier = GlanceModifier.width(46.dp),
-            style = text(14, SnowBlue, bold = true, align = TextAlign.End),
+            modifier = GlanceModifier.width(42.dp),
+            style = text(13, SnowBlue, bold = true, align = TextAlign.End),
             maxLines = 1,
         )
         Text(
             formatWind(point.windDirectionDeg, point.windKmh),
-            modifier = GlanceModifier.width(78.dp),
-            style = text(13, Ink1, align = TextAlign.End),
+            modifier = GlanceModifier.width(62.dp),
+            style = text(12, Ink1, align = TextAlign.End),
             maxLines = 1,
         )
     }
