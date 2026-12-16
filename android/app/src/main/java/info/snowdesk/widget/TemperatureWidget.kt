@@ -47,9 +47,14 @@ class TemperatureWidget : GlanceAppWidget() {
 
         /** Two rows: the name and date, then the heights. */
         val TITLED = DpSize(110.dp, 130.dp)
+
+        /** From three cells wide each height also gives its altitude. */
+        val WIDE_WIDTH = 180.dp
     }
 
-    override val sizeMode = SizeMode.Responsive(setOf(ROWS, TITLED))
+    override val sizeMode = SizeMode.Responsive(
+        setOf(ROWS, TITLED, DpSize(WIDE_WIDTH, ROWS.height), DpSize(WIDE_WIDTH, TITLED.height)),
+    )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
@@ -69,12 +74,13 @@ class TemperatureWidgetReceiver : SnowdeskReceiver() {
 private fun TemperatureBody(snapshot: Snapshot?, error: String?, slug: String?) {
     val context = LocalContext.current
     val titled = LocalSize.current.height >= TemperatureWidget.TITLED.height
+    val wide = LocalSize.current.width >= TemperatureWidget.WIDE_WIDTH
     val shell = GlanceModifier
         .fillMaxSize()
         .appWidgetBackground()
         .background(Card)
         .cornerRadius(22.dp)
-        .padding(horizontal = 12.dp, vertical = 8.dp)
+        .padding(horizontal = 12.dp, vertical = if (titled) 8.dp else 4.dp)
     val rows = snapshot?.let { pointsTopDown(it.points) }.orEmpty()
     if (snapshot == null || rows.isEmpty()) {
         Column(
@@ -103,17 +109,26 @@ private fun TemperatureBody(snapshot: Snapshot?, error: String?, slug: String?) 
             }
             Spacer(GlanceModifier.height(4.dp))
         }
-        rows.forEach { point -> TemperatureRow(point, context) }
+        rows.forEach { point -> TemperatureRow(point, wide, context) }
     }
 }
 
-/** One height: its name, then the day's high / low, then its height in metres. */
+/**
+ * One height: its name, then the day's high / low, then, when the widget is
+ * [wide] enough, its height in metres. Two cells (86 dp inside the padding)
+ * hold the name and a tight "−10/−15°" but not the altitude too.
+ */
 @Composable
-private fun TemperatureRow(point: Point, context: Context) {
-    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(roleName(point.role, context), modifier = GlanceModifier.width(40.dp), style = text(12, Ink1, bold = true), maxLines = 1)
-        Text(formatHighLow(point.tempMaxC, point.tempMinC), modifier = GlanceModifier.defaultWeight(), style = text(13, Ink1, bold = true), maxLines = 1)
-        Text(formatMetres(point.elevationM), style = text(11, Ink2, align = TextAlign.End), maxLines = 1)
+private fun TemperatureRow(point: Point, wide: Boolean, context: Context) {
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(roleName(point.role, context), modifier = GlanceModifier.width(if (wide) 40.dp else 32.dp), style = text(if (wide) 12 else 11, Ink1, bold = true), maxLines = 1)
+        Text(
+            if (wide) formatHighLow(point.tempMaxC, point.tempMinC) else formatHighLowTight(point.tempMaxC, point.tempMinC),
+            modifier = GlanceModifier.defaultWeight(),
+            style = text(if (wide) 13 else 12, Ink1, bold = true),
+            maxLines = 1,
+        )
+        if (wide) Text(formatMetres(point.elevationM), style = text(11, Ink2, align = TextAlign.End), maxLines = 1)
     }
 }
 

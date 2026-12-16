@@ -338,6 +338,9 @@ fun formatHighLow(max: Int?, min: Int?): String = when {
     else -> "${signed(max)} / ${signed(min)}°"
 }
 
+/** "−10/−15°": [formatHighLow] without the spaces, for a narrow row. */
+fun formatHighLowTight(max: Int?, min: Int?): String = formatHighLow(max, min).replace(" / ", "/")
+
 /**
  * The arrow for a wind that comes from [degrees]: it points the way the air
  * moves, as a weather map's does, so a north wind is "↓".
@@ -373,6 +376,12 @@ fun formatDaySnow(value: Int?): String = if (value == null || value <= 0) DASH e
 
 /** A whole-degree temperature: "−4°", or a dash. */
 fun formatDegrees(value: Int?): String = value?.let { "${signed(it)}°" } ?: DASH
+
+/**
+ * Whether each of [cells] day cells in a widget [widthDp] wide is too narrow
+ * for "−10 / −15°" on one line (about 60 dp), so the low goes under the high.
+ */
+fun stacksHighLow(widthDp: Float, cells: Int): Boolean = widthDp / cells.coerceAtLeast(1) < 60f
 
 /** "Wed". */
 fun formatWeekday(date: LocalDate): String =
