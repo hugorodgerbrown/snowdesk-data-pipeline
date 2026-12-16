@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -167,11 +170,15 @@ private fun RecentRefreshes() {
     val context = LocalContext.current
     val lines = remember { Diagnostics.read(context).take(6) }
     Text(stringResource(R.string.picker_recent), style = MaterialTheme.typography.labelLarge)
-    if (lines.isEmpty()) {
-        Text(stringResource(R.string.picker_recent_none), style = MaterialTheme.typography.bodySmall)
-    }
-    lines.forEach { line ->
-        Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+    // Bounded and scrolling, so a long history never pushes the resort list
+    // off the screen.
+    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+        if (lines.isEmpty()) {
+            Text(stringResource(R.string.picker_recent_none), style = MaterialTheme.typography.bodySmall)
+        }
+        lines.forEach { line ->
+            Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        }
     }
 }
 

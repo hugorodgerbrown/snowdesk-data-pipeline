@@ -17,6 +17,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.lifecycle.lifecycleScope
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -32,7 +33,7 @@ class RefreshActivity : ComponentActivity() {
             AppWidgetManager.INVALID_APPWIDGET_ID,
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         lifecycleScope.launch {
-            withTimeoutOrNull(FETCH_LIMIT_MS) { refresh(appWidgetId) }
+            refresh(appWidgetId)
             finish()
         }
     }
@@ -49,12 +50,22 @@ class RefreshActivity : ComponentActivity() {
             // Say "Loading conditions…" at once, then fetch.
             WidgetState.clearError(context, glanceId)
             SnowdeskWidget().update(context, glanceId)
-            WidgetState.refresh(context, glanceId, Diagnostics.Source.TAP)
+            // The client's timeouts are per connect and per read, so a slow
+            // answer can run past them; past the limit the tap gives up, and
+            // says so on the widget and in the record rather than going quiet.
+            withTimeoutOrNull(FETCH_LIMIT_MS) {
+                WidgetState.refresh(context, glanceId, Diagnostics.Source.TAP)
+            } ?: WidgetState.recordFailure(
+                context,
+                glanceId,
+                Diagnostics.Source.TAP,
+                SocketTimeoutException("no answer in ${FETCH_LIMIT_MS / 1000} s"),
+            )
         }
     }
 
     companion object {
-        /** Longer than the client's own 15 s timeout, so it always reports. */
+        /** Longer than one of the client's own 15 s timeouts. */
         private const val FETCH_LIMIT_MS = 20_000L
 
         /**

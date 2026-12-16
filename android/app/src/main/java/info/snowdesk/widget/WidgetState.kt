@@ -87,6 +87,21 @@ object WidgetState {
         else -> error.message ?: error.javaClass.simpleName
     }
 
+    /** Show a failure on one widget, and write it to [Diagnostics]. */
+    suspend fun recordFailure(
+        context: Context,
+        glanceId: GlanceId,
+        source: Diagnostics.Source,
+        error: Throwable,
+    ) {
+        val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
+        val slug = prefs[SLUG] ?: defaultSlug(context)
+        Log.w(TAG, "Refresh failed for $slug", error)
+        updateAppWidgetState(context, glanceId) { it[ERROR] = describe(error) }
+        Diagnostics.record(context, source, slug, Diagnostics.outcome(error))
+        SnowdeskWidget().update(context, glanceId)
+    }
+
     /** Forget a widget's last error, so an empty widget reads as loading again. */
     suspend fun clearError(context: Context, glanceId: GlanceId) {
         updateAppWidgetState(context, glanceId) { it.remove(ERROR) }
