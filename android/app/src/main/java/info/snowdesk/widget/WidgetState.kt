@@ -41,14 +41,28 @@ object WidgetState {
         }
     }
 
-    /** Fetch every placed widget's resort and redraw it. Failures keep the last body. */
-    suspend fun refreshAll(context: Context) {
+    /**
+     * Fetch every placed widget's resort and redraw it. Failures keep the last
+     * body. Returns false when any widget failed, so the worker can retry.
+     */
+    suspend fun refreshAll(context: Context): Boolean {
         val ids = GlanceAppWidgetManager(context).getGlanceIds(SnowdeskWidget::class.java)
-        ids.forEach { refresh(context, it) }
+        return ids.map { refresh(context, it) }.all { it }
     }
 
-    /** Fetch one widget's resort and redraw it. */
-    suspend fun refresh(context: Context, glanceId: GlanceId) {
+    /** A short reason for the widget to show, not the exception's own text. */
+    internal fun describe(error: Throwable): String = when (error) {
+        is java.net.UnknownHostException,
+        is java.net.ConnectException,
+        is java.net.SocketTimeoutException,
+        is javax.net.ssl.SSLException,
+        -> "no connection"
+        is org.json.JSONException -> "unexpected reply"
+        else -> error.message ?: error.javaClass.simpleName
+    }
+
+    /** Fetch one widget's resort and redraw it. Returns whether it succeeded. */
+    suspend fun refresh(context: Context, glanceId: GlanceId): Boolean {
         val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
         val slug = prefs[SLUG] ?: defaultSlug(context)
         val result = runCatching { SnowdeskApi.fetchSnapshot(slug).also { parseSnapshot(it) } }
@@ -60,9 +74,10 @@ object WidgetState {
                 state.remove(ERROR)
             }.onFailure { error ->
                 Log.w(TAG, "Refresh failed for $slug", error)
-                state[ERROR] = error.message ?: error.javaClass.simpleName
+                state[ERROR] = describe(error)
             }
         }
         SnowdeskWidget().update(context, glanceId)
+        return result.isSuccess
     }
 }

@@ -79,4 +79,16 @@ class SnapshotTest {
         assertEquals(listOf("anzere"), filter(resorts, "anzere").map { it.slug })
         assertEquals(listOf("verbier"), filter(resorts, "martigny").map { it.slug })
     }
+
+    @Test
+    fun titlesASlugBeforeAnyData() {
+        assertEquals("Verbier", titleFromSlug("verbier"))
+        assertEquals("Les Diablerets", titleFromSlug("les-diablerets"))
+    }
+
+    @Test
+    fun describesNetworkFailuresPlainly() {
+        assertEquals("no connection", WidgetState.describe(java.net.UnknownHostException("staging.snowdesk.info")))
+        assertEquals("HTTP 500", WidgetState.describe(java.io.IOException("HTTP 500")))
+    }
 }

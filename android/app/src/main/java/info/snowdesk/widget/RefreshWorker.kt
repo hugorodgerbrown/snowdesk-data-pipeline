@@ -3,6 +3,7 @@
 package info.snowdesk.widget
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -16,14 +17,18 @@ import java.util.concurrent.TimeUnit
 
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
-        WidgetState.refreshAll(applicationContext)
-        return Result.success()
+    // A failed fetch (a DNS blip, a tunnel) retries with backoff rather than
+    // waiting an hour, up to MAX_ATTEMPTS; the hourly schedule is the backstop.
+    override suspend fun doWork(): Result = when {
+        WidgetState.refreshAll(applicationContext) -> Result.success()
+        runAttemptCount < MAX_ATTEMPTS -> Result.retry()
+        else -> Result.success()
     }
 
     companion object {
         private const val PERIODIC = "snowdesk-refresh"
         private const val ONCE = "snowdesk-refresh-now"
+        private const val MAX_ATTEMPTS = 4
 
         private val online = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -40,7 +45,10 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         /** Once, as soon as the phone is online. */
         fun runNow(context: Context) {
-            val request = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online).build()
+            val request = OneTimeWorkRequestBuilder<RefreshWorker>()
+                .setConstraints(online)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build()
             WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.REPLACE, request)
         }
 
