@@ -16,7 +16,12 @@ class SnapshotTest {
                     "region_name": "Martigny-Verbier", "source": "SLF", "summary": "With new snow…"},
          "points": [
            {"role": "base", "label": "Base", "elevation_m": 1500, "temp_min_c": 8, "temp_max_c": 10,
-            "snow_cm": 0, "wind_kmh": 6, "freezing_level_m": 3460},
+            "snow_cm": 0, "wind_kmh": 6, "freezing_level_m": 3460,
+            "week": [
+              {"date": "2026-12-16", "icon": "partly_cloudy-day.svg", "temp_max_c": 10, "temp_min_c": 8, "snow_cm": 0},
+              {"date": "2026-12-17", "icon": "light_snow.svg", "temp_max_c": 3, "temp_min_c": -1, "snow_cm": 6},
+              {"date": "2026-12-18", "icon": "hail.svg", "temp_max_c": null, "temp_min_c": null, "snow_cm": null}
+            ]},
            {"role": "top", "label": "Top", "elevation_m": 3292, "temp_min_c": null, "temp_max_c": null,
             "snow_cm": null, "wind_kmh": null, "freezing_level_m": null,
             "borrowed_from": {"name": "Le Châble", "distance_km": 1.24}}
@@ -90,5 +95,56 @@ class SnapshotTest {
     fun describesNetworkFailuresPlainly() {
         assertEquals("no connection", WidgetState.describe(java.net.UnknownHostException("staging.snowdesk.info")))
         assertEquals("HTTP 500", WidgetState.describe(java.io.IOException("HTTP 500")))
+    }
+
+    @Test
+    fun parsesTheWeek() {
+        val week = parseSnapshot(body).points[0].week
+        assertEquals(3, week.size)
+        assertEquals(LocalDate.of(2026, 12, 17), week[1].date)
+        assertEquals("partly_cloudy", week[0].icon)
+        assertEquals("light_snow", week[1].icon)
+        assertEquals(6, week[1].snowCm)
+        assertNull(week[2].tempMaxC)
+    }
+
+    @Test
+    fun aServerWithoutTheWeekParses() {
+        assertEquals(emptyList<Day>(), parseSnapshot(body).points[1].week)
+    }
+
+    @Test
+    fun unknownIconFallsBackToCloudy() {
+        assertEquals("cloudy", iconBucket("hail.svg"))
+        assertEquals("clear", iconBucket("clear-night.svg"))
+        assertEquals("heavy_snow", iconBucket("heavy_snow.svg"))
+    }
+
+    @Test
+    fun formatsTheWeek() {
+        val week = parseSnapshot(body).points[0].week
+        assertEquals("6 cm", formatWeekTotal(week))
+        assertEquals("–", formatDaySnow(0))
+        assertEquals("–", formatDaySnow(null))
+        assertEquals("6 cm", formatDaySnow(6))
+        assertEquals("-4°", formatDegrees(-4))
+        assertEquals("WED", formatWeekday(LocalDate.of(2026, 12, 16)))
+        assertEquals("Base · 1,500 m", formatPointHeading(parseSnapshot(body).points[0]))
+    }
+
+    @Test
+    fun weekPointPrefersTheChosenRoleElseTheHighest() {
+        val day = Day(LocalDate.of(2026, 12, 16), "cloudy", 1, -1, 0)
+        fun point(role: String, height: Int, days: List<Day>) =
+            Point(role, height, null, null, null, null, null, week = days)
+        val points = listOf(
+            point("base", 1500, listOf(day)),
+            point("mid", 2200, listOf(day)),
+            point("top", 3292, emptyList()),
+        )
+        assertEquals("base", weekPoint(points, "base")?.role)
+        // Top has no week, so the highest point with one stands in.
+        assertEquals("mid", weekPoint(points, "top")?.role)
+        assertNull(weekPoint(listOf(point("top", 3292, emptyList())), "top"))
     }
 }

@@ -3,7 +3,8 @@
 // One resizable widget with two layouts (Hugo's mockups, 16 Dec 2026):
 //   compact  — name and date, the danger badge with its label and summary,
 //              then the Base row;
-//   expanded — the same with a row per forecast point (Base, Mid, Top).
+//   expanded — the same with a row per forecast point (Base, Mid, Top);
+//   tall     — the same, then the next 7 days for one point (SNOW-1681).
 // Tapping the date refreshes; tapping anywhere else opens the resort page.
 package info.snowdesk.widget
 
@@ -18,6 +19,8 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
@@ -53,6 +56,8 @@ private val Card = Color(0xFFFFFFFF)
 private val Ink1 = Color(0xFF0F2A44)
 private val Ink2 = Color(0xFF4A6680)
 private val Rule = Color(0xFFC9D3DC)
+private val SnowBlue = Color(0xFF1F6FB2)
+private val TodayWash = Color(0xFFEEF3F8)
 
 /** EAWS badge colours, from src/css/main.css's --color-eaws-* tokens. */
 internal fun dangerColours(key: String?): Pair<Color, Color> = when (key) {
@@ -72,15 +77,23 @@ class SnowdeskWidget : GlanceAppWidget() {
 
         /** 4x4 and taller: one row per forecast point. */
         val EXPANDED = DpSize(250.dp, 270.dp)
+
+        /** 4x5 and taller: the expanded layout, then one point's week. */
+        val TALL = DpSize(250.dp, 400.dp)
     }
 
-    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, EXPANDED))
+    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, EXPANDED, TALL))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val prefs = currentState<Preferences>()
             val snapshot = prefs[WidgetState.BODY]?.let { runCatching { parseSnapshot(it) }.getOrNull() }
-            WidgetBody(snapshot, prefs[WidgetState.ERROR], prefs[WidgetState.SLUG])
+            WidgetBody(
+                snapshot,
+                prefs[WidgetState.ERROR],
+                prefs[WidgetState.SLUG],
+                WidgetState.weekRole(context, prefs[WidgetState.WEEK_ROLE]),
+            )
         }
     }
 }
@@ -111,7 +124,7 @@ private fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAli
     )
 
 @Composable
-private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?) {
+private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?, weekRole: String) {
     val context = LocalContext.current
     val open = snapshot?.url?.takeIf { it.isNotEmpty() }?.let {
         actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
@@ -126,7 +139,9 @@ private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?) {
         EmptyBody(shell, error, slug ?: SnowdeskApi.DEFAULT_SLUG)
         return
     }
-    val expanded = LocalSize.current.height >= SnowdeskWidget.EXPANDED.height
+    val height = LocalSize.current.height
+    val expanded = height >= SnowdeskWidget.EXPANDED.height
+    val tall = height >= SnowdeskWidget.TALL.height
     val points = if (expanded) snapshot.points else snapshot.points.take(1)
     Column(modifier = if (open != null) shell.clickable(open) else shell) {
         Header(snapshot)
@@ -147,6 +162,81 @@ private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?) {
                 maxLines = 1,
             )
         }
+        if (tall) {
+            Spacer(GlanceModifier.height(10.dp))
+            WeekSection(weekPoint(snapshot.points, weekRole), context)
+        }
+    }
+}
+
+/** The drawing for a site icon bucket; the day variant where there are two. */
+internal fun iconDrawable(bucket: String): Int = when (bucket) {
+    "clear" -> R.drawable.wx_clear_day
+    "partly_cloudy" -> R.drawable.wx_partly_cloudy_day
+    "fog" -> R.drawable.wx_fog
+    "drizzle" -> R.drawable.wx_drizzle
+    "light_rain" -> R.drawable.wx_light_rain
+    "moderate_rain" -> R.drawable.wx_moderate_rain
+    "heavy_rain" -> R.drawable.wx_heavy_rain
+    "light_snow" -> R.drawable.wx_light_snow
+    "moderate_snow" -> R.drawable.wx_moderate_snow
+    "heavy_snow" -> R.drawable.wx_heavy_snow
+    "thunder" -> R.drawable.wx_thunder
+    else -> R.drawable.wx_cloudy
+}
+
+/**
+ * The tall size's week: the weather point page's 7-day strip for one point,
+ * with each day's new snow under the low and the week's total in the heading.
+ */
+@Composable
+private fun WeekSection(point: Point?, context: Context) {
+    Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
+    Spacer(GlanceModifier.height(8.dp))
+    if (point == null) {
+        Text(
+            context.getString(R.string.week_empty),
+            modifier = GlanceModifier.fillMaxWidth(),
+            style = text(13, Ink2, align = TextAlign.Center),
+        )
+        return
+    }
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            context.getString(R.string.week_heading, formatPointHeading(point)),
+            modifier = GlanceModifier.defaultWeight(),
+            style = text(12, Ink2),
+            maxLines = 1,
+        )
+        Text("❄ ${formatWeekTotal(point.week)}", style = text(13, SnowBlue, bold = true))
+    }
+    Spacer(GlanceModifier.height(6.dp))
+    Row(modifier = GlanceModifier.fillMaxWidth()) {
+        point.week.take(7).forEachIndexed { index, day -> DayColumn(day, today = index == 0) }
+    }
+}
+
+@Composable
+private fun androidx.glance.layout.RowScope.DayColumn(day: Day, today: Boolean) {
+    val base = GlanceModifier.defaultWeight().padding(vertical = 4.dp).cornerRadius(10.dp)
+    Column(
+        modifier = if (today) base.background(TodayWash) else base,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(formatWeekday(day.date), style = text(11, Ink2, align = TextAlign.Center), maxLines = 1)
+        Image(
+            provider = ImageProvider(iconDrawable(day.icon)),
+            contentDescription = day.icon.replace('_', ' '),
+            modifier = GlanceModifier.size(28.dp),
+        )
+        Text(formatDegrees(day.tempMaxC), style = text(14, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
+        Text(formatDegrees(day.tempMinC), style = text(12, Ink2, align = TextAlign.Center), maxLines = 1)
+        val snow = formatDaySnow(day.snowCm)
+        Text(
+            snow,
+            style = text(11, if (snow == "–") Rule else SnowBlue, bold = true, align = TextAlign.Center),
+            maxLines = 1,
+        )
     }
 }
 

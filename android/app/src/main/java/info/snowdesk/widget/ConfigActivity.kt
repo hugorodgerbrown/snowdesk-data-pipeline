@@ -3,7 +3,8 @@
 // Opened by the launcher when a widget is reconfigured (long-press → settings
 // on a Pixel), or from the app icon. From a widget it sets that widget's
 // resort; from the app icon it sets every placed widget's and the default
-// for new ones. A widget placed without picking shows Verbier.
+// for new ones. A widget placed without picking shows Verbier. Above the list,
+// Top / Mid / Base picks the point the tall size's week is for (SNOW-1681).
 package info.snowdesk.widget
 
 import android.appwidget.AppWidgetManager
@@ -22,6 +23,10 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -56,21 +61,23 @@ class ConfigActivity : ComponentActivity() {
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         // Backing out of the picker leaves a widget as it was.
         setResult(RESULT_CANCELED, resultIntent())
-        setContent { MaterialTheme { Picker(onPick = ::pick) } }
+        val role = WidgetState.defaultWeekRole(this)
+        setContent { MaterialTheme { Picker(initialRole = role, onPick = ::pick) } }
     }
 
     private fun resultIntent() = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
 
-    private fun pick(slug: String) {
+    private fun pick(slug: String, weekRole: String) {
         lifecycleScope.launch {
             WidgetState.setDefaultSlug(this@ConfigActivity, slug)
+            WidgetState.setDefaultWeekRole(this@ConfigActivity, weekRole)
             val manager = GlanceAppWidgetManager(this@ConfigActivity)
             val targets = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 listOf(manager.getGlanceIdBy(appWidgetId))
             } else {
                 manager.getGlanceIds(SnowdeskWidget::class.java)
             }
-            targets.forEach { WidgetState.setSlug(this@ConfigActivity, it, slug) }
+            targets.forEach { WidgetState.setSlug(this@ConfigActivity, it, slug, weekRole) }
             RefreshWorker.runNow(this@ConfigActivity)
             setResult(RESULT_OK, resultIntent())
             finish()
@@ -84,9 +91,13 @@ private sealed interface Load {
     data class Ready(val resorts: List<ResortChoice>) : Load
 }
 
+/** The points a week can be for, in the order the row shows them. */
+private val WEEK_ROLES = listOf("top" to R.string.role_top, "mid" to R.string.role_mid, "base" to R.string.role_base)
+
 @Composable
-private fun Picker(onPick: (String) -> Unit) {
+private fun Picker(initialRole: String, onPick: (String, String) -> Unit) {
     var load by remember { mutableStateOf<Load>(Load.Loading) }
+    var role by remember { mutableStateOf(initialRole) }
     var query by remember { mutableStateOf("") }
     var attempt by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -102,6 +113,8 @@ private fun Picker(onPick: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.picker_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.picker_week_point), style = MaterialTheme.typography.labelLarge)
+        WeekRoleRow(role) { role = it }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -118,11 +131,25 @@ private fun Picker(onPick: (String) -> Unit) {
                 Button(onClick = { scope.launch { attempt += 1 } }) {
                     Text(stringResource(R.string.picker_retry))
                 }
-                Button(onClick = { onPick(SnowdeskApi.DEFAULT_SLUG) }) {
+                Button(onClick = { onPick(SnowdeskApi.DEFAULT_SLUG, role) }) {
                     Text(stringResource(R.string.picker_default))
                 }
             }
-            is Load.Ready -> ResortList(filter(state.resorts, query), onPick)
+            is Load.Ready -> ResortList(filter(state.resorts, query)) { onPick(it, role) }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WeekRoleRow(selected: String, onSelect: (String) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        WEEK_ROLES.forEachIndexed { index, (role, label) ->
+            SegmentedButton(
+                selected = role == selected,
+                onClick = { onSelect(role) },
+                shape = SegmentedButtonDefaults.itemShape(index, WEEK_ROLES.size),
+            ) { Text(stringResource(label)) }
         }
     }
 }
