@@ -16,4 +16,10 @@
     <string name="picker_error">Could not load resorts. Check your connection.</string>
     <string name="picker_retry">Retry</string>
     <string name="picker_default">Use Verbier</string>
+    <string name="picker_week_point">Week forecast for (tall widget)</string>
+    <string name="role_top">Top</string>
+    <string name="role_mid">Mid</string>
+    <string name="role_base">Base</string>
+    <string name="week_heading">Next 7 days · %1$s</string>
+    <string name="week_empty">No forecast for the coming days</string>
 </resources>

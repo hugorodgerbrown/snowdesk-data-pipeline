@@ -2,7 +2,7 @@
 //
 // The wire contract is apps/public/widget_api.py in the Django project. Every
 // figure is nullable: a point with no forecast today keeps its height and
-// shows a dash.
+// shows a dash. Each point carries its week (SNOW-1681) for the tall size.
 package info.snowdesk.widget
 
 import org.json.JSONArray
@@ -32,6 +32,18 @@ data class Point(
     val freezingLevelM: Int?,
     /** The point an uncurated resort's forecast is read from, or null. */
     val borrowedFrom: Lender? = null,
+    /** Today and the days after it; empty from a server without SNOW-1681. */
+    val week: List<Day> = emptyList(),
+)
+
+/** One day of a point's week: the weather point page's strip, plus snow. */
+data class Day(
+    val date: LocalDate,
+    /** The site's icon bucket, such as "light_snow" or "partly_cloudy". */
+    val icon: String,
+    val tempMaxC: Int?,
+    val tempMinC: Int?,
+    val snowCm: Int?,
 )
 
 /** Where a borrowed forecast comes from: "Le Châble, 1.2 km away". */
@@ -83,6 +95,7 @@ fun parseSnapshot(body: String): Snapshot {
             borrowedFrom = p.optJSONObject("borrowed_from")?.let {
                 Lender(it.stringOr("name"), it.optDouble("distance_km", 0.0))
             },
+            week = parseWeek(p.optJSONArray("week")),
         )
     }
     return Snapshot(
@@ -94,6 +107,45 @@ fun parseSnapshot(body: String): Snapshot {
         points = points,
     )
 }
+
+private fun parseWeek(days: JSONArray?): List<Day> {
+    if (days == null) return emptyList()
+    return (0 until days.length()).map { index ->
+        val d = days.getJSONObject(index)
+        Day(
+            date = LocalDate.parse(d.getString("date")),
+            icon = iconBucket(d.stringOr("icon")),
+            tempMaxC = d.intOrNull("temp_max_c"),
+            tempMinC = d.intOrNull("temp_min_c"),
+            snowCm = d.intOrNull("snow_cm"),
+        )
+    }
+}
+
+/** The icon buckets the app ships a drawing for (apps/ingest/normalise/weather_icons.py). */
+val ICON_BUCKETS = setOf(
+    "clear", "partly_cloudy", "cloudy", "fog", "drizzle",
+    "light_rain", "moderate_rain", "heavy_rain",
+    "light_snow", "moderate_snow", "heavy_snow", "thunder",
+)
+
+/**
+ * "partly_cloudy-day.svg" → "partly_cloudy". An unknown name falls back to
+ * "cloudy", as the site's _DEFAULT_ICON_BUCKET does, so one odd code never
+ * leaves a gap in the strip.
+ */
+fun iconBucket(filename: String): String {
+    val bucket = filename.removeSuffix(".svg").removeSuffix("-day").removeSuffix("-night")
+    return if (bucket in ICON_BUCKETS) bucket else "cloudy"
+}
+
+/**
+ * The point the week is for: the chosen role, or null when that point has no
+ * week, so the widget says there is no forecast rather than quietly showing
+ * another point's.
+ */
+fun weekPoint(points: List<Point>, role: String): Point? =
+    points.firstOrNull { it.role == role && it.week.isNotEmpty() }
 
 /** Parse /api/resorts.geojson into picker rows, sorted by name. */
 fun parseResorts(body: String): List<ResortChoice> {
@@ -140,6 +192,25 @@ fun formatSnow(value: Int?): String = value?.let { "$it cm" } ?: DASH
 /** "Forecast from Le Châble, 1.2 km away". */
 fun formatLender(lender: Lender): String =
     "Forecast from ${lender.name}, ${String.format(Locale.UK, "%.1f", lender.distanceKm)} km away"
+
+/** A day's new snow: "6 cm", or a dash for none. */
+fun formatDaySnow(value: Int?): String = if (value == null || value <= 0) DASH else "$value cm"
+
+/** The week's new snow, summed over the days that have a figure: "50 cm". */
+fun formatWeekTotal(week: List<Day>): String = "${week.sumOf { it.snowCm ?: 0 }} cm"
+
+/** A whole-degree temperature: "-4°", or a dash. */
+fun formatDegrees(value: Int?): String = value?.let { "$it°" } ?: DASH
+
+/** "WED". */
+fun formatWeekday(date: LocalDate): String =
+    date.format(DateTimeFormatter.ofPattern("EEE", Locale.UK)).uppercase(Locale.UK)
+
+/** "Top · 3,292 m". */
+fun formatPointHeading(point: Point): String {
+    val role = point.role.replaceFirstChar { it.uppercase() }
+    return point.elevationM?.let { "$role · ${grouped(it)} m" } ?: role
+}
 
 /** A bare number, or a dash. */
 fun formatNumber(value: Int?): String = value?.toString() ?: DASH

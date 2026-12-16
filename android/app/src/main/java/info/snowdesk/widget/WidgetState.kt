@@ -1,5 +1,6 @@
 // WidgetState.kt — what each widget keeps between refreshes, in Glance's
-// per-widget Preferences: the resort it shows and the last good body.
+// per-widget Preferences: the resort it shows, the point its week is for and
+// the last good body.
 package info.snowdesk.widget
 
 import android.content.Context
@@ -18,9 +19,14 @@ object WidgetState {
     val FETCHED_AT = longPreferencesKey("fetched_at")
     val ERROR = stringPreferencesKey("error")
 
+    /** Which point the tall size's week is for: "top", "mid" or "base" (SNOW-1681). */
+    val WEEK_ROLE = stringPreferencesKey("week_role")
+    const val DEFAULT_WEEK_ROLE = "top"
+
     private const val TAG = "SnowdeskWidget"
     private const val APP_PREFS = "snowdesk"
     private const val DEFAULT_SLUG_KEY = "default_slug"
+    private const val DEFAULT_WEEK_ROLE_KEY = "default_week_role"
 
     /** The resort a new widget starts on: the last one picked, else Verbier. */
     fun defaultSlug(context: Context): String =
@@ -32,10 +38,24 @@ object WidgetState {
             .edit().putString(DEFAULT_SLUG_KEY, slug).apply()
     }
 
-    /** Point one widget at a resort and forget the old resort's body. */
-    suspend fun setSlug(context: Context, glanceId: GlanceId, slug: String) {
+    /** The point a new widget's week is for: the last one picked, else Top. */
+    fun defaultWeekRole(context: Context): String =
+        context.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .getString(DEFAULT_WEEK_ROLE_KEY, null) ?: DEFAULT_WEEK_ROLE
+
+    fun setDefaultWeekRole(context: Context, role: String) {
+        context.getSharedPreferences(APP_PREFS, Context.MODE_PRIVATE)
+            .edit().putString(DEFAULT_WEEK_ROLE_KEY, role).apply()
+    }
+
+    /** The week's point for one widget's prefs, falling back to the default. */
+    fun weekRole(context: Context, role: String?): String = role ?: defaultWeekRole(context)
+
+    /** Point one widget at a resort and a week, and forget the old resort's body. */
+    suspend fun setSlug(context: Context, glanceId: GlanceId, slug: String, weekRole: String) {
         updateAppWidgetState(context, glanceId) { prefs ->
             prefs[SLUG] = slug
+            prefs[WEEK_ROLE] = weekRole
             prefs.remove(BODY)
             prefs.remove(ERROR)
         }

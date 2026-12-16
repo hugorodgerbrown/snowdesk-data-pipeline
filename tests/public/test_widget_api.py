@@ -3,11 +3,13 @@ tests/public/test_widget_api.py — The home screen widget's JSON endpoint.
 
 Covers ``apps/public/widget_api.py``: the payload's danger block (the
 region's level, label and summary), the Base / Mid / Top points, the
-fallbacks with no bulletin or no weather, and the public caching headers.
+fallbacks with no bulletin or no weather, each point's week (SNOW-1681)
+and the public caching headers.
 """
 
 from __future__ import annotations
 
+import datetime
 from typing import Any
 
 import pytest
@@ -16,7 +18,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bulletins.models import RegionDayRating
-from apps.public.widget_api import danger_summary
+from apps.public.widget_api import build_week, danger_summary
 from apps.regions.models import Resort
 from tests.factories import (
     BulletinFactory,
@@ -25,6 +27,7 @@ from tests.factories import (
     ResortFactory,
     ResortLocationFactory,
     WeatherFactory,
+    following_days,
 )
 
 pytestmark = pytest.mark.django_db
@@ -119,6 +122,15 @@ class TestWidgetResort:
             "wind_kmh": 6,
             "freezing_level_m": 3460,
             "borrowed_from": None,
+            "week": [
+                {
+                    "date": timezone.localdate().isoformat(),
+                    "icon": "cloudy.svg",
+                    "temp_max_c": 10,
+                    "temp_min_c": 8,
+                    "snow_cm": 0,
+                }
+            ],
         }
         assert payload["points"][2]["temp_min_c"] == -4
         assert payload["generated_at"] is not None
@@ -163,6 +175,7 @@ class TestWidgetResort:
         mid = next(p for p in payload["points"] if p["role"] == "mid")
         assert mid["elevation_m"] == 2000
         assert mid["temp_max_c"] is None
+        assert mid["week"] == []
         assert payload["generated_at"] is None
 
     def test_borrowed_base_names_its_lender(self) -> None:
@@ -205,3 +218,74 @@ class TestWidgetResort:
         resort = _resort_with_points()
         url = reverse("api:widget_resort", kwargs={"slug": resort.slug})
         assert Client().post(url).status_code == 405
+
+
+class TestBuildWeek:
+    """One point's week, as the weather point page's strip shows it."""
+
+    def test_today_then_the_days_after(self) -> None:
+        """The lead day comes first, then each following day in order."""
+        location = LocationFactory.create()
+        today = timezone.localdate()
+        lead = WeatherFactory.create(
+            location=location,
+            weather_code=0,
+            temperature_2m_max=-0.6,
+            temperature_2m_min=-4.4,
+            snowfall_sum=0.0,
+        )
+        following_days(location, today, [71, 75, 2], snow=[5.6, 14.2, 0.0])
+
+        week = build_week(lead)
+
+        assert [d["date"] for d in week] == [
+            (today + datetime.timedelta(days=n)).isoformat() for n in range(4)
+        ]
+        assert [d["icon"] for d in week] == [
+            "clear-day.svg",
+            "light_snow.svg",
+            "heavy_snow.svg",
+            "partly_cloudy-day.svg",
+        ]
+        assert week[0] == {
+            "date": today.isoformat(),
+            "icon": "clear-day.svg",
+            "temp_max_c": -1,
+            "temp_min_c": -4,
+            "snow_cm": 0,
+        }
+        assert [d["snow_cm"] for d in week[1:]] == [6, 14, 0]
+
+    def test_missing_figures_stay_null(self) -> None:
+        """A day with no temperature or snow keeps the gap."""
+        lead = WeatherFactory.create(
+            temperature_2m_max=None, temperature_2m_min=None, snowfall_sum=None
+        )
+
+        day = build_week(lead)[0]
+
+        assert day["temp_max_c"] is None
+        assert day["temp_min_c"] is None
+        assert day["snow_cm"] is None
+
+    def test_no_row_is_an_empty_week(self) -> None:
+        """A point with no row today has no week."""
+        assert build_week(None) == []
+
+    def test_other_places_rows_are_left_out(self) -> None:
+        """Only the point's own rows make its week."""
+        lead = WeatherFactory.create()
+        following_days(LocationFactory.create(), timezone.localdate(), [71, 71])
+
+        assert len(build_week(lead)) == 1
+
+    def test_query_count_is_bounded(self, django_assert_max_num_queries: Any) -> None:
+        """Three points with full weeks cost a fixed number of queries."""
+        resort = _resort_with_points()
+        for link in resort.resort_locations.all():
+            following_days(link.location, timezone.localdate(), [71] * 6)
+
+        with django_assert_max_num_queries(20):
+            payload = _get(resort.slug).json()
+
+        assert all(len(p["week"]) == 7 for p in payload["points"])

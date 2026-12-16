@@ -31,6 +31,12 @@ from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_headers
 
 from apps.regions.models import Resort
+from apps.weather.models import Weather
+from apps.weather.services.weather_display import (
+    following_rows,
+    weather_code_icon_bucket,
+    weather_icon_filename,
+)
 
 from .bulletin_panels import (
     DANGER_PANEL_META,
@@ -94,6 +100,39 @@ def danger_summary(render_model: dict[str, Any]) -> str:
     return text
 
 
+def build_week(weather: Weather | None) -> list[dict[str, Any]]:
+    """Build one point's week: its lead day, then the days after it.
+
+    The same rows, in the same order, as the weather point page's 7-day
+    strip (``build_point_forecast_panel``), so the widget's tall size and the
+    site agree. The icon is always the day variant, as the map's is: a day's
+    tile summarises the whole day.
+
+    Args:
+        weather: The point's row for today, or None when it has none.
+
+    Returns:
+        Up to ``FORECAST_DAYS`` dicts of ``date``, ``icon`` (an SVG basename
+        such as ``"light_snow.svg"``), ``temp_max_c``, ``temp_min_c`` and
+        ``snow_cm``, oldest first. Empty when ``weather`` is None.
+
+    """
+    if weather is None:
+        return []
+    return [
+        {
+            "date": row.observed_on.isoformat(),
+            "icon": weather_icon_filename(
+                weather_code_icon_bucket(row.weather_code), "day"
+            ),
+            "temp_max_c": _round(row.temperature_2m_max),
+            "temp_min_c": _round(row.temperature_2m_min),
+            "snow_cm": _round(row.snowfall_sum),
+        }
+        for row in (weather, *following_rows(weather))
+    ]
+
+
 def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any]:
     """Build the widget's payload for one resort on one day.
 
@@ -152,6 +191,8 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
                     if lender is not None
                     else None
                 ),
+                # The widget's tall size shows one point's week (SNOW-1681).
+                "week": build_week(weather),
             }
         )
 
@@ -190,7 +231,9 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
           "points": [
             {"role": "base", "label": "Base", "elevation_m": 1500,
              "temp_min_c": 8, "temp_max_c": 10, "snow_cm": 0,
-             "wind_kmh": 6, "freezing_level_m": 3460, "borrowed_from": null},
+             "wind_kmh": 6, "freezing_level_m": 3460, "borrowed_from": null,
+             "week": [{"date": "2026-12-16", "icon": "cloudy.svg",
+                       "temp_max_c": 10, "temp_min_c": 8, "snow_cm": 0}, …]},
             …
           ],
           "generated_at": "2026-12-16T06:01:00+00:00"
@@ -198,7 +241,9 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
 
     ``danger`` is null with no rated bulletin today. ``borrowed_from`` names
     the point an uncurated resort's Base forecast is read from, else null.
-    A point with no row today keeps its role and height with null figures.
+    A point with no row today keeps its role and height with null figures
+    and an empty ``week``. ``week`` is today and the days after it, as the
+    weather point page's strip shows them (SNOW-1681).
     ``generated_at`` is the oldest fetch among the points, as a payload is
     only as fresh as its stalest part; null with no rows.
 

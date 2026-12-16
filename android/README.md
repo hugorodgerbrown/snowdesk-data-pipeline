@@ -6,7 +6,8 @@ today, from `GET /api/widget/resorts/<slug>/` (`apps/public/widget_api.py`).
 | Size | What it shows |
 | --- | --- |
 | 4×3 (compact) | Resort, date, the region's danger level, label and summary, then the Base row |
-| 4×4 and taller (expanded) | The same, with a row for each of Base, Mid and Top |
+| 4×4 (expanded) | The same, with a row for each of Base, Mid and Top |
+| 4×5 and taller (tall) | The same, then the next 7 days for one point: icon, high, low and new snow, with the week's total (SNOW-1681) |
 
 Each row: temperature range and the point's height, new snow, wind (km/h)
 and freezing level.
@@ -31,7 +32,8 @@ and freezing level.
    warn about an unknown developer: tap **More details → Install anyway**.
 4. Long-press an empty spot on the home screen → **Widgets** → **Snowdesk**
    → drag **Snowdesk conditions** onto the screen. Drag its handles to
-   resize between compact and expanded.
+   resize between compact, expanded and tall. Customise it to change the
+   resort, or the point (Top, Mid or Base) the tall size's week is for.
 
 Every CI build is signed with the same committed debug key
 (`app/debug.keystore`), so a newer APK installs over the old one.
@@ -59,10 +61,11 @@ cd android
 
 | File | What it does |
 | --- | --- |
-| `SnowdeskWidget.kt` | The Glance widget: the two sizes, the danger badge, the rows |
+| `SnowdeskWidget.kt` | The Glance widget: the three sizes, the danger badge, the rows, the week |
 | `Snapshot.kt` | Parses the endpoint and formats figures as the mockup does |
 | `SnowdeskApi.kt` | The two GETs (snapshot, resort list) |
-| `WidgetState.kt` | Each widget's resort and last good body; the refresh |
+| `WidgetState.kt` | Each widget's resort, week point and last good body; the refresh |
 | `RefreshWorker.kt` | Hourly and on-demand refresh |
 | `SnowdeskWidgetReceiver.kt` | Starts and stops the hourly refresh |
-| `ConfigActivity.kt` | The resort picker |
+| `ConfigActivity.kt` | The resort and week-point picker |
+| `res/drawable-nodpi/wx_*.png` | The site's weather icons (`static/icons/weather/snowdesk/`), rendered at 144 px |
