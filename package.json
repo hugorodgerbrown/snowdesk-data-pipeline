@@ -19,7 +19,7 @@
     "@tailwindcss/cli": "^4.3.5",
     "esbuild": "^0.28.1",
     "fake-indexeddb": "^6.2.8",
-    "jsdom": "31.0.1",
+    "jsdom": "31.1.0",
     "pbf": "5.2.1",
     "polygon-clipping": "0.15.7",
     "sharp": "^0.35.3",
