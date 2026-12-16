@@ -80,15 +80,25 @@ class SnowdeskWidget : GlanceAppWidget() {
         provideContent {
             val prefs = currentState<Preferences>()
             val snapshot = prefs[WidgetState.BODY]?.let { runCatching { parseSnapshot(it) }.getOrNull() }
-            WidgetBody(snapshot, prefs[WidgetState.ERROR])
+            WidgetBody(snapshot, prefs[WidgetState.ERROR], prefs[WidgetState.SLUG])
         }
     }
 }
 
-/** Redraws the widget it was tapped on, from the network. */
+/**
+ * A tap on the date, or on an empty widget, asks for a fresh fetch.
+ *
+ * The fetch itself goes to WorkManager. A tap runs in a broadcast, and from
+ * Android 15 an app targeting API 35 loses the network outside a valid
+ * lifecycle, so a fetch made here fails with UnknownHostException however good
+ * the connection is. The tap only clears the old error so the widget says it is
+ * loading at once.
+ */
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetState.refresh(context, glanceId)
+        WidgetState.clearError(context, glanceId)
+        SnowdeskWidget().update(context, glanceId)
+        RefreshWorker.runNow(context)
     }
 }
 
@@ -101,7 +111,7 @@ private fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAli
     )
 
 @Composable
-private fun WidgetBody(snapshot: Snapshot?, error: String?) {
+private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?) {
     val context = LocalContext.current
     val open = snapshot?.url?.takeIf { it.isNotEmpty() }?.let {
         actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
@@ -113,19 +123,7 @@ private fun WidgetBody(snapshot: Snapshot?, error: String?) {
         .cornerRadius(28.dp)
         .padding(horizontal = 20.dp, vertical = 16.dp)
     if (snapshot == null) {
-        Box(
-            modifier = shell.clickable(actionRunCallback<RefreshAction>()),
-            contentAlignment = Alignment.Center,
-        ) {
-            // Never a spinner with no end: before the first answer it says it
-            // is loading, and after a failed one it says why, with a retry.
-            val message = if (error == null) {
-                context.getString(R.string.loading)
-            } else {
-                context.getString(R.string.load_failed, error)
-            }
-            Text(message, style = text(15, Ink2, align = TextAlign.Center))
-        }
+        EmptyBody(shell, error, slug ?: SnowdeskApi.DEFAULT_SLUG)
         return
     }
     val expanded = LocalSize.current.height >= SnowdeskWidget.EXPANDED.height
@@ -148,6 +146,50 @@ private fun WidgetBody(snapshot: Snapshot?, error: String?) {
                 style = text(11, Ink2, align = TextAlign.Center),
                 maxLines = 1,
             )
+        }
+    }
+}
+
+/** "verbier" → "Verbier", "les-diablerets" → "Les Diablerets": a title before any data. */
+internal fun titleFromSlug(slug: String): String =
+    slug.split('-').filter { it.isNotEmpty() }.joinToString(" ") { part ->
+        part.replaceFirstChar { it.uppercase() }
+    }
+
+/**
+ * No data yet: the resort's name where it will be, then a message in the
+ * space the figures will take, filling any size. Never a spinner with no
+ * end: before the first answer it says it is loading, after a failed one it
+ * says why. The whole card retries.
+ */
+@Composable
+private fun EmptyBody(shell: GlanceModifier, error: String?, slug: String) {
+    val context = LocalContext.current
+    Column(modifier = shell.clickable(actionRunCallback<RefreshAction>())) {
+        Text(titleFromSlug(slug), style = text(18, Ink1, bold = true), maxLines = 1)
+        Spacer(GlanceModifier.height(10.dp))
+        Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
+        Box(
+            modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    if (error == null) {
+                        context.getString(R.string.loading)
+                    } else {
+                        context.getString(R.string.load_failed, error)
+                    },
+                    style = text(15, Ink2, align = TextAlign.Center),
+                )
+                if (error != null) {
+                    Spacer(GlanceModifier.height(6.dp))
+                    Text(
+                        context.getString(R.string.tap_to_retry),
+                        style = text(14, Ink1, bold = true, align = TextAlign.Center),
+                    )
+                }
+            }
         }
     }
 }

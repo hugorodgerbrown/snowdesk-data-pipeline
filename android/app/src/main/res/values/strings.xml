@@ -4,7 +4,8 @@
     <string name="widget_name">Snowdesk conditions</string>
     <string name="widget_description">Avalanche danger and weather for one resort</string>
     <string name="loading">Loading conditions…</string>
-    <string name="load_failed">Couldn\'t load conditions (%1$s). Tap to retry.</string>
+    <string name="load_failed">Couldn\'t load conditions: %1$s.</string>
+    <string name="tap_to_retry">Tap to retry</string>
     <string name="no_bulletin">No bulletin today</string>
     <string name="unit_snow">snow</string>
     <string name="unit_wind">wind km/h</string>
