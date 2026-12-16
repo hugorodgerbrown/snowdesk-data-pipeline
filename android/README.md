@@ -1,25 +1,17 @@
-# Snowdesk Android widget (proof of concept)
+# Snowdesk Android widgets (proof of concept)
 
-A home screen widget that shows one resort's avalanche danger and weather
-today, from `GET /api/widget/resorts/<slug>/` (`apps/public/widget_api.py`).
+Four home screen widgets, each showing one thing for one resort from
+`GET /api/widget/resorts/<slug>/` (`apps/public/widget_api.py`). The user
+composes them on the home screen: avalanche danger, weather, temperature
+and the freezing level.
 
-A snapshot that opens the site, in four sizes (SNOW-1682). The launcher
-keeps it 4–5 cells wide and 1–4 rows tall.
+### The all-in-one widget, retired (SNOW-1682, SNOW-1688)
 
-| Size | What it shows |
-| --- | --- |
-| 1 row (strip) | The region's danger badge and word beside the resort, then the chosen height's icon, high / low and new snow |
-| 2 rows (today, the default) | Resort and date, the badge, word, region and a two-line summary, then one row for the chosen height |
-| 3 rows (all) | The same, with a row for each of Top, Mid and Base |
-| 4 rows (week) | The three rows, then the chosen height's next 7 days: icon, high and new snow. The summary gives way |
-
-Each height row: today's icon, high / low ("−1 / −4°"), new snow, and wind
-with an arrow pointing downwind ("↙ 18 km/h"). The 0° level is the
-resort's, drawn once as a dashed line between the rows at its height.
-
-The layout follows the height Glance draws, not the row count: each
-threshold is what that layout needs (145, 205 and 280 dp), so a phone with
-tall cells shows a fuller layout a row sooner.
+The first widget showed danger and weather together in four sizes. It is
+retired: the picker no longer offers it (`hide_from_picker`), and a copy
+already on a home screen shows one line asking the user to replace it with
+the single-purpose widgets. Its receiver stays so that those copies keep
+rendering the note instead of a broken tile.
 
 ### Danger, day to day (SNOW-1683, SNOW-1687)
 
@@ -118,7 +110,8 @@ cd android
 
 | File | What it does |
 | --- | --- |
-| `SnowdeskWidget.kt` | The Glance widget: the four sizes, the danger badge, the height rows and 0° line, the week |
+| `SnowdeskWidget.kt` | The retired all-in-one widget: a note asking the user to replace it |
+| `WidgetStyle.kt` | The colours, danger palette, text style and tap action the widgets share |
 | `Snapshot.kt` | Parses the endpoint and formats figures as the mockup does |
 | `SnowdeskApi.kt` | The two GETs (snapshot, resort list) |
 | `DangerDaysWidget.kt` | The day-to-day danger widget and its receiver |

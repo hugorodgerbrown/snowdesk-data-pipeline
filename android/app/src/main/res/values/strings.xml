@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Snowdesk</string>
-    <string name="widget_name">Snowdesk conditions</string>
+    <string name="widget_name">Snowdesk conditions (retired)</string>
+    <string name="widget_retired">This widget has been replaced. Add Danger, Weather, Temperature or Freezing level from the Snowdesk widgets instead.</string>
+    <string name="widget_retired_short">Replaced: add Danger, Weather, Temperature or Freezing level from the Snowdesk widgets.</string>
     <string name="widget_description">Avalanche danger and weather for one resort</string>
     <string name="widget_danger_name">Danger, day to day</string>
     <string name="widget_danger_description">How the avalanche danger has moved, one day per cell</string>
@@ -18,9 +20,7 @@
     <string name="day_today">Today</string>
     <string name="day_tomorrow">Tomorrow</string>
     <string name="loading">Loading conditions…</string>
-    <string name="load_failed">Couldn\'t load conditions: %1$s.</string>
     <string name="tap_to_retry">Tap to retry</string>
-    <string name="no_bulletin">No bulletin today</string>
     <string name="picker_title">Choose a resort</string>
     <string name="picker_search">Search resorts</string>
     <string name="picker_loading">Loading resorts…</string>

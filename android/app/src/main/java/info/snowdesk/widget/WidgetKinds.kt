@@ -24,7 +24,7 @@ internal class WidgetKind(
 
 internal object WidgetKinds {
     val KINDS = listOf(
-        WidgetKind(SnowdeskWidget::class.java, ::SnowdeskWidget, SnowdeskWidgetReceiver::class.java, asksForHeight = true),
+        WidgetKind(SnowdeskWidget::class.java, ::SnowdeskWidget, SnowdeskWidgetReceiver::class.java, asksForHeight = false),
         WidgetKind(DangerDaysWidget::class.java, ::DangerDaysWidget, DangerDaysWidgetReceiver::class.java, asksForHeight = false),
         WidgetKind(WeatherDaysWidget::class.java, ::WeatherDaysWidget, WeatherDaysWidgetReceiver::class.java, asksForHeight = true),
         WidgetKind(TemperatureWidget::class.java, ::TemperatureWidget, TemperatureWidgetReceiver::class.java, asksForHeight = false),
