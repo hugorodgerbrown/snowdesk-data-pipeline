@@ -1,0 +1,206 @@
+"""
+apps/public/widget_api.py — The home screen widget's one JSON endpoint.
+
+``GET /api/widget/resorts/<slug>/`` answers what the Android widget
+(``android/``) draws for one resort today: the region's danger level with a
+one-sentence summary, and the resort's Base / Mid / Top weather. It reads
+the same services the resort page does (``_resort_forecast_points`` and
+``_resort_bulletin_context`` in ``bulletin_panels``), so the widget and the
+page can never disagree.
+
+The level is the REGION's, named beside it, never the resort's
+(``docs/decisions/a-resort-has-no-avalanche-danger.md``): the payload
+carries ``danger.region_name`` so a client can say so.
+
+Public and cacheable like ``resorts.geojson``: nothing here reads
+``request.user`` or the session, which would add ``Vary: Cookie``.
+"""
+
+from __future__ import annotations
+
+import datetime
+import logging
+from typing import Any
+
+from django.conf import settings
+from django.http import Http404, HttpRequest, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.views.decorators.cache import cache_control
+from django.views.decorators.http import require_GET
+from django.views.decorators.vary import vary_on_headers
+
+from apps.regions.models import Resort
+
+from .bulletin_panels import (
+    DANGER_PANEL_META,
+    _resort_bulletin_context,
+    _resort_forecast_points,
+    plain_text,
+)
+
+logger = logging.getLogger(__name__)
+
+# The widget refreshes hourly; five minutes matches the map's feeds.
+_WIDGET_CACHE_MAX_AGE = 300
+
+# The summary's ceiling. The widget ellipsises at two lines anyway; this
+# only keeps a long snowpack paragraph off the wire.
+_SUMMARY_MAX_CHARS = 280
+
+
+def _round(value: float | None) -> int | None:
+    """Round a weather figure to a whole number, keeping a gap a gap.
+
+    Args:
+        value: The figure, or None when the row has none.
+
+    Returns:
+        The rounded integer, or None.
+
+    """
+    return round(value) if value is not None else None
+
+
+def danger_summary(render_model: dict[str, Any]) -> str:
+    """Return the one-line danger summary the widget shows under the level.
+
+    The first avalanche problem's comment, in the provider's editorial order
+    (``traits[].problems[]``), is the forecaster's own one-line reason for
+    the level. A bulletin naming no problem falls back to the snowpack
+    paragraph. Either is plain text, trimmed to ``_SUMMARY_MAX_CHARS``.
+
+    Args:
+        render_model: The source bulletin's stored render model.
+
+    Returns:
+        The summary, or ``""`` when the bulletin has neither.
+
+    """
+    text = ""
+    for trait in render_model.get("traits") or []:
+        for problem in trait.get("problems") or []:
+            text = plain_text(problem.get("comment_html"))
+            if text:
+                break
+        if text:
+            break
+    if not text:
+        prose = render_model.get("prose") or {}
+        text = plain_text(prose.get("snowpack_structure"))
+    text = " ".join(text.split())
+    if len(text) > _SUMMARY_MAX_CHARS:
+        text = text[: _SUMMARY_MAX_CHARS - 1].rstrip() + "…"
+    return text
+
+
+def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any]:
+    """Build the widget's payload for one resort on one day.
+
+    Args:
+        resort: The resort, with ``region`` and ``location`` loaded.
+        today: The day shown — the server's local date.
+
+    Returns:
+        The payload described in ``widget_resort``'s docstring.
+
+    """
+    region = resort.region
+    bulletin = _resort_bulletin_context(region, today)
+    day_rating = bulletin["day_rating"]
+    danger: dict[str, Any] | None = None
+    if day_rating is not None:
+        meta = DANGER_PANEL_META.get(day_rating.max_rating) or {}
+        source_bulletin = day_rating.source_bulletin
+        danger = {
+            "level": int(meta["number"]) if meta.get("number") else None,
+            "key": day_rating.max_rating,
+            "label": str(bulletin["level_label"]),
+            "region_id": region.region_id,
+            "region_name": region.name,
+            "source": str(bulletin["bulletin_source_label"]),
+            "summary": danger_summary(
+                (source_bulletin.render_model or {}) if source_bulletin else {}
+            ),
+        }
+
+    forecast_points = _resort_forecast_points(resort, today, timezone.now())
+    points = []
+    for point in forecast_points:
+        weather = point["weather"]
+        points.append(
+            {
+                "role": point["role"],
+                "label": point["label"],
+                "elevation_m": point["elevation_m"],
+                "temp_min_c": _round(weather.temperature_2m_min) if weather else None,
+                "temp_max_c": _round(weather.temperature_2m_max) if weather else None,
+                "snow_cm": _round(weather.snowfall_sum) if weather else None,
+                "wind_kmh": _round(weather.wind_speed_10m_max) if weather else None,
+                "freezing_level_m": (
+                    _round(weather.freezing_level_height) if weather else None
+                ),
+            }
+        )
+
+    fetched = [p["weather"].fetched_at for p in forecast_points if p["weather"]]
+    base_url = settings.SITE_BASE_URL.rstrip("/")
+    return {
+        "version": 1,
+        "resort": {
+            "slug": resort.slug,
+            "name": resort.name,
+            "url": f"{base_url}{resort.get_absolute_url()}",
+        },
+        "date": today.isoformat(),
+        "danger": danger,
+        "points": points,
+        "generated_at": min(fetched).isoformat() if fetched else None,
+    }
+
+
+@require_GET
+@vary_on_headers("Accept-Encoding")
+@cache_control(public=True, max_age=_WIDGET_CACHE_MAX_AGE)
+def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
+    """Return the home screen widget's snapshot of one resort today.
+
+    Response shape::
+
+        {
+          "version": 1,
+          "resort": {"slug": "verbier", "name": "Verbier",
+                     "url": "https://snowdesk.info/resorts/verbier/"},
+          "date": "2026-12-16",
+          "danger": {"level": 2, "key": "moderate", "label": "Moderate",
+                     "region_id": "CH-4115", "region_name": "Martigny-Verbier",
+                     "source": "SLF", "summary": "With new snow and …"},
+          "points": [
+            {"role": "base", "label": "Base", "elevation_m": 1500,
+             "temp_min_c": 8, "temp_max_c": 10, "snow_cm": 0,
+             "wind_kmh": 6, "freezing_level_m": 3460},
+            …
+          ],
+          "generated_at": "2026-12-16T06:01:00+00:00"
+        }
+
+    ``danger`` is null with no rated bulletin today. A point with no row
+    today keeps its role and height with null figures. ``generated_at`` is
+    the oldest fetch among the points, as a payload is only as fresh as its
+    stalest part; null with no rows.
+
+    Args:
+        request: The incoming HTTP request.
+        slug: The resort's slug.
+
+    Returns:
+        The JSON payload; 404 for an unknown or retired resort.
+
+    """
+    resort = get_object_or_404(
+        Resort.all_objects.select_related("region", "location"), slug=slug
+    )
+    if resort.is_retired:
+        raise Http404("Retired resort")
+    payload = build_widget_snapshot(resort, timezone.localdate())
+    return JsonResponse(payload, json_dumps_params={"ensure_ascii": False})

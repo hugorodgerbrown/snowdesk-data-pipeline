@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ink from Hugo's widget mockup (16 Dec 2026); EAWS colours from
+     src/css/main.css (--color-eaws-* and --color-eaws-*-fg). -->
+<resources>
+    <color name="card">#FFFFFF</color>
+    <color name="ink_1">#0F2A44</color>
+    <color name="ink_2">#4A6680</color>
+    <color name="rule">#C9D3DC</color>
+    <color name="eaws_none">#D9DEE3</color>
+    <color name="eaws_low">#CCFF66</color>
+    <color name="eaws_moderate">#FFFF00</color>
+    <color name="eaws_considerable">#FF9900</color>
+    <color name="eaws_high">#FF0000</color>
+    <color name="eaws_very_high">#820100</color>
+    <color name="eaws_fg_dark">#1A1916</color>
+    <color name="eaws_fg_light">#FFFFFF</color>
+    <color name="launcher_background">#0F2A44</color>
+</resources>
