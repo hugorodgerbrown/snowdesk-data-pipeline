@@ -132,7 +132,8 @@ object WidgetState {
             context,
             source,
             slug,
-            result.fold({ "OK ${it.length} B" }, { Diagnostics.outcome(it) }),
+            result.fold({ "OK ${it.length} B" }, { Diagnostics.outcome(it) }) + " " +
+                Diagnostics.widgetSize(context, GlanceAppWidgetManager(context).getAppWidgetId(glanceId)),
         )
         SnowdeskWidget().update(context, glanceId)
         return result.isSuccess
