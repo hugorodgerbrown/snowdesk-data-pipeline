@@ -1,8 +1,11 @@
 // RefreshWorker.kt — fetches every placed widget's resort: hourly in the
-// background, and once on demand (a widget placed, a resort picked).
+// background, and once on demand (a widget placed, a resort picked, a tap).
+// Every fetch runs here: Android 15+ denies the network to a fetch made from a
+// widget tap's broadcast.
 package info.snowdesk.widget
 
 import android.content.Context
+import android.os.Build
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -10,6 +13,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -43,12 +47,19 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, request)
         }
 
-        /** Once, as soon as the phone is online. */
+        /**
+         * Once, as soon as the phone is online. Expedited where the platform
+         * runs expedited work as a job (API 31+), so a tap answers in seconds;
+         * below that it would need a foreground notification, so it waits.
+         */
         fun runNow(context: Context) {
-            val request = OneTimeWorkRequestBuilder<RefreshWorker>()
+            val builder = OneTimeWorkRequestBuilder<RefreshWorker>()
                 .setConstraints(online)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
+            val request = builder.build()
             WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.REPLACE, request)
         }
 

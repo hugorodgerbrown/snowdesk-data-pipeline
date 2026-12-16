@@ -85,10 +85,20 @@ class SnowdeskWidget : GlanceAppWidget() {
     }
 }
 
-/** Redraws the widget it was tapped on, from the network. */
+/**
+ * A tap on the date, or on an empty widget, asks for a fresh fetch.
+ *
+ * The fetch itself goes to WorkManager. A tap runs in a broadcast, and from
+ * Android 15 an app targeting API 35 loses the network outside a valid
+ * lifecycle, so a fetch made here fails with UnknownHostException however good
+ * the connection is. The tap only clears the old error so the widget says it is
+ * loading at once.
+ */
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetState.refresh(context, glanceId)
+        WidgetState.clearError(context, glanceId)
+        SnowdeskWidget().update(context, glanceId)
+        RefreshWorker.runNow(context)
     }
 }
 

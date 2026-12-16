@@ -61,7 +61,15 @@ object WidgetState {
         else -> error.message ?: error.javaClass.simpleName
     }
 
-    /** Fetch one widget's resort and redraw it. Returns whether it succeeded. */
+    /** Forget a widget's last error, so an empty widget reads as loading again. */
+    suspend fun clearError(context: Context, glanceId: GlanceId) {
+        updateAppWidgetState(context, glanceId) { it.remove(ERROR) }
+    }
+
+    /**
+     * Fetch one widget's resort and redraw it. Returns whether it succeeded.
+     * Call it only from RefreshWorker: elsewhere Android may deny the network.
+     */
     suspend fun refresh(context: Context, glanceId: GlanceId): Boolean {
         val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
         val slug = prefs[SLUG] ?: defaultSlug(context)
