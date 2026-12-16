@@ -44,12 +44,12 @@ class RefreshActivity : ComponentActivity() {
         val targets = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             listOf(manager.getGlanceIdBy(appWidgetId))
         } else {
-            manager.getGlanceIds(SnowdeskWidget::class.java)
+            WidgetState.allIds(context)
         }
         targets.forEach { glanceId ->
             // Say "Loading conditions…" at once, then fetch.
             WidgetState.clearError(context, glanceId)
-            SnowdeskWidget().update(context, glanceId)
+            WidgetState.redraw(context, glanceId)
             // The client's timeouts are per connect and per read, so a slow
             // answer can run past them; past the limit the tap gives up, and
             // says so on the widget and in the record rather than going quiet.

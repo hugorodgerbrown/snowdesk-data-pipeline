@@ -45,5 +45,20 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/snowdesk_widget_info" />
         </receiver>
+
+        <!-- The day-to-day danger widget (SNOW-1683): the same app, picker and
+             hourly refresh; a widget kind of its own so its size range can be
+             2–3 cells by 1 row without opening narrow sizes to the main one. -->
+        <receiver
+            android:name=".DangerDaysWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_danger_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/danger_days_widget_info" />
+        </receiver>
     </application>
 </manifest>

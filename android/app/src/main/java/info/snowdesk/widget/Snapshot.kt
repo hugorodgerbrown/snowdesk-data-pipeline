@@ -48,6 +48,9 @@ data class Day(
     val snowCm: Int?,
 )
 
+/** The region's level on one day, for the day-to-day widget (SNOW-1683). */
+data class DangerDay(val date: LocalDate, val level: Int?, val key: String?)
+
 /** Where a borrowed forecast comes from: "Le Châble, 1.2 km away". */
 data class Lender(val name: String, val distanceKm: Double)
 
@@ -61,6 +64,8 @@ data class Snapshot(
     val points: List<Point>,
     /** The resort's one 0° level, drawn once between the heights (SNOW-1682). */
     val freezingLevelM: Int? = null,
+    /** Yesterday, today and tomorrow; empty from a server without SNOW-1683. */
+    val dangerDays: List<DangerDay> = emptyList(),
 )
 
 /** A resort the picker offers. */
@@ -114,7 +119,40 @@ fun parseSnapshot(body: String): Snapshot {
         // first point that has one.
         freezingLevelM = root.intOrNull("freezing_level_m")
             ?: points.firstNotNullOfOrNull { it.freezingLevelM },
+        dangerDays = parseDangerDays(root.optJSONArray("danger_days")),
     )
+}
+
+private fun parseDangerDays(days: JSONArray?): List<DangerDay> {
+    if (days == null) return emptyList()
+    return (0 until days.length()).map { index ->
+        val d = days.getJSONObject(index)
+        DangerDay(
+            date = LocalDate.parse(d.getString("date")),
+            level = d.intOrNull("level"),
+            key = d.stringOr("key").takeIf { it.isNotEmpty() },
+        )
+    }
+}
+
+/** Which of yesterday, today and tomorrow a [DangerDay] is. */
+enum class DayRole { YESTERDAY, TODAY, TOMORROW }
+
+/**
+ * The days the day-to-day widget draws (SNOW-1683, Hugo 16 Dec 2026). Three
+ * cells wide: yesterday, today, tomorrow, with tomorrow a dash until its
+ * bulletin is out. Two cells wide: yesterday and today until tomorrow's
+ * bulletin is out, then today and tomorrow. "Out" is tomorrow having a level,
+ * not a time of day. Empty when the server sent no days.
+ */
+fun dangerDaysShown(days: List<DangerDay>, wide: Boolean): List<Pair<DayRole, DangerDay>> {
+    if (days.size < 3) return emptyList()
+    val all = listOf(DayRole.YESTERDAY to days[0], DayRole.TODAY to days[1], DayRole.TOMORROW to days[2])
+    return when {
+        wide -> all
+        days[2].level != null -> all.drop(1)
+        else -> all.take(2)
+    }
 }
 
 private fun parseWeek(days: JSONArray?): List<Day> {

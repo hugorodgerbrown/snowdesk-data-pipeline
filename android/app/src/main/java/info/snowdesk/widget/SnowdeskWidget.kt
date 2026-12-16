@@ -57,10 +57,10 @@ import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 
-private val Card = Color(0xFFFFFFFF)
-private val Ink1 = Color(0xFF0F2A44)
-private val Ink2 = Color(0xFF4A6680)
-private val Rule = Color(0xFFC9D3DC)
+internal val Card = Color(0xFFFFFFFF)
+internal val Ink1 = Color(0xFF0F2A44)
+internal val Ink2 = Color(0xFF4A6680)
+internal val Rule = Color(0xFFC9D3DC)
 private val SnowBlue = Color(0xFF1F6FB2)
 private val TodayWash = Color(0xFFEEF3F8)
 
@@ -128,13 +128,13 @@ class SnowdeskWidget : GlanceAppWidget() {
  * queued by it, was refused on Hugo's Pixel with "no connection".
  */
 @Composable
-private fun refreshAction(): Action {
+internal fun refreshAction(): Action {
     val context = LocalContext.current
     val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(LocalGlanceId.current)
     return actionStartActivity(RefreshActivity.intent(context, appWidgetId))
 }
 
-private fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAlign = TextAlign.Start) =
+internal fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAlign = TextAlign.Start) =
     TextStyle(
         color = ColorProvider(colour),
         fontSize = size.sp,

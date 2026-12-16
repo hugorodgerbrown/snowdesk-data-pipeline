@@ -79,7 +79,11 @@ class ConfigActivity : ComponentActivity() {
                 null
             }
             val initial = WidgetState.weekRole(this@ConfigActivity, role)
-            setContent { MaterialTheme { Picker(initialRole = initial, onPick = ::pick) } }
+            // The day-to-day danger widget shows no height, so its picker
+            // asks only for the place (SNOW-1683).
+            val showRole = AppWidgetManager.getInstance(this@ConfigActivity)
+                .getAppWidgetInfo(appWidgetId)?.provider?.className != DangerDaysWidgetReceiver::class.java.name
+            setContent { MaterialTheme { Picker(initialRole = initial, showRole = showRole, onPick = ::pick) } }
         }
     }
 
@@ -93,7 +97,7 @@ class ConfigActivity : ComponentActivity() {
             val targets = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 listOf(manager.getGlanceIdBy(appWidgetId))
             } else {
-                manager.getGlanceIds(SnowdeskWidget::class.java)
+                WidgetState.allIds(this@ConfigActivity)
             }
             targets.forEach { WidgetState.setSlug(this@ConfigActivity, it, slug, weekRole) }
             // Fetch while this activity is still in front, so the network is
@@ -115,7 +119,7 @@ private sealed interface Load {
 private val WEEK_ROLES = listOf("top" to R.string.role_top, "mid" to R.string.role_mid, "base" to R.string.role_base)
 
 @Composable
-private fun Picker(initialRole: String, onPick: (String, String) -> Unit) {
+private fun Picker(initialRole: String, showRole: Boolean, onPick: (String, String) -> Unit) {
     var load by remember { mutableStateOf<Load>(Load.Loading) }
     var role by remember { mutableStateOf(initialRole) }
     var query by remember { mutableStateOf("") }
@@ -133,8 +137,10 @@ private fun Picker(initialRole: String, onPick: (String, String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(stringResource(R.string.picker_title), style = MaterialTheme.typography.headlineSmall)
-        Text(stringResource(R.string.picker_week_point), style = MaterialTheme.typography.labelLarge)
-        WeekRoleRow(role) { role = it }
+        if (showRole) {
+            Text(stringResource(R.string.picker_week_point), style = MaterialTheme.typography.labelLarge)
+            WeekRoleRow(role) { role = it }
+        }
         if (BuildConfig.DEBUG) RecentRefreshes()
         OutlinedTextField(
             value = query,

@@ -61,12 +61,28 @@ object WidgetState {
         }
     }
 
+    /** Every Snowdesk widget kind. Each placed widget keeps its own state. */
+    private val KINDS = listOf(SnowdeskWidget::class.java, DangerDaysWidget::class.java)
+
+    /** Every placed widget, of every kind. */
+    suspend fun allIds(context: Context): List<GlanceId> {
+        val manager = GlanceAppWidgetManager(context)
+        return KINDS.flatMap { manager.getGlanceIds(it) }
+    }
+
+    /** Redraw one widget with the composition of its own kind. */
+    suspend fun redraw(context: Context, glanceId: GlanceId) {
+        val dangerDays = GlanceAppWidgetManager(context).getGlanceIds(DangerDaysWidget::class.java)
+        if (glanceId in dangerDays) DangerDaysWidget().update(context, glanceId)
+        else SnowdeskWidget().update(context, glanceId)
+    }
+
     /**
      * Fetch every placed widget's resort and redraw it. Failures keep the last
      * body. Returns false when any widget failed, so the worker can retry.
      */
     suspend fun refreshAll(context: Context, source: Diagnostics.Source): Boolean {
-        val ids = GlanceAppWidgetManager(context).getGlanceIds(SnowdeskWidget::class.java)
+        val ids = allIds(context)
         return ids.map { refresh(context, it, source) }.all { it }
     }
 
@@ -99,7 +115,7 @@ object WidgetState {
         Log.w(TAG, "Refresh failed for $slug", error)
         updateAppWidgetState(context, glanceId) { it[ERROR] = describe(error) }
         Diagnostics.record(context, source, slug, Diagnostics.outcome(error))
-        SnowdeskWidget().update(context, glanceId)
+        redraw(context, glanceId)
     }
 
     /** Forget a widget's last error, so an empty widget reads as loading again. */
@@ -135,7 +151,7 @@ object WidgetState {
             result.fold({ "OK ${it.length} B" }, { Diagnostics.outcome(it) }) + " " +
                 Diagnostics.widgetSize(context, GlanceAppWidgetManager(context).getAppWidgetId(glanceId)),
         )
-        SnowdeskWidget().update(context, glanceId)
+        redraw(context, glanceId)
         return result.isSuccess
     }
 }

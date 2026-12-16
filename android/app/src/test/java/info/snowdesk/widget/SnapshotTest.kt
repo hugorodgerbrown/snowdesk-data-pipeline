@@ -13,6 +13,11 @@ class SnapshotTest {
          "resort": {"slug": "verbier", "name": "Verbier", "url": "https://snowdesk.info/resorts/verbier/"},
          "date": "2026-12-16",
          "freezing_level_m": 2100,
+         "danger_days": [
+           {"date": "2026-12-15", "level": 1, "key": "low"},
+           {"date": "2026-12-16", "level": 2, "key": "moderate"},
+           {"date": "2026-12-17", "level": null, "key": null}
+         ],
          "danger": {"level": 2, "key": "moderate", "label": "Moderate", "region_id": "CH-4115",
                     "region_name": "Martigny-Verbier", "source": "SLF", "summary": "With new snow…"},
          "points": [
@@ -216,5 +221,38 @@ class SnapshotTest {
         // The one-height sizes show the chosen point even with no week.
         assertEquals("top", chosenPoint(points, "top")?.role)
         assertEquals("mid", chosenPoint(points.take(2), "top")?.role)
+    }
+
+    @Test
+    fun parsesTheDangerDays() {
+        val days = parseSnapshot(body).dangerDays
+        assertEquals(listOf(1, 2, null), days.map { it.level })
+        assertEquals("low", days[0].key)
+        assertNull(days[2].key)
+        assertEquals(LocalDate.of(2026, 12, 17), days[2].date)
+    }
+
+    @Test
+    fun twoCellsShowYesterdayUntilTomorrowIsOut() {
+        val days = parseSnapshot(body).dangerDays
+        assertEquals(listOf(DayRole.YESTERDAY, DayRole.TODAY), dangerDaysShown(days, wide = false).map { it.first })
+        val published = days.take(2) + DangerDay(LocalDate.of(2026, 12, 17), 3, "considerable")
+        assertEquals(listOf(DayRole.TODAY, DayRole.TOMORROW), dangerDaysShown(published, wide = false).map { it.first })
+    }
+
+    @Test
+    fun threeCellsAlwaysShowThreeDays() {
+        val days = parseSnapshot(body).dangerDays
+        val shown = dangerDaysShown(days, wide = true)
+        assertEquals(listOf(DayRole.YESTERDAY, DayRole.TODAY, DayRole.TOMORROW), shown.map { it.first })
+        // Tomorrow not out yet: its level is null, which the widget draws as a dash.
+        assertNull(shown[2].second.level)
+    }
+
+    @Test
+    fun aServerWithoutDangerDaysShowsNone() {
+        val older = body.replace(Regex("\"danger_days\": \\[[^\\]]*\\],"), "")
+        assertEquals(emptyList<DangerDay>(), parseSnapshot(older).dangerDays)
+        assertEquals(emptyList<Pair<DayRole, DangerDay>>(), dangerDaysShown(emptyList(), wide = true))
     }
 }
