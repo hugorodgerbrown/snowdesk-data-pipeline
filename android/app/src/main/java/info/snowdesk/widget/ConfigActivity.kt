@@ -1,0 +1,167 @@
+// ConfigActivity.kt — the resort picker.
+//
+// Opened by the launcher when a widget is reconfigured (long-press → settings
+// on a Pixel), or from the app icon. From a widget it sets that widget's
+// resort; from the app icon it sets every placed widget's and the default
+// for new ones. A widget placed without picking shows Verbier.
+package info.snowdesk.widget
+
+import android.appwidget.AppWidgetManager
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+class ConfigActivity : ComponentActivity() {
+
+    private var appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        appWidgetId = intent?.extras?.getInt(
+            AppWidgetManager.EXTRA_APPWIDGET_ID,
+            AppWidgetManager.INVALID_APPWIDGET_ID,
+        ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        // Backing out of the picker leaves a widget as it was.
+        setResult(RESULT_CANCELED, resultIntent())
+        setContent { MaterialTheme { Picker(onPick = ::pick) } }
+    }
+
+    private fun resultIntent() = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+
+    private fun pick(slug: String) {
+        lifecycleScope.launch {
+            WidgetState.setDefaultSlug(this@ConfigActivity, slug)
+            val manager = GlanceAppWidgetManager(this@ConfigActivity)
+            val targets = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                listOf(manager.getGlanceIdBy(appWidgetId))
+            } else {
+                manager.getGlanceIds(SnowdeskWidget::class.java)
+            }
+            targets.forEach { WidgetState.setSlug(this@ConfigActivity, it, slug) }
+            RefreshWorker.runNow(this@ConfigActivity)
+            setResult(RESULT_OK, resultIntent())
+            finish()
+        }
+    }
+}
+
+private sealed interface Load {
+    data object Loading : Load
+    data object Failed : Load
+    data class Ready(val resorts: List<ResortChoice>) : Load
+}
+
+@Composable
+private fun Picker(onPick: (String) -> Unit) {
+    var load by remember { mutableStateOf<Load>(Load.Loading) }
+    var query by remember { mutableStateOf("") }
+    var attempt by remember { mutableStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(attempt) {
+        load = Load.Loading
+        load = runCatching { SnowdeskApi.fetchResorts() }
+            .fold({ Load.Ready(it) }, { Load.Failed })
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(stringResource(R.string.picker_title), style = MaterialTheme.typography.headlineSmall)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text(stringResource(R.string.picker_search)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        when (val state = load) {
+            Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            Load.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.picker_error))
+                Button(onClick = { scope.launch { attempt += 1 } }) {
+                    Text(stringResource(R.string.picker_retry))
+                }
+                Button(onClick = { onPick(SnowdeskApi.DEFAULT_SLUG) }) {
+                    Text(stringResource(R.string.picker_default))
+                }
+            }
+            is Load.Ready -> ResortList(filter(state.resorts, query), onPick)
+        }
+    }
+}
+
+/** Names containing the query, accents and case ignored; Verbier first when no query. */
+internal fun filter(resorts: List<ResortChoice>, query: String): List<ResortChoice> {
+    val needle = fold(query.trim())
+    if (needle.isEmpty()) {
+        val (first, rest) = resorts.partition { it.slug == SnowdeskApi.DEFAULT_SLUG }
+        return first + rest
+    }
+    return resorts.filter { fold(it.name).contains(needle) || fold(it.regionName).contains(needle) }
+}
+
+private fun fold(value: String): String =
+    java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .lowercase(Locale.ROOT)
+
+@Composable
+private fun ResortList(resorts: List<ResortChoice>, onPick: (String) -> Unit) {
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        items(resorts, key = { it.slug }) { resort ->
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onPick(resort.slug) }
+                    .padding(vertical = 12.dp),
+            ) {
+                Text(resort.name, fontWeight = FontWeight.SemiBold)
+                if (resort.regionName.isNotEmpty()) {
+                    Text(
+                        resort.regionName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            HorizontalDivider()
+        }
+    }
+}

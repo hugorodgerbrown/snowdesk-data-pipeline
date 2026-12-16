@@ -1,0 +1,67 @@
+# .github/workflows/android-widget.yml — builds the Android home screen widget.
+#
+# Runs the JVM unit tests and assembles a debug APK from android/, then
+# uploads it as the run's "snowdesk-widget-debug" artifact for sideloading
+# (install steps: android/README.md). Path-filtered: nothing else in the
+# repository reaches android/, and this is not a required check.
+#
+# The debug APK reads staging (https://staging.snowdesk.info). The runner
+# image ships the Android SDK, so no setup-android step is needed.
+
+name: Android widget
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - ".github/workflows/android-widget.yml"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "android/**"
+      - ".github/workflows/android-widget.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Assemble debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: snowdesk-widget-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

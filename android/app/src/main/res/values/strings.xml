@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snowdesk</string>
+    <string name="widget_name">Snowdesk conditions</string>
+    <string name="widget_description">Avalanche danger and weather for one resort</string>
+    <string name="loading">Loading conditions…</string>
+    <string name="load_failed">Couldn\'t load conditions (%1$s). Tap to retry.</string>
+    <string name="no_bulletin">No bulletin today</string>
+    <string name="unit_snow">snow</string>
+    <string name="unit_wind">wind km/h</string>
+    <string name="unit_freezing">0° level</string>
+    <string name="picker_title">Choose a resort</string>
+    <string name="picker_search">Search resorts</string>
+    <string name="picker_loading">Loading resorts…</string>
+    <string name="picker_error">Could not load resorts. Check your connection.</string>
+    <string name="picker_retry">Retry</string>
+    <string name="picker_default">Use Verbier</string>
+</resources>

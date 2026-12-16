@@ -1,0 +1,218 @@
+// SnowdeskWidget.kt — the home screen widget, drawn with Jetpack Glance.
+//
+// One resizable widget with two layouts (Hugo's mockups, 16 Dec 2026):
+//   compact  — name and date, the danger badge with its label and summary,
+//              then the Base row;
+//   expanded — the same with a row per forecast point (Base, Mid, Top).
+// Tapping the date refreshes; tapping anywhere else opens the resort page.
+package info.snowdesk.widget
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.SizeMode
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.appWidgetBackground
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.currentState
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextAlign
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+
+private val Card = Color(0xFFFFFFFF)
+private val Ink1 = Color(0xFF0F2A44)
+private val Ink2 = Color(0xFF4A6680)
+private val Rule = Color(0xFFC9D3DC)
+
+/** EAWS badge colours, from src/css/main.css's --color-eaws-* tokens. */
+internal fun dangerColours(key: String?): Pair<Color, Color> = when (key) {
+    "low" -> Color(0xFFCCFF66) to Color(0xFF1A1916)
+    "moderate" -> Color(0xFFFFFF00) to Color(0xFF1A1916)
+    "considerable" -> Color(0xFFFF9900) to Color(0xFF1A1916)
+    "high" -> Color(0xFFFF0000) to Color(0xFFFFFFFF)
+    "very_high" -> Color(0xFF820100) to Color(0xFFFFFFFF)
+    else -> Color(0xFFD9DEE3) to Ink1
+}
+
+class SnowdeskWidget : GlanceAppWidget() {
+
+    companion object {
+        /** A 4x3 cell widget on a Pixel: the Base row only. */
+        val COMPACT = DpSize(250.dp, 170.dp)
+
+        /** 4x4 and taller: one row per forecast point. */
+        val EXPANDED = DpSize(250.dp, 270.dp)
+    }
+
+    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, EXPANDED))
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        provideContent {
+            val prefs = currentState<Preferences>()
+            val snapshot = prefs[WidgetState.BODY]?.let { runCatching { parseSnapshot(it) }.getOrNull() }
+            WidgetBody(snapshot, prefs[WidgetState.ERROR])
+        }
+    }
+}
+
+/** Redraws the widget it was tapped on, from the network. */
+class RefreshAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        WidgetState.refresh(context, glanceId)
+    }
+}
+
+private fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAlign = TextAlign.Start) =
+    TextStyle(
+        color = ColorProvider(colour),
+        fontSize = size.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        textAlign = align,
+    )
+
+@Composable
+private fun WidgetBody(snapshot: Snapshot?, error: String?) {
+    val context = LocalContext.current
+    val open = snapshot?.url?.takeIf { it.isNotEmpty() }?.let {
+        actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
+    }
+    val shell = GlanceModifier
+        .fillMaxSize()
+        .appWidgetBackground()
+        .background(Card)
+        .cornerRadius(28.dp)
+        .padding(horizontal = 20.dp, vertical = 16.dp)
+    if (snapshot == null) {
+        Box(
+            modifier = shell.clickable(actionRunCallback<RefreshAction>()),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Never a spinner with no end: before the first answer it says it
+            // is loading, and after a failed one it says why, with a retry.
+            val message = if (error == null) {
+                context.getString(R.string.loading)
+            } else {
+                context.getString(R.string.load_failed, error)
+            }
+            Text(message, style = text(15, Ink2, align = TextAlign.Center))
+        }
+        return
+    }
+    val expanded = LocalSize.current.height >= SnowdeskWidget.EXPANDED.height
+    val points = if (expanded) snapshot.points else snapshot.points.take(1)
+    Column(modifier = if (open != null) shell.clickable(open) else shell) {
+        Header(snapshot)
+        Spacer(GlanceModifier.height(10.dp))
+        DangerRow(snapshot.danger, context.getString(R.string.no_bulletin))
+        Spacer(GlanceModifier.height(10.dp))
+        Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
+        points.forEach { point ->
+            Spacer(GlanceModifier.height(8.dp))
+            PointRow(point, context)
+        }
+        points.firstNotNullOfOrNull { it.borrowedFrom }?.let { lender ->
+            Spacer(GlanceModifier.height(6.dp))
+            Text(
+                formatLender(lender),
+                modifier = GlanceModifier.fillMaxWidth(),
+                style = text(11, Ink2, align = TextAlign.Center),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header(snapshot: Snapshot) {
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            snapshot.name,
+            modifier = GlanceModifier.defaultWeight(),
+            style = text(18, Ink1, bold = true),
+            maxLines = 1,
+        )
+        Text(
+            formatDate(snapshot.date),
+            modifier = GlanceModifier.clickable(actionRunCallback<RefreshAction>()),
+            style = text(13, Ink2),
+        )
+    }
+}
+
+@Composable
+private fun DangerRow(danger: Danger?, noBulletin: String) {
+    val (fill, ink) = dangerColours(danger?.key)
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = GlanceModifier.size(56.dp).background(fill).cornerRadius(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(danger?.level?.toString() ?: "–", style = text(30, ink, bold = true))
+        }
+        Spacer(GlanceModifier.width(12.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            // The level is the region's, so the region is named beside it
+            // (docs/decisions/a-resort-has-no-avalanche-danger.md).
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(danger?.label ?: noBulletin, style = text(17, Ink1, bold = true), maxLines = 1)
+                if (danger != null && danger.regionName.isNotEmpty()) {
+                    Text("  ${danger.regionName}", style = text(13, Ink2), maxLines = 1)
+                }
+            }
+            if (danger != null && danger.summary.isNotEmpty()) {
+                Text(danger.summary, style = text(14, Ink2), maxLines = 2)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PointRow(point: Point, context: Context) {
+    Row(modifier = GlanceModifier.fillMaxWidth()) {
+        Figure(formatTempRange(point.tempMinC, point.tempMaxC), formatMetres(point.elevationM))
+        Figure(formatSnow(point.snowCm), context.getString(R.string.unit_snow))
+        Figure(formatNumber(point.windKmh), context.getString(R.string.unit_wind))
+        Figure(formatMetres(point.freezingLevelM), context.getString(R.string.unit_freezing))
+    }
+}
+
+@Composable
+private fun androidx.glance.layout.RowScope.Figure(value: String, caption: String) {
+    Column(
+        modifier = GlanceModifier.defaultWeight(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(value, style = text(15, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
+        Text(caption, style = text(12, Ink2, align = TextAlign.Center), maxLines = 1)
+    }
+}
