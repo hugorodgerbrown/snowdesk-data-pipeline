@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The freezing level widget (SNOW-1684): today's 0° level against the
+     resort's highest point. 3 to 5 cells wide and 2 to 3 rows tall; it
+     starts at 4 by 2. targetCell* are Android 12+; minWidth/minHeight cover
+     older launchers. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="info.snowdesk.widget.ConfigActivity"
+    android:description="@string/widget_freezing_description"
+    android:initialLayout="@layout/widget_loading"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="180dp"
+    android:maxResizeWidth="380dp"
+    android:minResizeHeight="110dp"
+    android:maxResizeHeight="280dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:previewImage="@drawable/freezing_preview" />

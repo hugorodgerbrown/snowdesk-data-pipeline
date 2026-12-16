@@ -55,6 +55,19 @@ Base, highest first, each with its height. One row shows the heights alone;
 two rows add the resort's name and the date. A resort without a Top or Mid
 shows only the points it has. The picker asks for the place only.
 
+### Freezing level (SNOW-1684)
+
+A fifth widget, 3 to 5 cells wide and 2 to 3 rows tall: today's 0° level
+hour by hour against the resort's highest point, so the freeze-thaw cycle
+shows. The day's movement in words ("0° 3,480 → 2,950 m") over a chart from
+00 to 24: the 0° level dashed blue, the top point dotted grey, the hours the
+0° level is above the top shaded, the lift hours tinted. When the 0° level
+is above the top while the top reads below zero, a note says "Warm air
+aloft, summit still freezing": the freezing level is the model's free-air
+figure, the top's temperature is 2 m air over snow, and under an inversion
+they part. Glance has no canvas, so the chart is a bitmap
+(`drawFreezingChart`). The data is the API's `freezing_day`.
+
 - **Tap the date** to refresh now. **Tap anywhere else** to open the resort page.
 - It refreshes itself every hour while online (WorkManager).
 - A new widget shows **Verbier**. To change it, long-press the widget →
@@ -110,6 +123,7 @@ cd android
 | `DangerDaysWidget.kt` | The day-to-day danger widget and its receiver |
 | `WeatherDaysWidget.kt` | The weather widget, one day per cell, and its receiver |
 | `TemperatureWidget.kt` | The temperature widget and its receiver |
+| `FreezingLevelWidget.kt` | The freezing level widget, its chart bitmap and its receiver |
 | `WidgetKinds.kt` | Every widget kind, and the receiver they share |
 | `WidgetState.kt` | Each widget's resort, chosen height and last good body; the refresh |
 | `RefreshWorker.kt` | Hourly refresh, and the first one for a new widget |

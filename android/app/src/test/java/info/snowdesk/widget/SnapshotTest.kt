@@ -13,6 +13,9 @@ class SnapshotTest {
          "resort": {"slug": "verbier", "name": "Verbier", "url": "https://snowdesk.info/resorts/verbier/"},
          "date": "2026-12-16",
          "freezing_level_m": 2100,
+         "freezing_day": {"hours": [3480, 3380, null, 3230, 3220, 3180, 3150, 3100, 3100, 3100, 3100, 3100,
+                                    3100, 3100, 3100, 3100, 3100, 3100, 3100, 3100, 3100, 3100, 3000, 2950],
+                          "top_m": 3292, "warm_aloft": true},
          "danger_days": [
            {"date": "2026-12-15", "level": 1, "key": "low"},
            {"date": "2026-12-16", "level": 2, "key": "moderate"},
@@ -294,6 +297,38 @@ class SnapshotTest {
         val shown = weatherDaysShown(week, count = 2, today = DEC_16.plusDays(1))
         assertEquals(listOf(LocalDate.of(2026, 12, 17), LocalDate.of(2026, 12, 18)), shown.map { it.date })
         assertEquals(emptyList<Day>(), weatherDaysShown(week, count = 3, today = DEC_16.plusDays(5)))
+    }
+
+    @Test
+    fun parsesTheFreezingDay() {
+        val day = parseSnapshot(body).freezingDay!!
+        assertEquals(24, day.hours.size)
+        assertEquals(3480, day.hours[0])
+        assertNull(day.hours[2])
+        assertEquals(3292, day.topM)
+        assertEquals(true, day.warmAloft)
+    }
+
+    @Test
+    fun aServerWithoutTheFreezingDayHasNone() {
+        val older = body.replace(Regex("\"freezing_day\": \\{[^}]*\\},"), "")
+        assertNull(parseSnapshot(older).freezingDay)
+    }
+
+    @Test
+    fun theFreezingSummaryRunsFirstToLast() {
+        assertEquals("0° 3,480 → 2,950 m", freezingSummary(parseSnapshot(body).freezingDay!!.hours))
+        assertEquals("0° 3,100 m", freezingSummary(listOf(null, 3100, 3100)))
+        assertNull(freezingSummary(listOf(null, null)))
+    }
+
+    @Test
+    fun theFreezingRangeHoldsTheDayAndTheTop() {
+        assertEquals(2800 to 3600, freezingRange(listOf(2950, 3480), 3292))
+        // A flat day still spans 400 m.
+        val (low, high) = freezingRange(listOf(3100, 3100), null)!!
+        assertEquals(true, high - low >= 400 && low <= 3100 && high >= 3100)
+        assertNull(freezingRange(listOf(null), 3292))
     }
 
     @Test
