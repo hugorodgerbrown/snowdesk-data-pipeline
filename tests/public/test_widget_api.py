@@ -195,7 +195,7 @@ class TestWidgetResort:
                 source_bulletin=bulletin,
             )
 
-        days = _get(resort.slug).json()["danger_days"]
+        days = _get(resort.slug).json()["danger_days"][-3:]
 
         assert days == [
             {
@@ -211,6 +211,26 @@ class TestWidgetResort:
             },
         ]
 
+    def test_danger_days_reach_four_days_back(self) -> None:
+        """Six days, oldest first: four days ago through tomorrow (SNOW-1687)."""
+        resort = _resort_with_points()
+        today = timezone.localdate()
+        RegionDayRatingFactory.create(
+            region=resort.region,
+            date=today - datetime.timedelta(days=4),
+            max_rating=RegionDayRating.Rating.CONSIDERABLE,
+            min_rating=RegionDayRating.Rating.CONSIDERABLE,
+            source_bulletin=BulletinFactory.create(render_model=_render_model()),
+        )
+
+        days = _get(resort.slug).json()["danger_days"]
+
+        assert [d["date"] for d in days] == [
+            (today + datetime.timedelta(days=offset)).isoformat()
+            for offset in range(-4, 2)
+        ]
+        assert days[0]["level"] == 3
+
     def test_tomorrow_fills_in_once_published(self) -> None:
         """An evening bulletin for tomorrow gives it a level."""
         resort = _resort_with_points()
@@ -225,8 +245,8 @@ class TestWidgetResort:
 
         days = _get(resort.slug).json()["danger_days"]
 
-        assert days[2]["level"] == 3
-        assert days[0]["level"] is None
+        assert days[-1]["level"] == 3
+        assert days[-3]["level"] is None
 
     def test_unrated_day_is_null(self) -> None:
         """A bulletin with no rating for the day leaves that day null."""
@@ -239,7 +259,7 @@ class TestWidgetResort:
             source_bulletin=BulletinFactory.create(render_model=_render_model()),
         )
 
-        assert _get(resort.slug).json()["danger_days"][1]["level"] is None
+        assert _get(resort.slug).json()["danger_days"][-2]["level"] is None
 
     def test_no_bulletin_is_null_danger(self) -> None:
         """With no rated day the danger block is null."""

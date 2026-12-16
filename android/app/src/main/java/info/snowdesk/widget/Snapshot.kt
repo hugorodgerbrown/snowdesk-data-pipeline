@@ -135,36 +135,48 @@ private fun parseDangerDays(days: JSONArray?): List<DangerDay> {
     }
 }
 
-/** Which of yesterday, today and tomorrow a [DangerDay] is. */
-enum class DayRole { YESTERDAY, TODAY, TOMORROW }
+/** Where a shown [DangerDay] sits against today: before it, today or tomorrow. */
+enum class DayRole { PAST, TODAY, TOMORROW }
+
+/** The most days the day-to-day widget draws: one per cell, five cells wide (SNOW-1687). */
+const val MAX_DANGER_DAYS = 5
 
 /**
- * The days the day-to-day widget draws (SNOW-1683, Hugo 16 Dec 2026). Three
- * cells wide: yesterday, today, tomorrow, with tomorrow a dash until its
- * bulletin is out. Two cells wide: yesterday and today until tomorrow's
- * bulletin is out, then today and tomorrow. "Out" is tomorrow having a level,
- * not a time of day. Empty when the server sent no days.
+ * The days the day-to-day widget draws (SNOW-1687, Hugo 16 Dec 2026): one per
+ * cell, [count] of them, oldest first, ending at the newest bulletin. That is
+ * tomorrow once its bulletin is out ("out" is tomorrow having a level, not a
+ * time of day), else today. A wider widget reaches further back. Empty when
+ * the server sent no days.
  *
- * Each role is matched to [today] by date, never by position, so a snapshot
+ * Each day is matched to [today] by date, never by position, so a snapshot
  * kept past midnight (a failed refresh keeps the last body) moves along: the
  * old tomorrow becomes today, and a day the snapshot does not hold is a dash
  * rather than an older rating labelled as today's.
  */
-fun dangerDaysShown(days: List<DangerDay>, wide: Boolean, today: LocalDate): List<Pair<DayRole, DangerDay>> {
+fun dangerDaysShown(days: List<DangerDay>, count: Int, today: LocalDate): List<Pair<DayRole, DangerDay>> {
     if (days.isEmpty()) return emptyList()
     val byDate = days.associateBy { it.date }
     fun on(date: LocalDate) = byDate[date] ?: DangerDay(date, level = null, key = null)
-    val all = listOf(
-        DayRole.YESTERDAY to on(today.minusDays(1)),
-        DayRole.TODAY to on(today),
-        DayRole.TOMORROW to on(today.plusDays(1)),
-    )
-    return when {
-        wide -> all
-        all[2].second.level != null -> all.drop(1)
-        else -> all.take(2)
+    val tomorrow = today.plusDays(1)
+    val newest = if (on(tomorrow).level != null) tomorrow else today
+    val shown = count.coerceIn(1, MAX_DANGER_DAYS)
+    return (shown - 1 downTo 0).map { back ->
+        val date = newest.minusDays(back.toLong())
+        val role = when {
+            date == today -> DayRole.TODAY
+            date == tomorrow -> DayRole.TOMORROW
+            else -> DayRole.PAST
+        }
+        role to on(date)
     }
 }
+
+/**
+ * How many whole cells, so how many days, a widget [widthDp] wide holds. The
+ * launcher gives a widget n cells about 70n − 30 dp (a Pixel 9's cell is
+ * about 73 dp less its padding), so each extra 70 dp is one more day.
+ */
+fun cellsForWidth(widthDp: Float): Int = (((widthDp + 30f) / 70f).toInt()).coerceIn(1, MAX_DANGER_DAYS)
 
 private fun parseWeek(days: JSONArray?): List<Day> {
     if (days == null) return emptyList()

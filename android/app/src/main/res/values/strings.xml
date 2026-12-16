@@ -4,8 +4,7 @@
     <string name="widget_name">Snowdesk conditions</string>
     <string name="widget_description">Avalanche danger and weather for one resort</string>
     <string name="widget_danger_name">Danger, day to day</string>
-    <string name="widget_danger_description">How the avalanche danger moves from yesterday to tomorrow</string>
-    <string name="day_yesterday">Yesterday</string>
+    <string name="widget_danger_description">How the avalanche danger has moved, one day per cell</string>
     <string name="day_today">Today</string>
     <string name="day_tomorrow">Tomorrow</string>
     <string name="loading">Loading conditions…</string>

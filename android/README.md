@@ -21,16 +21,19 @@ The layout follows the height Glance draws, not the row count: each
 threshold is what that layout needs (145, 205 and 280 dp), so a phone with
 tall cells shows a fuller layout a row sooner.
 
-### Danger, day to day (SNOW-1683)
+### Danger, day to day (SNOW-1683, SNOW-1687)
 
-A second widget, 2–3 cells wide and 1 row tall: the place's name over the
-region's danger as badges joined by arrows. Today's badge is larger and
-yesterday's faded.
+A second widget, one row tall and 1 to 5 cells wide, one day per cell: the
+place's name over the region's danger as badges. The strip ends at the
+newest bulletin, tomorrow once it is out, else today; a wider widget reaches
+further back. Today's badge is larger and days before it are faded, named by
+weekday.
 
-| Width | What it shows |
-| --- | --- |
-| 2 cells | Yesterday → today until tomorrow's bulletin is out, then today → tomorrow |
-| 3 cells | Yesterday → today → tomorrow, tomorrow a dash until its bulletin is out |
+| Width | What it shows (tomorrow not yet out) | Once tomorrow is out |
+| --- | --- | --- |
+| 1 cell | Today | Tomorrow |
+| 3 cells | Mon, Tue, Today | Tue, Today, Tomorrow |
+| 5 cells | Four days before today, then today | Three days before, today, tomorrow |
 
 "Out" is the API's `danger_days` carrying a level for tomorrow (SLF's
 evening issue, usually 5 pm), not a fixed time. It shares the picker
