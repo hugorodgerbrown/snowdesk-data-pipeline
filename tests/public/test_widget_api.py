@@ -118,6 +118,7 @@ class TestWidgetResort:
             "snow_cm": 0,
             "wind_kmh": 6,
             "freezing_level_m": 3460,
+            "borrowed_from": None,
         }
         assert payload["points"][2]["temp_min_c"] == -4
         assert payload["generated_at"] is not None
@@ -163,6 +164,22 @@ class TestWidgetResort:
         assert mid["elevation_m"] == 2000
         assert mid["temp_max_c"] is None
         assert payload["generated_at"] is None
+
+    def test_borrowed_base_names_its_lender(self) -> None:
+        """An uncurated resort's borrowed Base says whose forecast it is."""
+        resort = ResortFactory.create(curated=False, latitude=46.1, longitude=7.4)
+        lender = LocationFactory.create(
+            name="Le Châble", latitude=46.11, longitude=7.41, elevation_m=820.0
+        )
+        ResortLocationFactory.create(
+            resort=ResortFactory.create(), location=lender, role="BASE"
+        )
+        WeatherFactory.create(location=lender)
+
+        base = _get(resort.slug).json()["points"][0]
+
+        assert base["borrowed_from"]["name"] == "Le Châble"
+        assert base["borrowed_from"]["distance_km"] >= 0
 
     def test_public_cache_headers(self) -> None:
         """The answer is publicly cacheable and does not vary on the cookie."""

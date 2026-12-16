@@ -18,7 +18,8 @@ class SnapshotTest {
            {"role": "base", "label": "Base", "elevation_m": 1500, "temp_min_c": 8, "temp_max_c": 10,
             "snow_cm": 0, "wind_kmh": 6, "freezing_level_m": 3460},
            {"role": "top", "label": "Top", "elevation_m": 3292, "temp_min_c": null, "temp_max_c": null,
-            "snow_cm": null, "wind_kmh": null, "freezing_level_m": null}
+            "snow_cm": null, "wind_kmh": null, "freezing_level_m": null,
+            "borrowed_from": {"name": "Le Châble", "distance_km": 1.24}}
          ],
          "generated_at": "2026-12-16T06:01:00+00:00"}
     """.trimIndent()
@@ -33,6 +34,8 @@ class SnapshotTest {
         assertEquals(2, snapshot.points.size)
         assertEquals(3460, snapshot.points[0].freezingLevelM)
         assertNull(snapshot.points[1].tempMaxC)
+        assertNull(snapshot.points[0].borrowedFrom)
+        assertEquals("Forecast from Le Châble, 1.2 km away", formatLender(snapshot.points[1].borrowedFrom!!))
     }
 
     @Test

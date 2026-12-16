@@ -30,7 +30,12 @@ data class Point(
     val snowCm: Int?,
     val windKmh: Int?,
     val freezingLevelM: Int?,
+    /** The point an uncurated resort's forecast is read from, or null. */
+    val borrowedFrom: Lender? = null,
 )
+
+/** Where a borrowed forecast comes from: "Le Châble, 1.2 km away". */
+data class Lender(val name: String, val distanceKm: Double)
 
 /** Everything one widget draws. */
 data class Snapshot(
@@ -75,6 +80,9 @@ fun parseSnapshot(body: String): Snapshot {
             snowCm = p.intOrNull("snow_cm"),
             windKmh = p.intOrNull("wind_kmh"),
             freezingLevelM = p.intOrNull("freezing_level_m"),
+            borrowedFrom = p.optJSONObject("borrowed_from")?.let {
+                Lender(it.stringOr("name"), it.optDouble("distance_km", 0.0))
+            },
         )
     }
     return Snapshot(
@@ -128,6 +136,10 @@ fun formatMetres(value: Int?): String = value?.let { "${grouped(it)} m" } ?: DAS
 
 /** New snow in centimetres, or a dash. */
 fun formatSnow(value: Int?): String = value?.let { "$it cm" } ?: DASH
+
+/** "Forecast from Le Châble, 1.2 km away". */
+fun formatLender(lender: Lender): String =
+    "Forecast from ${lender.name}, ${String.format(Locale.UK, "%.1f", lender.distanceKm)} km away"
 
 /** A bare number, or a dash. */
 fun formatNumber(value: Int?): String = value?.toString() ?: DASH

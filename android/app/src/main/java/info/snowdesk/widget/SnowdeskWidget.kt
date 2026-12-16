@@ -133,6 +133,15 @@ private fun WidgetBody(snapshot: Snapshot?) {
             Spacer(GlanceModifier.height(8.dp))
             PointRow(point, context)
         }
+        points.firstNotNullOfOrNull { it.borrowedFrom }?.let { lender ->
+            Spacer(GlanceModifier.height(6.dp))
+            Text(
+                formatLender(lender),
+                modifier = GlanceModifier.fillMaxWidth(),
+                style = text(11, Ink2, align = TextAlign.Center),
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -165,7 +174,14 @@ private fun DangerRow(danger: Danger?, noBulletin: String) {
         }
         Spacer(GlanceModifier.width(12.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
-            Text(danger?.label ?: noBulletin, style = text(17, Ink1, bold = true), maxLines = 1)
+            // The level is the region's, so the region is named beside it
+            // (docs/decisions/a-resort-has-no-avalanche-danger.md).
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(danger?.label ?: noBulletin, style = text(17, Ink1, bold = true), maxLines = 1)
+                if (danger != null && danger.regionName.isNotEmpty()) {
+                    Text("  ${danger.regionName}", style = text(13, Ink2), maxLines = 1)
+                }
+            }
             if (danger != null && danger.summary.isNotEmpty()) {
                 Text(danger.summary, style = text(14, Ink2), maxLines = 2)
             }

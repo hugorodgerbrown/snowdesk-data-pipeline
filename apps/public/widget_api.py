@@ -128,6 +128,7 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
     points = []
     for point in forecast_points:
         weather = point["weather"]
+        lender = point["source"]
         points.append(
             {
                 "role": point["role"],
@@ -139,6 +140,17 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
                 "wind_kmh": _round(weather.wind_speed_10m_max) if weather else None,
                 "freezing_level_m": (
                     _round(weather.freezing_level_height) if weather else None
+                ),
+                # An uncurated resort's Base may be another point's forecast
+                # (docs/decisions/a-resort-is-listed-before-it-is-curated.md);
+                # the widget names it, as the resort page does.
+                "borrowed_from": (
+                    {
+                        "name": str(lender.label),
+                        "distance_km": round(lender.distance_km, 1),
+                    }
+                    if lender is not None
+                    else None
                 ),
             }
         )
@@ -178,16 +190,17 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
           "points": [
             {"role": "base", "label": "Base", "elevation_m": 1500,
              "temp_min_c": 8, "temp_max_c": 10, "snow_cm": 0,
-             "wind_kmh": 6, "freezing_level_m": 3460},
+             "wind_kmh": 6, "freezing_level_m": 3460, "borrowed_from": null},
             …
           ],
           "generated_at": "2026-12-16T06:01:00+00:00"
         }
 
-    ``danger`` is null with no rated bulletin today. A point with no row
-    today keeps its role and height with null figures. ``generated_at`` is
-    the oldest fetch among the points, as a payload is only as fresh as its
-    stalest part; null with no rows.
+    ``danger`` is null with no rated bulletin today. ``borrowed_from`` names
+    the point an uncurated resort's Base forecast is read from, else null.
+    A point with no row today keeps its role and height with null figures.
+    ``generated_at`` is the oldest fetch among the points, as a payload is
+    only as fresh as its stalest part; null with no rows.
 
     Args:
         request: The incoming HTTP request.
