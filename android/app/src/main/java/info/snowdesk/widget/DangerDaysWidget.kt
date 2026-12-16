@@ -11,8 +11,6 @@
 package info.snowdesk.widget
 
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -22,9 +20,11 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalContext
+import androidx.glance.LocalGlanceId
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
@@ -45,6 +45,7 @@ import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
+import java.time.LocalDate
 
 private val DashFill = Color(0xFFEEF3F8)
 
@@ -107,7 +108,7 @@ private fun DangerDaysBody(snapshot: Snapshot?, error: String?, slug: String?) {
         .background(Card)
         .cornerRadius(22.dp)
         .padding(horizontal = 6.dp, vertical = 6.dp)
-    val days = snapshot?.let { dangerDaysShown(it.dangerDays, wide) }.orEmpty()
+    val days = snapshot?.let { dangerDaysShown(it.dangerDays, wide, LocalDate.now()) }.orEmpty()
     if (snapshot == null || days.isEmpty()) {
         // No data yet, or a server without SNOW-1683: the name and a message;
         // a tap retries.
@@ -125,11 +126,14 @@ private fun DangerDaysBody(snapshot: Snapshot?, error: String?, slug: String?) {
         }
         return
     }
-    val open = snapshot.url.takeIf { it.isNotEmpty() }?.let {
-        actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
-    }
+    // A tap opens the resort page and refreshes the widget behind it, both
+    // from the foreground RefreshActivity (the only place a fetch gets out).
+    val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(LocalGlanceId.current)
+    val open = actionStartActivity(
+        RefreshActivity.intent(context, appWidgetId, openUrl = snapshot.url.takeIf { it.isNotEmpty() }),
+    )
     Column(
-        modifier = if (open != null) shell.clickable(open) else shell,
+        modifier = shell.clickable(open),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalAlignment = Alignment.CenterVertically,
     ) {

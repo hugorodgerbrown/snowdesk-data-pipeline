@@ -144,13 +144,24 @@ enum class DayRole { YESTERDAY, TODAY, TOMORROW }
  * bulletin is out. Two cells wide: yesterday and today until tomorrow's
  * bulletin is out, then today and tomorrow. "Out" is tomorrow having a level,
  * not a time of day. Empty when the server sent no days.
+ *
+ * Each role is matched to [today] by date, never by position, so a snapshot
+ * kept past midnight (a failed refresh keeps the last body) moves along: the
+ * old tomorrow becomes today, and a day the snapshot does not hold is a dash
+ * rather than an older rating labelled as today's.
  */
-fun dangerDaysShown(days: List<DangerDay>, wide: Boolean): List<Pair<DayRole, DangerDay>> {
-    if (days.size < 3) return emptyList()
-    val all = listOf(DayRole.YESTERDAY to days[0], DayRole.TODAY to days[1], DayRole.TOMORROW to days[2])
+fun dangerDaysShown(days: List<DangerDay>, wide: Boolean, today: LocalDate): List<Pair<DayRole, DangerDay>> {
+    if (days.isEmpty()) return emptyList()
+    val byDate = days.associateBy { it.date }
+    fun on(date: LocalDate) = byDate[date] ?: DangerDay(date, level = null, key = null)
+    val all = listOf(
+        DayRole.YESTERDAY to on(today.minusDays(1)),
+        DayRole.TODAY to on(today),
+        DayRole.TOMORROW to on(today.plusDays(1)),
+    )
     return when {
         wide -> all
-        days[2].level != null -> all.drop(1)
+        all[2].second.level != null -> all.drop(1)
         else -> all.take(2)
     }
 }
