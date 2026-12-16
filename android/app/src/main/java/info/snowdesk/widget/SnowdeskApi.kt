@@ -32,7 +32,8 @@ object SnowdeskApi {
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("User-Agent", "SnowdeskWidget/${BuildConfig.VERSION_NAME}")
             val code = connection.responseCode
-            if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code for $path")
+            if (code == HttpURLConnection.HTTP_NOT_FOUND) throw IOException("not on this server yet")
+            if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
             connection.inputStream.bufferedReader().use { it.readText() }
         } finally {
             connection.disconnect()

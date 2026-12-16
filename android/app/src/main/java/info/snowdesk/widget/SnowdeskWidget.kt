@@ -80,7 +80,7 @@ class SnowdeskWidget : GlanceAppWidget() {
         provideContent {
             val prefs = currentState<Preferences>()
             val snapshot = prefs[WidgetState.BODY]?.let { runCatching { parseSnapshot(it) }.getOrNull() }
-            WidgetBody(snapshot)
+            WidgetBody(snapshot, prefs[WidgetState.ERROR])
         }
     }
 }
@@ -101,7 +101,7 @@ private fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAli
     )
 
 @Composable
-private fun WidgetBody(snapshot: Snapshot?) {
+private fun WidgetBody(snapshot: Snapshot?, error: String?) {
     val context = LocalContext.current
     val open = snapshot?.url?.takeIf { it.isNotEmpty() }?.let {
         actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
@@ -117,7 +117,14 @@ private fun WidgetBody(snapshot: Snapshot?) {
             modifier = shell.clickable(actionRunCallback<RefreshAction>()),
             contentAlignment = Alignment.Center,
         ) {
-            Text(context.getString(R.string.no_data), style = text(15, Ink2))
+            // Never a spinner with no end: before the first answer it says it
+            // is loading, and after a failed one it says why, with a retry.
+            val message = if (error == null) {
+                context.getString(R.string.loading)
+            } else {
+                context.getString(R.string.load_failed, error)
+            }
+            Text(message, style = text(15, Ink2, align = TextAlign.Center))
         }
         return
     }
