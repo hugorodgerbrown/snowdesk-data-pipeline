@@ -48,6 +48,13 @@ today: the day's name, its sky, the high and low, and new snow when there is
 any. It shows one height (Top, Mid or Base), chosen in the picker, and says
 so plainly when that height has no forecast.
 
+### Temperature (SNOW-1685)
+
+A fourth widget, 2 to 5 cells wide: today's high and low at Top, Mid and
+Base, highest first, each with its height. One row shows the heights alone;
+two rows add the resort's name and the date. A resort without a Top or Mid
+shows only the points it has. The picker asks for the place only.
+
 - **Tap the date** to refresh now. **Tap anywhere else** to open the resort page.
 - It refreshes itself every hour while online (WorkManager).
 - A new widget shows **Verbier**. To change it, long-press the widget →
@@ -102,6 +109,7 @@ cd android
 | `SnowdeskApi.kt` | The two GETs (snapshot, resort list) |
 | `DangerDaysWidget.kt` | The day-to-day danger widget and its receiver |
 | `WeatherDaysWidget.kt` | The weather widget, one day per cell, and its receiver |
+| `TemperatureWidget.kt` | The temperature widget and its receiver |
 | `WidgetKinds.kt` | Every widget kind, and the receiver they share |
 | `WidgetState.kt` | Each widget's resort, chosen height and last good body; the refresh |
 | `RefreshWorker.kt` | Hourly refresh, and the first one for a new widget |

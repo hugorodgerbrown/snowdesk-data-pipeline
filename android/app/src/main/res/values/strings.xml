@@ -7,6 +7,8 @@
     <string name="widget_danger_description">How the avalanche danger has moved, one day per cell</string>
     <string name="widget_weather_name">Weather, day by day</string>
     <string name="widget_weather_description">The weather at one height, one day per cell</string>
+    <string name="widget_temperature_name">Temperature</string>
+    <string name="widget_temperature_description">Today's high and low at Top, Mid and Base</string>
     <string name="day_today">Today</string>
     <string name="day_tomorrow">Tomorrow</string>
     <string name="loading">Loading conditions…</string>
