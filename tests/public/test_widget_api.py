@@ -3,8 +3,8 @@ tests/public/test_widget_api.py — The home screen widget's JSON endpoint.
 
 Covers ``apps/public/widget_api.py``: the payload's danger block (the
 region's level, label and summary), the Base / Mid / Top points, the
-fallbacks with no bulletin or no weather, each point's week (SNOW-1681)
-and the public caching headers.
+fallbacks with no bulletin or no weather, each point's week (SNOW-1681),
+the day-to-day danger (SNOW-1683) and the public caching headers.
 """
 
 from __future__ import annotations
@@ -177,6 +177,69 @@ class TestWidgetResort:
         assert danger["region_id"] == resort.region.region_id
         assert danger["region_name"] == resort.region.name
         assert danger["summary"] == "With new snow, wind slabs."
+
+    def test_danger_days_wait_for_tomorrows_bulletin(self) -> None:
+        """Yesterday and today carry levels; tomorrow is null until it is out."""
+        resort = _resort_with_points()
+        today = timezone.localdate()
+        bulletin = BulletinFactory.create(render_model=_render_model())
+        for offset, rating in (
+            (-1, RegionDayRating.Rating.LOW),
+            (0, RegionDayRating.Rating.MODERATE),
+        ):
+            RegionDayRatingFactory.create(
+                region=resort.region,
+                date=today + datetime.timedelta(days=offset),
+                max_rating=rating,
+                min_rating=rating,
+                source_bulletin=bulletin,
+            )
+
+        days = _get(resort.slug).json()["danger_days"]
+
+        assert days == [
+            {
+                "date": (today - datetime.timedelta(days=1)).isoformat(),
+                "level": 1,
+                "key": "low",
+            },
+            {"date": today.isoformat(), "level": 2, "key": "moderate"},
+            {
+                "date": (today + datetime.timedelta(days=1)).isoformat(),
+                "level": None,
+                "key": None,
+            },
+        ]
+
+    def test_tomorrow_fills_in_once_published(self) -> None:
+        """An evening bulletin for tomorrow gives it a level."""
+        resort = _resort_with_points()
+        tomorrow = timezone.localdate() + datetime.timedelta(days=1)
+        RegionDayRatingFactory.create(
+            region=resort.region,
+            date=tomorrow,
+            max_rating=RegionDayRating.Rating.CONSIDERABLE,
+            min_rating=RegionDayRating.Rating.CONSIDERABLE,
+            source_bulletin=BulletinFactory.create(render_model=_render_model()),
+        )
+
+        days = _get(resort.slug).json()["danger_days"]
+
+        assert days[2]["level"] == 3
+        assert days[0]["level"] is None
+
+    def test_unrated_day_is_null(self) -> None:
+        """A bulletin with no rating for the day leaves that day null."""
+        resort = _resort_with_points()
+        RegionDayRatingFactory.create(
+            region=resort.region,
+            date=timezone.localdate(),
+            max_rating=RegionDayRating.Rating.NO_RATING,
+            min_rating=RegionDayRating.Rating.NO_RATING,
+            source_bulletin=BulletinFactory.create(render_model=_render_model()),
+        )
+
+        assert _get(resort.slug).json()["danger_days"][1]["level"] is None
 
     def test_no_bulletin_is_null_danger(self) -> None:
         """With no rated day the danger block is null."""

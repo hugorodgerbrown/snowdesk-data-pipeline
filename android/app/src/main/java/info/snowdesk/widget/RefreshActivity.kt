@@ -13,6 +13,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -32,6 +33,12 @@ class RefreshActivity : ComponentActivity() {
             AppWidgetManager.EXTRA_APPWIDGET_ID,
             AppWidgetManager.INVALID_APPWIDGET_ID,
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        // A tap on the day-to-day widget also opens the resort page. The
+        // fetch still runs here, so the badges match the page once it closes.
+        intent?.getStringExtra(EXTRA_OPEN_URL)?.let { url ->
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                .onFailure { Log.w(TAG, "No app opens $url", it) }
+        }
         lifecycleScope.launch {
             refresh(appWidgetId)
             finish()
@@ -44,12 +51,12 @@ class RefreshActivity : ComponentActivity() {
         val targets = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             listOf(manager.getGlanceIdBy(appWidgetId))
         } else {
-            manager.getGlanceIds(SnowdeskWidget::class.java)
+            WidgetState.allIds(context)
         }
         targets.forEach { glanceId ->
             // Say "Loading conditions…" at once, then fetch.
             WidgetState.clearError(context, glanceId)
-            SnowdeskWidget().update(context, glanceId)
+            WidgetState.redraw(context, glanceId)
             // The client's timeouts are per connect and per read, so a slow
             // answer can run past them; past the limit the tap gives up, and
             // says so on the widget and in the record rather than going quiet.
@@ -68,14 +75,21 @@ class RefreshActivity : ComponentActivity() {
         /** Longer than one of the client's own 15 s timeouts. */
         private const val FETCH_LIMIT_MS = 20_000L
 
+        private const val TAG = "RefreshActivity"
+
+        /** A page to open as well as refreshing (the day-to-day widget's tap). */
+        private const val EXTRA_OPEN_URL = "info.snowdesk.widget.OPEN_URL"
+
         /**
          * The intent a widget's tap opens. The data URI is per widget, so two
          * widgets' taps are two pending intents, not one overwriting the other.
+         * With [openUrl] the tap also opens that page.
          */
-        fun intent(context: Context, appWidgetId: Int): Intent =
+        fun intent(context: Context, appWidgetId: Int, openUrl: String? = null): Intent =
             Intent(context, RefreshActivity::class.java)
                 .setData(Uri.parse("snowdesk://refresh/$appWidgetId"))
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                .apply { if (openUrl != null) putExtra(EXTRA_OPEN_URL, openUrl) }
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
     }
 }

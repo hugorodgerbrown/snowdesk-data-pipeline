@@ -23,6 +23,6 @@ class SnowdeskWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        RefreshWorker.cancel(context)
+        RefreshWorker.cancelIfNoneLeft(context)
     }
 }

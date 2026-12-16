@@ -21,6 +21,23 @@ The layout follows the height Glance draws, not the row count: each
 threshold is what that layout needs (145, 205 and 280 dp), so a phone with
 tall cells shows a fuller layout a row sooner.
 
+### Danger, day to day (SNOW-1683)
+
+A second widget, 2–3 cells wide and 1 row tall: the place's name over the
+region's danger as badges joined by arrows. Today's badge is larger and
+yesterday's faded.
+
+| Width | What it shows |
+| --- | --- |
+| 2 cells | Yesterday → today until tomorrow's bulletin is out, then today → tomorrow |
+| 3 cells | Yesterday → today → tomorrow, tomorrow a dash until its bulletin is out |
+
+"Out" is the API's `danger_days` carrying a level for tomorrow (SLF's
+evening issue, usually 5 pm), not a fixed time. It shares the picker
+(place only) and the hourly refresh; tapping opens the resort page and
+refreshes the widget. Days are matched to the phone's date, so a snapshot kept
+past midnight moves along and a day it does not hold shows a dash.
+
 - **Tap the date** to refresh now. **Tap anywhere else** to open the resort page.
 - It refreshes itself every hour while online (WorkManager).
 - A new widget shows **Verbier**. To change it, long-press the widget →
@@ -73,9 +90,10 @@ cd android
 | `SnowdeskWidget.kt` | The Glance widget: the four sizes, the danger badge, the height rows and 0° line, the week |
 | `Snapshot.kt` | Parses the endpoint and formats figures as the mockup does |
 | `SnowdeskApi.kt` | The two GETs (snapshot, resort list) |
+| `DangerDaysWidget.kt` | The day-to-day danger widget and its receiver |
 | `WidgetState.kt` | Each widget's resort, chosen height and last good body; the refresh |
 | `RefreshWorker.kt` | Hourly refresh, and the first one for a new widget |
-| `RefreshActivity.kt` | A tap's refresh, from an invisible foreground activity (Android 15+ denies a background fetch) |
+| `RefreshActivity.kt` | A tap's refresh, from an invisible foreground activity (Android 15+ denies a background fetch); it can open a page too |
 | `Diagnostics.kt` | The last 20 fetches with their result and network state; debug builds list them in the picker |
 | `SnowdeskWidgetReceiver.kt` | Starts and stops the hourly refresh |
 | `ConfigActivity.kt` | The resort and height picker |

@@ -30,7 +30,8 @@ from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET
 from django.views.decorators.vary import vary_on_headers
 
-from apps.regions.models import Resort
+from apps.bulletins.models import RegionDayRating
+from apps.regions.models import MicroRegion, Resort
 from apps.weather.models import Weather
 from apps.weather.services.weather_display import (
     following_rows,
@@ -152,6 +153,49 @@ def build_week(weather: Weather | None) -> list[dict[str, Any]]:
     ]
 
 
+def build_danger_days(
+    region: MicroRegion, today: datetime.date
+) -> list[dict[str, Any]]:
+    """Return the region's danger for yesterday, today and tomorrow.
+
+    The day-to-day danger widget (SNOW-1683) draws these as three badges.
+    Tomorrow has a level only once its bulletin has arrived (SLF's evening
+    issue, usually at 5 pm), so a null level for tomorrow means "not out
+    yet"; the widget waits for it rather than for a fixed time. A day with
+    no rated bulletin is null too.
+
+    Args:
+        region: The resort's MicroRegion.
+        today: The day shown.
+
+    Returns:
+        Three dicts of ``date``, ``level`` (1–5 or None) and ``key`` (the
+        rating, or None), yesterday first.
+
+    """
+    days = [today + datetime.timedelta(days=offset) for offset in (-1, 0, 1)]
+    ratings = {
+        rating.date: rating.max_rating
+        for rating in RegionDayRating.objects.filter(
+            region=region, date__in=days, source_bulletin__isnull=False
+        )
+        .exclude(max_rating=RegionDayRating.Rating.NO_RATING)
+        .only("date", "max_rating")
+    }
+    result = []
+    for day in days:
+        key = ratings.get(day)
+        number = (DANGER_PANEL_META.get(key) or {}).get("number") if key else None
+        result.append(
+            {
+                "date": day.isoformat(),
+                "level": int(number) if number else None,
+                "key": key,
+            }
+        )
+    return result
+
+
 def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any]:
     """Build the widget's payload for one resort on one day.
 
@@ -239,6 +283,8 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
         # One 0° level for the resort: the widget draws it once, as a line
         # between the points at its height (SNOW-1682).
         "freezing_level_m": resort_freezing_level(freezing_levels),
+        # Yesterday, today and tomorrow, for the day-to-day widget (SNOW-1683).
+        "danger_days": build_danger_days(region, today),
         "points": points,
         "generated_at": min(fetched).isoformat() if fetched else None,
     }
@@ -261,6 +307,11 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
                      "region_id": "CH-4115", "region_name": "Martigny-Verbier",
                      "source": "SLF", "summary": "With new snow and …"},
           "freezing_level_m": 3460,
+          "danger_days": [
+            {"date": "2026-12-15", "level": 1, "key": "low"},
+            {"date": "2026-12-16", "level": 2, "key": "moderate"},
+            {"date": "2026-12-17", "level": null, "key": null}
+          ],
           "points": [
             {"role": "base", "label": "Base", "elevation_m": 1500,
              "temp_min_c": 8, "temp_max_c": 10, "snow_cm": 0,
@@ -278,6 +329,8 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
     A point with no row today keeps its role and height with null figures
     and an empty ``week``. ``week`` is today and the days after it, as the
     weather point page's strip shows them (SNOW-1681).
+    ``danger_days`` is the region's level yesterday, today and tomorrow;
+    tomorrow's is null until its bulletin arrives.
     ``freezing_level_m`` is the resort's one 0° level, the mean of its
     points' figures; null with none.
     ``generated_at`` is the oldest fetch among the points, as a payload is

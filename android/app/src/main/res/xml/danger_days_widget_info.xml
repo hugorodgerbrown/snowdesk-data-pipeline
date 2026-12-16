@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The day-to-day danger widget (SNOW-1683): 2 cells wide shows two days,
+     3 cells three. The launcher keeps it 2–3 cells wide (maxResizeWidth:
+     4 cells on a Pixel 9 is over 240 dp) and 1 row tall (maxResizeHeight:
+     2 rows is over 110 dp). targetCell* are Android 12+; minWidth/minHeight
+     cover older launchers. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="info.snowdesk.widget.ConfigActivity"
+    android:description="@string/widget_danger_description"
+    android:initialLayout="@layout/widget_loading"
+    android:minWidth="180dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="100dp"
+    android:maxResizeWidth="240dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeHeight="110dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:previewLayout="@layout/danger_days_preview" />
