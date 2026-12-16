@@ -1,7 +1,7 @@
 // RefreshWorker.kt — fetches every placed widget's resort: hourly in the
-// background, and once on demand (a widget placed, a resort picked, a tap).
-// Every fetch runs here: Android 15+ denies the network to a fetch made from a
-// widget tap's broadcast.
+// background, and once when a widget is placed. A tap and the picker fetch
+// from a foreground activity instead (RefreshActivity, ConfigActivity), which
+// Android 15+ always lets use the network.
 package info.snowdesk.widget
 
 import android.content.Context
@@ -24,7 +24,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     // A failed fetch (a DNS blip, a tunnel) retries with backoff rather than
     // waiting an hour, up to MAX_ATTEMPTS; the hourly schedule is the backstop.
     override suspend fun doWork(): Result = when {
-        WidgetState.refreshAll(applicationContext) -> Result.success()
+        WidgetState.refreshAll(applicationContext, Diagnostics.Source.WORKER) -> Result.success()
         runAttemptCount < MAX_ATTEMPTS -> Result.retry()
         else -> Result.success()
     }
@@ -49,8 +49,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
         /**
          * Once, as soon as the phone is online. Expedited where the platform
-         * runs expedited work as a job (API 31+), so a tap answers in seconds;
-         * below that it would need a foreground notification, so it waits.
+         * runs expedited work as a job (API 31+), so a new widget fills in
+         * seconds; below that it would need a foreground notification.
          */
         fun runNow(context: Context) {
             val builder = OneTimeWorkRequestBuilder<RefreshWorker>()

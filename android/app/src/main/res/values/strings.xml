@@ -21,5 +21,7 @@
     <string name="role_mid">Mid</string>
     <string name="role_base">Base</string>
     <string name="week_heading">Next 7 days · %1$s</string>
+    <string name="picker_recent">Recent refreshes (debug)</string>
+    <string name="picker_recent_none">None yet</string>
     <string name="week_empty">No forecast for the coming days</string>
 </resources>

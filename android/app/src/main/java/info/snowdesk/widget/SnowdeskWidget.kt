@@ -23,12 +23,12 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
-import androidx.glance.action.ActionParameters
+import androidx.glance.LocalGlanceId
+import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
@@ -99,20 +99,16 @@ class SnowdeskWidget : GlanceAppWidget() {
 }
 
 /**
- * A tap on the date, or on an empty widget, asks for a fresh fetch.
- *
- * The fetch itself goes to WorkManager. A tap runs in a broadcast, and from
- * Android 15 an app targeting API 35 loses the network outside a valid
- * lifecycle, so a fetch made here fails with UnknownHostException however good
- * the connection is. The tap only clears the old error so the widget says it is
- * loading at once.
+ * A tap on the date, or on an empty widget: open RefreshActivity for this
+ * widget. The fetch runs in that invisible activity because a foreground app
+ * always has the network; a fetch from the tap's broadcast, or from a job
+ * queued by it, was refused on Hugo's Pixel with "no connection".
  */
-class RefreshAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        WidgetState.clearError(context, glanceId)
-        SnowdeskWidget().update(context, glanceId)
-        RefreshWorker.runNow(context)
-    }
+@Composable
+private fun refreshAction(): Action {
+    val context = LocalContext.current
+    val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(LocalGlanceId.current)
+    return actionStartActivity(RefreshActivity.intent(context, appWidgetId))
 }
 
 private fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAlign = TextAlign.Start) =
@@ -255,7 +251,7 @@ internal fun titleFromSlug(slug: String): String =
 @Composable
 private fun EmptyBody(shell: GlanceModifier, error: String?, slug: String) {
     val context = LocalContext.current
-    Column(modifier = shell.clickable(actionRunCallback<RefreshAction>())) {
+    Column(modifier = shell.clickable(refreshAction())) {
         Text(titleFromSlug(slug), style = text(18, Ink1, bold = true), maxLines = 1)
         Spacer(GlanceModifier.height(10.dp))
         Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
@@ -295,7 +291,7 @@ private fun Header(snapshot: Snapshot) {
         )
         Text(
             formatDate(snapshot.date),
-            modifier = GlanceModifier.clickable(actionRunCallback<RefreshAction>()),
+            modifier = GlanceModifier.clickable(refreshAction()),
             style = text(13, Ink2),
         )
     }

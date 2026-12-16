@@ -93,8 +93,34 @@ class SnapshotTest {
 
     @Test
     fun describesNetworkFailuresPlainly() {
-        assertEquals("no connection", WidgetState.describe(java.net.UnknownHostException("staging.snowdesk.info")))
-        assertEquals("HTTP 500", WidgetState.describe(java.io.IOException("HTTP 500")))
+        assertEquals(
+            "no connection",
+            WidgetState.describe(java.net.UnknownHostException("staging.snowdesk.info"), verbose = false),
+        )
+        assertEquals("HTTP 500", WidgetState.describe(java.io.IOException("HTTP 500"), verbose = false))
+    }
+
+    @Test
+    fun debugBuildsNameTheException() {
+        assertEquals(
+            "no connection (UnknownHostException: staging.snowdesk.info)",
+            WidgetState.describe(java.net.UnknownHostException("staging.snowdesk.info"), verbose = true),
+        )
+        assertEquals("SocketTimeoutException", Diagnostics.outcome(java.net.SocketTimeoutException()))
+    }
+
+    @Test
+    fun diagnosticLineReadsInOrder() {
+        assertEquals(
+            "12:50:03 tap verbier → OK 1223 B [net=ok saver=off]",
+            Diagnostics.formatLine(
+                java.time.LocalTime.of(12, 50, 3),
+                Diagnostics.Source.TAP,
+                "verbier",
+                "OK 1223 B",
+                "net=ok saver=off",
+            ),
+        )
     }
 
     @Test

@@ -24,6 +24,16 @@
             </intent-filter>
         </activity>
 
+        <!-- A widget tap's refresh: invisible, out of recents and of the
+             picker's task, so it never brings the app to the front. -->
+        <activity
+            android:name=".RefreshActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <receiver
             android:name=".SnowdeskWidgetReceiver"
             android:exported="true"

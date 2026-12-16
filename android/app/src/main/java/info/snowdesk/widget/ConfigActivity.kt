@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,7 +44,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -91,7 +96,9 @@ class ConfigActivity : ComponentActivity() {
                 manager.getGlanceIds(SnowdeskWidget::class.java)
             }
             targets.forEach { WidgetState.setSlug(this@ConfigActivity, it, slug, weekRole) }
-            RefreshWorker.runNow(this@ConfigActivity)
+            // Fetch while this activity is still in front, so the network is
+            // ours; a failure keeps the widget's retry, and the hourly job.
+            targets.forEach { WidgetState.refresh(this@ConfigActivity, it, Diagnostics.Source.PICKER) }
             setResult(RESULT_OK, resultIntent())
             finish()
         }
@@ -128,6 +135,7 @@ private fun Picker(initialRole: String, onPick: (String, String) -> Unit) {
         Text(stringResource(R.string.picker_title), style = MaterialTheme.typography.headlineSmall)
         Text(stringResource(R.string.picker_week_point), style = MaterialTheme.typography.labelLarge)
         WeekRoleRow(role) { role = it }
+        if (BuildConfig.DEBUG) RecentRefreshes()
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -149,6 +157,27 @@ private fun Picker(initialRole: String, onPick: (String, String) -> Unit) {
                 }
             }
             is Load.Ready -> ResortList(filter(state.resorts, query)) { onPick(it, role) }
+        }
+    }
+}
+
+/**
+ * Debug builds only: the last few fetches, newest first, from [Diagnostics],
+ * so a screenshot of the picker says why a widget failed.
+ */
+@Composable
+private fun RecentRefreshes() {
+    val context = LocalContext.current
+    val lines = remember { Diagnostics.read(context).take(6) }
+    Text(stringResource(R.string.picker_recent), style = MaterialTheme.typography.labelLarge)
+    // Bounded and scrolling, so a long history never pushes the resort list
+    // off the screen.
+    Column(modifier = Modifier.fillMaxWidth().heightIn(max = 120.dp).verticalScroll(rememberScrollState())) {
+        if (lines.isEmpty()) {
+            Text(stringResource(R.string.picker_recent_none), style = MaterialTheme.typography.bodySmall)
+        }
+        lines.forEach { line ->
+            Text(line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
         }
     }
 }

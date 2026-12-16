@@ -65,7 +65,9 @@ cd android
 | `Snapshot.kt` | Parses the endpoint and formats figures as the mockup does |
 | `SnowdeskApi.kt` | The two GETs (snapshot, resort list) |
 | `WidgetState.kt` | Each widget's resort, week point and last good body; the refresh |
-| `RefreshWorker.kt` | Hourly and on-demand refresh |
+| `RefreshWorker.kt` | Hourly refresh, and the first one for a new widget |
+| `RefreshActivity.kt` | A tap's refresh, from an invisible foreground activity (Android 15+ denies a background fetch) |
+| `Diagnostics.kt` | The last 20 fetches with their result and network state; debug builds list them in the picker |
 | `SnowdeskWidgetReceiver.kt` | Starts and stops the hourly refresh |
 | `ConfigActivity.kt` | The resort and week-point picker |
 | `res/drawable-nodpi/wx_*.png` | The site's weather icons (`static/icons/weather/snowdesk/`), rendered at 144 px |
