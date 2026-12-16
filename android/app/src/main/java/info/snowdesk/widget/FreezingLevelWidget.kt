@@ -157,7 +157,8 @@ private fun drawFreezingChart(day: FreezingDay, widthDp: Float, heightDp: Float,
     val (low, high) = freezingRange(day.hours, day.topM) ?: return bitmap
     val labelSize = 10f * density
     val plotH = h - labelSize - 4f * density
-    fun x(hour: Float) = hour / 23f * w
+    // A true 24-hour axis: slot 23 is 23:00, an hour short of the right edge.
+    fun x(hour: Float) = hour / 24f * w
     fun y(metres: Int) = plotH - (metres - low).toFloat() / (high - low) * plotH
 
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -221,10 +222,10 @@ private fun drawFreezingChart(day: FreezingDay, widthDp: Float, heightDp: Float,
         color = Ink2.toArgb()
         textSize = labelSize
     }
-    listOf(0 to "00", 6 to "06", 12 to "12", 18 to "18", 23 to "24").forEach { (hour, text) ->
+    listOf(0 to "00", 6 to "06", 12 to "12", 18 to "18", 24 to "24").forEach { (hour, text) ->
         ticks.textAlign = when (hour) {
             0 -> Paint.Align.LEFT
-            23 -> Paint.Align.RIGHT
+            24 -> Paint.Align.RIGHT
             else -> Paint.Align.CENTER
         }
         canvas.drawText(text, x(hour.toFloat()), h - 1f * density, ticks)
