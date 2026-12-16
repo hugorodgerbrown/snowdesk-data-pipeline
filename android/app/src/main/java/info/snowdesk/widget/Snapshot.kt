@@ -281,16 +281,6 @@ fun pointsTopDown(points: List<Point>): List<Point> =
     points.sortedByDescending { it.elevationM ?: Int.MIN_VALUE }
 
 /**
- * Where the 0° line goes among [rows] (highest first): the number of rows
- * above it. 0 puts it above every row, rows.size below them all, and null
- * means there is no level to draw.
- */
-fun zeroLineIndex(rows: List<Point>, freezingLevelM: Int?): Int? {
-    if (freezingLevelM == null) return null
-    return rows.count { (it.elevationM ?: Int.MIN_VALUE) > freezingLevelM }
-}
-
-/**
  * The point the week is for: [chosenPoint], or null when that point has no
  * week, so the widget says there is no forecast rather than quietly showing
  * another point's. A resort with no point in the chosen role (staging's
@@ -338,41 +328,11 @@ fun formatHighLow(max: Int?, min: Int?): String = when {
     else -> "${signed(max)} / ${signed(min)}°"
 }
 
-/**
- * The arrow for a wind that comes from [degrees]: it points the way the air
- * moves, as a weather map's does, so a north wind is "↓".
- */
-fun windArrow(degrees: Int?): String {
-    if (degrees == null) return ""
-    val arrows = listOf("↓", "↙", "←", "↖", "↑", "↗", "→", "↘")
-    return arrows[Math.floorMod(Math.round(degrees / 45.0).toInt(), 8)]
-}
-
-/** "↙ 18 km/h", or a dash with no speed. */
-fun formatWind(degrees: Int?, kmh: Int?): String {
-    if (kmh == null) return DASH
-    val arrow = windArrow(degrees)
-    return if (arrow.isEmpty()) "$kmh km/h" else "$arrow $kmh km/h"
-}
-
-/** The 0° line's label: "0° 2,100 m". */
-fun formatZeroLine(metres: Int): String = "0° ${grouped(metres)} m"
-
 /** A height in metres with a thousands separator, or a dash. */
 fun formatMetres(value: Int?): String = value?.let { "${grouped(it)} m" } ?: DASH
 
-/** New snow in centimetres, or a dash. */
-fun formatSnow(value: Int?): String = value?.let { "$it cm" } ?: DASH
-
-/** "Forecast from Le Châble, 1.2 km away". */
-fun formatLender(lender: Lender): String =
-    "Forecast from ${lender.name}, ${String.format(Locale.UK, "%.1f", lender.distanceKm)} km away"
-
 /** A day's new snow: "6 cm", or a dash for none. */
 fun formatDaySnow(value: Int?): String = if (value == null || value <= 0) DASH else "$value cm"
-
-/** A whole-degree temperature: "−4°", or a dash. */
-fun formatDegrees(value: Int?): String = value?.let { "${signed(it)}°" } ?: DASH
 
 /** "Wed". */
 fun formatWeekday(date: LocalDate): String =

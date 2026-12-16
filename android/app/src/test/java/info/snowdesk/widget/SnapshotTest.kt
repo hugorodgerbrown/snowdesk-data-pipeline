@@ -49,7 +49,6 @@ class SnapshotTest {
         assertEquals(3460, snapshot.points[0].freezingLevelM)
         assertNull(snapshot.points[1].tempMaxC)
         assertNull(snapshot.points[0].borrowedFrom)
-        assertEquals("Forecast from Le Châble, 1.2 km away", formatLender(snapshot.points[1].borrowedFrom!!))
         assertEquals(270, snapshot.points[0].windDirectionDeg)
         assertNull(snapshot.points[1].windDirectionDeg)
         assertEquals(2100, snapshot.freezingLevelM)
@@ -76,40 +75,13 @@ class SnapshotTest {
         assertEquals("5°", formatHighLow(5, null))
         assertEquals("–", formatHighLow(null, null))
         assertEquals("3,460 m", formatMetres(3460))
-        assertEquals("0 cm", formatSnow(0))
-        assertEquals("0° 2,100 m", formatZeroLine(2100))
     }
 
     @Test
-    fun windArrowsPointDownwind() {
-        assertEquals("↓", windArrow(0))
-        assertEquals("↙", windArrow(45))
-        assertEquals("←", windArrow(90))
-        assertEquals("→", windArrow(270))
-        assertEquals("↓", windArrow(355))
-        assertEquals("", windArrow(null))
-        assertEquals("↙ 18 km/h", formatWind(40, 18))
-        assertEquals("18 km/h", formatWind(null, 18))
-        assertEquals("–", formatWind(40, null))
-    }
-
-    @Test
-    fun theZeroLineSitsAtItsHeight() {
+    fun pointsStandHighestFirst() {
         fun point(role: String, height: Int?) = Point(role, height, null, null, null, null, null)
         val rows = pointsTopDown(listOf(point("base", 1500), point("top", 3292), point("mid", 2177)))
         assertEquals(listOf("top", "mid", "base"), rows.map { it.role })
-        assertEquals(2, zeroLineIndex(rows, 2100))
-        assertEquals(0, zeroLineIndex(rows, 3500))
-        assertEquals(3, zeroLineIndex(rows, 1200))
-        assertNull(zeroLineIndex(rows, null))
-    }
-
-    @Test
-    fun eachHeightPicksItsLayout() {
-        assertEquals(Layout.STRIP, layoutFor(76f))
-        assertEquals(Layout.TODAY, layoutFor(150f))
-        assertEquals(Layout.ALL, layoutFor(225f))
-        assertEquals(Layout.WEEK, layoutFor(300f))
     }
 
     @Test
@@ -201,7 +173,6 @@ class SnapshotTest {
         assertEquals("–", formatDaySnow(0))
         assertEquals("–", formatDaySnow(null))
         assertEquals("6 cm", formatDaySnow(6))
-        assertEquals("−4°", formatDegrees(-4))
         assertEquals("Wed", formatWeekday(LocalDate.of(2026, 12, 16)))
     }
 
