@@ -2,7 +2,9 @@
 package info.snowdesk.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 
@@ -303,6 +305,14 @@ class SnapshotTest {
         assertEquals(3, cellsForWidth(180f))
         assertEquals(5, cellsForWidth(320f))
         assertEquals(5, cellsForWidth(500f))
+    }
+
+    @Test
+    fun narrowCellsStackTheLowUnderTheHigh() {
+        assertTrue(stacksHighLow(40f, 1))
+        assertTrue(stacksHighLow(110f, 2))
+        assertFalse(stacksHighLow(190f, 3))
+        assertFalse(stacksHighLow(330f, 5))
     }
 
     private companion object {
