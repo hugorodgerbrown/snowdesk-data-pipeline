@@ -308,6 +308,12 @@ class SnapshotTest {
     }
 
     @Test
+    fun aTightHighLowDropsTheSpaces() {
+        assertEquals("−10/−15°", formatHighLowTight(-10, -15))
+        assertEquals("3°", formatHighLowTight(3, null))
+    }
+
+    @Test
     fun narrowCellsStackTheLowUnderTheHigh() {
         assertTrue(stacksHighLow(40f, 1))
         assertTrue(stacksHighLow(110f, 2))

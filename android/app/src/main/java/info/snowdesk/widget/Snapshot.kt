@@ -287,6 +287,9 @@ fun formatHighLow(max: Int?, min: Int?): String = when {
     else -> "${signed(max)} / ${signed(min)}°"
 }
 
+/** "−10/−15°": [formatHighLow] without the spaces, for a narrow row. */
+fun formatHighLowTight(max: Int?, min: Int?): String = formatHighLow(max, min).replace(" / ", "/")
+
 /**
  * The arrow for a wind that comes from [degrees]: it points the way the air
  * moves, as a weather map's does, so a north wind is "↓".
