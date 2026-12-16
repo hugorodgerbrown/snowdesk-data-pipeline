@@ -152,21 +152,25 @@ private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?, weekR
         DangerRow(snapshot.danger, context.getString(R.string.no_bulletin), compact = tall)
         Spacer(GlanceModifier.height(if (tall) 6.dp else 10.dp))
         Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
-        points.forEach { point ->
-            Spacer(GlanceModifier.height(if (tall) 4.dp else 8.dp))
-            PointRow(point, context, compact = tall)
-        }
-        points.firstNotNullOfOrNull { it.borrowedFrom }?.let { lender ->
-            Spacer(GlanceModifier.height(6.dp))
-            Text(
-                formatLender(lender),
-                modifier = GlanceModifier.fillMaxWidth(),
-                style = text(11, Ink2, align = TextAlign.Center),
-                maxLines = 1,
-            )
+        // Glance draws at most 10 children in one Column and silently drops
+        // the rest, so the points and the week each get a Column of their
+        // own. Laid out flat, two points filled the ten and the week vanished.
+        Column(modifier = GlanceModifier.fillMaxWidth()) {
+            points.forEach { point ->
+                Spacer(GlanceModifier.height(if (tall) 4.dp else 8.dp))
+                PointRow(point, context, compact = tall)
+            }
+            points.firstNotNullOfOrNull { it.borrowedFrom }?.let { lender ->
+                Spacer(GlanceModifier.height(6.dp))
+                Text(
+                    formatLender(lender),
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    style = text(11, Ink2, align = TextAlign.Center),
+                    maxLines = 1,
+                )
+            }
         }
         if (tall) {
-            Spacer(GlanceModifier.height(6.dp))
             WeekSection(weekPoint(snapshot.points, weekRole), context)
         }
     }
@@ -193,7 +197,8 @@ internal fun iconDrawable(bucket: String): Int = when (bucket) {
  * with each day's new snow under the low and the week's total in the heading.
  */
 @Composable
-private fun WeekSection(point: Point?, context: Context) {
+private fun WeekSection(point: Point?, context: Context) = Column(modifier = GlanceModifier.fillMaxWidth()) {
+    Spacer(GlanceModifier.height(6.dp))
     Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
     Spacer(GlanceModifier.height(6.dp))
     if (point == null) {
@@ -202,7 +207,7 @@ private fun WeekSection(point: Point?, context: Context) {
             modifier = GlanceModifier.fillMaxWidth(),
             style = text(13, Ink2, align = TextAlign.Center),
         )
-        return
+        return@Column
     }
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
