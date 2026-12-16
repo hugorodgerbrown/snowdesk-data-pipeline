@@ -34,6 +34,8 @@ data class Point(
     val borrowedFrom: Lender? = null,
     /** Today and the days after it; empty from a server without SNOW-1681. */
     val week: List<Day> = emptyList(),
+    /** Where the wind comes from, in degrees; null from a server without SNOW-1682. */
+    val windDirectionDeg: Int? = null,
 )
 
 /** One day of a point's week: the weather point page's strip, plus snow. */
@@ -57,6 +59,8 @@ data class Snapshot(
     val date: LocalDate,
     val danger: Danger?,
     val points: List<Point>,
+    /** The resort's one 0° level, drawn once between the heights (SNOW-1682). */
+    val freezingLevelM: Int? = null,
 )
 
 /** A resort the picker offers. */
@@ -96,6 +100,7 @@ fun parseSnapshot(body: String): Snapshot {
                 Lender(it.stringOr("name"), it.optDouble("distance_km", 0.0))
             },
             week = parseWeek(p.optJSONArray("week")),
+            windDirectionDeg = p.intOrNull("wind_direction_deg"),
         )
     }
     return Snapshot(
@@ -105,6 +110,10 @@ fun parseSnapshot(body: String): Snapshot {
         date = LocalDate.parse(root.getString("date")),
         danger = danger,
         points = points,
+        // A server without SNOW-1682 sends the level per point only: take the
+        // first point that has one.
+        freezingLevelM = root.intOrNull("freezing_level_m")
+            ?: points.firstNotNullOfOrNull { it.freezingLevelM },
     )
 }
 
@@ -140,17 +149,34 @@ fun iconBucket(filename: String): String {
 }
 
 /**
- * The point the week is for. The chosen role when the resort has it: null
- * when that point has no week, so the widget says there is no forecast rather
- * than quietly showing another point's. A resort with no point in that role
- * (staging's Verbier has no Top) uses its highest point instead, which the
- * section's heading names.
+ * The point shown where there is room for one height (SNOW-1682): the chosen
+ * role when the resort has it, else its highest point.
  */
-fun weekPoint(points: List<Point>, role: String): Point? {
-    val chosen = points.firstOrNull { it.role == role }
-    val point = chosen ?: points.maxByOrNull { it.elevationM ?: Int.MIN_VALUE }
-    return point?.takeIf { it.week.isNotEmpty() }
+fun chosenPoint(points: List<Point>, role: String): Point? =
+    points.firstOrNull { it.role == role } ?: points.maxByOrNull { it.elevationM ?: Int.MIN_VALUE }
+
+/** The points as they stand on the mountain: highest first. */
+fun pointsTopDown(points: List<Point>): List<Point> =
+    points.sortedByDescending { it.elevationM ?: Int.MIN_VALUE }
+
+/**
+ * Where the 0° line goes among [rows] (highest first): the number of rows
+ * above it. 0 puts it above every row, rows.size below them all, and null
+ * means there is no level to draw.
+ */
+fun zeroLineIndex(rows: List<Point>, freezingLevelM: Int?): Int? {
+    if (freezingLevelM == null) return null
+    return rows.count { (it.elevationM ?: Int.MIN_VALUE) > freezingLevelM }
 }
+
+/**
+ * The point the week is for: [chosenPoint], or null when that point has no
+ * week, so the widget says there is no forecast rather than quietly showing
+ * another point's. A resort with no point in the chosen role (staging's
+ * Verbier has no Top) uses its highest point instead.
+ */
+fun weekPoint(points: List<Point>, role: String): Point? =
+    chosenPoint(points, role)?.takeIf { it.week.isNotEmpty() }
 
 /** Parse /api/resorts.geojson into picker rows, sorted by name. */
 fun parseResorts(body: String): List<ResortChoice> {
@@ -167,7 +193,7 @@ fun parseResorts(body: String): List<ResortChoice> {
 }
 
 // ---------------------------------------------------------------------------
-// Formatting, as the mockup writes it: "8–10°C", "-4 to -1°C", "3,460 m".
+// Formatting, as the design sheet writes it: "−1 / −4°", "↙ 18 km/h", "3,460 m".
 // ---------------------------------------------------------------------------
 
 private const val DASH = "–"
@@ -178,15 +204,38 @@ private fun grouped(value: Int): String = NumberFormat.getIntegerInstance(Locale
 fun formatDate(date: LocalDate): String =
     date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK))
 
-/** A temperature range; " to " when a sign would sit against the dash. */
-fun formatTempRange(min: Int?, max: Int?): String = when {
-    min == null && max == null -> DASH
-    min == null -> "$max°C"
-    max == null -> "$min°C"
-    min == max -> "$min°C"
-    min < 0 || max < 0 -> "$min to $max°C"
-    else -> "$min$DASH$max°C"
+private const val MINUS = "−"
+
+/** A whole number with a true minus sign: "−4". */
+private fun signed(value: Int): String = if (value < 0) "$MINUS${-value}" else "$value"
+
+/** The day's high then low, as Hugo reads them: "−1 / −4°". */
+fun formatHighLow(max: Int?, min: Int?): String = when {
+    max == null && min == null -> DASH
+    min == null -> "${signed(max!!)}°"
+    max == null -> "${signed(min)}°"
+    else -> "${signed(max)} / ${signed(min)}°"
 }
+
+/**
+ * The arrow for a wind that comes from [degrees]: it points the way the air
+ * moves, as a weather map's does, so a north wind is "↓".
+ */
+fun windArrow(degrees: Int?): String {
+    if (degrees == null) return ""
+    val arrows = listOf("↓", "↙", "←", "↖", "↑", "↗", "→", "↘")
+    return arrows[Math.floorMod(Math.round(degrees / 45.0).toInt(), 8)]
+}
+
+/** "↙ 18 km/h", or a dash with no speed. */
+fun formatWind(degrees: Int?, kmh: Int?): String {
+    if (kmh == null) return DASH
+    val arrow = windArrow(degrees)
+    return if (arrow.isEmpty()) "$kmh km/h" else "$arrow $kmh km/h"
+}
+
+/** The 0° line's label: "0° 2,100 m". */
+fun formatZeroLine(metres: Int): String = "0° ${grouped(metres)} m"
 
 /** A height in metres with a thousands separator, or a dash. */
 fun formatMetres(value: Int?): String = value?.let { "${grouped(it)} m" } ?: DASH
@@ -201,21 +250,10 @@ fun formatLender(lender: Lender): String =
 /** A day's new snow: "6 cm", or a dash for none. */
 fun formatDaySnow(value: Int?): String = if (value == null || value <= 0) DASH else "$value cm"
 
-/** The week's new snow, summed over the days that have a figure: "50 cm". */
-fun formatWeekTotal(week: List<Day>): String = "${week.sumOf { it.snowCm ?: 0 }} cm"
+/** A whole-degree temperature: "−4°", or a dash. */
+fun formatDegrees(value: Int?): String = value?.let { "${signed(it)}°" } ?: DASH
 
-/** A whole-degree temperature: "-4°", or a dash. */
-fun formatDegrees(value: Int?): String = value?.let { "$it°" } ?: DASH
-
-/** "WED". */
+/** "Wed". */
 fun formatWeekday(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern("EEE", Locale.UK)).uppercase(Locale.UK)
+    date.format(DateTimeFormatter.ofPattern("EEE", Locale.UK))
 
-/** "Top · 3,292 m". */
-fun formatPointHeading(point: Point): String {
-    val role = point.role.replaceFirstChar { it.uppercase() }
-    return point.elevationM?.let { "$role · ${grouped(it)} m" } ?: role
-}
-
-/** A bare number, or a dash. */
-fun formatNumber(value: Int?): String = value?.toString() ?: DASH

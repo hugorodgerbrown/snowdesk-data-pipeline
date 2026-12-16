@@ -1,10 +1,14 @@
 // SnowdeskWidget.kt — the home screen widget, drawn with Jetpack Glance.
 //
-// One resizable widget with two layouts (Hugo's mockups, 16 Dec 2026):
-//   compact  — name and date, the danger badge with its label and summary,
-//              then the Base row;
-//   expanded — the same with a row per forecast point (Base, Mid, Top);
-//   tall     — the same, then the next 7 days for one point (SNOW-1681).
+// A snapshot that opens the site, in four sizes (SNOW-1682, Hugo's design
+// sheet of 16 Dec 2026). Each adds one thing to the one before:
+//   strip — 1 row: the danger and the weather at the chosen height;
+//   today — 2 rows: the name and date, the danger with its summary, then
+//           one row for the chosen height;
+//   all   — 3 rows: a row for each of Top, Mid and Base;
+//   week  — 4 rows: the three rows, then the chosen height's week.
+// The widget info locks it to 4–5 cells wide and 1–4 rows tall. The 0°
+// level is drawn once, as a dashed line between the rows at its height.
 // Tapping the date refreshes; tapping anywhere else opens the resort page.
 package info.snowdesk.widget
 
@@ -21,6 +25,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.layout.ContentScale
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.LocalGlanceId
@@ -69,24 +74,38 @@ internal fun dangerColours(key: String?): Pair<Color, Color> = when (key) {
     else -> Color(0xFFD9DEE3) to Ink1
 }
 
+/** The four layouts, smallest first. */
+internal enum class Layout { STRIP, TODAY, ALL, WEEK }
+
+/**
+ * The layout for a height Glance drew. The thresholds are what each layout's
+ * content needs, so a phone with tall cells shows a fuller layout a row
+ * sooner rather than leaving space empty.
+ */
+internal fun layoutFor(heightDp: Float): Layout = when {
+    heightDp >= SnowdeskWidget.WEEK.height.value -> Layout.WEEK
+    heightDp >= SnowdeskWidget.ALL.height.value -> Layout.ALL
+    heightDp >= SnowdeskWidget.TODAY.height.value -> Layout.TODAY
+    else -> Layout.STRIP
+}
+
 class SnowdeskWidget : GlanceAppWidget() {
 
     companion object {
-        /** A 4x3 cell widget on a Pixel: the Base row only. */
-        val COMPACT = DpSize(250.dp, 170.dp)
+        /** One row: the danger and the chosen height's weather. */
+        val STRIP = DpSize(250.dp, 48.dp)
 
-        /** 4x4 and taller: one row per forecast point. */
-        val EXPANDED = DpSize(250.dp, 270.dp)
+        /** About two rows on a Pixel 9: adds the summary and one height row. */
+        val TODAY = DpSize(250.dp, 145.dp)
 
-        /**
-         * 4x5 and taller: the expanded layout, then one point's week. A
-         * Pixel 9 reports a 4x5 widget as less than 400 dp tall, so 400 never
-         * matched; 360 sits between its 4x4 and 4x5 heights.
-         */
-        val TALL = DpSize(250.dp, 360.dp)
+        /** About three rows: a row for each height. */
+        val ALL = DpSize(250.dp, 205.dp)
+
+        /** About four rows: the heights, then the week. */
+        val WEEK = DpSize(250.dp, 280.dp)
     }
 
-    override val sizeMode = SizeMode.Responsive(setOf(COMPACT, EXPANDED, TALL))
+    override val sizeMode = SizeMode.Responsive(setOf(STRIP, TODAY, ALL, WEEK))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
@@ -124,55 +143,194 @@ private fun text(size: Int, colour: Color, bold: Boolean = false, align: TextAli
     )
 
 @Composable
-private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?, weekRole: String) {
+private fun Divider() {
+    Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
+}
+
+/**
+ * Glance draws at most 10 children in one Column, Row or Box and silently
+ * drops the rest (PR 1969), so each section below is a Column of its own.
+ */
+@Composable
+private fun WidgetBody(snapshot: Snapshot?, error: String?, slug: String?, role: String) {
     val context = LocalContext.current
-    val open = snapshot?.url?.takeIf { it.isNotEmpty() }?.let {
-        actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
-    }
-    val height = LocalSize.current.height
-    val expanded = height >= SnowdeskWidget.EXPANDED.height
-    val tall = height >= SnowdeskWidget.TALL.height
-    // The tall size budgets its height: about 120 dp for the header and
-    // danger, 38 dp per point, 120 dp for the week, inside 360 dp. So it
-    // trims the padding, the badge, the summary and the spacing.
+    val layout = layoutFor(LocalSize.current.height.value)
     val shell = GlanceModifier
         .fillMaxSize()
         .appWidgetBackground()
         .background(Card)
         .cornerRadius(28.dp)
-        .padding(horizontal = 20.dp, vertical = if (tall) 12.dp else 16.dp)
     if (snapshot == null) {
-        EmptyBody(shell, error, slug ?: SnowdeskApi.DEFAULT_SLUG)
+        EmptyBody(shell.padding(horizontal = 18.dp, vertical = 12.dp), error, slug ?: SnowdeskApi.DEFAULT_SLUG, layout)
         return
     }
-    val points = if (expanded) snapshot.points else snapshot.points.take(1)
-    Column(modifier = if (open != null) shell.clickable(open) else shell) {
+    val open = snapshot.url.takeIf { it.isNotEmpty() }?.let {
+        actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
+    }
+    val card = if (open != null) shell.clickable(open) else shell
+    val noBulletin = context.getString(R.string.no_bulletin)
+    if (layout == Layout.STRIP) {
+        StripBody(card, snapshot, chosenPoint(snapshot.points, role), noBulletin)
+        return
+    }
+    Column(modifier = card.padding(horizontal = 14.dp, vertical = 12.dp)) {
         Header(snapshot)
-        Spacer(GlanceModifier.height(if (tall) 6.dp else 10.dp))
-        DangerRow(snapshot.danger, context.getString(R.string.no_bulletin), compact = tall)
-        Spacer(GlanceModifier.height(if (tall) 6.dp else 10.dp))
-        Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
-        // Glance draws at most 10 children in one Column and silently drops
-        // the rest, so the points and the week each get a Column of their
-        // own. Laid out flat, two points filled the ten and the week vanished.
-        Column(modifier = GlanceModifier.fillMaxWidth()) {
-            points.forEach { point ->
-                Spacer(GlanceModifier.height(if (tall) 4.dp else 8.dp))
-                PointRow(point, context, compact = tall)
+        Spacer(GlanceModifier.height(6.dp))
+        DangerRow(snapshot.danger, noBulletin, summaryLines = if (layout == Layout.WEEK) 0 else 2)
+        Spacer(GlanceModifier.height(6.dp))
+        Divider()
+        when (layout) {
+            // One height, with the 0° line above or below it, as the taller
+            // sizes draw it among all three.
+            Layout.TODAY -> chosenPoint(snapshot.points, role)?.let { point ->
+                HeightRows(listOf(point), snapshot.freezingLevelM, lender = false)
             }
-            points.firstNotNullOfOrNull { it.borrowedFrom }?.let { lender ->
-                Spacer(GlanceModifier.height(6.dp))
+            else -> Heights(snapshot, lender = layout == Layout.ALL)
+        }
+        if (layout == Layout.WEEK) {
+            WeekSection(weekPoint(snapshot.points, role), context)
+        }
+    }
+}
+
+/** One row: the badge, the name and the word, then the chosen height's weather. */
+@Composable
+private fun StripBody(card: GlanceModifier, snapshot: Snapshot, point: Point?, noBulletin: String) {
+    val danger = snapshot.danger
+    Row(
+        modifier = card.padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Badge(danger, 44)
+        Spacer(GlanceModifier.width(12.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+            Text(snapshot.name, style = text(16, Ink1, bold = true), maxLines = 1)
+            // The level is the region's, so the region is named beside it
+            // here too (docs/decisions/a-resort-has-no-avalanche-danger.md).
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(danger?.label ?: noBulletin, style = text(14, Ink1, bold = true), maxLines = 1)
+                if (danger != null && danger.regionName.isNotEmpty()) {
+                    Text(" · ${danger.regionName}", style = text(11, Ink2), maxLines = 1)
+                }
+            }
+        }
+        if (point != null) {
+            point.week.firstOrNull()?.let { day ->
+                Image(
+                    provider = ImageProvider(iconDrawable(day.icon)),
+                    contentDescription = day.icon.replace('_', ' '),
+                    modifier = GlanceModifier.size(30.dp),
+                )
+                Spacer(GlanceModifier.width(6.dp))
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(formatHighLow(point.tempMaxC, point.tempMinC), style = text(16, Ink1, bold = true), maxLines = 1)
                 Text(
-                    formatLender(lender),
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    style = text(11, Ink2, align = TextAlign.Center),
+                    "${roleLabel(point.role)} · ${formatSnow(point.snowCm)}",
+                    style = text(11, Ink2),
                     maxLines = 1,
                 )
             }
         }
-        if (tall) {
-            WeekSection(weekPoint(snapshot.points, weekRole), context)
+    }
+}
+
+/** "top" → "Top". */
+private fun roleLabel(role: String): String = role.replaceFirstChar { it.uppercase() }
+
+@Composable
+private fun Badge(danger: Danger?, size: Int) {
+    val (fill, ink) = dangerColours(danger?.key)
+    Box(
+        modifier = GlanceModifier.size(size.dp).background(fill).cornerRadius((size * 0.26f).dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(danger?.level?.toString() ?: "–", style = text((size * 0.56f).toInt(), ink, bold = true))
+    }
+}
+
+/**
+ * Every height, highest first, with the 0° line drawn once among them at its
+ * height. An uncurated resort's borrowed forecast is named under them where
+ * there is room ([lender]).
+ */
+@Composable
+private fun Heights(snapshot: Snapshot, lender: Boolean) {
+    HeightRows(pointsTopDown(snapshot.points), snapshot.freezingLevelM, lender)
+}
+
+/** [rows] (highest first) with the 0° line among them at its height. */
+@Composable
+private fun HeightRows(rows: List<Point>, freezingLevelM: Int?, lender: Boolean) {
+    val zeroAt = zeroLineIndex(rows, freezingLevelM)
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
+        rows.forEachIndexed { index, point ->
+            if (index == zeroAt) ZeroLine(freezingLevelM!!)
+            PointRow(point)
         }
+        if (zeroAt == rows.size) ZeroLine(freezingLevelM!!)
+        if (lender) {
+            rows.firstNotNullOfOrNull { it.borrowedFrom }?.let {
+                Text(
+                    formatLender(it),
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    style = text(10, Ink2, align = TextAlign.Center),
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** The 0° level: a dashed blue line with its height at the right. */
+@Composable
+private fun ZeroLine(metres: Int) {
+    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            provider = ImageProvider(R.drawable.zero_line),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = GlanceModifier.defaultWeight().height(3.dp),
+        )
+        Text("  ${formatZeroLine(metres)}", style = text(10, SnowBlue, bold = true), maxLines = 1)
+    }
+}
+
+/** One height: its icon and name, then high / low, new snow and wind. */
+@Composable
+private fun PointRow(point: Point) {
+    Row(
+        modifier = GlanceModifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            provider = ImageProvider(iconDrawable(point.week.firstOrNull()?.icon ?: "cloudy")),
+            contentDescription = point.week.firstOrNull()?.icon?.replace('_', ' '),
+            modifier = GlanceModifier.size(20.dp),
+        )
+        Spacer(GlanceModifier.width(4.dp))
+        // Fixed columns take 164 dp, so at the narrowest width allowed
+        // (250 dp less 28 dp of padding) the high / low keeps about 58 dp,
+        // enough for "−1 / −4°" at 13 sp.
+        Text(roleLabel(point.role), modifier = GlanceModifier.width(36.dp), style = text(13, Ink1, bold = true), maxLines = 1)
+        Text(
+            formatHighLow(point.tempMaxC, point.tempMinC),
+            modifier = GlanceModifier.defaultWeight(),
+            style = text(13, Ink1, bold = true),
+            maxLines = 1,
+        )
+        Text(
+            formatSnow(point.snowCm),
+            modifier = GlanceModifier.width(42.dp),
+            style = text(13, SnowBlue, bold = true, align = TextAlign.End),
+            maxLines = 1,
+        )
+        Text(
+            formatWind(point.windDirectionDeg, point.windKmh),
+            modifier = GlanceModifier.width(62.dp),
+            style = text(12, Ink1, align = TextAlign.End),
+            maxLines = 1,
+        )
     }
 }
 
@@ -192,15 +350,12 @@ internal fun iconDrawable(bucket: String): Int = when (bucket) {
     else -> R.drawable.wx_cloudy
 }
 
-/**
- * The tall size's week: the weather point page's 7-day strip for one point,
- * with each day's new snow under the low and the week's total in the heading.
- */
+/** The chosen height's week: each day's name, icon, high and new snow. */
 @Composable
 private fun WeekSection(point: Point?, context: Context) = Column(modifier = GlanceModifier.fillMaxWidth()) {
-    Spacer(GlanceModifier.height(6.dp))
-    Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
-    Spacer(GlanceModifier.height(6.dp))
+    Spacer(GlanceModifier.height(4.dp))
+    Divider()
+    Spacer(GlanceModifier.height(4.dp))
     if (point == null) {
         Text(
             context.getString(R.string.week_empty),
@@ -209,16 +364,6 @@ private fun WeekSection(point: Point?, context: Context) = Column(modifier = Gla
         )
         return@Column
     }
-    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            context.getString(R.string.week_heading, formatPointHeading(point)),
-            modifier = GlanceModifier.defaultWeight(),
-            style = text(12, Ink2),
-            maxLines = 1,
-        )
-        Text("❄ ${formatWeekTotal(point.week)}", style = text(13, SnowBlue, bold = true))
-    }
-    Spacer(GlanceModifier.height(4.dp))
     Row(modifier = GlanceModifier.fillMaxWidth()) {
         point.week.take(7).forEachIndexed { index, day -> DayColumn(day, today = index == 0) }
     }
@@ -235,10 +380,9 @@ private fun androidx.glance.layout.RowScope.DayColumn(day: Day, today: Boolean) 
         Image(
             provider = ImageProvider(iconDrawable(day.icon)),
             contentDescription = day.icon.replace('_', ' '),
-            modifier = GlanceModifier.size(22.dp),
+            modifier = GlanceModifier.size(26.dp),
         )
         Text(formatDegrees(day.tempMaxC), style = text(14, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
-        Text(formatDegrees(day.tempMinC), style = text(12, Ink2, align = TextAlign.Center), maxLines = 1)
         val snow = formatDaySnow(day.snowCm)
         Text(
             snow,
@@ -258,28 +402,34 @@ internal fun titleFromSlug(slug: String): String =
  * No data yet: the resort's name where it will be, then a message in the
  * space the figures will take, filling any size. Never a spinner with no
  * end: before the first answer it says it is loading, after a failed one it
- * says why. The whole card retries.
+ * says why. The whole card retries. The strip has room for the name and the
+ * message only.
  */
 @Composable
-private fun EmptyBody(shell: GlanceModifier, error: String?, slug: String) {
+private fun EmptyBody(shell: GlanceModifier, error: String?, slug: String, layout: Layout) {
     val context = LocalContext.current
+    val message = if (error == null) {
+        context.getString(R.string.loading)
+    } else {
+        context.getString(R.string.load_failed, error)
+    }
+    if (layout == Layout.STRIP) {
+        Column(modifier = shell.clickable(refreshAction()), verticalAlignment = Alignment.CenterVertically) {
+            Text(titleFromSlug(slug), style = text(16, Ink1, bold = true), maxLines = 1)
+            Text(message, style = text(12, Ink2), maxLines = 2)
+        }
+        return
+    }
     Column(modifier = shell.clickable(refreshAction())) {
         Text(titleFromSlug(slug), style = text(18, Ink1, bold = true), maxLines = 1)
-        Spacer(GlanceModifier.height(10.dp))
-        Box(GlanceModifier.fillMaxWidth().height(1.dp).background(Rule)) {}
+        Spacer(GlanceModifier.height(8.dp))
+        Divider()
         Box(
             modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    if (error == null) {
-                        context.getString(R.string.loading)
-                    } else {
-                        context.getString(R.string.load_failed, error)
-                    },
-                    style = text(15, Ink2, align = TextAlign.Center),
-                )
+                Text(message, style = text(15, Ink2, align = TextAlign.Center))
                 if (error != null) {
                     Spacer(GlanceModifier.height(6.dp))
                     Text(
@@ -298,12 +448,12 @@ private fun Header(snapshot: Snapshot) {
         Text(
             snapshot.name,
             modifier = GlanceModifier.defaultWeight(),
-            style = text(18, Ink1, bold = true),
+            style = text(17, Ink1, bold = true),
             maxLines = 1,
         )
         if (BuildConfig.DEBUG) {
             // Debug builds: the size bucket Glance drew, so a screenshot says
-            // which of compact, expanded and tall the launcher chose.
+            // which layout the launcher chose.
             val size = LocalSize.current
             Text(
                 "${size.width.value.toInt()}×${size.height.value.toInt()}  ",
@@ -313,55 +463,31 @@ private fun Header(snapshot: Snapshot) {
         Text(
             formatDate(snapshot.date),
             modifier = GlanceModifier.clickable(refreshAction()),
-            style = text(13, Ink2),
+            style = text(12, Ink2),
         )
     }
 }
 
+/**
+ * The badge, the level's word and the region beside it, and the summary under
+ * them ([summaryLines] lines; none on the week size). The level is the
+ * region's, so the region is named (docs/decisions/a-resort-has-no-avalanche-danger.md).
+ */
 @Composable
-private fun DangerRow(danger: Danger?, noBulletin: String, compact: Boolean = false) {
-    val (fill, ink) = dangerColours(danger?.key)
+private fun DangerRow(danger: Danger?, noBulletin: String, summaryLines: Int) {
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = GlanceModifier.size(if (compact) 48.dp else 56.dp).background(fill).cornerRadius(14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(danger?.level?.toString() ?: "–", style = text(if (compact) 26 else 30, ink, bold = true))
-        }
+        Badge(danger, if (summaryLines > 0) 48 else 44)
         Spacer(GlanceModifier.width(12.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
-            // The level is the region's, so the region is named beside it
-            // (docs/decisions/a-resort-has-no-avalanche-danger.md).
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(danger?.label ?: noBulletin, style = text(17, Ink1, bold = true), maxLines = 1)
+                Text(danger?.label ?: noBulletin, style = text(16, Ink1, bold = true), maxLines = 1)
                 if (danger != null && danger.regionName.isNotEmpty()) {
-                    Text("  ${danger.regionName}", style = text(13, Ink2), maxLines = 1)
+                    Text(" · ${danger.regionName}", style = text(12, Ink2), maxLines = 1)
                 }
             }
-            if (danger != null && danger.summary.isNotEmpty()) {
-                Text(danger.summary, style = text(14, Ink2), maxLines = if (compact) 1 else 2)
+            if (summaryLines > 0 && danger != null && danger.summary.isNotEmpty()) {
+                Text(danger.summary, style = text(13, Ink2), maxLines = summaryLines)
             }
         }
-    }
-}
-
-@Composable
-private fun PointRow(point: Point, context: Context, compact: Boolean = false) {
-    Row(modifier = GlanceModifier.fillMaxWidth()) {
-        Figure(formatTempRange(point.tempMinC, point.tempMaxC), formatMetres(point.elevationM), compact)
-        Figure(formatSnow(point.snowCm), context.getString(R.string.unit_snow), compact)
-        Figure(formatNumber(point.windKmh), context.getString(R.string.unit_wind), compact)
-        Figure(formatMetres(point.freezingLevelM), context.getString(R.string.unit_freezing), compact)
-    }
-}
-
-@Composable
-private fun androidx.glance.layout.RowScope.Figure(value: String, caption: String, compact: Boolean) {
-    Column(
-        modifier = GlanceModifier.defaultWeight(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(value, style = text(if (compact) 14 else 15, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
-        Text(caption, style = text(if (compact) 11 else 12, Ink2, align = TextAlign.Center), maxLines = 1)
     }
 }
