@@ -1,13 +1,12 @@
-// DangerDaysWidget.kt — the day-to-day danger widget (SNOW-1683): how the
-// region's avalanche danger moves from yesterday to today to tomorrow, as
-// EAWS-coloured badges joined by arrows, under the place's name.
+// DangerDaysWidget.kt — the day-to-day danger widget (SNOW-1683, SNOW-1687):
+// how the region's avalanche danger has moved, one day per cell, as
+// EAWS-coloured badges under the place's name.
 //
-// Two sizes, both one row tall (the widget info locks it to 2–3 cells wide):
-//   narrow — two days: yesterday → today until tomorrow's bulletin is out,
-//            then today → tomorrow;
-//   wide   — yesterday → today → tomorrow, tomorrow a dash until it is out.
-// Today's badge is larger and yesterday's is faded. Tapping opens the resort
-// page; an empty widget retries.
+// One row tall and one to five cells wide; the width is the number of days
+// (Hugo, 16 Dec 2026). The strip ends at the newest bulletin, tomorrow once
+// it is out, else today, and a wider widget reaches further back. Days
+// before today are faded. Tapping opens the resort page; an empty widget
+// retries.
 package info.snowdesk.widget
 
 import android.content.Context
@@ -55,14 +54,11 @@ internal fun faded(colour: Color): Color = lerp(colour, Color.White, 0.5f)
 class DangerDaysWidget : GlanceAppWidget() {
 
     companion object {
-        /** Two cells: two days. */
-        val NARROW = DpSize(100.dp, 40.dp)
-
-        /** Three cells (about 200 dp on a Pixel 9): three days. */
-        val WIDE = DpSize(185.dp, 40.dp)
+        /** One size per cell count, 1 to 5: see [cellsForWidth]. */
+        val SIZES = (1..MAX_DANGER_DAYS).map { DpSize((70 * it - 30).dp, 40.dp) }.toSet()
     }
 
-    override val sizeMode = SizeMode.Responsive(setOf(NARROW, WIDE))
+    override val sizeMode = SizeMode.Responsive(SIZES)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
@@ -101,14 +97,14 @@ class DangerDaysWidgetReceiver : GlanceAppWidgetReceiver() {
 @Composable
 private fun DangerDaysBody(snapshot: Snapshot?, error: String?, slug: String?) {
     val context = LocalContext.current
-    val wide = LocalSize.current.width >= DangerDaysWidget.WIDE.width
+    val count = cellsForWidth(LocalSize.current.width.value)
     val shell = GlanceModifier
         .fillMaxSize()
         .appWidgetBackground()
         .background(Card)
         .cornerRadius(22.dp)
-        .padding(horizontal = 6.dp, vertical = 6.dp)
-    val days = snapshot?.let { dangerDaysShown(it.dangerDays, wide, LocalDate.now()) }.orEmpty()
+        .padding(horizontal = 4.dp, vertical = 6.dp)
+    val days = snapshot?.let { dangerDaysShown(it.dangerDays, count, LocalDate.now()) }.orEmpty()
     if (snapshot == null || days.isEmpty()) {
         // No data yet, or a server without SNOW-1683: the name and a message;
         // a tap retries.
@@ -139,30 +135,27 @@ private fun DangerDaysBody(snapshot: Snapshot?, error: String?, slug: String?) {
     ) {
         Text(snapshot.name, style = text(11, Ink1, bold = true), maxLines = 1)
         Spacer(GlanceModifier.height(2.dp))
-        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
-            days.forEachIndexed { index, (role, day) ->
-                if (index > 0) {
-                    Text("→", style = text(13, Ink2, bold = true), modifier = GlanceModifier.padding(horizontal = if (wide) 6.dp else 4.dp))
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            days.forEach { (role, day) ->
+                Box(modifier = GlanceModifier.defaultWeight(), contentAlignment = Alignment.Center) {
+                    DayBadge(role, day, context)
                 }
-                DayBadge(role, day, context)
             }
         }
     }
 }
 
-/** One day: its badge (larger for today, faded for yesterday) over its name. */
+/** One day: its badge (larger for today, faded before today) over its name. */
 @Composable
 private fun DayBadge(role: DayRole, day: DangerDay, context: Context) {
     val size = if (role == DayRole.TODAY) 38 else 30
     val (fill, ink) = if (day.level == null) DashFill to Rule else dangerColours(day.key)
-    val yesterday = role == DayRole.YESTERDAY
-    val label = context.getString(
-        when (role) {
-            DayRole.YESTERDAY -> R.string.day_yesterday
-            DayRole.TODAY -> R.string.day_today
-            DayRole.TOMORROW -> R.string.day_tomorrow
-        },
-    )
+    val yesterday = role == DayRole.PAST
+    val label = when (role) {
+        DayRole.PAST -> formatWeekday(day.date)
+        DayRole.TODAY -> context.getString(R.string.day_today)
+        DayRole.TOMORROW -> context.getString(R.string.day_tomorrow)
+    }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = GlanceModifier

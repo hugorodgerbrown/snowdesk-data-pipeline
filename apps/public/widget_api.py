@@ -51,6 +51,11 @@ logger = logging.getLogger(__name__)
 # The widget refreshes hourly; five minutes matches the map's feeds.
 _WIDGET_CACHE_MAX_AGE = 300
 
+# How far back the day-to-day danger widget reaches: its widest size is five
+# cells, one day each, ending at the newest bulletin (SNOW-1687). Tomorrow
+# makes the sixth day, sent so the widget can end on it once it is out.
+DANGER_DAYS_BACK = 4
+
 # The summary's ceiling. The widget ellipsises at two lines anyway; this
 # only keeps a long snowpack paragraph off the wire.
 _SUMMARY_MAX_CHARS = 280
@@ -156,24 +161,27 @@ def build_week(weather: Weather | None) -> list[dict[str, Any]]:
 def build_danger_days(
     region: MicroRegion, today: datetime.date
 ) -> list[dict[str, Any]]:
-    """Return the region's danger for yesterday, today and tomorrow.
+    """Return the region's danger from four days ago to tomorrow.
 
-    The day-to-day danger widget (SNOW-1683) draws these as three badges.
-    Tomorrow has a level only once its bulletin has arrived (SLF's evening
-    issue, usually at 5 pm), so a null level for tomorrow means "not out
-    yet"; the widget waits for it rather than for a fixed time. A day with
-    no rated bulletin is null too.
+    The day-to-day danger widget draws one day per cell, one to five cells
+    wide, ending at the newest bulletin (SNOW-1683, SNOW-1687). Tomorrow has
+    a level only once its bulletin has arrived (SLF's evening issue, usually
+    at 5 pm), so a null level for tomorrow means "not out yet"; the widget
+    ends on today until then. A day with no rated bulletin is null too.
 
     Args:
         region: The resort's MicroRegion.
         today: The day shown.
 
     Returns:
-        Three dicts of ``date``, ``level`` (1–5 or None) and ``key`` (the
-        rating, or None), yesterday first.
+        ``DANGER_DAYS_BACK + 2`` dicts of ``date``, ``level`` (1–5 or
+        None) and ``key`` (the rating, or None), oldest first.
 
     """
-    days = [today + datetime.timedelta(days=offset) for offset in (-1, 0, 1)]
+    days = [
+        today + datetime.timedelta(days=offset)
+        for offset in range(-DANGER_DAYS_BACK, 2)
+    ]
     ratings = {
         rating.date: rating.max_rating
         for rating in RegionDayRating.objects.filter(
@@ -308,6 +316,7 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
                      "source": "SLF", "summary": "With new snow and …"},
           "freezing_level_m": 3460,
           "danger_days": [
+            {"date": "2026-12-12", "level": 3, "key": "considerable"}, …
             {"date": "2026-12-15", "level": 1, "key": "low"},
             {"date": "2026-12-16", "level": 2, "key": "moderate"},
             {"date": "2026-12-17", "level": null, "key": null}
@@ -329,8 +338,8 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
     A point with no row today keeps its role and height with null figures
     and an empty ``week``. ``week`` is today and the days after it, as the
     weather point page's strip shows them (SNOW-1681).
-    ``danger_days`` is the region's level yesterday, today and tomorrow;
-    tomorrow's is null until its bulletin arrives.
+    ``danger_days`` is the region's level from four days ago to tomorrow,
+    oldest first; tomorrow's is null until its bulletin arrives.
     ``freezing_level_m`` is the resort's one 0° level, the mean of its
     points' figures; null with none.
     ``generated_at`` is the oldest fetch among the points, as a payload is

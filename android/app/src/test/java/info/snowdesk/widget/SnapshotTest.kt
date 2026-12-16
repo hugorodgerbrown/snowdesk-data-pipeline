@@ -233,40 +233,61 @@ class SnapshotTest {
     }
 
     @Test
-    fun twoCellsShowYesterdayUntilTomorrowIsOut() {
+    fun oneDayPerCellEndingTodayUntilTomorrowIsOut() {
         val days = parseSnapshot(body).dangerDays
-        assertEquals(listOf(DayRole.YESTERDAY, DayRole.TODAY), dangerDaysShown(days, wide = false, today = DEC_16).map { it.first })
-        val published = days.take(2) + DangerDay(LocalDate.of(2026, 12, 17), 3, "considerable")
-        assertEquals(listOf(DayRole.TODAY, DayRole.TOMORROW), dangerDaysShown(published, wide = false, today = DEC_16).map { it.first })
+        assertEquals(listOf(DayRole.TODAY), dangerDaysShown(days, count = 1, today = DEC_16).map { it.first })
+        val two = dangerDaysShown(days, count = 2, today = DEC_16)
+        assertEquals(listOf(DayRole.PAST, DayRole.TODAY), two.map { it.first })
+        assertEquals(listOf(1, 2), two.map { it.second.level })
     }
 
     @Test
-    fun threeCellsAlwaysShowThreeDays() {
-        val days = parseSnapshot(body).dangerDays
-        val shown = dangerDaysShown(days, wide = true, today = DEC_16)
-        assertEquals(listOf(DayRole.YESTERDAY, DayRole.TODAY, DayRole.TOMORROW), shown.map { it.first })
-        // Tomorrow not out yet: its level is null, which the widget draws as a dash.
-        assertNull(shown[2].second.level)
+    fun theStripEndsOnTomorrowOnceItIsOut() {
+        val published = parseSnapshot(body).dangerDays.take(2) + DangerDay(LocalDate.of(2026, 12, 17), 3, "considerable")
+        val shown = dangerDaysShown(published, count = 3, today = DEC_16)
+        assertEquals(listOf(DayRole.PAST, DayRole.TODAY, DayRole.TOMORROW), shown.map { it.first })
+        assertEquals(listOf(1, 2, 3), shown.map { it.second.level })
+    }
+
+    @Test
+    fun widerReachesBackWithDashesForDaysItDoesNotHold() {
+        val shown = dangerDaysShown(parseSnapshot(body).dangerDays, count = 5, today = DEC_16)
+        assertEquals(
+            listOf(LocalDate.of(2026, 12, 12), LocalDate.of(2026, 12, 13), LocalDate.of(2026, 12, 14), LocalDate.of(2026, 12, 15), DEC_16),
+            shown.map { it.second.date },
+        )
+        assertEquals(listOf(null, null, null, 1, 2), shown.map { it.second.level })
+        // More cells than five still draws five days.
+        assertEquals(5, dangerDaysShown(parseSnapshot(body).dangerDays, count = 9, today = DEC_16).size)
     }
 
     @Test
     fun aServerWithoutDangerDaysShowsNone() {
         val older = body.replace(Regex("\"danger_days\": \\[[^\\]]*\\],"), "")
         assertEquals(emptyList<DangerDay>(), parseSnapshot(older).dangerDays)
-        assertEquals(emptyList<Pair<DayRole, DangerDay>>(), dangerDaysShown(emptyList(), wide = true, today = DEC_16))
+        assertEquals(emptyList<Pair<DayRole, DangerDay>>(), dangerDaysShown(emptyList(), count = 3, today = DEC_16))
     }
 
     @Test
     fun aSnapshotKeptPastMidnightMovesAlongByDate() {
-        // A failed refresh keeps the 16 Dec body. On the 17th its middle day is
-        // yesterday, not today, and the 18th it does not hold is a dash.
+        // A failed refresh keeps the 16 Dec body. On the 17th its tomorrow is
+        // today, and the 18th it does not hold is never shown as today's.
         val days = parseSnapshot(body).dangerDays.take(2) + DangerDay(LocalDate.of(2026, 12, 17), 3, "considerable")
-        val shown = dangerDaysShown(days, wide = true, today = DEC_16.plusDays(1))
-        assertEquals(listOf(LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 17), LocalDate.of(2026, 12, 18)), shown.map { it.second.date })
-        assertEquals(listOf(2, 3, null), shown.map { it.second.level })
+        val shown = dangerDaysShown(days, count = 3, today = DEC_16.plusDays(1))
+        assertEquals(listOf(LocalDate.of(2026, 12, 15), LocalDate.of(2026, 12, 16), LocalDate.of(2026, 12, 17)), shown.map { it.second.date })
+        assertEquals(listOf(DayRole.PAST, DayRole.PAST, DayRole.TODAY), shown.map { it.first })
         // Days later nothing it holds is shown under today's name.
-        val stale = dangerDaysShown(days, wide = true, today = DEC_16.plusDays(5))
+        val stale = dangerDaysShown(days, count = 3, today = DEC_16.plusDays(5))
         assertEquals(listOf<Int?>(null, null, null), stale.map { it.second.level })
+    }
+
+    @Test
+    fun cellsFollowTheWidth() {
+        assertEquals(1, cellsForWidth(40f))
+        assertEquals(2, cellsForWidth(110f))
+        assertEquals(3, cellsForWidth(180f))
+        assertEquals(5, cellsForWidth(320f))
+        assertEquals(5, cellsForWidth(500f))
     }
 
     private companion object {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The widget picker's preview of the day-to-day danger widget (SNOW-1683):
-     a static 3-cell sample. The placed widget is drawn by Glance. -->
+     a static 3-cell sample, one day per cell (SNOW-1687). The placed widget is drawn by Glance. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -39,18 +39,10 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/day_yesterday"
+            android:text="Tue"
             android:textColor="#A5B3C0"
             android:textSize="10sp" />
     </LinearLayout>
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="6dp"
-        android:text="→"
-        android:textColor="@color/ink_2"
-        android:textSize="13sp"
-        android:textStyle="bold" />
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -72,14 +64,6 @@
             android:textColor="@color/ink_2"
             android:textSize="10sp" android:textStyle="bold" />
     </LinearLayout>
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginHorizontal="6dp"
-        android:text="→"
-        android:textColor="@color/ink_2"
-        android:textSize="13sp"
-        android:textStyle="bold" />
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
