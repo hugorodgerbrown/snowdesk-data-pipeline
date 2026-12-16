@@ -86,5 +86,18 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/temperature_widget_info" />
         </receiver>
+
+        <!-- The freezing level widget (SNOW-1684): the 0° level through the day. -->
+        <receiver
+            android:name=".FreezingLevelWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_freezing_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/freezing_level_widget_info" />
+        </receiver>
     </application>
 </manifest>

@@ -9,6 +9,12 @@
     <string name="widget_weather_description">The weather at one height, one day per cell</string>
     <string name="widget_temperature_name">Temperature</string>
     <string name="widget_temperature_description">Today\'s high and low at Top, Mid and Base</string>
+    <string name="widget_freezing_name">Freezing level</string>
+    <string name="widget_freezing_description">Today\'s 0° level hour by hour against the summit</string>
+    <string name="freezing_empty">No freezing level today</string>
+    <string name="freezing_warm_aloft">❄ Warm air aloft, summit still freezing</string>
+    <string name="freezing_top_label">Top %1$s</string>
+    <string name="freezing_chart_description">Freezing level today, %1$s</string>
     <string name="day_today">Today</string>
     <string name="day_tomorrow">Tomorrow</string>
     <string name="loading">Loading conditions…</string>

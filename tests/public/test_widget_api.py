@@ -4,12 +4,14 @@ tests/public/test_widget_api.py — The home screen widget's JSON endpoint.
 Covers ``apps/public/widget_api.py``: the payload's danger block (the
 region's level, label and summary), the Base / Mid / Top points, the
 fallbacks with no bulletin or no weather, each point's week (SNOW-1681),
-the day-to-day danger (SNOW-1683) and the public caching headers.
+the day-to-day danger (SNOW-1683), the 0° level hour by hour (SNOW-1684)
+and the public caching headers.
 """
 
 from __future__ import annotations
 
 import datetime
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
@@ -19,6 +21,7 @@ from django.utils import timezone
 
 from apps.bulletins.models import RegionDayRating
 from apps.public.widget_api import (
+    build_freezing_day,
     build_week,
     danger_summary,
     resort_freezing_level,
@@ -393,3 +396,101 @@ class TestBuildWeek:
             payload = _get(resort.slug).json()
 
         assert all(len(p["week"]) == 7 for p in payload["points"])
+
+
+def _hourly(
+    levels: Sequence[float | None], temps: Sequence[float | None]
+) -> list[dict[str, Any]]:
+    """Return a day of hourly rows with the given freezing levels and temperatures."""
+    return [
+        {
+            "time": f"2026-12-16T{hour:02d}:00",
+            "freezing_level_height": level,
+            "temperature_2m": temp,
+        }
+        for hour, (level, temp) in enumerate(zip(levels, temps, strict=True))
+    ]
+
+
+def _point(
+    elevation: float | None, hourly: list[dict[str, Any]] | None
+) -> dict[str, Any]:
+    """Return a forecast point dict as ``_resort_forecast_points`` gives it."""
+    weather = WeatherFactory.build(hourly=hourly) if hourly is not None else None
+    return {"elevation_m": elevation, "weather": weather}
+
+
+class TestFreezingDay:
+    """The resort's 0° level hour by hour (SNOW-1684)."""
+
+    def test_mean_of_points_per_hour_rounded(self) -> None:
+        """Each hour is the points' mean, rounded to 10 m."""
+        top = _point(3292.0, _hourly([3480.0] * 24, [-1.0] * 24))
+        base = _point(1500.0, _hourly([3501.0] * 24, [8.0] * 24))
+
+        day = build_freezing_day([base, top])
+
+        assert day is not None
+        assert day["hours"] == [3490] * 24
+        assert day["top_m"] == 3292
+
+    def test_warm_aloft_when_above_a_freezing_summit(self) -> None:
+        """0° above the top while the top is below zero: warm aloft (16 Dec)."""
+        levels = [3480.0, 3380.0] + [3100.0] * 22
+        top = _point(3292.0, _hourly(levels, [-1.0] * 24))
+
+        day = build_freezing_day([top])
+
+        assert day is not None
+        assert day["warm_aloft"] is True
+        assert day["hours"][:2] == [3480, 3380]
+
+    def test_not_warm_aloft_when_summit_thaws(self) -> None:
+        """0° above the top and the top above zero agree: no note."""
+        top = _point(3292.0, _hourly([3480.0] * 24, [2.0] * 24))
+
+        day = build_freezing_day([top])
+
+        assert day is not None
+        assert day["warm_aloft"] is False
+
+    def test_not_warm_aloft_when_level_below_summit(self) -> None:
+        """A freezing summit under a lower 0° level is ordinary: no note."""
+        top = _point(3292.0, _hourly([2900.0] * 24, [-5.0] * 24))
+
+        day = build_freezing_day([top])
+
+        assert day is not None
+        assert day["warm_aloft"] is False
+
+    def test_missing_hours_stay_null(self) -> None:
+        """An hour no point carries is null, not bridged."""
+        levels: list[float | None] = [3000.0] * 24
+        levels[5] = None
+        top = _point(3292.0, _hourly(levels, [-1.0] * 24))
+
+        day = build_freezing_day([top])
+
+        assert day is not None
+        assert day["hours"][5] is None
+        assert day["hours"][6] == 3000
+
+    def test_no_hourly_data_is_null(self) -> None:
+        """No point with an hourly freezing level: no curve to draw."""
+        assert build_freezing_day([_point(3292.0, None), _point(1500.0, [])]) is None
+
+    def test_unreadable_time_is_skipped(self) -> None:
+        """A row whose time cannot be read is left out, not misplaced."""
+        rows = _hourly([3000.0] * 24, [-1.0] * 24)
+        rows[0]["time"] = "garbled"
+
+        day = build_freezing_day([_point(3292.0, rows)])
+
+        assert day is not None
+        assert day["hours"][0] is None
+
+    def test_payload_carries_freezing_day(self) -> None:
+        """The endpoint sends ``freezing_day``; null with no hourly data."""
+        resort = _resort_with_points()
+
+        assert _get(resort.slug).json()["freezing_day"] is None

@@ -51,6 +51,13 @@ data class Day(
 /** The region's level on one day, for the day-to-day widget (SNOW-1683). */
 data class DangerDay(val date: LocalDate, val level: Int?, val key: String?)
 
+/**
+ * The resort's 0° level hour by hour today (SNOW-1684): 24 slots, null where
+ * missing; the highest point's height; and whether the 0° level is above
+ * that point in an hour its own temperature is below zero.
+ */
+data class FreezingDay(val hours: List<Int?>, val topM: Int?, val warmAloft: Boolean)
+
 /** Where a borrowed forecast comes from: "Le Châble, 1.2 km away". */
 data class Lender(val name: String, val distanceKm: Double)
 
@@ -66,6 +73,8 @@ data class Snapshot(
     val freezingLevelM: Int? = null,
     /** Yesterday, today and tomorrow; empty from a server without SNOW-1683. */
     val dangerDays: List<DangerDay> = emptyList(),
+    /** The 0° level hour by hour; null with no hourly data or from a server without SNOW-1684. */
+    val freezingDay: FreezingDay? = null,
 )
 
 /** A resort the picker offers. */
@@ -120,7 +129,49 @@ fun parseSnapshot(body: String): Snapshot {
         freezingLevelM = root.intOrNull("freezing_level_m")
             ?: points.firstNotNullOfOrNull { it.freezingLevelM },
         dangerDays = parseDangerDays(root.optJSONArray("danger_days")),
+        freezingDay = root.optJSONObject("freezing_day")?.let { parseFreezingDay(it) },
     )
+}
+
+private fun parseFreezingDay(day: JSONObject): FreezingDay? {
+    val hours = day.optJSONArray("hours") ?: return null
+    return FreezingDay(
+        hours = (0 until hours.length()).map { if (hours.isNull(it)) null else hours.optInt(it) },
+        topM = day.intOrNull("top_m"),
+        warmAloft = day.optBoolean("warm_aloft", false),
+    )
+}
+
+/**
+ * The day's movement in words (SNOW-1684): "0° 3,480 → 2,950 m" from the
+ * first hour to the last, or "0° 3,100 m" when it ends where it began. Null
+ * with no hour to read.
+ */
+fun freezingSummary(hours: List<Int?>): String? {
+    val known = hours.filterNotNull()
+    if (known.isEmpty()) return null
+    val first = known.first()
+    val last = known.last()
+    return if (first == last) "0° ${grouped(first)} m" else "0° ${grouped(first)} → ${grouped(last)} m"
+}
+
+/**
+ * The metres the freezing chart spans: the day's levels and the top point,
+ * padded and widened to whole hundreds, at least 400 m tall so a flat day
+ * does not look like a storm. Null with no hour to draw.
+ */
+fun freezingRange(hours: List<Int?>, topM: Int?): Pair<Int, Int>? {
+    val known = hours.filterNotNull()
+    if (known.isEmpty()) return null
+    val values = known + listOfNotNull(topM)
+    var low = ((values.min() - 100) / 100) * 100
+    var high = ((values.max() + 199) / 100) * 100
+    if (high - low < 400) {
+        val grow = (400 - (high - low) + 1) / 2
+        low -= ((grow + 99) / 100) * 100
+        high += ((grow + 99) / 100) * 100
+    }
+    return low to high
 }
 
 private fun parseDangerDays(days: JSONArray?): List<DangerDay> {

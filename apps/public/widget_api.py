@@ -204,6 +204,89 @@ def build_danger_days(
     return result
 
 
+def _hour_slot(row: dict[str, Any]) -> int | None:
+    """Return the hour of day (0–23) an hourly row is for, from its ``time``.
+
+    Args:
+        row: One ``HourlyRow`` dict, ``time`` being ``YYYY-MM-DDTHH:MM``.
+
+    Returns:
+        The hour, or None when ``time`` is unreadable.
+
+    """
+    raw = row.get("time")
+    if not isinstance(raw, str) or len(raw) < 13 or not raw[11:13].isdigit():
+        return None
+    hour = int(raw[11:13])
+    return hour if 0 <= hour < 24 else None
+
+
+def _hourly_slots(weather: Weather | None, key: str) -> list[float | None]:
+    """Project one hourly variable of a point's day onto 24 hour slots.
+
+    Args:
+        weather: The point's row for today, or None.
+        key: The ``HourlyRow`` key to read.
+
+    Returns:
+        Twenty-four values, None where the hour is missing or null.
+
+    """
+    slots: list[float | None] = [None] * 24
+    for row in (weather.hourly or []) if weather else []:
+        hour = _hour_slot(row)
+        value = row.get(key)
+        if hour is not None and isinstance(value, (int, float)):
+            slots[hour] = float(value)
+    return slots
+
+
+def build_freezing_day(points: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Return the resort's 0° level hour by hour today, for the freezing widget.
+
+    The freezing level widget (SNOW-1684) draws the day's curve against
+    the resort's highest point, so the freeze-thaw cycle shows: where the
+    0° level sits overnight, how high it climbs and where it falls back to.
+    Each hour is the mean of the points' figures, as ``resort_freezing_level``
+    takes for the day, rounded to 10 m.
+
+    ``warm_aloft`` is true when, in some hour, the 0° level is above the top
+    point while the top point's own temperature is below zero. Both are
+    right: the freezing level is the model's free-air figure, while the
+    point's temperature is 2 m air brought down to the point's height, and
+    under an inversion they part. The widget says so rather than leaving the
+    reader to take it for a bug.
+
+    Args:
+        points: ``_resort_forecast_points``' dicts, with ``weather`` and
+            ``elevation_m``.
+
+    Returns:
+        ``{"hours": [24 ints or None], "top_m": int | None,
+        "warm_aloft": bool}``, or None when no point has an hourly
+        freezing level today.
+
+    """
+    per_point = [_hourly_slots(p["weather"], "freezing_level_height") for p in points]
+    hours: list[int | None] = []
+    for hour in range(24):
+        values = [v for slots in per_point if (v := slots[hour]) is not None]
+        hours.append(int(round(sum(values) / len(values), -1)) if values else None)
+    if all(value is None for value in hours):
+        return None
+    with_height = [p for p in points if p["elevation_m"] is not None]
+    top = max(with_height, key=lambda p: p["elevation_m"], default=None)
+    top_m = _round(top["elevation_m"]) if top else None
+    warm_aloft = False
+    if top is not None and top_m is not None:
+        temps = _hourly_slots(top["weather"], "temperature_2m")
+        warm_aloft = any(
+            level is not None and temp is not None and level > top_m and temp < 0
+            for level, temp in zip(hours, temps, strict=True)
+        )
+    return {"hours": hours, "top_m": top_m, "warm_aloft": warm_aloft}
+
+
 def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any]:
     """Build the widget's payload for one resort on one day.
 
@@ -291,6 +374,8 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
         # One 0° level for the resort: the widget draws it once, as a line
         # between the points at its height (SNOW-1682).
         "freezing_level_m": resort_freezing_level(freezing_levels),
+        # The 0° level hour by hour, for the freezing level widget (SNOW-1684).
+        "freezing_day": build_freezing_day(forecast_points),
         # Yesterday, today and tomorrow, for the day-to-day widget (SNOW-1683).
         "danger_days": build_danger_days(region, today),
         "points": points,
@@ -315,6 +400,8 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
                      "region_id": "CH-4115", "region_name": "Martigny-Verbier",
                      "source": "SLF", "summary": "With new snow and …"},
           "freezing_level_m": 3460,
+          "freezing_day": {"hours": [3480, 3450, …, 2950], "top_m": 3292,
+                           "warm_aloft": true},
           "danger_days": [
             {"date": "2026-12-12", "level": 3, "key": "considerable"}, …
             {"date": "2026-12-15", "level": 1, "key": "low"},
@@ -342,6 +429,10 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
     oldest first; tomorrow's is null until its bulletin arrives.
     ``freezing_level_m`` is the resort's one 0° level, the mean of its
     points' figures; null with none.
+    ``freezing_day`` is today's 0° level hour by hour (24 slots, null where
+    missing), the highest point's height, and whether the 0° level is above
+    that point in an hour its own temperature is below zero; null with no
+    hourly freezing level.
     ``generated_at`` is the oldest fetch among the points, as a payload is
     only as fresh as its stalest part; null with no rows.
 
