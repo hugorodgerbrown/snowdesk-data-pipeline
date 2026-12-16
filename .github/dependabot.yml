@@ -58,8 +58,8 @@ updates:
           - "minor"
           - "patch"
     ignore:
-      # SNOW-1680: jsdom 31.2 fails 33 Vitest tests (map sheet detents, route
+      # SNOW-1680: jsdom 31.1 and later fail 33 Vitest tests (map sheet detents, route
       # rail and edit sheets, saved panel), and package.json pins 31.0.1.
-      # Remove this once a ticket makes the suite pass on 31.2 or later.
+      # Remove this once a ticket makes the suite pass on 31.1 or later.
       - dependency-name: "jsdom"
-        versions: [">=31.2.0"]
+        versions: [">=31.1.0"]
