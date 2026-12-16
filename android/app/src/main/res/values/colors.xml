@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Ink from Hugo's widget mockup (16 Dec 2026); EAWS colours from
-     src/css/main.css (--color-eaws-* and --color-eaws-*-fg). -->
+     src/css/main.css (the color-eaws tokens and their fg pairs). -->
 <resources>
     <color name="card">#FFFFFF</color>
     <color name="ink_1">#0F2A44</color>

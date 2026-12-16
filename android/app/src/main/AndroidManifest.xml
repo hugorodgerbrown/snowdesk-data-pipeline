@@ -10,7 +10,7 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <!-- The resort picker: shown when the widget is placed, and from
+        <!-- The resort picker: opened by reconfiguring a widget, and from
              the launcher icon to change the resort of every widget. -->
         <activity
             android:name=".ConfigActivity"
