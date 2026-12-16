@@ -133,7 +133,7 @@ class SnapshotTest {
     }
 
     @Test
-    fun weekPointPrefersTheChosenRoleElseTheHighest() {
+    fun weekPointIsTheChosenRoleOnly() {
         val day = Day(LocalDate.of(2026, 12, 16), "cloudy", 1, -1, 0)
         fun point(role: String, height: Int, days: List<Day>) =
             Point(role, height, null, null, null, null, null, week = days)
@@ -143,8 +143,8 @@ class SnapshotTest {
             point("top", 3292, emptyList()),
         )
         assertEquals("base", weekPoint(points, "base")?.role)
-        // Top has no week, so the highest point with one stands in.
-        assertEquals("mid", weekPoint(points, "top")?.role)
-        assertNull(weekPoint(listOf(point("top", 3292, emptyList())), "top"))
+        // Top has no week: the widget shows its empty state, not Mid's week.
+        assertNull(weekPoint(points, "top"))
+        assertNull(weekPoint(points.take(1), "mid"))
     }
 }

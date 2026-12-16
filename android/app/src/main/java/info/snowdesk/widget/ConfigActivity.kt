@@ -45,6 +45,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -61,8 +63,19 @@ class ConfigActivity : ComponentActivity() {
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
         // Backing out of the picker leaves a widget as it was.
         setResult(RESULT_CANCELED, resultIntent())
-        val role = WidgetState.defaultWeekRole(this)
-        setContent { MaterialTheme { Picker(initialRole = role, onPick = ::pick) } }
+        // Reconfiguring one widget starts from that widget's own week point;
+        // a new widget, or the app-wide picker, from the last one picked.
+        lifecycleScope.launch {
+            val role = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                val glanceId = GlanceAppWidgetManager(this@ConfigActivity).getGlanceIdBy(appWidgetId)
+                val prefs = getAppWidgetState(this@ConfigActivity, PreferencesGlanceStateDefinition, glanceId)
+                prefs[WidgetState.WEEK_ROLE]
+            } else {
+                null
+            }
+            val initial = WidgetState.weekRole(this@ConfigActivity, role)
+            setContent { MaterialTheme { Picker(initialRole = initial, onPick = ::pick) } }
+        }
     }
 
     private fun resultIntent() = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)

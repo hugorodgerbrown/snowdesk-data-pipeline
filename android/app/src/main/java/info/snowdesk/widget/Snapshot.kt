@@ -139,10 +139,13 @@ fun iconBucket(filename: String): String {
     return if (bucket in ICON_BUCKETS) bucket else "cloudy"
 }
 
-/** The point the week is for: the chosen role, else the highest point. */
+/**
+ * The point the week is for: the chosen role, or null when that point has no
+ * week, so the widget says there is no forecast rather than quietly showing
+ * another point's.
+ */
 fun weekPoint(points: List<Point>, role: String): Point? =
     points.firstOrNull { it.role == role && it.week.isNotEmpty() }
-        ?: points.filter { it.week.isNotEmpty() }.maxByOrNull { it.elevationM ?: Int.MIN_VALUE }
 
 /** Parse /api/resorts.geojson into picker rows, sorted by name. */
 fun parseResorts(body: String): List<ResortChoice> {
