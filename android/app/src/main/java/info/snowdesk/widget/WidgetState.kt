@@ -65,13 +65,19 @@ object WidgetState {
      * Fetch every placed widget's resort and redraw it. Failures keep the last
      * body. Returns false when any widget failed, so the worker can retry.
      */
-    suspend fun refreshAll(context: Context): Boolean {
+    suspend fun refreshAll(context: Context, source: Diagnostics.Source): Boolean {
         val ids = GlanceAppWidgetManager(context).getGlanceIds(SnowdeskWidget::class.java)
-        return ids.map { refresh(context, it) }.all { it }
+        return ids.map { refresh(context, it, source) }.all { it }
     }
 
-    /** A short reason for the widget to show, not the exception's own text. */
-    internal fun describe(error: Throwable): String = when (error) {
+    /**
+     * The reason the widget shows. A release build says it plainly; a debug
+     * build names the exception too, so a screenshot says which failure it was.
+     */
+    internal fun describe(error: Throwable, verbose: Boolean = BuildConfig.DEBUG): String =
+        if (verbose) "${plainReason(error)} (${Diagnostics.outcome(error)})" else plainReason(error)
+
+    private fun plainReason(error: Throwable): String = when (error) {
         is java.net.UnknownHostException,
         is java.net.ConnectException,
         is java.net.SocketTimeoutException,
@@ -88,9 +94,11 @@ object WidgetState {
 
     /**
      * Fetch one widget's resort and redraw it. Returns whether it succeeded.
-     * Call it only from RefreshWorker: elsewhere Android may deny the network.
+     * Call it only while the app may use the network: from RefreshWorker or
+     * from a foreground activity (RefreshActivity, ConfigActivity). Every
+     * attempt is written to [Diagnostics].
      */
-    suspend fun refresh(context: Context, glanceId: GlanceId): Boolean {
+    suspend fun refresh(context: Context, glanceId: GlanceId, source: Diagnostics.Source): Boolean {
         val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
         val slug = prefs[SLUG] ?: defaultSlug(context)
         val result = runCatching { SnowdeskApi.fetchSnapshot(slug).also { parseSnapshot(it) } }
@@ -105,6 +113,12 @@ object WidgetState {
                 state[ERROR] = describe(error)
             }
         }
+        Diagnostics.record(
+            context,
+            source,
+            slug,
+            result.fold({ "OK ${it.length} B" }, { Diagnostics.outcome(it) }),
+        )
         SnowdeskWidget().update(context, glanceId)
         return result.isSuccess
     }
