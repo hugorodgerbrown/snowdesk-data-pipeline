@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The temperature widget (SNOW-1685): Top, Mid and Base, high / low and
+     height. 2 to 5 cells wide; 1 row shows the heights, 2 rows add the name
+     and date (maxResizeHeight: 3 rows is over 200 dp). It starts at 3 by 2.
+     targetCell* are Android 12+; minWidth/minHeight cover older launchers. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="info.snowdesk.widget.ConfigActivity"
+    android:description="@string/widget_temperature_description"
+    android:initialLayout="@layout/widget_loading"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:maxResizeWidth="380dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeHeight="200dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:previewLayout="@layout/temperature_preview" />
