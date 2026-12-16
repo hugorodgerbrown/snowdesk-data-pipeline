@@ -8,6 +8,7 @@
 package info.snowdesk.widget
 
 import android.app.ActivityManager
+import android.appwidget.AppWidgetManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.net.ConnectivityManager
@@ -52,6 +53,19 @@ object Diagnostics {
     ): String =
         "${time.format(DateTimeFormatter.ofPattern("HH:mm:ss"))} " +
             "${source.name.lowercase()} $slug → $outcome [$environment]"
+
+    /**
+     * The size the launcher gives one widget, in dp: "size=373x(416–590)",
+     * its width and its height range across orientations. Glance picks the
+     * compact, expanded or tall layout from these.
+     */
+    fun widgetSize(context: Context, appWidgetId: Int): String {
+        val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(appWidgetId)
+        val minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+        val maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        return "size=${minWidth}x($minHeight–$maxHeight)"
+    }
 
     /** An exception as the record names it: its class, then its message. */
     internal fun outcome(error: Throwable): String =

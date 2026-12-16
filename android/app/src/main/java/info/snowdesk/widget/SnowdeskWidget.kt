@@ -296,6 +296,15 @@ private fun Header(snapshot: Snapshot) {
             style = text(18, Ink1, bold = true),
             maxLines = 1,
         )
+        if (BuildConfig.DEBUG) {
+            // Debug builds: the size bucket Glance drew, so a screenshot says
+            // which of compact, expanded and tall the launcher chose.
+            val size = LocalSize.current
+            Text(
+                "${size.width.value.toInt()}×${size.height.value.toInt()}  ",
+                style = text(10, Rule),
+            )
+        }
         Text(
             formatDate(snapshot.date),
             modifier = GlanceModifier.clickable(refreshAction()),
