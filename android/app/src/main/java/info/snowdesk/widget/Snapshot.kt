@@ -328,11 +328,23 @@ fun formatHighLow(max: Int?, min: Int?): String = when {
     else -> "${signed(max)} / ${signed(min)}°"
 }
 
+/** "−10/−15°": [formatHighLow] without the spaces, for a narrow row. */
+fun formatHighLowTight(max: Int?, min: Int?): String = formatHighLow(max, min).replace(" / ", "/")
+
 /** A height in metres with a thousands separator, or a dash. */
 fun formatMetres(value: Int?): String = value?.let { "${grouped(it)} m" } ?: DASH
 
 /** A day's new snow: "6 cm", or a dash for none. */
 fun formatDaySnow(value: Int?): String = if (value == null || value <= 0) DASH else "$value cm"
+
+/** A whole-degree temperature: "−4°", or a dash. */
+fun formatDegrees(value: Int?): String = value?.let { "${signed(it)}°" } ?: DASH
+
+/**
+ * Whether each of [cells] day cells in a widget [widthDp] wide is too narrow
+ * for "−10 / −15°" on one line (about 60 dp), so the low goes under the high.
+ */
+fun stacksHighLow(widthDp: Float, cells: Int): Boolean = widthDp / cells.coerceAtLeast(1) < 60f
 
 /** "Wed". */
 fun formatWeekday(date: LocalDate): String =

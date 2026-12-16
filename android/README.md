@@ -43,8 +43,9 @@ so plainly when that height has no forecast.
 ### Temperature (SNOW-1685)
 
 A fourth widget, 2 to 5 cells wide: today's high and low at Top, Mid and
-Base, highest first, each with its height. One row shows the heights alone;
-two rows add the resort's name and the date. A resort without a Top or Mid
+Base, highest first, each with its altitude from 3 cells wide (2 cells
+have room only for "−10/−15°"). One row shows the heights alone; two rows
+add the resort's name and the date. A resort without a Top or Mid
 shows only the points it has. The picker asks for the place only.
 
 ### Freezing level (SNOW-1684)

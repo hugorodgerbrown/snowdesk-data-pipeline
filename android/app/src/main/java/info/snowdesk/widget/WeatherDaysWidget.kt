@@ -106,14 +106,19 @@ private fun WeatherDaysBody(snapshot: Snapshot?, error: String?, slug: String?, 
         RefreshActivity.intent(context, appWidgetId, openUrl = snapshot.url.takeIf { it.isNotEmpty() }),
     )
     val today = LocalDate.now()
+    val stacked = stacksHighLow(LocalSize.current.width.value, days.size)
     Row(modifier = shell.clickable(open), verticalAlignment = Alignment.CenterVertically) {
-        days.forEach { day -> WeatherCell(day, today = day.date == today, context = context) }
+        days.forEach { day -> WeatherCell(day, today = day.date == today, stacked = stacked, context = context) }
     }
 }
 
-/** One day: its name, sky, high and low, and new snow when there is any. */
+/**
+ * One day: its name, sky, high and low, and new snow when there is any. A
+ * narrow cell ([stacked]) puts the low under the high, since "−10 / −15°"
+ * does not fit on one line.
+ */
 @Composable
-private fun RowScope.WeatherCell(day: Day, today: Boolean, context: Context) {
+private fun RowScope.WeatherCell(day: Day, today: Boolean, stacked: Boolean, context: Context) {
     val base = GlanceModifier.defaultWeight().fillMaxHeight().cornerRadius(14.dp)
     Column(
         modifier = if (today) base.background(TodayWash) else base,
@@ -130,7 +135,12 @@ private fun RowScope.WeatherCell(day: Day, today: Boolean, context: Context) {
             contentDescription = day.icon.replace('_', ' '),
             modifier = GlanceModifier.size(24.dp),
         )
-        Text(formatHighLow(day.tempMaxC, day.tempMinC), style = text(11, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
+        if (stacked && day.tempMaxC != null && day.tempMinC != null) {
+            Text(formatDegrees(day.tempMaxC), style = text(11, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
+            Text(formatDegrees(day.tempMinC), style = text(10, Ink2, align = TextAlign.Center), maxLines = 1)
+        } else {
+            Text(formatHighLow(day.tempMaxC, day.tempMinC), style = text(11, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
+        }
         val snow = day.snowCm
         if (snow != null && snow > 0) {
             Text(formatDaySnow(snow), style = text(10, SnowBlue, bold = true, align = TextAlign.Center), maxLines = 1)
