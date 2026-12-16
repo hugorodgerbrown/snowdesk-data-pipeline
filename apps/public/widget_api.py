@@ -100,6 +100,25 @@ def danger_summary(render_model: dict[str, Any]) -> str:
     return text
 
 
+def resort_freezing_level(levels: list[float]) -> int | None:
+    """Return the resort's one 0° level from its points' figures.
+
+    The 0° level is a property of the air mass, not of the point, so the
+    points' figures differ only by the model's grid cells. The widget shows
+    it once (SNOW-1682); this is their mean, rounded to the nearest 10 m.
+
+    Args:
+        levels: The points' freezing level heights, in metres.
+
+    Returns:
+        The rounded mean, or None with no figures.
+
+    """
+    if not levels:
+        return None
+    return int(round(sum(levels) / len(levels), -1))
+
+
 def build_week(weather: Weather | None) -> list[dict[str, Any]]:
     """Build one point's week: its lead day, then the days after it.
 
@@ -177,6 +196,11 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
                 "temp_max_c": _round(weather.temperature_2m_max) if weather else None,
                 "snow_cm": _round(weather.snowfall_sum) if weather else None,
                 "wind_kmh": _round(weather.wind_speed_10m_max) if weather else None,
+                # Where the wind comes from, in degrees: the widget draws an
+                # arrow for it beside the speed (SNOW-1682).
+                "wind_direction_deg": (
+                    _round(weather.wind_direction_10m_dominant) if weather else None
+                ),
                 "freezing_level_m": (
                     _round(weather.freezing_level_height) if weather else None
                 ),
@@ -197,6 +221,11 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
         )
 
     fetched = [p["weather"].fetched_at for p in forecast_points if p["weather"]]
+    freezing_levels = [
+        p["weather"].freezing_level_height
+        for p in forecast_points
+        if p["weather"] and p["weather"].freezing_level_height is not None
+    ]
     base_url = settings.SITE_BASE_URL.rstrip("/")
     return {
         "version": 1,
@@ -207,6 +236,9 @@ def build_widget_snapshot(resort: Resort, today: datetime.date) -> dict[str, Any
         },
         "date": today.isoformat(),
         "danger": danger,
+        # One 0° level for the resort: the widget draws it once, as a line
+        # between the points at its height (SNOW-1682).
+        "freezing_level_m": resort_freezing_level(freezing_levels),
         "points": points,
         "generated_at": min(fetched).isoformat() if fetched else None,
     }
@@ -228,10 +260,12 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
           "danger": {"level": 2, "key": "moderate", "label": "Moderate",
                      "region_id": "CH-4115", "region_name": "Martigny-Verbier",
                      "source": "SLF", "summary": "With new snow and …"},
+          "freezing_level_m": 3460,
           "points": [
             {"role": "base", "label": "Base", "elevation_m": 1500,
              "temp_min_c": 8, "temp_max_c": 10, "snow_cm": 0,
-             "wind_kmh": 6, "freezing_level_m": 3460, "borrowed_from": null,
+             "wind_kmh": 6, "wind_direction_deg": 270,
+             "freezing_level_m": 3460, "borrowed_from": null,
              "week": [{"date": "2026-12-16", "icon": "cloudy.svg",
                        "temp_max_c": 10, "temp_min_c": 8, "snow_cm": 0}, …]},
             …
@@ -244,6 +278,8 @@ def widget_resort(request: HttpRequest, slug: str) -> JsonResponse:
     A point with no row today keeps its role and height with null figures
     and an empty ``week``. ``week`` is today and the days after it, as the
     weather point page's strip shows them (SNOW-1681).
+    ``freezing_level_m`` is the resort's one 0° level, the mean of its
+    points' figures; null with none.
     ``generated_at`` is the oldest fetch among the points, as a payload is
     only as fresh as its stalest part; null with no rows.
 

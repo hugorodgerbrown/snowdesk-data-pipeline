@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The widget picker's preview: a static sample of the compact widget,
-     drawn from Hugo's mockup. The placed widget is drawn by Glance. -->
+<!-- The widget picker's preview: a static sample of the 2-row "today"
+     size from Hugo's design sheet (SNOW-1682). The placed widget is drawn
+     by Glance. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget_background"
     android:orientation="vertical"
-    android:paddingHorizontal="20dp"
-    android:paddingVertical="16dp">
+    android:paddingHorizontal="18dp"
+    android:paddingVertical="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -33,17 +34,17 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="6dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
         <TextView
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
             android:background="@drawable/preview_badge"
             android:gravity="center"
             android:text="2"
             android:textColor="@color/eaws_fg_dark"
-            android:textSize="30sp"
+            android:textSize="27sp"
             android:textStyle="bold" />
         <LinearLayout
             android:layout_width="0dp"
@@ -55,7 +56,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:maxLines="1"
-                android:text="Moderate  Martigny-Verbier"
+                android:text="Moderate · Martigny-Verbier"
                 android:textColor="@color/ink_1"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -80,86 +81,42 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
-        <LinearLayout
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_marginEnd="6dp"
+            android:src="@drawable/wx_cloudy" />
+        <TextView
+            android:layout_width="38dp"
+            android:layout_height="wrap_content"
+            android:text="Top"
+            android:textColor="@color/ink_1"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+        <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="8–10°C"
-                android:textColor="@color/ink_1"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="1,500 m"
-                android:textColor="@color/ink_2"
-                android:textSize="12sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
+            android:text="−1 / −4°"
+            android:textColor="@color/ink_1"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="46dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="0 cm"
-                android:textColor="@color/ink_1"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/unit_snow"
-                android:textColor="@color/ink_2"
-                android:textSize="12sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
+            android:gravity="end"
+            android:text="0 cm"
+            android:textColor="@color/snow_blue"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="78dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="6"
-                android:textColor="@color/ink_1"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/unit_wind"
-                android:textColor="@color/ink_2"
-                android:textSize="12sp" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center_horizontal"
-            android:orientation="vertical">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="3,460 m"
-                android:textColor="@color/ink_1"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/unit_freezing"
-                android:textColor="@color/ink_2"
-                android:textSize="12sp" />
-        </LinearLayout>
+            android:gravity="end"
+            android:text="↙ 18 km/h"
+            android:textColor="@color/ink_1"
+            android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>

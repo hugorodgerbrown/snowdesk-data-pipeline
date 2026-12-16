@@ -3,14 +3,23 @@
 A home screen widget that shows one resort's avalanche danger and weather
 today, from `GET /api/widget/resorts/<slug>/` (`apps/public/widget_api.py`).
 
+A snapshot that opens the site, in four sizes (SNOW-1682). The launcher
+keeps it 4–5 cells wide and 1–4 rows tall.
+
 | Size | What it shows |
 | --- | --- |
-| 4×3 (compact) | Resort, date, the region's danger level, label and summary, then the Base row |
-| 4×4 (expanded) | The same, with a row for each of Base, Mid and Top |
-| 4×5 and taller (tall) | The same, then the next 7 days for one point: icon, high, low and new snow, with the week's total (SNOW-1681) |
+| 1 row (strip) | The region's danger badge and word beside the resort, then the chosen height's icon, high / low and new snow |
+| 2 rows (today, the default) | Resort and date, the badge, word, region and a two-line summary, then one row for the chosen height |
+| 3 rows (all) | The same, with a row for each of Top, Mid and Base |
+| 4 rows (week) | The three rows, then the chosen height's next 7 days: icon, high and new snow. The summary gives way |
 
-Each row: temperature range and the point's height, new snow, wind (km/h)
-and freezing level.
+Each height row: today's icon, high / low ("−1 / −4°"), new snow, and wind
+with an arrow pointing downwind ("↙ 18 km/h"). The 0° level is the
+resort's, drawn once as a dashed line between the rows at its height.
+
+The layout follows the height Glance draws, not the row count: each
+threshold is what that layout needs (135, 205 and 280 dp), so a phone with
+tall cells shows a fuller layout a row sooner.
 
 - **Tap the date** to refresh now. **Tap anywhere else** to open the resort page.
 - It refreshes itself every hour while online (WorkManager).
@@ -32,8 +41,8 @@ and freezing level.
    warn about an unknown developer: tap **More details → Install anyway**.
 4. Long-press an empty spot on the home screen → **Widgets** → **Snowdesk**
    → drag **Snowdesk conditions** onto the screen. Drag its handles to
-   resize between compact, expanded and tall. Customise it to change the
-   resort, or the point (Top, Mid or Base) the tall size's week is for.
+   resize from 1 to 4 rows. Customise it to change the resort, or the
+   height (Top, Mid or Base) the strip, the today row and the week show.
 
 Every CI build is signed with the same committed debug key
 (`app/debug.keystore`), so a newer APK installs over the old one.
@@ -61,13 +70,13 @@ cd android
 
 | File | What it does |
 | --- | --- |
-| `SnowdeskWidget.kt` | The Glance widget: the three sizes, the danger badge, the rows, the week |
+| `SnowdeskWidget.kt` | The Glance widget: the four sizes, the danger badge, the height rows and 0° line, the week |
 | `Snapshot.kt` | Parses the endpoint and formats figures as the mockup does |
 | `SnowdeskApi.kt` | The two GETs (snapshot, resort list) |
-| `WidgetState.kt` | Each widget's resort, week point and last good body; the refresh |
+| `WidgetState.kt` | Each widget's resort, chosen height and last good body; the refresh |
 | `RefreshWorker.kt` | Hourly refresh, and the first one for a new widget |
 | `RefreshActivity.kt` | A tap's refresh, from an invisible foreground activity (Android 15+ denies a background fetch) |
 | `Diagnostics.kt` | The last 20 fetches with their result and network state; debug builds list them in the picker |
 | `SnowdeskWidgetReceiver.kt` | Starts and stops the hourly refresh |
-| `ConfigActivity.kt` | The resort and week-point picker |
+| `ConfigActivity.kt` | The resort and height picker |
 | `res/drawable-nodpi/wx_*.png` | The site's weather icons (`static/icons/weather/snowdesk/`), rendered at 144 px |

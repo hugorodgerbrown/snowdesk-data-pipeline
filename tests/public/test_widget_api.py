@@ -18,7 +18,11 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bulletins.models import RegionDayRating
-from apps.public.widget_api import build_week, danger_summary
+from apps.public.widget_api import (
+    build_week,
+    danger_summary,
+    resort_freezing_level,
+)
 from apps.regions.models import Resort
 from tests.factories import (
     BulletinFactory,
@@ -61,6 +65,7 @@ def _resort_with_points() -> Resort:
             temperature_2m_max=t_max,
             snowfall_sum=0.0,
             wind_speed_10m_max=6.4,
+            wind_direction_10m_dominant=271.6,
             freezing_level_height=3460.0,
         )
     return resort
@@ -96,6 +101,18 @@ class TestDangerSummary:
         assert danger_summary({}) == ""
 
 
+class TestResortFreezingLevel:
+    """The resort's one 0° level (SNOW-1682)."""
+
+    def test_mean_rounded_to_ten_metres(self) -> None:
+        """The points' grid-cell noise averages out to one figure."""
+        assert resort_freezing_level([3460.0, 3460.0, 3480.0]) == 3470
+
+    def test_no_figures(self) -> None:
+        """No point with a figure is no level."""
+        assert resort_freezing_level([]) is None
+
+
 class TestWidgetResort:
     """``GET /api/widget/resorts/<slug>/``."""
 
@@ -120,6 +137,7 @@ class TestWidgetResort:
             "temp_max_c": 10,
             "snow_cm": 0,
             "wind_kmh": 6,
+            "wind_direction_deg": 272,
             "freezing_level_m": 3460,
             "borrowed_from": None,
             "week": [
@@ -133,6 +151,7 @@ class TestWidgetResort:
             ],
         }
         assert payload["points"][2]["temp_min_c"] == -4
+        assert payload["freezing_level_m"] == 3460
         assert payload["generated_at"] is not None
 
     def test_danger_is_the_regions(self) -> None:
@@ -176,6 +195,8 @@ class TestWidgetResort:
         assert mid["elevation_m"] == 2000
         assert mid["temp_max_c"] is None
         assert mid["week"] == []
+        assert mid["wind_direction_deg"] is None
+        assert payload["freezing_level_m"] is None
         assert payload["generated_at"] is None
 
     def test_borrowed_base_names_its_lender(self) -> None:

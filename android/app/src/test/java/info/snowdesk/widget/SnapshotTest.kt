@@ -1,4 +1,4 @@
-// SnapshotTest.kt — the wire contract and the mockup's number formats, on the JVM.
+// SnapshotTest.kt — the wire contract and the design sheet's formats, on the JVM.
 package info.snowdesk.widget
 
 import org.junit.Assert.assertEquals
@@ -12,11 +12,12 @@ class SnapshotTest {
         {"version": 1,
          "resort": {"slug": "verbier", "name": "Verbier", "url": "https://snowdesk.info/resorts/verbier/"},
          "date": "2026-12-16",
+         "freezing_level_m": 2100,
          "danger": {"level": 2, "key": "moderate", "label": "Moderate", "region_id": "CH-4115",
                     "region_name": "Martigny-Verbier", "source": "SLF", "summary": "With new snow…"},
          "points": [
            {"role": "base", "label": "Base", "elevation_m": 1500, "temp_min_c": 8, "temp_max_c": 10,
-            "snow_cm": 0, "wind_kmh": 6, "freezing_level_m": 3460,
+            "snow_cm": 0, "wind_kmh": 6, "wind_direction_deg": 270, "freezing_level_m": 3460,
             "week": [
               {"date": "2026-12-16", "icon": "partly_cloudy-day.svg", "temp_max_c": 10, "temp_min_c": 8, "snow_cm": 0},
               {"date": "2026-12-17", "icon": "light_snow.svg", "temp_max_c": 3, "temp_min_c": -1, "snow_cm": 6},
@@ -41,6 +42,15 @@ class SnapshotTest {
         assertNull(snapshot.points[1].tempMaxC)
         assertNull(snapshot.points[0].borrowedFrom)
         assertEquals("Forecast from Le Châble, 1.2 km away", formatLender(snapshot.points[1].borrowedFrom!!))
+        assertEquals(270, snapshot.points[0].windDirectionDeg)
+        assertNull(snapshot.points[1].windDirectionDeg)
+        assertEquals(2100, snapshot.freezingLevelM)
+    }
+
+    @Test
+    fun anOlderServerTakesThe0LevelFromAPoint() {
+        val snapshot = parseSnapshot(body.replace("\"freezing_level_m\": 2100,", ""))
+        assertEquals(3460, snapshot.freezingLevelM)
     }
 
     @Test
@@ -50,16 +60,48 @@ class SnapshotTest {
     }
 
     @Test
-    fun formatsAsTheMockup() {
+    fun formatsAsTheDesignSheet() {
         assertEquals("Wed 16 Dec", formatDate(LocalDate.of(2026, 12, 16)))
-        assertEquals("8–10°C", formatTempRange(8, 10))
-        assertEquals("-4 to -1°C", formatTempRange(-4, -1))
-        assertEquals("-2 to 3°C", formatTempRange(-2, 3))
-        assertEquals("5°C", formatTempRange(5, 5))
-        assertEquals("–", formatTempRange(null, null))
+        assertEquals("−1 / −4°", formatHighLow(-1, -4))
+        assertEquals("6 / 1°", formatHighLow(6, 1))
+        assertEquals("3 / −1°", formatHighLow(3, -1))
+        assertEquals("5°", formatHighLow(5, null))
+        assertEquals("–", formatHighLow(null, null))
         assertEquals("3,460 m", formatMetres(3460))
         assertEquals("0 cm", formatSnow(0))
-        assertEquals("–", formatNumber(null))
+        assertEquals("0° 2,100 m", formatZeroLine(2100))
+    }
+
+    @Test
+    fun windArrowsPointDownwind() {
+        assertEquals("↓", windArrow(0))
+        assertEquals("↙", windArrow(45))
+        assertEquals("←", windArrow(90))
+        assertEquals("→", windArrow(270))
+        assertEquals("↓", windArrow(355))
+        assertEquals("", windArrow(null))
+        assertEquals("↙ 18 km/h", formatWind(40, 18))
+        assertEquals("18 km/h", formatWind(null, 18))
+        assertEquals("–", formatWind(40, null))
+    }
+
+    @Test
+    fun theZeroLineSitsAtItsHeight() {
+        fun point(role: String, height: Int?) = Point(role, height, null, null, null, null, null)
+        val rows = pointsTopDown(listOf(point("base", 1500), point("top", 3292), point("mid", 2177)))
+        assertEquals(listOf("top", "mid", "base"), rows.map { it.role })
+        assertEquals(2, zeroLineIndex(rows, 2100))
+        assertEquals(0, zeroLineIndex(rows, 3500))
+        assertEquals(3, zeroLineIndex(rows, 1200))
+        assertNull(zeroLineIndex(rows, null))
+    }
+
+    @Test
+    fun eachHeightPicksItsLayout() {
+        assertEquals(Layout.STRIP, layoutFor(76f))
+        assertEquals(Layout.TODAY, layoutFor(150f))
+        assertEquals(Layout.ALL, layoutFor(225f))
+        assertEquals(Layout.WEEK, layoutFor(300f))
     }
 
     @Test
@@ -148,14 +190,11 @@ class SnapshotTest {
 
     @Test
     fun formatsTheWeek() {
-        val week = parseSnapshot(body).points[0].week
-        assertEquals("6 cm", formatWeekTotal(week))
         assertEquals("–", formatDaySnow(0))
         assertEquals("–", formatDaySnow(null))
         assertEquals("6 cm", formatDaySnow(6))
-        assertEquals("-4°", formatDegrees(-4))
-        assertEquals("WED", formatWeekday(LocalDate.of(2026, 12, 16)))
-        assertEquals("Base · 1,500 m", formatPointHeading(parseSnapshot(body).points[0]))
+        assertEquals("−4°", formatDegrees(-4))
+        assertEquals("Wed", formatWeekday(LocalDate.of(2026, 12, 16)))
     }
 
     @Test
@@ -174,5 +213,8 @@ class SnapshotTest {
         // A resort with no Mid at all uses its highest point.
         assertEquals("base", weekPoint(points.take(1), "mid")?.role)
         assertEquals("mid", weekPoint(points.take(2), "top")?.role)
+        // The one-height sizes show the chosen point even with no week.
+        assertEquals("top", chosenPoint(points, "top")?.role)
+        assertEquals("mid", chosenPoint(points.take(2), "top")?.role)
     }
 }
