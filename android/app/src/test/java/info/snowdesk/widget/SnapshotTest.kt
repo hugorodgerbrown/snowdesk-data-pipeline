@@ -305,6 +305,26 @@ class SnapshotTest {
     }
 
     @Test
+    fun heightTicksAreRoundAndInsideTheRange() {
+        // Verbier on 17 Dec: 2,200 to 3,400 m holds two at 500 m.
+        assertEquals(listOf(2500, 3000), heightTicks(2200, 3400, maxTicks = 4))
+        assertEquals(listOf(2900, 3000, 3100, 3200), heightTicks(2800, 3300, maxTicks = 4))
+        // Neither the floor nor the ceiling is labelled.
+        assertEquals(listOf(3000), heightTicks(2500, 3500, maxTicks = 1))
+        assertEquals(emptyList<Int>(), heightTicks(3000, 3000, maxTicks = 4))
+        assertEquals(emptyList<Int>(), heightTicks(2200, 3400, maxTicks = 0))
+        assertEquals("2,500", formatHeightTick(2500))
+    }
+
+    @Test
+    fun weatherHeaderNamesTheHeightAndItsMetresWhenWide() {
+        assertEquals("Top 3,292 m", weatherHeaderPoint("Top", 3292, cells = 5))
+        assertEquals("Top 3,292 m", weatherHeaderPoint("Top", 3292, cells = 3))
+        assertEquals("Top", weatherHeaderPoint("Top", 3292, cells = 2))
+        assertEquals("Mid", weatherHeaderPoint("Mid", null, cells = 5))
+    }
+
+    @Test
     fun cellsFollowTheWidth() {
         assertEquals(1, cellsForWidth(40f))
         assertEquals(2, cellsForWidth(110f))

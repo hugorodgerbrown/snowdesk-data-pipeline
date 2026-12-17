@@ -131,11 +131,3 @@ private fun TemperatureRow(point: Point, wide: Boolean, context: Context) {
         if (wide) Text(formatMetres(point.elevationM), style = text(11, Ink2, align = TextAlign.End), maxLines = 1)
     }
 }
-
-/** "top" → "Top", in the app's words; an unknown role as it came, capitalised. */
-private fun roleName(role: String, context: Context): String = when (role) {
-    "top" -> context.getString(R.string.role_top)
-    "mid" -> context.getString(R.string.role_mid)
-    "base" -> context.getString(R.string.role_base)
-    else -> role.replaceFirstChar { it.uppercase() }
-}
