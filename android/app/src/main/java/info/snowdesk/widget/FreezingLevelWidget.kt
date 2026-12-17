@@ -5,7 +5,8 @@
 // Three to five cells wide and two rows tall. The day's movement in words
 // ("0° 3,480 → 2,950 m") over a chart from 00 to 24: the 0° level as a
 // dashed blue line, the top point as a dotted grey one, the hours the 0°
-// level is above the top shaded, and the lift hours tinted. When the 0°
+// level is above the top shaded, and the lift hours tinted. Round heights
+// ("2,500") label the left edge, each with a faint grid line. When the 0°
 // level is above the top while the top is below zero, a note says so
 // ("Warm air aloft, summit still freezing"). Glance has no canvas, so the
 // chart is a bitmap drawn here. Tapping opens the resort page.
@@ -59,6 +60,7 @@ private val AboveTop = Color(0x332F6FDE)
 private val LiftTint = Color(0x1FFACC15)
 private val TopLine = Color(0xFF6B7280)
 private val NoteWash = Color(0xFFEEF3FD)
+private val GridLine = Color(0x80C9D3DC)
 
 class FreezingLevelWidget : GlanceAppWidget() {
 
@@ -145,9 +147,10 @@ private fun FreezingBody(snapshot: Snapshot?, error: String?, slug: String?) {
 
 /**
  * The day's chart as a bitmap [widthDp] by [heightDp]: hour labels along the
- * foot, the lift hours tinted, the top point's height dotted, the hours the
- * 0° level is above it shaded, and the 0° level dashed. Missing hours break
- * the line rather than bridging it.
+ * foot, round heights up the left with faint grid lines, the lift hours
+ * tinted, the top point's height dotted, the hours the 0° level is above it
+ * shaded, and the 0° level dashed. Missing hours break the line rather than
+ * bridging it.
  */
 private fun drawFreezingChart(day: FreezingDay, widthDp: Float, heightDp: Float, density: Float, context: Context): Bitmap {
     val w = (widthDp * density).toInt().coerceAtLeast(1)
@@ -157,9 +160,32 @@ private fun drawFreezingChart(day: FreezingDay, widthDp: Float, heightDp: Float,
     val (low, high) = freezingRange(day.hours, day.topM) ?: return bitmap
     val labelSize = 10f * density
     val plotH = h - labelSize - 4f * density
+    // Height labels up the left, as many as fit two label-heights apart; the
+    // plot starts right of the widest.
+    val axis = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Ink2.toArgb()
+        textSize = labelSize
+        textAlign = Paint.Align.RIGHT
+    }
+    val heights = heightTicks(low, high, (plotH / (labelSize * 2f)).toInt().coerceIn(1, 4))
+    val gutter = (heights.maxOfOrNull { axis.measureText(formatHeightTick(it)) } ?: 0f).let {
+        if (it > 0f) it + 4f * density else 0f
+    }
     // A true 24-hour axis: slot 23 is 23:00, an hour short of the right edge.
-    fun x(hour: Float) = hour / 24f * w
+    fun x(hour: Float) = gutter + hour / 24f * (w - gutter)
     fun y(metres: Int) = plotH - (metres - low).toFloat() / (high - low) * plotH
+
+    val grid = Paint().apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f
+        color = GridLine.toArgb()
+    }
+    heights.forEach { metres ->
+        val gy = y(metres)
+        canvas.drawLine(gutter, gy, w.toFloat(), gy, grid)
+        // Kept clear of the top edge.
+        canvas.drawText(formatHeightTick(metres), gutter - 4f * density, maxOf(gy + labelSize * 0.35f, labelSize * 0.9f), axis)
+    }
 
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     fill.color = LiftTint.toArgb()
@@ -189,7 +215,7 @@ private fun drawFreezingChart(day: FreezingDay, widthDp: Float, heightDp: Float,
             color = TopLine.toArgb()
             pathEffect = DashPathEffect(floatArrayOf(2f * density, 3f * density), 0f)
         }
-        canvas.drawLine(0f, topY, w.toFloat(), topY, dotted)
+        canvas.drawLine(gutter, topY, w.toFloat(), topY, dotted)
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = TopLine.toArgb()
             textSize = labelSize

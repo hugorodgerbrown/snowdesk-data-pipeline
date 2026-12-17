@@ -1,9 +1,10 @@
 // WidgetStyle.kt — what every widget kind draws with: the palette, the EAWS
-// badge colours, text styles, the weather icons, the refresh tap and a
-// title before any data. Split out of SnowdeskWidget.kt when the all-in-one
-// widget was retired (SNOW-1688).
+// badge colours, text styles, the weather icons, the refresh tap, a title
+// before any data and the heights' names. Split out of SnowdeskWidget.kt
+// when the all-in-one widget was retired (SNOW-1688).
 package info.snowdesk.widget
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
@@ -76,3 +77,11 @@ internal fun titleFromSlug(slug: String): String =
     slug.split('-').filter { it.isNotEmpty() }.joinToString(" ") { part ->
         part.replaceFirstChar { it.uppercase() }
     }
+
+/** "top" → "Top", in the app's words; an unknown role as it came, capitalised. */
+internal fun roleName(role: String, context: Context): String = when (role) {
+    "top" -> context.getString(R.string.role_top)
+    "mid" -> context.getString(R.string.role_mid)
+    "base" -> context.getString(R.string.role_base)
+    else -> role.replaceFirstChar { it.uppercase() }
+}

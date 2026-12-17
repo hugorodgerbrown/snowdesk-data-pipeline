@@ -37,16 +37,21 @@ past midnight moves along and a day it does not hold shows a dash.
 
 A third widget, one row tall and 1 to 5 cells wide, one day per cell from
 today: the day's name, its sky, the high and low, and new snow when there is
-any. It shows one height (Top, Mid or Base), chosen in the picker, and says
-so plainly when that height has no forecast.
+any. A dry day keeps a blank snow line, so every cell's rows sit level. It
+shows one height (Top, Mid or Base), chosen in the picker, named in a header
+with the resort ("Verbier · Top 3,292 m"; the metres from 3 cells wide, the
+height alone at one cell), and
+says so plainly when that height has no forecast.
 
 ### Temperature (SNOW-1685)
 
-A fourth widget, 2 to 5 cells wide: today's high and low at Top, Mid and
-Base, highest first, each with its altitude from 3 cells wide (2 cells
-have room only for "−10/−15°"). One row shows the heights alone; two rows
-add the resort's name and the date. A resort without a Top or Mid
-shows only the points it has. The picker asks for the place only.
+A fourth widget, one row tall and 3 to 5 cells wide, sized to its content:
+today at Top, Mid and Base, highest first, as a table under the resort's
+name. Five aligned columns: the height, its metres, the high, the low and
+the day's max wind (km/h) with an arrow pointing the way it blows. Three
+cells drop the metres. Spare width goes to the wind column, never between
+a height and its temperatures. A resort without a Top or Mid shows only the
+points it has. The picker asks for the place only.
 
 ### Freezing level (SNOW-1684)
 
@@ -54,7 +59,8 @@ A fifth widget, 3 to 5 cells wide and 2 to 3 rows tall: today's 0° level
 hour by hour against the resort's highest point, so the freeze-thaw cycle
 shows. The day's movement in words ("0° 3,480 → 2,950 m") over a chart from
 00 to 24: the 0° level dashed blue, the top point dotted grey, the hours the
-0° level is above the top shaded, the lift hours tinted. When the 0° level
+0° level is above the top shaded, the lift hours tinted, and round heights
+("2,500") up the left edge with faint grid lines. When the 0° level
 is above the top while the top reads below zero, a note says "Warm air
 aloft, summit still freezing": the freezing level is the model's free-air
 figure, the top's temperature is 2 m air over snow, and under an inversion

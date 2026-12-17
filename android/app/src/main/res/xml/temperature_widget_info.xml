@@ -1,21 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The temperature widget (SNOW-1685): Top, Mid and Base, high / low and
-     height. 2 to 5 cells wide; 1 row shows the heights, 2 rows add the name
-     and date (maxResizeHeight: 3 rows is over 200 dp). It starts at 3 by 2.
-     targetCell* are Android 12+; minWidth/minHeight cover older launchers. -->
+<!-- The temperature widget (SNOW-1685): Top, Mid and Base as a table of
+     height, metres, high, low and max wind, under the resort's name. Sized
+     to its content: 1 row tall, 3 to 5 cells wide (3 cells drop the
+     metres). It starts at 4 by 1. targetCell* are Android 12+;
+     minWidth/minHeight cover older launchers. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:configure="info.snowdesk.widget.ConfigActivity"
     android:description="@string/widget_temperature_description"
     android:initialLayout="@layout/widget_loading"
-    android:minWidth="180dp"
-    android:minHeight="110dp"
-    android:minResizeWidth="110dp"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="180dp"
     android:maxResizeWidth="380dp"
     android:minResizeHeight="40dp"
-    android:maxResizeHeight="200dp"
-    android:targetCellWidth="3"
-    android:targetCellHeight="2"
-    android:resizeMode="horizontal|vertical"
+    android:maxResizeHeight="110dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen"
     android:widgetFeatures="reconfigurable|configuration_optional"

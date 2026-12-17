@@ -1,10 +1,13 @@
-// TemperatureWidget.kt — the temperature widget (SNOW-1685): today's high and
-// low at a resort's Top, Mid and Base, each with its height, and nothing else.
+// TemperatureWidget.kt — the temperature widget (SNOW-1685): today at a
+// resort's Top, Mid and Base, as a small table.
 //
-// Two to five cells wide. One row tall shows the heights alone; two rows add
-// the resort's name and the date above them. A resort without a Top or Mid
-// shows only the points it has. Tapping opens the resort page; an empty
-// widget retries.
+// One row tall and three to five cells wide, sized to its content (Hugo,
+// 17 Dec 2026). A line names the resort over five aligned columns: the
+// height, its metres, the high, the low and the day's max wind with an
+// arrow for the way it blows. Three cells drop the metres. Spare width goes
+// to the wind column, never between a height and its temperatures. A resort
+// without a Top or Mid shows only the points it has. Tapping opens the
+// resort page; an empty widget retries.
 package info.snowdesk.widget
 
 import android.content.Context
@@ -42,19 +45,14 @@ import androidx.glance.text.TextAlign
 class TemperatureWidget : GlanceAppWidget() {
 
     companion object {
-        /** One row: the heights alone. */
-        val ROWS = DpSize(110.dp, 40.dp)
+        /** Three cells: height, high, low and wind. */
+        val NARROW = DpSize(180.dp, 40.dp)
 
-        /** Two rows: the name and date, then the heights. */
-        val TITLED = DpSize(110.dp, 130.dp)
-
-        /** From three cells wide each height also gives its altitude. */
-        val WIDE_WIDTH = 180.dp
+        /** From four cells each height also gives its metres. */
+        val WIDE = DpSize(250.dp, 40.dp)
     }
 
-    override val sizeMode = SizeMode.Responsive(
-        setOf(ROWS, TITLED, DpSize(WIDE_WIDTH, ROWS.height), DpSize(WIDE_WIDTH, TITLED.height)),
-    )
+    override val sizeMode = SizeMode.Responsive(setOf(NARROW, WIDE))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
@@ -70,17 +68,22 @@ class TemperatureWidgetReceiver : SnowdeskReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TemperatureWidget()
 }
 
+/** The table's fixed columns, in dp; the wind takes what is left. */
+private const val COL_ROLE = 38
+private const val COL_METRES = 44
+private const val COL_HIGH = 28
+private const val COL_LOW = 50
+
 @Composable
 private fun TemperatureBody(snapshot: Snapshot?, error: String?, slug: String?) {
     val context = LocalContext.current
-    val titled = LocalSize.current.height >= TemperatureWidget.TITLED.height
-    val wide = LocalSize.current.width >= TemperatureWidget.WIDE_WIDTH
+    val wide = LocalSize.current.width >= TemperatureWidget.WIDE.width
     val shell = GlanceModifier
         .fillMaxSize()
         .appWidgetBackground()
         .background(Card)
         .cornerRadius(22.dp)
-        .padding(horizontal = 12.dp, vertical = if (titled) 8.dp else 4.dp)
+        .padding(horizontal = 14.dp, vertical = 8.dp)
     val rows = snapshot?.let { pointsTopDown(it.points) }.orEmpty()
     if (snapshot == null || rows.isEmpty()) {
         Column(
@@ -102,40 +105,43 @@ private fun TemperatureBody(snapshot: Snapshot?, error: String?, slug: String?) 
         RefreshActivity.intent(context, appWidgetId, openUrl = snapshot.url.takeIf { it.isNotEmpty() }),
     )
     Column(modifier = shell.clickable(open), verticalAlignment = Alignment.CenterVertically) {
-        if (titled) {
-            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                Text(snapshot.name, modifier = GlanceModifier.defaultWeight(), style = text(15, Ink1, bold = true), maxLines = 1)
-                Text(formatDate(snapshot.date), style = text(11, Ink2), maxLines = 1)
-            }
-            Spacer(GlanceModifier.height(4.dp))
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(snapshot.name, modifier = GlanceModifier.defaultWeight(), style = text(11, Ink1, bold = true), maxLines = 1)
+            Text(
+                context.getString(if (wide) R.string.temperature_header_wide else R.string.temperature_header),
+                style = text(11, Ink2, align = TextAlign.End),
+                maxLines = 1,
+            )
         }
+        Spacer(GlanceModifier.height(2.dp))
         rows.forEach { point -> TemperatureRow(point, wide, context) }
     }
 }
 
 /**
- * One height: its name, then the day's high / low, then, when the widget is
- * [wide] enough, its height in metres. Two cells (86 dp inside the padding)
- * hold the name and a tight "−10/−15°" but not the altitude too.
+ * One height as a table row: its name, its metres when the widget is [wide],
+ * the high (right-aligned, so the digits line up), the low, and the day's
+ * max wind pushed to the right edge.
  */
 @Composable
 private fun TemperatureRow(point: Point, wide: Boolean, context: Context) {
-    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(roleName(point.role, context), modifier = GlanceModifier.width(if (wide) 40.dp else 32.dp), style = text(if (wide) 12 else 11, Ink1, bold = true), maxLines = 1)
+    Row(modifier = GlanceModifier.fillMaxWidth().padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(roleName(point.role, context), modifier = GlanceModifier.width(COL_ROLE.dp), style = text(13, Ink1, bold = true), maxLines = 1)
+        if (wide) {
+            Text(
+                point.elevationM?.let { formatHeightTick(it) } ?: "",
+                modifier = GlanceModifier.width(COL_METRES.dp),
+                style = text(10, Ink2),
+                maxLines = 1,
+            )
+        }
+        Text(formatHigh(point.tempMaxC), modifier = GlanceModifier.width(COL_HIGH.dp), style = text(13, Ink1, bold = true, align = TextAlign.End), maxLines = 1)
+        Text(" " + formatLowAfterHigh(point.tempMinC), modifier = GlanceModifier.width(COL_LOW.dp), style = text(13, Ink2), maxLines = 1)
         Text(
-            if (wide) formatHighLow(point.tempMaxC, point.tempMinC) else formatHighLowTight(point.tempMaxC, point.tempMinC),
+            formatWindCell(point.windDirectionDeg, point.windKmh),
             modifier = GlanceModifier.defaultWeight(),
-            style = text(if (wide) 13 else 12, Ink1, bold = true),
+            style = text(13, SnowBlue, bold = true, align = TextAlign.End),
             maxLines = 1,
         )
-        if (wide) Text(formatMetres(point.elevationM), style = text(11, Ink2, align = TextAlign.End), maxLines = 1)
     }
-}
-
-/** "top" → "Top", in the app's words; an unknown role as it came, capitalised. */
-private fun roleName(role: String, context: Context): String = when (role) {
-    "top" -> context.getString(R.string.role_top)
-    "mid" -> context.getString(R.string.role_mid)
-    "base" -> context.getString(R.string.role_base)
-    else -> role.replaceFirstChar { it.uppercase() }
 }

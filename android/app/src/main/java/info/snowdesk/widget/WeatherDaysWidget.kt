@@ -2,9 +2,12 @@
 // resort, one day per cell, starting today.
 //
 // One row tall and one to five cells wide; the width is the number of days
-// (Hugo, 16 Dec 2026). Each cell is the day's name, its sky, the high and
-// low, and new snow when there is any. The height (Top, Mid or Base) is the
-// picker's. Tapping opens the resort page; an empty widget retries.
+// (Hugo, 16 Dec 2026). A header names the resort and the height the week is
+// read from ("Verbier · Top 3,292 m"; the height alone at one cell); the
+// height (Top, Mid or Base) is the picker's. Each cell is the day's name, its sky, the high and low, and new
+// snow when there is any; the snow line is kept, blank, on a dry day so
+// every cell's rows line up. Tapping opens the resort page; an empty widget
+// retries.
 package info.snowdesk.widget
 
 import android.content.Context
@@ -35,11 +38,15 @@ import androidx.glance.layout.Row
 import androidx.glance.layout.RowScope
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import java.time.LocalDate
+
+/** A no-break space: holds a dry day's snow line at a snowy day's height. */
+private const val BLANK_LINE = "\u00A0"
 
 class WeatherDaysWidget : GlanceAppWidget() {
 
@@ -79,8 +86,9 @@ private fun WeatherDaysBody(snapshot: Snapshot?, error: String?, slug: String?, 
         .background(Card)
         .cornerRadius(22.dp)
         .padding(horizontal = 4.dp, vertical = 4.dp)
-    val days = snapshot?.let { s -> weekPoint(s.points, role)?.let { weatherDaysShown(it.week, count, LocalDate.now()) } }.orEmpty()
-    if (snapshot == null || days.isEmpty()) {
+    val point = snapshot?.let { weekPoint(it.points, role) }
+    val days = point?.let { weatherDaysShown(it.week, count, LocalDate.now()) }.orEmpty()
+    if (snapshot == null || point == null || days.isEmpty()) {
         // No data yet, no forecast for the height, or a week that has run
         // out: the name and a message; a tap retries.
         Column(
@@ -107,15 +115,45 @@ private fun WeatherDaysBody(snapshot: Snapshot?, error: String?, slug: String?, 
     )
     val today = LocalDate.now()
     val stacked = stacksHighLow(LocalSize.current.width.value, days.size)
-    Row(modifier = shell.clickable(open), verticalAlignment = Alignment.CenterVertically) {
-        days.forEach { day -> WeatherCell(day, today = day.date == today, stacked = stacked, context = context) }
+    Column(modifier = shell.clickable(open), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The header: which resort, and which of its heights the week is for.
+        // The height matters most, so it never gives way to a long name: the
+        // two share the width half and half, meeting at the dot, and one cell
+        // has room for the height alone.
+        val height = weatherHeaderPoint(roleName(point.role, context), point.elevationM, count)
+        if (count == 1) {
+            Text(height, style = text(11, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
+        } else {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    snapshot.name,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = text(11, Ink1, bold = true, align = TextAlign.End),
+                    maxLines = 1,
+                )
+                Text(
+                    " · $height",
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = text(11, Ink2, align = TextAlign.Start),
+                    maxLines = 1,
+                )
+            }
+        }
+        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+            days.forEach { day -> WeatherCell(day, today = day.date == today, stacked = stacked, context = context) }
+        }
     }
 }
 
 /**
- * One day: its name, sky, high and low, and new snow when there is any. A
- * narrow cell ([stacked]) puts the low under the high, since "−10 / −15°"
- * does not fit on one line.
+ * One day: its name, sky, high and low, and new snow when there is any. The
+ * snow line is always drawn, blank on a dry day, so a dry day's rows sit
+ * level with a snowy day's. A narrow cell ([stacked]) puts the low under the
+ * high, since "−10 / −15°" does not fit on one line, and takes a smaller
+ * icon to make room for the extra line under the header.
  */
 @Composable
 private fun RowScope.WeatherCell(day: Day, today: Boolean, stacked: Boolean, context: Context) {
@@ -133,7 +171,7 @@ private fun RowScope.WeatherCell(day: Day, today: Boolean, stacked: Boolean, con
         Image(
             provider = ImageProvider(iconDrawable(day.icon)),
             contentDescription = day.icon.replace('_', ' '),
-            modifier = GlanceModifier.size(24.dp),
+            modifier = GlanceModifier.size(if (stacked) 18.dp else 24.dp),
         )
         if (stacked && day.tempMaxC != null && day.tempMinC != null) {
             Text(formatDegrees(day.tempMaxC), style = text(11, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
@@ -142,8 +180,10 @@ private fun RowScope.WeatherCell(day: Day, today: Boolean, stacked: Boolean, con
             Text(formatHighLow(day.tempMaxC, day.tempMinC), style = text(11, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
         }
         val snow = day.snowCm
-        if (snow != null && snow > 0) {
-            Text(formatDaySnow(snow), style = text(10, SnowBlue, bold = true, align = TextAlign.Center), maxLines = 1)
-        }
+        Text(
+            if (snow != null && snow > 0) formatDaySnow(snow) else BLANK_LINE,
+            style = text(10, SnowBlue, bold = true, align = TextAlign.Center),
+            maxLines = 1,
+        )
     }
 }

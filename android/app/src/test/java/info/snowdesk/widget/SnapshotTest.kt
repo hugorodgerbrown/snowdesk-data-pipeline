@@ -70,7 +70,6 @@ class SnapshotTest {
 
     @Test
     fun formatsAsTheDesignSheet() {
-        assertEquals("Wed 16 Dec", formatDate(LocalDate.of(2026, 12, 16)))
         assertEquals("−1 / −4°", formatHighLow(-1, -4))
         assertEquals("6 / 1°", formatHighLow(6, 1))
         assertEquals("3 / −1°", formatHighLow(3, -1))
@@ -305,6 +304,26 @@ class SnapshotTest {
     }
 
     @Test
+    fun heightTicksAreRoundAndInsideTheRange() {
+        // Verbier on 17 Dec: 2,200 to 3,400 m holds two at 500 m.
+        assertEquals(listOf(2500, 3000), heightTicks(2200, 3400, maxTicks = 4))
+        assertEquals(listOf(2900, 3000, 3100, 3200), heightTicks(2800, 3300, maxTicks = 4))
+        // Neither the floor nor the ceiling is labelled.
+        assertEquals(listOf(3000), heightTicks(2500, 3500, maxTicks = 1))
+        assertEquals(emptyList<Int>(), heightTicks(3000, 3000, maxTicks = 4))
+        assertEquals(emptyList<Int>(), heightTicks(2200, 3400, maxTicks = 0))
+        assertEquals("2,500", formatHeightTick(2500))
+    }
+
+    @Test
+    fun weatherHeaderNamesTheHeightAndItsMetresWhenWide() {
+        assertEquals("Top 3,292 m", weatherHeaderPoint("Top", 3292, cells = 5))
+        assertEquals("Top 3,292 m", weatherHeaderPoint("Top", 3292, cells = 3))
+        assertEquals("Top", weatherHeaderPoint("Top", 3292, cells = 2))
+        assertEquals("Mid", weatherHeaderPoint("Mid", null, cells = 5))
+    }
+
+    @Test
     fun cellsFollowTheWidth() {
         assertEquals(1, cellsForWidth(40f))
         assertEquals(2, cellsForWidth(110f))
@@ -314,9 +333,23 @@ class SnapshotTest {
     }
 
     @Test
-    fun aTightHighLowDropsTheSpaces() {
-        assertEquals("−10/−15°", formatHighLowTight(-10, -15))
-        assertEquals("3°", formatHighLowTight(3, null))
+    fun theTemperatureTableSplitsHighFromLow() {
+        assertEquals("−4", formatHigh(-4))
+        assertEquals("–", formatHigh(null))
+        assertEquals("/ −8°", formatLowAfterHigh(-8))
+        assertEquals("", formatLowAfterHigh(null))
+    }
+
+    @Test
+    fun windPointsTheWayTheAirMoves() {
+        assertEquals("↓", windArrow(0))
+        assertEquals("↙", windArrow(45))
+        assertEquals("←", windArrow(90))
+        assertEquals("↓", windArrow(355))
+        assertEquals("", windArrow(null))
+        assertEquals("↙ 45", formatWindCell(45, 45))
+        assertEquals("12", formatWindCell(null, 12))
+        assertEquals("–", formatWindCell(45, null))
     }
 
     @Test

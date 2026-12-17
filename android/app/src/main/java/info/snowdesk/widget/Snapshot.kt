@@ -174,6 +174,33 @@ fun freezingRange(hours: List<Int?>, topM: Int?): Pair<Int, Int>? {
     return low to high
 }
 
+/**
+ * The heights to label on the freezing chart's axis (SNOW-1684): round
+ * figures strictly between [low] and [high], so none sits on the chart's
+ * floor among the hour labels or on its ceiling, at the finest step of 100,
+ * 200, 250, 500, 1,000 or 2,000 m that gives no more than [maxTicks].
+ */
+fun heightTicks(low: Int, high: Int, maxTicks: Int): List<Int> {
+    if (high <= low || maxTicks < 1) return emptyList()
+    for (step in listOf(100, 200, 250, 500, 1000, 2000)) {
+        val first = Math.floorDiv(low, step) * step + step
+        val ticks = generateSequence(first) { it + step }.takeWhile { it < high }.toList()
+        if (ticks.size <= maxTicks) return ticks
+    }
+    return emptyList()
+}
+
+/** A height on the freezing chart's axis: "2,500", the unit left to the header. */
+fun formatHeightTick(metres: Int): String = grouped(metres)
+
+/**
+ * The weather widget's header (SNOW-1686): the resort, then the height its
+ * week is read from ("Top 3,292 m"), the height's metres dropped when
+ * [cells] is under three, as they would not fit.
+ */
+fun weatherHeaderPoint(roleName: String, elevationM: Int?, cells: Int): String =
+    if (cells >= 3 && elevationM != null) "$roleName ${formatMetres(elevationM)}" else roleName
+
 private fun parseDangerDays(days: JSONArray?): List<DangerDay> {
     if (days == null) return emptyList()
     return (0 until days.length()).map { index ->
@@ -311,9 +338,6 @@ private const val DASH = "–"
 
 private fun grouped(value: Int): String = NumberFormat.getIntegerInstance(Locale.UK).format(value)
 
-/** "Wed 16 Dec". */
-fun formatDate(date: LocalDate): String =
-    date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK))
 
 private const val MINUS = "−"
 
@@ -328,8 +352,29 @@ fun formatHighLow(max: Int?, min: Int?): String = when {
     else -> "${signed(max)} / ${signed(min)}°"
 }
 
-/** "−10/−15°": [formatHighLow] without the spaces, for a narrow row. */
-fun formatHighLowTight(max: Int?, min: Int?): String = formatHighLow(max, min).replace(" / ", "/")
+/** The high on its own, for the temperature table's right-aligned column: "−4", or a dash. */
+fun formatHigh(max: Int?): String = max?.let { signed(it) } ?: DASH
+
+/** The low after the high, for the table's next column: "/ −8°", or nothing. */
+fun formatLowAfterHigh(min: Int?): String = min?.let { "/ ${signed(it)}°" } ?: ""
+
+/**
+ * The arrow for a wind that comes from [degrees]: it points the way the air
+ * moves, as a weather map's does, so a north wind is "↓".
+ */
+fun windArrow(degrees: Int?): String {
+    if (degrees == null) return ""
+    val arrows = listOf("↓", "↙", "←", "↖", "↑", "↗", "→", "↘")
+    return arrows[Math.floorMod(Math.round(degrees / 45.0).toInt(), 8)]
+}
+
+/** The day's max wind in a table cell, its unit in the header: "↙ 45", or a dash. */
+fun formatWindCell(degrees: Int?, kmh: Int?): String {
+    if (kmh == null) return DASH
+    val arrow = windArrow(degrees)
+    return if (arrow.isEmpty()) "$kmh" else "$arrow $kmh"
+}
+
 
 /** A height in metres with a thousands separator, or a dash. */
 fun formatMetres(value: Int?): String = value?.let { "${grouped(it)} m" } ?: DASH
