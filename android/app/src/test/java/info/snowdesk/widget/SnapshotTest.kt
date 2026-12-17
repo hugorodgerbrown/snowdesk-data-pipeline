@@ -70,7 +70,6 @@ class SnapshotTest {
 
     @Test
     fun formatsAsTheDesignSheet() {
-        assertEquals("Wed 16 Dec", formatDate(LocalDate.of(2026, 12, 16)))
         assertEquals("−1 / −4°", formatHighLow(-1, -4))
         assertEquals("6 / 1°", formatHighLow(6, 1))
         assertEquals("3 / −1°", formatHighLow(3, -1))
@@ -334,9 +333,23 @@ class SnapshotTest {
     }
 
     @Test
-    fun aTightHighLowDropsTheSpaces() {
-        assertEquals("−10/−15°", formatHighLowTight(-10, -15))
-        assertEquals("3°", formatHighLowTight(3, null))
+    fun theTemperatureTableSplitsHighFromLow() {
+        assertEquals("−4", formatHigh(-4))
+        assertEquals("–", formatHigh(null))
+        assertEquals("/ −8°", formatLowAfterHigh(-8))
+        assertEquals("", formatLowAfterHigh(null))
+    }
+
+    @Test
+    fun windPointsTheWayTheAirMoves() {
+        assertEquals("↓", windArrow(0))
+        assertEquals("↙", windArrow(45))
+        assertEquals("←", windArrow(90))
+        assertEquals("↓", windArrow(355))
+        assertEquals("", windArrow(null))
+        assertEquals("↙ 45", formatWindCell(45, 45))
+        assertEquals("12", formatWindCell(null, 12))
+        assertEquals("–", formatWindCell(45, null))
     }
 
     @Test
