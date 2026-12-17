@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 import pytest
 from django.db.models import F
+from shapely.geometry import Point, shape
 
 from apps.regions.models import MajorRegion, MicroRegion
 
@@ -103,3 +104,21 @@ def test_italy_fixture_no_placeholder_names() -> None:
         f"Found {placeholders.count()} placeholder names: "
         f"{list(placeholders.values_list('region_id', flat=True)[:5])}"
     )
+
+
+@pytest.mark.django_db
+def test_italy_fixture_carries_current_piedmont_outlines() -> None:
+    """SNOW-1458: IT-21 is built from the outlines in force, not 2022's.
+
+    The refresh keeps all 124 Italian micro-regions, and Sestriere, which
+    the retired outlines put in IT-21-TO-02, lies inside the current
+    IT-21-TO-03.
+    """
+    assert MicroRegion.objects.filter(subregion__major__country="IT").count() == 124
+    sestriere = Point(6.87673, 44.9579)
+    current = MicroRegion.objects.get(region_id="IT-21-TO-03")
+    retired = MicroRegion.objects.get(region_id="IT-21-TO-02")
+    assert current.boundary is not None
+    assert retired.boundary is not None
+    assert shape(current.boundary).contains(sestriere)
+    assert not shape(retired.boundary).contains(sestriere)

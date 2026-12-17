@@ -90,6 +90,37 @@ def test_a_grid_record_round_trips_and_skips_an_unknown_point() -> None:
     assert apply_grid_forecast(item, commit=True, index={}) == SKIPPED
 
 
+def _forecast_item(**fields: Any) -> dict[str, Any]:
+    """A ``grid-forecasts`` item for 46.5, 8.0, the day after ``RUN``."""
+    return {
+        "grid_point": [46.5, 8.0],
+        "forecast_on": RUN.isoformat(),
+        "observed_on": (RUN + dt.timedelta(days=1)).isoformat(),
+        "fields": {"lead_days": 1, "snowfall_cm": 12.5, **fields},
+    }
+
+
+def test_a_grid_record_without_the_highs_still_loads() -> None:
+    """An older producer's item, with no highs, applies with them null (SNOW-1664)."""
+    GridPointFactory.create(latitude=46.5, longitude=8.0)
+    item = _forecast_item()
+    assert apply_grid_forecast(item, commit=True, index=grid_point_index()) == CREATED
+    copy = ForecastRecord.objects.get()
+    assert copy.snowfall_cm == 12.5
+    assert copy.temperature_max_c is None
+    assert copy.freezing_level_max_m is None
+
+
+def test_a_grid_record_with_the_highs_saves_them() -> None:
+    """The day's high and highest freezing level are applied (SNOW-1664)."""
+    GridPointFactory.create(latitude=46.5, longitude=8.0)
+    item = _forecast_item(temperature_max_c=3.2, freezing_level_max_m=2810.0)
+    assert apply_grid_forecast(item, commit=True, index=grid_point_index()) == CREATED
+    copy = ForecastRecord.objects.get()
+    assert copy.temperature_max_c == 3.2
+    assert copy.freezing_level_max_m == 2810.0
+
+
 def test_a_storm_round_trips_without_its_continues_link() -> None:
     """Matched on country, run and first day; ``continues`` is not sent."""
     earlier = StormCandidateFactory.create(forecast_on=RUN - dt.timedelta(days=1))

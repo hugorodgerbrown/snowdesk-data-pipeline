@@ -1,0 +1,96 @@
+# .github/workflows/staging-release.yml — Ship to production once staging
+# passes its smoke test (SNOW-1639).
+#
+# Started by hand: Actions → Staging release → Run workflow. Then
+# `bin/auto-release check` looks at `main`'s tip. Once staging runs it (render.yaml deploys each green commit, `autoDeployTrigger:
+# checksPass`), it smoke tests staging with bin/staging-smoke, once per
+# commit, and records the result as the commit status "Staging smoke test".
+# On a pass, `bin/auto-release release` opens and merges the release PR,
+# after which release-sync.yml and release.yml run as they do for a release
+# cut by hand. The decisions all live in bin/auto-release, which is tested;
+# this file only wires it up.
+#
+# Why by hand. Nothing tells GitHub when Render has finished a deploy, and a
+# job that waited for it would hold a check on the very commit Render is
+# waiting to see go green: each would wait for the other. An hourly schedule
+# ran 10 to 17 hours late on this repository, and Hugo ruled out having
+# anything poll (12 December 2026), so a person presses the button. It still
+# releases only a tip staging already runs and that passes the smoke test.
+#
+# The release step needs a GitHub App token (secrets RELEASE_APP_ID and
+# RELEASE_APP_PRIVATE_KEY; setup in docs/deployment.md, "Automatic
+# releases"). A PR opened or merged with GITHUB_TOKEN starts no workflows, so
+# the release PR's required checks would never report and the merged bump
+# would never reach release-sync.yml. Without the secrets the step says so and
+# the run ends green: the smoke test still runs and reports.
+
+name: Staging release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: write # records "Staging smoke test" on the commit
+
+# One run at a time and never cancelled, because cancelling between opening
+# the release PR and merging it would leave the PR behind.
+concurrency:
+  group: staging-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Smoke test staging and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      HAS_APP: ${{ secrets.RELEASE_APP_ID != '' && secrets.RELEASE_APP_PRIVATE_KEY != '' }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Is main's tip on staging and passing its smoke test?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/auto-release check
+
+      - name: No release App configured
+        if: steps.check.outputs.proceed == 'true' && env.HAS_APP != 'true'
+        run: >-
+          echo "::notice::RELEASE_APP_ID / RELEASE_APP_PRIVATE_KEY are not set, so
+          nothing is released. See docs/deployment.md, 'Automatic releases'."
+
+      - name: Mint the release App's token
+        id: app
+        if: steps.check.outputs.proceed == 'true' && env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+
+      - name: Check out the full history as the release App
+        if: steps.app.outcome == 'success'
+        uses: actions/checkout@v7
+        with:
+          # bin/cut-release reads the history since `release` and every tag.
+          fetch-depth: 0
+          # Pushes the release-vNN branch as the App, so its PR runs CI.
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Commit as the release App
+        if: steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "users/${SLUG}%5Bbot%5D" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+
+      - name: Open the release PR and merge it
+        if: steps.app.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: bin/auto-release release "${{ steps.check.outputs.sha }}"

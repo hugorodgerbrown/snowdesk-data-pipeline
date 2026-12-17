@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Snowdesk</string>
+    <string name="widget_name">Snowdesk conditions (retired)</string>
+    <string name="widget_retired">This widget has been replaced. Add Danger, Weather, Temperature or Freezing level from the Snowdesk widgets instead.</string>
+    <string name="widget_retired_short">Replaced: add Danger, Weather, Temperature or Freezing level from the Snowdesk widgets.</string>
+    <string name="widget_description">Avalanche danger and weather for one resort</string>
+    <string name="widget_danger_name">Danger, day to day</string>
+    <string name="widget_danger_description">How the avalanche danger has moved, one day per cell</string>
+    <string name="widget_weather_name">Weather, day by day</string>
+    <string name="widget_weather_description">The weather at one height, one day per cell</string>
+    <string name="widget_temperature_name">Temperature</string>
+    <string name="widget_temperature_description">Today\'s high and low at Top, Mid and Base</string>
+    <string name="widget_freezing_name">Freezing level</string>
+    <string name="widget_freezing_description">Today\'s 0° level hour by hour against the summit</string>
+    <string name="freezing_empty">No freezing level today</string>
+    <string name="freezing_warm_aloft">❄ Warm air aloft, summit still freezing</string>
+    <string name="freezing_top_label">Top %1$s</string>
+    <string name="freezing_chart_description">Freezing level today, %1$s</string>
+    <string name="day_today">Today</string>
+    <string name="day_tomorrow">Tomorrow</string>
+    <string name="loading">Loading conditions…</string>
+    <string name="tap_to_retry">Tap to retry</string>
+    <string name="picker_title">Choose a resort</string>
+    <string name="picker_search">Search resorts</string>
+    <string name="picker_loading">Loading resorts…</string>
+    <string name="picker_error">Could not load resorts. Check your connection.</string>
+    <string name="picker_retry">Retry</string>
+    <string name="picker_default">Use Verbier</string>
+    <string name="picker_week_point">Height shown (and its week)</string>
+    <string name="role_top">Top</string>
+    <string name="role_mid">Mid</string>
+    <string name="role_base">Base</string>
+    <string name="picker_recent">Recent refreshes (debug)</string>
+    <string name="picker_recent_none">None yet</string>
+    <string name="week_empty">No forecast for the coming days</string>
+</resources>

@@ -8,9 +8,17 @@ argument (a fresh one by default) so a test hands in a mock.
   route menu asks it to choose between Connect Suunto and Send to Suunto,
   which is why it is the one function ``apps.routes`` imports from here.
 * ``connect(user, tokens)`` — store, or replace, a reader's connection after
-  the OAuth callback.
+  the OAuth callback. Since SNOW-1652 it turns the workout import on and
+  counts from now (``import_since``), and takes the Suunto account from
+  any other reader who had it: one Suunto account, one reader, so a
+  workout webhook naming it finds one connection. The latest connect wins.
+* ``set_import_enabled(connection, enabled)`` (SNOW-1652) — the "Bring in
+  my tours" switch; turning it back on counts from then.
 * ``disconnect(connection)`` — revoke at Suunto, best effort, and delete.
 * ``send_route(connection, route)`` — upload a route.
+* ``with_fresh_token(connection, call)`` (SNOW-1652) — run one Suunto call
+  under the token rules below; ``send_route`` and the workout import both
+  go through it.
 
 THE FILE SENT IS THE FILE DOWNLOAD GPX GIVES. The body is
 ``apps.routes.services.gpx_export.build_gpx(route)``, whose ``<metadata>``
@@ -20,12 +28,15 @@ route with neither, which Snowdesk shows as "Untitled route", is exported
 by ``build_gpx`` as ``route-<uuid>``; the copy sent to Suunto carries the
 name the reader sees instead. Download GPX is unchanged.
 
-TOKENS. A send refreshes at most once: first when the stored access token
+TOKENS. A call refreshes at most once: first when the stored access token
 has expired, otherwise when Suunto answers 401, then retries once. The
 refresh locks the row, so concurrent sends never spend a rotated refresh
 token twice.
-Refreshed tokens are saved. When Suunto refuses the refresh token itself —
-or the stored tokens cannot be decrypted, because the key was rotated —
+Refreshed tokens are saved, and the username Suunto reports with them
+unless it is blank or another connection holds it (then the old one is
+kept and a warning logged; only ``connect`` moves a username). When
+Suunto refuses the refresh token itself — or the stored tokens cannot be
+decrypted, because the key was rotated —
 the connection is deleted and ``SuuntoAuthExpired`` raised, so the Settings
 row and the route menu both go back to "connect". Any other failure
 (``SuuntoError``: an outage, a timeout, a refused upload) leaves the
@@ -35,7 +46,8 @@ connection alone so the reader can try again.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, TypeVar
 
 # ``escape`` only writes XML and parses nothing; the defusedxml rule fires on
 # any ``xml.*`` import. Same suppression as apps.routes.services.gpx_export.
@@ -44,6 +56,7 @@ from xml.sax.saxutils import escape
 
 from django.db import transaction
 from django.http import HttpRequest
+from django.utils import timezone
 from django.utils.translation import gettext
 from waffle import flag_is_active
 
@@ -59,6 +72,8 @@ if TYPE_CHECKING:
     from apps.routes.models import Route
 
 logger = logging.getLogger(__name__)
+
+_Answer = TypeVar("_Answer")
 
 
 def suunto_enabled(request: HttpRequest) -> bool:
@@ -79,6 +94,20 @@ def suunto_enabled(request: HttpRequest) -> bool:
     return bool(flag_is_active(request, "suunto_route_sync"))
 
 
+def workout_import_enabled(request: HttpRequest) -> bool:
+    """Return whether the workout import's switch is on offer (SNOW-1652).
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        True when the ``suunto_workout_import`` flag covers it.
+
+    """
+    # The literal name, as suunto_enabled's: the manifest guard reads it.
+    return bool(flag_is_active(request, "suunto_workout_import"))
+
+
 def has_connection(user: "User | Any") -> bool:
     """Return whether ``user`` has a Suunto account connected.
 
@@ -95,6 +124,10 @@ def has_connection(user: "User | Any") -> bool:
 def connect(user: "User", tokens: SuuntoTokens) -> SuuntoConnection:
     """Store a reader's Suunto tokens, replacing any earlier connection.
 
+    SNOW-1652: the workout import is turned on and counts from now, and a
+    Suunto account another reader had connected is theirs no longer: that
+    connection is deleted, so the account links to one reader.
+
     Args:
         user: The signed-in reader.
         tokens: What the code exchange returned.
@@ -103,16 +136,56 @@ def connect(user: "User", tokens: SuuntoTokens) -> SuuntoConnection:
         The saved connection.
 
     """
-    connection = SuuntoConnection.objects.for_user(user).first()
-    if connection is None:
-        connection = SuuntoConnection(user=user)
-    connection.access_token = tokens.access_token
-    connection.refresh_token = tokens.refresh_token
-    connection.expires_at = tokens.expires_at
-    connection.username = tokens.username[:150]
-    connection.save()
+    username = tokens.username[:150]
+    with transaction.atomic():
+        if username:
+            taken = SuuntoConnection.objects.filter(username=username).exclude(
+                user=user
+            )
+            for other in taken.only("user_id"):
+                logger.info(
+                    "suunto: user %s connected the Suunto account user %s had; "
+                    "theirs is removed",
+                    user.pk,
+                    other.user_id,
+                )
+            taken.delete()
+        connection = SuuntoConnection.objects.for_user(user).first()
+        if connection is None:
+            connection = SuuntoConnection(user=user)
+        connection.access_token = tokens.access_token
+        connection.refresh_token = tokens.refresh_token
+        connection.expires_at = tokens.expires_at
+        connection.username = username
+        connection.import_enabled = True
+        connection.import_since = timezone.now()
+        connection.save()
     logger.info("suunto: user %s connected", user.pk)
     return connection
+
+
+def set_import_enabled(connection: SuuntoConnection, enabled: bool) -> None:
+    """Turn the "Import new trips" switch on or off (SNOW-1652).
+
+    Turning it on from off counts from now: workouts recorded while it was
+    off never come in, as nothing before connecting does.
+
+    Args:
+        connection: The reader's connection.
+        enabled: The switch's new state.
+
+    """
+    update_fields = ["import_enabled", "updated_at"]
+    if enabled and not connection.import_enabled:
+        connection.import_since = timezone.now()
+        update_fields.append("import_since")
+    connection.import_enabled = enabled
+    connection.save(update_fields=update_fields)
+    logger.info(
+        "suunto: user %s turned the workout import %s",
+        connection.user_id,
+        "on" if enabled else "off",
+    )
 
 
 def disconnect(
@@ -270,11 +343,43 @@ def _refresh_locked(connection: SuuntoConnection, client: SuuntoClient) -> str:
         "expires_at",
         "updated_at",
     ]
-    if tokens.username:
+    if _username_may_change(connection, tokens.username[:150]):
         connection.username = tokens.username[:150]
         update_fields.append("username")
     connection.save(update_fields=update_fields)
     return tokens.access_token
+
+
+def _username_may_change(connection: SuuntoConnection, username: str) -> bool:
+    """Return whether a refresh may set ``connection.username`` to ``username``.
+
+    Only a non-blank, different name that no other connection holds: the
+    unique constraint would otherwise fail the save and lose the new
+    tokens. A name another reader holds is left to ``connect``, which
+    moves it deliberately; a refresh keeps the old one and says so.
+
+    Args:
+        connection: The connection being refreshed.
+        username: The username Suunto reported, already truncated.
+
+    Returns:
+        True when the username should be saved.
+
+    """
+    if not username or username == connection.username:
+        return False
+    if (
+        SuuntoConnection.objects.filter(username=username)
+        .exclude(pk=connection.pk)
+        .exists()
+    ):
+        logger.warning(
+            "suunto: refresh for user %s named a username another "
+            "connection holds; keeping the old one",
+            connection.user_id,
+        )
+        return False
+    return True
 
 
 def send_route(
@@ -300,7 +405,45 @@ def send_route(
     """
     client = client or SuuntoClient()
     document = suunto_gpx(route)
+    answer = with_fresh_token(
+        connection,
+        lambda access: client.import_route(access, document),
+        client=client,
+        what="import",
+    )
+    logger.info("suunto: user %s sent route %s", connection.user_id, route.pk)
+    return answer
 
+
+def with_fresh_token(
+    connection: SuuntoConnection,
+    call: Callable[[str], _Answer],
+    *,
+    client: SuuntoClient | None = None,
+    what: str = "call",
+) -> _Answer:
+    """Run ``call`` with a working access token, refreshing at most once.
+
+    First when the stored token has expired, otherwise when ``call``
+    answers 401, then retries once (see the module header). Extracted from
+    ``send_route`` (SNOW-1652) so the workout import keeps the same rules.
+
+    Args:
+        connection: The reader's connection.
+        call: The Suunto call, given the access token.
+        client: The Suunto client the refresh uses; a new one by default.
+        what: The call's name, for the log.
+
+    Returns:
+        ``call``'s answer.
+
+    Raises:
+        SuuntoAuthExpired: The reader must connect again; the connection
+            has been deleted.
+        SuuntoError: The call failed and may be retried.
+
+    """
+    client = client or SuuntoClient()
     refreshed = connection.is_expired
     if refreshed:
         access = _refresh(connection, client)
@@ -311,17 +454,14 @@ def send_route(
             raise _expire(connection, "stored access token unreadable") from None
 
     try:
-        answer = client.import_route(access, document)
+        return call(access)
     except SuuntoAuthExpired:
-        # One refresh per send. A 401 on a token Suunto has just issued
+        # One refresh per call. A 401 on a token Suunto has just issued
         # means the reader's consent is gone, not that it is stale.
         if refreshed:
-            raise _expire(connection, "import refused after refresh") from None
+            raise _expire(connection, f"{what} refused after refresh") from None
         access = _refresh(connection, client)
         try:
-            answer = client.import_route(access, document)
+            return call(access)
         except SuuntoAuthExpired:
-            raise _expire(connection, "import refused after refresh") from None
-
-    logger.info("suunto: user %s sent route %s", connection.user_id, route.pk)
-    return answer
+            raise _expire(connection, f"{what} refused after refresh") from None

@@ -28,9 +28,9 @@ def _loaded(load_eaws_fixture_once: Callable[[str], None]) -> None:
 
 @pytest.mark.django_db
 def test_austria_fixture_loads() -> None:
-    """loaddata succeeds and inserts 7 + 111 + 153 rows."""
+    """loaddata succeeds and inserts 7 + 111 + 173 rows."""
     assert MajorRegion.objects.filter(country="AT").count() == 7
-    assert MicroRegion.objects.filter(subregion__major__country="AT").count() == 153
+    assert MicroRegion.objects.filter(subregion__major__country="AT").count() == 173
 
 
 @pytest.mark.django_db
@@ -88,3 +88,16 @@ def test_austria_fixture_no_placeholder_names() -> None:
         f"Found {placeholders.count()} placeholder names: "
         f"{list(placeholders.values_list('region_id', flat=True)[:5])}"
     )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("region_id", ["AT-06-18-03", "AT-03-05-02"])
+def test_austria_fixture_carries_the_2026_split_regions(region_id: str) -> None:
+    """SNOW-1458: Styria's and Lower Austria's 2026 split regions are loaded.
+
+    Both states split six regions into twenty on 2026-08-01; the refreshed
+    fixture carries the new ids, each named and outlined.
+    """
+    region = MicroRegion.objects.get(region_id=region_id)
+    assert region.name != region_id
+    assert region.boundary is not None

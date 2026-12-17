@@ -1,0 +1,61 @@
+{% load i18n components %}
+{% comment %}
+suunto/partials/_older_months.html — one twelve-month window of
+"Import old trips" (SNOW-1670), and the "Show older" button after it.
+
+Rendered inside suunto/older.html's form for the first window, and on its
+own by suunto:older_page, whose answer replaces the "Show older" button
+that asked for it (``hx-swap="outerHTML"``), so each window lands after
+the one before and inside the same form.
+
+Each month is an eyebrow ("December 2026", in the reader's zone) over its
+rows (suunto/partials/_older_row.html), newest first. A window with no
+snow workouts says so ("No snow trips from Dec 2024 to Dec 2025") and the
+button stays, so an empty year never strands the older ones. When
+Suunto's list fails the window is an error line, and the button asks for
+the same window again. The button goes once the window reaches
+apps.suunto.workout_import.OLDER_FLOOR (``older_next_until`` None).
+
+Context:
+    older_error      : bool — Suunto's list could not be read.
+    older_months     : list[_OlderMonth] — the month groups.
+    older_since      : date — the window's start, for the empty line.
+    older_until      : date — the window's end, for the empty line.
+    older_next_until : int | None — the next window's ?until=, epoch ms.
+{% endcomment %}
+{% for month in older_months %}
+    <section data-testid="suunto-older-month">
+        {% include "includes/_eyebrow.html" with text=month.first|date:"F Y" tag="h2" class_extra="mt-3 mb-2" %}
+        <ul class="flex flex-col gap-1.5">
+            {% for row in month.rows %}
+                {% include "suunto/partials/_older_row.html" with row=row only %}
+            {% endfor %}
+        </ul>
+    </section>
+{% empty %}
+    {% if older_error %}
+        <p class="py-2 text-sm text-status-error-text" data-testid="suunto-older-error">
+            {% trans "Suunto didn't answer. Try again in a minute." %}
+        </p>
+    {% else %}
+        <p class="py-2 font-mono text-meta text-text-3" data-testid="suunto-older-empty">
+            {% blocktrans trimmed with since=older_since|date:"M Y" until=older_until|date:"M Y" %}No snow trips from
+                {{ since }} to {{ until }}{% endblocktrans %}
+        </p>
+    {% endif %}
+{% endfor %}
+{% if older_next_until %}
+    <div class="mt-2 flex justify-center">
+        <button
+            type="button"
+            hx-get="{% url 'suunto:older_page' %}?until={{ older_next_until }}"
+            hx-target="closest div"
+            hx-swap="outerHTML"
+            hx-indicator="this"
+            class="{% button_classes variant='secondary' size='compact' %}"
+            data-testid="suunto-older-more"
+        >
+            {% trans "Show older" %}
+        </button>
+    </div>
+{% endif %}

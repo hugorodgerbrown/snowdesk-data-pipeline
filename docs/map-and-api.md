@@ -2,7 +2,7 @@
 name: map-and-api
 description: /map/ (public:map) MapLibre choropleth, scrubber, calendar, overlay registry, /api/ endpoints (ratings, geojson, groupings), routes.geojson
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-13
 ---
 
 # Map page and JSON API
@@ -217,9 +217,20 @@ The route rail (`#route-rail`, SNOW-1018; the only rail since SNOW-1065) is
 deliberately **not** in the matrix.
 A tap on a saved route opens it and nothing else — registering it would
 close it the moment any other overlay announced itself. Its "…" menu is
-Plan a trip → Share → Rename → Delete, all owner actions, so a pending
-share shows none; the Terrain item and the route detail sheet it opened
-were removed by SNOW-1095. It closes on its
+Zoom to route → Zoom to point (while a point is placed) → Open the trip
+(on a trip's panel) → rule → Plan a trip → Share → Download GPX → Send to
+Suunto (Connect Suunto with no connection) → rule → Edit route → Restore
+original (once the route has been edited) → Rename → Delete. The zoom
+items and Open the trip need no owner, so a pending share or an SAC tour
+not yet saved keeps them and loses everything past the first rule; Download
+GPX needs `route_drawing` and the Suunto item `suunto_route_sync`
+(SNOW-1535), each drawn only behind its flag, from the same three values
+(`gpx_download_enabled`, `suunto_send_enabled`, `suunto_connected`) the
+Saved routes row's menu reads, so the two offer the same things on the
+same terms (`apps/map/views.py`'s `_route_rail_menu_context`,
+`apps/routes/views.py`'s `_route_row_menu_context`,
+`templates/includes/_route_rail_menu_items.html`). The Terrain item and
+the route detail sheet it opened were removed by SNOW-1095. It closes on its
 own ×, on Escape when no sheet, overlay or menu was open to take that
 Escape (and no leg or point was open to take it first), on a map tap that
 no marker takes, and after a claim or a delete.

@@ -1,9 +1,10 @@
 """
-apps/suunto/views.py — Connect, callback, disconnect and send (SNOW-1535).
+apps/suunto/views.py — Connect, callback, disconnect, send, and workouts in.
 
-Four views, every one behind the ``suunto_route_sync`` waffle flag: a
-request the flag does not cover gets a 404, as though the feature did not
-exist.
+Four views from SNOW-1535, every one behind the ``suunto_route_sync``
+waffle flag: a request the flag does not cover gets a 404, as though the
+feature did not exist. Two from SNOW-1652, for Suunto workouts arriving as
+trips, listed after them.
 
 - ``suunto_connect`` (GET) — a plain navigation from Settings → Connected
   devices. Holds a fresh ``state`` nonce in the session and redirects to
@@ -22,6 +23,40 @@ exist.
   link to Settings. Every outcome is a 200, because htmx swaps only a 2xx
   and the toast is the answer either way.
 
+SNOW-1652:
+
+- ``suunto_webhook`` (POST, csrf-exempt) — Suunto's workout notification.
+  Answers 413 for a body over 16 KiB and 429 past a per-IP rate, both
+  before the body is read, and 401 unless ``X-HMAC-SHA256-Signature`` is
+  the HMAC of the body, else 200, whatever it then does: the import, if
+  wanted, is enqueued (``apps.suunto.workout_import.handle_notification``)
+  and never awaited.
+  Not flag-gated, since there is no request user; it is inert for a
+  reader without the switch on, and the task checks the flag.
+- ``suunto_import_toggle`` (POST, HTMX) — the "Import new trips" switch
+  under the Settings row, behind both flags; answers the row.
+
+SNOW-1670, "Import old trips", behind the same two flags (404 outside
+them); a signed-out visitor is sent to sign in, a reader with no
+connection to Settings' Connected devices:
+
+- ``suunto_older`` (GET) — the page. Twelve months of the reader's snow
+  workouts from Suunto's list (``workout_import.older_workouts``), newest
+  first, grouped by month in the reader's zone, each with a tick box; one
+  already in Snowdesk shows "✓ In Snowdesk" and cannot be ticked. A
+  refused sign-in sends the reader to Settings, where the connection now
+  shows as gone; any other Suunto failure renders an error line.
+- ``suunto_older_page`` (GET, HTMX) — "Show older": the next twelve
+  months before ``?until=`` (epoch ms), and a fresh button, until the
+  window reaches ``workout_import.OLDER_FLOOR``.
+- ``suunto_older_import`` (POST, a plain form) — "Import N". Each tick box
+  carries a ``TimestampSigner`` token over its workout key, salted with
+  the reader's pk, so the post can name only workouts this page listed
+  for this reader. Bad tokens are dropped, more than 50 refused with 400,
+  keys already in as a live trip skipped; the rest are queued
+  (``workout_import.queue_chosen``) and the reader lands on their trips
+  with ``?importing=<n>``.
+
 The send runs on the request path, not on the task worker: it is one small
 upload the reader is waiting on, the client's timeout is short, and the
 view is rate-limited. Invariant 3 is about subscription email only.
@@ -32,24 +67,42 @@ route uuid is a 404, never a 403.
 
 from __future__ import annotations
 
+import json
 import logging
 import secrets
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import urlencode
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseRedirect
+from django.core.signing import BadSignature, TimestampSigner
+from django.http import (
+    Http404,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseRedirect,
+)
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.formats import number_format
+from django.utils.translation import gettext
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from django_ratelimit.decorators import ratelimit
 
+from apps.accounts.services.time_zone import DEFAULT_ZONE, account_zone
 from apps.core.decorators import require_htmx
+from apps.core.durations import split_hours_minutes
 from apps.routes.models import Route
-from apps.suunto import services
+from apps.suunto import services, workout_import
+from apps.suunto.activities import SNOW_ACTIVITY_NAMES
 from apps.suunto.client import SuuntoAuthExpired, SuuntoClient, SuuntoError
 from apps.suunto.models import SuuntoConnection
-from apps.suunto.services import suunto_enabled
+from apps.suunto.services import suunto_enabled, workout_import_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +114,30 @@ _STATE_SESSION_KEY = "suunto_oauth_state"
 # Sends per reader per minute. As route_create's upload budget: each one is
 # an outbound call on the request path, and nobody sends ten routes a minute.
 _SEND_RATE = "10/m"
+
+# The largest webhook body taken. A notification is a few hundred bytes;
+# anything far bigger is refused before it is read.
+_WEBHOOK_MAX_BYTES = 16 * 1024
+
+# Webhook posts per sending IP per minute. Suunto's servers send them all,
+# so the budget is generous; it only caps a flood from one address.
+_WEBHOOK_RATE = "120/m"
+
+# SNOW-1670: "Import old trips" loads per reader per minute. Each one pages
+# through Suunto's workout list on the request path; nobody reads twenty
+# years of workouts a minute, so the budget only stops a hammered button
+# from draining Suunto's quota.
+_OLDER_RATE = "20/m"
+
+# SNOW-1670: how long a tick box's signed workout key is good for. A page
+# left open overnight and then posted lists its workouts again.
+_OLDER_TOKEN_MAX_AGE_S = 24 * 60 * 60
+
+# SNOW-1670: the most workouts one "Import N" may name; more is a 400.
+OLDER_MAX_CHOSEN = 50
+
+# SNOW-1670: the tick boxes' field name.
+_OLDER_FIELD = "workout"
 
 # Where the toast's outcome is named; the template maps each to its copy.
 SENT = "sent"
@@ -87,9 +164,17 @@ def _devices_url() -> str:
     return f"{reverse('accounts:settings')}#devices"
 
 
-def _sign_in_redirect() -> HttpResponseRedirect:
-    """Send a signed-out visitor to sign in, coming back to Settings."""
-    query = urlencode({"next": reverse("accounts:settings")})
+def _sign_in_redirect(next_url: str | None = None) -> HttpResponseRedirect:
+    """Send a signed-out visitor to sign in, coming back to ``next_url``.
+
+    Args:
+        next_url: Where to come back to; Settings by default.
+
+    Returns:
+        A redirect to sign-in.
+
+    """
+    query = urlencode({"next": next_url or reverse("accounts:settings")})
     return HttpResponseRedirect(f"{reverse('accounts:sign_in')}?{query}")
 
 
@@ -210,7 +295,9 @@ def suunto_disconnect(request: HttpRequest) -> HttpResponse:
     if connection is not None:
         services.disconnect(connection)
     return render(
-        request, "suunto/partials/_devices_row.html", {"suunto_connection": None}
+        request,
+        "suunto/partials/_devices_row.html",
+        {"suunto_connection": None, "suunto_import_offered": False},
     )
 
 
@@ -283,6 +370,23 @@ def _send_toast(request: HttpRequest, outcome: str) -> HttpResponse:
     )
 
 
+def _reader_zone(request: HttpRequest) -> str:
+    """Return the IANA zone the reader's times are shown in.
+
+    The account's saved zone (SNOW-1551), else Swiss time, as the Today
+    page's cards name theirs; a user with no account gets Swiss time too.
+
+    Args:
+        request: A request from a signed-in user.
+
+    Returns:
+        The zone's name, for the template's ``timezone`` filter.
+
+    """
+    account = getattr(request.user, "account", None)
+    return account_zone(account).key if account is not None else DEFAULT_ZONE
+
+
 def devices_context(request: HttpRequest) -> dict[str, object]:
     """Return what Settings' Connected devices group renders from.
 
@@ -293,8 +397,11 @@ def devices_context(request: HttpRequest) -> dict[str, object]:
         request: The settings request, from a signed-in user.
 
     Returns:
-        ``suunto_devices_enabled`` and the reader's ``suunto_connection``
-        (None when unconnected), or an empty dict.
+        ``suunto_devices_enabled``, the reader's ``suunto_connection``
+        (None when unconnected; it carries the switch's state and the last
+        import time, SNOW-1652), ``suunto_import_offered``, whether the
+        ``suunto_workout_import`` flag shows the switch, and ``suunto_zone``,
+        the zone the last import time is shown in; or an empty dict.
 
     """
     if not suunto_enabled(request):
@@ -302,4 +409,450 @@ def devices_context(request: HttpRequest) -> dict[str, object]:
     return {
         "suunto_devices_enabled": True,
         "suunto_connection": SuuntoConnection.objects.for_user(request.user).first(),
+        "suunto_import_offered": workout_import_enabled(request),
+        "suunto_zone": _reader_zone(request),
     }
+
+
+def _content_length(request: HttpRequest) -> int:
+    """Return the request's declared body length, 0 when absent or unreadable.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        ``CONTENT_LENGTH`` as a number of bytes.
+
+    """
+    try:
+        return int(request.META.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        return 0
+
+
+# Suunto's server posts the notification with no session and no CSRF token;
+# the HMAC signature over the raw body is the authentication.
+# nosemgrep: python.django.security.audit.csrf-exempt.no-csrf-exempt
+@csrf_exempt
+@require_POST
+@ratelimit(key="ip", rate=_WEBHOOK_RATE, method="POST", block=False)
+def suunto_webhook(request: HttpRequest) -> HttpResponse:
+    """Take Suunto's workout notification and queue the import (SNOW-1652).
+
+    CSRF-exempt: Suunto's server posts it, with no session, and the
+    signature is the authentication. Nothing here calls Suunto, so the
+    answer is quick. The size and rate checks come before the body is
+    read.
+
+    Errors:
+        401 — the signature is missing or wrong, or no secret is set.
+        405 — not a POST.
+        413 — the declared body is over 16 KiB.
+        429 — too many posts from one IP.
+
+    Args:
+        request: Suunto's POST, a JSON body signed in
+            ``X-HMAC-SHA256-Signature``.
+
+    Returns:
+        An empty 200 once the signature checks, whether or not the
+        workout is wanted, so Suunto does not retry a deliberate drop.
+
+    """
+    if getattr(request, "limited", False):
+        logger.warning("suunto: webhook rate-limited")
+        return HttpResponse(status=429)
+    if _content_length(request) > _WEBHOOK_MAX_BYTES:
+        logger.warning("suunto: webhook body over the size limit")
+        return HttpResponse(status=413)
+    signature = request.headers.get(workout_import.SIGNATURE_HEADER, "")
+    if not workout_import.valid_signature(request.body, signature):
+        logger.warning("suunto: webhook with a bad or missing signature")
+        return HttpResponse(status=401)
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        logger.warning("suunto: signed webhook body was not JSON")
+        return HttpResponse(status=200)
+    workout_import.handle_notification(payload)
+    return HttpResponse(status=200)
+
+
+@require_htmx
+@require_POST
+def suunto_import_toggle(request: HttpRequest) -> HttpResponse:
+    """Turn "Import new trips" on or off and answer the row (SNOW-1652).
+
+    The switch posts ``import_enabled=on`` when on and nothing when off,
+    as a checkbox does. With no connection the answer is the row,
+    unconnected.
+
+    Errors:
+        400 — non-HTMX request.
+        403 — anonymous request.
+        404 — either flag is off.
+
+    Args:
+        request: The HTMX POST from the switch.
+
+    Returns:
+        ``suunto/partials/_devices_row.html``.
+
+    """
+    _require_flag(request)
+    if not workout_import_enabled(request):
+        raise Http404("Not found.")
+    if not request.user.is_authenticated:
+        return HttpResponse("Authentication required.", status=403)
+    connection = SuuntoConnection.objects.for_user(request.user).first()
+    if connection is not None:
+        services.set_import_enabled(
+            connection, request.POST.get("import_enabled") == "on"
+        )
+    return render(
+        request,
+        "suunto/partials/_devices_row.html",
+        {
+            "suunto_connection": connection,
+            "suunto_import_offered": True,
+            "suunto_zone": _reader_zone(request),
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# Import old trips (SNOW-1670)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _OlderRow:
+    """One workout row in "Import old trips", ready to render.
+
+    Attributes:
+        key: Suunto's workout key.
+        value: The tick box's value, the key signed for this reader.
+        day: The day it started, in the reader's zone.
+        figures: "14.2km · 1610m ↑ · 6h05m", each part left out when
+            Suunto's list does not give it.
+        sport: The snow sport's name, or "" for an id with no name.
+        in_snowdesk: Already in as a trip; it cannot be ticked.
+
+    """
+
+    key: str
+    value: str
+    day: date
+    figures: str
+    sport: str
+    in_snowdesk: bool
+
+
+@dataclass(frozen=True)
+class _OlderMonth:
+    """One month's rows, newest first.
+
+    Attributes:
+        first: The month's first day, for its "December 2026" heading.
+        rows: Its workouts.
+
+    """
+
+    first: date
+    rows: list[_OlderRow]
+
+
+def _older_signer(request: HttpRequest) -> TimestampSigner:
+    """Return the signer for the reader's tick boxes.
+
+    Salted with the reader's pk, so a token taken from one reader's page
+    is refused on another's post.
+
+    Args:
+        request: A request from a signed-in reader.
+
+    Returns:
+        The signer.
+
+    """
+    return TimestampSigner(salt=f"suunto-older:{request.user.pk}")
+
+
+def _older_figures(workout: workout_import.OlderWorkout) -> str:
+    """Return a workout's figures, as a past trip's row spells them.
+
+    "14.2km · 1610m ↑ · 6h05m", with the same message ids and the same
+    closed-up units (SNOW-830) as ``apps.trips.views._figures_line``.
+
+    Args:
+        workout: The workout, from Suunto's list.
+
+    Returns:
+        The line, or "" when Suunto gave none of the three.
+
+    """
+    parts: list[str] = []
+    if workout.distance_m:
+        km = number_format(workout.distance_m / 1000, 1)
+        parts.append(gettext("%(km)skm") % {"km": km})
+    if workout.ascent_m is not None:
+        metres = number_format(round(workout.ascent_m), 0)
+        parts.append(gettext("%(metres)sm ↑") % {"metres": metres})
+    if workout.duration_s:
+        split = split_hours_minutes(timedelta(seconds=workout.duration_s))
+        if split is not None:
+            parts.append(gettext("%(hours)sh%(minutes)sm") % split)
+    return " · ".join(parts)
+
+
+def _older_months(
+    request: HttpRequest, workouts: list[workout_import.OlderWorkout]
+) -> list[_OlderMonth]:
+    """Group the workouts by month in the reader's zone, newest first.
+
+    Args:
+        request: A request from a signed-in reader.
+        workouts: The workouts, newest first.
+
+    Returns:
+        The month groups.
+
+    """
+    zone = ZoneInfo(_reader_zone(request))
+    signer = _older_signer(request)
+    months: list[_OlderMonth] = []
+    for workout in workouts:
+        day = workout.started_at.astimezone(zone).date()
+        first = day.replace(day=1)
+        if not months or months[-1].first != first:
+            months.append(_OlderMonth(first=first, rows=[]))
+        months[-1].rows.append(
+            _OlderRow(
+                key=workout.key,
+                value=signer.sign(workout.key),
+                day=day,
+                figures=_older_figures(workout),
+                sport=str(SNOW_ACTIVITY_NAMES.get(workout.activity_id, "")),
+                in_snowdesk=workout.in_snowdesk,
+            )
+        )
+    return months
+
+
+def _older_window(
+    request: HttpRequest, connection: SuuntoConnection, until: datetime
+) -> dict[str, object]:
+    """Read one twelve-month window and return what the months partial renders.
+
+    Args:
+        request: A request from a signed-in reader.
+        connection: The reader's connection.
+        until: The window's end, aware.
+
+    Returns:
+        ``older_months``; ``older_since`` and ``older_until``, the window
+        as dates in the reader's zone, for the empty line; and
+        ``older_next_until``, the next window's ``?until=`` in epoch ms,
+        or None at ``OLDER_FLOOR``.
+
+    Raises:
+        SuuntoAuthExpired: The reader must connect again; the connection
+            has been deleted.
+        SuuntoError: Suunto failed.
+
+    """
+    client = SuuntoClient()
+    workouts = services.with_fresh_token(
+        connection,
+        lambda access: workout_import.older_workouts(connection, access, client, until),
+        client=client,
+        what="workout list",
+    )
+    since = workout_import.older_window_start(until)
+    zone = ZoneInfo(_reader_zone(request))
+    return {
+        "older_months": _older_months(request, workouts),
+        "older_since": since.astimezone(zone).date(),
+        "older_until": until.astimezone(zone).date(),
+        "older_next_until": (
+            int(since.timestamp() * 1000)
+            if since > workout_import.OLDER_FLOOR
+            else None
+        ),
+    }
+
+
+def _older_gate(
+    request: HttpRequest, *, next_url: str | None = None
+) -> SuuntoConnection | HttpResponse:
+    """Apply "Import old trips"'s gates: the connection, or the answer.
+
+    Args:
+        request: The incoming request.
+        next_url: Where sign-in comes back to.
+
+    Returns:
+        The reader's connection, or a redirect: to sign in when signed
+        out, to Settings' Connected devices with no connection.
+
+    Raises:
+        Http404: Either flag is off.
+
+    """
+    _require_flag(request)
+    if not workout_import_enabled(request):
+        raise Http404("Not found.")
+    if not request.user.is_authenticated:
+        return _sign_in_redirect(next_url)
+    connection = SuuntoConnection.objects.for_user(request.user).first()
+    if connection is None:
+        return HttpResponseRedirect(_devices_url())
+    return connection
+
+
+@require_GET
+@ratelimit(key="user_or_ip", rate=_OLDER_RATE, block=False)
+def suunto_older(request: HttpRequest) -> HttpResponse:
+    """Render "Import old trips": the last twelve months of snow workouts.
+
+    Errors:
+        404 — either flag is off.
+
+    Args:
+        request: The incoming GET.
+
+    Returns:
+        ``suunto/older.html``; or a redirect to sign-in, or to Settings
+        when there is no connection or Suunto refused the reader's
+        sign-in.
+
+    """
+    gate = _older_gate(request, next_url=reverse("suunto:older"))
+    if isinstance(gate, HttpResponse):
+        return gate
+    context: dict[str, object] = {"older_error": False}
+    if getattr(request, "limited", False):
+        logger.warning("suunto: older list rate-limited for user %s", request.user.pk)
+        context["older_error"] = True
+        return render(request, "suunto/older.html", context)
+    try:
+        context.update(_older_window(request, gate, timezone.now()))
+    except SuuntoAuthExpired:
+        return HttpResponseRedirect(_devices_url())
+    except SuuntoError:
+        logger.warning("suunto: workout list failed for user %s", request.user.pk)
+        context["older_error"] = True
+    return render(request, "suunto/older.html", context)
+
+
+def _until_from(raw: str) -> datetime | None:
+    """Read "Show older"'s ``?until=``, epoch milliseconds.
+
+    Args:
+        raw: The parameter.
+
+    Returns:
+        The instant, or None when it is not a whole number after
+        ``OLDER_FLOOR`` and no later than now.
+
+    """
+    try:
+        millis = int(raw)
+    except ValueError:
+        return None
+    try:
+        until = datetime.fromtimestamp(millis / 1000, tz=UTC)
+    except OverflowError, OSError, ValueError:
+        return None
+    if not workout_import.OLDER_FLOOR < until <= timezone.now():
+        return None
+    return until
+
+
+@require_htmx
+@require_GET
+@ratelimit(key="user_or_ip", rate=_OLDER_RATE, block=False)
+def suunto_older_page(request: HttpRequest) -> HttpResponse:
+    """Answer "Show older": the twelve months before ``?until=``.
+
+    Errors:
+        400 — non-HTMX request, or ``until`` missing or out of range.
+        404 — either flag is off.
+
+    Args:
+        request: The HTMX GET from the "Show older" button.
+
+    Returns:
+        ``suunto/partials/_older_months.html``: the month groups (or the
+        window's "No snow trips" line) and a fresh button, or an error
+        line and the same button to try again. With no connection, or a
+        refused sign-in, an ``HX-Redirect`` to Settings.
+
+    """
+    gate = _older_gate(request, next_url=reverse("suunto:older"))
+    if isinstance(gate, HttpResponse):
+        response = HttpResponse(status=204)
+        response["HX-Redirect"] = gate["Location"]
+        return response
+    until = _until_from(request.GET.get("until", ""))
+    if until is None:
+        return HttpResponseBadRequest("Not a valid window.")
+    try:
+        if getattr(request, "limited", False):
+            raise SuuntoError("Rate-limited before calling Suunto.")
+        context = _older_window(request, gate, until)
+    except SuuntoAuthExpired:
+        response = HttpResponse(status=204)
+        response["HX-Redirect"] = _devices_url()
+        return response
+    except SuuntoError:
+        logger.warning("suunto: workout list failed for user %s", request.user.pk)
+        context = {
+            "older_error": True,
+            "older_months": [],
+            "older_next_until": int(until.timestamp() * 1000),
+        }
+    return render(request, "suunto/partials/_older_months.html", context)
+
+
+@require_POST
+def suunto_older_import(request: HttpRequest) -> HttpResponse:
+    """Queue the workouts the reader ticked, then show their trips.
+
+    Errors:
+        400 — more than ``OLDER_MAX_CHOSEN`` tick boxes posted.
+        404 — either flag is off.
+
+    Args:
+        request: The form post from "Import N".
+
+    Returns:
+        A redirect to ``trips:list?importing=<n>``, or back to the list
+        when nothing was left to import; or to sign-in or Settings.
+
+    """
+    gate = _older_gate(request, next_url=reverse("suunto:older"))
+    if isinstance(gate, HttpResponse):
+        return gate
+    values = request.POST.getlist(_OLDER_FIELD)
+    if len(values) > OLDER_MAX_CHOSEN:
+        return HttpResponseBadRequest("Too many workouts chosen at once.")
+    signer = _older_signer(request)
+    keys: list[str] = []
+    for value in values:
+        try:
+            key = signer.unsign(value, max_age=_OLDER_TOKEN_MAX_AGE_S)
+        except BadSignature:
+            continue
+        if key not in keys:
+            keys.append(key)
+    live = workout_import.live_import_keys(gate.user_id, keys) if keys else set()
+    keys = [key for key in keys if key not in live]
+    if not keys:
+        return HttpResponseRedirect(reverse("suunto:older"))
+    workout_import.queue_chosen(gate.pk, keys)
+    logger.info(
+        "suunto: %s chosen workouts queued for user %s", len(keys), gate.user_id
+    )
+    query = urlencode({"importing": len(keys)})
+    return HttpResponseRedirect(f"{reverse('trips:list')}?{query}")

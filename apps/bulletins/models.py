@@ -336,7 +336,7 @@ class Bulletin(BaseModel):
         """The provider a bulletin was ingested from."""
 
         SLF = "SLF", "SLF (Switzerland)"
-        ALBINA = "ALBINA", "ALBINA (Austria/South Tyrol/Trentino)"
+        ALBINA = "ALBINA", "ALBINA (Austria/Italy)"
         METEOFRANCE = "METEOFRANCE", "Météo-France (France)"
 
     bulletin_id = models.CharField(max_length=255, unique=True, db_index=True)

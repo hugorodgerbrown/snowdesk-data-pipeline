@@ -1,0 +1,158 @@
+/*
+ * tests/js/helpers/storm_map_stub.js — a stand-in for MapLibre and the
+ * storm page's map markup (SNOW-1665), shared by tests/js/test_storm_map.js
+ * and tests/js/test_storm_days.js. Not a test module: vitest.config.mjs
+ * only collects ``tests/js/<any depth>/test_*.js``.
+ *
+ *   fakeMaplibre()  → {made, ns}: `ns` is a maplibregl namespace whose Map
+ *                     records its options, controls, sources, layers,
+ *                     layout properties, filters and camera calls, and
+ *                     fires its handlers on `fire(event)`; `made.maps`
+ *                     lists every map built.
+ *   renderStormMap(doc, {days, shown}) → writes the day tabs, the run
+ *                     arrows, each day's wind line, the map root with its
+ *                     arrow overlay and reset button, the border boxes and
+ *                     both json_script payloads, as _storm_map.html does.
+ */
+
+/** The box round the drawn points, as map_layers.bounds gives it. */
+export const BOUNDS = [
+  [7.5, 46.1],
+  [10.2, 47.2],
+];
+
+/** The camera calls a day switch must not make. */
+export const CAMERA_CALLS = ['jumpTo', 'easeTo', 'flyTo', 'fitBounds', 'setCenter', 'setZoom'];
+
+/**
+ * A stand-in for the maplibregl namespace, recording what it was asked.
+ *
+ * @returns {{made: {maps: Array<any>}, ns: any}}
+ */
+export function fakeMaplibre() {
+  const made = { maps: [] };
+  class FakeMap {
+    constructor(options) {
+      this.options = options;
+      this.handlers = {};
+      this.controls = [];
+      this.sources = {};
+      this.layers = [];
+      this.layout = {};
+      this.filters = {};
+      this.camera = [];
+      this.styleLayers = [];
+      this.touchZoomRotate = { disableRotation: () => (this.touchRotation = false) };
+      this.keyboard = { disableRotation: () => (this.keyRotation = false) };
+      for (const name of CAMERA_CALLS) {
+        this[name] = (...args) => this.camera.push([name, ...args]);
+      }
+      made.maps.push(this);
+    }
+    getContainer() {
+      return this.options.container;
+    }
+    on(event, handler) {
+      (this.handlers[event] = this.handlers[event] || []).push(handler);
+    }
+    off(event, handler) {
+      this.handlers[event] = (this.handlers[event] || []).filter((h) => h !== handler);
+    }
+    fire(event) {
+      for (const handler of [...(this.handlers[event] || [])]) handler();
+    }
+    addControl(control, position) {
+      this.controls.push([control, position]);
+    }
+    addSource(id, source) {
+      this.sources[id] = source;
+    }
+    addLayer(layer, beforeId) {
+      const at = beforeId ? this.layers.findIndex((each) => each.id === beforeId) : -1;
+      if (at >= 0) this.layers.splice(at, 0, layer);
+      else this.layers.push(layer);
+      if (layer.layout && layer.layout.visibility) {
+        this.layout[`${layer.id}.visibility`] = layer.layout.visibility;
+      }
+      if (layer.filter) this.filters[layer.id] = layer.filter;
+    }
+    getLayer(id) {
+      return this.layers.find((layer) => layer.id === id) || this.styleLayers.find((l) => l.id === id);
+    }
+    getStyle() {
+      return { layers: [...this.styleLayers, ...this.layers] };
+    }
+    getLayoutProperty(id, name) {
+      return this.layout[`${id}.${name}`];
+    }
+    setLayoutProperty(id, name, value) {
+      this.layout[`${id}.${name}`] = value;
+    }
+    setFilter(id, filter) {
+      this.filters[id] = filter;
+    }
+    setPaintProperty(id, name, value) {
+      this.getLayer(id).paint[name] = value;
+    }
+  }
+  class FakeNavigationControl {
+    constructor(options) {
+      this.options = options;
+    }
+  }
+  return { made, ns: { Map: FakeMap, NavigationControl: FakeNavigationControl } };
+}
+
+/**
+ * Write the storm page's map markup into `doc`.
+ *
+ * @param {Document} doc
+ * @param {{days: string[], shown: string, layers?: any}} options
+ */
+export function renderStormMap(doc, { days, shown, layers }) {
+  const payload = layers || {
+    dots: {
+      type: 'FeatureCollection',
+      features: days.map((day) => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [8, 46.5] },
+        properties: { day, band: 'snow-3', cm: 12 },
+      })),
+    },
+    outlines: { type: 'FeatureCollection', features: [] },
+    bounds: BOUNDS,
+  };
+  const borders = { type: 'FeatureCollection', features: [] };
+  const tabs = days
+    .map(
+      (day) => `<a href="/?run=2026-12-10&day=${day}" data-day-link="${day}"
+         data-testid="day-tab" ${day === shown ? 'aria-current="date"' : ''}>${day}</a>`,
+    )
+    .join('');
+  const winds = days
+    .map(
+      (day) =>
+        `<span data-map-day="${day}" data-testid="map-wind" ${day === shown ? '' : 'hidden'}>W</span>`,
+    )
+    .join('');
+  const arrows = days
+    .map(
+      (day) => `<g data-map-day="${day}" data-label="Snow on ${day}"
+         ${day === shown ? '' : 'hidden'}><svg data-testid="wind-arrow"></svg></g>`,
+    )
+    .join('');
+  doc.body.innerHTML = `
+    <a href="/?run=2026-12-09&amp;day=${shown}" data-run-link data-testid="run-previous">‹</a>
+    <a href="/?run=2026-12-11&amp;day=${shown}" data-run-link data-testid="run-next">›</a>
+    <nav>${tabs}</nav>${winds}
+    <div class="map-surface-light" data-storm-map role="region" aria-label="Snow on ${shown}"
+         data-style-url="https://tiles.example/winter.json" data-shown-day="${shown}"
+         data-osm-style-url="https://tiles.example/liberty">
+      <div data-storm-map-canvas></div>
+      <svg data-testid="wind-overlay">${arrows}</svg>
+      <button type="button" data-storm-map-reset></button>
+      <input type="range" min="0" max="85" step="5" value="40" data-storm-map-fade>
+    </div>
+    <script id="storm-map-layers" type="application/json">${JSON.stringify(payload)}</script>
+    <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>`;
+}

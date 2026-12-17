@@ -15,6 +15,7 @@ All functions operate on GeoJSON geometry dicts and on lists of field-dicts
 Functions:
     build_entries_from_eaws_dir — shared entry-list builder for multi-file
         EAWS fixtures (Austria, Italy).
+    current_features     — one feature per id, the version in force.
     centre_from_children — arithmetic mean of child centre points.
     bbox_from_children   — bounding box over all child boundaries.
     boundary_from_children — Shapely-derived union of child polygons.
@@ -79,7 +80,7 @@ def build_entries_from_eaws_dir(
             continue
 
         data: dict[str, Any] = json.loads(source_file.read_text(encoding="utf-8"))
-        features: list[dict[str, Any]] = data["features"]
+        features: list[dict[str, Any]] = current_features(data["features"])
 
         l1, l2s, l4s = build_code_entries(code, features)
         l1_entries.append(l1)
@@ -89,6 +90,51 @@ def build_entries_from_eaws_dir(
     l4_entries.sort(key=lambda e: e["fields"]["region_id"])
 
     return l1_entries + l2_entries + l4_entries
+
+
+def current_features(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return one feature per micro-region id, the version in force.
+
+    An EAWS source file keeps every version of a micro-region, each dated
+    with ``start_date`` / ``end_date``, and often lists a retired outline
+    after the current one. Keyed on id, the later would win, so a region
+    would carry its retired outline (SNOW-1458). A version with no
+    ``end_date`` is in force; failing one, the latest ``end_date`` wins.
+    Order follows each id's first appearance.
+
+    Args:
+        features: The source file's GeoJSON features.
+
+    Returns:
+        The features, one per ``properties.id``.
+
+    """
+    chosen: dict[str, dict[str, Any]] = {}
+    for feature in features:
+        region_id: str = feature["properties"]["id"]
+        held = chosen.get(region_id)
+        if held is None or _ends_later(feature, held):
+            chosen[region_id] = feature
+    return list(chosen.values())
+
+
+def _ends_later(feature: dict[str, Any], held: dict[str, Any]) -> bool:
+    """Return whether ``feature`` stays in force longer than ``held``.
+
+    Args:
+        feature: A candidate version of a micro-region.
+        held: The version chosen so far.
+
+    Returns:
+        ``True`` when ``feature`` has no end date and ``held`` has one,
+        or both have one and ``feature``'s is later.
+
+    """
+    end: str | None = feature["properties"].get("end_date")
+    held_end: str | None = held["properties"].get("end_date")
+    if held_end is None:
+        return False
+    return end is None or end > held_end
 
 
 def centre_from_children(children: list[dict[str, Any]]) -> dict[str, float]:

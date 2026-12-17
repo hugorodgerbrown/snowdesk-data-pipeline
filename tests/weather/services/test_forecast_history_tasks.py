@@ -163,6 +163,23 @@ class TestBackfillForecastHistoryTask:
         assert backing_off(OPEN_METEO)
         assert not ForecastRecord.objects.exists()
 
+    @pytest.mark.parametrize("status", [401, 403])
+    def test_a_key_refusal_opens_the_breaker(self, status: int) -> None:
+        """A refused key fails every unit alike: one try, then the rest wait."""
+        point = GridPointFactory.create()
+        other = GridPointFactory.create()
+        refused = requests.HTTPError(
+            str(status), response=mock.Mock(status_code=status)
+        )
+        with mock.patch(GET, side_effect=refused) as get:
+            with pytest.raises(OpenMeteoThrottled, match="refused"):
+                backfill_forecast_history_task.call(GRID, point.pk, START, END)
+            assert (
+                backfill_forecast_history_task.call(GRID, other.pk, START, END) is None
+            )
+        assert get.call_count == 1
+        assert backing_off(OPEN_METEO)
+
     def test_an_outage_opens_the_breaker(self) -> None:
         """A timeout is Open-Meteo's, not the unit's."""
         point = GridPointFactory.create()

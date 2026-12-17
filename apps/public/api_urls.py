@@ -11,7 +11,7 @@ from django.urls import include, path
 
 from apps.map import api as map_api, editor, problem_terrain
 
-from . import api
+from . import api, widget_api
 
 app_name = "api"
 
@@ -45,6 +45,13 @@ urlpatterns = [
     # SNOW-239: unified ratings endpoint. Replaces today-summaries + season-ratings.
     # Accepts optional ?d=YYYY-MM-DD and ?country=ch|fr|at|it filters.
     path("ratings/", map_api.ratings, name="ratings"),
+    # The Android home screen widget's snapshot of one resort today: the
+    # region's level and summary, and the Base / Mid / Top weather.
+    path(
+        "widget/resorts/<slug:slug>/",
+        widget_api.widget_resort,
+        name="widget_resort",
+    ),
     # SNOW-1529: SLF's sub-levels (3-, 3=, 3+) for the danger map, the same
     # filters as ratings/. Its own feed so ratings/'s int shape stays put.
     path(

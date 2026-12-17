@@ -1,11 +1,13 @@
-{% load i18n components %}
+{% load i18n components tz %}
 {% comment %}
 suunto/partials/_devices_row.html — the Suunto row in Settings → Connected
 devices (SNOW-1535), in either state.
 
 Rendered by accounts/settings.html inside the group, and on its own by
 suunto:disconnect, whose answer replaces this row (``hx-swap="outerHTML"``)
-with its not-connected state.
+with its not-connected state, and by suunto:import_toggle (SNOW-1652). Both
+answers replace the whole ``.suunto-devices`` block: the account chip and,
+when connected, the switch under it.
 
 THE CONNECTED APPS ROW'S SHAPE. A ``bg-tag`` chip inside the card, the name
 over a mono meta line, the one action on the trailing edge — the shape
@@ -23,38 +25,93 @@ reads as one list of things you have linked.
   Disconnect does. The CSRF header comes from the hx-headers on
   accounts/settings.html's wrapper.
 
+IMPORT NEW TRIPS (SNOW-1652; "Bring in my tours" until SNOW-1670). Under
+the connected chip, behind the suunto_workout_import flag
+(``suunto_import_offered``): the label, a mono "Last: Sat 12 Dec, 13:05"
+line (when a trip last arrived, in the reader's own zone, ``suunto_zone``:
+the account's saved zone, else Swiss time, as the Today page's cards; or
+"No trips yet")
+and includes/_switch.html, in its own bg-tag box, as Settings' alert
+places draw theirs. The form posts on change to suunto:import_toggle,
+``import_enabled=on`` when on and nothing when off, and its answer
+replaces this block. On from connect; turned back on, it counts from then.
+
+IMPORT OLD TRIPS (SNOW-1670). Under the switch, behind the same flag, and
+whether the switch is on or off: "Import old trips" and "Choose →" in the
+same bg-tag box, the whole box a plain link to suunto:older (a
+navigation, so not htmx).
+
 Context:
-    suunto_connection : SuuntoConnection | None — the reader's connection.
+    suunto_connection     : SuuntoConnection | None — the reader's connection.
+    suunto_import_offered : bool — the suunto_workout_import flag is on.
+    suunto_zone           : str — the IANA zone the last import time is
+                            shown in (apps.suunto.views._reader_zone).
 {% endcomment %}
-<div
-    class="suunto-device-row flex items-center justify-between gap-3 rounded-tag bg-tag p-3"
-    data-testid="suunto-device-row"
->
-    <div class="min-w-0">
-        <p class="text-sm font-medium text-text-1 truncate">Suunto</p>
-        <p class="font-mono text-xs text-text-3 mt-0.5 truncate" data-testid="suunto-device-state">
-            {% if suunto_connection %}
-                {{ suunto_connection.username|default:_("Connected") }}
-            {% else %}
-                {% trans "Not connected" %}
-            {% endif %}
-        </p>
+<div class="suunto-devices flex flex-col gap-2" data-testid="suunto-devices">
+    <div
+        class="suunto-device-row flex items-center justify-between gap-3 rounded-tag bg-tag p-3"
+        data-testid="suunto-device-row"
+    >
+        <div class="min-w-0">
+            <p class="text-sm font-medium text-text-1 truncate">Suunto</p>
+            <p class="font-mono text-xs text-text-3 mt-0.5 truncate" data-testid="suunto-device-state">
+                {% if suunto_connection %}
+                    {{ suunto_connection.username|default:_("Connected") }}
+                {% else %}
+                    {% trans "Not connected" %}
+                {% endif %}
+            </p>
+        </div>
+        {% if suunto_connection %}
+            <button
+                hx-post="{% url 'suunto:disconnect' %}"
+                hx-target="closest .suunto-devices"
+                hx-swap="outerHTML"
+                hx-confirm='{% trans "Disconnect Suunto? Routes already on your watch stay there." %}'
+                aria-label="{% trans 'Disconnect Suunto' %}"
+                data-testid="suunto-disconnect"
+                class="{% icon_button_classes variant='destructive' %}"
+            >
+                {% include "includes/_icon_trash.html" only %}
+            </button>
+        {% else %}
+            {% trans "Connect" as connect_label %}
+            {% url 'suunto:connect' as connect_href %}
+            {% include "includes/_button.html" with label=connect_label href=connect_href variant="ghost" size="compact" extra_classes="shrink-0 whitespace-nowrap" %}
+        {% endif %}
     </div>
-    {% if suunto_connection %}
-        <button
-            hx-post="{% url 'suunto:disconnect' %}"
-            hx-target="closest .suunto-device-row"
+    {% if suunto_connection and suunto_import_offered %}
+        <form
+            hx-post="{% url 'suunto:import_toggle' %}"
+            hx-trigger="change"
+            hx-target="closest .suunto-devices"
             hx-swap="outerHTML"
-            hx-confirm='{% trans "Disconnect Suunto? Routes already on your watch stay there." %}'
-            aria-label="{% trans 'Disconnect Suunto' %}"
-            data-testid="suunto-disconnect"
-            class="{% icon_button_classes variant='destructive' %}"
+            class="flex items-center justify-between gap-3 rounded-tag bg-tag p-3"
+            data-testid="suunto-import-row"
         >
-            {% include "includes/_icon_trash.html" only %}
-        </button>
-    {% else %}
-        {% trans "Connect" as connect_label %}
-        {% url 'suunto:connect' as connect_href %}
-        {% include "includes/_button.html" with label=connect_label href=connect_href variant="ghost" size="compact" extra_classes="shrink-0 whitespace-nowrap" %}
+            <div class="min-w-0">
+                <label
+                    for="suunto-import-switch"
+                    class="block truncate text-sm font-medium text-text-1"
+                >{% trans "Import new trips" %}</label>
+                <p class="mt-0.5 truncate font-mono text-xs text-text-3" data-testid="suunto-import-last">
+                    {% if suunto_connection.last_imported_at %}
+                        {% blocktrans trimmed with when=suunto_connection.last_imported_at|timezone:suunto_zone|date:"D j M, H:i" %}Last:
+                            {{ when }}{% endblocktrans %}
+                    {% else %}
+                        {% trans "No trips yet" %}
+                    {% endif %}
+                </p>
+            </div>
+            {% include "includes/_switch.html" with id="suunto-import-switch" name="import_enabled" checked=suunto_connection.import_enabled only %}
+        </form>
+        <a
+            href="{% url 'suunto:older' %}"
+            class="flex items-center justify-between gap-3 rounded-tag bg-tag p-3 hover:bg-card-hover"
+            data-testid="suunto-older-link"
+        >
+            <span class="min-w-0 truncate text-sm font-medium text-text-1">{% trans "Import old trips" %}</span>
+            <span class="shrink-0 text-sm font-medium text-text-2">{% trans "Choose →" %}</span>
+        </a>
     {% endif %}
 </div>

@@ -140,7 +140,18 @@ trip's own page says what one trip is.
             SNOW-834 (see _trip_share_strings.html and docs/i18n.md).
             {% endcomment %}
             {% if created_trip %}{% trans "Trip created." as created_toast_body %}{% endif %}
-            {% include "includes/_toast.html" with id="trip-toast-success" kind="success" group="trip" body=created_toast_body visible=created_trip timeout=6000 %}
+            {% comment %}
+                SNOW-1670: suunto:older_import lands here with
+                ?importing=<n>, the Suunto workouts it queued. They arrive
+                in the background, so the toast says they are coming
+                rather than pointing at a row.
+            {% endcomment %}
+            {% if importing %}
+                {% blocktrans trimmed count n=importing asvar created_toast_body %}Importing {{ n }} trip. It appears in
+                    Your trips in a minute or two.{% plural %}Importing {{ n }} trips. They appear in Your trips in a
+                    minute or two.{% endblocktrans %}
+            {% endif %}
+            {% include "includes/_toast.html" with id="trip-toast-success" kind="success" group="trip" body=created_toast_body visible=created_toast_body timeout=6000 %}
             {% include "includes/_toast.html" with id="trip-toast-error" kind="error" group="trip" body="" timeout=6000 %}
             {% include "trips/partials/_trip_share_strings.html" %}
         </div>

@@ -2099,6 +2099,8 @@ class ForecastRecordFactory(factory.django.DjangoModelFactory[ForecastRecord]):
     rain_mm = 0.0
     freezing_level_min_m = 1200.0
     temperature_min_c = -6.0
+    temperature_max_c = -1.0
+    freezing_level_max_m = 1600.0
     gust_max_kmh = 45.0
     wind_direction_deg = 300.0
 

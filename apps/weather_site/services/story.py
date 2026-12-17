@@ -7,8 +7,9 @@ reduces them to what the page draws and the narrative rules read:
 
 * per point, its position and each day's snowfall (the map);
 * per country and day, a ``DaySummary``: the middle and top-tenth
-  snowfall, the median lowest freezing level, overnight low and gusts, and
-  the share of points where it rains;
+  snowfall, the median lowest freezing level, overnight low and gusts, the
+  median high and highest freezing level (SNOW-1664), and the share of
+  points where it rains;
 * per country, its storms, and across the first storm's days each point's
   total, its middle and top tenth, and the snowiest point with the
   avalanche region it lies in.
@@ -22,6 +23,8 @@ every median and share; a day with no records has ``points == 0``.
 ``cached_story`` keeps a run's story in the cache (SNOW-1661). Its key
 carries the run's record and storm counts and their newest change, and the
 newest run, so a fetch, a detector run or a new run each build it afresh.
+Its version prefix changes whenever ``DaySummary`` does, so a story pickled
+before the change is never read back.
 """
 
 from __future__ import annotations
@@ -144,6 +147,8 @@ class DaySummary:
     temperature_c: float | None
     gust_kmh: float | None
     rain_share: float
+    temperature_max_c: float | None = None
+    freezing_max_m: float | None = None
 
 
 @dataclass(frozen=True)
@@ -309,6 +314,10 @@ def summarise_day(day: dt.date, rows: list[tuple[Point, ForecastRecord]]) -> Day
     ]
     temps = [r.temperature_min_c for _p, r in rows if r.temperature_min_c is not None]
     gusts = [r.gust_max_kmh for _p, r in rows if r.gust_max_kmh is not None]
+    highs = [r.temperature_max_c for _p, r in rows if r.temperature_max_c is not None]
+    top_levels = [
+        r.freezing_level_max_m for _p, r in rows if r.freezing_level_max_m is not None
+    ]
     # Rain needs both readings; a point missing either is left out of the
     # share, not counted as dry.
     judged = [
@@ -326,6 +335,8 @@ def summarise_day(day: dt.date, rows: list[tuple[Point, ForecastRecord]]) -> Day
         temperature_c=quantile(temps, 0.5),
         gust_kmh=quantile(gusts, 0.5),
         rain_share=raining / len(judged) if judged else 0.0,
+        temperature_max_c=quantile(highs, 0.5),
+        freezing_max_m=quantile(top_levels, 0.5),
     )
 
 
@@ -501,7 +512,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     key = ":".join(
         str(part)
         for part in (
-            "storm-story:v1",
+            "storm-story:v2",
             run.isoformat(),
             records["n"],
             records["latest"] and records["latest"].isoformat(),

@@ -406,6 +406,23 @@ class TestBulletinCoverage:
         assert slf["missing"] == ["CH-4112", "CH-4113"]
         assert "SLF 1/3 rated" in result["summary"]
 
+    def test_a_split_region_is_not_expected(self) -> None:
+        """SNOW-1458: a region replaced by finer ones is not reported missing."""
+        day = dt.date(2026, 12, 13)
+        major = MajorRegionFactory.create(prefix="AT-03", country="AT")
+        sub = SubRegionFactory.create(prefix="AT-03-01", major=major)
+        MicroRegionFactory.create(region_id="AT-03-01", subregion=sub)
+        first = MicroRegionFactory.create(region_id="AT-03-01-01", subregion=sub)
+        second = MicroRegionFactory.create(region_id="AT-03-01-02", subregion=sub)
+        RegionDayRatingFactory.create(region=first, date=day)
+        RegionDayRatingFactory.create(region=second, date=day)
+
+        result = ops_tools.bulletin_coverage(day)
+
+        albina = next(p for p in result["providers"] if p["source"] == "ALBINA")
+        assert (albina["expected"], albina["rated"]) == (2, 2)
+        assert albina["missing"] == []
+
     def test_full_coverage(self) -> None:
         """No regions means nothing is missing."""
         result = ops_tools.bulletin_coverage(dt.date(2026, 1, 15))
@@ -521,13 +538,34 @@ class TestStormGridForecast:
             wind_direction_700_deg=308.0,
             wind_speed_700_kmh=55.0,
             rain_mm=0.0,
+            temperature_max_c=2.46,
+            freezing_level_max_m=2810.6,
         )
         result = ops_tools.storm_grid_forecast(today=self.RUN)
         assert (result["run"], result["day"]) == ("2026-12-10", "2026-12-11")
         assert result["columns"] == list(ops_tools.GRID_COLUMNS)
         assert result["points"] == [
-            [46.87, 9.01, 2250.0, "CH", 31.2, 1650.0, -12.3, 70.0, 308.0, 55.0, 0.0]
+            [
+                46.87,
+                9.01,
+                2250.0,
+                "CH",
+                31.2,
+                1650.0,
+                -12.3,
+                70.0,
+                308.0,
+                55.0,
+                0.0,
+                2.5,
+                2811.0,
+            ]
         ]
+        row = dict(zip(result["columns"], result["points"][0], strict=True))
+        assert (row["temperature_max_c"], row["freezing_level_max_m"]) == (
+            2.5,
+            2811.0,
+        )
         assert result["countries"] == {
             "CH": {"significant": 1, "total": 1, "share": 1.0}
         }
@@ -550,9 +588,11 @@ class TestStormGridForecast:
             4.0,
             freezing_level_min_m=None,
             wind_direction_700_deg=None,
+            temperature_max_c=None,
+            freezing_level_max_m=None,
         )
         [row] = ops_tools.storm_grid_forecast(run=self.RUN)["points"]
-        assert (row[5], row[8]) == (None, None)
+        assert (row[5], row[8], row[11], row[12]) == (None, None, None, None)
 
     def test_run_and_day_are_honoured(self) -> None:
         """Another run or day is not mixed in."""

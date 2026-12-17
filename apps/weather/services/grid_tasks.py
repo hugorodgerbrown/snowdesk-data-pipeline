@@ -78,7 +78,11 @@ def _throttled(command: str, at: str, why: str) -> OpenMeteoThrottled:
 
 
 def raise_if_throttled(exc: requests.RequestException, command: str, at: str) -> None:
-    """Open the breaker and raise when ``exc`` is a 429 or an outage.
+    """Open the breaker and raise when ``exc`` is a 429, a key refusal or an outage.
+
+    A 401 or 403 means the key or plan is refused for every request alike
+    (a customer host the key has no access to), so the breaker opens as for
+    a 429 rather than letting each queued unit fail on its own.
 
     Args:
         exc: The failed request's error.
@@ -86,15 +90,16 @@ def raise_if_throttled(exc: requests.RequestException, command: str, at: str) ->
         at: The row or point the request was for.
 
     Raises:
-        OpenMeteoThrottled: Open-Meteo answered 429 or is down.
+        OpenMeteoThrottled: Open-Meteo answered 429, 401 or 403, or is down.
 
     """
     if (
         isinstance(exc, requests.HTTPError)
         and exc.response is not None
-        and exc.response.status_code == 429
+        and exc.response.status_code in {401, 403, 429}
     ):
-        raise _throttled(command, at, "throttled") from exc
+        why = "throttled" if exc.response.status_code == 429 else "refused"
+        raise _throttled(command, at, why) from exc
     if upstream_unavailable(exc):
         raise _throttled(command, at, "unavailable") from exc
 

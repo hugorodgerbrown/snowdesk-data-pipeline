@@ -4,63 +4,84 @@ apps/public/templates/public/help/_topic_install.html — "Install & offline" pa
 Content partial for the help page (SNOW-456); included via the
 body_template parameter of includes/_collapsible_panel.html.
 
-The offline paragraph is corrected here. It used to say "Avalanche data
-itself is always fetched fresh from the network — Snowdesk never shows
-you a stale danger rating from the cache", which stopped being true once
-static/js/sw.js served the API feeds stale-while-revalidate: a rating
-CAN come from the cache, which is the whole point of the connectivity
-symbol and the toast behind it. Telling a reader the opposite is the one
-error on this page with a safety cost, so the copy now says what the
-cache does and points at the control that dates it.
+Pictures, not paragraphs (Hugo, 13 Dec 2026). The install half is three
+numbered phone pictures per platform, under an iPhone & iPad | Android
+segmented switch that opens on the reader's own platform
+(``install_on_android``, from the User-Agent in apps.public.views.help_page).
+The switch is radios and Tailwind ``group-has`` variants, the pattern
+public/claude.html's setup panel uses, so it needs no JavaScript; with CSS
+off, both rows show.
 
-SNOW-748 deleted the banner this copy used to name. The symbol in the
-header is permanent, and the timestamp is one press away — see
-docs/offline-first.md for why that exchange was made.
+The pictures are drawn, not captured from a device (Hugo chose drawn), and
+live in static/img/help/install/. They follow iOS 26 Safari (••• then
+Share, Add to Home Screen, Add) and Chrome on Android (⋮, Add to home
+screen, Install). When either browser moves its menu, redraw them; the
+source is in the project's install-help/src/ folder.
+
+The offline half keeps the one fact with a safety cost: a rating seen
+offline is the last one this device fetched, not necessarily the one in
+force. It once said the opposite ("Snowdesk never shows you a stale danger
+rating from the cache") while static/js/sw.js served the API feeds
+stale-while-revalidate; tests/public/test_help.py pins the correction.
+Hugo dropped the lines about the header's signal symbol and Offline mode.
 {% endcomment %}
-{% load i18n %}
-<div class="text-sm leading-prose text-text-2">
-    <p class="mb-3 last:mb-0">
-        {% blocktrans trimmed %}
-            Snowdesk can be installed as an app on your phone or computer. Look for an "Install" or "Add to Home Screen"
-            option in your browser's address bar or share menu &mdash; once installed, it opens in its own window
-            without any browser chrome.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-install-cache">
-        {% blocktrans trimmed %}
-            Pages you have already visited load instantly on repeat visits, and keep working with no connection, because
-            both the app and the data behind those pages are kept on your device. Snowdesk always asks the network first
-            and only falls back to what it holds.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-install-staleness">
-        {% blocktrans trimmed %}
-            That means a rating you see offline is the last one this device fetched, not necessarily the one in force.
-            The signal symbol at the top of every page tells you which it is: struck through whenever the connection is
-            failing, or has failed often enough that Snowdesk has stopped trying and is serving stored data only. Tap it
-            for how long ago this device last reached the server. Check that before you trust a rating, and reload once
-            you have signal.
-        {% endblocktrans %}
-    </p>
-    {# SNOW-748: offline mode. A paragraph in this topic rather than a topic #}
-    {# of its own — it is the same subject as the paragraph just above. The  #}
-    {# split it describes is the aeroplane-mode one: the symbol reports the  #}
-    {# state, and SNOW-921 put the switch that sets it behind that same      #}
-    {# symbol, so this paragraph now describes one place rather than two —   #}
-    {# and drops the "if you are signed in", which is no longer true.        #}
-    <p class="mb-3 last:mb-0" data-testid="help-install-network-toggle">
-        {% blocktrans trimmed %}
-            You can also stop Snowdesk using the network yourself. Tap the signal symbol at the top of any page and turn
-            on "Offline mode" &mdash; before you lose coverage, or to spare a metered or roaming connection &mdash; and
-            the app runs from what it has already stored. It stays on until you turn it off again: Snowdesk will not
-            quietly reconnect. While it is on, that symbol is struck through, much like aeroplane mode on a phone, and
-            the same menu tells you how old the stored data is and offers the way back.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-install-downloads-pointer">
-        {% blocktrans trimmed %}
-            The background map is the exception: it is stored only for the areas you download yourself &mdash; see
-            "Offline downloads" above.
-        {% endblocktrans %}
-    </p>
+{% load i18n static %}
+<div class="group/install text-sm leading-prose text-text-2">
+    <fieldset>
+        <legend class="sr-only">{% trans "Your phone" %}</legend>
+        <div class="inline-flex rounded-pill border border-border bg-card p-0.5">
+            {% trans "iPhone & iPad" as ios_label %}
+            {% if install_on_android %}
+                {% include "includes/_segmented_option.html" with name="install-platform" value="ios" label=ios_label only %}
+                {% include "includes/_segmented_option.html" with name="install-platform" value="android" label="Android" checked=True only %}
+            {% else %}
+                {% include "includes/_segmented_option.html" with name="install-platform" value="ios" label=ios_label checked=True only %}
+                {% include "includes/_segmented_option.html" with name="install-platform" value="android" label="Android" only %}
+            {% endif %}
+        </div>
+    </fieldset>
+
+    {# Shown unless the other platform is chosen; with CSS off, both rows show. #}
+    <ol
+        class="mt-4 grid grid-cols-3 gap-3 group-has-[[value=android]:checked]/install:hidden"
+        data-testid="help-install-steps-ios"
+    >
+        {% trans "••• then Share" as step %}
+        {% include "public/help/_install_step.html" with number=1 caption=step image="img/help/install/ios-1.webp" only %}
+        {% trans "Add to Home Screen" as step %}
+        {% include "public/help/_install_step.html" with number=2 caption=step image="img/help/install/ios-2.webp" only %}
+        {% trans "Add" as step %}
+        {% include "public/help/_install_step.html" with number=3 caption=step image="img/help/install/ios-3.webp" only %}
+    </ol>
+    <ol
+        class="mt-4 grid grid-cols-3 gap-3 group-has-[[value=ios]:checked]/install:hidden"
+        data-testid="help-install-steps-android"
+    >
+        {% trans "Tap ⋮" as step %}
+        {% include "public/help/_install_step.html" with number=1 caption=step image="img/help/install/android-1.webp" only %}
+        {% trans "Add to home screen" as step %}
+        {% include "public/help/_install_step.html" with number=2 caption=step image="img/help/install/android-2.webp" only %}
+        {% trans "Install" as step %}
+        {% include "public/help/_install_step.html" with number=3 caption=step image="img/help/install/android-3.webp" only %}
+    </ol>
+
+    <ul class="mt-4 pt-4 border-t border-border grid gap-3">
+        <li class="flex items-start gap-3" data-testid="help-install-staleness">
+            {% include "includes/_icon_wifi_off.html" with size=18 svg_class="shrink-0 mt-0.5 text-text-1" only %}
+            <span>
+                {% blocktrans trimmed %}
+                    Offline, you see the <strong class="font-semibold text-text-1">last rating this device
+                        fetched</strong>.
+                {% endblocktrans %}
+            </span>
+        </li>
+        <li class="flex items-start gap-3" data-testid="help-install-downloads-pointer">
+            {% include "includes/_icon_downloads.html" with size=18 svg_class="shrink-0 mt-0.5 text-text-1" only %}
+            <span>
+                {% blocktrans trimmed %}
+                    The map works offline only in <strong class="font-semibold text-text-1">areas you download</strong>.
+                {% endblocktrans %}
+            </span>
+        </li>
+    </ul>
 </div>

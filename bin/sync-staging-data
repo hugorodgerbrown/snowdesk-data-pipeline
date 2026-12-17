@@ -119,6 +119,9 @@ CLEAR_ONLY=(
     # and never reloaded. SNOW-1572: trips_trackshare points at trips_trip too.
     trips_tripparticipant
     trips_trackshare
+    # SNOW-1652. The Suunto workout ledger points at trips_trip. It is the
+    # staging readers' own import record and is cleared with their trips.
+    suunto_suuntoimportedworkout
     trips_trip
     # SNOW-1609. The place-candidate review queue is each instance's own
     # operations data and points at locations and resorts; it is never

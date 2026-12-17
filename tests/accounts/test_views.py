@@ -1190,7 +1190,44 @@ class TestSettingsConnectedDevices:
         assert "Not connected" not in row
         assert f'hx-post="{reverse("suunto:disconnect")}"' in row
         assert "hx-confirm=" in row
-        assert 'hx-target="closest .suunto-device-row"' in row
+        # SNOW-1652: the answer replaces the account chip and the switch.
+        assert 'hx-target="closest .suunto-devices"' in row
+
+    def test_the_import_switch_shows_with_its_flag(self, client: Client) -> None:
+        """SNOW-1652: the switch under the row, behind its flag (SNOW-1670 label)."""
+        account = AccountFactory.create()
+        SuuntoConnectionFactory.create(user=account.user, import_enabled=True)
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=True):
+            with override_flag("suunto_workout_import", active=False):
+                without = self._settings(client)
+            with override_flag("suunto_workout_import", active=True):
+                shown = self._settings(client)
+
+        assert "Import new trips" not in without
+        assert "Import new trips" in shown
+        assert f'hx-post="{reverse("suunto:import_toggle")}"' in shown
+
+    def test_the_last_import_time_renders_in_the_readers_zone(
+        self, client: Client
+    ) -> None:
+        """A connection with a last import renders, not a 500.
+
+        Settings' include passed ``only`` without ``suunto_zone``, so the
+        ``timezone`` filter raised once a tour had arrived.
+        """
+        account = AccountFactory.create()
+        SuuntoConnectionFactory.create(
+            user=account.user,
+            import_enabled=True,
+            last_imported_at=datetime(2026, 12, 12, 12, 5, tzinfo=UTC),
+        )
+        client.force_login(account.user)
+        with override_flag("suunto_route_sync", active=True):
+            with override_flag("suunto_workout_import", active=True):
+                body = self._settings(client)
+
+        assert "Sat 12 Dec, 13:05" in body
 
     def test_the_group_sits_between_account_and_this_device(
         self, client: Client

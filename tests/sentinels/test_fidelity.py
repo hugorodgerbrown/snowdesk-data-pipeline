@@ -32,7 +32,14 @@ import pytest
 from django.test import Client
 
 from apps.bulletins.models import Bulletin
-from tests.factories import BulletinFactory, MicroRegionFactory, RegionBulletinFactory
+from apps.public.bulletin_panels import ALBINA_SERVICE_LINKS
+from tests.factories import (
+    BulletinFactory,
+    MajorRegionFactory,
+    MicroRegionFactory,
+    RegionBulletinFactory,
+    SubRegionFactory,
+)
 from tests.sentinels.fidelity import (
     Excluded,
     Rendered,
@@ -66,6 +73,32 @@ def _sentinel_id(path: Path) -> str:
 def _parse(timestamp: str) -> datetime:
     """Parse a CAAML ISO-8601 timestamp, tolerating a trailing ``Z``."""
     return datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+
+
+def _major_region_for(region_id: str, provider: str) -> dict[str, Any]:
+    """Return the factory arguments that file an ALBINA region under its state.
+
+    The Source cell names an ALBINA bulletin's warning service from the
+    region's major region (SNOW-1458), so the sentinel's region sits in
+    the major region its id belongs to, as it does in the fixtures.
+    Other providers' regions take the factory's default.
+
+    Args:
+        region_id: The sentinel's first ``regionID``.
+        provider: The sentinel's provider directory name.
+
+    Returns:
+        ``{"subregion": ...}`` for an ALBINA region of a listed service,
+        else ``{}``.
+
+    """
+    if provider != "albina":
+        return {}
+    prefixes = [p for p in ALBINA_SERVICE_LINKS if region_id.startswith(f"{p}-")]
+    if not prefixes:
+        return {}
+    major = MajorRegionFactory.create(prefix=max(prefixes, key=len))
+    return {"subregion": SubRegionFactory.create(major=major)}
 
 
 def render_sentinel(source_path: Path, client: Client) -> RenderedPage:
@@ -105,6 +138,7 @@ def render_sentinel(source_path: Path, client: Client) -> RenderedPage:
         region_id=region_id,
         name="Sentinel Region",
         slug=region_id.lower(),
+        **_major_region_for(region_id, provider),
     )
     valid_from = _parse(properties["validTime"]["startTime"])
     valid_to = _parse(properties["validTime"]["endTime"])

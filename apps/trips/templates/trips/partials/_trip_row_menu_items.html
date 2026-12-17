@@ -31,6 +31,10 @@ is a route (``has_saved_route``, annotated by the view).
   * Upload GPX is trips/partials/_trip_upload_form.html's menu copy: the
     item opens the file picker and the file posts to trips:upload. A
     timed file makes a plan a tour; an untimed one clears the times.
+  * Add to <plan> (SNOW-1652, trips/partials/_trip_add_to_menu_item.html)
+    follows it on a recorded trip, once per same-day plan with no
+    recording (``trip.add_to``, hung on by apps.trips.views._dress_rows):
+    the plan takes the track and the tour goes.
 
 THEN THE ROW'S OWN ORDER (docs/design-system.md, interaction principle 4):
 the routes menu's, Plan a trip → Share → Edit route → Rename → rule →
@@ -41,8 +45,8 @@ organiser's alone, since minting or rotating the trip's link is theirs.
   Organiser's plan: View on the map → Add observation → Add trip notes →
                     Upload GPX → Share → Rename → Delete.
   Organiser's tour: View on the map → Add observation → Edit trip notes →
-                    Upload GPX → Save to my routes → Plan a trip → Share →
-                    Edit route → Rename → Delete.
+                    Upload GPX → (Add to <plan>) → Save to my routes →
+                    Plan a trip → Share → Edit route → Rename → Delete.
   Participant's tour: View on the map → Add observation → Plan a trip.
   Participant's plan: View on the map → Add observation.
 
@@ -120,6 +124,9 @@ organiser's alone, since minting or rotating the trip's link is theirs.
         </button>
     </li>
     <li role="none">{% include "trips/partials/_trip_upload_form.html" with trip=trip menu=True %}</li>
+    {% for target in trip.add_to %}
+        {% include "trips/partials/_trip_add_to_menu_item.html" with trip=trip target=target %}
+    {% endfor %}
     {% if trip.started_at %}
         {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=trip.has_saved_route menu=True %}
     {% endif %}

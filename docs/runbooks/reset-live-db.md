@@ -2,7 +2,7 @@
 name: reset-live-db
 description: Reset the live Render Postgres DB after a rewritten migration graph (SNOW-313): drop schema, migrate, loaddata, re-ingest, rollback
 status: current
-last-reviewed: 2026-10-20
+last-reviewed: 2026-12-14
 ---
 
 # Runbook — reset the live database
@@ -124,13 +124,10 @@ From the Render Shell of the environment's web service. Order matters —
 each step reads what the one before it wrote.
 
 ```bash
-# Regions: the EAWS hierarchy and the aliases.
-uv run --no-sync python manage.py loaddata \
-    apps/regions/fixtures/eaws_CH.json \
-    apps/regions/fixtures/eaws_FR.json \
-    apps/regions/fixtures/eaws_AT.json \
-    apps/regions/fixtures/eaws_IT.json \
-    apps/regions/fixtures/region_aliases.json
+# Regions: the EAWS hierarchy (which also links each region's centroid
+# Location, SNOW-1674), then the aliases.
+uv run --no-sync python manage.py load_region_fixtures --commit
+uv run --no-sync python manage.py loaddata apps/regions/fixtures/region_aliases.json
 
 # Offline-basemap tile coverage. Only the CH fixture ships it; this fills
 # FR/AT/IT from their geometry.

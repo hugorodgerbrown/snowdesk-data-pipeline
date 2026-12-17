@@ -61,6 +61,11 @@
       "active": true
     },
     {
+      "name": "schedule_import_suunto_workouts",
+      "note": "SNOW-1652: the scheduled job import_suunto_workouts, daily at 06:30 UTC (schedule.py). Off skips its runs from the next firing; on resumes them.",
+      "active": true
+    },
+    {
       "name": "schedule_fill_what3words",
       "note": "SNOW-1201: the scheduled job fill_what3words, daily at 04:00 UTC (schedule.py). Off skips its runs from the next firing; on resumes them.",
       "active": true

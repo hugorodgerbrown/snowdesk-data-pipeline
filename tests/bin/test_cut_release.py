@@ -384,6 +384,59 @@ def test_deduplicates_a_step_named_by_two_commits(repo: Path) -> None:
     assert result.stdout.count("- `backfill_resort_slugs --commit`") == 1
 
 
+def test_a_drop_trailer_withdraws_an_earlier_step(repo: Path) -> None:
+    """`Deploy-Step-Drop:` removes the step it names and keeps the others.
+
+    SNOW-1674: a merged commit named a step the ops MCP server cannot run,
+    and a later commit replaces it. The drop names the step exactly.
+    """
+    _commit_with_body(
+        repo,
+        "apps/regions/f2.py",
+        "SNOW-2: reload regions",
+        "Deploy-Step: loaddata eaws_AT eaws_IT\n"
+        "Deploy-Step: compute_basemap_download --commit",
+    )
+    _commit_with_body(
+        repo,
+        "apps/regions/f3.py",
+        "SNOW-3: make the reload runnable",
+        "Deploy-Step-Drop: loaddata eaws_AT eaws_IT\n"
+        "Deploy-Step: load_region_fixtures AT IT --commit",
+    )
+    _git(repo, "push", "origin", "main")
+
+    out = _run(repo).stdout
+    steps_file = out.split("── DEPLOY_STEPS ", 1)[1]
+
+    assert "loaddata eaws_AT eaws_IT" not in out
+    assert "- `load_region_fixtures AT IT --commit`" in out
+    assert "- `compute_basemap_download --commit`" in out
+    assert (
+        "\nload_region_fixtures AT IT --commit\ncompute_basemap_download --commit\n"
+        in steps_file
+    )
+
+
+def test_dropping_every_step_omits_the_section(repo: Path) -> None:
+    """A release whose only step was dropped carries no empty heading."""
+    _commit_with_body(
+        repo,
+        "apps/regions/f2.py",
+        "SNOW-2: a step",
+        "Deploy-Step: loaddata eaws_AT",
+    )
+    _commit_with_body(
+        repo,
+        "apps/regions/f3.py",
+        "SNOW-3: withdraw it",
+        "Deploy-Step-Drop: loaddata eaws_AT",
+    )
+    _git(repo, "push", "origin", "main")
+
+    assert "## Run after this deploys" not in _run(repo).stdout
+
+
 def test_warns_about_a_new_backfill_with_no_trailer(repo: Path) -> None:
     """The backstop, for the trailer nobody remembered to write.
 
@@ -675,3 +728,83 @@ def test_browser_and_js_jobs_skip_the_release_branch(name: str) -> None:
         "github.event_name != 'pull_request' || "
         f"!startsWith(github.head_ref, '{branch_prefix.group(1)}')"
     )
+
+
+# SNOW-1639: bin/auto-release cuts the release in CI, which holds no GPG key,
+# so `--unsigned` builds the bump commit without `-S`. GitHub signs the
+# squash-merge it makes of the PR, so `main` still gets a signed commit. A
+# person's run keeps signing by default.
+
+
+def _run_commit(
+    repo: Path, tmp_path: Path, *flags: str
+) -> tuple[subprocess.CompletedProcess[str], Path]:
+    """Run ``--commit`` with stub ``gh`` and ``gpg`` that record their calls.
+
+    Args:
+        repo: The working clone.
+        tmp_path: Scratch directory for the stubs and their logs.
+        *flags: Extra flags after ``--commit``.
+
+    Returns:
+        The completed process and the gpg log path (absent when gpg never ran).
+
+    """
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    gpg_log = tmp_path / "gpg.log"
+    (stubs / "gh").write_text(
+        f"#!{BASH}\necho https://example/pull/1\n", encoding="utf-8"
+    )
+    # A gpg that refuses to sign: a run that tries to sign fails, and says so.
+    (stubs / "gpg").write_text(
+        f'#!{BASH}\necho "$@" >> "{gpg_log}"\nexit 1\n', encoding="utf-8"
+    )
+    for stub in stubs.iterdir():
+        stub.chmod(0o755)
+    env = {
+        "PATH": f"{stubs}:/usr/bin:/bin",
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_COUNT": "3",
+        "GIT_CONFIG_KEY_0": "gpg.program",
+        "GIT_CONFIG_VALUE_0": str(stubs / "gpg"),
+        "GIT_CONFIG_KEY_1": "user.email",
+        "GIT_CONFIG_VALUE_1": "test@example.com",
+        "GIT_CONFIG_KEY_2": "user.name",
+        "GIT_CONFIG_VALUE_2": "Test",
+    }
+    result = subprocess.run(  # noqa: S603 - absolute bash, our own script, stub PATH
+        [BASH, str(SCRIPT), "--commit", *flags],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return result, gpg_log
+
+
+def test_unsigned_pushes_an_unsigned_bump_commit(repo: Path, tmp_path: Path) -> None:
+    """``--unsigned`` never calls gpg and still pushes the release branch."""
+    _git(repo, "commit", "--allow-empty", "-m", "SNOW-2: ship something")
+    _git(repo, "push", "origin", "main")
+
+    result, gpg_log = _run_commit(repo, tmp_path, "--unsigned")
+
+    assert result.returncode == 0, result.stderr
+    assert not gpg_log.exists()
+    _git(repo, "fetch", "origin", "release-v24")
+    raw = _git(repo, "cat-file", "commit", "FETCH_HEAD")
+    assert "gpgsig" not in raw
+    assert _git(repo, "show", "FETCH_HEAD:VERSION") == "24"
+
+
+def test_commit_signs_by_default(repo: Path, tmp_path: Path) -> None:
+    """Without ``--unsigned`` the bump commit is signed, so gpg is called."""
+    _git(repo, "commit", "--allow-empty", "-m", "SNOW-2: ship something")
+    _git(repo, "push", "origin", "main")
+
+    result, gpg_log = _run_commit(repo, tmp_path)
+
+    assert result.returncode != 0
+    assert gpg_log.exists()

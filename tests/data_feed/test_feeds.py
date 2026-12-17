@@ -110,6 +110,8 @@ class TestStormGridFeeds:
             "wind_direction_700_deg",
             "wind_speed_250_kmh",
             "wind_direction_250_deg",
+            "temperature_max_c",
+            "freezing_level_max_m",
         }
 
     def test_a_storm_carries_what_the_page_reads(self) -> None:

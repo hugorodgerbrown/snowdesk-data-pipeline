@@ -17,12 +17,22 @@ Day lines:
   more); the overnight low (at ``COLD_C`` or below, or the one night lower than
   every other);
   gusts at ``GUSTY_KMH`` or more, or "Wind easing" when they fall by a
-  third. A metric with no value drops its sentence.
+  third; "Mild" on the warm-up day (below). A metric with no value drops
+  its sentence.
+
+**Warm-up** (SNOW-1664) — the first day 1 to ``WARM_DAYS`` days after the
+storm's last day whose median highest freezing level reaches
+``WARM_LEVEL_M`` and whose median high reaches ``WARM_C``. A day missing
+either figure never qualifies, nor does a day inside any storm. Its line
+gains "Mild: freezing level rises to about 2,800 m, high +3 °C.", the
+level to the nearest 100 m, in place of that day's freezing level sentence.
 
 The lead opens with the storm's pattern, says when it starts and peaks,
 the total by its last night (middle to top tenth) and the most at any
-point with its avalanche region, and adds one sentence per later storm in
-the same run. A country with no storm says so and names its snowiest day.
+point with its avalanche region, says when it turns mild after the storm
+("Turns mild on Monday: freezing level rises to about 2,800 m."), and adds
+one sentence per later storm in the same run. A country with no storm
+says so and names its snowiest day.
 
 SNOW-1656 will have Claude write this text from the same summaries; these
 rules stay as its fallback and its number check.
@@ -34,7 +44,7 @@ import datetime as dt
 from dataclasses import dataclass
 
 from apps.weather.models import StormCandidate
-from apps.weather_site.services.story import CountryStory, DaySummary
+from apps.weather_site.services.story import COUNTRY_NAMES, CountryStory, DaySummary
 
 # The freezing level change, in metres, that makes a day "Colder"/"Milder".
 LEVEL_STEP_M = 200
@@ -50,6 +60,13 @@ SNOWY_CM = 2.0
 
 # More than this share of points raining makes the day "rain".
 RAIN_SHARE = 0.5
+
+# A warm-up after a storm (SNOW-1664): within this many days of its last
+# day, a median highest freezing level at or above WARM_LEVEL_M metres and
+# a median high at or above WARM_C °C.
+WARM_DAYS = 3
+WARM_LEVEL_M = 2500
+WARM_C = 0
 
 Pattern = StormCandidate.Pattern
 
@@ -108,6 +125,19 @@ def celsius(temperature: float) -> str:
     value = round(temperature)
     sign = "−" if value < 0 else ""
     return f"{sign}{abs(value)} °C"
+
+
+def hundreds(level: float) -> str:
+    """Return a freezing level rounded to 100 m, as ``"2,800 m"``."""
+    return f"{int(100 * round(level / 100)):,} m"
+
+
+def signed_celsius(temperature: float) -> str:
+    """Return a temperature as ``"+3 °C"`` or ``"−2 °C"``, ``"0 °C"`` unsigned."""
+    value = round(temperature)
+    if value > 0:
+        return f"+{value} °C"
+    return celsius(value)
 
 
 def weekday(day: dt.date) -> str:
@@ -189,6 +219,54 @@ def _low(today: DaySummary, coldest: float | None) -> str | None:
     return f"{celsius(low)} overnight."
 
 
+def _in_storm(day: dt.date, candidates: list[StormCandidate]) -> bool:
+    """Return whether ``day`` falls inside any of the storms."""
+    return any(c.first_day <= day <= c.last_day for c in candidates)
+
+
+def warm_up(story: CountryStory) -> DaySummary | None:
+    """Return the day the country turns mild after its storm, or None.
+
+    The first day 1 to ``WARM_DAYS`` days after the storm's last day,
+    outside every storm, whose median highest freezing level is at least
+    ``WARM_LEVEL_M`` and median high at least ``WARM_C``. A missing figure
+    never qualifies.
+
+    Args:
+        story: The country's story.
+
+    Returns:
+        The day's summary, or None with no storm or no such day.
+
+    """
+    storm = story.storm
+    if storm is None:
+        return None
+    for summary in story.days:
+        after = (summary.day - storm.last_day).days
+        if not 1 <= after <= WARM_DAYS or _in_storm(summary.day, story.candidates):
+            continue
+        level, high = summary.freezing_max_m, summary.temperature_max_c
+        if level is None or high is None:
+            continue
+        if level >= WARM_LEVEL_M and high >= WARM_C:
+            return summary
+    return None
+
+
+def _mild(today: DaySummary, mild: DaySummary | None) -> str | None:
+    """Return the warm-up sentence on the warm-up day."""
+    if mild is None or today is not mild:
+        return None
+    level, high = today.freezing_max_m, today.temperature_max_c
+    if level is None or high is None:  # warm_up never picks one; narrows the type
+        return None
+    return (
+        f"Mild: freezing level rises to about {hundreds(level)}, "
+        f"high {signed_celsius(high)}."
+    )
+
+
 def _wind(today: DaySummary, before: DaySummary | None) -> str | None:
     """Return the gusts when strong, or that the wind is easing."""
     gust = today.gust_kmh
@@ -203,7 +281,11 @@ def _wind(today: DaySummary, before: DaySummary | None) -> str | None:
 
 
 def day_text(
-    days: list[DaySummary], index: int, peak: DaySummary | None, coldest: float | None
+    days: list[DaySummary],
+    index: int,
+    peak: DaySummary | None,
+    coldest: float | None,
+    mild: DaySummary | None = None,
 ) -> str:
     """Return one day's sentences.
 
@@ -212,6 +294,7 @@ def day_text(
         index: Which day.
         peak: The heaviest day, or None.
         coldest: The lowest overnight low across the days, or None.
+        mild: The warm-up day after the storm (SNOW-1664), or None.
 
     Returns:
         The sentences, or "No big change." when none applies.
@@ -221,9 +304,12 @@ def day_text(
     if today.points == 0:
         return "No forecast for this day."
     before = days[index - 1] if index else None
+    warm = _mild(today, mild)
     parts = [
         _change(today, before, peak),
-        _level(today, before),
+        # On the warm-up day its sentence replaces the lowest freezing level,
+        # so the line never names two different levels.
+        warm or _level(today, before),
         _low(today, coldest),
         _wind(today, before),
     ]
@@ -236,12 +322,13 @@ def day_lines(story: CountryStory) -> list[DayLine]:
     lows = [d.temperature_c for d in story.days if d.temperature_c is not None]
     # The week's lowest is worth saying only when one night stands out.
     coldest = min(lows) if lows and lows.count(min(lows)) == 1 else None
+    mild = warm_up(story)
     return [
         DayLine(
             day=summary.day,
             amount=amount(summary),
             snowy=is_snowy(summary),
-            text=day_text(story.days, index, peak, coldest),
+            text=day_text(story.days, index, peak, coldest, mild),
         )
         for index, summary in enumerate(story.days)
     ]
@@ -290,6 +377,12 @@ def lead(story: CountryStory, run: dt.date) -> str:
             where = f" around {snowiest.region}" if snowiest.region else ""
             total += f", up to {round_cm(snowiest.total_cm)} cm{where}"
         sentences.append(total[0].upper() + total[1:] + ".")
+    mild = warm_up(story)
+    if mild is not None and mild.freezing_max_m is not None:
+        sentences.append(
+            f"Turns mild on {weekday(mild.day)}: freezing level rises to about "
+            f"{hundreds(mild.freezing_max_m)}."
+        )
     for later in story.candidates[1:]:
         sentences.append(f"Another round on {weekday(later.first_day)}.")
     return " ".join(sentences)
@@ -329,3 +422,22 @@ def title(candidate: StormCandidate | None) -> tuple[str, str]:
     if first == last:
         return str(label), f"{short_day(first)} {first:%b}"
     return str(label), f"{short_day(first)} – {short_day(last)} {last:%b}"
+
+
+def title_country(candidate: StormCandidate | None) -> str:
+    """Return the name of the country the title's storm is in, or "".
+
+    The title names the run's first storm in any country, so the line under
+    it says where (Hugo, 13 Dec 2026: an Austrian Nordstau read as the
+    whole week's weather in Switzerland).
+
+    Args:
+        candidate: The storm the title names, or None.
+
+    Returns:
+        ``"Austria"``, or an empty string with no storm.
+
+    """
+    if candidate is None:
+        return ""
+    return COUNTRY_NAMES.get(candidate.country, candidate.country)

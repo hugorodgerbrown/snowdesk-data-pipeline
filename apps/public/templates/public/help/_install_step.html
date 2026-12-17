@@ -1,0 +1,29 @@
+{% comment %}
+apps/public/templates/public/help/_install_step.html — one numbered install
+step on the help page's "Install & offline" topic: a drawn phone picture, its
+number and a caption of a few words.
+
+The picture carries the caption as its alt text, so a screen reader hears the
+step once from the image and the caption is hidden from it.
+
+Parameters:
+  number  — the step's number (required).
+  caption — the already-translated words under the picture (required).
+  image   — the picture's path under static/ (required).
+{% endcomment %}
+{% load static %}
+<li class="flex min-w-0 flex-col items-center gap-1.5 text-center" data-testid="help-install-step">
+    <img
+        src="{% static image %}"
+        alt="{{ caption }}"
+        width="126"
+        height="223"
+        loading="lazy"
+        class="w-full h-auto"
+    >
+    <span
+        class="inline-flex size-5 items-center justify-center rounded-full bg-text-1 text-caption font-semibold text-card"
+        aria-hidden="true"
+    >{{ number }}</span>
+    <span class="text-caption font-semibold text-text-1" aria-hidden="true">{{ caption }}</span>
+</li>

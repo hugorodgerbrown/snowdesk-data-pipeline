@@ -291,6 +291,8 @@ class ForecastRecordAdmin(admin.ModelAdmin):
         "snowfall_cm",
         "rain_mm",
         "freezing_level_min_m",
+        "freezing_level_max_m",
+        "temperature_max_c",
     ]
     list_select_related = ["location", "grid_point"]
     list_filter = ["source", "observed_on", "lead_days", "grid_point__country"]

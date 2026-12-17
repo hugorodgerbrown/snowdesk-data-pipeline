@@ -2,6 +2,7 @@
 tests/weather_site/test_narrative.py — the fixed sentence rules (SNOW-1655).
 
 Amount labels, day sentences, the lead paragraph and the title.
+SNOW-1664: the warm-up after a storm, in its day's line and the lead.
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ def _day(
     temp: float | None = -6.0,
     gust: float | None = 40.0,
     rain: float = 0.0,
+    high: float | None = -1.0,
+    freezing_max: float | None = 2000.0,
 ) -> DaySummary:
     """Return a day summary ``offset`` days after the run."""
     return DaySummary(
@@ -39,6 +42,8 @@ def _day(
         temperature_c=temp,
         gust_kmh=gust,
         rain_share=rain,
+        temperature_max_c=high,
+        freezing_max_m=freezing_max,
     )
 
 
@@ -71,6 +76,10 @@ def test_number_formats() -> None:
     assert narrative.metres(1962.0) == "1,950 m"
     assert narrative.celsius(-12.4) == "−12 °C"
     assert narrative.celsius(1.2) == "1 °C"
+    assert narrative.hundreds(2763.0) == "2,800 m"
+    assert narrative.signed_celsius(2.6) == "+3 °C"
+    assert narrative.signed_celsius(-0.2) == "0 °C"
+    assert narrative.signed_celsius(-2.4) == "−2 °C"
     assert (narrative.round_cm(7.4), narrative.round_cm(23.0)) == (7, 25)
 
 
@@ -253,3 +262,122 @@ class TestLead:
         other = self._storm(country="FR", pattern=StormCandidate.Pattern.OTHER)
         assert narrative.title(other)[0] == "Storm"
         assert narrative.title(None) == ("No storm in the next four days", "")
+
+    def test_title_country(self) -> None:
+        """The title's storm's country by name; none without a storm."""
+        assert narrative.title_country(self._storm()) == "Switzerland"
+        assert narrative.title_country(self._storm(country="AT")) == "Austria"
+        assert narrative.title_country(None) == ""
+
+
+@pytest.mark.django_db
+class TestWarmUp:
+    """A storm followed by a sharp warm-up (SNOW-1664)."""
+
+    MILD = "Mild: freezing level rises to about 2,800 m, high +3 °C."
+
+    def _storm(self, first: int = 1, last: int = 2) -> StormCandidate:
+        """Return a storm in the run, Fri-Sat by default."""
+        return StormCandidateFactory.create(
+            forecast_on=RUN,
+            first_day=RUN + dt.timedelta(days=first),
+            last_day=RUN + dt.timedelta(days=last),
+        )
+
+    def _story(self, *candidates: StormCandidate, **days: DaySummary) -> CountryStory:
+        """Return a Swiss story snowing Fri-Sat, with days replaced by ``days``."""
+        week = {"d1": _day(1, 10.0, 25.0), "d2": _day(2, 15.0, 30.0), **days}
+        return CountryStory(
+            country="CH",
+            name="Switzerland",
+            days=_week(**week),
+            candidates=list(candidates),
+        )
+
+    def _texts(self, story: CountryStory) -> list[str]:
+        """Return each day's text."""
+        return [line.text for line in narrative.day_lines(story)]
+
+    def test_the_first_mild_day_after_the_storm(self) -> None:
+        """Its line and the lead say it turns mild; a later mild day does not."""
+        story = self._story(
+            self._storm(),
+            d4=_day(4, high=2.6, freezing_max=2763.0),
+            d5=_day(5, high=5.0, freezing_max=3100.0),
+        )
+        assert narrative.warm_up(story) is story.days[4]
+        texts = self._texts(story)
+        assert texts[4] == self.MILD
+        assert "Mild" not in texts[5]
+        assert narrative.lead(story, RUN).endswith(
+            "It starts tomorrow and peaks on Saturday. "
+            "Turns mild on Monday: freezing level rises to about 2,800 m."
+        )
+
+    def test_replaces_the_milder_sentence(self) -> None:
+        """On the warm-up day the line names one freezing level, not two."""
+        story = self._story(
+            self._storm(),
+            d4=_day(4, freezing=2200.0, high=2.6, freezing_max=2763.0),
+        )
+        text = self._texts(story)[4]
+        assert text == self.MILD
+        assert "Milder" not in text
+
+    def test_comes_before_a_later_round(self) -> None:
+        """The warm-up sentence precedes the next storm's."""
+        story = self._story(
+            self._storm(),
+            self._storm(5, 5),
+            d3=_day(3, high=0.0, freezing_max=2500.0),
+        )
+        assert narrative.lead(story, RUN).endswith(
+            "Turns mild on Sunday: freezing level rises to about 2,500 m. "
+            "Another round on Tuesday."
+        )
+
+    @pytest.mark.parametrize(
+        "mild",
+        [
+            _day(3, high=3.0, freezing_max=2450.0),  # below 2,500 m
+            _day(3, high=-0.6, freezing_max=2800.0),  # below 0 °C
+            _day(3, high=None, freezing_max=2800.0),
+            _day(3, high=3.0, freezing_max=None),
+        ],
+    )
+    def test_no_warm_up_short_of_the_bar(self, mild: DaySummary) -> None:
+        """A day below either bar, or missing either figure, never qualifies."""
+        story = self._story(self._storm(), d3=mild)
+        assert narrative.warm_up(story) is None
+        assert "Mild:" not in self._texts(story)[3]
+        assert "Turns mild" not in narrative.lead(story, RUN)
+
+    def test_not_beyond_three_days(self) -> None:
+        """Four days after the storm is too late."""
+        story = self._story(self._storm(), d6=_day(6, high=3.0, freezing_max=2800.0))
+        assert narrative.warm_up(story) is None
+
+    def test_not_without_a_storm(self) -> None:
+        """A country with no storm has no warm-up."""
+        story = self._story(d3=_day(3, high=3.0, freezing_max=2800.0))
+        assert narrative.warm_up(story) is None
+        assert "Mild:" not in self._texts(story)[3]
+
+    def test_not_on_a_storm_day(self) -> None:
+        """Neither the storm's own days nor a later storm's qualify."""
+        story = self._story(
+            self._storm(),
+            self._storm(3, 3),
+            d2=_day(2, 15.0, 30.0, high=3.0, freezing_max=2800.0),
+            d3=_day(3, high=3.0, freezing_max=2800.0),
+        )
+        assert narrative.warm_up(story) is None
+
+    def test_day_text_unchanged_without_a_warm_up(self) -> None:
+        """With no warm-up every line reads as it did before."""
+        story = self._story(self._storm())
+        assert self._texts(story) == [
+            narrative.day_text(story.days, n, narrative.heaviest(story.days), None)
+            for n in range(7)
+        ]
+        assert self._texts(story)[3] == "Clearing."

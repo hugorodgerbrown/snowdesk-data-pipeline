@@ -31,7 +31,8 @@ plus three HTMX fragments under the ``partials/`` prefix, every one
 - ``trip_panel_list`` (GET, SNOW-1479) — the reader's trips for the
   installed phone app's Saved tab, upcoming soonest first and then past.
 - ``trip_rename`` (POST, SNOW-1479) — renames an organised trip in place
-  on its row.
+  on its row, answering the row with the same per-row facts the list
+  hangs on it (``_dress_rows``, SNOW-1652).
 - ``trip_join`` / ``trip_leave`` (POST, SNOW-822; relabelled Save / Remove
   by SNOW-848) — the two verbs a shared trip has. Join answers the save
   card in its saved state; Leave answers ``HX-Redirect`` to the agenda,
@@ -161,7 +162,7 @@ from apps.trips.services.track_shares import (
     mint_track_share,
     revoke_track_share,
 )
-from apps.trips.services.trip_naming import plan_again_name
+from apps.trips.services.trip_naming import PlaceNames, plan_again_name
 from apps.trips.services.trip_weather import (
     TripWeather,
     meeting_point_weather,
@@ -171,6 +172,7 @@ from apps.trips.services.trips import (
     NOTES_MAX_LENGTH,
     RecordingTargetRefused,
     TripLimitReached,
+    add_to_offers,
     attach_pending_recording,
     attach_recording,
     create_trip,
@@ -181,6 +183,7 @@ from apps.trips.services.trips import (
     replace_trip_line,
     save_trip_notes,
     update_trip,
+    with_from_suunto,
 )
 from apps.weather.services.weather_display import ForecastPanelDay
 
@@ -252,6 +255,13 @@ _SHARE_WRITE_RATE = "20/m"
 # confirmation again, which is the honest reading — the trip really is
 # there.
 _CREATED_PARAMETER = "created"
+
+# SNOW-1670: the query parameter "Import old trips" (suunto:older_import)
+# hands the list, the number of Suunto workouts it queued, so the page can
+# say they are on their way. A number in a URL anyone can type, so it is
+# only ever a count in a sentence, clamped to what one post may queue.
+_IMPORTING_PARAMETER = "importing"
+_IMPORTING_MAX = 50
 
 # SNOW-1479: the query parameter the Saved tab's Trips list adds to a row's
 # Delete, so ``trip_delete`` answers the row's swap rather than a redirect.
@@ -1434,6 +1444,11 @@ def _trip_page_context(
         # "Route saved" once it is one of the organiser's routes.
         "offer_save_route": can_edit and trip.started_at is not None,
         "route_saved": bool(context["saved_route_url"]),
+        # SNOW-1652: "Add to <plan>" after Upload GPX, once per same-day
+        # plan with no recording, when Add to would take this trip.
+        "add_to_targets": (
+            add_to_offers(viewer, [trip]).get(trip.pk, []) if can_edit else []
+        ),
         **review,
         **_track_share_context(trip, can_edit),
     }
@@ -2699,6 +2714,24 @@ def _created_trip(request: HttpRequest, trips: list[Trip]) -> Trip | None:
     return next((trip for trip in trips if trip.uuid == created), None)
 
 
+def _importing_count(request: HttpRequest) -> int | None:
+    """Return the number of Suunto imports named by ``?importing=`` (SNOW-1670).
+
+    Args:
+        request: The incoming GET request.
+
+    Returns:
+        A whole number from 1 to 50, or None when the parameter is absent,
+        not a number, or out of that range.
+
+    """
+    try:
+        count = int(request.GET.get(_IMPORTING_PARAMETER, ""))
+    except ValueError:
+        return None
+    return count if 1 <= count <= _IMPORTING_MAX else None
+
+
 def _attach_meeting_addresses(request: HttpRequest, trips: list[Trip]) -> None:
     """Hang each trip's three word address on the instance, for the list.
 
@@ -2747,6 +2780,83 @@ def _attach_meeting_addresses(request: HttpRequest, trips: list[Trip]) -> None:
         trip.meeting_point_place = _meeting_place(trip)  # type: ignore[attr-defined]
 
 
+def _figures_line(trip: Trip) -> str:
+    """Return a past row's figures, "9.8km · 1240m ↑ · 4h40m" (SNOW-1652).
+
+    Distance, climb and the day's length, each left out when it is not
+    known, rather than dashed. Units closed up to their value, the
+    spelling every other surface gives a figure (SNOW-830). The climb is
+    ``trip.climb``, the rule the map payload applies (SNOW-1043); the
+    length ``Trip.duration`` through ``split_hours_minutes``, as every
+    other surface spells it.
+
+    Args:
+        trip: The trip.
+
+    Returns:
+        The line, or "" when nothing is known.
+
+    """
+    parts: list[str] = []
+    if trip.distance_m:
+        parts.append(gettext("%(km)skm") % {"km": number_format(trip.distance_km, 1)})
+    ascent_m = trip.climb.ascent_m
+    if ascent_m is not None:
+        parts.append(gettext("%(metres)sm ↑") % {"metres": number_format(ascent_m, 0)})
+    split = split_hours_minutes(trip.duration)
+    if split is not None:
+        parts.append(gettext("%(hours)sh%(minutes)sm") % split)
+    return " · ".join(parts)
+
+
+def _dress_rows(
+    user: Any,
+    trips: list[Trip],
+    today: datetime.date,
+    *,
+    with_offers: bool = True,
+) -> None:
+    """Hang each row's per-trip facts on the instances (SNOW-1652).
+
+    The trips list's Earlier rows and the Saved tab's rows read them, and
+    ``trip_rename`` answers one row with the same, so a re-rendered row is
+    the row the list drew:
+
+    * ``is_past`` — dated before today: the day-first row.
+    * ``title_is_day`` — a past trip still carrying its automatic
+      place-and-date name (``has_generated_name``) leads with its day; a
+      typed name, or its route's, leads with the name.
+    * ``place`` — the place a past trip is near, for "near <place>", or "".
+    * ``figures`` — ``_figures_line``.
+    * ``add_to`` — the plans its "…" menu offers to add it to
+      (``add_to_offers``); empty unless ``with_offers``.
+
+    ``from_suunto`` is not hung here: it is the queryset's annotation
+    (``with_from_suunto``). The places cost two queries for the whole
+    list (``PlaceNames``), and the offers at most four, so the page's
+    query count does not grow with its rows.
+
+    Args:
+        user: The reader.
+        trips: The rows, mutated in place.
+        today: The split between Coming up and Earlier.
+        with_offers: Work out the Add to items; the trips page has no menu.
+
+    """
+    past = [trip for trip in trips if trip.date < today]
+    places = PlaceNames(past)
+    offers = add_to_offers(user, trips) if with_offers else {}
+    for trip in trips:
+        # Hung on the instance, as the list's other per-row facts are
+        # (``_attach_meeting_addresses``).
+        trip.is_past = trip.date < today  # type: ignore[attr-defined]
+        trip.add_to = offers.get(trip.pk, [])  # type: ignore[attr-defined]
+    for trip in past:
+        trip.place = places.place_of(trip)  # type: ignore[attr-defined]
+        trip.title_is_day = places.has_generated_name(trip)  # type: ignore[attr-defined]
+        trip.figures = _figures_line(trip)  # type: ignore[attr-defined]
+
+
 @require_GET
 def trip_list(request: HttpRequest) -> HttpResponse:
     """Render the reader's own trips, split upcoming and past.
@@ -2792,10 +2902,14 @@ def trip_list(request: HttpRequest) -> HttpResponse:
     # card and the page's query count would grow with the reader's own
     # agenda. (SNOW-848 removed the ``participant_count`` annotation this
     # replaced — no card states a count any more.)
-    trips = Trip.objects.for_user(request.user).select_related("meeting_point")
+    trips = with_from_suunto(
+        Trip.objects.for_user(request.user).select_related("meeting_point")
+    )
     upcoming = list(trips.upcoming(today))
     past = list(trips.past(today))
     _attach_meeting_addresses(request, upcoming)
+    # SNOW-1652: the Earlier rows lead with the day, its figures and place.
+    _dress_rows(request.user, past, today, with_offers=False)
 
     return render(
         request,
@@ -2804,6 +2918,7 @@ def trip_list(request: HttpRequest) -> HttpResponse:
             "upcoming_trips": upcoming,
             "past_trips": past,
             "created_trip": _created_trip(request, upcoming + past),
+            "importing": _importing_count(request),
             **_share_url_templates(),
         },
     )
@@ -2862,19 +2977,41 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "has_happened",
         # SNOW-1568: a recorded line, which offers Save to my routes.
         "started_at",
+        *_PANEL_ROW_FIELDS,
     )
-    trips = _with_saved_route(Trip.objects.for_user(request.user).only(*fields))
+    trips = with_from_suunto(
+        _with_saved_route(Trip.objects.for_user(request.user).only(*fields))
+    )
     upcoming = list(trips.upcoming(today))
     earlier = list(trips.past(today))
     for trip in upcoming + earlier:
         # Hung on the instance for the row, as the list's other per-row
         # facts are (``_attach_meeting_addresses``): it decides the menu.
         trip.viewer_organises = trip.created_by_id == request.user.pk  # type: ignore[attr-defined]
+    _dress_rows(request.user, upcoming + earlier, today)
     return render(
         request,
         "trips/partials/_trip_panel_rows.html",
         {"upcoming": upcoming, "earlier": earlier},
     )
+
+
+# SNOW-1652: what ``_dress_rows`` reads, beyond the row's own fields: the
+# figures (distance, ``climb`` and its render, the duration), the place
+# (bounds, regions) and Add to's refusal (notes, share link).
+_PANEL_ROW_FIELDS = (
+    "points",
+    "slope_samples",
+    "track_render",
+    "distance_m",
+    "ascent_m",
+    "descent_m",
+    "duration",
+    "bounds",
+    "crossed_regions",
+    "notes",
+    "share_token",
+)
 
 
 def _with_saved_route(trips: TripQuerySet) -> TripQuerySet:
@@ -2937,6 +3074,11 @@ def trip_rename(request: HttpRequest, uuid: UUID) -> HttpResponse:
     trip.viewer_organises = True  # type: ignore[attr-defined]
     # SNOW-1568: the menu's Save to my routes reads it.
     trip.has_saved_route = Route.objects.filter(skied_on_trip=trip).exists()  # type: ignore[attr-defined]
+    # SNOW-1652: the same facts the list hangs on the row, so the answer
+    # is the row the list drew: the watch mark, title, figures, place and
+    # Add to items.
+    trip.from_suunto = trip.suunto_imports.exists()  # type: ignore[attr-defined]
+    _dress_rows(request.user, [trip], timezone.localdate())
     return render(request, "trips/partials/_trip_panel_row.html", {"trip": trip})
 
 
@@ -3477,6 +3619,12 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
     ``_tour_uploaded.html`` for the target, so the card offers its Open
     trip and Save to my routes next.
 
+    SNOW-1652: the "…" menu's "Add to <plan>"
+    (trips/partials/_trip_add_to_menu_item.html) posts ``source`` and
+    ``menu=1``, from a recorded trip's row or page. Its answer is an empty
+    200 carrying ``HX-Redirect`` to the plan's page, where the one trip
+    now stands.
+
     Errors:
         400 — non-HTMX request, or neither ``source`` nor ``pending``.
         403 — anonymous, or a participant.
@@ -3520,6 +3668,26 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
             "or already has a recorded line.",
             status=409,
         )
+    return _attached_response(request, trip)
+
+
+def _attached_response(request: HttpRequest, trip: Trip) -> HttpResponse:
+    """Answer an Add to that has joined a recording to ``trip``.
+
+    Args:
+        request: The Add to POST; ``menu=1`` when a "…" menu sent it
+            (SNOW-1652).
+        trip: The target, now holding the recording.
+
+    Returns:
+        From a menu, an empty 200 carrying ``HX-Redirect`` to the trip's
+        page; otherwise the target's result card.
+
+    """
+    if request.POST.get("menu") == "1":
+        response = HttpResponse(status=200)
+        response["HX-Redirect"] = reverse("trips:detail", args=[trip.uuid])
+        return response
     return render(
         request,
         "trips/partials/_tour_uploaded.html",

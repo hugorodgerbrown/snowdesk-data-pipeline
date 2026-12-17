@@ -1,8 +1,8 @@
 ---
 name: the-weather-site-is-a-host-routed-app
-description: Staff storm page weather.snowdesk.info — apps/weather_site, WEATHER_HOST, /storms/ on staging, SVG map, rules-written narrative
+description: Staff storm page weather.snowdesk.info — apps/weather_site, WEATHER_HOST, /storms/ on staging, MapLibre storm map, rule narrative
 status: current
-last-reviewed: 2026-12-11
+last-reviewed: 2026-12-12
 ---
 
 # The weather site is a host-routed app (SNOW-1655)
@@ -29,13 +29,30 @@ exactly as the GPX Explorer is
 
 - **The same smallest addition as the explorer.** One middleware and one
   setting. No second service to deploy for one staff page.
-- **The map is drawn on the server, as an inline SVG**, not with MapLibre.
-  It is about 740 dots on a pale ground of avalanche regions: no tiles, no
-  map library, and it renders in pytest. Every day of the run is drawn
-  into the page at once, each day's dots and wind in a hidden layer, and
-  `static/js/storm_days.js` shows another day with no request (SNOW-1661;
-  an htmx swap per day refetched the run and 780 KB of unchanging borders
-  each tap). Each day link is also a plain link to that day's page.
+- **The map is MapLibre on swisstopo's winter basemap** (SNOW-1665), with
+  pan and zoom. Until then it was an inline SVG drawn on the server, about
+  740 dots on a pale ground of avalanche regions. Hugo chose the winter
+  tiles on 12 Dec 2026: the SVG had no relief and no towns to read a storm
+  against, and nothing to zoom on a phone. The page is built the way the
+  GPX Explorer and the resort page's map card build theirs: the winter
+  style carried past the Swiss border by `map_beyond_switzerland.js`, and
+  the credits folded by `explorer_core.collapseAttribution`. The weather
+  site imports `apps.public.map_shared` for that, and nothing from
+  `apps.map`.
+- **The server builds GeoJSON, the browser draws it.**
+  `apps/weather_site/services/map_layers.py` turns the run into each day's
+  dots, the storm regions' outlines and labels, the L4 borders (always
+  drawn, no switches; Hugo, 12 Dec 2026; cached per process) and the bounds of the drawn points; the page embeds
+  them with `json_script`, so there is no new URL, and
+  `static/js/storm_map.js` draws them. The basemap draws the national
+  borders, so the SVG's merged national border went with it.
+- **Every day is in the page at once.** All the dots are in one layer,
+  filtered by day, and each day's wind line and wind arrows sit in a
+  hidden element; `static/js/storm_days.js` shows another day with no
+  request (SNOW-1661; an htmx swap per day refetched the run and 780 KB of
+  unchanging borders each tap) and leaves the camera where the reader put
+  it. The arrows are a screen-space SVG over the map, along its upwind
+  edges. Each day link is also a plain link to that day's page.
 - **The words come from fixed rules**
   (`apps/weather_site/services/narrative.py`), and every figure comes
   straight from the run. Hugo, 10 Dec 2026: rules first; Claude-written
@@ -44,6 +61,13 @@ exactly as the GPX Explorer is
 
 **Consequences.**
 
+- The map root carries `.map-surface-light`
+  ([`the-map-surface-stays-light.md`](the-map-surface-stays-light.md)): in
+  dark mode the card goes dark but the dots keep the light palette, which
+  `storm_map.js` reads off that element. There is no `<noscript>` map.
+- The page adds no CSP origin: the swisstopo, OpenFreeMap and DEM origins
+  are already in `csp_defaults`, and a view test checks the page's header
+  names them.
 - Its templates resolve no main-site URL name; it has its own slim shell,
   `templates/weather_site/base.html`. `csp.urls` is repeated in its URL
   conf, as the explorer's is, because django-csp-plus reverses it on every

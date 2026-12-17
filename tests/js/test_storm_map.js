@@ -1,0 +1,202 @@
+/*
+ * tests/js/test_storm_map.js — the storm page's map on the winter basemap
+ * (static/js/storm_map.js, SNOW-1665), run in jsdom with MapLibre stubbed
+ * against the markup templates/weather_site/_storm_map.html renders.
+ *
+ *   - the map is framed on the points, with no rotation or pitch, zoom
+ *     buttons and compact credits, folded after styledata or sourcedata;
+ *   - it is handed to map_beyond_switzerland.js with its root;
+ *   - on load it adds the L4 borders, the dots filtered
+ *     to the shown day, the outlines and their labels;
+ *   - band colours are read off .map-surface-light, not <html>;
+ *   - the winter style's country and boundary labels are hidden;
+ *   - DAY_EVENT filters the dots, and reset frames the points again.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../static/js/explorer_core.js';
+import '../../static/js/storm_map.js';
+import { BOUNDS, fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.js';
+
+const core = self.pwaStormMapCore;
+const DAYS = ['2026-12-11', '2026-12-12'];
+
+/** @returns {HTMLElement} the map root */
+const root = () => /** @type {HTMLElement} */ (document.querySelector('[data-storm-map]'));
+
+/** @param {any} map @param {string} id */
+const layer = (map, id) => map.layers.find((each) => each.id === id);
+
+describe('storm_map', () => {
+  let maplibre;
+
+  beforeEach(() => {
+    maplibre = fakeMaplibre();
+    self.maplibregl = maplibre.ns;
+    renderStormMap(document, { days: DAYS, shown: DAYS[0] });
+  });
+
+  afterEach(() => {
+    self.localStorage.clear();
+    delete self.maplibregl;
+    delete self.pwaBeyondSwitzerlandAttach;
+    document.body.innerHTML = '';
+    document.documentElement.removeAttribute('style');
+  });
+
+  it('frames the points with no rotation or pitch and compact credits', () => {
+    const map = core.init(document);
+    expect(map.options).toMatchObject({
+      container: document.querySelector('[data-storm-map-canvas]'),
+      style: 'https://tiles.example/winter.json',
+      bounds: BOUNDS,
+      fitBoundsOptions: { padding: core.FIT_PADDING },
+      attributionControl: { compact: true },
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      maxPitch: 0,
+    });
+    expect(map.touchRotation).toBe(false);
+    expect(map.keyRotation).toBe(false);
+    const [[control, position]] = map.controls;
+    expect(control.options).toEqual({ showCompass: false });
+    expect(position).toBe('top-right');
+  });
+
+  it('draws nothing without MapLibre or its payload', () => {
+    delete self.maplibregl;
+    expect(core.init(document)).toBeNull();
+    self.maplibregl = maplibre.ns;
+    document.getElementById('storm-map-layers').remove();
+    expect(core.init(document)).toBeNull();
+    expect(maplibre.made.maps).toHaveLength(0);
+  });
+
+  it('hands the map and its root to map_beyond_switzerland.js', () => {
+    const attach = vi.fn();
+    self.pwaBeyondSwitzerlandAttach = attach;
+    const map = core.init(document);
+    expect(attach).toHaveBeenCalledWith(map, root());
+  });
+
+  it('folds the credits once they open, after styledata or sourcedata', () => {
+    const map = core.init(document);
+    const container = map.getContainer();
+    map.fire('styledata'); // no credits yet: nothing to fold
+    container.innerHTML =
+      '<div class="maplibregl-ctrl-attrib maplibregl-compact maplibregl-compact-show"></div>';
+    const credits = container.firstElementChild;
+    map.fire('sourcedata');
+    expect(credits.classList.contains('maplibregl-compact-show')).toBe(false);
+    credits.classList.add('maplibregl-compact-show');
+    map.fire('styledata'); // let go: a tap on the ⓘ opens them again
+    expect(credits.classList.contains('maplibregl-compact-show')).toBe(true);
+  });
+
+  it('adds the borders, the day\'s dots, the outlines and labels once the style is in', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(map.layers.map((each) => each.id)).toEqual([
+      'storm-fade',
+      'storm-border',
+      'storm-dots',
+      'storm-outline-casing',
+      'storm-outline',
+      'storm-outline-label',
+    ]);
+    expect(map.getLayoutProperty('storm-border', 'visibility')).toBeUndefined(); // always drawn
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
+    expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
+    map.fire('style.load');
+    expect(map.layers).toHaveLength(6); // added once, with the fade
+  });
+
+  it('reads the band colours off the light map surface, not <html>', () => {
+    document.documentElement.style.setProperty('--color-snow-3', '#000033');
+    root().style.setProperty('--color-snow-3', '#123456');
+    const map = core.init(document);
+    map.fire('style.load');
+    const colour = layer(map, 'storm-dots').paint['circle-color'];
+    expect(colour[colour.indexOf('snow-3') + 1]).toBe('#123456');
+  });
+
+  it('rings a snow dot in white and leaves a dry one small and unringed', () => {
+    const paint = core.dotsPaint({ 'snow-dry': '#9c978d', 'snow-1': '#93c5fd' });
+    expect(paint['circle-stroke-color']).toBe('#ffffff');
+    const dry = ['==', ['get', 'band'], 'snow-dry'];
+    const zoom = ['interpolate', ['linear'], ['zoom']];
+    expect(paint['circle-radius']).toEqual([
+      ...zoom,
+      5, ['case', dry, 0.8, 1.8],
+      7, ['case', dry, 1.3, 3.6],
+      10, ['case', dry, 2.5, 7],
+    ]);
+    expect(paint['circle-stroke-width']).toEqual([
+      ...zoom,
+      5, ['case', dry, 0, 0.6],
+      7, ['case', dry, 0, 1.1],
+      10, ['case', dry, 0, 1.6],
+    ]);
+    expect(paint['circle-opacity']).toEqual(['case', dry, 0.8, 1]);
+  });
+
+  it("hides the winter style's country and boundary labels, not its border lines", () => {
+    const map = core.init(document);
+    map.styleLayers = [
+      { id: 'place_country', type: 'symbol' },
+      { id: 'boundary_label_l', type: 'symbol' },
+      { id: 'place_city', type: 'symbol' },
+      { id: 'boundary_country', type: 'line' },
+    ];
+    map.fire('styledata');
+    expect(map.getLayoutProperty('place_country', 'visibility')).toBe('none');
+    expect(map.getLayoutProperty('boundary_label_l', 'visibility')).toBe('none');
+    expect(map.getLayoutProperty('place_city', 'visibility')).toBeUndefined();
+    expect(map.getLayoutProperty('boundary_country', 'visibility')).toBeUndefined();
+  });
+
+  it('fades the tiles under the borders and dots, 40% at first', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    const ids = map.layers.map((each) => each.id);
+    expect(ids.indexOf('storm-fade')).toBe(ids.indexOf('storm-border') - 1);
+    expect(layer(map, 'storm-fade').paint).toEqual({ 'fill-color': '#ffffff', 'fill-opacity': 0.4 });
+  });
+
+  it('sets the fade from the slider and keeps it for the next visit', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    const slider = /** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]'));
+    slider.value = '70';
+    slider.dispatchEvent(new Event('input'));
+    expect(layer(map, 'storm-fade').paint['fill-opacity']).toBe(0.7);
+    expect(self.localStorage.getItem(core.FADE_KEY)).toBe('70');
+  });
+
+  it('opens at the kept fade', () => {
+    self.localStorage.setItem(core.FADE_KEY, '0');
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(layer(map, 'storm-fade').paint['fill-opacity']).toBe(0);
+    expect(/** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]')).value).toBe('0');
+  });
+
+  it('filters the dots to the day storm_days.js shows', () => {
+    const map = core.init(document);
+    root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+    expect(map.filters['storm-dots']).toBeUndefined(); // not loaded yet
+    root().setAttribute('data-shown-day', DAYS[1]);
+    map.fire('style.load');
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[1]]);
+    root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[0] } }));
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
+  });
+
+  it('frames the points again on reset', () => {
+    const map = core.init(document);
+    document.querySelector('[data-storm-map-reset]').dispatchEvent(new MouseEvent('click'));
+    expect(map.camera).toEqual([['fitBounds', BOUNDS, { padding: core.FIT_PADDING }]]);
+  });
+});

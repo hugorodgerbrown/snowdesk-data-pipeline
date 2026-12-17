@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <!-- The resort picker: opened by reconfiguring a widget, and from
+             the launcher icon to change the resort of every widget. -->
+        <activity
+            android:name=".ConfigActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- A widget tap's refresh: invisible, out of recents and of the
+             picker's task, so it never brings the app to the front. -->
+        <activity
+            android:name=".RefreshActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <receiver
+            android:name=".SnowdeskWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/snowdesk_widget_info" />
+        </receiver>
+
+        <!-- The day-to-day danger widget (SNOW-1683): the same app, picker and
+             hourly refresh; a widget kind of its own so its size range can be
+             2–3 cells by 1 row without opening narrow sizes to the main one. -->
+        <receiver
+            android:name=".DangerDaysWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_danger_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/danger_days_widget_info" />
+        </receiver>
+
+        <!-- The weather widget (SNOW-1686): one height, one day per cell. -->
+        <receiver
+            android:name=".WeatherDaysWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_weather_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_days_widget_info" />
+        </receiver>
+
+        <!-- The temperature widget (SNOW-1685): Top, Mid and Base. -->
+        <receiver
+            android:name=".TemperatureWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_temperature_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/temperature_widget_info" />
+        </receiver>
+
+        <!-- The freezing level widget (SNOW-1684): the 0° level through the day. -->
+        <receiver
+            android:name=".FreezingLevelWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_freezing_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/freezing_level_widget_info" />
+        </receiver>
+    </application>
+</manifest>

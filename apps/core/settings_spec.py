@@ -288,7 +288,11 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         validator=absolute_url,
         note="Pin back to the pre-2026/27 SLF export; empty uses the live URL",
     ),
-    SettingSpec("ALBINA_API_BASE_URL", validator=absolute_url, note="ALBINA CDN base"),
+    SettingSpec(
+        "ALBINA_API_BASE_URL",
+        validator=absolute_url,
+        note="ALBINA EAWS feed base (static.avalanche.report/eaws_bulletins)",
+    ),
     SettingSpec(
         "ALBINA_API_LOCAL_MIRROR_URL",
         validator=local_mirror_url,
@@ -438,6 +442,16 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
     SettingSpec(
         "SUUNTO_ROUTE_ACTIVITY_IDS",
         note="Suunto activity ids for an imported route; empty lets Suunto choose",
+    ),
+    # SNOW-1652: Suunto workouts arrive as trips.
+    SettingSpec(
+        "SUUNTO_NOTIFICATION_SECRET",
+        secret=True,
+        note="signs Suunto's workout webhooks; empty refuses every one",
+    ),
+    SettingSpec(
+        "SUUNTO_WORKOUT_ACTIVITY_IDS",
+        note="Suunto activity ids that arrive as trips; default the five snow sports",
     ),
     SettingSpec(
         "SUUNTO_API_BASE_URL",

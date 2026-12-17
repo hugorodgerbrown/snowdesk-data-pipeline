@@ -62,6 +62,11 @@ logger = logging.getLogger(__name__)
 class Command(RegisteredCommand):
     """Recompute basemap_download on every MicroRegion. Read-only unless --commit."""
 
+    # Offered to the ops MCP server's run_command (apps.core.remote_commands),
+    # so a release can name it as a Deploy-Step (SNOW-1674). Offline geometry
+    # over ~1,500 regions: it finishes in well under a minute.
+    mcp_runnable = True
+
     help = (
         "Precompute per-region offline-basemap tile coverage "
         "(apps.regions.services.basemap_tiles) on MicroRegion. "

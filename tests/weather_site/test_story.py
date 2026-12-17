@@ -2,12 +2,14 @@
 tests/weather_site/test_story.py — one run, summarised (SNOW-1655).
 
 The run picked by default, the per-country day summaries, storm totals
-and the order storms are told in.
+and the order storms are told in. SNOW-1664: the day's median high and
+highest freezing level, nulls left out, under a new cache key.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from typing import Any
 
 import pytest
 
@@ -142,6 +144,25 @@ class TestLoadStory:
             None,
         )
 
+    def test_highs_are_medians(self, build_run: BuildRun) -> None:
+        """The day's median high and highest freezing level (SNOW-1664)."""
+        build_run({1: [5.0] * 3}, temperature_max={1: 3.0}, freezing_max={1: 2800.0})
+        friday = load_story(RUN).countries[0].days[1]
+        assert (friday.temperature_max_c, friday.freezing_max_m) == (3.0, 2800.0)
+
+    def test_highs_leave_out_missing_values(self) -> None:
+        """A point with no high is skipped, not read as zero (SNOW-1664)."""
+        point = story_module.Point(46.5, 8.0, 2250.0, "CH")
+        rows = [
+            (point, ForecastRecord(temperature_max_c=t, freezing_level_max_m=f))
+            for t, f in ((None, None), (1.0, 2400.0), (4.0, 3000.0), (None, None))
+        ]
+        summary = summarise_day(FRIDAY, rows)
+        assert (summary.temperature_max_c, summary.freezing_max_m) == (1.0, 2400.0)
+        unknown = [(point, ForecastRecord())] * 2
+        empty = summarise_day(FRIDAY, unknown)
+        assert (empty.temperature_max_c, empty.freezing_max_m) == (None, None)
+
     def test_rain_share_leaves_out_points_missing_a_reading(self) -> None:
         """Only points with both rain and freezing level are judged."""
         point = story_module.Point(46.5, 8.0, 2250.0, "CH")
@@ -259,6 +280,27 @@ class TestCachedStory:
         assert built == [RUN]
         assert first.run == second.run == RUN
         assert second.snow == first.snow
+
+    def test_the_key_is_version_two(
+        self, build_run: BuildRun, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A story pickled before the highs were added is never read (SNOW-1664)."""
+        build_run({1: [5.0] * 2})
+        keys: list[str] = []
+
+        class Recording:
+            """A cache that remembers the keys it is asked for."""
+
+            def get(self, key: str) -> None:
+                """Miss, noting the key."""
+                keys.append(key)
+
+            def set(self, key: str, value: Any, timeout: int) -> None:
+                """Keep nothing."""
+
+        monkeypatch.setattr(story_module, "cache", Recording())
+        cached_story(RUN)
+        assert keys and keys[0].startswith("storm-story:v2:")
 
     def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
         """A fetch adding records, or a detector run, changes the story."""

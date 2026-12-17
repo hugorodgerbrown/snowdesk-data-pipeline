@@ -16,6 +16,16 @@ disable-model-invocation: true
 
 # Cut a Snowdesk release
 
+**Releases normally take one button press** (SNOW-1639). On Run workflow,
+[`staging-release.yml`](../../../.github/workflows/staging-release.yml) runs
+`bin/staging-smoke` and, on a pass, opens and merges the release PR
+(`bin/auto-release`; `docs/deployment.md` → "Automatic releases"). Run this
+skill only when that path is off or stuck: the release App secrets are
+missing, a run left a release PR open for a person, or Hugo asks for a
+release by hand. First check
+`gh run list --workflow staging-release.yml` and any open `Release v` PR, so
+you don't race an automatic release.
+
 A release is one pull request. `bin/cut-release --commit` opens it against
 `main`: a single signed commit bumping `VERSION` to the next ordinal, on a
 `release-vNN` branch, with every `SNOW-xx` ticket production has not yet seen
@@ -73,8 +83,9 @@ the ref checks and refuses on its own, but surface them before the preview.
   list (e.g. `Dependency audit (dev + npm)`, detection-only) does not block
   the release — mention it, do not stop on it. `gh run list --branch main`
   can miss the head SHA; read the check runs on the commit itself.
-- Run the staging check in `docs/deployment.md` → "Cutting a release" and
-  report its result with the preview. Hugo decides whether to ship.
+- Run the staging check in `docs/deployment.md` → "Cutting a release"
+  (`bin/staging-smoke <main's head sha>`) and report its result with the
+  preview. Hugo decides whether to ship.
 
 ### 2. Dry run and release preview
 

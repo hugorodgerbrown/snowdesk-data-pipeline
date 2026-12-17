@@ -21,7 +21,14 @@ trip_list (GET /trips/):
   every card and row opens the trip's own page (SNOW-1570), a plan and a
     trip, upcoming and past, and never the map;
   the example trip (SNOW-1604) is in no real reader's list, though they
-    have opened its link.
+    have opened its link;
+  SNOW-1652: a past row leads with the day while its name is the generated
+    one, else with its name (a renamed trip, a plan carrying its route's
+    name), then its figures, then "Suunto" and "near <place>"; the page's
+    query count does not grow with its past rows.
+  SNOW-1670: ?importing=<n>, which "Import old trips" lands here with,
+    shows "Importing n trips…" in the success toast, already shown; a junk
+    or out-of-range value shows nothing.
 
 Every date assertion runs under a frozen clock. "A trip dated today is
 upcoming" is a claim about a boundary, and a suite that crossed midnight
@@ -35,7 +42,9 @@ import re
 from unittest import mock
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from freezegun import freeze_time
@@ -47,11 +56,13 @@ from apps.trips.services.shares import mint_trip_share
 from tests.factories import (
     DRIFTING_TRACK,
     LocationFactory,
+    ResortFactory,
     RouteFactory,
     TripFactory,
     UserFactory,
     drifting_track_record,
 )
+from tests.suunto.factories import SuuntoImportedWorkoutFactory
 
 # 14 March 2026 is a Saturday, which is the day a trip is normally on.
 _TODAY = "2026-03-14T09:00:00+00:00"
@@ -453,6 +464,40 @@ class TestTripCreatedLanding:
 
 @freeze_time(_TODAY)
 @pytest.mark.django_db
+class TestTripImportingLanding:
+    """?importing=<n>, which suunto:older_import redirects here with (SNOW-1670)."""
+
+    def _toast(self, client: Client, query: str) -> str:
+        """Return the success toast's markup on the list at ``query``."""
+        client.force_login(UserFactory.create())
+        html = client.get(f"{reverse('trips:list')}{query}").content.decode()
+        return html.split('id="trip-toast-success"')[1].split("</div>")[0]
+
+    def test_says_the_trips_are_coming(self, client: Client) -> None:
+        toast = self._toast(client, "?importing=2")
+
+        assert (
+            "Importing 2 trips. They appear in Your trips in a minute or two." in toast
+        )
+        assert "hidden" not in toast.split(">")[0]
+
+    def test_one_trip_is_singular(self, client: Client) -> None:
+        toast = self._toast(client, "?importing=1")
+
+        assert "Importing 1 trip. It appears in Your trips in a minute or two." in toast
+
+    @pytest.mark.parametrize("value", ["", "two", "0", "-3", "51", "2.5"])
+    def test_a_junk_or_out_of_range_value_shows_nothing(
+        self, client: Client, value: str
+    ) -> None:
+        toast = self._toast(client, f"?importing={value}")
+
+        assert "Importing" not in toast
+        assert "hidden" in toast.split(">")[0]
+
+
+@freeze_time(_TODAY)
+@pytest.mark.django_db
 class TestTripListShareControl:
     """The Share button on a row — the reason creating lands here."""
 
@@ -669,7 +714,7 @@ class TestTripCardContents:
 
         html = client.get(reverse("trips:list")).content.decode()
 
-        assert "0.1km · 40m" in html
+        assert "0.1km · 40m ↑" in html
         assert "200m" not in html
 
     def test_the_new_trip_link_points_at_the_routes_panel(self, client: Client) -> None:
@@ -874,3 +919,104 @@ class TestFigureSpelling:
         assert "1340m" in html
         assert "1,340" not in html
         assert "12.4 km" not in html
+
+
+def _past_row(html: str, uuid: object) -> str:
+    """Return the text of the past row linking to ``uuid``, tags stripped."""
+    match = re.search(
+        r'<a\s+href="/trips/%s/"[^>]*data-testid="trip-past-row"[^>]*>(.*?)</a>' % uuid,
+        html,
+        re.S,
+    )
+    assert match, "no past row for that trip"
+    return " ".join(re.sub(r"<[^>]+>", " ", match.group(1)).split())
+
+
+@freeze_time(_TODAY)
+@pytest.mark.django_db
+class TestPastRowDayFirst:
+    """SNOW-1652: the day, its figures, then "Suunto · near <place>"."""
+
+    def test_a_suunto_tour_reads_day_figures_watch_and_place(
+        self, client: Client
+    ) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        tour = TripFactory.create(
+            tour=True,
+            name="Verbier · Fri 13 Mar",
+            distance_m=9800.0,
+            ascent_m=1240.0,
+            descent_m=1240.0,
+            slope_samples=None,
+            duration=datetime.timedelta(hours=4, minutes=40),
+        )
+        SuuntoImportedWorkoutFactory.create(user=tour.created_by, trip=tour)
+        client.force_login(tour.created_by)
+
+        html = client.get(reverse("trips:list")).content.decode()
+
+        assert _past_row(html, tour.uuid) == (
+            "Fri 13 Mar 9.8km · 1240m ↑ · 4h40m Suunto · near Verbier"
+        )
+
+    def test_a_renamed_trip_leads_with_its_name_and_keeps_the_day(
+        self, client: Client
+    ) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        tour = TripFactory.create(tour=True, name="Dawn patrol")
+        client.force_login(tour.created_by)
+
+        row = _past_row(client.get(reverse("trips:list")).content.decode(), tour.uuid)
+
+        assert row.startswith("Dawn patrol ")
+        assert "Fri 13 Mar · near Verbier" in row
+        assert "Suunto" not in row
+
+    def test_a_plan_with_its_routes_name_leads_with_that_name(
+        self, client: Client
+    ) -> None:
+        plan = TripFactory.create(
+            date=datetime.date(2026, 3, 1), name="", route_name="Mont Fort"
+        )
+        client.force_login(plan.created_by)
+
+        row = _past_row(client.get(reverse("trips:list")).content.decode(), plan.uuid)
+
+        assert row.startswith("Mont Fort ")
+        assert "Sun 1 Mar" in row
+
+    def test_a_part_that_is_not_known_is_left_out(self, client: Client) -> None:
+        trip = TripFactory.create(
+            date=datetime.date(2026, 3, 1),
+            ascent_m=None,
+            descent_m=None,
+            slope_samples=None,
+            duration=None,
+            distance_m=5000.0,
+        )
+        client.force_login(trip.created_by)
+
+        html = client.get(reverse("trips:list")).content.decode()
+        figures = re.search(
+            r'data-testid="trip-past-figures"[^>]*>(.*?)</span>', html, re.S
+        )
+
+        assert figures and figures.group(1).strip() == "5.0km"
+
+    def test_the_query_count_does_not_grow_with_the_rows(self, client: Client) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        reader = UserFactory.create()
+        for _ in range(2):
+            tour = TripFactory.create(tour=True, created_by=reader)
+            SuuntoImportedWorkoutFactory.create(user=reader, trip=tour)
+        client.force_login(reader)
+        with CaptureQueriesContext(connection) as few:
+            client.get(reverse("trips:list"))
+        for _ in range(3):
+            tour = TripFactory.create(tour=True, created_by=reader)
+            SuuntoImportedWorkoutFactory.create(user=reader, trip=tour)
+
+        with CaptureQueriesContext(connection) as more:
+            client.get(reverse("trips:list"))
+
+        assert len(more) == len(few)

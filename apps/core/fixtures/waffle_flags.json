@@ -51,6 +51,11 @@
       "name": "suunto_route_sync",
       "note": "Gates sending a route to a Suunto watch (SNOW-1535): the route menu's Send to Suunto / Connect Suunto item, Settings' Connected devices group and every /suunto/ endpoint (404 outside the flag). Separate from route_drawing, which still gates Download GPX alone. Superusers only until the Suunto partner credentials are live; a new environment without SUUNTO_* settings stays dark.",
       "superusers": true
+    },
+    {
+      "name": "suunto_workout_import",
+      "note": "Gates bringing Suunto workouts in as trips (SNOW-1652): the Bring in my tours switch under Settings' Suunto row, its toggle endpoint, and the import task, checked against the connection's user. The webhook endpoint is not flag-gated (it has no request user) and is inert for anyone without the switch on. Separate from suunto_route_sync, which gates the connection itself. Superusers only until the activity ids and the notification secret are live.",
+      "superusers": true
     }
   ]
 }

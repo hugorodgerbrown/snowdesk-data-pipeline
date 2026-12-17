@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-09
+last-reviewed: 2026-12-14
 ---
 
 # Management commands
@@ -272,6 +272,7 @@ worker logs.
 | Request-log retention | `purge_request_logs --commit` | `30 3 * * *` (daily, 03:30 UTC) | Deletes `RequestLog` rows past the twelve-month retention window the Privacy Policy states (SNOW-775). Runs at :30 on an hour no fetch job uses, because it holds a delete transaction over a table the request path writes to. |
 | OAuth token purge | `purge_expired_oauth_tokens --commit` | `45 3 * * *` (daily, 03:45 UTC) | Deletes expired MCP OAuth tokens and authorization codes with django-oauth-toolkit's `clear_expired()` (SNOW-1193). A connected Claude refreshing hourly writes two token rows an hour, and nothing else deletes them. |
 | Run-register prune | `prune_command_runs --commit` | `50 3 * * *` (daily, 03:50 UTC) | Marks `CommandRun` rows a killed process left `RUNNING` for over six hours as `INTERRUPTED`, and deletes `SCHEDULER` runs older than 90 days (SNOW-1189). Every other run is kept for good. |
+| Suunto workout catch-up | `import_suunto_workouts --commit` | `30 6 * * *` (daily, 06:30 UTC) | Lists the last week of workouts for each connection with "Import new trips" on and enqueues one `import_suunto_workout` task per snow workout the ledger lacks (SNOW-1652). The webhook brings most in within minutes; this sweeps up any notification that was missed. Deploys switched off (`schedule_import_suunto_workouts`) ([why](decisions/suunto-workouts-arrive-by-webhook-with-a-daily-catch-up.md)). |
 | what3words fill | `fill_what3words --commit` | `0 4 * * *` (daily, 04:00 UTC) | Converts each `Location` still without a three word address (SNOW-881). Sweeps up rows no mint-time fill covers — a field observation's location, and any row where a conversion failed. A clean no-op when `WHAT3WORDS_API_KEY` is unset, which is what lets it be registered unconditionally. Only enqueues since SNOW-1398, one task per location. Daily because the estate grows with user activity rather than the clock. |
 | Slope-sample reconcile | `backfill_route_slope_samples --commit`, then `backfill_trip_slope_samples --commit` | `30 4 * * *` (daily, 04:30 UTC) | The safety net for a terrain-sampling task that was never queued (SNOW-1228). Upload, trip creation and trip edits enqueue sampling after their row has committed, and an enqueue failure there is logged rather than raised — the user's route or trip exists, so a 500 would be a lie — which leaves `slope_samples` null. Both commands select exactly those rows. Deliberately uncapped (SNOW-1243): the commands walk newest-first and leave an unsampleable row (a route outside terrain coverage) eligible, so a `--limit` would let those rows crowd out older ones whose enqueue really failed. Since SNOW-1398 both only enqueue, one task per row, paced on the tile origin's shared slot; a row whose task is still waiting is not enqueued again. The trip pass still runs when the route pass fails, and the first failure is re-raised afterwards. SAC tours are walked by the service instead, in `render_ski_tours` (SNOW-1316). |
 | Storm grid fetch | `fetch_storm_grid --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per storm-grid point; each fetches the point's week of hourly forecast in UTC and keeps one `ForecastRecord` per day with the wind at 700 and 250 hPa (SNOW-1641). Paced on the shared `open-meteo` slot and breaker, done before the 06:00 `fetch_weather`. A no-op until `generate_storm_grid --commit` has made the grid. Switch `schedule_fetch_storm_grid`. |
@@ -530,9 +531,11 @@ The operator workflow for a fixture change is therefore:
    `build_austria_fixture --commit`, `build_italy_fixture --commit`, or
    `build_france_fixture --commit`).
 3. Commit and push.
-4. Run `loaddata` against the target environment **by hand**, then re-run
-   `link_region_centroid_locations --commit` to restore the centroid links
-   the reload cleared. (Resort pins are not fixture data and are untouched;
+4. Run `load_region_fixtures <CC>… --commit` against the target environment
+   (below). It runs `loaddata` and then `link_region_centroid_locations
+   --commit` in one go, restoring the centroid links the reload cleared, and
+   the ops MCP server's `run_command` can start it, so a release can name it
+   as a `Deploy-Step:`. (Resort pins are not fixture data and are untouched;
    `link_resort_locations --commit` is only the one-time SNOW-1144
    backfill.)
    The full sequence is in
@@ -540,6 +543,22 @@ The operator workflow for a fixture change is therefore:
 
 `loaddata` is idempotent by primary key and deletes no orphans, so
 re-running it is safe — the hazard is the columns it resets, not repetition.
+
+### `load_region_fixtures` — reload region fixtures, then relink centroids
+
+SNOW-1674. Loads `apps/regions/fixtures/eaws_<CC>.json` for each country
+named (`CH`, `AT`, `FR`, `IT`; none means all four), then runs
+`link_region_centroid_locations --commit`, because `loaddata` resets every
+centroid link it touches. A dry run (the default) reads each fixture and
+prints its object count per model; `--commit` loads and relinks. Tallies
+`fixtures` and `objects`. Exits non-zero when the relink fails.
+`mcp_runnable`: four fixtures load in under a minute. Exempt from rule 5:
+the unit of work is a fixture file, not a queryset row.
+
+```bash
+uv run python manage.py load_region_fixtures                 # preview all four
+uv run python manage.py load_region_fixtures AT IT --commit  # reload and relink
+```
 
 **Resorts are not a fixture at all.** They are described by one file,
 `apps/regions/data/resorts.tsv`, applied by `import_resorts` and written
@@ -641,7 +660,9 @@ uv run python manage.py compute_basemap_download
 uv run python manage.py compute_basemap_download --commit
 ```
 
-Read-only by default; `--commit` is the only flag.
+Read-only by default; `--commit` is the only flag. `mcp_runnable` (SNOW-1674):
+offline geometry over ~1,500 regions, done in well under a minute, so a
+release can name it as a `Deploy-Step:`.
 
 ### `export_supported_area` — the 3-D elevation copy's coverage as GeoJSON
 
@@ -1454,6 +1475,28 @@ time it runs is kept. `mcp_runnable`.
 ```bash
 uv run python manage.py prune_orphan_locations           # preview
 uv run python manage.py prune_orphan_locations --commit  # enqueue the deletes
+```
+
+### `import_suunto_workouts` — bring in the Suunto workouts the webhook missed
+
+SNOW-1652. Walks every `SuuntoConnection` with `import_enabled` (newest
+first, `iterate_rows`), skips a reader outside the `suunto_workout_import`
+flag, lists their workouts since the later of `import_since` and a week
+ago (`GET /v3/workouts`, 50 a page) and keeps each snow workout
+(`SUUNTO_WORKOUT_ACTIVITY_IDS`) the `SuuntoImportedWorkout` ledger lacks.
+With `--commit` it enqueues one `import_suunto_workout` per workout
+through `enqueue_each`, paced at Suunto (`SUUNTO_PACE_S`); each task
+downloads the FIT and writes the recorded trip. Without `--commit` it
+lists and reports only: an expired or unreadable token is skipped rather
+than refreshed, so a read-only run writes nothing. `mcp_runnable`.
+Tallies `connections_listed`, `connections_skipped`, `connections_failed`,
+`enqueued`, `already_queued`, `failed`; a connection that could not be
+listed or a task that failed exits non-zero
+([why](decisions/suunto-workouts-arrive-by-webhook-with-a-daily-catch-up.md)).
+
+```bash
+uv run python manage.py import_suunto_workouts            # preview
+uv run python manage.py import_suunto_workouts --commit   # enqueue the imports
 ```
 
 ### `fill_what3words` — give every Location its three word address

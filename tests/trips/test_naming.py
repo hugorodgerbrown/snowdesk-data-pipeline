@@ -12,6 +12,16 @@ trip_name:
 plan_again_name (SNOW-1584):
   a trip still carrying its generated name gives the place alone;
   a name the user typed is kept.
+
+has_generated_name (SNOW-1652):
+  the name trip_name wrote is generated;
+  a typed name, and a plan carrying its route's name, are not;
+  a trip with no label is not.
+
+PlaceNames (SNOW-1652):
+  the nearest resort, else the first region, else "";
+  its title test agrees with has_generated_name;
+  a page of trips costs two queries however many trips it holds.
 """
 
 from __future__ import annotations
@@ -19,10 +29,14 @@ from __future__ import annotations
 import datetime
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.trips.services.trip_naming import (
     NAMING_RADIUS_KM,
+    PlaceNames,
     first_region_name,
+    has_generated_name,
     nearest_resort_name,
     plan_again_name,
     trip_name,
@@ -107,3 +121,92 @@ class TestPlanAgainName:
         trip = TripFactory.create(name="", route_name="Pigne")
 
         assert plan_again_name(trip) == "Pigne"
+
+
+@pytest.mark.django_db
+class TestHasGeneratedName:
+    """SNOW-1652: whether a trip still carries its place-and-date name."""
+
+    def test_the_name_trip_name_wrote_is_generated(self) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        trip = TripFactory.create(
+            tour=True,
+            date=_DAY,
+            bounds=_BOUNDS,
+            crossed_regions=[],
+            name="Verbier · Fri 13 Mar",
+        )
+
+        assert has_generated_name(trip)
+
+    def test_a_typed_name_is_not(self) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        trip = TripFactory.create(
+            tour=True, date=_DAY, bounds=_BOUNDS, name="Dawn patrol"
+        )
+
+        assert not has_generated_name(trip)
+
+    def test_a_plan_with_its_routes_name_is_not(self) -> None:
+        trip = TripFactory.create(date=_DAY, name="", route_name="Mont Fort")
+
+        assert not has_generated_name(trip)
+
+    def test_no_label_is_not(self) -> None:
+        trip = TripFactory.create(date=_DAY, name="", route_name="")
+
+        assert not has_generated_name(trip)
+
+    def test_a_given_place_is_used(self) -> None:
+        """The caller's place stands in for the lookup."""
+        trip = TripFactory.create(date=_DAY, name="Bruson · Fri 13 Mar")
+
+        assert has_generated_name(trip, "Bruson")
+        assert not has_generated_name(trip, "Verbier")
+
+
+@pytest.mark.django_db
+class TestPlaceNames:
+    """SNOW-1652: the places of a page of trips, read once."""
+
+    def test_the_nearest_resort_then_the_region_then_nothing(self) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        region = MicroRegionFactory.create(name="Val de Bagnes")
+        near = TripFactory.create(bounds=_BOUNDS, crossed_regions=[])
+        far = TripFactory.create(
+            bounds=[9.0, 47.0, 9.1, 47.1], crossed_regions=[region.region_id]
+        )
+        nowhere = TripFactory.create(bounds=[9.0, 47.0, 9.1, 47.1], crossed_regions=[])
+
+        places = PlaceNames([near, far, nowhere])
+
+        assert places.place_of(near) == "Verbier"
+        assert places.place_of(far) == "Val de Bagnes"
+        assert places.place_of(nowhere) == ""
+
+    def test_its_title_test_agrees_with_has_generated_name(self) -> None:
+        trip = TripFactory.create(
+            date=_DAY,
+            bounds=[9.0, 47.0, 9.1, 47.1],
+            crossed_regions=[],
+            name="Trip · Fri 13 Mar",
+        )
+
+        assert PlaceNames([trip]).has_generated_name(trip)
+        assert has_generated_name(trip)
+
+    def test_a_page_costs_two_queries_however_long(self) -> None:
+        ResortFactory.create(name="Verbier", geocoded=True)
+        region = MicroRegionFactory.create(name="Val de Bagnes")
+        trips = [
+            TripFactory.create(bounds=_BOUNDS, crossed_regions=[region.region_id])
+            for _ in range(5)
+        ]
+
+        with CaptureQueriesContext(connection) as queries:
+            places = PlaceNames(trips)
+            for trip in trips:
+                places.place_of(trip)
+                places.has_generated_name(trip)
+
+        assert len(queries) == 2

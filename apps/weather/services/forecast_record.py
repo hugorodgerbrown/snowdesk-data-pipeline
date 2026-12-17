@@ -8,13 +8,14 @@ storm's lead time and persistence after the fact:
 
   summarise_hours(day, hours)
       Pure: one day's hours reduced to the record's scalars, including the
-      700 and 250 hPa winds where the hours carry them (SNOW-1641). Shared
-      by both kinds of record.
+      700 and 250 hPa winds where the hours carry them (SNOW-1641) and the
+      day's high temperature and highest freezing level (SNOW-1664).
+      Shared by both kinds of record.
 
   summarise_day(row)
       Pure: one ``Weather`` row's day reduced to the record's scalars —
       ``summarise_hours`` over its hourly series, with snowfall, minimum
-      temperature and gust read from the row's daily fields.
+      and maximum temperature and gust read from the row's daily fields.
 
   record_forecast(location, applied_rows)
       Write (or refine) one ``ForecastRecord`` per day the fetch just
@@ -54,8 +55,8 @@ from: a null daily field, a null ``hourly`` block, or no hour with the
 inputs it needs. Partial hours use only the hours that have them.
 
 **The grid's day is a UTC day** (SNOW-1641). Its forecast is asked for in
-UTC, and every daily figure, snowfall, minimum temperature and gust
-included, is derived from that day's hours: snowfall is their sum. A day
+UTC, and every daily figure, snowfall, minimum and maximum temperature
+and gust included, is derived from that day's hours: snowfall is their sum. A day
 with no hours writes no record. The pressure-level winds are the day's
 strongest speed and its speed-weighted main direction, as at 10 m.
 
@@ -107,6 +108,8 @@ class DaySummary:
     wind_direction_700_deg: float | None = None
     wind_speed_250_kmh: float | None = None
     wind_direction_250_deg: float | None = None
+    temperature_max_c: float | None = None
+    freezing_level_max_m: float | None = None
 
 
 # The days a grid point's run covers: today and the six after it.
@@ -222,8 +225,9 @@ def summarise_hours(day: datetime.date, hours: Iterable[Hour]) -> DaySummary:
 
     Only the hours whose ``time`` falls on ``day``, in the offset they carry,
     are read, so a grid point's whole week can be passed one day at a time.
-    Snowfall is the hours' sum, rounded to 2 dp; the minimum temperature,
-    the strongest gust and the lowest freezing level are the hours'; each
+    Snowfall is the hours' sum, rounded to 2 dp; the minimum and maximum
+    temperature, the strongest gust and the lowest and highest freezing
+    level are the hours'; each
     wind's speed is the strongest and its direction the speed-weighted
     vector mean. An hour missing a variable is skipped for that variable.
 
@@ -254,6 +258,8 @@ def summarise_hours(day: datetime.date, hours: Iterable[Hour]) -> DaySummary:
         wind_direction_250_deg=_wind_direction(
             today, "wind_direction_250hpa", "wind_speed_250hpa"
         ),
+        temperature_max_c=max(temperatures) if temperatures else None,
+        freezing_level_max_m=_max(today, "freezing_level_height"),
     )
 
 
@@ -262,7 +268,9 @@ def summarise_day(row: Weather) -> DaySummary:
 
     ``summarise_hours`` over the row's hourly series, except that snowfall,
     the minimum temperature and the strongest gust are the row's own daily
-    fields, as they have been since SNOW-1640. A resort's hours carry no
+    fields, as they have been since SNOW-1640, and so is the maximum
+    temperature (SNOW-1664). The highest freezing level, like the lowest,
+    comes from the hours. A resort's hours carry no
     pressure-level wind, so those four stay None.
 
     Args:
@@ -276,6 +284,7 @@ def summarise_day(row: Weather) -> DaySummary:
         summarise_hours(row.observed_on, _hours(row.hourly)),
         snowfall_cm=row.snowfall_sum,
         temperature_min_c=row.temperature_2m_min,
+        temperature_max_c=row.temperature_2m_max,
         gust_max_kmh=row.wind_gusts_10m_max,
     )
 

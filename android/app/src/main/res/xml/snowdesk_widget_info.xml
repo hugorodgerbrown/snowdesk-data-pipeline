@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Retired (SNOW-1688): hidden from the picker; a placed one shows a note
+     naming the four widgets that replace it.
+     It was one resizable widget in four sizes (SNOW-1682): 1 row is the strip,
+     2 rows today, 3 rows every height, 4 rows the week. The launcher keeps
+     it 4–5 cells wide (minResizeWidth: 3 cells is under 250 dp) and 1–4 rows
+     tall (maxResizeHeight: 5 rows on a Pixel 9 is over 340 dp), so it can't
+     be dragged into a narrow or very tall shape nobody designed for.
+     targetCell* are Android 12+; minWidth/minHeight cover older launchers. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="info.snowdesk.widget.ConfigActivity"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_loading"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeHeight="340dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable|configuration_optional|hide_from_picker"
+    android:previewLayout="@layout/widget_preview" />

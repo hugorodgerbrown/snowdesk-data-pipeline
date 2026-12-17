@@ -1,9 +1,10 @@
 """
 apps/bulletins/services/albina_fetcher.py — The ALBINA pipeline, app side.
 
-Since SNOW-1249 the walk across the ALBINA CDN — every (date, region) slot at::
+Since SNOW-1249 the walk across the ALBINA EAWS feed — every (date, region)
+slot at::
 
-    {base}/{date}/{date}_{region}_en_CAAMLv6.json
+    {base}/{date}/{date}-{region}.json
 
 with a 404 read as "no bulletin for this slot" and a bulletin spanning
 regions yielded once — is ``apps.ingest.public.fetch_bulletins("ALBINA",

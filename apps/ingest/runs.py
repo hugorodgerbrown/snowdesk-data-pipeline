@@ -396,9 +396,15 @@ def iter_albina(
     A bulletin covering several regions is published in each region's
     file; it is yielded the first time and counted as a duplicate after.
 
+    The EAWS feed files a bulletin under the date it is valid for, so the
+    evening bulletin issued on ``end`` for the next day sits in the file
+    dated ``end + 1``. The walk visits that extra date too; the
+    ``issued_at`` window still decides what is kept (SNOW-1458).
+
     Args:
         start: First date to visit.
-        end: Last date to visit.
+        end: Last date of the window; the file for the day after is
+            visited too.
         regions: ALBINA region codes; ``ALBINA_REGIONS`` when ``None``.
         base_url: Override for the CDN base URL.
         delay: Seconds to sleep between requests.
@@ -419,7 +425,8 @@ def iter_albina(
     stats = stats if stats is not None else FetchStats()
     seen_ids: set[str] = set()
     current = start
-    while current <= end:
+    last_file_date = end + _ONE_DAY
+    while current <= last_file_date:
         for region in resolved_regions:
             if delay > 0 and stats.requests > 0:
                 time.sleep(delay)

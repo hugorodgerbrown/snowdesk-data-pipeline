@@ -96,6 +96,12 @@ pre-loaded with the recurring data-pipeline jobs:
   days ahead in the morning's grid run, country by country, and records
   them for staff; nothing is sent. After the 05:30 grid fetch and the 06:00
   ``fetch_weather`` run whose resort records it counts. Database-only.
+- **import_suunto_workouts** — fires at 06:30 UTC, running
+  ``import_suunto_workouts --commit`` (SNOW-1652). The daily catch-up on
+  Suunto workout webhooks that never arrived: lists each enabled
+  connection's last week of workouts and enqueues an import for each snow
+  workout the ledger lacks. Off the hour, clear of the 06:00
+  ``fetch_weather`` run. A no-op until a reader has the switch on.
 - **check_resort_locations** — fires at 05:00 UTC, running
   ``link_resort_locations --check``. The only job here that writes nothing:
   it asks whether any geocoded resort has no ``ResortLocation``, which means
@@ -459,6 +465,12 @@ def _run_render_ski_tours() -> None:
     run_command_in_child("render_ski_tours", "--commit")
 
 
+def _run_import_suunto_workouts() -> None:
+    """Invoke ``import_suunto_workouts`` to catch up on missed webhooks."""
+    logger.info("schedule: firing import_suunto_workouts")
+    run_command_in_child("import_suunto_workouts", "--commit")
+
+
 def _run_check_resort_locations() -> None:
     """Invoke ``link_resort_locations --check`` to detect unlinked resorts.
 
@@ -561,6 +573,8 @@ def build_scheduler() -> BlockingScheduler:
             Cron: ``hour=4`` (once a day, off the fetch hours).
         ``reconcile_slope_samples``
             Cron: ``hour=4, minute=30`` (once a day, SNOW-1228).
+        ``import_suunto_workouts``
+            Cron: ``hour=6, minute=30`` (once a day, SNOW-1652).
         ``check_resort_locations``
             Cron: ``hour=5`` (once a day; read-only detector, SNOW-885).
         ``render_ski_tours``
@@ -680,6 +694,15 @@ def build_scheduler() -> BlockingScheduler:
         switched("reconcile_slope_samples", _run_reconcile_slope_samples),
         trigger=CronTrigger(hour=4, minute=30, timezone="UTC"),
         id="reconcile_slope_samples",
+        **_common,
+    )
+
+    # SNOW-1652: the Suunto catch-up, once a day, clear of the 06:00
+    # fetch_weather run. The webhook does the work; this finds what it missed.
+    scheduler.add_job(
+        switched("import_suunto_workouts", _run_import_suunto_workouts),
+        trigger=CronTrigger(hour=6, minute=30, timezone="UTC"),
+        id="import_suunto_workouts",
         **_common,
     )
 

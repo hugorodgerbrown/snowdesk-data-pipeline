@@ -144,7 +144,13 @@ of the OAuth flow from a cloud session would be.
 
 | Allow | Hosts actually used | Status 2026-12-09 |
 |---|---|---|
-| `suunto.com`, `*.suunto.com` | `cloudapi.suunto.com` (`SUUNTO_API_BASE_URL`, route import), `cloudapi-oauth.suunto.com` (`SUUNTO_AUTH_BASE_URL`, authorize / token / deauthorize), `apizone.suunto.com` (the partner docs) | `cloudapi.` open; `cloudapi-oauth.` blocked (403 at the proxy); `apizone.` blocked when the scope was written |
+| `suunto.com`, `*.suunto.com` | `cloudapi.suunto.com` (`SUUNTO_API_BASE_URL`, route import; since SNOW-1652 also `GET /v3/workouts` and `GET /v3/workouts/{key}/fit` for the workout import), `cloudapi-oauth.suunto.com` (`SUUNTO_AUTH_BASE_URL`, authorize / token / deauthorize), `apizone.suunto.com` (the partner docs) | `cloudapi.` open; `cloudapi-oauth.` blocked (403 at the proxy); `apizone.` blocked when the scope was written |
+
+The workout import (SNOW-1652) is also called INTO: Suunto POSTs
+`WORKOUT_CREATED` notifications to `/suunto/webhook/` on the deployed
+host. That is inbound, so no allowlist entry covers it; the partner
+profile on apizone.suunto.com holds the notification URL and the secret
+that `SUUNTO_NOTIFICATION_SECRET` must match on staging and production.
 
 ### Basemaps and map overlays
 
@@ -403,6 +409,16 @@ because git traffic goes through the session's own git proxy.
 Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
+
+## Requested — 2026-12-13 (competitor-scan routine)
+
+Failed with `getaddrinfo ENOTFOUND` (outside the allowed domains), not a
+site's own 403.
+
+- `no.linkedin.com` — Norwegian LinkedIn profile carrying the unconfirmed
+  report that Skida has a new CEO. Add `linkedin.com` and `*.linkedin.com`.
+  LinkedIn walls most profile content behind a login, so even once allowed
+  a fetch may return little; low priority.
 
 ## Requested — 2026-12-06 (competitor-scan routine)
 

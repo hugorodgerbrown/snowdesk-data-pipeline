@@ -46,6 +46,13 @@ attach_recording / attach_pending_recording (SNOW-1568):
   Save then Add and Add then Save both leave the route linked to the target;
   the pending variant writes the stash and clears it;
   add_to_candidates is same-day, unrecorded and organised.
+  SNOW-1652: attach_recording moves the Suunto ledger row to the target;
+    add_to_offers lists, for a page of trips, each organised recorded
+    trip's same-day unrecorded plans, leaving out a trip Add to would
+    refuse; with_from_suunto marks the trips the ledger links.
+
+create_tour's after_create (SNOW-1652) runs inside the write with the
+saved tour, and a raise rolls the tour back.
 
 Trip notes and Upload GPX (SNOW-1563; no date gate, Hugo 2026-11-26):
   save_trip_notes (SNOW-1569) saves the notes and makes a plan a trip on
@@ -91,6 +98,7 @@ from apps.trips.services.trips import (
     RecordingTargetRefused,
     TripLimitReached,
     add_to_candidates,
+    add_to_offers,
     attach_pending_recording,
     attach_recording,
     create_tour,
@@ -103,6 +111,7 @@ from apps.trips.services.trips import (
     replace_trip_line,
     save_trip_notes,
     update_trip,
+    with_from_suunto,
 )
 from tests.factories import (
     LocationFactory,
@@ -112,6 +121,7 @@ from tests.factories import (
     TripFactory,
     UserFactory,
 )
+from tests.suunto.factories import SuuntoImportedWorkoutFactory
 
 _DATE = datetime.date(2026, 3, 14)
 _TIME = datetime.time(7, 30)
@@ -897,6 +907,27 @@ class TestCreateTour:
             TripParticipant.objects.count(),
         ) == before
 
+    def test_after_create_sees_the_saved_tour_inside_the_write(self) -> None:
+        """SNOW-1652: the callback gets the tour, its organiser row written."""
+        seen: list[tuple[int, bool]] = []
+
+        def _after(trip: Trip) -> None:
+            seen.append((trip.pk, trip.participants.exists()))
+
+        tour = create_tour(UserFactory.create(), self._parsed(), after_create=_after)
+        assert seen == [(tour.pk, True)]
+
+    def test_a_raising_after_create_rolls_the_tour_back(self) -> None:
+        """SNOW-1652: the callback's failure leaves no trip behind."""
+        before = (Trip.objects.count(), Location.objects.count())
+
+        def _after(trip: Trip) -> None:
+            raise RuntimeError("claim refused")
+
+        with pytest.raises(RuntimeError):
+            create_tour(UserFactory.create(), self._parsed(), after_create=_after)
+        assert (Trip.objects.count(), Location.objects.count()) == before
+
 
 @pytest.mark.django_db
 class TestPlanFromATour:
@@ -1562,3 +1593,58 @@ class TestAddToCandidates:
         TripFactory.create(date=day)
 
         assert list(add_to_candidates(user, day, exclude_pk=own.pk)) == [plan]
+
+
+@pytest.mark.django_db
+class TestSuuntoLedgerAndOffers:
+    """SNOW-1652: the ledger follows Add to; the menu's offers; the mark."""
+
+    def _pair(self) -> tuple[Trip, Trip]:
+        tour = TripFactory.create(tour=True)
+        plan = TripFactory.create(
+            created_by=tour.created_by, date=tour.date, name="Mont Fort"
+        )
+        return tour, plan
+
+    def test_attach_recording_keeps_the_ledger_link(self) -> None:
+        tour, plan = self._pair()
+        row = SuuntoImportedWorkoutFactory.create(user=tour.created_by, trip=tour)
+
+        attach_recording(tour.created_by, tour, plan)
+
+        row.refresh_from_db()
+        assert row.trip_id == plan.pk
+
+    def test_offers_each_same_day_plan(self) -> None:
+        tour, plan = self._pair()
+
+        offers = add_to_offers(tour.created_by, [tour, plan])
+
+        assert list(offers) == [tour.pk]
+        assert [target.pk for target in offers[tour.pk]] == [plan.pk]
+
+    def test_nothing_for_another_users_trip(self) -> None:
+        tour, _plan = self._pair()
+
+        assert add_to_offers(UserFactory.create(), [tour]) == {}
+
+    def test_nothing_without_a_plan_that_day(self) -> None:
+        tour = TripFactory.create(tour=True)
+
+        assert add_to_offers(tour.created_by, [tour]) == {}
+
+    def test_nothing_for_a_tour_holding_more(self) -> None:
+        tour, _plan = self._pair()
+        TripParticipant.objects.create(trip=tour, user=UserFactory.create())
+
+        assert add_to_offers(tour.created_by, [tour]) == {}
+
+    def test_with_from_suunto_marks_the_linked_trip(self) -> None:
+        tour, plan = self._pair()
+        SuuntoImportedWorkoutFactory.create(user=tour.created_by, trip=tour)
+
+        annotated = with_from_suunto(Trip.objects.filter(pk__in=[tour.pk, plan.pk]))
+        # The django-stubs plugin cannot see an annotation added by a helper.
+        marks = dict(annotated.values_list("pk", "from_suunto"))  # type: ignore[misc]
+
+        assert marks == {tour.pk: True, plan.pk: False}

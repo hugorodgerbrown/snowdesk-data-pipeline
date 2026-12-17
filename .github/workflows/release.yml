@@ -74,6 +74,27 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Computed release tag: $tag"
 
+      # SNOW-1639: the commands an operator runs after this deploy, from the
+      # DEPLOY_STEPS file bin/cut-release wrote into the release commit, so
+      # the GitHub Release carries them as the release PR does. A release
+      # that ships an automatic release PR has no person reading that PR, so
+      # this is where the steps are seen. A file with no steps (header only)
+      # adds nothing.
+      - name: Collect the post-deploy steps
+        run: |
+          steps=$(grep -v -e '^#' -e '^[[:space:]]*$' DEPLOY_STEPS 2>/dev/null || true)
+          : > "$RUNNER_TEMP/notes.md"
+          if [ -n "$steps" ]; then
+            {
+              echo "## Run after this deploys"
+              echo
+              echo "Once production is up, run each of these once:"
+              echo
+              printf '%s\n' "$steps" | sed 's/.*/- `&`/'
+            } > "$RUNNER_TEMP/notes.md"
+          fi
+          cat "$RUNNER_TEMP/notes.md"
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -81,4 +102,5 @@ jobs:
           gh release create "${{ steps.calver.outputs.tag }}" \
             --target "${{ github.sha }}" \
             --title "${{ steps.calver.outputs.tag }}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             --generate-notes

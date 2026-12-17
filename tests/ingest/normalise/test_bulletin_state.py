@@ -30,6 +30,9 @@ GOLDEN_FINGERPRINTS: dict[str, str] = {
     "albina/A-single-level": "85cd994f9890f5b7",
     "albina/B-elevation-band-split": "e3481bcca6b4e87c",
     "albina/C-split-day-multi-problem": "2c326188924bea6c",
+    # Added by SNOW-1458 and computed then, at RENDER_MODEL_VERSION 12.
+    "albina/D-salzburg-service": "7e083989c4fef4dc",
+    "albina/E-aineva-split-day-highlights": "36dc71f487291450",
     "meteofrance/A-single-level": "290af4803db19f49",
     "meteofrance/B-elevation-band-split": "4d14f15dc19a3757",
     "meteofrance/C-elevation-split-multi-problem": "745d83bf5f042c32",

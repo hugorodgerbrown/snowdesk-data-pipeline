@@ -2,7 +2,7 @@
 name: mcp-server
 description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
-last-reviewed: 2026-12-01
+last-reviewed: 2026-12-12
 ---
 
 # MCP server
@@ -820,11 +820,11 @@ writes below.
 | `deploy_steps_status` | Each step in the release's `DEPLOY_STEPS` (from its `Deploy-Step:` trailers) as `DONE`, `FAILED`, `DRY_RUN_ONLY`, `PENDING` or `UNKNOWN_COMMAND` on the release now deployed |
 | `build_info` | Git SHA, release, `released_at` (the `BUILT_AT` stamp `bin/build.sh` writes), `booted_at`, Python/Django, unapplied migrations |
 | `ingest_status` | Per provider: latest issue, hours since, target date; the last `fetch_bulletins` run; 24 h of `PipelineRun` by status, the summary counting `FAILED` and `PARTIAL` runs (a finished run with failed records, SNOW-1228) |
-| `bulletin_coverage` | Per provider, for a day: regions expected versus rated, and which are missing |
+| `bulletin_coverage` | Per provider, for a day: regions expected versus rated, and which are missing. A region split into finer ones is not expected (SNOW-1458) |
 | `task_queue_health` | `django_tasks_db` backlog by status, oldest waiting task, 24 h of failures (inline backends report no queue) |
 | `weather_freshness` | Active locations with today's `Weather` row, the last fetch time and the last `fetch_weather` run |
 | `storm_candidates` | The storms `detect_storms` found in the grid's recent daily runs (SNOW-1642), newest run first: country, run, first and last day, pattern, whether two runs confirmed it, "N of M resorts" and the avalanche regions; filtered by `country`, `confirmed_only` and `days` (runs back, default 7, max 90) |
-| `storm_grid_forecast` | One storm grid run's forecast for one day at every grid point (SNOW-1654): `columns` and one row per point (lat, lon, elevation, country, new snow, lowest freezing level, overnight low, gusts, 700 hPa wind direction and speed, rain), plus per country the points at `STORM_POINT_SNOW_CM` out of its grid points, the share `detect_storms` reads; `run` (default today), `day` (default the day after, up to six days on), `country`, `min_snow_cm` |
+| `storm_grid_forecast` | One storm grid run's forecast for one day at every grid point (SNOW-1654): `columns` and one row per point (lat, lon, elevation, country, new snow, lowest freezing level, overnight low, gusts, 700 hPa wind direction and speed, rain, then since SNOW-1664 the day's high and highest freezing level), plus per country the points at `STORM_POINT_SNOW_CM` out of its grid points, the share `detect_storms` reads; `run` (default today), `day` (default the day after, up to six days on), `country`, `min_snow_cm` |
 | `location_estate_health` | Location count by kind, and rows without elevation, without what3words, and orphaned (`LocationQuerySet.orphaned()`) |
 | `ingest_report` | What each scheduled feed pulled in over `window` (`1h`, `24h`, `7d`): per feed its state (ok, warn, red, off), figures, run strip, newest data and next run; the runs that changed something or failed; the task queue. The `/_ingest/` page's data ([`ingest-report.md`](ingest-report.md), SNOW-1423) |
 | `feature_flags` | Each waffle flag's live targeting, each switch's state and note, each sample's percent, drift from `apps/core/fixtures/waffle_flags.json`, and the last ten waffle changes from the admin log (`recent_changes`: who, when, why) |

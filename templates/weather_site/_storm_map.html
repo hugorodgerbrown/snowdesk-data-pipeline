@@ -1,21 +1,30 @@
 {% comment %}
-templates/weather_site/_storm_map.html — the storm grid map, every day of the run (SNOW-1655).
+templates/weather_site/_storm_map.html — the storm grid map, every day of the run (SNOW-1655, SNOW-1665).
 
-Every grid point as a dot coloured by the day's new snow, on the avalanche
-regions, with an outline round each region where a storm brings a resort
-20 cm. Colours are SVG fills.
+Every grid point as a dot coloured by the day's new snow, with an outline
+round each region where a storm brings a resort 20 cm, on swisstopo's
+winter basemap. static/js/storm_map.js draws it with MapLibre from the
+GeoJSON below (json_script: parsed, never executed); you can pan, zoom and
+pinch it, and the reset button frames the whole grid again.
 
-All seven days are drawn at once (SNOW-1661): each day's dots, wind arrows
-and wind line sit in their own [data-map-day] layer, hidden but the shown
-one, and static/js/storm_days.js switches days with no request. The ground,
-borders, outlines and key are drawn once. Each day link's href is the full
-page for that day, so the page works without the script.
+The map root carries .map-surface-light
+(docs/decisions/the-map-surface-stays-light.md), so in dark mode the dots
+keep the light palette storm_map.js reads off it, and the beyond-Switzerland
+attributes (explorer/partials/_beyond_switzerland_attrs.html), so the winter
+style carries on past the Swiss border as in the GPX Explorer.
+
+All seven days are in the page at once (SNOW-1661): each day's wind line
+and its wind arrows sit in their own [data-map-day] element, hidden but the
+shown one, and static/js/storm_days.js switches days with no request; it
+also tells storm_map.js, which filters the dots to the day. The arrows are
+a screen-space SVG over the map, along its upwind edges, because they show
+the wind's direction, not a place. Each day link's href is the full page
+for that day.
 
 Context: map_day, map_run, map_days ({day, storm, selected, wind,
-wind_arrows, view_box, dots}), view_box (the shown day's), borders,
-page_url, ground, outlines, bands, dry_fill. The border toggles live on the
-page, outside this partial; each layer hides through the page wrapper's
-``group-has-[…]`` state.
+wind_arrows}), map_layers ({dots, outlines, bounds}), map_borders (the
+L4 borders, one FeatureCollection, always drawn), map_style_url, page_url,
+bands, dry_fill, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div class="flex flex-wrap items-end justify-between gap-3 px-1">
@@ -70,117 +79,96 @@ page, outside this partial; each layer hides through the page wrapper's
         {% endif %}
     {% endfor %}
 </div>
-<svg
-    viewBox="{{ view_box }}"
-    class="w-full h-auto"
-    role="img"
+<div
+    class="map-surface-light relative aspect-[4/3] sm:aspect-auto sm:h-[32rem] overflow-hidden rounded-sm border border-border bg-bg"
+    role="region"
     aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
-    data-testid="storm-map-svg"
     data-storm-map
+    data-style-url="{{ map_style_url }}"
+    data-shown-day="{{ map_day|date:'Y-m-d' }}"
+    data-testid="storm-map"
+    {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
 >
-    <path d="{{ ground }}" class="fill-card-hover" />
-    <g fill="none" class="stroke-border">
-        <path
-            d="{{ borders.l4 }}"
-            stroke-width="0.6"
-            class="group-has-[#border-l4:not(:checked)]:hidden"
-            data-layer="l4"
-        />
-        <path
-            d="{{ borders.l2 }}"
-            stroke-width="1"
-            class="group-has-[#border-l2:not(:checked)]:hidden"
-            data-layer="l2"
-        />
-        <path
-            d="{{ borders.l1 }}"
-            stroke-width="1.4"
-            class="stroke-text-3 group-has-[#border-l1:not(:checked)]:hidden"
-            data-layer="l1"
-        />
-    </g>
-    <path
-        d="{{ borders.national }}"
-        fill="none"
-        class="stroke-text-1"
-        stroke-width="2.4"
-        stroke-linejoin="round"
-        data-layer="national"
-    />
-    {% for entry in map_days %}
-        <g
-            data-map-day="{{ entry.day|date:'Y-m-d' }}"
-            data-view-box="{{ entry.view_box }}"
-            data-label="{% blocktrans with day=entry.day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
-            {% if not entry.selected %}hidden{% endif %}
-        >
-            {% for arrow in entry.wind_arrows %}
-                <g
-                    transform="translate({{ arrow.x|stringformat:'g' }} {{ arrow.y|stringformat:'g' }}) rotate({{ arrow.rotate|stringformat:'g' }})"
-                    class="stroke-text-2"
-                    fill="none"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    data-testid="wind-arrow"
-                >
-                    <line x1="0" y1="7" x2="0" y2="-6.5" />
-                    <path d="M -3.5 -2.5 L 0 -7 L 3.5 -2.5" />
-                </g>
-            {% endfor %}
-            {# A thin ring in the text colour keeps pale dots visible on either theme. #}
-            <g class="stroke-text-1" stroke-opacity="0.45" stroke-width="0.6">
-                {% for dot in entry.dots %}<circle
-                        cx="{{ dot.x|stringformat:'g' }}"
-                        cy="{{ dot.y|stringformat:'g' }}"
-                        r="{{ dot.r|stringformat:'g' }}"
-                        class="{{ dot.fill }}"
-                    />{% endfor %}
+    {# h-full w-full: MapLibre sets position: relative on its container, which cancels inset-0. #}
+    <div class="absolute inset-0 h-full w-full" data-storm-map-canvas></div>
+    <svg class="absolute inset-0 z-[1] size-full pointer-events-none" aria-hidden="true" data-testid="wind-overlay">
+        {% for entry in map_days %}
+            <g
+                data-map-day="{{ entry.day|date:'Y-m-d' }}"
+                data-label="{% blocktrans with day=entry.day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
+                {% if not entry.selected %}hidden{% endif %}
+            >
+                {% for arrow in entry.wind_arrows %}
+                    <svg x="{{ arrow.x }}" y="{{ arrow.y }}" overflow="visible" data-testid="wind-arrow">
+                        <g
+                            transform="translate({{ arrow.dx|stringformat:'g' }} {{ arrow.dy|stringformat:'g' }}) rotate({{ arrow.rotate|stringformat:'g' }})"
+                            fill="none"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            {# A white casing under the ink keeps the arrow legible over the tiles. #}
+                            <g class="stroke-card" stroke-width="5">
+                                <line x1="0" y1="7" x2="0" y2="-6.5" />
+                                <path d="M -3.5 -2.5 L 0 -7 L 3.5 -2.5" />
+                            </g>
+                            <g class="stroke-text-1" stroke-width="2.5">
+                                <line x1="0" y1="7" x2="0" y2="-6.5" />
+                                <path d="M -3.5 -2.5 L 0 -7 L 3.5 -2.5" />
+                            </g>
+                        </g>
+                    </svg>
+                {% endfor %}
             </g>
-        </g>
-    {% endfor %}
-    {% for outline in outlines %}
-        <path d="{{ outline.path }}" fill="none" class="stroke-text-1" stroke-width="1.6" data-testid="storm-outline" />
-        {% if outline.has_leader %}
-            <line
-                x1="{{ outline.label_x|stringformat:'g' }}"
-                y1="{{ outline.label_y|stringformat:'g' }}"
-                x2="{{ outline.anchor_x|stringformat:'g' }}"
-                y2="{{ outline.anchor_y|stringformat:'g' }}"
-                class="stroke-text-1"
-                stroke-width="0.8"
-            />
-        {% endif %}
-        <text
-            text-anchor="middle"
-            x="{{ outline.label_x|stringformat:'g' }}"
-            y="{{ outline.label_y|stringformat:'g' }}"
-            font-size="13"
-            font-weight="600"
-            class="fill-text-1 stroke-card"
-            stroke-width="3"
-            paint-order="stroke"
+        {% endfor %}
+    </svg>
+    <button
+        type="button"
+        class="absolute left-2.5 top-2.5 z-[2] flex items-center justify-center size-[29px] rounded-sm bg-card text-text-1 border border-border hover:bg-card-hover"
+        aria-label="{% trans 'Show the whole grid' %}"
+        title="{% trans 'Show the whole grid' %}"
+        data-storm-map-reset
+        data-testid="storm-map-reset"
+    >
+        {% include "includes/_icon_bullseye.html" with size=16 only %}
+    </button>
+    {# Fades the tiles under the dots (Hugo, 12 Dec 2026); storm_map.js keeps the choice in localStorage. #}
+    <label
+        class="absolute left-2.5 bottom-2.5 z-[2] flex items-center gap-2 px-2.5 py-1 rounded-sm bg-card border border-border text-meta text-text-2"
+    >
+        {% trans "Map" %}
+        <input
+            type="range"
+            class="w-24 accent-text-1"
+            min="0"
+            max="85"
+            step="5"
+            value="40"
+            aria-label="{% trans 'Fade the map' %}"
+            data-storm-map-fade
+            data-testid="storm-map-fade"
         >
-            {{ outline.label }}
-        </text>
-    {% endfor %}
-</svg>
+        <span class="text-text-3">{% trans "faded" %}</span>
+    </label>
+</div>
+{{ map_layers|json_script:"storm-map-layers" }}
+{{ map_borders|json_script:"storm-map-borders" }}
 <ul class="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-meta text-text-3" data-testid="map-key">
     <li class="text-text-2">{% trans "One dot per grid point, 2,000–2,500 m:" %}</li>
+    {# Each swatch is a light map surface, so it matches the dots in dark mode too. #}
     <li class="flex items-center gap-1">
-        <svg width="10" height="10" aria-hidden="true">
-            <circle cx="5" cy="5" r="1.5" class="{{ dry_fill }}" />
+        <svg width="10" height="10" class="map-surface-light" aria-hidden="true">
+            <circle cx="5" cy="5" r="1.5" class="{{ dry_fill }}" fill-opacity="0.8" />
         </svg>
         {% trans "0–1 cm" %}
     </li>
     {% for band in bands %}
         <li class="flex items-center gap-1">
-            <svg width="10" height="10" aria-hidden="true">
+            <svg width="10" height="10" class="map-surface-light" aria-hidden="true">
                 <circle
                     cx="5"
                     cy="5"
                     r="4.5"
-                    class="{{ band.fill }} stroke-text-1"
+                    class="{{ band.fill }} stroke-text-3"
                     stroke-opacity="0.45"
                     stroke-width="0.8"
                 />
@@ -188,7 +176,7 @@ page, outside this partial; each layer hides through the page wrapper's
             {{ band.label }}
         </li>
     {% endfor %}
-    <li class="flex items-center gap-1">
+    <li class="flex items-center gap-1" data-testid="outline-key">
         <svg width="12" height="10" aria-hidden="true">
             <rect x="1" y="1" width="10" height="8" rx="2" fill="none" class="stroke-text-1" stroke-width="1.6" />
         </svg>

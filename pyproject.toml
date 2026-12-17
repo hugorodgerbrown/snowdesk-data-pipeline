@@ -46,6 +46,7 @@ dependencies = [
     # SNOW-994: decodes the swisstopo and OpenFreeMap vector tiles a lift
     # ride's kind is read from (apps/routes/services/lift_kinds.py).
     "mapbox-vector-tile>=2.2.0,<3",
+    "fitdecode>=0.11.0",
 ]
 
 [dependency-groups]
@@ -90,7 +91,7 @@ lint = [
     # ruff ahead of the pre-commit pin and re-drift CI. Bump this and
     # .pre-commit-config.yaml's rev in lockstep (SNOW-512). See
     # docs/coding-standards.md §6.5.
-    "ruff==0.17.6",
+    "ruff==0.17.7",
     "djangofmt>=0.2.6,<1.3",
 ]
 sast = [
@@ -113,7 +114,7 @@ e2e = [
     # build) broke test_offline_reload_preserves_sync_clock's offline-banner
     # timing deterministically in CI (SNOW-584 dependency-update run).
     # Investigate and lift this bound in SNOW-597.
-    "playwright>=1.62.0,<1.66",
+    "playwright>=1.62.0,<1.67",
     "pytest-playwright>=0.7,<0.11",
     # Bounded automatic-retry net for the real-SW/CacheStorage timing flakes
     # that can't be made fully deterministic (SNOW-516) — e2e-only, see
@@ -318,6 +319,7 @@ extend-exclude = ["docs/research", "*.md"]
 # discovers every Python script in bin/ by shebang and fails if one is
 # missing here.
 extend-include = [
+    "bin/auto-release",
     "bin/build-terrain-class-fixture",
     "bin/capture-pwa-screenshots",
     "bin/build-weather-icons",
@@ -333,6 +335,7 @@ extend-include = [
     "bin/migrations-lint",
     "bin/npm-audit",
     "bin/select-tests",
+    "bin/staging-smoke",
     "bin/test-shard",
     "bin/record-3d-flyby",
     "bin/record-rail-fixtures",

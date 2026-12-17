@@ -5,24 +5,42 @@ templates/weather_site/storm_page.html — one storm grid run, told (SNOW-1655).
 The title names the run's lead storm and its days; arrows step through
 runs. The map holds every day and shows one; the day tabs and each card's
 day lines switch it in the browser through static/js/storm_days.js
-(SNOW-1661), and link to the full page for that day without it.
+(SNOW-1661), and link to the full page for that day without it. The map
+is MapLibre on the swisstopo winter basemap (SNOW-1665), drawn by
+static/js/storm_map.js. It loads
+the beyond-Switzerland scripts the resort page's map card does, and
+explorer_core.js for collapseAttribution.
 
-Context: story, heading, dates, cards ({story, lead, lines}), page_url,
+Under the title, the storm's country and days: it names the first storm
+in any country, so it says which one.
+
+Context: story, heading, dates, storm_country, cards ({story, lead, lines}), page_url,
 and the map's context (see _storm_map.html).
 {% endcomment %}
 {% load i18n static %}
 {% block title %}{{ heading }}{% if dates %}
-        · {{ dates }}{% endif %} · {% trans "Snowdesk Weather" %}{% endblock title %}
+        · {{ storm_country }} {{ dates }}{% endif %} · {% trans "Snowdesk Weather" %}{% endblock title %}
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
+{% endblock extra_head %}
 {% block content %}
     <main class="w-full max-w-6xl mx-auto px-4 py-6 flex flex-col gap-4">
         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-            <h1 class="text-2xl font-semibold" data-testid="storm-title">{{ heading }}</h1>
+            <div>
+                <h1 class="text-2xl font-semibold" data-testid="storm-title">{{ heading }}</h1>
+                {% if dates %}
+                    <p class="mt-1 text-text-3" data-testid="storm-where">
+                        <b class="font-semibold text-text-1">{{ storm_country }}</b> · {{ dates }}
+                    </p>
+                {% endif %}
+            </div>
             {% if story.run %}
                 <nav class="flex items-center gap-2 text-meta text-text-3" aria-label="{% trans 'Forecasts' %}">
                     {% with previous=story.previous_run next=story.next_run %}
                         {% if previous %}
                             <a
-                                href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}"
+                                href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                                data-run-link
                                 class="px-2 rounded-pill border border-border hover:text-text-1"
                                 aria-label="{% trans 'Earlier forecast' %}"
                                 data-testid="run-previous"
@@ -34,7 +52,8 @@ and the map's context (see _storm_map.html).
                             >{{ story.run|date:"D j M" }}</b></span>
                         {% if next %}
                             <a
-                                href="{{ page_url }}?run={{ next|date:'Y-m-d' }}"
+                                href="{{ page_url }}?run={{ next|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                                data-run-link
                                 class="px-2 rounded-pill border border-border hover:text-text-1"
                                 aria-label="{% trans 'Later forecast' %}"
                                 data-testid="run-next"
@@ -49,29 +68,10 @@ and the map's context (see _storm_map.html).
                 {% trans "No storm grid run has landed yet." %}
             </p>
         {% else %}
-            <div class="group bg-card rounded-card border border-border p-3 flex flex-col gap-2">
+            <div class="bg-card rounded-card border border-border p-3 flex flex-col gap-2">
                 <div id="storm-map" class="flex flex-col gap-2">
                     {% include "weather_site/_storm_map.html" %}
                 </div>
-                <fieldset
-                    class="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-meta text-text-3"
-                    data-testid="border-toggles"
-                >
-                    <legend class="sr-only">{% trans "Borders" %}</legend>
-                    <span aria-hidden="true">{% trans "Borders:" %}</span>
-                    <span>{% trans "Countries (always)" %}</span>
-                    {% for level, label, on in border_levels %}
-                        <label class="flex items-center gap-1 cursor-pointer">
-                            <input
-                                type="checkbox"
-                                id="border-{{ level }}"
-                                {% if on %}checked{% endif %}
-                                data-testid="border-{{ level }}"
-                            >
-                            {{ label }}
-                        </label>
-                    {% endfor %}
-                </fieldset>
             </div>
             <div class="grid gap-4 md:grid-cols-2">
                 {% for card in cards %}
@@ -82,5 +82,11 @@ and the map's context (see _storm_map.html).
     </main>
 {% endblock content %}
 {% block extra_js %}
-    <script src="{% static 'js/storm_days.js' %}" defer></script>
+    {% if story.run %}
+        <script defer src="{% static 'js/maplibre-gl.min.js' %}"></script>
+        {% include "explorer/partials/_beyond_switzerland_scripts.html" %}
+        <script defer src="{% static 'js/explorer_core.js' %}"></script>
+        <script defer src="{% static 'js/storm_map.js' %}"></script>
+    {% endif %}
+    <script defer src="{% static 'js/storm_days.js' %}"></script>
 {% endblock extra_js %}
