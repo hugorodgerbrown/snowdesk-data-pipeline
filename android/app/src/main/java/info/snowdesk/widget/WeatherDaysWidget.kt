@@ -3,8 +3,8 @@
 //
 // One row tall and one to five cells wide; the width is the number of days
 // (Hugo, 16 Dec 2026). A header names the resort and the height the week is
-// read from ("Verbier · Top 3,292 m"); the height (Top, Mid or Base) is the
-// picker's. Each cell is the day's name, its sky, the high and low, and new
+// read from ("Verbier · Top 3,292 m"; the height alone at one cell); the
+// height (Top, Mid or Base) is the picker's. Each cell is the day's name, its sky, the high and low, and new
 // snow when there is any; the snow line is kept, blank, on a dry day so
 // every cell's rows line up. Tapping opens the resort page; an empty widget
 // retries.
@@ -117,17 +117,30 @@ private fun WeatherDaysBody(snapshot: Snapshot?, error: String?, slug: String?, 
     val stacked = stacksHighLow(LocalSize.current.width.value, days.size)
     Column(modifier = shell.clickable(open), horizontalAlignment = Alignment.CenterHorizontally) {
         // The header: which resort, and which of its heights the week is for.
-        Row(
-            modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(snapshot.name, style = text(11, Ink1, bold = true), maxLines = 1)
-            Text(
-                " · " + weatherHeaderPoint(roleName(point.role, context), point.elevationM, count),
-                style = text(11, Ink2),
-                maxLines = 1,
-            )
+        // The height matters most, so it never gives way to a long name: the
+        // two share the width half and half, meeting at the dot, and one cell
+        // has room for the height alone.
+        val height = weatherHeaderPoint(roleName(point.role, context), point.elevationM, count)
+        if (count == 1) {
+            Text(height, style = text(11, Ink1, bold = true, align = TextAlign.Center), maxLines = 1)
+        } else {
+            Row(
+                modifier = GlanceModifier.fillMaxWidth().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    snapshot.name,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = text(11, Ink1, bold = true, align = TextAlign.End),
+                    maxLines = 1,
+                )
+                Text(
+                    " · $height",
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = text(11, Ink2, align = TextAlign.Start),
+                    maxLines = 1,
+                )
+            }
         }
         Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
             days.forEach { day -> WeatherCell(day, today = day.date == today, stacked = stacked, context = context) }

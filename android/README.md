@@ -39,7 +39,8 @@ A third widget, one row tall and 1 to 5 cells wide, one day per cell from
 today: the day's name, its sky, the high and low, and new snow when there is
 any. A dry day keeps a blank snow line, so every cell's rows sit level. It
 shows one height (Top, Mid or Base), chosen in the picker, named in a header
-with the resort ("Verbier · Top 3,292 m"; the metres from 3 cells wide), and
+with the resort ("Verbier · Top 3,292 m"; the metres from 3 cells wide, the
+height alone at one cell), and
 says so plainly when that height has no forecast.
 
 ### Temperature (SNOW-1685)
