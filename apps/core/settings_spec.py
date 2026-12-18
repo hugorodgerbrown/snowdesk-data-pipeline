@@ -347,9 +347,9 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
     ),
     # --- storm detection (SNOW-1642) ---------------------------------------
     SettingSpec(
-        "STORM_BREADTH_SHARE",
-        validator=positive_number,
-        note="Share of a country's grid points that makes a day stormy",
+        "STORM_AREA_POINTS",
+        validator=positive_int,
+        note="Neighbouring grid points in one area that make a day stormy",
     ),
     SettingSpec(
         "STORM_POINT_SNOW_CM",

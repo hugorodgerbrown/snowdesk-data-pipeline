@@ -167,7 +167,8 @@ RESORT_NOT_SENT = frozenset(
 # SNOW-1657: the storm grid, its daily records and the storms found on it,
 # so staging's storm page shows production's runs. A grid point travels by
 # its coordinates (unique, ``grid_point_coordinate``), a record by its point
-# and days, a storm by its country, run and first day.
+# and days, a storm by its run and first day (SNOW-1694: a storm is found on
+# the whole grid and lists its countries, so country is no longer a key).
 GRID_POINT_FIELDS: tuple[str, ...] = ("elevation_m", "country")
 GRID_POINT_NOT_SENT = frozenset(
     {"id", "uuid", "created_at", "updated_at", "latitude", "longitude"}
@@ -207,6 +208,9 @@ GRID_FORECAST_NOT_SENT = frozenset(
 )
 
 STORM_CANDIDATE_FIELDS: tuple[str, ...] = (
+    # SNOW-1694: replaces the item's country. An item without it is an
+    # older producer's country row, which the client skips.
+    "countries",
     "last_day",
     "pattern",
     "grid_share",
@@ -227,7 +231,6 @@ STORM_CANDIDATE_NOT_SENT = frozenset(
         "uuid",
         "created_at",
         "updated_at",
-        "country",
         "forecast_on",
         "first_day",
         "continues",

@@ -287,20 +287,22 @@ concepts:
     note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no public page, map or offline download; the v2 data feed carries it to staging for the staff weather page (SNOW-1657). Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
 
   StormCandidate:
-    is: A storm one daily run of the grid forecast found in one country, one to four days ahead — consecutive days on which a large enough share of the country's grid points are forecast significant snow — with its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. Staff only; nothing is sent from it.
-    code: apps.weather.models.StormCandidate (country, forecast_on, first_day, last_day, pattern, runs_seen, continues)
+    is: A storm one daily run of the grid forecast found on the whole grid, one to four days ahead — consecutive days on which a large enough connected area of grid points is forecast significant snow — with the countries it covers, its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. One storm across a border. Staff only; nothing is sent from it.
+    code: apps.weather.models.StormCandidate (countries, forecast_on, first_day, last_day, pattern, runs_seen, continues)
     facets:
-      pattern: NORDSTAU | SUEDSTAU | WESTLAGE | COLD_FRONT (freezing level falls 800 m or more; checked first) | OTHER
+      pattern: NORDSTAU | SUEDSTAU | WESTLAGE | OTHER, from the steering wind alone (no cold front since SNOW-1694; fronts are SNOW-1676)
       confirmed: two daily runs in a row have found it (runs_seen >= 2)
       significant point: a GridPoint forecast STORM_POINT_SNOW_CM (10 cm) or more on a day
-      stormy day: a lead day on which significant points are at least STORM_BREADTH_SHARE (30%) of the country's GridPoints — the breadth share. Consecutive stormy days make one StormCandidate.
+      connected area: significant GridPoints linked by neighbours, two points within NEIGHBOUR_KM (20 km), whatever their country; a point with no country links too
+      stormy day: a lead day with at least one connected area of STORM_AREA_POINTS (40) significant points or more; only points in such areas count. Two areas on one day are one storm; consecutive stormy days make one StormCandidate.
+      countries: the ISO codes of the qualifying areas' points, sorted; a point with no country adds none
       steering wind: the speed-weighted mean of the 700 hPa wind over every significant point on every stormy day; it names the pattern
-      freezing-level drop: how far the median lowest freezing level of the significant points falls from the day before the storm to its lowest day
-      resorts hit: N of M — resorts in the country forecast STORM_RESORT_SNOW_CM (20 cm) or more on any stormy day, each read at resort_count_points
+      freezing-level drop: how far the median lowest freezing level of the significant points falls from the day before the storm to its lowest day; stored, labels nothing
+      resorts hit: N of M — resorts in every country the grid covers forecast STORM_RESORT_SNOW_CM (20 cm) or more on any stormy day, each read at resort_count_points
     rel: {found_in: ForecastRecord (a GridPoint's, live, one run), counts: Resort (at resort_count_points), names: MicroRegion (of the resorts counted), continues: StormCandidate (the day before's, overlapping)}
     say: [storm candidate, storm]
     not: [storm alert, powder alert]
-    note: Written only by detect_storms, which reconciles each run and country as a whole (docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md). Thresholds are the STORM_* settings. A shadow run; the alerts are SNOW-1644.
+    note: Written only by detect_storms, which reconciles each run as a whole on (forecast_on, first_day) (docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md, docs/decisions/storms-are-connected-areas-on-the-grid.md). Thresholds are the STORM_* settings. A shadow run; the alerts are SNOW-1644.
 
   ClimateBand:
     is: One of three sides of the Alps the weather page tells the week by — Northern Alps (outer ranges facing north and west), Inner Alps (valleys shielded on both sides), Southern Alps (south of the main ridge) — whichever country.

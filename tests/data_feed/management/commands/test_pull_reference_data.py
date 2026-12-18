@@ -330,7 +330,12 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert _written(_counts()) == 0
 
     # SNOW-1657: a storm production no longer has for a run it served goes.
-    gone = StormCandidateFactory.create(forecast_on=storm.forecast_on, country="AT")
+    # SNOW-1694: matched on run and first day, whatever its countries.
+    gone = StormCandidateFactory.create(
+        forecast_on=storm.forecast_on,
+        first_day=storm.first_day + dt.timedelta(days=2),
+        countries=["AT"],
+    )
     _run("--commit")
     assert _counts()["storm-candidates_deleted"] == 1
     assert not StormCandidate.objects.filter(pk=gone.pk).exists()
@@ -654,7 +659,9 @@ def test_an_unread_storm_feed_deletes_nothing(
 ) -> None:
     """SNOW-1657: reconciliation needs the feed read to the end."""
     capture = _capture()
-    local = StormCandidateFactory.create(country="AT")
+    local = StormCandidateFactory.create(
+        countries=["AT"], first_day=timezone.localdate() + dt.timedelta(days=3)
+    )
     monkeypatch.setattr(
         "apps.data_feed.client.requests.Session",
         lambda: _Refusing(capture, "/api/data/v2/storm-candidates/"),
@@ -663,6 +670,41 @@ def test_an_unread_storm_feed_deletes_nothing(
         _run("--commit")
     assert StormCandidate.objects.filter(pk=local.pk).exists()
     assert _counts()["storm-candidates_deleted"] == 0
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_old_country_rows_are_skipped_not_written_or_reconciled(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1694: a producer still on country rows; two share both dates.
+
+    Both are skipped and counted, neither collides on the new key, and the
+    run they belong to is not reconciled, so the row held here stays.
+    """
+    capture = _capture()
+    page = capture[("/api/data/v2/storm-candidates/", None)]
+    [item] = page["results"]
+    legacy = []
+    for country in ("CH", "AT"):
+        old = json.loads(json.dumps(item))
+        old["country"] = country
+        del old["fields"]["countries"]
+        legacy.append(old)
+    page["results"] = legacy
+    held = StormCandidate.objects.get()
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session", lambda: _ReplaySession(capture)
+    )
+    output = _run("--commit")
+    counts = _counts()
+    assert counts["storm-candidates_skipped"] == 2
+    assert counts["storm-candidates_created"] == 0
+    assert counts["storm-candidates_deleted"] == 0
+    assert counts["failed"] == 0
+    assert list(StormCandidate.objects.all()) == [held]
+    assert "storm-candidates: 0 created, 0 updated, 0 unchanged, 0 deleted, " in output
+    assert "AT run " in output  # the countdown names an old row by its country
 
 
 class _Counting(_ReplaySession):

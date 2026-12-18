@@ -213,7 +213,9 @@ def serialise_grid_forecast(record: ForecastRecord) -> dict[str, Any]:
 
 
 def serialise_storm_candidate(candidate: StormCandidate) -> dict[str, Any]:
-    """Return one storm the detector found, keyed by country, run and first day.
+    """Return one storm the detector found, keyed by run and first day (SNOW-1694).
+
+    Its ``countries`` travel in ``fields``.
 
     Args:
         candidate: The storm candidate.
@@ -223,7 +225,6 @@ def serialise_storm_candidate(candidate: StormCandidate) -> dict[str, Any]:
 
     """
     return {
-        "country": candidate.country,
         "forecast_on": contract.to_wire(candidate.forecast_on),
         "first_day": contract.to_wire(candidate.first_day),
         "updated_at": contract.to_wire(candidate.updated_at),

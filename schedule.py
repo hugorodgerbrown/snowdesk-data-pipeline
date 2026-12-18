@@ -93,7 +93,7 @@ pre-loaded with the recurring data-pipeline jobs:
   until ``generate_storm_grid --commit`` has made the grid.
 - **detect_storms** — fires at 07:00 UTC, running
   ``detect_storms --commit`` (SNOW-1642). Finds the storms one to four
-  days ahead in the morning's grid run, country by country, and records
+  days ahead in the morning's grid run, on the whole grid, and records
   them for staff; nothing is sent. After the 05:30 grid fetch and the 06:00
   ``fetch_weather`` run whose resort records it counts. Database-only.
 - **import_suunto_workouts** — fires at 06:30 UTC, running

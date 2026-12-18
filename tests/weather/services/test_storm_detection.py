@@ -1,14 +1,18 @@
 """
 tests/weather/services/test_storm_detection.py — finding storms on the grid (SNOW-1642).
 
-Covers the rules in ``apps.weather.services.storm_detection``: the breadth
-share and its boundary, consecutive stormy days as one window, the pattern
-sectors with the cold front first, a north-west Nordstau like the one of
-Wed 9 Dec 2026, which records are read (live, with a country), "N of M"
-resorts at each resort's own point and the regions they lie in, the link
-to the previous run, the freezing-level drop from the lead-0 baseline, and
-the reconcile: an identical re-run changes nothing, a changed one removes
-its stale candidates, and a dry run touches nothing.
+Covers the rules in ``apps.weather.services.storm_detection``: the area
+threshold and its boundary on the whole grid (SNOW-1694) — an area joined
+through a point with no country, two small groups that do not add up, two
+qualifying areas as one storm, an isolated snowy point that adds no
+country, a storm across a border as one window with one resort count —
+consecutive stormy days as one window, the pattern sectors with no cold
+front, a north-west Nordstau like the one of Wed 9 Dec 2026, which records
+are read (live), "N of M" resorts at each resort's own point and the
+regions they lie in, the link to the previous run, the freezing-level drop
+from the lead-0 baseline, the reconcile (an identical re-run changes
+nothing, a changed one removes its stale candidates, a dry run touches
+nothing) and an oldest-first rebuild of overlapping runs.
 """
 
 from __future__ import annotations
@@ -37,12 +41,17 @@ from tests.factories import (
     ResortFactory,
     ResortLocationFactory,
     StormCandidateFactory,
+    non_swiss_micro_region,
 )
 
 # The run before the north-west Nordstau of Wed 9 Dec 2026.
 RUN = datetime.date(2026, 12, 8)
-DEFAULTS = Thresholds(breadth=0.30, point_cm=10.0, resort_cm=20.0)
+# A small area, so most tests need only a few points.
+DEFAULTS = Thresholds(area_points=3, point_cm=10.0, resort_cm=20.0)
 Pattern = StormCandidate.Pattern
+
+# One 10 km square of longitude at 45.5° N, in degrees.
+COLUMN_DEG = 10 / (111.195 * 0.7009)
 
 
 def day(lead: int) -> datetime.date:
@@ -50,9 +59,23 @@ def day(lead: int) -> datetime.date:
     return RUN + datetime.timedelta(days=lead)
 
 
-def grid(count: int, country: str = "CH") -> list[GridPoint]:
-    """Return ``count`` new grid points in ``country``."""
-    return [GridPointFactory.create(country=country) for _ in range(count)]
+def grid(
+    count: int, country: str = "CH", *, column: int = 0, row: int = 0
+) -> list[GridPoint]:
+    """Return ``count`` new grid points in ``country``, a row of touching squares.
+
+    Each is 10 km east of the last, so the row is one connected area. It
+    starts ``column`` squares east of 7° E on row ``row`` (each 10 km
+    north), so two rows a few squares apart never touch.
+    """
+    return [
+        GridPointFactory.create(
+            country=country,
+            latitude=round(45.5 + row * 10 / 111.195, 5),
+            longitude=round(7.0 + (column + n) * COLUMN_DEG, 5),
+        )
+        for n in range(count)
+    ]
 
 
 def record(
@@ -119,39 +142,116 @@ def resort_snow(location_id: int, lead: int, cm: float) -> None:
 
 
 @pytest.mark.django_db
-class TestBreadth:
-    """A day is stormy at the breadth share of the country's points."""
+class TestArea:
+    """A day is stormy when one connected area reaches the area threshold."""
 
-    def test_the_share_is_inclusive(self) -> None:
-        """3 of 10 points is 30%: stormy. 2 of 10 is not."""
-        points = grid(10)
-        storm(points, 3, [1])
-        storm(points, 2, [3])
-        [found] = detect()
+    def test_the_area_threshold_is_inclusive(self) -> None:
+        """40 touching points make a storm day; 39 do not."""
+        points = grid(40)
+        storm(points, 40, [1])
+        storm(points, 39, [3])
+        forty = Thresholds(area_points=40, point_cm=10.0, resort_cm=20.0)
+        [found] = detect_storms(RUN, thresholds=forty).found
         assert (found.first_day, found.last_day) == (day(1), day(1))
-        assert found.window.grid_share == pytest.approx(0.30)
-        assert found.points_total == 10
+        assert found.window.largest == 40
+        assert found.window.grid_share == pytest.approx(1.0)
+        assert found.points_total == 40
 
-    def test_the_share_is_of_every_grid_point_in_the_country(self) -> None:
+    def test_the_default_is_the_setting(self, settings: Any) -> None:
+        """STORM_AREA_POINTS is the bar when no override is passed."""
+        storm(grid(5), 5, [1])
+        settings.STORM_AREA_POINTS = 6
+        assert detect_storms(RUN).found == []
+        settings.STORM_AREA_POINTS = 5
+        assert len(detect_storms(RUN).found) == 1
+
+    def test_the_share_is_of_every_grid_point(self) -> None:
         """A point with no record still counts in the base."""
         points = grid(10)
-        storm(points[:5], 2, [1])
-        assert detect() == []
+        storm(points[:5], 3, [1])
+        [found] = detect()
+        assert found.window.grid_share == pytest.approx(0.3)
+        assert found.points_total == 10
 
     def test_the_point_threshold_is_inclusive_and_null_never_counts(self) -> None:
-        """10 cm is significant; a null snowfall is not."""
+        """10 cm is significant; a null snowfall is not, and breaks the area."""
         points = grid(4)
         record(points[0], 1, 10.0)
-        record(points[1], 1, None)
-        record(points[2], 1, 9.9)
-        [found] = detect_storms(RUN, thresholds=Thresholds(0.25, 10.0, 20.0)).found
-        assert found.window.significant[day(1)] == {points[0].pk}
+        record(points[1], 1, 10.0)
+        record(points[2], 1, None)
+        record(points[3], 1, 9.9)
+        assert detect_storms(RUN, thresholds=Thresholds(3, 10.0, 20.0)).found == []
+        [found] = detect_storms(RUN, thresholds=Thresholds(2, 10.0, 20.0)).found
+        assert found.window.significant[day(1)] == {points[0].pk, points[1].pk}
 
     def test_lead_zero_is_never_a_storm_day(self) -> None:
         """The run day is the baseline, not a window."""
         points = grid(4)
         storm(points, 4, [0])
         assert detect() == []
+
+
+@pytest.mark.django_db
+class TestWholeGrid:
+    """Storms are connected areas on the whole grid (SNOW-1694)."""
+
+    FORTY = Thresholds(area_points=40, point_cm=10.0, resort_cm=20.0)
+
+    def test_an_area_joined_through_a_point_with_no_country(self) -> None:
+        """20 Swiss, one unassigned and 19 Austrian points: one area of 40."""
+        points = [
+            *grid(20),
+            *grid(1, country="", column=20),
+            *grid(19, country="AT", column=21),
+        ]
+        storm(points, 40, [1])
+        [found] = detect_storms(RUN, thresholds=self.FORTY).found
+        assert found.countries == ["AT", "CH"]
+        assert found.window.largest == 40
+
+    def test_two_groups_of_twenty_do_not_add_up(self) -> None:
+        """Two disconnected areas of 20 are not one of 40."""
+        points = [*grid(20), *grid(20, column=25)]
+        storm(points, 40, [1])
+        assert detect_storms(RUN, thresholds=self.FORTY).found == []
+
+    def test_two_qualifying_areas_are_one_storm(self) -> None:
+        """A Swiss and a French area on one day: one storm listing both."""
+        swiss = grid(3)
+        french = grid(4, country="FR", column=10)
+        storm([*swiss, *french], 7, [1])
+        [found] = detect()
+        assert found.countries == ["CH", "FR"]
+        assert found.window.largest == 4
+        assert found.window.significant[day(1)] == {p.pk for p in [*swiss, *french]}
+
+    def test_an_isolated_snowy_point_adds_no_country(self) -> None:
+        """A lone Italian point with 25 cm is not part of the storm."""
+        swiss = grid(3)
+        [italian] = grid(1, country="IT", column=10)
+        storm([*swiss, italian], 4, [1])
+        [found] = detect()
+        assert found.countries == ["CH"]
+        assert italian.pk not in found.window.significant[day(1)]
+
+    def test_a_border_storm_is_one_window_with_one_resort_count(self) -> None:
+        """Swiss and Austrian points in one area: one window, every resort counted."""
+        points = [*grid(2), *grid(2, country="AT", column=2)]
+        storm(points, 4, [1])
+        swiss = resort_point(MicroRegionFactory.create(), ResortLocation.ROLE.MID)
+        austrian = resort_point(non_swiss_micro_region(), ResortLocation.ROLE.MID)
+        resort_snow(swiss, 1, 25.0)
+        resort_snow(austrian, 1, 30.0)
+        [found] = detect()
+        assert found.countries == ["AT", "CH"]
+        assert (found.resorts.hit, found.resorts.total) == (2, 2)
+
+    def test_a_storm_on_points_with_no_country_lists_none(self) -> None:
+        """Points outside every region still make a storm; it names no country."""
+        storm(grid(4, country=""), 4, [1])
+        [found] = detect()
+        assert found.countries == []
+        assert found.to_string().startswith("no country ")
 
 
 @pytest.mark.django_db
@@ -178,12 +278,12 @@ class TestWindows:
         assert found.window.grid_share == pytest.approx(0.7)
 
     def test_no_points_no_windows(self) -> None:
-        """A country with no grid points has no share to take."""
-        assert stormy_windows({}, RUN, 0, breadth=0.3, point_cm=10.0) == []
+        """A grid with no points has no share to take."""
+        assert stormy_windows({}, RUN, {}, 0, area_points=3, point_cm=10.0) == []
 
 
 class TestLabelPattern:
-    """The pattern sectors, and the cold front first."""
+    """The pattern sectors, from the steering wind alone."""
 
     @pytest.mark.parametrize(
         ("direction", "pattern"),
@@ -205,13 +305,11 @@ class TestLabelPattern:
     )
     def test_sectors(self, direction: float | None, pattern: str) -> None:
         """Each sector is half-open; no wind is other."""
-        assert label_pattern(direction, None) == pattern
+        assert label_pattern(direction) == pattern
 
-    def test_a_cold_front_wins_over_the_wind(self) -> None:
-        """An 800 m drop is a cold front whatever the direction."""
-        assert label_pattern(315.0, 800.0) == Pattern.COLD_FRONT
-        assert label_pattern(None, 1200.0) == Pattern.COLD_FRONT
-        assert label_pattern(315.0, 799.0) == Pattern.NORDSTAU
+    def test_there_is_no_cold_front(self) -> None:
+        """Fronts come from SNOW-1676: the pattern has no cold front."""
+        assert "COLD_FRONT" not in Pattern.values
 
 
 @pytest.mark.django_db
@@ -231,21 +329,21 @@ class TestNordstau:
         assert found.pattern == Pattern.NORDSTAU
         assert found.steering_direction_deg == pytest.approx(320.0)
         assert found.freezing_level_drop_m == pytest.approx(500.0)
-        assert found.country == "CH"
+        assert found.countries == ["CH"]
 
     def test_speed_weights_the_steering_wind(self) -> None:
         """A strong north-west wind outweighs a light south-west one."""
         points = grid(2)
         record(points[0], 1, 30.0, direction=315.0, speed=100.0)
         record(points[1], 1, 30.0, direction=225.0, speed=10.0)
-        [found] = detect()
+        [found] = detect_storms(RUN, thresholds=Thresholds(2, 10.0, 20.0)).found
         assert found.steering_direction_deg is not None
         assert 300.0 < found.steering_direction_deg < 315.0
 
 
 @pytest.mark.django_db
 class TestWhatIsRead:
-    """Only live records of grid points with a country."""
+    """Only live records of the run, on every grid point."""
 
     def test_backfill_is_ignored(self) -> None:
         """A backfilled run on the same day finds nothing."""
@@ -253,19 +351,12 @@ class TestWhatIsRead:
         storm(points, 4, [1], source=ForecastRecord.Source.BACKFILL)
         assert detect() == []
 
-    def test_countryless_points_are_ignored(self) -> None:
-        """A point outside every region is in no country's share."""
-        points = grid(4, country="")
-        storm(points, 4, [1])
-        assert detect() == []
-
-    def test_each_country_is_its_own(self) -> None:
-        """A storm in Austria is Austria's; --country narrows."""
+    def test_a_storm_in_one_country_names_it_alone(self) -> None:
+        """Austrian snow beside a dry Swiss grid: an Austrian storm."""
         storm(grid(4, country="AT"), 4, [2])
-        storm(grid(4), 0, [2])
+        storm(grid(4, column=10), 0, [2])
         found = detect()
-        assert [f.country for f in found] == ["AT"]
-        assert detect(country="ch") == []
+        assert [f.countries for f in found] == [["AT"]]
 
     def test_another_run_is_ignored(self) -> None:
         """Only the run asked for is read."""
@@ -319,6 +410,7 @@ class TestResorts:
             resort_point(MicroRegionFactory.create(), ResortLocation.ROLE.MID), 1, 25.0
         )
         settings.STORM_RESORT_SNOW_CM = 30.0
+        settings.STORM_AREA_POINTS = 4
         [found] = detect_storms(RUN).found
         assert (found.resorts.hit, found.threshold_cm) == (0, 30.0)
 
@@ -329,7 +421,7 @@ def _found(first: int, last: int) -> Found:
         day(lead): frozenset() for lead in range(first, last + 1)
     }
     return Found(
-        country="CH",
+        countries=["CH"],
         forecast_on=RUN,
         window=Window(day(first), day(last), days, 0.5),
         pattern=Pattern.OTHER,
@@ -408,15 +500,15 @@ class TestPersistence:
 class TestFreezingLevel:
     """The drop is measured from the day before the window."""
 
-    def test_lead_zero_is_the_baseline_and_a_big_drop_is_a_cold_front(self) -> None:
-        """From 2,400 m on the run day to 1,400 m: a 1,000 m cold front."""
+    def test_lead_zero_is_the_baseline_and_a_big_drop_labels_nothing(self) -> None:
+        """From 2,400 m to 1,400 m: a 1,000 m drop, stored; the wind names it."""
         points = grid(4)
         storm(points, 4, [0], freezing=2400.0)
         storm(points, 4, [1], freezing=1600.0, direction=270.0)
         storm(points, 4, [2], freezing=1400.0, direction=270.0)
         [found] = detect()
         assert found.freezing_level_drop_m == pytest.approx(1000.0)
-        assert found.pattern == Pattern.COLD_FRONT
+        assert found.pattern == Pattern.WESTLAGE
 
     def test_a_later_window_uses_its_own_day_before(self) -> None:
         """A window at lead 3 is measured from lead 2."""
@@ -426,7 +518,7 @@ class TestFreezingLevel:
         [found] = detect()
         assert found.freezing_level_drop_m == pytest.approx(300.0)
 
-    def test_a_missing_baseline_gives_no_drop_and_no_cold_front(self) -> None:
+    def test_a_missing_baseline_gives_no_drop(self) -> None:
         """No lead-0 record at all: the drop is null, the wind decides."""
         points = grid(4)
         storm(points, 4, [1], freezing=200.0, direction=270.0)
@@ -451,7 +543,7 @@ class TestFreezingLevel:
 
 @pytest.mark.django_db
 class TestReconcile:
-    """Each run and country is reconciled as a whole."""
+    """Each run is reconciled as a whole, on (run, first day)."""
 
     def test_a_dry_run_writes_nothing(self) -> None:
         """Without commit no candidate is written."""
@@ -507,15 +599,23 @@ class TestReconcile:
         assert (detection.records, detection.removed) == (0, 0)
         assert list(StormCandidate.objects.all()) == [held]
 
-    def test_other_runs_and_countries_are_left_alone(self) -> None:
-        """Only this run's candidates in the countries read are reconciled."""
+    def test_other_runs_are_left_alone_and_every_country_reconciled(self) -> None:
+        """This run's candidates go whatever their countries; other runs stay."""
         storm(grid(4), 0, [1])
         yesterday = StormCandidateFactory.create(
             forecast_on=RUN - datetime.timedelta(days=1)
         )
-        austrian = StormCandidateFactory.create(country="AT", forecast_on=RUN)
-        detect_storms(RUN, thresholds=DEFAULTS, country="CH", commit=True)
-        assert set(StormCandidate.objects.all()) == {yesterday, austrian}
+        StormCandidateFactory.create(countries=["AT"], forecast_on=RUN)
+        detection = detect_storms(RUN, thresholds=DEFAULTS, commit=True)
+        assert detection.removed == 1
+        assert list(StormCandidate.objects.all()) == [yesterday]
+
+    def test_a_border_storm_is_written_once(self) -> None:
+        """Two countries' points in one area: one row listing both."""
+        storm([*grid(2), *grid(2, country="AT", column=2)], 4, [1])
+        detect_storms(RUN, thresholds=DEFAULTS, commit=True)
+        candidate = StormCandidate.objects.get()
+        assert candidate.countries == ["AT", "CH"]
 
     def test_a_link_is_written(self) -> None:
         """The written candidate keeps its predecessor and run count."""
@@ -530,3 +630,45 @@ class TestReconcile:
         candidate = StormCandidate.objects.get(forecast_on=RUN)
         assert (candidate.continues, candidate.runs_seen) == (previous, 3)
         assert StormCandidate.objects.confirmed().filter(pk=candidate.pk).exists()
+
+
+@pytest.mark.django_db
+class TestRebuild:
+    """Rebuilding overlapping runs oldest first restores the chain (SNOW-1694)."""
+
+    def _runs(self) -> list[datetime.date]:
+        """Record a storm on 11 Dec in the 8, 9 and 10 Dec runs; return them."""
+        points = grid(4)
+        storm_day = datetime.date(2026, 12, 11)
+        runs = [storm_day - datetime.timedelta(days=lead) for lead in (3, 2, 1)]
+        for run in runs:
+            storm(points, 4, [(storm_day - run).days], run=run)
+        return runs
+
+    def test_oldest_first_restores_continues_and_runs_seen(self) -> None:
+        """Three runs: runs_seen 1, 2, 3, each continuing the one before."""
+        runs = self._runs()
+        for run in runs:
+            detect_storms(run, thresholds=DEFAULTS, commit=True)
+        chain = [StormCandidate.objects.get(forecast_on=run) for run in runs]
+        assert [c.runs_seen for c in chain] == [1, 2, 3]
+        assert [c.continues for c in chain] == [None, chain[0], chain[1]]
+
+    def test_a_repeat_creates_no_duplicates(self) -> None:
+        """The same rebuild again leaves the same rows and links."""
+        runs = self._runs()
+        for run in runs:
+            detect_storms(run, thresholds=DEFAULTS, commit=True)
+        before = list(
+            StormCandidate.objects.order_by("forecast_on").values_list(
+                "pk", "forecast_on", "runs_seen", "continues"
+            )
+        )
+        for run in runs:
+            detect_storms(run, thresholds=DEFAULTS, commit=True)
+        after = list(
+            StormCandidate.objects.order_by("forecast_on").values_list(
+                "pk", "forecast_on", "runs_seen", "continues"
+            )
+        )
+        assert after == before

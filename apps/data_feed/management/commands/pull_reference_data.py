@@ -33,7 +33,10 @@ instance loads with its migrations, so the pull starts after them:
    whole, then ``grid-forecasts`` and ``storm-candidates`` for the window
    (by run day), through ``apps/data_feed/services/storm_grid.py``. Once
    ``storm-candidates`` is read to the end, a storm production no longer
-   has for a run it served is removed.
+   has for a run it served is removed. A storm is keyed by its run and
+   first day and lists its countries (SNOW-1694); an item in the old
+   country-keyed shape, from a production not yet on that release, is
+   skipped for both the upsert and the reconcile, and counted.
 
 One feed that cannot be read — refused, unreachable, or not served yet
 by the service's release — costs only itself: the feeds after it are
@@ -111,6 +114,7 @@ from apps.data_feed.services.storm_grid import (
     apply_storm_candidate,
     candidate_key,
     grid_point_index,
+    is_legacy_candidate,
     reconcile_candidates,
 )
 from apps.routes.services.ski_network import (
@@ -167,7 +171,7 @@ OUTCOMES: dict[str, tuple[str, ...]] = {
     "weather": (CREATED, UPDATED, UNCHANGED, KEPT, SKIPPED, FAILED),
     "grid-points": (CREATED, UPDATED, UNCHANGED, FAILED),
     "grid-forecasts": (CREATED, UPDATED, UNCHANGED, SKIPPED, FAILED),
-    "storm-candidates": (CREATED, UPDATED, UNCHANGED, DELETED, FAILED),
+    "storm-candidates": (CREATED, UPDATED, UNCHANGED, DELETED, SKIPPED, FAILED),
     **dict.fromkeys((*SKI_KINDS, *REST_ZONE_KINDS), SKI_OUTCOMES),
 }
 
@@ -229,7 +233,8 @@ def describe_item(
         )
     if feed == "storm-candidates":
         return lambda item: (
-            f"{item['country']} run {item['forecast_on']}, from {item['first_day']}"
+            f"{storm_countries(item)} run {item['forecast_on']}, "
+            f"from {item['first_day']}"
         )
     names = places or {}
     return lambda item: (
@@ -247,9 +252,21 @@ def item_key(item: dict[str, Any]) -> object:
         return (item.get("region_code"), item.get("date"))
     if item.get("grid_point"):
         return (item["grid_point"], item.get("forecast_on"), item.get("observed_on"))
-    if item.get("country") and item.get("first_day"):
-        return (item["country"], item.get("forecast_on"), item.get("first_day"))
+    if item.get("first_day"):
+        return (item.get("forecast_on"), item.get("first_day"))
     return (item.get("latitude"), item.get("longitude"))
+
+
+def storm_countries(item: dict[str, Any]) -> str:
+    """Return a ``storm-candidates`` item's countries for its label (SNOW-1694).
+
+    ``AT, CH`` from ``fields.countries``; an old country row's ``country``;
+    ``no country`` when it names none.
+    """
+    countries = (item.get("fields") or {}).get("countries")
+    if countries is None:
+        return str(item.get("country") or "no country")
+    return ", ".join(str(code) for code in countries) or "no country"
 
 
 class Command(RegisteredCommand):
@@ -652,6 +669,7 @@ class Command(RegisteredCommand):
 
         Every storm the feed served joins the set reconciliation keeps, one
         that failed to apply included: a failure must not delete it here.
+        An old country row (SNOW-1694) is skipped and joins nothing.
 
         Args:
             feed: ``grid-forecasts`` or ``storm-candidates``.
@@ -670,6 +688,8 @@ class Command(RegisteredCommand):
             return
         for item in items:
             self._record(feed, item, lambda i: apply_storm_candidate(i, commit=commit))
+            if is_legacy_candidate(item):
+                continue
             try:
                 self._served_storms.add(candidate_key(item))
             except KeyError, ValueError, TypeError:
@@ -727,7 +747,7 @@ class Command(RegisteredCommand):
         )
         if run is not None:
             run.mark_running()
-        self._served_storms: set[tuple[str, dt.date, dt.date]] = set()
+        self._served_storms: set[tuple[dt.date, dt.date]] = set()
         try:
             for page, items in self._walk(
                 client,

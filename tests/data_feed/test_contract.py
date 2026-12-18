@@ -142,3 +142,10 @@ def test_a_uuid_loads_back_as_a_uuid() -> None:
         Resort, contract.RESORT_FIELDS, {"source_uuid": str(value)}
     )
     assert loaded == {"source_uuid": value}
+
+
+def test_a_storm_travels_by_run_and_first_day_with_its_countries() -> None:
+    """SNOW-1694: countries is a field; country is gone from the contract."""
+    assert "countries" in contract.STORM_CANDIDATE_FIELDS
+    assert {"forecast_on", "first_day"} <= contract.STORM_CANDIDATE_NOT_SENT
+    assert "country" not in contract.STORM_CANDIDATE_NOT_SENT

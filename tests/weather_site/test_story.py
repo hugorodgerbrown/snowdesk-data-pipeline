@@ -5,9 +5,9 @@ The run picked by default, the day summaries and the order storms are told
 in. SNOW-1664: the day's median high and highest freezing level, nulls left
 out. SNOW-1690: the summaries are per climate band, whichever country; a
 point outside every region is in none; the share of points at the storm
-threshold; a storm falls on a band only through its own country's points
-on its own days, and is one storm however many bands it falls on; under a
-new cache key.
+threshold; a storm falls on a band only through its own countries' points
+on its own days (SNOW-1694: a storm lists every country it covers), and is
+one storm however many bands it falls on; under a new cache key.
 """
 
 from __future__ import annotations
@@ -297,24 +297,40 @@ class TestLoadStory:
     def test_a_storm_with_no_points_is_not_lost(self, build_run: BuildRun) -> None:
         """A storm no band holds is still the run's, and still names the day."""
         build_run({1: [1.0]})
-        french = storm(country="FR")
+        french = storm(countries=["FR"])
         story = load_story(RUN)
         assert all(b.storms == [] for b in story.bands)
         assert story.storms == [french]
         assert story.lead == french
 
-    def test_lead_storm_is_earliest_then_switzerland(self, build_run: BuildRun) -> None:
-        """The title's storm: earliest first day; CH wins a tie."""
+    def test_lead_storm_is_the_earliest(self, build_run: BuildRun) -> None:
+        """The title's storm: the earliest first day, whatever its countries."""
         build_run({1: [12.0]})
-        austrian = storm(country="AT")
-        swiss = storm(country="CH", first_day=RUN + dt.timedelta(days=1))
+        later = storm(
+            countries=["CH"],
+            first_day=RUN + dt.timedelta(days=3),
+            last_day=RUN + dt.timedelta(days=4),
+        )
+        border = storm(countries=["AT", "CH"])
         story = load_story(RUN)
-        assert story.lead == swiss
-        assert story.storms == [swiss, austrian]
+        assert story.lead == border
+        assert story.storms == [border, later]
         assert story.opening_day() == FRIDAY
-        assert story.region_days == {"CH-4115": {FRIDAY, SATURDAY}}
-        assert story.storms_on(FRIDAY) == [swiss, austrian]
+        assert story.storms_on(FRIDAY) == [border]
         assert story.storms_on(RUN) == []
+
+    def test_a_border_storm_falls_on_each_countrys_band(
+        self, build_run: BuildRun
+    ) -> None:
+        """Austrian snow in the inner band and Swiss in the north: both cards."""
+        build_run({1: [12.0]})
+        build_run({1: [30.0]}, country="AT", band=INNER)
+        build_run({1: [30.0]}, country="IT", band=SOUTH)
+        border = storm(countries=["AT", "CH"])
+        story = load_story(RUN)
+        assert _band(story, NORTH).storms == [border]
+        assert _band(story, INNER).storms == [border]
+        assert _band(story, SOUTH).storms == []  # Italy is not among its countries
 
     def test_opening_day_without_a_storm_is_tomorrow(self, build_run: BuildRun) -> None:
         """No storm: the map opens on the day after the run."""
@@ -390,10 +406,10 @@ class TestCachedStory:
         assert first.run == second.run == RUN
         assert second.snow == first.snow
 
-    def test_the_key_is_version_four(
+    def test_the_key_is_version_five(
         self, build_run: BuildRun, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A story pickled before the climate bands is never read (SNOW-1690)."""
+        """A story pickled before a storm's countries is never read (SNOW-1694)."""
         build_run({1: [5.0] * 2})
         keys: list[str] = []
 
@@ -409,7 +425,7 @@ class TestCachedStory:
 
         monkeypatch.setattr(story_module, "cache", Recording())
         cached_story(RUN)
-        assert keys and keys[0].startswith("weather-story:v4:")
+        assert keys and keys[0].startswith("weather-story:v5:")
 
     def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
         """A fetch adding records, or a detector run, changes the story."""

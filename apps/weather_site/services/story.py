@@ -19,12 +19,13 @@ reduces them to what the page draws and the narrative rules read:
 **Bands, not countries** (SNOW-1690). A point's band is its avalanche
 region's (``apps.weather.services.climate_bands``), found for every point
 at once with ``regions_for_points``. A point outside every region is in no
-band and in no card, though it is still on the map. Storms are still found
-per country; a storm **falls on** a band when, on one of its own days, a
-point of its own country in that band is forecast ``STORM_POINT_SNOW_CM``
-or more. Snow in another country, or outside the storm's days, never
-attaches it, so two countries' storms on one band are told as what they
-are, and a storm spanning two bands is still one storm in ``Story.storms``.
+band and in no card, though it is still on the map. Storms are found on
+the whole grid and list every country they cover (SNOW-1694); a storm
+**falls on** a band when, on one of its own days, a point in one of its
+countries in that band is forecast ``STORM_POINT_SNOW_CM`` or more. Snow
+in a country the storm does not cover, or outside its days, never
+attaches it, and a storm spanning two bands is still one storm in
+``Story.storms``.
 
 A run counts as complete when its lead-1 records cover ``COMPLETE_SHARE``
 of the grid. The page defaults to the latest complete run, so a run still
@@ -86,9 +87,6 @@ RAIN_MM = 1.0
 # A day's wind is measured over its snowing points when at least this many
 # grid points are forecast STORM_POINT_SNOW_CM or more; else over the grid.
 SNOWING_MIN_POINTS = 10
-
-# Switzerland's storm comes first on a tie.
-HOME_COUNTRY = "CH"
 
 COUNTRY_NAMES: dict[str, str] = {
     "AT": "Austria",
@@ -262,13 +260,9 @@ def _storm_days(candidate: StormCandidate) -> set[dt.date]:
     return {candidate.first_day + dt.timedelta(days=n) for n in range(span + 1)}
 
 
-def _storm_order(candidate: StormCandidate) -> tuple[dt.date, int, str]:
-    """Sort key: first day, then CH, then country code."""
-    return (
-        candidate.first_day,
-        0 if candidate.country == HOME_COUNTRY else 1,
-        candidate.country,
-    )
+def _storm_order(candidate: StormCandidate) -> tuple[dt.date, tuple[str, ...]]:
+    """Sort key: first day, then the storm's countries (SNOW-1694)."""
+    return (candidate.first_day, tuple(candidate.countries or []))
 
 
 def quantile(values: list[float], q: float) -> float | None:
@@ -472,8 +466,8 @@ def _fell_on(
 ) -> dict[str, list[StormCandidate]]:
     """Return the storms that fell on each band, in the page's order.
 
-    A storm falls on a band when, on one of its days, a point of its own
-    country in that band is forecast ``STORM_POINT_SNOW_CM`` or more.
+    A storm falls on a band when, on one of its days, a point in one of
+    its countries in that band is forecast ``STORM_POINT_SNOW_CM`` or more.
 
     Args:
         storms: The run's storms, in order.
@@ -494,8 +488,11 @@ def _fell_on(
     found: dict[str, list[StormCandidate]] = defaultdict(list)
     for storm in storms:
         days = _storm_days(storm)
+        countries = storm.countries or []
         for band in climate_bands.BANDS:
-            if any((storm.country, band, day) in snowed for day in days):
+            if any(
+                (country, band, day) in snowed for country in countries for day in days
+            ):
                 found[band].append(storm)
     return dict(found)
 
@@ -562,7 +559,7 @@ def load_story(run: dt.date | None = None) -> Story:
     points, snow, by_band = _read_records(records)
     wind = _prevailing_by_day(records)
     storms = sorted(
-        StormCandidate.objects.filter(forecast_on=run).order_by("country", "first_day"),
+        StormCandidate.objects.filter(forecast_on=run).order_by("first_day"),
         key=_storm_order,
     )
     fell_on = _fell_on(storms, points, snow)
@@ -612,7 +609,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     key = ":".join(
         str(part)
         for part in (
-            "weather-story:v4",
+            "weather-story:v5",
             run.isoformat(),
             records["n"],
             records["latest"] and records["latest"].isoformat(),

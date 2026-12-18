@@ -45,9 +45,11 @@ or mixed. The headline is plain words ("Snow on the north side of the
 Alps: 10–25 cm in the Northern Alps"), the meteorological name under it;
 a Südstau with a dry, gusty north side adds "Föhn likely to the north". A
 storm day keeps its kind as the headline and shows its storms, with their
-countries and days, under a "Storm" badge. In a run with storms, the line
-under any other day names the next one, and says storms are looked for
-only one to four days ahead.
+countries and days, under a "Storm" badge. A storm lists every country it
+covers (SNOW-1694), named by ``storm_countries`` ("Austria and
+Switzerland") on the badge and in the next-storm note alike. In a run with
+storms, the line under any other day names the next one, and says storms
+are looked for only one to four days ahead.
 
 SNOW-1656 will have Claude write this text from the same summaries; these
 rules stay as its fallback and its number check.
@@ -499,9 +501,24 @@ def storm_dates(candidate: StormCandidate) -> str:
     return f"{short_day(first)} – {short_day(last)} {last:%b}"
 
 
+def storm_countries(candidate: StormCandidate) -> str:
+    """Return a storm's countries by name, ``"Austria and Switzerland"`` (SNOW-1694).
+
+    In the order the storm lists them; a code with no name is shown as it
+    is, and a storm that covers no country is in ``"the Alps"``.
+    """
+    codes = [str(code) for code in candidate.countries or []]
+    names = [COUNTRY_NAMES.get(code, code) for code in codes]
+    if not names:
+        return "the Alps"
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 @dataclass(frozen=True)
 class StormPlace:
-    """One storm under a day's heading: its country and its days."""
+    """One storm under a day's heading: its countries (joined) and its days."""
 
     country: str
     dates: str
@@ -598,7 +615,7 @@ def _flow(story: Story, day: dt.date) -> Kind | None:
     wind = story.wind.get(day)
     if wind is None:
         return None
-    return FLOW_KINDS.get(label_pattern(wind.direction_deg, None))
+    return FLOW_KINDS.get(label_pattern(wind.direction_deg))
 
 
 def _snow_headline(kind: Kind, band: BandStory, label: str) -> str:
@@ -703,7 +720,8 @@ class DayTitle:
     ``heading`` is the day's kind in plain words; ``name`` its
     meteorological name, or ``""``; ``foehn`` the Föhn note, or ``""``.
     ``badge`` is ``STORM_BADGE`` on a day with storms, else ``""``;
-    ``storms`` lists those storms, one per country; ``note`` is the line
+    ``storms`` lists those storms, one each, its countries joined
+    (SNOW-1694); ``note`` is the line
     under a day with none.
     """
 
@@ -736,8 +754,10 @@ def _storm_note(story: Story, day: dt.date) -> str:
     after = ""
     if later:
         storm = later[0]
-        country = COUNTRY_NAMES.get(storm.country, storm.country)
-        after = f" Next: {storm_label(storm)} in {country}, {storm_dates(storm)}."
+        after = (
+            f" Next: {storm_label(storm)} in {storm_countries(storm)}, "
+            f"{storm_dates(storm)}."
+        )
     ahead = (day - story.run).days if story.run else -1
     if FIRST_LEAD <= ahead <= LAST_LEAD:
         return f"No storm this day.{after}"
@@ -769,10 +789,7 @@ def day_title(story: Story, day: dt.date) -> DayTitle:
         foehn=FOEHN_NOTE if kind.foehn else "",
         badge=STORM_BADGE if storms else "",
         storms=[
-            StormPlace(
-                country=COUNTRY_NAMES.get(storm.country, storm.country),
-                dates=storm_dates(storm),
-            )
+            StormPlace(country=storm_countries(storm), dates=storm_dates(storm))
             for storm in storms
         ],
         note="" if storms else _storm_note(story, day),

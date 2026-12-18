@@ -116,10 +116,12 @@ class TestStormGridFeeds:
 
     def test_a_storm_carries_what_the_page_reads(self) -> None:
         """Every field the storm page reads; never ``continues``."""
-        StormCandidateFactory.create()
+        StormCandidateFactory.create(countries=["AT", "CH"])
         (item,) = self._all("storm-candidates")
-        assert {"country", "forecast_on", "first_day"} <= set(item)
+        assert {"forecast_on", "first_day"} <= set(item)
+        assert "country" not in item  # SNOW-1694: keyed by run and first day
         fields = item["fields"]
+        assert fields["countries"] == ["AT", "CH"]
         assert "continues" not in fields
         for name in ("last_day", "pattern", "regions", "runs_seen", "resorts_hit"):
             assert name in fields

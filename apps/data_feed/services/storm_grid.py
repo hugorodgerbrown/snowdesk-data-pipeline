@@ -9,11 +9,15 @@ shows the same runs:
 * ``apply_grid_point`` — a grid point, matched on its coordinates;
 * ``apply_grid_forecast`` — one point's record for one day of one run,
   matched on the point and the two days;
-* ``apply_storm_candidate`` — one storm, matched on country, run and first
-  day; ``continues`` is not sent and stays null here;
+* ``apply_storm_candidate`` — one storm, matched on its run and first day
+  (SNOW-1694), its ``countries`` a field; ``continues`` is not sent and
+  stays null here. An item with no ``countries`` is an older producer's
+  country row: two of them can share both dates, so it is ``skipped``,
+  never written;
 * ``reconcile_candidates`` — removes a storm production no longer has.
   ``detect_storms`` rewrites each run whole, so for every run the feed
-  served, the served storms are the whole set.
+  served, the served storms are the whole set. A skipped legacy row is not
+  served, so a run of only those is left alone.
 
 Each apply returns ``created``, ``updated`` or ``unchanged`` and writes
 nothing on a dry run. Every write path here is the model's own: these rows
@@ -36,7 +40,8 @@ from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
 logger = logging.getLogger(__name__)
 
 # A record whose grid point is not here (only in a dry run, before the
-# points it hangs off are written).
+# points it hangs off are written), or a storm in the old country-keyed
+# shape (SNOW-1694), while production still serves one.
 SKIPPED = "skipped"
 
 # (latitude, longitude) → grid point pk.
@@ -144,28 +149,36 @@ def apply_grid_forecast(item: dict[str, Any], *, commit: bool, index: GridIndex)
     return _upsert(ForecastRecord, existing, keys, values, commit=commit)
 
 
-def candidate_key(item: dict[str, Any]) -> tuple[str, dt.date, dt.date]:
-    """Return a ``storm-candidates`` item's natural key."""
-    return (
-        str(item["country"]),
-        _date(item["forecast_on"]),
-        _date(item["first_day"]),
-    )
+def is_legacy_candidate(item: dict[str, Any]) -> bool:
+    """Return whether a ``storm-candidates`` item is an old country row (SNOW-1694).
+
+    Its ``fields`` carry no ``countries``: a producer still on a release
+    that found storms country by country.
+    """
+    return "countries" not in (item.get("fields") or {})
+
+
+def candidate_key(item: dict[str, Any]) -> tuple[dt.date, dt.date]:
+    """Return a ``storm-candidates`` item's natural key: its run and first day."""
+    return (_date(item["forecast_on"]), _date(item["first_day"]))
 
 
 def apply_storm_candidate(item: dict[str, Any], *, commit: bool) -> str:
     """Apply one ``storm-candidates`` item.
 
     Args:
-        item: ``{country, forecast_on, first_day, fields}``.
+        item: ``{forecast_on, first_day, fields}``, ``fields`` holding
+            ``countries``.
         commit: Whether to write.
 
     Returns:
-        The outcome.
+        The outcome; ``skipped`` for an old country row.
 
     """
-    country, forecast_on, first_day = candidate_key(item)
-    keys = {"country": country, "forecast_on": forecast_on, "first_day": first_day}
+    if is_legacy_candidate(item):
+        return SKIPPED
+    forecast_on, first_day = candidate_key(item)
+    keys = {"forecast_on": forecast_on, "first_day": first_day}
     values = contract.load_fields(
         StormCandidate, contract.STORM_CANDIDATE_FIELDS, item.get("fields") or {}
     )
@@ -174,7 +187,7 @@ def apply_storm_candidate(item: dict[str, Any], *, commit: bool) -> str:
 
 
 def reconcile_candidates(
-    served: Iterable[tuple[str, dt.date, dt.date]], *, commit: bool
+    served: Iterable[tuple[dt.date, dt.date]], *, commit: bool
 ) -> list[str]:
     """Remove the storms production no longer has, run by run.
 
@@ -183,7 +196,8 @@ def reconcile_candidates(
     once the feed has been read to the end.
 
     Args:
-        served: Every served storm's ``(country, run, first day)``.
+        served: Every served storm's ``(run, first day)``; an old country
+            row skipped on the way is not among them.
         commit: Whether to delete.
 
     Returns:
@@ -191,13 +205,13 @@ def reconcile_candidates(
 
     """
     keys = set(served)
-    runs = {run for _country, run, _first in keys}
+    runs = {run for run, _first in keys}
     stale = [
         candidate
         for candidate in StormCandidate.objects.filter(forecast_on__in=runs).only(
-            "pk", "country", "forecast_on", "first_day"
+            "pk", "countries", "forecast_on", "first_day"
         )
-        if (candidate.country, candidate.forecast_on, candidate.first_day) not in keys
+        if (candidate.forecast_on, candidate.first_day) not in keys
     ]
     if commit and stale:
         # continues points between runs; a stale row may be another's
@@ -206,7 +220,7 @@ def reconcile_candidates(
     for candidate in stale:
         logger.info(
             "storm candidate %s %s %s no longer served%s",
-            candidate.country,
+            candidate.countries_label,
             candidate.forecast_on,
             candidate.first_day,
             "" if commit else " (would be removed)",

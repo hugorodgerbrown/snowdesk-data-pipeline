@@ -933,7 +933,7 @@ def _storm_row(candidate: StormCandidate) -> dict[str, Any]:
 
     """
     return {
-        "country": candidate.country,
+        "countries": list(candidate.countries or []),
         "run": _iso(candidate.forecast_on),
         "first_day": _iso(candidate.first_day),
         "last_day": _iso(candidate.last_day),
@@ -962,8 +962,13 @@ def storm_candidates(
 ) -> dict[str, Any]:
     """Return the storms ``detect_storms`` found in recent grid runs (SNOW-1642).
 
+    A storm lists every country it covers (SNOW-1694). ``country`` keeps
+    the storms that list it, matched in Python (``countries`` is a JSON
+    list, portable to SQLite) before the slice, so ``total`` counts every
+    match.
+
     Args:
-        country: Only this ISO country code.
+        country: Only the storms covering this ISO country code.
         confirmed_only: Only the storms two runs in a row have found.
         days: How many daily runs back to look, today's included.
         today: The day to count back from; defaults to today (UTC). A test
@@ -977,17 +982,14 @@ def storm_candidates(
     today = today or timezone.now().astimezone(dt.UTC).date()
     since = today - dt.timedelta(days=days - 1)
     candidates = StormCandidate.objects.filter(forecast_on__gte=since)
-    if country:
-        candidates = candidates.in_country(country)
     if confirmed_only:
         candidates = candidates.confirmed()
-    total = candidates.count()
-    rows = [
-        _storm_row(candidate)
-        for candidate in candidates.order_by("-forecast_on", "country", "first_day")[
-            :MAX_LIMIT
-        ]
-    ]
+    matching = list(candidates.order_by("-forecast_on", "first_day"))
+    if country:
+        code = country.upper()
+        matching = [c for c in matching if code in (c.countries or [])]
+    total = len(matching)
+    rows = [_storm_row(candidate) for candidate in matching[:MAX_LIMIT]]
     kind = "confirmed storm candidate(s)" if confirmed_only else "storm candidate(s)"
     where = f" in {country.upper()}" if country else ""
     return {
@@ -1042,8 +1044,9 @@ def storm_grid_forecast(
 
     Each point's row follows ``GRID_COLUMNS``. ``countries`` counts, per
     country, the points at ``STORM_POINT_SNOW_CM`` or more out of the
-    country's grid points, before ``min_snow_cm`` filters, so its share is
-    the one ``detect_storms`` reads for the same run and day.
+    country's grid points, before ``min_snow_cm`` filters. It describes
+    where it snows; ``detect_storms`` no longer reads a country's share,
+    but connected areas on the whole grid (SNOW-1694).
 
     Args:
         run: The grid run (the UTC day it was fetched); defaults to today.
@@ -1738,8 +1741,9 @@ OPS_TOOLS: dict[str, ToolSpec] = {
         description=(
             "List the storms detect_storms found in the storm grid's recent "
             "daily runs (a staff-only shadow run; nothing is sent): per "
-            "candidate its country, run, first and last day, pattern "
-            "(Nordstau, Südstau, Westlage, cold front, other), whether two "
+            "candidate the countries it covers (one storm across a border), "
+            "run, first and last day, pattern (Nordstau, Südstau, Westlage, "
+            "other), whether two "
             "runs in a row confirmed it, how many resorts it brings 20 cm "
             "to ('18 of 41 resorts') and the avalanche regions they lie in."
         ),
@@ -1748,7 +1752,10 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             "properties": {
                 "country": {
                     "type": "string",
-                    "description": "Two-letter ISO code, e.g. 'CH'. Default: all.",
+                    "description": (
+                        "Two-letter ISO code, e.g. 'CH': the storms covering "
+                        "it. Default: all."
+                    ),
                 },
                 "confirmed_only": {
                     "type": "boolean",
@@ -1775,9 +1782,10 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             "snow, lowest freezing level, overnight low, gusts, 700 hPa wind "
             "direction and speed, rain, daytime high, highest freezing level "
             "(see 'columns'). 'countries' gives the "
-            "points at the detector's 10 cm bar out of each country's total: "
-            "the day's share as detect_storms works it out (a storm's "
-            "grid_share is the highest across its days)."
+            "points at the detector's 10 cm bar out of each country's total. "
+            "detect_storms itself looks for connected areas of such points "
+            "on the whole grid, borders aside (a storm's grid_share is its "
+            "largest area's share of every grid point)."
         ),
         input_schema={
             "type": "object",

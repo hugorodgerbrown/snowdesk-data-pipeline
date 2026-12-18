@@ -932,52 +932,44 @@ class StormCandidateQuerySet(models.QuerySet["StormCandidate"]):
         """
         return self.filter(runs_seen__gte=CONFIRMED_RUNS)
 
-    def in_country(self, country: str) -> "StormCandidateQuerySet":
-        """Return one country's candidates.
-
-        Args:
-            country: An ISO-3166-1 alpha-2 code, any case.
-
-        Returns:
-            Filtered queryset.
-
-        """
-        return self.filter(country=country.upper())
-
 
 class StormCandidate(BaseModel):
-    """One storm window found in one country's grid forecast by one run (SNOW-1642).
+    """One storm window found on the whole grid forecast by one run (SNOW-1642).
 
     Written by ``apps.weather.services.storm_detection.detect_storms``
     (``detect_storms --commit``), never by hand. A run's day is
     ``forecast_on``: the UTC day of the grid fetch it reads. A day of the
-    window is stormy when at least ``STORM_BREADTH_SHARE`` of the
-    country's grid points are forecast ``STORM_POINT_SNOW_CM`` or more;
-    consecutive stormy days one to four days ahead make one window.
+    window is stormy when at least one connected area of
+    ``STORM_AREA_POINTS`` neighbouring grid points is forecast
+    ``STORM_POINT_SNOW_CM`` or more (SNOW-1694); consecutive stormy days one
+    to four days ahead make one window. A storm that crosses a border is
+    one candidate, listing every country it covers.
 
-    Each run reconciles its own candidates for a country as a whole, so a
-    window the forecast later moved or split leaves no stale row.
-    ``continues`` points at the previous day's candidate whose window
-    overlaps this one; ``runs_seen`` counts the runs in that chain, and a
-    candidate is confirmed once it reaches ``CONFIRMED_RUNS``.
+    Each run reconciles its own candidates as a whole, so a window the
+    forecast later moved or split leaves no stale row. ``continues``
+    points at the previous day's candidate whose window overlaps this one;
+    ``runs_seen`` counts the runs in that chain, and a candidate is
+    confirmed once it reaches ``CONFIRMED_RUNS``.
 
     Staff only; never sent to a user. Staging copies production's through
     the v2 ``storm-candidates`` feed (SNOW-1657), ``continues`` left null.
     """
 
     class Pattern(models.TextChoices):
-        """The weather pattern a storm is labelled with."""
+        """The weather pattern a storm is labelled with, from its steering wind."""
 
         NORDSTAU = "NORDSTAU", "Nordstau"
         SUEDSTAU = "SUEDSTAU", "Südstau"
         WESTLAGE = "WESTLAGE", "Westlage"
-        COLD_FRONT = "COLD_FRONT", "Cold front"
         OTHER = "OTHER", "Other"
 
-    country = models.CharField(
-        max_length=2,
-        db_index=True,
-        help_text="ISO-3166-1 alpha-2 code of the grid points the storm was found on.",
+    countries = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "ISO-3166-1 alpha-2 codes of the countries the storm's areas "
+            "cover, sorted; a point outside every country adds none."
+        ),
     )
     forecast_on = models.DateField(
         help_text="The run: the UTC day of the grid forecast this was found in.",
@@ -991,19 +983,16 @@ class StormCandidate(BaseModel):
     pattern = models.CharField(
         max_length=10,
         choices=Pattern.choices,
-        help_text=(
-            "Cold front when the freezing level drops 800 m or more; "
-            "otherwise named from the steering wind's direction."
-        ),
+        help_text="Named from the steering wind's direction.",
     )
     grid_share = models.FloatField(
         help_text=(
-            "The largest share (0–1) of the country's grid points forecast "
-            "significant snow on any day of the window."
+            "The largest connected area forecast significant snow on any day "
+            "of the window, as a share (0–1) of all grid points."
         ),
     )
     points_total = models.PositiveIntegerField(
-        help_text="The country's grid points the share is out of.",
+        help_text="All the grid's points, the share's base.",
     )
     steering_direction_deg = models.FloatField(
         null=True,
@@ -1018,14 +1007,15 @@ class StormCandidate(BaseModel):
         blank=True,
         help_text=(
             "The day before's median freezing level less the window's lowest "
-            "daily median, in metres. Null when the day before has none."
+            "daily median, in metres. Null when the day before has none. "
+            "Stored, not used to label the storm (fronts: SNOW-1676)."
         ),
     )
     resorts_hit = models.PositiveIntegerField(
         help_text="Resorts forecast at least threshold_cm on a day of the window.",
     )
     resorts_total = models.PositiveIntegerField(
-        help_text="Resorts in the country with a forecast point.",
+        help_text="Resorts in every country the grid covers with a forecast point.",
     )
     threshold_cm = models.FloatField(
         help_text="The new snow in cm a resort had to reach to count.",
@@ -1059,8 +1049,8 @@ class StormCandidate(BaseModel):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["country", "forecast_on", "first_day"],
-                name="storm_candidate_run_window",
+                fields=["forecast_on", "first_day"],
+                name="storm_candidate_run_first_day",
             ),
         ]
 
@@ -1069,10 +1059,18 @@ class StormCandidate(BaseModel):
         """Whether at least two daily runs in a row have found this storm."""
         return self.runs_seen >= CONFIRMED_RUNS
 
+    @property
+    def countries_label(self) -> str:
+        """Return the countries as ``"AT, CH"``, or ``"no country"`` when none."""
+        return ", ".join(self.countries or []) or "no country"
+
     def to_string(self) -> str:
-        """Return ``StormCandidate(CH 2026-12-10: 12-11..12-12 Nordstau, 18 of 41)``."""
+        """Return ``StormCandidate(AT, CH 2026-12-10: 12-11..12-12 Nordstau, 9 of 41)``.
+
+        The countries read ``no country`` when the storm covers none.
+        """
         return (
-            f"StormCandidate({self.country} {self.forecast_on}: "
+            f"StormCandidate({self.countries_label} {self.forecast_on}: "
             f"{self.first_day:%m-%d}..{self.last_day:%m-%d} "
             f"{self.get_pattern_display()}, "
             f"{self.resorts_hit} of {self.resorts_total})"

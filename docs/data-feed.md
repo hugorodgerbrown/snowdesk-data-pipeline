@@ -2,7 +2,7 @@
 name: data-feed
 description: Data feed /api/data/v1/ + v2, from/to windows, service clients, pull_reference_data, pull_production_data, DATA_FEED_*, mint_feed_token
 status: current
-last-reviewed: 2026-11-03
+last-reviewed: 2026-12-18
 ---
 
 # The production data feed
@@ -46,7 +46,7 @@ All thirteen are `GET`, take the same parameters and answer the same shape.
 | `/api/data/v2/day-ratings/` | `region_code` + `date` | Every `SourceDayRating`: the danger range the governing bulletin gives a region's day, naming that bulletin by `bulletin_id`, with the `version` of the rule it was computed under (SNOW-1270) |
 | `/api/data/v2/grid-points/` | `latitude` + `longitude` | Every storm grid point: `elevation_m` and `country` (SNOW-1657) |
 | `/api/data/v2/grid-forecasts/` | `grid_point` `[lat, lon]` + `forecast_on` + `observed_on` | Every live `ForecastRecord` a grid point owns, windowed by run day (`forecast_on`); a place's records are never served (SNOW-1657) |
-| `/api/data/v2/storm-candidates/` | `country` + `forecast_on` + `first_day` | Every `StormCandidate`, windowed by run day; `continues` is not sent (SNOW-1657) |
+| `/api/data/v2/storm-candidates/` | `forecast_on` + `first_day` | Every `StormCandidate`, windowed by run day; `countries` (every country the storm covers, SNOW-1694) travels in `fields`; `continues` is not sent (SNOW-1657) |
 
 **v2 weather (SNOW-1253).** The item has the same shape and the same columns
 as v1's. The one change is the key: `location` is the weather service's id
@@ -344,7 +344,12 @@ uv run python manage.py pull_reference_data --golden-week --commit   # estate + 
   is `skipped` (only on a dry run). Once `storm-candidates` is read to the
   end without error, each run it served is reconciled: a candidate here
   that production no longer has for that run is `deleted`. A run the feed
-  served nothing for is left alone.
+  served nothing for is left alone. A storm is matched on its run and
+  first day (SNOW-1694). An item whose `fields` carry no `countries` is an
+  older production's country row — two of them can share both dates — so
+  it is `skipped`: never written, and its run is not reconciled on its
+  account. Staging deploys first, so this covers the days until production
+  catches up ([why](decisions/storms-are-connected-areas-on-the-grid.md)).
 - **The regions are not pulled.** They are code-held fixtures every
   instance loads with its migrations.
 

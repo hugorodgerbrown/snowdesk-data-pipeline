@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, auto-release after staging smoke test, release App, cut-release, Deploy-Step, CalVer
 status: current
-last-reviewed: 2026-12-14
+last-reviewed: 2026-12-18
 ---
 
 # Deployment / path-to-live
@@ -630,6 +630,25 @@ uv run python manage.py set_example_trip --commit
 Production gets the trip's run as a `Deploy-Step:` on the SNOW-1604 commit.
 Staging has no release PR to carry it, so it is run by hand after `main`
 deploys. See [management-commands.md](management-commands.md#set_example_trip--set-the-sample-shared-trip-the-homepage-opens).
+
+**Rebuilding the storm candidates (SNOW-1694).** The release that finds
+storms on the whole grid deletes every `StormCandidate` in its migration:
+the old rows were keyed by country, and the new key is (run, first day).
+Its commit carries
+
+```
+Deploy-Step: detect_storms --last-runs 7 --commit
+```
+
+which rebuilds the last seven daily runs, oldest first, because each run
+links to the candidates of the run before it. One step, not seven dated
+ones, since `deploy_steps_status` matches a step by its command alone and
+the dates are not known when the commit is written. Re-running it changes
+nothing; a run among the seven whose grid fetch never landed makes it exit
+non-zero, naming that run, after the others are written. Staging copies
+production's candidates rather than detecting its own, so it needs no
+step: until production has shipped, its pull skips the old country rows
+([data-feed.md](data-feed.md)).
 
 **Shipping the list.** The same steps go into a tracked `DEPLOY_STEPS`
 file beside `VERSION`, written into the bump commit by `cut-release` and
