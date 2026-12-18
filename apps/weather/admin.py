@@ -378,6 +378,17 @@ _TABLE_STYLE = (
 )
 
 
+# The detail page's fields, every one read-only.
+_GRID_HOURLY_FIELDS = (
+    "grid_point",
+    "forecast_on",
+    "hour_count",
+    "created_at",
+    "updated_at",
+    "hours_table",
+)
+
+
 @admin.register(GridHourly)
 class GridHourlyAdmin(admin.ModelAdmin):
     """Admin view for GridHourly, a grid point's latest run hour by hour (SNOW-1691).
@@ -390,15 +401,8 @@ class GridHourlyAdmin(admin.ModelAdmin):
     list_select_related = ["grid_point"]
     list_filter = ["forecast_on", "grid_point__country"]
     raw_id_fields = ["grid_point"]
-    fields = [
-        "grid_point",
-        "forecast_on",
-        "hour_count",
-        "created_at",
-        "updated_at",
-        "hours_table",
-    ]
-    readonly_fields = fields
+    fields = _GRID_HOURLY_FIELDS
+    readonly_fields = _GRID_HOURLY_FIELDS
     ordering = ["-forecast_on", "grid_point"]
 
     @admin.display(description="Hours")
