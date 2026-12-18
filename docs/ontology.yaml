@@ -310,6 +310,16 @@ concepts:
     not: [climate zone, band (bare), avalanche region, country]
     note: Not an avalanche region and not a country; it groups regions across borders by where the weather piles up. The weather page is weather first (snow, freezing level, wind, the calm spells between) and names a StormCandidate only on the days and bands it fell on (docs/decisions/the-weather-page-summarises-by-climate-band.md).
 
+  DayKind:
+    is: The one kind of weather the weather page heads a day with, across the Alps — worked out from the 700 hPa wind (about 3,000 m), the ClimateBand the snow falls hardest in and the freezing level. Told in plain words, its meteorological name underneath.
+    code: day_kind, DayKind, Kind (apps/weather_site/services/narrative.py)
+    facets:
+      kind: NORDSTAU (north-west flow, snowiest in the Northern Alps) | WESTLAGE (west flow) | SUEDSTAU (south flow, snowiest in the Southern Alps; "Föhn likely to the north" when the north is dry and gusty) | HIGH_PRESSURE (dry, every band's highest freezing level at 2,500 m or above) | DRY | RAIN | MIXED (snow that fits no flow); a day with no readings has none
+    rel: {reads: ClimateBand (each band's day), names: StormCandidate (the days it covers, as a Storm badge beside the kind, never in its place)}
+    say: [day kind, north-west flow, west flow, south flow, mild high pressure, Föhn]
+    not: [storm day (as a heading), pattern (for a day)]
+    note: A pattern belongs to a StormCandidate; a day kind to a day. They share the storm detector's wind sectors but may differ on one day. A storm on the page is a callout, the Storm badge with its dates and country, never the heading (SNOW-1692).
+
   BorrowedForecast:
     is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, an uncurated resort's Base, a meeting point, a route's start — always named with its height and distance.
 

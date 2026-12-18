@@ -1,6 +1,6 @@
 ---
 name: the-weather-page-summarises-by-climate-band
-description: Weather page climate bands — Northern, Inner, Southern Alps cards, band_for prefix table, BandStory, storms as a callout
+description: Weather page climate bands — Northern, Inner, Southern Alps cards, band_for prefix table, BandStory, day kind headings, storm badge
 status: current
 last-reviewed: 2026-12-18
 ---
@@ -31,17 +31,33 @@ points in that band, whichever country they are in.
 - **The page is about the weather.** A card's lead tells the band's week:
   its snowiest day, the week's total, the longest dry spell, how the
   freezing level moves, and the warm-up after its first storm. Each day
-  line can say what share of the band's points get 10 cm or more. A day
-  with no storm has a heading that says where it snows ("Snow in the
-  Northern and Inner Alps") or "Dry across the Alps".
+  line can say what share of the band's points get 10 cm or more.
+- **Every day is headed by its day kind** (SNOW-1692). `day_kind` works
+  one kind out from the 700 hPa wind, where the snow falls hardest and
+  the freezing level: north-west flow (Nordstau), west flow (Westlage),
+  south flow (Südstau), mild high pressure, dry, rain or mixed. The wind's
+  sector is the storm detector's (`label_pattern`), so the page and the
+  detector share one set of bounds. A Nordstau needs the Northern Alps to
+  be the snowiest band, and a Südstau the Southern Alps; snow that fits no
+  flow, or a snowy day with no wind reading, is mixed. Mild high pressure
+  is a dry day with every band's highest freezing level at 2,500 m or
+  above. The headline is plain words that name the snowiest band and its
+  amount ("Snow on the north side of the Alps: 10–25 cm in the Northern
+  Alps"), with the name underneath ("Nordstau", "High pressure"). A
+  Südstau whose north side is dry and gusty adds "Föhn likely to the
+  north". Dry, rain and mixed days have no name line; a day with no
+  readings is headed by its date.
 - **A storm is a callout, not the frame.** Storms are still found per
   country (`detect_storms` is unchanged). A storm **falls on** a band when,
   on one of its own days, a point of its own country in that band gets
   `STORM_POINT_SNOW_CM` or more. It is named on that band's day lines for
   those days, once per pattern. Two countries' Nordstau on the same day
   read as one Nordstau. `Story.storms` lists every storm in the run once,
-  so a storm over two bands, or over none, is still one storm on the map
-  and in the heading.
+  so a storm over two bands, or over none, is still one storm on the map.
+  On a storm day the heading keeps the day kind, and the storms show
+  under a "Storm" badge, each with its country and days (SNOW-1692): a
+  storm's pattern is read over its whole window and can differ from the
+  day's kind, so it no longer takes the heading's place.
 - **The code is named for weather.** The view is `weather_page`. The
   templates are `weather_page.html`, `_weather_map.html` and
   `_band_card.html`. The storm data keeps its names: the storm grid,
