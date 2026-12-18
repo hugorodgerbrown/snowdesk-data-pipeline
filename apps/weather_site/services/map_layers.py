@@ -18,6 +18,12 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
 - ``bounds`` — the box round every drawn point, the map's opening camera.
 - ``wind_arrows`` — the day's wind arrows, placed along the map's upwind
   edges in screen space, since they point with the wind and not at a place.
+- ``fronts`` — each front snapshot ``detect_fronts`` stored for the run
+  (SNOW-1676) as a line along its leading edge, on its ``valid_to`` UTC
+  day, the way the grid's days are dated; later snapshots of a day draw
+  stronger. ``front_days`` sums each day's fronts up for the page's line
+  under the heading. Staff only and marked Beta: a line is a sketch of the
+  grid points the detector kept, not an analysed front.
 
 Rings are simplified to ``SIMPLIFY_DEG`` and coordinates rounded to
 ``COORD_DECIMALS`` places (about 10 m), which keeps the page small and is
@@ -37,6 +43,7 @@ from django.db.models import Count, Max
 from shapely.geometry import LineString
 
 from apps.regions.models import MicroRegion
+from apps.weather.models import Front
 from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
 from apps.weather_site.services.story import Story, Wind
 
@@ -388,3 +395,209 @@ def wind_arrows(wind: Wind | None) -> list[WindArrow]:
             x, y, dx, dy = _place(edge, k, count)
             arrows.append(WindArrow(x, y, dx, dy, wind.downwind_deg))
     return arrows
+
+
+# Fronts (SNOW-1676 snapshots): a line's points are binned this far apart,
+# in degrees, across the way the front moves; each bin keeps its point
+# furthest along it, the leading edge.
+FRONT_BIN_DEG = 0.25
+
+# A day's first snapshot draws at this opacity, its last at 1.
+FRONT_FIRST_OPACITY = 0.35
+
+
+def _front_day(front: Front) -> dt.date:
+    """Return a front's day: the UTC date of its ``valid_to``.
+
+    The grid's days are UTC days (``Story.days``), and ``storms_for_front``
+    dates a front the same way.
+    """
+    return front.valid_to.astimezone(dt.UTC).date()
+
+
+def front_line(
+    points: Iterable[Iterable[float]], towards_deg: float | None
+) -> list[list[float]]:
+    """Return a front's leading edge as one line, ``[[lon, lat], …]``.
+
+    Each point is projected onto the way the front moves and the axis
+    across it, on a plane with longitude scaled by the cosine of the mean
+    latitude. Points are binned ``FRONT_BIN_DEG`` apart across the motion;
+    each bin keeps its point furthest along it, and the bins run in order
+    across. With no direction the line runs west to east and each bin is
+    the mean of its points.
+
+    Args:
+        points: ``[lat, lon]`` pairs, as ``Front.points`` stores them.
+        towards_deg: The bearing the front moves towards, or None.
+
+    Returns:
+        The line's positions, rounded; fewer than two when it has no length.
+
+    """
+    pairs = [(float(lat), float(lon)) for lat, lon, *_rest in points]
+    if not pairs:
+        return []
+    scale = math.cos(math.radians(sum(lat for lat, _lon in pairs) / len(pairs)))
+    bins: dict[int, list[tuple[float, float, float]]] = {}
+    for lat, lon in pairs:
+        x, y = lon * scale, lat
+        if towards_deg is None:
+            across, along = x, 0.0
+        else:
+            rad = math.radians(towards_deg)
+            along = x * math.sin(rad) + y * math.cos(rad)
+            across = x * math.cos(rad) - y * math.sin(rad)
+        bins.setdefault(math.floor(across / FRONT_BIN_DEG), []).append(
+            (along, lat, lon)
+        )
+    line: list[list[float]] = []
+    for key in sorted(bins):
+        members = bins[key]
+        if towards_deg is None:
+            lat = sum(m[1] for m in members) / len(members)
+            lon = sum(m[2] for m in members) / len(members)
+        else:
+            _along, lat, lon = max(members)
+        line.append(_round(lon, lat))
+    return line
+
+
+def _snapshot_order(fronts: list[Front]) -> dict[dt.datetime, tuple[int, int]]:
+    """Return each ``valid_to``'s place among its day's snapshots, and their count."""
+    by_day: dict[dt.date, set[dt.datetime]] = {}
+    for front in fronts:
+        by_day.setdefault(_front_day(front), set()).add(front.valid_to)
+    found: dict[dt.datetime, tuple[int, int]] = {}
+    for times in by_day.values():
+        for index, at in enumerate(sorted(times)):
+            found[at] = (index, len(times))
+    return found
+
+
+def fronts(rows: Iterable[Front], days: Iterable[dt.date]) -> dict[str, Any]:
+    """Return each front snapshot on a shown day as a line.
+
+    Each feature is a LineString along the front's leading edge
+    (``front_line``) with ``day`` (ISO), ``kind`` (``warm``, ``cold`` or
+    ``occluded``), ``hour`` (``valid_to`` in UTC, ``HH:MM``), ``order``
+    (its place among the day's snapshot times, from 0) and ``opacity``,
+    from ``FRONT_FIRST_OPACITY`` for the day's first snapshot to 1 for its
+    last, so the latest draws strongest. A front whose line has fewer than
+    two positions is left out.
+
+    Args:
+        rows: The run's fronts.
+        days: The days shown.
+
+    Returns:
+        The FeatureCollection, in ``valid_to`` then kind order.
+
+    """
+    shown = set(days)
+    kept = sorted(
+        (front for front in rows if _front_day(front) in shown),
+        key=lambda front: (front.valid_to, front.kind),
+    )
+    order = _snapshot_order(kept)
+    features: list[dict[str, Any]] = []
+    for front in kept:
+        line = front_line(front.points or [], front.mean_direction_deg)
+        if len(line) < 2:
+            continue
+        index, count = order[front.valid_to]
+        step = index / (count - 1) if count > 1 else 1.0
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": line},
+                "properties": {
+                    "day": _front_day(front).isoformat(),
+                    "kind": front.kind.lower(),
+                    "hour": front.valid_to.astimezone(dt.UTC).strftime("%H:%M"),
+                    "order": index,
+                    "opacity": round(
+                        FRONT_FIRST_OPACITY + (1 - FRONT_FIRST_OPACITY) * step, 2
+                    ),
+                },
+            }
+        )
+    return _collection(features)
+
+
+@dataclass(frozen=True)
+class FrontSummary:
+    """One kind of front on one day, for the line under the day's heading.
+
+    ``kind`` is ``warm``, ``cold`` or ``occluded``; ``towards_deg`` the
+    mean bearing its snapshots move towards (None when none has one);
+    ``hours`` its snapshot times, ``HH:MM`` UTC, earliest first.
+    """
+
+    kind: str
+    towards_deg: float | None
+    hours: tuple[str, ...]
+
+
+# The order the page lists the kinds in.
+_KIND_ORDER = (Front.Kind.COLD, Front.Kind.WARM, Front.Kind.OCCLUDED)
+
+
+def _mean_bearing(bearings: list[float]) -> float | None:
+    """Return the vector mean of ``bearings``, or None with none or a tie."""
+    east = sum(math.sin(math.radians(b)) for b in bearings)
+    north = sum(math.cos(math.radians(b)) for b in bearings)
+    if math.hypot(east, north) < 1e-9:
+        return None
+    return round(math.degrees(math.atan2(east, north)) % 360, 1)
+
+
+def front_days(
+    rows: Iterable[Front], days: Iterable[dt.date]
+) -> dict[dt.date, list[FrontSummary]]:
+    """Return, per shown day with a front, one summary per kind present.
+
+    Only the fronts ``fronts`` draws count, so the line never names a
+    front the map leaves out.
+
+    Args:
+        rows: The run's fronts.
+        days: The days shown.
+
+    Returns:
+        The days that have a front, each with its kinds, cold, warm then
+        occluded; a day with none is absent.
+
+    """
+    shown = set(days)
+    grouped: dict[tuple[dt.date, str], list[Front]] = {}
+    for front in rows:
+        day = _front_day(front)
+        if (
+            day not in shown
+            or len(front_line(front.points or [], front.mean_direction_deg)) < 2
+        ):
+            continue
+        grouped.setdefault((day, front.kind), []).append(front)
+    found: dict[dt.date, list[FrontSummary]] = {}
+    for day in sorted(shown):
+        for kind in _KIND_ORDER:
+            members = grouped.get((day, kind))
+            if not members:
+                continue
+            bearings = [
+                f.mean_direction_deg
+                for f in members
+                if f.mean_direction_deg is not None
+            ]
+            hours = sorted(
+                {f.valid_to.astimezone(dt.UTC).strftime("%H:%M") for f in members}
+            )
+            found.setdefault(day, []).append(
+                FrontSummary(
+                    kind=kind.lower(),
+                    towards_deg=_mean_bearing(bearings) if bearings else None,
+                    hours=tuple(hours),
+                )
+            )
+    return found

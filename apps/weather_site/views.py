@@ -14,7 +14,10 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   from the GeoJSON ``services/map_layers.py`` builds, with the winter
   style carried past the Swiss border as the GPX Explorer does
   (``apps.public.map_shared.beyond_switzerland_context``). Each day link's
-  ``href`` is the full page for that day.
+  ``href`` is the full page for that day. The fronts ``detect_fronts``
+  stored for the run (SNOW-1676) are drawn as lines and summed up under
+  each day's heading, both marked Beta: they are a first sketch, read in
+  one query on every request beside the cached story.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff only: anyone else gets the not-found page, so the page does not
@@ -34,6 +37,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from apps.public.map_shared import beyond_switzerland_context
+from apps.weather.models import Front
 from apps.weather_site.services import map_layers, narrative
 from apps.weather_site.services.story import Story, cached_story
 
@@ -72,6 +76,25 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
         return None
 
 
+def _run_fronts(story: Story) -> list[Front]:
+    """Return the run's fronts, with only the fields the page reads.
+
+    Args:
+        story: The run.
+
+    Returns:
+        Its front snapshots; none without a run.
+
+    """
+    if story.run is None:
+        return []
+    return list(
+        Front.objects.for_run(story.run)
+        .only("valid_to", "kind", "points", "mean_direction_deg")
+        .order_by("valid_to", "kind")
+    )
+
+
 def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
     """Return the map's template context: every day of the run, one selected.
 
@@ -80,12 +103,14 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
         day: The day the map opens on.
 
     Returns:
-        The map's GeoJSON under ``map_layers`` (dots and storm outlines
-        for every day, and the bounds) and ``map_borders``, the winter
-        style's URL, the legend, and one entry per day under ``map_days``
-        with its title, wind and wind arrows.
+        The map's GeoJSON under ``map_layers`` (dots, storm outlines and
+        fronts for every day, and the bounds) and ``map_borders``, the
+        winter style's URL, the legend, and one entry per day under
+        ``map_days`` with its title, wind, wind arrows and fronts.
 
     """
+    fronts = _run_fronts(story)
+    front_days = map_layers.front_days(fronts, story.days)
     map_days = []
     for each in story.days:
         wind = story.wind.get(each)
@@ -97,6 +122,7 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
                 "title": narrative.day_title(story, each),
                 "wind": wind,
                 "wind_arrows": map_layers.wind_arrows(wind),
+                "fronts": front_days.get(each, []),
             }
         )
     return {
@@ -106,6 +132,7 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
         "map_layers": {
             "dots": map_layers.dots(story),
             "outlines": map_layers.outlines(story.region_days),
+            "fronts": map_layers.fronts(fronts, story.days),
             "bounds": map_layers.bounds(story),
         },
         "map_borders": map_layers.borders(),
