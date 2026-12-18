@@ -122,3 +122,7 @@ static/bundles/
 # Icon sets we may not redistribute (this repo is public). Populated
 # locally for the icon-set switch; see docs on WEATHER_ICON_SET.
 static/icons/weather/_local/
+
+# SNOW-1675: the front study's Open-Meteo responses, per window, point and
+# endpoint, and its manifest. Re-fetched by scripts/front_study/fetch.py.
+/scripts/front_study/.cache/
