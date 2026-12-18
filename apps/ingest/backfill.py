@@ -200,7 +200,8 @@ def request_weight(days: int) -> float:
 
 
 # What one storm-grid point's daily request costs (SNOW-1641): its hourly
-# variables over its week, weighed like every other request — 1.1 calls.
+# variables over its week, weighed like every other request — 1.3 calls
+# since SNOW-1691 added two, about 1,001 calls a day over the grid.
 GRID_REQUEST_WEIGHT = _weight(len(GRID_HOURLY_VARIABLES.split(",")), GRID_FORECAST_DAYS)
 
 

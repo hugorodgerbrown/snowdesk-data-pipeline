@@ -18,9 +18,13 @@ own hourly series, so there is no forward-day shape any more.
 
 The storm grid's forecast (SNOW-1641) has its own, hourly-only shape:
 
-  GRID_HOURLY_VARIABLES   what one grid point's request asks for, including
-                          the wind at 700 hPa (about 3,000 m) and 250 hPa
-                          (about 9,000 m).
+  GRID_DAILY_VARIABLES    the eleven its daily summary is derived from,
+                          including the wind at 700 hPa (about 3,000 m) and
+                          250 hPa (about 9,000 m); what a Previous Runs
+                          request asks at lead 0.
+  GRID_HOURLY_VARIABLES   what one grid point's request asks for: those
+                          eleven plus the 850 hPa temperature and the
+                          700 hPa humidity (SNOW-1691).
   GridHour                one parsed hour of it, timed in UTC.
   parse_grid_forecast     a response's ``hourly`` block as ``GridHour`` rows.
 
@@ -86,14 +90,25 @@ HOURLY_VARIABLES = (
     "freezing_level_height"
 )
 
-# The storm grid's hourly variables (SNOW-1641), exactly as requested. No
-# daily block: every daily figure the grid keeps is derived from these hours.
-# 700 hPa is about 3,000 m and 250 hPa about 9,000 m: the steering wind.
-GRID_HOURLY_VARIABLES = (
+# The storm grid's daily-summary variables (SNOW-1641): the eleven every
+# ``ForecastRecord`` of a grid point is derived from. No daily block: every
+# daily figure the grid keeps is derived from these hours. 700 hPa is about
+# 3,000 m and 250 hPa about 9,000 m: the steering wind. The Previous Runs
+# request is built from this list, not the live one (SNOW-1691), so the
+# backfill's request and weight stay as they were.
+GRID_DAILY_VARIABLES = (
     "precipitation,snowfall,temperature_2m,freezing_level_height,"
     "wind_speed_10m,wind_direction_10m,wind_gusts_10m,"
     "wind_speed_700hPa,wind_direction_700hPa,"
     "wind_speed_250hPa,wind_direction_250hPa"
+)
+
+# The storm grid's hourly variables, exactly as requested: the daily
+# summary's eleven plus, since SNOW-1691, the temperature at 850 hPa (about
+# 1,500 m) and the humidity at 700 hPa (about 3,000 m), kept with the
+# point's latest hours (``GridHourly``) and in no daily summary.
+GRID_HOURLY_VARIABLES = (
+    f"{GRID_DAILY_VARIABLES},temperature_850hPa,relative_humidity_700hPa"
 )
 
 # The keys written onto each HourlyRow, in order. Must match ``HourlyRow``
@@ -337,7 +352,8 @@ class GridHour:
 
     Each variable is None when Open-Meteo omitted it for the hour. Speeds
     are km/h, directions degrees (where the wind blows from), snowfall cm,
-    precipitation mm, temperature °C and the freezing level metres.
+    precipitation mm, temperatures °C, the freezing level metres and the
+    humidity per cent.
     """
 
     time: datetime
@@ -352,6 +368,8 @@ class GridHour:
     wind_direction_700hpa: float | None = None
     wind_speed_250hpa: float | None = None
     wind_direction_250hpa: float | None = None
+    temperature_850hpa: float | None = None
+    relative_humidity_700hpa: float | None = None
 
 
 # ``GridHour`` attribute → the response's hourly key. Pressure-level keys
@@ -423,14 +441,17 @@ def previous_runs_variables(*, grid: bool) -> str:
     ``PREVIOUS_RUN_LEADS``.
 
     Args:
-        grid: True for a storm-grid point (``GRID_HOURLY_VARIABLES``),
+        grid: True for a storm-grid point (``GRID_DAILY_VARIABLES``),
             False for a location (``HOURLY_VARIABLES``).
 
     Returns:
         The comma-separated variable list.
 
     """
-    plain = GRID_HOURLY_VARIABLES if grid else HOURLY_VARIABLES
+    # SNOW-1691: the grid's daily eleven, not its live list. The Previous
+    # Runs API refuses pressure-level variables at past leads, and the
+    # live list's 850 hPa temperature and 700 hPa humidity feed no record.
+    plain = GRID_DAILY_VARIABLES if grid else HOURLY_VARIABLES
     leads = [
         f"{variable}_previous_day{lead}"
         for lead in PREVIOUS_RUN_LEADS

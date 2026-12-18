@@ -35,6 +35,7 @@ The names are grouped by what they are for:
       date range (``history_base_url`` for the backfill) and
       ``fetch_elevation``, or ``fetch_elevations`` for many at once, and
       ``fetch_grid_forecast``, one storm-grid point's week (SNOW-1641),
+      ``GRID_FORECAST_DAYS`` long (SNOW-1691),
       and ``fetch_previous_runs``, a point's past runs over a window, parsed
       by ``parse_previous_runs`` into hours per lead (SNOW-1646) —
       and its what3words address, ``convert_to_3wa`` (``fake_address``
@@ -327,6 +328,7 @@ from apps.ingest.runs import (
 )
 from apps.ingest.sources.meteofrance import pdf_session
 from apps.ingest.sources.open_meteo import (
+    GRID_FORECAST_DAYS,
     fetch_elevation,
     fetch_elevations,
     fetch_forecast,
@@ -415,6 +417,7 @@ __all__ = [
     "FEED_PARAMETER_ERRORS",
     "FEED_VERSION",
     "FORECAST_DAYS",
+    "GRID_FORECAST_DAYS",
     "GRID_REQUEST_WEIGHT",
     "HOURLY_DAYS",
     "HOURLY_VARIABLES",

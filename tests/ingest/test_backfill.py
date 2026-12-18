@@ -500,16 +500,16 @@ class TestWeighting:
         """590 locations × 2.4 × 4 runs leaves ~3,300 of 9,000 a day, /24."""
         assert backfill.sweep_budget(590) == pytest.approx(139.0)
 
-    def test_a_grid_point_costs_one_point_one_calls(self) -> None:
-        """SNOW-1641: 11 hourly variables over 7 days weigh 1.1 calls."""
-        assert backfill.GRID_REQUEST_WEIGHT == pytest.approx(1.1)
+    def test_a_grid_point_costs_one_point_three_calls(self) -> None:
+        """SNOW-1691: 13 hourly variables over 7 days weigh 1.3 calls."""
+        assert backfill.GRID_REQUEST_WEIGHT == pytest.approx(1.3)
 
     def test_the_grid_is_deducted_once_a_day(self) -> None:
-        """1,000 grid points take 1,100 calls a day out of the spare, /24."""
+        """1,000 grid points take 1,300 calls a day out of the spare, /24."""
         without = backfill.sweep_budget(590)
         with_grid = backfill.sweep_budget(590, grid_points=1000)
-        assert without - with_grid == pytest.approx(1000 * 1.1 / 24)
-        assert with_grid == pytest.approx((9000 - 590 * 2.4 * 4 - 1100) / 24)
+        assert without - with_grid == pytest.approx(1000 * 1.3 / 24)
+        assert with_grid == pytest.approx((9000 - 590 * 2.4 * 4 - 1300) / 24)
 
     def test_the_grid_never_takes_the_budget_below_zero(self) -> None:
         """A grid too big for the quota stops the sweep, not inverts it."""
@@ -544,7 +544,7 @@ class TestWeighting:
     def test_the_daily_spare_is_the_whole_day(self) -> None:
         """The forecast history backfill's default: the spare before /24."""
         assert backfill.daily_spare(680, grid_points=740) == pytest.approx(
-            9000 - 680 * 2.4 * 4 - 740 * 1.1
+            9000 - 680 * 2.4 * 4 - 740 * 1.3
         )
 
     def test_a_previous_runs_request_weighs_its_variables(self) -> None:
