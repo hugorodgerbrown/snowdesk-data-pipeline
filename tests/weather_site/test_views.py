@@ -90,7 +90,7 @@ def _csp_sources(response: Any, directive: str) -> set[str]:
 
 @pytest.fixture
 def stormy_run(build_run: BuildRun) -> None:
-    """Write a Nordstau run: Swiss snow Friday and Saturday, an Austrian storm."""
+    """Write a Nordstau run: Swiss snow Friday and Saturday, one storm over CH and AT."""
     build_run(
         {
             0: [2.0] * 4,
@@ -101,8 +101,7 @@ def stormy_run(build_run: BuildRun) -> None:
         gust={1: 75.0},
     )
     build_run({1: [12.0] * 2}, country="AT")
-    storm(runs_seen=2)
-    storm(country="AT")
+    storm(runs_seen=2, countries=["AT", "CH"])
 
 
 @pytest.mark.django_db
@@ -169,7 +168,9 @@ class TestPage:
         """The storm day's title, three band cards in order, seven lines each."""
         html = staff.get("/").content.decode()
         assert "Nordstau" in html and "Fri 11 – Sat 12 Dec" in html
-        assert '<b class="font-semibold text-text-1">Switzerland</b>' in html
+        assert (
+            '<b class="font-semibold text-text-1">Austria and Switzerland</b>' in html
+        )
         bands = re.findall(r'data-testid="band-card"\s+data-band="(\w+)"', html)
         assert bands == ["north", "inner", "south"]
         names = [html.index(name) for name in ("Northern Alps", "Inner Alps")]
@@ -253,7 +254,7 @@ class TestPage:
         """Only Austria has a storm: the heading places it there."""
         build_run({1: [12.0] * 2}, country="AT")
         build_run({1: [1.0] * 2})
-        storm(country="AT")
+        storm(countries=["AT"])
         html = staff.get("/").content.decode()
         where = html[html.index('data-testid="day-where"') :]
         assert where.index("Austria") < where.index("</p>")
@@ -292,8 +293,9 @@ class TestPage:
         assert ">Snow in the Northern Alps: 10–40 cm</h1>" in friday
         assert 'data-testid="day-kind"' not in friday
         assert 'data-testid="storm-badge"' in friday
-        assert "Switzerland</b> · Fri 11 – Sat 12 Dec" in friday
-        assert "Austria</b> · Fri 11 – Sat 12 Dec" in friday
+        # SNOW-1694: one storm across the border, its countries on one line.
+        assert "Austria and Switzerland</b> · Fri 11 – Sat 12 Dec" in friday
+        assert friday.count("Fri 11 – Sat 12 Dec") == 1
 
     def test_the_day_names_its_kind(self, staff: Client, build_run: BuildRun) -> None:
         """Headline, name line, snowiest region and amount together (SNOW-1692)."""
@@ -327,7 +329,10 @@ class TestPage:
         today = html[html.index('data-map-day="2026-12-10"') :]
         today = today[: today.index("</div>")]
         assert "Storms are looked for one to four days ahead." in today
-        assert "Next: Nordstau in Switzerland, Fri 11 – Sat 12 Dec." in today
+        # The note names the countries as the badge does (SNOW-1694).
+        assert (
+            "Next: Nordstau in Austria and Switzerland, Fri 11 – Sat 12 Dec." in today
+        )
         assert 'data-testid="storm-badge"' not in today
 
     def test_storm_outlines_carry_their_days(

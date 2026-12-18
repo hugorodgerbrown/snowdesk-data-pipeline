@@ -199,11 +199,11 @@ class TestDayText:
 
     @pytest.mark.django_db
     def test_overlapping_storms_of_one_pattern_are_named_once(self) -> None:
-        """Two countries' Nordstau on one band reads as one Nordstau."""
+        """Two Nordstau storms covering one day read as one Nordstau."""
         lines = self._lines(
             _week(d1=_day(1, 10.0, 25.0)),
             _storm(),
-            _storm(country="AT", last_day=RUN + dt.timedelta(days=1)),
+            _storm(first_day=RUN, last_day=RUN + dt.timedelta(days=1)),
         )
         assert lines[1].startswith("Nordstau. Heaviest day.")
         assert lines[1].count("Nordstau") == 1
@@ -214,7 +214,7 @@ class TestDayText:
         lines = self._lines(
             _week(d1=_day(1, 10.0, 25.0)),
             _storm(),
-            _storm(country="IT", pattern=StormCandidate.Pattern.OTHER),
+            _storm(first_day=RUN, pattern=StormCandidate.Pattern.OTHER),
         )
         assert lines[1].startswith("Nordstau and Storm. ")
 
@@ -572,24 +572,44 @@ class TestDayTitle:
         storm = _storm()
         assert narrative.storm_label(storm) == "Nordstau"
         assert narrative.storm_dates(storm) == "Fri 11 – Sat 12 Dec"
-        one = _storm(country="AT", last_day=RUN + dt.timedelta(days=1))
-        assert narrative.storm_dates(one) == "Fri 11 Dec"
-        other = _storm(country="FR", pattern=StormCandidate.Pattern.OTHER)
+        one = _storm(first_day=RUN, last_day=RUN)
+        assert narrative.storm_dates(one) == "Thu 10 Dec"
+        other = _storm(
+            first_day=RUN + dt.timedelta(days=3), pattern=StormCandidate.Pattern.OTHER
+        )
         assert narrative.storm_label(other) == "Storm"
         assert narrative.STORM_BADGE == "Storm"
 
     def test_a_storm_day_keeps_its_kind_and_lists_its_storms(self) -> None:
-        """The kind heads a storm day; each storm, by country and days, below."""
-        swiss = _storm()
-        italian = _storm(country="IT", pattern=StormCandidate.Pattern.SUEDSTAU)
-        title = narrative.day_title(self._run(swiss, italian, north=[1]), FRIDAY)
+        """The kind heads a storm day; the storm, its countries and days, below."""
+        border = _storm(countries=["CH", "IT"])
+        title = narrative.day_title(self._run(border, north=[1]), FRIDAY)
         assert title.heading == "Snow in the Northern Alps: 10–25 cm"
         assert title.name == ""
         assert title.storms == [
-            narrative.StormPlace("Switzerland", "Fri 11 – Sat 12 Dec"),
-            narrative.StormPlace("Italy", "Fri 11 – Sat 12 Dec"),
+            narrative.StormPlace("Switzerland and Italy", "Fri 11 – Sat 12 Dec"),
         ]
         assert (title.badge, title.note) == ("Storm", "")
+
+    @pytest.mark.parametrize(
+        ("countries", "named"),
+        [
+            (["CH"], "Switzerland"),
+            (["AT", "CH"], "Austria and Switzerland"),
+            (["AT", "CH", "IT"], "Austria, Switzerland and Italy"),
+            (["XX"], "XX"),
+            ([], "the Alps"),
+        ],
+    )
+    def test_storm_countries(self, countries: list[str], named: str) -> None:
+        """Each country by name, joined; the badge and the note share it."""
+        storm = _storm(countries=countries)
+        assert narrative.storm_countries(storm) == named
+        story = self._run(storm, north=[1])
+        [place] = narrative.day_title(story, FRIDAY).storms
+        assert place.country == named
+        note = narrative.day_title(story, RUN).note
+        assert f"Next: Nordstau in {named}, Fri 11 – Sat 12 Dec." in note
 
     def test_the_badge_whatever_the_kind(self) -> None:
         """A Südstau storm on a Nordstau day: the kind heads, the storm is listed."""
