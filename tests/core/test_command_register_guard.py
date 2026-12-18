@@ -133,6 +133,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "check_ingest",
         "check_social_token",
         "compute_basemap_download",
+        "detect_fronts",
         "detect_storms",
         "diagnose_region_coverage",
         "fetch_bulletins",
