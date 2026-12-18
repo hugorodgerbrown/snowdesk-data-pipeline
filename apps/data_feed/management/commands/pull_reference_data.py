@@ -281,7 +281,12 @@ def item_key(item: dict[str, Any]) -> object:
     if item.get("first_day"):
         return (item.get("forecast_on"), item.get("first_day"))
     if item.get("valid_to"):
-        return (item.get("forecast_on"), item.get("valid_to"), item.get("kind"))
+        return (
+            item.get("forecast_on"),
+            item.get("valid_to"),
+            item.get("kind"),
+            tuple(item.get("anchor") or ()),
+        )
     if item.get("forecast_on"):
         return item["forecast_on"]
     return (item.get("latitude"), item.get("longitude"))

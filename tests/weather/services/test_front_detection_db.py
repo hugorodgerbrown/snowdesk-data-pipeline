@@ -163,6 +163,19 @@ class TestDetectAndReconcile:
         assert list(Front.objects.all()) == [held]
         assert not FrontRun.objects.exists()
 
+    def test_a_run_with_no_usable_hours_raises_and_leaves_fronts_untouched(
+        self,
+    ) -> None:
+        """Rows for the run but no times on them: RunMissing, not a calm run."""
+        GridHourlyFactory.create(
+            grid_point=GridPointFactory.create(), forecast_on=RUN, hours={}
+        )
+        held = FrontFactory.create(forecast_on=RUN)
+        with pytest.raises(RunMissing):
+            detect_fronts(RUN, parameters=PARAMETERS, commit=True)
+        assert list(Front.objects.all()) == [held]
+        assert not FrontRun.objects.exists()
+
     def test_a_dry_run_writes_nothing(self) -> None:
         """Without commit, the fronts are found but not stored."""
         _warming(_column(2))

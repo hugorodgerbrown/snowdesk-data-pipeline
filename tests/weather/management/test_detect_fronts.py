@@ -158,7 +158,7 @@ class TestDetectFronts:
 
     def test_no_hours_at_all_exits_non_zero(self) -> None:
         """With no grid hours, today's run is asked for and is missing."""
-        with pytest.raises(CommandError, match="no grid hours"):
+        with pytest.raises(CommandError, match="no usable grid hours"):
             _run()
 
     def test_it_is_offered_to_the_ops_server(self) -> None:

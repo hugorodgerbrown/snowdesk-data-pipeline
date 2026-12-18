@@ -27,7 +27,7 @@ Why a feed and not a database copy:
 
 ## Endpoints
 
-All thirteen are `GET`, take the same parameters and answer the same shape.
+All eighteen are `GET`, take the same parameters and answer the same shape.
 
 | URL | Item key | What is served |
 |-----|----------|----------------|

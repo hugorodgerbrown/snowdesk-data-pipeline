@@ -705,14 +705,15 @@ def detect_fronts(
         What was found, the rows read and the fronts removed.
 
     Raises:
-        RunMissing: No grid point holds hours for the run, so nothing is
-            read and nothing written: an empty forecast is not a calm one.
+        RunMissing: No grid point holds usable hours for the run (no rows,
+            or rows with no times on the step grid), so nothing is written:
+            an empty forecast is not a calm one.
 
     """
     parameters = parameters or FrontParameters.from_settings()
     hours, read = load_run_hours(run_day, parameters.step_hours)
-    if not read:
-        raise RunMissing(f"no grid hours for the {run_day} run")
+    if not hours:
+        raise RunMissing(f"no usable grid hours for the {run_day} run")
     found = find_fronts(load_grid(), hours, run_day, parameters)
     detection = FrontDetection(run_day=run_day, rows=read, found=found)
     detection.removed = reconcile_fronts(run_day, found, commit=commit)

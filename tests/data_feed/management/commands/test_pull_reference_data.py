@@ -861,7 +861,7 @@ def test_a_front_feed_failing_partway_deletes_nothing(
 
 
 def test_front_items_are_described_and_keyed() -> None:
-    """The countdown names a front by kind, run and time; a marker by its run."""
+    """A front is named by kind, run and time and keyed by its anchor too."""
     front = {
         "forecast_on": "2026-12-18",
         "valid_to": "2026-12-19T12:00:00+00:00",
@@ -874,7 +874,12 @@ def test_front_items_are_described_and_keyed() -> None:
     assert describe_item("front-runs")({"forecast_on": "2026-12-18"}) == (
         "run 2026-12-18"
     )
-    assert item_key(front) == ("2026-12-18", "2026-12-19T12:00:00+00:00", "COLD")
+    assert item_key(front) == (
+        "2026-12-18",
+        "2026-12-19T12:00:00+00:00",
+        "COLD",
+        (46.1, 7.0),
+    )
     assert item_key({"forecast_on": "2026-12-18"}) == "2026-12-18"
 
 
