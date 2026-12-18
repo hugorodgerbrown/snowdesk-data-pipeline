@@ -18,12 +18,14 @@ import datetime
 
 import pytest
 from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import Permission
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.weather.admin import (
     ForecastRecordAdmin,
+    GridHourlyAdmin,
     GridPointAdmin,
     SnowOutlookAdmin,
     StormCandidateAdmin,
@@ -31,6 +33,7 @@ from apps.weather.admin import (
 )
 from apps.weather.models import (
     ForecastRecord,
+    GridHourly,
     GridPoint,
     SnowOutlook,
     StormCandidate,
@@ -38,6 +41,7 @@ from apps.weather.models import (
 )
 from tests.factories import (
     ForecastRecordFactory,
+    GridHourlyFactory,
     GridPointFactory,
     SnowOutlookFactory,
     StormCandidateFactory,
@@ -298,6 +302,93 @@ class TestGridPointAdmin:
         assert "column-grid_point" in response.content.decode()
         change = reverse("admin:weather_forecastrecord_change", args=[record.pk])
         assert client.get(change).status_code == 200
+
+
+@pytest.mark.django_db
+class TestGridHourlyAdmin:
+    """GridHourlyAdmin (SNOW-1691): a grid point's latest hours, read-only."""
+
+    def _viewer(self) -> Client:
+        """Return a client logged in as staff holding only the view permission."""
+        user = UserFactory.create(is_staff=True, is_superuser=False)
+        user.user_permissions.add(
+            Permission.objects.get(
+                codename="view_gridhourly", content_type__app_label="weather"
+            )
+        )
+        client = Client()
+        client.force_login(user)
+        return client
+
+    def _row(self) -> GridHourly:
+        """Return a row of three hours, the last missing both new values."""
+        return GridHourlyFactory.create(
+            grid_point=GridPointFactory.create(
+                latitude=46.1234, longitude=7.5678, country="CH"
+            ),
+            forecast_on=datetime.date(2026, 12, 18),
+            hours={
+                "time": [
+                    "2026-12-18T00:00:00+00:00",
+                    "2026-12-18T01:00:00+00:00",
+                    "2026-12-18T02:00:00+00:00",
+                ],
+                "temperature_850hpa": [-7.25, -8.5],
+                "relative_humidity_700hpa": [93.5, 97.25, None],
+                "snowfall": [0.4, 0.6, 0.8],
+            },
+        )
+
+    def test_list_shows_the_point_the_run_and_the_hour_count(self) -> None:
+        """Staff with view permission see each point's run and its hours."""
+        self._row()
+        response = self._viewer().get(reverse("admin:weather_gridhourly_changelist"))
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "GridPoint(46.1234,7.5678 @2250m CH)" in body
+        assert "column-forecast_on" in body
+        assert "column-hour_count" in body
+        assert '<td class="field-hour_count">3</td>' in body
+
+    def test_detail_shows_the_timestamps_and_both_new_values(self) -> None:
+        """The read-only detail tables every hour with its two new values."""
+        row = self._row()
+        change = reverse("admin:weather_gridhourly_change", args=[row.pk])
+        response = self._viewer().get(change)
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "<th>temperature_850hpa</th>" in body
+        assert "<th>relative_humidity_700hpa</th>" in body
+        assert "<td>2026-12-18T00:00:00+00:00</td><td>-7.25</td><td>93.5</td>" in body
+        assert "<td>2026-12-18T01:00:00+00:00</td><td>-8.5</td><td>97.25</td>" in body
+        # A missing or short value reads a dash, not an error.
+        assert "<td>2026-12-18T02:00:00+00:00</td><td>-</td><td>-</td>" in body
+        # Read-only: no form field for the hours or the run.
+        assert 'name="forecast_on"' not in body
+        assert 'name="hours"' not in body
+
+    def test_provider_values_cannot_inject_markup(self) -> None:
+        """Each cell is escaped."""
+        row = GridHourlyFactory.create(
+            hours={"time": ["<script>alert(1)</script>"], "snowfall": ["<b>"]}
+        )
+        html = str(GridHourlyAdmin(GridHourly, AdminSite()).hours_table(row))
+        assert "<script>" not in html
+        assert "&lt;script&gt;" in html
+        assert "&lt;b&gt;" in html
+
+    def test_a_row_without_hours_renders_a_dash(self) -> None:
+        """No time list, no table."""
+        row = GridHourlyFactory.create(hours={})
+        assert str(GridHourlyAdmin(GridHourly, AdminSite()).hours_table(row)) == "-"
+
+    def test_refuses_add_change_and_delete(self) -> None:
+        """No hand-made, edited or deleted hours."""
+        admin_view = GridHourlyAdmin(GridHourly, AdminSite())
+        row = GridHourlyFactory.create()
+        assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
+        assert admin_view.has_change_permission(None, row) is False  # type: ignore[arg-type]
+        assert admin_view.has_delete_permission(None, row) is False  # type: ignore[arg-type]
 
 
 @pytest.mark.django_db
