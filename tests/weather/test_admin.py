@@ -15,6 +15,7 @@ Two things about this admin are not boilerplate:
 from __future__ import annotations
 
 import datetime
+import re
 
 import pytest
 from django.contrib.admin.sites import AdminSite
@@ -25,6 +26,8 @@ from django.utils import timezone
 
 from apps.weather.admin import (
     ForecastRecordAdmin,
+    FrontAdmin,
+    FrontRunAdmin,
     GridHourlyAdmin,
     GridPointAdmin,
     SnowOutlookAdmin,
@@ -33,6 +36,8 @@ from apps.weather.admin import (
 )
 from apps.weather.models import (
     ForecastRecord,
+    Front,
+    FrontRun,
     GridHourly,
     GridPoint,
     SnowOutlook,
@@ -41,6 +46,8 @@ from apps.weather.models import (
 )
 from tests.factories import (
     ForecastRecordFactory,
+    FrontFactory,
+    FrontRunFactory,
     GridHourlyFactory,
     GridPointFactory,
     SnowOutlookFactory,
@@ -450,3 +457,102 @@ class TestStormCandidateAdmin:
         assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
         assert admin_view.has_change_permission(None, candidate) is False  # type: ignore[arg-type]
         assert admin_view.has_delete_permission(None, candidate) is False  # type: ignore[arg-type]
+
+
+@pytest.mark.django_db
+class TestFrontAdmin:
+    """FrontAdmin and FrontRunAdmin (SNOW-1676): the fronts a run found, read-only."""
+
+    URL = "admin:weather_front_changelist"
+    RUN = datetime.date(2026, 12, 18)
+
+    def _client(self) -> Client:
+        """Return a client logged in as a superuser."""
+        client = Client()
+        client.force_login(UserFactory.create(is_superuser=True, is_staff=True))
+        return client
+
+    def _front(self, day: int, **kwargs: object) -> Front:
+        """A front of the run ending at noon ``day`` days after it."""
+        return FrontFactory.create(
+            forecast_on=self.RUN,
+            valid_to=datetime.datetime.combine(
+                self.RUN + datetime.timedelta(days=day),
+                datetime.time(12),
+                tzinfo=datetime.UTC,
+            ),
+            **kwargs,
+        )
+
+    def _changes(self, client: Client, params: dict[str, str]) -> set[str]:
+        """Return the mean changes the filtered list shows, one per front."""
+        body = client.get(reverse(self.URL), params).content.decode()
+        return set(re.findall(r'field-mean_change_c">([^<]*)<', body))
+
+    def test_filters_by_kind_run_and_valid_day_and_searches_by_country(self) -> None:
+        """Each filter narrows the list; the search matches any country."""
+        cold = self._front(1, countries=["CH"], mean_change_c=-2.1)
+        self._front(2, countries=["AT", "CH"], kind=Front.Kind.WARM, mean_change_c=3.7)
+        FrontFactory.create(
+            forecast_on=self.RUN - datetime.timedelta(days=1), mean_change_c=-9.9
+        )
+        client = self._client()
+        assert self._changes(client, {}) == {"-2.1", "3.7", "-9.9"}
+        for params in (
+            {"kind__exact": "WARM"},
+            {"valid_day": "2026-12-20"},
+            {"q": "at"},
+        ):
+            assert self._changes(client, params) == {"3.7"}
+        assert self._changes(client, {"forecast_on": self.RUN.isoformat()}) == {
+            "-2.1",
+            "3.7",
+        }
+        assert self._changes(client, {"valid_day": "not-a-day"}) == set()
+        change = reverse("admin:weather_front_change", args=[cold.pk])
+        assert client.get(change).status_code == 200
+
+    def test_the_storm_column_and_panel(self) -> None:
+        """A matching storm is named, with the caveat; a front with none shows a dash."""
+        storm = StormCandidateFactory.create(
+            forecast_on=self.RUN,
+            first_day=self.RUN + datetime.timedelta(days=1),
+            last_day=self.RUN + datetime.timedelta(days=1),
+            countries=["CH"],
+        )
+        crossing = self._front(1)
+        alone = self._front(3)
+        admin_view = FrontAdmin(Front, AdminSite())
+        assert admin_view.matching_storms(crossing) == "CH 12-19..12-19 Nordstau"
+        assert admin_view.matching_storms(alone) == "-"
+        panel = str(admin_view.matching_storms_panel(crossing))
+        assert "approximate: same run, same day, shared country" in panel
+        assert reverse("admin:weather_stormcandidate_change", args=[storm.pk]) in panel
+        assert "None" in str(admin_view.matching_storms_panel(alone))
+        body = self._client().get(reverse(self.URL)).content.decode()
+        assert "Matching storms (approximate)" in body
+        assert "CH 12-19..12-19 Nordstau" in body
+        detail = self._client().get(
+            reverse("admin:weather_front_change", args=[crossing.pk])
+        )
+        assert (
+            "approximate: same run, same day, shared country" in detail.content.decode()
+        )
+
+    def test_refuses_add_change_and_delete(self) -> None:
+        """Only detect_fronts writes or removes a front or a run marker."""
+        front = FrontFactory.create()
+        marker = FrontRunFactory.create()
+        for admin_view, row in (
+            (FrontAdmin(Front, AdminSite()), front),
+            (FrontRunAdmin(FrontRun, AdminSite()), marker),
+        ):
+            assert admin_view.has_add_permission(None) is False  # type: ignore[arg-type]
+            assert admin_view.has_change_permission(None, row) is False  # type: ignore[arg-type]
+            assert admin_view.has_delete_permission(None, row) is False  # type: ignore[arg-type]
+        body = self._client().get(reverse("admin:weather_frontrun_changelist"))
+        assert body.status_code == 200
+        detail = self._client().get(
+            reverse("admin:weather_frontrun_change", args=[marker.pk])
+        )
+        assert detail.status_code == 200

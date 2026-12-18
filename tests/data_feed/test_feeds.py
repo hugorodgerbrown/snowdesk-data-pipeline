@@ -23,6 +23,8 @@ from apps.weather.models import Weather
 from tests.factories import (
     FavouriteFactory,
     ForecastRecordFactory,
+    FrontFactory,
+    FrontRunFactory,
     GridPointFactory,
     LocationFactory,
     MicroRegionFactory,
@@ -125,6 +127,21 @@ class TestStormGridFeeds:
         assert "continues" not in fields
         for name in ("last_day", "pattern", "regions", "runs_seen", "resorts_hit"):
             assert name in fields
+
+    def test_a_front_travels_by_its_key_with_its_points(self) -> None:
+        """SNOW-1676: the key at the top, the points as coordinates."""
+        front = FrontFactory.create(countries=["AT", "CH"])
+        FrontRunFactory.create(forecast_on=front.forecast_on, fronts_found=1)
+        (item,) = self._all("fronts")
+        assert item["forecast_on"] == front.forecast_on.isoformat()
+        assert item["valid_to"] == front.valid_to.isoformat()
+        assert item["kind"] == "COLD"
+        assert item["anchor"] == [front.anchor_latitude, front.anchor_longitude]
+        assert item["fields"]["points"] == front.points
+        assert item["fields"]["countries"] == ["AT", "CH"]
+        (marker,) = self._all("front-runs")
+        assert marker["forecast_on"] == front.forecast_on.isoformat()
+        assert marker["fields"] == {"fronts_found": 1}
 
     def test_every_grid_point_is_served(self) -> None:
         """The grid is terrain: every point goes."""

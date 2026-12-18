@@ -290,7 +290,7 @@ concepts:
     is: A storm one daily run of the grid forecast found on the whole grid, one to four days ahead — consecutive days on which a large enough connected area of grid points is forecast significant snow — with the countries it covers, its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. One storm across a border. Staff only; nothing is sent from it.
     code: apps.weather.models.StormCandidate (countries, forecast_on, first_day, last_day, pattern, runs_seen, continues)
     facets:
-      pattern: NORDSTAU | SUEDSTAU | WESTLAGE | OTHER, from the steering wind alone (no cold front since SNOW-1694; fronts are SNOW-1676)
+      pattern: NORDSTAU | SUEDSTAU | WESTLAGE | OTHER, from the steering wind alone (no cold front since SNOW-1694; a Front is its own thing, SNOW-1676)
       confirmed: two daily runs in a row have found it (runs_seen >= 2)
       significant point: a GridPoint forecast STORM_POINT_SNOW_CM (10 cm) or more on a day
       connected area: significant GridPoints linked by neighbours, two points within NEIGHBOUR_KM (20 km), whatever their country; a point with no country links too
@@ -303,6 +303,19 @@ concepts:
     say: [storm candidate, storm]
     not: [storm alert, powder alert]
     note: Written only by detect_storms, which reconciles each run as a whole on (forecast_on, first_day) (docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md, docs/decisions/storms-are-connected-areas-on-the-grid.md). Thresholds are the STORM_* settings. A shadow run; the alerts are SNOW-1644.
+
+  Front:
+    is: A warm, cold or occluded front the storm grid's latest run shows in one 6-hour snapshot, on any day of the forecast — the leading edge of an area of grid points whose 850 hPa air warms or cools sharply — with the hours it covers, the countries it crosses, the way it moves and its points. One front across a border. Staff only; nothing is sent from it.
+    code: apps.weather.models.Front (forecast_on, valid_from, valid_to, kind, countries, points, mean_direction_deg); FrontRun marks each run reconciled
+    facets:
+      kind: WARM (the 850 hPa air warms by FRONT_DELTA_C or more over FRONT_STEP_HOURS, smoothed over neighbours) | COLD (cools by as much) | OCCLUDED (off until SNOW-1675 gives a rule)
+      leading edge: the points of one kind whose downwind neighbour, along the 700 hPa wind, is not of that kind; a front is a connected area of FRONT_AREA_POINTS (4) or more of them
+      snapshot: one FRONT_STEP_HOURS interval, valid_from..valid_to; a front is not tracked from one snapshot to the next
+      matching storm: a StormCandidate of the same run whose days hold the front's valid_to day and which shares a country; always called approximate
+    rel: {found_in: GridHourly (one run's hours, the latest), crosses: StormCandidate (approximate, no foreign key)}
+    say: [front, warm front, cold front, occluded front, front snapshot]
+    not: [storm, pattern, front track]
+    note: Written only by detect_fronts, which rewrites each run as a whole on (forecast_on, valid_to, kind, anchor) and marks it with a FrontRun (docs/decisions/fronts-are-stored-snapshots-of-the-latest-grid-run.md). Figures are the FRONT_* settings. History starts the day it shipped; a past run cannot be rebuilt.
 
   ClimateBand:
     is: One of three sides of the Alps the weather page tells the week by — Northern Alps (outer ranges facing north and west), Inner Alps (valleys shielded on both sides), Southern Alps (south of the main ridge) — whichever country.

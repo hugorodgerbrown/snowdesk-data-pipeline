@@ -26,7 +26,9 @@ below are the only reads, and none of them touches a user-owned table:
 
 On v2 only (SNOW-1657), the storm grid, for staging's storm page:
 ``grid-points`` (terrain, nobody's place), ``grid-forecasts`` (the grid's
-own live records, never a place's) and ``storm-candidates``.
+own live records, never a place's) and ``storm-candidates``; since
+SNOW-1676, ``front-runs`` and ``fronts``, the fronts found on the grid and
+a marker per run reconciled.
 
 Paging is a keyset on ``(updated_at, id)``; see ``apps/ingest/api/paging.py``.
 """
@@ -53,7 +55,14 @@ from apps.ingest.public import (
 )
 from apps.locations.models import Location, ResortLocation
 from apps.regions.models import MicroRegion, Pass, Resort
-from apps.weather.models import ForecastRecord, GridPoint, StormCandidate, Weather
+from apps.weather.models import (
+    ForecastRecord,
+    Front,
+    FrontRun,
+    GridPoint,
+    StormCandidate,
+    Weather,
+)
 
 # ---------------------------------------------------------------------------
 # Serialisers — one row, one item
@@ -232,6 +241,43 @@ def serialise_storm_candidate(candidate: StormCandidate) -> dict[str, Any]:
     }
 
 
+def serialise_front_run(marker: FrontRun) -> dict[str, Any]:
+    """Return one run detect_fronts reconciled, keyed by its run (SNOW-1676).
+
+    Args:
+        marker: The run's marker.
+
+    Returns:
+        The wire item.
+
+    """
+    return {
+        "forecast_on": contract.to_wire(marker.forecast_on),
+        "updated_at": contract.to_wire(marker.updated_at),
+        "fields": contract.dump_fields(marker, contract.FRONT_RUN_FIELDS),
+    }
+
+
+def serialise_front(front: Front) -> dict[str, Any]:
+    """Return one front snapshot, keyed by run, valid_to, kind and anchor (SNOW-1676).
+
+    Args:
+        front: The front.
+
+    Returns:
+        The wire item; the anchor travels as ``[latitude, longitude]``.
+
+    """
+    return {
+        "forecast_on": contract.to_wire(front.forecast_on),
+        "valid_to": contract.to_wire(front.valid_to),
+        "kind": front.kind,
+        "anchor": [front.anchor_latitude, front.anchor_longitude],
+        "updated_at": contract.to_wire(front.updated_at),
+        "fields": contract.dump_fields(front, contract.FRONT_FIELDS),
+    }
+
+
 def _grid_points() -> QuerySet[GridPoint]:
     """Every storm grid point."""
     return GridPoint.objects.all()
@@ -247,6 +293,16 @@ def _grid_forecasts() -> QuerySet[ForecastRecord]:
 def _storm_candidates() -> QuerySet[StormCandidate]:
     """Every storm candidate."""
     return StormCandidate.objects.all()
+
+
+def _front_runs() -> QuerySet[FrontRun]:
+    """Every run detect_fronts reconciled."""
+    return FrontRun.objects.all()
+
+
+def _fronts() -> QuerySet[Front]:
+    """Every front snapshot."""
+    return Front.objects.all()
 
 
 FEEDS: dict[str, Feed] = {
@@ -288,6 +344,22 @@ FEEDS_V2: dict[str, Feed] = {
         "storm-candidates",
         _storm_candidates,
         serialise_storm_candidate,
+        version=2,
+        day_field="forecast_on",
+    ),
+    # SNOW-1676: the fronts, and a marker per run so a client can tell a
+    # run with no front from one it has not heard of.
+    "front-runs": Feed(
+        "front-runs",
+        _front_runs,
+        serialise_front_run,
+        version=2,
+        day_field="forecast_on",
+    ),
+    "fronts": Feed(
+        "fronts",
+        _fronts,
+        serialise_front,
         version=2,
         day_field="forecast_on",
     ),

@@ -18,7 +18,14 @@ from django.db import models
 from apps.data_feed import contract
 from apps.locations.models import Location
 from apps.regions.models import Resort
-from apps.weather.models import ForecastRecord, GridPoint, StormCandidate, Weather
+from apps.weather.models import (
+    ForecastRecord,
+    Front,
+    FrontRun,
+    GridPoint,
+    StormCandidate,
+    Weather,
+)
 
 
 @pytest.mark.parametrize(
@@ -38,6 +45,8 @@ from apps.weather.models import ForecastRecord, GridPoint, StormCandidate, Weath
             contract.STORM_CANDIDATE_FIELDS,
             contract.STORM_CANDIDATE_NOT_SENT,
         ),
+        (Front, contract.FRONT_FIELDS, contract.FRONT_NOT_SENT),
+        (FrontRun, contract.FRONT_RUN_FIELDS, contract.FRONT_RUN_NOT_SENT),
     ],
 )
 def test_every_column_is_classified(
@@ -149,3 +158,10 @@ def test_a_storm_travels_by_run_and_first_day_with_its_countries() -> None:
     assert "countries" in contract.STORM_CANDIDATE_FIELDS
     assert {"forecast_on", "first_day"} <= contract.STORM_CANDIDATE_NOT_SENT
     assert "country" not in contract.STORM_CANDIDATE_NOT_SENT
+
+
+def test_a_front_travels_by_its_snapshot_key() -> None:
+    """SNOW-1676: run, valid_to, kind and anchor are the key, not fields."""
+    key = {"forecast_on", "valid_to", "kind", "anchor_latitude", "anchor_longitude"}
+    assert key <= contract.FRONT_NOT_SENT
+    assert "points" in contract.FRONT_FIELDS

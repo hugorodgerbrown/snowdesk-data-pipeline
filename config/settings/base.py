@@ -789,6 +789,20 @@ STORM_AREA_POINTS = config("STORM_AREA_POINTS", default=40, cast=int)
 STORM_POINT_SNOW_CM = config("STORM_POINT_SNOW_CM", default=10.0, cast=float)
 STORM_RESORT_SNOW_CM = config("STORM_RESORT_SNOW_CM", default=20.0, cast=float)
 
+# SNOW-1676: front detection on the grid (detect_fronts). A grid point is on
+# a front when its 850 hPa temperature, smoothed FRONT_SMOOTHING times over
+# its neighbours, changes by FRONT_DELTA_C or more over FRONT_STEP_HOURS:
+# warm when it rises, cold when it falls. A front is a connected area of
+# FRONT_AREA_POINTS leading-edge points or more. The mock-up's values, for
+# SNOW-1675 to tune; changed here or in the environment without a code
+# change, and --delta / --area-points override them for one run. Occluded
+# fronts stay off until the study gives a rule.
+FRONT_DELTA_C = config("FRONT_DELTA_C", default=1.6, cast=float)
+FRONT_SMOOTHING = config("FRONT_SMOOTHING", default=1, cast=int)
+FRONT_AREA_POINTS = config("FRONT_AREA_POINTS", default=4, cast=int)
+FRONT_STEP_HOURS = config("FRONT_STEP_HOURS", default=6, cast=int)
+FRONT_OCCLUDED_ENABLED = config("FRONT_OCCLUDED_ENABLED", default=False, cast=bool)
+
 # SNOW-1276: swisstopo's STAC API, where the ski-touring GeoPackage the
 # service imports weekly (import_ski_tours) is published. Public, no key.
 SWISSTOPO_STAC_URL = config(

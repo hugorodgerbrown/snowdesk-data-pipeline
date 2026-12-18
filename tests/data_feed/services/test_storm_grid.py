@@ -2,7 +2,10 @@
 tests/data_feed/services/test_storm_grid.py — apply the storm grid's v2 feeds (SNOW-1657).
 
 Each apply is checked for its three outcomes and for writing nothing on a
-dry run; reconciliation for touching only the runs the feed served.
+dry run; reconciliation for touching only the runs the feed served. Since
+SNOW-1676 the same for a front and a run marker: a front travels by its
+snapshot key, so two disconnected fronts of one kind stay two, and only a
+marked run's unserved fronts are removed.
 """
 
 from __future__ import annotations
@@ -13,6 +16,8 @@ from typing import Any
 import pytest
 
 from apps.data_feed.feeds import (
+    serialise_front,
+    serialise_front_run,
     serialise_grid_forecast,
     serialise_grid_point,
     serialise_storm_candidate,
@@ -20,17 +25,29 @@ from apps.data_feed.feeds import (
 from apps.data_feed.services.reference import CREATED, DELETED, UNCHANGED, UPDATED
 from apps.data_feed.services.storm_grid import (
     SKIPPED,
+    apply_front,
+    apply_front_run,
     apply_grid_forecast,
     apply_grid_point,
     apply_storm_candidate,
     candidate_key,
+    front_key,
     grid_point_index,
     is_legacy_candidate,
     reconcile_candidates,
+    reconcile_fronts_from_feed,
 )
-from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
+from apps.weather.models import (
+    ForecastRecord,
+    Front,
+    FrontRun,
+    GridPoint,
+    StormCandidate,
+)
 from tests.factories import (
     ForecastRecordFactory,
+    FrontFactory,
+    FrontRunFactory,
     GridPointFactory,
     StormCandidateFactory,
 )
@@ -188,3 +205,98 @@ def test_a_grid_point_serialises_by_its_coordinates() -> None:
     item = serialise_grid_point(point)
     assert (item["latitude"], item["longitude"]) == (46.5, 8.0)
     assert item["fields"] == {"elevation_m": 2250.0, "country": "IT"}
+
+
+def _wire(front: Front) -> dict[str, Any]:
+    """Return a front as production serves it, through JSON types."""
+    return serialise_front(front)
+
+
+def test_a_front_round_trips_by_its_key() -> None:
+    """SNOW-1676: created, unchanged, then updated; a dry run writes nothing."""
+    front = FrontFactory.create(forecast_on=RUN, countries=["AT", "CH"])
+    item = _wire(front)
+    front.delete()
+    assert apply_front(item, commit=False) == CREATED
+    assert not Front.objects.exists()
+    assert apply_front(item, commit=True) == CREATED
+    copy = Front.objects.get()
+    assert (copy.forecast_on, copy.valid_to, copy.kind) == (
+        front.forecast_on,
+        front.valid_to,
+        front.kind,
+    )
+    assert (copy.anchor_latitude, copy.anchor_longitude) == (
+        front.anchor_latitude,
+        front.anchor_longitude,
+    )
+    assert copy.points == front.points
+    assert copy.valid_from == front.valid_from
+    assert apply_front(item, commit=True) == UNCHANGED
+    item["fields"]["mean_change_c"] = -4.0
+    assert apply_front(item, commit=True) == UPDATED
+    assert Front.objects.get().mean_change_c == -4.0
+
+
+def test_two_disconnected_fronts_of_one_kind_stay_two() -> None:
+    """Same run, time and kind, different anchors: two rows, both kept."""
+    first = FrontFactory.create(forecast_on=RUN)
+    second = FrontFactory.create(
+        forecast_on=RUN, valid_to=first.valid_to, kind=first.kind
+    )
+    items = [_wire(first), _wire(second)]
+    Front.objects.all().delete()
+    for item in items:
+        assert apply_front(item, commit=True) == CREATED
+    assert Front.objects.count() == 2
+    keys = {front_key(item) for item in items}
+    assert reconcile_fronts_from_feed([RUN], keys, commit=True) == []
+    assert Front.objects.count() == 2
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        {"kind": "SQUALL"},
+        {"valid_to": "2026-12-11T12:00:00"},
+        {"valid_to": "tomorrow"},
+    ],
+)
+def test_a_malformed_front_key_is_refused(broken: dict[str, Any]) -> None:
+    """An unknown kind or a naive or unparsable time is a ValueError."""
+    item = {**_wire(FrontFactory.create(forecast_on=RUN)), **broken}
+    with pytest.raises(ValueError):
+        front_key(item)
+
+
+def test_a_run_marker_round_trips() -> None:
+    """Matched on its run; the count updates."""
+    item = serialise_front_run(FrontRunFactory.create(forecast_on=RUN, fronts_found=2))
+    FrontRun.objects.all().delete()
+    assert apply_front_run(item, commit=False) == CREATED
+    assert not FrontRun.objects.exists()
+    assert apply_front_run(item, commit=True) == CREATED
+    assert apply_front_run(item, commit=True) == UNCHANGED
+    item["fields"]["fronts_found"] = 0
+    assert apply_front_run(item, commit=True) == UPDATED
+    assert FrontRun.objects.get().fronts_found == 0
+
+
+def test_a_marked_run_with_no_front_loses_its_stale_ones() -> None:
+    """The run's marker is served with none of its fronts: they go."""
+    stale = FrontFactory.create(forecast_on=RUN)
+    assert reconcile_fronts_from_feed([RUN], set(), commit=False) == [DELETED]
+    assert Front.objects.filter(pk=stale.pk).exists()
+    assert reconcile_fronts_from_feed([RUN], set(), commit=True) == [DELETED]
+    assert not Front.objects.exists()
+
+
+def test_a_run_with_no_marker_is_left_alone() -> None:
+    """Only marked runs are reconciled; another run's fronts stay."""
+    kept = FrontFactory.create(forecast_on=RUN - dt.timedelta(days=1))
+    served = FrontFactory.create(forecast_on=RUN)
+    stale = FrontFactory.create(forecast_on=RUN)
+    removed = reconcile_fronts_from_feed([RUN], {front_key(_wire(served))}, commit=True)
+    assert removed == [DELETED]
+    assert set(Front.objects.all()) == {kept, served}
+    assert not Front.objects.filter(pk=stale.pk).exists()

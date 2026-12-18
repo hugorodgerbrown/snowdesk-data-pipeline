@@ -28,6 +28,12 @@ Defines the two models the Open-Meteo domain needs:
   20 cm to. Confirmed once two daily runs in a row have found it. Staff
   only; nothing is sent from it
   (``docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md``).
+* ``Front`` — one warm, cold or occluded front ``detect_fronts`` found in
+  one 6-hour snapshot of the grid's latest run (SNOW-1676): the hours it
+  covers, the countries it crosses, the way it moves and the grid points
+  on its leading edge. ``FrontRun`` marks each run it reconciled, a run
+  with no front included. Staff only
+  (``docs/decisions/fronts-are-stored-snapshots-of-the-latest-grid-run.md``).
 
 **One row per day, created ahead and refined** (SNOW-1337). Each fetch
 covers today and the six days after it and writes one row for each: a day's
@@ -1075,6 +1081,219 @@ class StormCandidate(BaseModel):
             f"{self.get_pattern_display()}, "
             f"{self.resorts_hit} of {self.resorts_total})"
         )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# Front and FrontRun (SNOW-1676)
+# ---------------------------------------------------------------------------
+
+
+class FrontQuerySet(models.QuerySet["Front"]):
+    """Custom queryset for Front."""
+
+    def for_run(self, forecast_on: "date") -> "FrontQuerySet":
+        """Return the fronts one run of the grid forecast found.
+
+        Args:
+            forecast_on: The run: the UTC day of the grid's hours.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(forecast_on=forecast_on)
+
+    def of_kind(self, kind: str) -> "FrontQuerySet":
+        """Return the fronts of one kind.
+
+        Args:
+            kind: A ``Front.Kind`` value.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(kind=kind)
+
+
+class Front(BaseModel):
+    """One front ``detect_fronts`` found in one 6-hour snapshot of a run (SNOW-1676).
+
+    Written by ``apps.weather.services.front_detection.detect_fronts``
+    (``detect_fronts --commit``), never by hand. A snapshot compares each
+    grid point's 850 hPa temperature at ``valid_to`` with
+    ``FRONT_STEP_HOURS`` before, smoothed over its neighbours; the points
+    that warm or cool by ``FRONT_DELTA_C`` or more and lead the way the
+    700 hPa wind moves them, in a connected area of ``FRONT_AREA_POINTS``
+    or more, are one front. A front across a border is one row, listing
+    every country it crosses.
+
+    ``GridHourly`` keeps only the latest run's hours, so each snapshot is
+    its own row: a front is not tracked from one snapshot to the next, and
+    a past run cannot be rebuilt
+    (``docs/decisions/fronts-are-stored-snapshots-of-the-latest-grid-run.md``).
+    A snapshot is keyed by its run, ``valid_to``, kind and anchor (its
+    smallest ``[lat, lon]``); its points travel as coordinates, never as
+    grid point pks.
+
+    Staff only; never sent to a user. Staging copies production's through
+    the v2 ``fronts`` feed.
+    """
+
+    class Kind(models.TextChoices):
+        """What a front brings: warmer or colder air, or an occlusion."""
+
+        WARM = "WARM", "Warm"
+        COLD = "COLD", "Cold"
+        OCCLUDED = "OCCLUDED", "Occluded"
+
+    forecast_on = models.DateField(
+        help_text="The run: the UTC day of the grid forecast this was found in.",
+    )
+    valid_from = models.DateTimeField(
+        help_text="The start of the hours the snapshot covers, in UTC.",
+    )
+    valid_to = models.DateTimeField(
+        help_text=(
+            "The end of the hours the snapshot covers, in UTC: valid_from "
+            "plus FRONT_STEP_HOURS."
+        ),
+    )
+    kind = models.CharField(
+        max_length=8,
+        choices=Kind.choices,
+        help_text="Warm when the 850 hPa air warms, cold when it cools.",
+    )
+    countries = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "ISO-3166-1 alpha-2 codes of the countries its points lie in, "
+            "sorted; a point outside every country adds none."
+        ),
+    )
+    points = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="The grid points along its leading edge: sorted [lat, lon] pairs.",
+    )
+    mean_direction_deg = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=(
+            "The direction it moves towards, in degrees: the speed-weighted "
+            "mean 700 hPa wind over its points, plus 180°. Null when the "
+            "winds are missing or cancel."
+        ),
+    )
+    mean_change_c = models.FloatField(
+        help_text=(
+            "The mean smoothed 850 hPa temperature change over its points "
+            "across the snapshot, in °C."
+        ),
+    )
+    anchor_latitude = models.FloatField(
+        help_text="The latitude of its smallest [lat, lon] point: part of its key.",
+    )
+    anchor_longitude = models.FloatField(
+        help_text="The longitude of its smallest [lat, lon] point: part of its key.",
+    )
+
+    objects = FrontQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-valid_to"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "forecast_on",
+                    "valid_to",
+                    "kind",
+                    "anchor_latitude",
+                    "anchor_longitude",
+                ],
+                name="front_snapshot_key",
+            ),
+        ]
+
+    @property
+    def countries_label(self) -> str:
+        """Return the countries as ``"AT, CH"``, or ``"no country"`` when none."""
+        return ", ".join(self.countries or []) or "no country"
+
+    @property
+    def point_count(self) -> int:
+        """Return how many grid points lie on its leading edge."""
+        return len(self.points or [])
+
+    def to_string(self) -> str:
+        """Return a line naming the front, its run, hours and size.
+
+        ``Front(Cold AT, CH run 2026-12-18: 12-19 06:00..12:00, 9 points)``.
+
+        The countries read ``no country`` when the front crosses none.
+        """
+        return (
+            f"Front({self.get_kind_display()} {self.countries_label} run "
+            f"{self.forecast_on}: {self.valid_from:%m-%d %H:%M}.."
+            f"{self.valid_to:%H:%M}, {self.point_count} points)"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+class FrontRunQuerySet(models.QuerySet["FrontRun"]):
+    """Custom queryset for FrontRun."""
+
+    def for_runs(self, days: "Iterable[date]") -> "FrontRunQuerySet":
+        """Return the markers of the given runs.
+
+        Args:
+            days: The runs' UTC days.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(forecast_on__in=list(days))
+
+
+class FrontRun(BaseModel):
+    """One run ``detect_fronts --commit`` has reconciled (SNOW-1676).
+
+    Written for every committed run, a run with no front included, so a
+    copy fed from it can tell a run that found nothing from one it has not
+    heard of: ``pull_reference_data`` reconciles a run's fronts only when
+    the v2 ``front-runs`` feed lists its marker.
+    """
+
+    forecast_on = models.DateField(
+        unique=True,
+        help_text="The run: the UTC day of the grid forecast.",
+    )
+    fronts_found = models.PositiveIntegerField(
+        default=0,
+        help_text="How many front snapshots the run holds.",
+    )
+
+    objects = FrontRunQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-forecast_on"]
+
+    def to_string(self) -> str:
+        """Return ``FrontRun(2026-12-18: 12 fronts)``."""
+        return f"FrontRun({self.forecast_on}: {self.fronts_found} fronts)"
 
     def __str__(self) -> str:
         """Return a human-readable representation."""

@@ -42,6 +42,7 @@ from apps.core.models import CommandRun
 from apps.data_feed import contract
 from apps.data_feed.management.commands.pull_reference_data import (
     describe_item,
+    item_key,
     place_label,
 )
 from apps.ingest.public import (
@@ -55,7 +56,14 @@ from apps.regions.models import MicroRegion, Pass, Resort
 from apps.regions.services.reference import mirror_reference_data
 from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.ski_network import REST_ZONE_KINDS, apply_from_service
-from apps.weather.models import ForecastRecord, GridPoint, StormCandidate, Weather
+from apps.weather.models import (
+    ForecastRecord,
+    Front,
+    FrontRun,
+    GridPoint,
+    StormCandidate,
+    Weather,
+)
 from apps.weather.services.reference import apply_source_weather
 from tests.data_feed.management.commands.test_pull_production_data import (
     SECRET,
@@ -65,6 +73,8 @@ from tests.data_feed.management.commands.test_pull_production_data import (
 from tests.factories import (
     FavouriteFactory,
     ForecastRecordFactory,
+    FrontFactory,
+    FrontRunFactory,
     GridPointFactory,
     LocationFactory,
     MicroRegionFactory,
@@ -103,6 +113,8 @@ FEEDS = (
     "grid-points",
     "grid-forecasts",
     "storm-candidates",
+    "front-runs",
+    "fronts",
 )
 
 
@@ -171,6 +183,9 @@ def estate(db: None) -> dict[str, Any]:
     )
     ForecastRecordFactory.create(location=link.location)
     StormCandidateFactory.create(forecast_on=today)
+    # SNOW-1676: a run's marker and its front.
+    FrontRunFactory.create(forecast_on=today, fronts_found=1)
+    FrontFactory.create(forecast_on=today)
     return {"resort": resort, "link": link, "centroid": centroid}
 
 
@@ -244,6 +259,8 @@ def test_live_pull_against_itself_changes_nothing(
     assert counts["grid-forecasts_unchanged"] == 1  # the place's is not sent
     assert counts["storm-candidates_unchanged"] == 1
     assert counts["storm-candidates_deleted"] == 0
+    assert counts["front-runs_unchanged"] == counts["fronts_unchanged"] == 1
+    assert counts["fronts_deleted"] == 0
     assert counts["failed"] == 0
     assert _written(counts) == 0
     assert "verbier" in output  # the countdown names each resort
@@ -279,6 +296,8 @@ def test_replay_into_an_empty_instance_restores_everything(
     StormCandidate.objects.all().delete()
     ForecastRecord.objects.all().delete()
     GridPoint.objects.all().delete()
+    Front.objects.all().delete()
+    FrontRun.objects.all().delete()
     monkeypatch.setattr(
         "apps.data_feed.client.requests.Session", lambda: _ReplaySession(capture)
     )
@@ -296,6 +315,7 @@ def test_replay_into_an_empty_instance_restores_everything(
     # The record's point is only planned on a dry run.
     assert counts["grid-forecasts_skipped"] == 1
     assert counts["storm-candidates_created"] == 1
+    assert counts["front-runs_created"] == counts["fronts_created"] == 1
     assert not Location.objects.exists()
     assert not GridPoint.objects.exists()
     assert not StormCandidate.objects.exists()
@@ -325,6 +345,8 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert record.source == ForecastRecord.Source.LIVE
     storm = StormCandidate.objects.get()
     assert storm.continues is None
+    assert FrontRun.objects.get().fronts_found == 1
+    assert Front.objects.get().points
 
     _run("--commit")
     assert _written(_counts()) == 0
@@ -443,6 +465,8 @@ def test_the_window_reaches_the_series_and_not_the_estate(
         "weather",
         "grid-forecasts",
         "storm-candidates",
+        "front-runs",
+        "fronts",
     ):
         assert session.seen[feed].get("from") == day_from
         assert session.seen[feed].get("to") == day_to
@@ -705,6 +729,158 @@ def test_old_country_rows_are_skipped_not_written_or_reconciled(
     assert list(StormCandidate.objects.all()) == [held]
     assert "storm-candidates: 0 created, 0 updated, 0 unchanged, 0 deleted, " in output
     assert "AT run " in output  # the countdown names an old row by its country
+
+
+def _front_page(
+    capture: dict[tuple[str, str | None], dict], feed: str = "fronts"
+) -> dict:
+    """Return the captured first page of a front feed."""
+    return capture[(f"/api/data/v2/{feed}/", None)]
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_two_disconnected_fronts_of_one_kind_survive_a_re_pull(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1676: same run, time and kind, two anchors: two rows, kept twice."""
+    held = Front.objects.get()
+    FrontFactory.create(
+        forecast_on=held.forecast_on, valid_to=held.valid_to, kind=held.kind
+    )
+    FrontRun.objects.update(fronts_found=2)
+    capture = _capture()
+    Front.objects.all().delete()
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session", lambda: _ReplaySession(capture)
+    )
+    _run("--commit")
+    assert _counts()["fronts_created"] == 2
+    assert Front.objects.count() == 2
+    _run("--commit")
+    counts = _counts()
+    assert counts["fronts_unchanged"] == 2
+    assert counts["fronts_deleted"] == 0
+    assert Front.objects.count() == 2
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_marked_run_served_with_no_front_loses_its_stale_ones(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A complete run with no fronts: its marker says so, the old ones go."""
+    capture = _capture()
+    _front_page(capture)["results"] = []
+    _front_page(capture, "front-runs")["results"][0]["fields"]["fronts_found"] = 0
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session", lambda: _ReplaySession(capture)
+    )
+    output = _run("--commit")
+    assert _counts()["fronts_deleted"] == 1
+    assert not Front.objects.exists()
+    assert FrontRun.objects.get().fronts_found == 0
+    assert "fronts: 0 created, 0 updated, 0 unchanged, 1 deleted" in output
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_run_with_no_marker_is_left_untouched(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No marker served for the run: its fronts here stay, served or not."""
+    capture = _capture()
+    _front_page(capture, "front-runs")["results"] = []
+    local = FrontFactory.create(forecast_on=Front.objects.get().forecast_on)
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session", lambda: _ReplaySession(capture)
+    )
+    _run("--commit")
+    assert _counts()["fronts_deleted"] == 0
+    assert Front.objects.filter(pk=local.pk).exists()
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+@pytest.mark.parametrize("feed", ["front-runs", "fronts"])
+def test_an_absent_front_feed_is_tolerated_and_deletes_nothing(
+    service_client: Application,
+    estate: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    feed: str,
+) -> None:
+    """A production not serving a front feed yet: the rest is pulled, nothing goes.
+
+    The unread feed is named and the run exits non-zero, as any unread
+    feed does; every other feed is still applied.
+    """
+    capture = _capture()
+    local = FrontFactory.create(forecast_on=Front.objects.get().forecast_on)
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, f"/api/data/v2/{feed}/"),
+    )
+    with pytest.raises(CommandError, match=f"could not read {feed}"):
+        _run("--commit")
+    counts = _counts()
+    assert counts["fronts_deleted"] == 0
+    assert counts["feeds_unread"] == 1
+    assert counts["storm-candidates_unchanged"] == 1
+    assert Front.objects.filter(pk=local.pk).exists()
+
+
+class _BreaksAfterFirstPage(_ReplaySession):
+    """A replay whose fronts feed fails on its second page."""
+
+    def get(self, url: str, *, params: dict, **kwargs: Any) -> Any:
+        """Answer 500 for the fronts' second page, the capture for the rest."""
+        if urlsplit(url).path == "/api/data/v2/fronts/" and params.get("cursor"):
+            return type("R", (), {"status_code": 500, "text": "boom", "json": None})()
+        return super().get(url, params=params, **kwargs)
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_front_feed_failing_partway_deletes_nothing(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first page applies; the reconcile never runs."""
+    capture = _capture()
+    _front_page(capture)["next_cursor"] = "more"
+    local = FrontFactory.create(forecast_on=Front.objects.get().forecast_on)
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _BreaksAfterFirstPage(capture),
+    )
+    with pytest.raises(CommandError, match="could not read fronts"):
+        _run("--commit")
+    counts = _counts()
+    assert counts["fronts_unchanged"] == 1
+    assert counts["fronts_deleted"] == 0
+    assert Front.objects.filter(pk=local.pk).exists()
+
+
+def test_front_items_are_described_and_keyed() -> None:
+    """A front is named by kind, run and time and keyed by its anchor too."""
+    front = {
+        "forecast_on": "2026-12-18",
+        "valid_to": "2026-12-19T12:00:00+00:00",
+        "kind": "COLD",
+        "anchor": [46.1, 7.0],
+    }
+    assert describe_item("fronts")(front) == (
+        "COLD run 2026-12-18, to 2026-12-19T12:00:00+00:00"
+    )
+    assert describe_item("front-runs")({"forecast_on": "2026-12-18"}) == (
+        "run 2026-12-18"
+    )
+    assert item_key(front) == (
+        "2026-12-18",
+        "2026-12-19T12:00:00+00:00",
+        "COLD",
+        (46.1, 7.0),
+    )
+    assert item_key({"forecast_on": "2026-12-18"}) == "2026-12-18"
 
 
 class _Counting(_ReplaySession):

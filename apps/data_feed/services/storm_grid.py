@@ -32,10 +32,17 @@ from collections.abc import Iterable
 from typing import Any
 
 from django.db.models import Model
+from django.utils.dateparse import parse_datetime
 
 from apps.data_feed import contract
 from apps.data_feed.services.reference import CREATED, DELETED, UNCHANGED, UPDATED
-from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
+from apps.weather.models import (
+    ForecastRecord,
+    Front,
+    FrontRun,
+    GridPoint,
+    StormCandidate,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +53,9 @@ SKIPPED = "skipped"
 
 # (latitude, longitude) → grid point pk.
 GridIndex = dict[tuple[float, float], int]
+
+# A front snapshot's key: run, valid_to, kind, anchor latitude and longitude.
+FrontKey = tuple[dt.date, dt.datetime, str, float, float]
 
 
 def grid_point_index() -> GridIndex:
@@ -223,6 +233,145 @@ def reconcile_candidates(
             candidate.countries_label,
             candidate.forecast_on,
             candidate.first_day,
+            "" if commit else " (would be removed)",
+        )
+    return [DELETED] * len(stale)
+
+
+def _datetime(value: Any) -> dt.datetime:
+    """Return an ISO datetime string (or a datetime) as an aware datetime.
+
+    Raises:
+        ValueError: The value is not an ISO datetime with an offset.
+
+    """
+    parsed = value if isinstance(value, dt.datetime) else parse_datetime(str(value))
+    if parsed is None or parsed.tzinfo is None:
+        raise ValueError(f"{value!r} is not an ISO 8601 datetime with an offset")
+    return parsed
+
+
+def front_run_day(item: dict[str, Any]) -> dt.date:
+    """Return a ``front-runs`` item's natural key: its run."""
+    return _date(item["forecast_on"])
+
+
+def front_key(item: dict[str, Any]) -> FrontKey:
+    """Return a ``fronts`` item's natural key: run, valid_to, kind and anchor.
+
+    Raises:
+        KeyError: A key member is missing.
+        ValueError: A date, the kind or the anchor does not parse.
+
+    """
+    kind = str(item["kind"])
+    if kind not in Front.Kind.values:
+        raise ValueError(f"{kind!r} is not a front kind")
+    latitude, longitude = item["anchor"]
+    return (
+        _date(item["forecast_on"]),
+        _datetime(item["valid_to"]),
+        kind,
+        float(latitude),
+        float(longitude),
+    )
+
+
+def apply_front_run(item: dict[str, Any], *, commit: bool) -> str:
+    """Apply one ``front-runs`` item.
+
+    Args:
+        item: ``{forecast_on, fields}``.
+        commit: Whether to write.
+
+    Returns:
+        The outcome.
+
+    """
+    keys = {"forecast_on": front_run_day(item)}
+    values = contract.load_fields(
+        FrontRun, contract.FRONT_RUN_FIELDS, item.get("fields") or {}
+    )
+    existing = FrontRun.objects.filter(**keys).first()
+    return _upsert(FrontRun, existing, keys, values, commit=commit)
+
+
+def apply_front(item: dict[str, Any], *, commit: bool) -> str:
+    """Apply one ``fronts`` item.
+
+    Args:
+        item: ``{forecast_on, valid_to, kind, anchor: [lat, lon], fields}``.
+        commit: Whether to write.
+
+    Returns:
+        The outcome.
+
+    """
+    forecast_on, valid_to, kind, latitude, longitude = front_key(item)
+    keys = {
+        "forecast_on": forecast_on,
+        "valid_to": valid_to,
+        "kind": kind,
+        "anchor_latitude": latitude,
+        "anchor_longitude": longitude,
+    }
+    values = contract.load_fields(
+        Front, contract.FRONT_FIELDS, item.get("fields") or {}
+    )
+    existing = Front.objects.filter(**keys).first()
+    return _upsert(Front, existing, keys, values, commit=commit)
+
+
+def reconcile_fronts_from_feed(
+    runs: Iterable[dt.date], served: Iterable[FrontKey], *, commit: bool
+) -> list[str]:
+    """Remove the fronts production no longer has, for the runs it marked.
+
+    ``detect_fronts --commit`` rewrites a run whole and marks it, a run
+    with no front included, so for each run ``front-runs`` listed, the
+    served fronts are the whole set. A run without a marker is left alone.
+    Call this only once both ``front-runs`` and ``fronts`` were read to
+    the end without error.
+
+    Args:
+        runs: The runs ``front-runs`` served a marker for.
+        served: Every served front's key, one that failed to apply included.
+        commit: Whether to delete.
+
+    Returns:
+        One ``deleted`` outcome per front removed (or that would be).
+
+    """
+    keys = set(served)
+    stale = [
+        front
+        for front in Front.objects.filter(forecast_on__in=set(runs)).only(
+            "pk",
+            "forecast_on",
+            "valid_to",
+            "kind",
+            "anchor_latitude",
+            "anchor_longitude",
+        )
+        if (
+            front.forecast_on,
+            front.valid_to,
+            front.kind,
+            front.anchor_latitude,
+            front.anchor_longitude,
+        )
+        not in keys
+    ]
+    if commit and stale:
+        Front.objects.filter(pk__in=[front.pk for front in stale]).delete()
+    for front in stale:
+        logger.info(
+            "front %s %s %s at %s,%s no longer served%s",
+            front.kind,
+            front.forecast_on,
+            front.valid_to.isoformat(),
+            front.anchor_latitude,
+            front.anchor_longitude,
             "" if commit else " (would be removed)",
         )
     return [DELETED] * len(stale)

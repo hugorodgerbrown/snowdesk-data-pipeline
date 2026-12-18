@@ -96,6 +96,11 @@ pre-loaded with the recurring data-pipeline jobs:
   days ahead in the morning's grid run, on the whole grid, and records
   them for staff; nothing is sent. After the 05:30 grid fetch and the 06:00
   ``fetch_weather`` run whose resort records it counts. Database-only.
+- **detect_fronts** — fires at 07:10 UTC, running
+  ``detect_fronts --commit`` (SNOW-1676). Finds the warm and cold fronts
+  in the grid's latest run, hour by hour, on every forecast day, and
+  records them for staff; nothing is sent. After the 05:30 grid fetch and
+  the 07:00 ``detect_storms`` run. Database-only.
 - **import_suunto_workouts** — fires at 06:30 UTC, running
   ``import_suunto_workouts --commit`` (SNOW-1652). The daily catch-up on
   Suunto workout webhooks that never arrived: lists each enabled
@@ -403,6 +408,12 @@ def _run_detect_storms() -> None:
     run_command_in_child("detect_storms", "--commit")
 
 
+def _run_detect_fronts() -> None:
+    """Invoke ``detect_fronts``: record the grid run's fronts (SNOW-1676)."""
+    logger.info("schedule: firing detect_fronts")
+    run_command_in_child("detect_fronts", "--commit")
+
+
 def _run_mirror_reference_data() -> None:
     """Invoke ``mirror_reference_data``: the estate into the service (SNOW-1271)."""
     logger.info("schedule: firing mirror_reference_data")
@@ -583,6 +594,9 @@ def build_scheduler() -> BlockingScheduler:
             Cron: ``hour=5, minute=30`` (once a day, SNOW-1641).
         ``detect_storms``
             Cron: ``hour=7`` (once a day, after the grid fetch, SNOW-1642).
+        ``detect_fronts``
+            Cron: ``hour=7, minute=10`` (once a day, after detect_storms,
+            SNOW-1676).
         ``purge_expired_oauth_tokens``
             Cron: ``hour=3, minute=45`` (once a day, SNOW-1035).
         ``prune_command_runs``
@@ -761,6 +775,15 @@ def build_scheduler() -> BlockingScheduler:
         switched("detect_storms", _run_detect_storms),
         trigger=CronTrigger(hour=7, minute=0, timezone="UTC"),
         id="detect_storms",
+        **_common,
+    )
+
+    # SNOW-1676: front detection, once a day after the grid fetch and
+    # detect_storms. Reads the database only.
+    scheduler.add_job(
+        switched("detect_fronts", _run_detect_fronts),
+        trigger=CronTrigger(hour=7, minute=10, timezone="UTC"),
+        id="detect_fronts",
         **_common,
     )
 

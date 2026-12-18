@@ -277,6 +277,7 @@ worker logs.
 | Slope-sample reconcile | `backfill_route_slope_samples --commit`, then `backfill_trip_slope_samples --commit` | `30 4 * * *` (daily, 04:30 UTC) | The safety net for a terrain-sampling task that was never queued (SNOW-1228). Upload, trip creation and trip edits enqueue sampling after their row has committed, and an enqueue failure there is logged rather than raised — the user's route or trip exists, so a 500 would be a lie — which leaves `slope_samples` null. Both commands select exactly those rows. Deliberately uncapped (SNOW-1243): the commands walk newest-first and leave an unsampleable row (a route outside terrain coverage) eligible, so a `--limit` would let those rows crowd out older ones whose enqueue really failed. Since SNOW-1398 both only enqueue, one task per row, paced on the tile origin's shared slot; a row whose task is still waiting is not enqueued again. The trip pass still runs when the route pass fails, and the first failure is re-raised afterwards. SAC tours are walked by the service instead, in `render_ski_tours` (SNOW-1316). |
 | Storm grid fetch | `fetch_storm_grid --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per storm-grid point; each fetches the point's week of hourly forecast in UTC and keeps one `ForecastRecord` per day with the wind at 700 and 250 hPa (SNOW-1641). Paced on the shared `open-meteo` slot and breaker, done before the 06:00 `fetch_weather`. A no-op until `generate_storm_grid --commit` has made the grid. Switch `schedule_fetch_storm_grid`. |
 | Storm detection | `detect_storms --commit` | `0 7 * * *` (daily, 07:00 UTC) | Finds the storms one to four days ahead in the morning's storm-grid run, on the whole grid, and records them as `StormCandidate` rows for staff (SNOW-1642); nothing is sent. After the 05:30 grid fetch and the 06:00 `fetch_weather` run whose resort records it counts. Database-only. Exits non-zero when the grid exists but the run has no records. Switch `schedule_detect_storms`. |
+| Front detection | `detect_fronts --commit` | `10 7 * * *` (daily, 07:10 UTC) | Finds the warm and cold fronts in the storm grid's latest run, hour by hour, on the whole grid and every forecast day, and records each 6-hour snapshot as a `Front` row, with a `FrontRun` marker for the run, for staff (SNOW-1676); nothing is sent. After the 05:30 grid fetch and the 07:00 `detect_storms`. Database-only. Exits non-zero, writing nothing, when the run has no hours. Switch `schedule_detect_fronts`. |
 | SAC tour render | `render_ski_tours --commit` | `30 5 * * *` (daily, 05:30 UTC) | Enqueues one task per SAC tour the reference-data service has not walked and drawn; each task renders its tour on `SourceSkiTour` and applies it to this host's `SkiTour` (SNOW-1316, SNOW-1345). Idempotent by fingerprint: a normal day finds only the tours a weekly import rewrote. An unanswered tour stores nothing and is tried the next day. |
 | Resort-link detector | `link_resort_locations --check` | `0 5 * * *` (daily, 05:00 UTC) | The only scheduled job that writes nothing (SNOW-885). Reports resorts with a coordinate but no pin `Location` (`Resort.location`, SNOW-1144) — each one a resort whose weather is not fetched, still on the map only through the transitional fallback to its mirrored coordinates (removed by SNOW-1147), with nothing else saying so — and exits NON-ZERO when there are any, so the worker log carries the alarm. Since SNOW-1144 every pin writer goes through `set_resort_pin`, so after the one-time backfill this should never fire; if it does, an operator runs `link_resort_locations --commit` by hand. |
 | Ingest alarm | `check_ingest` | `50 * * * *` (hourly, at :50 UTC) | Writes nothing (SNOW-1423). Builds the [ingest report](ingest-report.md) for the last day and raises `CommandError` naming each red feed — a provider gone quiet mid-season, places without today's weather, a job that stopped — so Sentry alerts on a feed that fails silently. An off-season bulletin provider is never red. `mcp_runnable`. |
@@ -1061,6 +1062,38 @@ candidates through `pull_reference_data` (SNOW-1657).
 uv run python manage.py detect_storms                        # today's run, read-only
 uv run python manage.py detect_storms --commit               # record it
 uv run python manage.py detect_storms --day 2026-12-08 --country AT --threshold 30
+```
+
+### `detect_fronts` — find the fronts in the grid's latest run
+
+SNOW-1676. Reads one run of the storm grid's hours (the `GridHourly` rows
+of that run only; `--day`, default the newest run any point holds) and
+finds, on the whole grid and every day of the forecast, the warm and cold
+fronts in each `FRONT_STEP_HOURS` snapshot: the grid points whose 850 hPa
+temperature, smoothed `FRONT_SMOOTHING` times over their neighbours,
+changes by `--delta` °C or more, kept to the leading edge the 700 hPa wind
+moves them towards, in connected areas of `--area-points` or more. The
+flags default to the `FRONT_DELTA_C` and `FRONT_AREA_POINTS` settings;
+`--area-points` is a positive integer. Occluded fronts are off
+(`FRONT_OCCLUDED_ENABLED`). Rules and why:
+[fronts](decisions/fronts-are-stored-snapshots-of-the-latest-grid-run.md).
+
+Read-only by default: prints each front and what it would write and
+remove. `--commit` writes the run's fronts and its `FrontRun` marker (a
+run with no front included) and removes the fronts a refined run no
+longer has, in one transaction. Tallies `warm`, `cold`, `occluded` and
+`removed`. A run with no hours raises `RunMissing`: the command exits
+non-zero and writes nothing, so the stored fronts stay. A past run cannot
+be rebuilt: `GridHourly` keeps only the latest run. `-v 2` lists each
+front's points. `mcp_runnable`; no row loop: one aggregated pass (exempt
+from `iterate_rows`). Scheduled daily at 07:10 UTC
+(`schedule_detect_fronts`). Staging does not run it: it copies
+production's fronts through `pull_reference_data`.
+
+```bash
+uv run python manage.py detect_fronts                              # latest run, read-only
+uv run python manage.py detect_fronts --commit                     # record it
+uv run python manage.py detect_fronts --day 2026-12-18 --delta 2.0 --area-points 6
 ```
 
 ### `send_bulletin_alerts` — tell each person what changed in their places

@@ -237,6 +237,36 @@ STORM_CANDIDATE_NOT_SENT = frozenset(
     }
 )
 
+# SNOW-1676: the fronts found on the grid, and a marker per run reconciled,
+# so staging shows production's. A front travels by its snapshot key — run,
+# valid_to, kind and anchor point — and its points as [lat, lon] pairs,
+# never as grid point pks. A run marker travels by its run.
+FRONT_FIELDS: tuple[str, ...] = (
+    "valid_from",
+    "countries",
+    "points",
+    "mean_direction_deg",
+    "mean_change_c",
+)
+FRONT_NOT_SENT = frozenset(
+    {
+        "id",
+        "uuid",
+        "created_at",
+        "updated_at",
+        "forecast_on",
+        "valid_to",
+        "kind",
+        "anchor_latitude",
+        "anchor_longitude",
+    }
+)
+
+FRONT_RUN_FIELDS: tuple[str, ...] = ("fronts_found",)
+FRONT_RUN_NOT_SENT = frozenset(
+    {"id", "uuid", "created_at", "updated_at", "forecast_on"}
+)
+
 
 def to_wire(value: Any) -> Any:
     """Return a column value as JSON: dates and datetimes as ISO 8601.

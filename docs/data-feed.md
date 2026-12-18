@@ -27,7 +27,7 @@ Why a feed and not a database copy:
 
 ## Endpoints
 
-All thirteen are `GET`, take the same parameters and answer the same shape.
+All eighteen are `GET`, take the same parameters and answer the same shape.
 
 | URL | Item key | What is served |
 |-----|----------|----------------|
@@ -47,6 +47,8 @@ All thirteen are `GET`, take the same parameters and answer the same shape.
 | `/api/data/v2/grid-points/` | `latitude` + `longitude` | Every storm grid point: `elevation_m` and `country` (SNOW-1657) |
 | `/api/data/v2/grid-forecasts/` | `grid_point` `[lat, lon]` + `forecast_on` + `observed_on` | Every live `ForecastRecord` a grid point owns, windowed by run day (`forecast_on`); a place's records are never served (SNOW-1657) |
 | `/api/data/v2/storm-candidates/` | `forecast_on` + `first_day` | Every `StormCandidate`, windowed by run day; `countries` (every country the storm covers, SNOW-1694) travels in `fields`; `continues` is not sent (SNOW-1657) |
+| `/api/data/v2/front-runs/` | `forecast_on` | Every `FrontRun`, a marker per run `detect_fronts --commit` reconciled, a run with no front included; windowed by run day (SNOW-1676) |
+| `/api/data/v2/fronts/` | `forecast_on` + `valid_to` + `kind` + `anchor` `[lat, lon]` | Every `Front` snapshot, windowed by run day; its `points` travel as `[lat, lon]` pairs in `fields`, never as grid point pks (SNOW-1676) |
 
 **v2 weather (SNOW-1253).** The item has the same shape and the same columns
 as v1's. The one change is the key: `location` is the weather service's id
@@ -350,6 +352,15 @@ uv run python manage.py pull_reference_data --golden-week --commit   # estate + 
   it is `skipped`: never written, and its run is not reconciled on its
   account. Staging deploys first, so this covers the days until production
   catches up ([why](decisions/storms-are-connected-areas-on-the-grid.md)).
+- **The fronts are pulled too (SNOW-1676):** `front-runs`, then `fronts`,
+  in the same window, by run day. A front is matched on its run,
+  `valid_to`, kind and anchor point. Only once both feeds were read to the
+  end without error are the fronts production no longer has `deleted`, and
+  only for the runs `front-runs` listed: a run marked with no front loses
+  its stale ones, a run with no marker is left alone, and a feed
+  production does not serve yet, or one that fails partway, deletes
+  nothing (it is named and the run exits non-zero, as for any unread feed)
+  ([why](decisions/fronts-are-stored-snapshots-of-the-latest-grid-run.md)).
 - **The regions are not pulled.** They are code-held fixtures every
   instance loads with its migrations.
 
