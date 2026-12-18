@@ -909,6 +909,22 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         ),
     ),
     FoundationCategory(
+        slug="storm-fronts",
+        label="Storm map fronts",
+        description=(
+            "The staff storm map's front lines (weather_site "
+            "map_layers.fronts, Beta): red warm, blue cold, purple "
+            "occluded, as on a weather chart. Theme-invariant, since the "
+            "map surface stays light."
+        ),
+        kind="swatches",
+        tokens=(
+            Token("--color-front-warm", "Warm front", "#dc2626", None),
+            Token("--color-front-cold", "Cold front", "#1d4ed8", None),
+            Token("--color-front-occluded", "Occluded front", "#9333ea", None),
+        ),
+    ),
+    FoundationCategory(
         slug="accent",
         label="Accent",
         description=(
