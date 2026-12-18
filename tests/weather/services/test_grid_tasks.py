@@ -8,7 +8,10 @@ breaker and writes nothing of its row.
 
 ``fetch_grid_point_task`` writes a grid point's week in one transaction, refines the same
 records on a second run the same day, and opens the Open-Meteo breaker on
-a 429, leaving the point for the next run. Nothing it writes reaches a
+a 429, leaving the point for the next run. Since SNOW-1691 the same
+transaction keeps the point's hours as its ``GridHourly`` row: a failed
+write leaves neither, a throttled run leaves the previous row, and a
+partial reply keeps the stored complete week. Nothing it writes reaches a
 ``Weather``, ``SourceLocation`` or ``SourceWeather`` row, the map's weather
 feed, the v2 weather data feed or an offline download.
 """
@@ -22,6 +25,7 @@ from unittest import mock
 import pytest
 import requests
 from django.core.cache import cache
+from django.db import connection
 from django.test import Client
 from django.urls import reverse
 from freezegun import freeze_time
@@ -30,13 +34,18 @@ from oauth2_provider.models import Application
 from apps.core.command_tasks import backing_off
 from apps.ingest.public import SourceLocation, SourceWeather
 from apps.locations.services.elevation import OPEN_METEO
-from apps.weather.models import ForecastRecord, GridPoint, Weather
+from apps.weather.models import ForecastRecord, GridHourly, GridPoint, Weather
+from apps.weather.services.forecast_record import (
+    record_grid_forecast,
+    record_grid_hours,
+)
 from apps.weather.services.grid_tasks import (
     fetch_grid_point_task,
     generate_grid_row_task,
 )
 from apps.weather.services.station_tasks import OpenMeteoThrottled
 from tests.factories import (
+    GridHourlyFactory,
     GridPointFactory,
     OAuthAccessTokenFactory,
     OAuthApplicationFactory,
@@ -49,11 +58,15 @@ NOW = datetime.datetime(2026, 12, 9, 23, 30, tzinfo=datetime.UTC)
 DAY = datetime.date(2026, 12, 9)
 
 
-def _payload(snow: float = 1.0) -> dict[str, Any]:
-    """Return two UTC days of hours, ``snow`` cm an hour, a westerly jet."""
+def _payload(snow: float = 1.0, days: int = 2) -> dict[str, Any]:
+    """Return ``days`` UTC days of hours, ``snow`` cm an hour, a westerly jet.
+
+    Each hour carries the 850 hPa temperature and 700 hPa humidity too
+    (SNOW-1691).
+    """
     times = [
         f"{(DAY + datetime.timedelta(days=d)).isoformat()}T{h:02d}:00"
-        for d in range(2)
+        for d in range(days)
         for h in range(24)
     ]
     count = len(times)
@@ -71,8 +84,20 @@ def _payload(snow: float = 1.0) -> dict[str, Any]:
             "wind_direction_700hPa": [270.0] * count,
             "wind_speed_250hPa": [180.0] * count,
             "wind_direction_250hPa": [260.0] * count,
+            "temperature_850hPa": [-9.0] * count,
+            "relative_humidity_700hPa": [95.0] * count,
         }
     }
+
+
+def _week_from(run: datetime.date) -> dict[str, Any]:
+    """Return a complete week of hours from midnight UTC on ``run``."""
+    times = [
+        f"{(run + datetime.timedelta(days=d)).isoformat()}T{h:02d}:00"
+        for d in range(7)
+        for h in range(24)
+    ]
+    return {"hourly": {"time": times, "snowfall": [1.0] * len(times)}}
 
 
 def _response(payload: dict[str, Any]) -> mock.Mock:
@@ -132,6 +157,96 @@ class TestFetchGridPointTask:
         ):
             fetch_grid_point_task.call(point.pk)
         assert not ForecastRecord.objects.exists()
+
+    def test_writes_the_records_and_the_hours_together(self) -> None:
+        """SNOW-1691: the daily records and the hourly row in one transaction."""
+        point = GridPointFactory.create()
+        outside = list(connection.savepoint_ids)
+        seen: dict[str, list[str]] = {}
+
+        def _spy(name: str, real: Any) -> Any:
+            """Wrap ``real``, noting the savepoints open when it is called."""
+
+            def _call(*args: Any, **kwargs: Any) -> Any:
+                """Record the open savepoints, then write."""
+                seen[name] = list(connection.savepoint_ids)
+                return real(*args, **kwargs)
+
+            return _call
+
+        with (
+            freeze_time(NOW),
+            mock.patch(GET, return_value=_response(_payload(days=7))),
+            mock.patch(
+                "apps.weather.services.grid_tasks.record_grid_forecast",
+                side_effect=_spy("records", record_grid_forecast),
+            ),
+            mock.patch(
+                "apps.weather.services.grid_tasks.record_grid_hours",
+                side_effect=_spy("hours", record_grid_hours),
+            ),
+        ):
+            assert fetch_grid_point_task.call(point.pk) == 7
+        # Both writes ran inside the task's one atomic block.
+        assert seen["records"] == seen["hours"]
+        assert len(seen["hours"]) == len(outside) + 1
+        row = GridHourly.objects.get()
+        assert row.grid_point_id == point.pk
+        assert row.forecast_on == DAY
+        assert row.hour_count == 168
+        assert set(row.hours["temperature_850hpa"]) == {-9.0}
+        assert set(row.hours["relative_humidity_700hpa"]) == {95.0}
+
+    def test_a_failed_hours_write_leaves_neither(self) -> None:
+        """SNOW-1691: the hours failing rolls the day's records back too."""
+        point = GridPointFactory.create()
+        with (
+            freeze_time(NOW),
+            mock.patch(GET, return_value=_response(_payload(days=7))),
+            mock.patch(
+                "apps.weather.services.grid_tasks.record_grid_hours",
+                side_effect=RuntimeError("boom"),
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            fetch_grid_point_task.call(point.pk)
+        assert not ForecastRecord.objects.exists()
+        assert not GridHourly.objects.exists()
+
+    def test_a_throttled_run_leaves_the_previous_hours(self) -> None:
+        """SNOW-1691: a 429 writes nothing over the point's held row."""
+        point = GridPointFactory.create()
+        held = GridHourlyFactory.create(
+            grid_point=point, forecast_on=DAY - datetime.timedelta(days=1)
+        )
+        refused = requests.HTTPError("429", response=mock.Mock(status_code=429))
+        with (
+            freeze_time(NOW),
+            mock.patch(GET, side_effect=refused),
+            pytest.raises(OpenMeteoThrottled),
+        ):
+            fetch_grid_point_task.call(point.pk)
+        row = GridHourly.objects.get()
+        assert row.forecast_on == held.forecast_on
+        assert row.hours == held.hours
+        assert row.updated_at == held.updated_at
+
+    def test_a_partial_reply_keeps_the_stored_week(self) -> None:
+        """SNOW-1691: a short reply writes its days' records, not its hours."""
+        point = GridPointFactory.create()
+        yesterday = DAY - datetime.timedelta(days=1)
+        with freeze_time(NOW - datetime.timedelta(days=1)):
+            with mock.patch(GET, return_value=_response(_week_from(yesterday))):
+                fetch_grid_point_task.call(point.pk)
+        with (
+            freeze_time(NOW),
+            mock.patch(GET, return_value=_response(_payload(snow=5.0))),
+        ):
+            assert fetch_grid_point_task.call(point.pk) == 2
+        row = GridHourly.objects.get()
+        assert row.forecast_on == yesterday
+        assert row.hour_count == 168
+        assert ForecastRecord.objects.filter(forecast_on=DAY).count() == 2
 
     def test_a_second_run_the_same_day_refines(self) -> None:
         """The same records, rewritten with the newer forecast."""

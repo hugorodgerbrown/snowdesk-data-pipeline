@@ -17,6 +17,12 @@ source is ``BACKFILL``; leads 1–6 carry no freezing level or pressure-level
 wind; a live record is never overwritten; a re-run writes nothing; and the
 prune spares backfilled records while still pruning old live ones.
 
+SNOW-1691: ``record_grid_hours`` keeps one row of a grid point's latest
+usable run, every variable aligned to ``time``; a newer or same-day run
+replaces it, an older one never does, a partial reply never replaces a
+complete week but is stored with nothing better held, and an empty reply
+writes nothing. The daily records are unaffected.
+
 SNOW-1664: each record keeps the day's high temperature and highest
 freezing level too; a resort's high is its daily maximum, a grid point's
 the hours'.
@@ -26,24 +32,28 @@ from __future__ import annotations
 
 import datetime
 from typing import Any
+from unittest import mock
 
 import pytest
 
 from apps.ingest.public import GridHour
 from apps.locations.models import ResortLocation
-from apps.weather.models import ForecastRecord
+from apps.weather.models import ForecastRecord, GridHourly
 from apps.weather.services.forecast_record import (
+    GRID_WEEK_HOURS,
     DaySummary,
     prune_forecast_records,
     record_backfilled_forecast,
     record_forecast,
     record_grid_forecast,
+    record_grid_hours,
     resort_count_points,
     summarise_day,
     summarise_hours,
 )
 from tests.factories import (
     ForecastRecordFactory,
+    GridHourlyFactory,
     GridPointFactory,
     LocationFactory,
     ResortFactory,
@@ -532,6 +542,191 @@ class TestRecordGridForecast:
         )
         assert prune_forecast_records(commit=True, today=DAY) == 1
         assert list(ForecastRecord.objects.all()) == [kept]
+
+
+def grid_week(
+    run: datetime.date, *, count: int = GRID_WEEK_HOURS, snow: float = 1.0
+) -> list[GridHour]:
+    """Return ``count`` consecutive hours from midnight UTC on ``run``.
+
+    Every variable is set and each hour's 850 hPa temperature is its index
+    less 10, so an hour's values can be read back by position.
+    """
+    start = utc(run, 0)
+    return [
+        GridHour(
+            time=start + datetime.timedelta(hours=idx),
+            precipitation=0.5,
+            snowfall=snow,
+            temperature_2m=-4.0,
+            freezing_level_height=1500.0,
+            wind_speed_10m=20.0,
+            wind_direction_10m=270.0,
+            wind_gusts_10m=50.0,
+            wind_speed_700hpa=60.0,
+            wind_direction_700hpa=265.0,
+            wind_speed_250hpa=170.0,
+            wind_direction_250hpa=255.0,
+            temperature_850hpa=float(idx) - 10.0,
+            relative_humidity_700hpa=90.0,
+        )
+        for idx in range(count)
+    ]
+
+
+@pytest.mark.django_db
+class TestRecordGridHours:
+    """SNOW-1691: one row per grid point, its latest usable run."""
+
+    def test_a_week_is_168_hours(self) -> None:
+        """Derived from the grid's seven forecast days."""
+        assert GRID_WEEK_HOURS == 168
+
+    def test_stores_every_variable_aligned_to_time(self) -> None:
+        """Each column is a list as long as ``time``, in hour order."""
+        point = GridPointFactory.create()
+        row = record_grid_hours(point, grid_week(DAY), DAY)
+        assert row is not None
+        row.refresh_from_db()
+        assert row.grid_point_id == point.pk
+        assert row.forecast_on == DAY
+        assert set(row.hours) == {
+            "time",
+            "precipitation",
+            "snowfall",
+            "temperature_2m",
+            "freezing_level_height",
+            "wind_speed_10m",
+            "wind_direction_10m",
+            "wind_gusts_10m",
+            "wind_speed_700hpa",
+            "wind_direction_700hpa",
+            "wind_speed_250hpa",
+            "wind_direction_250hpa",
+            "temperature_850hpa",
+            "relative_humidity_700hpa",
+        }
+        assert all(len(column) == 168 for column in row.hours.values())
+        assert row.hours["time"][0] == "2026-12-09T00:00:00+00:00"
+        assert row.hours["time"][-1] == "2026-12-15T23:00:00+00:00"
+        assert row.hours["temperature_850hpa"][5] == -5.0
+        assert row.hours["relative_humidity_700hpa"][167] == 90.0
+        assert row.hour_count == 168
+
+    def test_a_same_day_run_replaces(self) -> None:
+        """A second run the same day rewrites the one row."""
+        point = GridPointFactory.create()
+        record_grid_hours(point, grid_week(DAY, snow=1.0), DAY)
+        record_grid_hours(point, grid_week(DAY, snow=3.0), DAY)
+        row = GridHourly.objects.get()
+        assert set(row.hours["snowfall"]) == {3.0}
+
+    def test_a_newer_run_replaces(self) -> None:
+        """The next day's run takes the point's row over."""
+        point = GridPointFactory.create()
+        later = DAY + datetime.timedelta(days=1)
+        record_grid_hours(point, grid_week(DAY), DAY)
+        record_grid_hours(point, grid_week(later, snow=2.0), later)
+        row = GridHourly.objects.get()
+        assert row.forecast_on == later
+        assert row.hours["time"][0] == "2026-12-10T00:00:00+00:00"
+
+    def test_newer_then_older_keeps_the_newer(self) -> None:
+        """An older run delivered late never replaces a newer one."""
+        point = GridPointFactory.create()
+        later = DAY + datetime.timedelta(days=1)
+        record_grid_hours(point, grid_week(later, snow=2.0), later)
+        assert record_grid_hours(point, grid_week(DAY, snow=9.0), DAY) is None
+        row = GridHourly.objects.get()
+        assert row.forecast_on == later
+        assert set(row.hours["snowfall"]) == {2.0}
+
+    def test_a_partial_reply_does_not_replace_a_complete_week(self) -> None:
+        """A newer run's short reply leaves the full week and its run."""
+        point = GridPointFactory.create()
+        later = DAY + datetime.timedelta(days=1)
+        record_grid_hours(point, grid_week(DAY), DAY)
+        assert record_grid_hours(point, grid_week(later, count=40), later) is None
+        row = GridHourly.objects.get()
+        assert row.forecast_on == DAY
+        assert row.hour_count == 168
+
+    def test_a_partial_reply_is_stored_when_no_row_exists(self) -> None:
+        """With nothing held, part of a week is better than none."""
+        point = GridPointFactory.create()
+        row = record_grid_hours(point, grid_week(DAY, count=40), DAY)
+        assert row is not None
+        assert GridHourly.objects.get().hour_count == 40
+
+    def test_a_partial_reply_replaces_a_partial_row(self) -> None:
+        """A newer partial reply replaces a stored partial one."""
+        point = GridPointFactory.create()
+        later = DAY + datetime.timedelta(days=1)
+        record_grid_hours(point, grid_week(DAY, count=100), DAY)
+        record_grid_hours(point, grid_week(later, count=30), later)
+        row = GridHourly.objects.get()
+        assert row.forecast_on == later
+        assert row.hour_count == 30
+
+    def test_a_held_row_without_a_time_list_counts_as_partial(self) -> None:
+        """A row whose hours carry no ``time`` list is replaced by a partial."""
+        point = GridPointFactory.create()
+        GridHourlyFactory.create(grid_point=point, forecast_on=DAY, hours={})
+        assert record_grid_hours(point, grid_week(DAY, count=10), DAY) is not None
+        assert GridHourly.objects.get().hour_count == 10
+
+    def test_hours_outside_the_week_do_not_complete_it(self) -> None:
+        """168 hours that start a day late are not the run's week."""
+        point = GridPointFactory.create()
+        record_grid_hours(point, grid_week(DAY), DAY)
+        shifted = grid_week(DAY + datetime.timedelta(days=1))
+        assert record_grid_hours(point, shifted, DAY) is None
+        assert GridHourly.objects.get().hours["time"][0] == (
+            "2026-12-09T00:00:00+00:00"
+        )
+
+    def test_an_empty_reply_writes_nothing(self) -> None:
+        """No hours, no row, and a held row is left alone."""
+        point = GridPointFactory.create()
+        assert record_grid_hours(point, [], DAY) is None
+        assert not GridHourly.objects.exists()
+        record_grid_hours(point, grid_week(DAY), DAY)
+        later = DAY + datetime.timedelta(days=1)
+        assert record_grid_hours(point, [], later) is None
+        assert GridHourly.objects.get().forecast_on == DAY
+
+    def test_a_lost_insert_race_is_retried_as_the_compare(self) -> None:
+        """A concurrent insert that wins leaves the loser to compare and update."""
+        point = GridPointFactory.create()
+        record_grid_hours(point, grid_week(DAY, snow=1.0), DAY)
+        later = DAY + datetime.timedelta(days=1)
+        with mock.patch(
+            "apps.weather.services.forecast_record._locked", return_value=None
+        ):
+            row = record_grid_hours(point, grid_week(later, snow=5.0), later)
+        assert row is not None
+        held = GridHourly.objects.get()
+        assert held.forecast_on == later
+        assert set(held.hours["snowfall"]) == {5.0}
+
+    def test_daily_records_are_unaffected(self) -> None:
+        """The hours add no record and change none."""
+        point = GridPointFactory.create()
+        week = grid_week(DAY)
+        records = record_grid_forecast(point, week, DAY)
+        before = list(
+            ForecastRecord.objects.order_by("observed_on").values_list(
+                "observed_on", "snowfall_cm", "updated_at"
+            )
+        )
+        record_grid_hours(point, week, DAY)
+        after = list(
+            ForecastRecord.objects.order_by("observed_on").values_list(
+                "observed_on", "snowfall_cm", "updated_at"
+            )
+        )
+        assert len(records) == 7
+        assert after == before
 
 
 # A Previous Runs window of two days, as parse_previous_runs returns it.
