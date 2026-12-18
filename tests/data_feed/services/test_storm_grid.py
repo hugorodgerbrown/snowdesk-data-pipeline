@@ -25,6 +25,7 @@ from apps.data_feed.services.storm_grid import (
     apply_storm_candidate,
     candidate_key,
     grid_point_index,
+    is_legacy_candidate,
     reconcile_candidates,
 )
 from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
@@ -122,12 +123,16 @@ def test_a_grid_record_with_the_highs_saves_them() -> None:
 
 
 def test_a_storm_round_trips_without_its_continues_link() -> None:
-    """Matched on country, run and first day; ``continues`` is not sent."""
+    """Matched on run and first day (SNOW-1694); ``continues`` is not sent."""
     earlier = StormCandidateFactory.create(forecast_on=RUN - dt.timedelta(days=1))
-    storm = StormCandidateFactory.create(forecast_on=RUN, continues=earlier)
+    storm = StormCandidateFactory.create(
+        forecast_on=RUN, continues=earlier, countries=["AT", "CH"]
+    )
     item = serialise_storm_candidate(storm)
     assert "continues" not in item["fields"]
-    assert candidate_key(item) == ("CH", RUN, storm.first_day)
+    assert "country" not in item
+    assert item["fields"]["countries"] == ["AT", "CH"]
+    assert candidate_key(item) == (RUN, storm.first_day)
     assert apply_storm_candidate(item, commit=True) == UNCHANGED
     storm.delete()
     assert apply_storm_candidate(item, commit=False) == CREATED
@@ -136,6 +141,7 @@ def test_a_storm_round_trips_without_its_continues_link() -> None:
     copy = StormCandidate.objects.get(forecast_on=RUN)
     assert copy.continues is None
     assert copy.regions == storm.regions
+    assert copy.countries == ["AT", "CH"]
     item["fields"]["resorts_hit"] = 99
     assert apply_storm_candidate(item, commit=False) == UPDATED
     copy.refresh_from_db()
@@ -148,7 +154,9 @@ def test_a_storm_round_trips_without_its_continues_link() -> None:
 def test_reconcile_removes_only_unserved_storms_of_served_runs() -> None:
     """A run the feed served nothing for is left alone."""
     kept = StormCandidateFactory.create(forecast_on=RUN)
-    stale = StormCandidateFactory.create(forecast_on=RUN, country="AT")
+    stale = StormCandidateFactory.create(
+        forecast_on=RUN, first_day=kept.first_day + dt.timedelta(days=2)
+    )
     other_run = StormCandidateFactory.create(forecast_on=RUN - dt.timedelta(days=3))
     served = [candidate_key(serialise_storm_candidate(kept))]
     assert reconcile_candidates(served, commit=False) == [DELETED]
@@ -160,6 +168,18 @@ def test_reconcile_removes_only_unserved_storms_of_served_runs() -> None:
     }
     assert not StormCandidate.objects.filter(pk=stale.pk).exists()
     assert reconcile_candidates([], commit=True) == []
+
+
+def test_an_old_country_row_is_skipped() -> None:
+    """SNOW-1694: an item with no countries is never written, so two can't collide."""
+    item = serialise_storm_candidate(StormCandidateFactory.create(forecast_on=RUN))
+    StormCandidate.objects.all().delete()
+    del item["fields"]["countries"]
+    for country in ("CH", "AT"):
+        legacy = {**item, "country": country}
+        assert is_legacy_candidate(legacy)
+        assert apply_storm_candidate(legacy, commit=True) == SKIPPED
+    assert not StormCandidate.objects.exists()
 
 
 def test_a_grid_point_serialises_by_its_coordinates() -> None:
