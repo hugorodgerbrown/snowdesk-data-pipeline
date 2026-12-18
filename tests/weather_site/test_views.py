@@ -5,7 +5,8 @@ Access, crawler controls, what the page says about a run, every day drawn
 into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), the map on
 the winter basemap (SNOW-1665), staging's /storms/ path, and SNOW-1690's
 three climate band cards, weather first, with "storm" said only where a
-storm is called out.
+storm is called out. SNOW-1692: each day headed by its kind of weather,
+with its name underneath and a Storm badge on storm days.
 """
 
 from __future__ import annotations
@@ -216,7 +217,10 @@ class TestPage:
         north = html[html.index('data-band="north"') : html.index('data-band="inner"')]
         assert "Snowiest" not in north
         shown = html[html.index('data-map-day="2026-12-11"') :]
-        assert ">Snow in the Southern Alps</h1>" in shown[: shown.index("</div>")]
+        assert (
+            ">Snow in the Southern Alps: 20–30 cm</h1>"
+            in (shown[: shown.index("</div>")])
+        )
 
     def test_storm_is_said_only_where_a_storm_is_called_out(
         self, staff: Client, build_run: BuildRun
@@ -281,11 +285,50 @@ class TestPage:
         # Only the Northern Alps have points here, so the dry claim is narrowed.
         assert ">Dry in the Northern Alps</h1>" in shown
         assert "No storm this day." in shown
+        assert 'data-testid="storm-badge"' not in shown
         friday = html[html.index('data-map-day="2026-12-11"') :]
         friday = friday[: friday.index("</div>")]
-        assert ">Nordstau</h1>" in friday
+        # No wind in this run: the snowy storm day is mixed, under its badge.
+        assert ">Snow in the Northern Alps: 10–40 cm</h1>" in friday
+        assert 'data-testid="day-kind"' not in friday
+        assert 'data-testid="storm-badge"' in friday
         assert "Switzerland</b> · Fri 11 – Sat 12 Dec" in friday
         assert "Austria</b> · Fri 11 – Sat 12 Dec" in friday
+
+    def test_the_day_names_its_kind(self, staff: Client, build_run: BuildRun) -> None:
+        """Headline, name line, snowiest region and amount together (SNOW-1692)."""
+        build_run({1: [10.0, 20.0, 30.0, 40.0]}, wind={1: (320.0, 60.0)})
+        build_run({1: [1.0, 3.0]}, band=INNER, wind={1: (320.0, 60.0)})
+        html = staff.get("/?day=2026-12-11").content.decode()
+        shown = html[html.index('data-map-day="2026-12-11"') :]
+        shown = shown[: shown.index("</div>")]
+        assert (
+            ">Snow on the north side of the Alps: 20–40 cm in the Northern Alps</h1>"
+        ) in shown
+        assert '<i data-testid="day-kind-name">Nordstau</i>' in shown
+        assert 'data-testid="storm-badge"' not in shown
+
+    def test_the_opening_days_title(self, staff: Client, build_run: BuildRun) -> None:
+        """The <title> is the opening day's headline, with its storms' places."""
+        build_run({1: [10.0, 20.0, 30.0, 40.0]}, wind={1: (320.0, 60.0)})
+        storm()
+        html = staff.get("/").content.decode()
+        title = html[html.index("<title>") + 7 : html.index("</title>")]
+        assert " ".join(title.split()) == (
+            "Snow on the north side of the Alps: 20–40 cm in the Northern Alps"
+            " · Switzerland Fri 11 – Sat 12 Dec · Snowdesk Weather"
+        )
+
+    def test_the_storm_notes_still_render(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Days off the storm keep the detector-range and next-storm notes."""
+        html = staff.get("/").content.decode()
+        today = html[html.index('data-map-day="2026-12-10"') :]
+        today = today[: today.index("</div>")]
+        assert "Storms are looked for one to four days ahead." in today
+        assert "Next: Nordstau in Switzerland, Fri 11 – Sat 12 Dec." in today
+        assert 'data-testid="storm-badge"' not in today
 
     def test_storm_outlines_carry_their_days(
         self, staff: Client, stormy_run: None
