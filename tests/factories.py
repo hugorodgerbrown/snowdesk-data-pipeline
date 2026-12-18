@@ -87,6 +87,8 @@ from apps.social.models import SocialPost
 from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.weather.models import (
     ForecastRecord,
+    Front,
+    FrontRun,
     GridHourly,
     GridPoint,
     SnowOutlook,
@@ -2169,3 +2171,64 @@ class StormCandidateFactory(factory.django.DjangoModelFactory[StormCandidate]):
     )
     runs_seen = 1
     continues = None
+
+
+class FrontFactory(factory.django.DjangoModelFactory[Front]):
+    """Factory for Front rows (SNOW-1676): one snapshot of one front.
+
+    Defaults to a Swiss cold front found by today's (UTC) run, valid from
+    06:00 to 12:00 UTC the next day, moving east-south-east along three
+    grid points. Each front is anchored a little further east than the
+    last, so the snapshot key never collides; pass ``points=[…]`` and the
+    anchor for a front of your own.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = Front
+
+    forecast_on = factory.LazyFunction(
+        lambda: django_timezone.now().astimezone(datetime.UTC).date()
+    )
+    valid_to = factory.LazyAttribute(
+        lambda row: datetime.datetime.combine(
+            row.forecast_on + datetime.timedelta(days=1),
+            datetime.time(12),
+            tzinfo=datetime.UTC,
+        )
+    )
+    valid_from = factory.LazyAttribute(
+        lambda row: row.valid_to - datetime.timedelta(hours=6)
+    )
+    kind = Front.Kind.COLD
+    countries = factory.LazyFunction(lambda: ["CH"])
+    anchor_latitude = 46.1
+    anchor_longitude = factory.Sequence(lambda n: round(7.0 + n * 0.0001, 4))
+    points = factory.LazyAttribute(
+        lambda row: [
+            [row.anchor_latitude, row.anchor_longitude],
+            [round(row.anchor_latitude + 0.09, 4), row.anchor_longitude],
+            [round(row.anchor_latitude + 0.18, 4), row.anchor_longitude],
+        ]
+    )
+    mean_direction_deg = 110.0
+    mean_change_c = -2.4
+
+
+class FrontRunFactory(factory.django.DjangoModelFactory[FrontRun]):
+    """Factory for FrontRun rows (SNOW-1676): one reconciled run's marker.
+
+    Defaults to today's (UTC) run holding one front.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = FrontRun
+        django_get_or_create = ("forecast_on",)
+
+    forecast_on = factory.LazyFunction(
+        lambda: django_timezone.now().astimezone(datetime.UTC).date()
+    )
+    fronts_found = 1

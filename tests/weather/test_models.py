@@ -19,6 +19,8 @@ from django.utils import timezone
 from apps.weather.exceptions import ImmutableWeatherRowError
 from apps.weather.models import (
     ForecastRecord,
+    Front,
+    FrontRun,
     GridHourly,
     GridPoint,
     SnowOutlook,
@@ -27,6 +29,8 @@ from apps.weather.models import (
 )
 from tests.factories import (
     ForecastRecordFactory,
+    FrontFactory,
+    FrontRunFactory,
     GridHourlyFactory,
     GridPointFactory,
     LocationFactory,
@@ -503,3 +507,68 @@ class TestStormCandidateModel:
         later.refresh_from_db()
         assert later.continues is None
         assert later.runs_seen == 2
+
+
+@pytest.mark.django_db
+class TestFrontModel:
+    """The model kit for Front and FrontRun (SNOW-1676)."""
+
+    RUN = datetime.date(2026, 12, 18)
+
+    def test_to_string_names_the_kind_countries_run_hours_and_points(self) -> None:
+        """__str__ delegates to to_string."""
+        front = FrontFactory.create(
+            forecast_on=self.RUN,
+            valid_to=datetime.datetime(2026, 12, 19, 12, tzinfo=datetime.UTC),
+            countries=["AT", "CH"],
+        )
+        assert front.to_string() == (
+            "Front(Cold AT, CH run 2026-12-18: 12-19 06:00..12:00, 3 points)"
+        )
+        assert str(front) == front.to_string()
+        assert FrontFactory.create(countries=[]).countries_label == "no country"
+
+    def test_ordering(self) -> None:
+        """A front by -valid_to, a run marker by -forecast_on."""
+        assert Front._meta.ordering == ["-valid_to"]
+        assert FrontRun._meta.ordering == ["-forecast_on"]
+        early = FrontFactory.create(
+            valid_to=datetime.datetime(2026, 12, 19, 6, tzinfo=datetime.UTC)
+        )
+        late = FrontFactory.create(
+            valid_to=datetime.datetime(2026, 12, 19, 18, tzinfo=datetime.UTC)
+        )
+        assert list(Front.objects.all()) == [late, early]
+
+    def test_one_snapshot_per_run_time_kind_and_anchor(self) -> None:
+        """The snapshot key is unique; another kind at the same anchor is not a clash."""
+        front = FrontFactory.create()
+        FrontFactory.create(
+            forecast_on=front.forecast_on,
+            valid_to=front.valid_to,
+            kind=Front.Kind.WARM,
+            anchor_latitude=front.anchor_latitude,
+            anchor_longitude=front.anchor_longitude,
+        )
+        with pytest.raises(IntegrityError):
+            FrontFactory.create(
+                forecast_on=front.forecast_on,
+                valid_to=front.valid_to,
+                kind=front.kind,
+                anchor_latitude=front.anchor_latitude,
+                anchor_longitude=front.anchor_longitude,
+            )
+
+    def test_the_queryset(self) -> None:
+        """for_run and of_kind filter; for_runs finds the markers."""
+        cold = FrontFactory.create(forecast_on=self.RUN)
+        warm = FrontFactory.create(forecast_on=self.RUN, kind=Front.Kind.WARM)
+        FrontFactory.create(forecast_on=self.RUN - datetime.timedelta(days=1))
+        assert set(Front.objects.for_run(self.RUN)) == {cold, warm}
+        assert list(Front.objects.for_run(self.RUN).of_kind(Front.Kind.WARM)) == [warm]
+        marker = FrontRunFactory.create(forecast_on=self.RUN, fronts_found=2)
+        assert list(FrontRun.objects.for_runs([self.RUN])) == [marker]
+        assert marker.to_string() == "FrontRun(2026-12-18: 2 fronts)"
+        assert str(marker) == marker.to_string()
+        with pytest.raises(IntegrityError):
+            FrontRun.objects.create(forecast_on=self.RUN)
