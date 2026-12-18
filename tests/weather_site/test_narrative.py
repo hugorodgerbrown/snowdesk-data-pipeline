@@ -265,6 +265,13 @@ class TestLead:
         )
         assert "Dry from Friday to Sunday." in narrative.lead(_band(days))
 
+    def test_localised_snow_is_still_snow(self) -> None:
+        """A zero middle with a snowy top tenth is the snowiest day, not a dry week."""
+        days = _week(d2=_day(2, 0.0, 30.0))
+        text = narrative.lead(_band(days))
+        assert text.startswith("Snowiest on Saturday: up to 30 cm.")
+        assert "No snow worth the name" not in text
+
     def test_no_snow(self) -> None:
         """A dry week says so; an unknown day narrows the claim; no data at all."""
         assert narrative.lead(_band(_week())) == (
@@ -389,6 +396,10 @@ class TestDayTitle:
         assert narrative.day_title(story, RUN + dt.timedelta(days=3)).heading == (
             "Rain in the Inner Alps"
         )
+        story.bands[2].days[5] = _day(5, points=0)
+        assert narrative.day_title(story, RUN + dt.timedelta(days=5)).heading == (
+            "Dry in the Northern and Inner Alps"
+        )  # Southern Alps unknown: not dry across the Alps
         for band in story.bands:
             band.days[4] = _day(4, points=0)
         assert narrative.day_title(story, RUN + dt.timedelta(days=4)).heading == (

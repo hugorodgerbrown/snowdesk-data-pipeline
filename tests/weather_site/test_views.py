@@ -278,7 +278,9 @@ class TestPage:
         assert [day for day, rest in titles if "hidden" not in rest] == ["2026-12-13"]
         shown = html[html.index('data-map-day="2026-12-13"') :]
         shown = shown[: shown.index("</div>")]
-        assert ">Dry across the Alps</h1>" in shown and "No storm this day." in shown
+        # Only the Northern Alps have points here, so the dry claim is narrowed.
+        assert ">Dry in the Northern Alps</h1>" in shown
+        assert "No storm this day." in shown
         friday = html[html.index('data-map-day="2026-12-11"') :]
         friday = friday[: friday.index("</div>")]
         assert ">Nordstau</h1>" in friday

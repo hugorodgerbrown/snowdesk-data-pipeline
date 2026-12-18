@@ -436,7 +436,13 @@ def lead(story: BandStory) -> str:
     if not known:
         return "No forecast for these days."
     sentences: list[str | None] = []
-    peak = heaviest(days)
+    # Localised snow can leave every day's middle at zero while the top
+    # tenth gets plenty: the snowiest by top tenth still counts.
+    peak = heaviest(days) or max(
+        (d for d in days if is_snowy(d)),
+        key=lambda d: d.snow_top or 0.0,
+        default=None,
+    )
     if peak is None:
         sentences.append(
             "No snow worth the name this week."
@@ -514,7 +520,9 @@ def _weather_heading(story: Story, day: dt.date) -> str:
     """Return a day's weather in a few words: where it snows, else dry.
 
     A band with no reading that day is left out; with none at all the
-    heading is the date, since unknown is not dry.
+    heading is the date, since unknown is not dry. "Dry across the Alps"
+    needs a reading in every band; with some missing, it names the bands
+    that are dry.
     """
     summaries = [
         (band.name, summary)
@@ -530,6 +538,8 @@ def _weather_heading(story: Story, day: dt.date) -> str:
     rainy = [name for name, summary in summaries if amount(summary) == RAIN]
     if rainy:
         return f"Rain in the {_band_list(rainy)}"
+    if len(summaries) < len(story.bands):
+        return f"Dry in the {_band_list([name for name, _ in summaries])}"
     return "Dry across the Alps"
 
 
