@@ -459,10 +459,12 @@ class TestStormCandidates:
             first_day=dt.date(2026, 12, 11),
             last_day=dt.date(2026, 12, 12),
             runs_seen=2,
+            countries=["AT", "CH"],
         )
         result = ops_tools.storm_candidates(today=self.TODAY)
         [row] = result["candidates"]
-        assert row["country"] == "CH"
+        assert row["countries"] == ["AT", "CH"]
+        assert "country" not in row
         assert (row["run"], row["first_day"], row["last_day"]) == (
             "2026-12-10",
             "2026-12-11",
@@ -479,7 +481,11 @@ class TestStormCandidates:
     def test_filters(self) -> None:
         """country, confirmed_only and days each narrow the list."""
         StormCandidateFactory.create(forecast_on=self.TODAY, runs_seen=2)
-        StormCandidateFactory.create(country="AT", forecast_on=self.TODAY)
+        StormCandidateFactory.create(
+            countries=["AT", "IT"],
+            forecast_on=self.TODAY,
+            first_day=self.TODAY + dt.timedelta(days=3),
+        )
         StormCandidateFactory.create(forecast_on=self.TODAY - dt.timedelta(days=3))
 
         def count(**kwargs: Any) -> int:
@@ -488,12 +494,35 @@ class TestStormCandidates:
 
         assert count() == 3
         assert count(country="at") == 1
+        assert count(country="IT") == 1
+        assert count(country="FR") == 0
         assert count(confirmed_only=True) == 1
         assert count(days=3) == 2
 
+    def test_the_country_filter_applies_before_the_limit(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """SNOW-1694: the limit keeps matches only, and total counts them all."""
+        monkeypatch.setattr(ops_tools, "MAX_LIMIT", 2)
+        for lead in range(1, 4):
+            StormCandidateFactory.create(
+                forecast_on=self.TODAY - dt.timedelta(days=lead), countries=["CH"]
+            )
+        for lead in range(1, 4):
+            StormCandidateFactory.create(
+                forecast_on=self.TODAY - dt.timedelta(days=lead),
+                first_day=self.TODAY + dt.timedelta(days=lead),
+                countries=["AT", "CH"],
+            )
+        result = ops_tools.storm_candidates(today=self.TODAY, country="AT")
+        assert result["total"] == 3
+        assert len(result["candidates"]) == 2
+        assert all("AT" in row["countries"] for row in result["candidates"])
+        assert result["summary"].startswith("3 storm candidate(s) in AT ")
+
     def test_through_the_dispatcher(self) -> None:
         """The handler validates its arguments."""
-        StormCandidateFactory.create(country="AT")
+        StormCandidateFactory.create(countries=["AT"])
         result = _call("storm_candidates", {"country": "AT", "days": 500})
         assert result["structuredContent"]["total"] == 1
         for bad in ({"country": "AUT"}, {"confirmed_only": "yes"}, {"days": 0}):
