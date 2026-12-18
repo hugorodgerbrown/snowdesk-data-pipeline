@@ -12,6 +12,12 @@ two of them can share both dates; they are deleted first, so the new
 constraint never meets a collision. ``detect_storms --commit --last-runs 7``
 rebuilds the last week after deploy. The reverse keeps nothing: it
 restores the columns, not the rows.
+
+A candidate points at the one it continues (``continues``, SET_NULL), so
+the delete first nulls those links, which queues deferred foreign-key
+checks on the same table. Postgres refuses to ALTER a table with pending trigger
+events, so ``delete_candidates`` fires them before the DDL that follows
+(the same fix as ``accounts/0009`` and ``core/0006``).
 """
 
 from django.apps.registry import Apps
@@ -20,8 +26,18 @@ from django.db.backends.base.schema import BaseDatabaseSchemaEditor
 
 
 def delete_candidates(apps: Apps, schema_editor: BaseDatabaseSchemaEditor) -> None:
-    """Delete every storm candidate: country-keyed rows the new key cannot hold."""
+    """Delete every storm candidate, then fire the deferred FK checks it queued.
+
+    Django creates Postgres foreign keys DEFERRABLE INITIALLY DEFERRED, so the
+    SET_NULL updates and the deletes queue trigger events that wait for COMMIT. The
+    RemoveConstraint that follows runs in the same transaction, and Postgres
+    refuses to ALTER a table with pending trigger events. SQLite has no
+    deferred triggers and rejects the statement, so it runs on Postgres only.
+    """
     apps.get_model("weather", "StormCandidate").objects.all().delete()
+    if schema_editor.connection.vendor == "postgresql":
+        with schema_editor.connection.cursor() as cursor:
+            cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
 
 
 class Migration(migrations.Migration):
