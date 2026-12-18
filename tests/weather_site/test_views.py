@@ -6,7 +6,8 @@ into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), the map on
 the winter basemap (SNOW-1665), staging's /storms/ path, and SNOW-1690's
 three climate band cards, weather first, with "storm" said only where a
 storm is called out. SNOW-1692: each day headed by its kind of weather,
-with its name underneath and a Storm badge on storm days.
+with its name underneath and a Storm badge on storm days. The fronts
+(SNOW-1676) drawn and summed up per day, marked Beta.
 """
 
 from __future__ import annotations
@@ -26,8 +27,14 @@ from django.urls import reverse
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
+from apps.weather.models import Front
 from apps.weather.services.climate_bands import INNER, SOUTH
-from tests.factories import AccountFactory, MicroRegionFactory, UserFactory
+from tests.factories import (
+    AccountFactory,
+    FrontFactory,
+    MicroRegionFactory,
+    UserFactory,
+)
 from tests.weather_site.conftest import RUN, BuildRun, storm
 
 HOST = "weather.example.test"
@@ -498,7 +505,7 @@ class TestMap:
         style = django_settings.BASEMAP_STYLES["swisstopo_winter"]
         assert f'data-style-url="{style}"' in tag
         layers = _json_script(html, "storm-map-layers")
-        assert set(layers) == {"dots", "outlines", "bounds"}
+        assert set(layers) == {"dots", "outlines", "fronts", "bounds"}
         assert layers["outlines"]["type"] == "FeatureCollection"
         (west, south), (east, north) = layers["bounds"]
         for dot in layers["dots"]["features"]:
@@ -558,6 +565,93 @@ class TestMap:
         html = staff.get("/").content.decode()
         assert "data-storm-map" not in html
         assert "maplibre-gl.min.js" not in html
+
+
+def _day_block(html: str, day: str) -> str:
+    """Return one day's heading block, up to the next day's."""
+    start = html.index(f'data-map-day="{day}"')
+    rest = html[start + 1 :]
+    following = re.search(r'data-map-day="[\d-]+"\s+data-testid="day-title"', rest)
+    return rest[: following.start()] if following else rest
+
+
+def _front(hour: int, day: dt.date, **fields: object) -> Front:
+    """Write one front snapshot of the run, ending at ``hour`` UTC on ``day``."""
+    fields.setdefault("forecast_on", RUN)
+    return FrontFactory.create(
+        valid_to=dt.datetime.combine(day, dt.time(hour), tzinfo=dt.UTC),
+        points=[[46.0, 8.0], [46.5, 8.6], [47.0, 9.2]],
+        **fields,
+    )
+
+
+@pytest.mark.django_db
+class TestFronts:
+    """SNOW-1676's fronts on the map and under each day's heading, marked Beta."""
+
+    FRIDAY = dt.date(2026, 12, 11)
+
+    def test_a_front_is_drawn_and_summed_up_on_its_day(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Friday's cold front: a line on the map, and a Beta line under its heading."""
+        _front(6, self.FRIDAY, mean_direction_deg=135.0)
+        _front(12, self.FRIDAY, mean_direction_deg=135.0)
+        _front(18, self.FRIDAY, kind=Front.Kind.WARM, mean_direction_deg=None)
+        # Another run's front is not this run's.
+        _front(6, dt.date(2026, 12, 12), forecast_on=RUN + dt.timedelta(days=1))
+        html = staff.get("/").content.decode()
+        layers = _json_script(html, "storm-map-layers")
+        drawn = [
+            (f["properties"]["day"], f["properties"]["hour"], f["properties"]["kind"])
+            for f in layers["fronts"]["features"]
+        ]
+        assert drawn == [
+            ("2026-12-11", "06:00", "cold"),
+            ("2026-12-11", "12:00", "cold"),
+            ("2026-12-11", "18:00", "warm"),
+        ]
+        friday = _day_block(html, "2026-12-11")
+        assert friday.count('data-testid="day-front"') == 2
+        assert friday.count('data-testid="fronts-beta"') == 2
+        words = " ".join(re.sub(r"<[^>]+>", " ", friday).split())
+        assert "Beta Cold front · moving SE · 06:00, 12:00 UTC" in words
+        assert "Beta Warm front · 18:00 UTC" in words
+        assert 'data-testid="day-fronts"' not in _day_block(html, "2026-12-12")
+
+    def test_no_front_no_line_but_the_key_says_beta(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Without fronts no day has a line; the key still marks fronts Beta."""
+        html = staff.get("/").content.decode()
+        assert 'data-testid="day-fronts"' not in html
+        assert _json_script(html, "storm-map-layers")["fronts"]["features"] == []
+        key = html[html.index('data-testid="fronts-key"') :]
+        key = key[: key.index("</li>")]
+        assert 'data-testid="fronts-key-beta"' in key
+        assert ">Beta<" in key
+        for kind in ("warm", "cold", "occluded"):
+            assert f"stroke-front-{kind}" in key
+
+    def test_fronts_stay_staff_only(self, stormy_run: None) -> None:
+        """A reader without staff still gets not-found, fronts or not."""
+        _front(6, self.FRIDAY)
+        client = Client(HTTP_HOST=HOST)
+        client.force_login(AccountFactory.create().user)
+        assert client.get("/").status_code == 404
+
+    def test_fronts_cost_one_query(self, staff: Client, stormy_run: None) -> None:
+        """The run's fronts are read once, however many there are."""
+        staff.get("/")  # warm the story cache
+        with CaptureQueriesContext(connection) as queries:
+            staff.get("/")
+        _front(6, self.FRIDAY)
+        _front(12, self.FRIDAY)
+        with CaptureQueriesContext(connection) as more:
+            staff.get("/")
+        fronts = [q for q in more.captured_queries if "weather_front" in q["sql"]]
+        assert len(fronts) == 1
+        assert len(more.captured_queries) <= len(queries.captured_queries) + 1
 
 
 @pytest.mark.django_db

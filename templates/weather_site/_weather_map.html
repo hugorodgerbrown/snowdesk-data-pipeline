@@ -22,8 +22,13 @@ a screen-space SVG over the map, along its upwind edges, because they show
 the wind's direction, not a place. Each day link's href is the full page
 for that day.
 
+The fronts SNOW-1676 stores are drawn too, one line per 6-hour snapshot on
+its day, red warm, blue cold, purple occluded, the day's later snapshots
+stronger; the key marks them "Beta" (includes/_chip.html), as a first
+sketch staff should not read as an analysed chart.
+
 Context: map_day, map_run, map_days ({day, storm, selected, title, wind,
-wind_arrows}), map_layers ({dots, outlines, bounds}), map_borders (the
+wind_arrows, fronts}), map_layers ({dots, outlines, fronts, bounds}), map_borders (the
 L4 borders, one FeatureCollection, always drawn), map_style_url, page_url,
 bands, dry_fill, and beyond_switzerland_context's keys.
 {% endcomment %}
@@ -190,5 +195,36 @@ bands, dry_fill, and beyond_switzerland_context's keys.
     <li class="flex items-center gap-1" data-testid="storm-day-key">
         <span class="h-1 w-4 rounded-pill bg-status-info-text" aria-hidden="true"></span>
         {% trans "storm day" %}
+    </li>
+    <li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="fronts-key">
+        {% trans "Beta" as beta %}
+        {% include "includes/_chip.html" with text=beta data_testid="fronts-key-beta" only %}
+        <span class="text-text-2">{% trans "Fronts, latest strongest:" %}</span>
+        <span class="flex items-center gap-1">
+            <svg width="14" height="6" aria-hidden="true">
+                <line x1="1" y1="3" x2="13" y2="3" class="stroke-front-warm" stroke-width="3" stroke-linecap="round" />
+            </svg>
+            {% trans "warm" %}
+        </span>
+        <span class="flex items-center gap-1">
+            <svg width="14" height="6" aria-hidden="true">
+                <line x1="1" y1="3" x2="13" y2="3" class="stroke-front-cold" stroke-width="3" stroke-linecap="round" />
+            </svg>
+            {% trans "cold" %}
+        </span>
+        <span class="flex items-center gap-1">
+            <svg width="14" height="6" aria-hidden="true">
+                <line
+                    x1="1"
+                    y1="3"
+                    x2="13"
+                    y2="3"
+                    class="stroke-front-occluded"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
+            </svg>
+            {% trans "occluded" %}
+        </span>
     </li>
 </ul>
