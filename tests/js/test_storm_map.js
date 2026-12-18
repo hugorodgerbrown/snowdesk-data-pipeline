@@ -10,7 +10,9 @@
  *     to the shown day, the outlines and their labels;
  *   - band colours are read off .map-surface-light, not <html>;
  *   - the winter style's country and boundary labels are hidden;
- *   - DAY_EVENT filters the dots, and reset frames the points again.
+ *   - DAY_EVENT filters the dots and the storm outlines and labels, so a
+ *     region is drawn only on its storm's days, and reset frames the
+ *     points again.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -192,6 +194,20 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[1]]);
     root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[0] } }));
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
+  });
+
+  it('draws a storm region only on its storm days', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    const day0 = ['==', ['get', 'day'], DAYS[0]];
+    expect(map.filters['storm-outline']).toEqual(['all', ['==', ['get', 'kind'], 'outline'], day0]);
+    expect(map.filters['storm-outline-casing']).toEqual(map.filters['storm-outline']);
+    expect(map.filters['storm-outline-label']).toEqual(['all', ['==', ['get', 'kind'], 'label'], day0]);
+    root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+    const day1 = ['==', ['get', 'day'], DAYS[1]];
+    expect(map.filters['storm-outline']).toEqual(['all', ['==', ['get', 'kind'], 'outline'], day1]);
+    expect(map.filters['storm-outline-casing']).toEqual(map.filters['storm-outline']);
+    expect(map.filters['storm-outline-label']).toEqual(['all', ['==', ['get', 'kind'], 'label'], day1]);
   });
 
   it('frames the points again on reset', () => {

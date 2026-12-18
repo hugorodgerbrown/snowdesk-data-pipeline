@@ -1,7 +1,7 @@
 """
 tests/weather_site/test_narrative.py — the fixed sentence rules (SNOW-1655).
 
-Amount labels, day sentences, the lead paragraph and the title.
+Amount labels, day sentences, the lead paragraph and each day's heading.
 SNOW-1664: the warm-up after a storm, in its day's line and the lead.
 """
 
@@ -13,10 +13,11 @@ import pytest
 
 from apps.weather.models import StormCandidate
 from apps.weather_site.services import narrative
-from apps.weather_site.services.story import CountryStory, DaySummary, Snowiest
+from apps.weather_site.services.story import CountryStory, DaySummary, Snowiest, Story
 from tests.factories import StormCandidateFactory
 
 RUN = dt.date(2026, 12, 10)
+FRIDAY = RUN + dt.timedelta(days=1)
 
 
 def _day(
@@ -254,20 +255,74 @@ class TestLead:
         ]
         assert "Clearing." not in lines[2]
 
-    def test_title(self) -> None:
-        """Pattern and dates; one day; 'Storm' for other; none."""
-        assert narrative.title(self._storm()) == ("Nordstau", "Fri 11 – Sat 12 Dec")
-        one = self._storm(country="AT", last_day=RUN + dt.timedelta(days=1))
-        assert narrative.title(one) == ("Nordstau", "Fri 11 Dec")
-        other = self._storm(country="FR", pattern=StormCandidate.Pattern.OTHER)
-        assert narrative.title(other)[0] == "Storm"
-        assert narrative.title(None) == ("No storm in the next four days", "")
+    def _run(self, *storms: StormCandidate) -> Story:
+        """Return a run holding ``storms``, one card per country."""
+        countries = sorted({each.country for each in storms}) or ["CH"]
+        return Story(
+            run=RUN,
+            runs=[RUN],
+            days=[RUN + dt.timedelta(days=n) for n in range(7)],
+            points={},
+            snow={},
+            countries=[
+                CountryStory(
+                    country=code,
+                    name=code,
+                    days=[],
+                    candidates=[each for each in storms if each.country == code],
+                )
+                for code in countries
+            ],
+        )
 
-    def test_title_country(self) -> None:
-        """The title's storm's country by name; none without a storm."""
-        assert narrative.title_country(self._storm()) == "Switzerland"
-        assert narrative.title_country(self._storm(country="AT")) == "Austria"
-        assert narrative.title_country(None) == ""
+    def test_storm_labels_and_dates(self) -> None:
+        """Pattern and dates; one day; 'Storm' for other."""
+        storm = self._storm()
+        assert narrative.storm_label(storm) == "Nordstau"
+        assert narrative.storm_dates(storm) == "Fri 11 – Sat 12 Dec"
+        one = self._storm(country="AT", last_day=RUN + dt.timedelta(days=1))
+        assert narrative.storm_dates(one) == "Fri 11 Dec"
+        other = self._storm(country="FR", pattern=StormCandidate.Pattern.OTHER)
+        assert narrative.storm_label(other) == "Storm"
+
+    def test_a_storm_day_names_its_storms(self) -> None:
+        """Each storm on the day, by country and days; two patterns joined."""
+        swiss = self._storm()
+        italian = self._storm(country="IT", pattern=StormCandidate.Pattern.SUEDSTAU)
+        title = narrative.day_title(self._run(swiss, italian), FRIDAY)
+        assert title.heading == "Nordstau and Südstau"
+        assert title.storms == [
+            narrative.StormPlace("Switzerland", "Fri 11 – Sat 12 Dec"),
+            narrative.StormPlace("Italy", "Fri 11 – Sat 12 Dec"),
+        ]
+        assert title.note == ""
+
+    def test_a_day_before_a_storm_says_none_and_names_it(self) -> None:
+        """The run's own day is not read; it names the next storm."""
+        story = self._run(
+            self._storm(
+                first_day=RUN + dt.timedelta(days=3),
+                last_day=RUN + dt.timedelta(days=4),
+            )
+        )
+        today = narrative.day_title(story, RUN)
+        assert today.heading == "Thu 10 Dec"
+        assert today.note == (
+            "Storms are looked for one to four days ahead."
+            " Next: Nordstau in Switzerland, Sun 13 – Mon 14 Dec."
+        )
+        friday = narrative.day_title(story, FRIDAY)
+        assert friday.heading == "No storm"
+        assert friday.storms == []
+        assert friday.note.startswith("No storm this day. Next: Nordstau")
+
+    def test_after_the_last_storm_names_none(self) -> None:
+        """Beyond four days with no storm to come, only the reach is said."""
+        story = self._run(self._storm())
+        late = narrative.day_title(story, RUN + dt.timedelta(days=6))
+        assert late.heading == "Wed 16 Dec"
+        assert late.note == "Storms are looked for one to four days ahead."
+        assert narrative.day_title(self._run(), FRIDAY).note == "No storm this day."
 
 
 @pytest.mark.django_db

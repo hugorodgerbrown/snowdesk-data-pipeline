@@ -2,7 +2,7 @@
 templates/weather_site/_storm_map.html — the storm grid map, every day of the run (SNOW-1655, SNOW-1665).
 
 Every grid point as a dot coloured by the day's new snow, with an outline
-round each region where a storm brings a resort 20 cm, on swisstopo's
+round each region where a storm brings a resort 20 cm on that storm's days, on swisstopo's
 winter basemap. static/js/storm_map.js draws it with MapLibre from the
 GeoJSON below (json_script: parsed, never executed); you can pan, zoom and
 pinch it, and the reset button frames the whole grid again.
@@ -14,14 +14,15 @@ attributes (explorer/partials/_beyond_switzerland_attrs.html), so the winter
 style carries on past the Swiss border as in the GPX Explorer.
 
 All seven days are in the page at once (SNOW-1661): each day's wind line
-and its wind arrows sit in their own [data-map-day] element, hidden but the
+and its wind arrows sit in their own [data-map-day] element (the wind is
+measured where it snows 10 cm, else across the grid, and says which), hidden but the
 shown one, and static/js/storm_days.js switches days with no request; it
 also tells storm_map.js, which filters the dots to the day. The arrows are
 a screen-space SVG over the map, along its upwind edges, because they show
 the wind's direction, not a place. Each day link's href is the full page
 for that day.
 
-Context: map_day, map_run, map_days ({day, storm, selected, wind,
+Context: map_day, map_run, map_days ({day, storm, selected, title, wind,
 wind_arrows}), map_layers ({dots, outlines, bounds}), map_borders (the
 L4 borders, one FeatureCollection, always drawn), map_style_url, page_url,
 bands, dry_fill, and beyond_switzerland_context's keys.
@@ -74,7 +75,11 @@ bands, dry_fill, and beyond_switzerland_context's keys.
                         />
                     </g>
                 </svg>
-                {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m{% endblocktrans %}
+                {% if entry.wind.over == "snow" %}
+                    {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, where it snows{% endblocktrans %}
+                {% else %}
+                    {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, across the Alps{% endblocktrans %}
+                {% endif %}
             </span>
         {% endif %}
     {% endfor %}

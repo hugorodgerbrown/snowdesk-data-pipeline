@@ -34,6 +34,10 @@ point with its avalanche region, says when it turns mild after the storm
 one sentence per later storm in the same run. A country with no storm
 says so and names its snowiest day.
 
+The page heading (``day_title``) follows the map's day: the storms on it
+with their countries and days, else "No storm" or, beyond the days the
+detector reads, the date; each names the run's next storm.
+
 SNOW-1656 will have Claude write this text from the same summaries; these
 rules stay as its fallback and its number check.
 """
@@ -44,7 +48,13 @@ import datetime as dt
 from dataclasses import dataclass
 
 from apps.weather.models import StormCandidate
-from apps.weather_site.services.story import COUNTRY_NAMES, CountryStory, DaySummary
+from apps.weather.services.storm_detection import FIRST_LEAD, LAST_LEAD
+from apps.weather_site.services.story import (
+    COUNTRY_NAMES,
+    CountryStory,
+    DaySummary,
+    Story,
+)
 
 # The freezing level change, in metres, that makes a day "Colder"/"Milder".
 LEVEL_STEP_M = 200
@@ -402,42 +412,87 @@ def _quiet_lead(story: CountryStory) -> str:
     )
 
 
-def title(candidate: StormCandidate | None) -> tuple[str, str]:
-    """Return the page title and its dates for the run's lead storm.
-
-    Args:
-        candidate: The storm the title names, or None.
-
-    Returns:
-        ``("Nordstau", "Thu 10 – Fri 11 Dec")``, or the no-storm title and
-        an empty string.
-
-    """
-    if candidate is None:
-        return "No storm in the next four days", ""
-    label = Pattern(candidate.pattern).label
+def storm_label(candidate: StormCandidate) -> str:
+    """Return a storm's name for a heading: its pattern, or "Storm" for other."""
     if candidate.pattern == Pattern.OTHER:
-        label = "Storm"
+        return "Storm"
+    return str(Pattern(candidate.pattern).label)
+
+
+def storm_dates(candidate: StormCandidate) -> str:
+    """Return a storm's days, as ``"Fri 11 – Sat 12 Dec"`` or ``"Fri 11 Dec"``."""
     first, last = candidate.first_day, candidate.last_day
     if first == last:
-        return str(label), f"{short_day(first)} {first:%b}"
-    return str(label), f"{short_day(first)} – {short_day(last)} {last:%b}"
+        return f"{short_day(first)} {first:%b}"
+    return f"{short_day(first)} – {short_day(last)} {last:%b}"
 
 
-def title_country(candidate: StormCandidate | None) -> str:
-    """Return the name of the country the title's storm is in, or "".
+@dataclass(frozen=True)
+class StormPlace:
+    """One storm under a day's heading: its country and its days."""
 
-    The title names the run's first storm in any country, so the line under
-    it says where (Hugo, 13 Dec 2026: an Austrian Nordstau read as the
-    whole week's weather in Switzerland).
+    country: str
+    dates: str
+
+
+@dataclass(frozen=True)
+class DayTitle:
+    """The heading for one day of the run, and the line under it.
+
+    ``storms`` lists the storms on the day, one per country; ``note`` is
+    the line under a day with none.
+    """
+
+    heading: str
+    storms: list[StormPlace]
+    note: str
+
+
+def day_title(story: Story, day: dt.date) -> DayTitle:
+    """Return the heading the page shows while ``day`` is the map's day.
+
+    The heading follows the day (Hugo, 18 Dec 2026: a title fixed to the
+    run's first storm read "Südstau" over a north wind on a dry day). A
+    storm day names the storms on it, each with its country and days. A
+    day the storm detector reads (leads ``FIRST_LEAD`` to ``LAST_LEAD``)
+    with no storm says so; any other day says storms are not looked for
+    then. Either names the next storm in the run, if there is one.
 
     Args:
-        candidate: The storm the title names, or None.
+        story: The run.
+        day: One of the run's days.
 
     Returns:
-        ``"Austria"``, or an empty string with no storm.
+        The day's title.
 
     """
-    if candidate is None:
-        return ""
-    return COUNTRY_NAMES.get(candidate.country, candidate.country)
+    storms = story.storms_on(day)
+    if storms:
+        labels = list(dict.fromkeys(storm_label(storm) for storm in storms))
+        return DayTitle(
+            heading=" and ".join(labels),
+            storms=[
+                StormPlace(
+                    country=COUNTRY_NAMES.get(storm.country, storm.country),
+                    dates=storm_dates(storm),
+                )
+                for storm in storms
+            ],
+            note="",
+        )
+    later = [storm for storm in story.candidates if storm.first_day > day]
+    after = ""
+    if later:
+        storm = later[0]
+        country = COUNTRY_NAMES.get(storm.country, storm.country)
+        after = f" Next: {storm_label(storm)} in {country}, {storm_dates(storm)}."
+    ahead = (day - story.run).days if story.run else -1
+    if FIRST_LEAD <= ahead <= LAST_LEAD:
+        return DayTitle(
+            heading="No storm", storms=[], note=f"No storm this day.{after}"
+        )
+    return DayTitle(
+        heading=f"{short_day(day)} {day:%b}",
+        storms=[],
+        note=f"Storms are looked for one to four days ahead.{after}",
+    )

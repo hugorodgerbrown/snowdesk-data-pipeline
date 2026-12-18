@@ -12,7 +12,8 @@
  *   #storm-map-layers   {dots, outlines, bounds}: every grid point on every
  *                       day (a feature per point and day, with its `day`
  *                       and `band`), the storm regions' outlines and their
- *                       label points, and the box round the points.
+ *                       label points (a pair per region and storm day, with
+ *                       its `day`), and the box round the points.
  *   #storm-map-borders  the EAWS micro-region (L4) borders, one collection.
  *
  * ## Layers, bottom to top
@@ -20,7 +21,8 @@
  * The micro-region (L4) borders, always drawn; the dots, filtered to the
  * shown day;
  * the outlines, ink on a white casing; their labels, bold ink on a white
- * halo above each region. The winter style's country and boundary labels
+ * halo above each region. The outlines and labels are filtered to the shown
+ * day too, so a region is drawn only on its storm's days. The winter style's country and boundary labels
  * are hidden (layer ids matching HIDDEN_BASEMAP_LABELS), so they do not
  * collide with the dots; the basemap's own border lines stay.
  *
@@ -37,7 +39,8 @@
  *
  * `storm_days.js` owns the day tabs, the URL and the wind line and arrows.
  * When it shows a day it sets the root's `data-shown-day` and dispatches
- * DAY_EVENT on it; this module sets the dots layer's filter to that day.
+ * DAY_EVENT on it; this module sets the dots', outlines' and labels'
+ * filters to that day.
  * The camera is left alone. Before the style has loaded, the style.load
  * handler reads `data-shown-day` itself.
  *
@@ -72,7 +75,8 @@
  *   dayFilter(day)               → the dots layer's filter for a day
  *   dotsPaint(colours)           → the dots layer's paint
  *   addLayers(map, layers, borders, colours, day) → adds them all
- *   showDay(map, day)            → filters the dots to a day
+ *   outlineFilter(kind, day)     → an outline or label layer's filter for a day
+ *   showDay(map, day)            → filters the dots and outlines to a day
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
  *   mapOptions(container, style, bounds) → the Map constructor's options
@@ -220,6 +224,17 @@
   }
 
   /**
+   * The filter for the outline or label layer on one day.
+   *
+   * @param {string} kind `outline` or `label`.
+   * @param {string} day The day, as YYYY-MM-DD.
+   * @returns {Array<any>} The MapLibre filter expression.
+   */
+  function outlineFilter(kind, day) {
+    return ['all', ['==', ['get', 'kind'], kind], dayFilter(day)];
+  }
+
+  /**
    * The dots layer's paint: a band colour each, with a white ring, and
    * dry points small, muted and unringed.
    *
@@ -261,6 +276,9 @@
   function showDay(map, day) {
     if (!day || !map.getLayer(LAYERS.dots)) return;
     map.setFilter(LAYERS.dots, dayFilter(day));
+    map.setFilter(LAYERS.outlineCasing, outlineFilter('outline', day));
+    map.setFilter(LAYERS.outline, outlineFilter('outline', day));
+    map.setFilter(LAYERS.label, outlineFilter('label', day));
   }
 
   /**
@@ -316,7 +334,7 @@
       paint: dotsPaint(colours),
     });
     map.addSource(LAYERS.outlines, { type: 'geojson', data: layers.outlines });
-    var outline = ['==', ['get', 'kind'], 'outline'];
+    var outline = outlineFilter('outline', day || '');
     map.addLayer({
       id: LAYERS.outlineCasing,
       type: 'line',
@@ -337,7 +355,7 @@
       id: LAYERS.label,
       type: 'symbol',
       source: LAYERS.outlines,
-      filter: ['==', ['get', 'kind'], 'label'],
+      filter: outlineFilter('label', day || ''),
       layout: {
         'text-field': ['get', 'name'],
         'text-font': LABEL_FONT,
@@ -512,6 +530,7 @@
     readJson: readJson,
     readColours: readColours,
     dayFilter: dayFilter,
+    outlineFilter: outlineFilter,
     dotsPaint: dotsPaint,
     addLayers: addLayers,
     showDay: showDay,
