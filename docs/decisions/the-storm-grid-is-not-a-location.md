@@ -2,7 +2,7 @@
 name: the-storm-grid-is-not-a-location
 description: Why a storm GridPoint is its own model, not a Location — narrows axiom A1; ForecastRecord for either; staging regenerates the grid
 status: current
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-18
 ---
 
 # The storm grid is not a Location
@@ -70,7 +70,8 @@ records are still never served.
 - `fetch_storm_grid --commit` runs daily at 05:30 UTC and enqueues one
   `fetch_grid_point_task` per point on the shared `open-meteo` slot and
   breaker; `backfill_weather`'s budget (`sweep_budget(…, grid_points=…)`)
-  leaves the grid its 1.1 weighted calls a point a day.
+  leaves the grid its 1.1 weighted calls a point a day (1.3 since
+  SNOW-1691, below).
 - `prune_forecast_records` already deletes by run date across every
   record, so grid records are kept a year like the resort history. Since
   SNOW-1646 only live records are: a grid point's backfilled history from
@@ -83,3 +84,34 @@ records are still never served.
   `icon_seamless`.
 - Storm detection on the grid (SNOW-1642) reads these records; nothing
   else does yet.
+
+**Addendum, SNOW-1691: the latest hours.** Each grid point now also keeps
+its latest usable run hour by hour, as one `GridHourly` row (`grid_point`
+unique, `forecast_on`, and `hours`, a column-oriented JSON of `time` in
+ISO UTC and one list per `GridHour` variable). The request adds the
+temperature at 850 hPa (about 1,500 m) and the humidity at 700 hPa (about
+3,000 m), so it asks 13 variables and weighs 1.3 calls a point: about
+1,001 a day over the grid, about 156 a minute at the half-second spacing.
+The Previous Runs request is built from `GRID_DAILY_VARIABLES`, the
+original eleven, so the backfill's requests and weights are unchanged.
+
+- **One row per point, replaced, not pruned.** `record_grid_hours` runs in
+  `fetch_grid_point_task`'s one transaction, beside `record_grid_forecast`,
+  so a failed write leaves neither. Only one run's hours are ever held;
+  older runs keep only their daily `ForecastRecord`s. There is no prune.
+- **Freshness.** The held row is locked with `select_for_update()` and
+  compared before writing. An older `forecast_on` never replaces a newer
+  one; the same `forecast_on` replaces it. A first insert relies on the
+  unique `grid_point`: one that loses a race raises `IntegrityError` in a
+  savepoint and is retried once as the locked compare.
+- **Partial replies.** A reply is complete when it holds every hour of the
+  run's `GRID_FORECAST_DAYS` days (168). A partial reply never replaces a
+  complete week, whatever its run, and the held row keeps its own
+  `forecast_on`. With no row, or a partial one held, a same-or-newer
+  partial reply is stored. An empty reply writes nothing. The daily
+  records are unchanged.
+- **Not fed to staging.** The v2 data feed's contract sends grid points,
+  grid records and storm candidates, not these hours; `GridHourly` rows
+  never leave production. Staff read them in the admin
+  (`GridHourlyAdmin`, read-only); no page, map, feed or ops tool shows
+  them.
