@@ -12,7 +12,8 @@
  *   renderStormMap(doc, {days, shown}) → writes the day tabs, the run
  *                     arrows, each day's wind line, the map root with its
  *                     arrow overlay and reset button, the border boxes and
- *                     both json_script payloads, as _weather_map.html does.
+ *                     both json_script payloads (a cold front per day among
+ *                     the layers), as _weather_map.html does.
  */
 
 /** The box round the drawn points, as map_layers.bounds gives it. */
@@ -120,6 +121,14 @@ export function renderStormMap(doc, { days, shown, layers }) {
       })),
     },
     outlines: { type: 'FeatureCollection', features: [] },
+    fronts: {
+      type: 'FeatureCollection',
+      features: days.map((day) => ({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: [[8, 47], [8.4, 46.5]] },
+        properties: { day, kind: 'cold', hour: '12:00', order: 0, opacity: 1 },
+      })),
+    },
     bounds: BOUNDS,
   };
   const borders = { type: 'FeatureCollection', features: [] };

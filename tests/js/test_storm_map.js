@@ -10,9 +10,11 @@
  *     to the shown day, the outlines and their labels;
  *   - band colours are read off .map-surface-light, not <html>;
  *   - the winter style's country and boundary labels are hidden;
- *   - DAY_EVENT filters the dots and the storm outlines and labels, so a
- *     region is drawn only on its storm's days, and reset frames the
- *     points again.
+ *   - DAY_EVENT filters the dots, the fronts and the storm outlines and
+ *     labels, so a region is drawn only on its storm's days, and reset
+ *     frames the points again;
+ *   - the fronts (SNOW-1676, Beta) sit between the dots and the outlines,
+ *     coloured by kind off the light surface, the later snapshots stronger.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -104,6 +106,8 @@ describe('storm_map', () => {
       'storm-fade',
       'storm-border',
       'storm-dots',
+      'storm-front-casing',
+      'storm-front',
       'storm-outline-casing',
       'storm-outline',
       'storm-outline-label',
@@ -112,7 +116,7 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(6); // added once, with the fade
+    expect(map.layers).toHaveLength(8); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -208,6 +212,49 @@ describe('storm_map', () => {
     expect(map.filters['storm-outline']).toEqual(['all', ['==', ['get', 'kind'], 'outline'], day1]);
     expect(map.filters['storm-outline-casing']).toEqual(map.filters['storm-outline']);
     expect(map.filters['storm-outline-label']).toEqual(['all', ['==', ['get', 'kind'], 'label'], day1]);
+  });
+
+  it('draws the fronts only on their day', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    const day0 = ['==', ['get', 'day'], DAYS[0]];
+    expect(map.filters['storm-front']).toEqual(day0);
+    expect(map.filters['storm-front-casing']).toEqual(day0);
+    root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+    const day1 = ['==', ['get', 'day'], DAYS[1]];
+    expect(map.filters['storm-front']).toEqual(day1);
+    expect(map.filters['storm-front-casing']).toEqual(day1);
+  });
+
+  it('colours a front by its kind off the light surface, its snapshot setting the opacity', () => {
+    root().style.setProperty('--color-front-cold', '#0000aa');
+    const map = core.init(document);
+    map.fire('style.load');
+    const paint = layer(map, 'storm-front').paint;
+    expect(paint['line-color']).toEqual([
+      'match', ['get', 'kind'],
+      'warm', '#dc2626',
+      'cold', '#0000aa',
+      'occluded', '#9333ea',
+      '#9333ea',
+    ]);
+    expect(paint['line-opacity']).toEqual(['get', 'opacity']);
+    expect(layer(map, 'storm-front-casing').paint['line-color']).toBe('#ffffff');
+  });
+
+  it('draws no fronts from a payload without them', () => {
+    renderStormMap(document, {
+      days: DAYS,
+      shown: DAYS[0],
+      layers: {
+        dots: { type: 'FeatureCollection', features: [] },
+        outlines: { type: 'FeatureCollection', features: [] },
+        bounds: BOUNDS,
+      },
+    });
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(map.sources['storm-fronts'].data).toEqual({ type: 'FeatureCollection', features: [] });
   });
 
   it('frames the points again on reset', () => {

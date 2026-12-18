@@ -9,17 +9,21 @@
  * templates/weather_site/_weather_map.html, built by
  * apps/weather_site/services/map_layers.py:
  *
- *   #storm-map-layers   {dots, outlines, bounds}: every grid point on every
- *                       day (a feature per point and day, with its `day`
- *                       and `band`), the storm regions' outlines and their
- *                       label points (a pair per region and storm day, with
- *                       its `day`), and the box round the points.
+ *   #storm-map-layers   {dots, outlines, fronts, bounds}: every grid point
+ *                       on every day (a feature per point and day, with its
+ *                       `day` and `band`), the storm regions' outlines and
+ *                       their label points (a pair per region and storm day,
+ *                       with its `day`), the fronts (a line per 6-hour
+ *                       snapshot, with its `day`, `kind` and `opacity`;
+ *                       Beta) and the box round the points.
  *   #storm-map-borders  the EAWS micro-region (L4) borders, one collection.
  *
  * ## Layers, bottom to top
  *
  * The micro-region (L4) borders, always drawn; the dots, filtered to the
- * shown day;
+ * shown day; the fronts (SNOW-1676, Beta), each snapshot a line on a white
+ * casing, red warm, blue cold, purple occluded, the day's later snapshots
+ * stronger, filtered to the shown day;
  * the outlines, ink on a white casing; their labels, bold ink on a white
  * halo above each region. The outlines and labels are filtered to the shown
  * day too, so a region is drawn only on its storm's days. The winter style's country and boundary labels
@@ -39,8 +43,8 @@
  *
  * `storm_days.js` owns the day tabs, the URL and the wind line and arrows.
  * When it shows a day it sets the root's `data-shown-day` and dispatches
- * DAY_EVENT on it; this module sets the dots', outlines' and labels'
- * filters to that day.
+ * DAY_EVENT on it; this module sets the dots', fronts', outlines' and
+ * labels' filters to that day.
  * The camera is left alone. Before the style has loaded, the style.load
  * handler reads `data-shown-day` itself.
  *
@@ -76,7 +80,8 @@
  *   dotsPaint(colours)           → the dots layer's paint
  *   addLayers(map, layers, borders, colours, day) → adds them all
  *   outlineFilter(kind, day)     → an outline or label layer's filter for a day
- *   showDay(map, day)            → filters the dots and outlines to a day
+ *   frontsPaint(colours)         → the front line layer's paint
+ *   showDay(map, day)            → filters the dots, fronts and outlines to a day
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
  *   mapOptions(container, style, bounds) → the Map constructor's options
@@ -94,6 +99,9 @@
   /** Every source and layer id this module adds. */
   var LAYERS = Object.freeze({
     dots: 'storm-dots',
+    fronts: 'storm-fronts',
+    frontCasing: 'storm-front-casing',
+    front: 'storm-front',
     outlines: 'storm-outlines',
     outlineCasing: 'storm-outline-casing',
     outline: 'storm-outline',
@@ -135,6 +143,9 @@
     'snow-3': '#2563eb',
     'snow-4': '#1e3a8a',
     'snow-5': '#7c3aed',
+    'front-warm': '#dc2626',
+    'front-cold': '#1d4ed8',
+    'front-occluded': '#9333ea',
     'text-1': '#1a1916',
     'text-3': '#6e6b65',
   });
@@ -169,6 +180,12 @@
     });
     return stops;
   }
+
+  /** The front kinds, as map_layers.fronts names them; each a front-* token. */
+  var FRONT_KINDS = ['warm', 'cold', 'occluded'];
+
+  /** A front line's width and its white casing's, in px. */
+  var FRONT_LINE = Object.freeze({ width: 3, casing: 5.4, casingOpacity: 0.8 });
 
   /** A bold face the swisstopo glyph server serves. */
   var LABEL_FONT = ['Frutiger Neue Bold'];
@@ -268,6 +285,26 @@
   }
 
   /**
+   * The front line layer's paint: a colour by kind, the snapshot's opacity.
+   *
+   * @param {Object<string, string>} colours From readColours.
+   * @returns {Object<string, any>} The paint properties.
+   */
+  function frontsPaint(colours) {
+    /** @type {Array<any>} */
+    var match = ['match', ['get', 'kind']];
+    FRONT_KINDS.forEach(function (kind) {
+      match.push(kind, colours['front-' + kind]);
+    });
+    match.push(colours['front-occluded']);
+    return {
+      'line-color': match,
+      'line-width': FRONT_LINE.width,
+      'line-opacity': ['get', 'opacity'],
+    };
+  }
+
+  /**
    * Filter the dots to one day. Nothing before the layer exists.
    *
    * @param {any} map The MapLibre map.
@@ -276,6 +313,8 @@
   function showDay(map, day) {
     if (!day || !map.getLayer(LAYERS.dots)) return;
     map.setFilter(LAYERS.dots, dayFilter(day));
+    map.setFilter(LAYERS.frontCasing, dayFilter(day));
+    map.setFilter(LAYERS.front, dayFilter(day));
     map.setFilter(LAYERS.outlineCasing, outlineFilter('outline', day));
     map.setFilter(LAYERS.outline, outlineFilter('outline', day));
     map.setFilter(LAYERS.label, outlineFilter('label', day));
@@ -299,11 +338,11 @@
   }
 
   /**
-   * Add every source and layer: the borders, the dots, the outlines and
-   * their labels. Nothing if the dots are already there.
+   * Add every source and layer: the borders, the dots, the fronts, the
+   * outlines and their labels. Nothing if the dots are already there.
    *
    * @param {any} map The MapLibre map.
-   * @param {{dots: any, outlines: any}} layers From #storm-map-layers.
+   * @param {{dots: any, outlines: any, fronts?: any}} layers From #storm-map-layers.
    * @param {?Object<string, any>} borders From #storm-map-borders.
    * @param {Object<string, string>} colours From readColours.
    * @param {?string} day The shown day.
@@ -332,6 +371,30 @@
       filter: dayFilter(day || ''),
       layout: { 'circle-sort-key': ['get', 'cm'] },
       paint: dotsPaint(colours),
+    });
+    map.addSource(LAYERS.fronts, {
+      type: 'geojson',
+      data: layers.fronts || { type: 'FeatureCollection', features: [] },
+    });
+    map.addLayer({
+      id: LAYERS.frontCasing,
+      type: 'line',
+      source: LAYERS.fronts,
+      filter: dayFilter(day || ''),
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: {
+        'line-color': WHITE,
+        'line-width': FRONT_LINE.casing,
+        'line-opacity': ['*', FRONT_LINE.casingOpacity, ['get', 'opacity']],
+      },
+    });
+    map.addLayer({
+      id: LAYERS.front,
+      type: 'line',
+      source: LAYERS.fronts,
+      filter: dayFilter(day || ''),
+      layout: { 'line-join': 'round', 'line-cap': 'round' },
+      paint: frontsPaint(colours),
     });
     map.addSource(LAYERS.outlines, { type: 'geojson', data: layers.outlines });
     var outline = outlineFilter('outline', day || '');
@@ -532,6 +595,7 @@
     dayFilter: dayFilter,
     outlineFilter: outlineFilter,
     dotsPaint: dotsPaint,
+    frontsPaint: frontsPaint,
     addLayers: addLayers,
     showDay: showDay,
     hideBasemapLabels: hideBasemapLabels,
