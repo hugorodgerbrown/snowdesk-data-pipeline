@@ -26,6 +26,11 @@ storm's lead time and persistence after the fact:
       point's week (SNOW-1641). Called by ``fetch_grid_point_task`` in its
       own transaction.
 
+  record_grid_hours(point, hours, forecast_on)
+      Keep a storm-grid point's latest usable run hour by hour, as its one
+      ``GridHourly`` row (SNOW-1691). Called by ``fetch_grid_point_task``
+      in the same transaction as ``record_grid_forecast``.
+
   record_backfilled_forecast(owner, parsed, start, end)
       Insert one ``source=BACKFILL`` record per (run, day) that the
       Previous Runs API returned hours for (SNOW-1646), never touching a
@@ -60,6 +65,13 @@ and gust included, is derived from that day's hours: snowfall is their sum. A da
 with no hours writes no record. The pressure-level winds are the day's
 strongest speed and its speed-weighted main direction, as at 10 m.
 
+**A grid point's hours are replaced, not kept** (SNOW-1691). One
+``GridHourly`` row per point holds one run's hours. A newer or same-day run
+replaces it; an older run never does. A reply is complete when it holds
+every hour of the ``GRID_FORECAST_DAYS`` days from its run; a partial one
+never replaces a complete week, whatever its run, but is stored when the
+point has no row or only a partial one. An empty reply writes nothing.
+
 **A backfilled record** (SNOW-1646) is summarised from its hours alone,
 snowfall included, by ``summarise_hours``, a location's on its local day
 and a grid point's on its UTC day. Its run is ``observed_on`` less its
@@ -78,10 +90,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from apps.ingest.public import GridHour, parse_dt_preserve_offset
+from django.db import IntegrityError, transaction
+
+from apps.ingest.public import GRID_FORECAST_DAYS, GridHour, parse_dt_preserve_offset
 from apps.locations.models import Location, ResortLocation
 from apps.regions.models import Resort
-from apps.weather.models import ForecastRecord, GridPoint, Weather
+from apps.weather.models import ForecastRecord, GridHourly, GridPoint, Weather
 from apps.weather.services.day_strips import SNOW_CM_PER_MM
 
 logger = logging.getLogger(__name__)
@@ -362,6 +376,169 @@ def record_grid_forecast(
         )
         written.append(record)
     logger.debug("record_grid_forecast: point=%s records=%d", point.pk, len(written))
+    return written
+
+
+# The hours a complete reply holds: every hour of the grid's forecast days.
+GRID_WEEK_HOURS = GRID_FORECAST_DAYS * 24
+
+# The ``GridHour`` fields stored as columns of ``GridHourly.hours``, after
+# ``time``, in the dataclass's own order.
+_GRID_HOUR_COLUMNS = tuple(
+    field.name for field in dataclasses.fields(GridHour) if field.name != "time"
+)
+
+
+def _week_hours(times: Iterable[datetime.datetime], forecast_on: datetime.date) -> int:
+    """Return how many distinct hours of a run's forecast days ``times`` covers.
+
+    Args:
+        times: The hours' times, tz-aware.
+        forecast_on: The run's UTC day, the first of its forecast days.
+
+    Returns:
+        The count of distinct times falling on the run's
+        ``GRID_FORECAST_DAYS`` days, in UTC.
+
+    """
+    end = forecast_on + datetime.timedelta(days=GRID_FORECAST_DAYS)
+    return len(
+        {
+            when
+            for when in times
+            if forecast_on <= when.astimezone(datetime.UTC).date() < end
+        }
+    )
+
+
+def _is_complete(row: GridHourly) -> bool:
+    """Return whether a stored row holds every hour of its run's week."""
+    times = row.hours.get("time") if isinstance(row.hours, dict) else None
+    if not isinstance(times, list):
+        return False
+    parsed = [datetime.datetime.fromisoformat(value) for value in times]
+    return _week_hours(parsed, row.forecast_on) >= GRID_WEEK_HOURS
+
+
+def _columns(hours: Sequence[GridHour]) -> dict[str, list[Any]]:
+    """Return a run's hours column-oriented, each list aligned to ``time``.
+
+    Args:
+        hours: The parsed hours, in UTC.
+
+    Returns:
+        ``{"time": [ISO-8601 UTC, ...], <variable>: [...], ...}``.
+
+    """
+    columns: dict[str, list[Any]] = {
+        "time": [hour.time.astimezone(datetime.UTC).isoformat() for hour in hours]
+    }
+    for name in _GRID_HOUR_COLUMNS:
+        columns[name] = [getattr(hour, name) for hour in hours]
+    return columns
+
+
+def _replaces(held: GridHourly, forecast_on: datetime.date, complete: bool) -> bool:
+    """Return whether a reply may replace the point's stored hours.
+
+    An older run never replaces a newer one, and a partial reply never
+    replaces a complete week, whatever its run.
+
+    Args:
+        held: The point's stored row, locked.
+        forecast_on: The reply's run.
+        complete: Whether the reply holds every hour of its week.
+
+    """
+    if forecast_on < held.forecast_on:
+        return False
+    return complete or not _is_complete(held)
+
+
+def _locked(point: GridPoint) -> GridHourly | None:
+    """Return the point's stored row, locked for the compare, or None."""
+    return GridHourly.objects.select_for_update().filter(grid_point=point).first()
+
+
+def _update_held(
+    held: GridHourly,
+    forecast_on: datetime.date,
+    columns: dict[str, list[Any]],
+    complete: bool,
+) -> GridHourly | None:
+    """Compare the point's locked row with the reply and replace it if allowed.
+
+    Args:
+        held: The point's stored row, locked.
+        forecast_on: The reply's run.
+        columns: The reply's hours, column-oriented.
+        complete: Whether the reply holds every hour of its week.
+
+    Returns:
+        The row written, or None when the stored row is kept.
+
+    """
+    if not _replaces(held, forecast_on, complete):
+        return None
+    held.forecast_on = forecast_on
+    held.hours = columns
+    held.save(update_fields=["forecast_on", "hours", "updated_at"])
+    return held
+
+
+def record_grid_hours(
+    point: GridPoint, hours: Sequence[GridHour], forecast_on: datetime.date
+) -> GridHourly | None:
+    """Keep a grid point's latest usable run, hour by hour (SNOW-1691).
+
+    Replaces the point's one ``GridHourly`` row when the reply is from the
+    same or a newer run and is a complete week, or when the stored row is
+    itself partial. An older run, or a partial reply over a complete week,
+    leaves the row as it is, its own ``forecast_on`` included. An empty
+    reply writes nothing.
+
+    The existing row is locked with ``select_for_update`` before the
+    compare. With no row yet the insert relies on the unique
+    ``grid_point``: a concurrent insert that loses raises ``IntegrityError``
+    inside a savepoint and is retried once as the locked compare.
+
+    Args:
+        point: The storm-grid point just fetched.
+        hours: Its parsed hours, in UTC.
+        forecast_on: The run's UTC day.
+
+    Returns:
+        The row written, or None when nothing was.
+
+    """
+    if not hours:
+        logger.debug("record_grid_hours: point=%s empty reply; kept", point.pk)
+        return None
+    complete = (
+        _week_hours((hour.time for hour in hours), forecast_on) >= GRID_WEEK_HOURS
+    )
+    columns = _columns(hours)
+    held = _locked(point)
+    if held is not None:
+        written = _update_held(held, forecast_on, columns, complete)
+    else:
+        try:
+            with transaction.atomic():
+                written = GridHourly.objects.create(
+                    grid_point=point, forecast_on=forecast_on, hours=columns
+                )
+        except IntegrityError:
+            # A concurrent fetch inserted first: compare against its row.
+            held = GridHourly.objects.select_for_update().get(grid_point=point)
+            written = _update_held(held, forecast_on, columns, complete)
+    logger.debug(
+        "record_grid_hours: point=%s run=%s hours=%d complete=%s written=%s",
+        point.pk,
+        forecast_on,
+        len(hours),
+        complete,
+        written is not None,
+    )
     return written
 
 

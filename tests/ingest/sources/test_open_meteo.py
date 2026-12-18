@@ -229,7 +229,7 @@ class TestFetchGridForecast:
 
     @override_settings(OPEN_METEO_API_BASE_URL="https://api.example/v1")
     def test_asks_for_the_grid_variables_over_a_week_in_utc(self) -> None:
-        """The exact variable list, seven days, UTC, the model, no daily."""
+        """The exact thirteen variables, seven days, UTC, the model, no daily."""
         response = MagicMock()
         response.json.return_value = {"hourly": {}}
         with patch(
@@ -245,7 +245,8 @@ class TestFetchGridForecast:
                 "precipitation,snowfall,temperature_2m,freezing_level_height,"
                 "wind_speed_10m,wind_direction_10m,wind_gusts_10m,"
                 "wind_speed_700hPa,wind_direction_700hPa,"
-                "wind_speed_250hPa,wind_direction_250hPa"
+                "wind_speed_250hPa,wind_direction_250hPa,"
+                "temperature_850hPa,relative_humidity_700hPa"
             ),
             "models": "best_match",
             "forecast_days": "7",
@@ -316,7 +317,21 @@ class TestFetchPreviousRuns:
             "timezone": "UTC",
         }
         assert len(variables) == 47
-        assert variables[:11] == open_meteo.GRID_HOURLY_VARIABLES.split(",")
+        # SNOW-1691: the daily summary's eleven, pinned on their own rather
+        # than sliced from the live list, which now asks thirteen.
+        assert variables[:11] == [
+            "precipitation",
+            "snowfall",
+            "temperature_2m",
+            "freezing_level_height",
+            "wind_speed_10m",
+            "wind_direction_10m",
+            "wind_gusts_10m",
+            "wind_speed_700hPa",
+            "wind_direction_700hPa",
+            "wind_speed_250hPa",
+            "wind_direction_250hPa",
+        ]
         assert not any("hPa_previous" in v for v in variables)
 
     @override_settings(

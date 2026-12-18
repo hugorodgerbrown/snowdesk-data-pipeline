@@ -19,6 +19,7 @@ from django.utils import timezone
 from apps.weather.exceptions import ImmutableWeatherRowError
 from apps.weather.models import (
     ForecastRecord,
+    GridHourly,
     GridPoint,
     SnowOutlook,
     StormCandidate,
@@ -26,6 +27,7 @@ from apps.weather.models import (
 )
 from tests.factories import (
     ForecastRecordFactory,
+    GridHourlyFactory,
     GridPointFactory,
     LocationFactory,
     SnowOutlookFactory,
@@ -342,6 +344,49 @@ class TestGridPointModel:
             GridPoint.objects.create(
                 latitude=point.latitude, longitude=point.longitude, elevation_m=2100.0
             )
+
+
+@pytest.mark.django_db
+class TestGridHourlyModel:
+    """The model kit for GridHourly (SNOW-1691)."""
+
+    def test_to_string_names_the_point_run_and_hours(self) -> None:
+        """__str__ delegates to to_string."""
+        row = GridHourlyFactory.create(forecast_on=datetime.date(2026, 12, 18))
+        assert row.to_string() == (
+            f"GridHourly(grid {row.grid_point_id}, run 2026-12-18, 2 h)"
+        )
+        assert str(row) == row.to_string()
+
+    def test_hour_count_is_zero_without_a_time_list(self) -> None:
+        """A row with no hours counts none, whatever else it holds."""
+        assert GridHourlyFactory.create(hours={}).hour_count == 0
+        assert GridHourlyFactory.create(hours={"time": "x"}).hour_count == 0
+        assert GridHourlyFactory.create(hours=[]).hour_count == 0
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is -created_at."""
+        assert GridHourly._meta.ordering == ["-created_at"]
+
+    def test_one_row_per_point(self) -> None:
+        """A point holds one run's hours, never two."""
+        row = GridHourlyFactory.create()
+        with pytest.raises(IntegrityError):
+            GridHourly.objects.create(
+                grid_point=row.grid_point, forecast_on=row.forecast_on, hours={}
+            )
+
+    def test_in_country(self) -> None:
+        """The queryset filters by the point's country."""
+        swiss = GridHourlyFactory.create(grid_point=GridPointFactory.create())
+        GridHourlyFactory.create(grid_point=GridPointFactory.create(country="FR"))
+        assert list(GridHourly.objects.in_country("CH")) == [swiss]
+
+    def test_deleting_the_point_deletes_its_hours(self) -> None:
+        """The hours cascade with their point."""
+        row = GridHourlyFactory.create()
+        row.grid_point.delete()
+        assert not GridHourly.objects.exists()
 
 
 @pytest.mark.django_db

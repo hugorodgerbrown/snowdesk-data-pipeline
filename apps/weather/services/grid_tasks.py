@@ -15,7 +15,8 @@ The storm grid's two commands only enqueue, through
   fetch_grid_point_task(point_pk, delay_s)
       ``fetch_storm_grid --commit``, one task per grid point. One
       ``GridPoint``'s week of hourly forecast in UTC, summarised into
-      one ``ForecastRecord`` per UTC day in one transaction. The run is
+      one ``ForecastRecord`` per UTC day and kept hour by hour as its
+      ``GridHourly`` row (SNOW-1691), in one transaction. The run is
       the UTC day the task runs, not the day it was enqueued. It writes no
       ``Weather``, ``SourceLocation`` or ``SourceWeather`` row: the grid is
       nobody's place and reaches no page or feed.
@@ -52,7 +53,10 @@ from apps.ingest.public import (
 )
 from apps.locations.services.elevation import OPEN_METEO, OPEN_METEO_BACK_OFF_S
 from apps.weather.models import GridPoint
-from apps.weather.services.forecast_record import record_grid_forecast
+from apps.weather.services.forecast_record import (
+    record_grid_forecast,
+    record_grid_hours,
+)
 from apps.weather.services.station_tasks import OpenMeteoThrottled
 from apps.weather.services.storm_grid import (
     choose_points,
@@ -188,9 +192,11 @@ def fetch_grid_point_task(point_pk: int, delay_s: float = 0.0) -> int | None:
         raise
     hours = parse_grid_forecast(payload)
     forecast_on = timezone.now().astimezone(UTC).date()
-    # One transaction: a failed write leaves none of the week behind.
+    # One transaction: a failed write leaves none of the week behind, daily
+    # records and hours alike (SNOW-1691).
     with transaction.atomic():
         records = record_grid_forecast(point, hours, forecast_on)
+        record_grid_hours(point, hours, forecast_on)
     return len(records)
 
 

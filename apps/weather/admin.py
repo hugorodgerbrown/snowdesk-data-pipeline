@@ -39,6 +39,11 @@ a storm-grid point's; the list shows both.
 country, filterable by it. Read-only: ``generate_storm_grid`` makes the
 grid, and a hand-edited point would no longer be the one it chose.
 
+``GridHourlyAdmin`` (SNOW-1691) lists each grid point's latest run with
+its hour count, and opens on the hours as a table: the time, the 850 hPa
+temperature and the 700 hPa humidity, then the rest of the variables.
+Read-only: only ``fetch_storm_grid`` writes the hours.
+
 ``StormCandidateAdmin`` (SNOW-1642) lists the storms ``detect_storms``
 found, filterable by country, pattern and whether two runs have confirmed
 them. Read-only: a candidate is what a run found, and the next run
@@ -51,12 +56,13 @@ from typing import Any
 
 from django.contrib import admin
 from django.http import HttpRequest
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
 
 from .models import (
     CONFIRMED_RUNS,
     ForecastRecord,
+    GridHourly,
     GridPoint,
     SnowOutlook,
     StormCandidate,
@@ -343,6 +349,125 @@ class GridPointAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Refuse a delete: fetch_storm_grid fetches only the points that exist."""
+        return False
+
+
+# The hours table's columns, in order: the time, the two variables only
+# these hours keep (SNOW-1691), then the eleven the daily summary reads.
+_GRID_HOUR_COLUMNS = (
+    "time",
+    "temperature_850hpa",
+    "relative_humidity_700hpa",
+    "precipitation",
+    "snowfall",
+    "temperature_2m",
+    "freezing_level_height",
+    "wind_speed_10m",
+    "wind_direction_10m",
+    "wind_gusts_10m",
+    "wind_speed_700hpa",
+    "wind_direction_700hpa",
+    "wind_speed_250hpa",
+    "wind_direction_250hpa",
+)
+
+# The hours table scrolls within its own box: a week is 168 rows.
+_TABLE_STYLE = (
+    "max-height:32rem;overflow:auto;"
+    "font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.75rem;"
+)
+
+
+# The detail page's fields, every one read-only.
+_GRID_HOURLY_FIELDS = (
+    "grid_point",
+    "forecast_on",
+    "hour_count",
+    "created_at",
+    "updated_at",
+    "hours_table",
+)
+
+
+@admin.register(GridHourly)
+class GridHourlyAdmin(admin.ModelAdmin):
+    """Admin view for GridHourly, a grid point's latest run hour by hour (SNOW-1691).
+
+    Read-only: only ``fetch_storm_grid`` writes the hours, and the next
+    run replaces them.
+    """
+
+    list_display = ["grid_point", "forecast_on", "hour_count"]
+    list_select_related = ["grid_point"]
+    list_filter = ["forecast_on", "grid_point__country"]
+    raw_id_fields = ["grid_point"]
+    fields = _GRID_HOURLY_FIELDS
+    readonly_fields = _GRID_HOURLY_FIELDS
+    ordering = ["-forecast_on", "grid_point"]
+
+    @admin.display(description="Hours")
+    def hour_count(self, obj: GridHourly) -> int:
+        """Return how many hours the row holds."""
+        return obj.hour_count
+
+    @admin.display(description="Hours (UTC)")
+    def hours_table(self, obj: GridHourly) -> SafeString:
+        """Render the hours as a table, one row per hour.
+
+        Every cell is escaped by ``format_html``: the values are provider
+        output, never trusted markup.
+
+        Args:
+            obj: The row.
+
+        Returns:
+            The table, or a dash when the row holds no hours.
+
+        """
+        hours = obj.hours if isinstance(obj.hours, dict) else {}
+        times = hours.get("time") or []
+        if not times:
+            return format_html("{}", "-")
+        columns = [hours.get(name) or [] for name in _GRID_HOUR_COLUMNS]
+
+        def _cell(column: list[Any], idx: int) -> str:
+            """Return one value as text, a dash when absent."""
+            value = column[idx] if idx < len(column) else None
+            return "-" if value is None else str(value)
+
+        head = format_html_join("", "<th>{}</th>", ((n,) for n in _GRID_HOUR_COLUMNS))
+        body = format_html_join(
+            "",
+            "<tr>{}</tr>",
+            (
+                (
+                    format_html_join(
+                        "",
+                        "<td>{}</td>",
+                        ((_cell(column, idx),) for column in columns),
+                    ),
+                )
+                for idx in range(len(times))
+            ),
+        )
+        return format_html(
+            '<div style="{}"><table><thead><tr>{}</tr></thead>'
+            "<tbody>{}</tbody></table></div>",
+            _TABLE_STYLE,
+            head,
+            body,
+        )
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse hand-made hours: only fetch_storm_grid writes them."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: the hours are what the run said."""
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse a delete: the next run replaces the hours."""
         return False
 
 

@@ -87,6 +87,7 @@ from apps.social.models import SocialPost
 from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.weather.models import (
     ForecastRecord,
+    GridHourly,
     GridPoint,
     SnowOutlook,
     StormCandidate,
@@ -2070,6 +2071,34 @@ class GridPointFactory(factory.django.DjangoModelFactory[GridPoint]):
     longitude = factory.Sequence(lambda n: round(7.0 + n * 0.0001, 4))
     elevation_m = 2250.0
     country = "CH"
+
+
+class GridHourlyFactory(factory.django.DjangoModelFactory[GridHourly]):
+    """Factory for GridHourly rows (SNOW-1691): a grid point's latest hours.
+
+    Defaults to today's run with two hours from midnight UTC. Pass
+    ``hours=…`` for a longer series.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = GridHourly
+
+    grid_point = factory.SubFactory(GridPointFactory)
+    forecast_on = factory.LazyFunction(
+        lambda: django_timezone.now().astimezone(datetime.UTC).date()
+    )
+    hours = factory.LazyAttribute(
+        lambda row: {
+            "time": [
+                f"{row.forecast_on.isoformat()}T00:00:00+00:00",
+                f"{row.forecast_on.isoformat()}T01:00:00+00:00",
+            ],
+            "temperature_850hpa": [-6.5, -6.8],
+            "relative_humidity_700hpa": [88.0, 91.0],
+        }
+    )
 
 
 class ForecastRecordFactory(factory.django.DjangoModelFactory[ForecastRecord]):

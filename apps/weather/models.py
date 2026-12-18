@@ -19,6 +19,9 @@ Defines the two models the Open-Meteo domain needs:
   point on mountain terrain, about one per 10 km square, forecast once a
   day. Not a ``Location``: nobody visits, names or saves it, so it reaches
   none (``docs/decisions/the-storm-grid-is-not-a-location.md``).
+* ``GridHourly`` — one grid point's latest usable run, hour by hour
+  (SNOW-1691): seven days of the hours ``fetch_storm_grid`` asked for,
+  replaced by the next run. Staff only, in the admin; not fed to staging.
 * ``StormCandidate`` — one storm window ``detect_storms`` found in one
   country's grid forecast for one run (SNOW-1642): its days, a pattern
   label, the share of the grid it covers and how many resorts it brings
@@ -528,10 +531,14 @@ class GridPoint(BaseModel):
     About one per 10 km square across France, Switzerland, Austria and
     Italy, chosen by ``generate_storm_grid`` as the square's sample nearest
     2,250 m within 2,000–2,500 m. Forecast once a day by
-    ``fetch_storm_grid``, which writes ``ForecastRecord`` rows and nothing
-    else. Not a ``Location``: on no public page, map or download. Its
-    points, records and storms reach staging on the v2 data feed
-    (SNOW-1657) for the staff storm page.
+    ``fetch_storm_grid``, which writes ``ForecastRecord`` rows and the
+    point's ``GridHourly`` row and nothing else. Not a ``Location``: on no
+    public page, map or download. Its points, records and storms reach
+    staging on the v2 data feed (SNOW-1657) for the staff storm page.
+
+    Since SNOW-1691 the fetch also keeps the point's latest run hour by
+    hour, as its one ``GridHourly`` row (``hourly_forecast``), which is
+    not fed to staging.
     """
 
     latitude = models.FloatField(
@@ -571,6 +578,93 @@ class GridPoint(BaseModel):
         return (
             f"GridPoint({self.latitude:.4f},{self.longitude:.4f} "
             f"@{self.elevation_m:.0f}m {country})"
+        )
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# GridHourly (SNOW-1691)
+# ---------------------------------------------------------------------------
+
+
+class GridHourlyQuerySet(models.QuerySet["GridHourly"]):
+    """Custom queryset for GridHourly."""
+
+    def in_country(self, country: str) -> "GridHourlyQuerySet":
+        """Return the rows of the points in one country.
+
+        Args:
+            country: An ISO-3166-1 alpha-2 code, upper case, or ``""``.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(grid_point__country=country)
+
+
+class GridHourly(BaseModel):
+    """One storm-grid point's latest usable run, hour by hour (SNOW-1691).
+
+    One row per ``GridPoint``, written by ``apps.weather.services
+    .forecast_record.record_grid_hours`` in ``fetch_grid_point_task``'s
+    transaction, beside that run's ``ForecastRecord`` rows. A newer run
+    replaces the row's hours; an older one never does, and a partial reply
+    never replaces a complete week, so a point keeps its last full week
+    when Open-Meteo sends less. Older runs keep only their daily
+    summaries.
+
+    ``hours`` is column-oriented, like a response's ``hourly`` block:
+    ``{"time": [ISO-8601 UTC, ...], "temperature_850hpa": [...], ...}``,
+    one list per ``GridHour`` field, each aligned to ``time``.
+
+    **Not fed to staging.** The data feed's contract
+    (``apps/data_feed/contract.py``) sends points, records and storms, not
+    these hours: about a thousand points of a week of hours a day is bulk
+    nothing on staging reads. Staff see them in the admin only.
+    """
+
+    grid_point = models.OneToOneField(
+        GridPoint,
+        on_delete=models.CASCADE,
+        related_name="hourly_forecast",
+        help_text="The storm-grid point whose hours these are.",
+    )
+    forecast_on = models.DateField(
+        help_text="The UTC day of the run these hours are from.",
+    )
+    hours = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=(
+            "The run's hours, column-oriented: a 'time' list of ISO-8601 UTC "
+            "times and one list per variable, aligned to it."
+        ),
+    )
+
+    objects = GridHourlyQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        verbose_name = "grid hourly forecast"
+        verbose_name_plural = "grid hourly forecasts"
+
+    @property
+    def hour_count(self) -> int:
+        """Return how many hours the row holds."""
+        times = self.hours.get("time") if isinstance(self.hours, dict) else None
+        return len(times) if isinstance(times, list) else 0
+
+    def to_string(self) -> str:
+        """Return ``GridHourly(grid <pk>, run <day>, <n> h)``."""
+        return (
+            f"GridHourly(grid {self.grid_point_id}, run {self.forecast_on}, "
+            f"{self.hour_count} h)"
         )
 
     def __str__(self) -> str:

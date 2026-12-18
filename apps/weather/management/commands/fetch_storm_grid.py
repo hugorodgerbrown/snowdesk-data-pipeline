@@ -4,7 +4,9 @@ apps/weather/management/commands/fetch_storm_grid.py — The fetch_storm_grid co
 Fetches the storm grid's forecast (SNOW-1641): for every ``GridPoint``, a
 week of hourly forecast in UTC, kept as one ``ForecastRecord`` per day —
 the resort history's figures plus the wind at about 3,000 m (700 hPa) and
-about 9,000 m (250 hPa). With ``--commit`` it enqueues one
+about 9,000 m (250 hPa) — and, since SNOW-1691, as the point's latest
+hours (``GridHourly``), with the temperature at about 1,500 m (850 hPa)
+and the humidity at about 3,000 m (700 hPa). With ``--commit`` it enqueues one
 ``fetch_grid_point_task`` per point through ``enqueue_each``; a read-only
 run asks Open-Meteo nothing and writes nothing: it counts.
 
@@ -45,9 +47,10 @@ from apps.weather.services.grid_tasks import fetch_grid_point_task
 
 logger = logging.getLogger(__name__)
 
-# Seconds between one grid point's request and the next. A point costs 1.1
-# weighted calls, so half a second keeps a run near 130 calls a minute,
-# well under the free tier's 600, with the weather fetch's own pace.
+# Seconds between one grid point's request and the next. A point costs 1.3
+# weighted calls (SNOW-1691), about 1,001 a day over the grid, so half a
+# second keeps a run near 156 calls a minute, well under the free tier's
+# 600, with the weather fetch's own pace.
 DEFAULT_DELAY_S = 0.5
 
 

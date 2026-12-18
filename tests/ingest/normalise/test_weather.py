@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+from apps.ingest.backfill import GRID_REQUEST_WEIGHT
 from apps.ingest.normalise.weather import (
     DAILY_VARIABLES,
     GRID_HOURLY_VARIABLES,
@@ -38,6 +39,22 @@ from apps.ingest.normalise.weather_icons import (
 )
 
 DAY_ONE = date(2026, 1, 10)
+
+# The storm grid's eleven daily-summary variables (SNOW-1641), spelt out so
+# the Previous Runs request is pinned independently of the live list.
+GRID_DAILY_ELEVEN = [
+    "precipitation",
+    "snowfall",
+    "temperature_2m",
+    "freezing_level_height",
+    "wind_speed_10m",
+    "wind_direction_10m",
+    "wind_gusts_10m",
+    "wind_speed_700hPa",
+    "wind_direction_700hPa",
+    "wind_speed_250hPa",
+    "wind_direction_250hPa",
+]
 DAY_TWO = date(2026, 1, 11)
 
 
@@ -299,6 +316,39 @@ class TestParseGridForecast:
         """A response with no hourly block parses to nothing."""
         assert parse_grid_forecast({}) == []
 
+    def test_reads_the_850_hpa_temperature_and_700_hpa_humidity(self) -> None:
+        """SNOW-1691: both new variables land on their lower-case fields."""
+        payload = {
+            "hourly": {
+                "time": ["2026-01-10T00:00"],
+                "temperature_850hPa": [-7.4],
+                "relative_humidity_700hPa": [93.0],
+            }
+        }
+        (hour,) = parse_grid_forecast(payload)
+        assert hour.temperature_850hpa == -7.4
+        assert hour.relative_humidity_700hpa == 93.0
+
+    def test_the_new_variables_are_none_when_absent(self) -> None:
+        """SNOW-1691: a reply without them reads None, not an error."""
+        (hour,) = parse_grid_forecast(
+            {"hourly": {"time": ["2026-01-10T00:00"], "snowfall": [0.4]}}
+        )
+        assert hour.temperature_850hpa is None
+        assert hour.relative_humidity_700hpa is None
+
+    def test_the_live_request_asks_thirteen_variables(self) -> None:
+        """SNOW-1691: the eleven daily ones, then the two new ones."""
+        assert GRID_HOURLY_VARIABLES.split(",") == [
+            *GRID_DAILY_ELEVEN,
+            "temperature_850hPa",
+            "relative_humidity_700hPa",
+        ]
+
+    def test_a_grid_point_costs_one_point_three_calls(self) -> None:
+        """SNOW-1691: 13 hourly variables over 7 days weigh 1.3 calls."""
+        assert GRID_REQUEST_WEIGHT == pytest.approx(1.3)
+
 
 class TestPreviousRunsVariables:
     """previous_runs_variables: lead 0's live set, then six surface ones per lead."""
@@ -312,10 +362,16 @@ class TestPreviousRunsVariables:
         assert variables[-1] == "wind_direction_10m_previous_day6"
 
     def test_a_grid_point_asks_forty_seven(self) -> None:
-        """Eleven plain variables plus the same thirty-six leads."""
+        """Eleven plain variables plus the same thirty-six leads.
+
+        SNOW-1691: the eleven are the daily summary's, not the live list,
+        which also asks for the 850 hPa temperature and 700 hPa humidity.
+        """
         variables = previous_runs_variables(grid=True).split(",")
         assert len(variables) == 47
-        assert variables[:11] == GRID_HOURLY_VARIABLES.split(",")
+        assert variables[:11] == GRID_DAILY_ELEVEN
+        assert "temperature_850hPa" not in variables
+        assert "relative_humidity_700hPa" not in variables
 
 
 class TestParsePreviousRuns:
