@@ -245,6 +245,43 @@ def test_a_rate_limit_is_waited_out(monkeypatch: pytest.MonkeyPatch) -> None:
     assert body == {"ok": True}
 
 
+def test_without_a_key_the_free_tier_is_asked() -> None:
+    url, params = fetch.customer_request(
+        "https://archive-api.open-meteo.com/v1/archive", {"a": "1"}, ""
+    )
+    assert url == "https://archive-api.open-meteo.com/v1/archive"
+    assert params == {"a": "1"}
+
+
+def test_a_key_sends_the_request_to_the_paid_tier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPEN_METEO_API_KEY", "k3y")
+    calls: list[tuple[str, dict[str, str]]] = []
+
+    def get(url: str, params: dict[str, str], timeout: float) -> FakeResponse:
+        calls.append((url, params))
+        return FakeResponse({"ok": True})
+
+    fetch._get(get, fetch.ENDPOINTS[HISTORICAL_FORECAST], {"a": "1"})
+    assert calls == [
+        (
+            "https://customer-historical-forecast-api.open-meteo.com/v1/forecast",
+            {"a": "1", "apikey": "k3y"},
+        )
+    ]
+
+
+def test_a_failed_request_never_names_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPEN_METEO_API_KEY", "k3y")
+    with pytest.raises(fetch.FetchError) as raised:
+        fetch._get(lambda *a, **k: FakeResponse({}, 401), "https://x.example/v1", {})
+    assert "401" in str(raised.value)
+    assert "k3y" not in str(raised.value)
+
+
 # ---------------------------------------------------------------------------
 # The CSV readers
 # ---------------------------------------------------------------------------

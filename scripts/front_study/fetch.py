@@ -45,6 +45,7 @@ import dataclasses
 import datetime
 import json
 import logging
+import os
 import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -319,15 +320,48 @@ def request_params(
     }
 
 
+def customer_request(
+    url: str, params: Mapping[str, str], api_key: str
+) -> tuple[str, dict[str, str]]:
+    """Return the paid-tier form of a request when a key is given.
+
+    Open-Meteo's paid tier serves the same paths from ``customer-``
+    hostnames and wants the key as the ``apikey`` parameter. Without a key
+    the free request is returned unchanged.
+
+    Args:
+        url: The free-tier endpoint.
+        params: The query parameters.
+        api_key: The paid-tier key, or ``""``.
+
+    Returns:
+        The URL and parameters to send.
+
+    """
+    if not api_key:
+        return url, dict(params)
+    scheme, _, rest = url.partition("://")
+    return f"{scheme}://customer-{rest}", {**params, "apikey": api_key}
+
+
 def _get(get: Getter, url: str, params: Mapping[str, str]) -> Any:
-    """Return one request's JSON, waiting out a rate limit a few times."""
+    """Return one request's JSON, waiting out a rate limit a few times.
+
+    With ``OPEN_METEO_API_KEY`` in the environment the request goes to the
+    paid tier. The key is never logged: a failed request is reported by
+    its status alone, since the URL would carry it.
+    """
+    url, params = customer_request(
+        url, params, os.environ.get("OPEN_METEO_API_KEY", "")
+    )
     for attempt in range(1, RATE_LIMIT_ATTEMPTS + 1):
         response = get(url, params=params, timeout=REQUEST_TIMEOUT)
         if response.status_code == 429 and attempt < RATE_LIMIT_ATTEMPTS:
             logger.warning("Rate limited; waiting %.0f s", RATE_LIMIT_WAIT)
             time.sleep(RATE_LIMIT_WAIT)
             continue
-        response.raise_for_status()
+        if response.status_code >= 400:
+            raise FetchError(f"Open-Meteo answered HTTP {response.status_code}")
         return response.json()
     raise FetchError("still rate limited")  # pragma: no cover - loop returns
 
