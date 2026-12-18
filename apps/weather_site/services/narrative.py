@@ -702,8 +702,9 @@ class DayTitle:
 
     ``heading`` is the day's kind in plain words; ``name`` its
     meteorological name, or ``""``; ``foehn`` the Föhn note, or ``""``.
-    ``storms`` lists the storms on the day, one per country, for the storm
-    badge; ``note`` is the line under a day with none.
+    ``badge`` is ``STORM_BADGE`` on a day with storms, else ``""``;
+    ``storms`` lists those storms, one per country; ``note`` is the line
+    under a day with none.
     """
 
     heading: str
@@ -711,6 +712,7 @@ class DayTitle:
     note: str
     name: str = ""
     foehn: str = ""
+    badge: str = ""
 
 
 def _band_list(names: list[str]) -> str:
@@ -765,6 +767,7 @@ def day_title(story: Story, day: dt.date) -> DayTitle:
         heading=kind.headline,
         name=kind.name or "",
         foehn=FOEHN_NOTE if kind.foehn else "",
+        badge=STORM_BADGE if storms else "",
         storms=[
             StormPlace(
                 country=COUNTRY_NAMES.get(storm.country, storm.country),

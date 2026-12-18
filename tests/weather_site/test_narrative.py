@@ -589,7 +589,7 @@ class TestDayTitle:
             narrative.StormPlace("Switzerland", "Fri 11 – Sat 12 Dec"),
             narrative.StormPlace("Italy", "Fri 11 – Sat 12 Dec"),
         ]
-        assert title.note == ""
+        assert (title.badge, title.note) == ("Storm", "")
 
     def test_the_badge_whatever_the_kind(self) -> None:
         """A Südstau storm on a Nordstau day: the kind heads, the storm is listed."""
@@ -610,12 +610,13 @@ class TestDayTitle:
             "Nordstau",
         )
         assert title.storms == [narrative.StormPlace("Switzerland", "Sun 13 Dec")]
+        assert title.badge == "Storm"
 
     def test_no_badge_without_a_covering_storm(self) -> None:
         """A day outside every storm lists none, and says when the next is."""
         story = _one_day(SNOW, wind=330.0, storms=(_storm(),))
         title = narrative.day_title(story, SUNDAY)
-        assert title.storms == []
+        assert (title.badge, title.storms) == ("", [])
         assert title.note == "No storm this day."
 
     def test_the_name_and_foehn_lines(self) -> None:

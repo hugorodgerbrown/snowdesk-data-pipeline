@@ -1,13 +1,15 @@
 {% extends "weather_site/base.html" %}
 {% comment %}
-templates/weather_site/weather_page.html — one weather grid run, told (SNOW-1655, SNOW-1690).
+templates/weather_site/weather_page.html — one weather grid run, told (SNOW-1655, SNOW-1690, SNOW-1692).
 
 The heading follows the map's day (Hugo, 18 Dec 2026): each day has its own
 heading block, a [data-map-day] element hidden but on the shown day, so
-static/js/storm_days.js switches it with the wind line and the map. A storm
-day names its storms with their countries and days; any other day says
-where it snows, by climate band, or that it is dry across the Alps, and in
-a run with storms names the next one (narrative.day_title). The map holds
+static/js/storm_days.js switches it with the wind line and the map. Every
+day is headed by its kind of weather in plain words, with its
+meteorological name (and, on a Südstau, the Föhn note) underneath
+(SNOW-1692, narrative.day_title). A storm day adds a "Storm" badge
+(includes/_chip.html) with each storm's country and days; any other day in
+a run with storms names the next one. The map holds
 every day and shows one; the day tabs and each card's day lines switch it
 in the browser through static/js/storm_days.js (SNOW-1661), and link to the
 full page for that day without it. The map is MapLibre on the swisstopo
@@ -49,7 +51,23 @@ _weather_map.html), whose map_days entries carry each day's title.
                         {% if not entry.selected %}hidden{% endif %}
                     >
                         <h1 class="text-2xl font-semibold" data-testid="day-heading">{{ entry.title.heading }}</h1>
+                        {% if entry.title.name or entry.title.foehn %}
+                            <p class="mt-1 text-text-2" data-testid="day-kind">
+                                {% if entry.title.name %}
+                                    <i data-testid="day-kind-name">{{ entry.title.name }}</i>
+                                {% endif %}
+                                {% if entry.title.name and entry.title.foehn %}
+                                    <span aria-hidden="true">·</span>
+                                {% endif %}
+                                {% if entry.title.foehn %}
+                                    <span data-testid="day-foehn">{{ entry.title.foehn }}</span>
+                                {% endif %}
+                            </p>
+                        {% endif %}
                         <p class="mt-1 text-text-3" data-testid="day-where">
+                            {% if entry.title.badge %}
+                                {% include "includes/_chip.html" with text=entry.title.badge data_testid="storm-badge" only %}
+                            {% endif %}
                             {% for place in entry.title.storms %}
                                 <b class="font-semibold text-text-1">{{ place.country }}</b> · {{ place.dates }}
                                 {% if not forloop.last %}<span aria-hidden="true">;</span>{% endif %}
