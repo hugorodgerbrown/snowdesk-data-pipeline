@@ -45,9 +45,9 @@ temperature and the 700 hPa humidity, then the rest of the variables.
 Read-only: only ``fetch_storm_grid`` writes the hours.
 
 ``StormCandidateAdmin`` (SNOW-1642) lists the storms ``detect_storms``
-found, filterable by country, pattern and whether two runs have confirmed
-them. Read-only: a candidate is what a run found, and the next run
-reconciles its own.
+found, filterable by country (any of the storm's, SNOW-1694), pattern and
+whether two runs have confirmed them. Read-only: a candidate is what a run
+found, and the next run reconciles its own.
 """
 
 import json
@@ -490,6 +490,38 @@ class ConfirmedFilter(admin.SimpleListFilter):
         return queryset
 
 
+class CountryFilter(admin.SimpleListFilter):
+    """Filter storm candidates by one of their countries (SNOW-1694).
+
+    ``countries`` is a JSON list, matched in Python so the filter works on
+    SQLite as on Postgres; a run holds a handful of candidates.
+    """
+
+    title = "country"
+    parameter_name = "country"
+
+    def lookups(self, request: HttpRequest, model_admin: Any) -> list[tuple[str, str]]:
+        """Return every country a candidate lists, sorted."""
+        codes = {
+            code
+            for countries in StormCandidate.objects.values_list("countries", flat=True)
+            for code in countries or []
+        }
+        return [(code, code) for code in sorted(codes)]
+
+    def queryset(self, request: HttpRequest, queryset: Any) -> Any:
+        """Return the candidates listing the chosen country, or all of them."""
+        code = (self.value() or "").upper()
+        if not code:
+            return queryset
+        wanted = [
+            pk
+            for pk, countries in queryset.values_list("pk", "countries")
+            if code in (countries or [])
+        ]
+        return queryset.filter(pk__in=wanted)
+
+
 @admin.register(StormCandidate)
 class StormCandidateAdmin(admin.ModelAdmin):
     """Admin view for StormCandidate, one run's storm window (SNOW-1642).
@@ -498,7 +530,7 @@ class StormCandidateAdmin(admin.ModelAdmin):
     """
 
     list_display = [
-        "country",
+        "countries_label",
         "forecast_on",
         "first_day",
         "last_day",
@@ -510,9 +542,14 @@ class StormCandidateAdmin(admin.ModelAdmin):
         "runs_seen",
         "is_confirmed",
     ]
-    list_filter = ["country", "pattern", ConfirmedFilter, "forecast_on"]
+    list_filter = [CountryFilter, "pattern", ConfirmedFilter, "forecast_on"]
     raw_id_fields = ["continues"]
-    ordering = ["-forecast_on", "country", "first_day"]
+    ordering = ["-forecast_on", "first_day"]
+
+    @admin.display(description="Countries")
+    def countries_label(self, obj: StormCandidate) -> str:
+        """Return the storm's countries, ``AT, CH``."""
+        return obj.countries_label
 
     @admin.display(description="Resorts")
     def resorts(self, obj: StormCandidate) -> str:

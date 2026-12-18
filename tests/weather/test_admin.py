@@ -415,10 +415,13 @@ class TestStormCandidateAdmin:
         assert self._client().get(change).status_code == 200
 
     def test_filters_by_country_pattern_and_confirmed(self) -> None:
-        """Each filter narrows the list."""
-        StormCandidateFactory.create(country="CH", resorts_hit=11, runs_seen=1)
+        """Each filter narrows the list; country matches any of a storm's."""
+        swiss = StormCandidateFactory.create(
+            countries=["CH"], resorts_hit=11, runs_seen=1
+        )
         StormCandidateFactory.create(
-            country="AT",
+            countries=["AT", "CH"],
+            first_day=swiss.first_day + datetime.timedelta(days=2),
             resorts_hit=22,
             runs_seen=2,
             pattern=StormCandidate.Pattern.SUEDSTAU,
@@ -435,6 +438,10 @@ class TestStormCandidateAdmin:
         body = client.get(reverse(self.URL), {"confirmed": "no"}).content.decode()
         assert "11 of 41" in body
         assert "22 of 41" not in body
+        body = client.get(reverse(self.URL), {"country": "CH"}).content.decode()
+        assert "11 of 41" in body
+        assert "22 of 41" in body
+        assert "AT, CH" in body
 
     def test_refuses_add_change_and_delete(self) -> None:
         """Only detect_storms writes or removes a candidate."""

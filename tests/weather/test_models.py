@@ -457,11 +457,18 @@ class TestStormCandidateModel:
             first_day=datetime.date(2026, 12, 9),
             last_day=datetime.date(2026, 12, 10),
             pattern=StormCandidate.Pattern.SUEDSTAU,
+            countries=["AT", "CH"],
         )
         assert candidate.to_string() == (
-            "StormCandidate(CH 2026-12-08: 12-09..12-10 Südstau, 18 of 41)"
+            "StormCandidate(AT, CH 2026-12-08: 12-09..12-10 Südstau, 18 of 41)"
         )
         assert str(candidate) == candidate.to_string()
+
+    def test_a_storm_with_no_country_says_so(self) -> None:
+        """A storm only on points outside every region names no country."""
+        assert StormCandidateFactory.create(countries=[]).countries_label == (
+            "no country"
+        )
 
     def test_ordering_is_newest_first(self) -> None:
         """Meta.ordering is -created_at."""
@@ -476,18 +483,14 @@ class TestStormCandidateModel:
         assert list(StormCandidate.objects.confirmed()) == [twice]
         assert (once.confirmed, twice.confirmed) == (False, True)
 
-    def test_in_country_is_case_blind(self) -> None:
-        """in_country("at") finds the Austrian candidates only."""
-        StormCandidateFactory.create(country="CH")
-        austrian = StormCandidateFactory.create(country="AT")
-        assert list(StormCandidate.objects.in_country("at")) == [austrian]
-
-    def test_one_candidate_per_run_country_and_first_day(self) -> None:
-        """A run holds one window per first day in a country."""
-        candidate = StormCandidateFactory.create()
+    def test_one_candidate_per_run_and_first_day(self) -> None:
+        """A run holds one window per first day, whatever its countries."""
+        candidate = StormCandidateFactory.create(countries=["CH"])
         with pytest.raises(IntegrityError):
             StormCandidateFactory.create(
-                forecast_on=candidate.forecast_on, first_day=candidate.first_day
+                forecast_on=candidate.forecast_on,
+                first_day=candidate.first_day,
+                countries=["AT"],
             )
 
     def test_a_deleted_predecessor_leaves_a_null_link(self) -> None:

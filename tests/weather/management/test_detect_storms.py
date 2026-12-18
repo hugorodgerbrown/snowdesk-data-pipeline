@@ -3,7 +3,9 @@ tests/weather/management/test_detect_storms.py — the detect_storms command (SN
 
 Covers the command contract from AGENTS.md's management-command rules: it
 runs with no arguments, a dry run writes and deletes nothing, ``--commit``
-writes and reconciles, the flags override the settings, it registers its
+writes and reconciles, the flags override the settings (``--area-points``
+validated as a positive integer; ``--country`` and ``--breadth`` gone,
+SNOW-1694), ``--last-runs`` rebuilds runs oldest first, it registers its
 run with its tallies, and it exits non-zero when the grid's run has not
 landed. The detection rules are tested in
 ``tests/weather/services/test_storm_detection.py``.
@@ -13,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 from io import StringIO
+from typing import Any
 
 import pytest
 from django.core.management import call_command
@@ -35,10 +38,21 @@ from tests.factories import (
 RUN = datetime.date(2026, 12, 8)
 
 
+@pytest.fixture(autouse=True)
+def _small_area(settings: Any) -> None:
+    """Make three neighbouring points a storm, so a few points will do."""
+    settings.STORM_AREA_POINTS = 3
+
+
 def _grid(snowy: int, total: int = 10, lead: int = 1, run: datetime.date = RUN) -> None:
-    """Make ``total`` Swiss grid points, ``snowy`` of them with 25 cm at ``lead``."""
-    for n in range(total):
-        point = GridPointFactory.create(country="CH")
+    """Make ``total`` Swiss grid points, ``snowy`` of them with 25 cm at ``lead``.
+
+    The factory's points lie metres apart, so every snowy point is one area.
+    """
+    points = list(GridPoint.objects.order_by("pk")) or [
+        GridPointFactory.create(country="CH") for _ in range(total)
+    ]
+    for n, point in enumerate(points):
         ForecastRecord.objects.create(
             grid_point=point,
             forecast_on=run,
@@ -93,11 +107,18 @@ class TestDetectStorms:
         assert candidate.first_day == RUN + datetime.timedelta(days=1)
         assert candidate.pattern == StormCandidate.Pattern.NORDSTAU
 
+    def test_the_area_defaults_to_the_setting(self) -> None:
+        """No --area-points: STORM_AREA_POINTS, named in the heading."""
+        _grid(3)
+        output = _run("--day", RUN.isoformat())
+        assert "areas of 3 grid points at 10 cm" in output
+        assert "1 storm candidate(s)" in output
+
     def test_flags_override_the_settings(self) -> None:
-        """--breadth, --point-threshold and --threshold apply to this run."""
+        """--area-points, --point-threshold and --threshold apply to this run."""
         _grid(3)
         assert "0 storm candidate(s)" in _run(
-            "--day", RUN.isoformat(), "--breadth", "0.4"
+            "--day", RUN.isoformat(), "--area-points", "4"
         )
         assert "0 storm candidate(s)" in _run(
             "--day", RUN.isoformat(), "--point-threshold", "30"
@@ -105,17 +126,51 @@ class TestDetectStorms:
         _run("--day", RUN.isoformat(), "--threshold", "35", "--commit")
         assert StormCandidate.objects.get().threshold_cm == 35.0
 
-    def test_country_narrows(self) -> None:
-        """--country at finds nothing in the Swiss grid."""
-        _grid(5)
-        GridPointFactory.create(country="AT")
-        with pytest.raises(CommandError, match="no live records"):
-            _run("--day", RUN.isoformat(), "--country", "at")
+    @pytest.mark.parametrize("value", ["0", "-3", "0.4", "many"])
+    def test_a_bad_area_is_rejected(self, value: str) -> None:
+        """--area-points must be a positive integer."""
+        with pytest.raises(CommandError, match="area-points"):
+            _run("--area-points", value)
 
-    def test_a_bad_breadth_is_rejected(self) -> None:
-        """--breadth must be in (0, 1]."""
-        with pytest.raises(CommandError, match="at most 1"):
-            _run("--breadth", "1.5")
+    @pytest.mark.parametrize("flag", ["--country", "--breadth"])
+    def test_the_country_and_breadth_flags_are_gone(self, flag: str) -> None:
+        """Detection runs on the whole grid; a share is no longer the bar."""
+        with pytest.raises(CommandError, match="unrecognized arguments"):
+            _run(flag, "CH")
+
+    def test_last_runs_rebuilds_oldest_first(self) -> None:
+        """Three runs over one storm: written in order, so the chain is whole."""
+        storm_day = RUN + datetime.timedelta(days=3)
+        for lead in (3, 2, 1):
+            _grid(5, lead=lead, run=storm_day - datetime.timedelta(days=lead))
+        output = _run(
+            "--day",
+            (RUN + datetime.timedelta(days=2)).isoformat(),
+            "--last-runs",
+            "3",
+            "--commit",
+        )
+        assert output.index(f"the {RUN} run") < output.index(
+            f"the {RUN + datetime.timedelta(days=2)} run"
+        )
+        chain = list(StormCandidate.objects.order_by("forecast_on"))
+        assert [c.runs_seen for c in chain] == [1, 2, 3]
+        assert "3 storm candidate(s) written (2 confirmed)" in output
+        again = _run(
+            "--day",
+            (RUN + datetime.timedelta(days=2)).isoformat(),
+            "--last-runs",
+            "3",
+            "--commit",
+        )
+        assert "0 stale removed" in again
+        assert StormCandidate.objects.count() == 3
+
+    def test_last_runs_names_each_run_that_has_not_landed(self) -> None:
+        """A missing run among several fails the command, naming it."""
+        _grid(5)
+        with pytest.raises(CommandError, match=f"{RUN - datetime.timedelta(days=1)}"):
+            _run("--day", RUN.isoformat(), "--last-runs", "2")
 
     def test_registers_its_run_and_tallies(self) -> None:
         """A CommandRun with candidates, confirmed and removed counted."""

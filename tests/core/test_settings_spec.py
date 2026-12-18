@@ -370,3 +370,21 @@ class TestOpenMeteoPreviousRunsSettings:
         spec = spec_by_name()["OPEN_METEO_DAILY_CALLS"]
         assert spec.required_in_production is False
         assert spec.validator is None
+
+
+class TestStormSettings:
+    """SNOW-1694: the area that makes a storm day."""
+
+    def test_the_area_defaults_to_forty_points(self) -> None:
+        """Forty neighbouring grid points, about 4,000 km²."""
+        from django.conf import settings as dj_settings
+
+        assert dj_settings.STORM_AREA_POINTS == 40
+        assert "STORM_BREADTH_SHARE" not in spec_by_name()
+
+    @pytest.mark.parametrize(("value", "ok"), [(40, True), (0, False), (0.5, False)])
+    def test_the_area_must_be_a_positive_integer(self, value: object, ok: bool) -> None:
+        """A share or a zero is a problem."""
+        validator = spec_by_name()["STORM_AREA_POINTS"].validator
+        assert validator is not None
+        assert (validator(value) is None) is ok

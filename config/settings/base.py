@@ -779,12 +779,13 @@ OPEN_METEO_PREVIOUS_RUNS_BASE_URL = config(
 OPEN_METEO_DAILY_CALLS = config("OPEN_METEO_DAILY_CALLS", default=10_000)
 
 # SNOW-1642: storm detection on the grid (detect_storms). A day is stormy
-# in a country when at least STORM_BREADTH_SHARE of its grid points are
-# forecast STORM_POINT_SNOW_CM of new snow or more; a resort counts towards
-# a storm at STORM_RESORT_SNOW_CM on a day of it. Proposals for the shadow
-# run, changed here or in the environment without a code change; the
-# command's flags override them for one run.
-STORM_BREADTH_SHARE = config("STORM_BREADTH_SHARE", default=0.30, cast=float)
+# when at least one connected area of STORM_AREA_POINTS neighbouring grid
+# points (SNOW-1694: 40 points, about 4,000 km², a starting value to tune)
+# is forecast STORM_POINT_SNOW_CM of new snow or more; a resort counts
+# towards a storm at STORM_RESORT_SNOW_CM on a day of it. Proposals for the
+# shadow run, changed here or in the environment without a code change;
+# the command's flags override them for one run.
+STORM_AREA_POINTS = config("STORM_AREA_POINTS", default=40, cast=int)
 STORM_POINT_SNOW_CM = config("STORM_POINT_SNOW_CM", default=10.0, cast=float)
 STORM_RESORT_SNOW_CM = config("STORM_RESORT_SNOW_CM", default=20.0, cast=float)
 

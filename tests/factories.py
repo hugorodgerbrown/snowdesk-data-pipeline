@@ -2138,7 +2138,9 @@ class StormCandidateFactory(factory.django.DjangoModelFactory[StormCandidate]):
     """Factory for StormCandidate rows (SNOW-1642): one run's storm window.
 
     Defaults to an unconfirmed Swiss Nordstau found by today's run, one
-    and two days ahead, bringing 20 cm to 18 of 41 resorts.
+    and two days ahead, bringing 20 cm to 18 of 41 resorts. A run holds
+    one candidate per first day (SNOW-1694); pass ``countries=[…]`` for a
+    storm across a border.
     """
 
     class Meta:
@@ -2146,7 +2148,7 @@ class StormCandidateFactory(factory.django.DjangoModelFactory[StormCandidate]):
 
         model = StormCandidate
 
-    country = "CH"
+    countries = factory.LazyFunction(lambda: ["CH"])
     forecast_on = factory.LazyFunction(django_timezone.localdate)
     first_day = factory.LazyAttribute(
         lambda row: row.forecast_on + datetime.timedelta(days=1)
