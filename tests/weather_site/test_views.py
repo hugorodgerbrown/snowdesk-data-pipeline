@@ -495,7 +495,7 @@ class TestSnowfallTable:
         assert all(len(_levels(html, band)) == 7 for band in bands)
         phone = _phone_table(html)
         assert phone.count('data-testid="snowfall-phone-row"') == 7
-        assert re.findall(r'abbr="[^"]+">(\w+)</th>', phone) == [
+        assert re.findall(r'abbr="[^"]+">\s*(\w+)\s*</th>', phone) == [
             "Northern",
             "Inner",
             "Southern",

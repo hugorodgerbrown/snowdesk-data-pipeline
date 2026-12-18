@@ -6,9 +6,9 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   Inner and Southern Alps, and day, as snow symbols (``services/snowfall.py``;
   Hugo, 18 Dec 2026, retiring SNOW-1690's band cards). Each day's heading,
   wind line and storm outlines follow the day shown (Hugo, 18 Dec 2026),
-  and the forecast-run arrows sit in a staff line at the foot. ``?run=`` picks a run (default:
-  the latest complete one) and ``?day=`` the map's day (default: the first
-  storm day, else tomorrow).
+  and the forecast-run arrows sit in a staff line at the foot. ``?run=``
+  picks a run (default: the latest complete one) and ``?day=`` the map's
+  day (default: the first storm day, else tomorrow).
   Every day of the run is in the page at once, so ``static/js/storm_days.js``
   switches days with no request (SNOW-1661). The map is MapLibre on the
   swisstopo winter basemap (SNOW-1665), drawn by ``static/js/storm_map.js``
