@@ -704,15 +704,11 @@ class FrontAdmin(admin.ModelAdmin):
         ]
         return queryset.filter(pk__in=wanted), False
 
-    def get_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
-        """Return every field, then the matching storms panel."""
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field, then the matching storms panel: never edited by hand."""
         return [field.name for field in self.model._meta.fields] + [
             "matching_storms_panel"
         ]
-
-    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
-        """Return every field: a front is never edited by hand."""
-        return self.get_fields(request, obj)
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         """Refuse a hand-made front: only detect_fronts finds one."""

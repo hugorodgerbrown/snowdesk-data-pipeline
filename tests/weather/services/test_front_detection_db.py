@@ -16,6 +16,7 @@ miss by run, day and country. The pure rules are in
 from __future__ import annotations
 
 import datetime
+from collections.abc import Mapping
 from typing import Any
 
 import pytest
@@ -62,7 +63,7 @@ def _column(count: int, country: str = "CH") -> list[GridPoint]:
 
 
 def _hours(
-    temperatures: dict[int, float | None],
+    temperatures: Mapping[int, float | None],
     *,
     run: datetime.date = RUN,
     last: int = 12,
