@@ -361,6 +361,32 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         validator=positive_number,
         note="New snow in cm a resort must reach to count towards a storm",
     ),
+    # --- front detection (SNOW-1676) ---------------------------------------
+    SettingSpec(
+        "FRONT_DELTA_C",
+        validator=positive_number,
+        note="Smoothed 850 hPa change in °C over a snapshot that marks a front point",
+    ),
+    SettingSpec(
+        "FRONT_SMOOTHING",
+        validator=None,
+        note="Smoothing passes over each point's neighbours; 0 turns it off",
+    ),
+    SettingSpec(
+        "FRONT_AREA_POINTS",
+        validator=positive_int,
+        note="Neighbouring leading-edge grid points one front needs",
+    ),
+    SettingSpec(
+        "FRONT_STEP_HOURS",
+        validator=positive_int,
+        note="Hours one front snapshot covers",
+    ),
+    SettingSpec(
+        "FRONT_OCCLUDED_ENABLED",
+        validator=None,
+        note="Look for occluded fronts; off until SNOW-1675 gives a rule",
+    ),
     # --- swisstopo (SNOW-1276) --------------------------------------------
     SettingSpec(
         "SWISSTOPO_STAC_URL",
