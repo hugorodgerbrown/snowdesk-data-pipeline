@@ -23,7 +23,9 @@ Two families:
   ``ingest_report`` (SNOW-1423) and ``feature_flags``.
 * **Storms** (SNOW-1642) — ``storm_candidates`` lists the storms
   ``detect_storms`` found in recent grid runs; ``storm_grid_forecast``
-  (SNOW-1654) returns one run's forecast for one day at every grid point.
+  (SNOW-1654) returns one run's forecast for one day at every grid point;
+  ``fronts`` (SNOW-1676) lists the fronts ``detect_fronts`` found in a run,
+  each with the storms it approximately crosses.
 * **Commands** — ``list_runnable_commands``, ``run_command`` (writes:
   queues an ``mcp_runnable`` command on the task worker) and
   ``get_command_task``, defined in ``apps.mcp_server.command_tools`` and
@@ -94,7 +96,18 @@ from apps.mcp_server.tools import (
 )
 from apps.public.ingest_report import WINDOWS, as_json, build_report, parse_window
 from apps.regions.models import MicroRegion
-from apps.weather.models import ForecastRecord, StormCandidate, Weather
+from apps.weather.models import (
+    ForecastRecord,
+    Front,
+    FrontRun,
+    StormCandidate,
+    Weather,
+)
+from apps.weather.services.front_detection import (
+    LINK_LABEL,
+    fronts_for_storm,
+    storms_for_front,
+)
 from apps.weather.services.storm_detection import grid_countries
 
 logger = logging.getLogger(__name__)
@@ -950,7 +963,25 @@ def _storm_row(candidate: StormCandidate) -> dict[str, Any]:
         "steering_direction_deg": candidate.steering_direction_deg,
         "freezing_level_drop_m": candidate.freezing_level_drop_m,
         "regions": candidate.regions,
+        "fronts": _fronts_summary(candidate),
     }
+
+
+def _fronts_summary(candidate: StormCandidate) -> dict[str, Any]:
+    """Return the fronts that approximately cross a storm, counted by kind.
+
+    Args:
+        candidate: The storm candidate.
+
+    Returns:
+        ``link`` (the caveat), ``total`` and ``by_kind``, zeros included.
+
+    """
+    by_kind = dict.fromkeys(Front.Kind.values, 0)
+    matching = fronts_for_storm(candidate)
+    for front in matching:
+        by_kind[front.kind] += 1
+    return {"link": LINK_LABEL, "total": len(matching), "by_kind": by_kind}
 
 
 def storm_candidates(
@@ -1015,6 +1046,113 @@ def _handle_storm_candidates(arguments: dict[str, Any]) -> dict[str, Any]:
         country=country,
         confirmed_only=confirmed_only,
         days=min(days, MAX_STORM_DAYS),
+    )
+
+
+def _front_row(front: Front) -> dict[str, Any]:
+    """Return one front snapshot as a JSON-safe dict, with its matching storms.
+
+    Args:
+        front: The front.
+
+    Returns:
+        Its run, hours, kind, countries, direction, change, points and the
+        storms it approximately crosses (``[]`` when none).
+
+    """
+    return {
+        "kind": front.kind,
+        "kind_label": front.get_kind_display(),
+        "run": _iso(front.forecast_on),
+        "valid_from": _iso(front.valid_from),
+        "valid_to": _iso(front.valid_to),
+        "countries": list(front.countries or []),
+        "direction_deg": front.mean_direction_deg,
+        "mean_change_c": front.mean_change_c,
+        "point_count": front.point_count,
+        "points": front.points,
+        "storm_link": LINK_LABEL,
+        "matching_storms": [
+            {
+                "countries": list(storm.countries or []),
+                "first_day": _iso(storm.first_day),
+                "last_day": _iso(storm.last_day),
+                "pattern": storm.pattern,
+                "pattern_label": storm.get_pattern_display(),
+            }
+            for storm in storms_for_front(front)
+        ],
+    }
+
+
+def fronts(
+    *,
+    day: dt.date | None = None,
+    kind: str | None = None,
+    country: str | None = None,
+) -> dict[str, Any]:
+    """Return the fronts ``detect_fronts`` found in one run (SNOW-1676).
+
+    The run is the newest one reconciled, or with ``day`` the newest on or
+    before it: the freshest forecast for that day. ``country`` keeps the
+    fronts that list it, matched in Python (``countries`` is a JSON list)
+    before the slice, so ``total`` counts every match.
+
+    Args:
+        day: Only the fronts whose snapshot ends on this UTC day.
+        kind: Only fronts of this ``Front.Kind``.
+        country: Only the fronts crossing this ISO country code.
+
+    Returns:
+        ``run``, ``fronts`` (by ``valid_to``, at most ``MAX_LIMIT``),
+        ``total`` and ``summary``.
+
+    """
+    markers = FrontRun.objects.order_by("-forecast_on")
+    if day is not None:
+        markers = markers.filter(forecast_on__lte=day)
+    run = markers.values_list("forecast_on", flat=True).first()
+    if run is None:
+        return {
+            "run": None,
+            "fronts": [],
+            "total": 0,
+            "summary": "No front run recorded"
+            + (f" on or before {day}." if day else "."),
+        }
+    rows = Front.objects.for_run(run)
+    if day is not None:
+        start = dt.datetime.combine(day, dt.time(), tzinfo=dt.UTC)
+        rows = rows.filter(
+            valid_to__gte=start, valid_to__lt=start + dt.timedelta(days=1)
+        )
+    if kind:
+        rows = rows.of_kind(kind)
+    matching = list(rows.order_by("valid_to", "kind", "anchor_latitude"))
+    if country:
+        code = country.upper()
+        matching = [front for front in matching if code in (front.countries or [])]
+    total = len(matching)
+    what = f"{Front.Kind(kind).label.lower()} front(s)" if kind else "front(s)"
+    where = f" crossing {country.upper()}" if country else ""
+    when = f" ending on {day}" if day else ""
+    return {
+        "run": run.isoformat(),
+        "fronts": [_front_row(front) for front in matching[:MAX_LIMIT]],
+        "total": total,
+        "summary": f"{total} {what}{where}{when} in the {run} run.",
+    }
+
+
+def _handle_fronts(arguments: dict[str, Any]) -> dict[str, Any]:
+    """Validate ``fronts`` arguments and call it."""
+    country = _optional_str(arguments, "country")
+    if country is not None and len(country) != 2:
+        raise ToolError("'country' must be a two-letter ISO code, e.g. 'CH'.")
+    return fronts(
+        day=_optional_date(arguments, "day"),
+        kind=_choice(arguments, "kind", Front.Kind),
+        country=country,
     )
 
 
@@ -1812,6 +1950,44 @@ OPS_TOOLS: dict[str, ToolSpec] = {
             },
         },
         handler=_handle_storm_grid_forecast,
+    ),
+    "fronts": ToolSpec(
+        name="fronts",
+        description=(
+            "List the warm and cold fronts detect_fronts found on the storm "
+            "grid (a staff-only shadow run; nothing is sent), from the newest "
+            "run, or the newest on or before 'day'. Each front is one 6-hour "
+            "snapshot: kind, run, valid_from and valid_to (UTC), the countries "
+            "it crosses, the direction it moves towards, the mean 850 hPa "
+            "change, its leading-edge grid points, and matching_storms: the "
+            "storms of the same run, day and country (approximate), or []."
+        ),
+        input_schema={
+            "type": "object",
+            "properties": {
+                "day": {
+                    "type": "string",
+                    "description": (
+                        "ISO date: the fronts whose snapshot ends that UTC day, "
+                        "from the newest run on or before it. Default: every "
+                        "front of the newest run."
+                    ),
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": list(Front.Kind.values),
+                    "description": "Only fronts of this kind. Default: all.",
+                },
+                "country": {
+                    "type": "string",
+                    "description": (
+                        "Two-letter ISO code, e.g. 'CH': the fronts crossing "
+                        "it. Default: all."
+                    ),
+                },
+            },
+        },
+        handler=_handle_fronts,
     ),
     "location_estate_health": ToolSpec(
         name="location_estate_health",

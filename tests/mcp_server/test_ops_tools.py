@@ -29,6 +29,8 @@ from tests.factories import (
     BulletinFactory,
     CommandRunFactory,
     ForecastRecordFactory,
+    FrontFactory,
+    FrontRunFactory,
     GridPointFactory,
     LocationFactory,
     MajorRegionFactory,
@@ -527,6 +529,121 @@ class TestStormCandidates:
         assert result["structuredContent"]["total"] == 1
         for bad in ({"country": "AUT"}, {"confirmed_only": "yes"}, {"days": 0}):
             assert _call("storm_candidates", bad)["isError"] is True
+
+
+@pytest.mark.django_db
+class TestFronts:
+    """fronts: the fronts detect_fronts found, with their storms (SNOW-1676)."""
+
+    RUN = dt.date(2026, 12, 18)
+    LINK = "approximate: same run, same day, shared country"
+
+    def _front(self, day: int, hour: int = 12, **kwargs: Any) -> Any:
+        """A front of the run ending at ``hour`` UTC, ``day`` days after it."""
+        return FrontFactory.create(
+            forecast_on=kwargs.pop("forecast_on", self.RUN),
+            valid_to=dt.datetime.combine(
+                self.RUN + dt.timedelta(days=day), dt.time(hour), tzinfo=UTC
+            ),
+            **kwargs,
+        )
+
+    def test_shape_and_the_approximate_storm_link(self) -> None:
+        """A front lists its matching storm under the caveat; one with none, []."""
+        FrontRunFactory.create(forecast_on=self.RUN)
+        StormCandidateFactory.create(
+            forecast_on=self.RUN,
+            first_day=self.RUN + dt.timedelta(days=1),
+            last_day=self.RUN + dt.timedelta(days=2),
+            countries=["AT", "CH"],
+        )
+        self._front(1, countries=["CH"])
+        self._front(5, countries=["CH"])
+        result = ops_tools.fronts()
+        assert result["run"] == "2026-12-18"
+        crossing, alone = result["fronts"]
+        assert (crossing["kind"], crossing["kind_label"]) == ("COLD", "Cold")
+        assert crossing["valid_from"] == "2026-12-19T06:00:00+00:00"
+        assert crossing["valid_to"] == "2026-12-19T12:00:00+00:00"
+        assert crossing["point_count"] == len(crossing["points"]) == 3
+        assert crossing["direction_deg"] == 110.0
+        assert crossing["storm_link"] == self.LINK
+        assert crossing["matching_storms"] == [
+            {
+                "countries": ["AT", "CH"],
+                "first_day": "2026-12-19",
+                "last_day": "2026-12-20",
+                "pattern": "NORDSTAU",
+                "pattern_label": "Nordstau",
+            }
+        ]
+        assert alone["storm_link"] == self.LINK
+        assert alone["matching_storms"] == []
+        assert result["summary"] == "2 front(s) in the 2026-12-18 run."
+
+    def test_filters(self) -> None:
+        """day, kind and country each narrow the list; day picks the run."""
+        FrontRunFactory.create(forecast_on=self.RUN)
+        FrontRunFactory.create(forecast_on=self.RUN - dt.timedelta(days=1))
+        self._front(1, countries=["CH"])
+        self._front(1, kind="WARM", countries=["AT", "IT"])
+        self._front(2, countries=["FR"])
+        self._front(0, forecast_on=self.RUN - dt.timedelta(days=1))
+
+        def count(**kwargs: Any) -> int:
+            return int(ops_tools.fronts(**kwargs)["total"])
+
+        assert count() == 3
+        assert count(day=self.RUN + dt.timedelta(days=1)) == 2
+        assert count(kind="WARM") == 1
+        assert count(country="it") == 1
+        assert count(country="CH", kind="WARM") == 0
+        older = ops_tools.fronts(day=self.RUN - dt.timedelta(days=1))
+        assert older["run"] == "2026-12-17"
+        assert older["total"] == 0  # its front ends on the 18th
+        assert ops_tools.fronts(day=self.RUN)["run"] == "2026-12-18"
+        summary = ops_tools.fronts(
+            day=self.RUN + dt.timedelta(days=1), kind="WARM", country="AT"
+        )["summary"]
+        assert summary == (
+            "1 warm front(s) crossing AT ending on 2026-12-19 in the 2026-12-18 run."
+        )
+
+    def test_no_run_yet(self) -> None:
+        """Nothing reconciled: an empty answer that says so."""
+        assert ops_tools.fronts()["summary"] == "No front run recorded."
+        assert ops_tools.fronts(day=self.RUN)["fronts"] == []
+
+    def test_through_the_dispatcher(self) -> None:
+        """The handler validates its arguments."""
+        FrontRunFactory.create(forecast_on=self.RUN)
+        self._front(1, countries=["AT"])
+        result = _call("fronts", {"country": "AT", "kind": "cold", "day": "2026-12-19"})
+        assert result["structuredContent"]["total"] == 1
+        for bad in ({"country": "AUT"}, {"kind": "SQUALL"}, {"day": "soon"}):
+            assert _call("fronts", bad)["isError"] is True
+
+    def test_a_storm_row_summarises_its_fronts(self) -> None:
+        """storm_candidates: each storm counts its fronts by kind, under the caveat."""
+        storm = StormCandidateFactory.create(
+            forecast_on=self.RUN,
+            first_day=self.RUN + dt.timedelta(days=1),
+            last_day=self.RUN + dt.timedelta(days=1),
+            countries=["CH"],
+        )
+        self._front(1, countries=["CH"])
+        self._front(1, hour=18, kind="WARM", countries=["AT", "CH"])
+        self._front(1, countries=["FR"])
+        [row] = ops_tools.storm_candidates(today=self.RUN)["candidates"]
+        assert row["fronts"] == {
+            "link": self.LINK,
+            "total": 2,
+            "by_kind": {"WARM": 1, "COLD": 1, "OCCLUDED": 0},
+        }
+        storm.first_day = storm.last_day = self.RUN + dt.timedelta(days=3)
+        storm.save()
+        [row] = ops_tools.storm_candidates(today=self.RUN)["candidates"]
+        assert row["fronts"]["total"] == 0
 
 
 @pytest.mark.django_db
