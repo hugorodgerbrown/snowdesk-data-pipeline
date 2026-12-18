@@ -2,7 +2,7 @@
 name: mcp-server
 description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-18
 ---
 
 # MCP server

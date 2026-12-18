@@ -1,8 +1,8 @@
 ---
 name: storm-candidates-are-detected-on-the-grid-and-linked-through-resorts
-description: StormCandidate, detect_storms — grid breadth share, Nordstau / Südstau / Westlage / cold front, two-run confirmation, N of M resorts
+description: StormCandidate, detect_storms — steering-wind patterns, two-run confirmation, N of M resorts, same-run reconcile (areas: SNOW-1694)
 status: current
-last-reviewed: 2026-12-10
+last-reviewed: 2026-12-18
 ---
 
 # Storm candidates are detected on the grid and linked through resorts
@@ -10,6 +10,16 @@ last-reviewed: 2026-12-10
 SNOW-1642. Builds on
 [`the-storm-grid-is-not-a-location`](the-storm-grid-is-not-a-location.md)
 and [`backfilled-forecast-records-are-marked-and-kept`](backfilled-forecast-records-are-marked-and-kept.md).
+
+> **Amended by SNOW-1694**
+> ([`storms-are-connected-areas-on-the-grid`](storms-are-connected-areas-on-the-grid.md)).
+> Storms are found on the whole grid as connected areas of
+> `STORM_AREA_POINTS` neighbouring points, not as a share of each country's
+> points; a storm lists every country it covers and is keyed by (run, first
+> day); the cold-front pattern is gone; resorts are counted across every
+> grid country. Where this record says "per country", "breadth share" or
+> "cold front", read that record instead. Confirmation, persistence and
+> the same-run reconcile below are unchanged.
 
 **Decision.** Each morning at 07:00 UTC, `detect_storms --commit` reads the
 storm grid's live run for the UTC day (`ForecastRecord`, `source=LIVE`,

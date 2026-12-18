@@ -47,15 +47,17 @@ points in that band, whichever country they are in.
   Südstau whose north side is dry and gusty adds "Föhn likely to the
   north". Dry, rain and mixed days have no name line; a day with no
   readings is headed by its date.
-- **A storm is a callout, not the frame.** Storms are still found per
-  country (`detect_storms` is unchanged). A storm **falls on** a band when,
-  on one of its own days, a point of its own country in that band gets
-  `STORM_POINT_SNOW_CM` or more. It is named on that band's day lines for
+- **A storm is a callout, not the frame.** Storms were still found per
+  country here; since SNOW-1694 they are found on the whole grid and list
+  every country they cover
+  ([why](storms-are-connected-areas-on-the-grid.md)). A storm **falls on**
+  a band when, on one of its own days, a point in one of its countries in
+  that band gets `STORM_POINT_SNOW_CM` or more. It is named on that band's day lines for
   those days, once per pattern. Two countries' Nordstau on the same day
   read as one Nordstau. `Story.storms` lists every storm in the run once,
   so a storm over two bands, or over none, is still one storm on the map.
   On a storm day the heading keeps the day kind, and the storms show
-  under a "Storm" badge, each with its country and days (SNOW-1692): a
+  under a "Storm" badge, each with its countries and days (SNOW-1692): a
   storm's pattern is read over its whole window and can differ from the
   day's kind, so it no longer takes the heading's place.
 - **The code is named for weather.** The view is `weather_page`. The
