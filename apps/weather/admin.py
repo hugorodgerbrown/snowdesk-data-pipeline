@@ -48,26 +48,38 @@ Read-only: only ``fetch_storm_grid`` writes the hours.
 found, filterable by country (any of the storm's, SNOW-1694), pattern and
 whether two runs have confirmed them. Read-only: a candidate is what a run
 found, and the next run reconciles its own.
+
+``FrontAdmin`` (SNOW-1676) lists the front snapshots ``detect_fronts``
+found, filterable by kind, run and the UTC day of ``valid_to``, and
+searchable by country. Its "Matching storms (approximate)" column and
+detail panel name the storms of the same run, day and country
+(``front_detection.storms_for_front``). ``FrontRunAdmin`` lists the runs
+reconciled. Both read-only: the next run reconciles its own.
 """
 
+import datetime as dt
 import json
 import logging
 from typing import Any
 
 from django.contrib import admin
 from django.http import HttpRequest
+from django.urls import reverse
 from django.utils.html import format_html, format_html_join
 from django.utils.safestring import SafeString
 
 from .models import (
     CONFIRMED_RUNS,
     ForecastRecord,
+    Front,
+    FrontRun,
     GridHourly,
     GridPoint,
     SnowOutlook,
     StormCandidate,
     Weather,
 )
+from .services.front_detection import LINK_LABEL, storms_for_front
 
 logger = logging.getLogger(__name__)
 
@@ -575,4 +587,168 @@ class StormCandidateAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Refuse a delete: detect_storms reconciles its own run."""
+        return False
+
+
+class ValidDayFilter(admin.SimpleListFilter):
+    """Filter fronts by the UTC day their snapshot ends (``valid_to``)."""
+
+    title = "valid to (UTC day)"
+    parameter_name = "valid_day"
+
+    def lookups(self, request: HttpRequest, model_admin: Any) -> list[tuple[str, str]]:
+        """Return every UTC day a front's snapshot ends on, newest first."""
+        days = {
+            moment.astimezone(dt.UTC).date()
+            for moment in Front.objects.values_list("valid_to", flat=True)
+        }
+        return [
+            (day.isoformat(), day.isoformat()) for day in sorted(days, reverse=True)
+        ]
+
+    def queryset(self, request: HttpRequest, queryset: Any) -> Any:
+        """Return the fronts ending on the chosen UTC day, or all of them."""
+        if not self.value():
+            return queryset
+        try:
+            day = dt.date.fromisoformat(self.value() or "")
+        except ValueError:
+            return queryset.none()
+        start = dt.datetime.combine(day, dt.time(), tzinfo=dt.UTC)
+        return queryset.filter(
+            valid_to__gte=start, valid_to__lt=start + dt.timedelta(days=1)
+        )
+
+
+def _storm_label(storm: StormCandidate) -> str:
+    """Return ``AT, CH 12-19..12-20 Nordstau`` for one storm."""
+    return (
+        f"{storm.countries_label} {storm.first_day:%m-%d}..{storm.last_day:%m-%d} "
+        f"{storm.get_pattern_display()}"
+    )
+
+
+@admin.register(Front)
+class FrontAdmin(admin.ModelAdmin):
+    """Admin view for Front, one snapshot of one front (SNOW-1676).
+
+    Read-only: only ``detect_fronts`` writes or removes a front.
+    """
+
+    list_display = [
+        "kind",
+        "countries_label",
+        "forecast_on",
+        "valid_from",
+        "valid_to",
+        "point_count",
+        "mean_change_c",
+        "mean_direction_deg",
+        "matching_storms",
+    ]
+    list_filter = ["kind", "forecast_on", ValidDayFilter]
+    search_fields = ["countries"]
+    search_help_text = "A country code, e.g. CH: the fronts crossing it."
+    ordering = ["-forecast_on", "valid_to", "kind"]
+
+    @admin.display(description="Countries")
+    def countries_label(self, obj: Front) -> str:
+        """Return the front's countries, ``AT, CH``."""
+        return obj.countries_label
+
+    @admin.display(description="Points")
+    def point_count(self, obj: Front) -> int:
+        """Return how many grid points lie on its leading edge."""
+        return obj.point_count
+
+    @admin.display(description="Matching storms (approximate)")
+    def matching_storms(self, obj: Front) -> str:
+        """Return the storms of the same run, day and country, or a dash."""
+        storms = storms_for_front(obj)
+        return "; ".join(_storm_label(storm) for storm in storms) or "-"
+
+    @admin.display(description="Matching storms (approximate)")
+    def matching_storms_panel(self, obj: Front) -> SafeString:
+        """Return the matching storms as links, under the link's caveat."""
+        storms = storms_for_front(obj)
+        if not storms:
+            return format_html("None <small>({})</small>", LINK_LABEL)
+        items = format_html_join(
+            "",
+            '<li><a href="{}">{}</a></li>',
+            (
+                (
+                    reverse("admin:weather_stormcandidate_change", args=[storm.pk]),
+                    _storm_label(storm),
+                )
+                for storm in storms
+            ),
+        )
+        return format_html("<p>{}</p><ul>{}</ul>", LINK_LABEL, items)
+
+    def get_search_results(
+        self, request: HttpRequest, queryset: Any, search_term: str
+    ) -> tuple[Any, bool]:
+        """Return the fronts listing the searched country code.
+
+        ``countries`` is a JSON list, matched in Python so the search works
+        on SQLite as on Postgres.
+        """
+        code = search_term.strip().upper()
+        if not code:
+            return queryset, False
+        wanted = [
+            pk
+            for pk, countries in queryset.values_list("pk", "countries")
+            if code in (countries or [])
+        ]
+        return queryset.filter(pk__in=wanted), False
+
+    def get_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field, then the matching storms panel."""
+        return [field.name for field in self.model._meta.fields] + [
+            "matching_storms_panel"
+        ]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field: a front is never edited by hand."""
+        return self.get_fields(request, obj)
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made front: only detect_fronts finds one."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: a front is what one run found."""
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse a delete: detect_fronts reconciles its own run."""
+        return False
+
+
+@admin.register(FrontRun)
+class FrontRunAdmin(admin.ModelAdmin):
+    """Admin view for FrontRun, one run detect_fronts reconciled (SNOW-1676).
+
+    Read-only: only ``detect_fronts --commit`` writes a marker.
+    """
+
+    list_display = ["forecast_on", "fronts_found", "updated_at"]
+    ordering = ["-forecast_on"]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field: a marker is never edited by hand."""
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made marker."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: a marker records one run."""
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse a delete: a fed copy reconciles by it."""
         return False
