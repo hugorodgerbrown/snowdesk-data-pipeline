@@ -3,7 +3,7 @@
  * static/js/storm_days.js — switch the storm page's map between days at once
  * (SNOW-1661).
  *
- * The storm page (templates/weather_site/_storm_map.html) holds every day of
+ * The storm page (templates/weather_site/_weather_map.html) holds every day of
  * the run: each day's heading, wind line and wind arrows in its own [data-map-day]
  * element, all but the shown one ``hidden``, and every day's dots in the
  * map's one dots layer (SNOW-1665). A click on any [data-day-link] — a day

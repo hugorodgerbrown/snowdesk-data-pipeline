@@ -50,7 +50,7 @@ def _story(points: dict[int, Point] | None = None) -> Story:
         days=[DAY, NEXT],
         points=TWO_POINTS if points is None else points,
         snow={DAY: {1: 35.0}, NEXT: {2: 7.0}},
-        countries=[],
+        bands=[],
     )
 
 

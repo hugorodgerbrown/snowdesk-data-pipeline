@@ -1,5 +1,5 @@
 """
-apps/weather_site/urls.py — the storm page's whole URL conf (SNOW-1655).
+apps/weather_site/urls.py — the weather page's whole URL conf (SNOW-1655).
 
 Not included from ``config/urls.py``: it is the ROOT URL conf of a request
 to ``WEATHER_HOST``, swapped in by ``apps.weather_site.middleware``. So the
@@ -17,7 +17,7 @@ from django.urls import URLPattern, URLResolver, include, path
 from apps.weather_site import views
 
 page_patterns: list[URLPattern | URLResolver] = [
-    path("", views.storm_page, name="storm_page"),
+    path("", views.weather_page, name="weather_page"),
     path("csp/", include("csp.urls")),
 ]
 

@@ -71,7 +71,7 @@ def is_weather_path(request: HttpRequest) -> bool:
 
 
 class WeatherHostMiddleware:
-    """Serve the storm page on ``WEATHER_HOST``, or at ``/storms/`` on staging."""
+    """Serve the weather page on ``WEATHER_HOST``, or at ``/storms/`` on staging."""
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         """Keep the next handler in the chain.

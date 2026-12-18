@@ -1,7 +1,7 @@
 /*
  * tests/js/test_storm_days.js — the storm page's day switch
  * (static/js/storm_days.js, SNOW-1661), run in jsdom against the markup
- * templates/weather_site/_storm_map.html renders, with the MapLibre map
+ * templates/weather_site/_weather_map.html renders, with the MapLibre map
  * (static/js/storm_map.js, SNOW-1665) on a stub.
  *
  *   - a day tab or a card's day line sets the dots layer's filter, shows

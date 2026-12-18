@@ -1,12 +1,13 @@
 """
-apps/weather_site/views.py — the staff storm page and its map fragment (SNOW-1655).
+apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
 
-* ``storm_page`` — the page: a heading for the map's day, the map on that
-  day and a card per country telling its storm. Each day's heading, wind
-  line and storm outlines follow the day shown (Hugo, 18 Dec 2026), and the
-  forecast-run arrows sit in a staff line at the foot. ``?run=`` picks a
-  run (default: the latest complete one) and ``?day=`` the map's day
-  (default: the first storm day).
+* ``weather_page`` — the page: a heading for the map's day, the map on
+  that day and a card per climate band, Northern, Inner and Southern Alps,
+  telling its week (SNOW-1690). Each day's heading, wind line and storm
+  outlines follow the day shown (Hugo, 18 Dec 2026), and the forecast-run
+  arrows sit in a staff line at the foot. ``?run=`` picks a run (default:
+  the latest complete one) and ``?day=`` the map's day (default: the first
+  storm day, else tomorrow).
   Every day of the run is in the page at once, so ``static/js/storm_days.js``
   switches days with no request (SNOW-1661). The map is MapLibre on the
   swisstopo winter basemap (SNOW-1665), drawn by ``static/js/storm_map.js``
@@ -109,7 +110,7 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
         },
         "map_borders": map_layers.borders(),
         "map_style_url": settings.BASEMAP_STYLES["swisstopo_winter"],
-        "page_url": reverse("storm_page"),
+        "page_url": reverse("weather_page"),
         "bands": map_layers.BANDS,
         "dry_fill": map_layers.DRY_FILL,
     }
@@ -124,8 +125,8 @@ def _day_for(story: Story, request: HttpRequest) -> dt.date | None:
 
 
 @require_GET
-def storm_page(request: HttpRequest) -> HttpResponse:
-    """Render the storm page for one run.
+def weather_page(request: HttpRequest) -> HttpResponse:
+    """Render the weather page for one run.
 
     Args:
         request: The incoming request; ``?run=`` and ``?day=`` are optional.
@@ -143,11 +144,11 @@ def storm_page(request: HttpRequest) -> HttpResponse:
     title = narrative.day_title(story, day) if day else None
     cards = [
         {
-            "story": country,
-            "lead": narrative.lead(country, story.run) if story.run else "",
-            "lines": narrative.day_lines(country),
+            "story": band,
+            "lead": narrative.lead(band),
+            "lines": narrative.day_lines(band),
         }
-        for country in story.countries
+        for band in story.bands
     ]
     context = {
         "story": story,
@@ -156,7 +157,7 @@ def storm_page(request: HttpRequest) -> HttpResponse:
         **_map_context(story, day),
         **beyond_switzerland_context(request),
     }
-    return render(request, "weather_site/storm_page.html", context)
+    return render(request, "weather_site/weather_page.html", context)
 
 
 def robots(request: HttpRequest) -> HttpResponse:

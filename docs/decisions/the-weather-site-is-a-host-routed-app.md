@@ -1,8 +1,8 @@
 ---
 name: the-weather-site-is-a-host-routed-app
-description: Staff storm page weather.snowdesk.info — apps/weather_site, WEATHER_HOST, /storms/ on staging, MapLibre storm map, rule narrative
+description: Staff weather page weather.snowdesk.info — apps/weather_site, weather_page, WEATHER_HOST, /storms/ on staging, MapLibre map
 status: current
-last-reviewed: 2026-12-12
+last-reviewed: 2026-12-18
 ---
 
 # The weather site is a host-routed app (SNOW-1655)
@@ -69,7 +69,11 @@ exactly as the GPX Explorer is
   are already in `csp_defaults`, and a view test checks the page's header
   names them.
 - Its templates resolve no main-site URL name; it has its own slim shell,
-  `templates/weather_site/base.html`. `csp.urls` is repeated in its URL
+  `templates/weather_site/base.html`. Since SNOW-1690 the view is
+  `weather_page` and its templates `weather_page.html`, `_weather_map.html`
+  and `_band_card.html`, one card per climate band
+  ([`the-weather-page-summarises-by-climate-band.md`](the-weather-page-summarises-by-climate-band.md));
+  the path stays `/storms/` on staging. `csp.urls` is repeated in its URL
   conf, as the explorer's is, because django-csp-plus reverses it on every
   response.
 - The run's story is cached (`cached_story`), keyed on the run's record

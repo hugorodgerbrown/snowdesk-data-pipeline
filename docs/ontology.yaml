@@ -284,7 +284,7 @@ concepts:
     rel: {has_records: ForecastRecord, country: the ISO code of the MicroRegion it falls in (stored as a code; no link to the MicroRegion)}
     say: [grid point, storm grid]
     not: [Location, ForecastPoint, ForecastCell, station]
-    note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no public page, map or offline download; the v2 data feed carries it to staging for the staff storm page (SNOW-1657). Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
+    note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no public page, map or offline download; the v2 data feed carries it to staging for the staff weather page (SNOW-1657). Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
 
   StormCandidate:
     is: A storm one daily run of the grid forecast found in one country, one to four days ahead — consecutive days on which a large enough share of the country's grid points are forecast significant snow — with its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. Staff only; nothing is sent from it.
@@ -301,6 +301,14 @@ concepts:
     say: [storm candidate, storm]
     not: [storm alert, powder alert]
     note: Written only by detect_storms, which reconciles each run and country as a whole (docs/decisions/storm-candidates-are-detected-on-the-grid-and-linked-through-resorts.md). Thresholds are the STORM_* settings. A shadow run; the alerts are SNOW-1644.
+
+  ClimateBand:
+    is: One of three sides of the Alps the weather page tells the week by — Northern Alps (outer ranges facing north and west), Inner Alps (valleys shielded on both sides), Southern Alps (south of the main ridge) — whichever country.
+    code: apps.weather.services.climate_bands (NORTH, INNER, SOUTH, band_for); BandStory (apps/weather_site/services/story.py)
+    rel: {groups: MicroRegion (each in exactly one, by region-code prefix, held in code), holds: GridPoint (through the MicroRegion it falls in; one outside every region is in none)}
+    say: [climate band, Northern Alps, Inner Alps, Southern Alps]
+    not: [climate zone, band (bare), avalanche region, country]
+    note: Not an avalanche region and not a country; it groups regions across borders by where the weather piles up. The weather page is weather first (snow, freezing level, wind, the calm spells between) and names a StormCandidate only on the days and bands it fell on (docs/decisions/the-weather-page-summarises-by-climate-band.md).
 
   BorrowedForecast:
     is: The nearest curated Location's weather, shown for a place that has none of its own — a saved pin, a listed place, an uncurated resort's Base, a meeting point, a route's start — always named with its height and distance.
@@ -465,7 +473,8 @@ ambiguous_words:
       - a 5° slope bucket 0..17 in the terrain-class tiles, both repos (now called a slope step)
       - elevation band — the height a danger level applies above / below
       - height band — the 2,000–2,500 m window a storm grid sample must sit in
-    rule: Slope band is a run of segments. A 5° bucket is a slope step; a six-way bucket is a slope class. A danger level's height split is an elevation band. The storm grid's is the height band.
+      - climate band — Northern, Inner or Southern Alps on the weather page (SNOW-1690)
+    rule: Slope band is a run of segments. A 5° bucket is a slope step; a six-way bucket is a slope class. A danger level's height split is an elevation band. The storm grid's is the height band. A side of the Alps is a climate band.
   lattice:
     meanings:
       - sample lattice — the 3×3 spots a storm grid square is sampled at (storm_grid.LATTICE), about 3 km apart
