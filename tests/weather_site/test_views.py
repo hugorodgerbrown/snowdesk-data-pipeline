@@ -39,6 +39,9 @@ from tests.weather_site.conftest import RUN, BuildRun, storm
 
 HOST = "weather.example.test"
 
+# The climate bands' names, in the order the page lists them.
+BAND_ORDER = ("Northern Alps", "Inner Alps", "Southern Alps")
+
 # A region boundary for the storm outlines.
 SQUARE = {
     "type": "Polygon",
@@ -82,6 +85,26 @@ def _visible_main(html: str) -> str:
     main = re.sub(r"<script\b.*?</script>", " ", main, flags=re.DOTALL)
     main = re.sub(r"<[^>]+>", " ", main)
     return " ".join(main.split())
+
+
+def _desktop_table(html: str) -> str:
+    """Return the snowfall table the page shows from sm up."""
+    start = html.index('data-testid="snowfall-table"')
+    return html[start : html.index("</table>", start)]
+
+
+def _phone_table(html: str) -> str:
+    """Return the snowfall table the page shows on a phone."""
+    start = html.index('data-testid="snowfall-table-phone"')
+    return html[start : html.index("</table>", start)]
+
+
+def _levels(html: str, band: str) -> list[str]:
+    """Return a band's snow level on each day, from the desktop table's row."""
+    table = _desktop_table(html)
+    row = table[table.index(f'data-band="{band}"') :]
+    row = row[: row.index("</tr>")]
+    return re.findall(r'data-snow-level="(\w+)"', row)
 
 
 def _csp_sources(response: Any, directive: str) -> set[str]:
@@ -171,59 +194,36 @@ class TestPage:
         """The page's URL name is weather_page, at the host's root."""
         assert reverse("weather_page", urlconf="apps.weather_site.urls") == "/"
 
-    def test_title_cards_and_lines(self, staff: Client, stormy_run: None) -> None:
-        """The storm day's title, three band cards in order, seven lines each."""
+    def test_title_and_the_snowfall_table(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The storm day's title, then the snowfall table where the cards were."""
         html = staff.get("/").content.decode()
-        assert "Nordstau" in html and "Fri 11 – Sat 12 Dec" in html
+        assert "Fri 11 – Sat 12 Dec" in html
         assert (
             '<b class="font-semibold text-text-1">Austria and Switzerland</b>' in html
         )
-        bands = re.findall(r'data-testid="band-card"\s+data-band="(\w+)"', html)
-        assert bands == ["north", "inner", "south"]
-        names = [html.index(name) for name in ("Northern Alps", "Inner Alps")]
-        assert names == sorted(names)
-        assert html.count('data-testid="day-line"') == 21
+        assert 'data-testid="snowfall-card"' in html
+        assert "Snowfall this week" in html
+        assert 'data-testid="band-card"' not in html
+        assert 'data-testid="day-line"' not in html
+        assert 'data-testid="band-lead"' not in html
         assert 'data-testid="country-card"' not in html
         assert 'data-testid="storm-meta"' not in html
         assert "resorts ≥20 cm" not in html
-        assert "Snowiest on Friday: 10–40 cm." in html
-        assert "Gusts 75 km/h." in html
         assert 'data-testid="storm-outline"' not in html  # no region boundaries
-
-    def test_a_storm_is_named_on_its_band_day_lines(
-        self, staff: Client, stormy_run: None
-    ) -> None:
-        """Two countries' Nordstau on the Northern Alps reads once a day."""
-        html = staff.get("/").content.decode()
-        north = html[html.index('data-band="north"') : html.index('data-band="inner"')]
-        lines = re.findall(r'<span class="text-text-2">([^<]*)</span>', north)
-        assert lines[1].startswith("Nordstau. Heaviest day.")
-        assert lines[1].count("Nordstau") == 1
-        assert lines[2].startswith("Nordstau. ")
-        assert "Nordstau" not in lines[3]
-        inner = html[html.index('data-band="inner"') :]
-        assert "Nordstau." not in inner[: inner.index("</section>")]
-
-    def test_the_share_of_points_in_a_day_line(
-        self, staff: Client, stormy_run: None
-    ) -> None:
-        """Friday: every northern point reaches 10 cm; Saturday three in four."""
-        html = staff.get("/").content.decode()
-        assert "100% of points ≥10 cm." in html
-        assert "75% of points ≥10 cm." in html
 
     def test_a_band_is_told_from_its_own_points(
         self, staff: Client, build_run: BuildRun
     ) -> None:
-        """Snow south of the ridge is on the Southern Alps card alone."""
+        """Snow south of the ridge is in the Southern Alps row alone."""
         build_run({1: [0.0] * 2})
         build_run({1: [20.0, 30.0]}, country="IT", band=SOUTH)
         build_run({1: [1.0]}, band=INNER)
         html = staff.get("/?day=2026-12-11").content.decode()
-        south = html[html.index('data-band="south"') :]
-        assert "Snowiest on Friday: 20–30 cm." in south
-        north = html[html.index('data-band="north"') : html.index('data-band="inner"')]
-        assert "Snowiest" not in north
+        assert _levels(html, "south")[1] == "heavy"
+        assert _levels(html, "inner")[1] == "light"
+        assert _levels(html, "north")[1] == "none"
         shown = html[html.index('data-map-day="2026-12-11"') :]
         assert (
             ">Snow in the Southern Alps: 20–30 cm</h1>"
@@ -240,7 +240,7 @@ class TestPage:
         visible = _visible_main(html).lower()
         assert "snow" in visible
         assert "storm" not in visible
-        assert visible.count("snow alert day") == 1
+        assert visible.count("snow alert day") == 2  # the map key and the table key
 
     def test_a_storm_day_reads_snow_alert(
         self, staff: Client, stormy_run: None
@@ -252,20 +252,6 @@ class TestPage:
         badge = re.search(r'data-testid="storm-badge"\s*>([^<]*)<', friday)
         assert badge is not None and badge.group(1) == "Snow alert"
         assert "storm" not in _visible_main(html).lower()
-
-    def test_the_warm_up_after_the_storm(
-        self, staff: Client, build_run: BuildRun
-    ) -> None:
-        """A mild Monday after the storm is in its line and the lead (SNOW-1664)."""
-        build_run(
-            {1: [10.0, 20.0], 2: [5.0, 10.0], 3: [0.0] * 2, 4: [0.0] * 2},
-            temperature_max={4: 3.0},
-            freezing_max={4: 2800.0},
-        )
-        storm()
-        html = staff.get("/").content.decode()
-        assert "Turns mild on Monday: freezing level rises to about 2,800 m." in html
-        assert "Mild: freezing level rises to about 2,800 m, high +3 °C." in html
 
     def test_a_storm_elsewhere_is_placed_by_country(
         self, staff: Client, build_run: BuildRun
@@ -394,10 +380,10 @@ class TestPage:
         assert "Sunday 13 Dec" in older
         assert 'href="/?run=2026-12-10&amp;day=2026-12-13"' in older
 
-    def test_day_lines_link_and_show_their_day(
+    def test_day_links_link_and_show_their_day(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """Each line is a full-page link the script turns into a day switch."""
+        """Each day link is a full-page link the script turns into a day switch."""
         html = staff.get("/").content.decode()
         assert 'href="/?run=2026-12-10&amp;day=2026-12-12"' in html
         assert 'data-day-link="2026-12-12"' in html
@@ -491,6 +477,97 @@ class TestPage:
         assert "region with a resort ≥20 cm" in html
         assert 'data-testid="outline-key"' in html
         assert 'data-testid="storm-day-key"' in html
+
+
+@pytest.mark.django_db
+class TestSnowfallTable:
+    """The week's snowfall by band and day, as symbols (Hugo, 18 Dec 2026)."""
+
+    def test_three_rows_by_seven_days(self, staff: Client, stormy_run: None) -> None:
+        """Northern, Inner, Southern Alps across the run's seven days."""
+        html = staff.get("/").content.decode()
+        table = _desktop_table(html)
+        bands = re.findall(r'data-testid="snowfall-row" data-band="(\w+)"', table)
+        assert bands == ["north", "inner", "south"]
+        names = [table.index(name) for name in BAND_ORDER]
+        assert names == sorted(names)
+        assert table.count('data-testid="snowfall-day"') == 7
+        assert all(len(_levels(html, band)) == 7 for band in bands)
+        phone = _phone_table(html)
+        assert phone.count('data-testid="snowfall-phone-row"') == 7
+        assert re.findall(r'abbr="[^"]+">(\w+)</th>', phone) == [
+            "Northern",
+            "Inner",
+            "Southern",
+        ]
+        assert phone.count("data-snow-level=") == 21
+
+    def test_each_day_is_a_level_never_a_number(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Thu light, Fri and Sat heavy, then none; no figure in a cell."""
+        html = staff.get("/").content.decode()
+        assert _levels(html, "north")[:4] == ["light", "heavy", "heavy", "none"]
+        # No reading in a band is no data, not no snow.
+        assert set(_levels(html, "south")) == {"no_data"}
+        for table in (_desktop_table(html), _phone_table(html)):
+            cells = re.findall(r"<td\b.*?</td>", table, re.DOTALL)
+            assert len(cells) == 21
+            for cell in cells:
+                words = re.sub(r"<[^>]+>", " ", cell)
+                assert not re.search(r"\d", words), words
+            assert " cm" not in re.sub(r"<[^>]+>", " ", table)
+
+    def test_symbols_carry_alt_text(self, staff: Client, build_run: BuildRun) -> None:
+        """Each symbol is the icon set's, named in its alt; the word sits under it."""
+        build_run({0: [0.0] * 2, 1: [10.0] * 2, 2: [2.0] * 2, 3: [30.0] * 2})
+        table = _desktop_table(staff.get("/").content.decode())
+        assert re.search(
+            r'src="[^"]*icons/weather/snowdesk/heavy_snow\.svg"\s+alt="Heavy snow"',
+            table,
+        )
+        assert 'alt="Moderate snow"' in table and 'alt="Light snow"' in table
+        assert (
+            '<span class="text-meta text-text-2" aria-hidden="true">Heavy</span>'
+            in (table)
+        )
+        assert 'aria-label="No snow"' in table
+        assert 'aria-label="No data"' in table
+
+    def test_the_shown_day_is_shaded(self, staff: Client, stormy_run: None) -> None:
+        """The map's day: its column on desktop, its row on a phone."""
+        html = staff.get("/?day=2026-12-12").content.decode()
+        for table in (_desktop_table(html), _phone_table(html)):
+            shaded = re.findall(r'data-day-cell="([\d-]+)"\s+data-shown', table)
+            # The heading and one cell per band.
+            assert shaded == ["2026-12-12"] * 4
+            assert "data-shown:bg-accent-tint" in table
+
+    def test_day_headings_switch_the_map(self, staff: Client, stormy_run: None) -> None:
+        """Each heading links to its day's full page, as a day tab does."""
+        html = staff.get("/").content.decode()
+        for table in (_desktop_table(html), _phone_table(html)):
+            assert 'href="/?run=2026-12-10&amp;day=2026-12-13"' in table
+            assert 'data-day-link="2026-12-13"' in table
+
+    def test_snow_alert_days_are_marked(self, staff: Client, stormy_run: None) -> None:
+        """The bar on desktop and the Snow alert chip on a phone, Fri and Sat."""
+        html = staff.get("/").content.decode()
+        assert _desktop_table(html).count('data-testid="snowfall-alert-day"') == 2
+        phone = _phone_table(html)
+        assert phone.count('data-testid="snowfall-alert-chip"') == 2
+        chip = phone[phone.index('data-testid="snowfall-alert-chip"') :]
+        assert chip[chip.index(">") + 1 : chip.index("<")] == "Snow alert"
+
+    def test_the_key(self, staff: Client, stormy_run: None) -> None:
+        """No snow, the three levels with their thresholds and the alert bar."""
+        html = staff.get("/").content.decode()
+        key = html[html.index('data-testid="snowfall-key">') + 27 :]
+        key = " ".join(re.sub(r"<[^>]+>", " ", key[: key.index("</ul>")]).split())
+        assert key == (
+            "· no snow Light (1–5 cm) Moderate (5–20 cm) Heavy (20 cm or more)"
+            " snow alert day"
+        )
 
 
 @pytest.mark.django_db
@@ -683,7 +760,7 @@ class TestStagingPath:
         html = client.get("/storms/").content.decode()
         assert "Nordstau" in html
         assert 'href="/storms/?run=2026-12-10&amp;day=2026-12-11"' in html
-        assert 'data-testid="band-card"' in html
+        assert 'data-testid="snowfall-card"' in html
 
     def test_robots_is_not_under_the_path(self) -> None:
         """/storms/robots.txt is not a page; the staging root keeps its own."""

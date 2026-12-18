@@ -4,10 +4,11 @@
  * templates/weather_site/_weather_map.html renders, with the MapLibre map
  * (static/js/storm_map.js, SNOW-1665) on a stub.
  *
- *   - a day tab or a card's day line sets the dots layer's filter, shows
+ *   - a day tab or a snowfall table day heading sets the dots layer's filter, shows
  *     that day's wind line and arrows and hides the rest, moves
  *     aria-current, sets the map's label, and pushes the link's URL, and
  *     leaves the camera alone;
+ *   - the snowfall table's shade (data-shown) follows the shown day;
  *   - the earlier and later forecast arrows follow the shown day;
  *   - Back restores all of it;
  *   - a modified click, or a day the page does not hold, is left to the
@@ -22,14 +23,32 @@ import { fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.js';
 
 const DAYS = ['2026-12-11', '2026-12-12'];
 
-/** Add a card's day line for 12 Dec and a line for a day the page lacks. */
+/**
+ * Add the snowfall table's cells for both days, 11 Dec shaded, its 12 Dec
+ * heading, and a link for a day the page lacks.
+ */
 function addDayLines() {
   document.body.insertAdjacentHTML(
     'beforeend',
-    `<a href="/?run=2026-12-10&day=2026-12-12" data-day-link="2026-12-12"
-       data-testid="day-line"><b>Sat 12</b></a>
+    `<table><tr>
+       <th data-day-cell="2026-12-11" data-shown>Fri 11</th>
+       <th data-day-cell="2026-12-12">
+         <a href="/?run=2026-12-10&day=2026-12-12" data-day-link="2026-12-12"
+            data-testid="snowfall-day"><span>Sat 12</span></a>
+       </th>
+     </tr><tr>
+       <td data-day-cell="2026-12-11" data-shown></td>
+       <td data-day-cell="2026-12-12"></td>
+     </tr></table>
      <a href="/?run=2026-12-10&day=2026-12-20" data-day-link="2026-12-20"
        data-testid="far-line">Sun 20</a>`,
+  );
+}
+
+/** @returns {string[]} the days of the snowfall table's shaded cells */
+function shaded() {
+  return Array.from(document.querySelectorAll('[data-day-cell][data-shown]')).map(
+    (cell) => /** @type {string} */ (cell.getAttribute('data-day-cell')),
   );
 }
 
@@ -101,10 +120,16 @@ describe('storm_days', () => {
     expect(find('run-next').getAttribute('href')).toBe('/?run=2026-12-11&day=2026-12-12');
   });
 
-  it("switches from a card's day line, tapped on its label", () => {
-    click(/** @type {Element} */ (find('day-line').querySelector('b')));
+  it("switches from the snowfall table's day heading, tapped on its label", () => {
+    click(/** @type {Element} */ (find('snowfall-day').querySelector('span')));
     expect(shown()).toEqual(['span:2026-12-12', 'g:2026-12-12']);
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-12']);
+  });
+
+  it("moves the snowfall table's shade to the shown day", () => {
+    expect(shaded()).toEqual(['2026-12-11', '2026-12-11']);
+    click(find('day-tab', '2026-12-12'));
+    expect(shaded()).toEqual(['2026-12-12', '2026-12-12']);
   });
 
   it('goes back to the day the history entry names, all of it', () => {
@@ -115,6 +140,7 @@ describe('storm_days', () => {
     expect(find('day-tab', '2026-12-11').getAttribute('aria-current')).toBe('date');
     expect(find('run-previous').getAttribute('href')).toBe('/?run=2026-12-09&day=2026-12-11');
     expect(root().getAttribute('aria-label')).toBe('Snow on 2026-12-11');
+    expect(shaded()).toEqual(['2026-12-11', '2026-12-11']);
     expect(map.camera).toEqual([]);
   });
 
@@ -122,6 +148,7 @@ describe('storm_days', () => {
     expect(click(find('day-tab', '2026-12-12'), { metaKey: true })).toBe(true);
     expect(click(find('far-line'))).toBe(true);
     expect(shown()).toEqual(['span:2026-12-11', 'g:2026-12-11']);
+    expect(shaded()).toEqual(['2026-12-11', '2026-12-11']);
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-11']);
   });
 });

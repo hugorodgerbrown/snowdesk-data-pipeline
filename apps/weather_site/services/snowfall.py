@@ -131,10 +131,16 @@ class Day:
 
 @dataclass(frozen=True)
 class SnowfallTable:
-    """The table: its days across (or down, on a phone) and its band rows."""
+    """The table: its days across (or down, on a phone) and its band rows.
+
+    The thresholds ride along so the table's key states the ones in force.
+    """
 
     days: list[Day]
     rows: list[Row]
+    light_cm: float = LIGHT_FROM_CM
+    moderate_cm: float = MODERATE_FROM_CM
+    heavy_cm: float = HEAVY_FROM_CM
 
 
 def _cell(summary: DaySummary | None, day: dt.date) -> Cell:

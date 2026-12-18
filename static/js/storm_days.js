@@ -7,8 +7,9 @@
  * the run: each day's heading, wind line and wind arrows in its own [data-map-day]
  * element, all but the shown one ``hidden``, and every day's dots in the
  * map's one dots layer (SNOW-1665). A click on any [data-day-link] — a day
- * tab or a country card's day line — shows that day's wind, moves
- * aria-current="date" to its tab, points the forecast arrows at the same
+ * tab or a day heading in the snowfall table — shows that day's wind, moves
+ * aria-current="date" to its tab, shades the day's column (or, on a phone,
+ * row) of the snowfall table, points the forecast arrows at the same
  * day, sets the map's label from the day's arrow layer, sets the map root's
  * data-shown-day and dispatches DAY_EVENT on it, so storm_map.js filters
  * the dots to the day, and pushes the link's URL, so the address bar, Back
@@ -25,6 +26,9 @@
  *                             map root also carries data-label.
  *   [data-day-link="YYYY-MM-DD"]  a link that shows that day; the day tabs
  *                             also carry data-testid="day-tab".
+ *   [data-day-cell="YYYY-MM-DD"]  a snowfall table cell or heading of that
+ *                             day; the shown day's carry data-shown, which
+ *                             shades them.
  *   [data-run-link]           an earlier or later forecast's arrow; its
  *                             ?day= follows the shown day, so stepping
  *                             between forecasts keeps the day (Hugo,
@@ -38,7 +42,7 @@
   var DAY_EVENT = 'storm-map:day';
 
   /**
-   * Show one day: its wind, its tab, its label and its dots.
+   * Show one day: its wind, its tab, its table cells, its label and its dots.
    *
    * @param {string} day The day, as YYYY-MM-DD.
    * @returns {boolean} Whether the page holds that day.
@@ -57,6 +61,9 @@
       } else {
         tab.removeAttribute('aria-current');
       }
+    });
+    document.querySelectorAll('[data-day-cell]').forEach(function (cell) {
+      cell.toggleAttribute('data-shown', cell.getAttribute('data-day-cell') === day);
     });
     document.querySelectorAll('[data-run-link]').forEach(function (link) {
       var href = link.getAttribute('href');

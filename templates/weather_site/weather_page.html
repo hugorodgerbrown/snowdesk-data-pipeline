@@ -13,22 +13,23 @@ a run with storms names the next one. A day with a front (SNOW-1676's
 snapshots) adds one line per kind under it — "Cold front · moving SE ·
 06:00, 12:00 UTC" — with a "Beta" chip, since the fronts are a first
 sketch; a day with none shows no line. The map holds
-every day and shows one; the day tabs and each card's day lines switch it
-in the browser through static/js/storm_days.js (SNOW-1661), and link to the
-full page for that day without it. The map is MapLibre on the swisstopo
+every day and shows one; the day tabs and the snowfall table's day headings
+switch it in the browser through static/js/storm_days.js (SNOW-1661), and
+link to the full page for that day without it. The map is MapLibre on the swisstopo
 winter basemap (SNOW-1665), drawn by static/js/storm_map.js. It loads the
 beyond-Switzerland scripts the resort page's map card does, and
 explorer_core.js for collapseAttribution.
 
-Three cards, one per climate band, always Northern, Inner and Southern
-Alps in that order (SNOW-1690).
+Under the map, the week's snowfall: one table, a row per climate band,
+always Northern, Inner and Southern Alps in that order, a symbol per day
+(_snowfall_table.html; Hugo, 18 Dec 2026, retiring SNOW-1690's band cards).
 
 The forecast-run arrows are a staff tool (Hugo, 14 Dec 2026: how a day's
 forecast changes between runs is the forecaster's concern, not the
 reader's), so they sit in a quiet line at the foot of the page.
 
-Context: story, title (the opening day's DayTitle, for <title>), cards
-({story, lead, lines}), page_url, and the map's context (see
+Context: story, title (the opening day's DayTitle, for <title>), snowfall
+(snowfall.SnowfallTable), page_url, and the map's context (see
 _weather_map.html), whose map_days entries carry each day's title and
 fronts (map_layers.FrontSummary: kind, towards_deg, hours).
 {% endcomment %}
@@ -112,11 +113,7 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
                     {% include "weather_site/_weather_map.html" %}
                 </div>
             </div>
-            <div class="grid gap-4 lg:grid-cols-3">
-                {% for card in cards %}
-                    {% include "weather_site/_band_card.html" %}
-                {% endfor %}
-            </div>
+            {% include "weather_site/_snowfall_table.html" %}
             <nav
                 class="flex items-center gap-2 pt-3 border-t border-border text-meta text-text-3"
                 aria-label="{% trans 'Forecasts' %}"
