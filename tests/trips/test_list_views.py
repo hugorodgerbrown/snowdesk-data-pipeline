@@ -1010,6 +1010,9 @@ class TestPastRowDayFirst:
             tour = TripFactory.create(tour=True, created_by=reader)
             SuuntoImportedWorkoutFactory.create(user=reader, trip=tour)
         client.force_login(reader)
+        # Warm the per-process caches (waffle flags, CSP rules) the first
+        # request fills, so both counts are of the rows alone.
+        client.get(reverse("trips:list"))
         with CaptureQueriesContext(connection) as few:
             client.get(reverse("trips:list"))
         for _ in range(3):
