@@ -41,6 +41,11 @@
       "active": true
     },
     {
+      "name": "schedule_detect_fronts",
+      "note": "SNOW-1676: the scheduled job detect_fronts, daily at 07:10 UTC (schedule.py) — records the fronts in the grid's latest run for staff; sends nothing. Off skips its runs from the next firing; on resumes them.",
+      "active": true
+    },
+    {
       "name": "schedule_backfill_weather",
       "note": "SNOW-1245: the scheduled job backfill_weather, hourly at :20 (schedule.py) — one budgeted sweep of missing past weather days. Off skips its runs from the next firing; on resumes them.",
       "active": true
