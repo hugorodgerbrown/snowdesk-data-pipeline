@@ -3,7 +3,8 @@ tests/weather_site/test_map_layers.py — the storm map's GeoJSON (SNOW-1655, SN
 
 The snow bands, every day's dots, ring simplification, the cached
 borders, the storm outlines and their labels, the bounds of the drawn
-points, and the screen-space wind arrows.
+points, the screen-space wind arrows, and the fronts' lines and each
+day's summary of them (SNOW-1676, Beta).
 """
 
 from __future__ import annotations
@@ -12,10 +13,12 @@ import datetime as dt
 
 import pytest
 
+from apps.weather.models import Front
 from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
 from apps.weather_site.services import map_layers
 from apps.weather_site.services.story import Point, Story, Wind
 from tests.factories import (
+    FrontFactory,
     MajorRegionFactory,
     MicroRegionFactory,
     SubRegionFactory,
@@ -228,3 +231,105 @@ def test_a_due_east_wind_lines_only_the_right_edge() -> None:
     assert all(a.dx == -map_layers.WIND_INSET_PX for a in arrows)
     south = map_layers.wind_arrows(Wind(180.0, 50.0))
     assert south and all(a.y == "100%" and a.dy < 0 for a in south)
+
+
+def _front(hour: int, *, day: dt.date = DAY, **fields: object) -> Front:
+    """Return an unsaved front snapshot ending at ``hour`` UTC on ``day``."""
+    valid_to = dt.datetime.combine(day, dt.time(hour), tzinfo=dt.UTC)
+    return FrontFactory.build(forecast_on=DAY, valid_to=valid_to, **fields)
+
+
+def test_a_front_line_runs_across_its_motion_on_the_leading_edge() -> None:
+    """Moving east: binned by latitude, each bin its easternmost point, left to right."""
+    points = [[46.0, 8.0], [46.0, 8.4], [46.5, 8.2], [46.5, 7.9], [47.0, 8.1]]
+    assert map_layers.front_line(points, 90.0) == [
+        [8.1, 47.0],
+        [8.2, 46.5],
+        [8.4, 46.0],
+    ]
+
+
+def test_a_front_moving_north_keeps_its_northern_edge_west_to_east() -> None:
+    """Moving north: bins run west to east, each its northernmost point."""
+    points = [[46.0, 8.0], [46.3, 8.05], [46.1, 9.1], [45.8, 9.12]]
+    assert map_layers.front_line(points, 0.0) == [[8.05, 46.3], [9.1, 46.1]]
+
+
+def test_a_front_with_no_direction_runs_west_to_east_through_each_bin() -> None:
+    """No direction: bins by longitude, each the mean of its points."""
+    points = [[46.0, 9.0], [46.0, 8.0], [46.4, 8.1]]
+    assert map_layers.front_line(points, None) == [[8.05, 46.2], [9.0, 46.0]]
+
+
+def test_a_front_line_needs_points() -> None:
+    """No points, no line."""
+    assert map_layers.front_line([], 90.0) == []
+
+
+def test_fronts_are_lines_on_their_utc_day_latest_strongest() -> None:
+    """Each shown day's snapshots, opacity rising to 1; other days left out."""
+    across = [[46.0, 8.0], [46.5, 8.0], [47.0, 8.0]]
+    rows = [
+        _front(18, points=across, mean_direction_deg=90.0),
+        _front(6, kind=Front.Kind.WARM, points=across, mean_direction_deg=90.0),
+        _front(12, points=across, mean_direction_deg=90.0),
+        _front(6, day=NEXT, points=across, mean_direction_deg=90.0),
+        _front(12, day=NEXT + dt.timedelta(days=1), points=across),
+    ]
+    collection = map_layers.fronts(rows, [DAY, NEXT])
+    found = [
+        (f["properties"]["day"], f["properties"]["hour"], f["properties"]["kind"])
+        for f in collection["features"]
+    ]
+    assert found == [
+        ("2026-12-11", "06:00", "warm"),
+        ("2026-12-11", "12:00", "cold"),
+        ("2026-12-11", "18:00", "cold"),
+        ("2026-12-12", "06:00", "cold"),
+    ]
+    props = [f["properties"] for f in collection["features"]]
+    assert [p["order"] for p in props] == [0, 1, 2, 0]
+    assert [p["opacity"] for p in props] == [0.35, 0.68, 1.0, 1.0]
+    first = collection["features"][0]["geometry"]
+    assert first == {
+        "type": "LineString",
+        "coordinates": [[8.0, 47.0], [8.0, 46.5], [8.0, 46.0]],
+    }
+
+
+def test_a_front_with_no_length_is_left_out() -> None:
+    """Every point in one bin along its motion: one position, no line."""
+    rows = [_front(6, points=[[46.0, 8.0], [46.0, 8.1]], mean_direction_deg=90.0)]
+    assert map_layers.fronts(rows, [DAY]) == {
+        "type": "FeatureCollection",
+        "features": [],
+    }
+    assert map_layers.front_days(rows, [DAY]) == {}
+
+
+def test_no_fronts_an_empty_collection() -> None:
+    """No front, no features and no day summaries."""
+    assert map_layers.fronts([], [DAY])["features"] == []
+    assert map_layers.front_days([], [DAY]) == {}
+
+
+def test_front_days_sum_each_kind_up_per_day() -> None:
+    """Cold before warm, hours in order, the mean way they move; days with none absent."""
+    across = [[46.0, 8.0], [46.5, 9.0]]
+    rows = [
+        _front(12, mean_direction_deg=100.0, points=across),
+        _front(6, mean_direction_deg=120.0, points=across),
+        _front(18, kind=Front.Kind.WARM, mean_direction_deg=None, points=across),
+        _front(6, day=NEXT + dt.timedelta(days=1), points=across),
+    ]
+    found = map_layers.front_days(rows, [DAY, NEXT])
+    assert list(found) == [DAY]
+    cold, warm = found[DAY]
+    assert (cold.kind, cold.hours) == ("cold", ("06:00", "12:00"))
+    assert cold.towards_deg == pytest.approx(110.0)
+    assert warm == map_layers.FrontSummary("warm", None, ("18:00",))
+
+
+def test_opposite_bearings_have_no_mean() -> None:
+    """Snapshots moving opposite ways cancel: no direction."""
+    assert map_layers._mean_bearing([90.0, 270.0]) is None
