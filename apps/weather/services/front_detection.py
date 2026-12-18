@@ -685,6 +685,33 @@ def latest_run() -> datetime.date | None:
     )
 
 
+def _has_a_change(hours: RunHours, step_hours: int) -> bool:
+    """Return whether any point has a temperature at both ends of a snapshot.
+
+    Args:
+        hours: One run's hours, by snapshot time and point.
+        step_hours: The snapshot's length.
+
+    Returns:
+        True when at least one 6-hour change can be computed.
+
+    """
+    step = datetime.timedelta(hours=step_hours)
+    for at, points in hours.items():
+        before = hours.get(at - step)
+        if not before:
+            continue
+        for point_id, now in points.items():
+            then = before.get(point_id)
+            if (
+                then is not None
+                and now.temperature_850_c is not None
+                and then.temperature_850_c is not None
+            ):
+                return True
+    return False
+
+
 def detect_fronts(
     run_day: datetime.date,
     *,
@@ -705,14 +732,15 @@ def detect_fronts(
         What was found, the rows read and the fronts removed.
 
     Raises:
-        RunMissing: No grid point holds usable hours for the run (no rows,
-            or rows with no times on the step grid), so nothing is written:
-            an empty forecast is not a calm one.
+        RunMissing: No grid point has an 850 hPa temperature at both ends
+            of any snapshot (no rows, no times on the step grid, or no
+            temperatures), so nothing is written: an empty forecast is not
+            a calm one.
 
     """
     parameters = parameters or FrontParameters.from_settings()
     hours, read = load_run_hours(run_day, parameters.step_hours)
-    if not hours:
+    if not _has_a_change(hours, parameters.step_hours):
         raise RunMissing(f"no usable grid hours for the {run_day} run")
     found = find_fronts(load_grid(), hours, run_day, parameters)
     detection = FrontDetection(run_day=run_day, rows=read, found=found)

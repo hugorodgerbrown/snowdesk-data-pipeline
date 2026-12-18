@@ -176,6 +176,22 @@ class TestDetectAndReconcile:
         assert list(Front.objects.all()) == [held]
         assert not FrontRun.objects.exists()
 
+    def test_a_run_with_no_temperatures_raises_and_leaves_fronts_untouched(
+        self,
+    ) -> None:
+        """Times on the step grid but every 850 hPa value missing: RunMissing."""
+        for point in _column(3):
+            GridHourlyFactory.create(
+                grid_point=point,
+                forecast_on=RUN,
+                hours=_hours({h: None for h in range(0, 13, 6)}),
+            )
+        held = FrontFactory.create(forecast_on=RUN)
+        with pytest.raises(RunMissing):
+            detect_fronts(RUN, parameters=PARAMETERS, commit=True)
+        assert list(Front.objects.all()) == [held]
+        assert not FrontRun.objects.exists()
+
     def test_a_dry_run_writes_nothing(self) -> None:
         """Without commit, the fronts are found but not stored."""
         _warming(_column(2))
