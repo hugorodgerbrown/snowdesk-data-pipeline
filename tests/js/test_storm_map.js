@@ -1,7 +1,7 @@
 /*
  * tests/js/test_storm_map.js — the storm page's map on the winter basemap
  * (static/js/storm_map.js, SNOW-1665), run in jsdom with MapLibre stubbed
- * against the markup templates/weather_site/_storm_map.html renders.
+ * against the markup templates/weather_site/_weather_map.html renders.
  *
  *   - the map is framed on the points, with no rotation or pitch, zoom
  *     buttons and compact credits, folded after styledata or sourcedata;

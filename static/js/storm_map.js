@@ -6,7 +6,7 @@
  * Draws the storm grid run with MapLibre on swisstopo's winter style, the
  * way the GPX Explorer and the resort page's map card build theirs. What it
  * draws comes from two json_script payloads in
- * templates/weather_site/_storm_map.html, built by
+ * templates/weather_site/_weather_map.html, built by
  * apps/weather_site/services/map_layers.py:
  *
  *   #storm-map-layers   {dots, outlines, bounds}: every grid point on every

@@ -1,9 +1,13 @@
 """
-tests/weather_site/test_story.py — one run, summarised (SNOW-1655).
+tests/weather_site/test_story.py — one run, summarised (SNOW-1655, SNOW-1690).
 
-The run picked by default, the per-country day summaries, storm totals
-and the order storms are told in. SNOW-1664: the day's median high and
-highest freezing level, nulls left out, under a new cache key.
+The run picked by default, the day summaries and the order storms are told
+in. SNOW-1664: the day's median high and highest freezing level, nulls left
+out. SNOW-1690: the summaries are per climate band, whichever country; a
+point outside every region is in none; the share of points at the storm
+threshold; a storm falls on a band only through its own country's points
+on its own days, and is one storm however many bands it falls on; under a
+new cache key.
 """
 
 from __future__ import annotations
@@ -12,8 +16,11 @@ import datetime as dt
 from typing import Any
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.weather.models import ForecastRecord
+from apps.weather.services.climate_bands import INNER, NORTH, SOUTH
 from apps.weather_site.services import story as story_module
 from apps.weather_site.services.story import (
     Story,
@@ -24,10 +31,15 @@ from apps.weather_site.services.story import (
     quantile,
     summarise_day,
 )
-from tests.factories import GridPointFactory, MicroRegionFactory
-from tests.weather_site.conftest import RUN, BuildRun, storm
+from tests.weather_site.conftest import OUTSIDE, RUN, BuildRun, storm
 
 FRIDAY = RUN + dt.timedelta(days=1)
+SATURDAY = RUN + dt.timedelta(days=2)
+
+
+def _band(story: Story, band: str) -> story_module.BandStory:
+    """Return one band's story."""
+    return next(each for each in story.bands if each.band == band)
 
 
 def test_quantile_is_nearest_rank() -> None:
@@ -74,7 +86,7 @@ class TestLoadStory:
     def test_no_run_at_all(self) -> None:
         """With no grid records, there is no run and nothing to tell."""
         story = load_story()
-        assert (story.run, story.countries, story.runs) == (None, [], [])
+        assert (story.run, story.bands, story.runs) == (None, [], [])
         assert story.opening_day() is None
 
     def test_defaults_to_the_latest_complete_run(self, build_run: BuildRun) -> None:
@@ -108,8 +120,8 @@ class TestLoadStory:
             gust={1: 70.0},
             rain={2: 3.0},
         )
-        swiss = load_story(RUN).countries[0]
-        friday, saturday = swiss.days[1], swiss.days[2]
+        north = _band(load_story(RUN), NORTH)
+        friday, saturday = north.days[1], north.days[2]
         assert (friday.points, friday.snow_mid, friday.snow_top) == (5, 6.0, 30.0)
         assert (friday.freezing_m, friday.temperature_c, friday.gust_kmh) == (
             1650.0,
@@ -119,14 +131,14 @@ class TestLoadStory:
         assert friday.rain_share == 0.0
         # Rain counts only where the freezing level is above the point.
         assert saturday.rain_share == 0.0
-        assert swiss.days[0].points == 0
+        assert north.days[0].points == 0
 
     def test_rain_needs_the_freezing_level_above_the_point(
         self, build_run: BuildRun
     ) -> None:
         """1 mm or more, with the freezing level over 2,250 m, is rain."""
         build_run({1: [0.0, 0.0]}, freezing={1: 2400.0}, rain={1: 4.0})
-        assert load_story(RUN).countries[0].days[1].rain_share == 1.0
+        assert _band(load_story(RUN), NORTH).days[1].rain_share == 1.0
 
     def test_missing_values_are_left_out(self, build_run: BuildRun) -> None:
         """A None figure is skipped, not read as zero."""
@@ -136,7 +148,7 @@ class TestLoadStory:
             temperature={1: None},
             gust={1: None},
         )
-        friday = load_story(RUN).countries[0].days[1]
+        friday = _band(load_story(RUN), NORTH).days[1]
         assert (friday.snow_mid, friday.snow_top) == (10.0, 20.0)
         assert (friday.freezing_m, friday.temperature_c, friday.gust_kmh) == (
             None,
@@ -147,7 +159,7 @@ class TestLoadStory:
     def test_highs_are_medians(self, build_run: BuildRun) -> None:
         """The day's median high and highest freezing level (SNOW-1664)."""
         build_run({1: [5.0] * 3}, temperature_max={1: 3.0}, freezing_max={1: 2800.0})
-        friday = load_story(RUN).countries[0].days[1]
+        friday = _band(load_story(RUN), NORTH).days[1]
         assert (friday.temperature_max_c, friday.freezing_max_m) == (3.0, 2800.0)
 
     def test_highs_leave_out_missing_values(self) -> None:
@@ -176,45 +188,120 @@ class TestLoadStory:
         summary = summarise_day(FRIDAY, [])
         assert (summary.points, summary.snow_mid, summary.rain_share) == (0, None, 0.0)
 
-    def test_switzerland_always_and_first(self, build_run: BuildRun) -> None:
-        """CH has a card with no storm; a country with a storm follows it."""
-        build_run({1: [12.0] * 3}, country="AT")
-        GridPointFactory.create(country="CH")
-        storm(country="AT")
-        codes = [c.country for c in load_story(RUN).countries]
-        assert codes == ["CH", "AT"]
+    def test_three_bands_always_in_order(self, build_run: BuildRun) -> None:
+        """North, Inner, South, each named, even a band with no points."""
+        build_run({1: [12.0] * 2})
+        story = load_story(RUN)
+        assert [b.band for b in story.bands] == [NORTH, INNER, SOUTH]
+        assert [b.name for b in story.bands] == [
+            "Northern Alps",
+            "Inner Alps",
+            "Southern Alps",
+        ]
+        assert _band(story, SOUTH).days[1].points == 0
 
-    def test_storm_totals_and_the_snowiest_point(self, build_run: BuildRun) -> None:
-        """Totals run over the first storm's days; the top point is named."""
-        grid = build_run({1: [10.0, 20.0, 40.0], 2: [5.0, 10.0, 38.0]})
-        top = grid[2]
-        MicroRegionFactory.create(
-            name="Glarus Süd",
-            boundary={
-                "type": "Polygon",
-                "coordinates": [
-                    [
-                        [top.longitude - 0.1, top.latitude - 0.1],
-                        [top.longitude + 0.1, top.latitude - 0.1],
-                        [top.longitude + 0.1, top.latitude + 0.1],
-                        [top.longitude - 0.1, top.latitude + 0.1],
-                        [top.longitude - 0.1, top.latitude - 0.1],
-                    ]
-                ],
-            },
-        )
-        storm()
-        swiss = load_story(RUN).countries[0]
-        assert (swiss.total_mid, swiss.total_top) == (30.0, 78.0)
-        assert swiss.snowiest is not None
-        assert (swiss.snowiest.total_cm, swiss.snowiest.region) == (78.0, "Glarus Süd")
+    def test_two_countries_in_one_band_are_summarised_together(
+        self, build_run: BuildRun
+    ) -> None:
+        """Swiss and Austrian points in the Northern Alps make one day."""
+        build_run({1: [10.0, 20.0]})
+        build_run({1: [30.0, 40.0]}, country="AT")
+        friday = _band(load_story(RUN), NORTH).days[1]
+        assert (friday.points, friday.snow_mid, friday.snow_top) == (4, 20.0, 40.0)
 
-    def test_storm_totals_need_snow_in_the_window(self, build_run: BuildRun) -> None:
-        """A storm with no records in its window leaves the totals empty."""
-        build_run({5: [3.0]})
+    def test_either_side_of_the_ridge_is_two_bands(self, build_run: BuildRun) -> None:
+        """One country's points north and south of the ridge split."""
+        build_run({1: [30.0] * 2})
+        build_run({1: [2.0] * 3}, band=SOUTH)
+        story = load_story(RUN)
+        assert _band(story, NORTH).days[1].snow_top == 30.0
+        assert _band(story, SOUTH).days[1].points == 3
+        assert _band(story, SOUTH).days[1].snow_top == 2.0
+        assert {p.band for p in story.points.values()} == {NORTH, SOUTH}
+
+    def test_a_point_outside_every_region_is_in_no_band(
+        self, build_run: BuildRun
+    ) -> None:
+        """It stays on the map but in no card."""
+        grid = build_run({1: [50.0]}, band=OUTSIDE)
+        story = load_story(RUN)
+        assert story.points[grid[0].pk].band is None
+        assert story.snow[FRIDAY] == {grid[0].pk: 50.0}
+        assert all(b.days[1].points == 0 for b in story.bands)
+
+    def test_bands_are_found_without_a_query_per_point(
+        self, build_run: BuildRun
+    ) -> None:
+        """Twenty points cost the same queries as two."""
+        build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
+        build_run({1: [5.0] * 20})
+        with CaptureQueriesContext(connection) as few:
+            load_story(RUN - dt.timedelta(days=1))
+        with CaptureQueriesContext(connection) as many:
+            load_story(RUN)
+        assert len(many.captured_queries) == len(few.captured_queries)
+
+    def test_snowing_share(self, build_run: BuildRun) -> None:
+        """Readings 9, 10 and none: half the read points reach 10 cm."""
+        build_run({1: [9.0, 10.0, None]})
+        build_run({1: [30.0]}, band=OUTSIDE)
+        assert _band(load_story(RUN), NORTH).days[1].snowing_share == 0.5
+
+    def test_snowing_share_needs_a_reading(self) -> None:
+        """No snowfall reading at any point: no share."""
+        point = story_module.Point(46.5, 8.0, 2250.0, "CH", NORTH)
+        rows = [(point, ForecastRecord(snowfall_cm=None))] * 2
+        assert summarise_day(FRIDAY, rows).snowing_share is None
+        assert summarise_day(FRIDAY, []).snowing_share is None
+
+    def test_week_totals(self, build_run: BuildRun) -> None:
+        """Each point's snow over the run's days: middle and top tenth."""
+        build_run({1: [10.0, 20.0, 40.0], 2: [5.0, 10.0, 38.0]})
+        north = _band(load_story(RUN), NORTH)
+        assert (north.total_mid, north.total_top) == (30.0, 78.0)
+        inner = _band(load_story(RUN), INNER)
+        assert (inner.total_mid, inner.total_top) == (None, None)
+
+    def test_a_storm_falls_on_its_own_countrys_snowy_band(
+        self, build_run: BuildRun
+    ) -> None:
+        """Only its own country's points, on its own days, attach it."""
+        build_run({1: [12.0]})  # Swiss snow in the north on Friday
+        build_run({1: [30.0]}, country="AT", band=INNER)  # Austrian, inner
+        build_run({5: [30.0]}, band=SOUTH)  # Swiss, south, after the storm
+        swiss = storm()
+        story = load_story(RUN)
+        assert _band(story, NORTH).storms == [swiss]
+        assert _band(story, INNER).storms == []  # another country's snow
+        assert _band(story, SOUTH).storms == []  # outside its days
+        assert _band(story, NORTH).storm == swiss
+
+    def test_a_storm_needs_the_threshold(self, build_run: BuildRun) -> None:
+        """Snow under 10 cm at every point does not attach a storm."""
+        build_run({1: [9.0] * 3})
         storm()
-        swiss = load_story(RUN).countries[0]
-        assert (swiss.total_mid, swiss.snowiest) == (None, None)
+        assert _band(load_story(RUN), NORTH).storms == []
+
+    def test_a_storm_over_two_bands_is_one_storm(self, build_run: BuildRun) -> None:
+        """It is on both cards, and once in the run's storms, days and regions."""
+        build_run({1: [12.0]})
+        build_run({2: [15.0]}, band=INNER)
+        swiss = storm()
+        story = load_story(RUN)
+        assert _band(story, NORTH).storms == [swiss]
+        assert _band(story, INNER).storms == [swiss]
+        assert story.storms == [swiss]
+        assert story.storms_on(FRIDAY) == [swiss]
+        assert story.region_days == {"CH-4115": {FRIDAY, SATURDAY}}
+
+    def test_a_storm_with_no_points_is_not_lost(self, build_run: BuildRun) -> None:
+        """A storm no band holds is still the run's, and still names the day."""
+        build_run({1: [1.0]})
+        french = storm(country="FR")
+        story = load_story(RUN)
+        assert all(b.storms == [] for b in story.bands)
+        assert story.storms == [french]
+        assert story.lead == french
 
     def test_lead_storm_is_earliest_then_switzerland(self, build_run: BuildRun) -> None:
         """The title's storm: earliest first day; CH wins a tie."""
@@ -223,10 +310,9 @@ class TestLoadStory:
         swiss = storm(country="CH", first_day=RUN + dt.timedelta(days=1))
         story = load_story(RUN)
         assert story.lead == swiss
-        assert story.candidates == [swiss, austrian]
+        assert story.storms == [swiss, austrian]
         assert story.opening_day() == FRIDAY
-        saturday = FRIDAY + dt.timedelta(days=1)
-        assert story.region_days == {"CH-4115": {FRIDAY, saturday}}
+        assert story.region_days == {"CH-4115": {FRIDAY, SATURDAY}}
         assert story.storms_on(FRIDAY) == [swiss, austrian]
         assert story.storms_on(RUN) == []
 
@@ -304,10 +390,10 @@ class TestCachedStory:
         assert first.run == second.run == RUN
         assert second.snow == first.snow
 
-    def test_the_key_is_version_two(
+    def test_the_key_is_version_four(
         self, build_run: BuildRun, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A story pickled before the highs were added is never read (SNOW-1664)."""
+        """A story pickled before the climate bands is never read (SNOW-1690)."""
         build_run({1: [5.0] * 2})
         keys: list[str] = []
 
@@ -323,14 +409,14 @@ class TestCachedStory:
 
         monkeypatch.setattr(story_module, "cache", Recording())
         cached_story(RUN)
-        assert keys and keys[0].startswith("storm-story:v3:")
+        assert keys and keys[0].startswith("weather-story:v4:")
 
     def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
         """A fetch adding records, or a detector run, changes the story."""
         grid = build_run({1: [5.0] * 2})
-        assert cached_story(RUN).countries[0].candidates == []
+        assert cached_story(RUN).storms == []
         storm()
-        assert len(cached_story(RUN).countries[0].candidates) == 1
+        assert len(cached_story(RUN).storms) == 1
         build_run({2: [9.0] * 2}, points=grid)
         assert set(cached_story(RUN).snow) == {
             RUN + dt.timedelta(days=1),
@@ -352,7 +438,7 @@ class TestCachedStory:
         assert 25.0 in cached_story(RUN).snow[tomorrow].values()
         found.resorts_hit = 7
         found.save()
-        assert cached_story(RUN).countries[0].candidates[0].resorts_hit == 7
+        assert cached_story(RUN).storms[0].resorts_hit == 7
 
     def test_a_newer_run_refreshes_the_arrows(self, build_run: BuildRun) -> None:
         """An older run's cached story learns of the run after it."""

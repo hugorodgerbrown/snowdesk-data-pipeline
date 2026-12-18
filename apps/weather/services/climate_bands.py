@@ -1,5 +1,5 @@
 """
-apps/weather/services/climate_bands.py — Which climate band an avalanche region is in (SNOW-1690).
+apps/weather/services/climate_bands.py — an avalanche region's climate band (SNOW-1690).
 
 The weather page tells each day by **climate band**, not by country: the
 Northern Alps (outer ranges facing north and west, where a north-westerly

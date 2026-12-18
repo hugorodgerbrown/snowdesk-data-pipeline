@@ -1,8 +1,9 @@
 """
-apps/weather_site — the staff storm page at weather.snowdesk.info (SNOW-1655).
+apps/weather_site — the staff weather page at weather.snowdesk.info (SNOW-1655).
 
-One page: the latest storm grid run as a map of forecast snow, and each
-country's storm told in words, day by day, by fixed sentence rules. Staff
+One page: the latest weather grid run as a map of forecast snow, and each
+climate band's week told in words, day by day, by fixed sentence rules
+(SNOW-1690). Staff
 only; anyone else gets the not-found page. It owns no table: it reads
 ``GridPoint``, ``ForecastRecord`` and ``StormCandidate`` from
 ``apps.weather`` and the region outlines from ``apps.regions``.

@@ -1,29 +1,78 @@
 """
-tests/weather_site/conftest.py — a storm grid run to tell (SNOW-1655).
+tests/weather_site/conftest.py — a weather grid run to tell (SNOW-1655, SNOW-1690).
 
 ``build_run`` writes a small run: grid points in two countries, seven days
 of records, and the storms the detector would have found, so the page and
 its services have something real-shaped to read.
+
+``band_regions`` lays three avalanche regions side by side, one per
+climate band, each a strip of longitude: a point's band comes from the
+region holding it, as in a real run. ``build_run`` places its points in
+the strip of the band it is asked for (``band``), or outside every region
+(``OUTSIDE``).
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 from collections.abc import Callable, Sequence
 
 import pytest
 from django.core.cache import cache
 
+from apps.regions.models import MicroRegion
 from apps.weather.models import GridPoint, StormCandidate
+from apps.weather.services.climate_bands import INNER, NORTH, SOUTH
 from tests.factories import (
     ForecastRecordFactory,
     GridPointFactory,
+    MicroRegionFactory,
     StormCandidateFactory,
 )
 
 RUN = dt.date(2026, 12, 10)
 
 BuildRun = Callable[..., list[GridPoint]]
+
+# Somewhere in no avalanche region.
+OUTSIDE = "outside"
+
+# Each band's strip of longitude starts here; points sit 0.2° into it. The
+# strips stay clear of the 8–9° E squares the page tests draw outlines with.
+STRIP_WEST: dict[str, float] = {NORTH: 6.8, INNER: 10.0, SOUTH: 11.0, OUTSIDE: 13.0}
+
+# Each band's region, by a code band_for places in it.
+BAND_REGION_IDS: dict[str, str] = {
+    NORTH: "CH-1201",
+    INNER: "CH-4201",
+    SOUTH: "CH-6201",
+}
+
+# Spreads points along a strip, so no two builds' points collide.
+_NUDGE = itertools.count()
+
+
+def strip(west: float) -> dict[str, object]:
+    """Return a GeoJSON polygon 0.6° wide from ``west``, 45–48.5° N."""
+    east = west + 0.6
+    return {
+        "type": "Polygon",
+        "coordinates": [
+            [[west, 45.0], [east, 45.0], [east, 48.5], [west, 48.5], [west, 45.0]]
+        ],
+    }
+
+
+@pytest.fixture
+def band_regions(db: None) -> dict[str, MicroRegion]:
+    """Return one avalanche region per climate band, side by side."""
+    return {
+        band: MicroRegionFactory.create(
+            region_id=region_id, boundary=strip(STRIP_WEST[band])
+        )
+        for band, region_id in BAND_REGION_IDS.items()
+    }
 
 
 @pytest.fixture(autouse=True)
@@ -33,20 +82,22 @@ def _empty_cache() -> None:
 
 
 @pytest.fixture
-def build_run() -> BuildRun:
+def build_run(band_regions: dict[str, MicroRegion]) -> BuildRun:
     """Return a builder for one run's grid records.
 
     The builder takes ``snow``: per day offset (0-6), the snowfall at each
     point; plus optional per-day ``freezing``, ``temperature``, ``gust``,
     ``rain``, ``temperature_max`` and ``freezing_max`` (one value for every
     point; SNOW-1664 the last two), per-day 700 hPa ``wind`` as
-    ``(direction, speed)``, ``country`` and ``run``.
+    ``(direction, speed)``, ``country``, ``band`` (the Northern Alps by
+    default, or ``OUTSIDE``; SNOW-1690) and ``run``.
     """
 
     def build(
         snow: dict[int, Sequence[float | None]],
         *,
         country: str = "CH",
+        band: str = NORTH,
         run: dt.date = RUN,
         freezing: dict[int, float | None] | None = None,
         temperature: dict[int, float | None] | None = None,
@@ -60,7 +111,10 @@ def build_run() -> BuildRun:
         width = max(len(values) for values in snow.values())
         grid = points or [
             GridPointFactory.create(
-                country=country, latitude=46.5 + n * 0.05, elevation_m=2250.0
+                country=country,
+                latitude=46.5 + n * 0.05,
+                longitude=round(STRIP_WEST[band] + 0.2 + next(_NUDGE) * 0.0001, 4),
+                elevation_m=2250.0,
             )
             for n in range(width)
         ]

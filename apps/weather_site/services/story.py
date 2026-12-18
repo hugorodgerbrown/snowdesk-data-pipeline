@@ -1,18 +1,30 @@
 """
-apps/weather_site/services/story.py — one storm grid run, summarised (SNOW-1655).
+apps/weather_site/services/story.py — one weather grid run, summarised (SNOW-1690).
 
 ``load_story`` reads one grid run — every grid point's live ``ForecastRecord``
 for the run's seven days — and that run's ``StormCandidate`` rows, and
 reduces them to what the page draws and the narrative rules read:
 
-* per point, its position and each day's snowfall (the map);
-* per country and day, a ``DaySummary``: the middle and top-tenth
-  snowfall, the median lowest freezing level, overnight low and gusts, the
+* per point, its position, its climate band and each day's snowfall (the
+  map);
+* per climate band and day (SNOW-1690), a ``DaySummary``: the middle and
+  top-tenth snowfall, the share of points forecast ``STORM_POINT_SNOW_CM``
+  or more, the median lowest freezing level, overnight low and gusts, the
   median high and highest freezing level (SNOW-1664), and the share of
   points where it rains;
-* per country, its storms, and across the first storm's days each point's
-  total, its middle and top tenth, and the snowiest point with the
-  avalanche region it lies in.
+* per band, the week's total at each point (middle and top tenth), and
+  the storms that fell on it;
+* every storm in the run, once, in the order the page names them.
+
+**Bands, not countries** (SNOW-1690). A point's band is its avalanche
+region's (``apps.weather.services.climate_bands``), found for every point
+at once with ``regions_for_points``. A point outside every region is in no
+band and in no card, though it is still on the map. Storms are still found
+per country; a storm **falls on** a band when, on one of its own days, a
+point of its own country in that band is forecast ``STORM_POINT_SNOW_CM``
+or more. Snow in another country, or outside the storm's days, never
+attaches it, so two countries' storms on one band are told as what they
+are, and a storm spanning two bands is still one storm in ``Story.storms``.
 
 A run counts as complete when its lead-1 records cover ``COMPLETE_SHARE``
 of the grid. The page defaults to the latest complete run, so a run still
@@ -47,8 +59,9 @@ from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, Max
 
-from apps.regions.services.point_match import region_for_point
+from apps.regions.services.point_match import regions_for_points
 from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
+from apps.weather.services import climate_bands
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +87,7 @@ RAIN_MM = 1.0
 # grid points are forecast STORM_POINT_SNOW_CM or more; else over the grid.
 SNOWING_MIN_POINTS = 10
 
-# Switzerland always gets a card, and comes first.
+# Switzerland's storm comes first on a tie.
 HOME_COUNTRY = "CH"
 
 COUNTRY_NAMES: dict[str, str] = {
@@ -90,12 +103,13 @@ COUNTRY_NAMES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class Point:
-    """One grid point: where it is."""
+    """One grid point: where it is, and its climate band (None: in no region)."""
 
     latitude: float
     longitude: float
     elevation_m: float
     country: str
+    band: str | None = None
 
 
 @dataclass(frozen=True)
@@ -148,10 +162,12 @@ def prevailing_wind(samples: Iterable[tuple[float, float]]) -> Wind | None:
 
 @dataclass(frozen=True)
 class DaySummary:
-    """One country's day: what the narrative reads.
+    """One climate band's day: what the narrative reads.
 
     Snow figures are in cm, levels in metres, temperatures in °C, gusts in
-    km/h. ``None`` means no point had the figure.
+    km/h. ``None`` means no point had the figure. ``snowing_share`` is the
+    share of points with a snowfall reading forecast
+    ``STORM_POINT_SNOW_CM`` or more.
     """
 
     day: dt.date
@@ -164,34 +180,28 @@ class DaySummary:
     rain_share: float
     temperature_max_c: float | None = None
     freezing_max_m: float | None = None
-
-
-@dataclass(frozen=True)
-class Snowiest:
-    """The point with the most snow across a storm, and where it is."""
-
-    total_cm: float
-    latitude: float
-    longitude: float
-    region: str | None
+    snowing_share: float | None = None
 
 
 @dataclass
-class CountryStory:
-    """One country's seven days and storms in one run."""
+class BandStory:
+    """One climate band's seven days in one run, and the storms that fell on it.
 
-    country: str
+    ``total_mid`` and ``total_top`` are the middle and top tenth of each
+    point's snow over the run's days.
+    """
+
+    band: str
     name: str
     days: list[DaySummary]
-    candidates: list[StormCandidate] = field(default_factory=list)
+    storms: list[StormCandidate] = field(default_factory=list)
     total_mid: float | None = None
     total_top: float | None = None
-    snowiest: Snowiest | None = None
 
     @property
     def storm(self) -> StormCandidate | None:
-        """Return the country's earliest storm, or None."""
-        return self.candidates[0] if self.candidates else None
+        """Return the earliest storm that fell on the band, or None."""
+        return self.storms[0] if self.storms else None
 
 
 @dataclass
@@ -203,26 +213,20 @@ class Story:
     days: list[dt.date]
     points: dict[int, Point]
     snow: dict[dt.date, dict[int, float]]
-    countries: list[CountryStory]
+    bands: list[BandStory]
+    storms: list[StormCandidate] = field(default_factory=list)
     wind: dict[dt.date, Wind] = field(default_factory=dict)
 
     @property
-    def candidates(self) -> list[StormCandidate]:
-        """Return every storm in the run, earliest first, CH first on a tie."""
-        found = [c for story in self.countries for c in story.candidates]
-        return sorted(found, key=_storm_order)
-
-    @property
     def lead(self) -> StormCandidate | None:
-        """Return the storm the title names, or None."""
-        found = self.candidates
-        return found[0] if found else None
+        """Return the run's first storm, or None."""
+        return self.storms[0] if self.storms else None
 
     @property
     def region_days(self) -> dict[str, set[dt.date]]:
         """Return each storm region's code and the days of the storms that name it."""
         found: dict[str, set[dt.date]] = defaultdict(set)
-        for candidate in self.candidates:
+        for candidate in self.storms:
             days = _storm_days(candidate)
             for region in candidate.regions or []:
                 if region.get("region_id"):
@@ -231,7 +235,7 @@ class Story:
 
     def storms_on(self, day: dt.date) -> list[StormCandidate]:
         """Return the storms whose days include ``day``, in title order."""
-        return [c for c in self.candidates if c.first_day <= day <= c.last_day]
+        return [c for c in self.storms if c.first_day <= day <= c.last_day]
 
     def opening_day(self) -> dt.date | None:
         """Return the day the map opens on: the first storm day, else tomorrow."""
@@ -324,7 +328,7 @@ def latest_complete_run() -> dt.date | None:
 
 
 def summarise_day(day: dt.date, rows: list[tuple[Point, ForecastRecord]]) -> DaySummary:
-    """Return one country's ``DaySummary`` from its points' records that day.
+    """Return one band's ``DaySummary`` from its points' records that day.
 
     Args:
         day: The day.
@@ -352,6 +356,8 @@ def summarise_day(day: dt.date, rows: list[tuple[Point, ForecastRecord]]) -> Day
         if r.rain_mm is not None and r.freezing_level_min_m is not None
     ]
     raining = sum(judged)
+    threshold = settings.STORM_POINT_SNOW_CM
+    snowing = sum(cm >= threshold for cm in snow)
     return DaySummary(
         day=day,
         points=len(rows),
@@ -363,86 +369,135 @@ def summarise_day(day: dt.date, rows: list[tuple[Point, ForecastRecord]]) -> Day
         rain_share=raining / len(judged) if judged else 0.0,
         temperature_max_c=quantile(highs, 0.5),
         freezing_max_m=quantile(top_levels, 0.5),
+        snowing_share=snowing / len(snow) if snow else None,
     )
 
 
-def _storm_totals(
-    story: CountryStory,
+def _week_totals(
+    story: BandStory,
     points: dict[int, Point],
     snow: dict[dt.date, dict[int, float]],
 ) -> None:
-    """Fill a country's totals across its first storm's days, in place.
+    """Fill a band's week totals, the middle and top tenth of its points', in place.
 
     Args:
-        story: The country, with its candidates.
+        story: The band.
         points: Every grid point by pk.
         snow: Each day's snowfall by point pk.
 
     """
-    storm = story.storm
-    if storm is None:
-        return
-    days = [
-        storm.first_day + dt.timedelta(days=n)
-        for n in range((storm.last_day - storm.first_day).days + 1)
-    ]
     totals: dict[int, float] = defaultdict(float)
-    for day in days:
-        for pk, cm in snow.get(day, {}).items():
-            if points[pk].country == story.country:
+    for by_point in snow.values():
+        for pk, cm in by_point.items():
+            if points[pk].band == story.band:
                 totals[pk] += cm
-    if not totals:
-        return
     values = list(totals.values())
     story.total_mid = quantile(values, 0.5)
     story.total_top = quantile(values, 0.9)
-    top_pk = max(totals, key=lambda pk: (totals[pk], -pk))
-    top = points[top_pk]
-    region = region_for_point(top.latitude, top.longitude)
-    story.snowiest = Snowiest(
-        total_cm=totals[top_pk],
-        latitude=top.latitude,
-        longitude=top.longitude,
-        region=region.name if region is not None else None,
+
+
+def _bands_by_point(grid_points: dict[int, GridPoint]) -> dict[int, str | None]:
+    """Return each grid point's climate band, from its avalanche region.
+
+    One lookup for every point (``regions_for_points`` reads the regions
+    once), not a query per point.
+
+    Args:
+        grid_points: The run's grid points by pk.
+
+    Returns:
+        Each pk's band; None for a point outside every region, or in a
+        region with no band.
+
+    """
+    pks = list(grid_points)
+    regions = regions_for_points(
+        [(grid_points[pk].latitude, grid_points[pk].longitude) for pk in pks]
     )
+    return {
+        pk: climate_bands.band_for(region.region_id) if region is not None else None
+        for pk, region in zip(pks, regions, strict=True)
+    }
 
 
-ByCountry = dict[str, dict[dt.date, list[tuple[Point, ForecastRecord]]]]
+ByBand = dict[str, dict[dt.date, list[tuple[Point, ForecastRecord]]]]
 
 
 def _read_records(
-    records: Iterable[ForecastRecord],
-) -> tuple[dict[int, Point], dict[dt.date, dict[int, float]], ByCountry]:
-    """Return the run's points, each day's snow by point, and rows by country.
+    records: list[ForecastRecord],
+) -> tuple[dict[int, Point], dict[dt.date, dict[int, float]], ByBand]:
+    """Return the run's points, each day's snow by point, and rows by band.
 
     Args:
         records: The run's grid records, their grid points selected.
 
     Returns:
-        ``(points, snow, by_country)``.
+        ``(points, snow, by_band)``. A point in no band is in ``points``
+        and ``snow`` (the map) but not in ``by_band``.
 
     """
-    points: dict[int, Point] = {}
+    grid_points = {
+        record.grid_point.pk: record.grid_point
+        for record in records
+        if record.grid_point is not None
+    }
+    bands = _bands_by_point(grid_points)
+    points = {
+        pk: Point(
+            grid_point.latitude,
+            grid_point.longitude,
+            grid_point.elevation_m,
+            grid_point.country,
+            bands[pk],
+        )
+        for pk, grid_point in grid_points.items()
+    }
     snow: dict[dt.date, dict[int, float]] = defaultdict(dict)
-    by_country: ByCountry = defaultdict(lambda: defaultdict(list))
+    by_band: ByBand = defaultdict(lambda: defaultdict(list))
     for record in records:
-        grid_point = record.grid_point
-        if grid_point is None:  # filtered out by the caller; narrows the type
+        if record.grid_point_id is None:  # filtered out by the caller
             continue
-        point = points.get(grid_point.pk)
-        if point is None:
-            point = Point(
-                grid_point.latitude,
-                grid_point.longitude,
-                grid_point.elevation_m,
-                grid_point.country,
-            )
-            points[grid_point.pk] = point
+        point = points[record.grid_point_id]
         if record.snowfall_cm is not None:
-            snow[record.observed_on][grid_point.pk] = record.snowfall_cm
-        if grid_point.country:
-            by_country[grid_point.country][record.observed_on].append((point, record))
-    return points, dict(snow), by_country
+            snow[record.observed_on][record.grid_point_id] = record.snowfall_cm
+        if point.band is not None:
+            by_band[point.band][record.observed_on].append((point, record))
+    return points, dict(snow), by_band
+
+
+def _fell_on(
+    storms: list[StormCandidate],
+    points: dict[int, Point],
+    snow: dict[dt.date, dict[int, float]],
+) -> dict[str, list[StormCandidate]]:
+    """Return the storms that fell on each band, in the page's order.
+
+    A storm falls on a band when, on one of its days, a point of its own
+    country in that band is forecast ``STORM_POINT_SNOW_CM`` or more.
+
+    Args:
+        storms: The run's storms, in order.
+        points: Every grid point by pk.
+        snow: Each day's snowfall by point pk.
+
+    Returns:
+        Each band's storms; a band no storm fell on is left out.
+
+    """
+    threshold = settings.STORM_POINT_SNOW_CM
+    snowed: set[tuple[str, str, dt.date]] = set()
+    for day, by_point in snow.items():
+        for pk, cm in by_point.items():
+            point = points[pk]
+            if cm >= threshold and point.band is not None:
+                snowed.add((point.country, point.band, day))
+    found: dict[str, list[StormCandidate]] = defaultdict(list)
+    for storm in storms:
+        days = _storm_days(storm)
+        for band in climate_bands.BANDS:
+            if any((storm.country, band, day) in snowed for day in days):
+                found[band].append(storm)
+    return dict(found)
 
 
 def _prevailing_by_day(records: Iterable[ForecastRecord]) -> dict[dt.date, Wind]:
@@ -493,7 +548,7 @@ def load_story(run: dt.date | None = None) -> Story:
     runs = list_runs()
     run = run or latest_complete_run()
     if run is None:
-        return Story(run=None, runs=runs, days=[], points={}, snow={}, countries=[])
+        return Story(run=None, runs=runs, days=[], points={}, snow={}, bands=[])
     days = [run + dt.timedelta(days=n) for n in range(DAYS)]
     records = list(
         ForecastRecord.objects.filter(
@@ -504,36 +559,32 @@ def load_story(run: dt.date | None = None) -> Story:
         ).select_related("grid_point")
     )
 
-    points, snow, by_country = _read_records(records)
+    points, snow, by_band = _read_records(records)
     wind = _prevailing_by_day(records)
-
-    candidates: dict[str, list[StormCandidate]] = defaultdict(list)
-    for candidate in StormCandidate.objects.filter(forecast_on=run).order_by(
-        "country", "first_day"
-    ):
-        candidates[candidate.country].append(candidate)
-
-    shown = sorted(
-        {HOME_COUNTRY, *candidates},
-        key=lambda code: (code != HOME_COUNTRY, code),
+    storms = sorted(
+        StormCandidate.objects.filter(forecast_on=run).order_by("country", "first_day"),
+        key=_storm_order,
     )
-    countries: list[CountryStory] = []
-    for code in shown:
-        story = CountryStory(
-            country=code,
-            name=COUNTRY_NAMES.get(code, code),
-            days=[summarise_day(day, by_country[code].get(day, [])) for day in days],
-            candidates=candidates.get(code, []),
+    fell_on = _fell_on(storms, points, snow)
+
+    bands: list[BandStory] = []
+    for band in climate_bands.BANDS:
+        story = BandStory(
+            band=band,
+            name=climate_bands.BAND_NAMES[band],
+            days=[summarise_day(day, by_band[band].get(day, [])) for day in days],
+            storms=fell_on.get(band, []),
         )
-        _storm_totals(story, points, snow)
-        countries.append(story)
+        _week_totals(story, points, snow)
+        bands.append(story)
     return Story(
         run=run,
         runs=runs,
         days=days,
         points=points,
         snow=snow,
-        countries=countries,
+        bands=bands,
+        storms=storms,
         wind=wind,
     )
 
@@ -561,7 +612,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     key = ":".join(
         str(part)
         for part in (
-            "storm-story:v3",
+            "weather-story:v4",
             run.isoformat(),
             records["n"],
             records["latest"] and records["latest"].isoformat(),
@@ -575,5 +626,5 @@ def cached_story(run: dt.date | None = None) -> Story:
         return hit
     story = load_story(run)
     cache.set(key, story, STORY_CACHE_SECONDS)
-    logger.debug("Built storm story for run %s", run)
+    logger.debug("Built weather story for run %s", run)
     return story

@@ -1,8 +1,12 @@
 """
-tests/weather_site/test_narrative.py — the fixed sentence rules (SNOW-1655).
+tests/weather_site/test_narrative.py — the fixed sentence rules (SNOW-1655, SNOW-1690).
 
 Amount labels, day sentences, the lead paragraph and each day's heading.
 SNOW-1664: the warm-up after a storm, in its day's line and the lead.
+SNOW-1690: a band's lead tells its week, weather first; a storm is named
+on the day lines it falls on, once however many storms share the pattern;
+the share of points at the storm threshold; and the heading of a day with
+no storm says where it snows, by band, or that it is dry.
 """
 
 from __future__ import annotations
@@ -12,8 +16,9 @@ import datetime as dt
 import pytest
 
 from apps.weather.models import StormCandidate
+from apps.weather.services.climate_bands import BAND_NAMES, BANDS, INNER, NORTH, SOUTH
 from apps.weather_site.services import narrative
-from apps.weather_site.services.story import CountryStory, DaySummary, Snowiest, Story
+from apps.weather_site.services.story import BandStory, DaySummary, Story
 from tests.factories import StormCandidateFactory
 
 RUN = dt.date(2026, 12, 10)
@@ -32,6 +37,7 @@ def _day(
     rain: float = 0.0,
     high: float | None = -1.0,
     freezing_max: float | None = 2000.0,
+    share: float | None = None,
 ) -> DaySummary:
     """Return a day summary ``offset`` days after the run."""
     return DaySummary(
@@ -45,12 +51,31 @@ def _day(
         rain_share=rain,
         temperature_max_c=high,
         freezing_max_m=freezing_max,
+        snowing_share=share,
     )
 
 
 def _week(**overrides: DaySummary) -> list[DaySummary]:
     """Return seven quiet days, with some replaced by ``d0``…``d6``."""
     return [overrides.get(f"d{n}", _day(n)) for n in range(7)]
+
+
+def _band(
+    days: list[DaySummary], *storms: StormCandidate, band: str = NORTH
+) -> BandStory:
+    """Return a band's story with these days and storms."""
+    return BandStory(band=band, name=BAND_NAMES[band], days=days, storms=list(storms))
+
+
+def _storm(**kwargs: object) -> StormCandidate:
+    """Return a storm in the run, Fri-Sat by default."""
+    values: dict[str, object] = {
+        "forecast_on": RUN,
+        "first_day": RUN + dt.timedelta(days=1),
+        "last_day": RUN + dt.timedelta(days=2),
+    }
+    values.update(kwargs)
+    return StormCandidateFactory.create(**values)
 
 
 @pytest.mark.parametrize(
@@ -85,12 +110,11 @@ def test_number_formats() -> None:
 
 
 class TestDayText:
-    """day_lines: one or two short sentences per day."""
+    """day_lines: a few short sentences per day."""
 
-    def _lines(self, days: list[DaySummary]) -> list[str]:
-        """Return each day's text for a country with these days."""
-        story = CountryStory(country="CH", name="Switzerland", days=days)
-        return [line.text for line in narrative.day_lines(story)]
+    def _lines(self, days: list[DaySummary], *storms: StormCandidate) -> list[str]:
+        """Return each day's text for a band with these days and storms."""
+        return [line.text for line in narrative.day_lines(_band(days, *storms))]
 
     def test_first_day_gives_the_freezing_level(self) -> None:
         """Day one always says where the freezing level is."""
@@ -141,155 +165,196 @@ class TestDayText:
             self._lines(_week(d6=_day(6, points=0)))[6] == "No forecast for this day."
         )
 
+    def test_the_share_of_points_at_the_threshold(self) -> None:
+        """A snowy day says how many points reach 10 cm; none, nothing."""
+        lines = self._lines(
+            _week(
+                d1=_day(1, 10.0, 25.0, share=0.4),
+                d2=_day(2, 1.0, 4.0, share=0.0),
+                d3=_day(3, 1.0, 4.0, share=0.001),
+            )
+        )
+        assert lines[1] == "Heaviest day. 40% of points ≥10 cm."
+        assert "points" not in lines[2]
+        assert "1% of points ≥10 cm." in lines[3]
+
+    def test_the_share_alone_is_said(self) -> None:
+        """A line with only the share says it, not 'No big change'."""
+        days = [_day(n, freezing=None, temp=None, gust=None) for n in range(7)]
+        days[3] = _day(3, 0.0, 1.0, freezing=None, temp=None, gust=None, share=0.1)
+        assert self._lines(days)[3] == "10% of points ≥10 cm."
+
+    @pytest.mark.django_db
+    def test_a_storm_is_named_on_its_days(self) -> None:
+        """Its pattern opens each of its day lines, and no other."""
+        lines = self._lines(
+            _week(d1=_day(1, 10.0, 25.0), d2=_day(2, 20.0, 40.0)),
+            _storm(pattern=StormCandidate.Pattern.SUEDSTAU),
+        )
+        assert lines[1].startswith("Südstau. Snow starts.")
+        assert lines[2].startswith("Südstau. Heaviest day.")
+        assert not any("Südstau" in line for line in (lines[0], *lines[3:]))
+
+    @pytest.mark.django_db
+    def test_overlapping_storms_of_one_pattern_are_named_once(self) -> None:
+        """Two countries' Nordstau on one band reads as one Nordstau."""
+        lines = self._lines(
+            _week(d1=_day(1, 10.0, 25.0)),
+            _storm(),
+            _storm(country="AT", last_day=RUN + dt.timedelta(days=1)),
+        )
+        assert lines[1].startswith("Nordstau. Heaviest day.")
+        assert lines[1].count("Nordstau") == 1
+
+    @pytest.mark.django_db
+    def test_overlapping_storms_of_two_patterns_are_joined(self) -> None:
+        """Two patterns on one day are both named, once each."""
+        lines = self._lines(
+            _week(d1=_day(1, 10.0, 25.0)),
+            _storm(),
+            _storm(country="IT", pattern=StormCandidate.Pattern.OTHER),
+        )
+        assert lines[1].startswith("Nordstau and Storm. ")
+
 
 @pytest.mark.django_db
 class TestLead:
-    """lead: the card's opening paragraph."""
+    """lead: the card's opening paragraph, the band's week (SNOW-1690)."""
 
-    def _story(self, *candidates: StormCandidate) -> CountryStory:
-        """Return a Swiss story snowing Fri-Sat, peaking Sat."""
-        return CountryStory(
-            country="CH",
-            name="Switzerland",
-            days=_week(d1=_day(1, 10.0, 25.0), d2=_day(2, 15.0, 30.0)),
-            candidates=list(candidates),
-            total_mid=23.0,
-            total_top=52.0,
-            snowiest=Snowiest(78.0, 46.87, 9.01, "Glarus Süd"),
+    def _snowy(self) -> list[DaySummary]:
+        """Return a week snowing Friday and Saturday, peaking Saturday."""
+        return _week(d1=_day(1, 10.0, 25.0), d2=_day(2, 15.0, 30.0))
+
+    def test_tells_the_week(self) -> None:
+        """Snowiest day, the week's total, the dry spell and the freezing level."""
+        story = _band(self._snowy())
+        story.total_mid, story.total_top = 23.0, 52.0
+        assert narrative.lead(story) == (
+            "Snowiest on Saturday: 15–30 cm. 25–50 cm over the week. "
+            "Dry from Sunday on. Freezing level near 1,800 m all week."
         )
 
-    def _storm(self, **kwargs: object) -> StormCandidate:
-        """Return a storm in the run, Fri-Sat."""
-        values: dict[str, object] = {
-            "forecast_on": RUN,
-            "first_day": RUN + dt.timedelta(days=1),
-            "last_day": RUN + dt.timedelta(days=2),
-        }
-        values.update(kwargs)
-        return StormCandidateFactory.create(**values)
-
-    def test_nordstau(self) -> None:
-        """Opener, start and peak, total and the snowiest place."""
-        text = narrative.lead(self._story(self._storm()), RUN)
-        assert text == (
-            "A northwest wind is driving snow into the northern Alps. "
-            "It starts tomorrow and peaks on Saturday. "
-            "25–50 cm by Saturday night at 2,000 m, up to 80 cm around Glarus Süd."
-        )
-
-    @pytest.mark.parametrize(
-        ("pattern", "opener"),
-        [
-            (StormCandidate.Pattern.SUEDSTAU, "A south wind"),
-            (StormCandidate.Pattern.WESTLAGE, "A westerly flow"),
-            (StormCandidate.Pattern.COLD_FRONT, "A cold front"),
-            (StormCandidate.Pattern.OTHER, "Snow is falling widely."),
-        ],
-    )
-    def test_each_pattern_opens_its_own_way(self, pattern: str, opener: str) -> None:
-        """The opener follows the storm's pattern."""
-        text = narrative.lead(self._story(self._storm(pattern=pattern)), RUN)
-        assert text.startswith(opener)
-
-    def test_a_storm_starting_today_on_its_peak(self) -> None:
-        """Starts today; a one-day storm has no separate peak."""
-        story = self._story(
-            self._storm(first_day=RUN, last_day=RUN),
-        )
-        story.days = _week(d0=_day(0, 10.0, 25.0))
-        assert "It starts today." in narrative.lead(story, RUN)
-
-    def test_later_storms_add_a_round(self) -> None:
-        """A second window in the same run is one more sentence."""
-        first = self._storm()
-        later = self._storm(
+    @pytest.mark.django_db
+    def test_a_storm_does_not_frame_it(self) -> None:
+        """With storms on the band the lead still tells the weather."""
+        later = _storm(
             first_day=RUN + dt.timedelta(days=4), last_day=RUN + dt.timedelta(days=4)
         )
-        assert narrative.lead(self._story(first, later), RUN).endswith(
-            "Another round on Monday."
-        )
+        story = _band(self._snowy(), _storm(), later)
+        text = narrative.lead(story)
+        assert text.startswith("Snowiest on Saturday: 15–30 cm.")
+        assert "Nordstau" not in text and "storm" not in text.lower()
+        assert "Another round" not in text
 
-    def test_no_snowiest_place_beyond_the_top_tenth(self) -> None:
-        """The 'up to' clause needs a point above the top tenth."""
-        story = self._story(self._storm())
-        story.snowiest = Snowiest(50.0, 46.0, 8.0, None)
-        assert "up to" not in narrative.lead(story, RUN)
+    def test_one_snowy_day_has_no_week_total(self) -> None:
+        """The total is said only when it snows on more than one day."""
+        story = _band(_week(d2=_day(2, 15.0, 30.0)))
+        story.total_mid, story.total_top = 15.0, 30.0
+        assert "over the week" not in narrative.lead(story)
+        story.days = _week(d1=_day(1, 0.0, 3.0), d2=_day(2, 15.0, 30.0))
+        story.total_mid, story.total_top = 0.2, 4.0
+        assert "Up to 4 cm over the week." in narrative.lead(story)
 
-    def test_a_storm_later_in_the_week(self) -> None:
-        """A storm three days out starts on its weekday."""
-        story = self._story(
-            self._storm(
-                first_day=RUN + dt.timedelta(days=3),
-                last_day=RUN + dt.timedelta(days=3),
-            )
+    def test_a_dry_spell_mid_week(self) -> None:
+        """The longest dry run, with its first and last day."""
+        days = _week(
+            d0=_day(0, 5.0, 10.0),
+            d4=_day(4, 5.0, 10.0),
+            d5=_day(5, 2.0, 6.0),
+            d6=_day(6, 2.0, 6.0),
         )
-        story.total_mid = story.total_top = None
-        assert narrative.lead(story, RUN).endswith("It starts on Sunday.")
+        assert "Dry from Friday to Sunday." in narrative.lead(_band(days))
 
-    def test_no_storm(self) -> None:
-        """Without a storm the lead names the snowiest day, or says dry."""
-        story = self._story()
-        assert narrative.lead(story, RUN) == (
-            "No storm in the next four days. The most snow falls on Saturday: 15–30 cm."
+    def test_no_snow(self) -> None:
+        """A dry week says so; an unknown day narrows the claim; no data at all."""
+        assert narrative.lead(_band(_week())) == (
+            "No snow worth the name this week. Freezing level near 1,800 m all week."
         )
-        story.days = _week()
-        assert narrative.lead(story, RUN) == (
-            "No storm in the next four days, and no snow worth the name."
+        unknown = _week(d3=_day(3, None, None))
+        assert narrative.lead(_band(unknown)).startswith(
+            "No snow worth the name on the days forecast."
         )
-        # A day of unknown snowfall: no claim that it stays dry.
-        story.days = _week(d3=_day(3, None, None))
-        assert narrative.lead(story, RUN) == "No storm in the next four days."
+        empty = [_day(n, points=0) for n in range(7)]
+        assert narrative.lead(_band(empty)) == "No forecast for these days."
+
+    @pytest.mark.parametrize(
+        ("levels", "sentence"),
+        [
+            (
+                [2000.0, 1900.0, 1700.0, 1600.0, 1500.0, 1400.0, 1200.0],
+                "Freezing level falls from 2,000 m to 1,200 m.",
+            ),
+            (
+                [1200.0, 1300.0, 1500.0, 1600.0, 1700.0, 1900.0, 2000.0],
+                "Freezing level rises from 1,200 m to 2,000 m.",
+            ),
+            (
+                [1800.0, 1600.0, 1200.0, 1500.0, 1800.0, 1800.0, 1800.0],
+                "Freezing level down to 1,200 m on Saturday.",
+            ),
+            ([None] * 7, None),
+        ],
+    )
+    def test_the_freezing_level_over_the_week(
+        self, levels: list[float | None], sentence: str | None
+    ) -> None:
+        """Falls, rises, dips, or is left out when unknown."""
+        days = [_day(n, freezing=level) for n, level in enumerate(levels)]
+        text = narrative.lead(_band(days))
+        if sentence is None:
+            assert "Freezing level" not in text
+        else:
+            assert text.endswith(sentence)
 
     def test_unknown_snowfall_after_snow_is_not_clearing(self) -> None:
         """A day with no snowfall readings is not announced as clearing."""
-        lines = [
-            line.text
-            for line in narrative.day_lines(
-                CountryStory(
-                    country="CH",
-                    name="Switzerland",
-                    days=_week(d1=_day(1, 10.0, 25.0), d2=_day(2, None, None)),
-                    candidates=[],
-                )
-            )
-        ]
+        story = _band(_week(d1=_day(1, 10.0, 25.0), d2=_day(2, None, None)))
+        lines = [line.text for line in narrative.day_lines(story)]
         assert "Clearing." not in lines[2]
 
-    def _run(self, *storms: StormCandidate) -> Story:
-        """Return a run holding ``storms``, one card per country."""
-        countries = sorted({each.country for each in storms}) or ["CH"]
+
+@pytest.mark.django_db
+class TestDayTitle:
+    """day_title: the heading for each day of the run."""
+
+    def _run(self, *storms: StormCandidate, **snowy: list[int]) -> Story:
+        """Return a run holding ``storms``, its bands snowing on ``snowy`` days.
+
+        ``snowy`` maps a band to the day offsets it snows on; every other
+        band-day is dry.
+        """
+        bands = [
+            _band(
+                _week(**{f"d{n}": _day(n, 10.0, 25.0) for n in snowy.get(band, [])}),
+                band=band,
+            )
+            for band in BANDS
+        ]
         return Story(
             run=RUN,
             runs=[RUN],
             days=[RUN + dt.timedelta(days=n) for n in range(7)],
             points={},
             snow={},
-            countries=[
-                CountryStory(
-                    country=code,
-                    name=code,
-                    days=[],
-                    candidates=[each for each in storms if each.country == code],
-                )
-                for code in countries
-            ],
+            bands=bands,
+            storms=list(storms),
         )
 
     def test_storm_labels_and_dates(self) -> None:
         """Pattern and dates; one day; 'Storm' for other."""
-        storm = self._storm()
+        storm = _storm()
         assert narrative.storm_label(storm) == "Nordstau"
         assert narrative.storm_dates(storm) == "Fri 11 – Sat 12 Dec"
-        one = self._storm(country="AT", last_day=RUN + dt.timedelta(days=1))
+        one = _storm(country="AT", last_day=RUN + dt.timedelta(days=1))
         assert narrative.storm_dates(one) == "Fri 11 Dec"
-        other = self._storm(country="FR", pattern=StormCandidate.Pattern.OTHER)
+        other = _storm(country="FR", pattern=StormCandidate.Pattern.OTHER)
         assert narrative.storm_label(other) == "Storm"
 
     def test_a_storm_day_names_its_storms(self) -> None:
         """Each storm on the day, by country and days; two patterns joined."""
-        swiss = self._storm()
-        italian = self._storm(country="IT", pattern=StormCandidate.Pattern.SUEDSTAU)
-        title = narrative.day_title(self._run(swiss, italian), FRIDAY)
+        swiss = _storm()
+        italian = _storm(country="IT", pattern=StormCandidate.Pattern.SUEDSTAU)
+        title = narrative.day_title(self._run(swiss, italian, north=[1]), FRIDAY)
         assert title.heading == "Nordstau and Südstau"
         assert title.storms == [
             narrative.StormPlace("Switzerland", "Fri 11 – Sat 12 Dec"),
@@ -297,32 +362,77 @@ class TestLead:
         ]
         assert title.note == ""
 
-    def test_a_day_before_a_storm_says_none_and_names_it(self) -> None:
-        """The run's own day is not read; it names the next storm."""
+    @pytest.mark.parametrize(
+        ("snowy", "heading"),
+        [
+            ({"south": [3]}, "Snow in the Southern Alps"),
+            ({"north": [3], "inner": [3]}, "Snow in the Northern and Inner Alps"),
+            (
+                {"north": [3], "inner": [3], "south": [3]},
+                "Snow in the Northern, Inner and Southern Alps",
+            ),
+            ({}, "Dry across the Alps"),
+        ],
+    )
+    def test_any_other_day_says_where_it_snows(
+        self, snowy: dict[str, list[int]], heading: str
+    ) -> None:
+        """Bands in order, north to south; no snow anywhere is dry."""
+        title = narrative.day_title(self._run(**snowy), RUN + dt.timedelta(days=3))
+        assert title.heading == heading
+        assert (title.storms, title.note) == ([], "")
+
+    def test_rain_and_no_data(self) -> None:
+        """Rain is not dry; a day with no readings anywhere is its date."""
+        story = self._run()
+        story.bands[1].days[3] = _day(3, 1.0, 3.0, rain=0.8)
+        assert narrative.day_title(story, RUN + dt.timedelta(days=3)).heading == (
+            "Rain in the Inner Alps"
+        )
+        for band in story.bands:
+            band.days[4] = _day(4, points=0)
+        assert narrative.day_title(story, RUN + dt.timedelta(days=4)).heading == (
+            "Mon 14 Dec"
+        )
+
+    def test_a_day_before_a_storm_names_it(self) -> None:
+        """Out of the detector's reach, and in it, the next storm is named."""
         story = self._run(
-            self._storm(
+            _storm(
                 first_day=RUN + dt.timedelta(days=3),
                 last_day=RUN + dt.timedelta(days=4),
-            )
+            ),
+            north=[0],
         )
         today = narrative.day_title(story, RUN)
-        assert today.heading == "Thu 10 Dec"
+        assert today.heading == "Snow in the Northern Alps"
         assert today.note == (
             "Storms are looked for one to four days ahead."
             " Next: Nordstau in Switzerland, Sun 13 – Mon 14 Dec."
         )
         friday = narrative.day_title(story, FRIDAY)
-        assert friday.heading == "No storm"
+        assert friday.heading == "Dry across the Alps"
         assert friday.storms == []
         assert friday.note.startswith("No storm this day. Next: Nordstau")
 
     def test_after_the_last_storm_names_none(self) -> None:
         """Beyond four days with no storm to come, only the reach is said."""
-        story = self._run(self._storm())
+        story = self._run(_storm())
         late = narrative.day_title(story, RUN + dt.timedelta(days=6))
-        assert late.heading == "Wed 16 Dec"
+        assert late.heading == "Dry across the Alps"
         assert late.note == "Storms are looked for one to four days ahead."
-        assert narrative.day_title(self._run(), FRIDAY).note == "No storm this day."
+
+    def test_a_run_with_no_storm_says_nothing_of_storms(self) -> None:
+        """No storm in the run: no note on any day."""
+        story = self._run(south=[2])
+        notes = {narrative.day_title(story, day).note for day in story.days}
+        assert notes == {""}
+
+    def test_the_band_names(self) -> None:
+        """Bands join in their order, the last with 'and'."""
+        names = [BAND_NAMES[INNER], BAND_NAMES[SOUTH]]
+        assert narrative._band_list(names) == "Inner and Southern Alps"
+        assert narrative._band_list([BAND_NAMES[NORTH]]) == "Northern Alps"
 
 
 @pytest.mark.django_db
@@ -339,17 +449,12 @@ class TestWarmUp:
             last_day=RUN + dt.timedelta(days=last),
         )
 
-    def _story(self, *candidates: StormCandidate, **days: DaySummary) -> CountryStory:
-        """Return a Swiss story snowing Fri-Sat, with days replaced by ``days``."""
+    def _story(self, *candidates: StormCandidate, **days: DaySummary) -> BandStory:
+        """Return a band snowing Fri-Sat, with days replaced by ``days``."""
         week = {"d1": _day(1, 10.0, 25.0), "d2": _day(2, 15.0, 30.0), **days}
-        return CountryStory(
-            country="CH",
-            name="Switzerland",
-            days=_week(**week),
-            candidates=list(candidates),
-        )
+        return _band(_week(**week), *candidates)
 
-    def _texts(self, story: CountryStory) -> list[str]:
+    def _texts(self, story: BandStory) -> list[str]:
         """Return each day's text."""
         return [line.text for line in narrative.day_lines(story)]
 
@@ -364,8 +469,8 @@ class TestWarmUp:
         texts = self._texts(story)
         assert texts[4] == self.MILD
         assert "Mild" not in texts[5]
-        assert narrative.lead(story, RUN).endswith(
-            "It starts tomorrow and peaks on Saturday. "
+        assert narrative.lead(story).endswith(
+            "Freezing level near 1,800 m all week. "
             "Turns mild on Monday: freezing level rises to about 2,800 m."
         )
 
@@ -379,16 +484,15 @@ class TestWarmUp:
         assert text == self.MILD
         assert "Milder" not in text
 
-    def test_comes_before_a_later_round(self) -> None:
-        """The warm-up sentence precedes the next storm's."""
+    def test_follows_the_bands_first_storm(self) -> None:
+        """A later storm on the band neither moves nor follows the warm-up."""
         story = self._story(
             self._storm(),
             self._storm(5, 5),
             d3=_day(3, high=0.0, freezing_max=2500.0),
         )
-        assert narrative.lead(story, RUN).endswith(
-            "Turns mild on Sunday: freezing level rises to about 2,500 m. "
-            "Another round on Tuesday."
+        assert narrative.lead(story).endswith(
+            "Turns mild on Sunday: freezing level rises to about 2,500 m."
         )
 
     @pytest.mark.parametrize(
@@ -405,7 +509,7 @@ class TestWarmUp:
         story = self._story(self._storm(), d3=mild)
         assert narrative.warm_up(story) is None
         assert "Mild:" not in self._texts(story)[3]
-        assert "Turns mild" not in narrative.lead(story, RUN)
+        assert "Turns mild" not in narrative.lead(story)
 
     def test_not_beyond_three_days(self) -> None:
         """Four days after the storm is too late."""
@@ -413,7 +517,7 @@ class TestWarmUp:
         assert narrative.warm_up(story) is None
 
     def test_not_without_a_storm(self) -> None:
-        """A country with no storm has no warm-up."""
+        """A band no storm fell on has no warm-up."""
         story = self._story(d3=_day(3, high=3.0, freezing_max=2800.0))
         assert narrative.warm_up(story) is None
         assert "Mild:" not in self._texts(story)[3]
@@ -432,7 +536,9 @@ class TestWarmUp:
         """With no warm-up every line reads as it did before."""
         story = self._story(self._storm())
         assert self._texts(story) == [
-            narrative.day_text(story.days, n, narrative.heaviest(story.days), None)
+            narrative.day_text(
+                story.days, n, narrative.heaviest(story.days), None, None, story.storms
+            )
             for n in range(7)
         ]
         assert self._texts(story)[3] == "Clearing."

@@ -1,9 +1,11 @@
 """
-tests/weather_site/test_views.py — the storm page on its host and at /storms/ (SNOW-1655).
+tests/weather_site/test_views.py — the weather page on its host and at /storms/ (SNOW-1655).
 
 Access, crawler controls, what the page says about a run, every day drawn
 into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), the map on
-the winter basemap (SNOW-1665), and staging's /storms/ path.
+the winter basemap (SNOW-1665), staging's /storms/ path, and SNOW-1690's
+three climate band cards, weather first, with "storm" said only where a
+storm is called out.
 """
 
 from __future__ import annotations
@@ -19,9 +21,11 @@ from django.conf import settings as django_settings
 from django.db import connection
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
+from apps.weather.services.climate_bands import INNER, SOUTH
 from tests.factories import AccountFactory, MicroRegionFactory, UserFactory
 from tests.weather_site.conftest import RUN, BuildRun, storm
 
@@ -48,7 +52,7 @@ def staff() -> Client:
 
 @pytest.fixture(autouse=True)
 def _weather_host() -> Iterator[None]:
-    """Serve the storm page on a test host."""
+    """Serve the weather page on a test host."""
     with _ON_HOST:
         yield
 
@@ -62,6 +66,14 @@ def _json_script(html: str, element_id: str) -> Any:
     )
     assert found is not None, element_id
     return json.loads(found.group(1))
+
+
+def _visible_main(html: str) -> str:
+    """Return the words a reader sees in the page's <main>: no tags, no scripts."""
+    main = html[html.index("<main") : html.index("</main>")]
+    main = re.sub(r"<script\b.*?</script>", " ", main, flags=re.DOTALL)
+    main = re.sub(r"<[^>]+>", " ", main)
+    return " ".join(main.split())
 
 
 def _csp_sources(response: Any, directive: str) -> set[str]:
@@ -133,7 +145,7 @@ class TestAccess:
         client = Client(HTTP_HOST="snowdesk.example.test")
         client.force_login(UserFactory.create())
         response = client.get("/")
-        assert b'data-testid="storm-title"' not in response.content
+        assert b'data-testid="day-heading"' not in response.content
 
 
 @pytest.mark.django_db
@@ -145,20 +157,77 @@ class TestPage:
         response = staff.get("/")
         assert b'data-testid="no-run"' in response.content
         assert b"No forecast yet" in response.content
+        assert b"No forecast has landed yet." in response.content
+        assert b"storm" not in _visible_main(response.content.decode()).encode()
+
+    def test_the_url_is_named_for_weather(self) -> None:
+        """The page's URL name is weather_page, at the host's root."""
+        assert reverse("weather_page", urlconf="apps.weather_site.urls") == "/"
 
     def test_title_cards_and_lines(self, staff: Client, stormy_run: None) -> None:
-        """The lead storm's title, CH then AT cards, seven lines each."""
+        """The storm day's title, three band cards in order, seven lines each."""
         html = staff.get("/").content.decode()
         assert "Nordstau" in html and "Fri 11 – Sat 12 Dec" in html
         assert '<b class="font-semibold text-text-1">Switzerland</b>' in html
-        assert html.index('data-country="CH"') < html.index('data-country="AT"')
-        assert html.count('data-testid="day-line"') == 14
-        assert "18 of 41 resorts ≥20 cm" in html
-        assert "Shown by 2 forecasts running" in html
-        assert "First forecast to show it" in html
-        assert "A northwest wind is driving snow into the northern Alps." in html
+        bands = re.findall(r'data-testid="band-card"\s+data-band="(\w+)"', html)
+        assert bands == ["north", "inner", "south"]
+        names = [html.index(name) for name in ("Northern Alps", "Inner Alps")]
+        assert names == sorted(names)
+        assert html.count('data-testid="day-line"') == 21
+        assert 'data-testid="country-card"' not in html
+        assert 'data-testid="storm-meta"' not in html
+        assert "resorts ≥20 cm" not in html
+        assert "Snowiest on Friday: 10–40 cm." in html
         assert "Gusts 75 km/h." in html
         assert 'data-testid="storm-outline"' not in html  # no region boundaries
+
+    def test_a_storm_is_named_on_its_band_day_lines(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Two countries' Nordstau on the Northern Alps reads once a day."""
+        html = staff.get("/").content.decode()
+        north = html[html.index('data-band="north"') : html.index('data-band="inner"')]
+        lines = re.findall(r'<span class="text-text-2">([^<]*)</span>', north)
+        assert lines[1].startswith("Nordstau. Heaviest day.")
+        assert lines[1].count("Nordstau") == 1
+        assert lines[2].startswith("Nordstau. ")
+        assert "Nordstau" not in lines[3]
+        inner = html[html.index('data-band="inner"') :]
+        assert "Nordstau." not in inner[: inner.index("</section>")]
+
+    def test_the_share_of_points_in_a_day_line(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Friday: every northern point reaches 10 cm; Saturday three in four."""
+        html = staff.get("/").content.decode()
+        assert "100% of points ≥10 cm." in html
+        assert "75% of points ≥10 cm." in html
+
+    def test_a_band_is_told_from_its_own_points(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """Snow south of the ridge is on the Southern Alps card alone."""
+        build_run({1: [0.0] * 2})
+        build_run({1: [20.0, 30.0]}, country="IT", band=SOUTH)
+        build_run({1: [1.0]}, band=INNER)
+        html = staff.get("/?day=2026-12-11").content.decode()
+        south = html[html.index('data-band="south"') :]
+        assert "Snowiest on Friday: 20–30 cm." in south
+        north = html[html.index('data-band="north"') : html.index('data-band="inner"')]
+        assert "Snowiest" not in north
+        shown = html[html.index('data-map-day="2026-12-11"') :]
+        assert ">Snow in the Southern Alps</h1>" in shown[: shown.index("</div>")]
+
+    def test_storm_is_said_only_where_a_storm_is_called_out(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """A run with no storm: the page's words never say storm."""
+        build_run({1: [12.0] * 2, 2: [0.0] * 2})
+        build_run({1: [3.0]}, band=SOUTH)
+        html = staff.get("/").content.decode()
+        visible = _visible_main(html).lower()
+        assert "snow" in visible
+        assert visible.count("storm") == visible.count("storm day") == 1
 
     def test_the_warm_up_after_the_storm(
         self, staff: Client, build_run: BuildRun
@@ -174,17 +243,17 @@ class TestPage:
         assert "Turns mild on Monday: freezing level rises to about 2,800 m." in html
         assert "Mild: freezing level rises to about 2,800 m, high +3 °C." in html
 
-    def test_switzerland_without_a_storm(
+    def test_a_storm_elsewhere_is_placed_by_country(
         self, staff: Client, build_run: BuildRun
     ) -> None:
-        """CH gets a card even when only Austria has a storm, which the title places."""
+        """Only Austria has a storm: the heading places it there."""
         build_run({1: [12.0] * 2}, country="AT")
         build_run({1: [1.0] * 2})
         storm(country="AT")
         html = staff.get("/").content.decode()
-        assert 'data-country="CH"' in html and "No storm" in html
-        where = html[html.index('data-testid="storm-where"') :]
+        where = html[html.index('data-testid="day-where"') :]
         assert where.index("Austria") < where.index("</p>")
+        assert "Switzerland" not in where[: where.index("</p>")]
 
     def test_opens_on_the_first_storm_day(
         self, staff: Client, stormy_run: None
@@ -209,7 +278,7 @@ class TestPage:
         assert [day for day, rest in titles if "hidden" not in rest] == ["2026-12-13"]
         shown = html[html.index('data-map-day="2026-12-13"') :]
         shown = shown[: shown.index("</div>")]
-        assert ">No storm</h1>" in shown and "No storm this day." in shown
+        assert ">Dry across the Alps</h1>" in shown and "No storm this day." in shown
         friday = html[html.index('data-map-day="2026-12-11"') :]
         friday = friday[: friday.index("</div>")]
         assert ">Nordstau</h1>" in friday
@@ -233,7 +302,7 @@ class TestPage:
     ) -> None:
         """The forecast-run control sits below the cards, marked as staff."""
         html = staff.get("/").content.decode()
-        assert html.index('data-testid="run-nav"') > html.index('data-country="AT"')
+        assert html.index('data-testid="run-nav"') > html.index('data-band="south"')
         assert "Staff:" in html
 
     def test_run_arrows(self, staff: Client, build_run: BuildRun) -> None:
@@ -443,7 +512,7 @@ class TestMap:
 
 @pytest.mark.django_db
 class TestStagingPath:
-    """Staging serves the same page at /storms/."""
+    """Staging serves the same page at /storms/, by its weather_page name."""
 
     @pytest.fixture(autouse=True)
     def _staging(self, settings: Settings) -> None:
@@ -458,6 +527,7 @@ class TestStagingPath:
         html = client.get("/storms/").content.decode()
         assert "Nordstau" in html
         assert 'href="/storms/?run=2026-12-10&amp;day=2026-12-11"' in html
+        assert 'data-testid="band-card"' in html
 
     def test_robots_is_not_under_the_path(self) -> None:
         """/storms/robots.txt is not a page; the staging root keeps its own."""

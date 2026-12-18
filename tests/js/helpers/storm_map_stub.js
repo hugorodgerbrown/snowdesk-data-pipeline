@@ -12,7 +12,7 @@
  *   renderStormMap(doc, {days, shown}) → writes the day tabs, the run
  *                     arrows, each day's wind line, the map root with its
  *                     arrow overlay and reset button, the border boxes and
- *                     both json_script payloads, as _storm_map.html does.
+ *                     both json_script payloads, as _weather_map.html does.
  */
 
 /** The box round the drawn points, as map_layers.bounds gives it. */

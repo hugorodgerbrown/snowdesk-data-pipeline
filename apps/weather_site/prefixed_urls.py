@@ -1,5 +1,5 @@
 """
-apps/weather_site/prefixed_urls.py — the storm page under /storms/ (SNOW-1655).
+apps/weather_site/prefixed_urls.py — the weather page under /storms/ (SNOW-1655).
 
 Staging has no weather host, so ``WEATHER_SITE_AT_PATH`` (on there) serves
 the page at ``/storms/`` on the staging host instead. The routes are

@@ -1,9 +1,11 @@
 """
-apps/weather_site/services/narrative.py — a storm told by fixed rules (SNOW-1655).
+apps/weather_site/services/narrative.py — a band's weather, told by fixed rules.
 
-Turns one country's ``CountryStory`` into the words on its card: a lead
+Turns one climate band's ``BandStory`` into the words on its card: a lead
 paragraph and one short line per day. Every figure comes straight from the
-run's summaries; the rules only choose which figures to say and how.
+run's summaries; the rules only choose which figures to say and how. The
+page is about the weather and the snow, calm spells included; a storm is
+named on the days it falls, not used as the card's frame (SNOW-1690).
 
 Day lines:
 
@@ -11,32 +13,35 @@ Day lines:
   than half the points rain; ``dry`` when the top tenth is under 2 cm;
   otherwise the middle-to-top-tenth range, ``10–25 cm``, or ``up to 4 cm``
   when the middle point has none.
-* **Sentences**, in order, each only when it applies: rain at 2,000 m;
-  snow starting or the heaviest day; clearing; the freezing level (on the
-  first day, and "Colder" / "Milder" when it moves ``LEVEL_STEP_M`` or
-  more); the overnight low (at ``COLD_C`` or below, or the one night lower than
-  every other);
-  gusts at ``GUSTY_KMH`` or more, or "Wind easing" when they fall by a
-  third; "Mild" on the warm-up day (below). A metric with no value drops
-  its sentence.
+* **Sentences**, in order, each only when it applies: the storm the day
+  falls in, by its pattern ("Südstau."), named once however many of the
+  band's storms share it; rain at 2,000 m; snow starting or the heaviest
+  day; clearing; the share of points forecast ``STORM_POINT_SNOW_CM`` or
+  more ("40% of points ≥10 cm."); the freezing level (on the first day,
+  and "Colder" / "Milder" when it moves ``LEVEL_STEP_M`` or more); the
+  overnight low (at ``COLD_C`` or below, or the one night lower than every
+  other); gusts at ``GUSTY_KMH`` or more, or "Wind easing" when they fall
+  by a third; "Mild" on the warm-up day (below). A metric with no value
+  drops its sentence.
 
 **Warm-up** (SNOW-1664) — the first day 1 to ``WARM_DAYS`` days after the
-storm's last day whose median highest freezing level reaches
-``WARM_LEVEL_M`` and whose median high reaches ``WARM_C``. A day missing
-either figure never qualifies, nor does a day inside any storm. Its line
-gains "Mild: freezing level rises to about 2,800 m, high +3 °C.", the
+last day of the first storm that fell on the band whose median highest
+freezing level reaches ``WARM_LEVEL_M`` and whose median high reaches
+``WARM_C``. A day missing either figure never qualifies, nor does a day
+inside any of the band's storms; a band no storm fell on has none. Its
+line gains "Mild: freezing level rises to about 2,800 m, high +3 °C.", the
 level to the nearest 100 m, in place of that day's freezing level sentence.
 
-The lead opens with the storm's pattern, says when it starts and peaks,
-the total by its last night (middle to top tenth) and the most at any
-point with its avalanche region, says when it turns mild after the storm
-("Turns mild on Monday: freezing level rises to about 2,800 m."), and adds
-one sentence per later storm in the same run. A country with no storm
-says so and names its snowiest day.
+The lead tells the band's week: its snowiest day and amount, the week's
+total (middle to top tenth) when it snows on more than one day, the
+longest dry spell, how the freezing level moves, and when it turns mild
+after a storm.
 
-The page heading (``day_title``) follows the map's day: the storms on it
-with their countries and days, else "No storm" or, beyond the days the
-detector reads, the date; each names the run's next storm.
+The page heading (``day_title``) follows the map's day: on a storm day the
+storms with their countries and days, as before; on any other day where it
+snows ("Snow in the Southern Alps", "Snow in the Northern and Inner Alps"),
+else "Dry across the Alps". In a run with storms, the line under it names
+the next one, and says storms are looked for only one to four days ahead.
 
 SNOW-1656 will have Claude write this text from the same summaries; these
 rules stay as its fallback and its number check.
@@ -47,11 +52,13 @@ from __future__ import annotations
 import datetime as dt
 from dataclasses import dataclass
 
+from django.conf import settings
+
 from apps.weather.models import StormCandidate
 from apps.weather.services.storm_detection import FIRST_LEAD, LAST_LEAD
 from apps.weather_site.services.story import (
     COUNTRY_NAMES,
-    CountryStory,
+    BandStory,
     DaySummary,
     Story,
 )
@@ -71,6 +78,9 @@ SNOWY_CM = 2.0
 # More than this share of points raining makes the day "rain".
 RAIN_SHARE = 0.5
 
+# A dry spell worth saying in the lead lasts at least this many days.
+DRY_SPELL_DAYS = 2
+
 # A warm-up after a storm (SNOW-1664): within this many days of its last
 # day, a median highest freezing level at or above WARM_LEVEL_M metres and
 # a median high at or above WARM_C °C.
@@ -79,14 +89,6 @@ WARM_LEVEL_M = 2500
 WARM_C = 0
 
 Pattern = StormCandidate.Pattern
-
-OPENERS: dict[str, str] = {
-    Pattern.NORDSTAU: "A northwest wind is driving snow into the northern Alps.",
-    Pattern.SUEDSTAU: "A south wind is driving snow into the southern Alps.",
-    Pattern.WESTLAGE: "A westerly flow is bringing snow across the Alps.",
-    Pattern.COLD_FRONT: "A cold front is crossing the Alps.",
-    Pattern.OTHER: "Snow is falling widely.",
-}
 
 NO_DATA = "no data"
 RAIN = "rain"
@@ -231,19 +233,19 @@ def _low(today: DaySummary, coldest: float | None) -> str | None:
 
 def _in_storm(day: dt.date, candidates: list[StormCandidate]) -> bool:
     """Return whether ``day`` falls inside any of the storms."""
-    return any(c.first_day <= day <= c.last_day for c in candidates)
+    return any(storm_covers(c, day) for c in candidates)
 
 
-def warm_up(story: CountryStory) -> DaySummary | None:
-    """Return the day the country turns mild after its storm, or None.
+def warm_up(story: BandStory) -> DaySummary | None:
+    """Return the day the band turns mild after its first storm, or None.
 
     The first day 1 to ``WARM_DAYS`` days after the storm's last day,
-    outside every storm, whose median highest freezing level is at least
-    ``WARM_LEVEL_M`` and median high at least ``WARM_C``. A missing figure
-    never qualifies.
+    outside every storm that fell on the band, whose median highest
+    freezing level is at least ``WARM_LEVEL_M`` and median high at least
+    ``WARM_C``. A missing figure never qualifies.
 
     Args:
-        story: The country's story.
+        story: The band's story.
 
     Returns:
         The day's summary, or None with no storm or no such day.
@@ -254,7 +256,7 @@ def warm_up(story: CountryStory) -> DaySummary | None:
         return None
     for summary in story.days:
         after = (summary.day - storm.last_day).days
-        if not 1 <= after <= WARM_DAYS or _in_storm(summary.day, story.candidates):
+        if not 1 <= after <= WARM_DAYS or _in_storm(summary.day, story.storms):
             continue
         level, high = summary.freezing_max_m, summary.temperature_max_c
         if level is None or high is None:
@@ -290,21 +292,45 @@ def _wind(today: DaySummary, before: DaySummary | None) -> str | None:
     return None
 
 
+def _storm_names(day: dt.date, storms: list[StormCandidate]) -> str | None:
+    """Return the storms ``day`` falls in, each pattern named once (SNOW-1690).
+
+    Two of the band's storms on one day (two countries' storms on the same
+    side of the ridge) read as one when they share a pattern, so a band
+    never names the same storm twice.
+    """
+    labels = [storm_label(storm) for storm in storms if storm_covers(storm, day)]
+    if not labels:
+        return None
+    return " and ".join(dict.fromkeys(labels)) + "."
+
+
+def _snowing_share(today: DaySummary) -> str | None:
+    """Return the share of points forecast the storm threshold, when any are."""
+    share = today.snowing_share
+    if share is None or share <= 0:
+        return None
+    percent = max(1, round(share * 100))
+    return f"{percent}% of points ≥{settings.STORM_POINT_SNOW_CM:g} cm."
+
+
 def day_text(
     days: list[DaySummary],
     index: int,
     peak: DaySummary | None,
     coldest: float | None,
     mild: DaySummary | None = None,
+    storms: list[StormCandidate] | None = None,
 ) -> str:
     """Return one day's sentences.
 
     Args:
-        days: The country's days, oldest first.
+        days: The band's days, oldest first.
         index: Which day.
         peak: The heaviest day, or None.
         coldest: The lowest overnight low across the days, or None.
         mild: The warm-up day after the storm (SNOW-1664), or None.
+        storms: The storms that fell on the band (SNOW-1690), or None.
 
     Returns:
         The sentences, or "No big change." when none applies.
@@ -316,7 +342,9 @@ def day_text(
     before = days[index - 1] if index else None
     warm = _mild(today, mild)
     parts = [
+        _storm_names(today.day, storms or []),
         _change(today, before, peak),
+        _snowing_share(today),
         # On the warm-up day its sentence replaces the lowest freezing level,
         # so the line never names two different levels.
         warm or _level(today, before),
@@ -326,8 +354,8 @@ def day_text(
     return " ".join(part for part in parts if part) or "No big change."
 
 
-def day_lines(story: CountryStory) -> list[DayLine]:
-    """Return a country's line for each of its days."""
+def day_lines(story: BandStory) -> list[DayLine]:
+    """Return a band's line for each of its days."""
     peak = heaviest(story.days)
     lows = [d.temperature_c for d in story.days if d.temperature_c is not None]
     # The week's lowest is worth saying only when one night stands out.
@@ -338,78 +366,104 @@ def day_lines(story: CountryStory) -> list[DayLine]:
             day=summary.day,
             amount=amount(summary),
             snowy=is_snowy(summary),
-            text=day_text(story.days, index, peak, coldest, mild),
+            text=day_text(story.days, index, peak, coldest, mild, story.storms),
         )
         for index, summary in enumerate(story.days)
     ]
 
 
-def _when(day: dt.date, run: dt.date) -> str:
-    """Return "today", "tomorrow" or "on Friday" for a day of a run."""
-    if day == run:
-        return "today"
-    if day == run + dt.timedelta(days=1):
-        return "tomorrow"
-    return f"on {weekday(day)}"
+def _capitalised(text: str) -> str:
+    """Return ``text`` with its first letter in upper case."""
+    return text[:1].upper() + text[1:]
 
 
-def lead(story: CountryStory, run: dt.date) -> str:
-    """Return a country's lead paragraph.
+def _dry_spell(days: list[DaySummary]) -> list[DaySummary]:
+    """Return the longest run of dry days, the earliest on a tie."""
+    best: list[DaySummary] = []
+    current: list[DaySummary] = []
+    for summary in days:
+        if amount(summary) == DRY:
+            current.append(summary)
+            if len(current) > len(best):
+                best = list(current)
+        else:
+            current = []
+    return best
+
+
+def _spell_sentence(days: list[DaySummary]) -> str | None:
+    """Return the week's longest dry spell, when it lasts ``DRY_SPELL_DAYS``."""
+    spell = _dry_spell(days)
+    if len(spell) < DRY_SPELL_DAYS:
+        return None
+    first, last = spell[0].day, spell[-1].day
+    if last == days[-1].day:
+        return f"Dry from {weekday(first)} on."
+    return f"Dry from {weekday(first)} to {weekday(last)}."
+
+
+def _level_sentence(days: list[DaySummary]) -> str | None:
+    """Return how the freezing level moves over the week, or None unknown."""
+    levels = [d for d in days if d.freezing_m is not None]
+    if not levels:
+        return None
+    values = [d.freezing_m or 0.0 for d in levels]
+    first, last = values[0], values[-1]
+    low = min(levels, key=lambda d: d.freezing_m or 0.0)
+    if max(values) - min(values) < LEVEL_STEP_M:
+        return f"Freezing level near {metres(first)} all week."
+    if last - first <= -LEVEL_STEP_M and low is levels[-1]:
+        return f"Freezing level falls from {metres(first)} to {metres(last)}."
+    if last - first >= LEVEL_STEP_M and low is levels[0]:
+        return f"Freezing level rises from {metres(first)} to {metres(last)}."
+    return (
+        f"Freezing level down to {metres(low.freezing_m or 0.0)} on {weekday(low.day)}."
+    )
+
+
+def lead(story: BandStory) -> str:
+    """Return a band's lead paragraph: its week's weather.
 
     Args:
-        story: The country's story.
-        run: The run's day, which "today" means.
+        story: The band's story.
 
     Returns:
         The paragraph.
 
     """
-    storm = story.storm
-    if storm is None:
-        return _quiet_lead(story)
-    sentences = [OPENERS.get(storm.pattern, OPENERS[Pattern.OTHER])]
-    window = [d for d in story.days if storm.first_day <= d.day <= storm.last_day]
-    peak = heaviest(window)
-    starts = _when(storm.first_day, run)
-    if peak is None or peak.day == storm.first_day:
-        sentences.append(f"It starts {starts}.")
-    else:
-        sentences.append(f"It starts {starts} and peaks on {weekday(peak.day)}.")
-    if story.total_mid is not None and story.total_top is not None:
-        total = (
-            f"{cm_range(story.total_mid, story.total_top)} by "
-            f"{weekday(storm.last_day)} night at 2,000 m"
+    days = story.days
+    known = [d for d in days if amount(d) != NO_DATA]
+    if not known:
+        return "No forecast for these days."
+    sentences: list[str | None] = []
+    peak = heaviest(days)
+    if peak is None:
+        sentences.append(
+            "No snow worth the name this week."
+            if len(known) == len(days)
+            # Some day is unknown: claim no snow on the days forecast only.
+            else "No snow worth the name on the days forecast."
         )
-        snowiest = story.snowiest
-        if snowiest is not None and round_cm(snowiest.total_cm) > round_cm(
-            story.total_top
-        ):
-            where = f" around {snowiest.region}" if snowiest.region else ""
-            total += f", up to {round_cm(snowiest.total_cm)} cm{where}"
-        sentences.append(total[0].upper() + total[1:] + ".")
+    else:
+        sentences.append(f"Snowiest on {weekday(peak.day)}: {amount(peak)}.")
+        snowy_days = sum(is_snowy(d) for d in days)
+        if snowy_days > 1 and story.total_mid is not None:
+            total = cm_range(story.total_mid, story.total_top)
+            sentences.append(_capitalised(f"{total} over the week."))
+        sentences.append(_spell_sentence(days))
+    sentences.append(_level_sentence(days))
     mild = warm_up(story)
     if mild is not None and mild.freezing_max_m is not None:
         sentences.append(
             f"Turns mild on {weekday(mild.day)}: freezing level rises to about "
             f"{hundreds(mild.freezing_max_m)}."
         )
-    for later in story.candidates[1:]:
-        sentences.append(f"Another round on {weekday(later.first_day)}.")
-    return " ".join(sentences)
+    return " ".join(sentence for sentence in sentences if sentence)
 
 
-def _quiet_lead(story: CountryStory) -> str:
-    """Return the lead for a country with no storm in the run."""
-    peak = heaviest(story.days)
-    if peak is None:
-        if any(d.snow_top is None for d in story.days):
-            # Some day's snowfall is unknown: claim no storm, not no snow.
-            return "No storm in the next four days."
-        return "No storm in the next four days, and no snow worth the name."
-    return (
-        f"No storm in the next four days. The most snow falls on "
-        f"{weekday(peak.day)}: {amount(peak)}."
-    )
+def storm_covers(candidate: StormCandidate, day: dt.date) -> bool:
+    """Return whether ``day`` is one of a storm's days."""
+    return candidate.first_day <= day <= candidate.last_day
 
 
 def storm_label(candidate: StormCandidate) -> str:
@@ -448,15 +502,48 @@ class DayTitle:
     note: str
 
 
+def _band_list(names: list[str]) -> str:
+    """Return ``"Northern and Inner Alps"`` for band names, in their order."""
+    short = [name.removesuffix(" Alps") for name in names]
+    if len(short) == 1:
+        return names[0]
+    return f"{', '.join(short[:-1])} and {short[-1]} Alps"
+
+
+def _weather_heading(story: Story, day: dt.date) -> str:
+    """Return a day's weather in a few words: where it snows, else dry.
+
+    A band with no reading that day is left out; with none at all the
+    heading is the date, since unknown is not dry.
+    """
+    summaries = [
+        (band.name, summary)
+        for band in story.bands
+        for summary in band.days
+        if summary.day == day and amount(summary) != NO_DATA
+    ]
+    snowy = [name for name, summary in summaries if is_snowy(summary)]
+    if snowy:
+        return f"Snow in the {_band_list(snowy)}"
+    if not summaries:
+        return f"{short_day(day)} {day:%b}"
+    rainy = [name for name, summary in summaries if amount(summary) == RAIN]
+    if rainy:
+        return f"Rain in the {_band_list(rainy)}"
+    return "Dry across the Alps"
+
+
 def day_title(story: Story, day: dt.date) -> DayTitle:
     """Return the heading the page shows while ``day`` is the map's day.
 
     The heading follows the day (Hugo, 18 Dec 2026: a title fixed to the
     run's first storm read "Südstau" over a north wind on a dry day). A
-    storm day names the storms on it, each with its country and days. A
-    day the storm detector reads (leads ``FIRST_LEAD`` to ``LAST_LEAD``)
-    with no storm says so; any other day says storms are not looked for
-    then. Either names the next storm in the run, if there is one.
+    storm day names the storms on it, each with its country and days. Any
+    other day says where it snows, by climate band, else that it is dry
+    (SNOW-1690). In a run with storms the line under it names the next
+    one, and on a day beyond the storm detector's reach (leads
+    ``FIRST_LEAD`` to ``LAST_LEAD``) says storms are not looked for then;
+    a run with none says nothing of storms.
 
     Args:
         story: The run.
@@ -480,7 +567,10 @@ def day_title(story: Story, day: dt.date) -> DayTitle:
             ],
             note="",
         )
-    later = [storm for storm in story.candidates if storm.first_day > day]
+    heading = _weather_heading(story, day)
+    if not story.storms:
+        return DayTitle(heading=heading, storms=[], note="")
+    later = [storm for storm in story.storms if storm.first_day > day]
     after = ""
     if later:
         storm = later[0]
@@ -488,11 +578,9 @@ def day_title(story: Story, day: dt.date) -> DayTitle:
         after = f" Next: {storm_label(storm)} in {country}, {storm_dates(storm)}."
     ahead = (day - story.run).days if story.run else -1
     if FIRST_LEAD <= ahead <= LAST_LEAD:
-        return DayTitle(
-            heading="No storm", storms=[], note=f"No storm this day.{after}"
-        )
+        return DayTitle(heading=heading, storms=[], note=f"No storm this day.{after}")
     return DayTitle(
-        heading=f"{short_day(day)} {day:%b}",
+        heading=heading,
         storms=[],
         note=f"Storms are looked for one to four days ahead.{after}",
     )
