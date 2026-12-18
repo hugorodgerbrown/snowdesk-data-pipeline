@@ -11,7 +11,6 @@ square splitting an area in two.
 from __future__ import annotations
 
 import itertools
-import random
 
 import pytest
 
@@ -73,15 +72,13 @@ class TestNeighbours:
 
     def test_the_bucket_finds_what_every_pair_finds(self) -> None:
         """Scattered samples, one per square anywhere in it: the same as all pairs."""
-        rng = random.Random(1694)
+        # A fixed scatter: each sample somewhere in its square, never central.
         coordinates = {
             n: (
-                46.0 + (row + rng.random()) * LAT_STEP,
-                6.0 + (column + rng.random()) * LON_STEP,
+                46.0 + (row + (row * 7 + column * 3) % 10 / 10) * LAT_STEP,
+                6.0 + (column + (row * 3 + column * 7) % 10 / 10) * LON_STEP,
             )
-            for n, (row, column) in enumerate(
-                itertools.product(range(12), range(12))
-            )
+            for n, (row, column) in enumerate(itertools.product(range(12), range(12)))
         }
         expected = {
             pk: frozenset(
@@ -128,9 +125,7 @@ class TestConnectedAreas:
     def test_only_members_link(self) -> None:
         """A dry point between two snowy ones never joins them."""
         # 12 km apart in a row: 1 and 3 are 24 km apart, linked only through 2.
-        adjacency = neighbours(
-            {1: square(0, 0), 2: square(0, 1.2), 3: square(0, 2.4)}
-        )
+        adjacency = neighbours({1: square(0, 0), 2: square(0, 1.2), 3: square(0, 2.4)})
         assert connected_areas([1, 3], adjacency) == [frozenset({1}), frozenset({3})]
 
     def test_no_members_no_areas(self) -> None:

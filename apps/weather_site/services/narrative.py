@@ -507,7 +507,8 @@ def storm_countries(candidate: StormCandidate) -> str:
     In the order the storm lists them; a code with no name is shown as it
     is, and a storm that covers no country is in ``"the Alps"``.
     """
-    names = [COUNTRY_NAMES.get(code, code) for code in candidate.countries or []]
+    codes = [str(code) for code in candidate.countries or []]
+    names = [COUNTRY_NAMES.get(code, code) for code in codes]
     if not names:
         return "the Alps"
     if len(names) == 1:
