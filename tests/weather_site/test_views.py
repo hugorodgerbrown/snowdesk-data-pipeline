@@ -230,16 +230,28 @@ class TestPage:
             in (shown[: shown.index("</div>")])
         )
 
-    def test_storm_is_said_only_where_a_storm_is_called_out(
+    def test_the_reader_never_reads_storm(
         self, staff: Client, build_run: BuildRun
     ) -> None:
-        """A run with no storm: the page's words never say storm."""
+        """A run with no storm: the words say snow alert, never storm (Hugo, 18 Dec)."""
         build_run({1: [12.0] * 2, 2: [0.0] * 2})
         build_run({1: [3.0]}, band=SOUTH)
         html = staff.get("/").content.decode()
         visible = _visible_main(html).lower()
         assert "snow" in visible
-        assert visible.count("storm") == visible.count("storm day") == 1
+        assert "storm" not in visible
+        assert visible.count("snow alert day") == 1
+
+    def test_a_storm_day_reads_snow_alert(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The storm day's badge says Snow alert; no visible word says storm."""
+        html = staff.get("/").content.decode()
+        friday = html[html.index('data-map-day="2026-12-11"') :]
+        friday = friday[: friday.index("</div>")]
+        badge = re.search(r'data-testid="storm-badge"\s*>([^<]*)<', friday)
+        assert badge is not None and badge.group(1) == "Snow alert"
+        assert "storm" not in _visible_main(html).lower()
 
     def test_the_warm_up_after_the_storm(
         self, staff: Client, build_run: BuildRun
@@ -292,7 +304,7 @@ class TestPage:
         shown = shown[: shown.index("</div>")]
         # Only the Northern Alps have points here, so the dry claim is narrowed.
         assert ">Dry in the Northern Alps</h1>" in shown
-        assert "No storm this day." in shown
+        assert "No snow alert this day." in shown
         assert 'data-testid="storm-badge"' not in shown
         friday = html[html.index('data-map-day="2026-12-11"') :]
         friday = friday[: friday.index("</div>")]
@@ -335,7 +347,7 @@ class TestPage:
         html = staff.get("/").content.decode()
         today = html[html.index('data-map-day="2026-12-10"') :]
         today = today[: today.index("</div>")]
-        assert "Storms are looked for one to four days ahead." in today
+        assert "Snow alerts are looked for one to four days ahead." in today
         # The note names the countries as the badge does (SNOW-1694).
         assert (
             "Next: Nordstau in Austria and Switzerland, Fri 11 – Sat 12 Dec." in today

@@ -216,7 +216,7 @@ class TestDayText:
             _storm(),
             _storm(first_day=RUN, pattern=StormCandidate.Pattern.OTHER),
         )
-        assert lines[1].startswith("Nordstau and Storm. ")
+        assert lines[1].startswith("Nordstau and Snow alert. ")
 
 
 @pytest.mark.django_db
@@ -568,7 +568,7 @@ class TestDayTitle:
         )
 
     def test_storm_labels_and_dates(self) -> None:
-        """Pattern and dates; one day; 'Storm' for other: unchanged by SNOW-1692."""
+        """Pattern and dates; one day; 'Snow alert' for other (Hugo, 18 Dec 2026)."""
         storm = _storm()
         assert narrative.storm_label(storm) == "Nordstau"
         assert narrative.storm_dates(storm) == "Fri 11 – Sat 12 Dec"
@@ -577,8 +577,8 @@ class TestDayTitle:
         other = _storm(
             first_day=RUN + dt.timedelta(days=3), pattern=StormCandidate.Pattern.OTHER
         )
-        assert narrative.storm_label(other) == "Storm"
-        assert narrative.STORM_BADGE == "Storm"
+        assert narrative.storm_label(other) == "Snow alert"
+        assert narrative.STORM_BADGE == "Snow alert"
 
     def test_a_storm_day_keeps_its_kind_and_lists_its_storms(self) -> None:
         """The kind heads a storm day; the storm, its countries and days, below."""
@@ -589,7 +589,7 @@ class TestDayTitle:
         assert title.storms == [
             narrative.StormPlace("Switzerland and Italy", "Fri 11 – Sat 12 Dec"),
         ]
-        assert (title.badge, title.note) == ("Storm", "")
+        assert (title.badge, title.note) == ("Snow alert", "")
 
     @pytest.mark.parametrize(
         ("countries", "named"),
@@ -630,14 +630,14 @@ class TestDayTitle:
             "Nordstau",
         )
         assert title.storms == [narrative.StormPlace("Switzerland", "Sun 13 Dec")]
-        assert title.badge == "Storm"
+        assert title.badge == "Snow alert"
 
     def test_no_badge_without_a_covering_storm(self) -> None:
         """A day outside every storm lists none, and says when the next is."""
         story = _one_day(SNOW, wind=330.0, storms=(_storm(),))
         title = narrative.day_title(story, SUNDAY)
         assert (title.badge, title.storms) == ("", [])
-        assert title.note == "No storm this day."
+        assert title.note == "No snow alert this day."
 
     def test_the_name_and_foehn_lines(self) -> None:
         """A Südstau with a dry, gusty north carries the Föhn note."""
@@ -681,20 +681,20 @@ class TestDayTitle:
         today = narrative.day_title(story, RUN)
         assert today.heading == "Snow in the Northern Alps: 10–25 cm"
         assert today.note == (
-            "Storms are looked for one to four days ahead."
+            "Snow alerts are looked for one to four days ahead."
             " Next: Nordstau in Switzerland, Sun 13 – Mon 14 Dec."
         )
         friday = narrative.day_title(story, FRIDAY)
         assert friday.heading == "Dry across the Alps"
         assert friday.storms == []
-        assert friday.note.startswith("No storm this day. Next: Nordstau")
+        assert friday.note.startswith("No snow alert this day. Next: Nordstau")
 
     def test_after_the_last_storm_names_none(self) -> None:
         """Beyond four days with no storm to come, only the reach is said."""
         story = self._run(_storm())
         late = narrative.day_title(story, RUN + dt.timedelta(days=6))
         assert late.heading == "Dry across the Alps"
-        assert late.note == "Storms are looked for one to four days ahead."
+        assert late.note == "Snow alerts are looked for one to four days ahead."
 
     def test_a_run_with_no_storm_says_nothing_of_storms(self) -> None:
         """No storm in the run: no note on any day."""

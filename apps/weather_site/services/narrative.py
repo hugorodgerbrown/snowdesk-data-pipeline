@@ -45,7 +45,8 @@ or mixed. The headline is plain words ("Snow on the north side of the
 Alps: 10–25 cm in the Northern Alps"), the meteorological name under it;
 a Südstau with a dry, gusty north side adds "Föhn likely to the north". A
 storm day keeps its kind as the headline and shows its storms, with their
-countries and days, under a "Storm" badge. A storm lists every country it
+countries and days, under a "Snow alert" badge (the word the reader
+sees for a storm, Hugo, 18 Dec 2026). A storm lists every country it
 covers (SNOW-1694), named by ``storm_countries`` ("Austria and
 Switzerland") on the badge and in the next-storm note alike. In a run with
 storms, the line under any other day names the next one, and says storms
@@ -487,9 +488,9 @@ def storm_covers(candidate: StormCandidate, day: dt.date) -> bool:
 
 
 def storm_label(candidate: StormCandidate) -> str:
-    """Return a storm's name for a heading: its pattern, or "Storm" for other."""
+    """Return a storm's name for a heading: its pattern, or "Snow alert" for other."""
     if candidate.pattern == Pattern.OTHER:
-        return "Storm"
+        return STORM_BADGE
     return str(Pattern(candidate.pattern).label)
 
 
@@ -558,8 +559,9 @@ FLOW_BANDS: dict[Kind, str] = {
     Kind.SUEDSTAU: climate_bands.SOUTH,
 }
 
-# The label on a storm day's badge (SNOW-1692).
-STORM_BADGE = "Storm"
+# The label on a storm day's badge (SNOW-1692). The reader sees "Snow
+# alert", not "storm" (Hugo, 18 Dec 2026); the code keeps its storm names.
+STORM_BADGE = "Snow alert"
 
 # Added under a Südstau whose north side is dry and gusty.
 FOEHN_NOTE = "Föhn likely to the north"
@@ -760,8 +762,8 @@ def _storm_note(story: Story, day: dt.date) -> str:
         )
     ahead = (day - story.run).days if story.run else -1
     if FIRST_LEAD <= ahead <= LAST_LEAD:
-        return f"No storm this day.{after}"
-    return f"Storms are looked for one to four days ahead.{after}"
+        return f"No snow alert this day.{after}"
+    return f"Snow alerts are looked for one to four days ahead.{after}"
 
 
 def day_title(story: Story, day: dt.date) -> DayTitle:
