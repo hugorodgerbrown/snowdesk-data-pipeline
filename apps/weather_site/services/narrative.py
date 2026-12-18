@@ -37,11 +37,17 @@ total (middle to top tenth) when it snows on more than one day, the
 longest dry spell, how the freezing level moves, and when it turns mild
 after a storm.
 
-The page heading (``day_title``) follows the map's day: on a storm day the
-storms with their countries and days, as before; on any other day where it
-snows ("Snow in the Southern Alps", "Snow in the Northern and Inner Alps"),
-else "Dry across the Alps". In a run with storms, the line under it names
-the next one, and says storms are looked for only one to four days ahead.
+The page heading (``day_title``) follows the map's day and names its
+**day kind** (``day_kind``, SNOW-1692), worked out from the 700 hPa wind,
+where the snow falls and the freezing level: north-west flow (Nordstau),
+west flow (Westlage), south flow (Südstau), mild high pressure, dry, rain
+or mixed. The headline is plain words ("Snow on the north side of the
+Alps: 10–25 cm in the Northern Alps"), the meteorological name under it;
+a Südstau with a dry, gusty north side adds "Föhn likely to the north". A
+storm day keeps its kind as the headline and shows its storms, with their
+countries and days, under a "Storm" badge. In a run with storms, the line
+under any other day names the next one, and says storms are looked for
+only one to four days ahead.
 
 SNOW-1656 will have Claude write this text from the same summaries; these
 rules stay as its fallback and its number check.
@@ -51,11 +57,17 @@ from __future__ import annotations
 
 import datetime as dt
 from dataclasses import dataclass
+from enum import StrEnum
 
 from django.conf import settings
 
 from apps.weather.models import StormCandidate
-from apps.weather.services.storm_detection import FIRST_LEAD, LAST_LEAD
+from apps.weather.services import climate_bands
+from apps.weather.services.storm_detection import (
+    FIRST_LEAD,
+    LAST_LEAD,
+    label_pattern,
+)
 from apps.weather_site.services.story import (
     COUNTRY_NAMES,
     BandStory,
@@ -495,17 +507,210 @@ class StormPlace:
     dates: str
 
 
+class Kind(StrEnum):
+    """The kind of weather a day has, across the Alps (SNOW-1692)."""
+
+    NORDSTAU = "nordstau"
+    WESTLAGE = "westlage"
+    SUEDSTAU = "suedstau"
+    HIGH_PRESSURE = "high_pressure"
+    DRY = "dry"
+    RAIN = "rain"
+    MIXED = "mixed"
+
+
+# The name under a kind's headline; a kind missing here has none.
+KIND_NAMES: dict[Kind, str] = {
+    Kind.NORDSTAU: "Nordstau",
+    Kind.WESTLAGE: "Westlage",
+    Kind.SUEDSTAU: "Südstau",
+    Kind.HIGH_PRESSURE: "High pressure",
+}
+
+# The flow sector each snowy kind needs, from ``label_pattern``.
+FLOW_KINDS: dict[str, Kind] = {
+    Pattern.NORDSTAU: Kind.NORDSTAU,
+    Pattern.WESTLAGE: Kind.WESTLAGE,
+    Pattern.SUEDSTAU: Kind.SUEDSTAU,
+}
+
+# The band a flow's snow must be heaviest in for the day to be that flow;
+# a flow missing here (Westlage) needs no particular band.
+FLOW_BANDS: dict[Kind, str] = {
+    Kind.NORDSTAU: climate_bands.NORTH,
+    Kind.SUEDSTAU: climate_bands.SOUTH,
+}
+
+# The label on a storm day's badge (SNOW-1692).
+STORM_BADGE = "Storm"
+
+# Added under a Südstau whose north side is dry and gusty.
+FOEHN_NOTE = "Föhn likely to the north"
+
+
+@dataclass(frozen=True)
+class DayKind:
+    """One day's kind of weather, in plain words and by its name (SNOW-1692).
+
+    ``kind`` is None for a day with no readings, whose ``headline`` is its
+    date. ``name`` is the meteorological name shown under the headline, or
+    None. ``foehn`` is set on a Südstau with a dry, gusty north side.
+    """
+
+    kind: Kind | None
+    headline: str
+    name: str | None = None
+    foehn: bool = False
+
+
+def _snowiest(
+    snowy: list[tuple[BandStory, DaySummary]],
+) -> tuple[BandStory, DaySummary]:
+    """Return the snowiest of the snowy bands, with its summary.
+
+    The same key as ``heaviest``: the middle, then the top tenth, so a band
+    with no middle snowfall still ranks by its top. Ties go to the first
+    band, in ``BANDS`` order (``max`` keeps the first of equals).
+    """
+    return max(snowy, key=lambda pair: (pair[1].snow_mid or 0, pair[1].snow_top or 0))
+
+
+def _summary_on(band: BandStory, day: dt.date) -> DaySummary | None:
+    """Return a band's summary for ``day``, or None when the run lacks it."""
+    return next((summary for summary in band.days if summary.day == day), None)
+
+
+def _is_foehn(story: Story, day: dt.date) -> bool:
+    """Return whether the north side is dry, with gusts of ``GUSTY_KMH`` or more.
+
+    Dry means exactly ``DRY``: rain or missing data never counts, nor does
+    a missing gust.
+    """
+    north = next((b for b in story.bands if b.band == climate_bands.NORTH), None)
+    summary = _summary_on(north, day) if north is not None else None
+    if summary is None or amount(summary) != DRY:
+        return False
+    return summary.gust_kmh is not None and summary.gust_kmh >= GUSTY_KMH
+
+
+def _flow(story: Story, day: dt.date) -> Kind | None:
+    """Return the flow the day's 700 hPa wind is in, or None with no wind."""
+    wind = story.wind.get(day)
+    if wind is None:
+        return None
+    return FLOW_KINDS.get(label_pattern(wind.direction_deg, None))
+
+
+def _snow_headline(kind: Kind, band: BandStory, label: str) -> str:
+    """Return a snowy day's headline: where the snow falls, and how much."""
+    if kind == Kind.NORDSTAU:
+        return f"Snow on the north side of the Alps: {label} in the {band.name}"
+    if kind == Kind.WESTLAGE:
+        return f"Snow from the west: {label} in the {band.name}"
+    if kind == Kind.SUEDSTAU:
+        return f"Snow on the south side of the Alps: {label} in the {band.name}"
+    return f"Snow in the {band.name}: {label}"
+
+
+def _dry_kind(story: Story, read: list[tuple[BandStory, DaySummary]]) -> DayKind:
+    """Return a day with no snow: rain, mild high pressure, else dry.
+
+    Args:
+        story: The run.
+        read: Each band with a reading that day, and its summary.
+
+    Returns:
+        The day's kind. Rain names the rainy bands; the others name every
+        band with a reading, or "across the Alps" when every band has one.
+
+    """
+    rainy = [band.name for band, summary in read if amount(summary) == RAIN]
+    if rainy:
+        return DayKind(Kind.RAIN, f"Rain in the {_band_list(rainy)}")
+    where = (
+        "across the Alps"
+        if len(read) == len(story.bands)
+        else f"in the {_band_list([band.name for band, _ in read])}"
+    )
+    levels = [summary.freezing_max_m for _, summary in read]
+    if all(level is not None and level >= WARM_LEVEL_M for level in levels):
+        return DayKind(
+            Kind.HIGH_PRESSURE,
+            f"Dry and mild {where}",
+            KIND_NAMES[Kind.HIGH_PRESSURE],
+        )
+    return DayKind(Kind.DRY, f"Dry {where}")
+
+
+def day_kind(story: Story, day: dt.date) -> DayKind:
+    """Return the kind of weather ``day`` has, by fixed rules (SNOW-1692).
+
+    The rules, in order:
+
+    1. No band has a reading: the heading is the date, with no kind.
+    2. No snowy band and any band rains: rain, naming the rainy bands.
+    3. No snowy band and every band with a reading has its median highest
+       freezing level at ``WARM_LEVEL_M`` or above: mild high pressure.
+    4. No snowy band otherwise: dry, across the Alps or in the bands with
+       a reading.
+    5. Snowy, the 700 hPa wind in the Nordstau sector, the Northern Alps
+       snowiest: Nordstau.
+    6. Snowy, the wind in the Westlage sector: Westlage.
+    7. Snowy, the wind in the Südstau sector, the Southern Alps snowiest:
+       Südstau, with Föhn likely when the north side is dry and gusty.
+    8. Otherwise mixed; a snowy day with no wind reading is mixed.
+
+    The sectors are ``storm_detection.label_pattern``'s, so the page and
+    the storm detector share one set of bounds. A snowy headline names the
+    snowiest band and its amount, the range its card shows.
+
+    Args:
+        story: The run.
+        day: One of the run's days.
+
+    Returns:
+        The day's kind.
+
+    """
+    read = [
+        (band, summary)
+        for band in story.bands
+        if (summary := _summary_on(band, day)) is not None
+        and amount(summary) != NO_DATA
+    ]
+    if not read:
+        return DayKind(None, f"{short_day(day)} {day:%b}")
+    snowy = [(band, summary) for band, summary in read if is_snowy(summary)]
+    if not snowy:
+        return _dry_kind(story, read)
+    band, summary = _snowiest(snowy)
+    kind = _flow(story, day) or Kind.MIXED
+    needed = FLOW_BANDS.get(kind)
+    if needed is not None and band.band != needed:
+        kind = Kind.MIXED
+    return DayKind(
+        kind,
+        _snow_headline(kind, band, amount(summary)),
+        KIND_NAMES.get(kind),
+        foehn=kind == Kind.SUEDSTAU and _is_foehn(story, day),
+    )
+
+
 @dataclass(frozen=True)
 class DayTitle:
-    """The heading for one day of the run, and the line under it.
+    """The heading for one day of the run, and the lines under it.
 
-    ``storms`` lists the storms on the day, one per country; ``note`` is
-    the line under a day with none.
+    ``heading`` is the day's kind in plain words; ``name`` its
+    meteorological name, or ``""``; ``foehn`` the Föhn note, or ``""``.
+    ``storms`` lists the storms on the day, one per country, for the storm
+    badge; ``note`` is the line under a day with none.
     """
 
     heading: str
     storms: list[StormPlace]
     note: str
+    name: str = ""
+    foehn: str = ""
 
 
 def _band_list(names: list[str]) -> str:
@@ -516,44 +721,35 @@ def _band_list(names: list[str]) -> str:
     return f"{', '.join(short[:-1])} and {short[-1]} Alps"
 
 
-def _weather_heading(story: Story, day: dt.date) -> str:
-    """Return a day's weather in a few words: where it snows, else dry.
+def _storm_note(story: Story, day: dt.date) -> str:
+    """Return the line under a day with no storm, in a run with storms.
 
-    A band with no reading that day is left out; with none at all the
-    heading is the date, since unknown is not dry. "Dry across the Alps"
-    needs a reading in every band; with some missing, it names the bands
-    that are dry.
+    It names the next storm, and on a day beyond the storm detector's reach
+    (leads ``FIRST_LEAD`` to ``LAST_LEAD``) says storms are not looked for
+    then; a run with none says nothing of storms.
     """
-    summaries = [
-        (band.name, summary)
-        for band in story.bands
-        for summary in band.days
-        if summary.day == day and amount(summary) != NO_DATA
-    ]
-    snowy = [name for name, summary in summaries if is_snowy(summary)]
-    if snowy:
-        return f"Snow in the {_band_list(snowy)}"
-    if not summaries:
-        return f"{short_day(day)} {day:%b}"
-    rainy = [name for name, summary in summaries if amount(summary) == RAIN]
-    if rainy:
-        return f"Rain in the {_band_list(rainy)}"
-    if len(summaries) < len(story.bands):
-        return f"Dry in the {_band_list([name for name, _ in summaries])}"
-    return "Dry across the Alps"
+    if not story.storms:
+        return ""
+    later = [storm for storm in story.storms if storm.first_day > day]
+    after = ""
+    if later:
+        storm = later[0]
+        country = COUNTRY_NAMES.get(storm.country, storm.country)
+        after = f" Next: {storm_label(storm)} in {country}, {storm_dates(storm)}."
+    ahead = (day - story.run).days if story.run else -1
+    if FIRST_LEAD <= ahead <= LAST_LEAD:
+        return f"No storm this day.{after}"
+    return f"Storms are looked for one to four days ahead.{after}"
 
 
 def day_title(story: Story, day: dt.date) -> DayTitle:
     """Return the heading the page shows while ``day`` is the map's day.
 
-    The heading follows the day (Hugo, 18 Dec 2026: a title fixed to the
-    run's first storm read "Südstau" over a north wind on a dry day). A
-    storm day names the storms on it, each with its country and days. Any
-    other day says where it snows, by climate band, else that it is dry
-    (SNOW-1690). In a run with storms the line under it names the next
-    one, and on a day beyond the storm detector's reach (leads
-    ``FIRST_LEAD`` to ``LAST_LEAD``) says storms are not looked for then;
-    a run with none says nothing of storms.
+    The heading follows the day (Hugo, 18 Dec 2026) and is its kind of
+    weather (SNOW-1692, ``day_kind``), with its meteorological name under
+    it, on a storm day too. A storm day lists its storms, each with its
+    country and days, under a ``STORM_BADGE`` badge. On any other day in a
+    run with storms the line under it names the next one (``_storm_note``).
 
     Args:
         story: The run.
@@ -563,34 +759,18 @@ def day_title(story: Story, day: dt.date) -> DayTitle:
         The day's title.
 
     """
+    kind = day_kind(story, day)
     storms = story.storms_on(day)
-    if storms:
-        labels = list(dict.fromkeys(storm_label(storm) for storm in storms))
-        return DayTitle(
-            heading=" and ".join(labels),
-            storms=[
-                StormPlace(
-                    country=COUNTRY_NAMES.get(storm.country, storm.country),
-                    dates=storm_dates(storm),
-                )
-                for storm in storms
-            ],
-            note="",
-        )
-    heading = _weather_heading(story, day)
-    if not story.storms:
-        return DayTitle(heading=heading, storms=[], note="")
-    later = [storm for storm in story.storms if storm.first_day > day]
-    after = ""
-    if later:
-        storm = later[0]
-        country = COUNTRY_NAMES.get(storm.country, storm.country)
-        after = f" Next: {storm_label(storm)} in {country}, {storm_dates(storm)}."
-    ahead = (day - story.run).days if story.run else -1
-    if FIRST_LEAD <= ahead <= LAST_LEAD:
-        return DayTitle(heading=heading, storms=[], note=f"No storm this day.{after}")
     return DayTitle(
-        heading=heading,
-        storms=[],
-        note=f"Storms are looked for one to four days ahead.{after}",
+        heading=kind.headline,
+        name=kind.name or "",
+        foehn=FOEHN_NOTE if kind.foehn else "",
+        storms=[
+            StormPlace(
+                country=COUNTRY_NAMES.get(storm.country, storm.country),
+                dates=storm_dates(storm),
+            )
+            for storm in storms
+        ],
+        note="" if storms else _storm_note(story, day),
     )
