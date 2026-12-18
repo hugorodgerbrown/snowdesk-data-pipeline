@@ -225,7 +225,10 @@ class TestLoadStory:
         assert story.lead == swiss
         assert story.candidates == [swiss, austrian]
         assert story.opening_day() == FRIDAY
-        assert story.region_ids == {"CH-4115"}
+        saturday = FRIDAY + dt.timedelta(days=1)
+        assert story.region_days == {"CH-4115": {FRIDAY, saturday}}
+        assert story.storms_on(FRIDAY) == [swiss, austrian]
+        assert story.storms_on(RUN) == []
 
     def test_opening_day_without_a_storm_is_tomorrow(self, build_run: BuildRun) -> None:
         """No storm: the map opens on the day after the run."""
@@ -247,7 +250,27 @@ class TestLoadStory:
         wind = story.wind[RUN + dt.timedelta(days=1)]
         assert wind.direction_deg == pytest.approx(300.0)
         assert wind.speed_kmh == pytest.approx(80.0)
+        assert wind.over == "grid"  # two points at 5 cm: none snowing
         assert RUN + dt.timedelta(days=2) not in story.wind
+
+    def test_wind_where_it_snows_else_the_grid(self, build_run: BuildRun) -> None:
+        """Ten or more points at 10 cm give the day their wind; fewer, the grid's."""
+        build_run(
+            {1: [12.0] * 10, 2: [12.0] * 9},
+            wind={1: (180.0, 50.0), 2: (180.0, 50.0)},
+        )
+        build_run(
+            {1: [0.0] * 20, 2: [0.0] * 20},
+            country="AT",
+            wind={1: (0.0, 60.0), 2: (0.0, 60.0)},
+        )
+        story = load_story()
+        snowing = story.wind[FRIDAY]
+        assert snowing.over == "snow"
+        assert snowing.direction_deg == pytest.approx(180.0)
+        grid = story.wind[FRIDAY + dt.timedelta(days=1)]
+        assert grid.over == "grid"
+        assert grid.direction_deg == pytest.approx(0.0)
 
     def test_complete_share_is_a_setting_of_the_module(self) -> None:
         """The 90% rule is one constant."""
@@ -300,7 +323,7 @@ class TestCachedStory:
 
         monkeypatch.setattr(story_module, "cache", Recording())
         cached_story(RUN)
-        assert keys and keys[0].startswith("storm-story:v2:")
+        assert keys and keys[0].startswith("storm-story:v3:")
 
     def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
         """A fetch adding records, or a detector run, changes the story."""

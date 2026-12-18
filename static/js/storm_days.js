@@ -4,7 +4,7 @@
  * (SNOW-1661).
  *
  * The storm page (templates/weather_site/_storm_map.html) holds every day of
- * the run: each day's wind line and wind arrows in its own [data-map-day]
+ * the run: each day's heading, wind line and wind arrows in its own [data-map-day]
  * element, all but the shown one ``hidden``, and every day's dots in the
  * map's one dots layer (SNOW-1665). A click on any [data-day-link] — a day
  * tab or a country card's day line — shows that day's wind, moves
@@ -21,7 +21,7 @@
  * Markup contract:
  *   [data-storm-map]          the map's root; its data-shown-day names the
  *                             shown day, and it hears DAY_EVENT.
- *   [data-map-day="YYYY-MM-DD"]  a day's wind; the arrow layer inside the
+ *   [data-map-day="YYYY-MM-DD"]  a day's heading and wind; the arrow layer inside the
  *                             map root also carries data-label.
  *   [data-day-link="YYYY-MM-DD"]  a link that shows that day; the day tabs
  *                             also carry data-testid="day-tab".

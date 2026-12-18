@@ -170,19 +170,33 @@ class TestRegions:
         assert len(again["features"]) == 2
 
     def test_outlines_only_for_the_storms_regions(self) -> None:
-        """Only the named regions are outlined, each with a label at its top."""
+        """Only the named regions are outlined, with a label at the top, on each storm day."""
         MicroRegionFactory.create(region_id="CH-4115", name="Obergoms", boundary=SQUARE)
         MicroRegionFactory.create(
             region_id="CH-9999", name="Elsewhere", boundary=SQUARE
         )
         MicroRegionFactory.create(region_id="CH-1111", name="No shape", boundary=None)
-        outline, label = map_layers.outlines({"CH-4115", "CH-1111"})["features"]
-        assert outline["properties"] == {"name": "Obergoms", "kind": "outline"}
+        friday, saturday = dt.date(2026, 12, 11), dt.date(2026, 12, 12)
+        features = map_layers.outlines(
+            {"CH-4115": {saturday, friday}, "CH-1111": {friday}}
+        )["features"]
+        assert len(features) == 4  # an outline and a label per storm day
+        outline, label = features[:2]
+        assert outline["properties"] == {
+            "name": "Obergoms",
+            "day": "2026-12-11",
+            "kind": "outline",
+        }
         assert outline["geometry"]["type"] == "MultiLineString"
-        assert label["properties"] == {"name": "Obergoms", "kind": "label"}
+        assert label["properties"] == {
+            "name": "Obergoms",
+            "day": "2026-12-11",
+            "kind": "label",
+        }
         assert label["geometry"]["type"] == "Point"
         assert label["geometry"]["coordinates"][1] == 47.0  # its northern edge
-        assert map_layers.outlines(set()) == {
+        assert features[2]["properties"]["day"] == "2026-12-12"
+        assert map_layers.outlines({}) == {
             "type": "FeatureCollection",
             "features": [],
         }

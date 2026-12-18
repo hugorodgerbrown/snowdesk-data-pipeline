@@ -2,72 +2,61 @@
 {% comment %}
 templates/weather_site/storm_page.html — one storm grid run, told (SNOW-1655).
 
-The title names the run's lead storm and its days; arrows step through
-runs. The map holds every day and shows one; the day tabs and each card's
-day lines switch it in the browser through static/js/storm_days.js
-(SNOW-1661), and link to the full page for that day without it. The map
-is MapLibre on the swisstopo winter basemap (SNOW-1665), drawn by
-static/js/storm_map.js. It loads
-the beyond-Switzerland scripts the resort page's map card does, and
+The heading follows the map's day (Hugo, 18 Dec 2026): each day has its own
+heading block, a [data-map-day] element hidden but on the shown day, so
+static/js/storm_days.js switches it with the wind line and the map. A storm
+day names its storms with their countries and days; any other day says
+there is no storm, or that storms are not looked for that far ahead, and
+names the next one (narrative.day_title). The map holds every day and
+shows one; the day tabs and each card's day lines switch it in the
+browser through static/js/storm_days.js (SNOW-1661), and link to the full
+page for that day without it. The map is MapLibre on the swisstopo winter
+basemap (SNOW-1665), drawn by static/js/storm_map.js. It loads the
+beyond-Switzerland scripts the resort page's map card does, and
 explorer_core.js for collapseAttribution.
 
-Under the title, the storm's country and days: it names the first storm
-in any country, so it says which one.
+The forecast-run arrows are a staff tool (Hugo, 14 Dec 2026: how a day's
+forecast changes between runs is the forecaster's concern, not the
+reader's), so they sit in a quiet line at the foot of the page.
 
-Context: story, heading, dates, storm_country, cards ({story, lead, lines}), page_url,
-and the map's context (see _storm_map.html).
+Context: story, title (the opening day's DayTitle, for <title>), cards
+({story, lead, lines}), page_url, and the map's context (see
+_storm_map.html), whose map_days entries carry each day's title.
 {% endcomment %}
 {% load i18n static %}
-{% block title %}{{ heading }}{% if dates %}
-        · {{ storm_country }} {{ dates }}{% endif %} · {% trans "Snowdesk Weather" %}{% endblock title %}
+{% block title %}{% if title %}{{ title.heading }}{% for place in title.storms %}
+            · {{ place.country }} {{ place.dates }}{% endfor %}{% else %}{% trans "No forecast yet" %}{% endif %} ·
+    {% trans "Snowdesk Weather" %}{% endblock title %}
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
 {% endblock extra_head %}
 {% block content %}
     <main class="w-full max-w-6xl mx-auto px-4 py-6 flex flex-col gap-4">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
-            <div>
-                <h1 class="text-2xl font-semibold" data-testid="storm-title">{{ heading }}</h1>
-                {% if dates %}
-                    <p class="mt-1 text-text-3" data-testid="storm-where">
-                        <b class="font-semibold text-text-1">{{ storm_country }}</b> · {{ dates }}
-                    </p>
-                {% endif %}
-            </div>
-            {% if story.run %}
-                <nav class="flex items-center gap-2 text-meta text-text-3" aria-label="{% trans 'Forecasts' %}">
-                    {% with previous=story.previous_run next=story.next_run %}
-                        {% if previous %}
-                            <a
-                                href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
-                                data-run-link
-                                class="px-2 rounded-pill border border-border hover:text-text-1"
-                                aria-label="{% trans 'Earlier forecast' %}"
-                                data-testid="run-previous"
-                            >‹</a>
-                        {% endif %}
-                        <span>{% trans "Forecast from" %} <b
-                                class="text-text-1"
-                                data-testid="run-day"
-                            >{{ story.run|date:"D j M" }}</b></span>
-                        {% if next %}
-                            <a
-                                href="{{ page_url }}?run={{ next|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
-                                data-run-link
-                                class="px-2 rounded-pill border border-border hover:text-text-1"
-                                aria-label="{% trans 'Later forecast' %}"
-                                data-testid="run-next"
-                            >›</a>
-                        {% endif %}
-                    {% endwith %}
-                </nav>
-            {% endif %}
-        </div>
         {% if not story.run %}
+            <h1 class="text-2xl font-semibold" data-testid="storm-title">{% trans "No forecast yet" %}</h1>
             <p class="bg-card rounded-card border border-border p-5 text-text-2" data-testid="no-run">
                 {% trans "No storm grid run has landed yet." %}
             </p>
         {% else %}
+            <div>
+                {% for entry in map_days %}
+                    <div
+                        data-map-day="{{ entry.day|date:'Y-m-d' }}"
+                        data-testid="day-title"
+                        {% if not entry.selected %}hidden{% endif %}
+                    >
+                        <h1 class="text-2xl font-semibold" data-testid="storm-title">{{ entry.title.heading }}</h1>
+                        <p class="mt-1 text-text-3" data-testid="storm-where">
+                            {% for place in entry.title.storms %}
+                                <b class="font-semibold text-text-1">{{ place.country }}</b> · {{ place.dates }}
+                                {% if not forloop.last %}<span aria-hidden="true">;</span>{% endif %}
+                            {% empty %}
+                                {{ entry.title.note }}
+                            {% endfor %}
+                        </p>
+                    </div>
+                {% endfor %}
+            </div>
             <div class="bg-card rounded-card border border-border p-3 flex flex-col gap-2">
                 <div id="storm-map" class="flex flex-col gap-2">
                     {% include "weather_site/_storm_map.html" %}
@@ -78,6 +67,37 @@ and the map's context (see _storm_map.html).
                     {% include "weather_site/_country_card.html" %}
                 {% endfor %}
             </div>
+            <nav
+                class="flex items-center gap-2 pt-3 border-t border-border text-meta text-text-3"
+                aria-label="{% trans 'Forecasts' %}"
+                data-testid="run-nav"
+            >
+                <span>{% trans "Staff:" %}</span>
+                {% with previous=story.previous_run next=story.next_run %}
+                    {% if previous %}
+                        <a
+                            href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                            data-run-link
+                            class="px-2 rounded-pill border border-border hover:text-text-1"
+                            aria-label="{% trans 'Earlier forecast' %}"
+                            data-testid="run-previous"
+                        >‹</a>
+                    {% endif %}
+                    <span>{% trans "Forecast from" %} <b
+                            class="text-text-2"
+                            data-testid="run-day"
+                        >{{ story.run|date:"D j M" }}</b></span>
+                    {% if next %}
+                        <a
+                            href="{{ page_url }}?run={{ next|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                            data-run-link
+                            class="px-2 rounded-pill border border-border hover:text-text-1"
+                            aria-label="{% trans 'Later forecast' %}"
+                            data-testid="run-next"
+                        >›</a>
+                    {% endif %}
+                {% endwith %}
+            </nav>
         {% endif %}
     </main>
 {% endblock content %}

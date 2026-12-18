@@ -22,10 +22,16 @@ from django.test.utils import CaptureQueriesContext
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
-from tests.factories import AccountFactory, UserFactory
+from tests.factories import AccountFactory, MicroRegionFactory, UserFactory
 from tests.weather_site.conftest import RUN, BuildRun, storm
 
 HOST = "weather.example.test"
+
+# A region boundary for the storm outlines.
+SQUARE = {
+    "type": "Polygon",
+    "coordinates": [[[8.0, 46.0], [9.0, 46.0], [9.0, 47.0], [8.0, 47.0], [8.0, 46.0]]],
+}
 
 _ON_HOST = override_settings(
     WEATHER_HOST=HOST, ALLOWED_HOSTS=[HOST, "testserver", "snowdesk.example.test"]
@@ -138,7 +144,7 @@ class TestPage:
         """Without a grid run the page says so."""
         response = staff.get("/")
         assert b'data-testid="no-run"' in response.content
-        assert b"No storm in the next four days" in response.content
+        assert b"No forecast yet" in response.content
 
     def test_title_cards_and_lines(self, staff: Client, stormy_run: None) -> None:
         """The lead storm's title, CH then AT cards, seven lines each."""
@@ -192,6 +198,43 @@ class TestPage:
         assert "Saturday 12 Dec" in staff.get("/?day=2026-12-12").content.decode()
         assert "Friday 11 Dec" in staff.get("/?day=2027-01-01").content.decode()
         assert "Friday 11 Dec" in staff.get("/?day=soon").content.decode()
+
+    def test_the_heading_follows_the_day(self, staff: Client, stormy_run: None) -> None:
+        """Each day has its own heading; only the map's day shows (Hugo, 18 Dec)."""
+        html = staff.get("/?day=2026-12-13").content.decode()
+        titles = re.findall(
+            r'<div\s+data-map-day="([\d-]+)"\s+data-testid="day-title"([^>]*)>', html
+        )
+        assert len(titles) == 7
+        assert [day for day, rest in titles if "hidden" not in rest] == ["2026-12-13"]
+        shown = html[html.index('data-map-day="2026-12-13"') :]
+        shown = shown[: shown.index("</div>")]
+        assert ">No storm</h1>" in shown and "No storm this day." in shown
+        friday = html[html.index('data-map-day="2026-12-11"') :]
+        friday = friday[: friday.index("</div>")]
+        assert ">Nordstau</h1>" in friday
+        assert "Switzerland</b> · Fri 11 – Sat 12 Dec" in friday
+        assert "Austria</b> · Fri 11 – Sat 12 Dec" in friday
+
+    def test_storm_outlines_carry_their_days(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """An outline is drawn on each day of its storm, not on every day."""
+        MicroRegionFactory.create(region_id="CH-4115", boundary=SQUARE)
+        html = staff.get("/").content.decode()
+        outlines = _json_script(html, "storm-map-layers")["outlines"]["features"]
+        assert {each["properties"]["day"] for each in outlines} == {
+            "2026-12-11",
+            "2026-12-12",
+        }
+
+    def test_the_run_arrows_are_a_staff_line_at_the_foot(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The forecast-run control sits below the cards, marked as staff."""
+        html = staff.get("/").content.decode()
+        assert html.index('data-testid="run-nav"') > html.index('data-country="AT"')
+        assert "Staff:" in html
 
     def test_run_arrows(self, staff: Client, build_run: BuildRun) -> None:
         """Arrows step to the run before and after."""
@@ -277,7 +320,7 @@ class TestPage:
         storm()
         html = staff.get("/").content.decode()
         assert 'data-testid="map-wind"' in html
-        assert "NW wind 70 km/h at 3,000 m" in html
+        assert "NW wind 70 km/h at 3,000 m, across the Alps" in html
         assert "rotate(135)" in html
         assert 'data-testid="wind-arrow"' in html
 

@@ -23,8 +23,15 @@ every median and share; a day with no records has ``points == 0``.
 ``cached_story`` keeps a run's story in the cache (SNOW-1661). Its key
 carries the run's record and storm counts and their newest change, and the
 newest run, so a fetch, a detector run or a new run each build it afresh.
-Its version prefix changes whenever ``DaySummary`` does, so a story pickled
-before the change is never read back.
+Its version prefix changes whenever ``DaySummary`` or ``Wind`` does, so a
+story pickled before the change is never read back.
+
+**Each day's wind** is the speed-weighted mean 700 hPa wind over the points
+forecast ``STORM_POINT_SNOW_CM`` or more that day, the points the storm
+detector reads for its steering wind, when there are at least
+``SNOWING_MIN_POINTS`` of them; otherwise over the whole grid. ``Wind.over``
+says which, so the page can say where it was measured (a grid-wide mean
+read as the storm's wind, Hugo, 18 Dec 2026).
 """
 
 from __future__ import annotations
@@ -36,6 +43,7 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, Max
 
@@ -61,6 +69,10 @@ MAX_RUNS = 60
 # A day "rains" at a point with this much rain or more, when its lowest
 # freezing level is above the point.
 RAIN_MM = 1.0
+
+# A day's wind is measured over its snowing points when at least this many
+# grid points are forecast STORM_POINT_SNOW_CM or more; else over the grid.
+SNOWING_MIN_POINTS = 10
 
 # Switzerland always gets a card, and comes first.
 HOME_COUNTRY = "CH"
@@ -88,13 +100,16 @@ class Point:
 
 @dataclass(frozen=True)
 class Wind:
-    """A day's prevailing wind at 700 hPa (about 3,000 m), across the grid.
+    """A day's prevailing wind at 700 hPa (about 3,000 m).
 
     ``direction_deg`` is where it blows from, as forecast records store it.
+    ``over`` is where it was measured: ``"snow"``, the points forecast
+    ``STORM_POINT_SNOW_CM`` or more that day, or ``"grid"``, every point.
     """
 
     direction_deg: float
     speed_kmh: float
+    over: str = "grid"
 
     @property
     def downwind_deg(self) -> float:
@@ -204,14 +219,19 @@ class Story:
         return found[0] if found else None
 
     @property
-    def region_ids(self) -> set[str]:
-        """Return the codes of every region a storm brings a resort 20 cm."""
-        return {
-            str(region["region_id"])
-            for candidate in self.candidates
-            for region in candidate.regions or []
-            if region.get("region_id")
-        }
+    def region_days(self) -> dict[str, set[dt.date]]:
+        """Return each storm region's code and the days of the storms that name it."""
+        found: dict[str, set[dt.date]] = defaultdict(set)
+        for candidate in self.candidates:
+            days = _storm_days(candidate)
+            for region in candidate.regions or []:
+                if region.get("region_id"):
+                    found[str(region["region_id"])].update(days)
+        return dict(found)
+
+    def storms_on(self, day: dt.date) -> list[StormCandidate]:
+        """Return the storms whose days include ``day``, in title order."""
+        return [c for c in self.candidates if c.first_day <= day <= c.last_day]
 
     def opening_day(self) -> dt.date | None:
         """Return the day the map opens on: the first storm day, else tomorrow."""
@@ -230,6 +250,12 @@ class Story:
         """Return the run after this one, or None."""
         newer = [run for run in self.runs if self.run and run > self.run]
         return newer[-1] if newer else None
+
+
+def _storm_days(candidate: StormCandidate) -> set[dt.date]:
+    """Return every day from a storm's first to its last."""
+    span = (candidate.last_day - candidate.first_day).days
+    return {candidate.first_day + dt.timedelta(days=n) for n in range(span + 1)}
 
 
 def _storm_order(candidate: StormCandidate) -> tuple[dt.date, int, str]:
@@ -420,15 +446,38 @@ def _read_records(
 
 
 def _prevailing_by_day(records: Iterable[ForecastRecord]) -> dict[dt.date, Wind]:
-    """Return each day's prevailing 700 hPa wind across every grid point."""
-    samples: dict[dt.date, list[tuple[float, float]]] = defaultdict(list)
+    """Return each day's prevailing 700 hPa wind: where it snows, else the grid.
+
+    Args:
+        records: The run's grid records.
+
+    Returns:
+        Each day's wind, its ``over`` saying where it was measured. A day
+        with no 700 hPa wind at any point is left out.
+
+    """
+    threshold = settings.STORM_POINT_SNOW_CM
+    every: dict[dt.date, list[tuple[float, float]]] = defaultdict(list)
+    snowing: dict[dt.date, list[tuple[float, float]]] = defaultdict(list)
     for record in records:
         direction = record.wind_direction_700_deg
         speed = record.wind_speed_700_kmh
-        if direction is not None and speed is not None:
-            samples[record.observed_on].append((direction, speed))
-    found = {day: prevailing_wind(values) for day, values in samples.items()}
-    return {day: wind for day, wind in found.items() if wind is not None}
+        if direction is None or speed is None:
+            continue
+        every[record.observed_on].append((direction, speed))
+        if record.snowfall_cm is not None and record.snowfall_cm >= threshold:
+            snowing[record.observed_on].append((direction, speed))
+    found: dict[dt.date, Wind] = {}
+    for day, samples in every.items():
+        wind: Wind | None
+        if len(snowing[day]) >= SNOWING_MIN_POINTS:
+            mean = prevailing_wind(snowing[day])
+            wind = mean and Wind(mean.direction_deg, mean.speed_kmh, over="snow")
+        else:
+            wind = prevailing_wind(samples)
+        if wind is not None:
+            found[day] = wind
+    return found
 
 
 def load_story(run: dt.date | None = None) -> Story:
@@ -512,7 +561,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     key = ":".join(
         str(part)
         for part in (
-            "storm-story:v2",
+            "storm-story:v3",
             run.isoformat(),
             records["n"],
             records["latest"] and records["latest"].isoformat(),

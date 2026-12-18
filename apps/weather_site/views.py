@@ -1,9 +1,12 @@
 """
 apps/weather_site/views.py — the staff storm page and its map fragment (SNOW-1655).
 
-* ``storm_page`` — the page: the run's title, the map on one day and a card
-  per country telling its storm. ``?run=`` picks a run (default: the latest
-  complete one) and ``?day=`` the map's day (default: the first storm day).
+* ``storm_page`` — the page: a heading for the map's day, the map on that
+  day and a card per country telling its storm. Each day's heading, wind
+  line and storm outlines follow the day shown (Hugo, 18 Dec 2026), and the
+  forecast-run arrows sit in a staff line at the foot. ``?run=`` picks a
+  run (default: the latest complete one) and ``?day=`` the map's day
+  (default: the first storm day).
   Every day of the run is in the page at once, so ``static/js/storm_days.js``
   switches days with no request (SNOW-1661). The map is MapLibre on the
   swisstopo winter basemap (SNOW-1665), drawn by ``static/js/storm_map.js``
@@ -76,25 +79,21 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
         day: The day the map opens on.
 
     Returns:
-        The map's GeoJSON under ``map_layers`` (dots for every day, the
-        storm outlines and the bounds) and ``map_borders``, the winter
+        The map's GeoJSON under ``map_layers`` (dots and storm outlines
+        for every day, and the bounds) and ``map_borders``, the winter
         style's URL, the legend, and one entry per day under ``map_days``
-        with its wind and wind arrows.
+        with its title, wind and wind arrows.
 
     """
-    stormy = {
-        candidate.first_day + dt.timedelta(days=n)
-        for candidate in story.candidates
-        for n in range((candidate.last_day - candidate.first_day).days + 1)
-    }
     map_days = []
     for each in story.days:
         wind = story.wind.get(each)
         map_days.append(
             {
                 "day": each,
-                "storm": each in stormy,
+                "storm": bool(story.storms_on(each)),
                 "selected": each == day,
+                "title": narrative.day_title(story, each),
                 "wind": wind,
                 "wind_arrows": map_layers.wind_arrows(wind),
             }
@@ -105,7 +104,7 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
         "map_days": map_days,
         "map_layers": {
             "dots": map_layers.dots(story),
-            "outlines": map_layers.outlines(story.region_ids),
+            "outlines": map_layers.outlines(story.region_days),
             "bounds": map_layers.bounds(story),
         },
         "map_borders": map_layers.borders(),
@@ -141,7 +140,7 @@ def storm_page(request: HttpRequest) -> HttpResponse:
     _require_staff(request)
     story = cached_story(_date(request, "run"))
     day = _day_for(story, request)
-    heading, dates = narrative.title(story.lead)
+    title = narrative.day_title(story, day) if day else None
     cards = [
         {
             "story": country,
@@ -152,9 +151,7 @@ def storm_page(request: HttpRequest) -> HttpResponse:
     ]
     context = {
         "story": story,
-        "heading": heading,
-        "dates": dates,
-        "storm_country": narrative.title_country(story.lead),
+        "title": title,
         "cards": cards,
         **_map_context(story, day),
         **beyond_switzerland_context(request),
