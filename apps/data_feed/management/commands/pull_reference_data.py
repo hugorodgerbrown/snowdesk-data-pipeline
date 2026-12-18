@@ -37,6 +37,12 @@ instance loads with its migrations, so the pull starts after them:
    first day and lists its countries (SNOW-1694); an item in the old
    country-keyed shape, from a production not yet on that release, is
    skipped for both the upsert and the reconcile, and counted.
+7. The fronts (SNOW-1676): ``front-runs``, a marker per run
+   ``detect_fronts`` reconciled, then ``fronts``, both for the window. Only
+   once both were read to the end without error are the fronts production
+   no longer has removed, and only for the runs ``front-runs`` listed: a
+   run marked with no front loses its stale ones, a run with no marker is
+   left alone, and a feed production does not serve yet deletes nothing.
 
 One feed that cannot be read — refused, unreachable, or not served yet
 by the service's release — costs only itself: the feeds after it are
@@ -109,13 +115,18 @@ from apps.data_feed.services.reference import (
     reference_weather_lookups,
 )
 from apps.data_feed.services.storm_grid import (
+    apply_front,
+    apply_front_run,
     apply_grid_forecast,
     apply_grid_point,
     apply_storm_candidate,
     candidate_key,
+    front_key,
+    front_run_day,
     grid_point_index,
     is_legacy_candidate,
     reconcile_candidates,
+    reconcile_fronts_from_feed,
 )
 from apps.routes.services.ski_network import (
     FAILED as SKI_FAILED,
@@ -154,6 +165,11 @@ SERIES_FEEDS: tuple[str, ...] = (
 STORM_GRID_SERIES: frozenset[str] = frozenset({"grid-forecasts", "storm-candidates"})
 # SNOW-1657: the storm grid's points, pulled whole (about 740 rows).
 GRID_POINTS_FEED = "grid-points"
+# SNOW-1676: the fronts, windowed by run day; the markers first, so the
+# fronts' reconcile knows which runs are whole.
+FRONT_RUNS_FEED = "front-runs"
+FRONTS_FEED = "fronts"
+FRONT_FEEDS: tuple[str, ...] = (FRONT_RUNS_FEED, FRONTS_FEED)
 
 # Every outcome each feed can tally, so the register records zeros too.
 FAILED = "failed"
@@ -172,6 +188,8 @@ OUTCOMES: dict[str, tuple[str, ...]] = {
     "grid-points": (CREATED, UPDATED, UNCHANGED, FAILED),
     "grid-forecasts": (CREATED, UPDATED, UNCHANGED, SKIPPED, FAILED),
     "storm-candidates": (CREATED, UPDATED, UNCHANGED, DELETED, SKIPPED, FAILED),
+    "front-runs": (CREATED, UPDATED, UNCHANGED, FAILED),
+    "fronts": (CREATED, UPDATED, UNCHANGED, DELETED, FAILED),
     **dict.fromkeys((*SKI_KINDS, *REST_ZONE_KINDS), SKI_OUTCOMES),
 }
 
@@ -200,6 +218,24 @@ def place_label(item: dict[str, Any]) -> str:
     return str(item["uuid"])
 
 
+# The storm grid's and the fronts' countdown labels, by feed (SNOW-1657,
+# SNOW-1676): each reads only its item.
+_GRID_LABELS: dict[str, Callable[[dict[str, Any]], str]] = {
+    "grid-points": lambda item: f"{item['latitude']}, {item['longitude']}",
+    "grid-forecasts": lambda item: (
+        f"{item['grid_point'][0]}, {item['grid_point'][1]} · "
+        f"run {item['forecast_on']}, {item['observed_on']}"
+    ),
+    "storm-candidates": lambda item: (
+        f"{storm_countries(item)} run {item['forecast_on']}, from {item['first_day']}"
+    ),
+    FRONT_RUNS_FEED: lambda item: f"run {item['forecast_on']}",
+    FRONTS_FEED: lambda item: (
+        f"{item['kind']} run {item['forecast_on']}, to {item['valid_to']}"
+    ),
+}
+
+
 def describe_item(
     feed: str, places: dict[str, str] | None = None
 ) -> Callable[[dict[str, Any]], str]:
@@ -224,18 +260,8 @@ def describe_item(
         return lambda item: f"{item['bulletin_id']} {item.get('target_date') or ''}"
     if feed == "day-ratings":
         return lambda item: f"{item['region_code']} {item['date']}"
-    if feed == "grid-points":
-        return lambda item: f"{item['latitude']}, {item['longitude']}"
-    if feed == "grid-forecasts":
-        return lambda item: (
-            f"{item['grid_point'][0]}, {item['grid_point'][1]} · "
-            f"run {item['forecast_on']}, {item['observed_on']}"
-        )
-    if feed == "storm-candidates":
-        return lambda item: (
-            f"{storm_countries(item)} run {item['forecast_on']}, "
-            f"from {item['first_day']}"
-        )
+    if feed in _GRID_LABELS:
+        return _GRID_LABELS[feed]
     names = places or {}
     return lambda item: (
         f"{item['observed_on']} at "
@@ -254,6 +280,10 @@ def item_key(item: dict[str, Any]) -> object:
         return (item["grid_point"], item.get("forecast_on"), item.get("observed_on"))
     if item.get("first_day"):
         return (item.get("forecast_on"), item.get("first_day"))
+    if item.get("valid_to"):
+        return (item.get("forecast_on"), item.get("valid_to"), item.get("kind"))
+    if item.get("forecast_on"):
+        return item["forecast_on"]
     return (item.get("latitude"), item.get("longitude"))
 
 
@@ -386,6 +416,7 @@ class Command(RegisteredCommand):
                     client, f, day_from=day_from, day_to=day_to
                 ),
             )
+        self._pull_fronts(client, day_from=day_from, day_to=day_to)
 
     def _isolated(self, feed: str, pull: Callable[[str], None]) -> None:
         """Pull one feed, so that failing to read it stops only that feed.
@@ -710,6 +741,78 @@ class Command(RegisteredCommand):
                     GRID_POINTS_FEED, item, lambda i: apply_grid_point(i, commit=commit)
                 )
         self._report(GRID_POINTS_FEED)
+
+    def _pull_fronts(
+        self, client: FeedClient, *, day_from: dt.date, day_to: dt.date | None
+    ) -> None:
+        """Apply the run markers and the fronts, then reconcile (SNOW-1676).
+
+        Each feed is isolated: one that cannot be read costs only itself
+        and the reconcile. The reconcile runs only when both were read to
+        the end, and only for the runs ``front-runs`` listed.
+
+        Args:
+            client: The feed client.
+            day_from: The first run day.
+            day_to: The last run day, or None for no bound.
+
+        """
+        runs: set[dt.date] = set()
+        served: set[Any] = set()
+        whole = True
+        for feed in FRONT_FEEDS:
+            try:
+                for _page, items in self._walk(
+                    client,
+                    feed,
+                    day_from=day_from.isoformat(),
+                    day_to=day_to.isoformat() if day_to else None,
+                ):
+                    self._apply_fronts(feed, items, runs, served)
+            except FeedError as exc:
+                logger.error("%s: %s could not be read: %s", COMMAND_NAME, feed, exc)
+                self.stderr.write(f"{feed}: could not be read: {exc}")
+                self._unread[feed] = str(exc)
+                whole = False
+        if whole:
+            for outcome in reconcile_fronts_from_feed(
+                runs, served, commit=self._commit
+            ):
+                self._outcomes[FRONTS_FEED][outcome] += 1
+        for feed in FRONT_FEEDS:
+            self._report(feed)
+
+    def _apply_fronts(
+        self,
+        feed: str,
+        items: Iterator[dict[str, Any]],
+        runs: set[dt.date],
+        served: set[Any],
+    ) -> None:
+        """Apply one page of run markers or fronts, noting what was served.
+
+        A front that fails to apply is still served: a failure must not
+        delete it here. A malformed key is counted failed and keys nothing.
+
+        Args:
+            feed: ``front-runs`` or ``fronts``.
+            items: The page's items, through the countdown.
+            runs: Filled with every marked run.
+            served: Filled with every served front's key.
+
+        """
+        commit = self._commit
+        apply = apply_front_run if feed == FRONT_RUNS_FEED else apply_front
+        for item in items:
+            self._record(feed, item, lambda i: apply(i, commit=commit))
+            try:
+                if feed == FRONT_RUNS_FEED:
+                    runs.add(front_run_day(item))
+                else:
+                    served.add(front_key(item))
+            except KeyError, ValueError, TypeError:
+                # Malformed: already counted failed, and keys nothing.
+                continue
 
     def _note_place(self, item: dict[str, Any]) -> None:
         """Remember one place's label, and whether the service buried it.
