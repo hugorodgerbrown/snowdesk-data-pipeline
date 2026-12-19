@@ -649,6 +649,9 @@
       var map = getMap();
       if (!map || attached === map) return;
       attached = map;
+      // A gesture may already be under way (the switch went on, or the wind
+      // came in, mid-pan): start from the map's own state, not "still".
+      moving = typeof map.isMoving === 'function' ? Boolean(map.isMoving()) : false;
       map.on('movestart', function () {
         moving = true;
         stop();
@@ -762,6 +765,8 @@
         return Promise.resolve();
       }
       resize();
+      // Hook the camera before the fetch, so a pan during it is seen.
+      attach();
       return load().then(function () {
         refresh();
       });

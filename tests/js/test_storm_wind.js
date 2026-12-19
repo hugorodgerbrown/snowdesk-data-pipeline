@@ -310,6 +310,30 @@ describe('storm_wind', () => {
     expect(controller.state().drawn).toBe(drawn + 1);
   });
 
+  it('draws nothing while a pan that began during the fetch is still under way', async () => {
+    let answer;
+    fetchMock.mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: true, status: 200, json: async () => WIND }))),
+    );
+    flip(true);
+    map.fire('movestart');
+    answer();
+    await flush();
+    expect(controller.state()).toMatchObject({ moving: true, looping: false });
+    map.fire('moveend');
+    expect(controller.state()).toMatchObject({ moving: false, looping: true });
+  });
+
+  it('starts paused when the map is already moving as it attaches', async () => {
+    map.isMoving = () => true;
+    flip(true);
+    await flush();
+    expect(controller.state()).toMatchObject({ moving: true, looping: false });
+    map.isMoving = () => false;
+    map.fire('moveend');
+    expect(controller.state()).toMatchObject({ moving: false, looping: true });
+  });
+
   it('stops on a hidden tab and resumes when shown', async () => {
     flip(true);
     await flush();
