@@ -461,6 +461,19 @@ class TestPage:
             re.DOTALL,
         )
 
+    def test_the_map_has_a_regions_slider(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The map carries the regions slider, 0 to 100, at 35 until moved."""
+        html = staff.get("/").content.decode()
+        assert re.search(
+            r'type="range"[^>]*min="0"[^>]*max="100"[^>]*value="35"'
+            r"[^>]*data-storm-map-regions",
+            html,
+            re.DOTALL,
+        )
+        assert "Strength of the climate regions" in html
+
     def test_l4_borders_with_no_switches(self, staff: Client, stormy_run: None) -> None:
         """The map gets the L4 borders as one collection, and no border switches."""
         html = staff.get("/").content.decode()
