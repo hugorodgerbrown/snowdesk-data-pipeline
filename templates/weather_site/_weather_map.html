@@ -362,6 +362,7 @@ beyond_switzerland_context's keys.
             {% trans "Beta" as beta %}
             {% include "includes/_chip.html" with text=beta data_testid="wash-key-beta" only %}
             <span class="text-text-2">{% trans "Air at 1,500 m:" %}</span>
+            {# Both swatches' fill-opacity 0.35 is storm_map.js WASH.maxOpacity: change them together. #}
             <span class="flex items-center gap-1">
                 <svg width="12" height="10" aria-hidden="true">
                     <rect x="1" y="1" width="10" height="8" rx="2" class="fill-front-warm" fill-opacity="0.35" />
