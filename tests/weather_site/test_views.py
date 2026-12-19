@@ -7,12 +7,14 @@ the winter basemap (SNOW-1665), staging's /storms/ path, and SNOW-1690's
 three climate band cards, weather first, with "storm" said only where a
 storm is called out. SNOW-1692: each day headed by its kind of weather,
 with its name underneath and a Storm badge on storm days. The fronts
-(SNOW-1676) drawn and summed up per day, marked Beta.
+(SNOW-1676) drawn and summed up per day, marked Beta. SNOW-1693: the
+timeline under the map on the latest run, and its hours.json.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import gzip
 import json
 import re
 from collections.abc import Iterator
@@ -27,11 +29,13 @@ from django.urls import reverse
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
-from apps.weather.models import Front
+from apps.weather.models import Front, GridPoint
 from apps.weather.services.climate_bands import INNER, SOUTH
 from tests.factories import (
     AccountFactory,
+    ForecastRecordFactory,
     FrontFactory,
+    GridHourlyFactory,
     MicroRegionFactory,
     UserFactory,
 )
@@ -817,3 +821,177 @@ class TestStagingPath:
     def test_robots_is_not_under_the_path(self) -> None:
         """/storms/robots.txt is not a page; the staging root keeps its own."""
         assert Client().get("/storms/robots.txt").status_code == 404
+
+
+def _hours_for_every_point(run: dt.date = RUN) -> None:
+    """Give every grid point a week of the run's hours, 0.5 cm each."""
+    start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
+    times = [(start + dt.timedelta(hours=n)).isoformat() for n in range(7 * 24)]
+    for point in GridPoint.objects.all():
+        GridHourlyFactory.create(
+            grid_point=point,
+            forecast_on=run,
+            hours={"time": times, "snowfall": [0.5] * len(times)},
+        )
+
+
+def _timeline(html: str) -> str | None:
+    """Return the timeline's root tag, or None when the page has none."""
+    found = re.search(r"<div[^>]*data-storm-timeline[^>]*>", html, re.DOTALL)
+    return found.group(0) if found else None
+
+
+@pytest.mark.django_db
+class TestTimeline:
+    """SNOW-1693: the hour-by-hour timeline and its JSON, latest run only."""
+
+    URL = "/hours.json?run=2026-12-10"
+
+    def test_hours_are_not_found_for_anyone_but_staff(self, stormy_run: None) -> None:
+        """A signed-out or non-staff reader gets not-found."""
+        _hours_for_every_point()
+        assert Client(HTTP_HOST=HOST).get(self.URL).status_code == 404
+        client = Client(HTTP_HOST=HOST)
+        client.force_login(AccountFactory.create().user)
+        assert client.get(self.URL).status_code == 404
+
+    def test_staff_get_the_hours_gzipped(self, staff: Client, stormy_run: None) -> None:
+        """200, JSON, gzipped for a client that takes it."""
+        _hours_for_every_point()
+        response = staff.get(self.URL, HTTP_ACCEPT_ENCODING="gzip")
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/json"
+        assert response["Content-Encoding"] == "gzip"
+        payload = json.loads(gzip.decompress(response.content))
+        assert payload["run"] == "2026-12-10"
+        assert len(payload["points"]) == 6
+        assert payload["snow"][0][:2] == [50, 100]
+
+    def test_only_a_get(self, staff: Client, stormy_run: None) -> None:
+        """A POST is refused."""
+        _hours_for_every_point()
+        assert staff.post(self.URL).status_code == 405
+
+    @pytest.mark.parametrize("query", ["", "?run=", "?run=soon"])
+    def test_a_run_is_required(
+        self, staff: Client, stormy_run: None, query: str
+    ) -> None:
+        """No run, or not a date: not-found."""
+        _hours_for_every_point()
+        assert staff.get(f"/hours.json{query}").status_code == 404
+
+    def test_an_older_run_is_not_found(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """An earlier forecast has no hours: not-found."""
+        grid = build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
+        build_run({1: [6.0] * 2}, points=grid)
+        _hours_for_every_point()
+        assert staff.get("/hours.json?run=2026-12-09").status_code == 404
+        assert staff.get(self.URL).status_code == 200
+
+    def test_a_newer_run_since_the_page_loaded(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The page's run was replaced after it loaded: not-found."""
+        _hours_for_every_point()
+        assert 'data-timeline-url="/hours.json?run=2026-12-10"' in (
+            staff.get("/").content.decode()
+        )
+        for point in GridPoint.objects.all():
+            for offset in range(7):
+                ForecastRecordFactory.create(
+                    location=None,
+                    grid_point=point,
+                    forecast_on=RUN + dt.timedelta(days=1),
+                    observed_on=RUN + dt.timedelta(days=1 + offset),
+                )
+        assert staff.get(self.URL).status_code == 404
+
+    def test_too_few_points_hold_the_hours(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Staging holds no hours: not-found."""
+        assert staff.get(self.URL).status_code == 404
+
+    def test_the_timeline_sits_under_the_map_on_the_latest_run(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Play, a scrubber over every hour, the label and its strings."""
+        html = staff.get("/").content.decode()
+        tag = _timeline(html)
+        assert tag is not None
+        assert 'data-timeline-url="/hours.json?run=2026-12-10"' in tag
+        assert 'data-string-play="Play"' in tag
+        assert 'data-string-pause="Pause"' in tag
+        assert 'data-string-whole-day="%(day)s, whole day"' in tag
+        assert 'data-string-since="%(day)s, %(hour)s UTC, since 00:00 UTC"' in tag
+        assert html.index('data-testid="storm-map"') < html.index(
+            'data-testid="storm-timeline"'
+        )
+        assert re.search(
+            r'type="range"[^>]*min="0"[^>]*max="167"[^>]*value="47"'
+            r"[^>]*data-storm-timeline-range",
+            html,
+            re.DOTALL,
+        )
+        assert 'data-action="storm-timeline-play"' in html
+        assert 'aria-live="polite"' in html
+        label = re.search(r"data-storm-timeline-label[^>]*>([^<]*)<", html)
+        assert label is not None
+        assert " ".join(label.group(1).split()) == "Fri 11 Dec, whole day"
+        assert _json_script(html, "storm-timeline-bands") == {
+            "dry_below": 1.0,
+            "dry": "snow-dry",
+            "bands": [
+                {"high": 5, "key": "snow-1"},
+                {"high": 10, "key": "snow-2"},
+                {"high": 20, "key": "snow-3"},
+                {"high": 30, "key": "snow-4"},
+                {"high": None, "key": "snow-5"},
+            ],
+        }
+        days = _json_script(html, "storm-timeline-days")
+        assert days["2026-12-10"] == "Thu 10 Dec"
+        assert len(days) == 7
+        assert "js/storm_timeline.js" in html
+
+    def test_the_latest_run_asked_by_name_has_the_timeline(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """?run= of the latest run keeps it; an earlier run's page has none."""
+        grid = build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
+        build_run({1: [6.0] * 2}, points=grid)
+        assert _timeline(staff.get("/?run=2026-12-10").content.decode())
+        older = staff.get("/?run=2026-12-09").content.decode()
+        assert _timeline(older) is None
+        assert "data-timeline-url" not in older
+        assert "js/storm_timeline.js" not in older
+
+    def test_hours_url_on_the_host(self) -> None:
+        """hours.json is at the weather host's root."""
+        assert (
+            reverse("weather_hours", urlconf="apps.weather_site.urls") == "/hours.json"
+        )
+
+
+@pytest.mark.django_db
+class TestTimelineOnStagingPath:
+    """Under /storms/ the timeline's JSON is reversed under the path."""
+
+    @pytest.fixture(autouse=True)
+    def _staging(self, settings: Settings) -> None:
+        """No weather host; the path form on, as config.settings.staging has."""
+        settings.WEATHER_HOST = ""
+        settings.WEATHER_SITE_AT_PATH = True
+
+    def test_hours_url_under_storms(self, stormy_run: None) -> None:
+        """The page points at /storms/hours.json, which serves the hours."""
+        _hours_for_every_point()
+        client = Client()
+        client.force_login(UserFactory.create())
+        html = client.get("/storms/").content.decode()
+        assert 'data-timeline-url="/storms/hours.json?run=2026-12-10"' in html
+        response = client.get("/storms/hours.json?run=2026-12-10")
+        assert response.status_code == 200
+        assert response.json()["run"] == "2026-12-10"
