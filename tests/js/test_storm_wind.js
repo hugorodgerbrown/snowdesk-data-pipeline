@@ -20,7 +20,9 @@
  *   - reduced motion draws still streaks once, starts no loop, and redraws
  *     them on moveend and resize with no hour change;
  *   - a 404 or a failed fetch turns the switch off and disables it, with
- *     the unavailable string.
+ *     the unavailable string;
+ *   - SNOW-1698: a past day ends hourly mode and clears the wind, a
+ *     forecast day after it draws its noon until the timeline's next hour.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +37,8 @@ const wind = self.pwaStormWind;
 const DAYS = ['2026-12-10', '2026-12-11', '2026-12-12'];
 const LAST = DAYS.length * 24 - 1;
 const EMPTY_HOUR = 40;
+/** A day before the run (SNOW-1698): no hours, so no wind. */
+const PAST = '2026-12-09';
 
 /** Every hour of the three days, as the payloads give them. */
 const TIMES = Array.from({ length: LAST + 1 }, (_, n) =>
@@ -67,7 +71,7 @@ const STRINGS = { on: 'Particles follow the wind', off: 'Wind off', unavailable:
 
 /** Write the map, its wind canvas, the timeline and the Wind switch. */
 function render() {
-  renderStormMap(document, { days: DAYS, shown: '2026-12-11' });
+  renderStormMap(document, { days: [PAST, ...DAYS], shown: '2026-12-11', past: [PAST] });
   document
     .querySelector('[data-storm-map-canvas]')
     .insertAdjacentHTML(
@@ -290,6 +294,33 @@ describe('storm_wind', () => {
     await timeline.scrub(30);
     click(tab('2026-12-12'));
     expect(controller.state()).toMatchObject({ hour: TIMES[LAST], hourly: true });
+  });
+
+  it('clears on a past day, mid-timeline, and draws a forecast day\'s noon after', async () => {
+    await timeline.scrub(30);
+    flip(true);
+    await flush();
+    expect(controller.state()).toMatchObject({ hourly: true, looping: true, any: true });
+    const cleared = ctx.calls.clearRect;
+    click(tab(PAST));
+    expect(controller.state()).toMatchObject({
+      on: true,
+      hour: `${PAST}T12:00:00+00:00`,
+      hourly: false,
+      any: false,
+      looping: false,
+    });
+    expect(ctx.calls.clearRect).toBeGreaterThan(cleared);
+    const strokes = ctx.calls.stroke;
+    tick();
+    expect(ctx.calls.stroke).toBe(strokes);
+    click(tab('2026-12-12'));
+    expect(controller.state()).toMatchObject({
+      hour: '2026-12-12T12:00:00+00:00',
+      hourly: false,
+      any: true,
+      looping: true,
+    });
   });
 
   it('pauses between movestart and moveend, then reseeds', async () => {
