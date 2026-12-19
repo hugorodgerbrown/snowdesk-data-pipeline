@@ -3,8 +3,9 @@ tests/weather_site/test_map_layers.py — the storm map's GeoJSON (SNOW-1655, SN
 
 The snow bands, every day's dots, ring simplification, the cached
 borders, the storm outlines and their labels, the bounds of the drawn
-points, the screen-space wind arrows, and the fronts' lines and each
-day's summary of them (SNOW-1676, Beta).
+points, the screen-space wind arrows, the fronts' lines and each
+day's summary of them (SNOW-1676, Beta), and the climate bands' areas and
+label points.
 """
 
 from __future__ import annotations
@@ -203,6 +204,127 @@ class TestRegions:
             "type": "FeatureCollection",
             "features": [],
         }
+
+
+# A strip south of SQUARE, sharing its southern edge.
+BELOW = {
+    "type": "Polygon",
+    "coordinates": [[[8.0, 45.5], [9.0, 45.5], [9.0, 46.0], [8.0, 46.0], [8.0, 45.5]]],
+}
+# Corsica: outside the storm grid's box.
+CORSICA = {
+    "type": "Polygon",
+    "coordinates": [[[8.8, 42.0], [9.3, 42.0], [9.3, 42.5], [8.8, 42.5], [8.8, 42.0]]],
+}
+
+
+def _kinds(features: list[dict], kind: str) -> list[dict]:
+    """Return the features of one ``kind``."""
+    return [f for f in features if f["properties"]["kind"] == kind]
+
+
+@pytest.mark.django_db
+class TestClimateBands:
+    """The climate bands: one area and one label point per band."""
+
+    def test_each_band_is_the_union_of_its_regions(self) -> None:
+        """Two touching northern regions make one polygon; each band has a label."""
+        MicroRegionFactory.create(region_id="CH-1111", boundary=SQUARE)
+        MicroRegionFactory.create(region_id="CH-2111", boundary=BELOW)
+        MicroRegionFactory.create(region_id="CH-4115", boundary=RIGHT)
+        features = map_layers.climate_bands()["features"]
+        areas = _kinds(features, "area")
+        assert [a["properties"] for a in areas] == [
+            {"band": "north", "name": "Northern Alps", "kind": "area"},
+            {"band": "inner", "name": "Inner Alps", "kind": "area"},
+        ]
+        north = areas[0]["geometry"]
+        assert north["type"] == "MultiPolygon"
+        assert len(north["coordinates"]) == 1  # one part, the seam gone
+        (exterior,) = north["coordinates"][0]
+        lats = [lat for _lon, lat in exterior]
+        assert (min(lats), max(lats)) == (45.5, 47.0)
+        labels = _kinds(features, "label")
+        assert [label["properties"]["name"] for label in labels] == [
+            "Northern Alps",
+            "Inner Alps",
+        ]
+        lon, lat = labels[1]["geometry"]["coordinates"]
+        assert 9.0 < lon < 10.0 and 46.0 < lat < 47.0  # inside its band
+
+    def test_regions_outside_the_grid_and_unknown_codes_are_left_out(self) -> None:
+        """Corsica has a band but is off the grid; an unknown code has none."""
+        MicroRegionFactory.create(region_id="FR-40", boundary=CORSICA)
+        MicroRegionFactory.create(region_id="XX-01", boundary=SQUARE)
+        MicroRegionFactory.create(region_id="CH-6111", boundary=None)
+        assert map_layers.climate_bands() == {
+            "type": "FeatureCollection",
+            "features": [],
+        }
+
+    def test_an_invalid_boundary_is_repaired(self) -> None:
+        """A self-touching ring is mended rather than dropped."""
+        bowtie = {
+            "type": "Polygon",
+            "coordinates": [
+                [[8.0, 46.0], [9.0, 47.0], [9.0, 46.0], [8.0, 47.0], [8.0, 46.0]]
+            ],
+        }
+        MicroRegionFactory.create(region_id="CH-6111", boundary=bowtie)
+        areas = _kinds(map_layers.climate_bands()["features"], "area")
+        assert [a["properties"]["band"] for a in areas] == ["south"]
+
+    def test_a_boundary_that_is_not_geojson_is_skipped(self) -> None:
+        """A boundary shapely cannot read is logged and left out."""
+        MicroRegionFactory.create(region_id="CH-6111", boundary={"type": "Nonsense"})
+        MicroRegionFactory.create(region_id="CH-1111", boundary=SQUARE)
+        areas = _kinds(map_layers.climate_bands()["features"], "area")
+        assert [a["properties"]["band"] for a in areas] == ["north"]
+
+    def test_seams_and_specks_are_dropped(self) -> None:
+        """A sliver hole and a speck of a part are not drawn."""
+        with_hole = {
+            "type": "Polygon",
+            "coordinates": [
+                [[8.0, 46.0], [9.0, 46.0], [9.0, 47.0], [8.0, 47.0], [8.0, 46.0]],
+                [[8.5, 46.5], [8.52, 46.5], [8.52, 46.52], [8.5, 46.52], [8.5, 46.5]],
+            ],
+        }
+        speck = {
+            "type": "Polygon",
+            "coordinates": [
+                [
+                    [10.0, 46.0],
+                    [10.01, 46.0],
+                    [10.01, 46.01],
+                    [10.0, 46.01],
+                    [10.0, 46.0],
+                ]
+            ],
+        }
+        MicroRegionFactory.create(region_id="CH-1111", boundary=with_hole)
+        MicroRegionFactory.create(region_id="CH-1112", boundary=speck)
+        (north,) = _kinds(map_layers.climate_bands()["features"], "area")
+        assert len(north["geometry"]["coordinates"]) == 1  # no speck
+        assert len(north["geometry"]["coordinates"][0]) == 1  # no hole
+
+    def test_cached_until_regions_change(self) -> None:
+        """A second call reuses the collection; a new region rebuilds it."""
+        MicroRegionFactory.create(region_id="CH-1111", boundary=SQUARE)
+        first = map_layers.climate_bands()
+        assert map_layers.climate_bands() is first
+        MicroRegionFactory.create(region_id="CH-4115", boundary=RIGHT)
+        again = map_layers.climate_bands()
+        assert again is not first
+        assert len(_kinds(again["features"], "area")) == 2
+
+    def test_the_key_names_each_band_with_its_token(self) -> None:
+        """The key lists the bands in order, each fill and stroke on its token."""
+        assert [(k.band, k.name, k.fill, k.stroke) for k in map_layers.CLIMATE_KEY] == [
+            ("north", "Northern Alps", "fill-climate-north", "stroke-climate-north"),
+            ("inner", "Inner Alps", "fill-climate-inner", "stroke-climate-inner"),
+            ("south", "Southern Alps", "fill-climate-south", "stroke-climate-south"),
+        ]
 
 
 def test_no_wind_no_arrows() -> None:
