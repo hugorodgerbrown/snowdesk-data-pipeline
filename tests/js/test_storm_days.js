@@ -9,6 +9,7 @@
  *     aria-current, sets the map's label, and pushes the link's URL, and
  *     leaves the camera alone;
  *   - the snowfall table's shade (data-shown) follows the shown day;
+ *   - a heading that keeps its space is made invisible and inert, not hidden;
  *   - the earlier and later forecast arrows follow the shown day;
  *   - Back restores all of it;
  *   - a modified click, or a day the page does not hold, is left to the
@@ -112,6 +113,24 @@ describe('storm_days', () => {
     expect(root().getAttribute('data-shown-day')).toBe('2026-12-12');
     expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
     expect(map.camera).toEqual([]);
+  });
+
+  it('keeps an off day that keeps its space in the layout, invisible and inert', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      DAYS.map(
+        (day, index) =>
+          `<div data-map-day="${day}" data-testid="day-title" data-keep-space` +
+          (index ? ' data-off inert aria-hidden="true"' : '') +
+          '></div>',
+      ).join(''),
+    );
+    click(find('day-tab', '2026-12-12'));
+    const titles = Array.from(document.querySelectorAll('[data-testid="day-title"]'));
+    expect(titles.map((each) => each.hasAttribute('hidden'))).toEqual([false, false]);
+    expect(titles.map((each) => each.hasAttribute('data-off'))).toEqual([true, false]);
+    expect(titles.map((each) => each.hasAttribute('inert'))).toEqual([true, false]);
+    expect(titles.map((each) => each.getAttribute('aria-hidden'))).toEqual(['true', null]);
   });
 
   it('points the forecast arrows at the shown day', () => {

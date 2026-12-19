@@ -57,43 +57,47 @@ page_url, bands, dry_fill, and beyond_switzerland_context's keys.
             </a>
         {% endfor %}
     </nav>
-    {% for entry in map_days %}
-        {% if entry.wind %}
-            <span
-                class="flex items-center gap-1 text-meta text-text-2"
-                data-map-day="{{ entry.day|date:'Y-m-d' }}"
-                data-testid="map-wind"
-                {% if not entry.selected %}hidden{% endif %}
-            >
-                <svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">
-                    <g transform="rotate({{ entry.wind.downwind_deg|stringformat:'g' }})">
-                        <line
-                            x1="0"
-                            y1="8"
-                            x2="0"
-                            y2="-7"
-                            class="stroke-text-1"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                        />
-                        <path
-                            d="M -4.5 -2.5 L 0 -8 L 4.5 -2.5"
-                            fill="none"
-                            class="stroke-text-1"
-                            stroke-width="2"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                        />
-                    </g>
-                </svg>
-                {% if entry.wind.over == "snow" %}
-                    {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, where it snows{% endblocktrans %}
-                {% else %}
-                    {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, across the Alps{% endblocktrans %}
-                {% endif %}
-            </span>
-        {% endif %}
-    {% endfor %}
+    {# One grid cell for every day's wind line, so the row keeps its height when a day has none. #}
+    <div class="grid">
+        {% for entry in map_days %}
+            {% if entry.wind %}
+                <span
+                    class="[grid-area:1/1] flex items-center gap-1 text-meta text-text-2 data-off:invisible"
+                    data-map-day="{{ entry.day|date:'Y-m-d' }}"
+                    data-testid="map-wind"
+                    data-keep-space
+                    {% if not entry.selected %}data-off inert aria-hidden="true"{% endif %}
+                >
+                    <svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">
+                        <g transform="rotate({{ entry.wind.downwind_deg|stringformat:'g' }})">
+                            <line
+                                x1="0"
+                                y1="8"
+                                x2="0"
+                                y2="-7"
+                                class="stroke-text-1"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                            />
+                            <path
+                                d="M -4.5 -2.5 L 0 -8 L 4.5 -2.5"
+                                fill="none"
+                                class="stroke-text-1"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            />
+                        </g>
+                    </svg>
+                    {% if entry.wind.over == "snow" %}
+                        {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, where it snows{% endblocktrans %}
+                    {% else %}
+                        {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, across the Alps{% endblocktrans %}
+                    {% endif %}
+                </span>
+            {% endif %}
+        {% endfor %}
+    </div>
 </div>
 <div
     class="map-surface-light relative aspect-[4/3] sm:aspect-auto sm:h-[32rem] overflow-hidden rounded-sm border border-border bg-bg"

@@ -23,7 +23,10 @@
  *   [data-storm-map]          the map's root; its data-shown-day names the
  *                             shown day, and it hears DAY_EVENT.
  *   [data-map-day="YYYY-MM-DD"]  a day's heading and wind; the arrow layer inside the
- *                             map root also carries data-label.
+ *                             map root also carries data-label. One that also
+ *                             carries data-keep-space is never ``hidden``: an
+ *                             off day's gets data-off (drawn invisible), inert
+ *                             and aria-hidden, so its stack keeps its height.
  *   [data-day-link="YYYY-MM-DD"]  a link that shows that day; the day tabs
  *                             also carry data-testid="day-tab".
  *   [data-day-cell="YYYY-MM-DD"]  a snowfall table cell or heading of that
@@ -53,7 +56,17 @@
     var layer = root.querySelector('[data-map-day="' + day + '"]');
     if (!layer) return false;
     document.querySelectorAll('[data-map-day]').forEach(function (each) {
-      each.toggleAttribute('hidden', each.getAttribute('data-map-day') !== day);
+      var off = each.getAttribute('data-map-day') !== day;
+      if (each.hasAttribute('data-keep-space')) {
+        // Kept in the layout but invisible and out of reach, so the block
+        // keeps the height of its tallest day and nothing below it moves.
+        each.toggleAttribute('data-off', off);
+        each.toggleAttribute('inert', off);
+        if (off) each.setAttribute('aria-hidden', 'true');
+        else each.removeAttribute('aria-hidden');
+      } else {
+        each.toggleAttribute('hidden', off);
+      }
     });
     document.querySelectorAll('[data-testid="day-tab"]').forEach(function (tab) {
       if (tab.getAttribute('data-day-link') === day) {

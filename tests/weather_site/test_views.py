@@ -282,7 +282,8 @@ class TestPage:
         """Each day has its own heading; only the map's day shows (Hugo, 18 Dec)."""
         html = staff.get("/?day=2026-12-13").content.decode()
         titles = re.findall(
-            r'<div\s+data-map-day="([\d-]+)"\s+data-testid="day-title"([^>]*)>', html
+            r'<div\s+class="[^"]*"\s+data-map-day="([\d-]+)"\s+data-testid="day-title"([^>]*)>',
+            html,
         )
         assert len(titles) == 7
         assert [day for day, rest in titles if "hidden" not in rest] == ["2026-12-13"]
