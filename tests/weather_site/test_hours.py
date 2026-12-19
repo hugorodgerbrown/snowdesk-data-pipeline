@@ -5,7 +5,9 @@ tests/weather_site/test_hours.py — the timeline's hour-by-hour snow (SNOW-1693
 00:00, a missing hour counted as 0, the 23:00 value equal to the day's
 ``snowfall_cm`` and in the same band either side of every threshold, a
 point without the run's hours left out, nothing under the coverage bar or
-for an older run, and the payload's shape, order and cache.
+for an older run, and the payload's shape, order and cache. The 850 hPa
+``warming`` wash (SNOW-1696): the detector's own smoothed change, by grid
+point id, a missing end left out, every axis hour, and its threshold.
 """
 
 from __future__ import annotations
@@ -14,11 +16,19 @@ import datetime as dt
 from collections.abc import Sequence
 
 import pytest
+from django.conf import settings
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 
 from apps.weather.models import GridHourly, GridPoint
 from apps.weather.services.forecast_record import summarise_hours
+from apps.weather.services.front_detection import (
+    PointHour,
+    smooth,
+    temperature_changes,
+)
+from apps.weather.services.storm_detection import grid_adjacency, load_grid
 from apps.weather_site.services import hours
 from apps.weather_site.services.map_layers import BANDS, DRY_BELOW_CM, band_for
 from tests.factories import GridHourlyFactory, GridPointFactory
@@ -116,7 +126,15 @@ class TestPayload:
         _row([0.25] * WEEK, point=first)
         payload = hours.hours_payload(RUN)
         assert payload is not None
-        assert set(payload) == {"run", "times", "snapshots", "points", "snow"}
+        assert set(payload) == {
+            "run",
+            "times",
+            "snapshots",
+            "points",
+            "snow",
+            "warming",
+            "delta_tenths",
+        }
         assert payload["run"] == "2026-12-10"
         assert len(payload["times"]) == WEEK
         assert payload["times"][0] == "2026-12-10T00:00:00+00:00"
@@ -236,3 +254,139 @@ class TestCache:
         row.hours = {"time": _times(), "snowfall": [2.0] * WEEK}
         row.save()
         assert hours.hours_payload(RUN)["snow"][0][0] == 200  # type: ignore[index]
+
+
+def _warm_row(
+    temperatures: Sequence[float | None], point: GridPoint, *, run: dt.date = RUN
+) -> GridHourly:
+    """Write one point's hours: dry, with ``temperatures`` at 850 hPa."""
+    start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
+    return GridHourlyFactory.create(
+        grid_point=point,
+        forecast_on=run,
+        hours={
+            "time": _times(len(temperatures), start),
+            "snowfall": [0.0] * len(temperatures),
+            "temperature_850hpa": list(temperatures),
+        },
+    )
+
+
+def _ramp(slope: float, offset: float = 0.0) -> list[float | None]:
+    """Return a week of 850 hPa temperatures rising ``slope`` °C an hour."""
+    return [offset + slope * n for n in range(WEEK)]
+
+
+@pytest.mark.django_db
+class TestWarming:
+    """The 850 hPa wash: the front detector's own smoothed change."""
+
+    @staticmethod
+    def _line(count: int) -> list[GridPoint]:
+        """Return ``count`` grid points in a row, about 8 km apart."""
+        return [
+            GridPointFactory.create(latitude=46.0, longitude=round(7.0 + n * 0.1, 4))
+            for n in range(count)
+        ]
+
+    def test_it_is_the_detectors_smoothed_change(self) -> None:
+        """Each hour equals ``smooth(temperature_changes(...))`` in tenths."""
+        points = self._line(3)
+        slopes = [0.1, 0.5, -0.3]
+        for point, slope in zip(points, slopes, strict=True):
+            _warm_row(_ramp(slope), point)
+        payload = hours.build_payload(RUN)
+        step = settings.FRONT_STEP_HOURS
+        axis = hours.time_axis(RUN)
+        at = axis[40]
+        by_time = {
+            when: {
+                point.pk: PointHour(slope * axis.index(when), None, None)
+                for point, slope in zip(points, slopes, strict=True)
+            }
+            for when in (at, at - dt.timedelta(hours=step))
+        }
+        expected = smooth(
+            temperature_changes(by_time, at, step),
+            grid_adjacency(load_grid()),
+            settings.FRONT_SMOOTHING,
+        )
+        assert [series[40] for series in payload["warming"]] == [
+            round(expected[point.pk] * 10) for point in points
+        ]
+        # The middle point is pulled towards its neighbours, not left alone.
+        assert payload["warming"][1][40] != round(0.5 * step * 10)
+
+    def test_ids_not_consecutive_keep_their_own_values(self) -> None:
+        """Neighbours are by grid point id, not row position."""
+        first, gap, second = self._line(3)
+        far = GridPointFactory.create(latitude=50.0, longitude=12.0)
+        gap.delete()
+        _warm_row(_ramp(0.2), first)
+        _warm_row(_ramp(-0.2), far)
+        _warm_row(_ramp(0.4), second)
+        payload = hours.build_payload(RUN)
+        assert payload["points"][2] == [12.0, 50.0]
+        # The two remaining line points are ~16 km apart: neighbours, mean 0.3.
+        assert payload["warming"][0][10] == 18
+        assert payload["warming"][1][10] == 18
+        # The far point has no neighbour: its own change, -0.2 x 6 hours.
+        assert payload["warming"][2][10] == -12
+
+    def test_a_missing_end_stays_out_of_its_neighbours_mean(self) -> None:
+        """A point with a missing hour reads 0 and does not pull its neighbour."""
+        lone, beside = self._line(2)
+        temperatures = _ramp(1.0)
+        temperatures[20] = None
+        _warm_row(temperatures, lone)
+        _warm_row(_ramp(0.5), beside)
+        payload = hours.build_payload(RUN)
+        assert payload["warming"][0][20] == 0
+        assert payload["warming"][0][26] == 0
+        assert payload["warming"][1][20] == 30
+        # Both ends held: the two are averaged.
+        assert payload["warming"][1][21] == 45
+
+    def test_a_missing_column_is_zero_not_freezing(self) -> None:
+        """A row with no 850 hPa temperatures reads 0 everywhere."""
+        _row([1.0] * WEEK)
+        payload = hours.build_payload(RUN)
+        assert payload["warming"] == [[0] * WEEK]
+
+    def test_an_hour_between_snapshots_has_a_value(self) -> None:
+        """Every axis hour is computed, not only the snapshot ends."""
+        (point,) = self._line(1)
+        _warm_row(_ramp(0.25), point)
+        payload = hours.build_payload(RUN)
+        assert "2026-12-10T09:00:00+00:00" not in payload["snapshots"]
+        assert payload["warming"][0][9] == 15
+
+    def test_the_first_steps_hours_are_zero(self) -> None:
+        """No earlier hour: the first ``FRONT_STEP_HOURS`` hours read 0."""
+        (point,) = self._line(1)
+        _warm_row(_ramp(1.0), point)
+        series = hours.build_payload(RUN)["warming"][0]
+        step = settings.FRONT_STEP_HOURS
+        assert series[:step] == [0] * step
+        assert series[step] == step * 10
+        assert len(series) == WEEK
+
+    @override_settings(FRONT_DELTA_C=2.35)
+    def test_delta_tenths_follows_the_setting(self) -> None:
+        """The page scales the wash by the detector's own threshold."""
+        (point,) = self._line(1)
+        _warm_row(_ramp(0.1), point)
+        assert hours.build_payload(RUN)["delta_tenths"] == 24
+
+    def test_another_runs_points_are_left_out(self) -> None:
+        """A neighbour holding an older run neither shows nor smooths."""
+        here, stale = self._line(2)
+        _warm_row(_ramp(0.5), here)
+        _warm_row(_ramp(-5.0), stale, run=RUN - dt.timedelta(days=1))
+        payload = hours.build_payload(RUN)
+        assert len(payload["warming"]) == 1
+        assert payload["warming"][0][12] == 30
+
+    def test_the_cache_version_is_bumped(self) -> None:
+        """The payload gained ``warming``: an old cached one is never read."""
+        assert hours.CACHE_VERSION == "weather-hours:v3"
