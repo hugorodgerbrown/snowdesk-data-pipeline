@@ -35,6 +35,12 @@ about 1,500 m (850 hPa) warms and a light blue one where it cools
 when the timeline is offered; storm_timeline.js shows it once the hours are
 in, so the whole-day view never shows it.
 
+A rain-blue ring on a dark edge circles each dot where it rains at the
+point's own height (SNOW-1697): in the whole-day view where the day counts
+as rain, and on the timeline where the 24 hours up to the shown hour do.
+The day rings draw whether or not the timeline is offered, so the key line
+"Ring: rain at the point's height" is always shown.
+
 Under the dots, the three climate bands the page's snowfall table reads by
 (Northern, Inner and Southern Alps) are drawn as faint tinted areas with a
 thin line and their name; the key names their colours.
@@ -313,6 +319,13 @@ wind_url, and beyond_switzerland_context's keys.
             {{ band.label }}
         </li>
     {% endfor %}
+    <li class="flex items-center gap-1" data-testid="rain-key">
+        <svg width="12" height="12" class="map-surface-light" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.5" fill="none" class="stroke-text-1" stroke-width="2" />
+            <circle cx="6" cy="6" r="4.5" fill="none" class="stroke-rain" stroke-width="1.2" />
+        </svg>
+        {% trans "Ring: rain at the point's height" %}
+    </li>
     <li class="flex items-center gap-1" data-testid="outline-key">
         <svg width="12" height="10" aria-hidden="true">
             <rect x="1" y="1" width="10" height="8" rx="2" fill="none" class="stroke-text-1" stroke-width="1.6" />
