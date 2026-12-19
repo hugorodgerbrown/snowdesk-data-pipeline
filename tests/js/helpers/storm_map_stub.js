@@ -5,7 +5,8 @@
  * only collects ``tests/js/<any depth>/test_*.js``.
  *
  *   fakeMaplibre()  → {made, ns}: `ns` is a maplibregl namespace whose Map
- *                     records its options, controls, sources, layers,
+ *                     records its options, controls, sources (whose
+ *                     `getSource(id).setData` replaces the data), layers,
  *                     layout properties, filters and camera calls, and
  *                     fires its handlers on `fire(event)`; `made.maps`
  *                     lists every map built.
@@ -89,6 +90,10 @@ export function fakeMaplibre() {
     }
     addSource(id, source) {
       this.sources[id] = source;
+    }
+    getSource(id) {
+      const source = this.sources[id];
+      return source && { setData: (data) => (source.data = data) };
     }
     addLayer(layer, beforeId) {
       const at = beforeId ? this.layers.findIndex((each) => each.id === beforeId) : -1;

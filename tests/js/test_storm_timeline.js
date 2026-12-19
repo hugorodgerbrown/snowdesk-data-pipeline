@@ -1,0 +1,528 @@
+/*
+ * tests/js/test_storm_timeline.js — the weather map's hour-by-hour timeline
+ * (static/js/storm_timeline.js, SNOW-1693), run in jsdom against the markup
+ * templates/weather_site/_weather_map.html renders, with storm_map.js on the
+ * MapLibre stub, storm_days.js loaded, and fetch and requestAnimationFrame
+ * stubbed.
+ *
+ *   - Play advances one hour per HOUR_MS tick and stops on the last hour;
+ *     Pause stops where it is; the scrubber sets the hour;
+ *   - the first use fetches the hours and switches the map to hourly mode;
+ *   - crossing midnight shows the next day through pwaStormDays.show, once;
+ *   - a day tab, a snowfall table heading and Back each jump to that day's
+ *     23:00 and update the heading, tabs, table and address bar;
+ *   - reduced motion hides Play and cancels the loop; a hidden tab pauses;
+ *   - latestSnapshotAt, including before the first snapshot, and an empty
+ *     detector snapshot clearing the front; a scrub waiting on the fetch
+ *     dropped once the reader picks a day; the first
+ *     day's "since 00:00 UTC" label; the hour's dots snowier last, in the
+ *     bands map_layers.band_for gives;
+ *   - a 404 or a failed fetch disables the controls, and the day tabs
+ *     still work.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../../static/js/explorer_core.js';
+import '../../static/js/storm_map.js';
+import '../../static/js/storm_timeline.js';
+import { BOUNDS, fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.js';
+
+const timeline = self.pwaStormTimeline;
+const DAYS = ['2026-12-10', '2026-12-11', '2026-12-12'];
+const LAST = DAYS.length * 24 - 1;
+const SNAPSHOTS = ['2026-12-10T06:00:00+00:00', '2026-12-11T12:00:00+00:00'];
+
+const SCALE = {
+  dry_below: 1,
+  dry: 'snow-dry',
+  bands: [
+    { high: 5, key: 'snow-1' },
+    { high: 10, key: 'snow-2' },
+    { high: 20, key: 'snow-3' },
+    { high: 30, key: 'snow-4' },
+    { high: null, key: 'snow-5' },
+  ],
+};
+
+const LABELS = { '2026-12-10': 'Thu 10 Dec', '2026-12-11': 'Fri 11 Dec', '2026-12-12': 'Sat 12 Dec' };
+
+const STRINGS = {
+  play: 'Play',
+  pause: 'Pause',
+  hour: '%(day)s, %(hour)s UTC',
+  since: '%(day)s, %(hour)s UTC, since 00:00 UTC',
+  wholeDay: '%(day)s, whole day',
+  unavailable: 'Hours not available',
+};
+
+/** Every hour of the three days, as hours.json gives them. */
+const TIMES = Array.from({ length: LAST + 1 }, (_, n) =>
+  new Date(Date.UTC(2026, 11, 10, n)).toISOString().replace('.000Z', '+00:00'),
+);
+
+/** Two points: the first gains 0.1 cm an hour, the second holds 3 cm. */
+const HOURS = {
+  run: '2026-12-10',
+  times: TIMES,
+  points: [
+    [8, 46.5],
+    [9, 46.8],
+  ],
+  snow: [TIMES.map((_, n) => n * 10), TIMES.map(() => 300)],
+};
+
+/** @param {string} day @param {string} hour */
+const front = (day, at) => ({
+  type: 'Feature',
+  geometry: { type: 'LineString', coordinates: [[8, 47], [8.4, 46.5]] },
+  properties: { day, kind: 'cold', hour: at.slice(11, 16), at, order: 0, opacity: 1 },
+});
+
+/** Write the map, the snowfall table's day headings and the timeline. */
+function render() {
+  renderStormMap(document, {
+    days: DAYS,
+    shown: '2026-12-11',
+    layers: {
+      dots: { type: 'FeatureCollection', features: [] },
+      outlines: { type: 'FeatureCollection', features: [] },
+      fronts: {
+        type: 'FeatureCollection',
+        features: [front('2026-12-10', SNAPSHOTS[0]), front('2026-12-11', SNAPSHOTS[1])],
+      },
+      bounds: BOUNDS,
+    },
+  });
+  const headings = DAYS.map(
+    (day) =>
+      `<th data-day-cell="${day}" ${day === '2026-12-11' ? 'data-shown' : ''}>
+         <a href="/?run=2026-12-10&day=${day}" data-day-link="${day}"
+            data-testid="snowfall-day">${day}</a></th>`,
+  ).join('');
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    `<table><tr>${headings}</tr></table>
+     <div data-storm-timeline data-timeline-url="/hours.json?run=2026-12-10"
+          data-string-play="Play" data-string-pause="Pause"
+          data-string-hour="${STRINGS.hour}" data-string-since="${STRINGS.since}"
+          data-string-whole-day="${STRINGS.wholeDay}"
+          data-string-unavailable="${STRINGS.unavailable}">
+       <button type="button" data-action="storm-timeline-play">Play</button>
+       <input type="range" min="0" max="${LAST}" step="1" value="47" data-storm-timeline-range>
+       <output data-storm-timeline-label>Fri 11 Dec, whole day</output>
+       <span aria-live="polite" data-storm-timeline-status></span>
+     </div>
+     <script id="storm-timeline-bands" type="application/json">${JSON.stringify(SCALE)}</script>
+     <script id="storm-timeline-days" type="application/json">${JSON.stringify(LABELS)}</script>`,
+  );
+}
+
+/** @returns {HTMLButtonElement} */
+const button = () => document.querySelector('[data-action="storm-timeline-play"]');
+/** @returns {HTMLInputElement} */
+const range = () => document.querySelector('[data-storm-timeline-range]');
+const label = () => document.querySelector('[data-storm-timeline-label]').textContent;
+const status = () => document.querySelector('[data-storm-timeline-status]').textContent;
+/** @param {string} day */
+const tab = (day) => document.querySelector(`[data-testid="day-tab"][data-day-link="${day}"]`);
+const current = () => document.querySelector('[aria-current="date"]').getAttribute('data-day-link');
+const shaded = () =>
+  Array.from(document.querySelectorAll('[data-day-cell][data-shown]')).map((cell) =>
+    cell.getAttribute('data-day-cell'),
+  );
+const visibleWind = () =>
+  Array.from(document.querySelectorAll('[data-testid="map-wind"]'))
+    .filter((each) => !each.hasAttribute('hidden'))
+    .map((each) => each.getAttribute('data-map-day'));
+
+/** Let the fetch's promises settle. */
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** @param {Element} element */
+function click(element) {
+  return element.dispatchEvent(
+    new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }),
+  );
+}
+
+describe('storm_timeline', () => {
+  let map;
+  let frames;
+  let controller;
+  let fetchMock;
+
+  /** Run the waiting animation frames at `now` ms. */
+  const tick = (now) => {
+    for (const callback of frames.splice(0)) callback(now);
+  };
+
+  beforeEach(async () => {
+    window.history.replaceState(null, '', '/?run=2026-12-10&day=2026-12-11');
+    render();
+    self.maplibregl = fakeMaplibre().ns;
+    map = self.pwaStormMapCore.init(document);
+    map.fire('style.load');
+    vi.resetModules();
+    await import('../../static/js/storm_days.js');
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    fetchMock = vi.fn(async () => ({ ok: true, status: 200, json: async () => HOURS }));
+    vi.stubGlobal('fetch', fetchMock);
+    controller = timeline.init(document);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete self.maplibregl;
+    document.body.innerHTML = '';
+  });
+
+  it('opens in daily mode, fetching nothing', () => {
+    expect(controller.state()).toEqual({ mode: 'daily', index: 47, playing: false, failed: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
+    expect(label()).toBe('Fri 11 Dec, whole day');
+  });
+
+  it('switches to hours on the first Play, from the shown day', async () => {
+    click(button());
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('/hours.json?run=2026-12-10');
+    expect(controller.state()).toMatchObject({ mode: 'hourly', index: 24, playing: true });
+    expect(self.pwaStormMapCore.isHourly(map)).toBe(true);
+    expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');
+    expect(button().textContent).toBe('Pause');
+    expect(label()).toBe('Fri 11 Dec, 00:00 UTC');
+  });
+
+  it('advances one hour per tick', async () => {
+    click(button());
+    await flush();
+    tick(0);
+    expect(controller.state().index).toBe(24);
+    tick(timeline.HOUR_MS - 1);
+    expect(controller.state().index).toBe(24);
+    tick(timeline.HOUR_MS);
+    expect(controller.state().index).toBe(25);
+    tick(2 * timeline.HOUR_MS);
+    expect(controller.state().index).toBe(26);
+    expect(range().value).toBe('26');
+    expect(label()).toBe('Fri 11 Dec, 02:00 UTC');
+  });
+
+  it('stops on the last hour, and plays again from the first', async () => {
+    await controller.scrub(LAST - 1);
+    click(button());
+    await flush();
+    tick(0);
+    tick(timeline.HOUR_MS);
+    expect(controller.state()).toMatchObject({ index: LAST, playing: false });
+    expect(frames).toHaveLength(0);
+    expect(button().textContent).toBe('Play');
+    expect(status()).toBe('Sat 12 Dec, 23:00 UTC');
+    click(button());
+    await flush();
+    expect(controller.state()).toMatchObject({ index: 0, playing: true });
+  });
+
+  it('pauses where it is', async () => {
+    click(button());
+    await flush();
+    tick(0);
+    tick(timeline.HOUR_MS);
+    click(button());
+    expect(controller.state()).toMatchObject({ index: 25, playing: false });
+    expect(button().textContent).toBe('Play');
+    expect(self.cancelAnimationFrame).toHaveBeenCalled();
+    tick(5 * timeline.HOUR_MS);
+    expect(controller.state().index).toBe(25);
+    expect(status()).toBe('Fri 11 Dec, 01:00 UTC');
+  });
+
+  it('sets the hour from the scrubber, fetching once', async () => {
+    range().value = '40';
+    range().dispatchEvent(new Event('input'));
+    await flush();
+    range().value = '41';
+    range().dispatchEvent(new Event('input'));
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(controller.state()).toMatchObject({ mode: 'hourly', index: 41 });
+    expect(label()).toBe('Fri 11 Dec, 17:00 UTC');
+    expect(range().getAttribute('aria-valuetext')).toBe('Fri 11 Dec, 17:00 UTC');
+    const features = map.sources['storm-dots-hour'].data.features;
+    expect(features.map((f) => f.properties)).toEqual([
+      { band: 'snow-1', cm: 3 },
+      { band: 'snow-1', cm: 4.1 },
+    ]);
+    range().dispatchEvent(new Event('change'));
+    expect(status()).toBe('Fri 11 Dec, 17:00 UTC');
+  });
+
+  it('shows the latest front snapshot at or before the hour, none before the first', async () => {
+    await controller.scrub(5);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], '']);
+    await controller.scrub(6);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
+    await controller.scrub(40);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[1]]);
+  });
+
+  it("clears a front at a later snapshot the detector found empty", async () => {
+    // The detector ended snapshots every 6 h; only 06:00 and next day's 12:00 found fronts.
+    const cadence = TIMES.filter((at, n) => n >= 6 && n % 6 === 0);
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ...HOURS, snapshots: cadence }),
+    }));
+    await controller.scrub(6);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
+    await controller.scrub(13);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], TIMES[12]]);
+    expect(map.filters['storm-front']).not.toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
+    await controller.scrub(40);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[1]]);
+  });
+
+  it('drops a scrub still waiting on the hours once the reader picks a day', async () => {
+    let answer;
+    fetchMock.mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: true, status: 200, json: async () => HOURS }))),
+    );
+    range().value = '30';
+    range().dispatchEvent(new Event('input'));
+    click(tab('2026-12-12'));
+    answer();
+    await flush();
+    await flush();
+    expect(current()).toBe('2026-12-12');
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
+    expect(controller.state().mode).toBe('daily');
+  });
+
+  it('shows the next day once when the hour crosses midnight', async () => {
+    const real = self.pwaStormDays;
+    const show = vi.fn(real.show);
+    self.pwaStormDays = { SHOWN_EVENT: real.SHOWN_EVENT, show };
+    await controller.scrub(46);
+    expect(show).not.toHaveBeenCalled();
+    click(button());
+    await flush();
+    tick(0);
+    tick(timeline.HOUR_MS); // 47
+    tick(2 * timeline.HOUR_MS); // 48: Sat 00:00
+    tick(3 * timeline.HOUR_MS); // 49
+    expect(show).toHaveBeenCalledTimes(1);
+    expect(show).toHaveBeenCalledWith('2026-12-12', { replace: true });
+    expect(current()).toBe('2026-12-12');
+    expect(visibleWind()).toEqual(['2026-12-12']);
+    expect(shaded()).toEqual(['2026-12-12']);
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
+    expect(controller.state()).toMatchObject({ index: 49, playing: true });
+  });
+
+  it('jumps to the end of a tapped day in hourly mode', async () => {
+    await controller.scrub(5); // Thu, so the page shows Thu
+    expect(current()).toBe('2026-12-10');
+    click(tab('2026-12-12'));
+    expect(controller.state()).toMatchObject({ mode: 'hourly', index: LAST, playing: false });
+    expect(label()).toBe('Sat 12 Dec, 23:00 UTC');
+    expect(current()).toBe('2026-12-12');
+    expect(visibleWind()).toEqual(['2026-12-12']);
+    expect(shaded()).toEqual(['2026-12-12']);
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
+    // At 23:00 the dots are the payload's value for the day: 3 and 7.1 cm.
+    const cms = map.sources['storm-dots-hour'].data.features.map((f) => f.properties.cm);
+    expect(cms).toEqual([3, 7.1]);
+  });
+
+  it("jumps to the end of a snowfall table heading's day", async () => {
+    await controller.scrub(5);
+    click(document.querySelector('[data-testid="snowfall-day"][data-day-link="2026-12-11"]'));
+    expect(controller.state().index).toBe(47);
+    expect(label()).toBe('Fri 11 Dec, 23:00 UTC');
+    expect(current()).toBe('2026-12-11');
+    expect(shaded()).toEqual(['2026-12-11']);
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-11');
+  });
+
+  it('goes back to the previous day at its 23:00', async () => {
+    await controller.scrub(30);
+    click(tab('2026-12-12'));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { stormDay: '2026-12-11' } }));
+    expect(controller.state().index).toBe(47);
+    expect(label()).toBe('Fri 11 Dec, 23:00 UTC');
+    expect(current()).toBe('2026-12-11');
+    expect(visibleWind()).toEqual(['2026-12-11']);
+    expect(shaded()).toEqual(['2026-12-11']);
+  });
+
+  it('pauses on a day jump', async () => {
+    click(button());
+    await flush();
+    click(tab('2026-12-10'));
+    expect(controller.state()).toMatchObject({ index: 23, playing: false });
+  });
+
+  it('keeps daily mode on a day tab before first use, the label whole day', () => {
+    click(tab('2026-12-12'));
+    expect(controller.state()).toMatchObject({ mode: 'daily', index: LAST });
+    expect(range().value).toBe(String(LAST));
+    expect(label()).toBe('Sat 12 Dec, whole day');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-12']);
+  });
+
+  it('pauses when the tab is hidden', async () => {
+    click(button());
+    await flush();
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(controller.state().playing).toBe(false);
+    delete document.visibilityState;
+  });
+
+  it('labels the first day "since 00:00 UTC"', async () => {
+    await controller.scrub(5);
+    expect(label()).toBe('Thu 10 Dec, 05:00 UTC, since 00:00 UTC');
+    await controller.scrub(24);
+    expect(label()).toBe('Fri 11 Dec, 00:00 UTC');
+  });
+
+  it('disables the controls on a 404 and leaves the day tabs working', async () => {
+    fetchMock.mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+    click(button());
+    await flush();
+    expect(controller.state()).toMatchObject({ mode: 'daily', failed: true, playing: false });
+    expect(button().disabled).toBe(true);
+    expect(range().disabled).toBe(true);
+    expect(label()).toBe('Hours not available');
+    expect(frames).toHaveLength(0);
+    click(tab('2026-12-12'));
+    expect(current()).toBe('2026-12-12');
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-12']);
+    expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
+  });
+
+  it('disables the controls when the fetch fails', async () => {
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError('offline');
+    });
+    await controller.scrub(10);
+    expect(controller.state().failed).toBe(true);
+    expect(button().disabled).toBe(true);
+    await controller.play();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('with reduced motion', () => {
+    let query;
+
+    beforeEach(() => {
+      query = { matches: true, listeners: [], addEventListener: (_n, fn) => query.listeners.push(fn) };
+      vi.stubGlobal('matchMedia', () => query);
+    });
+
+    it('offers no Play, and the scrubber still works', async () => {
+      controller = timeline.init(document);
+      expect(button().hidden).toBe(true);
+      await controller.play();
+      expect(controller.state().playing).toBe(false);
+      expect(frames).toHaveLength(0);
+      await controller.scrub(30);
+      expect(controller.state()).toMatchObject({ mode: 'hourly', index: 30 });
+    });
+
+    it('cancels the loop when it is turned on mid-play', async () => {
+      query.matches = false;
+      controller = timeline.init(document);
+      expect(button().hidden).toBe(false);
+      await controller.play();
+      expect(controller.state().playing).toBe(true);
+      query.matches = true;
+      query.listeners.forEach((fn) => fn());
+      expect(controller.state().playing).toBe(false);
+      expect(button().hidden).toBe(true);
+      expect(self.cancelAnimationFrame).toHaveBeenCalled();
+    });
+  });
+});
+
+describe('storm_timeline helpers', () => {
+  it('rounds cm to tenths as Python round(cm, 1) does for the daily dots', () => {
+    // Python: round(0.25, 1) == 0.2, round(0.75, 1) == 0.8, round(0.35, 1) == 0.3.
+    const cases = [[25, 0.2], [75, 0.8], [125, 1.2], [5, 0.1], [15, 0.1], [35, 0.3], [449, 4.5], [995, 9.9], [0, 0]];
+    for (const [hundredths, cm] of cases) {
+      expect(timeline.tenthsLikePython(hundredths)).toBe(cm);
+    }
+  });
+
+  it('finds the latest snapshot at or before an hour', () => {
+    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-10T05:00:00+00:00')).toBeNull();
+    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-10T06:00:00+00:00')).toBe(SNAPSHOTS[0]);
+    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-11T11:00:00+00:00')).toBe(SNAPSHOTS[0]);
+    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-12T23:00:00+00:00')).toBe(SNAPSHOTS[1]);
+    expect(timeline.latestSnapshotAt([], '2026-12-12T23:00:00+00:00')).toBeNull();
+  });
+
+  it("reads the fronts' snapshot times once each, earliest first", () => {
+    const fronts = {
+      features: [front('2026-12-11', SNAPSHOTS[1]), front('2026-12-10', SNAPSHOTS[0]), front('2026-12-11', SNAPSHOTS[1])],
+    };
+    expect(timeline.snapshotTimes(fronts)).toEqual(SNAPSHOTS);
+    expect(timeline.snapshotTimes(null)).toEqual([]);
+  });
+
+  it('labels the first day since 00:00 UTC and later days by the hour', () => {
+    expect(timeline.rollingLabel(STRINGS, LABELS, TIMES[23], 23)).toBe(
+      'Thu 10 Dec, 23:00 UTC, since 00:00 UTC',
+    );
+    expect(timeline.rollingLabel(STRINGS, LABELS, TIMES[38], 38)).toBe('Fri 11 Dec, 14:00 UTC');
+  });
+
+  it('colours by the bands map_layers.band_for gives', () => {
+    const band = (hundredths) => timeline.bandFor(hundredths, SCALE);
+    expect([99, 100, 499, 500, 999, 1000, 1999, 2000, 2999, 3000, 9000].map(band)).toEqual([
+      'snow-dry',
+      'snow-1',
+      'snow-1',
+      'snow-2',
+      'snow-2',
+      'snow-3',
+      'snow-3',
+      'snow-4',
+      'snow-4',
+      'snow-5',
+      'snow-5',
+    ]);
+  });
+
+  it('sorts the hour snowier last, equal ones in payload order', () => {
+    const payload = {
+      points: [[1, 1], [2, 2], [3, 3]],
+      snow: [[500], [120], [500]],
+    };
+    const features = timeline.hourFeatures(payload, 0, SCALE).features;
+    expect(features.map((f) => f.geometry.coordinates)).toEqual([[2, 2], [1, 1], [3, 3]]);
+    expect(features.map((f) => f.properties)).toEqual([
+      { band: 'snow-1', cm: 1.2 },
+      { band: 'snow-2', cm: 5 },
+      { band: 'snow-2', cm: 5 },
+    ]);
+  });
+
+  it('fills placeholders by name and leaves unknown ones', () => {
+    expect(timeline.interpolate('%(hour)s on %(day)s %(x)s', { day: 'Fri', hour: '06:00' })).toBe(
+      '06:00 on Fri %(x)s',
+    );
+  });
+
+  it('has no timeline to wire on a page without one', () => {
+    document.body.innerHTML = '';
+    expect(timeline.init(document)).toBeNull();
+  });
+});

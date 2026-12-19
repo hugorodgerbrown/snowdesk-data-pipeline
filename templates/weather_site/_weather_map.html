@@ -31,12 +31,25 @@ Under the dots, the three climate bands the page's snowfall table reads by
 (Northern, Inner and Southern Alps) are drawn as faint tinted areas with a
 thin line and their name; the key names their colours.
 
+Under the map, on the latest complete run only, and only while 90% of grid
+points hold its hours (timeline), the timeline
+(SNOW-1693): a Play/Pause button, a scrubber over every hour of the run, the
+hour's label and a polite live region. static/js/storm_timeline.js reads its
+words from the data-string-* attributes, rendered here so they translate,
+fetches data-timeline-url the first time Play or the scrubber is touched, and
+colours each hour's dots by the thresholds in #storm-timeline-bands
+(map_layers.band_scale). It opens on the shown day's 23:00, labelled "whole
+day", the map as the day tabs leave it. The day tabs stay above the map as
+quick jumps (Hugo, 19 Dec 2026).
+
 Context: map_day, map_run, map_days ({day, storm, selected, title, wind,
 wind_arrows, fronts}), map_layers ({dots, outlines, fronts, bounds}), map_borders (the
 L4 borders, one FeatureCollection, always drawn), map_climate_bands (the
 climate bands' areas and label points, one FeatureCollection, always drawn),
 climate_key (map_layers.ClimateKey: band, name, fill, stroke), map_style_url,
-page_url, bands, dry_fill, and beyond_switzerland_context's keys.
+page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
+(each day's "D j M" label by ISO date), timeline_last, timeline_hour, and
+beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div class="flex flex-wrap items-end justify-between gap-3 px-1">
@@ -190,6 +203,45 @@ page_url, bands, dry_fill, and beyond_switzerland_context's keys.
         </label>
     </div>
 </div>
+{% if timeline %}
+    {% trans "Play" as play %}
+    {% trans "Pause" as pause %}
+    {% blocktrans asvar hour_label %}%(day)s, %(hour)s UTC{% endblocktrans %}
+    {% blocktrans asvar since_label %}%(day)s, %(hour)s UTC, since 00:00 UTC{% endblocktrans %}
+    {% blocktrans asvar whole_day_label %}%(day)s, whole day{% endblocktrans %}
+    {% trans "Hours not available" as unavailable %}
+    <div
+        class="flex flex-wrap items-center gap-3 px-1"
+        data-storm-timeline
+        data-timeline-url="{{ hours_url }}"
+        data-string-play="{{ play }}"
+        data-string-pause="{{ pause }}"
+        data-string-hour="{{ hour_label }}"
+        data-string-since="{{ since_label }}"
+        data-string-whole-day="{{ whole_day_label }}"
+        data-string-unavailable="{{ unavailable }}"
+        data-testid="storm-timeline"
+    >
+        {% include "includes/_button.html" with label=play button_type="button" variant="secondary" size="compact" data_action="storm-timeline-play" only %}
+        <input
+            type="range"
+            class="flex-1 min-w-40 accent-text-1"
+            min="0"
+            max="{{ timeline_last }}"
+            step="1"
+            value="{{ timeline_hour }}"
+            aria-label="{% trans 'Hour of the forecast' %}"
+            data-storm-timeline-range
+            data-testid="storm-timeline-range"
+        >
+        <output class="text-meta text-text-2 tabular-nums" data-storm-timeline-label data-testid="storm-timeline-label">
+            {% blocktrans with day=map_day|date:"D j M" %}{{ day }}, whole day{% endblocktrans %}
+        </output>
+        <span class="sr-only" aria-live="polite" data-storm-timeline-status></span>
+    </div>
+    {{ band_scale|json_script:"storm-timeline-bands" }}
+    {{ timeline_days|json_script:"storm-timeline-days" }}
+{% endif %}
 {{ map_layers|json_script:"storm-map-layers" }}
 {{ map_borders|json_script:"storm-map-borders" }}
 {{ map_climate_bands|json_script:"storm-map-climate-bands" }}

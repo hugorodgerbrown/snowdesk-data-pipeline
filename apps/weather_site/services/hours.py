@@ -1,0 +1,249 @@
+"""
+apps/weather_site/services/hours.py — the weather map's hour-by-hour snow (SNOW-1693).
+
+The weather page's timeline plays the forecast week hour by hour. Its script
+(``static/js/storm_timeline.js``) fetches one JSON payload the first time it
+is used, built here from each grid point's ``GridHourly`` row (SNOW-1691):
+
+* ``times`` — one shared axis, every hour of the run's ``DAYS`` days from
+  the run day's 00:00 UTC, as ISO-8601 UTC;
+* ``points`` — ``[lon, lat]`` of each point that holds the run's hours,
+  rounded as the map's dots are. A point whose row is from another run is
+  left out, not drawn dry;
+* ``snow`` — per point, its rolling 24-hour snowfall at each hour of the
+  axis, in integer hundredths of a cm: the hour and the 23 before it. On
+  the run's first day no earlier hour is stored, so the window starts at
+  00:00 and the page says "since 00:00 UTC". An hour the row lacks counts
+  as 0.
+
+**Summed, then rounded once.** Each window's raw hourly values are summed
+in time order and rounded to 2 dp, as ``forecast_record.summarise_hours``
+rounds a day's snowfall, so the 23:00 value is the day's ``snowfall_cm``
+exactly and lands in the same ``map_layers.band_for`` band.
+
+**Only a covered run.** ``GridHourly`` keeps each point's latest run alone,
+so a run is served only while at least ``COMPLETE_SHARE`` of the grid's
+points hold its hours; under that (an older run, a run still landing, or
+staging, which is fed no hours) ``hours_payload`` returns None and the view
+answers 404, and ``is_covered`` tells the page not to show the timeline.
+
+The payload is cached on the run, its row count and its newest change, so a
+fetch that rewrites a point's hours builds it afresh.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import logging
+from typing import Any
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db.models import Count, Max
+
+from apps.weather.models import GridHourly, GridPoint
+from apps.weather.services.front_detection import snapshot_times
+from apps.weather_site.services.map_layers import COORD_DECIMALS
+from apps.weather_site.services.story import COMPLETE_SHARE, DAYS
+
+logger = logging.getLogger(__name__)
+
+# How many hours a rolling window holds: the hour and the 23 before it.
+WINDOW_HOURS = 24
+
+# How long a payload is kept. The key changes whenever the run's hours do,
+# so this only bounds how long an unread entry lingers.
+HOURS_CACHE_SECONDS = 60 * 60 * 24
+
+# Bumped whenever the payload's shape changes, so an old one is never read.
+CACHE_VERSION = "weather-hours:v2"
+
+
+def time_axis(run: dt.date) -> list[dt.datetime]:
+    """Return every hour of the run's days, from its 00:00 UTC.
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        ``DAYS * 24`` tz-aware UTC hours, earliest first.
+
+    """
+    start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
+    return [start + dt.timedelta(hours=n) for n in range(DAYS * 24)]
+
+
+def _aligned(
+    times: Any, snowfall: Any, axis: dict[dt.datetime, int]
+) -> list[float] | None:
+    """Return a row's hourly snowfall on the axis, 0 where it has none.
+
+    Args:
+        times: The row's ``hours["time"]``.
+        snowfall: The row's ``hours["snowfall"]``.
+        axis: Each axis hour's index.
+
+    Returns:
+        One value per axis hour, or None when the row holds no time list.
+
+    """
+    if not isinstance(times, list):
+        return None
+    values = [0.0] * len(axis)
+    snow = snowfall if isinstance(snowfall, list) else []
+    for at, cm in zip(times, snow, strict=False):
+        if not isinstance(cm, int | float) or not isinstance(at, str):
+            continue
+        try:
+            when = dt.datetime.fromisoformat(at).astimezone(dt.UTC)
+        except ValueError:
+            continue
+        index = axis.get(when)
+        if index is not None:
+            values[index] = float(cm)
+    return values
+
+
+def rolling_hundredths(values: list[float]) -> list[int]:
+    """Return each hour's snowfall over the window ending there, in hundredths.
+
+    Each window is summed afresh, in time order, then rounded once to 2 dp,
+    as ``summarise_hours`` rounds a day, so a window that is one UTC day
+    equals that day's ``snowfall_cm``.
+
+    Args:
+        values: One hourly snowfall per axis hour, in cm, from the run's
+            00:00 UTC.
+
+    Returns:
+        One integer per hour: the hundredths of a cm over the hour and the
+        ``WINDOW_HOURS - 1`` before it, or since the axis's first hour.
+
+    """
+    found = []
+    for index in range(len(values)):
+        start = max(0, index - WINDOW_HOURS + 1)
+        total = round(sum(values[start : index + 1]), 2)
+        found.append(round(total * 100))
+    return found
+
+
+def _coverage(run: dt.date) -> tuple[int, dt.datetime | None] | None:
+    """Return the run's row count and newest change, or None under the bar.
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        ``(rows, newest updated_at)`` when at least ``COMPLETE_SHARE`` of
+        the grid's points hold the run's hours; otherwise None.
+
+    """
+    grid = GridPoint.objects.count()
+    if not grid:
+        return None
+    rows = GridHourly.objects.filter(forecast_on=run).aggregate(
+        n=Count("id"), latest=Max("updated_at")
+    )
+    if rows["n"] < COMPLETE_SHARE * grid:
+        return None
+    return rows["n"], rows["latest"]
+
+
+def is_covered(run: dt.date) -> bool:
+    """Return whether enough grid points hold the run's hours to play it.
+
+    The page shows the timeline only then (SNOW-1693's user scope), so a
+    run the JSON would refuse never offers it.
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        True when at least ``COMPLETE_SHARE`` of the grid's points hold
+        ``GridHourly`` rows of the run.
+
+    """
+    return _coverage(run) is not None
+
+
+def build_payload(run: dt.date) -> dict[str, Any]:
+    """Build the run's hours payload from its ``GridHourly`` rows.
+
+    Reads only each row's point, coordinates, times and snowfall, not its
+    other variables.
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        ``{"run", "times", "snapshots", "points", "snow"}``, points in
+        grid-point order. ``snapshots`` are every time the front detector
+        ends a snapshot on (``front_detection.snapshot_times``), empty ones
+        included, so the timeline clears a front once a later snapshot
+        finds none.
+
+    """
+    axis_times = time_axis(run)
+    axis = {when: index for index, when in enumerate(axis_times)}
+    rows = (
+        GridHourly.objects.filter(forecast_on=run)
+        .order_by("grid_point_id")
+        .values_list(
+            "grid_point__longitude",
+            "grid_point__latitude",
+            "hours__time",
+            "hours__snowfall",
+        )
+    )
+    points: list[list[float]] = []
+    snow: list[list[int]] = []
+    for lon, lat, times, snowfall in rows:
+        values = _aligned(times, snowfall, axis)
+        if values is None:
+            continue
+        points.append([round(lon, COORD_DECIMALS), round(lat, COORD_DECIMALS)])
+        snow.append(rolling_hundredths(values))
+    return {
+        "run": run.isoformat(),
+        "times": [when.isoformat() for when in axis_times],
+        "snapshots": [
+            when.isoformat()
+            for when in snapshot_times(axis_times, run, settings.FRONT_STEP_HOURS)
+        ],
+        "points": points,
+        "snow": snow,
+    }
+
+
+def hours_payload(run: dt.date) -> dict[str, Any] | None:
+    """Return the run's hour-by-hour snow for the timeline, or None.
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        The payload (see ``build_payload``), from the cache when the run's
+        hours have not changed; None when fewer than ``COMPLETE_SHARE`` of
+        the grid's points hold this run's hours.
+
+    """
+    covered = _coverage(run)
+    if covered is None:
+        return None
+    count, latest = covered
+    key = ":".join(
+        (
+            CACHE_VERSION,
+            run.isoformat(),
+            str(count),
+            latest.isoformat() if latest else "none",
+        )
+    )
+    hit = cache.get(key)
+    if isinstance(hit, dict):
+        return hit
+    payload = build_payload(run)
+    cache.set(key, payload, HOURS_CACHE_SECONDS)
+    logger.debug("Built weather hours for run %s: %d points", run, count)
+    return payload

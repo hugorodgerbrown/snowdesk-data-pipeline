@@ -419,6 +419,32 @@ def test_fronts_are_lines_on_their_utc_day_latest_strongest() -> None:
     }
 
 
+def test_each_front_carries_its_full_utc_time_across_midnight() -> None:
+    """``at`` is valid_to in full UTC, the day and hour staying as they were."""
+    across = [[46.0, 8.0], [46.5, 9.0]]
+    late = dt.datetime(2026, 12, 11, 23, 30, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+    rows = [
+        _front(18, points=across),
+        FrontFactory.build(forecast_on=DAY, valid_to=late, points=across),
+        _front(0, day=NEXT, points=across),
+    ]
+    props = [f["properties"] for f in map_layers.fronts(rows, [DAY, NEXT])["features"]]
+    assert [(p["day"], p["hour"], p["at"]) for p in props] == [
+        ("2026-12-11", "18:00", "2026-12-11T18:00:00+00:00"),
+        ("2026-12-11", "22:30", "2026-12-11T22:30:00+00:00"),
+        ("2026-12-12", "00:00", "2026-12-12T00:00:00+00:00"),
+    ]
+
+
+def test_the_band_scale_is_band_fors_thresholds() -> None:
+    """The timeline's script reads the same thresholds band_for does."""
+    scale = map_layers.band_scale()
+    assert scale["dry_below"] == map_layers.DRY_BELOW_CM
+    assert scale["dry"] == "snow-dry"
+    assert [band["key"] for band in scale["bands"]] == [b.key for b in map_layers.BANDS]
+    assert [band["high"] for band in scale["bands"]] == [5, 10, 20, 30, None]
+
+
 def test_a_front_with_no_length_is_left_out() -> None:
     """Every point in one bin along its motion: one position, no line."""
     rows = [_front(6, points=[[46.0, 8.0], [46.0, 8.1]], mean_direction_deg=90.0)]
