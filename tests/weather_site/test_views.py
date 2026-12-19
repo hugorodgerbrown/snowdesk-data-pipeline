@@ -1114,9 +1114,7 @@ def past_run(build_run: BuildRun, stormy_run: None) -> None:
     """Give the stormy run three days before it, each its own lead-0 forecast."""
     grid = list(GridPoint.objects.order_by("pk"))
     for day in PAST:
-        build_run(
-            {0: [6.0] * len(grid)}, run=day, points=grid, wind={0: (200.0, 40.0)}
-        )
+        build_run({0: [6.0] * len(grid)}, run=day, points=grid, wind={0: (200.0, 40.0)})
 
 
 def _tag(html: str, pattern: str) -> str:

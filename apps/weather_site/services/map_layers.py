@@ -184,9 +184,7 @@ def dots(story: Story) -> dict[str, Any]:
     for day in story.shown_days:
         snow = story.snow.get(day, {})
         raining = story.rain.get(day, set())
-        points = (
-            story.past_points.get(day, {}) if day in story.past else story.points
-        )
+        points = story.past_points.get(day, {}) if day in story.past else story.points
         drawn = sorted(
             ((snow.get(pk) or 0.0, pk, point) for pk, point in points.items()),
             key=lambda item: (item[0], item[1]),

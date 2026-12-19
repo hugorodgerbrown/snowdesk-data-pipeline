@@ -97,7 +97,7 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
 
 
 def _run_fronts(story: Story) -> list[Front]:
-    """Return the run's fronts and the past days' own, with only the fields the page reads.
+    """Return the run's fronts and the past days' own, only the fields the page reads.
 
     One query reads the run's snapshots and those of each past day's own
     run (SNOW-1698). A past run's front is kept only on its own day
@@ -211,7 +211,7 @@ def _map_context(
 
 
 def _day_for(story: Story, request: HttpRequest) -> dt.date | None:
-    """Return the map's day: the one asked for if shown, past or not, else the opening day."""
+    """Return the map's day: the one asked for if shown (past too), else the opening."""
     day = _date(request, "day")
     if day is not None and day in story.shown_days:
         return day

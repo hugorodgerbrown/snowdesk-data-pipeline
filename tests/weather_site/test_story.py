@@ -519,9 +519,7 @@ def _past(run: dt.date, offset: int) -> dt.date:
 class TestPastDays:
     """SNOW-1698: the days before the run, each by its own last forecast."""
 
-    def test_past_days_come_from_live_lead_zero_only(
-        self, build_run: BuildRun
-    ) -> None:
+    def test_past_days_come_from_live_lead_zero_only(self, build_run: BuildRun) -> None:
         """A day's own run-day records tell it; lead 1+ and backfill do not."""
         grid = build_run({0: [5.0] * 4, 1: [5.0] * 4})
         yesterday = _past(RUN, 1)

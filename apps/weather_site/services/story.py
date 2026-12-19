@@ -490,7 +490,7 @@ def _read_records(
     dict[dt.date, set[int]],
     ByBand,
 ]:
-    """Return the run's points, the past days' points, snow and rain by day, rows by band.
+    """Return the forecast grid, past days' points, snow and rain, and rows by band.
 
     Args:
         records: The run's grid records and the past days' lead-0 ones,
@@ -709,8 +709,7 @@ def load_story(run: dt.date | None = None) -> Story:
             band=band,
             name=climate_bands.BAND_NAMES[band],
             days=[
-                summarise_day(day, by_band[band].get(day, []))
-                for day in [*past, *days]
+                summarise_day(day, by_band[band].get(day, [])) for day in [*past, *days]
             ],
             storms=fell_on.get(band, []),
         )
