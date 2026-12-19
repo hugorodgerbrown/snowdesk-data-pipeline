@@ -33,7 +33,11 @@
  *     source, filtered to the day and `rain` (on load and after showDay,
  *     with no timeline) or to `rain` over the hour's dots, switched with
  *     their dots by showHour and showDay, and wide enough at every DOT zoom
- *     stop to clear a snow dot and its white ring.
+ *     stop to clear a snow dot and its white ring;
+ *   - SNOW-1698: a past day's DAY_EVENT leaves hourly mode: the day's dots,
+ *     rings and fronts (symbols too) come back, HOURLY is cleared so a
+ *     style reload replays no hour, and a forecast day after it stays
+ *     daily until the next showHour.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -450,6 +454,105 @@ describe('storm_map', () => {
       expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], AT]);
     });
   });
+  describe('past days (SNOW-1698)', () => {
+    const PAST = '2026-12-09';
+    const HOUR = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [8, 46.5] },
+          properties: { band: 'snow-2', cm: 6.5, rain: false },
+        },
+      ],
+    };
+    const AT = '2026-12-11T12:00:00+00:00';
+    const WASH = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [8, 46.5] },
+          properties: { sign: 1, strength: 1 },
+        },
+      ],
+    };
+    const dayIs = (day) => ['==', ['get', 'day'], day];
+    const show = (day) =>
+      root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day } }));
+
+    beforeEach(() => {
+      document.body.innerHTML = '';
+      renderStormMap(document, { days: [PAST, ...DAYS], shown: DAYS[0], past: [PAST] });
+    });
+
+    /** @param {any} map @param {string} day */
+    const expectDaily = (map, day) => {
+      expect(core.isHourly(map)).toBe(false);
+      expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('visible');
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('none');
+      expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBe('visible');
+      expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('none');
+      expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('none');
+      expect(map.filters['storm-dots']).toEqual(dayIs(day));
+      expect(map.filters['storm-front']).toEqual(dayIs(day));
+      expect(map.filters['storm-front-casing']).toEqual(dayIs(day));
+      expect(map.filters['storm-front-cold-symbols']).toEqual(
+        core.symbolFilter('cold', dayIs(day)),
+      );
+    };
+
+    it('a scrub then a past tab brings back the day and clears the hour', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT, WASH);
+      expect(core.isHourly(map)).toBe(true);
+      show(PAST);
+      expectDaily(map, PAST);
+    });
+
+    it('replays no hour on a style reload after a past day', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT, WASH);
+      show(PAST);
+      root().setAttribute('data-shown-day', PAST);
+      map.reloadStyle();
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('none');
+      expect(map.getLayoutProperty('storm-dots', 'visibility')).not.toBe('none');
+      expect(map.filters['storm-dots']).toEqual(dayIs(PAST));
+      expect(map.filters['storm-front']).toEqual(dayIs(PAST));
+      expect(map.sources['storm-dots-hour'].data).toEqual({
+        type: 'FeatureCollection',
+        features: [],
+      });
+    });
+
+    it('shows a forecast day whole after a past one, until the next scrub', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT, WASH);
+      show(PAST);
+      show(DAYS[1]);
+      expectDaily(map, DAYS[1]);
+      core.showHour(map, HOUR, AT, WASH);
+      expect(core.isHourly(map)).toBe(true);
+      expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('visible');
+    });
+
+    it('forgets an hour asked before the style when a past day comes first', () => {
+      const map = core.init(document);
+      core.showHour(map, HOUR, AT, WASH);
+      show(PAST);
+      expect(core.isHourly(map)).toBe(false);
+      root().setAttribute('data-shown-day', PAST);
+      map.fire('style.load');
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('none');
+      expect(map.filters['storm-dots']).toEqual(dayIs(PAST));
+    });
+  });
+
   describe('front symbols and the wash (SNOW-1696)', () => {
     const AT = '2026-12-11T12:00:00+00:00';
     const HOUR = { type: 'FeatureCollection', features: [] };

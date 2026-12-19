@@ -17,13 +17,15 @@
  *                     linear projection, 100 px a degree, and `getBounds()`
  *                     returns `view` (BOUNDS until a test sets it) with
  *                     getWest/South/East/North.
- *   renderStormMap(doc, {days, shown, layers, climate}) → writes the day
+ *   renderStormMap(doc, {days, shown, layers, climate, past}) → writes the day
  *                     tabs, the run arrows, each day's wind line, the map
  *                     root with its arrow overlay and reset button, the
  *                     border boxes and the json_script payloads (a cold
  *                     front per day among the layers; a northern band's
  *                     area and label as the climate bands, none when
- *                     `climate` is null), as _weather_map.html does.
+ *                     `climate` is null), as _weather_map.html does. The
+ *                     `past` days (SNOW-1698), among `days`, get data-past
+ *                     tabs and the layers' `past` list.
  */
 
 /** The box round the drawn points, as map_layers.bounds gives it. */
@@ -171,9 +173,9 @@ export function fakeMaplibre() {
  * Write the storm page's map markup into `doc`.
  *
  * @param {Document} doc
- * @param {{days: string[], shown: string, layers?: any, climate?: any}} options
+ * @param {{days: string[], shown: string, layers?: any, climate?: any, past?: string[]}} options
  */
-export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE }) {
+export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, past = [] }) {
   const payload = layers || {
     dots: {
       type: 'FeatureCollection',
@@ -193,12 +195,14 @@ export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE }) 
       })),
     },
     bounds: BOUNDS,
+    past,
   };
   const borders = { type: 'FeatureCollection', features: [] };
   const tabs = days
     .map(
       (day) => `<a href="/?run=2026-12-10&day=${day}" data-day-link="${day}"
-         data-testid="day-tab" ${day === shown ? 'aria-current="date"' : ''}>${day}</a>`,
+         data-testid="day-tab" ${day === shown ? 'aria-current="date"' : ''}
+         ${past.includes(day) ? 'data-past' : ''}>${day}</a>`,
     )
     .join('');
   const winds = days
