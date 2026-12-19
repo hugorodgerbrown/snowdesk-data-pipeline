@@ -288,7 +288,8 @@ def _in_grid(geometry: BaseGeometry) -> bool:
     band for completeness, fall outside.
     """
     point = geometry.representative_point()
-    return WEST <= point.x <= EAST and SOUTH <= point.y <= NORTH
+    lon, lat = float(point.x), float(point.y)
+    return WEST <= lon <= EAST and SOUTH <= lat <= NORTH
 
 
 def _band_parts(geometries: list[BaseGeometry]) -> list[Polygon]:
