@@ -48,12 +48,15 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
                 {% trans "No forecast has landed yet." %}
             </p>
         {% else %}
-            <div>
+            {# One grid cell for every day's heading, off days invisible, so the map stays put (Hugo, 19 Dec 2026). #}
+            <div class="grid" data-testid="day-titles">
                 {% for entry in map_days %}
                     <div
+                        class="[grid-area:1/1] data-off:invisible"
                         data-map-day="{{ entry.day|date:'Y-m-d' }}"
                         data-testid="day-title"
-                        {% if not entry.selected %}hidden{% endif %}
+                        data-keep-space
+                        {% if not entry.selected %}data-off inert aria-hidden="true"{% endif %}
                     >
                         <h1 class="text-2xl font-semibold" data-testid="day-heading">{{ entry.title.heading }}</h1>
                         {% if entry.title.name or entry.title.foehn %}
