@@ -12,7 +12,11 @@
  *                     its handlers on `fire(event)`; `reloadStyle()` drops
  *                     every source, layer, layout property, filter and
  *                     image, as a new style does, then fires style.load;
- *                     `made.maps` lists every map built.
+ *                     `made.maps` lists every map built. For the wind's
+ *                     canvas (SNOW-1695): `project([lon, lat])` is a plain
+ *                     linear projection, 100 px a degree, and `getBounds()`
+ *                     returns `view` (BOUNDS until a test sets it) with
+ *                     getWest/South/East/North.
  *   renderStormMap(doc, {days, shown, layers, climate}) → writes the day
  *                     tabs, the run arrows, each day's wind line, the map
  *                     root with its arrow overlay and reset button, the
@@ -70,6 +74,7 @@ export function fakeMaplibre() {
       this.camera = [];
       this.styleLayers = [];
       this.images = {};
+      this.view = { west: BOUNDS[0][0], south: BOUNDS[0][1], east: BOUNDS[1][0], north: BOUNDS[1][1] };
       this.touchZoomRotate = { disableRotation: () => (this.touchRotation = false) };
       this.keyboard = { disableRotation: () => (this.keyRotation = false) };
       for (const name of CAMERA_CALLS) {
@@ -79,6 +84,18 @@ export function fakeMaplibre() {
     }
     getContainer() {
       return this.options.container;
+    }
+    project([lon, lat]) {
+      return { x: (lon - 7) * 100, y: (48 - lat) * 100 };
+    }
+    getBounds() {
+      const view = this.view;
+      return {
+        getWest: () => view.west,
+        getSouth: () => view.south,
+        getEast: () => view.east,
+        getNorth: () => view.north,
+      };
     }
     on(event, handler) {
       (this.handlers[event] = this.handlers[event] || []).push(handler);
