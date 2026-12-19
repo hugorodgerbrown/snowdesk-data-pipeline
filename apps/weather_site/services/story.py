@@ -6,7 +6,8 @@ for the run's seven days — and that run's ``StormCandidate`` rows, and
 reduces them to what the page draws and the narrative rules read:
 
 * per point, its position, its climate band and each day's snowfall (the
-  map);
+  map), and each day's raining points (``Story.rain``, the map's rain
+  rings, SNOW-1697);
 * per climate band and day (SNOW-1690), a ``DaySummary``: the middle and
   top-tenth snowfall, the share of points forecast ``STORM_POINT_SNOW_CM``
   or more, the median lowest freezing level, overnight low and gusts, the
@@ -36,8 +37,14 @@ every median and share; a day with no records has ``points == 0``.
 ``cached_story`` keeps a run's story in the cache (SNOW-1661). Its key
 carries the run's record and storm counts and their newest change, and the
 newest run, so a fetch, a detector run or a new run each build it afresh.
-Its version prefix changes whenever ``DaySummary`` or ``Wind`` does, so a
+Its version prefix changes whenever ``Story``, ``DaySummary`` or ``Wind`` does, so a
 story pickled before the change is never read back.
+
+**Rain** (SNOW-1697) is one rule, ``rains``, which both the band's rain
+share and the map's rings read, and the hourly rings
+(``hours.build_payload``) too: at least ``RAIN_MM`` of rain and a lowest
+freezing level strictly above the point's own elevation. A point missing
+either reading is not judged: no ring, and out of the share.
 
 **Each day's wind** is the speed-weighted mean 700 hPa wind over the points
 forecast ``STORM_POINT_SNOW_CM`` or more that day, the points the storm
@@ -97,6 +104,31 @@ COUNTRY_NAMES: dict[str, str] = {
     "LI": "Liechtenstein",
     "SI": "Slovenia",
 }
+
+
+def rains(
+    rain_mm: float | None, freezing_level_min_m: float | None, elevation_m: float
+) -> bool | None:
+    """Return whether a day or window counts as rain at a point (SNOW-1697).
+
+    The page's one rule, shared by the band's rain share, the day's rain
+    rings and the hourly ones: at least ``RAIN_MM`` of rain, and the lowest
+    freezing level strictly above the point (a level exactly at it is not
+    rain).
+
+    Args:
+        rain_mm: The rain, in mm, or None with no figure.
+        freezing_level_min_m: The lowest freezing level, in metres, or None.
+        elevation_m: The point's own elevation.
+
+    Returns:
+        True or False; None when either reading is missing, so the point
+        is not judged.
+
+    """
+    if rain_mm is None or freezing_level_min_m is None:
+        return None
+    return rain_mm >= RAIN_MM and freezing_level_min_m > elevation_m
 
 
 @dataclass(frozen=True)
@@ -204,7 +236,11 @@ class BandStory:
 
 @dataclass
 class Story:
-    """One run, ready for the page."""
+    """One run, ready for the page.
+
+    ``rain`` holds each day's raining points by pk (``rains``), parallel to
+    ``snow``; a day with none is left out.
+    """
 
     run: dt.date | None
     runs: list[dt.date]
@@ -214,6 +250,7 @@ class Story:
     bands: list[BandStory]
     storms: list[StormCandidate] = field(default_factory=list)
     wind: dict[dt.date, Wind] = field(default_factory=dict)
+    rain: dict[dt.date, set[int]] = field(default_factory=dict)
 
     @property
     def lead(self) -> StormCandidate | None:
@@ -344,11 +381,10 @@ def summarise_day(day: dt.date, rows: list[tuple[Point, ForecastRecord]]) -> Day
     ]
     # Rain needs both readings; a point missing either is left out of the
     # share, not counted as dry.
-    judged = [
-        r.rain_mm >= RAIN_MM and r.freezing_level_min_m > point.elevation_m
-        for point, r in rows
-        if r.rain_mm is not None and r.freezing_level_min_m is not None
-    ]
+    verdicts = (
+        rains(r.rain_mm, r.freezing_level_min_m, point.elevation_m) for point, r in rows
+    )
+    judged = [verdict for verdict in verdicts if verdict is not None]
     raining = sum(judged)
     threshold = settings.STORM_POINT_SNOW_CM
     snowing = sum(cm >= threshold for cm in snow)
@@ -419,15 +455,18 @@ ByBand = dict[str, dict[dt.date, list[tuple[Point, ForecastRecord]]]]
 
 def _read_records(
     records: list[ForecastRecord],
-) -> tuple[dict[int, Point], dict[dt.date, dict[int, float]], ByBand]:
-    """Return the run's points, each day's snow by point, and rows by band.
+) -> tuple[
+    dict[int, Point], dict[dt.date, dict[int, float]], dict[dt.date, set[int]], ByBand
+]:
+    """Return the run's points, each day's snow and rain by point, and rows by band.
 
     Args:
         records: The run's grid records, their grid points selected.
 
     Returns:
-        ``(points, snow, by_band)``. A point in no band is in ``points``
-        and ``snow`` (the map) but not in ``by_band``.
+        ``(points, snow, rain, by_band)``. A point in no band is in
+        ``points``, ``snow`` and ``rain`` (the map) but not in ``by_band``.
+        A point raining with no snowfall reading still counts as raining.
 
     """
     grid_points = {
@@ -447,6 +486,7 @@ def _read_records(
         for pk, grid_point in grid_points.items()
     }
     snow: dict[dt.date, dict[int, float]] = defaultdict(dict)
+    rain: dict[dt.date, set[int]] = defaultdict(set)
     by_band: ByBand = defaultdict(lambda: defaultdict(list))
     for record in records:
         if record.grid_point_id is None:  # filtered out by the caller
@@ -454,9 +494,11 @@ def _read_records(
         point = points[record.grid_point_id]
         if record.snowfall_cm is not None:
             snow[record.observed_on][record.grid_point_id] = record.snowfall_cm
+        if rains(record.rain_mm, record.freezing_level_min_m, point.elevation_m):
+            rain[record.observed_on].add(record.grid_point_id)
         if point.band is not None:
             by_band[point.band][record.observed_on].append((point, record))
-    return points, dict(snow), by_band
+    return points, dict(snow), dict(rain), by_band
 
 
 def _fell_on(
@@ -545,7 +587,9 @@ def load_story(run: dt.date | None = None) -> Story:
     runs = list_runs()
     run = run or latest_complete_run()
     if run is None:
-        return Story(run=None, runs=runs, days=[], points={}, snow={}, bands=[])
+        return Story(
+            run=None, runs=runs, days=[], points={}, snow={}, bands=[], rain={}
+        )
     days = [run + dt.timedelta(days=n) for n in range(DAYS)]
     records = list(
         ForecastRecord.objects.filter(
@@ -556,7 +600,7 @@ def load_story(run: dt.date | None = None) -> Story:
         ).select_related("grid_point")
     )
 
-    points, snow, by_band = _read_records(records)
+    points, snow, rain, by_band = _read_records(records)
     wind = _prevailing_by_day(records)
     storms = sorted(
         StormCandidate.objects.filter(forecast_on=run).order_by("first_day"),
@@ -583,6 +627,7 @@ def load_story(run: dt.date | None = None) -> Story:
         bands=bands,
         storms=storms,
         wind=wind,
+        rain=rain,
     )
 
 
@@ -609,7 +654,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     key = ":".join(
         str(part)
         for part in (
-            "weather-story:v5",
+            "weather-story:v6",
             run.isoformat(),
             records["n"],
             records["latest"] and records["latest"].isoformat(),

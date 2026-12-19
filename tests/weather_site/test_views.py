@@ -8,13 +8,15 @@ three climate band cards, weather first, with "storm" said only where a
 storm is called out. SNOW-1692: each day headed by its kind of weather,
 with its name underneath and a Storm badge on storm days. The fronts
 (SNOW-1676) drawn and summed up per day, marked Beta. SNOW-1693: the
-timeline under the map on the latest run, and its hours.json.
+timeline under the map on the latest run, and its hours.json. SNOW-1697:
+the rain rings' key line and each dot's ``rain``, with or without hours.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import gzip
+import html as html_module
 import json
 import re
 from collections.abc import Iterator
@@ -890,6 +892,8 @@ class TestTimeline:
         assert len(payload["warming"]) == 6
         assert payload["warming"][0] == [0] * 7 * 24
         assert payload["delta_tenths"] == round(django_settings.FRONT_DELTA_C * 10)
+        # SNOW-1697: no precipitation in these hours, so no rain anywhere.
+        assert payload["rain"] == ["0" * 7 * 24] * 6
 
     def test_only_a_get(self, staff: Client, stormy_run: None) -> None:
         """A POST is refused."""
@@ -1050,3 +1054,48 @@ class TestTimelineOnStagingPath:
         response = client.get("/storms/hours.json?run=2026-12-10")
         assert response.status_code == 200
         assert response.json()["run"] == "2026-12-10"
+
+
+def _rain_key(html: str) -> str:
+    """Return the rain key line's words, tags stripped and unescaped."""
+    row = re.search(r'<li[^>]*data-testid="rain-key"[^>]*>(.*?)</li>', html, re.DOTALL)
+    assert row is not None
+    return html_module.unescape(" ".join(re.sub(r"<[^>]+>", " ", row.group(1)).split()))
+
+
+@pytest.mark.django_db
+class TestRainRings:
+    """SNOW-1697: the day's rain rings, and their key line, with or without hours."""
+
+    def test_the_key_has_one_rain_line(self, staff: Client, stormy_run: None) -> None:
+        """One line, a ring swatch in the rain token."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        assert html.count('data-testid="rain-key"') == 1
+        assert _rain_key(html) == "Ring: rain at the point's height"
+        row = html[html.index('data-testid="rain-key"') :]
+        row = row[: row.index("</li>")]
+        assert "stroke-rain" in row
+        assert "stroke-text-1" in row
+
+    def test_day_rings_without_the_timeline(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """No hours: no timeline, but the key line and each dot's rain are there."""
+        first, second = build_run({1: [0.0, 0.0]}, freezing={1: 2600.0}, rain={1: 3.0})
+        (snowy,) = build_run({1: [8.0]})
+        html = staff.get("/").content.decode()
+        assert _timeline(html) is None
+        assert _rain_key(html) == "Ring: rain at the point's height"
+        dots = _json_script(html, "storm-map-layers")["dots"]["features"]
+        friday = {
+            tuple(dot["geometry"]["coordinates"]): dot["properties"]["rain"]
+            for dot in dots
+            if dot["properties"]["day"] == "2026-12-11"
+        }
+        assert friday == {
+            (first.longitude, first.latitude): True,
+            (second.longitude, second.latitude): True,
+            (snowy.longitude, snowy.latitude): False,
+        }
+        assert all(isinstance(dot["properties"]["rain"], bool) for dot in dots)

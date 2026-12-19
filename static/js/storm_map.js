@@ -11,7 +11,7 @@
  *
  *   #storm-map-layers   {dots, outlines, fronts, bounds}: every grid point
  *                       on every day (a feature per point and day, with its
- *                       `day` and `band`), the storm regions' outlines and
+ *                       `day`, `band` and `rain`), the storm regions' outlines and
  *                       their label points (a pair per region and storm day,
  *                       with its `day`), the fronts (a line per 6-hour
  *                       snapshot, with its `day`, `kind` and `opacity`;
@@ -28,7 +28,8 @@
  * tint, and a thin line round it, a shade stronger; the micro-region (L4)
  * borders, always drawn; the timeline's wash (SNOW-1696, Beta), hidden
  * until used; the dots, filtered to the
- * shown day; the timeline's hour of dots (SNOW-1693), hidden until used; the fronts (SNOW-1676, Beta), each snapshot a line on a white
+ * shown day, and the day's rain rings over them (SNOW-1697); the timeline's
+ * hour of dots (SNOW-1693) and its rain rings, hidden until used; the fronts (SNOW-1676, Beta), each snapshot a line on a white
  * casing, red warm, blue cold, purple occluded, the day's later snapshots
  * stronger, filtered to the shown day, with cold triangles and warm
  * semicircles along a front that has a direction (SNOW-1696);
@@ -48,6 +49,18 @@
  * keep the light palette the key shows while the card around them goes
  * dark. Over the tiles a snow dot gets a white ring; a dry one (under
  * 1 cm) stays small and muted, with none.
+ *
+ * ## Rain rings (SNOW-1697)
+ *
+ * A dot whose `rain` is true gets a rain-blue ring: a `circle` layer on the
+ * dots' own source with a transparent fill, its radius the snow dot's plus
+ * its white ring plus RING.gap at every DOT zoom stop, so the ring never
+ * covers the dot. Under each ring an edge layer draws the same circle one
+ * pixel wider in text-1, so the ring reads on any ground. The day's ring
+ * layers (`storm-rain-ring`, `storm-rain-ring-edge`) filter on the day and
+ * `rain`; the hour's (`storm-rain-ring-hour`, `-hour-edge`) on `rain` alone,
+ * over the hour's dots. Each pair shows and hides with its dots: showHour
+ * shows the hour's and hides the day's, showDay the reverse.
  *
  * ## A day switch
  *
@@ -117,11 +130,13 @@
  *
  * ## Exports (frozen `self.pwaStormMapCore`)
  *
- *   DAY_EVENT, LAYERS, ICONS, WASH, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY
+ *   DAY_EVENT, LAYERS, ICONS, WASH, DOT, RING, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
  *   dotsPaint(colours)           → the dots layer's paint
+ *   ringFilter(day)              → the day's rain ring layers' filter: day and `rain`
+ *   ringPaint(colours, edge)     → a rain ring layer's paint, or its dark edge's
  *   climateColour(colours)       → a climate band's colour, by its `band`
  *   addLayers(map, layers, borders, colours, day, climate) → adds them all
  *   outlineFilter(kind, day)     → an outline or label layer's filter for a day
@@ -154,6 +169,10 @@
   var LAYERS = Object.freeze({
     dots: 'storm-dots',
     dotsHour: 'storm-dots-hour',
+    ring: 'storm-rain-ring',
+    ringEdge: 'storm-rain-ring-edge',
+    ringHour: 'storm-rain-ring-hour',
+    ringHourEdge: 'storm-rain-ring-hour-edge',
     fronts: 'storm-fronts',
     frontCasing: 'storm-front-casing',
     front: 'storm-front',
@@ -211,6 +230,7 @@
     'snow-3': '#2563eb',
     'snow-4': '#1e3a8a',
     'snow-5': '#7c3aed',
+    rain: '#0891b2',
     'front-warm': '#dc2626',
     'front-cold': '#1d4ed8',
     'front-occluded': '#9333ea',
@@ -236,6 +256,20 @@
     dryRadius: [0.8, 1.3, 2.5],
     dryOpacity: 0.8,
   });
+
+  /**
+   * The rain ring, in px at each DOT zoom stop: the gap between a snow dot's
+   * white ring and the rain ring, the rain ring's width, and how much wider
+   * its dark edge is drawn beneath it.
+   */
+  var RING = Object.freeze({
+    gap: [0.8, 1.2, 1.6],
+    width: [0.9, 1.3, 1.8],
+    edge: 1,
+  });
+
+  /** The ring layers' filter part: the dots where it rains. */
+  var RAINING = Object.freeze(['==', ['get', 'rain'], true]);
 
   /**
    * A paint value that grows with the zoom through DOT.zooms.
@@ -411,6 +445,94 @@
         }),
       ),
     };
+  }
+
+  /**
+   * The rain ring's radius at each DOT zoom stop: past the snow dot and its
+   * white ring by RING.gap, so its transparent centre never covers either.
+   *
+   * @returns {Array<number>} One radius per DOT zoom stop, in px.
+   */
+  function ringRadii() {
+    return DOT.zooms.map(function (_zoom, index) {
+      return DOT.radius[index] + DOT.stroke[index] + RING.gap[index];
+    });
+  }
+
+  /**
+   * A rain ring layer's paint: a hollow circle stroked in rain, or its edge
+   * one pixel wider in text-1 beneath it.
+   *
+   * @param {Object<string, string>} colours From readColours.
+   * @param {boolean} edge Whether this is the dark edge under the ring.
+   * @returns {Object<string, any>} The paint properties.
+   */
+  function ringPaint(colours, edge) {
+    var grow = edge ? RING.edge : 0;
+    return {
+      'circle-radius': byZoom(
+        ringRadii().map(function (radius) {
+          return radius + grow;
+        }),
+      ),
+      'circle-opacity': 0,
+      'circle-stroke-color': edge ? colours['text-1'] : colours.rain,
+      'circle-stroke-width': byZoom(RING.width),
+    };
+  }
+
+  /**
+   * The day's ring layers' filter: the shown day's raining dots.
+   *
+   * @param {string} day The day, as YYYY-MM-DD.
+   * @returns {Array<any>} A MapLibre filter expression.
+   */
+  function ringFilter(day) {
+    return ['all', dayFilter(day), RAINING];
+  }
+
+  /**
+   * Add a dots source's rain ring: its dark edge, then the ring above it.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {string} source The dots source.
+   * @param {string} edgeId The edge layer's id.
+   * @param {string} ringId The ring layer's id.
+   * @param {Array<any>} filter Which dots to ring.
+   * @param {Object<string, string>} colours From readColours.
+   * @param {boolean} hidden Whether the pair starts hidden.
+   */
+  function addRings(map, source, edgeId, ringId, filter, colours, hidden) {
+    [
+      [edgeId, true],
+      [ringId, false],
+    ].forEach(function (pair) {
+      map.addLayer({
+        id: pair[0],
+        type: 'circle',
+        source: source,
+        filter: filter,
+        layout: hidden ? { visibility: 'none' } : {},
+        paint: ringPaint(colours, /** @type {boolean} */ (pair[1])),
+      });
+    });
+  }
+
+  /**
+   * Show one ring pair and hide the other, if they exist.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {boolean} hourly Whether the hour's rings show (else the day's).
+   */
+  function switchRings(map, hourly) {
+    var shown = hourly ? 'visible' : 'none';
+    var hidden = hourly ? 'none' : 'visible';
+    [LAYERS.ringHourEdge, LAYERS.ringHour].forEach(function (id) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', shown);
+    });
+    [LAYERS.ringEdge, LAYERS.ring].forEach(function (id) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', hidden);
+    });
   }
 
   /**
@@ -681,7 +803,8 @@
   }
 
   /**
-   * Filter the dots to one day. Nothing before the layer exists.
+   * Filter the dots and their rain rings to one day, the day's rings shown
+   * and the hour's hidden. Nothing before the layer exists.
    *
    * @param {any} map The MapLibre map.
    * @param {?string} day The day, as YYYY-MM-DD.
@@ -689,6 +812,11 @@
   function showDay(map, day) {
     if (!day || !map.getLayer(LAYERS.dots)) return;
     map.setFilter(LAYERS.dots, dayFilter(day));
+    if (map.getLayer(LAYERS.ring)) {
+      map.setFilter(LAYERS.ringEdge, ringFilter(day));
+      map.setFilter(LAYERS.ring, ringFilter(day));
+    }
+    switchRings(map, false);
     filterFronts(map, dayFilter(day));
     // The whole day has no wash.
     if (map.getLayer(LAYERS.wash)) map.setLayoutProperty(LAYERS.wash, 'visibility', 'none');
@@ -724,13 +852,13 @@
   }
 
   /**
-   * Hourly mode: draw one hour's dots in place of the day's, the fronts
+   * Hourly mode: draw one hour's dots and rain rings in place of the day's, the fronts
    * of one snapshot and the hour's wash. Kept for the style.load handler,
    * so before the layers exist it only records the hour.
    *
    * @param {any} map The MapLibre map.
    * @param {any} hour The hour's dots, a FeatureCollection of points with
-   *     `band` and `cm`, snowier last.
+   *     `band`, `cm` and `rain`, snowier last.
    * @param {?string} snapshotAt The latest front snapshot's `at` at or
    *     before the hour, or null.
    * @param {any} [wash] The hour's wash, a FeatureCollection of points with
@@ -742,6 +870,7 @@
     map.getSource(LAYERS.dotsHour).setData(hour);
     map.setLayoutProperty(LAYERS.dots, 'visibility', 'none');
     map.setLayoutProperty(LAYERS.dotsHour, 'visibility', 'visible');
+    switchRings(map, true);
     filterFronts(map, snapshotFilter(snapshotAt));
     if (map.getLayer(LAYERS.wash)) {
       map.getSource(LAYERS.wash).setData(wash || emptyCollection());
@@ -768,7 +897,7 @@
 
   /**
    * Add every source and layer: the climate bands, the borders, the wash,
-   * the dots, the bands' names, the fronts and their symbols, the outlines
+   * the dots and their rain rings, the hour's dots and theirs, the bands' names, the fronts and their symbols, the outlines
    * and their labels. Nothing if the dots are already there.
    *
    * @param {any} map The MapLibre map.
@@ -814,6 +943,16 @@
       layout: { 'circle-sort-key': ['get', 'cm'] },
       paint: dotsPaint(colours),
     });
+    // The day's rain rings (SNOW-1697), over its dots.
+    addRings(
+      map,
+      LAYERS.dots,
+      LAYERS.ringEdge,
+      LAYERS.ring,
+      ringFilter(day || ''),
+      colours,
+      false,
+    );
     // The timeline's hour (SNOW-1693), hidden until showHour fills it.
     map.addSource(LAYERS.dotsHour, { type: 'geojson', data: emptyCollection() });
     map.addLayer({
@@ -823,6 +962,16 @@
       layout: { 'circle-sort-key': ['get', 'cm'], visibility: 'none' },
       paint: dotsPaint(colours),
     });
+    // The hour's rain rings, hidden with its dots until showHour.
+    addRings(
+      map,
+      LAYERS.dotsHour,
+      LAYERS.ringHourEdge,
+      LAYERS.ringHour,
+      RAINING.slice(),
+      colours,
+      true,
+    );
     addClimateLabels(map, colours);
     map.addSource(LAYERS.fronts, {
       type: 'geojson',
@@ -1088,6 +1237,8 @@
     LAYERS: LAYERS,
     ICONS: ICONS,
     WASH: WASH,
+    DOT: DOT,
+    RING: RING,
     FIT_PADDING: FIT_PADDING,
     HIDDEN_BASEMAP_LABELS: HIDDEN_BASEMAP_LABELS,
     readJson: readJson,
@@ -1095,6 +1246,8 @@
     dayFilter: dayFilter,
     outlineFilter: outlineFilter,
     dotsPaint: dotsPaint,
+    ringFilter: ringFilter,
+    ringPaint: ringPaint,
     frontsPaint: frontsPaint,
     symbolFilter: symbolFilter,
     frontIcon: frontIcon,

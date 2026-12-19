@@ -19,7 +19,9 @@
  * (`self.pwaStormMapCore.showHour`) that hour's dots, coloured by the
  * thresholds in #storm-timeline-bands (map_layers.band_scale) and sorted
  * snowier last, as map_layers.dots sorts a day's, and the latest front
- * snapshot at or before the hour (none before the first). A 404 (a newer
+ * snapshot at or before the hour (none before the first). Each dot carries
+ * the payload's `rain` for the hour (SNOW-1697): true where the same 24-hour
+ * window rains at the point's height, so storm_map.js rings it. A 404 (a newer
  * run replaced the page's, or too few points hold its hours) or a failed
  * fetch disables the controls and leaves the day tabs working.
  *
@@ -82,7 +84,7 @@
  *   HOUR_MS, SHOWN_EVENT, HOUR_EVENT, WASH_START
  *   interpolate(template, values)  → `%(name)s` placeholders filled by name
  *   bandFor(hundredths, scale)     → a band token, as map_layers.band_for
- *   hourFeatures(payload, index, scale) → the hour's dots, snowier last
+ *   hourFeatures(payload, index, scale) → the hour's dots with `rain`, snowier last
  *   washFeatures(payload, index)   → the hour's wash: points with sign and strength
  *   snapshotTimes(fronts)          → the fronts' distinct `at`, earliest first
  *   latestSnapshotAt(times, hourIso) → the latest `at` at or before, or null
@@ -117,7 +119,8 @@
   /**
    * @typedef {{dry_below: number, dry: string, bands: Array<{high: ?number, key: string}>}} BandScale
    * @typedef {{run: string, times: string[], snapshots?: string[], points: number[][],
-   *     snow: number[][], warming?: number[][], delta_tenths?: number}} Hours
+   *     snow: number[][], warming?: number[][], delta_tenths?: number,
+   *     rain?: string[]}} Hours
    * @typedef {{play: string, pause: string, hour: string, since: string,
    *     wholeDay: string, unavailable: string}} Strings
    */
@@ -171,8 +174,10 @@
 
   /**
    * One hour's dots, as map_layers.dots draws a day's: a point each with
-   * its `band` and `cm` (1 dp), the snowier last so they draw on top; equal
-   * ones keep the payload's order.
+   * its `band`, `cm` (1 dp) and `rain` (its `"1"` in the payload's `rain`
+   * for the hour; false with none), the snowier last so they draw on top;
+   * equal ones keep the payload's order. Each point's rain is read before
+   * the sort, so it moves with its point.
    *
    * @param {Hours} payload The fetched hours.
    * @param {number} index The hour, from 0.
@@ -180,8 +185,14 @@
    * @returns {{type: string, features: Array<any>}} A FeatureCollection.
    */
   function hourFeatures(payload, index, scale) {
+    var rain = payload.rain || [];
     var drawn = payload.points.map(function (point, at) {
-      return { at: at, point: point, hundredths: payload.snow[at][index] || 0 };
+      return {
+        at: at,
+        point: point,
+        hundredths: payload.snow[at][index] || 0,
+        rain: Boolean(rain[at]) && rain[at].charAt(index) === '1',
+      };
     });
     drawn.sort(function (a, b) {
       return a.hundredths - b.hundredths || a.at - b.at;
@@ -195,6 +206,7 @@
           properties: {
             band: bandFor(each.hundredths, scale),
             cm: tenthsLikePython(each.hundredths),
+            rain: each.rain,
           },
         };
       }),

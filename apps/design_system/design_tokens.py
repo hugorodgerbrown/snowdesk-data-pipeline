@@ -909,6 +909,18 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         ),
     ),
     FoundationCategory(
+        slug="storm-rain",
+        label="Storm map rain",
+        description=(
+            "The staff storm map's rain ring (weather_site map_layers.dots "
+            "`rain`, SNOW-1697) round a dot where the day or the timeline's "
+            "24 hours rain at the point's height, on a text-1 edge. A cyan "
+            "rain blue, clear of the snow bands' blues."
+        ),
+        kind="swatches",
+        tokens=(Token("--color-rain", "Rain ring", "#0891b2", "#22d3ee"),),
+    ),
+    FoundationCategory(
         slug="storm-fronts",
         label="Storm map fronts",
         description=(
