@@ -23,7 +23,9 @@
  *     the threshold, empty without data); each hour hands showHour its
  *     wash; the wash key row is hidden at start and after a failed fetch,
  *     and shown once hourly; with reduced motion Play leaves the wash as it
- *     is and a scrub updates it.
+ *     is and a scrub updates it;
+ *   - SNOW-1697: hourFeatures carries each point's `rain` ("1" true, "0"
+ *     or none false) through the snow sort.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -268,8 +270,8 @@ describe('storm_timeline', () => {
     expect(range().getAttribute('aria-valuetext')).toBe('Fri 11 Dec, 17:00 UTC');
     const features = map.sources['storm-dots-hour'].data.features;
     expect(features.map((f) => f.properties)).toEqual([
-      { band: 'snow-1', cm: 3 },
-      { band: 'snow-1', cm: 4.1 },
+      { band: 'snow-1', cm: 3, rain: false },
+      { band: 'snow-1', cm: 4.1, rain: false },
     ]);
     range().dispatchEvent(new Event('change'));
     expect(status()).toBe('Fri 11 Dec, 17:00 UTC');
@@ -587,10 +589,31 @@ describe('storm_timeline helpers', () => {
     const features = timeline.hourFeatures(payload, 0, SCALE).features;
     expect(features.map((f) => f.geometry.coordinates)).toEqual([[2, 2], [1, 1], [3, 3]]);
     expect(features.map((f) => f.properties)).toEqual([
-      { band: 'snow-1', cm: 1.2 },
-      { band: 'snow-2', cm: 5 },
-      { band: 'snow-2', cm: 5 },
+      { band: 'snow-1', cm: 1.2, rain: false },
+      { band: 'snow-2', cm: 5, rain: false },
+      { band: 'snow-2', cm: 5, rain: false },
     ]);
+  });
+
+  it("keeps each point's rain through the snow sort", () => {
+    // The snowiest point comes first in the payload and draws last.
+    const payload = {
+      points: [[1, 1], [2, 2], [3, 3]],
+      snow: [[900, 900], [100, 0], [0, 0]],
+      rain: ['01', '10', '00'],
+    };
+    const at = (hour) =>
+      timeline.hourFeatures(payload, hour, SCALE).features.map((f) => [
+        f.geometry.coordinates[0],
+        f.properties.rain,
+      ]);
+    expect(at(0)).toEqual([[3, false], [2, true], [1, false]]);
+    expect(at(1)).toEqual([[2, false], [3, false], [1, true]]);
+  });
+
+  it('draws no rain from a payload without it', () => {
+    const payload = { points: [[1, 1]], snow: [[0]] };
+    expect(timeline.hourFeatures(payload, 0, SCALE).features[0].properties.rain).toBe(false);
   });
 
   it('washes each point by its sign, from half the threshold to all of it', () => {
