@@ -7,9 +7,12 @@
  *   fakeMaplibre()  → {made, ns}: `ns` is a maplibregl namespace whose Map
  *                     records its options, controls, sources (whose
  *                     `getSource(id).setData` replaces the data), layers,
- *                     layout properties, filters and camera calls, and
- *                     fires its handlers on `fire(event)`; `made.maps`
- *                     lists every map built.
+ *                     layout properties, filters, images (`addImage`,
+ *                     `hasImage`; SNOW-1696) and camera calls, and fires
+ *                     its handlers on `fire(event)`; `reloadStyle()` drops
+ *                     every source, layer, layout property, filter and
+ *                     image, as a new style does, then fires style.load;
+ *                     `made.maps` lists every map built.
  *   renderStormMap(doc, {days, shown, layers, climate}) → writes the day
  *                     tabs, the run arrows, each day's wind line, the map
  *                     root with its arrow overlay and reset button, the
@@ -66,6 +69,7 @@ export function fakeMaplibre() {
       this.filters = {};
       this.camera = [];
       this.styleLayers = [];
+      this.images = {};
       this.touchZoomRotate = { disableRotation: () => (this.touchRotation = false) };
       this.keyboard = { disableRotation: () => (this.keyRotation = false) };
       for (const name of CAMERA_CALLS) {
@@ -122,6 +126,21 @@ export function fakeMaplibre() {
     setPaintProperty(id, name, value) {
       this.getLayer(id).paint[name] = value;
     }
+    addImage(name, image, options) {
+      if (this.images[name]) throw new Error(`An image named ${name} already exists.`);
+      this.images[name] = { image, options };
+    }
+    hasImage(name) {
+      return Boolean(this.images[name]);
+    }
+    reloadStyle() {
+      this.layers = [];
+      this.sources = {};
+      this.layout = {};
+      this.filters = {};
+      this.images = {};
+      this.fire('style.load');
+    }
   }
   class FakeNavigationControl {
     constructor(options) {
@@ -153,7 +172,7 @@ export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE }) 
       features: days.map((day) => ({
         type: 'Feature',
         geometry: { type: 'LineString', coordinates: [[8, 47], [8.4, 46.5]] },
-        properties: { day, kind: 'cold', hour: '12:00', order: 0, opacity: 1 },
+        properties: { day, kind: 'cold', hour: '12:00', order: 0, oriented: true, opacity: 1 },
       })),
     },
     bounds: BOUNDS,
