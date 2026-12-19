@@ -20,12 +20,15 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
   union of its micro-regions, with a label point inside it. Like the
   borders they are the same for every request and cached per process.
 - ``bounds`` — the box round every drawn point, the map's opening camera.
+- ``band_scale`` — the bands' thresholds, for the timeline's script to
+  colour each hour's dots the way ``band_for`` colours a day's (SNOW-1693).
 - ``wind_arrows`` — the day's wind arrows, placed along the map's upwind
   edges in screen space, since they point with the wind and not at a place.
 - ``fronts`` — each front snapshot ``detect_fronts`` stored for the run
   (SNOW-1676) as a line along its leading edge, on its ``valid_to`` UTC
   day, the way the grid's days are dated; later snapshots of a day draw
-  stronger. ``front_days`` sums each day's fronts up for the page's line
+  stronger. Each carries ``at``, its full UTC time, for the timeline
+  (SNOW-1693). ``front_days`` sums each day's fronts up for the page's line
   under the heading. Staff only and marked Beta: a line is a sketch of the
   grid points the detector kept, not an analysed front.
 
@@ -126,6 +129,24 @@ def band_for(cm: float | None) -> str:
         if band.high is None or cm < band.high:
             return band.key
     return BANDS[-1].key  # pragma: no cover - the last band is open-ended
+
+
+def band_scale() -> dict[str, Any]:
+    """Return the bands' thresholds for the timeline's script (SNOW-1693).
+
+    ``static/js/storm_timeline.js`` colours each hour's dots itself, so it
+    reads the same thresholds ``band_for`` does, rendered into the page.
+
+    Returns:
+        ``{"dry_below": cm, "dry": key, "bands": [{"high": cm | None,
+        "key": key}, ...]}``, lowest band first.
+
+    """
+    return {
+        "dry_below": DRY_BELOW_CM,
+        "dry": DRY_KEY,
+        "bands": [{"high": band.high, "key": band.key} for band in BANDS],
+    }
 
 
 def _collection(features: list[dict[str, Any]]) -> dict[str, Any]:
@@ -659,10 +680,12 @@ def fronts(rows: Iterable[Front], days: Iterable[dt.date]) -> dict[str, Any]:
     Each feature is a LineString along the front's leading edge
     (``front_line``) with ``day`` (ISO), ``kind`` (``warm``, ``cold`` or
     ``occluded``), ``hour`` (``valid_to`` in UTC, ``HH:MM``), ``order``
-    (its place among the day's snapshot times, from 0) and ``opacity``,
+    (its place among the day's snapshot times, from 0), ``opacity``,
     from ``FRONT_FIRST_OPACITY`` for the day's first snapshot to 1 for its
-    last, so the latest draws strongest. A front whose line has fewer than
-    two positions is left out.
+    last, so the latest draws strongest, and ``at``, the full UTC ISO time
+    of ``valid_to``, which the timeline (SNOW-1693) matches an hour's
+    latest snapshot on. A front whose line has fewer than two positions is
+    left out.
 
     Args:
         rows: The run's fronts.
@@ -693,6 +716,7 @@ def fronts(rows: Iterable[Front], days: Iterable[dt.date]) -> dict[str, Any]:
                     "day": _front_day(front).isoformat(),
                     "kind": front.kind.lower(),
                     "hour": front.valid_to.astimezone(dt.UTC).strftime("%H:%M"),
+                    "at": front.valid_to.astimezone(dt.UTC).isoformat(),
                     "order": index,
                     "opacity": round(
                         FRONT_FIRST_OPACITY + (1 - FRONT_FIRST_OPACITY) * step, 2
