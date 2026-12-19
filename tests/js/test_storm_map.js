@@ -195,6 +195,39 @@ describe('storm_map', () => {
     expect(/** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]')).value).toBe('0');
   });
 
+  it('draws the climate regions at 35% strength at first', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(layer(map, 'storm-climate-fill').paint['fill-opacity']).toBeCloseTo(0.12 * 0.35);
+    expect(layer(map, 'storm-climate-line').paint['line-opacity']).toBeCloseTo(0.55 * 0.35);
+    expect(layer(map, 'storm-climate-label').paint['text-opacity']).toBeCloseTo(0.35);
+  });
+
+  it('sets the regions from their slider and keeps it for the next visit', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    const slider = /** @type {HTMLInputElement} */ (
+      document.querySelector('[data-storm-map-regions]')
+    );
+    slider.value = '0';
+    slider.dispatchEvent(new Event('input'));
+    expect(layer(map, 'storm-climate-fill').paint['fill-opacity']).toBe(0);
+    expect(layer(map, 'storm-climate-label').paint['text-opacity']).toBe(0);
+    expect(self.localStorage.getItem(core.REGIONS_KEY)).toBe('0');
+  });
+
+  it('opens the regions at the kept strength', () => {
+    self.localStorage.setItem(core.REGIONS_KEY, '100');
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(layer(map, 'storm-climate-fill').paint['fill-opacity']).toBeCloseTo(0.12);
+  });
+
+  it('sets no region strength before the layers exist', () => {
+    const map = new (self.maplibregl.Map)({});
+    expect(() => core.setRegions(map, 50)).not.toThrow();
+  });
+
   it('filters the dots to the day storm_days.js shows', () => {
     const map = core.init(document);
     root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));

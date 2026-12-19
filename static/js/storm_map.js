@@ -81,7 +81,7 @@
  *
  * ## Exports (frozen `self.pwaStormMapCore`)
  *
- *   DAY_EVENT, LAYERS, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY
+ *   DAY_EVENT, LAYERS, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
@@ -93,6 +93,7 @@
  *   showDay(map, day)            → filters the dots, fronts and outlines to a day
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
+ *   setRegions(map, percent)     → sets the climate bands' strength
  *   mapOptions(container, style, bounds) → the Map constructor's options
  *   init(doc)                    → draws the map; the map, or null
  *
@@ -125,6 +126,12 @@
 
   /** Where the map fade slider's setting is kept, as a percentage. */
   var FADE_KEY = 'snowdesk:storm-map-fade';
+
+  /**
+   * Where the regions slider's setting is kept: the climate bands' strength,
+   * as a percentage of CLIMATE's full fill, line and name opacity.
+   */
+  var REGIONS_KEY = 'snowdesk:storm-map-regions';
 
   /** A box over the whole drawn world, for the white veil that fades the tiles. */
   var FADE_BOX = Object.freeze({
@@ -576,14 +583,15 @@
   }
 
   /**
-   * The slider's stored fade, as a percentage, or null when none is kept
+   * A slider's stored setting, as a percentage, or null when none is kept
    * (or storage is refused).
    *
+   * @param {string} [key] FADE_KEY (the default) or REGIONS_KEY.
    * @returns {?number}
    */
-  function storedFade() {
+  function storedFade(key) {
     try {
-      var raw = self.localStorage.getItem(FADE_KEY);
+      var raw = self.localStorage.getItem(key || FADE_KEY);
       var value = raw === null ? NaN : Number(raw);
       return isNaN(value) ? null : value;
     } catch (error) {
@@ -592,13 +600,14 @@
   }
 
   /**
-   * Keep the slider's fade for the next visit. Storage refused: nothing kept.
+   * Keep a slider's setting for the next visit. Storage refused: nothing kept.
    *
    * @param {number} percent
+   * @param {string} [key] FADE_KEY (the default) or REGIONS_KEY.
    */
-  function storeFade(percent) {
+  function storeFade(percent, key) {
     try {
-      self.localStorage.setItem(FADE_KEY, String(percent));
+      self.localStorage.setItem(key || FADE_KEY, String(percent));
     } catch (error) {
       // Private mode or storage off: the fade lasts this visit only.
     }
@@ -636,6 +645,22 @@
   }
 
   /**
+   * Set the climate bands' strength: their fill, line and names at
+   * ``percent`` of CLIMATE's opacities (Hugo, 19 Dec 2026: at full strength
+   * the bands drew the eye from the snow dots). Nothing before the layers exist.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {number} percent 0 (hidden) to 100 (CLIMATE as set).
+   */
+  function setRegions(map, percent) {
+    if (!map.getLayer(LAYERS.climateFill)) return;
+    var share = Math.max(0, Math.min(percent, 100)) / 100;
+    map.setPaintProperty(LAYERS.climateFill, 'fill-opacity', CLIMATE.fillOpacity * share);
+    map.setPaintProperty(LAYERS.climateLine, 'line-opacity', CLIMATE.lineOpacity * share);
+    map.setPaintProperty(LAYERS.climateLabel, 'text-opacity', share);
+  }
+
+  /**
    * Draw the storm map, if the page has one and MapLibre is loaded.
    *
    * @param {Document} doc
@@ -664,6 +689,9 @@
 
     var shown = /** @type {HTMLElement} */ (root);
     var fade = /** @type {?HTMLInputElement} */ (root.querySelector('[data-storm-map-fade]'));
+    var regions = /** @type {?HTMLInputElement} */ (
+      root.querySelector('[data-storm-map-regions]')
+    );
     var surface = /** @type {Element} */ (root.closest('.map-surface-light') || root);
     map.on('styledata', function () {
       hideBasemapLabels(map);
@@ -681,6 +709,7 @@
         climate,
       );
       if (fade) setFade(map, Number(fade.value));
+      if (regions) setRegions(map, Number(regions.value));
     });
     if (fade) {
       var kept = storedFade();
@@ -689,6 +718,15 @@
         var input = /** @type {HTMLInputElement} */ (fade);
         setFade(map, Number(input.value));
         storeFade(Number(input.value));
+      });
+    }
+    if (regions) {
+      var keptRegions = storedFade(REGIONS_KEY);
+      if (keptRegions !== null) regions.value = String(keptRegions);
+      regions.addEventListener('input', function () {
+        var input = /** @type {HTMLInputElement} */ (regions);
+        setRegions(map, Number(input.value));
+        storeFade(Number(input.value), REGIONS_KEY);
       });
     }
 
@@ -723,7 +761,9 @@
     showDay: showDay,
     hideBasemapLabels: hideBasemapLabels,
     setFade: setFade,
+    setRegions: setRegions,
     FADE_KEY: FADE_KEY,
+    REGIONS_KEY: REGIONS_KEY,
     mapOptions: mapOptions,
     init: init,
   });
