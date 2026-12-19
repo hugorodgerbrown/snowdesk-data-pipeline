@@ -278,6 +278,14 @@ class TestPage:
         assert "Friday 11 Dec" in staff.get("/?day=2027-01-01").content.decode()
         assert "Friday 11 Dec" in staff.get("/?day=soon").content.decode()
 
+    def test_no_template_comment_leaks_into_the_page(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """A multi-line {# #} renders as text; none may reach the page."""
+        html = staff.get("/").content.decode()
+        assert "{#" not in html
+        assert "#}" not in html
+
     def test_the_heading_follows_the_day(self, staff: Client, stormy_run: None) -> None:
         """Each day has its own heading; only the map's day shows (Hugo, 18 Dec)."""
         html = staff.get("/?day=2026-12-13").content.decode()

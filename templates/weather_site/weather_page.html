@@ -48,9 +48,7 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
                 {% trans "No forecast has landed yet." %}
             </p>
         {% else %}
-            {# Every day's heading sits in one grid cell, the hidden ones kept in the
-               layout but invisible, so the block is as tall as the tallest day's and
-               the map does not move when the day changes (Hugo, 19 Dec 2026). #}
+            {# One grid cell for every day's heading, off days invisible, so the map stays put (Hugo, 19 Dec 2026). #}
             <div class="grid" data-testid="day-titles">
                 {% for entry in map_days %}
                     <div
