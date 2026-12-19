@@ -11,6 +11,7 @@ label points.
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 import pytest
 
@@ -434,6 +435,36 @@ def test_each_front_carries_its_full_utc_time_across_midnight() -> None:
         ("2026-12-11", "22:30", "2026-12-11T22:30:00+00:00"),
         ("2026-12-12", "00:00", "2026-12-12T00:00:00+00:00"),
     ]
+
+
+def test_a_front_is_oriented_only_with_a_direction() -> None:
+    """``oriented`` is false with no direction, true with one, 0° included."""
+    across = [[46.0, 8.0], [46.5, 9.0], [47.0, 8.5]]
+    rows = [
+        _front(6, points=across, mean_direction_deg=None),
+        _front(12, points=across, mean_direction_deg=0.0),
+        _front(18, points=across, mean_direction_deg=135.0),
+    ]
+    props = [f["properties"] for f in map_layers.fronts(rows, [DAY])["features"]]
+    assert [p["oriented"] for p in props] == [False, True, True]
+
+
+@pytest.mark.parametrize("towards", [0.0, 90.0, 225.0, 300.0])
+def test_a_fronts_motion_lies_left_of_its_line(towards: float) -> None:
+    """The line's direction crossed with the motion is positive (SNOW-1696)."""
+    points = [
+        [46.0 + 0.1 * row, 8.0 + 0.1 * column]
+        for row in range(8)
+        for column in range(8)
+    ]
+    line = map_layers.front_line(points, towards)
+    assert len(line) >= 3
+    scale = math.cos(math.radians(46.35))
+    motion = (math.sin(math.radians(towards)), math.cos(math.radians(towards)))
+    first, last = line[0], line[-1]
+    dx = (last[0] - first[0]) * scale
+    dy = last[1] - first[1]
+    assert dx * motion[1] - dy * motion[0] > 0
 
 
 def test_the_band_scale_is_band_fors_thresholds() -> None:
