@@ -10,7 +10,10 @@ on its own days (SNOW-1694: a storm lists every country it covers), and is
 one storm however many bands it falls on; under a new cache key.
 SNOW-1697: one rain rule, ``rains``, fills ``Story.rain`` (each day's
 raining points, whatever their snow or band) and the band's rain share,
-which leaves out a point with no freezing level; under cache key v6.
+which leaves out a point with no freezing level. SNOW-1698: the three days
+before the run, each from its own live lead-0 records only, a day under
+the complete share left out, the run's days, totals and forecast grid
+untouched, a past day's missing point undrawn; under cache key v7.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from apps.weather_site.services.story import (
     rains,
     summarise_day,
 )
+from tests.factories import ForecastRecordFactory
 from tests.weather_site.conftest import OUTSIDE, RUN, BuildRun, storm
 
 FRIDAY = RUN + dt.timedelta(days=1)
@@ -447,10 +451,10 @@ class TestCachedStory:
         assert first.run == second.run == RUN
         assert second.snow == first.snow
 
-    def test_the_key_is_version_six(
+    def test_the_key_is_version_seven(
         self, build_run: BuildRun, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A story pickled before ``Story.rain`` is never read (SNOW-1697)."""
+        """A story pickled before ``Story.past`` is never read (SNOW-1698)."""
         build_run({1: [5.0] * 2})
         keys: list[str] = []
 
@@ -466,7 +470,7 @@ class TestCachedStory:
 
         monkeypatch.setattr(story_module, "cache", Recording())
         cached_story(RUN)
-        assert keys and keys[0].startswith("weather-story:v6:")
+        assert keys and keys[0].startswith("weather-story:v7:")
 
     def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
         """A fetch adding records, or a detector run, changes the story."""
@@ -504,3 +508,130 @@ class TestCachedStory:
         assert cached_story(older).next_run() is None
         build_run({1: [6.0] * 2}, points=grid)
         assert cached_story(older).next_run() == RUN
+
+
+def _past(run: dt.date, offset: int) -> dt.date:
+    """Return the day ``offset`` days before ``run``."""
+    return run - dt.timedelta(days=offset)
+
+
+@pytest.mark.django_db
+class TestPastDays:
+    """SNOW-1698: the days before the run, each by its own last forecast."""
+
+    def test_past_days_come_from_live_lead_zero_only(
+        self, build_run: BuildRun
+    ) -> None:
+        """A day's own run-day records tell it; lead 1+ and backfill do not."""
+        grid = build_run({0: [5.0] * 4, 1: [5.0] * 4})
+        yesterday = _past(RUN, 1)
+        # Yesterday's own run, lead 0: kept, 8 cm.
+        build_run({0: [8.0] * 4}, run=yesterday, points=grid)
+        # Two days back: only a lead-1 forecast of it (from three days back).
+        build_run({1: [9.0] * 4}, run=_past(RUN, 3), points=grid)
+        # Three days back: a backfilled lead-0 record, never read.
+        for point in grid:
+            ForecastRecordFactory.create(
+                location=None,
+                grid_point=point,
+                forecast_on=_past(RUN, 3),
+                observed_on=_past(RUN, 3),
+                source=ForecastRecord.Source.BACKFILL,
+                snowfall_cm=40.0,
+            )
+        story = load_story(RUN)
+        assert story.past == [yesterday]
+        assert story.shown_days == [yesterday, *story.days]
+        assert set(story.snow[yesterday].values()) == {8.0}
+        assert _past(RUN, 2) not in story.snow
+        assert _band(story, NORTH).days[0].day == yesterday
+        assert _band(story, NORTH).days[0].snow_top == 8.0
+
+    def test_a_day_under_the_complete_share_is_left_out(
+        self, build_run: BuildRun
+    ) -> None:
+        """Eight of ten points is under 90%: the day is not shown, not dry."""
+        grid = build_run({0: [5.0] * 10, 1: [5.0] * 10})
+        build_run({0: [3.0] * 8}, run=_past(RUN, 1), points=grid[:8])
+        build_run({0: [0.0] * 9}, run=_past(RUN, 2), points=grid[:9])
+        story = load_story(RUN)
+        assert story.past == [_past(RUN, 2)]
+        assert _past(RUN, 1) not in story.snow
+        assert all(len(band.days) == 8 for band in story.bands)
+
+    def test_the_runs_days_and_totals_are_unchanged(self, build_run: BuildRun) -> None:
+        """Past snow joins no week total; the run keeps its seven days."""
+        grid = build_run({0: [5.0] * 2, 1: [10.0] * 2})
+        before = load_story(RUN)
+        build_run({0: [50.0] * 2}, run=_past(RUN, 1), points=grid)
+        after = load_story(RUN)
+        assert after.past == [_past(RUN, 1)]
+        assert after.days == before.days
+        assert len(after.days) == 7
+        north_before, north_after = _band(before, NORTH), _band(after, NORTH)
+        assert (north_after.total_mid, north_after.total_top) == (
+            north_before.total_mid,
+            north_before.total_top,
+        )
+        assert north_after.total_top == 15.0
+
+    def test_history_adds_no_point_to_the_forecast_grid(
+        self, build_run: BuildRun
+    ) -> None:
+        """A point only yesterday holds is drawn on yesterday alone."""
+        grid = build_run({0: [5.0] * 2, 1: [5.0] * 2})
+        extra = build_run({0: [7.0]}, run=_past(RUN, 1))
+        build_run({0: [6.0] * 2}, run=_past(RUN, 1), points=grid)
+        story = load_story(RUN)
+        assert story.past == [_past(RUN, 1)]
+        assert set(story.points) == {point.pk for point in grid}
+        assert set(story.past_points[_past(RUN, 1)]) == {
+            point.pk for point in [*grid, *extra]
+        }
+
+    def test_a_past_day_holds_only_its_own_points(self, build_run: BuildRun) -> None:
+        """A point with no record that day is not among the day's points."""
+        grid = build_run({0: [5.0] * 10, 1: [5.0] * 10})
+        build_run({0: [2.0] * 9}, run=_past(RUN, 1), points=grid[:9])
+        story = load_story(RUN)
+        assert story.past == [_past(RUN, 1)]
+        assert grid[9].pk not in story.past_points[_past(RUN, 1)]
+        assert grid[9].pk in story.points
+
+    def test_an_earlier_run_shows_the_days_before_it(self, build_run: BuildRun) -> None:
+        """?run= of an older run gives the three days before that run."""
+        older = _past(RUN, 2)
+        grid = build_run({0: [1.0] * 2}, run=_past(RUN, 5))
+        for offset in (4, 3):
+            build_run({0: [2.0] * 2}, run=_past(RUN, offset), points=grid)
+        build_run({0: [3.0] * 2, 1: [3.0] * 2}, run=older, points=grid)
+        build_run({0: [4.0] * 2, 1: [4.0] * 2}, points=grid)
+        story = load_story(older)
+        assert story.run == older
+        assert story.past == [_past(RUN, 5), _past(RUN, 4), _past(RUN, 3)]
+        assert story.days[0] == older
+
+    def test_no_past_days_without_their_records(self, build_run: BuildRun) -> None:
+        """A run with no history before it shows none and counts no grid."""
+        build_run({1: [5.0] * 2})
+        with CaptureQueriesContext(connection) as queries:
+            story = load_story(RUN)
+        assert story.past == []
+        assert story.past_points == {}
+        assert not any(
+            "weather_gridpoint" in q["sql"] and "COUNT" in q["sql"]
+            for q in queries.captured_queries
+        )
+
+    def test_the_cache_key_changes_with_a_past_record(
+        self, build_run: BuildRun
+    ) -> None:
+        """A refetched past record builds the story afresh."""
+        grid = build_run({1: [5.0] * 2})
+        build_run({0: [3.0] * 2}, run=_past(RUN, 1), points=grid)
+        assert set(cached_story(RUN).snow[_past(RUN, 1)].values()) == {3.0}
+        record = ForecastRecord.objects.filter(forecast_on=_past(RUN, 1)).first()
+        assert record is not None
+        record.snowfall_cm = 12.0
+        record.save()
+        assert 12.0 in cached_story(RUN).snow[_past(RUN, 1)].values()

@@ -3,7 +3,9 @@ apps/weather_site/services/snowfall.py — the weather page's snowfall table.
 
 Under the map, one table tells the run's snow: a row per climate band,
 Northern, Inner and Southern Alps in that order, a column per day of the
-run (Hugo, 18 Dec 2026: the band cards are retired for it). Each cell is
+run (Hugo, 18 Dec 2026: the band cards are retired for it). The past days
+the page shows come first (SNOW-1698), each flagged ``past`` so the
+template mutes it. Each cell is
 a **snow level**, never a number: none, light, moderate or heavy, drawn as
 the weather symbol for it, or no data on a day the band has no reading.
 
@@ -94,11 +96,15 @@ def day_level(summary: DaySummary | None) -> Level:
 
 @dataclass(frozen=True)
 class Cell:
-    """One band's level on one day; ``icon`` is its symbol's filename, or ``""``."""
+    """One band's level on one day; ``icon`` is its symbol's filename, or ``""``.
+
+    ``past`` marks a day before the run (SNOW-1698).
+    """
 
     day: dt.date
     level: Level
     icon: str
+    past: bool = False
 
 
 @dataclass(frozen=True)
@@ -117,16 +123,18 @@ class Row:
 
 @dataclass(frozen=True)
 class Day:
-    """One day of the run: whether a snow alert covers it, whether it is shown.
+    """One day of the table: whether a snow alert covers it, whether it is shown.
 
     ``cells`` holds each band's cell that day, in row order, for the phone's
-    table, which runs the days down.
+    table, which runs the days down. ``past`` marks a day before the run,
+    told by its own last forecast (SNOW-1698).
     """
 
     day: dt.date
     alert: bool
     selected: bool
     cells: list[Cell]
+    past: bool = False
 
 
 @dataclass(frozen=True)
@@ -143,10 +151,10 @@ class SnowfallTable:
     heavy_cm: float = HEAVY_FROM_CM
 
 
-def _cell(summary: DaySummary | None, day: dt.date) -> Cell:
-    """Return the cell for a band's summary on ``day``."""
+def _cell(summary: DaySummary | None, day: dt.date, *, past: bool) -> Cell:
+    """Return the cell for a band's summary on ``day``; ``past`` before the run."""
     level = day_level(summary)
-    return Cell(day=day, level=level, icon=ICONS.get(level, ""))
+    return Cell(day=day, level=level, icon=ICONS.get(level, ""), past=past)
 
 
 def table(story: Story, shown: dt.date | None) -> SnowfallTable:
@@ -157,9 +165,11 @@ def table(story: Story, shown: dt.date | None) -> SnowfallTable:
         shown: The map's day, or None.
 
     Returns:
-        A row per band in the story's order, a cell per day of the run.
+        A row per band in the story's order, a cell per shown day: the
+        past days first, flagged ``past``, then the run's.
 
     """
+    past = set(story.past)
     rows = []
     for band in story.bands:
         by_day = {summary.day: summary for summary in band.days}
@@ -168,16 +178,20 @@ def table(story: Story, shown: dt.date | None) -> SnowfallTable:
                 band=band.band,
                 name=band.name,
                 short=band.name.removesuffix(" Alps"),
-                cells=[_cell(by_day.get(day), day) for day in story.days],
+                cells=[
+                    _cell(by_day.get(day), day, past=day in past)
+                    for day in story.shown_days
+                ],
             )
         )
     days = [
         Day(
             day=day,
-            alert=bool(story.storms_on(day)),
+            alert=day not in past and bool(story.storms_on(day)),
             selected=day == shown,
             cells=[row.cells[index] for row in rows],
+            past=day in past,
         )
-        for index, day in enumerate(story.days)
+        for index, day in enumerate(story.shown_days)
     ]
     return SnowfallTable(days=days, rows=rows)

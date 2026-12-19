@@ -3,11 +3,20 @@ apps/weather_site/services/story.py — one weather grid run, summarised (SNOW-1
 
 ``load_story`` reads one grid run — every grid point's live ``ForecastRecord``
 for the run's seven days — and that run's ``StormCandidate`` rows, and
-reduces them to what the page draws and the narrative rules read:
+reduces them to what the page draws and the narrative rules read. With
+them it reads the ``PAST_DAYS`` days before the run (SNOW-1698), each told
+by its own last forecast: its run-day (lead-0) live records, which cover
+the whole UTC day. A past day is kept only when those cover
+``COMPLETE_SHARE`` of the grid, so a day with too little data is left out,
+never shown as dry. ``Story.days`` stays the run's seven days (the
+timeline's axis); ``Story.past`` holds the kept past days and
+``Story.shown_days`` both, oldest first:
 
 * per point, its position, its climate band and each day's snowfall (the
   map), and each day's raining points (``Story.rain``, the map's rain
-  rings, SNOW-1697);
+  rings, SNOW-1697). The forecast days' points (``Story.points``) are the
+  run's alone; each past day draws only the points with a record that
+  day (``Story.past_points``), so a point with no data shows no dot;
 * per climate band and day (SNOW-1690), a ``DaySummary``: the middle and
   top-tenth snowfall, the share of points forecast ``STORM_POINT_SNOW_CM``
   or more, the median lowest freezing level, overnight low and gusts, the
@@ -35,8 +44,9 @@ asked-for run is shown whatever its state. Missing values are left out of
 every median and share; a day with no records has ``points == 0``.
 
 ``cached_story`` keeps a run's story in the cache (SNOW-1661). Its key
-carries the run's record and storm counts and their newest change, and the
-newest run, so a fetch, a detector run or a new run each build it afresh.
+carries the run's record and storm counts and their newest change (the
+past days' lead-0 records counted with the run's, in the same query), and
+the newest run, so a fetch, a detector run or a new run each build it afresh.
 Its version prefix changes whenever ``Story``, ``DaySummary`` or ``Wind`` does, so a
 story pickled before the change is never read back.
 
@@ -65,7 +75,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count, Max
+from django.db.models import Count, Max, Q, QuerySet
 
 from apps.regions.services.point_match import regions_for_points
 from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
@@ -79,6 +89,10 @@ COMPLETE_SHARE = 0.9
 
 # How many days the story tells, from the run's own day.
 DAYS = 7
+
+# How many days before the run the story tells, each by its own last
+# forecast: its run-day (lead-0) live records (SNOW-1698).
+PAST_DAYS = 3
 
 # How long a run's story is kept. The key changes whenever the run's data
 # does, so this only bounds how long an unread entry lingers.
@@ -238,8 +252,14 @@ class BandStory:
 class Story:
     """One run, ready for the page.
 
-    ``rain`` holds each day's raining points by pk (``rains``), parallel to
-    ``snow``; a day with none is left out.
+    ``days`` are the run's seven days; ``past`` the days before it the page
+    shows, each by its own last forecast (SNOW-1698), oldest first, and
+    ``shown_days`` both. ``points`` is the forecast grid, the run's points,
+    drawn on every forecast day; ``past_points`` each past day's points
+    with a record that day. ``snow``, ``rain``, ``wind`` and each band's
+    summaries cover every shown day. ``rain`` holds each day's raining
+    points by pk (``rains``), parallel to ``snow``; a day with none is left
+    out.
     """
 
     run: dt.date | None
@@ -251,6 +271,13 @@ class Story:
     storms: list[StormCandidate] = field(default_factory=list)
     wind: dict[dt.date, Wind] = field(default_factory=dict)
     rain: dict[dt.date, set[int]] = field(default_factory=dict)
+    past: list[dt.date] = field(default_factory=list)
+    past_points: dict[dt.date, dict[int, Point]] = field(default_factory=dict)
+
+    @property
+    def shown_days(self) -> list[dt.date]:
+        """Return every day the page shows: the past days, then the run's."""
+        return [*self.past, *self.days]
 
     @property
     def lead(self) -> StormCandidate | None:
@@ -413,7 +440,8 @@ def _week_totals(
     Args:
         story: The band.
         points: Every grid point by pk.
-        snow: Each day's snowfall by point pk.
+        snow: Each of the run's days' snowfall by point pk; the caller
+            leaves the past days out (SNOW-1698).
 
     """
     totals: dict[int, float] = defaultdict(float)
@@ -454,19 +482,29 @@ ByBand = dict[str, dict[dt.date, list[tuple[Point, ForecastRecord]]]]
 
 
 def _read_records(
-    records: list[ForecastRecord],
+    records: list[ForecastRecord], run: dt.date
 ) -> tuple[
-    dict[int, Point], dict[dt.date, dict[int, float]], dict[dt.date, set[int]], ByBand
+    dict[int, Point],
+    dict[dt.date, dict[int, Point]],
+    dict[dt.date, dict[int, float]],
+    dict[dt.date, set[int]],
+    ByBand,
 ]:
-    """Return the run's points, each day's snow and rain by point, and rows by band.
+    """Return the run's points, the past days' points, snow and rain by day, rows by band.
 
     Args:
-        records: The run's grid records, their grid points selected.
+        records: The run's grid records and the past days' lead-0 ones,
+            their grid points selected.
+        run: The run's day: its records make the forecast grid.
 
     Returns:
-        ``(points, snow, rain, by_band)``. A point in no band is in
-        ``points``, ``snow`` and ``rain`` (the map) but not in ``by_band``.
-        A point raining with no snowfall reading still counts as raining.
+        ``(points, past_points, snow, rain, by_band)``. ``points`` is the
+        forecast grid, from the run's records alone, so a point only the
+        past days hold adds nothing to a forecast day (SNOW-1698);
+        ``past_points`` holds each past day's points with a record that
+        day. A point in no band is in ``points``, ``snow`` and ``rain``
+        (the map) but not in ``by_band``. A point raining with no snowfall
+        reading still counts as raining.
 
     """
     grid_points = {
@@ -475,7 +513,7 @@ def _read_records(
         if record.grid_point is not None
     }
     bands = _bands_by_point(grid_points)
-    points = {
+    every = {
         pk: Point(
             grid_point.latitude,
             grid_point.longitude,
@@ -485,20 +523,26 @@ def _read_records(
         )
         for pk, grid_point in grid_points.items()
     }
+    points: dict[int, Point] = {}
+    past_points: dict[dt.date, dict[int, Point]] = defaultdict(dict)
     snow: dict[dt.date, dict[int, float]] = defaultdict(dict)
     rain: dict[dt.date, set[int]] = defaultdict(set)
     by_band: ByBand = defaultdict(lambda: defaultdict(list))
     for record in records:
         if record.grid_point_id is None:  # filtered out by the caller
             continue
-        point = points[record.grid_point_id]
+        point = every[record.grid_point_id]
+        if record.forecast_on == run:
+            points[record.grid_point_id] = point
+        else:
+            past_points[record.observed_on][record.grid_point_id] = point
         if record.snowfall_cm is not None:
             snow[record.observed_on][record.grid_point_id] = record.snowfall_cm
         if rains(record.rain_mm, record.freezing_level_min_m, point.elevation_m):
             rain[record.observed_on].add(record.grid_point_id)
         if point.band is not None:
             by_band[point.band][record.observed_on].append((point, record))
-    return points, dict(snow), dict(rain), by_band
+    return points, dict(past_points), dict(snow), dict(rain), by_band
 
 
 def _fell_on(
@@ -514,7 +558,7 @@ def _fell_on(
     Args:
         storms: The run's storms, in order.
         points: Every grid point by pk.
-        snow: Each day's snowfall by point pk.
+        snow: Each of the run's days' snowfall by point pk.
 
     Returns:
         Each band's storms; a band no storm fell on is left out.
@@ -574,6 +618,58 @@ def _prevailing_by_day(records: Iterable[ForecastRecord]) -> dict[dt.date, Wind]
     return found
 
 
+def _past_window(run: dt.date) -> list[dt.date]:
+    """Return the ``PAST_DAYS`` days before ``run``, oldest first."""
+    return [run - dt.timedelta(days=n) for n in range(PAST_DAYS, 0, -1)]
+
+
+def _story_records(run: dt.date) -> QuerySet[ForecastRecord]:
+    """Return the live grid records one story reads: the run's and the past days'.
+
+    The run's records for its seven days, and each of the ``PAST_DAYS``
+    days before it at lead 0, its own last forecast (SNOW-1698). Backfilled
+    records are never read. ``load_story`` and ``cached_story``'s key both
+    filter this way, so the key changes whenever a record the story reads
+    does.
+
+    Args:
+        run: The run's day.
+
+    Returns:
+        The records, unordered.
+
+    """
+    days = [run + dt.timedelta(days=n) for n in range(DAYS)]
+    return ForecastRecord.objects.filter(
+        Q(forecast_on=run, observed_on__in=days)
+        | Q(lead_days=0, observed_on__in=_past_window(run)),
+        source=ForecastRecord.Source.LIVE,
+        grid_point__isnull=False,
+    )
+
+
+def _complete_past(records: list[ForecastRecord], run: dt.date) -> list[dt.date]:
+    """Return the past days whose lead-0 records cover ``COMPLETE_SHARE`` of the grid.
+
+    Args:
+        records: The story's records.
+        run: The run's day; any other record is a past day's.
+
+    Returns:
+        The kept past days, oldest first; none (and no count of the grid)
+        when no past day has a record.
+
+    """
+    counts: dict[dt.date, int] = defaultdict(int)
+    for record in records:
+        if record.forecast_on != run:
+            counts[record.observed_on] += 1
+    if not counts:
+        return []
+    grid = GridPoint.objects.count()
+    return sorted(day for day, n in counts.items() if n >= COMPLETE_SHARE * grid)
+
+
 def load_story(run: dt.date | None = None) -> Story:
     """Return the story of one run: the asked-for one, else the latest complete.
 
@@ -591,32 +687,34 @@ def load_story(run: dt.date | None = None) -> Story:
             run=None, runs=runs, days=[], points={}, snow={}, bands=[], rain={}
         )
     days = [run + dt.timedelta(days=n) for n in range(DAYS)]
-    records = list(
-        ForecastRecord.objects.filter(
-            source=ForecastRecord.Source.LIVE,
-            grid_point__isnull=False,
-            forecast_on=run,
-            observed_on__in=days,
-        ).select_related("grid_point")
-    )
+    read = list(_story_records(run).select_related("grid_point"))
+    past = _complete_past(read, run)
+    # A past day under COMPLETE_SHARE is left out whole, not shown as dry.
+    kept = set(past)
+    records = [r for r in read if r.forecast_on == run or r.observed_on in kept]
 
-    points, snow, rain, by_band = _read_records(records)
+    points, past_points, snow, rain, by_band = _read_records(records, run)
     wind = _prevailing_by_day(records)
     storms = sorted(
         StormCandidate.objects.filter(forecast_on=run).order_by("first_day"),
         key=_storm_order,
     )
-    fell_on = _fell_on(storms, points, snow)
+    # Storms and the week's totals are the run's own days'.
+    week = {day: snow[day] for day in days if day in snow}
+    fell_on = _fell_on(storms, points, week)
 
     bands: list[BandStory] = []
     for band in climate_bands.BANDS:
         story = BandStory(
             band=band,
             name=climate_bands.BAND_NAMES[band],
-            days=[summarise_day(day, by_band[band].get(day, [])) for day in days],
+            days=[
+                summarise_day(day, by_band[band].get(day, []))
+                for day in [*past, *days]
+            ],
             storms=fell_on.get(band, []),
         )
-        _week_totals(story, points, snow)
+        _week_totals(story, points, week)
         bands.append(story)
     return Story(
         run=run,
@@ -628,6 +726,8 @@ def load_story(run: dt.date | None = None) -> Story:
         storms=storms,
         wind=wind,
         rain=rain,
+        past=past,
+        past_points=past_points,
     )
 
 
@@ -644,9 +744,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     run = run or latest_complete_run()
     if run is None:
         return load_story(None)
-    records = ForecastRecord.objects.filter(
-        source=ForecastRecord.Source.LIVE, grid_point__isnull=False, forecast_on=run
-    ).aggregate(n=Count("id"), latest=Max("updated_at"))
+    records = _story_records(run).aggregate(n=Count("id"), latest=Max("updated_at"))
     storms = StormCandidate.objects.filter(forecast_on=run).aggregate(
         n=Count("id"), latest=Max("updated_at")
     )
@@ -654,7 +752,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     key = ":".join(
         str(part)
         for part in (
-            "weather-story:v6",
+            "weather-story:v7",
             run.isoformat(),
             records["n"],
             records["latest"] and records["latest"].isoformat(),
