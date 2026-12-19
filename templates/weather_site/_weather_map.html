@@ -27,10 +27,16 @@ its day, red warm, blue cold, purple occluded, the day's later snapshots
 stronger; the key marks them "Beta" (includes/_chip.html), as a first
 sketch staff should not read as an analysed chart.
 
+Under the dots, the three climate bands the page's snowfall table reads by
+(Northern, Inner and Southern Alps) are drawn as faint tinted areas with a
+thin line and their name; the key names their colours.
+
 Context: map_day, map_run, map_days ({day, storm, selected, title, wind,
 wind_arrows, fronts}), map_layers ({dots, outlines, fronts, bounds}), map_borders (the
-L4 borders, one FeatureCollection, always drawn), map_style_url, page_url,
-bands, dry_fill, and beyond_switzerland_context's keys.
+L4 borders, one FeatureCollection, always drawn), map_climate_bands (the
+climate bands' areas and label points, one FeatureCollection, always drawn),
+climate_key (map_layers.ClimateKey: band, name, fill, stroke), map_style_url,
+page_url, bands, dry_fill, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div class="flex flex-wrap items-end justify-between gap-3 px-1">
@@ -162,6 +168,7 @@ bands, dry_fill, and beyond_switzerland_context's keys.
 </div>
 {{ map_layers|json_script:"storm-map-layers" }}
 {{ map_borders|json_script:"storm-map-borders" }}
+{{ map_climate_bands|json_script:"storm-map-climate-bands" }}
 <ul class="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-meta text-text-3" data-testid="map-key">
     <li class="text-text-2">{% trans "One dot per grid point, 2,000–2,500 m:" %}</li>
     {# Each swatch is a light map surface, so it matches the dots in dark mode too. #}
@@ -195,6 +202,26 @@ bands, dry_fill, and beyond_switzerland_context's keys.
     <li class="flex items-center gap-1" data-testid="storm-day-key">
         <span class="h-1 w-4 rounded-pill bg-status-info-text" aria-hidden="true"></span>
         {% trans "snow alert day" %}
+    </li>
+    <li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="climate-key">
+        <span class="text-text-2">{% trans "Climate regions:" %}</span>
+        {% for entry in climate_key %}
+            <span class="flex items-center gap-1" data-testid="climate-key-{{ entry.band }}">
+                <svg width="12" height="10" class="map-surface-light" aria-hidden="true">
+                    <rect
+                        x="1"
+                        y="1"
+                        width="10"
+                        height="8"
+                        rx="2"
+                        class="{{ entry.fill }} {{ entry.stroke }}"
+                        fill-opacity="0.25"
+                        stroke-width="1.2"
+                    />
+                </svg>
+                {{ entry.name }}
+            </span>
+        {% endfor %}
     </li>
     <li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="fronts-key">
         {% trans "Beta" as beta %}

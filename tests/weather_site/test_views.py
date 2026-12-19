@@ -469,6 +469,36 @@ class TestPage:
         borders = _json_script(html, "storm-map-borders")
         assert borders["type"] == "FeatureCollection"
 
+    def test_climate_bands_on_the_map(self, staff: Client, stormy_run: None) -> None:
+        """The map gets each band's area and label, and the key names their colours."""
+        html = staff.get("/").content.decode()
+        bands = _json_script(html, "storm-map-climate-bands")
+        assert bands["type"] == "FeatureCollection"
+        assert [
+            (f["properties"]["band"], f["properties"]["kind"])
+            for f in bands["features"]
+        ] == [
+            ("north", "area"),
+            ("north", "label"),
+            ("inner", "area"),
+            ("inner", "label"),
+            ("south", "area"),
+            ("south", "label"),
+        ]
+        assert 'data-testid="climate-key"' in html
+        assert "Climate regions:" in html
+        for band, name in (
+            ("north", "Northern Alps"),
+            ("inner", "Inner Alps"),
+            ("south", "Southern Alps"),
+        ):
+            assert re.search(
+                rf'data-testid="climate-key-{band}".*?fill-climate-{band} '
+                rf"stroke-climate-{band}.*?{name}",
+                html,
+                re.DOTALL,
+            )
+
     def test_the_key_explains_the_dots(self, staff: Client, stormy_run: None) -> None:
         """Each dot is a grid point; a dry one is in the key too."""
         html = staff.get("/").content.decode()

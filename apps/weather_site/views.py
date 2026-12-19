@@ -105,8 +105,9 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
 
     Returns:
         The map's GeoJSON under ``map_layers`` (dots, storm outlines and
-        fronts for every day, and the bounds) and ``map_borders``, the
-        winter style's URL, the legend, and one entry per day under
+        fronts for every day, and the bounds), ``map_borders`` and
+        ``map_climate_bands`` (not per day), the winter style's URL, the
+        legend with the climate bands' key, and one entry per day under
         ``map_days`` with its title, wind, wind arrows and fronts.
 
     """
@@ -137,6 +138,8 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
             "bounds": map_layers.bounds(story),
         },
         "map_borders": map_layers.borders(),
+        "map_climate_bands": map_layers.climate_bands(),
+        "climate_key": map_layers.CLIMATE_KEY,
         "map_style_url": settings.BASEMAP_STYLES["swisstopo_winter"],
         "page_url": reverse("weather_page"),
         "bands": map_layers.BANDS,
