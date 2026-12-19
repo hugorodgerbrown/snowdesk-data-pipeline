@@ -2,12 +2,13 @@
 apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
 
 * ``weather_page`` — the page: a heading for the map's day, the map on
-  that day and a card per climate band, Northern, Inner and Southern Alps,
-  telling its week (SNOW-1690). Each day's heading, wind line and storm
-  outlines follow the day shown (Hugo, 18 Dec 2026), and the forecast-run
-  arrows sit in a staff line at the foot. ``?run=`` picks a run (default:
-  the latest complete one) and ``?day=`` the map's day (default: the first
-  storm day, else tomorrow).
+  that day and, under it, the week's snowfall by climate band, Northern,
+  Inner and Southern Alps, and day, as snow symbols (``services/snowfall.py``;
+  Hugo, 18 Dec 2026, retiring SNOW-1690's band cards). Each day's heading,
+  wind line and storm outlines follow the day shown (Hugo, 18 Dec 2026),
+  and the forecast-run arrows sit in a staff line at the foot. ``?run=``
+  picks a run (default: the latest complete one) and ``?day=`` the map's
+  day (default: the first storm day, else tomorrow).
   Every day of the run is in the page at once, so ``static/js/storm_days.js``
   switches days with no request (SNOW-1661). The map is MapLibre on the
   swisstopo winter basemap (SNOW-1665), drawn by ``static/js/storm_map.js``
@@ -38,7 +39,7 @@ from django.views.decorators.http import require_GET
 
 from apps.public.map_shared import beyond_switzerland_context
 from apps.weather.models import Front
-from apps.weather_site.services import map_layers, narrative
+from apps.weather_site.services import map_layers, narrative, snowfall
 from apps.weather_site.services.story import Story, cached_story
 
 logger = logging.getLogger(__name__)
@@ -104,8 +105,9 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
 
     Returns:
         The map's GeoJSON under ``map_layers`` (dots, storm outlines and
-        fronts for every day, and the bounds) and ``map_borders``, the
-        winter style's URL, the legend, and one entry per day under
+        fronts for every day, and the bounds), ``map_borders`` and
+        ``map_climate_bands`` (not per day), the winter style's URL, the
+        legend with the climate bands' key, and one entry per day under
         ``map_days`` with its title, wind, wind arrows and fronts.
 
     """
@@ -136,6 +138,8 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
             "bounds": map_layers.bounds(story),
         },
         "map_borders": map_layers.borders(),
+        "map_climate_bands": map_layers.climate_bands(),
+        "climate_key": map_layers.CLIMATE_KEY,
         "map_style_url": settings.BASEMAP_STYLES["swisstopo_winter"],
         "page_url": reverse("weather_page"),
         "bands": map_layers.BANDS,
@@ -169,18 +173,10 @@ def weather_page(request: HttpRequest) -> HttpResponse:
     story = cached_story(_date(request, "run"))
     day = _day_for(story, request)
     title = narrative.day_title(story, day) if day else None
-    cards = [
-        {
-            "story": band,
-            "lead": narrative.lead(band),
-            "lines": narrative.day_lines(band),
-        }
-        for band in story.bands
-    ]
     context = {
         "story": story,
         "title": title,
-        "cards": cards,
+        "snowfall": snowfall.table(story, day),
         **_map_context(story, day),
         **beyond_switzerland_context(request),
     }

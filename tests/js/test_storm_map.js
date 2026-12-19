@@ -14,14 +14,17 @@
  *     labels, so a region is drawn only on its storm's days, and reset
  *     frames the points again;
  *   - the fronts (SNOW-1676, Beta) sit between the dots and the outlines,
- *     coloured by kind off the light surface, the later snapshots stronger.
+ *     coloured by kind off the light surface, the later snapshots stronger;
+ *   - the climate bands sit under the borders and dots, a fill and a line
+ *     tinted by band off the light surface, their names above the dots,
+ *     and a payload without them draws none.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/explorer_core.js';
 import '../../static/js/storm_map.js';
-import { BOUNDS, fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.js';
+import { BOUNDS, CLIMATE, fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.js';
 
 const core = self.pwaStormMapCore;
 const DAYS = ['2026-12-11', '2026-12-12'];
@@ -104,8 +107,11 @@ describe('storm_map', () => {
     map.fire('style.load');
     expect(map.layers.map((each) => each.id)).toEqual([
       'storm-fade',
+      'storm-climate-fill',
+      'storm-climate-line',
       'storm-border',
       'storm-dots',
+      'storm-climate-label',
       'storm-front-casing',
       'storm-front',
       'storm-outline-casing',
@@ -116,7 +122,7 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(8); // added once, with the fade
+    expect(map.layers).toHaveLength(11); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -163,11 +169,11 @@ describe('storm_map', () => {
     expect(map.getLayoutProperty('boundary_country', 'visibility')).toBeUndefined();
   });
 
-  it('fades the tiles under the borders and dots, 40% at first', () => {
+  it('fades the tiles under the climate bands, borders and dots, 40% at first', () => {
     const map = core.init(document);
     map.fire('style.load');
     const ids = map.layers.map((each) => each.id);
-    expect(ids.indexOf('storm-fade')).toBe(ids.indexOf('storm-border') - 1);
+    expect(ids.indexOf('storm-fade')).toBe(ids.indexOf('storm-climate-fill') - 1);
     expect(layer(map, 'storm-fade').paint).toEqual({ 'fill-color': '#ffffff', 'fill-opacity': 0.4 });
   });
 
@@ -255,6 +261,48 @@ describe('storm_map', () => {
     const map = core.init(document);
     map.fire('style.load');
     expect(map.sources['storm-fronts'].data).toEqual({ type: 'FeatureCollection', features: [] });
+  });
+
+  it('tints each climate band off the light surface, its name above the dots', () => {
+    root().style.setProperty('--color-climate-north', '#004444');
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(map.sources['storm-climate-bands'].data).toEqual(CLIMATE);
+    const colour = [
+      'match', ['get', 'band'],
+      'north', '#004444',
+      'inner', '#b45309',
+      'south', '#7a5c7e',
+      '#6e6b65',
+    ];
+    const area = ['==', ['get', 'kind'], 'area'];
+    const fill = layer(map, 'storm-climate-fill');
+    expect(fill.filter).toEqual(area);
+    expect(fill.paint['fill-color']).toEqual(colour);
+    expect(fill.paint['fill-opacity']).toBeLessThanOrEqual(0.15);
+    const line = layer(map, 'storm-climate-line');
+    expect(line.filter).toEqual(area);
+    expect(line.paint['line-color']).toEqual(colour);
+    const label = layer(map, 'storm-climate-label');
+    expect(label.filter).toEqual(['==', ['get', 'kind'], 'label']);
+    expect(label.layout['text-field']).toEqual(['get', 'name']);
+    expect(label.paint['text-color']).toEqual(colour);
+    expect(label.paint['text-halo-color']).toBe('#ffffff');
+  });
+
+  it('keeps the climate bands on a day switch', () => {
+    const map = core.init(document);
+    map.fire('style.load');
+    root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+    expect(map.filters['storm-climate-fill']).toEqual(['==', ['get', 'kind'], 'area']);
+    expect(map.filters['storm-climate-label']).toEqual(['==', ['get', 'kind'], 'label']);
+  });
+
+  it('draws no climate bands from a page without them', () => {
+    renderStormMap(document, { days: DAYS, shown: DAYS[0], climate: null });
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(map.sources['storm-climate-bands'].data).toEqual({ type: 'FeatureCollection', features: [] });
   });
 
   it('frames the points again on reset', () => {

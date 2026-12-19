@@ -1,0 +1,39 @@
+{% comment %}
+templates/weather_site/_snow_level.html — one band's snow on one day, as a symbol, never a number.
+
+A muted dot for no snow, a dash for no data, else the active icon set's
+light, moderate or heavy snow symbol (apps.weather.icon_sets), its alt
+text naming the level. With word=True (the desktop table) the level's word
+sits under the symbol; it is hidden from screen readers, which read the
+alt text.
+
+Context: level (snowfall.Level: none, no_data, light, moderate, heavy),
+icon (the symbol's filename, or ""), word (bool).
+{% endcomment %}
+{% load i18n weather_icons %}
+{% if level == "none" %}
+    <span class="text-text-3" role="img" aria-label="{% trans 'No snow' %}" data-snow-level="none">·</span>
+{% elif level == "no_data" %}
+    <span class="text-text-3" role="img" aria-label="{% trans 'No data' %}" data-snow-level="no_data">–</span>
+{% else %}
+    {% if level == "light" %}
+        {% trans "Light snow" as alt %}
+        {% trans "Light" as label %}
+    {% elif level == "moderate" %}
+        {% trans "Moderate snow" as alt %}
+        {% trans "Moderate" as label %}
+    {% else %}
+        {% trans "Heavy snow" as alt %}
+        {% trans "Heavy" as label %}
+    {% endif %}
+    <span class="inline-flex flex-col items-center" data-snow-level="{{ level }}">
+        <img
+            src="{% weather_icon_url icon %}"
+            alt="{{ alt }}"
+            width="32"
+            height="32"
+            class="{% weather_icon_class %} size-8"
+        >
+        {% if word %}<span class="text-meta text-text-2" aria-hidden="true">{{ label }}</span>{% endif %}
+    </span>
+{% endif %}

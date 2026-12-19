@@ -15,6 +15,10 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
   hold the major and sub-region lines too. They are the same for every
   request, so they are built once per process and rebuilt only when the
   regions change.
+- ``climate_bands`` — the three climate bands (Northern, Inner and
+  Southern Alps, ``apps/weather/services/climate_bands.py``), each the
+  union of its micro-regions, with a label point inside it. Like the
+  borders they are the same for every request and cached per process.
 - ``bounds`` — the box round every drawn point, the map's opening camera.
 - ``wind_arrows`` — the day's wind arrows, placed along the map's upwind
   edges in screen space, since they point with the wind and not at a place.
@@ -40,10 +44,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from django.db.models import Count, Max
-from shapely.geometry import LineString
+from shapely.errors import ShapelyError
+from shapely.geometry import LineString, MultiPolygon, Polygon, shape
+from shapely.geometry.base import BaseGeometry
+from shapely.ops import polylabel, unary_union
 
 from apps.regions.models import MicroRegion
 from apps.weather.models import Front
+from apps.weather.services import climate_bands as climate
 from apps.weather.services.storm_grid import EAST, NORTH, SOUTH, WEST
 from apps.weather_site.services.story import Story, Wind
 
@@ -233,6 +241,12 @@ def _line_features(boundaries: Iterable[dict[str, Any] | None]) -> dict[str, Any
 _BORDERS: dict[str, Any] = {"key": None, "borders": None}
 
 
+def _regions_key() -> tuple[Any, ...]:
+    """Return the drawn regions' count and newest change, the caches' key."""
+    micros = MicroRegion.objects.exclude(boundary__isnull=True)
+    return tuple(micros.aggregate(n=Count("id"), latest=Max("updated_at")).values())
+
+
 def borders() -> dict[str, Any]:
     """Return the L4 borders, cached per process until the regions change.
 
@@ -244,13 +258,177 @@ def borders() -> dict[str, Any]:
 
     """
     micros = MicroRegion.objects.exclude(boundary__isnull=True)
-    key = tuple(micros.aggregate(n=Count("id"), latest=Max("updated_at")).values())
+    key = _regions_key()
     if _BORDERS["key"] != key:
         _BORDERS["borders"] = _line_features(
             micros.order_by("region_id").values_list("boundary", flat=True)
         )
         _BORDERS["key"] = key
     found: dict[str, Any] = _BORDERS["borders"]
+    return found
+
+
+# Climate bands: neighbouring micro-regions from different services do not
+# meet exactly, so each band's union is closed by this much, in degrees
+# (about 200 m), to seal the seams; a hole or a part smaller than
+# BAND_MIN_AREA_DEG2 (about 8 km²) is a seam left over, not a place, and is
+# dropped.
+BAND_CLOSE_DEG = 0.002
+BAND_MIN_AREA_DEG2 = 0.001
+
+# A band label's polylabel precision, in degrees.
+BAND_LABEL_TOLERANCE_DEG = 0.01
+
+
+def _in_grid(geometry: BaseGeometry) -> bool:
+    """Return whether a region lies in the storm grid's box.
+
+    Its representative point decides, so a region over the box's edge is
+    kept whole; the Pyrenees and Corsica, which ``climate_bands`` gives a
+    band for completeness, fall outside.
+    """
+    point = geometry.representative_point()
+    lon, lat = float(point.x), float(point.y)
+    return WEST <= lon <= EAST and SOUTH <= lat <= NORTH
+
+
+def _band_parts(geometries: list[BaseGeometry]) -> list[Polygon]:
+    """Return a band's regions merged, sealed and simplified, largest first."""
+    merged = unary_union(geometries).buffer(BAND_CLOSE_DEG).buffer(-BAND_CLOSE_DEG)
+    parts = merged.geoms if isinstance(merged, MultiPolygon) else [merged]
+    kept = []
+    for part in parts:
+        if not isinstance(part, Polygon) or part.area < BAND_MIN_AREA_DEG2:
+            continue
+        holes = [
+            ring for ring in part.interiors if Polygon(ring).area >= BAND_MIN_AREA_DEG2
+        ]
+        sealed = Polygon(part.exterior, holes).simplify(
+            SIMPLIFY_DEG, preserve_topology=True
+        )
+        if isinstance(sealed, Polygon) and not sealed.is_empty:
+            kept.append(sealed)
+    return sorted(kept, key=lambda part: -part.area)
+
+
+def _polygon_coordinates(polygon: Polygon) -> list[list[list[float]]]:
+    """Return a polygon's rings as GeoJSON coordinates, rounded."""
+    rings = [polygon.exterior, *polygon.interiors]
+    return [[_round(lon, lat) for lon, lat, *_rest in ring.coords] for ring in rings]
+
+
+def _band_geometries() -> dict[str, list[BaseGeometry]]:
+    """Return each band's micro-region shapes in the grid's box."""
+    grouped: dict[str, list[BaseGeometry]] = {}
+    rows = (
+        MicroRegion.objects.exclude(boundary__isnull=True)
+        .order_by("region_id")
+        .values_list("region_id", "boundary")
+    )
+    for region_id, boundary in rows:
+        band = climate.band_for(region_id)
+        if band is None or not boundary:
+            continue
+        try:
+            geometry = shape(boundary)
+        except AttributeError, KeyError, TypeError, ValueError, ShapelyError:
+            logger.warning("Skipping %s: its boundary is not GeoJSON", region_id)
+            continue
+        if not geometry.is_valid:
+            geometry = geometry.buffer(0)
+        if geometry.is_empty or not _in_grid(geometry):
+            continue
+        grouped.setdefault(band, []).append(geometry)
+    return grouped
+
+
+def _climate_band_features() -> dict[str, Any]:
+    """Build the climate bands' collection; see ``climate_bands``."""
+    grouped = _band_geometries()
+    features: list[dict[str, Any]] = []
+    for band in climate.BANDS:
+        parts = _band_parts(grouped.get(band, []))
+        if not parts:
+            continue
+        properties = {"band": band, "name": climate.BAND_NAMES[band]}
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "MultiPolygon",
+                    "coordinates": [_polygon_coordinates(part) for part in parts],
+                },
+                "properties": {**properties, "kind": "area"},
+            }
+        )
+        label = polylabel(parts[0], tolerance=BAND_LABEL_TOLERANCE_DEG)
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": _round(label.x, label.y)},
+                "properties": {**properties, "kind": "label"},
+            }
+        )
+    return _collection(features)
+
+
+@dataclass(frozen=True)
+class ClimateKey:
+    """One climate band in the map's key: its name and its swatch's classes."""
+
+    band: str
+    name: str
+    fill: str
+    stroke: str
+
+
+# The key's swatches: Tailwind classes on the --color-climate-* tokens in
+# src/css/main.css, which the map's script reads for the bands' paint.
+CLIMATE_KEY: tuple[ClimateKey, ...] = (
+    ClimateKey(
+        climate.NORTH,
+        climate.BAND_NAMES[climate.NORTH],
+        "fill-climate-north",
+        "stroke-climate-north",
+    ),
+    ClimateKey(
+        climate.INNER,
+        climate.BAND_NAMES[climate.INNER],
+        "fill-climate-inner",
+        "stroke-climate-inner",
+    ),
+    ClimateKey(
+        climate.SOUTH,
+        climate.BAND_NAMES[climate.SOUTH],
+        "fill-climate-south",
+        "stroke-climate-south",
+    ),
+)
+
+_CLIMATE_BANDS: dict[str, Any] = {"key": None, "bands": None}
+
+
+def climate_bands() -> dict[str, Any]:
+    """Return the three climate bands as map areas, cached like the borders.
+
+    Each band in the grid's box gives two features, both with ``band``
+    (``north``, ``inner`` or ``south``) and ``name`` (``BAND_NAMES``): a
+    MultiPolygon with ``kind: "area"``, the union of its micro-regions,
+    sealed at the seams between services and simplified to
+    ``SIMPLIFY_DEG``; and a Point with ``kind: "label"`` at the pole of
+    inaccessibility of its largest part, where the page hangs its name.
+    Not per day: a band is the same on every day.
+
+    Returns:
+        One FeatureCollection, in ``BANDS`` order; empty when no region
+        has a boundary.
+
+    """
+    key = _regions_key()
+    if _CLIMATE_BANDS["key"] != key:
+        _CLIMATE_BANDS["bands"] = _climate_band_features()
+        _CLIMATE_BANDS["key"] = key
+    found: dict[str, Any] = _CLIMATE_BANDS["bands"]
     return found
 
 

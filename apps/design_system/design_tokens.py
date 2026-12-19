@@ -925,6 +925,23 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         ),
     ),
     FoundationCategory(
+        slug="storm-climate-bands",
+        label="Storm map climate bands",
+        description=(
+            "The staff storm map's climate bands (weather_site "
+            "map_layers.climate_bands): a faint fill, a thin line and the "
+            "name, teal north, amber inner, mauve south. Muted, so they sit "
+            "under the snow dots and fronts. Theme-invariant, since the map "
+            "surface stays light."
+        ),
+        kind="swatches",
+        tokens=(
+            Token("--color-climate-north", "Northern Alps", "#0f766e", None),
+            Token("--color-climate-inner", "Inner Alps", "#b45309", None),
+            Token("--color-climate-south", "Southern Alps", "#7a5c7e", None),
+        ),
+    ),
+    FoundationCategory(
         slug="accent",
         label="Accent",
         description=(

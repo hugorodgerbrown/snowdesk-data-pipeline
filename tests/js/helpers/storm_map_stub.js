@@ -9,11 +9,13 @@
  *                     layout properties, filters and camera calls, and
  *                     fires its handlers on `fire(event)`; `made.maps`
  *                     lists every map built.
- *   renderStormMap(doc, {days, shown}) → writes the day tabs, the run
- *                     arrows, each day's wind line, the map root with its
- *                     arrow overlay and reset button, the border boxes and
- *                     both json_script payloads (a cold front per day among
- *                     the layers), as _weather_map.html does.
+ *   renderStormMap(doc, {days, shown, layers, climate}) → writes the day
+ *                     tabs, the run arrows, each day's wind line, the map
+ *                     root with its arrow overlay and reset button, the
+ *                     border boxes and the json_script payloads (a cold
+ *                     front per day among the layers; a northern band's
+ *                     area and label as the climate bands, none when
+ *                     `climate` is null), as _weather_map.html does.
  */
 
 /** The box round the drawn points, as map_layers.bounds gives it. */
@@ -21,6 +23,26 @@ export const BOUNDS = [
   [7.5, 46.1],
   [10.2, 47.2],
 ];
+
+/** One climate band's area and label, as map_layers.climate_bands gives them. */
+export const CLIMATE = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[7.5, 46.5], [8.5, 46.5], [8.5, 47], [7.5, 47], [7.5, 46.5]]]],
+      },
+      properties: { band: 'north', name: 'Northern Alps', kind: 'area' },
+    },
+    {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [8, 46.75] },
+      properties: { band: 'north', name: 'Northern Alps', kind: 'label' },
+    },
+  ],
+};
 
 /** The camera calls a day switch must not make. */
 export const CAMERA_CALLS = ['jumpTo', 'easeTo', 'flyTo', 'fitBounds', 'setCenter', 'setZoom'];
@@ -108,9 +130,9 @@ export function fakeMaplibre() {
  * Write the storm page's map markup into `doc`.
  *
  * @param {Document} doc
- * @param {{days: string[], shown: string, layers?: any}} options
+ * @param {{days: string[], shown: string, layers?: any, climate?: any}} options
  */
-export function renderStormMap(doc, { days, shown, layers }) {
+export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE }) {
   const payload = layers || {
     dots: {
       type: 'FeatureCollection',
@@ -163,5 +185,10 @@ export function renderStormMap(doc, { days, shown, layers }) {
       <input type="range" min="0" max="85" step="5" value="40" data-storm-map-fade>
     </div>
     <script id="storm-map-layers" type="application/json">${JSON.stringify(payload)}</script>
-    <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>`;
+    <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>
+    ${
+      climate === null
+        ? ''
+        : `<script id="storm-map-climate-bands" type="application/json">${JSON.stringify(climate)}</script>`
+    }`;
 }
