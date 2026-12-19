@@ -26,6 +26,10 @@ writes nothing. The daily records are unaffected.
 SNOW-1664: each record keeps the day's high temperature and highest
 freezing level too; a resort's high is its daily maximum, a grid point's
 the hours'.
+
+SNOW-1697: ``hour_rain_mm`` and ``window_rain``, which the day's rain and
+the weather map's hourly rain rings share: rain summed in time order and
+rounded once, the lowest freezing level, None where nothing derives them.
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ from apps.weather.models import ForecastRecord, GridHourly
 from apps.weather.services.forecast_record import (
     GRID_WEEK_HOURS,
     DaySummary,
+    hour_rain_mm,
     prune_forecast_records,
     record_backfilled_forecast,
     record_forecast,
@@ -50,6 +55,7 @@ from apps.weather.services.forecast_record import (
     resort_count_points,
     summarise_day,
     summarise_hours,
+    window_rain,
 )
 from tests.factories import (
     ForecastRecordFactory,
@@ -87,6 +93,32 @@ class Row:
         self.temperature_2m_min = fields.get("temperature_2m_min")
         self.temperature_2m_max = fields.get("temperature_2m_max")
         self.wind_gusts_10m_max = fields.get("wind_gusts_10m_max")
+
+
+class TestWindowRain:
+    """The shared window helper (SNOW-1697)."""
+
+    def test_an_hours_rain_is_its_precipitation_less_the_snows_water(self) -> None:
+        """5 mm with 1.4 cm of snow leaves 3 mm; never below zero; None unknown."""
+        assert hour_rain_mm(5.0, 1.4) == pytest.approx(3.0)
+        assert hour_rain_mm(5.0, None) == 5.0
+        assert hour_rain_mm(1.0, 7.0) == 0.0
+        assert hour_rain_mm(None, 1.0) is None
+
+    def test_rain_is_summed_then_rounded_once(self) -> None:
+        """Three hours of 0.332 mm make 1.00 mm, not three rounded 0.33s."""
+        rain, _level = window_rain([0.332, 0.332, 0.332], [])
+        assert rain == 1.0
+
+    def test_missing_hours_are_skipped(self) -> None:
+        """A None hour adds nothing; all None is no figure."""
+        assert window_rain([None, 2.0, None], [None])[0] == 2.0
+        assert window_rain([None, None], [])[0] is None
+
+    def test_freezing_level_is_the_windows_lowest(self) -> None:
+        """The lowest reading, skipping missing ones; None with none."""
+        assert window_rain([], [2400.0, None, 1800.0])[1] == 1800.0
+        assert window_rain([], [None, None])[1] is None
 
 
 class TestSummariseDay:

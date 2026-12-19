@@ -12,6 +12,11 @@ storm's lead time and persistence after the fact:
       day's high temperature and highest freezing level (SNOW-1664).
       Shared by both kinds of record.
 
+  hour_rain_mm(precipitation, snowfall), window_rain(rain, freezing)
+      Pure: one hour's rain, and a window's rain and lowest freezing level,
+      rounded once (SNOW-1697). Shared with the weather map's hourly rain
+      rings, so a window that is one UTC day equals its record.
+
   summarise_day(row)
       Pure: one ``Weather`` row's day reduced to the record's scalars —
       ``summarise_hours`` over its hourly series, with snowfall, minimum
@@ -162,6 +167,56 @@ def _values(hours: Sequence[Hour], key: str) -> list[float]:
     return [hour[key] for hour in hours if hour.get(key) is not None]
 
 
+def hour_rain_mm(precipitation: float | None, snowfall: float | None) -> float | None:
+    """Return one hour's rain: its precipitation less the water its snow accounts for.
+
+    Args:
+        precipitation: The hour's precipitation, in mm, or None.
+        snowfall: The hour's snowfall, in cm, or None (no snow water).
+
+    Returns:
+        The rain in mm, never below zero; None when the hour has no
+        precipitation figure.
+
+    """
+    if precipitation is None:
+        return None
+    return max(0.0, precipitation - (snowfall or 0.0) / SNOW_CM_PER_MM)
+
+
+def window_rain(
+    rain: Iterable[float | None], freezing: Iterable[float | None]
+) -> tuple[float | None, float | None]:
+    """Return a window's rain and its lowest freezing level (SNOW-1697).
+
+    Shared by a day's record (``_rain_mm``) and the weather map's rolling
+    hourly windows, so both round alike: the hours' rain is summed in time
+    order and rounded once to 2 dp.
+
+    Args:
+        rain: Each hour's rain, from ``hour_rain_mm``, in time order; None
+            where the hour has no precipitation figure.
+        freezing: Each hour's freezing level, in metres; None where missing.
+
+    Returns:
+        ``(rain_mm, freezing_level_min_m)``: the rain None when no hour has
+        a figure, the level None when no hour has a reading.
+
+    """
+    total = 0.0
+    seen = False
+    for mm in rain:
+        if mm is None:
+            continue
+        seen = True
+        total += mm
+    levels = [level for level in freezing if level is not None]
+    return (
+        round(total, 2) if seen else None,
+        min(levels) if levels else None,
+    )
+
+
 def _rain_mm(hours: Sequence[Hour]) -> float | None:
     """Return the day's rain: precipitation less the water its snow accounts for.
 
@@ -172,16 +227,14 @@ def _rain_mm(hours: Sequence[Hour]) -> float | None:
         The total in mm, or None when no hour has a precipitation figure.
 
     """
-    total = 0.0
-    seen = False
-    for hour in hours:
-        precipitation = hour.get("precipitation")
-        if precipitation is None:
-            continue
-        seen = True
-        snow_water = (hour.get("snowfall") or 0.0) / SNOW_CM_PER_MM
-        total += max(0.0, precipitation - snow_water)
-    return round(total, 2) if seen else None
+    rain, _level = window_rain(
+        (
+            hour_rain_mm(hour.get("precipitation"), hour.get("snowfall"))
+            for hour in hours
+        ),
+        (),
+    )
+    return rain
 
 
 def _freezing_level_min(hours: Sequence[Hour]) -> float | None:
