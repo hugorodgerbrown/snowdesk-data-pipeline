@@ -57,7 +57,7 @@ exactly as the GPX Explorer is
   week's hours are too big to embed (about 0.5–0.8 MB raw, 60–100 KB
   gzipped), and most visits never play them, so the page stays as it was
   and `static/js/storm_timeline.js` fetches `hours.json?run=` the first
-  time Play or the scrubber is touched. It is the app's one JSON route, in
+  time Play or the scrubber is touched. It was the app's first JSON route, in
   `page_patterns` so it is reversed for the host and `/storms/` alike,
   staff only and gzipped. `services/hours.py` builds it from each point's
   `GridHourly` row: one time axis and each point's rolling 24-hour snow
@@ -69,6 +69,16 @@ exactly as the GPX Explorer is
   rule, and once a newer run replaces the page's; the script then turns
   its controls off. The day-based parts follow the hour through
   `storm_days.js`'s own `show`, so there is one path for a day change.
+- **The wind is a second JSON route, fetched on the Wind switch**
+  (SNOW-1695). `wind.json?run=` sits beside `hours.json` under the same
+  guards (staff, the latest complete run, coverage), so `hours.json` keeps
+  its size and a visit that never turns Wind on fetches nothing more.
+  `services/wind.py` sends each point's 700 hPa wind as integer u/v per
+  hour, null where missing so missing wind is never drawn calm.
+  `static/js/storm_wind.js` interpolates it client-side onto a 0.25°
+  lattice once per load and draws particles on a plain 2D canvas over the
+  MapLibre canvas, pointer-events none: no custom MapLibre layer and no new
+  dependency. It follows the timeline's `storm-timeline:hour` event.
 - **The words come from fixed rules**
   (`apps/weather_site/services/narrative.py`), and every figure comes
   straight from the run. Hugo, 10 Dec 2026: rules first; Claude-written
