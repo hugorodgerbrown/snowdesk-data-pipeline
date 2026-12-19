@@ -918,6 +918,7 @@ class TestTimeline:
         self, staff: Client, stormy_run: None
     ) -> None:
         """Play, a scrubber over every hour, the label and its strings."""
+        _hours_for_every_point()
         html = staff.get("/").content.decode()
         tag = _timeline(html)
         assert tag is not None
@@ -962,11 +963,21 @@ class TestTimeline:
         """?run= of the latest run keeps it; an earlier run's page has none."""
         grid = build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
         build_run({1: [6.0] * 2}, points=grid)
+        _hours_for_every_point()
         assert _timeline(staff.get("/?run=2026-12-10").content.decode())
         older = staff.get("/?run=2026-12-09").content.decode()
         assert _timeline(older) is None
         assert "data-timeline-url" not in older
         assert "js/storm_timeline.js" not in older
+
+    def test_no_timeline_when_too_few_points_hold_the_hours(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Staging holds no hours: no timeline, and the page works by day."""
+        html = staff.get("/").content.decode()
+        assert _timeline(html) is None
+        assert "js/storm_timeline.js" not in html
+        assert 'data-testid="day-tab"' in html
 
     def test_hours_url_on_the_host(self) -> None:
         """hours.json is at the weather host's root."""

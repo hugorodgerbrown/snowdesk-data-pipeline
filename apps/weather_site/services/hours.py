@@ -25,7 +25,7 @@ exactly and lands in the same ``map_layers.band_for`` band.
 so a run is served only while at least ``COMPLETE_SHARE`` of the grid's
 points hold its hours; under that (an older run, a run still landing, or
 staging, which is fed no hours) ``hours_payload`` returns None and the view
-answers 404.
+answers 404, and ``is_covered`` tells the page not to show the timeline.
 
 The payload is cached on the run, its row count and its newest change, so a
 fetch that rewrites a point's hours builds it afresh.
@@ -146,6 +146,23 @@ def _coverage(run: dt.date) -> tuple[int, dt.datetime | None] | None:
     if rows["n"] < COMPLETE_SHARE * grid:
         return None
     return rows["n"], rows["latest"]
+
+
+def is_covered(run: dt.date) -> bool:
+    """Return whether enough grid points hold the run's hours to play it.
+
+    The page shows the timeline only then (SNOW-1693's user scope), so a
+    run the JSON would refuse never offers it.
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        True when at least ``COMPLETE_SHARE`` of the grid's points hold
+        ``GridHourly`` rows of the run.
+
+    """
+    return _coverage(run) is not None
 
 
 def build_payload(run: dt.date) -> dict[str, Any]:

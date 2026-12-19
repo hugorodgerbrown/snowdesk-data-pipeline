@@ -185,11 +185,15 @@ class TestCoverage:
         assert [stale.longitude, stale.latitude] not in payload["points"]
 
     def test_none_under_the_coverage_bar(self) -> None:
-        """Eight of ten points: under 90%, so no hours."""
+        """Eight of ten points: under 90%, so no hours; nine is enough."""
         for _ in range(8):
             _row([1.0] * WEEK)
         GridPointFactory.create_batch(2)
         assert hours.hours_payload(RUN) is None
+        assert not hours.is_covered(RUN)
+        _row([1.0] * WEEK, point=GridPoint.objects.order_by("-id").first())
+        assert hours.is_covered(RUN)
+        assert hours.hours_payload(RUN) is not None
 
     def test_none_with_no_grid(self) -> None:
         """No grid points at all: no hours."""

@@ -19,8 +19,9 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   stored for the run (SNOW-1676) are drawn as lines and summed up under
   each day's heading, both marked Beta: they are a first sketch, read in
   one query on every request beside the cached story.
-  Under the map, on the latest complete run only, a timeline plays the
-  week hour by hour (SNOW-1693); ``static/js/storm_timeline.js`` fetches
+  Under the map, on the latest complete run only, and only while at least
+  90% of grid points hold its hours, a timeline plays the week hour by
+  hour (SNOW-1693); ``static/js/storm_timeline.js`` fetches
   its hours from ``weather_hours`` the first time it is used.
 * ``weather_hours`` — the timeline's JSON (``services/hours.py``): each
   grid point's rolling 24-hour snowfall at every hour of the run, gzipped.
@@ -49,7 +50,7 @@ from django.views.decorators.http import require_GET
 from apps.public.map_shared import beyond_switzerland_context
 from apps.weather.models import Front
 from apps.weather_site.services import map_layers, narrative, snowfall
-from apps.weather_site.services.hours import hours_payload
+from apps.weather_site.services.hours import hours_payload, is_covered
 from apps.weather_site.services.story import Story, cached_story, latest_complete_run
 
 logger = logging.getLogger(__name__)
@@ -114,8 +115,9 @@ def _map_context(
     Args:
         story: The run.
         day: The day the map opens on.
-        latest: Whether the run is the latest complete one, the only run
-            the timeline plays (SNOW-1693).
+        latest: Whether the run is the latest complete one and enough
+            grid points hold its hours, the only run the timeline plays
+            (SNOW-1693).
 
     Returns:
         The map's GeoJSON under ``map_layers`` (dots, storm outlines and
@@ -211,6 +213,8 @@ def weather_page(request: HttpRequest) -> HttpResponse:
     latest = asked is None or (
         story.run is not None and story.run == latest_complete_run()
     )
+    # The timeline is not offered on a run too few points hold the hours of.
+    latest = latest and story.run is not None and is_covered(story.run)
     context = {
         "story": story,
         "title": title,
