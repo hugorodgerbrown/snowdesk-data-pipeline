@@ -16,6 +16,13 @@
  * and a shared link all name the day. Nothing is fetched, and the camera is
  * left where the reader put it.
  *
+ * The timeline (static/js/storm_timeline.js, SNOW-1693) moves the day as its
+ * hour crosses midnight through the same path: `self.pwaStormDays.show(day,
+ * {push: true})` shows the day and pushes its tab's URL. A click on a day
+ * link, or Back, shows its day and then dispatches SHOWN_EVENT on the
+ * document, `detail.day` the day, so the timeline can jump to that day's
+ * 23:00; a day the timeline shows itself dispatches nothing.
+ *
  * Without this script each link is a plain link to the full page for its day.
  * A modified click (new tab, new window) is left to the browser.
  *
@@ -44,13 +51,39 @@
   /** The event storm_map.js hears on the map root: `detail.day` is shown. */
   var DAY_EVENT = 'storm-map:day';
 
+  /** The event dispatched on the document after a reader picks a day, or Back. */
+  var SHOWN_EVENT = 'storm-days:shown';
+
+  /**
+   * Push a day's history entry, unless it is the entry already current.
+   *
+   * @param {string} day The day, as YYYY-MM-DD.
+   * @param {?string} href The URL that names it.
+   */
+  function pushDay(day, href) {
+    if (href && day !== (window.history.state && window.history.state.stormDay)) {
+      window.history.pushState({ stormDay: day }, '', href);
+    }
+  }
+
+  /**
+   * Tell the timeline a reader showed a day.
+   *
+   * @param {string} day The day, as YYYY-MM-DD.
+   */
+  function announce(day) {
+    document.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: { day: day } }));
+  }
+
   /**
    * Show one day: its wind, its tab, its table cells, its label and its dots.
    *
    * @param {string} day The day, as YYYY-MM-DD.
+   * @param {{push?: boolean}} [options] `push`: also push the day's tab URL,
+   *     so the address bar and Back name it (the timeline's midnight).
    * @returns {boolean} Whether the page holds that day.
    */
-  function show(day) {
+  function show(day, options) {
     var root = document.querySelector('[data-storm-map]');
     if (!root) return false;
     var layer = root.querySelector('[data-map-day="' + day + '"]');
@@ -89,6 +122,10 @@
     if (label) root.setAttribute('aria-label', label);
     root.setAttribute('data-shown-day', day);
     root.dispatchEvent(new CustomEvent(DAY_EVENT, { detail: { day: day } }));
+    if (options && options.push) {
+      var tab = document.querySelector('[data-testid="day-tab"][data-day-link="' + day + '"]');
+      pushDay(day, tab ? tab.getAttribute('href') : null);
+    }
     return true;
   }
 
@@ -113,15 +150,15 @@
     var day = link.getAttribute('data-day-link') || '';
     if (!show(day)) return;
     event.preventDefault();
-    var href = link.getAttribute('href');
-    if (href && day !== (window.history.state && window.history.state.stormDay)) {
-      window.history.pushState({ stormDay: day }, '', href);
-    }
+    pushDay(day, link.getAttribute('href'));
+    announce(day);
   });
 
   window.addEventListener('popstate', function (event) {
     var state = /** @type {PopStateEvent} */ (event).state;
     var day = state && state.stormDay ? state.stormDay : opening;
-    if (day) show(day);
+    if (day && show(day)) announce(day);
   });
+
+  self.pwaStormDays = Object.freeze({ SHOWN_EVENT: SHOWN_EVENT, show: show });
 })();

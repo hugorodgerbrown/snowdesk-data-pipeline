@@ -13,7 +13,10 @@
  *   - the earlier and later forecast arrows follow the shown day;
  *   - Back restores all of it;
  *   - a modified click, or a day the page does not hold, is left to the
- *     browser.
+ *     browser;
+ *   - SNOW-1693: `self.pwaStormDays.show` is the timeline's way in, and
+ *     with `push` names the day in the URL; a click or Back then tells the
+ *     timeline with `storm-days:shown`, a call from the timeline does not.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -169,5 +172,32 @@ describe('storm_days', () => {
     expect(shown()).toEqual(['span:2026-12-11', 'g:2026-12-11']);
     expect(shaded()).toEqual(['2026-12-11', '2026-12-11']);
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-11']);
+  });
+
+  it('exports show for the timeline, pushing the day when asked', () => {
+    const days = self.pwaStormDays;
+    const heard = vi.fn();
+    document.addEventListener(days.SHOWN_EVENT, heard);
+    expect(days.show('2026-12-12')).toBe(true);
+    expect(shown()).toEqual(['span:2026-12-12', 'g:2026-12-12']);
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-11');
+    expect(days.show('2026-12-11', { push: true })).toBe(true);
+    expect(days.show('2026-12-12', { push: true })).toBe(true);
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
+    expect(window.history.state).toEqual({ stormDay: '2026-12-12' });
+    expect(days.show('2026-12-20', { push: true })).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    document.removeEventListener(days.SHOWN_EVENT, heard);
+  });
+
+  it('tells the timeline after a click and after Back', () => {
+    const heard = vi.fn();
+    document.addEventListener('storm-days:shown', heard);
+    click(find('day-tab', '2026-12-12'));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { stormDay: '2026-12-11' } }));
+    const days = heard.mock.calls.map(([event]) => event.detail.day);
+    // Every import in this file adds its listeners, so count the distinct days.
+    expect([...new Set(days)]).toEqual(['2026-12-12', '2026-12-11']);
+    document.removeEventListener('storm-days:shown', heard);
   });
 });

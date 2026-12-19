@@ -27,7 +27,7 @@
  * The climate bands, always drawn: a faint fill per band, each its own
  * tint, and a thin line round it, a shade stronger; the micro-region (L4)
  * borders, always drawn; the dots, filtered to the
- * shown day; the fronts (SNOW-1676, Beta), each snapshot a line on a white
+ * shown day; the timeline's hour of dots (SNOW-1693), hidden until used; the fronts (SNOW-1676, Beta), each snapshot a line on a white
  * casing, red warm, blue cold, purple occluded, the day's later snapshots
  * stronger, filtered to the shown day;
  * the climate bands' names, in each band's colour on a white halo, above
@@ -55,6 +55,17 @@
  * labels' filters to that day.
  * The camera is left alone. Before the style has loaded, the style.load
  * handler reads `data-shown-day` itself.
+ *
+ * ## Hour by hour (SNOW-1693)
+ *
+ * The page opens in daily mode, as above. Once the timeline
+ * (`storm_timeline.js`) is used, `showHour(map, hour, snapshotAt)` puts the
+ * map in hourly mode: the hour's dots go in the `storm-dots-hour` source,
+ * drawn as the daily dots are, the daily dots are hidden, and both front
+ * layers show only the snapshot whose `at` is `snapshotAt` (none before the
+ * first snapshot). In hourly mode DAY_EVENT refilters only the outlines and
+ * their labels, so a day change never brings back the daily dots or the
+ * day's fronts. The mode and hour are applied again after a style reload.
  *
  * ## Drawn once the style is in, not the tiles
  *
@@ -91,6 +102,10 @@
  *   outlineFilter(kind, day)     → an outline or label layer's filter for a day
  *   frontsPaint(colours)         → the front line layer's paint
  *   showDay(map, day)            → filters the dots, fronts and outlines to a day
+ *   showOutlines(map, day)       → filters the outlines and labels alone to a day
+ *   snapshotFilter(at)           → a front layer's filter for one snapshot
+ *   showHour(map, hour, snapshotAt) → hourly mode: the hour's dots and snapshot
+ *   isHourly(map)                → whether showHour has put the map in hourly mode
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
  *   setRegions(map, percent)     → sets the climate bands' strength
@@ -109,6 +124,7 @@
   /** Every source and layer id this module adds. */
   var LAYERS = Object.freeze({
     dots: 'storm-dots',
+    dotsHour: 'storm-dots-hour',
     fronts: 'storm-fronts',
     frontCasing: 'storm-front-casing',
     front: 'storm-front',
@@ -423,6 +439,20 @@
   }
 
   /**
+   * Filter the storm outlines and their labels to one day. Nothing before
+   * the layers exist.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {?string} day The day, as YYYY-MM-DD.
+   */
+  function showOutlines(map, day) {
+    if (!day || !map.getLayer(LAYERS.outline)) return;
+    map.setFilter(LAYERS.outlineCasing, outlineFilter('outline', day));
+    map.setFilter(LAYERS.outline, outlineFilter('outline', day));
+    map.setFilter(LAYERS.label, outlineFilter('label', day));
+  }
+
+  /**
    * Filter the dots to one day. Nothing before the layer exists.
    *
    * @param {any} map The MapLibre map.
@@ -433,9 +463,56 @@
     map.setFilter(LAYERS.dots, dayFilter(day));
     map.setFilter(LAYERS.frontCasing, dayFilter(day));
     map.setFilter(LAYERS.front, dayFilter(day));
-    map.setFilter(LAYERS.outlineCasing, outlineFilter('outline', day));
-    map.setFilter(LAYERS.outline, outlineFilter('outline', day));
-    map.setFilter(LAYERS.label, outlineFilter('label', day));
+    showOutlines(map, day);
+  }
+
+  /**
+   * Each map's hourly state, once showHour has put it in hourly mode: the
+   * hour's dots and its front snapshot.
+   *
+   * @type {WeakMap<object, {hour: any, snapshotAt: ?string}>}
+   */
+  var HOURLY = new WeakMap();
+
+  /**
+   * A front layer's filter in hourly mode: one snapshot's lines, or none.
+   *
+   * @param {?string} at The snapshot's `at`, or null before the first.
+   * @returns {Array<any>} A MapLibre filter expression.
+   */
+  function snapshotFilter(at) {
+    return ['==', ['get', 'at'], at || ''];
+  }
+
+  /**
+   * Whether showHour has put the map in hourly mode.
+   *
+   * @param {any} map The MapLibre map.
+   * @returns {boolean}
+   */
+  function isHourly(map) {
+    return HOURLY.has(map);
+  }
+
+  /**
+   * Hourly mode: draw one hour's dots in place of the day's, and the fronts
+   * of one snapshot. Kept for the style.load handler, so before the layers
+   * exist it only records the hour.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {any} hour The hour's dots, a FeatureCollection of points with
+   *     `band` and `cm`, snowier last.
+   * @param {?string} snapshotAt The latest front snapshot's `at` at or
+   *     before the hour, or null.
+   */
+  function showHour(map, hour, snapshotAt) {
+    HOURLY.set(map, { hour: hour, snapshotAt: snapshotAt });
+    if (!map.getLayer(LAYERS.dotsHour)) return;
+    map.getSource(LAYERS.dotsHour).setData(hour);
+    map.setLayoutProperty(LAYERS.dots, 'visibility', 'none');
+    map.setLayoutProperty(LAYERS.dotsHour, 'visibility', 'visible');
+    map.setFilter(LAYERS.frontCasing, snapshotFilter(snapshotAt));
+    map.setFilter(LAYERS.front, snapshotFilter(snapshotAt));
   }
 
   /**
@@ -492,6 +569,15 @@
       source: LAYERS.dots,
       filter: dayFilter(day || ''),
       layout: { 'circle-sort-key': ['get', 'cm'] },
+      paint: dotsPaint(colours),
+    });
+    // The timeline's hour (SNOW-1693), hidden until showHour fills it.
+    map.addSource(LAYERS.dotsHour, { type: 'geojson', data: emptyCollection() });
+    map.addLayer({
+      id: LAYERS.dotsHour,
+      type: 'circle',
+      source: LAYERS.dotsHour,
+      layout: { 'circle-sort-key': ['get', 'cm'], visibility: 'none' },
       paint: dotsPaint(colours),
     });
     addClimateLabels(map, colours);
@@ -708,6 +794,8 @@
         shown.getAttribute('data-shown-day'),
         climate,
       );
+      var hourly = HOURLY.get(map);
+      if (hourly) showHour(map, hourly.hour, hourly.snapshotAt);
       if (fade) setFade(map, Number(fade.value));
       if (regions) setRegions(map, Number(regions.value));
     });
@@ -732,7 +820,9 @@
 
     root.addEventListener(DAY_EVENT, function (event) {
       var detail = /** @type {CustomEvent} */ (event).detail;
-      showDay(map, detail && detail.day);
+      // In hourly mode the timeline owns the dots and fronts.
+      if (isHourly(map)) showOutlines(map, detail && detail.day);
+      else showDay(map, detail && detail.day);
     });
     // For the browser test (tests/e2e/test_storm_map.py) and the console.
     self.pwaStormMap = map;
@@ -759,6 +849,10 @@
     climateColour: climateColour,
     addLayers: addLayers,
     showDay: showDay,
+    showOutlines: showOutlines,
+    snapshotFilter: snapshotFilter,
+    showHour: showHour,
+    isHourly: isHourly,
     hideBasemapLabels: hideBasemapLabels,
     setFade: setFade,
     setRegions: setRegions,

@@ -17,7 +17,11 @@
  *     coloured by kind off the light surface, the later snapshots stronger;
  *   - the climate bands sit under the borders and dots, a fill and a line
  *     tinted by band off the light surface, their names above the dots,
- *     and a payload without them draws none.
+ *     and a payload without them draws none;
+ *   - SNOW-1693's hourly mode: showHour fills the hour's source, hides the
+ *     daily dots and shows one front snapshot (none before the first); a day
+ *     event then refilters only the outlines and labels; daily mode is as
+ *     before; a style reload keeps the hour.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,6 +115,7 @@ describe('storm_map', () => {
       'storm-climate-line',
       'storm-border',
       'storm-dots',
+      'storm-dots-hour',
       'storm-climate-label',
       'storm-front-casing',
       'storm-front',
@@ -122,7 +127,7 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(11); // added once, with the fade
+    expect(map.layers).toHaveLength(12); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -342,5 +347,88 @@ describe('storm_map', () => {
     const map = core.init(document);
     document.querySelector('[data-storm-map-reset]').dispatchEvent(new MouseEvent('click'));
     expect(map.camera).toEqual([['fitBounds', BOUNDS, { padding: core.FIT_PADDING }]]);
+  });
+
+  describe('hour by hour', () => {
+    const HOUR = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [8, 46.5] },
+          properties: { band: 'snow-2', cm: 6.5 },
+        },
+      ],
+    };
+    const AT = '2026-12-11T12:00:00+00:00';
+
+    it('adds the hour layer hidden, painted as the daily dots', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      const hour = layer(map, 'storm-dots-hour');
+      expect(hour.layout).toEqual({ 'circle-sort-key': ['get', 'cm'], visibility: 'none' });
+      expect(hour.paint).toEqual(layer(map, 'storm-dots').paint);
+      expect(map.sources['storm-dots-hour'].data).toEqual({ type: 'FeatureCollection', features: [] });
+      expect(core.isHourly(map)).toBe(false);
+    });
+
+    it('sets the hour source, hides the daily dots and shows one snapshot', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT);
+      expect(core.isHourly(map)).toBe(true);
+      expect(map.sources['storm-dots-hour'].data).toBe(HOUR);
+      expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('visible');
+      expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], AT]);
+      expect(map.filters['storm-front-casing']).toEqual(['==', ['get', 'at'], AT]);
+    });
+
+    it('draws no front before the first snapshot', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, null);
+      expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], '']);
+    });
+
+    it('refilters only the outlines and labels on a day event in hourly mode', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT);
+      root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+      const day1 = ['==', ['get', 'day'], DAYS[1]];
+      expect(map.filters['storm-outline']).toEqual(['all', ['==', ['get', 'kind'], 'outline'], day1]);
+      expect(map.filters['storm-outline-label']).toEqual(['all', ['==', ['get', 'kind'], 'label'], day1]);
+      expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
+      expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], AT]);
+      expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');
+    });
+
+    it('leaves daily mode as it was', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+      expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[1]]);
+      expect(map.filters['storm-front']).toEqual(['==', ['get', 'day'], DAYS[1]]);
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('none');
+    });
+
+    it('keeps the hour through a style reload, and one asked before the style', () => {
+      const map = core.init(document);
+      core.showHour(map, HOUR, AT); // before the style: kept for style.load
+      map.fire('style.load');
+      expect(map.sources['storm-dots-hour'].data).toBe(HOUR);
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('visible');
+      // A new style drops every source and layer; style.load draws them again.
+      map.layers = [];
+      map.sources = {};
+      map.layout = {};
+      map.filters = {};
+      map.fire('style.load');
+      expect(map.sources['storm-dots-hour'].data).toBe(HOUR);
+      expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');
+      expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('visible');
+      expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], AT]);
+    });
   });
 });
