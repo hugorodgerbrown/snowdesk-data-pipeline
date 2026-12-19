@@ -20,7 +20,8 @@ winter basemap (SNOW-1665), drawn by static/js/storm_map.js. It loads the
 beyond-Switzerland scripts the resort page's map card does, and
 explorer_core.js for collapseAttribution. On the latest complete run it
 loads static/js/storm_timeline.js too, which plays the map hour by hour
-(SNOW-1693; see _weather_map.html).
+(SNOW-1693; see _weather_map.html), and static/js/storm_wind.js, behind the
+Wind switch (SNOW-1695).
 
 Under the map, the week's snowfall: one table, a row per climate band,
 always Northern, Inner and Southern Alps in that order, a symbol per day
@@ -163,5 +164,6 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
     <script defer src="{% static 'js/storm_days.js' %}"></script>
     {% if timeline %}
         <script defer src="{% static 'js/storm_timeline.js' %}"></script>
+        <script defer src="{% static 'js/storm_wind.js' %}"></script>
     {% endif %}
 {% endblock extra_js %}

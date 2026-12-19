@@ -432,6 +432,30 @@ describe('storm_timeline', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('dispatches the hour event with its index and ISO hour', async () => {
+    const heard = [];
+    const listener = (event) => heard.push(event.detail);
+    document.addEventListener(timeline.HOUR_EVENT, listener);
+    await controller.scrub(30);
+    click(tab('2026-12-12'));
+    document.removeEventListener(timeline.HOUR_EVENT, listener);
+    expect(timeline.HOUR_EVENT).toBe('storm-timeline:hour');
+    expect(heard).toEqual([
+      { index: 30, hour: TIMES[30] },
+      { index: LAST, hour: TIMES[LAST] },
+    ]);
+  });
+
+  it('dispatches no hour event on a day change in daily mode', () => {
+    const heard = [];
+    const listener = (event) => heard.push(event.detail);
+    document.addEventListener(timeline.HOUR_EVENT, listener);
+    click(tab('2026-12-12'));
+    document.removeEventListener(timeline.HOUR_EVENT, listener);
+    expect(controller.state().mode).toBe('daily');
+    expect(heard).toEqual([]);
+  });
+
   it("hands each hour's wash to the map", async () => {
     await controller.scrub(5);
     expect(washDrawn()).toEqual([]);

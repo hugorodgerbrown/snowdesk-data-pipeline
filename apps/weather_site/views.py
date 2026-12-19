@@ -27,6 +27,10 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   grid point's rolling 24-hour snowfall at every hour of the run, gzipped.
   404 unless ``?run=`` is still the latest complete run and enough points
   hold its hours, so a page left open past a newer run falls back to days.
+* ``weather_wind`` — the Wind switch's JSON (``services/wind.py``,
+  SNOW-1695): each grid point's 700 hPa wind as u/v at every hour of the
+  run, gzipped, fetched by ``static/js/storm_wind.js`` only when the switch
+  is first turned on. Guarded as ``weather_hours`` is.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff only: anyone else gets the not-found page, so the page does not
@@ -52,6 +56,7 @@ from apps.weather.models import Front
 from apps.weather_site.services import map_layers, narrative, snowfall
 from apps.weather_site.services.hours import hours_payload, is_covered
 from apps.weather_site.services.story import Story, cached_story, latest_complete_run
+from apps.weather_site.services.wind import wind_payload
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +134,9 @@ def _map_context(
         (its JSON, for this run), ``band_scale`` (the bands' thresholds,
         for its script), ``timeline_days`` (each day's label, by ISO
         date), ``timeline_last`` (its last hour's index) and
-        ``timeline_hour`` (the shown day's 23:00, where it opens).
+        ``timeline_hour`` (the shown day's 23:00, where it opens); and
+        ``wind_url``, the Wind switch's JSON for this run (SNOW-1695),
+        empty unless the timeline is shown.
 
     """
     fronts = _run_fronts(story)
@@ -177,6 +184,11 @@ def _map_context(
         },
         "timeline_last": len(story.days) * 24 - 1,
         "timeline_hour": (story.days.index(day) * 24 + 23 if day in story.days else 23),
+        "wind_url": (
+            f"{reverse('weather_wind')}?run={story.run.isoformat()}"
+            if latest and story.run
+            else ""
+        ),
     }
 
 
@@ -248,6 +260,34 @@ def weather_hours(request: HttpRequest) -> JsonResponse:
     if run is None or run != latest_complete_run():
         raise Http404
     payload = hours_payload(run)
+    if payload is None:
+        raise Http404
+    return JsonResponse(payload)
+
+
+@gzip_page
+@require_GET
+def weather_wind(request: HttpRequest) -> JsonResponse:
+    """Serve the latest complete run's hour-by-hour wind, for the Wind switch.
+
+    Args:
+        request: The incoming request; ``?run=`` names the page's run.
+
+    Returns:
+        The ``services/wind.py`` payload as JSON, gzipped when the client
+        accepts it.
+
+    Raises:
+        Http404: The reader is not staff; ``?run=`` is missing or not a
+            date; the run is no longer the latest complete one; or too few
+            grid points hold its hours.
+
+    """
+    _require_staff(request)
+    run = _date(request, "run")
+    if run is None or run != latest_complete_run():
+        raise Http404
+    payload = wind_payload(run)
     if payload is None:
         raise Http404
     return JsonResponse(payload)

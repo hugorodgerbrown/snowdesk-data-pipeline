@@ -50,14 +50,23 @@ colours each hour's dots by the thresholds in #storm-timeline-bands
 day", the map as the day tabs leave it. The day tabs stay above the map as
 quick jumps (Hugo, 19 Dec 2026).
 
+With the timeline, a Wind switch under it (includes/_switch.html, off by
+default; SNOW-1695): static/js/storm_wind.js fetches data-wind-url the first
+time it is turned on and draws particles flowing with the 3,000 m wind of
+the timeline's hour (before the timeline is used, the shown day's 12:00 UTC)
+on the canvas over the map, between the MapLibre canvas and the wind arrows,
+pointer-events-none so the map still pans, zooms and takes taps. Its words
+are the data-string-* attributes; the canvas is rendered hidden and only
+with the timeline.
+
 Context: map_day, map_run, map_days ({day, storm, selected, title, wind,
 wind_arrows, fronts}), map_layers ({dots, outlines, fronts, bounds}), map_borders (the
 L4 borders, one FeatureCollection, always drawn), map_climate_bands (the
 climate bands' areas and label points, one FeatureCollection, always drawn),
 climate_key (map_layers.ClimateKey: band, name, fill, stroke), map_style_url,
 page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
-(each day's "D j M" label by ISO date), timeline_last, timeline_hour, and
-beyond_switzerland_context's keys.
+(each day's "D j M" label by ISO date), timeline_last, timeline_hour,
+wind_url, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div class="flex flex-wrap items-end justify-between gap-3 px-1">
@@ -132,6 +141,16 @@ beyond_switzerland_context's keys.
 >
     {# h-full w-full: MapLibre sets position: relative on its container, which cancels inset-0. #}
     <div class="absolute inset-0 h-full w-full" data-storm-map-canvas></div>
+    {% if timeline %}
+        {# The Wind switch's particles (SNOW-1695): over the tiles and dots, under the arrows, never in the way of a tap. #}
+        <canvas
+            class="absolute inset-0 z-[1] size-full pointer-events-none"
+            aria-hidden="true"
+            data-storm-wind-canvas
+            data-testid="storm-wind-canvas"
+            hidden
+        ></canvas>
+    {% endif %}
     <svg class="absolute inset-0 z-[1] size-full pointer-events-none" aria-hidden="true" data-testid="wind-overlay">
         {% for entry in map_days %}
             <g
@@ -246,6 +265,23 @@ beyond_switzerland_context's keys.
             {% blocktrans with day=map_day|date:"D j M" %}{{ day }}, whole day{% endblocktrans %}
         </output>
         <span class="sr-only" aria-live="polite" data-storm-timeline-status></span>
+    </div>
+    {% trans "Particles follow the 3,000 m wind, faster and brighter where it is stronger" as wind_on %}
+    {% trans "Wind off" as wind_off %}
+    {% trans "Wind not available" as wind_unavailable %}
+    <div
+        class="flex flex-wrap items-center gap-2 px-1"
+        data-storm-wind
+        data-wind-url="{{ wind_url }}"
+        data-string-on="{{ wind_on }}"
+        data-string-off="{{ wind_off }}"
+        data-string-unavailable="{{ wind_unavailable }}"
+        data-testid="storm-wind"
+    >
+        {% include "includes/_switch.html" with id="storm-wind-switch" only %}
+        <label for="storm-wind-switch" class="text-meta text-text-2">{% trans "Wind" %}</label>
+        <span class="text-meta text-text-3" data-storm-wind-note data-testid="storm-wind-note"></span>
+        <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
     </div>
     {{ band_scale|json_script:"storm-timeline-bands" }}
     {{ timeline_days|json_script:"storm-timeline-days" }}

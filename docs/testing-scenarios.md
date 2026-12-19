@@ -1641,7 +1641,8 @@ It needs a storm grid run: `generate_storm_grid --commit` once, then
 
 **Goal**: Verify the storm map (SNOW-1665) is MapLibre on the swisstopo
 winter map, with pan and zoom, that switching days changes only the
-dots and the wind, and that the timeline (SNOW-1693) plays it hour by hour.
+dots and the wind, that the timeline (SNOW-1693) plays it hour by hour,
+and that the Wind switch (SNOW-1695) draws the 3,000 m wind as particles.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
@@ -1660,6 +1661,11 @@ dots and the wind, and that the timeline (SNOW-1693) plays it hour by hour.
 | 13 | Turn on reduced motion on the device and reload | There is no Play button; the scrubber and the day tabs still work |
 | 14 | Open an earlier forecast with the "Forecast from" arrow | No timeline; the page works by day as before |
 | 15 | Leave the page open until a newer forecast lands, then press Play | The timeline's controls turn off and say the hours are not available; the day tabs still work |
+| 16 | On a latest forecast where the timeline shows (staging holds no hours, so it shows no Wind switch), find the Wind switch under the timeline | It is off. Turn it on: particles flow over the map with the 3,000 m wind of the shown day's 12:00 UTC; they move faster and look brighter where the wind is stronger. The wind line and edge arrows stay |
+| 17 | Drag the scrubber, or press Play | The particles change with each hour. Tap another day tab: they show that day's 23:00 |
+| 18 | With Wind on, drag, pinch and tap the map | The map pans, zooms and takes taps as before; the particles never get in the way. When it stops, the particles reappear over the right places with no smear |
+| 19 | Turn on reduced motion on the device, reload, and turn Wind on | Nothing moves: still wind streaks are drawn for the shown hour. They change when you scrub, and redraw over the right places after a pan or zoom |
+| 20 | Turn Wind off | The particles or streaks go; the map is as it was |
 
 ---
 
