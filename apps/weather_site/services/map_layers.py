@@ -6,8 +6,9 @@ The storm page draws a MapLibre map on swisstopo's winter basemap
 what goes on it, as GeoJSON the page embeds with ``json_script``:
 
 - ``dots`` — every grid point on every day of the run, one feature per
-  point and day, carrying the day and its snow band. The page filters
-  the dots layer by day, so a day switch fetches nothing.
+  point and day, carrying the day, its snow band and whether it rains
+  there (``rain``, SNOW-1697: the page rings it). The page filters the
+  dots layer by day, so a day switch fetches nothing.
 - ``outlines`` — the outline of each region where a storm brings a resort
   20 cm, and a label point at its northern edge, once per day of that
   storm, so the page shows a region only on its storm's days.
@@ -163,7 +164,8 @@ def dots(story: Story) -> dict[str, Any]:
     """Return every grid point on every day as one FeatureCollection.
 
     Each feature is a Point with ``day`` (ISO date), ``band`` (a token
-    from ``band_for``) and ``cm`` (the new snow, 0 with no reading). Within
+    from ``band_for``), ``cm`` (the new snow, 0 with no reading) and
+    ``rain`` (whether the day rains at the point, ``Story.rain``). Within
     a day the snowier dots come last, so MapLibre draws them on top.
 
     Args:
@@ -176,6 +178,7 @@ def dots(story: Story) -> dict[str, Any]:
     features: list[dict[str, Any]] = []
     for day in story.days:
         snow = story.snow.get(day, {})
+        raining = story.rain.get(day, set())
         drawn = sorted(
             ((snow.get(pk) or 0.0, pk, point) for pk, point in story.points.items()),
             key=lambda item: (item[0], item[1]),
@@ -193,6 +196,7 @@ def dots(story: Story) -> dict[str, Any]:
                         "day": iso,
                         "band": band_for(snow.get(pk)),
                         "cm": round(cm, 1),
+                        "rain": pk in raining,
                     },
                 }
             )

@@ -8,6 +8,9 @@ point outside every region is in none; the share of points at the storm
 threshold; a storm falls on a band only through its own countries' points
 on its own days (SNOW-1694: a storm lists every country it covers), and is
 one storm however many bands it falls on; under a new cache key.
+SNOW-1697: one rain rule, ``rains``, fills ``Story.rain`` (each day's
+raining points, whatever their snow or band) and the band's rain share,
+which leaves out a point with no freezing level; under cache key v6.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from apps.weather_site.services.story import (
     load_story,
     prevailing_wind,
     quantile,
+    rains,
     summarise_day,
 )
 from tests.weather_site.conftest import OUTSIDE, RUN, BuildRun, storm
@@ -79,6 +83,20 @@ def test_downwind_is_where_it_blows_to() -> None:
     assert Wind(direction_deg=90.0, speed_kmh=60.0).downwind_deg == 270.0
 
 
+def test_rains_needs_1_mm_and_the_freezing_level_above_the_point() -> None:
+    """The one rule (SNOW-1697): a level exactly at the point is not rain."""
+    assert rains(1.0, 2251.0, 2250.0) is True
+    assert rains(0.99, 2600.0, 2250.0) is False
+    assert rains(4.0, 2250.0, 2250.0) is False
+    assert rains(4.0, 2000.0, 2250.0) is False
+
+
+def test_rains_is_not_judged_without_both_readings() -> None:
+    """A missing rain or freezing-level figure gives no verdict."""
+    assert rains(None, 2600.0, 2250.0) is None
+    assert rains(4.0, None, 2250.0) is None
+
+
 @pytest.mark.django_db
 class TestLoadStory:
     """load_story: which run, and what is summarised."""
@@ -87,6 +105,7 @@ class TestLoadStory:
         """With no grid records, there is no run and nothing to tell."""
         story = load_story()
         assert (story.run, story.bands, story.runs) == (None, [], [])
+        assert story.rain == {}
         assert story.opening_day() is None
 
     def test_defaults_to_the_latest_complete_run(self, build_run: BuildRun) -> None:
@@ -139,6 +158,28 @@ class TestLoadStory:
         """1 mm or more, with the freezing level over 2,250 m, is rain."""
         build_run({1: [0.0, 0.0]}, freezing={1: 2400.0}, rain={1: 4.0})
         assert _band(load_story(RUN), NORTH).days[1].rain_share == 1.0
+
+    def test_rain_holds_each_days_raining_points(self, build_run: BuildRun) -> None:
+        """Rain with snow, rain alone and rain outside every band all count."""
+        snowy, dry = build_run(
+            {1: [12.0, None], 2: [0.0, 0.0]}, freezing={1: 2600.0}, rain={1: 3.0}
+        )
+        (outside,) = build_run(
+            {1: [0.0]}, band=OUTSIDE, freezing={1: 2600.0}, rain={1: 3.0}
+        )
+        story = load_story(RUN)
+        assert story.rain == {FRIDAY: {snowy.pk, dry.pk, outside.pk}}
+        assert story.snow[FRIDAY] == {snowy.pk: 12.0, outside.pk: 0.0}
+
+    def test_no_freezing_level_is_no_rain_and_out_of_the_share(
+        self, build_run: BuildRun
+    ) -> None:
+        """A wet point with no freezing level is neither raining nor dry."""
+        build_run({1: [0.0]}, freezing={1: None}, rain={1: 5.0})
+        build_run({1: [0.0]}, freezing={1: 2600.0}, rain={1: 5.0})
+        story = load_story(RUN)
+        assert len(story.rain[FRIDAY]) == 1
+        assert _band(story, NORTH).days[1].rain_share == 1.0
 
     def test_missing_values_are_left_out(self, build_run: BuildRun) -> None:
         """A None figure is skipped, not read as zero."""
@@ -406,10 +447,10 @@ class TestCachedStory:
         assert first.run == second.run == RUN
         assert second.snow == first.snow
 
-    def test_the_key_is_version_five(
+    def test_the_key_is_version_six(
         self, build_run: BuildRun, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A story pickled before a storm's countries is never read (SNOW-1694)."""
+        """A story pickled before ``Story.rain`` is never read (SNOW-1697)."""
         build_run({1: [5.0] * 2})
         keys: list[str] = []
 
@@ -425,7 +466,7 @@ class TestCachedStory:
 
         monkeypatch.setattr(story_module, "cache", Recording())
         cached_story(RUN)
-        assert keys and keys[0].startswith("weather-story:v5:")
+        assert keys and keys[0].startswith("weather-story:v6:")
 
     def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
         """A fetch adding records, or a detector run, changes the story."""

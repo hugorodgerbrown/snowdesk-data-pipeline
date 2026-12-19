@@ -5,7 +5,7 @@ The snow bands, every day's dots, ring simplification, the cached
 borders, the storm outlines and their labels, the bounds of the drawn
 points, the screen-space wind arrows, the fronts' lines and each
 day's summary of them (SNOW-1676, Beta), and the climate bands' areas and
-label points.
+label points. SNOW-1697: each dot says whether its day rains there.
 """
 
 from __future__ import annotations
@@ -97,6 +97,25 @@ def test_dots_are_one_point_per_grid_point_and_day() -> None:
     saturday = [f for f in features if f["properties"]["day"] == "2026-12-12"]
     assert [f["properties"]["band"] for f in saturday] == [map_layers.DRY_KEY, "snow-2"]
     assert saturday[1]["geometry"]["coordinates"] == [8.6123, 46.6]
+
+
+def test_dots_carry_rain() -> None:
+    """A dot's ``rain`` is whether its day rains at its point, snow or not."""
+    story = _story()
+    story.rain = {DAY: {1, 2}}
+    features = map_layers.dots(story)["features"]
+    rain = {
+        (f["properties"]["day"], f["geometry"]["coordinates"][0]): f["properties"][
+            "rain"
+        ]
+        for f in features
+    }
+    assert rain == {
+        ("2026-12-11", 8.5): True,
+        ("2026-12-11", 8.6123): True,
+        ("2026-12-12", 8.5): False,
+        ("2026-12-12", 8.6123): False,
+    }
 
 
 def test_no_points_no_dots() -> None:
