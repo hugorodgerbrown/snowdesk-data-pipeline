@@ -43,6 +43,15 @@
  * module as `storm-days:shown`: the scrubber jumps to that day's 23:00,
  * where the dots equal that day's total.
  *
+ * ## The hour event (SNOW-1695)
+ *
+ * Every hour drawn in hourly mode dispatches HOUR_EVENT on the document,
+ * `detail` `{index, hour}` (the hour's index and its ISO-8601 UTC time),
+ * while playing, scrubbing or on a day jump, so the Wind switch
+ * (storm_wind.js) draws that hour's wind. Daily mode dispatches nothing: a
+ * day tab there moves the scrubber to 23:00 but the map still shows the
+ * whole day.
+ *
  * ## Playback
  *
  * Play steps one hour every HOUR_MS on requestAnimationFrame and stops on
@@ -70,7 +79,7 @@
  *
  * ## Exports (frozen `self.pwaStormTimeline`)
  *
- *   HOUR_MS, SHOWN_EVENT, WASH_START
+ *   HOUR_MS, SHOWN_EVENT, HOUR_EVENT, WASH_START
  *   interpolate(template, values)  → `%(name)s` placeholders filled by name
  *   bandFor(hundredths, scale)     → a band token, as map_layers.band_for
  *   hourFeatures(payload, index, scale) → the hour's dots, snowier last
@@ -92,6 +101,9 @@
 
   /** The event storm_days.js dispatches after a reader shows a day. */
   var SHOWN_EVENT = 'storm-days:shown';
+
+  /** The event dispatched on the document for each hour drawn in hourly mode. */
+  var HOUR_EVENT = 'storm-timeline:hour';
 
   /**
    * The share of the front detector's threshold where the wash starts: a
@@ -423,6 +435,7 @@
       scrubber.value = String(index);
       if (mode !== 'hourly' || !hours) return;
       var hourIso = hours.times[index];
+      doc.dispatchEvent(new CustomEvent(HOUR_EVENT, { detail: { index: index, hour: hourIso } }));
       var core = /** @type {any} */ (self).pwaStormMapCore;
       var map = /** @type {any} */ (self).pwaStormMap;
       if (core && map) {
@@ -572,6 +585,7 @@
   self.pwaStormTimeline = Object.freeze({
     HOUR_MS: HOUR_MS,
     SHOWN_EVENT: SHOWN_EVENT,
+    HOUR_EVENT: HOUR_EVENT,
     WASH_START: WASH_START,
     interpolate: interpolate,
     bandFor: bandFor,
