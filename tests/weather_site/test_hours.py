@@ -116,7 +116,7 @@ class TestPayload:
         _row([0.25] * WEEK, point=first)
         payload = hours.hours_payload(RUN)
         assert payload is not None
-        assert set(payload) == {"run", "times", "points", "snow"}
+        assert set(payload) == {"run", "times", "snapshots", "points", "snow"}
         assert payload["run"] == "2026-12-10"
         assert len(payload["times"]) == WEEK
         assert payload["times"][0] == "2026-12-10T00:00:00+00:00"
@@ -125,6 +125,11 @@ class TestPayload:
         assert [series[0] for series in payload["snow"]] == [25, 50]
         assert all(len(series) == WEEK for series in payload["snow"])
         assert all(isinstance(cm, int) for cm in payload["snow"][0])
+        # Every time the front detector ends a 6-hour snapshot on, empty or not.
+        assert payload["snapshots"][0] == "2026-12-10T06:00:00+00:00"
+        assert payload["snapshots"][1] == "2026-12-10T12:00:00+00:00"
+        assert payload["snapshots"][-1] == "2026-12-16T18:00:00+00:00"
+        assert len(payload["snapshots"]) == WEEK // 6 - 1
 
 
 @pytest.mark.django_db

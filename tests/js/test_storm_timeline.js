@@ -12,7 +12,9 @@
  *   - a day tab, a snowfall table heading and Back each jump to that day's
  *     23:00 and update the heading, tabs, table and address bar;
  *   - reduced motion hides Play and cancels the loop; a hidden tab pauses;
- *   - latestSnapshotAt, including before the first snapshot; the first
+ *   - latestSnapshotAt, including before the first snapshot, and an empty
+ *     detector snapshot clearing the front; a scrub waiting on the fetch
+ *     dropped once the reader picks a day; the first
  *     day's "since 00:00 UTC" label; the hour's dots snowier last, in the
  *     bands map_layers.band_for gives;
  *   - a 404 or a failed fetch disables the controls, and the day tabs
@@ -267,6 +269,39 @@ describe('storm_timeline', () => {
     expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
     await controller.scrub(40);
     expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[1]]);
+  });
+
+  it("clears a front at a later snapshot the detector found empty", async () => {
+    // The detector ended snapshots every 6 h; only 06:00 and next day's 12:00 found fronts.
+    const cadence = TIMES.filter((at, n) => n >= 6 && n % 6 === 0);
+    fetchMock.mockImplementation(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ ...HOURS, snapshots: cadence }),
+    }));
+    await controller.scrub(6);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
+    await controller.scrub(13);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], TIMES[12]]);
+    expect(map.filters['storm-front']).not.toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
+    await controller.scrub(40);
+    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[1]]);
+  });
+
+  it('drops a scrub still waiting on the hours once the reader picks a day', async () => {
+    let answer;
+    fetchMock.mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve({ ok: true, status: 200, json: async () => HOURS }))),
+    );
+    range().value = '30';
+    range().dispatchEvent(new Event('input'));
+    click(tab('2026-12-12'));
+    answer();
+    await flush();
+    await flush();
+    expect(current()).toBe('2026-12-12');
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
+    expect(controller.state().mode).toBe('daily');
   });
 
   it('shows the next day once when the hour crosses midnight', async () => {

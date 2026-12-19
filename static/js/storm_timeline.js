@@ -85,7 +85,7 @@
 
   /**
    * @typedef {{dry_below: number, dry: string, bands: Array<{high: ?number, key: string}>}} BandScale
-   * @typedef {{run: string, times: string[], points: number[][], snow: number[][]}} Hours
+   * @typedef {{run: string, times: string[], snapshots?: string[], points: number[][], snow: number[][]}} Hours
    * @typedef {{play: string, pause: string, hour: string, since: string,
    *     wholeDay: string, unavailable: string}} Strings
    */
@@ -297,6 +297,9 @@
     var frame = null;
     /** @type {?number} */
     var since = null;
+    // Bumped when the reader picks a day, so a Play or scrub still waiting
+    // on the hours request is dropped rather than undoing that pick.
+    var generation = 0;
     var shownDay =
       (mapRoot && mapRoot.getAttribute('data-shown-day')) ||
       dayKeys[Math.floor(index / DAY_HOURS)] ||
@@ -347,6 +350,9 @@
           })
           .then(function (payload) {
             hours = /** @type {Hours} */ (payload);
+            // The detector's snapshot times, empty ones included, so a
+            // front clears once a later snapshot finds none.
+            if (hours && Array.isArray(hours.snapshots)) snapshots = hours.snapshots;
             return true;
           })
           .catch(function () {
@@ -417,8 +423,9 @@
     /** @returns {Promise<void>} once playing, or refused */
     function start() {
       if (reduced() || failed) return Promise.resolve();
+      var asked = generation;
       return load().then(function (ok) {
-        if (!ok || reduced() || playing) return;
+        if (!ok || reduced() || playing || asked !== generation) return;
         if (mode === 'daily') {
           mode = 'hourly';
           index = Math.max(0, dayKeys.indexOf(shownDay)) * DAY_HOURS;
@@ -438,8 +445,9 @@
      * @returns {Promise<void>} once the hour is drawn
      */
     function scrub(hour) {
+      var asked = generation;
       return load().then(function (ok) {
-        if (!ok) return;
+        if (!ok || asked !== generation) return;
         mode = 'hourly';
         setHour(hour);
       });
@@ -462,6 +470,7 @@
       var day = detail && detail.day;
       var at = dayKeys.indexOf(day);
       if (at < 0) return;
+      generation += 1;
       shownDay = day;
       if (mode === 'hourly') {
         pause();

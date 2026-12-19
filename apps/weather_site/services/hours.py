@@ -37,10 +37,12 @@ import datetime as dt
 import logging
 from typing import Any
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, Max
 
 from apps.weather.models import GridHourly, GridPoint
+from apps.weather.services.front_detection import snapshot_times
 from apps.weather_site.services.map_layers import COORD_DECIMALS
 from apps.weather_site.services.story import COMPLETE_SHARE, DAYS
 
@@ -54,7 +56,7 @@ WINDOW_HOURS = 24
 HOURS_CACHE_SECONDS = 60 * 60 * 24
 
 # Bumped whenever the payload's shape changes, so an old one is never read.
-CACHE_VERSION = "weather-hours:v1"
+CACHE_VERSION = "weather-hours:v2"
 
 
 def time_axis(run: dt.date) -> list[dt.datetime]:
@@ -175,7 +177,11 @@ def build_payload(run: dt.date) -> dict[str, Any]:
         run: The run's UTC day.
 
     Returns:
-        ``{"run", "times", "points", "snow"}``, points in grid-point order.
+        ``{"run", "times", "snapshots", "points", "snow"}``, points in
+        grid-point order. ``snapshots`` are every time the front detector
+        ends a snapshot on (``front_detection.snapshot_times``), empty ones
+        included, so the timeline clears a front once a later snapshot
+        finds none.
 
     """
     axis_times = time_axis(run)
@@ -201,6 +207,10 @@ def build_payload(run: dt.date) -> dict[str, Any]:
     return {
         "run": run.isoformat(),
         "times": [when.isoformat() for when in axis_times],
+        "snapshots": [
+            when.isoformat()
+            for when in snapshot_times(axis_times, run, settings.FRONT_STEP_HOURS)
+        ],
         "points": points,
         "snow": snow,
     }
