@@ -22,7 +22,20 @@ is used, built here from each grid point's ``GridHourly`` row (SNOW-1691):
   where it warms and blue where it cools. 0 where either end is missing
   and for the first ``FRONT_STEP_HOURS`` hours, which have no earlier one;
 * ``delta_tenths`` — ``FRONT_DELTA_C`` in tenths of a °C, so the page
-  scales the wash by the detector's own threshold.
+  scales the wash by the detector's own threshold;
+* ``rain`` — per point, one ``"0"``/``"1"`` character per axis hour: whether
+  the same rolling 24-hour window as ``snow`` counts as rain at the point's
+  own elevation (SNOW-1697), by ``story.rains``, the day's own rule. The
+  page rings a raining dot.
+
+**Rain is the day's rule over the snow's window.** Each hour's rain is its
+precipitation less its snow's water (``forecast_record.hour_rain_mm``); a
+window's rain and lowest freezing level come from
+``forecast_record.window_rain``, as a day's record's do, so the 23:00
+verdict is the day's ``Story.rain`` at every point with hours. A missing
+precipitation hour adds nothing, a missing freezing level is left out of
+the minimum, and a window with no freezing level at all is not rain. A low
+reading drops out of the window 24 hours later, across midnight too.
 
 **The wash is the detector's own change.** Each hour's values come from
 ``front_detection.temperature_changes`` and ``front_detection.smooth`` at
@@ -58,6 +71,7 @@ from django.core.cache import cache
 from django.db.models import Count, Max
 
 from apps.weather.models import GridHourly, GridPoint
+from apps.weather.services.forecast_record import hour_rain_mm, window_rain
 from apps.weather.services.front_detection import (
     PointHour,
     smooth,
@@ -66,7 +80,7 @@ from apps.weather.services.front_detection import (
 )
 from apps.weather.services.storm_detection import grid_adjacency, load_grid
 from apps.weather_site.services.map_layers import COORD_DECIMALS
-from apps.weather_site.services.story import COMPLETE_SHARE, DAYS
+from apps.weather_site.services.story import COMPLETE_SHARE, DAYS, rains
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +92,7 @@ WINDOW_HOURS = 24
 HOURS_CACHE_SECONDS = 60 * 60 * 24
 
 # Bumped whenever the payload's shape changes, so an old one is never read.
-CACHE_VERSION = "weather-hours:v3"
+CACHE_VERSION = "weather-hours:v4"
 
 
 def time_axis(run: dt.date) -> list[dt.datetime]:
@@ -231,6 +245,45 @@ def rolling_hundredths(values: list[float]) -> list[int]:
     return found
 
 
+def rolling_rain(
+    precipitation: list[float | None],
+    snowfall: list[float],
+    freezing: list[float | None],
+    elevation_m: float,
+) -> str:
+    """Return whether each hour's window counts as rain at a point (SNOW-1697).
+
+    The window is ``rolling_hundredths``'s: the hour and the
+    ``WINDOW_HOURS - 1`` before it, or since the axis's first hour. Its rain
+    and lowest freezing level are ``window_rain``'s, and the verdict
+    ``story.rains``', so a window that is one UTC day agrees with the day.
+
+    Args:
+        precipitation: The point's precipitation per axis hour, in mm,
+            None where missing.
+        snowfall: Its snowfall per axis hour, in cm, 0 where missing.
+        freezing: Its freezing level per axis hour, in metres, None where
+            missing.
+        elevation_m: The point's own elevation.
+
+    Returns:
+        One character per axis hour: ``"1"`` where the window rains,
+        ``"0"`` where it does not or cannot be judged.
+
+    """
+    rain = [
+        hour_rain_mm(mm, cm) for mm, cm in zip(precipitation, snowfall, strict=True)
+    ]
+    found = []
+    for index in range(len(rain)):
+        start = max(0, index - WINDOW_HOURS + 1)
+        rain_mm, level = window_rain(
+            rain[start : index + 1], freezing[start : index + 1]
+        )
+        found.append("1" if rains(rain_mm, level, elevation_m) else "0")
+    return "".join(found)
+
+
 def _coverage(run: dt.date) -> tuple[int, dt.datetime | None] | None:
     """Return the run's row count and newest change, or None under the bar.
 
@@ -273,20 +326,22 @@ def is_covered(run: dt.date) -> bool:
 def build_payload(run: dt.date) -> dict[str, Any]:
     """Build the run's hours payload from its ``GridHourly`` rows.
 
-    Reads only each row's point, coordinates, times, snowfall and 850 hPa
-    temperature, not its other variables.
+    Reads only each row's point, its coordinates and elevation, and its
+    times, snowfall, precipitation, freezing level and 850 hPa temperature,
+    not its other variables.
 
     Args:
         run: The run's UTC day.
 
     Returns:
         ``{"run", "times", "snapshots", "points", "snow", "warming",
-        "delta_tenths"}``, points in grid-point order. ``snapshots`` are
+        "delta_tenths", "rain"}``, points in grid-point order. ``snapshots`` are
         every time the front detector ends a snapshot on
         (``front_detection.snapshot_times``), empty ones included, so the
         timeline clears a front once a later snapshot finds none.
         ``warming`` is aligned to ``points`` (see ``warming_tenths``), and
-        ``delta_tenths`` is ``FRONT_DELTA_C`` in tenths of a °C.
+        ``delta_tenths`` is ``FRONT_DELTA_C`` in tenths of a °C. ``rain``
+        is aligned to ``points`` too (see ``rolling_rain``).
 
     """
     axis_times = time_axis(run)
@@ -298,21 +353,43 @@ def build_payload(run: dt.date) -> dict[str, Any]:
             "grid_point_id",
             "grid_point__longitude",
             "grid_point__latitude",
+            "grid_point__elevation_m",
             "hours__time",
             "hours__snowfall",
             "hours__temperature_850hpa",
+            "hours__precipitation",
+            "hours__freezing_level_height",
         )
     )
     points: list[list[float]] = []
     snow: list[list[int]] = []
     order: list[int] = []
+    rain: list[str] = []
     temperatures: dict[int, list[float | None]] = {}
-    for pk, lon, lat, times, snowfall, temperature in rows:
+    for (
+        pk,
+        lon,
+        lat,
+        elevation,
+        times,
+        snowfall,
+        temperature,
+        precipitation,
+        freezing,
+    ) in rows:
         values = _aligned(times, snowfall, axis)
         if values is None:
             continue
         points.append([round(lon, COORD_DECIMALS), round(lat, COORD_DECIMALS)])
         snow.append(rolling_hundredths(values))
+        rain.append(
+            rolling_rain(
+                _aligned_or_none(times, precipitation, axis),
+                values,
+                _aligned_or_none(times, freezing, axis),
+                elevation,
+            )
+        )
         order.append(pk)
         temperatures[pk] = _aligned_or_none(times, temperature, axis)
     return {
@@ -326,6 +403,7 @@ def build_payload(run: dt.date) -> dict[str, Any]:
         "snow": snow,
         "warming": warming_tenths(axis_times, temperatures, order),
         "delta_tenths": round(settings.FRONT_DELTA_C * 10),
+        "rain": rain,
     }
 
 

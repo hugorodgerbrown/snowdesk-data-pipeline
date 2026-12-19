@@ -8,6 +8,10 @@ point without the run's hours left out, nothing under the coverage bar or
 for an older run, and the payload's shape, order and cache. The 850 hPa
 ``warming`` wash (SNOW-1696): the detector's own smoothed change, by grid
 point id, a missing end left out, every axis hour, and its threshold.
+The ``rain`` rings (SNOW-1697): the snow's window judged by the day's own
+rule, 1 mm and a freezing level above the point, rounded as the day's
+record rounds; missing hours; and the 23:00 verdict equal to the day's at
+every point with hours.
 """
 
 from __future__ import annotations
@@ -31,7 +35,8 @@ from apps.weather.services.front_detection import (
 from apps.weather.services.storm_detection import grid_adjacency, load_grid
 from apps.weather_site.services import hours
 from apps.weather_site.services.map_layers import BANDS, DRY_BELOW_CM, band_for
-from tests.factories import GridHourlyFactory, GridPointFactory
+from apps.weather_site.services.story import load_story, rains
+from tests.factories import ForecastRecordFactory, GridHourlyFactory, GridPointFactory
 
 RUN = dt.date(2026, 12, 10)
 START = dt.datetime(2026, 12, 10, tzinfo=dt.UTC)
@@ -134,6 +139,7 @@ class TestPayload:
             "snow",
             "warming",
             "delta_tenths",
+            "rain",
         }
         assert payload["run"] == "2026-12-10"
         assert len(payload["times"]) == WEEK
@@ -148,6 +154,8 @@ class TestPayload:
         assert payload["snapshots"][1] == "2026-12-10T12:00:00+00:00"
         assert payload["snapshots"][-1] == "2026-12-16T18:00:00+00:00"
         assert len(payload["snapshots"]) == WEEK // 6 - 1
+        # One "0"/"1" string per point, a character per axis hour.
+        assert payload["rain"] == ["0" * WEEK, "0" * WEEK]
 
 
 @pytest.mark.django_db
@@ -388,5 +396,243 @@ class TestWarming:
         assert payload["warming"][0][12] == 30
 
     def test_the_cache_version_is_bumped(self) -> None:
-        """The payload gained ``warming``: an old cached one is never read."""
-        assert hours.CACHE_VERSION == "weather-hours:v3"
+        """The payload gained ``rain`` (SNOW-1697): an old one is never read."""
+        assert hours.CACHE_VERSION == "weather-hours:v4"
+
+
+# The rain tests' point stands at 2,250 m (GridPointFactory's default).
+HIGH = 2600.0
+
+
+def _rain_row(
+    precipitation: Sequence[float | None],
+    freezing: Sequence[float | None],
+    *,
+    snowfall: Sequence[float | None] | None = None,
+    point: GridPoint | None = None,
+) -> GridHourly:
+    """Write one point's week of rain hours, from the run's 00:00 UTC."""
+    return GridHourlyFactory.create(
+        grid_point=point or GridPointFactory.create(),
+        forecast_on=RUN,
+        hours={
+            "time": _times(len(precipitation)),
+            "snowfall": list(snowfall or [0.0] * len(precipitation)),
+            "precipitation": list(precipitation),
+            "freezing_level_height": list(freezing),
+        },
+    )
+
+
+def _at(
+    hourly: dict[int, float | None], fill: float | None = 0.0
+) -> list[float | None]:
+    """Return a week of hourly values, ``fill`` except ``{index: value}``."""
+    values: list[float | None] = [fill] * WEEK
+    for index, value in hourly.items():
+        values[index] = value
+    return values
+
+
+def _rain(payload: dict[str, object] | None, row: int = 0) -> str:
+    """Return one point's ``rain`` string from a payload."""
+    assert payload is not None
+    series = payload["rain"]
+    assert isinstance(series, list)
+    return str(series[row])
+
+
+@pytest.mark.django_db
+class TestRain:
+    """The rolling window's rain, by the day's rule (SNOW-1697)."""
+
+    @pytest.mark.parametrize(
+        ("hourly", "expected"),
+        [
+            ({30: 0.99}, "0"),
+            ({30: 1.0}, "1"),
+            ({30: 0.6, 31: 0.9}, "1"),
+            # 0.996 mm rounds once, to 1.00 mm: rain, as the day's record says.
+            ({30: 0.332, 31: 0.332, 32: 0.332}, "1"),
+        ],
+    )
+    def test_the_window_needs_1_mm(
+        self, hourly: dict[int, float | None], expected: str
+    ) -> None:
+        """Under 1 mm is dry; 1 mm or more, summed then rounded, is rain."""
+        _rain_row(_at(hourly), [HIGH] * WEEK)
+        assert _rain(hours.build_payload(RUN))[40] == expected
+
+    def test_snow_water_is_not_rain(self) -> None:
+        """5 mm that fell as 3.5 cm of snow leaves no rain."""
+        _rain_row(_at({30: 5.0}), [HIGH] * WEEK, snowfall=_at({30: 3.5}))
+        assert _rain(hours.build_payload(RUN))[30] == "0"
+
+    @pytest.mark.parametrize(
+        ("level", "expected"), [(2000.0, "0"), (2250.0, "0"), (2251.0, "1")]
+    )
+    def test_the_freezing_level_must_be_above_the_point(
+        self, level: float, expected: str
+    ) -> None:
+        """Below or exactly at the point's 2,250 m is not rain; above is."""
+        _rain_row(_at({30: 4.0}), [level] * WEEK)
+        assert _rain(hours.build_payload(RUN))[30] == expected
+
+    def test_the_point_is_judged_at_its_own_height(self) -> None:
+        """The same hours rain at 1,500 m and not at 3,000 m."""
+        low = GridPointFactory.create(elevation_m=1500.0)
+        high = GridPointFactory.create(elevation_m=3000.0)
+        _rain_row(_at({30: 4.0}), [HIGH] * WEEK, point=low)
+        _rain_row(_at({30: 4.0}), [HIGH] * WEEK, point=high)
+        payload = hours.build_payload(RUN)
+        assert (_rain(payload, 0)[30], _rain(payload, 1)[30]) == ("1", "0")
+
+    def test_a_low_reading_leaves_the_window_24_hours_later(self) -> None:
+        """A 1,500 m level at 20:00 holds rain off until 20:00 the next day."""
+        _rain_row([2.0] * WEEK, _at({20: 1500.0}, HIGH))
+        rain = _rain(hours.build_payload(RUN))
+        assert rain[19] == "1"
+        assert rain[20:44] == "0" * 24
+        # Across midnight: 00:00 on day two still holds 20:00 of day one.
+        assert rain[24] == "0"
+        assert rain[44] == "1"
+
+    def test_the_first_day_counts_from_midnight(self) -> None:
+        """1 mm at 00:00 is rain from that hour to 23:00, then not."""
+        _rain_row(_at({0: 1.0}), [HIGH] * WEEK)
+        rain = _rain(hours.build_payload(RUN))
+        assert rain[:24] == "1" * 24
+        assert rain[24] == "0"
+
+    def test_missing_precipitation_counts_as_none(self) -> None:
+        """Missing hours add nothing; a window with no figure at all is dry."""
+        _rain_row(_at({30: 1.0}, None), [HIGH] * WEEK)
+        rain = _rain(hours.build_payload(RUN))
+        assert rain[29] == "0"
+        assert rain[30] == "1"
+        assert rain[54] == "0"
+
+    def test_a_missing_hour_is_not_a_value(self) -> None:
+        """An hour the row lacks altogether adds no rain and no level."""
+        times = _times()
+        del times[30]
+        precipitation = [5.0] * (WEEK - 1)
+        freezing: list[float | None] = [None] * (WEEK - 1)
+        freezing[30] = HIGH  # now 31:00's reading, 30:00 being gone
+        GridHourlyFactory.create(
+            forecast_on=RUN,
+            hours={
+                "time": times,
+                "snowfall": [0.0] * (WEEK - 1),
+                "precipitation": precipitation,
+                "freezing_level_height": freezing,
+            },
+        )
+        rain = _rain(hours.build_payload(RUN))
+        assert rain[30] == "0"
+        assert rain[31] == "1"
+
+    def test_missing_freezing_levels_are_left_out(self) -> None:
+        """No level in the window is no rain; one reading above the point is."""
+        _rain_row([3.0] * WEEK, _at({60: HIGH}, None))
+        rain = _rain(hours.build_payload(RUN))
+        assert rain[59] == "0"
+        assert rain[60:84] == "1" * 24
+        assert rain[84] == "0"
+
+
+def _records_for(point: GridPoint, week: list[dict[str, object]]) -> None:
+    """Write the point's daily records, summarised from the same hours."""
+    for offset in range(7):
+        day = RUN + dt.timedelta(days=offset)
+        summary = summarise_hours(day, week)
+        ForecastRecordFactory.create(
+            location=None,
+            grid_point=point,
+            forecast_on=RUN,
+            observed_on=day,
+            snowfall_cm=summary.snowfall_cm,
+            rain_mm=summary.rain_mm,
+            freezing_level_min_m=summary.freezing_level_min_m,
+        )
+
+
+def _hour_dicts(
+    precipitation: list[float | None],
+    freezing: list[float | None],
+    snowfall: list[float | None],
+) -> list[dict[str, object]]:
+    """Return a week of hours as ``summarise_hours`` reads them."""
+    return [
+        {
+            "time": START + dt.timedelta(hours=n),
+            "precipitation": precipitation[n],
+            "freezing_level_height": freezing[n],
+            "snowfall": snowfall[n],
+        }
+        for n in range(WEEK)
+    ]
+
+
+@pytest.mark.django_db
+class TestRainAgreesWithTheDay:
+    """At 23:00 the hourly ring is the day's ring (SNOW-1697)."""
+
+    @pytest.mark.parametrize(
+        ("precipitation", "freezing", "snowfall"),
+        [
+            (_at({30: 0.332, 31: 0.332, 32: 0.332}), [HIGH] * WEEK, _at({})),
+            (_at({30: 0.33, 31: 0.33, 32: 0.33}), [HIGH] * WEEK, _at({})),
+            (_at({30: 3.0}), _at({40: 2250.0}, HIGH), _at({})),
+            (_at({30: 3.0}), _at({20: 1500.0}, HIGH), _at({})),
+            (_at({30: 3.0, 31: None}), _at({}, None), _at({})),
+            (_at({30: 2.0, 31: 1.0}), [HIGH] * WEEK, _at({30: 0.7})),
+        ],
+    )
+    def test_23_00_is_the_days_verdict(
+        self,
+        precipitation: list[float | None],
+        freezing: list[float | None],
+        snowfall: list[float | None],
+    ) -> None:
+        """Each day's 23:00 character is ``rains`` on that day's record."""
+        row = _rain_row(precipitation, freezing, snowfall=snowfall)
+        week = _hour_dicts(precipitation, freezing, snowfall)
+        rain = _rain(hours.build_payload(RUN))
+        for offset in range(7):
+            summary = summarise_hours(RUN + dt.timedelta(days=offset), week)
+            verdict = rains(
+                summary.rain_mm,
+                summary.freezing_level_min_m,
+                row.grid_point.elevation_m,
+            )
+            assert rain[offset * 24 + 23] == ("1" if verdict else "0")
+
+    def test_points_without_hours_have_no_hourly_ring(self) -> None:
+        """Nine points with hours agree with the day; the tenth has no entry."""
+        story_points: list[GridPoint] = []
+        for n in range(9):
+            point = GridPointFactory.create(elevation_m=1500.0 + 150 * n)
+            precipitation = _at({30 + n: 0.4 * n, 31: 0.6})
+            freezing = _at({}, 1500.0 + 200 * n)
+            snowfall = _at({})
+            _rain_row(precipitation, freezing, snowfall=snowfall, point=point)
+            _records_for(point, _hour_dicts(precipitation, freezing, snowfall))
+            story_points.append(point)
+        tenth = GridPointFactory.create(elevation_m=1500.0)
+        _records_for(tenth, _hour_dicts(_at({30: 5.0}), [HIGH] * WEEK, _at({})))
+        payload = hours.hours_payload(RUN)
+        assert payload is not None
+        story = load_story(RUN)
+        friday = RUN + dt.timedelta(days=1)
+        assert tenth.pk in story.rain[friday]
+        assert [tenth.longitude, tenth.latitude] not in payload["points"]
+        assert len(payload["rain"]) == 9
+        rings = {
+            point.pk: _rain(payload, at)[47] for at, point in enumerate(story_points)
+        }
+        assert rings == {
+            point.pk: "1" if point.pk in story.rain[friday] else "0"
+            for point in story_points
+        }
+        assert "1" in rings.values() and "0" in rings.values()
