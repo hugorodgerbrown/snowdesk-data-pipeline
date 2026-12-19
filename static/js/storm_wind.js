@@ -38,6 +38,11 @@
  * anywhere draws nothing, with the switch left on; the next hour with wind
  * draws again.
  *
+ * A past day (SNOW-1698, in #storm-map-layers `past`) has no hours: its
+ * `storm-days:shown` ends hourly mode and selects its noon, which the
+ * payload lacks, so the canvas clears and nothing is drawn over it. Back
+ * on a forecast day the noon rule holds until the timeline's next hour.
+ *
  * ## Drawing
  *
  * Particles live in lon/lat and are projected with `map.project` each
@@ -73,7 +78,7 @@
  *   [data-storm-wind-status]    the polite live region.
  *   [data-storm-wind-canvas]    the canvas over the map.
  *   [data-storm-map]            the map root; its data-shown-day.
- *   #storm-map-layers           its `bounds`.
+ *   #storm-map-layers           its `bounds` and `past` days.
  *
  * ## Exports (frozen `self.pwaStormWind`)
  *
@@ -364,6 +369,8 @@
     var mapRoot = doc.querySelector('[data-storm-map]');
     var layers = readJson(doc, 'storm-map-layers');
     var bounds = layers && layers.bounds;
+    /** @type {string[]} */
+    var past = (layers && Array.isArray(layers.past) && layers.past) || [];
 
     /** @param {string} name @returns {string} */
     function string(name) {
@@ -786,7 +793,10 @@
 
     doc.addEventListener(SHOWN_EVENT, function (event) {
       var detail = /** @type {CustomEvent} */ (event).detail;
-      if (hourly || !detail || !detail.day) return;
+      if (!detail || !detail.day) return;
+      // A past day has no hours: leave the timeline's hour, clear the wind.
+      if (past.indexOf(detail.day) >= 0) hourly = false;
+      if (hourly) return;
       shownDay = detail.day;
       selected = noonOf(shownDay);
       refresh();

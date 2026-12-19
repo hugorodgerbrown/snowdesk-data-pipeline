@@ -4,6 +4,7 @@ tests/weather_site/test_snowfall.py — the weather page's snowfall table.
 Snow levels from a band's top tenth, at and either side of each threshold
 (1, 5 and 20 cm); unknown is no data, never none; the table's rows in band
 order, a cell per day, the shown day and the snow-alert days marked.
+SNOW-1698: the past days' columns first, flagged past, never an alert.
 """
 
 from __future__ import annotations
@@ -150,3 +151,24 @@ class TestTable:
             Level.NONE,
             Level.NONE,
         ]
+
+
+@pytest.mark.django_db
+def test_past_columns_come_first_and_are_flagged() -> None:
+    """SNOW-1698: past days lead the table, flagged, their cells too."""
+    story = _story({NORTH: {1: 25.0}})
+    yesterday = RUN - dt.timedelta(days=1)
+    story.past = [yesterday]
+    for band in story.bands:
+        band.days.insert(0, _day(yesterday, 8.0))
+    story.storms = [
+        StormCandidateFactory.create(forecast_on=RUN, first_day=yesterday, last_day=RUN)
+    ]
+    built = snowfall.table(story, yesterday)
+    assert [d.day for d in built.days] == [yesterday, *DAYS]
+    assert [d.past for d in built.days] == [True] + [False] * 7
+    assert built.days[0].selected
+    assert built.days[0].alert is False
+    assert built.days[1].alert is True
+    assert all(row.cells[0].past and not row.cells[1].past for row in built.rows)
+    assert [c.level for c in built.days[0].cells] == [Level.MODERATE] * 3

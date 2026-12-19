@@ -16,7 +16,9 @@
  *     browser;
  *   - SNOW-1693: `self.pwaStormDays.show` is the timeline's way in, and
  *     with `push` names the day in the URL (`replace` in the current entry); a click or Back then tells the
- *     timeline with `storm-days:shown`, a call from the timeline does not.
+ *     timeline with `storm-days:shown`, a call from the timeline does not;
+ *   - SNOW-1698: a past day's tab, carrying data-past, switches like any
+ *     other and tells the timeline.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -207,6 +209,26 @@ describe('storm_days', () => {
     const days = heard.mock.calls.map(([event]) => event.detail.day);
     // Every import in this file adds its listeners, so count the distinct days.
     expect([...new Set(days)]).toEqual(['2026-12-12', '2026-12-11']);
+    document.removeEventListener('storm-days:shown', heard);
+  });
+
+  it('switches to a data-past tab like any other', () => {
+    document.body.innerHTML = '';
+    const past = '2026-12-10';
+    renderStormMap(document, { days: [past, ...DAYS], shown: DAYS[0], past: [past] });
+    map = self.pwaStormMapCore.init(document);
+    map.fire('style.load');
+    const heard = vi.fn();
+    document.addEventListener('storm-days:shown', heard);
+    const tab = find('day-tab', past);
+    expect(tab.hasAttribute('data-past')).toBe(true);
+    expect(click(tab)).toBe(false);
+    expect(tab.getAttribute('aria-current')).toBe('date');
+    expect(shown()).toEqual([`span:${past}`, `g:${past}`]);
+    expect(root().getAttribute('data-shown-day')).toBe(past);
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], past]);
+    expect(window.location.search).toBe(`?run=2026-12-10&day=${past}`);
+    expect(heard.mock.calls.map(([event]) => event.detail.day)).toContain(past);
     document.removeEventListener('storm-days:shown', heard);
   });
 });

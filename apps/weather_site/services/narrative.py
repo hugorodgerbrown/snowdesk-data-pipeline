@@ -28,6 +28,10 @@ Switzerland") on the badge and in the next-storm note alike. In a run with
 storms, the line under any other day names the next one, and says storms
 are looked for only one to four days ahead.
 
+A past day (SNOW-1698, ``Story.past``) is told by its own last forecast:
+its heading names its kind as any day's does, but it has no badge, no
+storms and no note, since the run's storms are looked for ahead of it.
+
 SNOW-1656 will have Claude write this text from the same summaries; these
 rules stay as its fallback and its number check.
 """
@@ -378,14 +382,20 @@ def _band_list(names: list[str]) -> str:
     return f"{', '.join(short[:-1])} and {short[-1]} Alps"
 
 
+def _is_past(story: Story, day: dt.date) -> bool:
+    """Return whether ``day`` is before the run, a past day (SNOW-1698)."""
+    return story.run is not None and day < story.run
+
+
 def _storm_note(story: Story, day: dt.date) -> str:
     """Return the line under a day with no storm, in a run with storms.
 
     It names the next storm, and on a day beyond the storm detector's reach
     (leads ``FIRST_LEAD`` to ``LAST_LEAD``) says storms are not looked for
-    then; a run with none says nothing of storms.
+    then; a run with none, or a past day (SNOW-1698), says nothing of
+    storms.
     """
-    if not story.storms:
+    if not story.storms or _is_past(story, day):
         return ""
     later = [storm for storm in story.storms if storm.first_day > day]
     after = ""
@@ -409,17 +419,18 @@ def day_title(story: Story, day: dt.date) -> DayTitle:
     it, on a storm day too. A storm day lists its storms, each with its
     country and days, under a ``STORM_BADGE`` badge. On any other day in a
     run with storms the line under it names the next one (``_storm_note``).
+    A past day (SNOW-1698) has no badge, no storms and no note.
 
     Args:
         story: The run.
-        day: One of the run's days.
+        day: One of the days the page shows, past or the run's.
 
     Returns:
         The day's title.
 
     """
     kind = day_kind(story, day)
-    storms = story.storms_on(day)
+    storms = [] if _is_past(story, day) else story.storms_on(day)
     return DayTitle(
         heading=kind.headline,
         name=kind.name or "",

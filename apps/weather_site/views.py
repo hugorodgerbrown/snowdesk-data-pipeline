@@ -8,7 +8,10 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   wind line and storm outlines follow the day shown (Hugo, 18 Dec 2026),
   and the forecast-run arrows sit in a staff line at the foot. ``?run=``
   picks a run (default: the latest complete one) and ``?day=`` the map's
-  day (default: the first storm day, else tomorrow).
+  day (default: the first storm day, else tomorrow). Before the run's
+  days come up to three past days (SNOW-1698), each told by its own last
+  forecast, headed "What happened, per the model" and muted, with its own
+  run's fronts; ``?day=`` may name one, and on one the timeline is off.
   Every day of the run is in the page at once, so ``static/js/storm_days.js``
   switches days with no request (SNOW-1661). The map is MapLibre on the
   swisstopo winter basemap (SNOW-1665), drawn by ``static/js/storm_map.js``
@@ -94,28 +97,35 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
 
 
 def _run_fronts(story: Story) -> list[Front]:
-    """Return the run's fronts, with only the fields the page reads.
+    """Return the run's fronts and the past days' own, only the fields the page reads.
+
+    One query reads the run's snapshots and those of each past day's own
+    run (SNOW-1698). A past run's front is kept only on its own day
+    (``map_layers.own_day_fronts``): what that day's last forecast showed.
+    Its fronts valid on later days are the run's to tell, so they are
+    dropped from the map and the heading alike.
 
     Args:
         story: The run.
 
     Returns:
-        Its front snapshots; none without a run.
+        The front snapshots; none without a run.
 
     """
     if story.run is None:
         return []
-    return list(
-        Front.objects.for_run(story.run)
-        .only("valid_to", "kind", "points", "mean_direction_deg")
+    rows = (
+        Front.objects.filter(forecast_on__in=[story.run, *story.past])
+        .only("forecast_on", "valid_to", "kind", "points", "mean_direction_deg")
         .order_by("valid_to", "kind")
     )
+    return map_layers.own_day_fronts(rows, story.run)
 
 
 def _map_context(
     story: Story, day: dt.date | None, *, latest: bool = False
 ) -> dict[str, Any]:
-    """Return the map's template context: every day of the run, one selected.
+    """Return the map's template context: every shown day, one selected.
 
     Args:
         story: The run.
@@ -128,26 +138,32 @@ def _map_context(
         The map's GeoJSON under ``map_layers`` (dots, storm outlines and
         fronts for every day, and the bounds), ``map_borders`` and
         ``map_climate_bands`` (not per day), the winter style's URL, the
-        legend with the climate bands' key, and one entry per day under
-        ``map_days`` with its title, wind, wind arrows and fronts; and
+        legend with the climate bands' key, and one entry per shown day
+        under ``map_days`` with its title, wind, wind arrows, fronts and
+        ``past`` (a day before the run, SNOW-1698; ``map_layers["past"]``
+        lists them for the scripts); and
         the timeline's ``timeline`` (whether to show it), ``hours_url``
         (its JSON, for this run), ``band_scale`` (the bands' thresholds,
         for its script), ``timeline_days`` (each day's label, by ISO
         date), ``timeline_last`` (its last hour's index) and
-        ``timeline_hour`` (the shown day's 23:00, where it opens); and
+        ``timeline_hour`` (the shown day's 23:00, where it opens) and
+        ``timeline_past`` (the page opens on a past day, off its axis); and
         ``wind_url``, the Wind switch's JSON for this run (SNOW-1695),
         empty unless the timeline is shown.
 
     """
     fronts = _run_fronts(story)
-    front_days = map_layers.front_days(fronts, story.days)
+    shown_days = story.shown_days
+    past = set(story.past)
+    front_days = map_layers.front_days(fronts, shown_days)
     map_days = []
-    for each in story.days:
+    for each in shown_days:
         wind = story.wind.get(each)
         map_days.append(
             {
                 "day": each,
-                "storm": bool(story.storms_on(each)),
+                "past": each in past,
+                "storm": each not in past and bool(story.storms_on(each)),
                 "selected": each == day,
                 "title": narrative.day_title(story, each),
                 "wind": wind,
@@ -162,8 +178,9 @@ def _map_context(
         "map_layers": {
             "dots": map_layers.dots(story),
             "outlines": map_layers.outlines(story.region_days),
-            "fronts": map_layers.fronts(fronts, story.days),
+            "fronts": map_layers.fronts(fronts, shown_days),
             "bounds": map_layers.bounds(story),
+            "past": [each.isoformat() for each in story.past],
         },
         "map_borders": map_layers.borders(),
         "map_climate_bands": map_layers.climate_bands(),
@@ -184,6 +201,7 @@ def _map_context(
         },
         "timeline_last": len(story.days) * 24 - 1,
         "timeline_hour": (story.days.index(day) * 24 + 23 if day in story.days else 23),
+        "timeline_past": day in past,
         "wind_url": (
             f"{reverse('weather_wind')}?run={story.run.isoformat()}"
             if latest and story.run
@@ -193,9 +211,9 @@ def _map_context(
 
 
 def _day_for(story: Story, request: HttpRequest) -> dt.date | None:
-    """Return the map's day: the one asked for if in the run, else the opening day."""
+    """Return the map's day: the one asked for if shown (past too), else the opening."""
     day = _date(request, "day")
-    if day is not None and day in story.days:
+    if day is not None and day in story.shown_days:
         return day
     return story.opening_day()
 

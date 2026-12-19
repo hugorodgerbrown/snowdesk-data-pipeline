@@ -7,6 +7,7 @@ heading of a day with no storm says where it snows, by band, or that it
 is dry. SNOW-1692: each
 day's kind (Nordstau, Westlage, Südstau, mild high pressure, dry, rain,
 mixed), its Föhn note, and the storm badge on storm days whatever the kind.
+SNOW-1698: a past day has no badge and no storm note.
 """
 
 from __future__ import annotations
@@ -475,6 +476,25 @@ class TestDayTitle:
         story = self._run(south=[2])
         notes = {narrative.day_title(story, day).note for day in story.days}
         assert notes == {""}
+
+    def test_a_past_day_has_no_badge_and_no_storm_note(self) -> None:
+        """SNOW-1698: a past day keeps its kind, never a badge, storms or note."""
+        yesterday = RUN - dt.timedelta(days=1)
+        story = self._run(
+            # Out of every real run's reach; here to show it is never badged.
+            _storm(first_day=yesterday, last_day=FRIDAY),
+            _storm(
+                first_day=RUN + dt.timedelta(days=3),
+                last_day=RUN + dt.timedelta(days=3),
+            ),
+        )
+        story.past = [yesterday]
+        for band in story.bands:
+            band.days.insert(0, _day(-1, 10.0, 25.0))
+        title = narrative.day_title(story, yesterday)
+        assert title.heading == "Snow in the Northern Alps: 10–25 cm"
+        assert (title.badge, title.storms, title.note) == ("", [], "")
+        assert narrative.day_title(story, RUN).badge == "Snow alert"
 
     def test_the_band_names(self) -> None:
         """Bands join in their order, the last with 'and'."""

@@ -10,6 +10,9 @@ with its name underneath and a Storm badge on storm days. The fronts
 (SNOW-1676) drawn and summed up per day, marked Beta. SNOW-1693: the
 timeline under the map on the latest run, and its hours.json. SNOW-1697:
 the rain rings' key line and each dot's ``rain``, with or without hours.
+SNOW-1698: three past days before the run, labelled and muted, openable
+by ``?day=``, with the timeline off on one, their own runs' fronts and no
+extra query per day or front.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from typing import Any
 
 import pytest
 from django.conf import settings as django_settings
+from django.core.cache import cache
 from django.db import connection
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -210,7 +214,7 @@ class TestPage:
             '<b class="font-semibold text-text-1">Austria and Switzerland</b>' in html
         )
         assert 'data-testid="snowfall-card"' in html
-        assert "Snowfall this week" in html
+        assert "Snowfall by day" in html
         assert 'data-testid="band-card"' not in html
         assert 'data-testid="day-line"' not in html
         assert 'data-testid="band-lead"' not in html
@@ -652,7 +656,7 @@ class TestMap:
         style = django_settings.BASEMAP_STYLES["swisstopo_winter"]
         assert f'data-style-url="{style}"' in tag
         layers = _json_script(html, "storm-map-layers")
-        assert set(layers) == {"dots", "outlines", "fronts", "bounds"}
+        assert set(layers) == {"dots", "outlines", "fronts", "bounds", "past"}
         assert layers["outlines"]["type"] == "FeatureCollection"
         (west, south), (east, north) = layers["bounds"]
         for dot in layers["dots"]["features"]:
@@ -1099,3 +1103,217 @@ class TestRainRings:
             (snowy.longitude, snowy.latitude): False,
         }
         assert all(isinstance(dot["properties"]["rain"], bool) for dot in dots)
+
+
+YESTERDAY = RUN - dt.timedelta(days=1)
+PAST = [RUN - dt.timedelta(days=n) for n in (3, 2, 1)]
+
+
+@pytest.fixture
+def past_run(build_run: BuildRun, stormy_run: None) -> None:
+    """Give the stormy run three days before it, each its own lead-0 forecast."""
+    grid = list(GridPoint.objects.order_by("pk"))
+    for day in PAST:
+        build_run({0: [6.0] * len(grid)}, run=day, points=grid, wind={0: (200.0, 40.0)})
+
+
+def _tag(html: str, pattern: str) -> str:
+    """Return the first opening tag matching ``pattern``."""
+    found = re.search(pattern, html, re.DOTALL)
+    assert found is not None, pattern
+    return found.group(0)
+
+
+@pytest.mark.django_db
+class TestPastDays:
+    """SNOW-1698: three past days before the run, each its own last forecast."""
+
+    def test_past_tabs_come_first_muted_with_their_labels(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Ten tabs, three past oldest first; every heading carries its label."""
+        html = staff.get("/").content.decode()
+        tabs = re.findall(r"<a\s[^>]*data-testid=\"day-tab\"[^>]*>", html, re.DOTALL)
+        assert len(tabs) == 10
+        days = [_tag(tab, r'data-day-link="[\d-]+"')[15:-1] for tab in tabs]
+        assert days[:3] == [day.isoformat() for day in PAST]
+        assert days[3] == RUN.isoformat()
+        assert ["data-past" in re.sub(r"data-past:\S+", "", tab) for tab in tabs] == [
+            True
+        ] * 3 + [False] * 7
+        assert all("data-past:opacity-60" in tab for tab in tabs)
+        assert html.count('data-testid="day-label-past"') == 3
+        assert html.count('data-testid="day-label-forecast"') == 7
+        yesterday = _day_block(html, YESTERDAY.isoformat())
+        assert "What happened, per the model" in yesterday
+        assert 'data-testid="storm-badge"' not in yesterday
+        friday = _day_block(html, "2026-12-11")
+        assert ">Forecast<" in friday
+        assert 'data-testid="storm-badge"' in friday
+        # A past day is never a snow-alert day.
+        assert html.count('data-testid="storm-day"') == 2
+
+    def test_a_past_day_opens_from_its_link(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """?day= of a past day shows it: tab, wind line and dots."""
+        html = staff.get(f"/?day={YESTERDAY.isoformat()}").content.decode()
+        assert f'data-shown-day="{YESTERDAY.isoformat()}"' in html
+        current = _tag(html, r"<a\s[^>]*aria-current=\"date\"[^>]*>")
+        assert f'data-day-link="{YESTERDAY.isoformat()}"' in current
+        wind = _tag(
+            html,
+            rf'<span\s[^>]*data-map-day="{YESTERDAY.isoformat()}"\s+'
+            r'data-testid="map-wind"[^>]*>',
+        )
+        assert "data-off" not in wind.replace("data-off:invisible", "")
+        assert re.search(r"\w+ wind 40 km/h at 3,000 m", _visible_main(html))
+        layers = _json_script(html, "storm-map-layers")
+        assert layers["past"] == [day.isoformat() for day in PAST]
+        past_dots = [
+            dot
+            for dot in layers["dots"]["features"]
+            if dot["properties"]["day"] == YESTERDAY.isoformat()
+        ]
+        assert len(past_dots) == 6
+
+    def test_the_past_column_is_muted_and_selected_on_desktop_and_phone(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """The shown past day's column (sm up) and row (phone) are shaded and past."""
+        html = staff.get(f"/?day={YESTERDAY.isoformat()}").content.decode()
+        for table in (_desktop_table(html), _phone_table(html)):
+            cells = re.findall(
+                rf'<t[hd]\s[^>]*data-day-cell="{YESTERDAY.isoformat()}"[^>]*>',
+                table,
+                re.DOTALL,
+            )
+            assert len(cells) == 4  # its heading and three bands
+            for cell in cells:
+                bare = re.sub(r"data-(past|shown):\S+", "", cell)
+                assert "data-shown" in bare
+                assert "data-past" in bare
+        desktop = _desktop_table(html)
+        heads = re.findall(r'data-testid="snowfall-day"', desktop)
+        assert len(heads) == 10
+        assert desktop.index(f'data-day-cell="{PAST[0].isoformat()}"') < (
+            desktop.index(f'data-day-cell="{RUN.isoformat()}"')
+        )
+        assert _levels(html, "north")[:3] == ["moderate"] * 3
+
+    def test_a_bad_or_too_old_day_opens_the_opening_day(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """A day before the three past ones is not shown; the page opens as usual."""
+        older = RUN - dt.timedelta(days=4)
+        html = staff.get(f"/?day={older.isoformat()}").content.decode()
+        assert 'data-shown-day="2026-12-11"' in html
+
+    def test_the_timeline_is_off_when_opened_on_a_past_day(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Opened on a past day: the scrubber disabled and the not-kept note."""
+        _hours_for_every_point()
+        html = staff.get(f"/?day={YESTERDAY.isoformat()}").content.decode()
+        tag = _timeline(html)
+        assert tag is not None
+        assert "data-timeline-past" in tag
+        assert 'data-string-past="Hours are not kept for past days."' in tag
+        scrubber = _tag(html, r"<input[^>]*data-storm-timeline-range[^>]*>")
+        assert " disabled" in scrubber
+        label = re.search(r"data-storm-timeline-label[^>]*>([^<]*)<", html)
+        assert label is not None
+        assert " ".join(label.group(1).split()) == "Hours are not kept for past days."
+        forecast = staff.get("/").content.decode()
+        tag = _timeline(forecast)
+        assert tag is not None
+        assert "data-timeline-past" not in tag
+        assert " disabled" not in _tag(
+            forecast, r"<input[^>]*data-storm-timeline-range[^>]*>"
+        )
+
+    def test_the_hours_are_unchanged_by_past_days(
+        self, staff: Client, stormy_run: None, build_run: BuildRun
+    ) -> None:
+        """weather_hours serves the same payload with past records in."""
+        _hours_for_every_point()
+        before = json.loads(staff.get("/hours.json?run=2026-12-10").content)
+        grid = list(GridPoint.objects.order_by("pk"))
+        build_run({0: [6.0] * len(grid)}, run=YESTERDAY, points=grid)
+        after = json.loads(staff.get("/hours.json?run=2026-12-10").content)
+        assert after == before
+        assert len(after["times"]) == 7 * 24
+
+    def test_a_past_runs_front_only_on_its_own_day(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Several snapshots: a past run's front valid later is drawn nowhere."""
+        _front(12, YESTERDAY, forecast_on=YESTERDAY, mean_direction_deg=90.0)
+        _front(18, YESTERDAY, forecast_on=YESTERDAY, mean_direction_deg=90.0)
+        # Yesterday's run's view of today and Friday: the run's to tell.
+        _front(6, RUN, forecast_on=YESTERDAY, kind=Front.Kind.WARM)
+        _front(6, dt.date(2026, 12, 11), forecast_on=YESTERDAY, kind=Front.Kind.WARM)
+        _front(6, dt.date(2026, 12, 11), mean_direction_deg=135.0)
+        html = staff.get("/").content.decode()
+        drawn = [
+            (f["properties"]["day"], f["properties"]["hour"], f["properties"]["kind"])
+            for f in _json_script(html, "storm-map-layers")["fronts"]["features"]
+        ]
+        assert drawn == [
+            (YESTERDAY.isoformat(), "12:00", "cold"),
+            (YESTERDAY.isoformat(), "18:00", "cold"),
+            ("2026-12-11", "06:00", "cold"),
+        ]
+        past = _day_block(html, YESTERDAY.isoformat())
+        words = " ".join(re.sub(r"<[^>]+>", " ", past).split())
+        assert "Beta Cold front · moving E · 12:00, 18:00 UTC" in words
+        assert 'data-testid="day-fronts"' not in _day_block(html, RUN.isoformat())
+        friday = _day_block(html, "2026-12-11")
+        assert friday.count('data-testid="day-front"') == 1
+        assert "Warm front" not in friday
+
+    def test_page_queries_stay_flat_cold_and_warm(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Past days add no query per day or per front, cold or warm."""
+
+        def count(*, cold: bool) -> int:
+            """Return the queries one page load makes."""
+            if cold:
+                cache.clear()
+            else:
+                staff.get("/")
+            with CaptureQueriesContext(connection) as queries:
+                assert staff.get("/").status_code == 200
+            return len(queries.captured_queries)
+
+        staff.get("/")  # build the per-process borders and climate bands
+        cold, warm = count(cold=True), count(cold=False)
+        for day in PAST:
+            _front(12, day, forecast_on=day)
+            _front(18, day, forecast_on=day, kind=Front.Kind.WARM)
+        _front(6, dt.date(2026, 12, 11))
+        assert count(cold=True) == cold
+        assert count(cold=False) == warm
+        assert warm < cold
+
+
+@pytest.mark.django_db
+class TestPastDaysOnStaging:
+    """SNOW-1698: staging's /storms/ shows the past days the same way."""
+
+    @pytest.fixture(autouse=True)
+    def _staging(self, settings: Settings) -> None:
+        """No weather host; the path form on."""
+        settings.WEATHER_HOST = ""
+        settings.WEATHER_SITE_AT_PATH = True
+
+    def test_past_days_under_storms(self, past_run: None) -> None:
+        """The past tabs link under /storms/ and open there."""
+        client = Client()
+        client.force_login(UserFactory.create())
+        day = YESTERDAY.isoformat()
+        html = client.get(f"/storms/?day={day}").content.decode()
+        assert f'href="/storms/?run=2026-12-10&amp;day={day}"' in html
+        assert html.count('data-testid="day-label-past"') == 3
+        assert f'data-shown-day="{day}"' in html

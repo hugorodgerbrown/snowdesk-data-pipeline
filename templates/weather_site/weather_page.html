@@ -31,6 +31,12 @@ The forecast-run arrows are a staff tool (Hugo, 14 Dec 2026: how a day's
 forecast changes between runs is the forecaster's concern, not the
 reader's), so they sit in a quiet line at the foot of the page.
 
+Past days (SNOW-1698) come first, oldest first: each heading block opens
+with a chip, "What happened, per the model" on a past day (its own last
+forecast) and "Forecast" on a run day, so the reader always knows which
+they are reading. A past day has no snow-alert badge and no storm note,
+and shows only its own run's fronts.
+
 Context: story, title (the opening day's DayTitle, for <title>), snowfall
 (snowfall.SnowfallTable), page_url, and the map's context (see
 _weather_map.html), whose map_days entries carry each day's title and
@@ -52,6 +58,8 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
             </p>
         {% else %}
             {# One grid cell for every day's heading, off days invisible, so the map stays put (Hugo, 19 Dec 2026). #}
+            {% trans "What happened, per the model" as past_label %}
+            {% trans "Forecast" as forecast_label %}
             <div class="grid" data-testid="day-titles">
                 {% for entry in map_days %}
                     <div
@@ -61,6 +69,13 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
                         data-keep-space
                         {% if not entry.selected %}data-off inert aria-hidden="true"{% endif %}
                     >
+                        <p class="mb-1" data-testid="day-label">
+                            {% if entry.past %}
+                                {% include "includes/_chip.html" with text=past_label data_testid="day-label-past" only %}
+                            {% else %}
+                                {% include "includes/_chip.html" with text=forecast_label data_testid="day-label-forecast" only %}
+                            {% endif %}
+                        </p>
                         <h1 class="text-2xl font-semibold" data-testid="day-heading">{{ entry.title.heading }}</h1>
                         {% if entry.title.name or entry.title.foehn %}
                             <p class="mt-1 text-text-2" data-testid="day-kind">

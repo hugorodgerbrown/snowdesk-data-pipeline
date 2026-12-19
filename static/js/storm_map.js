@@ -9,13 +9,14 @@
  * templates/weather_site/_weather_map.html, built by
  * apps/weather_site/services/map_layers.py:
  *
- *   #storm-map-layers   {dots, outlines, fronts, bounds}: every grid point
+ *   #storm-map-layers   {dots, outlines, fronts, bounds, past}: every grid point
  *                       on every day (a feature per point and day, with its
  *                       `day`, `band` and `rain`), the storm regions' outlines and
  *                       their label points (a pair per region and storm day,
  *                       with its `day`), the fronts (a line per 6-hour
  *                       snapshot, with its `day`, `kind` and `opacity`;
- *                       Beta) and the box round the points.
+ *                       Beta), the box round the points and the past
+ *                       days (SNOW-1698), as YYYY-MM-DD.
  *   #storm-map-borders  the EAWS micro-region (L4) borders, one collection.
  *   #storm-map-climate-bands  the three climate bands (Northern, Inner and
  *                       Southern Alps): an area per band, with its `band`
@@ -81,6 +82,18 @@
  * first snapshot). In hourly mode DAY_EVENT refilters only the outlines and
  * their labels, so a day change never brings back the daily dots or the
  * day's fronts. The mode and hour are applied again after a style reload.
+ *
+ * ## A past day leaves the hours (SNOW-1698)
+ *
+ * The run's hours never reach the days before it, so DAY_EVENT for a day
+ * in the layers' `past` list leaves hourly mode (`leaveHours`): the map's
+ * HOURLY entry is deleted, the hour's dots, rings and wash hidden, the
+ * day's dots and rings shown and `showDay` applied, so the dots, rings,
+ * fronts (their symbols too) and outlines are that day's. A style reload
+ * then has no hour to replay. Back on a forecast day the map stays daily
+ * until the timeline's next scrub or Play calls showHour again.
+ * storm_days.js dispatches DAY_EVENT just before `storm-days:shown` on
+ * every path a reader takes to a day (a tab, a table heading, Back).
  *
  * ## The wash (SNOW-1696, Beta)
  *
@@ -150,6 +163,7 @@
  *   snapshotFilter(at)           → a front layer's filter for one snapshot
  *   showHour(map, hour, snapshotAt, wash) → hourly mode: the hour's dots, snapshot and wash
  *   isHourly(map)                → whether showHour has put the map in hourly mode
+ *   leaveHours(map, day)         → daily mode again, on a past day: HOURLY cleared, showDay
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
  *   setRegions(map, percent)     → sets the climate bands' strength
@@ -879,6 +893,25 @@
   }
 
   /**
+   * Leave hourly mode for a day the hours do not reach, a past day
+   * (SNOW-1698): forget the hour, so a style reload does not replay it,
+   * show the day's dots in place of the hour's and filter everything to
+   * the day (showDay also switches the rings and hides the wash). Before
+   * the layers exist it only forgets the hour.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {?string} day The day, as YYYY-MM-DD.
+   */
+  function leaveHours(map, day) {
+    HOURLY.delete(map);
+    if (map.getLayer(LAYERS.dotsHour)) {
+      map.setLayoutProperty(LAYERS.dotsHour, 'visibility', 'none');
+      map.setLayoutProperty(LAYERS.dots, 'visibility', 'visible');
+    }
+    showDay(map, day);
+  }
+
+  /**
    * Hide the winter style's country and boundary labels, which the dots
    * would collide with. Safe to call on every styledata.
    *
@@ -1215,11 +1248,16 @@
       });
     }
 
+    /** @type {string[]} */
+    var past = Array.isArray(layers.past) ? layers.past : [];
     root.addEventListener(DAY_EVENT, function (event) {
       var detail = /** @type {CustomEvent} */ (event).detail;
+      var day = detail && detail.day;
+      // The hours never reach a past day: back to its whole day (SNOW-1698).
+      if (day && past.indexOf(day) >= 0) leaveHours(map, day);
       // In hourly mode the timeline owns the dots and fronts.
-      if (isHourly(map)) showOutlines(map, detail && detail.day);
-      else showDay(map, detail && detail.day);
+      else if (isHourly(map)) showOutlines(map, day);
+      else showDay(map, day);
     });
     // For the browser test (tests/e2e/test_storm_map.py) and the console.
     self.pwaStormMap = map;
@@ -1260,6 +1298,7 @@
     snapshotFilter: snapshotFilter,
     showHour: showHour,
     isHourly: isHourly,
+    leaveHours: leaveHours,
     hideBasemapLabels: hideBasemapLabels,
     setFade: setFade,
     setRegions: setRegions,

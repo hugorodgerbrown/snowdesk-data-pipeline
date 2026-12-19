@@ -6,6 +6,8 @@ borders, the storm outlines and their labels, the bounds of the drawn
 points, the screen-space wind arrows, the fronts' lines and each
 day's summary of them (SNOW-1676, Beta), and the climate bands' areas and
 label points. SNOW-1697: each dot says whether its day rains there.
+SNOW-1698: past days' dots, only their own points; a past run's fronts
+only on their own day.
 """
 
 from __future__ import annotations
@@ -116,6 +118,27 @@ def test_dots_carry_rain() -> None:
         ("2026-12-12", 8.5): False,
         ("2026-12-12", 8.6123): False,
     }
+
+
+def test_dots_include_past_days_with_only_their_own_points() -> None:
+    """SNOW-1698: a past day draws its own points; a missing one has no dot."""
+    before = DAY - dt.timedelta(days=1)
+    story = _story()
+    story.past = [before]
+    story.past_points = {before: {1: TWO_POINTS[1], 3: Point(46.7, 8.7, 2250.0, "CH")}}
+    story.snow[before] = {3: 12.0}
+    features = map_layers.dots(story)["features"]
+    drawn = [
+        (f["properties"]["day"], f["geometry"]["coordinates"][0]) for f in features
+    ]
+    assert drawn[:2] == [("2026-12-10", 8.5), ("2026-12-10", 8.7)]
+    assert [f["properties"]["band"] for f in features[:2]] == [
+        map_layers.DRY_KEY,
+        "snow-3",
+    ]
+    # Point 2 has no record yesterday: no dot. Point 3 is not the run's.
+    assert len(features) == 2 + 4
+    assert ("2026-12-11", 8.7) not in drawn
 
 
 def test_no_points_no_dots() -> None:
@@ -378,7 +401,8 @@ def test_a_due_east_wind_lines_only_the_right_edge() -> None:
 def _front(hour: int, *, day: dt.date = DAY, **fields: object) -> Front:
     """Return an unsaved front snapshot ending at ``hour`` UTC on ``day``."""
     valid_to = dt.datetime.combine(day, dt.time(hour), tzinfo=dt.UTC)
-    return FrontFactory.build(forecast_on=DAY, valid_to=valid_to, **fields)
+    fields.setdefault("forecast_on", DAY)
+    return FrontFactory.build(valid_to=valid_to, **fields)
 
 
 def test_a_front_line_runs_across_its_motion_on_the_leading_edge() -> None:
@@ -531,3 +555,19 @@ def test_front_days_sum_each_kind_up_per_day() -> None:
 def test_opposite_bearings_have_no_mean() -> None:
     """Snapshots moving opposite ways cancel: no direction."""
     assert map_layers._mean_bearing([90.0, 270.0]) is None
+
+
+def test_a_past_runs_fronts_only_on_their_own_day() -> None:
+    """SNOW-1698: the run keeps every front; a past run only its own day's."""
+    before = DAY - dt.timedelta(days=1)
+    across = [[46.0, 8.0], [46.5, 8.0], [47.0, 8.0]]
+    run_front = _front(6, points=across)
+    own = _front(12, day=before, forecast_on=before, points=across)
+    later = _front(12, day=DAY, forecast_on=before, points=across)
+    kept = map_layers.own_day_fronts([run_front, own, later], DAY)
+    assert kept == [run_front, own]
+    drawn = map_layers.fronts(kept, [before, DAY, NEXT])["features"]
+    assert [(f["properties"]["day"], f["properties"]["hour"]) for f in drawn] == [
+        ("2026-12-10", "12:00"),
+        ("2026-12-11", "06:00"),
+    ]

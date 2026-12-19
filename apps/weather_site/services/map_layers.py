@@ -8,7 +8,8 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
 - ``dots`` — every grid point on every day of the run, one feature per
   point and day, carrying the day, its snow band and whether it rains
   there (``rain``, SNOW-1697: the page rings it). The page filters the
-  dots layer by day, so a day switch fetches nothing.
+  dots layer by day, so a day switch fetches nothing. A past day
+  (SNOW-1698) draws only its own points, those with a record that day.
 - ``outlines`` — the outline of each region where a storm brings a resort
   20 cm, and a label point at its northern edge, once per day of that
   storm, so the page shows a region only on its storm's days.
@@ -26,7 +27,8 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
 - ``wind_arrows`` — the day's wind arrows, placed along the map's upwind
   edges in screen space, since they point with the wind and not at a place.
 - ``fronts`` — each front snapshot ``detect_fronts`` stored for the run
-  (SNOW-1676) as a line along its leading edge, on its ``valid_to`` UTC
+  (SNOW-1676), and for a past day its own run's (SNOW-1698,
+  ``own_day_fronts``), as a line along its leading edge, on its ``valid_to`` UTC
   day, the way the grid's days are dated; later snapshots of a day draw
   stronger. Each carries ``at``, its full UTC time, for the timeline
   (SNOW-1693). ``front_days`` sums each day's fronts up for the page's line
@@ -161,12 +163,15 @@ def _round(lon: float, lat: float) -> list[float]:
 
 
 def dots(story: Story) -> dict[str, Any]:
-    """Return every grid point on every day as one FeatureCollection.
+    """Return every grid point on every shown day as one FeatureCollection.
 
     Each feature is a Point with ``day`` (ISO date), ``band`` (a token
     from ``band_for``), ``cm`` (the new snow, 0 with no reading) and
     ``rain`` (whether the day rains at the point, ``Story.rain``). Within
-    a day the snowier dots come last, so MapLibre draws them on top.
+    a day the snowier dots come last, so MapLibre draws them on top. A
+    forecast day draws the run's points (``Story.points``); a past day
+    (SNOW-1698) only its own (``Story.past_points``), so a point with no
+    record that day has no dot rather than a dry one.
 
     Args:
         story: The run.
@@ -176,11 +181,12 @@ def dots(story: Story) -> dict[str, Any]:
 
     """
     features: list[dict[str, Any]] = []
-    for day in story.days:
+    for day in story.shown_days:
         snow = story.snow.get(day, {})
         raining = story.rain.get(day, set())
+        points = story.past_points.get(day, {}) if day in story.past else story.points
         drawn = sorted(
-            ((snow.get(pk) or 0.0, pk, point) for pk, point in story.points.items()),
+            ((snow.get(pk) or 0.0, pk, point) for pk, point in points.items()),
             key=lambda item: (item[0], item[1]),
         )
         iso = day.isoformat()
@@ -616,6 +622,31 @@ def _front_day(front: Front) -> dt.date:
     dates a front the same way.
     """
     return front.valid_to.astimezone(dt.UTC).date()
+
+
+def own_day_fronts(rows: Iterable[Front], run: dt.date) -> list[Front]:
+    """Return the run's fronts, and each past run's on its own day only (SNOW-1698).
+
+    A past day is told by its own last forecast, so it shows the fronts
+    its own run (``forecast_on`` the day) found valid that day: a past
+    run's snapshot is kept only when its ``valid_to`` UTC day (as
+    ``fronts`` dates it) equals its ``forecast_on``. Its snapshots valid on
+    later days are the run's to tell, so they are dropped from the map and
+    the heading alike.
+
+    Args:
+        rows: The run's fronts and the past runs'.
+        run: The run's day.
+
+    Returns:
+        The fronts to draw, in the order given.
+
+    """
+    return [
+        front
+        for front in rows
+        if front.forecast_on == run or _front_day(front) == front.forecast_on
+    ]
 
 
 def front_line(

@@ -25,7 +25,12 @@
  *     and shown once hourly; with reduced motion Play leaves the wash as it
  *     is and a scrub updates it;
  *   - SNOW-1697: hourFeatures carries each point's `rain` ("1" true, "0"
- *     or none false) through the snow sort.
+ *     or none false) through the snow sort;
+ *   - SNOW-1698: the page holds a past day before the run's; picking it
+ *     disables Play and the scrubber with the not-kept note, drops a
+ *     pending Play or scrub, and leaves hourly mode; a run day turns them
+ *     back on, unless the fetch failed; a page opened on a past day starts
+ *     off; playback never leaves the run's days.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +42,9 @@ import { BOUNDS, fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.j
 
 const timeline = self.pwaStormTimeline;
 const DAYS = ['2026-12-10', '2026-12-11', '2026-12-12'];
+/** A day before the run, told by its own last forecast (SNOW-1698). */
+const PAST = '2026-12-09';
+const PAST_NOTE = 'Hours are not kept for past days.';
 const LAST = DAYS.length * 24 - 1;
 const SNAPSHOTS = ['2026-12-10T06:00:00+00:00', '2026-12-11T12:00:00+00:00'];
 
@@ -92,8 +100,9 @@ const front = (day, at) => ({
 /** Write the map, the snowfall table's day headings and the timeline. */
 function render() {
   renderStormMap(document, {
-    days: DAYS,
+    days: [PAST, ...DAYS],
     shown: '2026-12-11',
+    past: [PAST],
     layers: {
       dots: { type: 'FeatureCollection', features: [] },
       outlines: { type: 'FeatureCollection', features: [] },
@@ -102,9 +111,10 @@ function render() {
         features: [front('2026-12-10', SNAPSHOTS[0]), front('2026-12-11', SNAPSHOTS[1])],
       },
       bounds: BOUNDS,
+      past: [PAST],
     },
   });
-  const headings = DAYS.map(
+  const headings = [PAST, ...DAYS].map(
     (day) =>
       `<th data-day-cell="${day}" ${day === '2026-12-11' ? 'data-shown' : ''}>
          <a href="/?run=2026-12-10&day=${day}" data-day-link="${day}"
@@ -118,7 +128,8 @@ function render() {
           data-string-play="Play" data-string-pause="Pause"
           data-string-hour="${STRINGS.hour}" data-string-since="${STRINGS.since}"
           data-string-whole-day="${STRINGS.wholeDay}"
-          data-string-unavailable="${STRINGS.unavailable}">
+          data-string-unavailable="${STRINGS.unavailable}"
+          data-string-past="${PAST_NOTE}">
        <button type="button" data-action="storm-timeline-play">Play</button>
        <input type="range" min="0" max="${LAST}" step="1" value="47" data-storm-timeline-range>
        <output data-storm-timeline-label>Fri 11 Dec, whole day</output>
@@ -195,7 +206,13 @@ describe('storm_timeline', () => {
   });
 
   it('opens in daily mode, fetching nothing', () => {
-    expect(controller.state()).toEqual({ mode: 'daily', index: 47, playing: false, failed: false });
+    expect(controller.state()).toEqual({
+      mode: 'daily',
+      index: 47,
+      playing: false,
+      failed: false,
+      offAxis: false,
+    });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
     expect(label()).toBe('Fri 11 Dec, whole day');
@@ -483,6 +500,131 @@ describe('storm_timeline', () => {
     expect(controller.state().failed).toBe(true);
     expect(washKey().hidden).toBe(true);
     expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('none');
+  });
+
+  describe('a past day (SNOW-1698)', () => {
+    it('disables Play and the scrubber with the not-kept note', () => {
+      click(tab(PAST));
+      expect(current()).toBe(PAST);
+      expect(controller.state()).toMatchObject({ mode: 'daily', offAxis: true, playing: false });
+      expect(button().disabled).toBe(true);
+      expect(range().disabled).toBe(true);
+      expect(label()).toBe(PAST_NOTE);
+      expect(status()).toBe(PAST_NOTE);
+      expect(controller.state().failed).toBe(false);
+    });
+
+    it('leaves hourly mode: the map shows the past day whole', async () => {
+      click(button());
+      await flush();
+      tick(0);
+      expect(self.pwaStormMapCore.isHourly(map)).toBe(true);
+      click(tab(PAST));
+      expect(controller.state()).toMatchObject({ mode: 'daily', offAxis: true, playing: false });
+      expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
+      expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], PAST]);
+      expect(self.cancelAnimationFrame).toHaveBeenCalled();
+      tick(5 * timeline.HOUR_MS);
+      expect(controller.state().playing).toBe(false);
+      expect(current()).toBe(PAST);
+    });
+
+    it('keeps the past day when a Play or scrub was waiting on the hours', async () => {
+      const answers = [];
+      fetchMock.mockImplementation(
+        () =>
+          new Promise((resolve) =>
+            answers.push(() => resolve({ ok: true, status: 200, json: async () => HOURS })),
+          ),
+      );
+      click(button());
+      range().value = '30';
+      range().dispatchEvent(new Event('input'));
+      click(tab(PAST));
+      answers.forEach((answer) => answer());
+      await flush();
+      await flush();
+      expect(current()).toBe(PAST);
+      expect(controller.state()).toMatchObject({ mode: 'daily', playing: false, offAxis: true });
+      expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
+      expect(label()).toBe(PAST_NOTE);
+    });
+
+    it('refuses Play and a scrub while on a past day', async () => {
+      click(tab(PAST));
+      await controller.play();
+      await controller.scrub(30);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(controller.state()).toMatchObject({ mode: 'daily', playing: false });
+    });
+
+    it('turns back on for a run day, daily until the next scrub', async () => {
+      await controller.scrub(30);
+      click(tab(PAST));
+      click(tab('2026-12-12'));
+      expect(controller.state()).toMatchObject({ mode: 'daily', offAxis: false, index: LAST });
+      expect(button().disabled).toBe(false);
+      expect(range().disabled).toBe(false);
+      expect(label()).toBe('Sat 12 Dec, whole day');
+      expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
+      expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-12']);
+      await controller.scrub(40);
+      expect(controller.state().mode).toBe('hourly');
+      expect(self.pwaStormMapCore.isHourly(map)).toBe(true);
+    });
+
+    it('stays off for the failure after a 404, back on a run day', async () => {
+      fetchMock.mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+      click(button());
+      await flush();
+      click(tab(PAST));
+      expect(label()).toBe(PAST_NOTE);
+      click(tab('2026-12-11'));
+      expect(controller.state()).toMatchObject({ failed: true, offAxis: false });
+      expect(button().disabled).toBe(true);
+      expect(range().disabled).toBe(true);
+      expect(label()).toBe('Hours not available');
+    });
+
+    it('keeps the past note when a fetch fails while on a past day', async () => {
+      let fail;
+      fetchMock.mockImplementation(
+        () => new Promise((resolve) => (fail = () => resolve({ ok: false, status: 404 }))),
+      );
+      click(button());
+      click(tab(PAST));
+      fail();
+      await flush();
+      await flush();
+      expect(controller.state()).toMatchObject({ failed: true, offAxis: true });
+      expect(label()).toBe(PAST_NOTE);
+    });
+
+    it('starts off when the page opens on a past day', () => {
+      document.querySelector('[data-storm-timeline]').setAttribute('data-timeline-past', '');
+      const opened = timeline.init(document);
+      expect(opened.state()).toMatchObject({ mode: 'daily', offAxis: true, failed: false });
+      expect(button().disabled).toBe(true);
+      expect(range().disabled).toBe(true);
+      expect(label()).toBe(PAST_NOTE);
+    });
+
+    it('never plays into a past day', async () => {
+      const shown = [];
+      document
+        .querySelector('[data-storm-map]')
+        .addEventListener(self.pwaStormMapCore.DAY_EVENT, (event) => shown.push(event.detail.day));
+      await controller.scrub(0);
+      click(button());
+      await flush();
+      for (let n = 0; n <= LAST + 2; n += 1) tick(n * timeline.HOUR_MS);
+      expect(controller.state()).toMatchObject({ index: LAST, playing: false });
+      expect(shown).not.toContain(PAST);
+      expect(current()).toBe('2026-12-12');
+      await controller.scrub(-5);
+      expect(controller.state().index).toBe(0);
+      expect(current()).not.toBe(PAST);
+    });
   });
 
   describe('with reduced motion', () => {
