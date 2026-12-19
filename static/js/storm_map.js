@@ -17,13 +17,21 @@
  *                       snapshot, with its `day`, `kind` and `opacity`;
  *                       Beta) and the box round the points.
  *   #storm-map-borders  the EAWS micro-region (L4) borders, one collection.
+ *   #storm-map-climate-bands  the three climate bands (Northern, Inner and
+ *                       Southern Alps): an area per band, with its `band`
+ *                       and `kind: "area"`, and a label point inside it,
+ *                       `kind: "label"`, with its `name`. Not per day.
  *
  * ## Layers, bottom to top
  *
- * The micro-region (L4) borders, always drawn; the dots, filtered to the
+ * The climate bands, always drawn: a faint fill per band, each its own
+ * tint, and a thin line round it, a shade stronger; the micro-region (L4)
+ * borders, always drawn; the dots, filtered to the
  * shown day; the fronts (SNOW-1676, Beta), each snapshot a line on a white
  * casing, red warm, blue cold, purple occluded, the day's later snapshots
  * stronger, filtered to the shown day;
+ * the climate bands' names, in each band's colour on a white halo, above
+ * the dots so a dense grid does not cut them up;
  * the outlines, ink on a white casing; their labels, bold ink on a white
  * halo above each region. The outlines and labels are filtered to the shown
  * day too, so a region is drawn only on its storm's days. The winter style's country and boundary labels
@@ -78,7 +86,8 @@
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
  *   dotsPaint(colours)           → the dots layer's paint
- *   addLayers(map, layers, borders, colours, day) → adds them all
+ *   climateColour(colours)       → a climate band's colour, by its `band`
+ *   addLayers(map, layers, borders, colours, day, climate) → adds them all
  *   outlineFilter(kind, day)     → an outline or label layer's filter for a day
  *   frontsPaint(colours)         → the front line layer's paint
  *   showDay(map, day)            → filters the dots, fronts and outlines to a day
@@ -107,6 +116,10 @@
     outline: 'storm-outline',
     label: 'storm-outline-label',
     border: 'storm-border',
+    climate: 'storm-climate-bands',
+    climateFill: 'storm-climate-fill',
+    climateLine: 'storm-climate-line',
+    climateLabel: 'storm-climate-label',
     fade: 'storm-fade',
   });
 
@@ -146,6 +159,9 @@
     'front-warm': '#dc2626',
     'front-cold': '#1d4ed8',
     'front-occluded': '#9333ea',
+    'climate-north': '#0f766e',
+    'climate-inner': '#b45309',
+    'climate-south': '#7a5c7e',
     'text-1': '#1a1916',
     'text-3': '#6e6b65',
   });
@@ -186,6 +202,27 @@
 
   /** A front line's width and its white casing's, in px. */
   var FRONT_LINE = Object.freeze({ width: 3, casing: 5.4, casingOpacity: 0.8 });
+
+  /** The climate bands, as map_layers.climate_bands names them; each a climate-* token. */
+  var CLIMATE_BANDS = ['north', 'inner', 'south'];
+
+  /**
+   * A climate band's fill opacity, its line's width, in px, and opacity, and
+   * its name's size and spacing: faint enough that the dots and fronts on
+   * top still lead.
+   */
+  var CLIMATE = Object.freeze({
+    fillOpacity: 0.12,
+    lineWidth: 1.5,
+    lineOpacity: 0.55,
+    textSize: 12,
+    letterSpacing: 0.12,
+  });
+
+  /** An empty GeoJSON collection, for a payload that lacks a layer. */
+  function emptyCollection() {
+    return { type: 'FeatureCollection', features: [] };
+  }
 
   /** A bold face the swisstopo glyph server serves. */
   var LABEL_FONT = ['Frutiger Neue Bold'];
@@ -305,6 +342,80 @@
   }
 
   /**
+   * A climate band's colour, matched on its `band`.
+   *
+   * @param {Object<string, string>} colours From readColours.
+   * @returns {Array<any>} A MapLibre `match` expression.
+   */
+  function climateColour(colours) {
+    /** @type {Array<any>} */
+    var match = ['match', ['get', 'band']];
+    CLIMATE_BANDS.forEach(function (band) {
+      match.push(band, colours['climate-' + band]);
+    });
+    match.push(colours['text-3']);
+    return match;
+  }
+
+  /**
+   * Add the climate bands' fill and line, under the borders and dots.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {?Object<string, any>} climate From #storm-map-climate-bands.
+   * @param {Object<string, string>} colours From readColours.
+   */
+  function addClimateAreas(map, climate, colours) {
+    map.addSource(LAYERS.climate, { type: 'geojson', data: climate || emptyCollection() });
+    var area = ['==', ['get', 'kind'], 'area'];
+    map.addLayer({
+      id: LAYERS.climateFill,
+      type: 'fill',
+      source: LAYERS.climate,
+      filter: area,
+      paint: { 'fill-color': climateColour(colours), 'fill-opacity': CLIMATE.fillOpacity },
+    });
+    map.addLayer({
+      id: LAYERS.climateLine,
+      type: 'line',
+      source: LAYERS.climate,
+      filter: area,
+      layout: { 'line-join': 'round' },
+      paint: {
+        'line-color': climateColour(colours),
+        'line-width': CLIMATE.lineWidth,
+        'line-opacity': CLIMATE.lineOpacity,
+      },
+    });
+  }
+
+  /**
+   * Add the climate bands' names, at their label points, above the dots.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {Object<string, string>} colours From readColours.
+   */
+  function addClimateLabels(map, colours) {
+    map.addLayer({
+      id: LAYERS.climateLabel,
+      type: 'symbol',
+      source: LAYERS.climate,
+      filter: ['==', ['get', 'kind'], 'label'],
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-font': LABEL_FONT,
+        'text-size': CLIMATE.textSize,
+        'text-letter-spacing': CLIMATE.letterSpacing,
+        'text-transform': 'uppercase',
+      },
+      paint: {
+        'text-color': climateColour(colours),
+        'text-halo-color': WHITE,
+        'text-halo-width': 1.6,
+      },
+    });
+  }
+
+  /**
    * Filter the dots to one day. Nothing before the layer exists.
    *
    * @param {any} map The MapLibre map.
@@ -338,17 +449,21 @@
   }
 
   /**
-   * Add every source and layer: the borders, the dots, the fronts, the
-   * outlines and their labels. Nothing if the dots are already there.
+   * Add every source and layer: the climate bands, the borders, the dots,
+   * the bands' names, the fronts, the outlines and their labels. Nothing if
+   * the dots are already there.
    *
    * @param {any} map The MapLibre map.
    * @param {{dots: any, outlines: any, fronts?: any}} layers From #storm-map-layers.
    * @param {?Object<string, any>} borders From #storm-map-borders.
    * @param {Object<string, string>} colours From readColours.
    * @param {?string} day The shown day.
+   * @param {?Object<string, any>} [climate] From #storm-map-climate-bands;
+   *     none draws no bands.
    */
-  function addLayers(map, layers, borders, colours, day) {
+  function addLayers(map, layers, borders, colours, day, climate) {
     if (map.getLayer(LAYERS.dots)) return;
+    addClimateAreas(map, climate || null, colours);
     if (borders) {
       map.addSource(LAYERS.border, { type: 'geojson', data: borders });
       map.addLayer({
@@ -372,9 +487,10 @@
       layout: { 'circle-sort-key': ['get', 'cm'] },
       paint: dotsPaint(colours),
     });
+    addClimateLabels(map, colours);
     map.addSource(LAYERS.fronts, {
       type: 'geojson',
-      data: layers.fronts || { type: 'FeatureCollection', features: [] },
+      data: layers.fronts || emptyCollection(),
     });
     map.addLayer({
       id: LAYERS.frontCasing,
@@ -489,8 +605,8 @@
   }
 
   /**
-   * Lay the white veil over the tiles, under the borders and dots, or set
-   * how opaque it is.
+   * Lay the white veil over the tiles, under the climate bands, borders and
+   * dots, or set how opaque it is.
    *
    * @param {any} map The MapLibre map.
    * @param {number} percent 0 (tiles as they are) to 85.
@@ -503,7 +619,11 @@
     }
     if (!map.getLayer(LAYERS.dots)) return;
     map.addSource(LAYERS.fade, { type: 'geojson', data: FADE_BOX });
-    var below = map.getLayer(LAYERS.border) ? LAYERS.border : LAYERS.dots;
+    var below = map.getLayer(LAYERS.climateFill)
+      ? LAYERS.climateFill
+      : map.getLayer(LAYERS.border)
+        ? LAYERS.border
+        : LAYERS.dots;
     map.addLayer(
       {
         id: LAYERS.fade,
@@ -530,6 +650,7 @@
     var style = root.getAttribute('data-style-url') || '';
     var bounds = layers.bounds;
     var borders = readJson(doc, 'storm-map-borders');
+    var climate = readJson(doc, 'storm-map-climate-bands');
 
     var map = new maplibre.Map(mapOptions(canvas, style, bounds));
     var explorer = /** @type {any} */ (self).pwaExplorerCore;
@@ -557,6 +678,7 @@
         borders,
         readColours(surface),
         shown.getAttribute('data-shown-day'),
+        climate,
       );
       if (fade) setFade(map, Number(fade.value));
     });
@@ -596,6 +718,7 @@
     outlineFilter: outlineFilter,
     dotsPaint: dotsPaint,
     frontsPaint: frontsPaint,
+    climateColour: climateColour,
     addLayers: addLayers,
     showDay: showDay,
     hideBasemapLabels: hideBasemapLabels,
