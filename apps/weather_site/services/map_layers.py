@@ -626,6 +626,13 @@ def front_line(
     across. With no direction the line runs west to east and each bin is
     the mean of its points.
 
+    **The motion lies to the left of the line's direction** (SNOW-1696).
+    The bins run in increasing ``across = x·cosθ − y·sinθ``, the vector
+    ``(cosθ, −sinθ)``; the motion is ``(sinθ, cosθ)``; their cross product
+    is ``cos²θ + sin²θ = 1 > 0``. The page's front symbols, drawn upright
+    on the line with ``icon-rotation-alignment: map``, point to the left
+    of the line's direction, so they face the way the front moves.
+
     Args:
         points: ``[lat, lon]`` pairs, as ``Front.points`` stores them.
         towards_deg: The bearing the front moves towards, or None.
@@ -684,8 +691,9 @@ def fronts(rows: Iterable[Front], days: Iterable[dt.date]) -> dict[str, Any]:
     from ``FRONT_FIRST_OPACITY`` for the day's first snapshot to 1 for its
     last, so the latest draws strongest, and ``at``, the full UTC ISO time
     of ``valid_to``, which the timeline (SNOW-1693) matches an hour's
-    latest snapshot on. A front whose line has fewer than two positions is
-    left out.
+    latest snapshot on, and ``oriented``, whether it has a direction (0°
+    is one), so only an oriented front draws its symbols (SNOW-1696). A
+    front whose line has fewer than two positions is left out.
 
     Args:
         rows: The run's fronts.
@@ -718,6 +726,7 @@ def fronts(rows: Iterable[Front], days: Iterable[dt.date]) -> dict[str, Any]:
                     "hour": front.valid_to.astimezone(dt.UTC).strftime("%H:%M"),
                     "at": front.valid_to.astimezone(dt.UTC).isoformat(),
                     "order": index,
+                    "oriented": front.mean_direction_deg is not None,
                     "opacity": round(
                         FRONT_FIRST_OPACITY + (1 - FRONT_FIRST_OPACITY) * step, 2
                     ),

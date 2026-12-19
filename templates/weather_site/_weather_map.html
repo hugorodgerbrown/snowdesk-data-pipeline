@@ -25,7 +25,15 @@ for that day.
 The fronts SNOW-1676 stores are drawn too, one line per 6-hour snapshot on
 its day, red warm, blue cold, purple occluded, the day's later snapshots
 stronger; the key marks them "Beta" (includes/_chip.html), as a first
-sketch staff should not read as an analysed chart.
+sketch staff should not read as an analysed chart. A cold front with a
+direction carries triangles and a warm one semicircles, on the side it moves
+towards (SNOW-1696); the key shows both shapes.
+
+With the timeline, a light red wash lies under the dots where the air at
+about 1,500 m (850 hPa) warms and a light blue one where it cools
+(SNOW-1696). Its key row, with its own Beta chip, is rendered hidden and only
+when the timeline is offered; storm_timeline.js shows it once the hours are
+in, so the whole-day view never shows it.
 
 Under the dots, the three climate bands the page's snowfall table reads by
 (Northern, Inner and Southern Alps) are drawn as faint tinted areas with a
@@ -303,15 +311,34 @@ beyond_switzerland_context's keys.
         {% trans "Beta" as beta %}
         {% include "includes/_chip.html" with text=beta data_testid="fronts-key-beta" only %}
         <span class="text-text-2">{% trans "Fronts, latest strongest:" %}</span>
+        {# The shapes sit above the line, as storm_map.js draws them on the side the front moves towards. #}
         <span class="flex items-center gap-1">
-            <svg width="14" height="6" aria-hidden="true">
-                <line x1="1" y1="3" x2="13" y2="3" class="stroke-front-warm" stroke-width="3" stroke-linecap="round" />
+            <svg width="16" height="10" aria-hidden="true" data-testid="fronts-key-semicircle">
+                <path d="M 4.5 7 A 3.5 3.5 0 0 1 11.5 7 Z" class="fill-front-warm" />
+                <line
+                    x1="1"
+                    y1="7.5"
+                    x2="15"
+                    y2="7.5"
+                    class="stroke-front-warm"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
             </svg>
             {% trans "warm" %}
         </span>
         <span class="flex items-center gap-1">
-            <svg width="14" height="6" aria-hidden="true">
-                <line x1="1" y1="3" x2="13" y2="3" class="stroke-front-cold" stroke-width="3" stroke-linecap="round" />
+            <svg width="16" height="10" aria-hidden="true" data-testid="fronts-key-triangle">
+                <path d="M 4.5 7 L 8 1.5 L 11.5 7 Z" class="fill-front-cold" />
+                <line
+                    x1="1"
+                    y1="7.5"
+                    x2="15"
+                    y2="7.5"
+                    class="stroke-front-cold"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                />
             </svg>
             {% trans "cold" %}
         </span>
@@ -330,4 +357,24 @@ beyond_switzerland_context's keys.
             {% trans "occluded" %}
         </span>
     </li>
+    {% if timeline %}
+        <li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-storm-wash-key data-testid="wash-key" hidden>
+            {% trans "Beta" as beta %}
+            {% include "includes/_chip.html" with text=beta data_testid="wash-key-beta" only %}
+            <span class="text-text-2">{% trans "Air at 1,500 m:" %}</span>
+            {# Both swatches' fill-opacity 0.35 is storm_map.js WASH.maxOpacity: change them together. #}
+            <span class="flex items-center gap-1">
+                <svg width="12" height="10" aria-hidden="true">
+                    <rect x="1" y="1" width="10" height="8" rx="2" class="fill-front-warm" fill-opacity="0.35" />
+                </svg>
+                {% trans "warming" %}
+            </span>
+            <span class="flex items-center gap-1">
+                <svg width="12" height="10" aria-hidden="true">
+                    <rect x="1" y="1" width="10" height="8" rx="2" class="fill-front-cold" fill-opacity="0.35" />
+                </svg>
+                {% trans "cooling" %}
+            </span>
+        </li>
+    {% endif %}
 </ul>

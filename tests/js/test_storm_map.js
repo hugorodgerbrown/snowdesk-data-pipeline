@@ -21,7 +21,14 @@
  *   - SNOW-1693's hourly mode: showHour fills the hour's source, hides the
  *     daily dots and shows one front snapshot (none before the first); a day
  *     event then refilters only the outlines and labels; daily mode is as
- *     before; a style reload keeps the hour.
+ *     before; a style reload keeps the hour;
+ *   - SNOW-1696: the wash layer (blurred, red/blue by sign, capped and never
+ *     transitioning) is hidden until showHour fills it and showDay hides it;
+ *     it survives a scrub before the style and a style reload, and an empty
+ *     hour clears the last; the front symbol layers (triangles cold,
+ *     semicircles warm, oriented fronts only) keep their kind and
+ *     `oriented` filters through day and snapshot changes; the SDF icons
+ *     are built pure and registered again after a style reload.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,11 +121,14 @@ describe('storm_map', () => {
       'storm-climate-fill',
       'storm-climate-line',
       'storm-border',
+      'storm-wash',
       'storm-dots',
       'storm-dots-hour',
       'storm-climate-label',
       'storm-front-casing',
       'storm-front',
+      'storm-front-cold-symbols',
+      'storm-front-warm-symbols',
       'storm-outline-casing',
       'storm-outline',
       'storm-outline-label',
@@ -127,7 +137,7 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(12); // added once, with the fade
+    expect(map.layers).toHaveLength(15); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -429,6 +439,167 @@ describe('storm_map', () => {
       expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');
       expect(map.getLayoutProperty('storm-dots-hour', 'visibility')).toBe('visible');
       expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], AT]);
+    });
+  });
+  describe('front symbols and the wash (SNOW-1696)', () => {
+    const AT = '2026-12-11T12:00:00+00:00';
+    const HOUR = { type: 'FeatureCollection', features: [] };
+    const WASH = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [8, 46.5] },
+          properties: { sign: 1, strength: 0.5 },
+        },
+      ],
+    };
+    const fixed = (kind) => [['==', ['get', 'kind'], kind], ['==', ['get', 'oriented'], true]];
+
+    it('lays a triangle layer for cold fronts and a semicircle layer for warm ones', () => {
+      root().style.setProperty('--color-front-cold', '#0000aa');
+      const map = core.init(document);
+      map.fire('style.load');
+      const cold = layer(map, 'storm-front-cold-symbols');
+      const warm = layer(map, 'storm-front-warm-symbols');
+      expect(cold.type).toBe('symbol');
+      expect(cold.source).toBe('storm-fronts');
+      expect(cold.layout).toEqual({
+        'symbol-placement': 'line',
+        'symbol-spacing': 28,
+        'icon-image': core.ICONS.cold,
+        'icon-allow-overlap': true,
+        'icon-rotation-alignment': 'map',
+        'icon-keep-upright': false,
+        'icon-anchor': 'bottom',
+      });
+      expect(warm.layout['icon-image']).toBe(core.ICONS.warm);
+      expect(cold.paint['icon-color']).toBe('#0000aa');
+      expect(warm.paint['icon-color']).toBe('#dc2626');
+      expect(cold.paint['icon-halo-color']).toBe('#ffffff');
+      expect(cold.paint['icon-opacity']).toEqual(['get', 'opacity']);
+      const day0 = ['==', ['get', 'day'], DAYS[0]];
+      expect(map.filters['storm-front-cold-symbols']).toEqual(['all', ...fixed('cold'), day0]);
+      expect(map.filters['storm-front-warm-symbols']).toEqual(['all', ...fixed('warm'), day0]);
+    });
+
+    it('keeps the kind and oriented parts through day and snapshot changes', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+      const day1 = ['==', ['get', 'day'], DAYS[1]];
+      expect(map.filters['storm-front-cold-symbols']).toEqual(['all', ...fixed('cold'), day1]);
+      expect(map.filters['storm-front-warm-symbols']).toEqual(['all', ...fixed('warm'), day1]);
+      core.showHour(map, HOUR, AT, WASH);
+      const snapshot = ['==', ['get', 'at'], AT];
+      expect(map.filters['storm-front-cold-symbols']).toEqual(['all', ...fixed('cold'), snapshot]);
+      expect(map.filters['storm-front-warm-symbols']).toEqual(['all', ...fixed('warm'), snapshot]);
+      expect(map.filters['storm-front']).toEqual(snapshot);
+      core.showHour(map, HOUR, null, WASH);
+      expect(map.filters['storm-front-warm-symbols']).toEqual([
+        'all', ...fixed('warm'), ['==', ['get', 'at'], ''],
+      ]);
+    });
+
+    it('builds each icon pointing up, its base on the bottom edge', () => {
+      for (const kind of ['cold', 'warm']) {
+        const icon = core.frontIcon(kind);
+        expect(icon.data).toBeInstanceOf(Uint8Array);
+        expect(icon.data).toHaveLength(icon.width * icon.height * 4);
+        const alpha = (x, y) => icon.data[(y * icon.width + x) * 4 + 3];
+        const middle = Math.floor(icon.width / 2);
+        // Inside at the base's middle, outside at the top corners.
+        expect(alpha(middle, icon.height - 1)).toBe(255);
+        expect(alpha(0, 0)).toBe(0);
+        expect(alpha(icon.width - 1, 0)).toBe(0);
+        // The edge (alpha ~192) is crossed going up the middle column.
+        const column = Array.from({ length: icon.height }, (_, y) => alpha(middle, y));
+        expect(column[0]).toBeLessThan(192);
+        expect(column[column.length - 1]).toBeGreaterThan(192);
+        for (let y = 1; y < column.length; y++) expect(column[y]).toBeGreaterThanOrEqual(column[y - 1]);
+        // Symmetric across.
+        expect(alpha(2, icon.height - 3)).toBe(alpha(icon.width - 3, icon.height - 3));
+      }
+      // The triangle narrows to a point; the semicircle stays round.
+      const triangle = core.frontIcon('cold');
+      const semicircle = core.frontIcon('warm');
+      expect(triangle.height).toBeGreaterThan(semicircle.height);
+    });
+
+    it('registers both icons as SDF images once, and again after a style reload', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      expect(Object.keys(map.images).sort()).toEqual([core.ICONS.warm, core.ICONS.cold].sort());
+      expect(map.images[core.ICONS.cold].options).toMatchObject({ sdf: true });
+      expect(map.images[core.ICONS.cold].image).toEqual(core.frontIcon('cold'));
+      core.addIcons(map); // already in: not added twice
+      map.reloadStyle();
+      expect(Object.keys(map.images)).toHaveLength(2);
+      expect(layer(map, 'storm-front-cold-symbols')).toBeDefined();
+    });
+
+    it('lays the wash under the dots, blurred, coloured by sign, capped and never transitioning', () => {
+      root().style.setProperty('--color-front-warm', '#aa0000');
+      const map = core.init(document);
+      map.fire('style.load');
+      const wash = layer(map, 'storm-wash');
+      expect(wash.type).toBe('circle');
+      expect(wash.layout).toEqual({ visibility: 'none' });
+      expect(map.sources['storm-wash'].data).toEqual({ type: 'FeatureCollection', features: [] });
+      const ids = map.layers.map((each) => each.id);
+      expect(ids.indexOf('storm-wash')).toBeGreaterThan(ids.indexOf('storm-climate-line'));
+      expect(ids.indexOf('storm-wash')).toBeLessThan(ids.indexOf('storm-dots'));
+      expect(wash.paint['circle-color']).toEqual(['match', ['get', 'sign'], 1, '#aa0000', '#1d4ed8']);
+      expect(wash.paint['circle-opacity']).toEqual([
+        '*', core.WASH.maxOpacity, ['min', 1, ['max', 0, ['get', 'strength']]],
+      ]);
+      expect(core.WASH.maxOpacity).toBeLessThanOrEqual(0.35);
+      expect(wash.paint['circle-opacity-transition']).toEqual({ duration: 0, delay: 0 });
+      expect(wash.paint['circle-blur']).toBe(1);
+      expect(wash.paint['circle-radius'].slice(0, 3)).toEqual(['interpolate', ['exponential', 2], ['zoom']]);
+    });
+
+    it('fills and shows the wash in hourly mode; the whole day hides it', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT, WASH);
+      expect(map.sources['storm-wash'].data).toBe(WASH);
+      expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('visible');
+      core.showDay(map, DAYS[1]);
+      expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('none');
+    });
+
+    it('clears the last wash on an hour with none', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT, WASH);
+      const empty = { type: 'FeatureCollection', features: [] };
+      core.showHour(map, HOUR, AT, empty);
+      expect(map.sources['storm-wash'].data).toEqual(empty);
+      core.showHour(map, HOUR, AT);
+      expect(map.sources['storm-wash'].data).toEqual(empty);
+    });
+
+    it('draws a wash scrubbed before the style once the style loads', () => {
+      const map = core.init(document);
+      core.showHour(map, HOUR, AT, WASH);
+      map.fire('style.load');
+      expect(map.sources['storm-wash'].data).toBe(WASH);
+      expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('visible');
+    });
+
+    it('redraws the wash and the icons after a reload at the same hour', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, AT, WASH);
+      map.reloadStyle();
+      expect(map.hasImage(core.ICONS.cold)).toBe(true);
+      expect(map.hasImage(core.ICONS.warm)).toBe(true);
+      expect(map.sources['storm-wash'].data).toBe(WASH);
+      expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('visible');
+      expect(map.filters['storm-front-cold-symbols']).toEqual([
+        'all', ...fixed('cold'), ['==', ['get', 'at'], AT],
+      ]);
     });
   });
 });

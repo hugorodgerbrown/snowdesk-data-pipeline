@@ -778,6 +778,26 @@ class TestFronts:
         for kind in ("warm", "cold", "occluded"):
             assert f"stroke-front-{kind}" in key
 
+    def test_the_fronts_key_shows_the_triangle_and_semicircle(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """SNOW-1696: cold carries a triangle, warm a semicircle; occluded none."""
+        html = staff.get("/").content.decode()
+        key = html[html.index('data-testid="fronts-key"') :]
+        key = key[: key.index("</li>")]
+        triangle = re.search(
+            r'data-testid="fronts-key-triangle".*?</svg>', key, re.DOTALL
+        )
+        semicircle = re.search(
+            r'data-testid="fronts-key-semicircle".*?</svg>', key, re.DOTALL
+        )
+        assert triangle is not None
+        assert semicircle is not None
+        assert "fill-front-cold" in triangle.group(0)
+        assert "fill-front-warm" in semicircle.group(0)
+        assert " A " in semicircle.group(0)  # an arc
+        assert key.count("fill-front-") == 2
+
     def test_fronts_stay_staff_only(self, stormy_run: None) -> None:
         """A reader without staff still gets not-found, fronts or not."""
         _front(6, self.FRIDAY)
@@ -866,6 +886,10 @@ class TestTimeline:
         assert payload["run"] == "2026-12-10"
         assert len(payload["points"]) == 6
         assert payload["snow"][0][:2] == [50, 100]
+        # SNOW-1696: no 850 hPa temperatures, so the wash is all 0.
+        assert len(payload["warming"]) == 6
+        assert payload["warming"][0] == [0] * 7 * 24
+        assert payload["delta_tenths"] == round(django_settings.FRONT_DELTA_C * 10)
 
     def test_only_a_get(self, staff: Client, stormy_run: None) -> None:
         """A POST is refused."""
@@ -957,6 +981,25 @@ class TestTimeline:
         assert len(days) == 7
         assert "js/storm_timeline.js" in html
 
+    def test_the_wash_key_renders_hidden_with_its_beta_chip(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """SNOW-1696: the timeline's wash key row, hidden until hourly."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        row = re.search(r'<li[^>]*data-testid="wash-key"[^>]*>', html, re.DOTALL)
+        assert row is not None
+        assert "hidden" in row.group(0)
+        assert "data-storm-wash-key" in row.group(0)
+        key = html[row.start() :]
+        key = key[: key.index("</li>")]
+        assert 'data-testid="wash-key-beta"' in key
+        assert ">Beta<" in key
+        words = " ".join(re.sub(r"<[^>]+>", " ", key).split())
+        assert words == "Beta Air at 1,500 m: warming cooling"
+        assert "fill-front-warm" in key
+        assert "fill-front-cold" in key
+
     def test_the_latest_run_asked_by_name_has_the_timeline(
         self, staff: Client, build_run: BuildRun
     ) -> None:
@@ -977,6 +1020,7 @@ class TestTimeline:
         html = staff.get("/").content.decode()
         assert _timeline(html) is None
         assert "js/storm_timeline.js" not in html
+        assert 'data-testid="wash-key"' not in html
         assert 'data-testid="day-tab"' in html
 
     def test_hours_url_on_the_host(self) -> None:

@@ -26,10 +26,12 @@
  *
  * The climate bands, always drawn: a faint fill per band, each its own
  * tint, and a thin line round it, a shade stronger; the micro-region (L4)
- * borders, always drawn; the dots, filtered to the
+ * borders, always drawn; the timeline's wash (SNOW-1696, Beta), hidden
+ * until used; the dots, filtered to the
  * shown day; the timeline's hour of dots (SNOW-1693), hidden until used; the fronts (SNOW-1676, Beta), each snapshot a line on a white
  * casing, red warm, blue cold, purple occluded, the day's later snapshots
- * stronger, filtered to the shown day;
+ * stronger, filtered to the shown day, with cold triangles and warm
+ * semicircles along a front that has a direction (SNOW-1696);
  * the climate bands' names, in each band's colour on a white halo, above
  * the dots so a dense grid does not cut them up;
  * the outlines, ink on a white casing; their labels, bold ink on a white
@@ -67,6 +69,29 @@
  * their labels, so a day change never brings back the daily dots or the
  * day's fronts. The mode and hour are applied again after a style reload.
  *
+ * ## The wash (SNOW-1696, Beta)
+ *
+ * `showHour`'s fourth argument is the hour's wash, a FeatureCollection of
+ * points with `sign` (1 warming, -1 cooling) and `strength` (0 to 1), from
+ * the 850 hPa change storm_timeline.js reads. Each is a wide blurred circle,
+ * red or blue in the front-warm / front-cold colours, up to WASH.maxOpacity,
+ * so neighbours run together under the dots. An hour with none clears the
+ * last; daily mode hides it. Its opacity never transitions, so with reduced
+ * motion (no Play) it changes only when the hour does. It is kept with the
+ * hour and drawn again after a style reload.
+ *
+ * ## Front symbols (SNOW-1696, Beta)
+ *
+ * Two symbol layers on the fronts' source draw SDF icons built at runtime
+ * (`frontIcon`): triangles on a cold front, semicircles on a warm one,
+ * placed along the line and rotated with the map. map_layers.front_line
+ * orders a line so the front moves to its left, and an icon's up is the
+ * line's left, so each shape points the way the front moves. A front with
+ * no direction (`oriented` false) keeps its plain line, and an occluded one
+ * has none. Each symbol layer's filter is its kind and `oriented`, ANDed
+ * (`symbolFilter`) with the day or snapshot the line layers show. A style
+ * reload drops images, so style.load adds them again.
+ *
  * ## Drawn once the style is in, not the tiles
  *
  * The layers go on at `style.load`, as soon as the winter style is parsed.
@@ -92,7 +117,7 @@
  *
  * ## Exports (frozen `self.pwaStormMapCore`)
  *
- *   DAY_EVENT, LAYERS, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY
+ *   DAY_EVENT, LAYERS, ICONS, WASH, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
@@ -101,10 +126,14 @@
  *   addLayers(map, layers, borders, colours, day, climate) → adds them all
  *   outlineFilter(kind, day)     → an outline or label layer's filter for a day
  *   frontsPaint(colours)         → the front line layer's paint
+ *   symbolFilter(kind, current)  → a front symbol layer's filter: kind, oriented, current
+ *   frontIcon(kind)              → a front symbol's SDF pixels {width, height, data}
+ *   addIcons(map)                → registers both front icons, unless already in
+ *   washPaint(colours)           → the wash layer's paint
  *   showDay(map, day)            → filters the dots, fronts and outlines to a day
  *   showOutlines(map, day)       → filters the outlines and labels alone to a day
  *   snapshotFilter(at)           → a front layer's filter for one snapshot
- *   showHour(map, hour, snapshotAt) → hourly mode: the hour's dots and snapshot
+ *   showHour(map, hour, snapshotAt, wash) → hourly mode: the hour's dots, snapshot and wash
  *   isHourly(map)                → whether showHour has put the map in hourly mode
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
@@ -128,6 +157,9 @@
     fronts: 'storm-fronts',
     frontCasing: 'storm-front-casing',
     front: 'storm-front',
+    frontCold: 'storm-front-cold-symbols',
+    frontWarm: 'storm-front-warm-symbols',
+    wash: 'storm-wash',
     outlines: 'storm-outlines',
     outlineCasing: 'storm-outline-casing',
     outline: 'storm-outline',
@@ -225,6 +257,43 @@
 
   /** A front line's width and its white casing's, in px. */
   var FRONT_LINE = Object.freeze({ width: 3, casing: 5.4, casingOpacity: 0.8 });
+
+  /** Each symbolled front kind's icon name: triangles cold, semicircles warm. */
+  var ICONS = Object.freeze({ cold: 'storm-front-triangle', warm: 'storm-front-semicircle' });
+
+  /** The symbolled kinds and their layer ids. */
+  var SYMBOL_LAYERS = Object.freeze({ cold: LAYERS.frontCold, warm: LAYERS.frontWarm });
+
+  /**
+   * A front icon's geometry, in image pixels at ICON.pixelRatio: the
+   * triangle's base and height, the semicircle's radius, the room left for
+   * the halo above and beside the shape, and the SDF's reach: MapLibre reads
+   * an icon's edge at alpha 192 and 32 less per pixel outward, as its glyphs.
+   */
+  var ICON = Object.freeze({
+    pixelRatio: 2,
+    triangleBase: 20,
+    triangleHeight: 14,
+    radius: 10,
+    buffer: 6,
+    sdfRadius: 8,
+    sdfCutoff: 0.25,
+    spacing: 28,
+    halo: 1,
+  });
+
+  /**
+   * The wash's look: a blurred circle per point, its radius in px at zoom 5
+   * and 10 growing by powers of two as the 10 km grid does on screen, so
+   * neighbours overlap, and its opacity at full strength, kept faint so the
+   * dots on top still lead.
+   */
+  var WASH = Object.freeze({
+    zooms: [5, 10],
+    radius: [4, 128],
+    blur: 1,
+    maxOpacity: 0.35,
+  });
 
   /** The climate bands, as map_layers.climate_bands names them; each a climate-* token. */
   var CLIMATE_BANDS = ['north', 'inner', 'south'];
@@ -365,6 +434,165 @@
   }
 
   /**
+   * A front symbol layer's filter: its kind, a front with a direction, and
+   * the day or snapshot the line layers show. Every setFilter on a symbol
+   * layer goes through here, so the fixed part is never dropped.
+   *
+   * @param {string} kind `cold` or `warm`.
+   * @param {Array<any>} current The day's or snapshot's filter.
+   * @returns {Array<any>} The MapLibre filter expression.
+   */
+  function symbolFilter(kind, current) {
+    return ['all', ['==', ['get', 'kind'], kind], ['==', ['get', 'oriented'], true], current];
+  }
+
+  /**
+   * Set every front layer's filter: the lines to `current`, the symbols to
+   * their kind and direction as well.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {Array<any>} current The day's or snapshot's filter.
+   */
+  function filterFronts(map, current) {
+    map.setFilter(LAYERS.frontCasing, current);
+    map.setFilter(LAYERS.front, current);
+    Object.keys(SYMBOL_LAYERS).forEach(function (kind) {
+      var id = SYMBOL_LAYERS[/** @type {keyof typeof SYMBOL_LAYERS} */ (kind)];
+      if (map.getLayer(id)) map.setFilter(id, symbolFilter(kind, current));
+    });
+  }
+
+  /**
+   * One pixel's SDF alpha for a signed distance from a shape's edge.
+   *
+   * @param {number} distance In image pixels, positive outside.
+   * @returns {number} 0 to 255.
+   */
+  function sdfAlpha(distance) {
+    var value = 255 * (1 - (distance / ICON.sdfRadius + ICON.sdfCutoff));
+    return Math.max(0, Math.min(255, Math.round(value)));
+  }
+
+  /**
+   * A front symbol's pixels, as an SDF: a triangle (cold) or a semicircle
+   * (warm), pointing up, its base on the image's bottom edge, centred
+   * across, with room for the halo above and beside it. Pure.
+   *
+   * @param {string} kind `cold` or `warm`.
+   * @returns {{width: number, height: number, data: Uint8Array}} RGBA pixels.
+   */
+  function frontIcon(kind) {
+    var triangle = kind === 'cold';
+    var shapeWidth = triangle ? ICON.triangleBase : ICON.radius * 2;
+    var shapeHeight = triangle ? ICON.triangleHeight : ICON.radius;
+    var width = shapeWidth + ICON.buffer * 2;
+    var height = shapeHeight + ICON.buffer;
+    var centre = width / 2;
+    // The triangle's slanted sides as half-planes: unit outward normal (nx, ny).
+    var half = ICON.triangleBase / 2;
+    var side = Math.hypot(half, ICON.triangleHeight);
+    var nx = ICON.triangleHeight / side;
+    var ny = -half / side;
+    var data = new Uint8Array(width * height * 4);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        // Pixel centre, relative to the base's midpoint, y up.
+        var px = x + 0.5 - centre;
+        var py = height - (y + 0.5);
+        var distance;
+        if (triangle) {
+          // Each side passes through its base corner: (±half, 0).
+          var right = nx * (px - half) + -ny * py;
+          var left = -nx * (px + half) + -ny * py;
+          distance = Math.max(right, left);
+        } else {
+          distance = Math.hypot(px, py) - ICON.radius;
+        }
+        var at = (y * width + x) * 4;
+        data[at] = 255;
+        data[at + 1] = 255;
+        data[at + 2] = 255;
+        data[at + 3] = sdfAlpha(distance);
+      }
+    }
+    return { width: width, height: height, data: data };
+  }
+
+  /**
+   * Register both front icons as SDF images, unless the style has them.
+   *
+   * @param {any} map The MapLibre map.
+   */
+  function addIcons(map) {
+    Object.keys(ICONS).forEach(function (kind) {
+      var name = ICONS[/** @type {keyof typeof ICONS} */ (kind)];
+      if (map.hasImage(name)) return;
+      map.addImage(name, frontIcon(kind), { sdf: true, pixelRatio: ICON.pixelRatio });
+    });
+  }
+
+  /**
+   * A front symbol layer: its kind's icon along the line, pointing the way
+   * the front moves, in the kind's colour on a white halo, at the
+   * snapshot's opacity.
+   *
+   * @param {string} kind `cold` or `warm`.
+   * @param {Object<string, string>} colours From readColours.
+   * @param {Array<any>} current The day's or snapshot's filter.
+   * @returns {Object<string, any>} The layer.
+   */
+  function symbolLayer(kind, colours, current) {
+    return {
+      id: SYMBOL_LAYERS[/** @type {keyof typeof SYMBOL_LAYERS} */ (kind)],
+      type: 'symbol',
+      source: LAYERS.fronts,
+      filter: symbolFilter(kind, current),
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': ICON.spacing,
+        'icon-image': ICONS[/** @type {keyof typeof ICONS} */ (kind)],
+        'icon-allow-overlap': true,
+        'icon-rotation-alignment': 'map',
+        'icon-keep-upright': false,
+        'icon-anchor': 'bottom',
+      },
+      paint: {
+        'icon-color': colours['front-' + kind],
+        'icon-halo-color': WHITE,
+        'icon-halo-width': ICON.halo,
+        'icon-opacity': ['get', 'opacity'],
+      },
+    };
+  }
+
+  /**
+   * The wash layer's paint: a wide blurred circle per point, red warming
+   * and blue cooling, its opacity its `strength` of WASH.maxOpacity, never
+   * transitioning.
+   *
+   * @param {Object<string, string>} colours From readColours.
+   * @returns {Object<string, any>} The paint properties.
+   */
+  function washPaint(colours) {
+    return {
+      'circle-color': ['match', ['get', 'sign'], 1, colours['front-warm'], colours['front-cold']],
+      'circle-radius': [
+        'interpolate',
+        ['exponential', 2],
+        ['zoom'],
+        WASH.zooms[0],
+        WASH.radius[0],
+        WASH.zooms[1],
+        WASH.radius[1],
+      ],
+      'circle-blur': WASH.blur,
+      'circle-opacity': ['*', WASH.maxOpacity, ['min', 1, ['max', 0, ['get', 'strength']]]],
+      'circle-opacity-transition': { duration: 0, delay: 0 },
+      'circle-stroke-width': 0,
+    };
+  }
+
+  /**
    * A climate band's colour, matched on its `band`.
    *
    * @param {Object<string, string>} colours From readColours.
@@ -461,16 +689,17 @@
   function showDay(map, day) {
     if (!day || !map.getLayer(LAYERS.dots)) return;
     map.setFilter(LAYERS.dots, dayFilter(day));
-    map.setFilter(LAYERS.frontCasing, dayFilter(day));
-    map.setFilter(LAYERS.front, dayFilter(day));
+    filterFronts(map, dayFilter(day));
+    // The whole day has no wash.
+    if (map.getLayer(LAYERS.wash)) map.setLayoutProperty(LAYERS.wash, 'visibility', 'none');
     showOutlines(map, day);
   }
 
   /**
    * Each map's hourly state, once showHour has put it in hourly mode: the
-   * hour's dots and its front snapshot.
+   * hour's dots, its front snapshot and its wash.
    *
-   * @type {WeakMap<object, {hour: any, snapshotAt: ?string}>}
+   * @type {WeakMap<object, {hour: any, snapshotAt: ?string, wash: any}>}
    */
   var HOURLY = new WeakMap();
 
@@ -495,24 +724,29 @@
   }
 
   /**
-   * Hourly mode: draw one hour's dots in place of the day's, and the fronts
-   * of one snapshot. Kept for the style.load handler, so before the layers
-   * exist it only records the hour.
+   * Hourly mode: draw one hour's dots in place of the day's, the fronts
+   * of one snapshot and the hour's wash. Kept for the style.load handler,
+   * so before the layers exist it only records the hour.
    *
    * @param {any} map The MapLibre map.
    * @param {any} hour The hour's dots, a FeatureCollection of points with
    *     `band` and `cm`, snowier last.
    * @param {?string} snapshotAt The latest front snapshot's `at` at or
    *     before the hour, or null.
+   * @param {any} [wash] The hour's wash, a FeatureCollection of points with
+   *     `sign` and `strength`; none or empty clears the last hour's.
    */
-  function showHour(map, hour, snapshotAt) {
-    HOURLY.set(map, { hour: hour, snapshotAt: snapshotAt });
+  function showHour(map, hour, snapshotAt, wash) {
+    HOURLY.set(map, { hour: hour, snapshotAt: snapshotAt, wash: wash || null });
     if (!map.getLayer(LAYERS.dotsHour)) return;
     map.getSource(LAYERS.dotsHour).setData(hour);
     map.setLayoutProperty(LAYERS.dots, 'visibility', 'none');
     map.setLayoutProperty(LAYERS.dotsHour, 'visibility', 'visible');
-    map.setFilter(LAYERS.frontCasing, snapshotFilter(snapshotAt));
-    map.setFilter(LAYERS.front, snapshotFilter(snapshotAt));
+    filterFronts(map, snapshotFilter(snapshotAt));
+    if (map.getLayer(LAYERS.wash)) {
+      map.getSource(LAYERS.wash).setData(wash || emptyCollection());
+      map.setLayoutProperty(LAYERS.wash, 'visibility', 'visible');
+    }
   }
 
   /**
@@ -533,9 +767,9 @@
   }
 
   /**
-   * Add every source and layer: the climate bands, the borders, the dots,
-   * the bands' names, the fronts, the outlines and their labels. Nothing if
-   * the dots are already there.
+   * Add every source and layer: the climate bands, the borders, the wash,
+   * the dots, the bands' names, the fronts and their symbols, the outlines
+   * and their labels. Nothing if the dots are already there.
    *
    * @param {any} map The MapLibre map.
    * @param {{dots: any, outlines: any, fronts?: any}} layers From #storm-map-layers.
@@ -562,6 +796,15 @@
         },
       });
     }
+    // The timeline's wash (SNOW-1696), hidden until showHour fills it.
+    map.addSource(LAYERS.wash, { type: 'geojson', data: emptyCollection() });
+    map.addLayer({
+      id: LAYERS.wash,
+      type: 'circle',
+      source: LAYERS.wash,
+      layout: { visibility: 'none' },
+      paint: washPaint(colours),
+    });
     map.addSource(LAYERS.dots, { type: 'geojson', data: layers.dots });
     map.addLayer({
       id: LAYERS.dots,
@@ -605,6 +848,9 @@
       layout: { 'line-join': 'round', 'line-cap': 'round' },
       paint: frontsPaint(colours),
     });
+    addIcons(map);
+    map.addLayer(symbolLayer('cold', colours, dayFilter(day || '')));
+    map.addLayer(symbolLayer('warm', colours, dayFilter(day || '')));
     map.addSource(LAYERS.outlines, { type: 'geojson', data: layers.outlines });
     var outline = outlineFilter('outline', day || '');
     map.addLayer({
@@ -786,6 +1032,8 @@
     // is in, so on a slow link the dots, borders and fade waited on the
     // basemap and never came if a tile stalled (Hugo, 13 Dec 2026).
     map.on('style.load', function () {
+      // A new style drops every image, so the front icons go in again.
+      addIcons(map);
       addLayers(
         map,
         layers,
@@ -795,7 +1043,7 @@
         climate,
       );
       var hourly = HOURLY.get(map);
-      if (hourly) showHour(map, hourly.hour, hourly.snapshotAt);
+      if (hourly) showHour(map, hourly.hour, hourly.snapshotAt, hourly.wash);
       if (fade) setFade(map, Number(fade.value));
       if (regions) setRegions(map, Number(regions.value));
     });
@@ -838,6 +1086,8 @@
   self.pwaStormMapCore = Object.freeze({
     DAY_EVENT: DAY_EVENT,
     LAYERS: LAYERS,
+    ICONS: ICONS,
+    WASH: WASH,
     FIT_PADDING: FIT_PADDING,
     HIDDEN_BASEMAP_LABELS: HIDDEN_BASEMAP_LABELS,
     readJson: readJson,
@@ -846,6 +1096,10 @@
     outlineFilter: outlineFilter,
     dotsPaint: dotsPaint,
     frontsPaint: frontsPaint,
+    symbolFilter: symbolFilter,
+    frontIcon: frontIcon,
+    addIcons: addIcons,
+    washPaint: washPaint,
     climateColour: climateColour,
     addLayers: addLayers,
     showDay: showDay,
