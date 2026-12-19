@@ -203,10 +203,11 @@
     /** @type {Array<any>} */
     var features = [];
     var delta = Number(payload && payload.delta_tenths);
-    var warming = payload && payload.warming;
-    if (!(delta > 0) || !Array.isArray(warming)) {
+    var given = payload && payload.warming;
+    if (!(delta > 0) || !Array.isArray(given)) {
       return { type: 'FeatureCollection', features: features };
     }
+    var warming = /** @type {number[][]} */ (given);
     payload.points.forEach(function (point, at) {
       var series = warming[at];
       var tenths = (series && Number(series[index])) || 0;
