@@ -36,7 +36,12 @@
  *                             off day's gets data-off (drawn invisible), inert
  *                             and aria-hidden, so its stack keeps its height.
  *   [data-day-link="YYYY-MM-DD"]  a link that shows that day; the day tabs
- *                             also carry data-testid="day-tab".
+ *                             also carry data-testid="day-tab". A past
+ *                             day's tab (SNOW-1698) also carries data-past,
+ *                             which only styles it: it switches like any
+ *                             other, and storm_map.js and
+ *                             storm_timeline.js tell a past day from the
+ *                             day the events name.
  *   [data-day-cell="YYYY-MM-DD"]  a snowfall table cell or heading of that
  *                             day; the shown day's carry data-shown, which
  *                             shades them.

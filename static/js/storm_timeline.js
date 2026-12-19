@@ -45,6 +45,21 @@
  * module as `storm-days:shown`: the scrubber jumps to that day's 23:00,
  * where the dots equal that day's total.
  *
+ * ## Off the axis: a past day (SNOW-1698)
+ *
+ * The page may show days before the run, whose hours are not kept. A
+ * `storm-days:shown` for a day not on the axis first advances the
+ * generation, so a Play or scrub still waiting on the hours cannot
+ * overwrite that pick, then pauses, drops back to daily mode (storm_map.js
+ * leaves the hour on its own) and sets `offAxis`: Play and the scrubber are
+ * disabled and the label is `data-string-past` ("Hours are not kept for
+ * past days."). `offAxis` is apart from `failed`, which a 404 or a failed
+ * fetch sets for good: a run day clears `offAxis` and turns the controls
+ * back on, unless the fetch failed, when they stay off and say so. A page
+ * opened on a past day (the root's `data-timeline-past`) starts off the
+ * axis. Playback never leaves the run's days: the hour is clamped to the
+ * axis.
+ *
  * ## The hour event (SNOW-1695)
  *
  * Every hour drawn in hourly mode dispatches HOUR_EVENT on the document,
@@ -69,7 +84,9 @@
  * Markup contract:
  *   [data-storm-timeline]          the root; data-timeline-url and the
  *                                  data-string-* labels (play, pause,
- *                                  hour, since, whole-day, unavailable).
+ *                                  hour, since, whole-day, unavailable,
+ *                                  past); data-timeline-past when the page
+ *                                  opens on a past day.
  *   [data-action="storm-timeline-play"]  the Play/Pause button.
  *   [data-storm-timeline-range]    the scrubber, 0 to the last hour.
  *   [data-storm-timeline-label]    the hour's label.
@@ -122,7 +139,7 @@
    *     snow: number[][], warming?: number[][], delta_tenths?: number,
    *     rain?: string[]}} Hours
    * @typedef {{play: string, pause: string, hour: string, since: string,
-   *     wholeDay: string, unavailable: string}} Strings
+   *     wholeDay: string, unavailable: string, past: string}} Strings
    */
 
   /**
@@ -321,7 +338,8 @@
    * @param {Document} doc
    * @returns {?{play: function(): Promise<void>, pause: function(): void,
    *     scrub: function(number): Promise<void>,
-   *     state: function(): {mode: string, index: number, playing: boolean, failed: boolean}}}
+   *     state: function(): {mode: string, index: number, playing: boolean, failed: boolean,
+   *     offAxis: boolean}}}
    *     The controller, or null when the page has no timeline.
    */
   function init(doc) {
@@ -352,6 +370,7 @@
       since: string('since'),
       wholeDay: string('whole-day'),
       unavailable: string('unavailable'),
+      past: string('past'),
     };
     /** @type {BandScale} */
     var scale = readJson(doc, 'storm-timeline-bands') || { dry_below: 1, dry: 'snow-dry', bands: [] };
@@ -368,6 +387,8 @@
     var last = Number(scrubber.max) || 0;
     var playing = false;
     var failed = false;
+    // On a day off the axis, a past day (SNOW-1698); apart from `failed`.
+    var offAxis = timeline.hasAttribute('data-timeline-past');
     /** @type {?Hours} */
     var hours = null;
     /** @type {?Promise<boolean>} */
@@ -405,13 +426,38 @@
       return typeof self.matchMedia === 'function' && self.matchMedia(REDUCED_MOTION).matches;
     }
 
+    /** Turn Play and the scrubber off while failed or off the axis, else on. */
+    function setControls() {
+      var off = failed || offAxis;
+      play.disabled = off;
+      scrubber.disabled = off;
+    }
+
     /** Turn the timeline off: a 404 or a failed fetch. */
     function disable() {
       failed = true;
       stop();
-      play.disabled = true;
-      scrubber.disabled = true;
-      setLabel(strings.unavailable);
+      setControls();
+      // On a past day its note stays; the failure shows back on a run day.
+      setLabel(offAxis ? strings.past : strings.unavailable);
+      announce();
+    }
+
+    /**
+     * Leave the axis for a day the hours do not reach, a past day: drop a
+     * pending Play or scrub, pause, go back to daily mode and turn the
+     * controls off with the not-kept note.
+     *
+     * @param {string} day The day, as YYYY-MM-DD.
+     */
+    function leaveAxis(day) {
+      generation += 1;
+      stop();
+      mode = 'daily';
+      offAxis = true;
+      shownDay = day;
+      setControls();
+      setLabel(strings.past);
       announce();
     }
 
@@ -508,7 +554,7 @@
 
     /** @returns {Promise<void>} once playing, or refused */
     function start() {
-      if (reduced() || failed) return Promise.resolve();
+      if (reduced() || failed || offAxis) return Promise.resolve();
       var asked = generation;
       return load().then(function (ok) {
         if (!ok || reduced() || playing || asked !== generation) return;
@@ -531,6 +577,7 @@
      * @returns {Promise<void>} once the hour is drawn
      */
     function scrub(hour) {
+      if (offAxis) return Promise.resolve();
       var asked = generation;
       return load().then(function (ok) {
         if (!ok || asked !== generation) return;
@@ -554,11 +601,24 @@
       if (!timeline.isConnected) return;
       var detail = /** @type {CustomEvent} */ (event).detail;
       var day = detail && detail.day;
+      if (!day) return;
       var at = dayKeys.indexOf(day);
-      if (at < 0) return;
+      if (at < 0) {
+        leaveAxis(day);
+        return;
+      }
       generation += 1;
       shownDay = day;
-      if (mode === 'hourly') {
+      if (offAxis) {
+        // Back on the axis from a past day: daily mode, its whole day.
+        offAxis = false;
+        setControls();
+        index = at * DAY_HOURS + DAY_HOURS - 1;
+        render();
+        setLabel(
+          failed ? strings.unavailable : interpolate(strings.wholeDay, { day: days[day] || day }),
+        );
+      } else if (mode === 'hourly') {
         pause();
         setHour(at * DAY_HOURS + DAY_HOURS - 1);
       } else {
@@ -572,6 +632,11 @@
     doc.addEventListener('visibilitychange', function () {
       if (timeline.isConnected && doc.visibilityState === 'hidden') pause();
     });
+
+    if (offAxis) {
+      setControls();
+      setLabel(strings.past);
+    }
 
     if (typeof self.matchMedia === 'function') {
       var query = self.matchMedia(REDUCED_MOTION);
@@ -589,7 +654,7 @@
       pause: pause,
       scrub: scrub,
       state: function () {
-        return { mode: mode, index: index, playing: playing, failed: failed };
+        return { mode: mode, index: index, playing: playing, failed: failed, offAxis: offAxis };
       },
     };
   }
