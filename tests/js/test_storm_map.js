@@ -28,7 +28,12 @@
  *     hour clears the last; the front symbol layers (triangles cold,
  *     semicircles warm, oriented fronts only) keep their kind and
  *     `oriented` filters through day and snapshot changes; the SDF icons
- *     are built pure and registered again after a style reload.
+ *     are built pure and registered again after a style reload;
+ *   - SNOW-1697: the rain rings, a ring and its dark edge on each dots
+ *     source, filtered to the day and `rain` (on load and after showDay,
+ *     with no timeline) or to `rain` over the hour's dots, switched with
+ *     their dots by showHour and showDay, and wide enough at every DOT zoom
+ *     stop to clear a snow dot and its white ring.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -123,7 +128,11 @@ describe('storm_map', () => {
       'storm-border',
       'storm-wash',
       'storm-dots',
+      'storm-rain-ring-edge',
+      'storm-rain-ring',
       'storm-dots-hour',
+      'storm-rain-ring-hour-edge',
+      'storm-rain-ring-hour',
       'storm-climate-label',
       'storm-front-casing',
       'storm-front',
@@ -137,7 +146,7 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(15); // added once, with the fade
+    expect(map.layers).toHaveLength(19); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -600,6 +609,114 @@ describe('storm_map', () => {
       expect(map.filters['storm-front-cold-symbols']).toEqual([
         'all', ...fixed('cold'), ['==', ['get', 'at'], AT],
       ]);
+    });
+  });
+
+  describe('rain rings (SNOW-1697)', () => {
+    const RAINING = ['==', ['get', 'rain'], true];
+    const dayRing = (day) => ['all', ['==', ['get', 'day'], day], RAINING];
+    const HOUR = {
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [8, 46.5] },
+          properties: { band: 'snow-dry', cm: 0, rain: true },
+        },
+      ],
+    };
+
+    it('lays a ring and its edge over each dots source, the day on the day and rain', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      expect(layer(map, 'storm-rain-ring').source).toBe('storm-dots');
+      expect(layer(map, 'storm-rain-ring-edge').source).toBe('storm-dots');
+      expect(layer(map, 'storm-rain-ring-hour').source).toBe('storm-dots-hour');
+      expect(layer(map, 'storm-rain-ring-hour-edge').source).toBe('storm-dots-hour');
+      expect(map.filters['storm-rain-ring']).toEqual(dayRing(DAYS[0]));
+      expect(map.filters['storm-rain-ring-edge']).toEqual(dayRing(DAYS[0]));
+      expect(map.filters['storm-rain-ring-hour']).toEqual(RAINING);
+      expect(map.filters['storm-rain-ring-hour-edge']).toEqual(RAINING);
+      expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBeUndefined();
+      expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('none');
+      expect(map.getLayoutProperty('storm-rain-ring-hour-edge', 'visibility')).toBe('none');
+    });
+
+    it('draws a hollow rain-blue ring on a text-1 edge one pixel wider', () => {
+      root().style.setProperty('--color-rain', '#0a0b0c');
+      root().style.setProperty('--color-text-1', '#111111');
+      const map = core.init(document);
+      map.fire('style.load');
+      const ring = layer(map, 'storm-rain-ring').paint;
+      const edge = layer(map, 'storm-rain-ring-edge').paint;
+      expect(ring['circle-opacity']).toBe(0);
+      expect(edge['circle-opacity']).toBe(0);
+      expect(ring['circle-stroke-color']).toBe('#0a0b0c');
+      expect(edge['circle-stroke-color']).toBe('#111111');
+      const radii = (paint) => paint['circle-radius'].slice(3).filter((_v, i) => i % 2 === 1);
+      expect(radii(edge)).toEqual(radii(ring).map((r) => r + core.RING.edge));
+      expect(layer(map, 'storm-rain-ring-hour').paint).toEqual(ring);
+    });
+
+    it('rings the day where it rains, after a day switch, with no timeline', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
+      expect(map.filters['storm-rain-ring']).toEqual(dayRing(DAYS[1]));
+      expect(map.filters['storm-rain-ring-edge']).toEqual(dayRing(DAYS[1]));
+      expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBe('visible');
+      expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('none');
+    });
+
+    it('switches the rings with their dots between hours and days', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, null);
+      for (const id of ['storm-rain-ring-hour', 'storm-rain-ring-hour-edge']) {
+        expect(map.getLayoutProperty(id, 'visibility')).toBe('visible');
+      }
+      for (const id of ['storm-rain-ring', 'storm-rain-ring-edge']) {
+        expect(map.getLayoutProperty(id, 'visibility')).toBe('none');
+      }
+      core.showDay(map, DAYS[1]);
+      for (const id of ['storm-rain-ring', 'storm-rain-ring-edge']) {
+        expect(map.getLayoutProperty(id, 'visibility')).toBe('visible');
+      }
+      for (const id of ['storm-rain-ring-hour', 'storm-rain-ring-hour-edge']) {
+        expect(map.getLayoutProperty(id, 'visibility')).toBe('none');
+      }
+    });
+
+    it('rings rain alone: a dry dot with rain matches the hour filter', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, null);
+      expect(map.sources['storm-dots-hour'].data).toBe(HOUR);
+      const [key, [, prop], value] = map.filters['storm-rain-ring-hour'];
+      expect(key).toBe('==');
+      expect(HOUR.features[0].properties[prop]).toBe(value);
+      expect(HOUR.features[0].properties.band).toBe('snow-dry');
+    });
+
+    it('keeps the hour rings through a style reload', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.showHour(map, HOUR, null);
+      map.reloadStyle();
+      expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('visible');
+      expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBe('none');
+    });
+
+    it('clears a snow dot and its white ring at every DOT zoom stop', () => {
+      const paint = core.ringPaint({ rain: '#0891b2', 'text-1': '#1a1916' }, false);
+      const stops = paint['circle-radius'].slice(3);
+      expect(stops.filter((_v, i) => i % 2 === 0)).toEqual(core.DOT.zooms);
+      core.DOT.zooms.forEach((_zoom, index) => {
+        const dot = core.DOT.radius[index] + core.DOT.stroke[index];
+        expect(stops[index * 2 + 1]).toBeGreaterThan(dot);
+        expect(stops[index * 2 + 1]).toBeGreaterThan(core.DOT.dryRadius[index]);
+      });
+      expect(core.ringFilter(DAYS[0])).toEqual(dayRing(DAYS[0]));
     });
   });
 });

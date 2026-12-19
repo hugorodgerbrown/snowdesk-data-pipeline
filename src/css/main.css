@@ -302,6 +302,11 @@
   --color-snow-4:   #1e3a8a;   /* 20–30 cm, blue-900 */
   --color-snow-5:   #7c3aed;   /* 30+ cm,   violet-600 */
 
+  /* Storm map rain ring (weather_site map_layers.dots `rain`, SNOW-1697): a
+     cyan rain blue, clear of the snow bands' blues and violet, drawn as a
+     ring round a dot on a text-1 edge so it reads on any ground. */
+  --color-rain: #0891b2;   /* cyan-600 */
+
   /* Storm map fronts (weather_site map_layers.fronts, Beta): the weather
      chart's red warm, blue cold and purple occluded, one value in both
      themes, since the map surface stays light. */
@@ -948,6 +953,7 @@
   --color-snow-3:   #3b82f6;
   --color-snow-4:   #1d4ed8;
   --color-snow-5:   #7c3aed;
+  --color-rain:     #22d3ee;   /* cyan-400 */
   --color-ring-selected:  #60a5fa;
 
   /* Chip surfaces — see the light-mode definition above for what these are
@@ -1082,6 +1088,7 @@
   --color-snow-3: #2563eb;
   --color-snow-4: #1e3a8a;
   --color-snow-5: #7c3aed;
+  --color-rain: #0891b2;
   --color-ring-selected: #3b82f6;
   --color-chip: rgba(0, 0, 0, 0.06);
   --color-chip-strong: rgba(0, 0, 0, 0.08);
