@@ -65,14 +65,23 @@ pointer-events-none so the map still pans, zooms and takes taps. Its words
 are the data-string-* attributes; the canvas is rendered hidden and only
 with the timeline.
 
-Context: map_day, map_run, map_days ({day, storm, selected, title, wind,
+Past days (SNOW-1698): up to three day tabs before the run's, oldest
+first, each that day's own last forecast. A past tab carries data-past and
+is muted (opacity). Opened on one (timeline_past), the timeline renders
+with its scrubber disabled and the "Hours are not kept for past days."
+note as its label (data-string-past), and carries data-timeline-past;
+storm_timeline.js keeps it off on any past day and turns it back on for a
+forecast day. map_layers.past lists the past days for storm_map.js and
+storm_wind.js, which leave the hour on one.
+
+Context: map_day, map_run, map_days ({day, past, storm, selected, title, wind,
 wind_arrows, fronts}), map_layers ({dots, outlines, fronts, bounds}), map_borders (the
 L4 borders, one FeatureCollection, always drawn), map_climate_bands (the
 climate bands' areas and label points, one FeatureCollection, always drawn),
 climate_key (map_layers.ClimateKey: band, name, fill, stroke), map_style_url,
 page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
 (each day's "D j M" label by ISO date), timeline_last, timeline_hour,
-wind_url, and beyond_switzerland_context's keys.
+timeline_past, wind_url, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div class="flex flex-wrap items-end justify-between gap-3 px-1">
@@ -81,8 +90,9 @@ wind_url, and beyond_switzerland_context's keys.
             <a
                 href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ entry.day|date:'Y-m-d' }}"
                 data-day-link="{{ entry.day|date:'Y-m-d' }}"
-                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta border-border text-text-3 not-aria-[current=date]:hover:text-text-1 aria-[current=date]:bg-text-1 aria-[current=date]:border-text-1 aria-[current=date]:text-card aria-[current=date]:font-semibold"
+                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta border-border text-text-3 not-aria-[current=date]:hover:text-text-1 aria-[current=date]:bg-text-1 aria-[current=date]:border-text-1 aria-[current=date]:text-card aria-[current=date]:font-semibold data-past:opacity-60"
                 {% if entry.selected %}aria-current="date"{% endif %}
+                {% if entry.past %}data-past{% endif %}
                 data-testid="day-tab"
             >
                 <span>{{ entry.day|date:"D j" }}</span>
@@ -243,10 +253,13 @@ wind_url, and beyond_switzerland_context's keys.
     {% blocktrans asvar since_label %}%(day)s, %(hour)s UTC, since 00:00 UTC{% endblocktrans %}
     {% blocktrans asvar whole_day_label %}%(day)s, whole day{% endblocktrans %}
     {% trans "Hours not available" as unavailable %}
+    {% trans "Hours are not kept for past days." as past_note %}
     <div
         class="flex flex-wrap items-center gap-3 px-1"
         data-storm-timeline
         data-timeline-url="{{ hours_url }}"
+        {% if timeline_past %}data-timeline-past{% endif %}
+        data-string-past="{{ past_note }}"
         data-string-play="{{ play }}"
         data-string-pause="{{ pause }}"
         data-string-hour="{{ hour_label }}"
@@ -266,9 +279,14 @@ wind_url, and beyond_switzerland_context's keys.
             aria-label="{% trans 'Hour of the forecast' %}"
             data-storm-timeline-range
             data-testid="storm-timeline-range"
+            {% if timeline_past %}disabled{% endif %}
         >
         <output class="text-meta text-text-2 tabular-nums" data-storm-timeline-label data-testid="storm-timeline-label">
-            {% blocktrans with day=map_day|date:"D j M" %}{{ day }}, whole day{% endblocktrans %}
+            {% if timeline_past %}
+                {{ past_note }}
+            {% else %}
+                {% blocktrans with day=map_day|date:"D j M" %}{{ day }}, whole day{% endblocktrans %}
+            {% endif %}
         </output>
         <span class="sr-only" aria-live="polite" data-storm-timeline-status></span>
     </div>

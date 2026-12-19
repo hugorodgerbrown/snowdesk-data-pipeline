@@ -16,11 +16,16 @@ heading links to the full page for that day ([data-day-link]), so a click
 switches the map as a day tab does. In B the heading carries the
 snow-alert day bar the day tabs show.
 
+Past days (SNOW-1698) lead the table: each past day's heading and cells
+carry data-past and are muted (opacity), so the boundary between what the
+model said happened and the forecast shows at a glance; a past day is
+never a snow-alert day.
+
 Context: snowfall (snowfall.SnowfallTable), map_run, page_url.
 {% endcomment %}
 {% load i18n weather_icons %}
 <section class="bg-card rounded-card border border-border p-5" data-testid="snowfall-card">
-    <h2 class="text-lg font-semibold">{% trans "Snowfall this week" %}</h2>
+    <h2 class="text-lg font-semibold">{% trans "Snowfall by day" %}</h2>
     <div class="hidden sm:block mt-3 overflow-x-auto">
         <table class="w-full border-collapse" data-testid="snowfall-table">
             <thead>
@@ -31,9 +36,10 @@ Context: snowfall (snowfall.SnowfallTable), map_run, page_url.
                     {% for each in snowfall.days %}
                         <th
                             scope="col"
-                            class="px-1 py-2 font-normal text-text-2 data-shown:bg-accent-tint data-shown:text-text-1"
+                            class="px-1 py-2 font-normal text-text-2 data-shown:bg-accent-tint data-shown:text-text-1 data-past:opacity-60"
                             data-day-cell="{{ each.day|date:'Y-m-d' }}"
                             {% if each.selected %}data-shown{% endif %}
+                            {% if each.past %}data-past{% endif %}
                         >
                             <a
                                 href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ each.day|date:'Y-m-d' }}"
@@ -57,9 +63,10 @@ Context: snowfall (snowfall.SnowfallTable), map_run, page_url.
                         <th scope="row" class="py-3 pr-3 text-left font-semibold whitespace-nowrap">{{ row.name }}</th>
                         {% for cell in row.cells %}
                             <td
-                                class="px-1 py-2 text-center data-shown:bg-accent-tint"
+                                class="px-1 py-2 text-center data-shown:bg-accent-tint data-past:opacity-60"
                                 data-day-cell="{{ cell.day|date:'Y-m-d' }}"
                                 {% if cell.day == map_day %}data-shown{% endif %}
+                                {% if cell.past %}data-past{% endif %}
                             >
                                 {% include "weather_site/_snow_level.html" with level=cell.level icon=cell.icon word=True only %}
                             </td>
@@ -89,9 +96,10 @@ Context: snowfall (snowfall.SnowfallTable), map_run, page_url.
                     <tr class="border-b border-border" data-testid="snowfall-phone-row">
                         <th
                             scope="row"
-                            class="py-2 pl-2 text-left font-semibold data-shown:bg-accent-tint"
+                            class="py-2 pl-2 text-left font-semibold data-shown:bg-accent-tint data-past:opacity-60"
                             data-day-cell="{{ each.day|date:'Y-m-d' }}"
                             {% if each.selected %}data-shown{% endif %}
+                            {% if each.past %}data-past{% endif %}
                         >
                             <a
                                 href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ each.day|date:'Y-m-d' }}"
@@ -107,9 +115,10 @@ Context: snowfall (snowfall.SnowfallTable), map_run, page_url.
                         </th>
                         {% for cell in each.cells %}
                             <td
-                                class="px-1 py-2 text-center data-shown:bg-accent-tint"
+                                class="px-1 py-2 text-center data-shown:bg-accent-tint data-past:opacity-60"
                                 data-day-cell="{{ cell.day|date:'Y-m-d' }}"
                                 {% if each.selected %}data-shown{% endif %}
+                                {% if each.past %}data-past{% endif %}
                             >
                                 {% include "weather_site/_snow_level.html" with level=cell.level icon=cell.icon word=False only %}
                             </td>
