@@ -18,7 +18,8 @@
  *
  * The timeline (static/js/storm_timeline.js, SNOW-1693) moves the day as its
  * hour crosses midnight through the same path: `self.pwaStormDays.show(day,
- * {push: true})` shows the day and pushes its tab's URL. A click on a day
+ * {replace: true})` shows the day and names its tab's URL in the current
+ * history entry, so playback never fills Back with one entry a day. A click on a day
  * link, or Back, shows its day and then dispatches SHOWN_EVENT on the
  * document, `detail.day` the day, so the timeline can jump to that day's
  * 23:00; a day the timeline shows itself dispatches nothing.
@@ -79,8 +80,10 @@
    * Show one day: its wind, its tab, its table cells, its label and its dots.
    *
    * @param {string} day The day, as YYYY-MM-DD.
-   * @param {{push?: boolean}} [options] `push`: also push the day's tab URL,
-   *     so the address bar and Back name it (the timeline's midnight).
+   * @param {{push?: boolean, replace?: boolean}} [options] `push`: also
+   *     push the day's tab URL, so the address bar and Back name it;
+   *     `replace`: name it in the current entry instead (the timeline's
+   *     midnight, so playback adds no entries to Back).
    * @returns {boolean} Whether the page holds that day.
    */
   function show(day, options) {
@@ -122,9 +125,14 @@
     if (label) root.setAttribute('aria-label', label);
     root.setAttribute('data-shown-day', day);
     root.dispatchEvent(new CustomEvent(DAY_EVENT, { detail: { day: day } }));
-    if (options && options.push) {
+    if (options && (options.push || options.replace)) {
       var tab = document.querySelector('[data-testid="day-tab"][data-day-link="' + day + '"]');
-      pushDay(day, tab ? tab.getAttribute('href') : null);
+      var href = tab ? tab.getAttribute('href') : null;
+      if (options.replace) {
+        if (href) window.history.replaceState({ stormDay: day }, '', href);
+      } else {
+        pushDay(day, href);
+      }
     }
     return true;
   }

@@ -15,7 +15,7 @@
  *   - a modified click, or a day the page does not hold, is left to the
  *     browser;
  *   - SNOW-1693: `self.pwaStormDays.show` is the timeline's way in, and
- *     with `push` names the day in the URL; a click or Back then tells the
+ *     with `push` names the day in the URL (`replace` in the current entry); a click or Back then tells the
  *     timeline with `storm-days:shown`, a call from the timeline does not.
  */
 
@@ -188,6 +188,15 @@ describe('storm_days', () => {
     expect(days.show('2026-12-20', { push: true })).toBe(false);
     expect(heard).not.toHaveBeenCalled();
     document.removeEventListener(days.SHOWN_EVENT, heard);
+  });
+
+  it('names the day in the current entry, adding none, when asked to replace', () => {
+    const days = self.pwaStormDays;
+    const before = window.history.length;
+    expect(days.show('2026-12-12', { replace: true })).toBe(true);
+    expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
+    expect(window.history.state).toEqual({ stormDay: '2026-12-12' });
+    expect(window.history.length).toBe(before);
   });
 
   it('tells the timeline after a click and after Back', () => {

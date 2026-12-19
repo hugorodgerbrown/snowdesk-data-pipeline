@@ -26,8 +26,9 @@
  * ## Days follow the hour
  *
  * When the hour crosses midnight the page's day-based parts follow it
- * through `self.pwaStormDays.show(day, {push: true})` (storm_days.js), once
- * per crossing. A day tab, a snowfall table heading or Back reaches this
+ * through `self.pwaStormDays.show(day, {replace: true})` (storm_days.js),
+ * once per crossing; it names the day in the current history entry, so
+ * playback adds no entries to Back. A day tab, a snowfall table heading or Back reaches this
  * module as `storm-days:shown`: the scrubber jumps to that day's 23:00,
  * where the dots equal that day's total.
  *
@@ -120,6 +121,23 @@
   }
 
   /**
+   * Round hundredths of a cm to tenths as Python's ``round(cm, 1)`` does
+   * for map_layers.dots, so an hour's ``cm`` matches the day's: the nearest
+   * tenth of the float's exact value, and an exact tie (only ``x.x25`` and
+   * ``x.x75``, which a float holds exactly) to the even tenth.
+   *
+   * @param {number} hundredths The snow, in integer hundredths of a cm.
+   * @returns {number} The snow in cm, to one decimal place.
+   */
+  function tenthsLikePython(hundredths) {
+    if (Math.abs(hundredths) % 50 === 25) {
+      var down = Math.floor(hundredths / 10);
+      return (down % 2 === 0 ? down : down + 1) / 10;
+    }
+    return Number((hundredths / 100).toFixed(1));
+  }
+
+  /**
    * One hour's dots, as map_layers.dots draws a day's: a point each with
    * its `band` and `cm` (1 dp), the snowier last so they draw on top; equal
    * ones keep the payload's order.
@@ -144,7 +162,7 @@
           geometry: { type: 'Point', coordinates: each.point },
           properties: {
             band: bandFor(each.hundredths, scale),
-            cm: Math.round(each.hundredths / 10) / 10,
+            cm: tenthsLikePython(each.hundredths),
           },
         };
       }),
@@ -354,7 +372,7 @@
       if (day && day !== shownDay) {
         shownDay = day;
         var stormDays = /** @type {any} */ (self).pwaStormDays;
-        if (stormDays) stormDays.show(day, { push: true });
+        if (stormDays) stormDays.show(day, { replace: true });
       }
     }
 
@@ -487,6 +505,7 @@
     interpolate: interpolate,
     bandFor: bandFor,
     hourFeatures: hourFeatures,
+    tenthsLikePython: tenthsLikePython,
     snapshotTimes: snapshotTimes,
     latestSnapshotAt: latestSnapshotAt,
     rollingLabel: rollingLabel,

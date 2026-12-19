@@ -282,7 +282,7 @@ describe('storm_timeline', () => {
     tick(2 * timeline.HOUR_MS); // 48: Sat 00:00
     tick(3 * timeline.HOUR_MS); // 49
     expect(show).toHaveBeenCalledTimes(1);
-    expect(show).toHaveBeenCalledWith('2026-12-12', { push: true });
+    expect(show).toHaveBeenCalledWith('2026-12-12', { replace: true });
     expect(current()).toBe('2026-12-12');
     expect(visibleWind()).toEqual(['2026-12-12']);
     expect(shaded()).toEqual(['2026-12-12']);
@@ -418,6 +418,14 @@ describe('storm_timeline', () => {
 });
 
 describe('storm_timeline helpers', () => {
+  it('rounds cm to tenths as Python round(cm, 1) does for the daily dots', () => {
+    // Python: round(0.25, 1) == 0.2, round(0.75, 1) == 0.8, round(0.35, 1) == 0.3.
+    const cases = [[25, 0.2], [75, 0.8], [125, 1.2], [5, 0.1], [15, 0.1], [35, 0.3], [449, 4.5], [995, 9.9], [0, 0]];
+    for (const [hundredths, cm] of cases) {
+      expect(timeline.tenthsLikePython(hundredths)).toBe(cm);
+    }
+  });
+
   it('finds the latest snapshot at or before an hour', () => {
     expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-10T05:00:00+00:00')).toBeNull();
     expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-10T06:00:00+00:00')).toBe(SNAPSHOTS[0]);
