@@ -1,6 +1,6 @@
 ---
 name: past-days-on-the-weather-page-are-their-own-last-forecast
-description: Weather page past days — Story.past, shown_days, live lead-0 records, own_day_fronts, timeline offAxis, leaveHours
+description: Weather page past days — Story.past, shown_days, live lead-0 records, timeline offAxis, leaveHours
 status: current
 last-reviewed: 2026-12-20
 ---
@@ -59,12 +59,9 @@ label "What happened, per the model"; each forecast day's carries
 - **No snow alert on a past day.** The storm detector reads leads 1–4, so
   run D never holds a storm on day D; `day_title` gives a past day no
   badge, no storms and no note.
-- **Fronts from the day's own run.** `_run_fronts` reads the run's fronts
-  and the past runs' in one query. `map_layers.own_day_fronts` keeps a
-  past run's snapshot only when its `valid_to` UTC day is its own
-  `forecast_on`; its snapshots valid later are the run's to tell, and are
-  dropped from the map and the heading alike. `detect_fronts` runs daily,
-  so run D holds fronts valid on D; days before 18 Dec 2026 have none.
+- **Fronts from the day's own run.** A past day showed only its own run's
+  fronts on its own day, until the weather page stopped drawing fronts
+  (20 Dec 2026, see `fronts-are-stored-snapshots-of-the-latest-grid-run.md`).
 
 ## The timeline and the map on a past day
 

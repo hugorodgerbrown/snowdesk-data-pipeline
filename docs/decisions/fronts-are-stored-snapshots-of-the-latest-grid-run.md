@@ -2,7 +2,7 @@
 name: fronts-are-stored-snapshots-of-the-latest-grid-run
 description: Front, FrontRun, detect_fronts — 850 hPa change, FRONT_* settings, leading edge, 6-hour snapshots, approximate storm link, feeds
 status: current
-last-reviewed: 2026-12-18
+last-reviewed: 2026-12-20
 ---
 
 # Fronts are stored snapshots of the latest grid run
@@ -102,5 +102,12 @@ to the end without error, and only the runs `front-runs` listed:
   the 05:30 grid fetch and the 07:00 `detect_storms`. A run with no hours
   raises `RunMissing`: the command exits non-zero and writes nothing, so
   the stored fronts stay.
-- The weather page, the storm page and the day badges show no fronts yet;
-  the animated map (SNOW-1693) and the "why" panel (SNOW-1677) will.
+- The weather page, the storm page and the day badges show no fronts.
+  The weather page drew them, marked Beta, from 18 to 20 Dec 2026, with a
+  warm/cold wash of the same 6-hour change on the timeline (SNOW-1696).
+  Hugo took both off on 20 Dec 2026: the front study (SNOW-1675,
+  `docs/research/2026-12-front-detection/`) found the 6-hour 850 hPa change
+  mostly follows the day/night cycle, so neither told staff about fronts.
+  The model, the job, the admin, the `fronts` ops tool and the feeds stay,
+  so a better rule (the study suggests a 24-hour change) can be tested on
+  stored runs.

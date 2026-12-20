@@ -21,18 +21,9 @@ a screen-space SVG over the map, along its upwind edges, because they show
 the wind's direction, not a place. Each day link's href is the full page
 for that day.
 
-The fronts SNOW-1676 stores are drawn too, one line per 6-hour snapshot on
-its day, red warm, blue cold, purple occluded, the day's later snapshots
-stronger; the key marks them "Beta" (includes/_chip.html), as a first
-sketch staff should not read as an analysed chart. A cold front with a
-direction carries triangles and a warm one semicircles, on the side it moves
-towards (SNOW-1696); the key shows both shapes.
-
-With the timeline, a light red wash lies under the dots where the air at
-about 1,500 m (850 hPa) warms and a light blue one where it cools
-(SNOW-1696). Its key row, with its own Beta chip, is rendered hidden and only
-when the timeline is offered; storm_timeline.js shows it once the hours are
-in, so the whole-day view never shows it.
+The fronts SNOW-1676 stores, and the warm/cold wash, are not drawn (Hugo,
+20 Dec 2026): the front study (SNOW-1675) found the 6-hour 850 hPa change
+mostly follows the day/night cycle.
 
 A rain-blue ring on a dark edge circles each dot where it rains at the
 point's own height (SNOW-1697): in the whole-day view where the day counts
@@ -58,7 +49,7 @@ its 00:00 UTC (data-storm-timeline-days; Hugo, 20 Dec 2026), decoration
 only, so the scrubber reads as days.
 
 Under the map, a "Show" row of switches (includes/_switch.html, on by
-default; Hugo, 20 Dec 2026): Fronts, EAWS regions (the L4 borders) and
+default; Hugo, 20 Dec 2026): EAWS regions (the L4 borders) and
 Alpine regions (the climate bands). storm_map.js hides or shows each
 group's layers (LAYER_GROUPS) by the switch's id, storm-layer-<group>, and
 keeps the choice in localStorage. The Regions slider still sets the climate
@@ -83,7 +74,7 @@ forecast day. map_layers.past lists the past days for storm_map.js and
 storm_wind.js, which leave the hour on one.
 
 Context: map_day, map_run, map_days ({day, past, storm, selected, title, wind,
-wind_arrows, fronts}), map_layers ({dots, fronts, bounds, past}), map_borders (the
+wind_arrows}), map_layers ({dots, bounds, past}), map_borders (the
 L4 borders, one FeatureCollection, always drawn), map_climate_bands (the
 climate bands' areas and label points, one FeatureCollection, always drawn),
 climate_key (map_layers.ClimateKey: band, name, fill, stroke), map_style_url,
@@ -290,10 +281,6 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
 >
     <span class="col-span-2 text-meta text-text-2 sm:col-auto">{% trans "Show" %}</span>
     <div class="flex items-center gap-2">
-        {% include "includes/_switch.html" with id="storm-layer-fronts" checked=True only %}
-        <label for="storm-layer-fronts" class="text-meta text-text-2">{% trans "Fronts" %}</label>
-    </div>
-    <div class="flex items-center gap-2">
         {% include "includes/_switch.html" with id="storm-layer-eaws" checked=True only %}
         <label for="storm-layer-eaws" class="text-meta text-text-2">{% trans "EAWS regions" %}</label>
     </div>
@@ -419,74 +406,4 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
             </span>
         {% endfor %}
     </li>
-    <li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="fronts-key">
-        {% trans "Beta" as beta %}
-        {% include "includes/_chip.html" with text=beta data_testid="fronts-key-beta" only %}
-        <span class="text-text-2">{% trans "Fronts, latest strongest:" %}</span>
-        {# The shapes sit above the line, as storm_map.js draws them on the side the front moves towards. #}
-        <span class="flex items-center gap-1">
-            <svg width="16" height="10" aria-hidden="true" data-testid="fronts-key-semicircle">
-                <path d="M 4.5 7 A 3.5 3.5 0 0 1 11.5 7 Z" class="fill-front-warm" />
-                <line
-                    x1="1"
-                    y1="7.5"
-                    x2="15"
-                    y2="7.5"
-                    class="stroke-front-warm"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-            </svg>
-            {% trans "warm" %}
-        </span>
-        <span class="flex items-center gap-1">
-            <svg width="16" height="10" aria-hidden="true" data-testid="fronts-key-triangle">
-                <path d="M 4.5 7 L 8 1.5 L 11.5 7 Z" class="fill-front-cold" />
-                <line
-                    x1="1"
-                    y1="7.5"
-                    x2="15"
-                    y2="7.5"
-                    class="stroke-front-cold"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-            </svg>
-            {% trans "cold" %}
-        </span>
-        <span class="flex items-center gap-1">
-            <svg width="14" height="6" aria-hidden="true">
-                <line
-                    x1="1"
-                    y1="3"
-                    x2="13"
-                    y2="3"
-                    class="stroke-front-occluded"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                />
-            </svg>
-            {% trans "occluded" %}
-        </span>
-    </li>
-    {% if timeline %}
-        <li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-storm-wash-key data-testid="wash-key" hidden>
-            {% trans "Beta" as beta %}
-            {% include "includes/_chip.html" with text=beta data_testid="wash-key-beta" only %}
-            <span class="text-text-2">{% trans "Air at 1,500 m:" %}</span>
-            {# Both swatches' fill-opacity 0.35 is storm_map.js WASH.maxOpacity: change them together. #}
-            <span class="flex items-center gap-1">
-                <svg width="12" height="10" aria-hidden="true">
-                    <rect x="1" y="1" width="10" height="8" rx="2" class="fill-front-warm" fill-opacity="0.35" />
-                </svg>
-                {% trans "warming" %}
-            </span>
-            <span class="flex items-center gap-1">
-                <svg width="12" height="10" aria-hidden="true">
-                    <rect x="1" y="1" width="10" height="8" rx="2" class="fill-front-cold" fill-opacity="0.35" />
-                </svg>
-                {% trans "cooling" %}
-            </span>
-        </li>
-    {% endif %}
 </ul>
