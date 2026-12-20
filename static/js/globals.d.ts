@@ -691,6 +691,8 @@ interface Window {
   };
   /** SNOW-1695: static/js/storm_wind.js — the weather map's wind as moving particles. */
   pwaStormWind: any;
+  /** SNOW-1708: static/js/storm_air.js — the weather map's air-change wash. */
+  pwaStormAir: any;
   /** static/js/row_rename_commit.js — commit a panel row's inline rename. */
   pwaRowRenameCommit: {
     handleClick(event: Event, options: {

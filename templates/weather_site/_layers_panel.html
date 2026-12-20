@@ -5,9 +5,11 @@ templates/weather_site/_layers_panel.html — the weather map's Layers panel bod
 The body of a roundel panel (AGENTS.md rule 6): _weather_map.html renders it
 inside includes/_overlay_sheet.html (within_frame=True), opened by the Layers
 roundel through static/js/storm_panels.js. The panel stays in the page while
-closed, so storm_map.js and storm_wind.js find these controls on load.
+closed, so storm_map.js, storm_wind.js and storm_air.js find these controls
+on load.
 
-Context: the caller's (layers_title, layers_close, timeline, the slider labels).
+Context: the caller's (layers_title, layers_close, timeline, wind_url,
+air_url, the slider labels).
 {% endcomment %}
 {% include "includes/_sheet_header.html" with title=layers_title icon_template="includes/_icon_layers.html" close_action="storm-panel-close" close_label=layers_close title_class="text-lg font-semibold" only %}
 <div class="flex flex-col gap-2" data-testid="storm-map-layers">
@@ -40,6 +42,25 @@ Context: the caller's (layers_title, layers_close, timeline, the slider labels).
                 data-testid="storm-wind-note"
             ></span>
             <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
+        </div>
+        {# The air-change wash (SNOW-1708): on by default; storm_map.js keeps the choice as the "air" group, storm_air.js fetches its data while it is on. #}
+        {% trans "Air at 1,500 m, against the same hour yesterday" as air_note %}
+        {% trans "Warmer or colder air not available" as air_unavailable %}
+        <div
+            class="flex flex-wrap items-center gap-2"
+            data-storm-air
+            data-air-url="{{ air_url }}"
+            data-string-unavailable="{{ air_unavailable }}"
+            data-testid="storm-air"
+        >
+            {% include "includes/_switch.html" with id="storm-layer-air" checked=True only %}
+            <label for="storm-layer-air" class="text-meta text-text-2">{% trans "Warmer or colder air" %}</label>
+            <span
+                class="basis-full text-meta text-text-3"
+                data-storm-air-note
+                data-testid="storm-air-note"
+            >{{ air_note }}</span>
+            <span class="sr-only" aria-live="polite" data-storm-air-status></span>
         </div>
     {% endif %}
     {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. #}
