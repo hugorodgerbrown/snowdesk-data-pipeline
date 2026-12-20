@@ -39,6 +39,7 @@ api:edit_places_queue  api/edit/places/queue/  apps.map.editor.edit_places_queue
 api:edit_place_decide  api/edit/places/<uuid:candidate_uuid>/decide/  apps.map.editor.edit_place_decide
 api:edit_place_undo  api/edit/places/<uuid:candidate_uuid>/undo/  apps.map.editor.edit_place_undo
 public:verbier_flier  ^[vV][eE][rR][bB][iI][eE][rR]/?$  apps.public.views.verbier_flier
+public:scan_sticker  ^[sS][cC][aA][nN]/?$  apps.public.views.scan_sticker
 public:home    apps.public.views.home
 public:map  map/  apps.map.views.map_page
 public:map_3d  map/3d/  apps.map.map_3d.map_3d_redirect

@@ -15,6 +15,10 @@ URL structure:
                                                the map on Verbier, by the
                                                verbier_card_to_home switch
                                                (SNOW-1623). Any capitalisation.
+  /scan                                        Temporary 302 to the homepage,
+                                               tagged for the promo QR
+                                               sticker (SNOW-1710). Any
+                                               capitalisation.
   /today/                                      The Today page, where every
                                                alert lands: the day for each
                                                place the person follows;
@@ -115,6 +119,12 @@ urlpatterns = [
         r"^[vV][eE][rR][bB][iI][eE][rR]/?$",
         views.verbier_flier,
         name="verbier_flier",
+    ),
+    # SNOW-1710: the promo QR sticker's address, spelled like /verbier above.
+    re_path(
+        r"^[sS][cC][aA][nN]/?$",
+        views.scan_sticker,
+        name="scan_sticker",
     ),
     # The marketing homepage. A request carrying map query parameters (the
     # map's URLs from when it lived here) is 301'd on to /map/ by the view.

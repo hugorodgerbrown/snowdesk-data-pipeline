@@ -567,6 +567,31 @@ def verbier_flier(request: HttpRequest) -> HttpResponseRedirect:
     return HttpResponseRedirect(VERBIER_FLIER_TARGET)
 
 
+# SNOW-1710: the promo QR sticker, stuck up in bars in any resort. The
+# homepage, which says what Snowdesk is, tagged so fivebar counts sticker
+# scans apart from the Verbier postcards. Change it here; nothing is printed.
+SCAN_STICKER_TARGET = "/?utm_source=sticker&utm_medium=print&utm_campaign=stickers-2026"
+
+
+@never_cache
+def scan_sticker(request: HttpRequest) -> HttpResponseRedirect:
+    """
+    Send the promo QR sticker's address on to its current target.
+
+    A temporary (302), never-cached redirect, by browsers or Cloudflare,
+    because the stickers are printed and the target may change after they
+    are (SNOW-1710, after SNOW-1590's flier redirect).
+
+    Args:
+        request: The incoming HTTP request.
+
+    Returns:
+        A 302 to the homepage, tagged for the sticker.
+
+    """
+    return HttpResponseRedirect(SCAN_STICKER_TARGET)
+
+
 def home(request: HttpRequest) -> HttpResponseBase:
     """
     Render the marketing homepage at ``/``.
