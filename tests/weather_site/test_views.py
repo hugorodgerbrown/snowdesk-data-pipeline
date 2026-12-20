@@ -1018,10 +1018,15 @@ class TestTimeline:
         )
         assert marks is not None
         assert 'aria-hidden="true"' in marks.group(0)
-        days = re.findall(r'data-day="([^"]+)">([^<]+)<', marks.group(1))
+        days = re.findall(
+            r'data-day="([^"]+)"\s*>\s*<span class="sm:hidden">([^<]+)</span>'
+            r'<span\s+class="hidden sm:inline"\s*>([^<]+)</span>',
+            marks.group(1),
+        )
         assert len(days) == 7
-        assert days[0] == ("2026-12-10", "Thu 10 Dec")
-        assert [iso for iso, _label in days] == sorted(iso for iso, _label in days)
+        # The weekday alone on a phone, the date beside it on a wider screen.
+        assert days[0] == ("2026-12-10", "Thu", "Thu 10 Dec")
+        assert [day[0] for day in days] == sorted(day[0] for day in days)
 
     def test_the_show_switches_with_wind_beside_the_timeline(
         self, staff: Client, stormy_run: None

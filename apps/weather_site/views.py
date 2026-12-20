@@ -198,6 +198,15 @@ def _map_context(
         "timeline_days": {
             each.isoformat(): date_format(each, "D j M") for each in story.days
         },
+        # The scrubber's day marks: the weekday alone on a phone, the date beside.
+        "timeline_marks": [
+            {
+                "iso": each.isoformat(),
+                "short": date_format(each, "D"),
+                "long": date_format(each, "D j M"),
+            }
+            for each in story.days
+        ],
         "timeline_last": len(story.days) * 24 - 1,
         "timeline_hour": (story.days.index(day) * 24 + 23 if day in story.days else 23),
         "timeline_past": day in past,
