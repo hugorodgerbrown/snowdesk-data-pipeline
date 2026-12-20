@@ -14,7 +14,7 @@ description: >
   traps (priority/estimate enums, exact state names, how to set blocks /
   blockedBy / relatedTo / parentId). Do NOT use to scope a ticket that already
   exists (`scope`) or to implement one that is already scoped (`implement`).
-allowed-tools: Read, mcp__Linear, mcp__claude_ai_Linear, mcp__bee16520-0a2b-446d-b267-fbf9f62cf3a8
+allowed-tools: Bash, Read, mcp__Linear, mcp__claude_ai_Linear, mcp__bee16520-0a2b-446d-b267-fbf9f62cf3a8
 ---
 
 # Create a Linear ticket
@@ -51,13 +51,11 @@ stop — that's the `implement` skill's job.
 Conversation has produced a single, clear piece of work. Show Hugo the user
 scope to sign off. Then, in this order: create the issue in `Backlog` with
 the user scope as its description, post the technical scope as its first
-comment, move it to `Todo`, and only then post **the review request** from
-`docs/linear-workflow.md` → "The review request", verbatim, as a new
-comment. Requesting the review
-first would start Codex on a ticket with no scope to review. **Never set a
-delegate**: delegating an issue tells Codex to implement it. Every scoped
-ticket of size S and above, or unsized, goes through Codex's one review. An XS
-ticket with no open questions goes straight to `Ready for dev`; with any, to
+comment, move it to `Todo`, and only then run Codex's review, following
+`docs/linear-workflow.md` → "The review request" in full: post the request,
+run `bin/codex-scope-review`, post its output under the request. If it cannot
+run here, leave the ticket in `Todo` and say so. Every scoped ticket of size S
+and above, or unsized, goes through Codex's one review. An XS ticket with no open questions goes straight to `Ready for dev`; with any, to
 `Requires input`.
 
 Before creating anything, apply `scope`'s Step 1b to the idea itself. If it
@@ -72,14 +70,14 @@ piece:
 - Create the issue with title, label, priority, and a one-paragraph
   description.
 - If the approach is settled in the discussion → write both parts of the
-  scope, move to `Todo` and post the review request, as in Mode 1.
+  scope, move to `Todo` and run Codex's review, as in Mode 1.
 - If the approach is still fuzzy → leave at `Backlog` and add a note naming
   the open question. `scope` picks it up from there.
 
 After creation, report back a summary like:
 
-> Created SNOW-102 (Todo, with Codex), SNOW-103 (Todo, with Codex),
-> SNOW-104 (Backlog — needs decision on cache strategy).
+> Created SNOW-102 (Todo, Codex approved), SNOW-103 (Todo, Codex requested
+> changes), SNOW-104 (Backlog — needs decision on cache strategy).
 
 ## Decomposition rules
 

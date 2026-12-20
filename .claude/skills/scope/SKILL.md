@@ -4,8 +4,8 @@ description: |
   Scope a Linear ticket: read the description, explore the codebase, write a
   two-part scope (the user scope Hugo signs off goes in the description, the
   technical scope in the first comment), or update the scope the ticket
-  already carries, move the ticket from Backlog to Todo and ask Codex for its
-  one scope review with an @Codex review request (the `resolve-scope-review`
+  already carries, move the ticket from Backlog to Todo and run Codex's one
+  scope review with `bin/codex-scope-review` (the `resolve-scope-review`
   skill takes it on from there). Parks a ticket that is redundant, out of date
   or low value in Deferred instead of scoping it. Use when the user asks to "scope SNOW-NN", "let's
   scope SNOW-NN", "work out SNOW-NN", "spec SNOW-NN", or any phrasing where
@@ -114,22 +114,16 @@ When the sidebar approval comes through:
    is missing or wrong now the scope has settled what the work actually is, fix
    it with `addLabels` / `removeLabels` in the same `save_issue` call. The
    tables in `.claude/skills/create-ticket/SKILL.md` decide them.
-3. Move it to `Todo` in the same `save_issue` call. **Do not set a
-   delegate.** Delegating an issue tells Codex to *implement* it, and in the
-   test that framing overrode `AGENTS.md`.
-4. Ask Codex for the review: post **the review request** from
-   `docs/linear-workflow.md` → "The review request", verbatim, as a new
-   top-level comment. The `@Codex` mention is what starts the Codex task.
-   A mention-started run posts no comment when it starts: "Codex started"
-   appears only in the ticket's activity log, which the API does not
-   return, so do not wait for a start signal. The only evidence is Codex's
-   `## Codex scope review` reply under the request, usually within a few
-   minutes. If none has arrived by the next `resolve-scope-review` sweep,
-   the review can be re-requested by posting the same comment again; the
-   ticket stays in `Todo` either way.
-5. Confirm to the user: "Scope posted, SNOW-$1 in Todo, review requested from
-   Codex." The ticket goes no further in this skill — `Ready for dev` is set
-   only by `resolve-scope-review`, after Codex has replied.
+3. Move it to `Todo` in the same `save_issue` call.
+4. Run Codex's review: follow `docs/linear-workflow.md` → "The review
+   request" in full. Post the request, run `bin/codex-scope-review`, and post
+   its output verbatim as a reply under the request. If it fails, or exits 69
+   because Codex is not signed in here (every cloud session), post no review
+   and never write one yourself. The ticket stays in `Todo`, and
+   `resolve-scope-review` runs the review later.
+5. Confirm to the user: "Scope posted, SNOW-$1 in Todo, Codex: <verdict>", or
+   that the review has not run and why. The ticket goes no further in this
+   skill — `Ready for dev` is set only by `resolve-scope-review`.
 
 Open questions in the scope do not change this. They go to Codex with the
 rest, and Codex may answer some from the code. `resolve-scope-review` sends
