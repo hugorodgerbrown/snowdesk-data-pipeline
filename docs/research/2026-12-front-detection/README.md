@@ -1,13 +1,16 @@
 ---
 name: 2026-12-front-detection
 description: Front detection study (SNOW-1675) — freezing-level rules vs the 850 hPa method against charted Alpine fronts; definitions, go/no-go
-status: draft
-last-reviewed: 2026-12-18
+status: current
+last-reviewed: 2026-12-20
 ---
 
 # Can simple rules find fronts over the Alps? (SNOW-1675)
 
-**Verdict:** pending.
+**Verdict:** no-go for both methods; no winner. Fronts stay on the weather
+page marked Beta. Both methods find most charted fronts, but they also
+raise far too many false alarms, and most of those come from the daily
+warming and cooling cycle, not from fronts. See [Verdict](#verdict).
 
 A one-off study. It checks two rule sets against the warm, cold and
 occluded fronts drawn on analysed weather charts over the Alps last winter,
@@ -151,7 +154,7 @@ The same rules for both methods, per method and kind (`passages.py`):
 
 1. **Grid.** `export_points.py` wrote every storm-grid point with a
    country, its micro-region and climate band, to `data/grid_points.csv`
-   (run date and point count: pending).
+   (728 points, exported 18 Dec 2026).
 2. **Windows and reference.** Observation windows were chosen and split
    into calibrate and evaluate **before** any detector output was seen
    (`data/windows.csv`). Every front over the Alps inside a window is
@@ -203,7 +206,11 @@ should carry the leading edge and the figures it settles on.
   before each window to its end. A rule variable that came back entirely
   null at the probe point is taken from the ERA5 archive,
   `archive-api.open-meteo.com/v1/archive`; `.cache/manifest.json` records
-  each variable's source (pending: which, if any, came from ERA5).
+  each variable's source. All six rule variables (`freezing_level_height`,
+  `wind_direction_700hPa`, `wind_speed_700hPa`, `temperature_850hPa`,
+  `precipitation`, `snowfall`) came from the historical-forecast API at the
+  probe (W01, point 1); none came from ERA5. W01–W11 were fetched on 19 Dec
+  2026 and W12–W15 on 20 Dec 2026, on the free tier.
 - **Reference charts:** DWD or Met Office analysed surface charts,
   whichever is readable, recorded per passage (`chart_source`,
   `chart_url`).
@@ -214,24 +221,121 @@ should carry the leading edge and the figures it settles on.
 
 ## Reference passages
 
-Pending.
+21 passages in 15 windows, all from DWD analysed surface charts
+(`data/passages.csv`, with the chart URL for each). None is on a Föhn day.
+
+| Kind | Calibrate | Evaluate | Total |
+|---|---:|---:|---:|
+| Cold | 2 | 2 | 4 |
+| Warm | 1 | 2 | 3 |
+| Occluded | 8 | 6 | 14 |
+
+Most charted passages over the Alps last winter were occlusions. Cold and
+warm fronts, the only kinds the 850 hPa method is judged on, number seven
+in all, so every hit rate below rests on one or two passages.
 
 ## Results
 
-Pending.
+Scored 20 Dec 2026 on commit `1297a37`. Every window had 728 of 728 points
+and 100% coverage for both rule sets, so nothing is unscored. The full
+`score.py` output, with the per-passage list, is in
+[`score-output.md`](score-output.md).
+
+### Calibration
+
+`score.py --calibrate` moved four figures from their starting values
+(`data/params.json`):
+
+| Figure | Start | Calibrated |
+|---|---:|---:|
+| `OCC_FALL_M` | −300 m | −200 m |
+| `T850_DELTA_C` | 1.6 °C | 2.0 °C |
+| `T850_MIN_POINTS` | 10 | 5 |
+| `SMOOTHING_PASSES` | 1 | 2 |
+
+`T850_DELTA_C` and `OCC_FALL_M` landed on the edge of the swept range, so a
+better value may lie outside it. That does not change the verdict: see
+below.
 
 ### Calibrate windows
 
-Pending.
+| Method | Kind | Passages | Hits | Misses | False alarms | Mean \|Δt\| | Verdict |
+|---|---|---:|---:|---:|---:|---:|---|
+| Freezing-level rules | cold | 2 | 1 | 1 | 0 | 0.0 h | no-go |
+| Freezing-level rules | warm | 1 | 0 | 1 | 0 | – | no-go |
+| Freezing-level rules | occluded | 8 | 7 | 1 | 23 | 0.9 h | no-go |
+| 850 hPa method | cold | 2 | 2 | 0 | 45 | 3.0 h | no-go |
+| 850 hPa method | warm | 1 | 0 | 1 | 51 | – | no-go |
 
 ### Evaluate windows
 
-Pending.
+| Method | Kind | Passages | Hits | Misses | False alarms | Mean \|Δt\| | Verdict |
+|---|---|---:|---:|---:|---:|---:|---|
+| Freezing-level rules | cold | 2 | 0 | 2 | 5 | – | no-go |
+| Freezing-level rules | warm | 2 | 1 | 1 | 0 | 6.0 h | no-go |
+| Freezing-level rules | occluded | 6 | 2 | 4 | 15 | 6.0 h | no-go |
+| 850 hPa method | cold | 2 | 2 | 0 | 44 | 3.0 h | no-go |
+| 850 hPa method | warm | 2 | 1 | 1 | 39 | 0.0 h | no-go |
+
+Over the evaluate windows the freezing-level rules found 3 of 10 passages
+with 20 false alarms; the 850 hPa method found 3 of 4 cold and warm
+passages with 83 false alarms. The freezing-level rules' occluded hit rate
+fell from 7/8 on the calibrate windows to 2/6 on the evaluate windows,
+which suggests the calibration over-fitted.
+
+### What the false alarms are
+
+The false alarms follow the clock, not the weather. Counted from the
+per-passage list over the evaluate windows:
+
+| Method | Kind | False alarms | At the expected step | Share |
+|---|---|---:|---|---:|
+| 850 hPa method | warm | 39 | 12 UTC | 23 (59%) |
+| 850 hPa method | cold | 44 | 18 or 00 UTC | 32 (73%) |
+| Freezing-level rules | occluded | 15 | 06 UTC | 11 (73%) |
+
+With four steps a day, a quarter of the alarms would fall on any one step
+by chance. The 850 hPa level (about 1,500 m) lies inside the Alpine relief,
+so it warms with the ground by day and cools by night: a 6-hour change of
+2 °C between 06 and 12 UTC, or between 18 and 00 UTC, is the daily cycle.
+The freezing level does the same over 24 hours, rising in the afternoon and
+falling overnight, which is the rise-then-fall shape the occluded rule
+looks for; its alarms fall at 06 UTC, at the end of the night's fall.
+
+The second source is duplication. One temperature change often splits into
+several disjoint areas at the same step (for example three cold areas at
+00 UTC on 11 Dec 2025), and each becomes its own passage. The one-to-one
+matching then counts every extra area as a false alarm.
 
 ### 850 hPa temperature against the freezing level, and Föhn days
 
-Pending.
+On cold and warm fronts pooled, the 850 hPa method found 3 of 4 evaluate
+passages and the freezing-level rules 1 of 4, so the 850 hPa change carries
+the frontal signal better. Neither is usable at this false-alarm rate. No
+reference passage and no window date was marked Föhn, so the Föhn split is
+empty and says nothing.
 
 ## Verdict
 
-Pending.
+- **Freezing-level rules: no-go.** Too few hits on every kind, and 20
+  false alarms against 3 hits.
+- **850 hPa method: no-go.** Hits pass the bar for cold fronts (2/2), but 44
+  false alarms against 2 hits fail it: the bar allows 1.
+- **Winner: none.** SNOW-1676's shadow run keeps its current figures, and
+  fronts stay on the weather page marked Beta.
+
+The sample is small (four cold and three warm passages), so the hit rates
+are rough. The false alarms are the firm result: their size and their link
+to the time of day hold in both the calibrate and the evaluate windows.
+
+### What would be worth testing next
+
+Not part of this study; each would be a ticket of its own.
+
+1. Compare each step with the **same hour a day earlier** (a 24-hour
+   change) instead of 6 hours earlier, so the daily cycle cancels out. This
+   is the most likely single gain for both methods.
+2. Merge areas of one kind at one step into one detection before matching,
+   so one front is never counted twice.
+3. Widen the sweep for `T850_DELTA_C` and `OCC_FALL_M`, which stopped at the
+   edge of their ranges.
