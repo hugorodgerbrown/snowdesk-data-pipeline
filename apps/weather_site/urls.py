@@ -11,7 +11,7 @@ header middleware reverses it on every response.
 ``page_patterns`` so it is reversed for the host and for ``/weather/`` alike;
 ``wind.json`` beside it is the Wind switch's 700 hPa wind (SNOW-1695).
 
-``page_patterns`` are also mounted under ``/weather/`` on staging
+``page_patterns`` are also mounted under ``/weather/`` (production and staging)
 (``apps.weather_site.prefixed_urls``); ``robots.txt`` is only at the root of
 the weather host.
 """
