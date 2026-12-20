@@ -820,9 +820,24 @@ def _hours_for_every_point(run: dt.date = RUN) -> None:
 
 
 def _timeline(html: str) -> str | None:
-    """Return the timeline's root tag, or None when the page has none."""
+    """Return the root tag of a timeline that plays hours, or None.
+
+    The bar shows on every run (Hugo, 20 Dec 2026); a run with no hours
+    marks it data-timeline-days-only, which counts as no hourly timeline.
+    """
     found = re.search(r"<div[^>]*data-storm-timeline(?=[\s>])[^>]*>", html, re.DOTALL)
-    return found.group(0) if found else None
+    if not found or "data-timeline-days-only" in found.group(0):
+        return None
+    return found.group(0)
+
+
+def _days_only(html: str) -> str:
+    """Return the root tag of a timeline that steps days, failing if absent."""
+    found = re.search(r"<div[^>]*data-storm-timeline(?=[\s>])[^>]*>", html, re.DOTALL)
+    assert found is not None
+    assert "data-timeline-days-only" in found.group(0)
+    assert "data-timeline-url" not in found.group(0)
+    return found.group(0)
 
 
 @pytest.mark.django_db
@@ -1062,16 +1077,22 @@ class TestTimeline:
         assert _timeline(staff.get("/?run=2026-12-10").content.decode())
         older = staff.get("/?run=2026-12-09").content.decode()
         assert _timeline(older) is None
+        _days_only(older)
         assert "data-timeline-url" not in older
-        assert "js/storm_timeline.js" not in older
+        assert "js/storm_wind.js" not in older
 
     def test_no_timeline_when_too_few_points_hold_the_hours(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """No hours held: no timeline, and the page works by day."""
+        """No hours held: the bar steps days, with Play, the label and the knob."""
         html = staff.get("/").content.decode()
         assert _timeline(html) is None
-        assert "js/storm_timeline.js" not in html
+        _days_only(html)
+        assert "js/storm_timeline.js" in html
+        assert "js/storm_wind.js" not in html
+        assert 'data-testid="storm-timeline-play"' in html
+        assert 'data-testid="storm-timeline-label"' in html
+        assert 'data-testid="storm-timeline-range"' in html
         assert 'data-testid="day-tab"' in html
 
     def test_hours_url_on_the_host(self) -> None:

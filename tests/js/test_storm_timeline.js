@@ -26,6 +26,10 @@
  *     pending Play or scrub, and leaves hourly mode; a run day turns them
  *     back on, unless the fetch failed; a page opened on a past day starts
  *     off; playback never leaves the run's days.
+ *   - a run with no hours (data-timeline-days-only, Hugo 20 Dec 2026):
+ *     Play steps one whole day per DAY_MS and stops on the last, never
+ *     fetching; from the last day it starts at the first; a drag still
+ *     snaps to days.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -203,6 +207,7 @@ describe('storm_timeline', () => {
       playing: false,
       failed: false,
       offAxis: false,
+      daysOnly: false,
     });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
@@ -657,6 +662,82 @@ describe('storm_timeline', () => {
       expect(button().hidden).toBe(true);
       expect(self.cancelAnimationFrame).toHaveBeenCalled();
     });
+  });
+});
+
+describe('storm_timeline, a run with no hours', () => {
+  let map;
+  let frames;
+  let controller;
+  let fetchMock;
+
+  /** Run the waiting animation frames at `now` ms. */
+  const tick = (now) => {
+    for (const callback of frames.splice(0)) callback(now);
+  };
+
+  beforeEach(async () => {
+    window.history.replaceState(null, '', '/?run=2026-12-10&day=2026-12-11');
+    render();
+    const root = document.querySelector('[data-storm-timeline]');
+    root.removeAttribute('data-timeline-url');
+    root.setAttribute('data-timeline-days-only', '');
+    self.maplibregl = fakeMaplibre().ns;
+    map = self.pwaStormMapCore.init(document);
+    map.fire('style.load');
+    vi.resetModules();
+    await import('../../static/js/storm_days.js');
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (callback) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    controller = timeline.init(document);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete self.maplibregl;
+    document.body.innerHTML = '';
+  });
+
+  it('steps one whole day per DAY_MS and stops on the last, fetching nothing', async () => {
+    expect(controller.state()).toMatchObject({ daysOnly: true, index: 47 });
+    click(button());
+    await flush();
+    expect(shows()).toBe('Pause');
+    tick(0);
+    tick(timeline.DAY_MS - 1);
+    expect(controller.state()).toMatchObject({ index: 47, playing: true });
+    tick(timeline.DAY_MS);
+    expect(controller.state()).toMatchObject({ mode: 'daily', index: 60, playing: false });
+    expect(label()).toBe('Sat 12 Dec');
+    expect(current()).toBe('2026-12-12');
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-12']);
+    expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
+    expect(shows()).toBe('Play');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('plays from the first day when the last is shown', async () => {
+    click(tab('2026-12-12'));
+    click(button());
+    await flush();
+    expect(controller.state()).toMatchObject({ index: 12, playing: true });
+    expect(label()).toBe('Thu 10 Dec');
+    tick(0);
+    tick(timeline.DAY_MS);
+    expect(controller.state()).toMatchObject({ index: 36, playing: true });
+  });
+
+  it('snaps a drag to a day, and scrub() does nothing', async () => {
+    range().value = '5';
+    range().dispatchEvent(new Event('input', { bubbles: true }));
+    expect(controller.state()).toMatchObject({ mode: 'daily', index: 12 });
+    expect(label()).toBe('Thu 10 Dec');
+    await controller.scrub(30);
+    expect(controller.state()).toMatchObject({ mode: 'daily', index: 12 });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

@@ -43,6 +43,16 @@
  * SHOWN_EVENT, which this module and the Wind switch hear. Nothing is fetched. Only Play steps through the hours;
  * the module's `scrub()` is kept for the console and the tests.
  *
+ * ## Day by day: a run with no hours (Hugo, 20 Dec 2026)
+ *
+ * The bar shows on every run. Where the run's hours are not kept (too
+ * few grid points hold them, or an older run) the root carries
+ * `data-timeline-days-only` and no `data-timeline-url`: nothing is
+ * fetched, and Play steps one day every DAY_MS, from the shown day to
+ * the last (from the last, to the first), showing each whole through
+ * `pwaStormDays.show(day, {replace: true})`. The label stays the day.
+ * A drag and the keys work as with hours.
+ *
  * ## Off the axis: a past day (SNOW-1698)
  *
  * The page may show days before the run, whose hours are not kept. A
@@ -86,6 +96,8 @@
  *   [data-storm-timeline]          the root; data-timeline-url and the
  *                                  data-string-* labels (play, pause,
  *                                  hour, whole-day, unavailable, past);
+ *                                  data-timeline-days-only on a run
+ *                                  with no hours (no URL then);
  *                                  data-timeline-past when the page
  *                                  opens on a past day.
  *   [data-action="storm-timeline-play"]  the Play/Pause icon button,
@@ -105,7 +117,7 @@
  *
  * ## Exports (frozen `self.pwaStormTimeline`)
  *
- *   HOUR_MS, SHOWN_EVENT, HOUR_EVENT
+ *   HOUR_MS, DAY_MS, SHOWN_EVENT, HOUR_EVENT
  *   interpolate(template, values)  → `%(name)s` placeholders filled by name
  *   bandFor(hundredths, scale)     → a band token, as map_layers.band_for
  *   hourFeatures(payload, index, scale) → the hour's dots with `rain`, snowier last
@@ -118,6 +130,9 @@
 
   /** How long each hour shows while playing, in ms. */
   var HOUR_MS = 500;
+
+  /** How long each day shows while playing a run with no hours, in ms. */
+  var DAY_MS = 1000;
 
   /** How many hours each day holds on the axis. */
   var DAY_HOURS = 24;
@@ -326,6 +341,8 @@
     var failed = false;
     // On a day off the axis, a past day (SNOW-1698); apart from `failed`.
     var offAxis = timeline.hasAttribute('data-timeline-past');
+    // A run with no hours: Play steps whole days and nothing is fetched.
+    var daysOnly = timeline.hasAttribute('data-timeline-days-only');
     /** @type {?Hours} */
     var hours = null;
     /** @type {?Promise<boolean>} */
@@ -503,6 +520,19 @@
       frame = null;
       if (!playing) return;
       if (since === null) since = now;
+      if (daysOnly) {
+        if (now - since >= DAY_MS) {
+          since = now;
+          var at = dayKeys.indexOf(shownDay) + 1;
+          showWholeDay(at);
+          if (at >= dayKeys.length - 1) {
+            pause();
+            return;
+          }
+        }
+        frame = self.requestAnimationFrame(step);
+        return;
+      }
       if (now - since >= HOUR_MS) {
         since = now;
         setHour(index + 1);
@@ -514,9 +544,35 @@
       frame = self.requestAnimationFrame(step);
     }
 
+    /**
+     * Show a day whole while playing day by day: the map, the label and
+     * the cursor in the day's middle. Playback goes on.
+     *
+     * @param {number} at The day's place on the axis.
+     */
+    function showWholeDay(at) {
+      var day = dayKeys[at];
+      if (!day) return;
+      shownDay = day;
+      index = at * DAY_HOURS + DAY_MIDDLE;
+      render();
+      setLabel(interpolate(strings.wholeDay, { day: days[day] || day }));
+      var stormDays = /** @type {any} */ (self).pwaStormDays;
+      if (stormDays) stormDays.show(day, { replace: true });
+    }
+
     /** @returns {Promise<void>} once playing, or refused */
     function start() {
       if (reduced() || failed || offAxis) return Promise.resolve();
+      if (daysOnly) {
+        if (playing) return Promise.resolve();
+        if (dayKeys.indexOf(shownDay) >= dayKeys.length - 1) showWholeDay(0);
+        playing = true;
+        since = null;
+        showPlaying(true);
+        frame = self.requestAnimationFrame(step);
+        return Promise.resolve();
+      }
       var asked = generation;
       return load().then(function (ok) {
         if (!ok || reduced() || playing || asked !== generation) return;
@@ -539,7 +595,7 @@
      * @returns {Promise<void>} once the hour is drawn
      */
     function scrub(hour) {
-      if (offAxis) return Promise.resolve();
+      if (offAxis || daysOnly) return Promise.resolve();
       var asked = generation;
       return load().then(function (ok) {
         if (!ok || asked !== generation) return;
@@ -665,13 +721,21 @@
       pause: pause,
       scrub: scrub,
       state: function () {
-        return { mode: mode, index: index, playing: playing, failed: failed, offAxis: offAxis };
+        return {
+          mode: mode,
+          index: index,
+          playing: playing,
+          failed: failed,
+          offAxis: offAxis,
+          daysOnly: daysOnly,
+        };
       },
     };
   }
 
   self.pwaStormTimeline = Object.freeze({
     HOUR_MS: HOUR_MS,
+    DAY_MS: DAY_MS,
     SHOWN_EVENT: SHOWN_EVENT,
     HOUR_EVENT: HOUR_EVENT,
     interpolate: interpolate,
