@@ -577,6 +577,9 @@
       });
       var key = keyOf(coords);
       selected = { key: key, coords: coords, tapped: dot };
+      // On a phone the panels and this sheet share the map's foot: one
+      // card at a time (AGENTS.md design rule 6).
+      if (isPhone() && self.pwaStormPanels) self.pwaStormPanels.closeAll(doc, false);
       if (el.hasAttribute('hidden')) {
         el.removeAttribute('hidden');
         if (isPhone() && detentsCore && detents.length) {
@@ -617,6 +620,16 @@
     el.addEventListener('click', function (event) {
       var target = /** @type {?Element} */ (event.target);
       if (target && target.closest && target.closest('[data-action="storm-point-close"]')) close();
+    });
+    doc.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') close();
+    });
+    // A Layers or Map key roundel opens its panel at the map's foot on a
+    // phone, where this sheet sits too: close the sheet first.
+    doc.addEventListener('click', function (event) {
+      var target = /** @type {?Element} */ (event.target);
+      if (!isPhone() || !target || !target.closest) return;
+      if (target.closest('[data-storm-panel-toggle]')) close();
     });
 
     doc.addEventListener(HOUR_EVENT, function (event) {

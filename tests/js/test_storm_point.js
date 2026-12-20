@@ -358,6 +358,23 @@ describe('storm_point', () => {
     expect(shownRows().elevation).toBe('1,980 m');
   });
 
+  it('closes on Escape', () => {
+    start();
+    tap(A);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(sheet().hidden).toBe(true);
+  });
+
+  it('stays open beside a panel on a desktop', () => {
+    start();
+    tap(A);
+    const roundel = document.createElement('button');
+    roundel.setAttribute('data-storm-panel-toggle', '');
+    document.body.appendChild(roundel);
+    roundel.click();
+    expect(sheet().hidden).toBe(false);
+  });
+
   it('closes from the outside, for the leader and the console', () => {
     start();
     tap(A);
@@ -377,6 +394,25 @@ describe('storm_point', () => {
       Object.defineProperty(event, 'timeStamp', { value: timeStamp });
       document.querySelector('[data-sheet-handle]').dispatchEvent(event);
     }
+
+    it('closes when a panel roundel is pressed', () => {
+      start();
+      tap(A);
+      const roundel = document.createElement('button');
+      roundel.setAttribute('data-storm-panel-toggle', '');
+      document.body.appendChild(roundel);
+      roundel.click();
+      expect(sheet().hidden).toBe(true);
+    });
+
+    it('closes an open panel when it opens', () => {
+      start();
+      const closeAll = vi.fn();
+      self.pwaStormPanels = { closeAll };
+      tap(A);
+      expect(closeAll).toHaveBeenCalledWith(document, false);
+      delete self.pwaStormPanels;
+    });
 
     it('opens at full, a press steps to peek and back', () => {
       start();
