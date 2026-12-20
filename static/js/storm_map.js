@@ -9,7 +9,7 @@
  * templates/weather_site/_weather_map.html, built by
  * apps/weather_site/services/map_layers.py:
  *
- *   #storm-map-layers   {dots, bounds, past}: every grid point on every
+ *   #storm-map-layers   {dots, bounds, grid, past}: every grid point on every
  *                       day (compact since SNOW-1711: each position once,
  *                       then per day `[i, cm, band, rain]` rows, which
  *                       expandDots turns into a feature per point and
@@ -168,7 +168,7 @@
  *   setRegions(map, percent)     → sets the climate bands' strength
  *   setGroup(map, group, on)     → shows or hides one "Show" switch's layers
  *   frameFor(bounds, phone)      → the map's opening frame: Switzerland on a phone
- *   mapOptions(container, style, bounds) → the Map constructor's options
+ *   mapOptions(container, style, bounds, grid) → the Map constructor's options
  *   init(doc)                    → draws the map; the map, or null
  *
  * The map itself is `self.pwaStormMap`, for the browser test and the console.
@@ -960,19 +960,22 @@
   }
 
   /**
-   * The Map constructor's options: framed on the points, no rotation or
-   * pitch, compact credits.
+   * The Map constructor's options: framed on the points, held inside the
+   * storm grid's box (everything the page draws, wind included, lies in it;
+   * Hugo, 20 Dec 2026), no rotation or pitch, compact credits.
    *
    * @param {HTMLElement} container The element MapLibre draws into.
    * @param {string} style The winter style's URL.
    * @param {Array<Array<number>>} bounds `[[w, s], [e, n]]`.
+   * @param {?Array<Array<number>>} [grid] The storm grid's box, `[[w, s], [e, n]]`.
    * @returns {Object<string, any>} The options.
    */
-  function mapOptions(container, style, bounds) {
+  function mapOptions(container, style, bounds, grid) {
     return {
       container: container,
       style: style,
       bounds: bounds,
+      maxBounds: grid || undefined,
       fitBoundsOptions: { padding: FIT_PADDING },
       attributionControl: { compact: true },
       dragRotate: false,
@@ -1127,7 +1130,7 @@
     var climate = readJson(doc, 'storm-map-climate-bands');
 
     var frame = frameFor(bounds, isPhone(doc));
-    var map = new maplibre.Map(mapOptions(canvas, style, frame));
+    var map = new maplibre.Map(mapOptions(canvas, style, frame, layers.grid));
     var explorer = /** @type {any} */ (self).pwaExplorerCore;
     if (explorer) explorer.collapseAttribution(map);
     if (map.touchZoomRotate) map.touchZoomRotate.disableRotation();

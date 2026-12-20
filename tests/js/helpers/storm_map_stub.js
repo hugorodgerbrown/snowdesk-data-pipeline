@@ -40,6 +40,12 @@ export const BOUNDS = [
   [10.2, 47.2],
 ];
 
+/** The storm grid's box, as map_layers.GRID_BOX gives it. */
+export const GRID = [
+  [5.0, 43.5],
+  [16.5, 48.5],
+];
+
 /** One climate band's area and label, as map_layers.climate_bands gives them. */
 export const CLIMATE = {
   type: 'FeatureCollection',
@@ -199,6 +205,7 @@ export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, pa
       days: Object.fromEntries(days.map((day) => [day, [[0, 12, 'snow-3', 0]]])),
     },
     bounds: BOUNDS,
+    grid: GRID,
     past,
   };
   const borders = { type: 'FeatureCollection', features: [] };

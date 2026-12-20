@@ -44,7 +44,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/explorer_core.js';
 import '../../static/js/storm_map.js';
-import { BOUNDS, CLIMATE, fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.js';
+import { BOUNDS, CLIMATE, GRID, fakeMaplibre, renderStormMap } from './helpers/storm_map_stub.js';
 
 const core = self.pwaStormMapCore;
 const DAYS = ['2026-12-11', '2026-12-12'];
@@ -129,6 +129,8 @@ describe('storm_map', () => {
       container: document.querySelector('[data-storm-map-canvas]'),
       style: 'https://tiles.example/winter.json',
       bounds: BOUNDS,
+      // Held inside the grid's box, where the wind and dots are (Hugo, 20 Dec 2026).
+      maxBounds: GRID,
       fitBoundsOptions: { padding: core.FIT_PADDING },
       attributionControl: { compact: true },
       dragRotate: false,

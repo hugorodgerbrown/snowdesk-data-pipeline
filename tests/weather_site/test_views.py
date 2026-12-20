@@ -755,7 +755,10 @@ class TestMap:
         style = django_settings.BASEMAP_STYLES["swisstopo_winter"]
         assert f'data-style-url="{style}"' in tag
         layers = _json_script(html, "storm-map-layers")
-        assert set(layers) == {"dots", "bounds", "past"}
+        assert set(layers) == {"dots", "bounds", "grid", "past"}
+        # The map may not leave the storm grid's box (Hugo, 20 Dec 2026).
+        assert layers["grid"] == [[5.0, 43.5], [16.5, 48.5]]
+        assert "sm:aspect-[1.596]" in tag
         (west, south), (east, north) = layers["bounds"]
         for dot in dot_features(layers["dots"]):
             lon, lat = dot["geometry"]["coordinates"]
