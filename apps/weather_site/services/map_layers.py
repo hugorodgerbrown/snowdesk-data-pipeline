@@ -13,12 +13,11 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
   only its own points, those with a record that day.
 - ``borders`` — the EAWS micro-region (L4) borders, always drawn; they
   hold the major and sub-region lines too. They are the same for every
-  request, so they are built once per process and rebuilt only when the
-  regions change.
+  request, so they are built once and rebuilt only when the regions change.
 - ``climate_bands`` — the three climate bands (Northern, Inner and
   Southern Alps, ``apps/weather/services/climate_bands.py``), each the
   union of its micro-regions, with a label point inside it. Like the
-  borders they are the same for every request and cached per process.
+  borders they are the same for every request and built once.
 - ``bounds`` — the box round every drawn point, the map's opening camera.
 - ``band_scale`` — the bands' thresholds, for the timeline's script to
   colour each hour's dots the way ``band_for`` colours a day's (SNOW-1693).
@@ -27,16 +26,24 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
 Rings are simplified to ``SIMPLIFY_DEG`` and coordinates rounded to
 ``COORD_DECIMALS`` places (about 10 m), which keeps the page small and is
 invisible at the zooms the page is read at.
+
+The borders and the climate bands are kept in the shared cache as well as in
+the process: building the bands takes the better part of a second on a fast
+machine and about 3 s on a 0.5-CPU web instance, and every new worker after
+a deploy paid it, so the page's HTML, and with it the whole page, came 3 s
+late (Hugo, 20 Dec 2026: the page drew nothing until the map was ready).
+Now only the first build after a regions change pays it.
 """
 
 from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
+from django.core.cache import cache
 from django.db.models import Count, Max
 from shapely.errors import ShapelyError
 from shapely.geometry import LineString, MultiPolygon, Polygon, shape
@@ -260,7 +267,11 @@ def _line_features(boundaries: Iterable[dict[str, Any] | None]) -> dict[str, Any
     return _collection(features)
 
 
-_BORDERS: dict[str, Any] = {"key": None, "borders": None}
+# The regions' layers, by name, as (regions key, collection) in this process;
+# the shared cache holds them for every other process (see the header).
+_LOCAL: dict[str, tuple[tuple[Any, ...], dict[str, Any]]] = {}
+REGION_LAYERS_CACHE_SECONDS = 60 * 60 * 24 * 30
+REGION_LAYERS_CACHE_VERSION = "v1"
 
 
 def _regions_key() -> tuple[Any, ...]:
@@ -269,8 +280,42 @@ def _regions_key() -> tuple[Any, ...]:
     return tuple(micros.aggregate(n=Count("id"), latest=Max("updated_at")).values())
 
 
+def _region_layer(name: str, build: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    """Return one regions layer, built once per state of the regions.
+
+    The process keeps the last one it read; any other process reads it from
+    the shared cache, so only the first build after a regions change pays
+    for it.
+
+    Args:
+        name: The layer's name, part of its cache key.
+        build: Builds the layer from the regions.
+
+    Returns:
+        The layer's FeatureCollection.
+
+    """
+    key = _regions_key()
+    local = _LOCAL.get(name)
+    if local is not None and local[0] == key:
+        return local[1]
+    shared_key = ":".join(
+        str(part) for part in ("weather-map", name, REGION_LAYERS_CACHE_VERSION, *key)
+    )
+    hit = cache.get(shared_key)
+    found: dict[str, Any]
+    if isinstance(hit, dict):
+        found = hit
+    else:
+        found = build()
+        cache.set(shared_key, found, REGION_LAYERS_CACHE_SECONDS)
+        logger.debug("Built the weather map's %s", name)
+    _LOCAL[name] = (key, found)
+    return found
+
+
 def borders() -> dict[str, Any]:
-    """Return the L4 borders, cached per process until the regions change.
+    """Return the L4 borders, built once until the regions change.
 
     The cache is keyed on the regions' count and newest change, so a
     region import redraws them.
@@ -279,15 +324,15 @@ def borders() -> dict[str, Any]:
         One FeatureCollection, empty when no region has a boundary.
 
     """
-    micros = MicroRegion.objects.exclude(boundary__isnull=True)
-    key = _regions_key()
-    if _BORDERS["key"] != key:
-        _BORDERS["borders"] = _line_features(
+
+    def build() -> dict[str, Any]:
+        """Draw every L4 boundary as lines."""
+        micros = MicroRegion.objects.exclude(boundary__isnull=True)
+        return _line_features(
             micros.order_by("region_id").values_list("boundary", flat=True)
         )
-        _BORDERS["key"] = key
-    found: dict[str, Any] = _BORDERS["borders"]
-    return found
+
+    return _region_layer("borders", build)
 
 
 # Climate bands: neighbouring micro-regions from different services do not
@@ -427,8 +472,6 @@ CLIMATE_KEY: tuple[ClimateKey, ...] = (
     ),
 )
 
-_CLIMATE_BANDS: dict[str, Any] = {"key": None, "bands": None}
-
 
 def climate_bands() -> dict[str, Any]:
     """Return the three climate bands as map areas, cached like the borders.
@@ -446,12 +489,7 @@ def climate_bands() -> dict[str, Any]:
         has a boundary.
 
     """
-    key = _regions_key()
-    if _CLIMATE_BANDS["key"] != key:
-        _CLIMATE_BANDS["bands"] = _climate_band_features()
-        _CLIMATE_BANDS["key"] = key
-    found: dict[str, Any] = _CLIMATE_BANDS["bands"]
-    return found
+    return _region_layer("climate-bands", _climate_band_features)
 
 
 def bounds(story: Story) -> list[list[float]]:

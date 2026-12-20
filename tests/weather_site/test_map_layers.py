@@ -231,6 +231,38 @@ class TestRegions:
         assert again is not first
         assert len(again["features"]) == 2
 
+    def test_a_new_process_reads_the_shared_cache(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A worker that has not built the layers reads them and builds nothing.
+
+        Building the climate bands took about 3 s on the web instance, paid by
+        every new worker after a deploy before the page's HTML went out.
+        """
+        MicroRegionFactory.create(region_id="CH-1111", boundary=SQUARE)
+        borders = map_layers.borders()
+        bands = map_layers.climate_bands()
+        monkeypatch.setattr(map_layers, "_LOCAL", {})
+
+        def refuse(*args: object) -> None:
+            """Fail: the layers should come from the shared cache."""
+            raise AssertionError("built again")
+
+        monkeypatch.setattr(map_layers, "_climate_band_features", refuse)
+        monkeypatch.setattr(map_layers, "_line_features", refuse)
+        assert map_layers.borders() == borders
+        assert map_layers.climate_bands() == bands
+
+    def test_the_shared_cache_follows_the_regions(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A regions change builds the layers afresh in every process."""
+        MicroRegionFactory.create(region_id="CH-1111", boundary=SQUARE)
+        map_layers.borders()
+        MicroRegionFactory.create(region_id="CH-1112", boundary=RIGHT)
+        monkeypatch.setattr(map_layers, "_LOCAL", {})
+        assert len(map_layers.borders()["features"]) == 2
+
 
 # A strip south of SQUARE, sharing its southern edge.
 BELOW = {
