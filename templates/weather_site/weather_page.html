@@ -10,9 +10,10 @@ meteorological name (and, on a Südstau, the Föhn note) underneath
 (SNOW-1692, narrative.day_title). A storm day adds a "Snow alert" badge
 (includes/_chip.html) with each storm's country and days; any other day in
 a run with storms names the next one. A day with a front (SNOW-1676's
-snapshots) adds one line per kind under it — "Cold front · moving SE ·
-06:00, 12:00 UTC" — with a "Beta" chip, since the fronts are a first
-sketch; a day with none shows no line. The map holds
+snapshots) adds one quiet line naming each kind and its direction —
+"Cold front moving SE · Warm front" (Hugo, 20 Dec 2026: simplify; the map
+key marks the fronts Beta); a day with none shows no line. Only a past
+day carries a label chip. The map holds
 every day and shows one; the day tabs and the snowfall table's day headings
 switch it in the browser through static/js/storm_days.js (SNOW-1661), and
 link to the full page for that day without it. The map is MapLibre on the swisstopo
@@ -59,7 +60,6 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
         {% else %}
             {# One grid cell for every day's heading, off days invisible, so the map stays put (Hugo, 19 Dec 2026). #}
             {% trans "What happened, per the model" as past_label %}
-            {% trans "Forecast" as forecast_label %}
             <div class="grid" data-testid="day-titles">
                 {% for entry in map_days %}
                     <div
@@ -69,13 +69,12 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
                         data-keep-space
                         {% if not entry.selected %}data-off inert aria-hidden="true"{% endif %}
                     >
-                        <p class="mb-1" data-testid="day-label">
-                            {% if entry.past %}
+                        {# Only a past day is labelled; a forecast day needs no chip (Hugo, 20 Dec 2026: simplify). #}
+                        {% if entry.past %}
+                            <p class="mb-1" data-testid="day-label">
                                 {% include "includes/_chip.html" with text=past_label data_testid="day-label-past" only %}
-                            {% else %}
-                                {% include "includes/_chip.html" with text=forecast_label data_testid="day-label-forecast" only %}
-                            {% endif %}
-                        </p>
+                            </p>
+                        {% endif %}
                         <h1 class="text-2xl font-semibold" data-testid="day-heading">{{ entry.title.heading }}</h1>
                         {% if entry.title.name or entry.title.foehn %}
                             <p class="mt-1 text-text-2" data-testid="day-kind">
@@ -101,30 +100,25 @@ fronts (map_layers.FrontSummary: kind, towards_deg, hours).
                                 {{ entry.title.note }}
                             {% endfor %}
                         </p>
+                        {# One quiet line for the day's fronts: kind and direction only; the map key marks fronts Beta (Hugo, 20 Dec 2026: simplify). #}
                         {% if entry.fronts %}
-                            {% trans "Beta" as beta %}
-                            <ul class="mt-1 flex flex-col gap-1 text-meta text-text-2" data-testid="day-fronts">
+                            <p class="mt-1 text-meta text-text-2" data-testid="day-fronts">
                                 {% for front in entry.fronts %}
-                                    <li class="flex flex-wrap items-center gap-x-1.5" data-testid="day-front">
-                                        {% include "includes/_chip.html" with text=beta data_testid="fronts-beta" only %}
-                                        <b class="font-semibold text-text-1">
-                                            {% if front.kind == "warm" %}
-                                                {% trans "Warm front" %}
-                                            {% elif front.kind == "cold" %}
-                                                {% trans "Cold front" %}
-                                            {% else %}
-                                                {% trans "Occluded front" %}
-                                            {% endif %}
-                                        </b>
+                                    <span data-testid="day-front">
+                                        {% if front.kind == "warm" %}
+                                            {% trans "Warm front" %}
+                                        {% elif front.kind == "cold" %}
+                                            {% trans "Cold front" %}
+                                        {% else %}
+                                            {% trans "Occluded front" %}
+                                        {% endif %}
                                         {% if front.towards_deg is not None %}
-                                            <span aria-hidden="true">·</span>
                                             {% blocktrans with point=front.towards_deg|compass_point %}moving {{ point }}{% endblocktrans %}
                                         {% endif %}
-                                        <span aria-hidden="true">·</span>
-                                        {% blocktrans with hours=front.hours|join:", " %}{{ hours }} UTC{% endblocktrans %}
-                                    </li>
+                                    </span>
+                                    {% if not forloop.last %}<span aria-hidden="true">·</span>{% endif %}
                                 {% endfor %}
-                            </ul>
+                            </p>
                         {% endif %}
                     </div>
                 {% endfor %}

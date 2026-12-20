@@ -782,10 +782,11 @@ class TestFronts:
         ]
         friday = _day_block(html, "2026-12-11")
         assert friday.count('data-testid="day-front"') == 2
-        assert friday.count('data-testid="fronts-beta"') == 2
+        assert 'data-testid="fronts-beta"' not in friday
         words = " ".join(re.sub(r"<[^>]+>", " ", friday).split())
-        assert "Beta Cold front · moving SE · 06:00, 12:00 UTC" in words
-        assert "Beta Warm front · 18:00 UTC" in words
+        # One quiet line: kind and direction, no hours (Hugo, 20 Dec 2026).
+        assert "Cold front moving SE · Warm front" in words
+        assert "UTC" not in words.split("Cold front", 1)[1]
         assert 'data-testid="day-fronts"' not in _day_block(html, "2026-12-12")
 
     def test_no_front_no_line_but_the_key_says_beta(
@@ -1312,12 +1313,12 @@ class TestPastDays:
         ] * 3 + [False] * 7
         assert all("data-past:opacity-60" in tab for tab in tabs)
         assert html.count('data-testid="day-label-past"') == 3
-        assert html.count('data-testid="day-label-forecast"') == 7
+        assert 'data-testid="day-label-forecast"' not in html
         yesterday = _day_block(html, YESTERDAY.isoformat())
         assert "What happened, per the model" in yesterday
         assert 'data-testid="storm-badge"' not in yesterday
         friday = _day_block(html, "2026-12-11")
-        assert ">Forecast<" in friday
+        assert ">Forecast<" not in friday
         assert 'data-testid="storm-badge"' in friday
         # A past day is never a snow-alert day.
         assert html.count('data-testid="storm-day"') == 2
@@ -1435,7 +1436,7 @@ class TestPastDays:
         ]
         past = _day_block(html, YESTERDAY.isoformat())
         words = " ".join(re.sub(r"<[^>]+>", " ", past).split())
-        assert "Beta Cold front · moving E · 12:00, 18:00 UTC" in words
+        assert "Cold front moving E" in words
         assert 'data-testid="day-fronts"' not in _day_block(html, RUN.isoformat())
         friday = _day_block(html, "2026-12-11")
         assert friday.count('data-testid="day-front"') == 1
