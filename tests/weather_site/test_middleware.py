@@ -192,9 +192,9 @@ class TestWeatherHostRedirect:
         """WEATHER_SITE_AT_PATH off: no redirect; the host keeps its URL conf."""
         request = RequestFactory(HTTP_HOST="weather.example.test").get("/")
         assert host_redirect(request) is None
-        request, response = _run(request)
+        routed, response = _run(request)
         assert response.status_code == 200
-        assert getattr(request, "urlconf", None) == WEATHER_URLCONF
+        assert getattr(routed, "urlconf", None) == WEATHER_URLCONF
 
 
 def test_every_page_route_is_claimed() -> None:
