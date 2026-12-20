@@ -5,8 +5,9 @@
  * One dashed line from the tapped thing on the map — a weather symbol, a
  * resort pin — to the sheet describing it, so the reader can see which
  * point the sheet is for; on a map dense with symbols it was easy to lose.
- * Three sheets carry it, listed in SHEETS below: the weather sheet, the
- * place sheet and the wildlife rest zone sheet (Hugo, 4 Dec 2026: an
+ * Four sheets carry it, listed in SHEETS below: the weather sheet, the
+ * place sheet and the wildlife rest zone sheet on the main map, and the
+ * weather page's point sheet (SNOW-1709) on its own map (Hugo, 4 Dec 2026: an
  * object selected on the map opens a sheet, dims the rest of its kind,
  * and a leader joins the sheet to it). Only one object sheet is open at a
  * time (map_sheet.js), so one line serves them all. The route panel's leader
@@ -26,14 +27,22 @@
  * the symbol is under the sheet or beside it on the wrong side: a line
  * that has to cross the sheet to arrive is no pointer.
  *
+ * WHICH MAP. The main map's root, `#map`; on the weather page, which has
+ * none, the weather map's `[data-storm-map]` (SNOW-1709). The line's svg
+ * is drawn inside it, over the whole frame: map.css's `.route-leader`
+ * places it on the main map, and the same utilities, as classes, on the
+ * weather page, which does not load map.css.
+ *
  * WHERE THE POINTS COME FROM. The place's coordinate is the sheet's
  * (`window.pwaWeatherDetail.point()`, `window.pwaPlaceSheet.point()`,
- * handed over by map.js on the tap). An area offers several, best first
+ * handed over by map.js on the tap; `window.pwaStormPoint.point()`, the
+ * dot storm_point.js opened its sheet on). An area offers several, best first
  * (`window.pwaRestZones.leaderPoints()`: where it was tapped, then points
  * on its outline nearest that), and the line goes to the first the sheet
  * leaves clear, so a zone tapped where the sheet then opens still gets
  * its line. The screen point is the map's
- * (`window.pwaMapProjection.project()`). This module knows neither
+ * (`window.pwaMapProjection.project()`, published by map.js, or by
+ * storm_map.js on the weather page). This module knows neither
  * MapLibre nor the sheets' content beyond the heading it levels with.
  *
  * WHEN IT REDRAWS. The sheet opening or closing (its `hidden` attribute)
@@ -51,7 +60,8 @@
 (function sheetLeaderInit() {
   'use strict';
 
-  var mapEl = document.getElementById('map');
+  var mainMap = document.getElementById('map');
+  var mapEl = mainMap || document.querySelector('[data-storm-map]');
   if (!mapEl) return;
 
   /**
@@ -84,6 +94,14 @@
       },
       heading: '[data-sheet-peek] h2',
     },
+    {
+      el: document.getElementById('storm-point-sheet'),
+      point: function () {
+        var api = window.pwaStormPoint;
+        return api && api.point ? api.point() : null;
+      },
+      heading: '[data-storm-point-heading]',
+    },
   ].filter(function (entry) { return !!entry.el; });
 
   /**
@@ -111,7 +129,13 @@
   var svg = document.createElementNS(SVG_NS, 'svg');
   // Shares the route leader's layer rule (static/css/map.css): over the
   // whole map, no pointer events.
-  svg.setAttribute('class', 'route-leader');
+  // Off the main map, map.css is not loaded: the same rule as utilities.
+  svg.setAttribute(
+    'class',
+    mainMap
+      ? 'route-leader'
+      : 'route-leader absolute inset-0 z-[3] size-full pointer-events-none overflow-visible',
+  );
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('data-sheet-leader', '');
   var path = document.createElementNS(SVG_NS, 'path');

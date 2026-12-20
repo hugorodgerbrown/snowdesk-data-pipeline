@@ -5,10 +5,13 @@
  * The geometry first — sideways to the docked panel's right edge on a
  * desktop, up from the bottom sheet on a phone, and no line when the symbol
  * is under or behind the sheet — then the DOM half: hidden while the sheet
- * is closed, drawn once it is open on a point.
+ * is closed, drawn once it is open on a point. SNOW-1709: on the weather
+ * page, with [data-storm-map] and no #map, the line is drawn inside the
+ * weather map to window.pwaStormPoint.point() while #storm-point-sheet is
+ * open, levelled with its heading, and none while it is closed.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/route_leader_core.js';
 
@@ -141,5 +144,66 @@ describe('the drawn line', () => {
     redraw();
 
     expect(element.style.display).toBe('none');
+  });
+});
+
+describe('on the weather map (SNOW-1709)', () => {
+  /** What the point sheet answers for its point. */
+  const point = { at: null };
+  let leader;
+  let pointEl;
+
+  beforeAll(async () => {
+    document.body.innerHTML = '<div data-storm-map>'
+      + '<div id="storm-point-sheet" hidden>'
+      + '<div data-storm-point-heading><span id="storm-point-title">Fri 11 Dec, 12:00 UTC</span></div>'
+      + '</div></div>';
+    pointEl = document.getElementById('storm-point-sheet');
+    pointEl.getBoundingClientRect = () => ({ left: 10, right: 330, top: 10, bottom: 300 });
+    pointEl.querySelector('[data-storm-point-heading]').getBoundingClientRect = () => ({
+      top: 20,
+      bottom: 60,
+    });
+    document.querySelector('[data-storm-map]').getBoundingClientRect = () => ({
+      left: 0, right: 1200, top: 0, bottom: 800,
+    });
+    window.pwaStormPoint = { point: () => point.at, close: () => {} };
+    window.matchMedia = () => ({ matches: true }); // desktop
+    vi.resetModules();
+    await import('../../static/js/sheet_leader.js');
+    leader = window.pwaSheetLeader;
+  });
+
+  it('lives in the weather map, placed without map.css', () => {
+    const svg = leader.element;
+    expect(svg.parentElement).toBe(document.querySelector('[data-storm-map]'));
+    expect(svg.getAttribute('class')).toContain('absolute');
+    expect(svg.getAttribute('class')).toContain('pointer-events-none');
+  });
+
+  it('draws no line while the point sheet is closed', () => {
+    point.at = [8, 46.5];
+    leader.redraw();
+
+    expect(leader.element.style.display).toBe('none');
+  });
+
+  it('draws a line to the point once its sheet is open, level with the heading', () => {
+    pointEl.removeAttribute('hidden');
+    point.at = [8, 46.5];
+    leader.redraw();
+
+    expect(leader.element.style.display).toBe('');
+    const d = leader.element.querySelector('path').getAttribute('d');
+    expect(d).toMatch(/^M600 400 C/);
+    // The notch on the sheet's right edge, level with the heading's middle.
+    expect(d).toMatch(/330 40$/);
+  });
+
+  it('draws none once the sheet has no point', () => {
+    point.at = null;
+    leader.redraw();
+
+    expect(leader.element.style.display).toBe('none');
   });
 });
