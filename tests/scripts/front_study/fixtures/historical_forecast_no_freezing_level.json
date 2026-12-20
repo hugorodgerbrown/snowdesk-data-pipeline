@@ -1,0 +1,14 @@
+{
+  "latitude": 46.02,
+  "longitude": 8.01,
+  "timezone": "UTC",
+  "hourly": {
+    "time": ["2026-01-13T00:00", "2026-01-13T01:00"],
+    "precipitation": [0.4, 0.5],
+    "snowfall": [0.3, 0.4],
+    "freezing_level_height": [null, null],
+    "wind_speed_700hPa": [30.0, 31.0],
+    "wind_direction_700hPa": [270.0, 280.0],
+    "temperature_850hPa": [-2.0, -2.5]
+  }
+}

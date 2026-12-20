@@ -1,0 +1,27 @@
+{
+  "COLD_FL_DROP_M": -400.0,
+  "COLD_SECTOR": [
+    247.5,
+    337.5
+  ],
+  "COVERAGE_MIN": 0.95,
+  "LEADING_PERCENTILE": 75.0,
+  "MATCH_HOURS": 6,
+  "MERGE_HOURS": 12,
+  "MIN_POINTS": 10,
+  "OCC_FALL_M": -200.0,
+  "OCC_RISE_MAX_M": 300.0,
+  "OCC_RISE_MIN_M": 100.0,
+  "OCC_VEER_DEG": 30.0,
+  "RAIN_MIN_MM": 0.2,
+  "SIDE_SHARE": 0.25,
+  "SMOOTHING_PASSES": 2,
+  "STEP_HOURS": 6,
+  "T850_DELTA_C": 2.0,
+  "T850_MIN_POINTS": 5,
+  "WARM_FL_RISE_M": 500.0,
+  "WARM_SECTOR": [
+    157.5,
+    247.5
+  ]
+}
