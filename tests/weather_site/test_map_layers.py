@@ -361,6 +361,14 @@ def test_a_due_east_wind_lines_only_the_right_edge() -> None:
     assert south and all(a.y == "100%" and a.dy < 0 for a in south)
 
 
+def test_winds_that_cancel_draw_no_arrows() -> None:
+    """A mean the points mostly do not share draws no arrows (Mon 21 Dec 2026)."""
+    unsteady = Wind(142.0, 7.0, steadiness=map_layers.WIND_STEADY_MIN - 0.01)
+    assert map_layers.wind_arrows(unsteady) == []
+    steady = Wind(142.0, 7.0, steadiness=map_layers.WIND_STEADY_MIN)
+    assert map_layers.wind_arrows(steady)
+
+
 def test_the_band_scale_is_band_fors_thresholds() -> None:
     """The timeline's script reads the same thresholds band_for does."""
     scale = map_layers.band_scale()

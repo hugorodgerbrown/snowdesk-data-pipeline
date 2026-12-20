@@ -216,7 +216,7 @@ export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, pa
          data-style-url="https://tiles.example/winter.json" data-shown-day="${shown}"
          data-osm-style-url="https://tiles.example/liberty">
       <div data-storm-map-canvas></div>
-      <svg data-testid="wind-overlay">${arrows}</svg>
+      <svg data-testid="wind-overlay" data-storm-wind-arrows>${arrows}</svg>
       <button type="button" data-storm-map-reset></button>
       <input type="range" min="15" max="100" step="5" value="60" data-storm-map-fade>
       <input type="range" min="0" max="100" step="5" value="35" data-storm-map-regions>

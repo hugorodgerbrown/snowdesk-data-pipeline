@@ -80,6 +80,9 @@
  *                               unavailable.
  *   [data-storm-wind-status]    the polite live region.
  *   [data-storm-wind-canvas]    the canvas over the map.
+ *   [data-storm-wind-arrows]    the edge arrows (the day's mean wind); hidden
+ *                               while the switch is on, since the streaks
+ *                               show the wind where it is (Hugo, 20 Dec 2026).
  *   [data-storm-wind-strength]  the Wind slider: the canvas's opacity, as a
  *                               percentage, kept in localStorage under
  *                               STRENGTH_KEY; disabled while the switch is off.
@@ -374,6 +377,7 @@
     var toggle = /** @type {HTMLInputElement} */ (input);
     var canvas = /** @type {HTMLCanvasElement} */ (surface);
     var note = root.querySelector('[data-storm-wind-note]');
+    var arrows = doc.querySelector('[data-storm-wind-arrows]');
     var status = root.querySelector('[data-storm-wind-status]');
     var mapRoot = doc.querySelector('[data-storm-map]');
     var layers = readJson(doc, 'storm-map-layers');
@@ -752,6 +756,7 @@
       stop();
       clear();
       canvas.hidden = true;
+      if (arrows) arrows.removeAttribute('hidden');
       toggle.checked = false;
       toggle.disabled = true;
       if (strength) strength.disabled = true;
@@ -804,6 +809,7 @@
       if (failed) return Promise.resolve();
       on = wanted;
       canvas.hidden = !on;
+      if (arrows) arrows.toggleAttribute('hidden', on);
       if (strength) strength.disabled = !on;
       if (note) note.textContent = on ? string('on') : '';
       say(on ? string('on') : string('off'));

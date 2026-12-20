@@ -379,6 +379,17 @@ describe('storm_wind', () => {
     expect(controller.state().looping).toBe(true);
   });
 
+  it('hides the edge arrows while the switch is on', async () => {
+    const arrows = document.querySelector('[data-storm-wind-arrows]');
+    expect(arrows.hasAttribute('hidden')).toBe(false);
+    flip(true);
+    await flush();
+    expect(arrows.hasAttribute('hidden')).toBe(true);
+    flip(false);
+    await flush();
+    expect(arrows.hasAttribute('hidden')).toBe(false);
+  });
+
   it('turns off, disabled, on a 404', async () => {
     fetchMock.mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
     flip(true);
@@ -389,6 +400,7 @@ describe('storm_wind', () => {
     expect(note()).toBe(STRINGS.unavailable);
     expect(status()).toBe(STRINGS.unavailable);
     expect(canvas().hidden).toBe(true);
+    expect(document.querySelector('[data-storm-wind-arrows]').hasAttribute('hidden')).toBe(false);
   });
 
   it('turns off, disabled, when the fetch fails, and never fetches again', async () => {
