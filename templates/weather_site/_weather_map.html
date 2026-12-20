@@ -116,7 +116,12 @@ timeline_past, wind_url, air_url, and beyond_switzerland_context's keys.
             hidden
         ></canvas>
     {% endif %}
-    <svg class="absolute inset-0 z-[1] size-full pointer-events-none" aria-hidden="true" data-testid="wind-overlay" data-storm-wind-arrows>
+    <svg
+        class="absolute inset-0 z-[1] size-full pointer-events-none"
+        aria-hidden="true"
+        data-testid="wind-overlay"
+        data-storm-wind-arrows
+    >
         {% for entry in map_days %}
             <g
                 data-map-day="{{ entry.day|date:'Y-m-d' }}"
