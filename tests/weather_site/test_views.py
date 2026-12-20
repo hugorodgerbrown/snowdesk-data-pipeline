@@ -989,6 +989,48 @@ class TestTimeline:
         assert len(days) == 7
         assert "js/storm_timeline.js" in html
 
+    def test_the_scrubber_marks_each_day(self, staff: Client, stormy_run: None) -> None:
+        """One mark per forecast day under the scrubber, in order (Hugo, 20 Dec 2026)."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        marks = re.search(
+            r'<ol[^>]*data-testid="storm-timeline-days"[^>]*>(.*?)</ol>',
+            html,
+            re.DOTALL,
+        )
+        assert marks is not None
+        assert 'aria-hidden="true"' in marks.group(0)
+        days = re.findall(r'data-day="([^"]+)">([^<]+)<', marks.group(1))
+        assert len(days) == 7
+        assert days[0] == ("2026-12-10", "Thu 10 Dec")
+        assert [iso for iso, _label in days] == sorted(iso for iso, _label in days)
+
+    def test_the_show_switches_with_wind_beside_the_timeline(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Fronts, EAWS and Alpine regions switches, on; Wind joins them."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        row = html[html.index('data-testid="storm-map-layers"') :]
+        for group in ("fronts", "eaws", "alpine"):
+            assert re.search(
+                rf'id="storm-layer-{group}"[^>]*role="switch"[^>]*checked',
+                row,
+                re.DOTALL,
+            )
+        assert row.index("EAWS regions") < row.index('id="storm-wind-switch"')
+        assert ">Alpine regions<" in row
+
+    def test_the_show_switches_without_the_timeline(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Staging, with no hours: the switches stay, with no Wind and no day marks."""
+        html = staff.get("/").content.decode()
+        assert 'id="storm-layer-fronts"' in html
+        assert 'id="storm-layer-alpine"' in html
+        assert 'id="storm-wind-switch"' not in html
+        assert 'data-testid="storm-timeline-days"' not in html
+
     def test_the_wash_key_renders_hidden_with_its_beta_chip(
         self, staff: Client, stormy_run: None
     ) -> None:

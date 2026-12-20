@@ -143,7 +143,8 @@
  *
  * ## Exports (frozen `self.pwaStormMapCore`)
  *
- *   DAY_EVENT, LAYERS, ICONS, WASH, DOT, RING, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY
+ *   DAY_EVENT, LAYERS, ICONS, WASH, DOT, RING, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY,
+ *   LAYER_GROUPS, LAYERS_KEY
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
@@ -167,6 +168,7 @@
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
  *   setRegions(map, percent)     → sets the climate bands' strength
+ *   setGroup(map, group, on)     → shows or hides one "Show" switch's layers
  *   mapOptions(container, style, bounds) → the Map constructor's options
  *   init(doc)                    → draws the map; the map, or null
  *
@@ -213,6 +215,21 @@
    * as a percentage of CLIMATE's full fill, line and name opacity.
    */
   var REGIONS_KEY = 'snowdesk:storm-map-regions';
+
+  /**
+   * The layers each "Show" switch under the map turns on and off (Hugo,
+   * 20 Dec 2026: switches for fronts and both kinds of region, so the page's
+   * look can be tuned). A switch hides its layers; it never changes their
+   * filters or paint, so the Regions slider and the hours carry on beneath.
+   */
+  var LAYER_GROUPS = Object.freeze({
+    fronts: Object.freeze([LAYERS.frontCasing, LAYERS.front, LAYERS.frontCold, LAYERS.frontWarm]),
+    eaws: Object.freeze([LAYERS.border]),
+    alpine: Object.freeze([LAYERS.climateFill, LAYERS.climateLine, LAYERS.climateLabel]),
+  });
+
+  /** Where the "Show" switches' settings are kept: {group: boolean}. */
+  var LAYERS_KEY = 'snowdesk:storm-map-layers';
 
   /** A box over the whole drawn world, for the white veil that fades the tiles. */
   var FADE_BOX = Object.freeze({
@@ -1175,6 +1192,53 @@
   }
 
   /**
+   * Show or hide one switch's layers. A layer not drawn yet is skipped: the
+   * style.load handler sets it again once it exists.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {string} group A key of LAYER_GROUPS.
+   * @param {boolean} on
+   */
+  function setGroup(map, group, on) {
+    var ids = LAYER_GROUPS[/** @type {keyof typeof LAYER_GROUPS} */ (group)] || [];
+    ids.forEach(function (id) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    });
+  }
+
+  /**
+   * The "Show" switches' kept settings, or {} when none are kept (or
+   * storage is refused, or the value is not an object).
+   *
+   * @returns {Object<string, boolean>}
+   */
+  function storedGroups() {
+    try {
+      var raw = self.localStorage.getItem(LAYERS_KEY);
+      var value = raw === null ? null : JSON.parse(raw);
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  /**
+   * Keep one switch's setting for the next visit. Storage refused: nothing kept.
+   *
+   * @param {string} group
+   * @param {boolean} on
+   */
+  function storeGroup(group, on) {
+    var kept = storedGroups();
+    kept[group] = on;
+    try {
+      self.localStorage.setItem(LAYERS_KEY, JSON.stringify(kept));
+    } catch (error) {
+      // Private mode or storage off: the switch lasts this visit only.
+    }
+  }
+
+  /**
    * Draw the storm map, if the page has one and MapLibre is loaded.
    *
    * @param {Document} doc
@@ -1206,6 +1270,24 @@
     var regions = /** @type {?HTMLInputElement} */ (
       root.querySelector('[data-storm-map-regions]')
     );
+    // Each switch is #storm-layer-<group>: includes/_switch.html takes an id,
+    // not data attributes.
+    /** @type {Array<{group: string, input: HTMLInputElement}>} */
+    var switches = [];
+    Object.keys(LAYER_GROUPS).forEach(function (group) {
+      var found = /** @type {?HTMLInputElement} */ (doc.getElementById('storm-layer-' + group));
+      if (found) switches.push({ group: group, input: found });
+    });
+    var keptGroups = storedGroups();
+    switches.forEach(function (each) {
+      var group = each.group;
+      var input = each.input;
+      if (typeof keptGroups[group] === 'boolean') input.checked = keptGroups[group];
+      input.addEventListener('change', function () {
+        setGroup(map, group, input.checked);
+        storeGroup(group, input.checked);
+      });
+    });
     var surface = /** @type {Element} */ (root.closest('.map-surface-light') || root);
     map.on('styledata', function () {
       hideBasemapLabels(map);
@@ -1228,6 +1310,9 @@
       if (hourly) showHour(map, hourly.hour, hourly.snapshotAt, hourly.wash);
       if (fade) setFade(map, Number(fade.value));
       if (regions) setRegions(map, Number(regions.value));
+      switches.forEach(function (each) {
+        setGroup(map, each.group, each.input.checked);
+      });
     });
     if (fade) {
       var kept = storedFade();
@@ -1304,6 +1389,9 @@
     setRegions: setRegions,
     FADE_KEY: FADE_KEY,
     REGIONS_KEY: REGIONS_KEY,
+    LAYER_GROUPS: LAYER_GROUPS,
+    LAYERS_KEY: LAYERS_KEY,
+    setGroup: setGroup,
     mapOptions: mapOptions,
     init: init,
   });
