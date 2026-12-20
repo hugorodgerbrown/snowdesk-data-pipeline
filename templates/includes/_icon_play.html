@@ -1,0 +1,26 @@
+{% comment %}
+templates/includes/_icon_play.html — the play glyph: a triangle pointing on.
+
+Drawn for the weather map's timeline Play button (Hugo, 20 Dec 2026: an
+icon in place of the word). Its pair is _icon_pause.html, shown while
+playing. Stroke width 2, the house idiom for every glyph (see
+_icon_pencil.html).
+
+Parameters (passed via {% include … with … %}):
+  size (int, optional) — rendered px, both axes. Default 16.
+  svg_class (string, optional) — classes on the <svg>.
+{% endcomment %}
+<svg
+    {% if svg_class %}class="{{ svg_class }}"{% endif %}
+    width="{{ size|default:16 }}"
+    height="{{ size|default:16 }}"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    stroke-width="2"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    aria-hidden="true"
+>
+    <path d="M7 4.5v15l12-7.5z" />
+</svg>

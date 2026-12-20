@@ -4,7 +4,7 @@
  * (SNOW-1693).
  *
  * Under the map, on the latest complete run, templates/weather_site/
- * _weather_map.html renders the timeline: a Play/Pause button, a scrubber
+ * _weather_map.html renders the timeline: a Play/Pause icon button, a scrubber
  * over every hour of the run (0 is the run day's 00:00 UTC), the hour's
  * label and a polite live region. The page opens in daily mode, as without
  * it: the shown day's whole-day dots and fronts, the scrubber on that day's
@@ -78,6 +78,11 @@
  * Play is hidden and the loop cancelled; the scrubber and day tabs still
  * work.
  *
+ * The button is a glyph, not a word (Hugo, 20 Dec 2026): it shows the
+ * play glyph and is labelled `data-string-play`, or while playing the
+ * pause glyph and `data-string-pause`, both as its aria-label and title.
+ * Its `data-playing` attribute is set while playing.
+ *
  * NO USER-FACING LITERALS: every word comes from the root's data-string-*
  * attributes and #storm-timeline-days, rendered by the template.
  *
@@ -87,7 +92,10 @@
  *                                  hour, since, whole-day, unavailable,
  *                                  past); data-timeline-past when the page
  *                                  opens on a past day.
- *   [data-action="storm-timeline-play"]  the Play/Pause button.
+ *   [data-action="storm-timeline-play"]  the Play/Pause icon button,
+ *                                  holding the two glyphs below.
+ *   [data-storm-timeline-glyph="play"|"pause"]  each glyph's wrapper; the
+ *                                  one not in use is hidden.
  *   [data-storm-timeline-range]    the scrubber, 0 to the last hour.
  *   [data-storm-timeline-label]    the hour's label.
  *   [data-storm-timeline-status]   the polite live region.
@@ -357,6 +365,12 @@
     if (!button || !range) return null;
     var play = /** @type {HTMLButtonElement} */ (button);
     var scrubber = /** @type {HTMLInputElement} */ (range);
+    var playGlyph = /** @type {?HTMLElement} */ (
+      play.querySelector('[data-storm-timeline-glyph="play"]')
+    );
+    var pauseGlyph = /** @type {?HTMLElement} */ (
+      play.querySelector('[data-storm-timeline-glyph="pause"]')
+    );
 
     /** @param {string} name @returns {string} */
     function string(name) {
@@ -520,13 +534,27 @@
       render();
     }
 
+    /**
+     * Show the button as Play or as Pause: its glyph, aria-label and title.
+     *
+     * @param {boolean} on Whether the timeline is playing.
+     */
+    function showPlaying(on) {
+      var name = on ? strings.pause : strings.play;
+      play.setAttribute('aria-label', name);
+      play.setAttribute('title', name);
+      play.toggleAttribute('data-playing', on);
+      if (playGlyph) playGlyph.hidden = on;
+      if (pauseGlyph) pauseGlyph.hidden = !on;
+    }
+
     /** Stop the loop and show Play. */
     function stop() {
       playing = false;
       since = null;
       if (frame !== null) self.cancelAnimationFrame(frame);
       frame = null;
-      play.textContent = strings.play;
+      showPlaying(false);
     }
 
     /** Pause where it is and say the hour. */
@@ -567,7 +595,7 @@
         render();
         playing = true;
         since = null;
-        play.textContent = strings.pause;
+        showPlaying(true);
         frame = self.requestAnimationFrame(step);
       });
     }

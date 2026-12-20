@@ -129,7 +129,10 @@ function render() {
           data-string-whole-day="${STRINGS.wholeDay}"
           data-string-unavailable="${STRINGS.unavailable}"
           data-string-past="${PAST_NOTE}">
-       <button type="button" data-action="storm-timeline-play">Play</button>
+       <button type="button" aria-label="Play" title="Play" data-action="storm-timeline-play">
+         <span data-storm-timeline-glyph="play"><svg></svg></span>
+         <span data-storm-timeline-glyph="pause" hidden><svg></svg></span>
+       </button>
        <input type="range" min="0" max="${LAST}" step="1" value="47" data-storm-timeline-range>
        <output data-storm-timeline-label>Fri 11 Dec, whole day</output>
        <span aria-live="polite" data-storm-timeline-status></span>
@@ -141,6 +144,17 @@ function render() {
 
 /** @returns {HTMLButtonElement} */
 const button = () => document.querySelector('[data-action="storm-timeline-play"]');
+/** @param {string} name @returns {HTMLElement} the play or pause glyph */
+const glyph = (name) => button().querySelector(`[data-storm-timeline-glyph="${name}"]`);
+/** @returns {string} what the button says it does: its name and which glyph shows */
+const shows = () => {
+  const name = button().getAttribute('aria-label');
+  expect(button().getAttribute('title')).toBe(name);
+  expect(glyph('play').hidden).toBe(name !== 'Play');
+  expect(glyph('pause').hidden).toBe(name !== 'Pause');
+  expect(button().hasAttribute('data-playing')).toBe(name === 'Pause');
+  return name;
+};
 /** @returns {HTMLInputElement} */
 const range = () => document.querySelector('[data-storm-timeline-range]');
 const label = () => document.querySelector('[data-storm-timeline-label]').textContent;
@@ -225,7 +239,7 @@ describe('storm_timeline', () => {
     expect(controller.state()).toMatchObject({ mode: 'hourly', index: 24, playing: true });
     expect(self.pwaStormMapCore.isHourly(map)).toBe(true);
     expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');
-    expect(button().textContent).toBe('Pause');
+    expect(shows()).toBe('Pause');
     expect(label()).toBe('Fri 11 Dec, 00:00 UTC');
   });
 
@@ -252,7 +266,7 @@ describe('storm_timeline', () => {
     tick(timeline.HOUR_MS);
     expect(controller.state()).toMatchObject({ index: LAST, playing: false });
     expect(frames).toHaveLength(0);
-    expect(button().textContent).toBe('Play');
+    expect(shows()).toBe('Play');
     expect(status()).toBe('Sat 12 Dec, 23:00 UTC');
     click(button());
     await flush();
@@ -266,7 +280,7 @@ describe('storm_timeline', () => {
     tick(timeline.HOUR_MS);
     click(button());
     expect(controller.state()).toMatchObject({ index: 25, playing: false });
-    expect(button().textContent).toBe('Play');
+    expect(shows()).toBe('Play');
     expect(self.cancelAnimationFrame).toHaveBeenCalled();
     tick(5 * timeline.HOUR_MS);
     expect(controller.state().index).toBe(25);

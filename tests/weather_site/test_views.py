@@ -1044,6 +1044,57 @@ class TestTimeline:
         assert row.index("EAWS regions") < row.index('id="storm-wind-switch"')
         assert ">Alpine regions<" in row
 
+    def test_play_is_an_icon_button(self, staff: Client, stormy_run: None) -> None:
+        """Play is a glyph named "Play", the pause glyph hidden (Hugo, 20 Dec 2026)."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        button = re.search(
+            r'<button[^>]*data-action="storm-timeline-play"[^>]*>(.*?)</button>',
+            html,
+            re.DOTALL,
+        )
+        assert button is not None
+        assert 'aria-label="Play"' in button.group(0)
+        assert 'title="Play"' in button.group(0)
+        assert re.search(
+            r'data-storm-timeline-glyph="play"\s*>\s*<svg', button.group(1)
+        )
+        assert re.search(
+            r'data-storm-timeline-glyph="pause"\s+hidden\s*>\s*<svg', button.group(1)
+        )
+        # No word in the button: its name is the aria-label.
+        assert re.sub(r"<[^>]+>", "", button.group(1)).strip() == ""
+
+    def test_the_settings_and_the_key_sit_in_closed_reveals(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The Show row and the key are each behind a closed <details> (Hugo, 20 Dec 2026)."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        for testid, summary, inner in (
+            ("storm-map-settings", "Map settings", 'data-testid="storm-map-layers"'),
+            ("map-key-reveal", "Key", 'data-testid="map-key"'),
+        ):
+            found = re.search(
+                rf'<details([^>]*data-testid="{testid}"[^>]*)>\s*<summary[^>]*>'
+                rf"\s*{summary}\s*<svg.*?</summary>(.*?)</details>",
+                html,
+                re.DOTALL,
+            )
+            assert found is not None, testid
+            # Closed: no bare open attribute (the open: class variant is fine).
+            assert not re.search(r"\sopen(\s|=|$)", found.group(1))
+            assert inner in found.group(2)
+        settings = html.split('data-testid="storm-map-settings"', 1)[1]
+        settings = settings.split('data-testid="map-key-reveal"', 1)[0]
+        for control in (
+            'id="storm-layer-fronts"',
+            'id="storm-wind-switch"',
+            "data-storm-map-regions",
+            "data-storm-map-fade",
+        ):
+            assert control in settings
+
     def test_the_show_switches_without_the_timeline(
         self, staff: Client, stormy_run: None
     ) -> None:
