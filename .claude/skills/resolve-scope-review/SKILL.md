@@ -2,7 +2,8 @@
 name: resolve-scope-review
 description: |
   Claude's second and last round on a Linear ticket's scope: read Codex's
-  scope review, answer every suggestion and question, revise the user scope
+  scope review (running it first if the ticket has none), answer every
+  suggestion and question, revise the user scope
   (description) and technical scope (scoping comment) in place, reply under
   Codex's review, and move the ticket from Todo
   to Ready for dev — or to Requires input when a question needs Hugo. Also
@@ -11,7 +12,7 @@ description: |
   replied on NN", "pick up Codex's comments", "I've answered NN", or
   "/resolve-scope-review NN". Also used by a scheduled Routine — when invoked
   with `routine` (or `sweep` / `--no-approval`) and no ticket, it sweeps every
-  Todo ticket Codex has reviewed, with no approval gate. Do NOT use for:
+  Todo ticket, with no approval gate. Do NOT use for:
   scoping a ticket for the first time (`scope`), implementing one (`implement`),
   or asking Codex for a second review — there is one round.
 user-invocable: true
@@ -25,9 +26,9 @@ allowed-tools: Agent, Bash, Read, Grep, Glob, EnterPlanMode, ExitPlanMode, mcp__
 The scope loop is **Claude → Codex → Claude, once** (see
 `docs/linear-workflow.md` → "Scope review"). `scope` was the first Claude
 turn: it wrote the user scope into the description, posted the technical
-scope as the scoping comment, asked Codex for a review with the
-`@Codex` review request, and left the ticket in `Todo`. Codex replied under
-that request with a `## Codex scope review` comment. This skill is the last
+scope as the scoping comment, posted the review request, and left the ticket
+in `Todo`. Codex's review, run by `bin/codex-scope-review`, is the
+`## Codex scope review` reply under that request. This skill is the last
 turn: it ends with the ticket in `Ready for dev` or `Requires input`, never
 back with Codex.
 
@@ -47,24 +48,23 @@ scope and `implement` always reads that one.
 
 ## The comments this skill reads
 
-Claude posts to Linear through Hugo's account, so a comment's author cannot
-tell Claude from Hugo. Claude's comments are told apart by their opening
-marker instead:
+Claude posts to Linear through Hugo's account, Codex's review included, so a
+comment's author cannot tell the three apart. Comments are told apart by
+their opening marker instead:
 
 | Comment | Author | Opens with |
 |---|---|---|
 | **The user scope** | the ticket description | Summary, Before, After, Not changing, Open questions |
 | **The technical scope** (the scoping comment) | Hugo's account | Approach, Touch list, Tests. A ticket scoped before 2026-11-07 has the old shape: this comment also holds Open questions, and the description is plain |
-| **The review request** | Hugo's account | `@Codex This is a **scope review only` |
-| **The review** | **Codex** | `## Codex scope review` |
+| **The review request** | Hugo's account | `**Scope review requested.**`, or before 2026-12-20 `@Codex This is a **scope review only` |
+| **The review** | Hugo's account, or before 2026-12-20 Codex | `## Codex scope review` |
 | **Claude's response** | Hugo's account, a reply in the review's thread | `### Response to Codex's review` |
 | **Hugo's answers** | Hugo's account | anything without one of the markers above or below |
 | **Claude's answers note** | Hugo's account, a reply under Hugo's answer | `### Answers folded in` |
 
 **Everything is read from the thread of the latest review request.** A
-ticket can carry more than one request: a re-request when the first never
-started Codex, or a ticket parked and scoped again later. The review is the
-`## Codex scope review` comment **authored by Codex** that replies to the
+ticket can carry more than one request, when it was parked and scoped again
+later. The review is the `## Codex scope review` comment that replies to the
 **latest** review request, and Claude's response counts only as a reply to
 that review. A review or response in an older thread belongs to an earlier
 scope and is ignored. Without this rule, an old response would read as "round
@@ -77,12 +77,10 @@ implemented the ticket by mistake, which is not a review.
 
 `list_issues` for team `SNOW` in state `Todo`. Since the scope workflow, Todo
 holds only tickets that are waiting on Codex or have just been reviewed, so
-the list is short. If it is not, narrow it with `updatedAt: "-P2D"`: a Codex
-reply updates the ticket, and a run that has been missing for days is caught
-by the next one by hand. For each ticket, read
-its comments and skip it without writing anything if the latest review
-request has no reply from Codex yet. Run Steps 1–5 on the rest. Keep going on a failure: one
-bad ticket does not stop the sweep.
+the list is short. Run Steps 1–5 on each. Keep going on a failure: one
+bad ticket does not stop the sweep. If `bin/codex-scope-review` exits 69, no
+review can run here: skip every ticket that has none, and say so in the
+report.
 
 Finish with a one-line report per ticket processed, e.g.:
 
@@ -103,8 +101,10 @@ table above.
 
 **In `Todo`:**
 
-- No Codex review under the latest review request → Codex has not replied. Say so and stop (in a
-  sweep, skip). Do not post a second review request.
+- No Codex review under the latest review request → run it now: steps 2 and 3
+  of `docs/linear-workflow.md` → "The review request", then carry on with the
+  review it returns. Do not post a second request. If the script fails, say
+  why and stop (in a sweep, skip); never write the review yourself.
 - **Claude's response already exists under that review** → this ticket
   has had its round. Never respond twice: that guard is what keeps the loop
   to one round. The ticket still being in `Todo` means an earlier run

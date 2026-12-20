@@ -226,8 +226,9 @@ Then, if there is at least one new finding:
 3. **Scope each child** in two parts (`create-ticket` → "Scope contract"):
    the user scope as its description, the technical scope as its first
    comment. Then move it to
-   `Todo` and post the review request for Codex, as `create-ticket`
-   does — never straight to `Ready for dev`, and never as a delegation. Name any real open question in
+   `Todo`, post the review request and run Codex's review, as `create-ticket`
+   does — never straight to `Ready for dev`. A Routine in the cloud has no
+   Codex: leave the request unanswered there. Name any real open question in
    the user scope. Do not manufacture "None" to tidy a scope.
 
 If there are **no** new findings, create no parent ticket. Write the cycle doc

@@ -392,23 +392,19 @@ Then the usual review:
 
 ## Scope review (Linear)
 
-For Codex. You are asked for a review by an **`@Codex` comment** on a Linear
-ticket in the `Todo` state, after Claude has posted a scoping comment. The comment
-opens "This is a **scope review only**". Review that scope **once** and reply. You
-are the second pair of eyes before implementation, not the implementer.
+For Codex. `bin/codex-scope-review` runs you read-only on a checkout, with the
+ticket's scope in the prompt. Review that scope **once** and reply. Claude posts your
+final message on the ticket. You are the second pair of eyes before implementation,
+not the implementer: Claude Code implements every ticket.
 
-If a Linear issue is **delegated** to you, or you are mentioned without that
-review request, do not implement it. Reply that on this repository you only review
-scopes and pull requests, and stop. Claude Code implements every ticket.
-
-**Do not** write code, open a pull request, create a branch, change the ticket's
-status, labels or assignee, or open follow-up tickets. Reply with one comment and
-stop. If the ticket has no scoping comment, say so and stop.
+**Do not** write code, open a pull request, create a branch or touch the ticket.
+Your final message is the whole deliverable. If the prompt holds no technical scope,
+say so and stop.
 
 ### What to read
 
-1. The ticket's title and description.
-2. **The scope**, in two parts (`docs/linear-workflow.md` → "Scope contract"):
+1. The ticket's title.
+2. **The scope**, in the prompt, in two parts (`docs/linear-workflow.md` → "Scope contract"):
    the **user scope** in the description (Summary, Before, After, Not changing,
    Open questions), which Hugo has signed off, and the **technical scope** in the
    scoping comment (Approach, Touch list, Tests). A ticket scoped before
