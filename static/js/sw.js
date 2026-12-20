@@ -4163,8 +4163,9 @@ async function _publicJsonNetworkFirst(request) {
  *
  * Online, the server's answer is returned and kept under its exact url,
  * unless it holds nothing for its day (``_ratingsAnswerLacksItsDay``), when
- * the page still gets it and the stored entry stays as it was. Offline, or
- * when the fetch fails or runs past ``SHELL_FETCH_BUDGET_MS``, the stored
+ * the page still gets it and the stored entry stays as it was. Offline,
+ * on a 5xx, or when the fetch fails or runs past ``SHELL_FETCH_BUDGET_MS``,
+ * the stored
  * entry, stamped ``X-SW-Cache: hit``, or the synthesised 504 — the same
  * offline answers ``_staleWhileRevalidate`` gave these feeds before.
  *
@@ -4193,6 +4194,16 @@ async function _ratingsNetworkFirst(request) {
     return fromCache();
   }
   if (!response) return fromCache();
+  // A server error is an outage, not an answer: a stored copy beats it, as
+  // it did under stale-while-revalidate. With none, the error goes through.
+  if (response.status >= 500) {
+    const cached = await cache.match(request);
+    if (cached) {
+      const hit = _stampCacheHit(cached);
+      _debugServe(request, 'ratings', 'shell', hit, startedAt);
+      return hit;
+    }
+  }
   if (response.ok && response.type === 'basic' && !_isNoStore(response)) {
     // Both clones now, while the body is unread (SNOW-902's rule).
     const toStore = response.clone();

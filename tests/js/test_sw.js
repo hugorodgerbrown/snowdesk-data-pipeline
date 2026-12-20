@@ -6269,6 +6269,19 @@ describe('the danger ratings are read network-first (SNOW-1704)', () => {
     expect(offline.headers.get('X-SW-Cache')).toBe('hit');
   });
 
+  it('answers a server error with the stored entry, and passes it through with none', async () => {
+    const caches = makeCaches();
+    caches.seed(SHELL, DATED, basicResponse(TODAY));
+    const sw = loadSw({ caches, fetch: async () => basicResponse('down', { status: 503 }) });
+
+    const hit = await sw._ratingsNetworkFirst(jsonRequest(DATED));
+    const miss = await sw._ratingsNetworkFirst(jsonRequest(SEASON));
+
+    expect(await hit.text()).toBe(TODAY);
+    expect(hit.headers.get('X-SW-Cache')).toBe('hit');
+    expect(miss.status).toBe(503);
+  });
+
   it('reads only the cache in offline mode, and answers 504 on a miss', async () => {
     const caches = makeCaches();
     caches.seed(SHELL, DATED, basicResponse(TODAY));
