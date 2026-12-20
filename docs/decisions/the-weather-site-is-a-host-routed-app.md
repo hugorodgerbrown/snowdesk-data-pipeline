@@ -1,6 +1,6 @@
 ---
 name: the-weather-site-is-a-host-routed-app
-description: Staff weather page weather.snowdesk.info — apps/weather_site, weather_page, WEATHER_HOST, /storms/ on staging, MapLibre map
+description: Staff weather page weather.snowdesk.info — apps/weather_site, weather_page, WEATHER_HOST, /weather/ on staging, MapLibre map
 status: current
 last-reviewed: 2026-12-20
 ---
@@ -17,9 +17,13 @@ exactly as the GPX Explorer is
   `request.urlconf = "apps.weather_site.urls"`. Health-check paths are
   never swapped.
 - Staging has no host for it. `WEATHER_SITE_AT_PATH` (on in
-  `config/settings/staging.py`) serves the same routes at `/storms/`
-  through `apps.weather_site.prefixed_urls`. The path is not `/weather/`,
-  because the main site's `/weather/<id>/` is a place's forecast.
+  `config/settings/staging.py`) serves the same routes at `/weather/`
+  through `apps.weather_site.prefixed_urls` (SNOW-1705; Hugo, 20 Dec
+  2026). The main site's `/weather/<id>/` is a place's forecast, so the
+  middleware claims only the page's own paths (`WEATHER_SITE_PAGES`,
+  `WEATHER_SITE_PREFIXES`): a place id is an int or 11 characters, never
+  one of them. Until SNOW-1705 the page was at `/storms/`, which now
+  answers a 301 to the same path under `/weather/`.
 - **Staff only, and hidden.** Anyone who is not staff gets the not-found
   page, not a sign-in redirect, so the page does not admit it exists.
   Every routed response carries `X-Robots-Tag: noindex, nofollow`, and the
@@ -59,7 +63,7 @@ exactly as the GPX Explorer is
   gzipped), and most visits never play them, so the page stays as it was
   and `static/js/storm_timeline.js` fetches `hours.json?run=` the first
   time Play or the scrubber is touched. It was the app's first JSON route, in
-  `page_patterns` so it is reversed for the host and `/storms/` alike,
+  `page_patterns` so it is reversed for the host and `/weather/` alike,
   staff only and gzipped. `services/hours.py` builds it from each point's
   `GridHourly` row: one time axis and each point's rolling 24-hour snow
   per hour, summed then rounded once as `summarise_hours` rounds a day, so
@@ -100,7 +104,7 @@ exactly as the GPX Explorer is
   `weather_page` and its templates `weather_page.html`, `_weather_map.html`
   and `_band_card.html`, one card per climate band
   ([`the-weather-page-summarises-by-climate-band.md`](the-weather-page-summarises-by-climate-band.md));
-  the path stays `/storms/` on staging. `csp.urls` is repeated in its URL
+  the path is `/weather/` on staging. `csp.urls` is repeated in its URL
   conf, as the explorer's is, because django-csp-plus reverses it on every
   response.
 - The run's story is cached (`cached_story`), keyed on the run's record

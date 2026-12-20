@@ -1,9 +1,9 @@
 """
-tests/weather_site/test_views.py — the weather page on its host and at /storms/ (SNOW-1655).
+tests/weather_site/test_views.py — the weather page on its host and at /weather/ (SNOW-1655).
 
 Access, crawler controls, what the page says about a run, every day drawn
 into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), the map on
-the winter basemap (SNOW-1665), staging's /storms/ path, and SNOW-1690's
+the winter basemap (SNOW-1665), staging's /weather/ path, and SNOW-1690's
 three climate band cards, weather first, with "storm" said only where a
 storm is called out. SNOW-1692: each day headed by its kind of weather,
 with its name underneath and a Storm badge on storm days. Stored fronts
@@ -779,7 +779,7 @@ class TestFronts:
 
 @pytest.mark.django_db
 class TestStagingPath:
-    """Staging serves the same page at /storms/, by its weather_page name."""
+    """Staging serves the same page at /weather/, by its weather_page name."""
 
     @pytest.fixture(autouse=True)
     def _staging(self, settings: Settings) -> None:
@@ -787,18 +787,24 @@ class TestStagingPath:
         settings.WEATHER_HOST = ""
         settings.WEATHER_SITE_AT_PATH = True
 
-    def test_storms_path(self, stormy_run: None) -> None:
-        """/storms/ renders the page with links under /storms/."""
+    def test_weather_path(self, stormy_run: None) -> None:
+        """/weather/ renders the page with links under /weather/."""
         client = Client()
         client.force_login(UserFactory.create())
-        html = client.get("/storms/").content.decode()
+        html = client.get("/weather/").content.decode()
         assert "Weather forecast, 10–16 Dec" in html
-        assert 'href="/storms/?run=2026-12-10&amp;day=2026-12-11"' in html
+        assert 'href="/weather/?run=2026-12-10&amp;day=2026-12-11"' in html
         assert 'data-testid="snowfall-card"' in html
 
+    def test_the_old_storms_path_redirects(self) -> None:
+        """/storms/ was the page's path until SNOW-1705: it now redirects."""
+        response = Client().get("/storms/?day=2026-12-11")
+        assert response.status_code == 301
+        assert response["Location"] == "/weather/?day=2026-12-11"
+
     def test_robots_is_not_under_the_path(self) -> None:
-        """/storms/robots.txt is not a page; the staging root keeps its own."""
-        assert Client().get("/storms/robots.txt").status_code == 404
+        """/weather/robots.txt is not a page; the staging root keeps its own."""
+        assert Client().get("/weather/robots.txt").status_code == 404
 
 
 def _hours_for_every_point(run: dt.date = RUN) -> None:
@@ -1077,7 +1083,7 @@ class TestTimeline:
 
 @pytest.mark.django_db
 class TestTimelineOnStagingPath:
-    """Under /storms/ the timeline's JSON is reversed under the path."""
+    """Under /weather/ the timeline's JSON is reversed under the path."""
 
     @pytest.fixture(autouse=True)
     def _staging(self, settings: Settings) -> None:
@@ -1085,14 +1091,14 @@ class TestTimelineOnStagingPath:
         settings.WEATHER_HOST = ""
         settings.WEATHER_SITE_AT_PATH = True
 
-    def test_hours_url_under_storms(self, stormy_run: None) -> None:
-        """The page points at /storms/hours.json, which serves the hours."""
+    def test_hours_url_under_weather(self, stormy_run: None) -> None:
+        """The page points at /weather/hours.json, which serves the hours."""
         _hours_for_every_point()
         client = Client()
         client.force_login(UserFactory.create())
-        html = client.get("/storms/").content.decode()
-        assert 'data-timeline-url="/storms/hours.json?run=2026-12-10"' in html
-        response = client.get("/storms/hours.json?run=2026-12-10")
+        html = client.get("/weather/").content.decode()
+        assert 'data-timeline-url="/weather/hours.json?run=2026-12-10"' in html
+        response = client.get("/weather/hours.json?run=2026-12-10")
         assert response.status_code == 200
         assert response.json()["run"] == "2026-12-10"
 
@@ -1331,7 +1337,7 @@ class TestPastDays:
 
 @pytest.mark.django_db
 class TestPastDaysOnStaging:
-    """SNOW-1698: staging's /storms/ shows the past days the same way."""
+    """SNOW-1698: staging's /weather/ shows the past days the same way."""
 
     @pytest.fixture(autouse=True)
     def _staging(self, settings: Settings) -> None:
@@ -1339,12 +1345,12 @@ class TestPastDaysOnStaging:
         settings.WEATHER_HOST = ""
         settings.WEATHER_SITE_AT_PATH = True
 
-    def test_past_days_under_storms(self, past_run: None) -> None:
-        """The past tabs link under /storms/ and open there."""
+    def test_past_days_under_weather(self, past_run: None) -> None:
+        """The past tabs link under /weather/ and open there."""
         client = Client()
         client.force_login(UserFactory.create())
         day = YESTERDAY.isoformat()
-        html = client.get(f"/storms/?day={day}").content.decode()
-        assert f'href="/storms/?run=2026-12-10&amp;day={day}"' in html
+        html = client.get(f"/weather/?day={day}").content.decode()
+        assert f'href="/weather/?run=2026-12-10&amp;day={day}"' in html
         assert html.count('data-testid="day-label-past"') == 3
         assert f'data-shown-day="{day}"' in html

@@ -41,10 +41,11 @@ CSRF_COOKIE_NAME = "staging_snowdesk_csrftoken"
 EXPLORER_AT_PATH = True
 
 # ---------------------------------------------------------------------------
-# Staff storm page at /storms/ — staging has no weather host (SNOW-1655)
+# Staff weather page at /weather/ — staging has no weather host (SNOW-1655, SNOW-1705)
 # ---------------------------------------------------------------------------
 # Production serves it on weather.snowdesk.info (WEATHER_HOST); staging
-# serves the same routes at /storms/ (apps.weather_site.prefixed_urls).
+# serves the same routes at /weather/ (apps.weather_site.prefixed_urls);
+# /storms/, where it was before SNOW-1705, redirects there.
 
 WEATHER_SITE_AT_PATH = True
 

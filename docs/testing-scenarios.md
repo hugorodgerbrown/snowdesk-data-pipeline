@@ -1633,7 +1633,7 @@ release it only at step 2.
 ## Staff storm page
 
 The storm page is staff only: weather.snowdesk.info in production, and
-http://localhost:8000/storms/ with `WEATHER_SITE_AT_PATH=True` in `.env`.
+http://localhost:8000/weather/ with `WEATHER_SITE_AT_PATH=True` in `.env`.
 It needs a storm grid run: `generate_storm_grid --commit` once, then
 `fetch_storm_grid --commit` and `detect_storms --commit` (or use staging).
 
@@ -1646,7 +1646,7 @@ and that the Wind switch (SNOW-1695) draws the 3,000 m wind as particles.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Signed in as staff, open http://localhost:8000/storms/ | The map shows the winter map with relief and towns, framed on the grid's dots; no country names sit under the dots. Snow dots have a white ring; dry dots are small and grey. No storm region is outlined or named, and the key has no "region with a resort ≥20 cm" item |
+| 1 | Signed in as staff, open http://localhost:8000/weather/ | The map shows the winter map with relief and towns, framed on the grid's dots; no country names sit under the dots. Snow dots have a white ring; dry dots are small and grey. No storm region is outlined or named, and the key has no "region with a resort ≥20 cm" item |
 | 2 | Scroll on the map, or pinch on a phone, then drag it | It zooms and pans; it does not turn or tilt. The + and − buttons are top right, and the credits are folded to an (i) bottom right |
 | 3 | Tap another day tab | The dots change to that day, the wind line and the wind arrows round the map's edges follow, and the address bar names the day. The map stays where you put it |
 | 4 | Press Back | The previous day comes back: dots, wind, tab and address |
