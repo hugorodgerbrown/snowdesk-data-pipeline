@@ -1266,9 +1266,9 @@
     if (typeof attach === 'function') attach(map, root);
 
     var shown = /** @type {HTMLElement} */ (root);
-    var fade = /** @type {?HTMLInputElement} */ (root.querySelector('[data-storm-map-fade]'));
+    var fade = /** @type {?HTMLInputElement} */ (doc.querySelector('[data-storm-map-fade]'));
     var regions = /** @type {?HTMLInputElement} */ (
-      root.querySelector('[data-storm-map-regions]')
+      doc.querySelector('[data-storm-map-regions]')
     );
     // Each switch is #storm-layer-<group>: includes/_switch.html takes an id,
     // not data attributes.

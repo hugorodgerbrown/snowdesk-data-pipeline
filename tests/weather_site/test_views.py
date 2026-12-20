@@ -493,6 +493,20 @@ class TestPage:
         )
         assert "Strength of the climate regions" in html
 
+    def test_the_sliders_sit_in_the_show_row(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Both sliders sit in the Show row, off the map (Hugo, 20 Dec 2026)."""
+        html = staff.get("/").content.decode()
+        row = html.split('data-testid="storm-map-layers"', 1)[1]
+        row = row.split('id="storm-map-layers"', 1)[0]
+        assert "data-storm-map-regions" in row
+        assert "data-storm-map-fade" in row
+        map_box = html.split("data-storm-map-canvas", 1)[1].split(
+            'data-testid="storm-map-layers"', 1
+        )[0]
+        assert "data-storm-map-regions" not in map_box
+
     def test_l4_borders_with_no_switches(self, staff: Client, stormy_run: None) -> None:
         """The map gets the L4 borders as one collection, and no border switches."""
         html = staff.get("/").content.decode()
