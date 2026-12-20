@@ -54,6 +54,7 @@ from tests.weather_site.conftest import (
     RUN,
     BuildRun,
     copy_hours_through_feed,
+    dot_features,
     storm,
 )
 
@@ -439,7 +440,7 @@ class TestPage:
         assert shown == ["2026-12-12"]
         assert 'data-label="New snow at every grid point on Saturday 12 Dec"' in html
         assert 'data-shown-day="2026-12-12"' in html
-        dots = _json_script(html, "storm-map-layers")["dots"]["features"]
+        dots = dot_features(_json_script(html, "storm-map-layers")["dots"])
         # Four Swiss and two Austrian points, on each of seven days.
         assert len(dots) == 6 * 7
         assert {dot["properties"]["day"] for dot in dots} == {
@@ -756,7 +757,7 @@ class TestMap:
         layers = _json_script(html, "storm-map-layers")
         assert set(layers) == {"dots", "bounds", "past"}
         (west, south), (east, north) = layers["bounds"]
-        for dot in layers["dots"]["features"]:
+        for dot in dot_features(layers["dots"]):
             lon, lat = dot["geometry"]["coordinates"]
             assert west <= lon <= east and south <= lat <= north
         assert 'data-testid="storm-map-reset"' in html
@@ -1131,6 +1132,67 @@ class TestTimeline:
         _hours_for_every_point()
         assert staff.post(self.URL).status_code == 405
 
+    @pytest.mark.parametrize("name", ["hours", "wind", "air"])
+    def test_the_json_carries_an_etag_and_a_private_max_age(
+        self, staff: Client, stormy_run: None, name: str
+    ) -> None:
+        """SNOW-1711: each JSON names its version and may be kept five minutes."""
+        _hours_for_every_point()
+        response = staff.get(f"/{name}.json?run=2026-12-10")
+        assert response.status_code == 200
+        assert response["ETag"].startswith('W/"')
+        assert response["Cache-Control"] == "private, max-age=300"
+        assert "Accept-Encoding" in response["Vary"]
+        # No gzip asked for: plain JSON.
+        assert "Content-Encoding" not in response
+        assert json.loads(response.content)["run"] == "2026-12-10"
+
+    @pytest.mark.parametrize("name", ["hours", "wind", "air"])
+    def test_a_matching_etag_gets_304_and_no_body(
+        self, staff: Client, stormy_run: None, name: str
+    ) -> None:
+        """SNOW-1711: a browser holding the JSON downloads nothing again."""
+        _hours_for_every_point()
+        url = f"/{name}.json?run=2026-12-10"
+        etag = staff.get(url)["ETag"]
+        again = staff.get(url, HTTP_IF_NONE_MATCH=etag)
+        assert again.status_code == 304
+        assert again.content == b""
+        assert again["ETag"] == etag
+        stale = staff.get(url, HTTP_IF_NONE_MATCH='W/"0000"')
+        assert stale.status_code == 200
+
+    def test_the_etag_changes_when_the_hours_do(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """SNOW-1711: a rewritten point's hours give a new ETag, so a fresh body."""
+        _hours_for_every_point()
+        before = staff.get(self.URL)["ETag"]
+        row = GridHourly.objects.first()
+        assert row is not None
+        row.save()
+        assert staff.get(self.URL)["ETag"] != before
+
+    def test_the_body_is_encoded_once(
+        self, staff: Client, stormy_run: None, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """SNOW-1711: a second request copies the cached bytes; it encodes nothing."""
+        from apps.weather_site.services import json_body
+
+        _hours_for_every_point()
+        calls: list[str] = []
+        real = json_body.encode
+
+        def counting(key: str, payload: dict[str, object]) -> json_body.JsonBody:
+            calls.append(key)
+            return real(key, payload)
+
+        monkeypatch.setattr(json_body, "encode", counting)
+        first = staff.get(self.URL, HTTP_ACCEPT_ENCODING="gzip").content
+        second = staff.get(self.URL, HTTP_ACCEPT_ENCODING="gzip").content
+        assert first == second
+        assert len(calls) == 1
+
     @pytest.mark.parametrize("query", ["", "?run=", "?run=soon"])
     def test_a_run_is_required(
         self, staff: Client, stormy_run: None, query: str
@@ -1445,7 +1507,7 @@ class TestRainRings:
         html = staff.get("/").content.decode()
         assert _timeline(html) is None
         assert _rain_key(html) == "Ring: rain at the point's height"
-        dots = _json_script(html, "storm-map-layers")["dots"]["features"]
+        dots = dot_features(_json_script(html, "storm-map-layers")["dots"])
         friday = {
             tuple(dot["geometry"]["coordinates"]): dot["properties"]["rain"]
             for dot in dots
@@ -1519,7 +1581,7 @@ class TestPastDays:
         assert layers["past"] == [day.isoformat() for day in PAST]
         past_dots = [
             dot
-            for dot in layers["dots"]["features"]
+            for dot in dot_features(layers["dots"])
             if dot["properties"]["day"] == YESTERDAY.isoformat()
         ]
         assert len(past_dots) == 6

@@ -17,7 +17,9 @@ attributes (explorer/partials/_beyond_switzerland_attrs.html).
 All the days are in the page at once (SNOW-1661). Each day's wind arrows
 sit in their own [data-map-day] element, hidden but the shown one, and
 static/js/storm_days.js switches days with no request; it also tells
-storm_map.js, which filters the dots to the day. The arrows are a
+storm_map.js, which filters the dots to the day. The dots come in a
+compact form (map_layers.dots, SNOW-1711), which storm_map.js's expandDots
+turns back into a feature per point and day. The arrows are a
 screen-space SVG over the map, along its upwind edges.
 
 ## The roundels

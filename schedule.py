@@ -101,6 +101,12 @@ pre-loaded with the recurring data-pipeline jobs:
   in the grid's latest run, hour by hour, on every forecast day, and
   records them for staff; nothing is sent. After the 05:30 grid fetch and
   the 07:00 ``detect_storms`` run. Database-only.
+- **warm_weather_caches** — fires at :25 every hour, running
+  ``warm_weather_caches --commit`` (SNOW-1711). Fills the weather page's
+  caches for the latest complete run, so no visitor waits for them: within
+  the hour of the 05:30 grid fetch, the 07:00 ``detect_storms`` run and any
+  release. A run with every cache warm builds nothing. Database and cache
+  only; at :25, clear of :20 ``backfill_weather`` and :40.
 - **import_suunto_workouts** — fires at 06:30 UTC, running
   ``import_suunto_workouts --commit`` (SNOW-1652). The daily catch-up on
   Suunto workout webhooks that never arrived: lists each enabled
@@ -414,6 +420,12 @@ def _run_detect_fronts() -> None:
     run_command_in_child("detect_fronts", "--commit")
 
 
+def _run_warm_weather_caches() -> None:
+    """Invoke ``warm_weather_caches``: the weather page's caches (SNOW-1711)."""
+    logger.info("schedule: firing warm_weather_caches")
+    run_command_in_child("warm_weather_caches", "--commit")
+
+
 def _run_mirror_reference_data() -> None:
     """Invoke ``mirror_reference_data``: the estate into the service (SNOW-1271)."""
     logger.info("schedule: firing mirror_reference_data")
@@ -574,6 +586,8 @@ def build_scheduler() -> BlockingScheduler:
             Cron: ``minute=20`` (every hour, SNOW-1245).
         ``mirror_reference_data``
             Cron: ``minute=40`` (every hour, SNOW-1271).
+        ``warm_weather_caches``
+            Cron: ``minute=25`` (every hour, SNOW-1711).
         ``import_ski_tours``
             Cron: ``day_of_week=mon, hour=2, minute=30`` (weekly, SNOW-1276).
         ``import_rest_zones``
@@ -784,6 +798,15 @@ def build_scheduler() -> BlockingScheduler:
         switched("detect_fronts", _run_detect_fronts),
         trigger=CronTrigger(hour=7, minute=10, timezone="UTC"),
         id="detect_fronts",
+        **_common,
+    )
+
+    # SNOW-1711: the weather page's caches, hourly, so no visitor waits
+    # for a build after new grid data, detect_storms or a release.
+    scheduler.add_job(
+        switched("warm_weather_caches", _run_warm_weather_caches),
+        trigger=CronTrigger(minute=25, timezone="UTC"),
+        id="warm_weather_caches",
         **_common,
     )
 

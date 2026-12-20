@@ -746,6 +746,40 @@ def load_story(run: dt.date | None = None) -> Story:
     )
 
 
+def story_cache_key(run: dt.date) -> str:
+    """Return the cache key of the run's story.
+
+    The key holds the run, its records' count and newest change, its
+    storms' count and newest change, and the newest run, so any of them
+    changing builds the story afresh. SNOW-1711 split it out, so
+    ``warm_weather_caches`` can tell a hit from a miss.
+
+    Args:
+        run: The run's day.
+
+    Returns:
+        The key.
+
+    """
+    records = _story_records(run).aggregate(n=Count("id"), latest=Max("updated_at"))
+    storms = StormCandidate.objects.filter(forecast_on=run).aggregate(
+        n=Count("id"), latest=Max("updated_at")
+    )
+    newest = list_runs()[:1]
+    return ":".join(
+        str(part)
+        for part in (
+            "weather-story:v8",
+            run.isoformat(),
+            records["n"],
+            records["latest"] and records["latest"].isoformat(),
+            storms["n"],
+            storms["latest"] and storms["latest"].isoformat(),
+            newest[0].isoformat() if newest else None,
+        )
+    )
+
+
 def cached_story(run: dt.date | None = None) -> Story:
     """Return ``load_story(run)``, built once per state of the run's data.
 
@@ -759,23 +793,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     run = run or latest_complete_run()
     if run is None:
         return load_story(None)
-    records = _story_records(run).aggregate(n=Count("id"), latest=Max("updated_at"))
-    storms = StormCandidate.objects.filter(forecast_on=run).aggregate(
-        n=Count("id"), latest=Max("updated_at")
-    )
-    newest = list_runs()[:1]
-    key = ":".join(
-        str(part)
-        for part in (
-            "weather-story:v8",
-            run.isoformat(),
-            records["n"],
-            records["latest"] and records["latest"].isoformat(),
-            storms["n"],
-            storms["latest"] and storms["latest"].isoformat(),
-            newest[0].isoformat() if newest else None,
-        )
-    )
+    key = story_cache_key(run)
     hit = cache.get(key)
     if isinstance(hit, Story):
         return hit

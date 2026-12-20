@@ -21,6 +21,7 @@ from __future__ import annotations
 import datetime as dt
 import itertools
 from collections.abc import Callable, Sequence
+from typing import Any
 
 import pytest
 from django.core.cache import cache
@@ -175,3 +176,21 @@ def copy_hours_through_feed() -> None:
     index = grid_point_index()
     for item in items:
         assert apply_grid_hourly(item, commit=True, index=index) == CREATED
+
+
+def dot_features(compact: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the GeoJSON features ``storm_map.js``'s ``expandDots`` builds.
+
+    ``map_layers.dots`` sends a compact shape since SNOW-1711; the tests
+    read it the way the page does: one Point per row, day by day.
+    """
+    points = compact["points"]
+    return [
+        {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": points[i]},
+            "properties": {"day": day, "band": band, "cm": cm, "rain": bool(rain)},
+        }
+        for day, rows in compact["days"].items()
+        for i, cm, band, rain in rows
+    ]
