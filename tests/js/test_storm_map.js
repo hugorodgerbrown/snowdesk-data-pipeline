@@ -20,7 +20,7 @@
  *   - SNOW-1693's hourly mode: showHour fills the hour's source, hides the
  *     daily dots; a day event then changes no filter; daily mode is as
  *     before; a style reload keeps the hour;
- *   - SNOW-1697: the rain rings, a ring and its dark edge on each dots
+ *   - SNOW-1697: the rain rings, one faint ring layer on each dots
  *     source, filtered to the day and `rain` (on load and after showDay,
  *     with no timeline) or to `rain` over the hour's dots, switched with
  *     their dots by showHour and showDay, and wide enough at every DOT zoom
@@ -123,17 +123,15 @@ describe('storm_map', () => {
       'storm-climate-line',
       'storm-border',
       'storm-dots',
-      'storm-rain-ring-edge',
       'storm-rain-ring',
       'storm-dots-hour',
-      'storm-rain-ring-hour-edge',
       'storm-rain-ring-hour',
       'storm-climate-label',
     ]);
     expect(map.getLayoutProperty('storm-border', 'visibility')).toBeUndefined(); // always drawn
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(11); // added once, with the fade
+    expect(map.layers).toHaveLength(9); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -188,11 +186,11 @@ describe('storm_map', () => {
     expect(layer(map, 'storm-fade').paint).toEqual({ 'fill-color': '#ffffff', 'fill-opacity': 0.4 });
   });
 
-  it('sets the fade from the slider and keeps it for the next visit', () => {
+  it('fades the map as its slider moves left (strength), and keeps the veil for the next visit', () => {
     const map = core.init(document);
     map.fire('style.load');
     const slider = /** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]'));
-    slider.value = '70';
+    slider.value = '30';
     slider.dispatchEvent(new Event('input'));
     expect(layer(map, 'storm-fade').paint['fill-opacity']).toBe(0.7);
     expect(self.localStorage.getItem(core.FADE_KEY)).toBe('70');
@@ -203,7 +201,7 @@ describe('storm_map', () => {
     const map = core.init(document);
     map.fire('style.load');
     expect(layer(map, 'storm-fade').paint['fill-opacity']).toBe(0);
-    expect(/** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]')).value).toBe('0');
+    expect(/** @type {HTMLInputElement} */ (document.querySelector('[data-storm-map-fade]')).value).toBe('100');
   });
 
   it('draws the climate regions at 35% strength at first', () => {
@@ -547,35 +545,29 @@ describe('storm_map', () => {
       ],
     };
 
-    it('lays a ring and its edge over each dots source, the day on the day and rain', () => {
+    it('lays a ring over each dots source, the day on the day and rain', () => {
       const map = core.init(document);
       map.fire('style.load');
       expect(layer(map, 'storm-rain-ring').source).toBe('storm-dots');
-      expect(layer(map, 'storm-rain-ring-edge').source).toBe('storm-dots');
       expect(layer(map, 'storm-rain-ring-hour').source).toBe('storm-dots-hour');
-      expect(layer(map, 'storm-rain-ring-hour-edge').source).toBe('storm-dots-hour');
       expect(map.filters['storm-rain-ring']).toEqual(dayRing(DAYS[0]));
-      expect(map.filters['storm-rain-ring-edge']).toEqual(dayRing(DAYS[0]));
       expect(map.filters['storm-rain-ring-hour']).toEqual(RAINING);
-      expect(map.filters['storm-rain-ring-hour-edge']).toEqual(RAINING);
       expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBeUndefined();
       expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('none');
-      expect(map.getLayoutProperty('storm-rain-ring-hour-edge', 'visibility')).toBe('none');
     });
 
-    it('draws a hollow rain-blue ring on a text-1 edge one pixel wider', () => {
+    it('draws a hollow, faint rain-blue ring with no dark edge, thinner than the white ring', () => {
       root().style.setProperty('--color-rain', '#0a0b0c');
-      root().style.setProperty('--color-text-1', '#111111');
       const map = core.init(document);
       map.fire('style.load');
       const ring = layer(map, 'storm-rain-ring').paint;
-      const edge = layer(map, 'storm-rain-ring-edge').paint;
       expect(ring['circle-opacity']).toBe(0);
-      expect(edge['circle-opacity']).toBe(0);
       expect(ring['circle-stroke-color']).toBe('#0a0b0c');
-      expect(edge['circle-stroke-color']).toBe('#111111');
-      const radii = (paint) => paint['circle-radius'].slice(3).filter((_v, i) => i % 2 === 1);
-      expect(radii(edge)).toEqual(radii(ring).map((r) => r + core.RING.edge));
+      expect(ring['circle-stroke-opacity']).toBe(core.RING.opacity);
+      expect(core.RING.opacity).toBeLessThan(1);
+      core.RING.width.forEach((width, index) => {
+        expect(width).toBeLessThan(core.DOT.stroke[index]);
+      });
       expect(layer(map, 'storm-rain-ring-hour').paint).toEqual(ring);
     });
 
@@ -584,7 +576,6 @@ describe('storm_map', () => {
       map.fire('style.load');
       root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
       expect(map.filters['storm-rain-ring']).toEqual(dayRing(DAYS[1]));
-      expect(map.filters['storm-rain-ring-edge']).toEqual(dayRing(DAYS[1]));
       expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBe('visible');
       expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('none');
     });
@@ -593,19 +584,11 @@ describe('storm_map', () => {
       const map = core.init(document);
       map.fire('style.load');
       core.showHour(map, HOUR);
-      for (const id of ['storm-rain-ring-hour', 'storm-rain-ring-hour-edge']) {
-        expect(map.getLayoutProperty(id, 'visibility')).toBe('visible');
-      }
-      for (const id of ['storm-rain-ring', 'storm-rain-ring-edge']) {
-        expect(map.getLayoutProperty(id, 'visibility')).toBe('none');
-      }
+      expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('visible');
+      expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBe('none');
       core.showDay(map, DAYS[1]);
-      for (const id of ['storm-rain-ring', 'storm-rain-ring-edge']) {
-        expect(map.getLayoutProperty(id, 'visibility')).toBe('visible');
-      }
-      for (const id of ['storm-rain-ring-hour', 'storm-rain-ring-hour-edge']) {
-        expect(map.getLayoutProperty(id, 'visibility')).toBe('none');
-      }
+      expect(map.getLayoutProperty('storm-rain-ring', 'visibility')).toBe('visible');
+      expect(map.getLayoutProperty('storm-rain-ring-hour', 'visibility')).toBe('none');
     });
 
     it('rings rain alone: a dry dot with rain matches the hour filter', () => {
@@ -629,7 +612,7 @@ describe('storm_map', () => {
     });
 
     it('clears a snow dot and its white ring at every DOT zoom stop', () => {
-      const paint = core.ringPaint({ rain: '#0891b2', 'text-1': '#1a1916' }, false);
+      const paint = core.ringPaint({ rain: '#0891b2' });
       const stops = paint['circle-radius'].slice(3);
       expect(stops.filter((_v, i) => i % 2 === 0)).toEqual(core.DOT.zooms);
       core.DOT.zooms.forEach((_zoom, index) => {

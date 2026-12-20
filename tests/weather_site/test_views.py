@@ -474,14 +474,54 @@ class TestPage:
         """Without wind readings the line is left out."""
         assert 'data-testid="map-wind"' not in staff.get("/").content.decode()
 
-    def test_the_map_has_a_fade_slider(self, staff: Client, stormy_run: None) -> None:
-        """The map carries the fade slider, 0 to 85, at 40 until moved."""
+    def test_the_map_has_a_strength_slider(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The Map slider is its strength, 15 to 100, at 60 until moved."""
         html = staff.get("/").content.decode()
         assert re.search(
-            r'type="range"[^>]*min="0"[^>]*max="85"[^>]*value="40"[^>]*data-storm-map-fade',
+            r'type="range"[^>]*min="15"[^>]*max="100"[^>]*value="60"'
+            r"[^>]*data-storm-map-fade",
             html,
             re.DOTALL,
         )
+        assert "Strength of the map" in html
+
+    def test_the_sliders_share_one_grid_faded_to_strong(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Wind, Regions and Map share one grid, each faded (left) to strong (right).
+
+        Hugo, 20 Dec 2026: the same width for every slider, all one way.
+        """
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        grid = html.split('data-testid="storm-map-sliders"', 1)[1]
+        grid = grid.split("</div>", 1)[0]
+        sliders = re.findall(r"<input[^>]*type=\"range\"[^>]*>", grid, re.DOTALL)
+        assert [re.findall(r"data-(storm-[a-z-]+)", each)[0] for each in sliders] == [
+            "storm-wind-strength",
+            "storm-map-regions",
+            "storm-map-fade",
+        ]
+        for each in sliders:
+            assert "w-full" in each
+            before, after = grid.split(each, 1)
+            assert before.rstrip().endswith("faded</span>")
+            assert after.lstrip().startswith(
+                '<span class="text-text-3" aria-hidden="true">strong'
+            )
+            grid = after
+
+    def test_the_wind_slider_starts_disabled_at_half(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The Wind slider is disabled until Wind is on, at 50 until moved."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        tag = _tag(html, r"<input\s[^>]*data-storm-wind-strength[^>]*>")
+        assert 'min="10"' in tag and 'max="100"' in tag and 'value="50"' in tag
+        assert re.search(r"\sdisabled\s", tag)
 
     def test_the_map_has_a_regions_slider(
         self, staff: Client, stormy_run: None

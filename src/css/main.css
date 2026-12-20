@@ -304,7 +304,7 @@
 
   /* Storm map rain ring (weather_site map_layers.dots `rain`, SNOW-1697): a
      cyan rain blue, clear of the snow bands' blues and violet, drawn as a
-     ring round a dot on a text-1 edge so it reads on any ground. */
+     thin, faint ring round a dot (storm_map.js RING), quieter than snow. */
   --color-rain: #0891b2;   /* cyan-600 */
 
   /* Storm map climate bands (weather_site map_layers.climate_bands): a faint
