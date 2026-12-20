@@ -56,6 +56,11 @@
       "name": "suunto_workout_import",
       "note": "Gates bringing Suunto workouts in as trips (SNOW-1652): the Bring in my tours switch under Settings' Suunto row, its toggle endpoint, and the import task, checked against the connection's user. The webhook endpoint is not flag-gated (it has no request user) and is inert for anyone without the switch on. Separate from suunto_route_sync, which gates the connection itself. Superusers only until the activity ids and the notification secret are live.",
       "superusers": true
+    },
+    {
+      "name": "weather_page",
+      "note": "Gates the weather page at /weather/ (SNOW-1707; apps/weather_site/views.py _require_access): the page, its hours.json and its wind.json for anyone who is not staff. Staff always see it, flag or not; outside the flag everyone else gets 404. Forecast from (stepping back through earlier runs) stays staff-only whatever the flag says. Starts on for staff only; widen it in the admin. A place's forecast at /weather/<id>/ is not gated.",
+      "staff": true
     }
   ]
 }

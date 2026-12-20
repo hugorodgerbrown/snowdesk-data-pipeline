@@ -13,7 +13,9 @@ the rain rings' key line and each dot's ``rain``, with or without hours.
 SNOW-1698: three past days before the run, labelled and muted, openable
 by ``?day=``, with the timeline off on one and no extra query per day.
 SNOW-1702: hours copied through the data feed, as staging's are, play the
-same timeline.
+same timeline. SNOW-1707: production's form, /weather/ on the main host,
+for staff always and for anyone else behind the ``weather_page`` flag, with
+"Forecast from" and earlier runs kept for staff.
 """
 
 from __future__ import annotations
@@ -158,14 +160,16 @@ def stormy_run(build_run: BuildRun) -> None:
 
 @pytest.mark.django_db
 class TestAccess:
-    """Staff only; everyone else gets the not-found page."""
+    """Staff always; everyone else, with the weather_page flag off, gets not-found."""
 
+    @override_flag("weather_page", active=False)
     def test_anonymous_gets_404(self) -> None:
-        """A signed-out visitor sees not-found."""
+        """A signed-out visitor sees not-found while the flag is off."""
         assert Client(HTTP_HOST=HOST).get("/").status_code == 404
 
+    @override_flag("weather_page", active=False)
     def test_non_staff_gets_404(self) -> None:
-        """A signed-in reader without staff sees not-found, with noindex."""
+        """A signed-in reader without staff sees not-found, with noindex, flag off."""
         client = Client(HTTP_HOST=HOST)
         client.force_login(AccountFactory.create().user)
         response = client.get("/")
@@ -807,6 +811,162 @@ class TestStagingPath:
         assert Client().get("/weather/robots.txt").status_code == 404
 
 
+MAIN = "snowdesk.example.test"
+
+
+def _reader(*, signed_in: bool) -> Client:
+    """Return a client on the main host: signed out, or a signed-in non-staff reader."""
+    client = Client(HTTP_HOST=MAIN)
+    if signed_in:
+        client.force_login(AccountFactory.create().user)
+    return client
+
+
+@pytest.fixture
+def main_staff() -> Client:
+    """Return a client on the main host, signed in as staff."""
+    client = Client(HTTP_HOST=MAIN)
+    client.force_login(UserFactory.create())
+    return client
+
+
+@pytest.fixture
+def two_runs(build_run: BuildRun) -> None:
+    """Write an older run, 9 Dec, and the latest, 10 Dec, with the latest's hours.
+
+    A grid point holds one run's hours, the latest's, so an older run's
+    JSON is not found for anyone.
+    """
+    grid = build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
+    build_run({1: [6.0] * 2}, points=grid)
+    _hours_for_every_point()
+
+
+@pytest.mark.django_db
+class TestProductionPath:
+    """SNOW-1707: /weather/ on the main host; staff always, anyone else by the flag."""
+
+    PATHS = (
+        "/weather/",
+        "/weather/hours.json?run=2026-12-10",
+        "/weather/wind.json?run=2026-12-10",
+    )
+
+    @pytest.fixture(autouse=True)
+    def _production(self, settings: Settings) -> None:
+        """The path form on, as config.settings.production has."""
+        settings.WEATHER_SITE_AT_PATH = True
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    @override_flag("weather_page", active=False)
+    def test_flag_off_readers_get_404(self, stormy_run: None, signed_in: bool) -> None:
+        """Signed out or not staff, the flag off: the page and its JSON are not found."""
+        _hours_for_every_point()
+        client = _reader(signed_in=signed_in)
+        for path in self.PATHS:
+            response = client.get(path)
+            assert response.status_code == 404, path
+            assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+    @pytest.mark.parametrize("signed_in", [False, True])
+    @override_flag("weather_page", active=True)
+    def test_flag_on_readers_get_the_page(
+        self, stormy_run: None, signed_in: bool
+    ) -> None:
+        """Signed out or not staff, the flag on: the page and its JSON, never indexed."""
+        _hours_for_every_point()
+        client = _reader(signed_in=signed_in)
+        for path in self.PATHS:
+            response = client.get(path)
+            assert response.status_code == 200, path
+            assert response["X-Robots-Tag"] == "noindex, nofollow"
+        html = client.get("/weather/").content.decode()
+        assert "Weather forecast, 10–16 Dec" in html
+        assert 'name="robots" content="noindex, nofollow"' in html
+
+    @override_flag("weather_page", active=False)
+    def test_staff_get_the_page_with_the_flag_off(
+        self, main_staff: Client, stormy_run: None
+    ) -> None:
+        """Staff need no flag: the page and its JSON, never indexed."""
+        _hours_for_every_point()
+        for path in self.PATHS:
+            response = main_staff.get(path)
+            assert response.status_code == 200, path
+            assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+    @override_flag("weather_page", active=True)
+    def test_a_reader_always_sees_the_latest_run(self, two_runs: None) -> None:
+        """?run= of an older run shows a reader the latest, with no Forecast from."""
+        html = _reader(signed_in=True).get("/weather/?run=2026-12-09").content.decode()
+        assert "Weather forecast, 10–16 Dec" in html
+        assert "Weather forecast, 9–15 Dec" not in html
+        assert 'data-testid="run-nav"' not in html
+        assert "Forecast from" not in html
+        assert 'data-timeline-url="/weather/hours.json?run=2026-12-10"' in html
+
+    @override_flag("weather_page", active=True)
+    def test_staff_still_step_runs(self, main_staff: Client, two_runs: None) -> None:
+        """Staff read the older run they ask for, with the run arrows."""
+        html = main_staff.get("/weather/?run=2026-12-09").content.decode()
+        assert "Weather forecast, 9–15 Dec" in html
+        assert 'data-testid="run-nav"' in html
+        assert 'data-testid="run-next"' in html
+        assert 'href="/weather/?run=2026-12-10' in html
+
+    @override_flag("weather_page", active=True)
+    def test_a_reader_gets_the_latest_runs_json_only(self, two_runs: None) -> None:
+        """hours.json and wind.json: the latest run 200, an older one 404."""
+        client = _reader(signed_in=False)
+        for name in ("hours", "wind"):
+            latest = client.get(f"/weather/{name}.json?run=2026-12-10")
+            assert latest.status_code == 200, name
+            assert latest.json()["run"] == "2026-12-10"
+            assert client.get(f"/weather/{name}.json?run=2026-12-09").status_code == 404
+
+    def test_staff_get_the_latest_runs_json_only(
+        self, main_staff: Client, two_runs: None
+    ) -> None:
+        """As before SNOW-1707, staff too are served the latest run's JSON only."""
+        for name in ("hours", "wind"):
+            assert (
+                main_staff.get(f"/weather/{name}.json?run=2026-12-10").status_code
+                == 200
+            )
+            assert (
+                main_staff.get(f"/weather/{name}.json?run=2026-12-09").status_code
+                == 404
+            )
+
+
+@pytest.mark.django_db
+class TestWeatherHostRedirects:
+    """SNOW-1707: with the path form on, the weather host sends readers to /weather/."""
+
+    @pytest.fixture(autouse=True)
+    def _production(self, settings: Settings) -> None:
+        """The path form on, with the main host as SITE_BASE_URL."""
+        settings.WEATHER_SITE_AT_PATH = True
+        settings.SITE_BASE_URL = f"https://{MAIN}"
+
+    def test_the_page_redirects(self, staff: Client) -> None:
+        """The host's page answers a 301 to the same path and query under /weather/."""
+        response = staff.get("/?day=2026-12-11")
+        assert response.status_code == 301
+        assert response["Location"] == f"https://{MAIN}/weather/?day=2026-12-11"
+        response = staff.get("/hours.json?run=2026-12-10")
+        assert (
+            response["Location"] == f"https://{MAIN}/weather/hours.json?run=2026-12-10"
+        )
+
+    def test_robots_is_not_redirected(self) -> None:
+        """The host's robots.txt keeps its disallow-all answer, never indexed."""
+        response = Client(HTTP_HOST=HOST).get("/robots.txt")
+        assert response.status_code == 200
+        assert response.content.decode() == "User-agent: *\nDisallow: /\n"
+        assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+
 def _hours_for_every_point(run: dt.date = RUN) -> None:
     """Give every grid point a week of the run's hours, 0.5 cm each."""
     start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
@@ -846,8 +1006,9 @@ class TestTimeline:
 
     URL = "/hours.json?run=2026-12-10"
 
+    @override_flag("weather_page", active=False)
     def test_hours_are_not_found_for_anyone_but_staff(self, stormy_run: None) -> None:
-        """A signed-out or non-staff reader gets not-found."""
+        """A signed-out or non-staff reader gets not-found while the flag is off."""
         _hours_for_every_point()
         assert Client(HTTP_HOST=HOST).get(self.URL).status_code == 404
         client = Client(HTTP_HOST=HOST)
