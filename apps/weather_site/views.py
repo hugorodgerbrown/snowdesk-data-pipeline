@@ -59,7 +59,8 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
-import math
+import re
+from decimal import Decimal
 from typing import Any
 
 import waffle
@@ -172,6 +173,9 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
         return None
 
 
+_DECIMAL = re.compile(r"-?\d{1,3}(?:\.\d{1,10})?")
+
+
 def _coordinate(request: HttpRequest, key: str, limit: float) -> float | None:
     """Return the query string's ``key`` as a finite coordinate, or None.
 
@@ -184,11 +188,12 @@ def _coordinate(request: HttpRequest, key: str, limit: float) -> float | None:
         The number, or None when absent, not a number or out of range.
 
     """
-    try:
-        value = float(request.GET.get(key, ""))
-    except ValueError:
+    raw = request.GET.get(key, "")
+    # Only plain decimals: float() would also take "nan", "inf" and "1e3".
+    if not _DECIMAL.fullmatch(raw):
         return None
-    if not math.isfinite(value) or abs(value) > limit:
+    value = float(Decimal(raw))
+    if abs(value) > limit:
         return None
     return value
 

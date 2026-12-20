@@ -269,8 +269,12 @@ describe('storm_point', () => {
       new CustomEvent(core.DAY_EVENT, { detail: { day: '2026-12-12' } }),
     );
     expect(title()).toBe('Fri 11 Dec, 15:00 UTC');
-    core.leaveHours(map, '2026-12-12');
+    // The timeline leaves hourly mode in its own listener, after this one.
+    const leave = () => core.leaveHours(map, '2026-12-12');
+    document.addEventListener('storm-days:shown', leave);
     document.dispatchEvent(new CustomEvent('storm-days:shown', { detail: { day: '2026-12-12' } }));
+    document.removeEventListener('storm-days:shown', leave);
+    await flush();
     expect(title()).toBe('Sat 12 Dec, 12:00 UTC');
     expect(shownRows().snowfall).toBe('13 cm / 24 h');
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -300,6 +304,7 @@ describe('storm_point', () => {
     // A past day has no hours: what the dot and the point carry, no more.
     core.leaveHours(map, PAST);
     document.dispatchEvent(new CustomEvent('storm-days:shown', { detail: { day: PAST } }));
+    await flush();
     rows = shownRows();
     expect(Object.keys(rows)).toEqual(['location', 'elevation', 'snowfall']);
     expect(title()).toBe('Wed 9 Dec, 12:00 UTC');
@@ -417,6 +422,7 @@ describe('storm_point', () => {
     it('opens at full, a press steps to peek and back', () => {
       start();
       tap(A);
+      expect(document.querySelector('[data-sheet-handle]').style.touchAction).toBe('none');
       expect(sheet().getAttribute('data-detent')).toBe('full');
       const handle = document.querySelector('[data-sheet-handle]');
       handle.click();

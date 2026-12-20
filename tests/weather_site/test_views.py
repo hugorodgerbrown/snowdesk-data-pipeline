@@ -1674,6 +1674,8 @@ class TestPointJson:
             "lat=46.0",
             "lon=east&lat=46.0",
             "lon=nan&lat=46.0",
+            "lon=NaN&lat=46.0",
+            "lon=8e0&lat=46.0",
             "lon=8.0&lat=inf",
             "lon=200&lat=46.0",
             "lon=8.0&lat=-91",

@@ -501,6 +501,10 @@
 
     if (handle && detentsCore && detents.length) {
       var grip = handle;
+      // map.css gives the main map's handles touch-action: none; this page
+      // has no map.css, and without it a touch drag scrolls the page and
+      // cancels the pointer before it reaches a detent.
+      grip.style.touchAction = 'none';
       grip.addEventListener('pointerdown', function (event) {
         if (!isPhone() || !detent) return;
         drag = {
@@ -647,7 +651,9 @@
       hourly = false;
       shownDay = detail.day;
       hour = noonOf(shownDay);
-      refresh();
+      // The timeline leaves hourly mode in its own listener for this event,
+      // which may run after this one: read the dots once it has.
+      Promise.resolve().then(refresh);
     });
     mapRoot.addEventListener(DAY_EVENT, function (event) {
       var detail = /** @type {CustomEvent} */ (event).detail;
