@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-18
+last-reviewed: 2026-12-20
 ---
 
 # Management commands
@@ -1993,7 +1993,10 @@ tours since the newest line held (SNOW-1276), then a window of bulletins,
 day ratings and weather. Since SNOW-1657 it also pulls the storm grid's
 points whole, and its live records and storm candidates for the same
 window by run day, for the staff storm page; a candidate production no
-longer has for a run it served is removed.
+longer has for a run it served is removed. Since SNOW-1702 it also pulls
+each grid point's latest hours (`grid-hourly`, after the records), so the
+staff weather page's timeline plays on staging; a point's row is replaced
+only by the same or a newer run.
 
 ```bash
 uv run python manage.py pull_reference_data                          # preview
@@ -2005,8 +2008,12 @@ uv run python manage.py pull_reference_data --golden-week --commit   # estate + 
 upper bound; `--golden-week` pulls `seed_test_week`'s seven days instead.
 Tallies are `<feed>_<outcome>`, zeros included, with `deleted`, `detached`
 and `absent` for tombstones, `recomputed`/`skipped` for day ratings,
-`skipped` for a grid record whose point is not here and `deleted` for a
-storm candidate production no longer has.
+`skipped` for a grid record or hours whose point is not here and
+`deleted` for a storm candidate production no longer has. Last it prints
+how many points hold the latest complete run's hours against the 90% of
+the grid the timeline needs, tallied as `grid_hours_rows` and
+`grid_hours_shortfall`; a shortfall alone does not fail the run, and on a
+preview the line counts what is already stored.
 Any failed item exits non-zero. It reads `DATA_FEED_URL` (its `/v1/` read
 as `/v2/`) and `DATA_FEED_V2_TOKEN` or the client-credentials pair. The
 countdown names each place (an unnamed region centre by its regions), and

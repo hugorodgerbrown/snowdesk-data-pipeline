@@ -1074,7 +1074,7 @@ class TestTimeline:
     def test_no_timeline_when_too_few_points_hold_the_hours(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """Staging holds no hours: no timeline, and the page works by day."""
+        """No hours held: no timeline, and the page works by day."""
         html = staff.get("/").content.decode()
         assert _timeline(html) is None
         assert "js/storm_timeline.js" not in html
