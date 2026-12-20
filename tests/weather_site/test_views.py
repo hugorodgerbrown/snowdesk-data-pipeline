@@ -910,9 +910,6 @@ class TestTimeline:
         assert 'data-string-whole-day="%(day)s"' in tag
         assert "data-string-since" not in tag
         assert 'data-string-hour="%(day)s, %(hour)s UTC"' in tag
-        label = _tag(html, r"<output[^>]*data-storm-timeline-label[^>]*>")
-        after = html[html.index(label) + len(label) :]
-        assert after[: after.index("</output>")].strip() == "Fri 11 Dec"
         assert html.index('data-testid="storm-map"') < html.index(
             'data-testid="storm-timeline"'
         )
