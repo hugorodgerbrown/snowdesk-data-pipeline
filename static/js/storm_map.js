@@ -51,12 +51,13 @@
  * A dot whose `rain` is true gets a rain-blue ring: a `circle` layer on the
  * dots' own source with a transparent fill, its radius the snow dot's plus
  * its white ring plus RING.gap at every DOT zoom stop, so the ring never
- * covers the dot. Under each ring an edge layer draws the same circle one
- * pixel wider in text-1, so the ring reads on any ground. The day's ring
- * layers (`storm-rain-ring`, `storm-rain-ring-edge`) filter on the day and
- * `rain`; the hour's (`storm-rain-ring-hour`, `-hour-edge`) on `rain` alone,
- * over the hour's dots. Each pair shows and hides with its dots: showHour
- * shows the hour's and hides the day's, showDay the reverse.
+ * covers the dot. The ring is thin and faint (RING.width, RING.opacity) with
+ * no dark edge, so rain reads as a halo, quieter than the snow dot (Hugo,
+ * 20 Dec 2026: the rings were far too prominent). The day's ring layer
+ * (`storm-rain-ring`) filters on the day and `rain`; the hour's
+ * (`storm-rain-ring-hour`) on `rain` alone, over the hour's dots. Each shows
+ * and hides with its dots: showHour shows the hour's and hides the day's,
+ * showDay the reverse.
  *
  * ## The air-change wash (SNOW-1708)
  *
@@ -129,7 +130,7 @@
  *   dayFilter(day)               → the dots layer's filter for a day
  *   dotsPaint(colours)           → the dots layer's paint
  *   ringFilter(day)              → the day's rain ring layers' filter: day and `rain`
- *   ringPaint(colours, edge)     → a rain ring layer's paint, or its dark edge's
+ *   ringPaint(colours)           → a rain ring layer's paint
  *   climateColour(colours)       → a climate band's colour, by its `band`
  *   addLayers(map, layers, borders, colours, day, climate) → adds them all
  *   showDay(map, day)            → filters the dots to a day
@@ -159,9 +160,7 @@
     dots: 'storm-dots',
     dotsHour: 'storm-dots-hour',
     ring: 'storm-rain-ring',
-    ringEdge: 'storm-rain-ring-edge',
     ringHour: 'storm-rain-ring-hour',
-    ringHourEdge: 'storm-rain-ring-hour-edge',
     border: 'storm-border',
     air: 'storm-air',
     climate: 'storm-climate-bands',
@@ -253,13 +252,13 @@
 
   /**
    * The rain ring, in px at each DOT zoom stop: the gap between a snow dot's
-   * white ring and the rain ring, the rain ring's width, and how much wider
-   * its dark edge is drawn beneath it.
+   * white ring and the rain ring, and the rain ring's width; then its
+   * opacity. Thin and faint, so rain is quieter than snow (Hugo, 20 Dec 2026).
    */
   var RING = Object.freeze({
     gap: [0.8, 1.2, 1.6],
-    width: [0.9, 1.3, 1.8],
-    edge: 1,
+    width: [0.4, 0.6, 0.8],
+    opacity: 0.3,
   });
 
   /**
@@ -428,23 +427,17 @@
   }
 
   /**
-   * A rain ring layer's paint: a hollow circle stroked in rain, or its edge
-   * one pixel wider in text-1 beneath it.
+   * A rain ring layer's paint: a hollow, faint circle stroked in rain.
    *
    * @param {Object<string, string>} colours From readColours.
-   * @param {boolean} edge Whether this is the dark edge under the ring.
    * @returns {Object<string, any>} The paint properties.
    */
-  function ringPaint(colours, edge) {
-    var grow = edge ? RING.edge : 0;
+  function ringPaint(colours) {
     return {
-      'circle-radius': byZoom(
-        ringRadii().map(function (radius) {
-          return radius + grow;
-        }),
-      ),
+      'circle-radius': byZoom(ringRadii()),
       'circle-opacity': 0,
-      'circle-stroke-color': edge ? colours['text-1'] : colours.rain,
+      'circle-stroke-color': colours.rain,
+      'circle-stroke-opacity': RING.opacity,
       'circle-stroke-width': byZoom(RING.width),
     };
   }
@@ -460,34 +453,28 @@
   }
 
   /**
-   * Add a dots source's rain ring: its dark edge, then the ring above it.
+   * Add a dots source's rain ring layer.
    *
    * @param {any} map The MapLibre map.
    * @param {string} source The dots source.
-   * @param {string} edgeId The edge layer's id.
    * @param {string} ringId The ring layer's id.
    * @param {Array<any>} filter Which dots to ring.
    * @param {Object<string, string>} colours From readColours.
    * @param {boolean} hidden Whether the pair starts hidden.
    */
-  function addRings(map, source, edgeId, ringId, filter, colours, hidden) {
-    [
-      [edgeId, true],
-      [ringId, false],
-    ].forEach(function (pair) {
-      map.addLayer({
-        id: pair[0],
-        type: 'circle',
-        source: source,
-        filter: filter,
-        layout: hidden ? { visibility: 'none' } : {},
-        paint: ringPaint(colours, /** @type {boolean} */ (pair[1])),
-      });
+  function addRings(map, source, ringId, filter, colours, hidden) {
+    map.addLayer({
+      id: ringId,
+      type: 'circle',
+      source: source,
+      filter: filter,
+      layout: hidden ? { visibility: 'none' } : {},
+      paint: ringPaint(colours),
     });
   }
 
   /**
-   * Show one ring pair and hide the other, if they exist.
+   * Show one ring layer and hide the other, if they exist.
    *
    * @param {any} map The MapLibre map.
    * @param {boolean} hourly Whether the hour's rings show (else the day's).
@@ -495,12 +482,8 @@
   function switchRings(map, hourly) {
     var shown = hourly ? 'visible' : 'none';
     var hidden = hourly ? 'none' : 'visible';
-    [LAYERS.ringHourEdge, LAYERS.ringHour].forEach(function (id) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', shown);
-    });
-    [LAYERS.ringEdge, LAYERS.ring].forEach(function (id) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', hidden);
-    });
+    if (map.getLayer(LAYERS.ringHour)) map.setLayoutProperty(LAYERS.ringHour, 'visibility', shown);
+    if (map.getLayer(LAYERS.ring)) map.setLayoutProperty(LAYERS.ring, 'visibility', hidden);
   }
 
   /**
@@ -588,7 +571,6 @@
     if (!day || !map.getLayer(LAYERS.dots)) return;
     map.setFilter(LAYERS.dots, dayFilter(day));
     if (map.getLayer(LAYERS.ring)) {
-      map.setFilter(LAYERS.ringEdge, ringFilter(day));
       map.setFilter(LAYERS.ring, ringFilter(day));
     }
     switchRings(map, false);
@@ -744,7 +726,6 @@
     addRings(
       map,
       LAYERS.dots,
-      LAYERS.ringEdge,
       LAYERS.ring,
       ringFilter(day || ''),
       colours,
@@ -763,7 +744,6 @@
     addRings(
       map,
       LAYERS.dotsHour,
-      LAYERS.ringHourEdge,
       LAYERS.ringHour,
       RAINING.slice(),
       colours,
@@ -989,19 +969,23 @@
       );
       var hourly = HOURLY.get(map);
       if (hourly) showHour(map, hourly.hour);
-      if (fade) setFade(map, Number(fade.value));
+      if (fade) setFade(map, 100 - Number(fade.value));
       if (regions) setRegions(map, Number(regions.value));
       switches.forEach(function (each) {
         setGroup(map, each.group, each.input.checked);
       });
     });
+    // The Map slider runs faded (left) to strong (right), like the others
+    // (Hugo, 20 Dec 2026): its value is the map's strength, and the veil is
+    // 100 minus it. FADE_KEY still keeps the veil, so a kept setting carries over.
     if (fade) {
       var kept = storedFade();
-      if (kept !== null) fade.value = String(kept);
+      if (kept !== null) fade.value = String(100 - kept);
       fade.addEventListener('input', function () {
         var input = /** @type {HTMLInputElement} */ (fade);
-        setFade(map, Number(input.value));
-        storeFade(Number(input.value));
+        var veil = 100 - Number(input.value);
+        setFade(map, veil);
+        storeFade(veil);
       });
     }
     if (regions) {

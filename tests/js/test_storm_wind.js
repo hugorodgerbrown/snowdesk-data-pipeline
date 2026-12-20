@@ -97,6 +97,8 @@ function render() {
        <span data-storm-wind-note></span>
        <span aria-live="polite" data-storm-wind-status></span>
      </div>
+     <input id="storm-wind-strength" type="range" min="10" max="100" step="5" value="50" disabled
+            data-storm-wind-strength>
      <script id="storm-timeline-days" type="application/json">${JSON.stringify(
        Object.fromEntries(DAYS.map((day) => [day, day])),
      )}</script>`,
@@ -400,6 +402,48 @@ describe('storm_wind', () => {
     await controller.setOn(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(controller.state().on).toBe(false);
+  });
+
+  describe('the Wind slider', () => {
+    /** @returns {HTMLInputElement} */
+    const slider = () => document.querySelector('[data-storm-wind-strength]');
+
+    afterEach(() => self.localStorage.removeItem(wind.STRENGTH_KEY));
+
+    it('draws the particles at half strength, and is disabled while Wind is off', () => {
+      expect(canvas().style.opacity).toBe('0.5');
+      expect(slider().disabled).toBe(true);
+    });
+
+    it('is enabled with the switch, and disabled again when it goes off', async () => {
+      flip(true);
+      await flush();
+      expect(slider().disabled).toBe(false);
+      flip(false);
+      expect(slider().disabled).toBe(true);
+    });
+
+    it('fades the particles as it moves and keeps the strength for the next visit', () => {
+      slider().value = '20';
+      slider().dispatchEvent(new Event('input'));
+      expect(canvas().style.opacity).toBe('0.2');
+      expect(self.localStorage.getItem(wind.STRENGTH_KEY)).toBe('20');
+    });
+
+    it('opens at the kept strength', () => {
+      self.localStorage.setItem(wind.STRENGTH_KEY, '80');
+      render();
+      wind.init(document);
+      expect(slider().value).toBe('80');
+      expect(canvas().style.opacity).toBe('0.8');
+    });
+
+    it('is disabled for good when the wind fails to load', async () => {
+      fetchMock.mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+      flip(true);
+      await flush();
+      expect(slider().disabled).toBe(true);
+    });
   });
 
   describe('with reduced motion', () => {

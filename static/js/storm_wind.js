@@ -80,12 +80,15 @@
  *                               unavailable.
  *   [data-storm-wind-status]    the polite live region.
  *   [data-storm-wind-canvas]    the canvas over the map.
+ *   [data-storm-wind-strength]  the Wind slider: the canvas's opacity, as a
+ *                               percentage, kept in localStorage under
+ *                               STRENGTH_KEY; disabled while the switch is off.
  *   [data-storm-map]            the map root; its data-shown-day.
  *   #storm-map-layers           its `bounds` and `past` days.
  *
  * ## Exports (frozen `self.pwaStormWind`)
  *
- *   STEP, PAD, MAX_PARTICLES, AREA_PER_PARTICLE, PX_PER_KMH, MAX_AGE, SHOWN_EVENT, HOUR_EVENT
+ *   STRENGTH_KEY, STEP, PAD, MAX_PARTICLES, AREA_PER_PARTICLE, PX_PER_KMH, MAX_AGE, SHOWN_EVENT, HOUR_EVENT
  *   buildWeights(points, box, step) → the lattice and each node's neighbours and weights
  *   fillField(weights, u, v, hour)  → the hour's field: u, v, valid, any
  *   sampleField(field, lon, lat)    → {u, v, speed} at a place, or null
@@ -97,6 +100,9 @@
 
 (function () {
   'use strict';
+
+  /** Where the Wind slider's setting is kept, as a percentage. */
+  var STRENGTH_KEY = 'snowdesk:storm-wind-strength';
 
   /** The lattice's spacing, in degrees. */
   var STEP = 0.25;
@@ -406,6 +412,37 @@
     // How many times the canvas has been drawn on: a frame or a still.
     var drawn = 0;
     var context = canvas.getContext('2d');
+    var strength = /** @type {?HTMLInputElement} */ (doc.querySelector('[data-storm-wind-strength]'));
+
+    /**
+     * Fade the particles to the slider's percentage (Hugo, 20 Dec 2026: the
+     * wind can overpower the map). The whole canvas fades, so the trails keep
+     * their brighter-where-stronger contrast.
+     *
+     * @param {number} percent
+     */
+    function setStrength(percent) {
+      canvas.style.opacity = String(Math.min(100, Math.max(0, percent)) / 100);
+    }
+
+    if (strength) {
+      var slider = /** @type {HTMLInputElement} */ (strength);
+      try {
+        var kept = self.localStorage.getItem(STRENGTH_KEY);
+        if (kept !== null && kept !== '' && !isNaN(Number(kept))) slider.value = kept;
+      } catch (error) {
+        // Storage off: the slider's default stands.
+      }
+      setStrength(Number(slider.value));
+      slider.addEventListener('input', function () {
+        setStrength(Number(slider.value));
+        try {
+          self.localStorage.setItem(STRENGTH_KEY, slider.value);
+        } catch (error) {
+          // Private mode or storage off: the strength lasts this visit only.
+        }
+      });
+    }
 
     /** @returns {any} the MapLibre map, once storm_map.js has made it */
     function getMap() {
@@ -717,6 +754,7 @@
       canvas.hidden = true;
       toggle.checked = false;
       toggle.disabled = true;
+      if (strength) strength.disabled = true;
       if (note) note.textContent = string('unavailable');
       say(string('unavailable'));
     }
@@ -766,6 +804,7 @@
       if (failed) return Promise.resolve();
       on = wanted;
       canvas.hidden = !on;
+      if (strength) strength.disabled = !on;
       if (note) note.textContent = on ? string('on') : '';
       say(on ? string('on') : string('off'));
       if (!on) {
@@ -850,6 +889,7 @@
   }
 
   self.pwaStormWind = Object.freeze({
+    STRENGTH_KEY: STRENGTH_KEY,
     STEP: STEP,
     PAD: PAD,
     MAX_PARTICLES: MAX_PARTICLES,

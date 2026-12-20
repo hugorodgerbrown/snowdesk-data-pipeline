@@ -63,12 +63,39 @@ air_url, the slider labels).
             <span class="sr-only" aria-live="polite" data-storm-air-status></span>
         </div>
     {% endif %}
-    {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. #}
-    <label class="flex items-center gap-2 text-meta text-text-2">
-        {% trans "Regions" %}
+    {# The sliders share one grid, so every track is the same width, and all run faded (left) to strong (right) (Hugo, 20 Dec 2026). #}
+    {% trans "faded" as faded %}
+    {% trans "strong" as strong %}
+    <div
+        class="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 text-meta text-text-2"
+        data-testid="storm-map-sliders"
+    >
+        {% if timeline %}
+            {# Fades the wind particles, which can overpower the map (Hugo, 20 Dec 2026); storm_wind.js keeps the choice in localStorage and disables it while Wind is off. The arrows are not touched. #}
+            <label for="storm-wind-strength">{% trans "Wind" %}</label>
+            <span class="text-text-3" aria-hidden="true">{{ faded }}</span>
+            <input
+                id="storm-wind-strength"
+                type="range"
+                class="w-full accent-text-1 disabled:opacity-50"
+                min="10"
+                max="100"
+                step="5"
+                value="50"
+                disabled
+                aria-label="{% trans 'Strength of the wind particles' %}"
+                data-storm-wind-strength
+                data-testid="storm-wind-strength"
+            >
+            <span class="text-text-3" aria-hidden="true">{{ strong }}</span>
+        {% endif %}
+        {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. #}
+        <label for="storm-map-regions">{% trans "Regions" %}</label>
+        <span class="text-text-3" aria-hidden="true">{{ faded }}</span>
         <input
+            id="storm-map-regions"
             type="range"
-            class="min-w-0 flex-1 accent-text-1"
+            class="w-full accent-text-1"
             min="0"
             max="100"
             step="5"
@@ -77,22 +104,22 @@ air_url, the slider labels).
             data-storm-map-regions
             data-testid="storm-map-regions"
         >
-        <span class="text-text-3">{% trans "strong" %}</span>
-    </label>
-    {# Fades the tiles under the dots (Hugo, 12 Dec 2026); storm_map.js keeps the choice in localStorage. #}
-    <label class="flex items-center gap-2 text-meta text-text-2">
-        {% trans "Map" %}
+        <span class="text-text-3" aria-hidden="true">{{ strong }}</span>
+        {# The map's strength: storm_map.js lays a white veil of 100 minus this over the tiles (Hugo, 12 Dec 2026) and keeps the veil in localStorage. #}
+        <label for="storm-map-fade">{% trans "Map" %}</label>
+        <span class="text-text-3" aria-hidden="true">{{ faded }}</span>
         <input
+            id="storm-map-fade"
             type="range"
-            class="min-w-0 flex-1 accent-text-1"
-            min="0"
-            max="85"
+            class="w-full accent-text-1"
+            min="15"
+            max="100"
             step="5"
-            value="40"
-            aria-label="{% trans 'Fade the map' %}"
+            value="60"
+            aria-label="{% trans 'Strength of the map' %}"
             data-storm-map-fade
             data-testid="storm-map-fade"
         >
-        <span class="text-text-3">{% trans "faded" %}</span>
-    </label>
+        <span class="text-text-3" aria-hidden="true">{{ strong }}</span>
+    </div>
 </div>

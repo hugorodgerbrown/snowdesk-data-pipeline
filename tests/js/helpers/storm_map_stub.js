@@ -218,7 +218,7 @@ export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, pa
       <div data-storm-map-canvas></div>
       <svg data-testid="wind-overlay">${arrows}</svg>
       <button type="button" data-storm-map-reset></button>
-      <input type="range" min="0" max="85" step="5" value="40" data-storm-map-fade>
+      <input type="range" min="15" max="100" step="5" value="60" data-storm-map-fade>
       <input type="range" min="0" max="100" step="5" value="35" data-storm-map-regions>
     </div>
     <script id="storm-map-layers" type="application/json">${JSON.stringify(payload)}</script>
