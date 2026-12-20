@@ -5,6 +5,10 @@ tests/weather_site/conftest.py — a weather grid run to tell (SNOW-1655, SNOW-1
 of records, and the storms the detector would have found, so the page and
 its services have something real-shaped to read.
 
+``copy_hours_through_feed`` replays every ``GridHourly`` row through the
+``grid-hourly`` data feed (SNOW-1702), as staging's pull does: serialised,
+deleted, then applied, so a payload built before and after can be compared.
+
 ``band_regions`` lays three avalanche regions side by side, one per
 climate band, each a strip of longitude: a point's band comes from the
 region holding it, as in a real run. ``build_run`` places its points in
@@ -21,8 +25,11 @@ from collections.abc import Callable, Sequence
 import pytest
 from django.core.cache import cache
 
+from apps.data_feed.feeds import serialise_grid_hourly
+from apps.data_feed.services.reference import CREATED
+from apps.data_feed.services.storm_grid import apply_grid_hourly, grid_point_index
 from apps.regions.models import MicroRegion
-from apps.weather.models import GridPoint, StormCandidate
+from apps.weather.models import GridHourly, GridPoint, StormCandidate
 from apps.weather.services.climate_bands import INNER, NORTH, SOUTH
 from tests.factories import (
     ForecastRecordFactory,
@@ -150,3 +157,21 @@ def storm(**kwargs: object) -> StormCandidate:
     }
     values.update(kwargs)
     return StormCandidateFactory.create(**values)
+
+
+def copy_hours_through_feed() -> None:
+    """Replace every ``GridHourly`` row with its copy through the feed (SNOW-1702).
+
+    Each row is serialised as production serves it, every row is deleted,
+    and each item is applied as staging's ``pull_reference_data`` applies
+    it. The cache is cleared too, so no payload built before is read back.
+    """
+    items = [
+        serialise_grid_hourly(row)
+        for row in GridHourly.objects.select_related("grid_point")
+    ]
+    GridHourly.objects.all().delete()
+    cache.clear()
+    index = grid_point_index()
+    for item in items:
+        assert apply_grid_hourly(item, commit=True, index=index) == CREATED

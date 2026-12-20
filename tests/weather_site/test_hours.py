@@ -11,7 +11,8 @@ point id, a missing end left out, every axis hour, and its threshold.
 The ``rain`` rings (SNOW-1697): the snow's window judged by the day's own
 rule, 1 mm and a freezing level above the point, rounded as the day's
 record rounds; missing hours; and the 23:00 verdict equal to the day's at
-every point with hours.
+every point with hours. SNOW-1702: the same payload after the rows are
+copied through the ``grid-hourly`` data feed, as staging's are.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from apps.weather_site.services import hours
 from apps.weather_site.services.map_layers import BANDS, DRY_BELOW_CM, band_for
 from apps.weather_site.services.story import load_story, rains
 from tests.factories import ForecastRecordFactory, GridHourlyFactory, GridPointFactory
+from tests.weather_site.conftest import copy_hours_through_feed
 
 RUN = dt.date(2026, 12, 10)
 START = dt.datetime(2026, 12, 10, tzinfo=dt.UTC)
@@ -636,3 +638,60 @@ class TestRainAgreesWithTheDay:
             for point in story_points
         }
         assert "1" in rings.values() and "0" in rings.values()
+
+
+def _by_point(payload: dict[str, object] | None) -> dict[tuple, tuple]:
+    """Return each point's snow, warming and rain, keyed by its coordinates."""
+    assert payload is not None
+    points = payload["points"]
+    assert isinstance(points, list)
+    return {
+        tuple(coords): (
+            payload["snow"][n],  # type: ignore[index]
+            payload["warming"][n],  # type: ignore[index]
+            payload["rain"][n],  # type: ignore[index]
+        )
+        for n, coords in enumerate(points)
+    }
+
+
+@pytest.mark.django_db
+class TestThroughTheFeed:
+    """SNOW-1702: staging's copy of the hours plays the same timeline."""
+
+    def test_snow_warming_and_rain_survive_the_feed(self) -> None:
+        """Every point's series, built from the copy, equals production's."""
+        for n in range(9):
+            point = GridPointFactory.create(
+                latitude=46.0, longitude=round(7.0 + n * 0.1, 4), elevation_m=1800.0
+            )
+            precipitation = _at({30 + n: 0.4 * n + 0.5, 31: 1.2, 80 + n: 2.0})
+            freezing = _at({40: 1500.0}, 1900.0 + 50 * n)
+            snowfall = _at({30 + n: 0.3 * n, 100: 1.5, 101 + n: 0.25})
+            GridHourlyFactory.create(
+                grid_point=point,
+                forecast_on=RUN,
+                hours={
+                    "time": _times(),
+                    "snowfall": snowfall,
+                    "precipitation": precipitation,
+                    "freezing_level_height": freezing,
+                    "temperature_850hpa": _ramp(0.05 * (n + 1), offset=-8.0 + n),
+                    "temperature_2m": [-3.0] * WEEK,
+                    "relative_humidity_700hpa": [80.0] * WEEK,
+                },
+            )
+            _records_for(point, _hour_dicts(precipitation, freezing, snowfall))
+        before = hours.hours_payload(RUN)
+        assert before is not None
+        assert any(any(series) for series in before["snow"])
+        assert any(any(series) for series in before["warming"])
+        assert any("1" in series for series in before["rain"])
+
+        copy_hours_through_feed()
+
+        after = hours.hours_payload(RUN)
+        assert after is not None
+        assert after["times"] == before["times"]
+        assert after["snapshots"] == before["snapshots"]
+        assert _by_point(after) == _by_point(before)

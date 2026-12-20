@@ -12,7 +12,8 @@ timeline under the map on the latest run, and its hours.json. SNOW-1697:
 the rain rings' key line and each dot's ``rain``, with or without hours.
 SNOW-1698: three past days before the run, labelled and muted, openable
 by ``?day=``, with the timeline off on one, their own runs' fronts and no
-extra query per day or front.
+extra query per day or front. SNOW-1702: hours and fronts copied through
+the data feed, as staging's are, play the same timeline.
 """
 
 from __future__ import annotations
@@ -35,7 +36,9 @@ from django.urls import reverse
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
-from apps.weather.models import Front, GridPoint
+from apps.data_feed.feeds import serialise_front
+from apps.data_feed.services.storm_grid import apply_front
+from apps.weather.models import Front, GridHourly, GridPoint
 from apps.weather.services.climate_bands import INNER, SOUTH
 from tests.factories import (
     AccountFactory,
@@ -45,7 +48,12 @@ from tests.factories import (
     MicroRegionFactory,
     UserFactory,
 )
-from tests.weather_site.conftest import RUN, BuildRun, storm
+from tests.weather_site.conftest import (
+    RUN,
+    BuildRun,
+    copy_hours_through_feed,
+    storm,
+)
 
 HOST = "weather.example.test"
 
@@ -1100,6 +1108,59 @@ class TestTimelineOnStagingPath:
         response = client.get("/storms/hours.json?run=2026-12-10")
         assert response.status_code == 200
         assert response.json()["run"] == "2026-12-10"
+
+
+@pytest.mark.django_db
+class TestThroughTheFeed:
+    """SNOW-1702: staging's copy of the hours and fronts plays the timeline."""
+
+    HOURS = "/hours.json?run=2026-12-10"
+    WIND = "/wind.json?run=2026-12-10"
+
+    def test_the_copied_hours_play_the_timeline(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The selected run has its timeline, and both endpoints answer."""
+        _hours_for_every_point()
+        copy_hours_through_feed()
+        assert _timeline(staff.get("/?run=2026-12-10").content.decode())
+        assert staff.get(self.HOURS).status_code == 200
+        assert staff.get(self.WIND).status_code == 200
+
+    def test_under_the_bar_the_page_works_by_day(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Five of six points copied is under 90%: day view, endpoints 404."""
+        _hours_for_every_point()
+        dropped = GridHourly.objects.order_by("pk").first()
+        assert dropped is not None
+        dropped.delete()
+        copy_hours_through_feed()
+        html = staff.get("/").content.decode()
+        assert _timeline(html) is None
+        assert 'data-testid="day-tab"' in html
+        assert staff.get(self.HOURS).status_code == 404
+        assert staff.get(self.WIND).status_code == 404
+
+    def test_a_copied_front_and_an_empty_snapshot_reach_the_timeline(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The front is drawn; its time and an empty one are on the axis."""
+        friday = dt.date(2026, 12, 11)
+        item = serialise_front(_front(6, friday))
+        Front.objects.all().delete()
+        assert apply_front(item, commit=True) == "created"
+        _hours_for_every_point()
+        copy_hours_through_feed()
+        layers = _json_script(staff.get("/").content.decode(), "storm-map-layers")
+        drawn = [
+            (f["properties"]["day"], f["properties"]["hour"])
+            for f in layers["fronts"]["features"]
+        ]
+        assert drawn == [("2026-12-11", "06:00")]
+        snapshots = staff.get(self.HOURS).json()["snapshots"]
+        assert "2026-12-11T06:00:00+00:00" in snapshots
+        assert "2026-12-11T12:00:00+00:00" in snapshots  # no front, still a step
 
 
 def _rain_key(html: str) -> str:
