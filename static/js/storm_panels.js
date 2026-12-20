@@ -87,7 +87,7 @@
   function syncReadouts(doc, root) {
     root.querySelectorAll('output[data-storm-readout]').forEach(function (each) {
       var input = /** @type {HTMLInputElement | null} */ (doc.getElementById(each.getAttribute('for') || ''));
-      if (input) each.textContent = input.value + ' %'; // i18n-allow: a number and its unit, no words
+      if (input) each.textContent = input.value + ' %';
     });
   }
 
