@@ -9,16 +9,21 @@ closed, so storm_map.js, storm_wind.js and storm_air.js find these controls
 on load.
 
 Context: the caller's (layers_title, layers_close, timeline, wind_url,
-air_url, the slider labels).
+air_url, the slider labels, layer_defaults).
+
+layer_defaults (apps/weather_site/tunables.py, SNOW-1713) holds each switch's
+state and each slider's value, set by staff on the admin's Defaults page. A
+reader's saved choices, applied by storm_map.js and storm_wind.js, win over
+them; Reset (storm_panels.js) clears those choices and reloads.
 {% endcomment %}
 {% include "includes/_sheet_header.html" with title=layers_title icon_template="includes/_icon_layers.html" close_action="storm-panel-close" close_label=layers_close title_class="text-lg font-semibold" only %}
 <div class="flex flex-col gap-2" data-testid="storm-map-layers">
     <div class="flex items-center gap-2">
-        {% include "includes/_switch.html" with id="storm-layer-eaws" checked=True only %}
+        {% include "includes/_switch.html" with id="storm-layer-eaws" checked=layer_defaults.eaws only %}
         <label for="storm-layer-eaws" class="text-meta text-text-2">{% trans "EAWS regions" %}</label>
     </div>
     <div class="flex items-center gap-2">
-        {% include "includes/_switch.html" with id="storm-layer-alpine" checked=True only %}
+        {% include "includes/_switch.html" with id="storm-layer-alpine" checked=layer_defaults.alpine only %}
         <label for="storm-layer-alpine" class="text-meta text-text-2">{% trans "Alpine regions" %}</label>
     </div>
     {% if timeline %}
@@ -34,7 +39,7 @@ air_url, the slider labels).
             data-string-unavailable="{{ wind_unavailable }}"
             data-testid="storm-wind"
         >
-            {% include "includes/_switch.html" with id="storm-wind-switch" only %}
+            {% include "includes/_switch.html" with id="storm-wind-switch" checked=layer_defaults.wind only %}
             <label for="storm-wind-switch" class="text-meta text-text-2">{% trans "Wind" %}</label>
             <span
                 class="basis-full text-meta text-text-3"
@@ -53,7 +58,7 @@ air_url, the slider labels).
             data-string-unavailable="{{ air_unavailable }}"
             data-testid="storm-air"
         >
-            {% include "includes/_switch.html" with id="storm-layer-air" checked=True only %}
+            {% include "includes/_switch.html" with id="storm-layer-air" checked=layer_defaults.air only %}
             <label for="storm-layer-air" class="text-meta text-text-2">{% trans "Warmer or colder air" %}</label>
             <span
                 class="basis-full text-meta text-text-3"
@@ -81,7 +86,7 @@ air_url, the slider labels).
                 min="10"
                 max="100"
                 step="5"
-                value="50"
+                value="{{ layer_defaults.wind_strength }}"
                 list="storm-wind-strength-default"
                 disabled
                 aria-label="{% trans 'Strength of the wind particles' %}"
@@ -94,8 +99,10 @@ air_url, the slider labels).
                 class="min-w-9 text-right tabular-nums text-text-1"
                 data-storm-readout
                 data-testid="storm-wind-strength-value"
-            >50 %</output>
-            <datalist id="storm-wind-strength-default"><option value="50"></option></datalist>
+            >{{ layer_defaults.wind_strength }} %</output>
+            <datalist id="storm-wind-strength-default">
+                <option value="{{ layer_defaults.wind_strength }}"></option>
+            </datalist>
         {% endif %}
         {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. #}
         <label for="storm-map-regions">{% trans "Regions" %}</label>
@@ -107,7 +114,7 @@ air_url, the slider labels).
             min="0"
             max="100"
             step="5"
-            value="35"
+            value="{{ layer_defaults.regions }}"
             list="storm-map-regions-default"
             aria-label="{% trans 'Strength of the climate regions' %}"
             data-storm-map-regions
@@ -119,8 +126,8 @@ air_url, the slider labels).
             class="min-w-9 text-right tabular-nums text-text-1"
             data-storm-readout
             data-testid="storm-map-regions-value"
-        >35 %</output>
-        <datalist id="storm-map-regions-default"><option value="35"></option></datalist>
+        >{{ layer_defaults.regions }} %</output>
+        <datalist id="storm-map-regions-default"><option value="{{ layer_defaults.regions }}"></option></datalist>
         {# The map's strength: storm_map.js lays a white veil of 100 minus this over the tiles (Hugo, 12 Dec 2026) and keeps the veil in localStorage. #}
         <label for="storm-map-fade">{% trans "Map" %}</label>
         <span class="text-text-3" aria-hidden="true">{{ faded }}</span>
@@ -131,7 +138,7 @@ air_url, the slider labels).
             min="15"
             max="100"
             step="5"
-            value="60"
+            value="{{ layer_defaults.fade }}"
             list="storm-map-fade-default"
             aria-label="{% trans 'Strength of the map' %}"
             data-storm-map-fade
@@ -143,7 +150,12 @@ air_url, the slider labels).
             class="min-w-9 text-right tabular-nums text-text-1"
             data-storm-readout
             data-testid="storm-map-fade-value"
-        >60 %</output>
-        <datalist id="storm-map-fade-default"><option value="60"></option></datalist>
+        >{{ layer_defaults.fade }} %</output>
+        <datalist id="storm-map-fade-default"><option value="{{ layer_defaults.fade }}"></option></datalist>
+    </div>
+    {# Back to the current defaults: storm_panels.js clears this device's saved Layers choices and reloads (SNOW-1713). As the map's tuning panels. #}
+    <div>
+        {% trans "Reset" as reset_label %}
+        {% include "includes/_button.html" with label=reset_label button_type="button" variant="secondary" size="compact" data_action="storm-layers-reset" only %}
     </div>
 </div>

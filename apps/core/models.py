@@ -26,6 +26,9 @@ Also provides:
   resource (SNOW-1490), held in the database so every process sees it
   whatever cache it has. ``LeaseManager.acquire()`` takes one;
   ``Lease.release()`` gives it up.
+* ``TunableValue`` — a saved override of one tunable's code default
+  (SNOW-1713), set on the admin's "Defaults" page; ``apps.core.tunables``
+  declares the tunables and reads these rows.
 """
 
 from __future__ import annotations
@@ -1065,3 +1068,56 @@ class Lease(BaseModel):
         """
         deleted, _ = Lease.objects.filter(pk=self.pk, token=self.token).delete()
         return bool(deleted)
+
+
+# ---------------------------------------------------------------------------
+# TunableValue
+# ---------------------------------------------------------------------------
+
+
+class TunableValueQuerySet(models.QuerySet["TunableValue"]):
+    """Custom queryset for TunableValue."""
+
+    def under(self, prefix: str) -> TunableValueQuerySet:
+        """Return the overrides whose key starts with ``prefix``."""
+        return self.filter(key__startswith=prefix)
+
+
+class TunableValue(BaseModel):
+    """A saved override of one tunable's code default (SNOW-1713).
+
+    ``apps.core.tunables`` declares each tunable (its key, default and
+    limits) in code; this row holds the value staff set on the admin's
+    "Defaults" page instead. No row means the code default. Rows are
+    written only through ``apps.core.tunables.store``, which checks the
+    value against its tunable and drops the cached overrides.
+    """
+
+    key = models.CharField(
+        max_length=200,
+        unique=True,
+        help_text="The tunable's dotted key, e.g. weather.map.fade.",
+    )
+    value = models.JSONField(
+        help_text=(
+            "The override: true/false or a whole number, within the tunable's limits."
+        ),
+    )
+
+    objects = TunableValueQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        # A lookup table read by key, not a feed: key order, not newest first.
+        ordering = ["key"]
+        verbose_name = "default"
+        verbose_name_plural = "Defaults"
+
+    def to_string(self) -> str:
+        """Return the key and the saved value."""
+        return f"{self.key} = {self.value!r}"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()

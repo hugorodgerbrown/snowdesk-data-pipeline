@@ -4,7 +4,8 @@ tests/core/test_models.py — Tests for the apps.core.models concrete models.
 Covers RequestLog's factory creation, to_string() format, default ordering,
 and the from_request() manager method (end-to-end capture with a patched
 geo_lookup); and Lease (SNOW-1490): acquire() on a free, live and expired
-key, the expired-row race, token-checked release() and the admin.
+key, the expired-row race, token-checked release() and the admin; and
+TunableValue (SNOW-1713): factory, to_string(), key ordering, under().
 """
 
 from __future__ import annotations
@@ -19,8 +20,13 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bulletins.services.geoip import GeoLookup
-from apps.core.models import Lease, RequestLog
-from tests.factories import AccountFactory, LeaseFactory, RequestLogFactory
+from apps.core.models import Lease, RequestLog, TunableValue
+from tests.factories import (
+    AccountFactory,
+    LeaseFactory,
+    RequestLogFactory,
+    TunableValueFactory,
+)
 
 
 @pytest.mark.django_db
@@ -293,3 +299,36 @@ class TestLeaseAdmin:
         delete = reverse("admin:core_lease_delete", args=[lease.pk])
         assert admin_client.post(delete, {"post": "yes"}).status_code == 403
         assert Lease.objects.filter(pk=lease.pk).exists()
+
+
+# ---------------------------------------------------------------------------
+# TunableValue (SNOW-1713)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestTunableValueModel:
+    """The model kit: factory, to_string(), ordering and the queryset."""
+
+    def test_factory_creates_an_override(self) -> None:
+        """TunableValueFactory persists the Map slider override."""
+        row = TunableValueFactory.create()
+        assert row.pk is not None
+        assert (row.key, row.value) == ("weather.map.fade", 75)
+
+    def test_str_delegates_to_to_string(self) -> None:
+        """__str__ is to_string(): the key and the saved value."""
+        row = TunableValueFactory.create(key="weather.map.wind", value=True)
+        assert str(row) == row.to_string() == "weather.map.wind = True"
+
+    def test_ordering_is_by_key(self) -> None:
+        """A lookup table: rows list in key order, not newest first."""
+        later = TunableValueFactory.create(key="b.key", value=1)
+        earlier = TunableValueFactory.create(key="a.key", value=2)
+        assert list(TunableValue.objects.all()) == [earlier, later]
+
+    def test_under_filters_by_key_prefix(self) -> None:
+        """under() keeps the overrides whose key starts with the prefix."""
+        mine = TunableValueFactory.create(key="weather.map.fade", value=70)
+        TunableValueFactory.create(key="map.relief", value=1)
+        assert list(TunableValue.objects.under("weather.map.")) == [mine]

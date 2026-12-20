@@ -38,6 +38,7 @@ Now only the first build after a regions change pays it.
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import math
 from collections.abc import Callable, Iterable
@@ -300,8 +301,11 @@ def _region_layer(name: str, build: Callable[[], dict[str, Any]]) -> dict[str, A
     local = _LOCAL.get(name)
     if local is not None and local[0] == key:
         return local[1]
+    # isoformat, not str(): a datetime's str() holds a space, which a cache
+    # key must not (Django warns: memcached refuses it).
     shared_key = ":".join(
-        str(part) for part in ("weather-map", name, REGION_LAYERS_CACHE_VERSION, *key)
+        part.isoformat() if isinstance(part, dt.datetime) else str(part)
+        for part in ("weather-map", name, REGION_LAYERS_CACHE_VERSION, *key)
     )
     hit = cache.get(shared_key)
     found: dict[str, Any]
