@@ -36,6 +36,7 @@ from apps.weather_site.services.story import (
     prevailing_wind,
     quantile,
     rains,
+    story_cache_key,
     summarise_day,
 )
 from tests.factories import ForecastRecordFactory
@@ -479,6 +480,19 @@ class TestCachedStory:
         assert built == [RUN]
         assert first.run == second.run == RUN
         assert second.snow == first.snow
+
+    def test_the_story_is_cached_under_story_cache_key(
+        self, build_run: BuildRun
+    ) -> None:
+        """SNOW-1711: the key the warm command checks is the one written."""
+        from django.core.cache import cache
+
+        build_run({1: [5.0] * 2})
+        assert cache.get(story_cache_key(RUN)) is None
+        story = cached_story(RUN)
+        hit = cache.get(story_cache_key(RUN))
+        assert isinstance(hit, Story)
+        assert hit.run == story.run == RUN
 
     def test_the_key_is_version_seven(
         self, build_run: BuildRun, monkeypatch: pytest.MonkeyPatch

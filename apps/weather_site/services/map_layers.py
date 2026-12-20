@@ -5,11 +5,12 @@ The storm page draws a MapLibre map on swisstopo's winter basemap
 (SNOW-1665; until then an inline SVG, map_svg.py). This module builds
 what goes on it, as GeoJSON the page embeds with ``json_script``:
 
-- ``dots`` — every grid point on every day of the run, one feature per
-  point and day, carrying the day, its snow band and whether it rains
-  there (``rain``, SNOW-1697: the page rings it). The page filters the
-  dots layer by day, so a day switch fetches nothing. A past day
-  (SNOW-1698) draws only its own points, those with a record that day.
+- ``dots`` — every grid point on every day of the run: each point's
+  position once, then per day its snow, band and whether it rains there
+  (``rain``, SNOW-1697: the page rings it), compact since SNOW-1711. The
+  page rebuilds one feature per point and day and filters the dots layer
+  by day, so a day switch fetches nothing. A past day (SNOW-1698) draws
+  only its own points, those with a record that day.
 - ``borders`` — the EAWS micro-region (L4) borders, always drawn; they
   hold the major and sub-region lines too. They are the same for every
   request, so they are built once per process and rebuilt only when the
@@ -153,24 +154,32 @@ def _round(lon: float, lat: float) -> list[float]:
 
 
 def dots(story: Story) -> dict[str, Any]:
-    """Return every grid point on every shown day as one FeatureCollection.
+    """Return every grid point on every shown day, in a compact form (SNOW-1711).
 
-    Each feature is a Point with ``day`` (ISO date), ``band`` (a token
-    from ``band_for``), ``cm`` (the new snow, 0 with no reading) and
-    ``rain`` (whether the day rains at the point, ``Story.rain``). Within
-    a day the snowier dots come last, so MapLibre draws them on top. A
-    forecast day draws the run's points (``Story.points``); a past day
-    (SNOW-1698) only its own (``Story.past_points``), so a point with no
-    record that day has no dot rather than a dry one.
+    ``{"points": [[lon, lat], ...], "days": {"YYYY-MM-DD": [row, ...]}}``:
+    each drawn point's position once, then per day one row per drawn point,
+    ``[i, cm, band, rain]``: its index into ``points``, the new snow (0 with
+    no reading), its band (a token from ``band_for``) and whether the day
+    rains there (``Story.rain``, as 1 or 0). Within a day the snowier rows
+    come last, so MapLibre draws them on top. A forecast day draws the run's
+    points (``Story.points``); a past day (SNOW-1698) only its own
+    (``Story.past_points``), so a point with no record that day has no dot
+    rather than a dry one.
+
+    The page once carried one GeoJSON feature per point and day: 7,400 of
+    them, 1.3 MB of page at production size. ``storm_map.js``'s
+    ``expandDots`` rebuilds those features from this shape in the browser.
 
     Args:
         story: The run.
 
     Returns:
-        The collection; empty with no points.
+        The compact dots; both parts empty with no points.
 
     """
-    features: list[dict[str, Any]] = []
+    positions: list[list[float]] = []
+    index: dict[int, int] = {}
+    days: dict[str, list[list[Any]]] = {}
     for day in story.shown_days:
         snow = story.snow.get(day, {})
         raining = story.rain.get(day, set())
@@ -179,24 +188,16 @@ def dots(story: Story) -> dict[str, Any]:
             ((snow.get(pk) or 0.0, pk, point) for pk, point in points.items()),
             key=lambda item: (item[0], item[1]),
         )
-        iso = day.isoformat()
+        rows: list[list[Any]] = []
         for cm, pk, point in drawn:
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": {
-                        "type": "Point",
-                        "coordinates": _round(point.longitude, point.latitude),
-                    },
-                    "properties": {
-                        "day": iso,
-                        "band": band_for(snow.get(pk)),
-                        "cm": round(cm, 1),
-                        "rain": pk in raining,
-                    },
-                }
+            if pk not in index:
+                index[pk] = len(positions)
+                positions.append(_round(point.longitude, point.latitude))
+            rows.append(
+                [index[pk], round(cm, 1), band_for(snow.get(pk)), int(pk in raining)]
             )
-    return _collection(features)
+        days[day.isoformat()] = rows
+    return {"points": positions, "days": days}
 
 
 def _rings(geometry: dict[str, Any] | None) -> Iterable[list[list[float]]]:

@@ -10,8 +10,10 @@
  * apps/weather_site/services/map_layers.py:
  *
  *   #storm-map-layers   {dots, bounds, past}: every grid point on every
- *                       day (a feature per point and day, with its `day`,
- *                       `band` and `rain`), the box round the points and
+ *                       day (compact since SNOW-1711: each position once,
+ *                       then per day `[i, cm, band, rain]` rows, which
+ *                       expandDots turns into a feature per point and
+ *                       day), the box round the points and
  *                       the past days (SNOW-1698), as YYYY-MM-DD.
  *   #storm-map-borders  the EAWS micro-region (L4) borders, one collection.
  *   #storm-map-climate-bands  the three climate bands (Northern, Inner and
@@ -144,6 +146,7 @@
  *   LAYER_GROUPS, LAYERS_KEY, SELECTION_FADE
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
+ *   expandDots(compact)          → the page's compact dots as GeoJSON
  *   dayFilter(day)               → the dots layer's filter for a day
  *   dotsPaint(colours)           → the dots layer's paint
  *   ringFilter(day)              → the day's rain ring layers' filter: day and `rain`
@@ -345,6 +348,35 @@
   /** An empty GeoJSON collection, for a payload that lacks a layer. */
   function emptyCollection() {
     return { type: 'FeatureCollection', features: [] };
+  }
+
+  /**
+   * Rebuild the dots' GeoJSON from #storm-map-layers' compact `dots`
+   * (SNOW-1711): `{points: [[lon, lat], …], days: {day: [[i, cm, band,
+   * rain], …]}}`. One Point feature per row, day by day and in row order
+   * (snowier last), with `day`, `band`, `cm` and `rain` properties, as the
+   * page carried them before. A FeatureCollection passes through as it is.
+   *
+   * @param {any} compact The page's `dots`.
+   * @returns {{type: string, features: Array<any>}} The collection; empty
+   *     for anything else.
+   */
+  function expandDots(compact) {
+    if (compact && compact.type === 'FeatureCollection') return compact;
+    if (!compact || !compact.points || !compact.days) return emptyCollection();
+    var points = compact.points;
+    /** @type {Array<any>} */
+    var features = [];
+    Object.keys(compact.days).forEach(function (day) {
+      compact.days[day].forEach(function (/** @type {Array<any>} */ row) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: points[row[0]] },
+          properties: { day: day, band: row[2], cm: row[1], rain: !!row[3] },
+        });
+      });
+    });
+    return { type: 'FeatureCollection', features: features };
   }
 
   /** A bold face the swisstopo glyph server serves. */
@@ -1088,6 +1120,7 @@
     var layers = readJson(doc, 'storm-map-layers');
     var maplibre = /** @type {any} */ (self).maplibregl;
     if (!root || !canvas || !layers || !maplibre) return null;
+    layers.dots = expandDots(layers.dots);
     var style = root.getAttribute('data-style-url') || '';
     var bounds = layers.bounds;
     var borders = readJson(doc, 'storm-map-borders');
@@ -1235,6 +1268,7 @@
     readJson: readJson,
     readColours: readColours,
     dayFilter: dayFilter,
+    expandDots: expandDots,
     dotsPaint: dotsPaint,
     ringFilter: ringFilter,
     ringPaint: ringPaint,

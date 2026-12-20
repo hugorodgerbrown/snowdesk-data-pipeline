@@ -51,9 +51,12 @@ function dot(day, coords, cm, band = 'snow-3') {
 }
 
 const LAYERS = {
+  // The page's compact dots (SNOW-1711): A and B once, two rows a day.
   dots: {
-    type: 'FeatureCollection',
-    features: [PAST, ...DAYS].flatMap((day, n) => [dot(day, A, 10 + n), dot(day, B, 0.4, 'snow-dry')]),
+    points: [A, B],
+    days: Object.fromEntries(
+      [PAST, ...DAYS].map((day, n) => [day, [[0, 10 + n, 'snow-3', 0], [1, 0.4, 'snow-dry', 0]]]),
+    ),
   },
   bounds: [[7.5, 46.1], [10.2, 47.2]],
   past: [PAST],

@@ -41,6 +41,7 @@ from apps.weather.models import GridHourly
 from apps.weather.services.front_detection import smooth
 from apps.weather.services.storm_detection import grid_adjacency, load_grid
 from apps.weather_site.services.hours import _aligned_or_none, _coverage, time_axis
+from apps.weather_site.services.json_body import JsonBody, cached_body
 from apps.weather_site.services.map_layers import COORD_DECIMALS
 
 logger = logging.getLogger(__name__)
@@ -164,6 +165,35 @@ def build_payload(run: dt.date) -> dict[str, Any]:
     }
 
 
+def cache_key(run: dt.date) -> str | None:
+    """Return the cache key of the run's air payload, or None.
+
+    The key holds the run, its ``GridHourly`` row count and newest change,
+    so a fetch that rewrites a point's hours changes it (SNOW-1711 split it
+    out, so ``warm_weather_caches`` can tell a hit from a miss).
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        The key; None when fewer than ``COMPLETE_SHARE`` of the grid's
+        points hold this run's hours.
+
+    """
+    covered = _coverage(run)
+    if covered is None:
+        return None
+    count, latest = covered
+    return ":".join(
+        (
+            CACHE_VERSION,
+            run.isoformat(),
+            str(count),
+            latest.isoformat() if latest else "none",
+        )
+    )
+
+
 def air_payload(run: dt.date) -> dict[str, Any] | None:
     """Return the run's hour-by-hour air change for the wash, or None.
 
@@ -176,22 +206,30 @@ def air_payload(run: dt.date) -> dict[str, Any] | None:
         the grid's points hold this run's hours.
 
     """
-    covered = _coverage(run)
-    if covered is None:
+    key = cache_key(run)
+    if key is None:
         return None
-    count, latest = covered
-    key = ":".join(
-        (
-            CACHE_VERSION,
-            run.isoformat(),
-            str(count),
-            latest.isoformat() if latest else "none",
-        )
-    )
     hit = cache.get(key)
     if isinstance(hit, dict):
         return hit
     payload = build_payload(run)
     cache.set(key, payload, AIR_CACHE_SECONDS)
-    logger.debug("Built weather air for run %s: %d points", run, count)
+    logger.debug("Built weather air for run %s", run)
     return payload
+
+
+def air_body(run: dt.date) -> JsonBody | None:
+    """Return the run's air payload encoded for ``air.json``, or None.
+
+    Args:
+        run: The run's UTC day.
+
+    Returns:
+        The gzipped JSON and its ETag, encoded once per key (SNOW-1711);
+        None when the run is not covered.
+
+    """
+    key = cache_key(run)
+    if key is None:
+        return None
+    return cached_body(key, lambda: air_payload(run), AIR_CACHE_SECONDS)

@@ -59,9 +59,9 @@ def test_build_scheduler_returns_blocking_scheduler(
     assert isinstance(scheduler, BlockingScheduler)
 
 
-def test_scheduler_has_exactly_twenty_two_jobs(scheduler: BlockingScheduler) -> None:
-    """The scheduler has exactly twenty-two registered jobs."""
-    assert len(scheduler.get_jobs()) == 22
+def test_scheduler_has_exactly_twenty_three_jobs(scheduler: BlockingScheduler) -> None:
+    """The scheduler has exactly twenty-three registered jobs."""
+    assert len(scheduler.get_jobs()) == 23
 
 
 def test_job_ids(jobs: dict) -> None:
@@ -85,6 +85,7 @@ def test_job_ids(jobs: dict) -> None:
         "fetch_storm_grid",
         "detect_storms",
         "detect_fronts",
+        "warm_weather_caches",
         "check_ingest",
         "prepare_social_briefing",
         "publish_social_briefing",
@@ -411,6 +412,21 @@ def test_detect_fronts_commits() -> None:
     mock_cc.assert_called_once_with("detect_fronts", "--commit")
 
 
+def test_warm_weather_caches_runs_hourly_at_twenty_five_past(jobs: dict) -> None:
+    """:25 every hour — within the hour of new grid data or a release (SNOW-1711)."""
+    trigger = jobs["warm_weather_caches"].trigger
+    assert str(_get_field(trigger, "hour")) == "*"
+    assert str(_get_field(trigger, "minute")) == "25"
+    assert str(trigger.timezone) == "UTC"
+
+
+def test_warm_weather_caches_commits() -> None:
+    """The scheduled warm builds with --commit."""
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
+        schedule_module._run_warm_weather_caches()
+    mock_cc.assert_called_once_with("warm_weather_caches", "--commit")
+
+
 def test_reconcile_slope_samples_runs_the_trip_pass_after_a_route_failure() -> None:
     """A failed route pass must not skip trips; its error still surfaces."""
     from django.core.management.base import CommandError
@@ -594,6 +610,7 @@ def test_import_rest_zones_commits() -> None:
         "fetch_storm_grid",
         "detect_storms",
         "detect_fronts",
+        "warm_weather_caches",
         "check_ingest",
         "prepare_social_briefing",
         "publish_social_briefing",

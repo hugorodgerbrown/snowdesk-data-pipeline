@@ -321,7 +321,7 @@
     var title = doc.getElementById('storm-point-title');
     var layers = readJson(doc, 'storm-map-layers');
     /** @type {Array<any>} */
-    var dayDots = (layers && layers.dots && layers.dots.features) || [];
+    var dayDots = layers ? core.expandDots(layers.dots).features : [];
     var dotLayers = [core.LAYERS.dots, core.LAYERS.dotsHour];
 
     var hourly = false;
