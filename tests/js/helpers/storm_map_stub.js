@@ -5,14 +5,27 @@
  * only collects ``tests/js/<any depth>/test_*.js``.
  *
  *   fakeMaplibre()  → {made, ns}: `ns` is a maplibregl namespace whose Map
- *                     records its options, controls, sources, layers,
- *                     layout properties, filters and camera calls, and
- *                     fires its handlers on `fire(event)`; `made.maps`
- *                     lists every map built.
- *   renderStormMap(doc, {days, shown}) → writes the day tabs, the run
- *                     arrows, each day's wind line, the map root with its
- *                     arrow overlay and reset button, the border boxes and
- *                     both json_script payloads, as _weather_map.html does.
+ *                     records its options, controls, sources (whose
+ *                     `getSource(id).setData` replaces the data), layers,
+ *                     layout properties, filters, images (`addImage`,
+ *                     `hasImage`; SNOW-1696) and camera calls, and fires
+ *                     its handlers on `fire(event)`; `reloadStyle()` drops
+ *                     every source, layer, layout property, filter and
+ *                     image, as a new style does, then fires style.load;
+ *                     `made.maps` lists every map built. For the wind's
+ *                     canvas (SNOW-1695): `project([lon, lat])` is a plain
+ *                     linear projection, 100 px a degree, and `getBounds()`
+ *                     returns `view` (BOUNDS until a test sets it) with
+ *                     getWest/South/East/North.
+ *   renderStormMap(doc, {days, shown, layers, climate, past}) → writes the day
+ *                     tabs, the run arrows, each day's wind line, the map
+ *                     root with its arrow overlay and reset button, the
+ *                     border boxes and the json_script payloads (a cold
+ *                     front per day among the layers; a northern band's
+ *                     area and label as the climate bands, none when
+ *                     `climate` is null), as _weather_map.html does. The
+ *                     `past` days (SNOW-1698), among `days`, get data-past
+ *                     tabs and the layers' `past` list.
  */
 
 /** The box round the drawn points, as map_layers.bounds gives it. */
@@ -20,6 +33,26 @@ export const BOUNDS = [
   [7.5, 46.1],
   [10.2, 47.2],
 ];
+
+/** One climate band's area and label, as map_layers.climate_bands gives them. */
+export const CLIMATE = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[7.5, 46.5], [8.5, 46.5], [8.5, 47], [7.5, 47], [7.5, 46.5]]]],
+      },
+      properties: { band: 'north', name: 'Northern Alps', kind: 'area' },
+    },
+    {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [8, 46.75] },
+      properties: { band: 'north', name: 'Northern Alps', kind: 'label' },
+    },
+  ],
+};
 
 /** The camera calls a day switch must not make. */
 export const CAMERA_CALLS = ['jumpTo', 'easeTo', 'flyTo', 'fitBounds', 'setCenter', 'setZoom'];
@@ -42,6 +75,8 @@ export function fakeMaplibre() {
       this.filters = {};
       this.camera = [];
       this.styleLayers = [];
+      this.images = {};
+      this.view = { west: BOUNDS[0][0], south: BOUNDS[0][1], east: BOUNDS[1][0], north: BOUNDS[1][1] };
       this.touchZoomRotate = { disableRotation: () => (this.touchRotation = false) };
       this.keyboard = { disableRotation: () => (this.keyRotation = false) };
       for (const name of CAMERA_CALLS) {
@@ -51,6 +86,18 @@ export function fakeMaplibre() {
     }
     getContainer() {
       return this.options.container;
+    }
+    project([lon, lat]) {
+      return { x: (lon - 7) * 100, y: (48 - lat) * 100 };
+    }
+    getBounds() {
+      const view = this.view;
+      return {
+        getWest: () => view.west,
+        getSouth: () => view.south,
+        getEast: () => view.east,
+        getNorth: () => view.north,
+      };
     }
     on(event, handler) {
       (this.handlers[event] = this.handlers[event] || []).push(handler);
@@ -66,6 +113,10 @@ export function fakeMaplibre() {
     }
     addSource(id, source) {
       this.sources[id] = source;
+    }
+    getSource(id) {
+      const source = this.sources[id];
+      return source && { setData: (data) => (source.data = data) };
     }
     addLayer(layer, beforeId) {
       const at = beforeId ? this.layers.findIndex((each) => each.id === beforeId) : -1;
@@ -94,6 +145,21 @@ export function fakeMaplibre() {
     setPaintProperty(id, name, value) {
       this.getLayer(id).paint[name] = value;
     }
+    addImage(name, image, options) {
+      if (this.images[name]) throw new Error(`An image named ${name} already exists.`);
+      this.images[name] = { image, options };
+    }
+    hasImage(name) {
+      return Boolean(this.images[name]);
+    }
+    reloadStyle() {
+      this.layers = [];
+      this.sources = {};
+      this.layout = {};
+      this.filters = {};
+      this.images = {};
+      this.fire('style.load');
+    }
   }
   class FakeNavigationControl {
     constructor(options) {
@@ -107,9 +173,9 @@ export function fakeMaplibre() {
  * Write the storm page's map markup into `doc`.
  *
  * @param {Document} doc
- * @param {{days: string[], shown: string, layers?: any}} options
+ * @param {{days: string[], shown: string, layers?: any, climate?: any, past?: string[]}} options
  */
-export function renderStormMap(doc, { days, shown, layers }) {
+export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, past = [] }) {
   const payload = layers || {
     dots: {
       type: 'FeatureCollection',
@@ -120,13 +186,23 @@ export function renderStormMap(doc, { days, shown, layers }) {
       })),
     },
     outlines: { type: 'FeatureCollection', features: [] },
+    fronts: {
+      type: 'FeatureCollection',
+      features: days.map((day) => ({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: [[8, 47], [8.4, 46.5]] },
+        properties: { day, kind: 'cold', hour: '12:00', order: 0, oriented: true, opacity: 1 },
+      })),
+    },
     bounds: BOUNDS,
+    past,
   };
   const borders = { type: 'FeatureCollection', features: [] };
   const tabs = days
     .map(
       (day) => `<a href="/?run=2026-12-10&day=${day}" data-day-link="${day}"
-         data-testid="day-tab" ${day === shown ? 'aria-current="date"' : ''}>${day}</a>`,
+         data-testid="day-tab" ${day === shown ? 'aria-current="date"' : ''}
+         ${past.includes(day) ? 'data-past' : ''}>${day}</a>`,
     )
     .join('');
   const winds = days
@@ -152,7 +228,13 @@ export function renderStormMap(doc, { days, shown, layers }) {
       <svg data-testid="wind-overlay">${arrows}</svg>
       <button type="button" data-storm-map-reset></button>
       <input type="range" min="0" max="85" step="5" value="40" data-storm-map-fade>
+      <input type="range" min="0" max="100" step="5" value="35" data-storm-map-regions>
     </div>
     <script id="storm-map-layers" type="application/json">${JSON.stringify(payload)}</script>
-    <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>`;
+    <script id="storm-map-borders" type="application/json">${JSON.stringify(borders)}</script>
+    ${
+      climate === null
+        ? ''
+        : `<script id="storm-map-climate-bands" type="application/json">${JSON.stringify(climate)}</script>`
+    }`;
 }

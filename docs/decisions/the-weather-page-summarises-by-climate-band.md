@@ -17,6 +17,15 @@ not by country. It shows three cards, always in this order: Northern Alps,
 Inner Alps and Southern Alps. Each card's day lines count only the grid
 points in that band, whichever country they are in.
 
+**Update (Hugo, 18 Dec 2026).** The three cards are retired for one
+snowfall table under the map: a row per band, in the same order, and a
+column per day, each cell the band's snow as a weather symbol (none,
+light, moderate, heavy), never a number (`services/snowfall.py`,
+`_snowfall_table.html`). The cards' lead paragraph, day lines and
+warm-up sentence went with them. The word the reader sees for a storm is
+now "Snow alert"; the code keeps its storm names. The bands, their order
+and the mapping below are unchanged.
+
 - **Every avalanche region is in exactly one band.** The mapping is a
   table from region-code prefix to band in
   `apps/weather/services/climate_bands.py`, and the longest prefix wins.

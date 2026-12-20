@@ -2,19 +2,38 @@
 apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
 
 * ``weather_page`` — the page: a heading for the map's day, the map on
-  that day and a card per climate band, Northern, Inner and Southern Alps,
-  telling its week (SNOW-1690). Each day's heading, wind line and storm
-  outlines follow the day shown (Hugo, 18 Dec 2026), and the forecast-run
-  arrows sit in a staff line at the foot. ``?run=`` picks a run (default:
-  the latest complete one) and ``?day=`` the map's day (default: the first
-  storm day, else tomorrow).
+  that day and, under it, the week's snowfall by climate band, Northern,
+  Inner and Southern Alps, and day, as snow symbols (``services/snowfall.py``;
+  Hugo, 18 Dec 2026, retiring SNOW-1690's band cards). Each day's heading,
+  wind line and storm outlines follow the day shown (Hugo, 18 Dec 2026),
+  and the forecast-run arrows sit in a staff line at the foot. ``?run=``
+  picks a run (default: the latest complete one) and ``?day=`` the map's
+  day (default: the first storm day, else tomorrow). Before the run's
+  days come up to three past days (SNOW-1698), each told by its own last
+  forecast, headed "What happened, per the model" and muted, with its own
+  run's fronts; ``?day=`` may name one, and on one the timeline is off.
   Every day of the run is in the page at once, so ``static/js/storm_days.js``
   switches days with no request (SNOW-1661). The map is MapLibre on the
   swisstopo winter basemap (SNOW-1665), drawn by ``static/js/storm_map.js``
   from the GeoJSON ``services/map_layers.py`` builds, with the winter
   style carried past the Swiss border as the GPX Explorer does
   (``apps.public.map_shared.beyond_switzerland_context``). Each day link's
-  ``href`` is the full page for that day.
+  ``href`` is the full page for that day. The fronts ``detect_fronts``
+  stored for the run (SNOW-1676) are drawn as lines and summed up under
+  each day's heading, both marked Beta: they are a first sketch, read in
+  one query on every request beside the cached story.
+  Under the map, on the latest complete run only, and only while at least
+  90% of grid points hold its hours, a timeline plays the week hour by
+  hour (SNOW-1693); ``static/js/storm_timeline.js`` fetches
+  its hours from ``weather_hours`` the first time it is used.
+* ``weather_hours`` — the timeline's JSON (``services/hours.py``): each
+  grid point's rolling 24-hour snowfall at every hour of the run, gzipped.
+  404 unless ``?run=`` is still the latest complete run and enough points
+  hold its hours, so a page left open past a newer run falls back to days.
+* ``weather_wind`` — the Wind switch's JSON (``services/wind.py``,
+  SNOW-1695): each grid point's 700 hPa wind as u/v at every hour of the
+  run, gzipped, fetched by ``static/js/storm_wind.js`` only when the switch
+  is first turned on. Guarded as ``weather_hours`` is.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff only: anyone else gets the not-found page, so the page does not
@@ -28,14 +47,19 @@ import logging
 from typing import Any
 
 from django.conf import settings
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.formats import date_format
+from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
 from apps.public.map_shared import beyond_switzerland_context
-from apps.weather_site.services import map_layers, narrative
-from apps.weather_site.services.story import Story, cached_story
+from apps.weather.models import Front
+from apps.weather_site.services import map_layers, narrative, snowfall
+from apps.weather_site.services.hours import hours_payload, is_covered
+from apps.weather_site.services.story import Story, cached_story, latest_complete_run
+from apps.weather_site.services.wind import wind_payload
 
 logger = logging.getLogger(__name__)
 
@@ -72,31 +96,79 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
         return None
 
 
-def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
-    """Return the map's template context: every day of the run, one selected.
+def _run_fronts(story: Story) -> list[Front]:
+    """Return the run's fronts and the past days' own, only the fields the page reads.
+
+    One query reads the run's snapshots and those of each past day's own
+    run (SNOW-1698). A past run's front is kept only on its own day
+    (``map_layers.own_day_fronts``): what that day's last forecast showed.
+    Its fronts valid on later days are the run's to tell, so they are
+    dropped from the map and the heading alike.
+
+    Args:
+        story: The run.
+
+    Returns:
+        The front snapshots; none without a run.
+
+    """
+    if story.run is None:
+        return []
+    rows = (
+        Front.objects.filter(forecast_on__in=[story.run, *story.past])
+        .only("forecast_on", "valid_to", "kind", "points", "mean_direction_deg")
+        .order_by("valid_to", "kind")
+    )
+    return map_layers.own_day_fronts(rows, story.run)
+
+
+def _map_context(
+    story: Story, day: dt.date | None, *, latest: bool = False
+) -> dict[str, Any]:
+    """Return the map's template context: every shown day, one selected.
 
     Args:
         story: The run.
         day: The day the map opens on.
+        latest: Whether the run is the latest complete one and enough
+            grid points hold its hours, the only run the timeline plays
+            (SNOW-1693).
 
     Returns:
-        The map's GeoJSON under ``map_layers`` (dots and storm outlines
-        for every day, and the bounds) and ``map_borders``, the winter
-        style's URL, the legend, and one entry per day under ``map_days``
-        with its title, wind and wind arrows.
+        The map's GeoJSON under ``map_layers`` (dots, storm outlines and
+        fronts for every day, and the bounds), ``map_borders`` and
+        ``map_climate_bands`` (not per day), the winter style's URL, the
+        legend with the climate bands' key, and one entry per shown day
+        under ``map_days`` with its title, wind, wind arrows, fronts and
+        ``past`` (a day before the run, SNOW-1698; ``map_layers["past"]``
+        lists them for the scripts); and
+        the timeline's ``timeline`` (whether to show it), ``hours_url``
+        (its JSON, for this run), ``band_scale`` (the bands' thresholds,
+        for its script), ``timeline_days`` (each day's label, by ISO
+        date), ``timeline_last`` (its last hour's index) and
+        ``timeline_hour`` (the shown day's 23:00, where it opens) and
+        ``timeline_past`` (the page opens on a past day, off its axis); and
+        ``wind_url``, the Wind switch's JSON for this run (SNOW-1695),
+        empty unless the timeline is shown.
 
     """
+    fronts = _run_fronts(story)
+    shown_days = story.shown_days
+    past = set(story.past)
+    front_days = map_layers.front_days(fronts, shown_days)
     map_days = []
-    for each in story.days:
+    for each in shown_days:
         wind = story.wind.get(each)
         map_days.append(
             {
                 "day": each,
-                "storm": bool(story.storms_on(each)),
+                "past": each in past,
+                "storm": each not in past and bool(story.storms_on(each)),
                 "selected": each == day,
                 "title": narrative.day_title(story, each),
                 "wind": wind,
                 "wind_arrows": map_layers.wind_arrows(wind),
+                "fronts": front_days.get(each, []),
             }
         )
     return {
@@ -106,20 +178,42 @@ def _map_context(story: Story, day: dt.date | None) -> dict[str, Any]:
         "map_layers": {
             "dots": map_layers.dots(story),
             "outlines": map_layers.outlines(story.region_days),
+            "fronts": map_layers.fronts(fronts, shown_days),
             "bounds": map_layers.bounds(story),
+            "past": [each.isoformat() for each in story.past],
         },
         "map_borders": map_layers.borders(),
+        "map_climate_bands": map_layers.climate_bands(),
+        "climate_key": map_layers.CLIMATE_KEY,
         "map_style_url": settings.BASEMAP_STYLES["swisstopo_winter"],
         "page_url": reverse("weather_page"),
         "bands": map_layers.BANDS,
         "dry_fill": map_layers.DRY_FILL,
+        "timeline": latest and story.run is not None,
+        "hours_url": (
+            f"{reverse('weather_hours')}?run={story.run.isoformat()}"
+            if story.run
+            else ""
+        ),
+        "band_scale": map_layers.band_scale(),
+        "timeline_days": {
+            each.isoformat(): date_format(each, "D j M") for each in story.days
+        },
+        "timeline_last": len(story.days) * 24 - 1,
+        "timeline_hour": (story.days.index(day) * 24 + 23 if day in story.days else 23),
+        "timeline_past": day in past,
+        "wind_url": (
+            f"{reverse('weather_wind')}?run={story.run.isoformat()}"
+            if latest and story.run
+            else ""
+        ),
     }
 
 
 def _day_for(story: Story, request: HttpRequest) -> dt.date | None:
-    """Return the map's day: the one asked for if in the run, else the opening day."""
+    """Return the map's day: the one asked for if shown (past too), else the opening."""
     day = _date(request, "day")
-    if day is not None and day in story.days:
+    if day is not None and day in story.shown_days:
         return day
     return story.opening_day()
 
@@ -139,25 +233,82 @@ def weather_page(request: HttpRequest) -> HttpResponse:
 
     """
     _require_staff(request)
-    story = cached_story(_date(request, "run"))
+    asked = _date(request, "run")
+    story = cached_story(asked)
     day = _day_for(story, request)
     title = narrative.day_title(story, day) if day else None
-    cards = [
-        {
-            "story": band,
-            "lead": narrative.lead(band),
-            "lines": narrative.day_lines(band),
-        }
-        for band in story.bands
-    ]
+    # With no ?run= the story is the latest complete run already; an asked
+    # run is compared, so an older one, or the latest asked by name, is told
+    # apart without a second read on the common path.
+    latest = asked is None or (
+        story.run is not None and story.run == latest_complete_run()
+    )
+    # The timeline is not offered on a run too few points hold the hours of.
+    latest = latest and story.run is not None and is_covered(story.run)
     context = {
         "story": story,
         "title": title,
-        "cards": cards,
-        **_map_context(story, day),
+        "snowfall": snowfall.table(story, day),
+        **_map_context(story, day, latest=latest),
         **beyond_switzerland_context(request),
     }
     return render(request, "weather_site/weather_page.html", context)
+
+
+@gzip_page
+@require_GET
+def weather_hours(request: HttpRequest) -> JsonResponse:
+    """Serve the latest complete run's hour-by-hour snow, for the timeline.
+
+    Args:
+        request: The incoming request; ``?run=`` names the page's run.
+
+    Returns:
+        The ``services/hours.py`` payload as JSON, gzipped when the client
+        accepts it.
+
+    Raises:
+        Http404: The reader is not staff; ``?run=`` is missing or not a
+            date; the run is no longer the latest complete one; or too few
+            grid points hold its hours.
+
+    """
+    _require_staff(request)
+    run = _date(request, "run")
+    if run is None or run != latest_complete_run():
+        raise Http404
+    payload = hours_payload(run)
+    if payload is None:
+        raise Http404
+    return JsonResponse(payload)
+
+
+@gzip_page
+@require_GET
+def weather_wind(request: HttpRequest) -> JsonResponse:
+    """Serve the latest complete run's hour-by-hour wind, for the Wind switch.
+
+    Args:
+        request: The incoming request; ``?run=`` names the page's run.
+
+    Returns:
+        The ``services/wind.py`` payload as JSON, gzipped when the client
+        accepts it.
+
+    Raises:
+        Http404: The reader is not staff; ``?run=`` is missing or not a
+            date; the run is no longer the latest complete one; or too few
+            grid points hold its hours.
+
+    """
+    _require_staff(request)
+    run = _date(request, "run")
+    if run is None or run != latest_complete_run():
+        raise Http404
+    payload = wind_payload(run)
+    if payload is None:
+        raise Http404
+    return JsonResponse(payload)
 
 
 def robots(request: HttpRequest) -> HttpResponse:

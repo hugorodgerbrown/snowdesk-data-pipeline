@@ -676,6 +676,15 @@ interface Window {
   pwaStormMapCore: any;
   /** SNOW-1665: the storm page's MapLibre map, for the browser test and the console. */
   pwaStormMap?: any;
+  /** SNOW-1693: static/js/storm_days.js — show(day, {push}) shows a day, as a day tab does. */
+  pwaStormDays: {
+    SHOWN_EVENT: string;
+    show(day: string, options?: { push?: boolean }): boolean;
+  };
+  /** SNOW-1693: static/js/storm_timeline.js — the weather map's hour-by-hour timeline. */
+  pwaStormTimeline: any;
+  /** SNOW-1695: static/js/storm_wind.js — the weather map's wind as moving particles. */
+  pwaStormWind: any;
   /** static/js/row_rename_commit.js — commit a panel row's inline rename. */
   pwaRowRenameCommit: {
     handleClick(event: Event, options: {

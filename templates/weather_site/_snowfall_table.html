@@ -1,0 +1,171 @@
+{% comment %}
+templates/weather_site/_snowfall_table.html — the run's snowfall by climate band and day (Hugo, 18 Dec 2026).
+
+Replaces the three band cards. One card holds the table twice: from sm up
+the days run across and each cell names its level under its symbol
+(mockup option B); on a phone the days run down, the bands across by
+their short names, and a snow-alert day carries the "Snow alert" chip
+(option C). Tailwind's sm breakpoint shows one and hides the other. Each
+cell is a level from services/snowfall.py, drawn by _snow_level.html:
+never a number.
+
+The shown day's column (B) or row (C) is shaded: every cell of a day
+carries data-day-cell, the shown day's also data-shown, and
+static/js/storm_days.js moves data-shown when the day switches. Each day
+heading links to the full page for that day ([data-day-link]), so a click
+switches the map as a day tab does. In B the heading carries the
+snow-alert day bar the day tabs show.
+
+Past days (SNOW-1698) lead the table: each past day's heading and cells
+carry data-past and are muted (opacity), so the boundary between what the
+model said happened and the forecast shows at a glance; a past day is
+never a snow-alert day.
+
+Context: snowfall (snowfall.SnowfallTable), map_run, page_url.
+{% endcomment %}
+{% load i18n weather_icons %}
+<section class="bg-card rounded-card border border-border p-5" data-testid="snowfall-card">
+    <h2 class="text-lg font-semibold">{% trans "Snowfall by day" %}</h2>
+    <div class="hidden sm:block mt-3 overflow-x-auto">
+        <table class="w-full border-collapse" data-testid="snowfall-table">
+            <thead>
+                <tr class="border-b border-border">
+                    <th scope="col">
+                        <span class="sr-only">{% trans "Region" %}</span>
+                    </th>
+                    {% for each in snowfall.days %}
+                        <th
+                            scope="col"
+                            class="px-1 py-2 font-normal text-text-2 data-shown:bg-accent-tint data-shown:text-text-1 data-past:opacity-60"
+                            data-day-cell="{{ each.day|date:'Y-m-d' }}"
+                            {% if each.selected %}data-shown{% endif %}
+                            {% if each.past %}data-past{% endif %}
+                        >
+                            <a
+                                href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ each.day|date:'Y-m-d' }}"
+                                data-day-link="{{ each.day|date:'Y-m-d' }}"
+                                class="flex flex-col items-center hover:text-text-1"
+                                data-testid="snowfall-day"
+                            >
+                                <span>{{ each.day|date:"D j" }}</span>
+                                <span
+                                    class="h-1 w-6 mt-1 rounded-pill {% if each.alert %}bg-status-info-text{% endif %}"
+                                    {% if each.alert %}data-testid="snowfall-alert-day"{% endif %}
+                                ></span>
+                            </a>
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in snowfall.rows %}
+                    <tr class="border-b border-border" data-testid="snowfall-row" data-band="{{ row.band }}">
+                        <th scope="row" class="py-3 pr-3 text-left font-semibold whitespace-nowrap">{{ row.name }}</th>
+                        {% for cell in row.cells %}
+                            <td
+                                class="px-1 py-2 text-center data-shown:bg-accent-tint data-past:opacity-60"
+                                data-day-cell="{{ cell.day|date:'Y-m-d' }}"
+                                {% if cell.day == map_day %}data-shown{% endif %}
+                                {% if cell.past %}data-past{% endif %}
+                            >
+                                {% include "weather_site/_snow_level.html" with level=cell.level icon=cell.icon word=True only %}
+                            </td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="sm:hidden mt-3">
+        <table class="w-full border-collapse" data-testid="snowfall-table-phone">
+            <thead>
+                <tr class="border-b border-border">
+                    <th scope="col">
+                        <span class="sr-only">{% trans "Day" %}</span>
+                    </th>
+                    {% for row in snowfall.rows %}
+                        <th scope="col" class="px-1 py-2 font-normal text-text-2" abbr="{{ row.name }}">
+                            {{ row.short }}
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% trans "Snow alert" as alert %}
+                {% for each in snowfall.days %}
+                    <tr class="border-b border-border" data-testid="snowfall-phone-row">
+                        <th
+                            scope="row"
+                            class="py-2 pl-2 text-left font-semibold data-shown:bg-accent-tint data-past:opacity-60"
+                            data-day-cell="{{ each.day|date:'Y-m-d' }}"
+                            {% if each.selected %}data-shown{% endif %}
+                            {% if each.past %}data-past{% endif %}
+                        >
+                            <a
+                                href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ each.day|date:'Y-m-d' }}"
+                                data-day-link="{{ each.day|date:'Y-m-d' }}"
+                                class="flex flex-col items-start gap-1"
+                                data-testid="snowfall-phone-day"
+                            >
+                                <span>{{ each.day|date:"D j" }}</span>
+                                {% if each.alert %}
+                                    {% include "includes/_chip.html" with text=alert data_testid="snowfall-alert-chip" only %}
+                                {% endif %}
+                            </a>
+                        </th>
+                        {% for cell in each.cells %}
+                            <td
+                                class="px-1 py-2 text-center data-shown:bg-accent-tint data-past:opacity-60"
+                                data-day-cell="{{ cell.day|date:'Y-m-d' }}"
+                                {% if each.selected %}data-shown{% endif %}
+                                {% if each.past %}data-past{% endif %}
+                            >
+                                {% include "weather_site/_snow_level.html" with level=cell.level icon=cell.icon word=False only %}
+                            </td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <ul class="flex flex-wrap gap-x-4 gap-y-1 pt-3 text-meta text-text-3" data-testid="snowfall-key">
+        <li class="flex items-center gap-1">
+            <span aria-hidden="true">·</span>
+            {% trans "no snow" %}
+        </li>
+        <li class="flex items-center gap-1">
+            <img
+                src="{% weather_icon_url 'light_snow.svg' %}"
+                alt=""
+                width="20"
+                height="20"
+                class="{% weather_icon_class %} size-5"
+            >
+            {% blocktrans with low=snowfall.light_cm|floatformat:"0" high=snowfall.moderate_cm|floatformat:"0" %}Light ({{ low }}–{{ high }} cm){% endblocktrans %}
+        </li>
+        <li class="flex items-center gap-1">
+            <img
+                src="{% weather_icon_url 'moderate_snow.svg' %}"
+                alt=""
+                width="20"
+                height="20"
+                class="{% weather_icon_class %} size-5"
+            >
+            {% blocktrans with low=snowfall.moderate_cm|floatformat:"0" high=snowfall.heavy_cm|floatformat:"0" %}Moderate ({{ low }}–{{ high }} cm){% endblocktrans %}
+        </li>
+        <li class="flex items-center gap-1">
+            <img
+                src="{% weather_icon_url 'heavy_snow.svg' %}"
+                alt=""
+                width="20"
+                height="20"
+                class="{% weather_icon_class %} size-5"
+            >
+            {% blocktrans with low=snowfall.heavy_cm|floatformat:"0" %}Heavy ({{ low }} cm or more){% endblocktrans %}
+        </li>
+        <li class="flex items-center gap-1">
+            <span class="h-1 w-4 rounded-pill bg-status-info-text" aria-hidden="true"></span>
+            {% trans "snow alert day" %}
+        </li>
+    </ul>
+</section>

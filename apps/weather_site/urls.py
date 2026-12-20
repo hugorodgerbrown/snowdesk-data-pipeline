@@ -7,6 +7,10 @@ main site's URL names do not exist here, and the page's templates resolve
 none of them. django-csp-plus's report endpoint is repeated because its
 header middleware reverses it on every response.
 
+``hours.json`` is the timeline's hour-by-hour snow (SNOW-1693), in
+``page_patterns`` so it is reversed for the host and for ``/storms/`` alike;
+``wind.json`` beside it is the Wind switch's 700 hPa wind (SNOW-1695).
+
 ``page_patterns`` are also mounted under ``/storms/`` on staging
 (``apps.weather_site.prefixed_urls``); ``robots.txt`` is only at the root of
 the weather host.
@@ -18,6 +22,8 @@ from apps.weather_site import views
 
 page_patterns: list[URLPattern | URLResolver] = [
     path("", views.weather_page, name="weather_page"),
+    path("hours.json", views.weather_hours, name="weather_hours"),
+    path("wind.json", views.weather_wind, name="weather_wind"),
     path("csp/", include("csp.urls")),
 ]
 

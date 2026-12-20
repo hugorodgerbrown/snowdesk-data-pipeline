@@ -6,12 +6,20 @@ into one map (SNOW-1661), the warm-up after a storm (SNOW-1664), the map on
 the winter basemap (SNOW-1665), staging's /storms/ path, and SNOW-1690's
 three climate band cards, weather first, with "storm" said only where a
 storm is called out. SNOW-1692: each day headed by its kind of weather,
-with its name underneath and a Storm badge on storm days.
+with its name underneath and a Storm badge on storm days. The fronts
+(SNOW-1676) drawn and summed up per day, marked Beta. SNOW-1693: the
+timeline under the map on the latest run, and its hours.json. SNOW-1697:
+the rain rings' key line and each dot's ``rain``, with or without hours.
+SNOW-1698: three past days before the run, labelled and muted, openable
+by ``?day=``, with the timeline off on one, their own runs' fronts and no
+extra query per day or front.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import gzip
+import html as html_module
 import json
 import re
 from collections.abc import Iterator
@@ -19,6 +27,7 @@ from typing import Any
 
 import pytest
 from django.conf import settings as django_settings
+from django.core.cache import cache
 from django.db import connection
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -26,11 +35,22 @@ from django.urls import reverse
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
+from apps.weather.models import Front, GridPoint
 from apps.weather.services.climate_bands import INNER, SOUTH
-from tests.factories import AccountFactory, MicroRegionFactory, UserFactory
+from tests.factories import (
+    AccountFactory,
+    ForecastRecordFactory,
+    FrontFactory,
+    GridHourlyFactory,
+    MicroRegionFactory,
+    UserFactory,
+)
 from tests.weather_site.conftest import RUN, BuildRun, storm
 
 HOST = "weather.example.test"
+
+# The climate bands' names, in the order the page lists them.
+BAND_ORDER = ("Northern Alps", "Inner Alps", "Southern Alps")
 
 # A region boundary for the storm outlines.
 SQUARE = {
@@ -75,6 +95,26 @@ def _visible_main(html: str) -> str:
     main = re.sub(r"<script\b.*?</script>", " ", main, flags=re.DOTALL)
     main = re.sub(r"<[^>]+>", " ", main)
     return " ".join(main.split())
+
+
+def _desktop_table(html: str) -> str:
+    """Return the snowfall table the page shows from sm up."""
+    start = html.index('data-testid="snowfall-table"')
+    return html[start : html.index("</table>", start)]
+
+
+def _phone_table(html: str) -> str:
+    """Return the snowfall table the page shows on a phone."""
+    start = html.index('data-testid="snowfall-table-phone"')
+    return html[start : html.index("</table>", start)]
+
+
+def _levels(html: str, band: str) -> list[str]:
+    """Return a band's snow level on each day, from the desktop table's row."""
+    table = _desktop_table(html)
+    row = table[table.index(f'data-band="{band}"') :]
+    row = row[: row.index("</tr>")]
+    return re.findall(r'data-snow-level="(\w+)"', row)
 
 
 def _csp_sources(response: Any, directive: str) -> set[str]:
@@ -164,89 +204,64 @@ class TestPage:
         """The page's URL name is weather_page, at the host's root."""
         assert reverse("weather_page", urlconf="apps.weather_site.urls") == "/"
 
-    def test_title_cards_and_lines(self, staff: Client, stormy_run: None) -> None:
-        """The storm day's title, three band cards in order, seven lines each."""
+    def test_title_and_the_snowfall_table(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The storm day's title, then the snowfall table where the cards were."""
         html = staff.get("/").content.decode()
-        assert "Nordstau" in html and "Fri 11 – Sat 12 Dec" in html
+        assert "Fri 11 – Sat 12 Dec" in html
         assert (
             '<b class="font-semibold text-text-1">Austria and Switzerland</b>' in html
         )
-        bands = re.findall(r'data-testid="band-card"\s+data-band="(\w+)"', html)
-        assert bands == ["north", "inner", "south"]
-        names = [html.index(name) for name in ("Northern Alps", "Inner Alps")]
-        assert names == sorted(names)
-        assert html.count('data-testid="day-line"') == 21
+        assert 'data-testid="snowfall-card"' in html
+        assert "Snowfall by day" in html
+        assert 'data-testid="band-card"' not in html
+        assert 'data-testid="day-line"' not in html
+        assert 'data-testid="band-lead"' not in html
         assert 'data-testid="country-card"' not in html
         assert 'data-testid="storm-meta"' not in html
         assert "resorts ≥20 cm" not in html
-        assert "Snowiest on Friday: 10–40 cm." in html
-        assert "Gusts 75 km/h." in html
         assert 'data-testid="storm-outline"' not in html  # no region boundaries
-
-    def test_a_storm_is_named_on_its_band_day_lines(
-        self, staff: Client, stormy_run: None
-    ) -> None:
-        """Two countries' Nordstau on the Northern Alps reads once a day."""
-        html = staff.get("/").content.decode()
-        north = html[html.index('data-band="north"') : html.index('data-band="inner"')]
-        lines = re.findall(r'<span class="text-text-2">([^<]*)</span>', north)
-        assert lines[1].startswith("Nordstau. Heaviest day.")
-        assert lines[1].count("Nordstau") == 1
-        assert lines[2].startswith("Nordstau. ")
-        assert "Nordstau" not in lines[3]
-        inner = html[html.index('data-band="inner"') :]
-        assert "Nordstau." not in inner[: inner.index("</section>")]
-
-    def test_the_share_of_points_in_a_day_line(
-        self, staff: Client, stormy_run: None
-    ) -> None:
-        """Friday: every northern point reaches 10 cm; Saturday three in four."""
-        html = staff.get("/").content.decode()
-        assert "100% of points ≥10 cm." in html
-        assert "75% of points ≥10 cm." in html
 
     def test_a_band_is_told_from_its_own_points(
         self, staff: Client, build_run: BuildRun
     ) -> None:
-        """Snow south of the ridge is on the Southern Alps card alone."""
+        """Snow south of the ridge is in the Southern Alps row alone."""
         build_run({1: [0.0] * 2})
         build_run({1: [20.0, 30.0]}, country="IT", band=SOUTH)
         build_run({1: [1.0]}, band=INNER)
         html = staff.get("/?day=2026-12-11").content.decode()
-        south = html[html.index('data-band="south"') :]
-        assert "Snowiest on Friday: 20–30 cm." in south
-        north = html[html.index('data-band="north"') : html.index('data-band="inner"')]
-        assert "Snowiest" not in north
+        assert _levels(html, "south")[1] == "heavy"
+        assert _levels(html, "inner")[1] == "light"
+        assert _levels(html, "north")[1] == "none"
         shown = html[html.index('data-map-day="2026-12-11"') :]
         assert (
             ">Snow in the Southern Alps: 20–30 cm</h1>"
             in (shown[: shown.index("</div>")])
         )
 
-    def test_storm_is_said_only_where_a_storm_is_called_out(
+    def test_the_reader_never_reads_storm(
         self, staff: Client, build_run: BuildRun
     ) -> None:
-        """A run with no storm: the page's words never say storm."""
+        """A run with no storm: the words say snow alert, never storm (Hugo, 18 Dec)."""
         build_run({1: [12.0] * 2, 2: [0.0] * 2})
         build_run({1: [3.0]}, band=SOUTH)
         html = staff.get("/").content.decode()
         visible = _visible_main(html).lower()
         assert "snow" in visible
-        assert visible.count("storm") == visible.count("storm day") == 1
+        assert "storm" not in visible
+        assert visible.count("snow alert day") == 2  # the map key and the table key
 
-    def test_the_warm_up_after_the_storm(
-        self, staff: Client, build_run: BuildRun
+    def test_a_storm_day_reads_snow_alert(
+        self, staff: Client, stormy_run: None
     ) -> None:
-        """A mild Monday after the storm is in its line and the lead (SNOW-1664)."""
-        build_run(
-            {1: [10.0, 20.0], 2: [5.0, 10.0], 3: [0.0] * 2, 4: [0.0] * 2},
-            temperature_max={4: 3.0},
-            freezing_max={4: 2800.0},
-        )
-        storm()
+        """The storm day's badge says Snow alert; no visible word says storm."""
         html = staff.get("/").content.decode()
-        assert "Turns mild on Monday: freezing level rises to about 2,800 m." in html
-        assert "Mild: freezing level rises to about 2,800 m, high +3 °C." in html
+        friday = html[html.index('data-map-day="2026-12-11"') :]
+        friday = friday[: friday.index("</div>")]
+        badge = re.search(r'data-testid="storm-badge"\s*>([^<]*)<', friday)
+        assert badge is not None and badge.group(1) == "Snow alert"
+        assert "storm" not in _visible_main(html).lower()
 
     def test_a_storm_elsewhere_is_placed_by_country(
         self, staff: Client, build_run: BuildRun
@@ -273,11 +288,20 @@ class TestPage:
         assert "Friday 11 Dec" in staff.get("/?day=2027-01-01").content.decode()
         assert "Friday 11 Dec" in staff.get("/?day=soon").content.decode()
 
+    def test_no_template_comment_leaks_into_the_page(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """A multi-line {# #} renders as text; none may reach the page."""
+        html = staff.get("/").content.decode()
+        assert "{#" not in html
+        assert "#}" not in html
+
     def test_the_heading_follows_the_day(self, staff: Client, stormy_run: None) -> None:
         """Each day has its own heading; only the map's day shows (Hugo, 18 Dec)."""
         html = staff.get("/?day=2026-12-13").content.decode()
         titles = re.findall(
-            r'<div\s+data-map-day="([\d-]+)"\s+data-testid="day-title"([^>]*)>', html
+            r'<div\s+class="[^"]*"\s+data-map-day="([\d-]+)"\s+data-testid="day-title"([^>]*)>',
+            html,
         )
         assert len(titles) == 7
         assert [day for day, rest in titles if "hidden" not in rest] == ["2026-12-13"]
@@ -285,7 +309,7 @@ class TestPage:
         shown = shown[: shown.index("</div>")]
         # Only the Northern Alps have points here, so the dry claim is narrowed.
         assert ">Dry in the Northern Alps</h1>" in shown
-        assert "No storm this day." in shown
+        assert "No snow alert this day." in shown
         assert 'data-testid="storm-badge"' not in shown
         friday = html[html.index('data-map-day="2026-12-11"') :]
         friday = friday[: friday.index("</div>")]
@@ -328,7 +352,7 @@ class TestPage:
         html = staff.get("/").content.decode()
         today = html[html.index('data-map-day="2026-12-10"') :]
         today = today[: today.index("</div>")]
-        assert "Storms are looked for one to four days ahead." in today
+        assert "Snow alerts are looked for one to four days ahead." in today
         # The note names the countries as the badge does (SNOW-1694).
         assert (
             "Next: Nordstau in Austria and Switzerland, Fri 11 – Sat 12 Dec." in today
@@ -375,10 +399,10 @@ class TestPage:
         assert "Sunday 13 Dec" in older
         assert 'href="/?run=2026-12-10&amp;day=2026-12-13"' in older
 
-    def test_day_lines_link_and_show_their_day(
+    def test_day_links_link_and_show_their_day(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """Each line is a full-page link the script turns into a day switch."""
+        """Each day link is a full-page link the script turns into a day switch."""
         html = staff.get("/").content.decode()
         assert 'href="/?run=2026-12-10&amp;day=2026-12-12"' in html
         assert 'data-day-link="2026-12-12"' in html
@@ -456,6 +480,19 @@ class TestPage:
             re.DOTALL,
         )
 
+    def test_the_map_has_a_regions_slider(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The map carries the regions slider, 0 to 100, at 35 until moved."""
+        html = staff.get("/").content.decode()
+        assert re.search(
+            r'type="range"[^>]*min="0"[^>]*max="100"[^>]*value="35"'
+            r"[^>]*data-storm-map-regions",
+            html,
+            re.DOTALL,
+        )
+        assert "Strength of the climate regions" in html
+
     def test_l4_borders_with_no_switches(self, staff: Client, stormy_run: None) -> None:
         """The map gets the L4 borders as one collection, and no border switches."""
         html = staff.get("/").content.decode()
@@ -463,6 +500,36 @@ class TestPage:
         assert "Countries (always)" not in html
         borders = _json_script(html, "storm-map-borders")
         assert borders["type"] == "FeatureCollection"
+
+    def test_climate_bands_on_the_map(self, staff: Client, stormy_run: None) -> None:
+        """The map gets each band's area and label, and the key names their colours."""
+        html = staff.get("/").content.decode()
+        bands = _json_script(html, "storm-map-climate-bands")
+        assert bands["type"] == "FeatureCollection"
+        assert [
+            (f["properties"]["band"], f["properties"]["kind"])
+            for f in bands["features"]
+        ] == [
+            ("north", "area"),
+            ("north", "label"),
+            ("inner", "area"),
+            ("inner", "label"),
+            ("south", "area"),
+            ("south", "label"),
+        ]
+        assert 'data-testid="climate-key"' in html
+        assert "Climate regions:" in html
+        for band, name in (
+            ("north", "Northern Alps"),
+            ("inner", "Inner Alps"),
+            ("south", "Southern Alps"),
+        ):
+            assert re.search(
+                rf'data-testid="climate-key-{band}".*?fill-climate-{band} '
+                rf"stroke-climate-{band}.*?{name}",
+                html,
+                re.DOTALL,
+            )
 
     def test_the_key_explains_the_dots(self, staff: Client, stormy_run: None) -> None:
         """Each dot is a grid point; a dry one is in the key too."""
@@ -472,6 +539,97 @@ class TestPage:
         assert "region with a resort ≥20 cm" in html
         assert 'data-testid="outline-key"' in html
         assert 'data-testid="storm-day-key"' in html
+
+
+@pytest.mark.django_db
+class TestSnowfallTable:
+    """The week's snowfall by band and day, as symbols (Hugo, 18 Dec 2026)."""
+
+    def test_three_rows_by_seven_days(self, staff: Client, stormy_run: None) -> None:
+        """Northern, Inner, Southern Alps across the run's seven days."""
+        html = staff.get("/").content.decode()
+        table = _desktop_table(html)
+        bands = re.findall(r'data-testid="snowfall-row" data-band="(\w+)"', table)
+        assert bands == ["north", "inner", "south"]
+        names = [table.index(name) for name in BAND_ORDER]
+        assert names == sorted(names)
+        assert table.count('data-testid="snowfall-day"') == 7
+        assert all(len(_levels(html, band)) == 7 for band in bands)
+        phone = _phone_table(html)
+        assert phone.count('data-testid="snowfall-phone-row"') == 7
+        assert re.findall(r'abbr="[^"]+">\s*(\w+)\s*</th>', phone) == [
+            "Northern",
+            "Inner",
+            "Southern",
+        ]
+        assert phone.count("data-snow-level=") == 21
+
+    def test_each_day_is_a_level_never_a_number(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Thu light, Fri and Sat heavy, then none; no figure in a cell."""
+        html = staff.get("/").content.decode()
+        assert _levels(html, "north")[:4] == ["light", "heavy", "heavy", "none"]
+        # No reading in a band is no data, not no snow.
+        assert set(_levels(html, "south")) == {"no_data"}
+        for table in (_desktop_table(html), _phone_table(html)):
+            cells = re.findall(r"<td\b.*?</td>", table, re.DOTALL)
+            assert len(cells) == 21
+            for cell in cells:
+                words = re.sub(r"<[^>]+>", " ", cell)
+                assert not re.search(r"\d", words), words
+            assert " cm" not in re.sub(r"<[^>]+>", " ", table)
+
+    def test_symbols_carry_alt_text(self, staff: Client, build_run: BuildRun) -> None:
+        """Each symbol is the icon set's, named in its alt; the word sits under it."""
+        build_run({0: [0.0] * 2, 1: [10.0] * 2, 2: [2.0] * 2, 3: [30.0] * 2})
+        table = _desktop_table(staff.get("/").content.decode())
+        assert re.search(
+            r'src="[^"]*icons/weather/snowdesk/heavy_snow\.svg"\s+alt="Heavy snow"',
+            table,
+        )
+        assert 'alt="Moderate snow"' in table and 'alt="Light snow"' in table
+        assert (
+            '<span class="text-meta text-text-2" aria-hidden="true">Heavy</span>'
+            in (table)
+        )
+        assert 'aria-label="No snow"' in table
+        assert 'aria-label="No data"' in table
+
+    def test_the_shown_day_is_shaded(self, staff: Client, stormy_run: None) -> None:
+        """The map's day: its column on desktop, its row on a phone."""
+        html = staff.get("/?day=2026-12-12").content.decode()
+        for table in (_desktop_table(html), _phone_table(html)):
+            shaded = re.findall(r'data-day-cell="([\d-]+)"\s+data-shown', table)
+            # The heading and one cell per band.
+            assert shaded == ["2026-12-12"] * 4
+            assert "data-shown:bg-accent-tint" in table
+
+    def test_day_headings_switch_the_map(self, staff: Client, stormy_run: None) -> None:
+        """Each heading links to its day's full page, as a day tab does."""
+        html = staff.get("/").content.decode()
+        for table in (_desktop_table(html), _phone_table(html)):
+            assert 'href="/?run=2026-12-10&amp;day=2026-12-13"' in table
+            assert 'data-day-link="2026-12-13"' in table
+
+    def test_snow_alert_days_are_marked(self, staff: Client, stormy_run: None) -> None:
+        """The bar on desktop and the Snow alert chip on a phone, Fri and Sat."""
+        html = staff.get("/").content.decode()
+        assert _desktop_table(html).count('data-testid="snowfall-alert-day"') == 2
+        phone = _phone_table(html)
+        assert phone.count('data-testid="snowfall-alert-chip"') == 2
+        chip = phone[phone.index('data-testid="snowfall-alert-chip"') :]
+        assert chip[chip.index(">") + 1 : chip.index("<")] == "Snow alert"
+
+    def test_the_key(self, staff: Client, stormy_run: None) -> None:
+        """No snow, the three levels with their thresholds and the alert bar."""
+        html = staff.get("/").content.decode()
+        key = html[html.index('data-testid="snowfall-key">') + 27 :]
+        key = " ".join(re.sub(r"<[^>]+>", " ", key[: key.index("</ul>")]).split())
+        assert key == (
+            "· no snow Light (1–5 cm) Moderate (5–20 cm) Heavy (20 cm or more)"
+            " snow alert day"
+        )
 
 
 @pytest.mark.django_db
@@ -498,7 +656,7 @@ class TestMap:
         style = django_settings.BASEMAP_STYLES["swisstopo_winter"]
         assert f'data-style-url="{style}"' in tag
         layers = _json_script(html, "storm-map-layers")
-        assert set(layers) == {"dots", "outlines", "bounds"}
+        assert set(layers) == {"dots", "outlines", "fronts", "bounds", "past"}
         assert layers["outlines"]["type"] == "FeatureCollection"
         (west, south), (east, north) = layers["bounds"]
         for dot in layers["dots"]["features"]:
@@ -560,6 +718,113 @@ class TestMap:
         assert "maplibre-gl.min.js" not in html
 
 
+def _day_block(html: str, day: str) -> str:
+    """Return one day's heading block, up to the next day's."""
+    start = html.index(f'data-map-day="{day}"')
+    rest = html[start + 1 :]
+    following = re.search(r'data-map-day="[\d-]+"\s+data-testid="day-title"', rest)
+    return rest[: following.start()] if following else rest
+
+
+def _front(hour: int, day: dt.date, **fields: object) -> Front:
+    """Write one front snapshot of the run, ending at ``hour`` UTC on ``day``."""
+    fields.setdefault("forecast_on", RUN)
+    return FrontFactory.create(
+        valid_to=dt.datetime.combine(day, dt.time(hour), tzinfo=dt.UTC),
+        points=[[46.0, 8.0], [46.5, 8.6], [47.0, 9.2]],
+        **fields,
+    )
+
+
+@pytest.mark.django_db
+class TestFronts:
+    """SNOW-1676's fronts on the map and under each day's heading, marked Beta."""
+
+    FRIDAY = dt.date(2026, 12, 11)
+
+    def test_a_front_is_drawn_and_summed_up_on_its_day(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Friday's cold front: a line on the map, and a Beta line under its heading."""
+        _front(6, self.FRIDAY, mean_direction_deg=135.0)
+        _front(12, self.FRIDAY, mean_direction_deg=135.0)
+        _front(18, self.FRIDAY, kind=Front.Kind.WARM, mean_direction_deg=None)
+        # Another run's front is not this run's.
+        _front(6, dt.date(2026, 12, 12), forecast_on=RUN + dt.timedelta(days=1))
+        html = staff.get("/").content.decode()
+        layers = _json_script(html, "storm-map-layers")
+        drawn = [
+            (f["properties"]["day"], f["properties"]["hour"], f["properties"]["kind"])
+            for f in layers["fronts"]["features"]
+        ]
+        assert drawn == [
+            ("2026-12-11", "06:00", "cold"),
+            ("2026-12-11", "12:00", "cold"),
+            ("2026-12-11", "18:00", "warm"),
+        ]
+        friday = _day_block(html, "2026-12-11")
+        assert friday.count('data-testid="day-front"') == 2
+        assert friday.count('data-testid="fronts-beta"') == 2
+        words = " ".join(re.sub(r"<[^>]+>", " ", friday).split())
+        assert "Beta Cold front · moving SE · 06:00, 12:00 UTC" in words
+        assert "Beta Warm front · 18:00 UTC" in words
+        assert 'data-testid="day-fronts"' not in _day_block(html, "2026-12-12")
+
+    def test_no_front_no_line_but_the_key_says_beta(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Without fronts no day has a line; the key still marks fronts Beta."""
+        html = staff.get("/").content.decode()
+        assert 'data-testid="day-fronts"' not in html
+        assert _json_script(html, "storm-map-layers")["fronts"]["features"] == []
+        key = html[html.index('data-testid="fronts-key"') :]
+        key = key[: key.index("</li>")]
+        assert 'data-testid="fronts-key-beta"' in key
+        assert ">Beta<" in key
+        for kind in ("warm", "cold", "occluded"):
+            assert f"stroke-front-{kind}" in key
+
+    def test_the_fronts_key_shows_the_triangle_and_semicircle(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """SNOW-1696: cold carries a triangle, warm a semicircle; occluded none."""
+        html = staff.get("/").content.decode()
+        key = html[html.index('data-testid="fronts-key"') :]
+        key = key[: key.index("</li>")]
+        triangle = re.search(
+            r'data-testid="fronts-key-triangle".*?</svg>', key, re.DOTALL
+        )
+        semicircle = re.search(
+            r'data-testid="fronts-key-semicircle".*?</svg>', key, re.DOTALL
+        )
+        assert triangle is not None
+        assert semicircle is not None
+        assert "fill-front-cold" in triangle.group(0)
+        assert "fill-front-warm" in semicircle.group(0)
+        assert " A " in semicircle.group(0)  # an arc
+        assert key.count("fill-front-") == 2
+
+    def test_fronts_stay_staff_only(self, stormy_run: None) -> None:
+        """A reader without staff still gets not-found, fronts or not."""
+        _front(6, self.FRIDAY)
+        client = Client(HTTP_HOST=HOST)
+        client.force_login(AccountFactory.create().user)
+        assert client.get("/").status_code == 404
+
+    def test_fronts_cost_one_query(self, staff: Client, stormy_run: None) -> None:
+        """The run's fronts are read once, however many there are."""
+        staff.get("/")  # warm the story cache
+        with CaptureQueriesContext(connection) as queries:
+            staff.get("/")
+        _front(6, self.FRIDAY)
+        _front(12, self.FRIDAY)
+        with CaptureQueriesContext(connection) as more:
+            staff.get("/")
+        fronts = [q for q in more.captured_queries if "weather_front" in q["sql"]]
+        assert len(fronts) == 1
+        assert len(more.captured_queries) <= len(queries.captured_queries) + 1
+
+
 @pytest.mark.django_db
 class TestStagingPath:
     """Staging serves the same page at /storms/, by its weather_page name."""
@@ -577,8 +842,478 @@ class TestStagingPath:
         html = client.get("/storms/").content.decode()
         assert "Nordstau" in html
         assert 'href="/storms/?run=2026-12-10&amp;day=2026-12-11"' in html
-        assert 'data-testid="band-card"' in html
+        assert 'data-testid="snowfall-card"' in html
 
     def test_robots_is_not_under_the_path(self) -> None:
         """/storms/robots.txt is not a page; the staging root keeps its own."""
         assert Client().get("/storms/robots.txt").status_code == 404
+
+
+def _hours_for_every_point(run: dt.date = RUN) -> None:
+    """Give every grid point a week of the run's hours, 0.5 cm each."""
+    start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
+    times = [(start + dt.timedelta(hours=n)).isoformat() for n in range(7 * 24)]
+    for point in GridPoint.objects.all():
+        GridHourlyFactory.create(
+            grid_point=point,
+            forecast_on=run,
+            hours={"time": times, "snowfall": [0.5] * len(times)},
+        )
+
+
+def _timeline(html: str) -> str | None:
+    """Return the timeline's root tag, or None when the page has none."""
+    found = re.search(r"<div[^>]*data-storm-timeline[^>]*>", html, re.DOTALL)
+    return found.group(0) if found else None
+
+
+@pytest.mark.django_db
+class TestTimeline:
+    """SNOW-1693: the hour-by-hour timeline and its JSON, latest run only."""
+
+    URL = "/hours.json?run=2026-12-10"
+
+    def test_hours_are_not_found_for_anyone_but_staff(self, stormy_run: None) -> None:
+        """A signed-out or non-staff reader gets not-found."""
+        _hours_for_every_point()
+        assert Client(HTTP_HOST=HOST).get(self.URL).status_code == 404
+        client = Client(HTTP_HOST=HOST)
+        client.force_login(AccountFactory.create().user)
+        assert client.get(self.URL).status_code == 404
+
+    def test_staff_get_the_hours_gzipped(self, staff: Client, stormy_run: None) -> None:
+        """200, JSON, gzipped for a client that takes it."""
+        _hours_for_every_point()
+        response = staff.get(self.URL, HTTP_ACCEPT_ENCODING="gzip")
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/json"
+        assert response["Content-Encoding"] == "gzip"
+        payload = json.loads(gzip.decompress(response.content))
+        assert payload["run"] == "2026-12-10"
+        assert len(payload["points"]) == 6
+        assert payload["snow"][0][:2] == [50, 100]
+        # SNOW-1696: no 850 hPa temperatures, so the wash is all 0.
+        assert len(payload["warming"]) == 6
+        assert payload["warming"][0] == [0] * 7 * 24
+        assert payload["delta_tenths"] == round(django_settings.FRONT_DELTA_C * 10)
+        # SNOW-1697: no precipitation in these hours, so no rain anywhere.
+        assert payload["rain"] == ["0" * 7 * 24] * 6
+
+    def test_only_a_get(self, staff: Client, stormy_run: None) -> None:
+        """A POST is refused."""
+        _hours_for_every_point()
+        assert staff.post(self.URL).status_code == 405
+
+    @pytest.mark.parametrize("query", ["", "?run=", "?run=soon"])
+    def test_a_run_is_required(
+        self, staff: Client, stormy_run: None, query: str
+    ) -> None:
+        """No run, or not a date: not-found."""
+        _hours_for_every_point()
+        assert staff.get(f"/hours.json{query}").status_code == 404
+
+    def test_an_older_run_is_not_found(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """An earlier forecast has no hours: not-found."""
+        grid = build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
+        build_run({1: [6.0] * 2}, points=grid)
+        _hours_for_every_point()
+        assert staff.get("/hours.json?run=2026-12-09").status_code == 404
+        assert staff.get(self.URL).status_code == 200
+
+    def test_a_newer_run_since_the_page_loaded(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The page's run was replaced after it loaded: not-found."""
+        _hours_for_every_point()
+        assert 'data-timeline-url="/hours.json?run=2026-12-10"' in (
+            staff.get("/").content.decode()
+        )
+        for point in GridPoint.objects.all():
+            for offset in range(7):
+                ForecastRecordFactory.create(
+                    location=None,
+                    grid_point=point,
+                    forecast_on=RUN + dt.timedelta(days=1),
+                    observed_on=RUN + dt.timedelta(days=1 + offset),
+                )
+        assert staff.get(self.URL).status_code == 404
+
+    def test_too_few_points_hold_the_hours(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Staging holds no hours: not-found."""
+        assert staff.get(self.URL).status_code == 404
+
+    def test_the_timeline_sits_under_the_map_on_the_latest_run(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Play, a scrubber over every hour, the label and its strings."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        tag = _timeline(html)
+        assert tag is not None
+        assert 'data-timeline-url="/hours.json?run=2026-12-10"' in tag
+        assert 'data-string-play="Play"' in tag
+        assert 'data-string-pause="Pause"' in tag
+        assert 'data-string-whole-day="%(day)s, whole day"' in tag
+        assert 'data-string-since="%(day)s, %(hour)s UTC, since 00:00 UTC"' in tag
+        assert html.index('data-testid="storm-map"') < html.index(
+            'data-testid="storm-timeline"'
+        )
+        assert re.search(
+            r'type="range"[^>]*min="0"[^>]*max="167"[^>]*value="47"'
+            r"[^>]*data-storm-timeline-range",
+            html,
+            re.DOTALL,
+        )
+        assert 'data-action="storm-timeline-play"' in html
+        assert 'aria-live="polite"' in html
+        label = re.search(r"data-storm-timeline-label[^>]*>([^<]*)<", html)
+        assert label is not None
+        assert " ".join(label.group(1).split()) == "Fri 11 Dec, whole day"
+        assert _json_script(html, "storm-timeline-bands") == {
+            "dry_below": 1.0,
+            "dry": "snow-dry",
+            "bands": [
+                {"high": 5, "key": "snow-1"},
+                {"high": 10, "key": "snow-2"},
+                {"high": 20, "key": "snow-3"},
+                {"high": 30, "key": "snow-4"},
+                {"high": None, "key": "snow-5"},
+            ],
+        }
+        days = _json_script(html, "storm-timeline-days")
+        assert days["2026-12-10"] == "Thu 10 Dec"
+        assert len(days) == 7
+        assert "js/storm_timeline.js" in html
+
+    def test_the_wash_key_renders_hidden_with_its_beta_chip(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """SNOW-1696: the timeline's wash key row, hidden until hourly."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        row = re.search(r'<li[^>]*data-testid="wash-key"[^>]*>', html, re.DOTALL)
+        assert row is not None
+        assert "hidden" in row.group(0)
+        assert "data-storm-wash-key" in row.group(0)
+        key = html[row.start() :]
+        key = key[: key.index("</li>")]
+        assert 'data-testid="wash-key-beta"' in key
+        assert ">Beta<" in key
+        words = " ".join(re.sub(r"<[^>]+>", " ", key).split())
+        assert words == "Beta Air at 1,500 m: warming cooling"
+        assert "fill-front-warm" in key
+        assert "fill-front-cold" in key
+
+    def test_the_latest_run_asked_by_name_has_the_timeline(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """?run= of the latest run keeps it; an earlier run's page has none."""
+        grid = build_run({1: [5.0] * 2}, run=RUN - dt.timedelta(days=1))
+        build_run({1: [6.0] * 2}, points=grid)
+        _hours_for_every_point()
+        assert _timeline(staff.get("/?run=2026-12-10").content.decode())
+        older = staff.get("/?run=2026-12-09").content.decode()
+        assert _timeline(older) is None
+        assert "data-timeline-url" not in older
+        assert "js/storm_timeline.js" not in older
+
+    def test_no_timeline_when_too_few_points_hold_the_hours(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Staging holds no hours: no timeline, and the page works by day."""
+        html = staff.get("/").content.decode()
+        assert _timeline(html) is None
+        assert "js/storm_timeline.js" not in html
+        assert 'data-testid="wash-key"' not in html
+        assert 'data-testid="day-tab"' in html
+
+    def test_hours_url_on_the_host(self) -> None:
+        """hours.json is at the weather host's root."""
+        assert (
+            reverse("weather_hours", urlconf="apps.weather_site.urls") == "/hours.json"
+        )
+
+
+@pytest.mark.django_db
+class TestTimelineOnStagingPath:
+    """Under /storms/ the timeline's JSON is reversed under the path."""
+
+    @pytest.fixture(autouse=True)
+    def _staging(self, settings: Settings) -> None:
+        """No weather host; the path form on, as config.settings.staging has."""
+        settings.WEATHER_HOST = ""
+        settings.WEATHER_SITE_AT_PATH = True
+
+    def test_hours_url_under_storms(self, stormy_run: None) -> None:
+        """The page points at /storms/hours.json, which serves the hours."""
+        _hours_for_every_point()
+        client = Client()
+        client.force_login(UserFactory.create())
+        html = client.get("/storms/").content.decode()
+        assert 'data-timeline-url="/storms/hours.json?run=2026-12-10"' in html
+        response = client.get("/storms/hours.json?run=2026-12-10")
+        assert response.status_code == 200
+        assert response.json()["run"] == "2026-12-10"
+
+
+def _rain_key(html: str) -> str:
+    """Return the rain key line's words, tags stripped and unescaped."""
+    row = re.search(r'<li[^>]*data-testid="rain-key"[^>]*>(.*?)</li>', html, re.DOTALL)
+    assert row is not None
+    return html_module.unescape(" ".join(re.sub(r"<[^>]+>", " ", row.group(1)).split()))
+
+
+@pytest.mark.django_db
+class TestRainRings:
+    """SNOW-1697: the day's rain rings, and their key line, with or without hours."""
+
+    def test_the_key_has_one_rain_line(self, staff: Client, stormy_run: None) -> None:
+        """One line, a ring swatch in the rain token."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        assert html.count('data-testid="rain-key"') == 1
+        assert _rain_key(html) == "Ring: rain at the point's height"
+        row = html[html.index('data-testid="rain-key"') :]
+        row = row[: row.index("</li>")]
+        assert "stroke-rain" in row
+        assert "stroke-text-1" in row
+
+    def test_day_rings_without_the_timeline(
+        self, staff: Client, build_run: BuildRun
+    ) -> None:
+        """No hours: no timeline, but the key line and each dot's rain are there."""
+        first, second = build_run({1: [0.0, 0.0]}, freezing={1: 2600.0}, rain={1: 3.0})
+        (snowy,) = build_run({1: [8.0]})
+        html = staff.get("/").content.decode()
+        assert _timeline(html) is None
+        assert _rain_key(html) == "Ring: rain at the point's height"
+        dots = _json_script(html, "storm-map-layers")["dots"]["features"]
+        friday = {
+            tuple(dot["geometry"]["coordinates"]): dot["properties"]["rain"]
+            for dot in dots
+            if dot["properties"]["day"] == "2026-12-11"
+        }
+        assert friday == {
+            (first.longitude, first.latitude): True,
+            (second.longitude, second.latitude): True,
+            (snowy.longitude, snowy.latitude): False,
+        }
+        assert all(isinstance(dot["properties"]["rain"], bool) for dot in dots)
+
+
+YESTERDAY = RUN - dt.timedelta(days=1)
+PAST = [RUN - dt.timedelta(days=n) for n in (3, 2, 1)]
+
+
+@pytest.fixture
+def past_run(build_run: BuildRun, stormy_run: None) -> None:
+    """Give the stormy run three days before it, each its own lead-0 forecast."""
+    grid = list(GridPoint.objects.order_by("pk"))
+    for day in PAST:
+        build_run({0: [6.0] * len(grid)}, run=day, points=grid, wind={0: (200.0, 40.0)})
+
+
+def _tag(html: str, pattern: str) -> str:
+    """Return the first opening tag matching ``pattern``."""
+    found = re.search(pattern, html, re.DOTALL)
+    assert found is not None, pattern
+    return found.group(0)
+
+
+@pytest.mark.django_db
+class TestPastDays:
+    """SNOW-1698: three past days before the run, each its own last forecast."""
+
+    def test_past_tabs_come_first_muted_with_their_labels(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Ten tabs, three past oldest first; every heading carries its label."""
+        html = staff.get("/").content.decode()
+        tabs = re.findall(r"<a\s[^>]*data-testid=\"day-tab\"[^>]*>", html, re.DOTALL)
+        assert len(tabs) == 10
+        days = [_tag(tab, r'data-day-link="[\d-]+"')[15:-1] for tab in tabs]
+        assert days[:3] == [day.isoformat() for day in PAST]
+        assert days[3] == RUN.isoformat()
+        assert ["data-past" in re.sub(r"data-past:\S+", "", tab) for tab in tabs] == [
+            True
+        ] * 3 + [False] * 7
+        assert all("data-past:opacity-60" in tab for tab in tabs)
+        assert html.count('data-testid="day-label-past"') == 3
+        assert html.count('data-testid="day-label-forecast"') == 7
+        yesterday = _day_block(html, YESTERDAY.isoformat())
+        assert "What happened, per the model" in yesterday
+        assert 'data-testid="storm-badge"' not in yesterday
+        friday = _day_block(html, "2026-12-11")
+        assert ">Forecast<" in friday
+        assert 'data-testid="storm-badge"' in friday
+        # A past day is never a snow-alert day.
+        assert html.count('data-testid="storm-day"') == 2
+
+    def test_a_past_day_opens_from_its_link(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """?day= of a past day shows it: tab, wind line and dots."""
+        html = staff.get(f"/?day={YESTERDAY.isoformat()}").content.decode()
+        assert f'data-shown-day="{YESTERDAY.isoformat()}"' in html
+        current = _tag(html, r"<a\s[^>]*aria-current=\"date\"[^>]*>")
+        assert f'data-day-link="{YESTERDAY.isoformat()}"' in current
+        wind = _tag(
+            html,
+            rf'<span\s[^>]*data-map-day="{YESTERDAY.isoformat()}"\s+'
+            r'data-testid="map-wind"[^>]*>',
+        )
+        assert "data-off" not in wind.replace("data-off:invisible", "")
+        assert re.search(r"\w+ wind 40 km/h at 3,000 m", _visible_main(html))
+        layers = _json_script(html, "storm-map-layers")
+        assert layers["past"] == [day.isoformat() for day in PAST]
+        past_dots = [
+            dot
+            for dot in layers["dots"]["features"]
+            if dot["properties"]["day"] == YESTERDAY.isoformat()
+        ]
+        assert len(past_dots) == 6
+
+    def test_the_past_column_is_muted_and_selected_on_desktop_and_phone(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """The shown past day's column (sm up) and row (phone) are shaded and past."""
+        html = staff.get(f"/?day={YESTERDAY.isoformat()}").content.decode()
+        for table in (_desktop_table(html), _phone_table(html)):
+            cells = re.findall(
+                rf'<t[hd]\s[^>]*data-day-cell="{YESTERDAY.isoformat()}"[^>]*>',
+                table,
+                re.DOTALL,
+            )
+            assert len(cells) == 4  # its heading and three bands
+            for cell in cells:
+                bare = re.sub(r"data-(past|shown):\S+", "", cell)
+                assert "data-shown" in bare
+                assert "data-past" in bare
+        desktop = _desktop_table(html)
+        heads = re.findall(r'data-testid="snowfall-day"', desktop)
+        assert len(heads) == 10
+        assert desktop.index(f'data-day-cell="{PAST[0].isoformat()}"') < (
+            desktop.index(f'data-day-cell="{RUN.isoformat()}"')
+        )
+        assert _levels(html, "north")[:3] == ["moderate"] * 3
+
+    def test_a_bad_or_too_old_day_opens_the_opening_day(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """A day before the three past ones is not shown; the page opens as usual."""
+        older = RUN - dt.timedelta(days=4)
+        html = staff.get(f"/?day={older.isoformat()}").content.decode()
+        assert 'data-shown-day="2026-12-11"' in html
+
+    def test_the_timeline_is_off_when_opened_on_a_past_day(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Opened on a past day: the scrubber disabled and the not-kept note."""
+        _hours_for_every_point()
+        html = staff.get(f"/?day={YESTERDAY.isoformat()}").content.decode()
+        tag = _timeline(html)
+        assert tag is not None
+        assert "data-timeline-past" in tag
+        assert 'data-string-past="Hours are not kept for past days."' in tag
+        scrubber = _tag(html, r"<input[^>]*data-storm-timeline-range[^>]*>")
+        assert " disabled" in scrubber
+        label = re.search(r"data-storm-timeline-label[^>]*>([^<]*)<", html)
+        assert label is not None
+        assert " ".join(label.group(1).split()) == "Hours are not kept for past days."
+        forecast = staff.get("/").content.decode()
+        tag = _timeline(forecast)
+        assert tag is not None
+        assert "data-timeline-past" not in tag
+        assert " disabled" not in _tag(
+            forecast, r"<input[^>]*data-storm-timeline-range[^>]*>"
+        )
+
+    def test_the_hours_are_unchanged_by_past_days(
+        self, staff: Client, stormy_run: None, build_run: BuildRun
+    ) -> None:
+        """weather_hours serves the same payload with past records in."""
+        _hours_for_every_point()
+        before = json.loads(staff.get("/hours.json?run=2026-12-10").content)
+        grid = list(GridPoint.objects.order_by("pk"))
+        build_run({0: [6.0] * len(grid)}, run=YESTERDAY, points=grid)
+        after = json.loads(staff.get("/hours.json?run=2026-12-10").content)
+        assert after == before
+        assert len(after["times"]) == 7 * 24
+
+    def test_a_past_runs_front_only_on_its_own_day(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Several snapshots: a past run's front valid later is drawn nowhere."""
+        _front(12, YESTERDAY, forecast_on=YESTERDAY, mean_direction_deg=90.0)
+        _front(18, YESTERDAY, forecast_on=YESTERDAY, mean_direction_deg=90.0)
+        # Yesterday's run's view of today and Friday: the run's to tell.
+        _front(6, RUN, forecast_on=YESTERDAY, kind=Front.Kind.WARM)
+        _front(6, dt.date(2026, 12, 11), forecast_on=YESTERDAY, kind=Front.Kind.WARM)
+        _front(6, dt.date(2026, 12, 11), mean_direction_deg=135.0)
+        html = staff.get("/").content.decode()
+        drawn = [
+            (f["properties"]["day"], f["properties"]["hour"], f["properties"]["kind"])
+            for f in _json_script(html, "storm-map-layers")["fronts"]["features"]
+        ]
+        assert drawn == [
+            (YESTERDAY.isoformat(), "12:00", "cold"),
+            (YESTERDAY.isoformat(), "18:00", "cold"),
+            ("2026-12-11", "06:00", "cold"),
+        ]
+        past = _day_block(html, YESTERDAY.isoformat())
+        words = " ".join(re.sub(r"<[^>]+>", " ", past).split())
+        assert "Beta Cold front · moving E · 12:00, 18:00 UTC" in words
+        assert 'data-testid="day-fronts"' not in _day_block(html, RUN.isoformat())
+        friday = _day_block(html, "2026-12-11")
+        assert friday.count('data-testid="day-front"') == 1
+        assert "Warm front" not in friday
+
+    def test_page_queries_stay_flat_cold_and_warm(
+        self, staff: Client, past_run: None
+    ) -> None:
+        """Past days add no query per day or per front, cold or warm."""
+
+        def count(*, cold: bool) -> int:
+            """Return the queries one page load makes."""
+            if cold:
+                cache.clear()
+            else:
+                staff.get("/")
+            with CaptureQueriesContext(connection) as queries:
+                assert staff.get("/").status_code == 200
+            return len(queries.captured_queries)
+
+        staff.get("/")  # build the per-process borders and climate bands
+        cold, warm = count(cold=True), count(cold=False)
+        for day in PAST:
+            _front(12, day, forecast_on=day)
+            _front(18, day, forecast_on=day, kind=Front.Kind.WARM)
+        _front(6, dt.date(2026, 12, 11))
+        assert count(cold=True) == cold
+        assert count(cold=False) == warm
+        assert warm < cold
+
+
+@pytest.mark.django_db
+class TestPastDaysOnStaging:
+    """SNOW-1698: staging's /storms/ shows the past days the same way."""
+
+    @pytest.fixture(autouse=True)
+    def _staging(self, settings: Settings) -> None:
+        """No weather host; the path form on."""
+        settings.WEATHER_HOST = ""
+        settings.WEATHER_SITE_AT_PATH = True
+
+    def test_past_days_under_storms(self, past_run: None) -> None:
+        """The past tabs link under /storms/ and open there."""
+        client = Client()
+        client.force_login(UserFactory.create())
+        day = YESTERDAY.isoformat()
+        html = client.get(f"/storms/?day={day}").content.decode()
+        assert f'href="/storms/?run=2026-12-10&amp;day={day}"' in html
+        assert html.count('data-testid="day-label-past"') == 3
+        assert f'data-shown-day="{day}"' in html

@@ -301,6 +301,26 @@
   --color-snow-3:   #2563eb;   /* 10–20 cm, blue-600 */
   --color-snow-4:   #1e3a8a;   /* 20–30 cm, blue-900 */
   --color-snow-5:   #7c3aed;   /* 30+ cm,   violet-600 */
+
+  /* Storm map rain ring (weather_site map_layers.dots `rain`, SNOW-1697): a
+     cyan rain blue, clear of the snow bands' blues and violet, drawn as a
+     ring round a dot on a text-1 edge so it reads on any ground. */
+  --color-rain: #0891b2;   /* cyan-600 */
+
+  /* Storm map fronts (weather_site map_layers.fronts, Beta): the weather
+     chart's red warm, blue cold and purple occluded, one value in both
+     themes, since the map surface stays light. */
+  --color-front-warm:     #dc2626;   /* red-600    */
+  --color-front-cold:     #1d4ed8;   /* blue-700   */
+  --color-front-occluded: #9333ea;   /* purple-600 */
+
+  /* Storm map climate bands (weather_site map_layers.climate_bands): a faint
+     fill, a thin line and the name in each, one value in both themes. Earthy,
+     muted hues, so they sit under the blue snow dots and the red, blue and
+     purple fronts without competing: teal north, amber inner, mauve south. */
+  --color-climate-north: #0f766e;   /* teal-700  */
+  --color-climate-inner: #b45309;   /* amber-700 */
+  --color-climate-south: #7a5c7e;   /* muted mauve */
   --color-ring-selected:  #3b82f6;   /* calendar selected-date ring (blue-500) */
 
   /* Chip surfaces (SNOW-645 review) — translucent-black fills for a resting
@@ -933,6 +953,7 @@
   --color-snow-3:   #3b82f6;
   --color-snow-4:   #1d4ed8;
   --color-snow-5:   #7c3aed;
+  --color-rain:     #22d3ee;   /* cyan-400 */
   --color-ring-selected:  #60a5fa;
 
   /* Chip surfaces — see the light-mode definition above for what these are
@@ -1067,6 +1088,7 @@
   --color-snow-3: #2563eb;
   --color-snow-4: #1e3a8a;
   --color-snow-5: #7c3aed;
+  --color-rain: #0891b2;
   --color-ring-selected: #3b82f6;
   --color-chip: rgba(0, 0, 0, 0.06);
   --color-chip-strong: rgba(0, 0, 0, 0.08);
