@@ -1,0 +1,77 @@
+{% load i18n %}
+{% comment %}
+templates/weather_site/_layers_panel.html — the weather map's Layers panel body.
+
+The body of a roundel panel (AGENTS.md rule 6): _weather_map.html renders it
+inside includes/_overlay_sheet.html (within_frame=True), opened by the Layers
+roundel through static/js/storm_panels.js. The panel stays in the page while
+closed, so storm_map.js and storm_wind.js find these controls on load.
+
+Context: the caller's (layers_title, layers_close, timeline, the slider labels).
+{% endcomment %}
+{% include "includes/_sheet_header.html" with title=layers_title icon_template="includes/_icon_layers.html" close_action="storm-panel-close" close_label=layers_close title_class="text-lg font-semibold" only %}
+<div class="flex flex-col gap-2" data-testid="storm-map-layers">
+    <div class="flex items-center gap-2">
+        {% include "includes/_switch.html" with id="storm-layer-eaws" checked=True only %}
+        <label for="storm-layer-eaws" class="text-meta text-text-2">{% trans "EAWS regions" %}</label>
+    </div>
+    <div class="flex items-center gap-2">
+        {% include "includes/_switch.html" with id="storm-layer-alpine" checked=True only %}
+        <label for="storm-layer-alpine" class="text-meta text-text-2">{% trans "Alpine regions" %}</label>
+    </div>
+    {% if timeline %}
+        {% trans "Particles follow the 3,000 m wind, faster and brighter where it is stronger" as wind_on %}
+        {% trans "Wind off" as wind_off %}
+        {% trans "Wind not available" as wind_unavailable %}
+        <div
+            class="flex flex-wrap items-center gap-2"
+            data-storm-wind
+            data-wind-url="{{ wind_url }}"
+            data-string-on="{{ wind_on }}"
+            data-string-off="{{ wind_off }}"
+            data-string-unavailable="{{ wind_unavailable }}"
+            data-testid="storm-wind"
+        >
+            {% include "includes/_switch.html" with id="storm-wind-switch" only %}
+            <label for="storm-wind-switch" class="text-meta text-text-2">{% trans "Wind" %}</label>
+            <span
+                class="basis-full text-meta text-text-3"
+                data-storm-wind-note
+                data-testid="storm-wind-note"
+            ></span>
+            <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
+        </div>
+    {% endif %}
+    {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. #}
+    <label class="flex items-center gap-2 text-meta text-text-2">
+        {% trans "Regions" %}
+        <input
+            type="range"
+            class="min-w-0 flex-1 accent-text-1"
+            min="0"
+            max="100"
+            step="5"
+            value="35"
+            aria-label="{% trans 'Strength of the climate regions' %}"
+            data-storm-map-regions
+            data-testid="storm-map-regions"
+        >
+        <span class="text-text-3">{% trans "strong" %}</span>
+    </label>
+    {# Fades the tiles under the dots (Hugo, 12 Dec 2026); storm_map.js keeps the choice in localStorage. #}
+    <label class="flex items-center gap-2 text-meta text-text-2">
+        {% trans "Map" %}
+        <input
+            type="range"
+            class="min-w-0 flex-1 accent-text-1"
+            min="0"
+            max="85"
+            step="5"
+            value="40"
+            aria-label="{% trans 'Fade the map' %}"
+            data-storm-map-fade
+            data-testid="storm-map-fade"
+        >
+        <span class="text-text-3">{% trans "faded" %}</span>
+    </label>
+</div>

@@ -12,6 +12,7 @@
  *   - a day tab, a snowfall table heading and Back each jump to that day's
  *     23:00 and update the heading, tabs, table and address bar;
  *   - reduced motion hides Play and cancels the loop; a hidden tab pauses;
+ *   - an arrow key steps a whole day (Home and End go to the ends);
  *   - latestSnapshotAt, including before the first snapshot, and an empty
  *     detector snapshot clearing the front; a scrub waiting on the fetch
  *     dropped once the reader picks a day; the first
@@ -310,6 +311,30 @@ describe('storm_timeline', () => {
     expect(current()).toBe('2026-12-12');
     expect(window.location.search).toBe('?run=2026-12-10&day=2026-12-12');
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], '2026-12-12']);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('steps a day for each arrow key, and to the ends with Home and End', () => {
+    /** @param {string} key */
+    const press = (key) =>
+      range().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    range().value = '36'; // Fri, mid-day
+    press('ArrowRight');
+    expect(range().value).toBe('60');
+    expect(current()).toBe('2026-12-12');
+    press('ArrowRight'); // Sat is the last day: it stays
+    expect(range().value).toBe('60');
+    press('ArrowLeft');
+    expect(range().value).toBe('36');
+    expect(current()).toBe('2026-12-11');
+    press('Home');
+    expect(range().value).toBe('12');
+    expect(current()).toBe('2026-12-10');
+    press('ArrowLeft'); // stays on the first day
+    expect(range().value).toBe('12');
+    press('End');
+    expect(range().value).toBe('60');
+    expect(controller.state()).toMatchObject({ mode: 'daily', index: 60 });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

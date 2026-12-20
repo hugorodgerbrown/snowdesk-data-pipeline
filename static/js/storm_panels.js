@@ -4,7 +4,7 @@
  *
  * templates/weather_site/_weather_map.html renders a column of roundels on
  * the map (Hugo, 20 Dec 2026: map first). Two of them, Layers and Map key,
- * each open a roundel panel (docs/design-system.md, rule 6): a section
+ * each open a roundel panel (docs/design-system.md, rule 6): an overlay sheet
  * rendered `hidden`, named by the roundel's aria-controls.
  *
  * One panel is open at a time. A tap on a roundel opens its panel and
@@ -18,7 +18,9 @@
  *
  * Markup contract:
  *   [data-storm-panel-toggle="<name>"]  a roundel; aria-controls names its panel.
- *   [data-storm-panel="<name>"]         a panel, `hidden` while closed.
+ *   #<aria-controls>                    the toggle's panel (an
+ *                                       includes/_overlay_sheet.html sheet),
+ *                                       `hidden` while closed.
  *   [data-action="storm-panel-close"]   a close button inside a panel.
  */
 
@@ -33,8 +35,8 @@
    * @returns {HTMLElement | null}
    */
   function panelFor(doc, toggle) {
-    var name = toggle.getAttribute('data-storm-panel-toggle') || '';
-    return /** @type {HTMLElement | null} */ (doc.querySelector('[data-storm-panel="' + name + '"]'));
+    var id = toggle.getAttribute('aria-controls') || '';
+    return id ? doc.getElementById(id) : null;
   }
 
   /**
@@ -45,9 +47,8 @@
    * @returns {HTMLElement | null}
    */
   function toggleFor(doc, panel) {
-    var name = panel.getAttribute('data-storm-panel') || '';
     return /** @type {HTMLElement | null} */ (
-      doc.querySelector('[data-storm-panel-toggle="' + name + '"]')
+      doc.querySelector('[data-storm-panel-toggle][aria-controls="' + panel.id + '"]')
     );
   }
 
@@ -58,8 +59,9 @@
    * @param {boolean} refocus  give focus back to the closed panel's roundel.
    */
   function closeAll(doc, refocus) {
-    doc.querySelectorAll('[data-storm-panel]').forEach(function (panel) {
-      if (panel.hasAttribute('hidden')) return;
+    doc.querySelectorAll('[data-storm-panel-toggle]').forEach(function (each) {
+      var panel = panelFor(doc, /** @type {HTMLElement} */ (each));
+      if (!panel || panel.hasAttribute('hidden')) return;
       panel.setAttribute('hidden', '');
       var toggle = toggleFor(doc, panel);
       if (toggle) {
@@ -101,7 +103,7 @@
         }
         return;
       }
-      if (target.closest('[data-storm-panel] [data-action="storm-panel-close"]')) {
+      if (target.closest('[data-action="storm-panel-close"]')) {
         closeAll(doc, true);
       }
     });

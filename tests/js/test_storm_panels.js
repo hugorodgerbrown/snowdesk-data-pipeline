@@ -20,19 +20,19 @@ beforeEach(() => {
       data-storm-panel-toggle="layers">Layers</button>
     <button type="button" aria-expanded="false" aria-controls="storm-panel-key"
       data-storm-panel-toggle="key">Key</button>
-    <section id="storm-panel-layers" data-storm-panel="layers" hidden>
+    <div id="storm-panel-layers" data-overlay hidden>
       <button type="button" data-action="storm-panel-close">×</button>
-    </section>
-    <section id="storm-panel-key" data-storm-panel="key" hidden>
+    </div>
+    <div id="storm-panel-key" data-overlay hidden>
       <button type="button" data-action="storm-panel-close">×</button>
-    </section>`;
+    </div>`;
 });
 
 /** Return the roundel and panel for one name. */
 function pair(name) {
   return {
     toggle: document.querySelector(`[data-storm-panel-toggle="${name}"]`),
-    panel: document.querySelector(`[data-storm-panel="${name}"]`),
+    panel: document.getElementById(`storm-panel-${name}`),
   };
 }
 

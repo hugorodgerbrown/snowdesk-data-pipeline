@@ -648,6 +648,29 @@
       // and the Wind switch (storm_wind.js) hears it too.
       doc.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: { day: day } }));
     });
+    // The keys step a day, not the track's hour: an hour's step would land
+    // in the same day and the snap above would undo it (Codex, PR 2011).
+    var DAY_KEYS = /** @type {Record<string, number>} */ ({
+      ArrowRight: 1,
+      ArrowUp: 1,
+      PageUp: 1,
+      ArrowLeft: -1,
+      ArrowDown: -1,
+      PageDown: -1,
+    });
+    scrubber.addEventListener('keydown', function (event) {
+      if (offAxis || event.altKey || event.ctrlKey || event.metaKey) return;
+      var at = Math.floor(Number(scrubber.value) / DAY_HOURS);
+      var to;
+      if (event.key === 'Home') to = 0;
+      else if (event.key === 'End') to = dayKeys.length - 1;
+      else if (event.key in DAY_KEYS) to = at + DAY_KEYS[event.key];
+      else return;
+      event.preventDefault();
+      to = Math.max(0, Math.min(dayKeys.length - 1, to));
+      scrubber.value = String(to * DAY_HOURS + DAY_MIDDLE);
+      scrubber.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     scrubber.addEventListener('change', function () {
       if (mode === 'hourly') announce();
     });

@@ -1042,9 +1042,10 @@ class TestTimeline:
     def test_the_settings_and_the_key_are_roundel_panels(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """Layers and Map key roundels each control a closed panel (Hugo, 20 Dec 2026)."""
+        """Layers and Map key roundels each control a closed overlay sheet (rule 6)."""
         _hours_for_every_point()
         html = staff.get("/").content.decode()
+        bodies = {}
         for name, testid, inner in (
             ("layers", "storm-map-settings", 'data-testid="storm-map-layers"'),
             ("key", "map-key-reveal", 'data-testid="map-key"'),
@@ -1052,13 +1053,15 @@ class TestTimeline:
             roundel = _tag(html, rf'<button[^>]*data-storm-panel-toggle="{name}"[^>]*>')
             assert 'aria-expanded="false"' in roundel
             assert f'aria-controls="storm-panel-{name}"' in roundel
-            panel = _tag(html, rf'<section[^>]*id="storm-panel-{name}"[^>]*>')
+            # includes/_overlay_sheet.html, inside the map's frame.
+            panel = _tag(html, rf'<div\s[^>]*id="storm-panel-{name}"[^>]*>')
             assert f'data-testid="{testid}"' in panel
+            assert "data-overlay" in panel
+            assert "absolute" in panel and "fixed" not in panel
             assert re.search(r"\shidden(\s|>|$)", panel)
-            body = html[html.index(panel) :]
-            assert inner in body[: body.index("</section>")]
-        settings = html.split('id="storm-panel-layers"', 1)[1]
-        settings = settings.split("</section>", 1)[0]
+            bodies[name] = html.index(panel)
+            assert html.index(inner) > bodies[name]
+        settings = html[bodies["layers"] : bodies["key"]]
         for control in (
             'id="storm-layer-eaws"',
             'id="storm-wind-switch"',
@@ -1066,6 +1069,7 @@ class TestTimeline:
             "data-storm-map-fade",
         ):
             assert control in settings
+        assert 'data-testid="map-key"' not in settings
         assert "js/storm_panels.js" in html
 
     def test_the_show_switches_without_the_timeline(
