@@ -1,6 +1,6 @@
 # Page audits
 
-Most recent audit: [2026-12-13](2026-12-13.html)
+Most recent audit: [2026-12-20](2026-12-20.html)
 
 ## Purpose
 
@@ -83,6 +83,7 @@ Sections in order, omitting any that would be empty:
 
 | Date | Baseline | Headline |
 |------|----------|----------|
+| [2026-12-20](2026-12-20.html) | `7ec61b6` → `b741f90` | No closures: ALBINA now covers all of Austria and northern Italy and its copy reached Privacy, the Terms, Help and the homepage in the same PR (the map's share description and the bulletin guide were missed), but that edit left Cloudflare, §2g and the Terms' date untouched; the weather page now sits at snowdesk.info/weather/ one admin toggle from readers, with no way back to the site, no Open-Meteo credit and no Help |
 | [2026-12-13](2026-12-13.html) | `b5174b2` → `7ec61b6` | No closures: Privacy and the Terms had no commits, so Cloudflare has been live for 13 days with no line in Privacy, and N32–N34 now share one Backlog ticket; Suunto (send a route to a watch, import workouts as trips) is built behind superuser flags while Privacy, Help and its launch checklist say nothing about it; Your pace shipped with its own Help topic, linked from the Explorer |
 | [2026-12-06](2026-12-06.html) | `18a59f7` → `b5174b2` | Four of last week's findings closed within a day (Privacy §2h, snow alerts in Help and Settings, Stop sharing for a track, trips on the new `/claude/` page); Cloudflare went live on 30 November while Privacy still names two cookies and no edge provider, reader-written place suggestions have no line in Privacy, Help or the Terms, and §2g still says feedback keeps the page it came from |
 | [2026-11-29](2026-11-29.html) | `9500dfa` → `18a59f7` | snowdesk.info now links to the GPX Explorer from the footer, homepage and Help (closing N23); Share track publishes a trip's timed GPS line at a link with no expiry and, since SNOW-1584, no off switch, which Help and Privacy never mention; snow alerts push for saved places and dropped pins while Help and Settings describe bulletin alerts only; Privacy §2h and the Version 1.2 Terms are unchanged |
