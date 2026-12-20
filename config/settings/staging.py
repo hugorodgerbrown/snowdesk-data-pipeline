@@ -41,11 +41,12 @@ CSRF_COOKIE_NAME = "staging_snowdesk_csrftoken"
 EXPLORER_AT_PATH = True
 
 # ---------------------------------------------------------------------------
-# Staff weather page at /weather/ — staging has no weather host (SNOW-1655, SNOW-1705)
+# Weather page at /weather/ (SNOW-1655, SNOW-1705, SNOW-1707)
 # ---------------------------------------------------------------------------
-# Production serves it on weather.snowdesk.info (WEATHER_HOST); staging
-# serves the same routes at /weather/ (apps.weather_site.prefixed_urls);
-# /storms/, where it was before SNOW-1705, redirects there.
+# Production serves it at /weather/ too since SNOW-1707 (production.py, which
+# this imports, sets the same); staging has no weather host of its own. The
+# routes are apps.weather_site.prefixed_urls; /storms/, where it was before
+# SNOW-1705, redirects there.
 
 WEATHER_SITE_AT_PATH = True
 

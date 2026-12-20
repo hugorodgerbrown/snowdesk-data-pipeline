@@ -5,6 +5,8 @@ tests/weather_site/test_middleware.py — routing to the storm page (SNOW-1655).
 to ``WEATHER_HOST``, and ``apps.weather_site.prefixed_urls`` for the page's
 own paths under ``/weather/`` when ``WEATHER_SITE_AT_PATH`` is on (SNOW-1705),
 where the old ``/storms/`` paths redirect; every other request is left alone.
+SNOW-1707: with the path form on, the weather host redirects to ``/weather/``
+on ``SITE_BASE_URL``, except its health checks and its own ``robots.txt``.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from apps.weather_site.middleware import (
     WEATHER_SITE_PREFIXES,
     WEATHER_URLCONF,
     WeatherHostMiddleware,
+    host_redirect,
     is_weather_host,
     is_weather_path,
     old_path_redirect,
@@ -109,6 +112,89 @@ class TestWeatherHostMiddleware:
         """Without WEATHER_SITE_AT_PATH, /weather/ and /storms/ are the main site's."""
         assert is_weather_path(RequestFactory().get("/weather/")) is False
         assert old_path_redirect(RequestFactory().get("/storms/")) is None
+
+
+class TestWeatherHostRedirect:
+    """SNOW-1707: the weather host redirects to /weather/ once the path form is on."""
+
+    @_HOSTS
+    @override_settings(
+        WEATHER_SITE_AT_PATH=True, SITE_BASE_URL="https://snowdesk.example.test"
+    )
+    def test_the_host_redirects_to_the_path(self) -> None:
+        """Every page answers a 301 to the same path and query under /weather/."""
+        for old, new in (
+            ("/", "https://snowdesk.example.test/weather/"),
+            (
+                "/?day=2026-12-11",
+                "https://snowdesk.example.test/weather/?day=2026-12-11",
+            ),
+            (
+                "/hours.json?run=2026-12-10",
+                "https://snowdesk.example.test/weather/hours.json?run=2026-12-10",
+            ),
+            ("/wind.json", "https://snowdesk.example.test/weather/wind.json"),
+        ):
+            request, response = _run(
+                RequestFactory(HTTP_HOST="weather.example.test").get(old)
+            )
+            assert response.status_code == 301, old
+            assert response["Location"] == new
+            assert not hasattr(request, "urlconf")
+
+    @_HOSTS
+    @override_settings(
+        WEATHER_SITE_AT_PATH=True, SITE_BASE_URL="https://snowdesk.example.test/"
+    )
+    def test_a_trailing_slash_on_the_base_is_not_doubled(self) -> None:
+        """SITE_BASE_URL with a trailing slash still gives one slash."""
+        response = host_redirect(
+            RequestFactory(HTTP_HOST="weather.example.test").get("/hours.json")
+        )
+        assert response is not None
+        assert (
+            response["Location"] == "https://snowdesk.example.test/weather/hours.json"
+        )
+
+    @_HOSTS
+    @override_settings(WEATHER_SITE_AT_PATH=True)
+    def test_health_checks_are_not_redirected(self) -> None:
+        """/livez on the weather host still reaches the probe."""
+        request, response = _run(
+            RequestFactory(HTTP_HOST="weather.example.test").get("/livez")
+        )
+        assert response.status_code == 200
+        assert not hasattr(request, "urlconf")
+
+    @_HOSTS
+    @override_settings(WEATHER_SITE_AT_PATH=True)
+    def test_robots_stays_on_the_host(self) -> None:
+        """The host's robots.txt is routed there, not redirected, and noindex."""
+        request, response = _run(
+            RequestFactory(HTTP_HOST="weather.example.test").get("/robots.txt")
+        )
+        assert response.status_code == 200
+        assert getattr(request, "urlconf", None) == WEATHER_URLCONF
+        assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+    @_HOSTS
+    @override_settings(WEATHER_SITE_AT_PATH=True)
+    def test_another_host_is_not_redirected(self) -> None:
+        """The main host's /weather/ is served, not redirected."""
+        request, response = _run(
+            RequestFactory(HTTP_HOST="snowdesk.example.test").get("/weather/")
+        )
+        assert response.status_code == 200
+        assert getattr(request, "urlconf", None) == WEATHER_PREFIXED_URLCONF
+
+    @_HOSTS
+    def test_with_the_path_form_off_the_host_still_routes(self) -> None:
+        """WEATHER_SITE_AT_PATH off: no redirect; the host keeps its URL conf."""
+        request = RequestFactory(HTTP_HOST="weather.example.test").get("/")
+        assert host_redirect(request) is None
+        request, response = _run(request)
+        assert response.status_code == 200
+        assert getattr(request, "urlconf", None) == WEATHER_URLCONF
 
 
 def test_every_page_route_is_claimed() -> None:
