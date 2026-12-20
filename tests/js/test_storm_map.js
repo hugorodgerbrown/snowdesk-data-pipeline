@@ -37,7 +37,9 @@
  *   - SNOW-1698: a past day's DAY_EVENT leaves hourly mode: the day's dots,
  *     rings and fronts (symbols too) come back, HOURLY is cleared so a
  *     style reload replays no hour, and a forecast day after it stays
- *     daily until the next showHour.
+ *     daily until the next showHour;
+ *   - the "Show" switches (Hugo, 20 Dec 2026) hide and show their groups' layers,
+ *     keep the choice in localStorage and set it again after a style reload.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -254,6 +256,78 @@ describe('storm_map', () => {
   it('sets no region strength before the layers exist', () => {
     const map = new (self.maplibregl.Map)({});
     expect(() => core.setRegions(map, 50)).not.toThrow();
+  });
+
+  /**
+   * Add the "Show" switches, as _weather_map.html renders them through
+   * includes/_switch.html: a checkbox per group, #storm-layer-<group>, on.
+   */
+  const addSwitches = () => {
+    ['fronts', 'eaws', 'alpine'].forEach((group) => {
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.id = `storm-layer-${group}`;
+      input.checked = true;
+      document.body.appendChild(input);
+    });
+  };
+
+  /** @param {string} group */
+  const toggle = (group) => {
+    const input = /** @type {HTMLInputElement} */ (document.getElementById(`storm-layer-${group}`));
+    input.checked = !input.checked;
+    input.dispatchEvent(new Event('change'));
+  };
+
+  it('hides and shows each switch group\'s layers, keeping the choice', () => {
+    addSwitches();
+    const map = core.init(document);
+    map.fire('style.load');
+    toggle('fronts');
+    core.LAYER_GROUPS.fronts.forEach((id) => {
+      expect(map.getLayoutProperty(id, 'visibility')).toBe('none');
+    });
+    toggle('eaws');
+    expect(map.getLayoutProperty('storm-border', 'visibility')).toBe('none');
+    toggle('alpine');
+    core.LAYER_GROUPS.alpine.forEach((id) => {
+      expect(map.getLayoutProperty(id, 'visibility')).toBe('none');
+    });
+    expect(JSON.parse(self.localStorage.getItem(core.LAYERS_KEY))).toEqual({
+      fronts: false,
+      eaws: false,
+      alpine: false,
+    });
+    toggle('fronts');
+    expect(map.getLayoutProperty('storm-front', 'visibility')).toBe('visible');
+    // The dots are no switch's: never touched.
+    expect(map.getLayoutProperty('storm-dots', 'visibility')).not.toBe('none');
+  });
+
+  it('opens with the kept switches, and keeps them through a style reload', () => {
+    self.localStorage.setItem(core.LAYERS_KEY, JSON.stringify({ eaws: false }));
+    addSwitches();
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(/** @type {HTMLInputElement} */ (document.getElementById('storm-layer-eaws')).checked).toBe(false);
+    expect(map.getLayoutProperty('storm-border', 'visibility')).toBe('none');
+    expect(map.getLayoutProperty('storm-climate-fill', 'visibility')).toBe('visible');
+    map.reloadStyle();
+    expect(map.getLayoutProperty('storm-border', 'visibility')).toBe('none');
+  });
+
+  it('ignores a kept value that is not an object', () => {
+    self.localStorage.setItem(core.LAYERS_KEY, '[1]');
+    addSwitches();
+    const map = core.init(document);
+    map.fire('style.load');
+    expect(map.getLayoutProperty('storm-border', 'visibility')).toBe('visible');
+  });
+
+  it('sets no switch before the layers exist', () => {
+    const map = new (self.maplibregl.Map)({});
+    expect(() => core.setGroup(map, 'fronts', false)).not.toThrow();
+    expect(() => core.setGroup(map, 'nothing', false)).not.toThrow();
   });
 
   it('filters the dots to the day storm_days.js shows', () => {

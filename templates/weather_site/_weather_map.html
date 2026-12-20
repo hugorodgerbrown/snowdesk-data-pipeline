@@ -54,9 +54,18 @@ fetches data-timeline-url the first time Play or the scrubber is touched, and
 colours each hour's dots by the thresholds in #storm-timeline-bands
 (map_layers.band_scale). It opens on the shown day's 23:00, labelled "whole
 day", the map as the day tabs leave it. The day tabs stay above the map as
-quick jumps (Hugo, 19 Dec 2026).
+quick jumps (Hugo, 19 Dec 2026). Under the scrubber, one mark per day at
+its 00:00 UTC (data-storm-timeline-days; Hugo, 20 Dec 2026), decoration
+only, so the scrubber reads as days.
 
-With the timeline, a Wind switch under it (includes/_switch.html, off by
+Under the map, a "Show" row of switches (includes/_switch.html, on by
+default; Hugo, 20 Dec 2026): Fronts, EAWS regions (the L4 borders) and
+Alpine regions (the climate bands). storm_map.js hides or shows each
+group's layers (LAYER_GROUPS) by the switch's id, storm-layer-<group>, and
+keeps the choice in localStorage. The Regions slider still sets the climate
+bands' strength under the switch.
+
+With the timeline, a Wind switch in that row (includes/_switch.html, off by
 default; SNOW-1695): static/js/storm_wind.js fetches data-wind-url the first
 time it is turned on and draws particles flowing with the 3,000 m wind of
 the timeline's hour (before the timeline is used, the shown day's 12:00 UTC)
@@ -269,18 +278,26 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
         data-testid="storm-timeline"
     >
         {% include "includes/_button.html" with label=play button_type="button" variant="secondary" size="compact" data_action="storm-timeline-play" only %}
-        <input
-            type="range"
-            class="flex-1 min-w-40 accent-text-1"
-            min="0"
-            max="{{ timeline_last }}"
-            step="1"
-            value="{{ timeline_hour }}"
-            aria-label="{% trans 'Hour of the forecast' %}"
-            data-storm-timeline-range
-            data-testid="storm-timeline-range"
-            {% if timeline_past %}disabled{% endif %}
-        >
+        <div class="flex flex-1 min-w-40 flex-col">
+            <input
+                type="range"
+                class="w-full accent-text-1"
+                min="0"
+                max="{{ timeline_last }}"
+                step="1"
+                value="{{ timeline_hour }}"
+                aria-label="{% trans 'Hour of the forecast' %}"
+                data-storm-timeline-range
+                data-testid="storm-timeline-range"
+                {% if timeline_past %}disabled{% endif %}
+            >
+            {# One mark per forecast day at its 00:00 UTC, so the scrubber reads as days (Hugo, 20 Dec 2026). Each day is 24 of the range's hours, so equal columns line up with the hours. Decoration: the label and the day tabs already say the day. #}
+            <ol class="flex text-caption text-text-3" aria-hidden="true" data-storm-timeline-days data-testid="storm-timeline-days">
+                {% for iso, label in timeline_days.items %}
+                    <li class="flex-1 border-l border-border pl-1 leading-prose" data-day="{{ iso }}">{{ label }}</li>
+                {% endfor %}
+            </ol>
+        </div>
         <output class="text-meta text-text-2 tabular-nums" data-storm-timeline-label data-testid="storm-timeline-label">
             {% if timeline_past %}
                 {{ past_note }}
@@ -290,6 +307,23 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
         </output>
         <span class="sr-only" aria-live="polite" data-storm-timeline-status></span>
     </div>
+{% endif %}
+{# The "Show" switches (Hugo, 20 Dec 2026): each hides a kind of layer, so the page's look can be tuned; storm_map.js keeps each choice in localStorage. The Wind switch joins them when the timeline is offered. #}
+<div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-1" data-testid="storm-map-layers">
+    <span class="text-meta text-text-2">{% trans "Show" %}</span>
+    <div class="flex items-center gap-2">
+        {% include "includes/_switch.html" with id="storm-layer-fronts" checked=True only %}
+        <label for="storm-layer-fronts" class="text-meta text-text-2">{% trans "Fronts" %}</label>
+    </div>
+    <div class="flex items-center gap-2">
+        {% include "includes/_switch.html" with id="storm-layer-eaws" checked=True only %}
+        <label for="storm-layer-eaws" class="text-meta text-text-2">{% trans "EAWS regions" %}</label>
+    </div>
+    <div class="flex items-center gap-2">
+        {% include "includes/_switch.html" with id="storm-layer-alpine" checked=True only %}
+        <label for="storm-layer-alpine" class="text-meta text-text-2">{% trans "Alpine regions" %}</label>
+    </div>
+{% if timeline %}
     {% trans "Particles follow the 3,000 m wind, faster and brighter where it is stronger" as wind_on %}
     {% trans "Wind off" as wind_off %}
     {% trans "Wind not available" as wind_unavailable %}
@@ -307,6 +341,9 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
         <span class="text-meta text-text-3" data-storm-wind-note data-testid="storm-wind-note"></span>
         <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
     </div>
+{% endif %}
+</div>
+{% if timeline %}
     {{ band_scale|json_script:"storm-timeline-bands" }}
     {{ timeline_days|json_script:"storm-timeline-days" }}
 {% endif %}
