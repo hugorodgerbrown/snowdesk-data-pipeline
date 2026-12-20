@@ -5,7 +5,9 @@ Each apply is checked for its three outcomes and for writing nothing on a
 dry run; reconciliation for touching only the runs the feed served. Since
 SNOW-1676 the same for a front and a run marker: a front travels by its
 snapshot key, so two disconnected fronts of one kind stay two, and only a
-marked run's unserved fronts are removed.
+marked run's unserved fronts are removed. SNOW-1702: a point's hours,
+matched on the point alone, the newer run winning, and a malformed item
+refused.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from apps.data_feed.feeds import (
     serialise_front,
     serialise_front_run,
     serialise_grid_forecast,
+    serialise_grid_hourly,
     serialise_grid_point,
     serialise_storm_candidate,
 )
@@ -28,6 +31,7 @@ from apps.data_feed.services.storm_grid import (
     apply_front,
     apply_front_run,
     apply_grid_forecast,
+    apply_grid_hourly,
     apply_grid_point,
     apply_storm_candidate,
     candidate_key,
@@ -41,6 +45,7 @@ from apps.weather.models import (
     ForecastRecord,
     Front,
     FrontRun,
+    GridHourly,
     GridPoint,
     StormCandidate,
 )
@@ -48,6 +53,7 @@ from tests.factories import (
     ForecastRecordFactory,
     FrontFactory,
     FrontRunFactory,
+    GridHourlyFactory,
     GridPointFactory,
     StormCandidateFactory,
 )
@@ -300,3 +306,146 @@ def test_a_run_with_no_marker_is_left_alone() -> None:
     assert removed == [DELETED]
     assert set(Front.objects.all()) == {kept, served}
     assert not Front.objects.filter(pk=stale.pk).exists()
+
+
+def _hours_item(
+    run: dt.date = RUN, *, snowfall: float = 0.5, **extra: list[Any]
+) -> dict[str, Any]:
+    """A ``grid-hourly`` item for 46.5, 8.0: three hours of ``run``."""
+    start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
+    return {
+        "grid_point": [46.5, 8.0],
+        "forecast_on": run.isoformat(),
+        "updated_at": "2026-12-10T06:00:00+00:00",
+        "fields": {
+            "hours": {
+                "time": [(start + dt.timedelta(hours=n)).isoformat() for n in range(3)],
+                "snowfall": [snowfall] * 3,
+                **extra,
+            }
+        },
+    }
+
+
+class TestGridHourly:
+    """SNOW-1702: one point's latest run, hour by hour."""
+
+    @pytest.fixture
+    def index(self) -> dict[tuple[float, float], int]:
+        """A grid of one point at 46.5, 8.0."""
+        GridPointFactory.create(latitude=46.5, longitude=8.0)
+        return grid_point_index()
+
+    def test_created_then_unchanged_then_updated(
+        self, index: dict[tuple[float, float], int]
+    ) -> None:
+        """A new point's row is created; a replay is unchanged; new hours update."""
+        item = _hours_item()
+        assert apply_grid_hourly(item, commit=True, index=index) == CREATED
+        row = GridHourly.objects.get()
+        assert row.forecast_on == RUN
+        assert row.hours == item["fields"]["hours"]
+        assert apply_grid_hourly(item, commit=True, index=index) == UNCHANGED
+        assert apply_grid_hourly(
+            _hours_item(snowfall=2.0), commit=True, index=index
+        ) == (UPDATED)
+        row.refresh_from_db()
+        assert row.hours["snowfall"] == [2.0] * 3
+
+    def test_a_dry_run_writes_nothing(
+        self, index: dict[tuple[float, float], int]
+    ) -> None:
+        """Created and updated are reported, nothing is written."""
+        assert apply_grid_hourly(_hours_item(), commit=False, index=index) == CREATED
+        assert not GridHourly.objects.exists()
+        apply_grid_hourly(_hours_item(), commit=True, index=index)
+        newer = _hours_item(RUN + dt.timedelta(days=1))
+        assert apply_grid_hourly(newer, commit=False, index=index) == UPDATED
+        assert GridHourly.objects.get().forecast_on == RUN
+
+    def test_an_unknown_point_is_skipped(self) -> None:
+        """Its point is not here (a dry run before the grid is written)."""
+        assert apply_grid_hourly(_hours_item(), commit=True, index={}) == SKIPPED
+        assert not GridHourly.objects.exists()
+
+    def test_the_run_advances_with_identical_hours(
+        self, index: dict[tuple[float, float], int]
+    ) -> None:
+        """A newer run updates the point's one row, even with the same hours."""
+        apply_grid_hourly(_hours_item(), commit=True, index=index)
+        newer = _hours_item()
+        newer["forecast_on"] = (RUN + dt.timedelta(days=1)).isoformat()
+        assert apply_grid_hourly(newer, commit=True, index=index) == UPDATED
+        row = GridHourly.objects.get()
+        assert row.forecast_on == RUN + dt.timedelta(days=1)
+        assert apply_grid_hourly(newer, commit=True, index=index) == UNCHANGED
+
+    def test_an_older_run_never_replaces_a_newer_row(
+        self, index: dict[tuple[float, float], int]
+    ) -> None:
+        """The newer run wins: an older item is unchanged and writes nothing."""
+        point = GridPoint.objects.get()
+        held = GridHourlyFactory.create(
+            grid_point=point,
+            forecast_on=RUN + dt.timedelta(days=1),
+            hours={"time": [], "snowfall": []},
+        )
+        assert apply_grid_hourly(_hours_item(), commit=True, index=index) == UNCHANGED
+        row = GridHourly.objects.get()
+        assert row.forecast_on == held.forecast_on
+        assert row.hours == {"time": [], "snowfall": []}
+
+    def test_only_the_sent_series_are_stored(
+        self, index: dict[tuple[float, float], int]
+    ) -> None:
+        """A series the contract does not send is dropped, not stored."""
+        item = _hours_item(relative_humidity_700hpa=[90.0] * 3)
+        apply_grid_hourly(item, commit=True, index=index)
+        assert set(GridHourly.objects.get().hours) == {"time", "snowfall"}
+
+    @pytest.mark.parametrize(
+        "broken",
+        [
+            {"hours": {"snowfall": [1.0]}},
+            {"hours": {"time": "2026-12-10T00:00:00+00:00"}},
+            {"hours": None},
+            {},
+            {"hours": {"time": [], "snowfall": 1.0}},
+        ],
+    )
+    def test_hours_without_a_time_list_are_refused(
+        self, index: dict[tuple[float, float], int], broken: dict[str, Any]
+    ) -> None:
+        """Raised, so the pull counts the item failed."""
+        item = _hours_item()
+        item["fields"] = broken
+        with pytest.raises(ValueError, match="time list|is not a list"):
+            apply_grid_hourly(item, commit=True, index=index)
+        assert not GridHourly.objects.exists()
+
+    def test_a_run_day_that_does_not_parse_is_refused(
+        self, index: dict[tuple[float, float], int]
+    ) -> None:
+        """Raised, so the pull counts the item failed."""
+        item = _hours_item()
+        item["forecast_on"] = "yesterday"
+        with pytest.raises(ValueError):
+            apply_grid_hourly(item, commit=True, index=index)
+        assert not GridHourly.objects.exists()
+
+    def test_a_served_row_round_trips(self) -> None:
+        """The feed's own item replays onto its point unchanged, and back."""
+        point = GridPointFactory.create(latitude=46.5, longitude=8.0)
+        row = GridHourlyFactory.create(
+            grid_point=point,
+            forecast_on=RUN,
+            hours=_hours_item()["fields"]["hours"],
+        )
+        item = serialise_grid_hourly(row)
+        index = grid_point_index()
+        assert apply_grid_hourly(item, commit=True, index=index) == UNCHANGED
+        row.delete()
+        assert apply_grid_hourly(item, commit=True, index=index) == CREATED
+        copy = GridHourly.objects.get()
+        assert (copy.grid_point_id, copy.forecast_on) == (point.pk, RUN)
+        assert copy.hours == row.hours
