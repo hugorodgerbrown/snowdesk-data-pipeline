@@ -52,7 +52,13 @@ Context: the caller's (key_title, key_close, map_days, the key's bands).
 </div>
 {# One item a row, in sections (Hugo, 20 Dec 2026: the panel has the height). #}
 <ul class="flex flex-col gap-1.5 text-meta text-text-2" data-testid="map-key">
-    <li class="font-semibold text-text-1">{% trans "New snow at 2,000–2,500 m, one dot per grid point" %}</li>
+    {# The dots hold 24 hours of snow (Hugo, 20 Dec 2026): say which 24 hours, at rest and while Play runs. #}
+    <li class="flex flex-col">
+        <span class="font-semibold text-text-1">{% trans "New snow in 24 hours at 2,000–2,500 m" %}</span>
+        <span
+            class="text-text-3"
+        >{% trans "One dot per grid point. At rest: the shown day, 00:00–24:00 UTC. During Play: the 24 hours up to the hour shown." %}</span>
+    </li>
     {# Each swatch is a light map surface, so it matches the dots in dark mode too. #}
     <li class="flex items-center gap-2">
         <svg width="10" height="10" class="map-surface-light" aria-hidden="true">

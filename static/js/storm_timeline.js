@@ -85,15 +85,20 @@
  * Markup contract:
  *   [data-storm-timeline]          the root; data-timeline-url and the
  *                                  data-string-* labels (play, pause,
- *                                  hour, since, whole-day, unavailable,
- *                                  past); data-timeline-past when the page
+ *                                  hour, whole-day, unavailable, past);
+ *                                  data-timeline-past when the page
  *                                  opens on a past day.
  *   [data-action="storm-timeline-play"]  the Play/Pause icon button,
  *                                  holding the two glyphs below.
  *   [data-storm-timeline-glyph="play"|"pause"]  each glyph's wrapper; the
  *                                  one not in use is hidden.
  *   [data-storm-timeline-range]    the scrubber, 0 to the last hour.
- *   [data-storm-timeline-label]    the hour's label.
+ *   [data-storm-timeline-label]    the timeline's position: the day at
+ *                                  rest, the day and hour while playing.
+ *   [data-storm-timeline-track]    the track; holds the fill and the dots.
+ *   [data-storm-timeline-fill]     the line's dark part, up to the knob.
+ *   [data-day-link]                a day's dot in the track; data-passed
+ *                                  once the knob is at or past its middle.
  *   [data-storm-timeline-status]   the polite live region.
  *   #storm-timeline-bands          {dry_below, dry, bands: [{high, key}]}.
  *   #storm-timeline-days           each day's label, by YYYY-MM-DD.
@@ -137,7 +142,7 @@
    * @typedef {{dry_below: number, dry: string, bands: Array<{high: ?number, key: string}>}} BandScale
    * @typedef {{run: string, times: string[], points: number[][],
    *     snow: number[][], rain?: string[]}} Hours
-   * @typedef {{play: string, pause: string, hour: string, since: string,
+   * @typedef {{play: string, pause: string, hour: string,
    *     wholeDay: string, unavailable: string, past: string}} Strings
    */
 
@@ -230,8 +235,9 @@
   }
 
   /**
-   * An hour's label: its day and UTC time; on the run's first day, where
-   * the window starts at 00:00, it says so.
+   * An hour's label: its day and UTC time, the timeline's position (Hugo,
+   * 20 Dec 2026). That the dots hold the 24 h to the hour is the key's to
+   * say, not the label's.
    *
    * @param {Strings} strings The root's data-string-* labels.
    * @param {Object<string, string>} days Each day's label, by YYYY-MM-DD.
@@ -241,8 +247,7 @@
    */
   function rollingLabel(strings, days, hourIso, index) {
     var day = hourIso.slice(0, 10);
-    var template = index < DAY_HOURS ? strings.since : strings.hour;
-    return interpolate(template, { day: days[day] || day, hour: hourIso.slice(11, 16) });
+    return interpolate(strings.hour, { day: days[day] || day, hour: hourIso.slice(11, 16) });
   }
 
   /**
@@ -303,7 +308,6 @@
       play: string('play'),
       pause: string('pause'),
       hour: string('hour'),
-      since: string('since'),
       wholeDay: string('whole-day'),
       unavailable: string('unavailable'),
       past: string('past'),
@@ -418,9 +422,29 @@
       return /** @type {Promise<boolean>} */ (loading);
     }
 
+    var fill = /** @type {?HTMLElement} */ (timeline.querySelector('[data-storm-timeline-fill]'));
+    var dots = /** @type {HTMLElement[]} */ (
+      Array.from(timeline.querySelectorAll('[data-storm-timeline-track] [data-day-link]'))
+    );
+
+    /**
+     * Fill the line up to the knob and darken the dots it has reached. The
+     * line is inset by the knob's radius, as the knob's centre is.
+     */
+    function paintTrack() {
+      var share = last > 0 ? index / last : 0;
+      if (fill) fill.style.setProperty('--fill', String(share));
+      dots.forEach(function (dot) {
+        var at = dayKeys.indexOf(dot.getAttribute('data-day-link') || '');
+        dot.toggleAttribute('data-passed', at >= 0 && at * DAY_HOURS + DAY_MIDDLE <= index);
+      });
+    }
+    paintTrack();
+
     /** Draw the current hour: the map, the label and, past midnight, the day. */
     function render() {
       scrubber.value = String(index);
+      paintTrack();
       if (mode !== 'hourly' || !hours) return;
       var hourIso = hours.times[index];
       doc.dispatchEvent(new CustomEvent(HOUR_EVENT, { detail: { index: index, hour: hourIso } }));
@@ -536,7 +560,11 @@
       var at = Math.max(0, Math.min(dayKeys.length - 1, Math.floor(Number(scrubber.value) / DAY_HOURS)));
       var day = dayKeys[at];
       scrubber.value = String(at * DAY_HOURS + DAY_MIDDLE);
-      if (!day || (day === shownDay && mode === 'daily' && !playing)) return;
+      if (!day || (day === shownDay && mode === 'daily' && !playing)) {
+        index = Number(scrubber.value);
+        paintTrack();
+        return;
+      }
       var stormDays = /** @type {any} */ (self).pwaStormDays;
       if (stormDays) stormDays.show(day, { replace: true });
       // As a day marker's click: this module picks the day from the event,

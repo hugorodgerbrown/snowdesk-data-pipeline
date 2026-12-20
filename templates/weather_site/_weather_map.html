@@ -55,14 +55,16 @@ after PR 1998's study.
 
 ## The timeline bar
 
-Across the map's foot, one bar (Hugo, 20 Dec 2026: the timeline more
-prominent, no day tabs, little copy): Play, a label saying what the map
-shows in times only ("New snow from 00:00 to 24:00 UTC"; the day is on the
-line over the map), a thick track and, under it, the day markers
-(_day_marker.html). Each marker is a dot under the middle of its day,
+Across the map's foot, one bar (Hugo, 20 Dec 2026, mockup v6): Play (40px,
+as the roundels), the label, the timeline's position ("Fri 11 Dec" at rest,
+"Fri 11 Dec, 15:00 UTC" while Play runs: the hour the wind is drawn for;
+that the dots hold the 24 h to that hour is not said), and the track: a
+thin line that fills dark up to the knob, with the day markers
+(_day_marker.html) on it. Each marker is a dot in the middle of its day,
 where a drag snaps, a [data-day-link] whose href is the full page for that
-day; storm_days.js marks the shown one aria-current="date", drawn larger
-and dark. A snow alert day's dot is blue.
+day; storm_days.js marks the shown one aria-current="date". A snow alert
+day's dot is blue; a passed day's (data-passed, set by storm_timeline.js)
+is dark. Without the timeline the track holds the dots alone.
 Past days (SNOW-1698) have no marker for now; ?day= still opens one, with
 the timeline off and its label the "Hours are not kept for past days."
 note (data-string-past).
@@ -188,10 +190,9 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
     {# The timeline bar (Hugo, 20 Dec 2026): Play, the hour, the track and the day markers in one bar over the map's foot. #}
     {% trans "Play" as play %}
     {% trans "Pause" as pause %}
-    {# Each label says what the map shows, in times only: the day is on the line over the map (Hugo, 20 Dec 2026). #}
-    {% blocktrans asvar hour_label %}New snow in the 24 h to %(hour)s UTC{% endblocktrans %}
-    {% blocktrans asvar since_label %}New snow from 00:00 to %(hour)s UTC{% endblocktrans %}
-    {% trans "New snow from 00:00 to 24:00 UTC" as whole_day_label %}
+    {# The label is the timeline's position (Hugo, 20 Dec 2026): the day at rest, the day and hour while Play runs, the hour the wind is drawn for. #}
+    {% blocktrans asvar hour_label %}%(day)s, %(hour)s UTC{% endblocktrans %}
+    {% blocktrans asvar whole_day_label %}%(day)s{% endblocktrans %}
     {% trans "Hours not available" as unavailable %}
     {% trans "Hours are not kept for past days." as past_note %}
     <div
@@ -204,7 +205,6 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
             data-string-play="{{ play }}"
             data-string-pause="{{ pause }}"
             data-string-hour="{{ hour_label }}"
-            data-string-since="{{ since_label }}"
             data-string-whole-day="{{ whole_day_label }}"
             data-string-unavailable="{{ unavailable }}"
             data-testid="storm-timeline"
@@ -214,7 +214,7 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
             {# Play as a glyph, pause while playing; storm_timeline.js swaps the glyphs and the aria-label. #}
             <button
                 type="button"
-                class="flex shrink-0 items-center justify-center size-12 rounded-full bg-text-1 text-card hover:opacity-90 disabled:opacity-50"
+                class="flex shrink-0 items-center justify-center size-10 rounded-full bg-text-1 text-card hover:opacity-90 disabled:opacity-50"
                 aria-label="{{ play }}"
                 title="{{ play }}"
                 data-action="storm-timeline-play"
@@ -223,12 +223,12 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
                 <span
                     class="flex"
                     data-storm-timeline-glyph="play"
-                >{% include "includes/_icon_play.html" with size=22 only %}</span>
+                >{% include "includes/_icon_play.html" with size=18 only %}</span>
                 <span
                     class="flex"
                     data-storm-timeline-glyph="pause"
                     hidden
-                >{% include "includes/_icon_pause.html" with size=22 only %}</span>
+                >{% include "includes/_icon_pause.html" with size=18 only %}</span>
             </button>
         {% endif %}
         <div class="flex min-w-0 flex-1 flex-col">
@@ -241,32 +241,49 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
                     {% if timeline_past %}
                         {{ past_note }}
                     {% else %}
-                        {{ whole_day_label }}
+                        {% for entry in map_days %}
+                            {% if entry.selected %}{{ entry.day|date:"D j M" }}{% endif %}
+                        {% endfor %}
                     {% endif %}
                 </output>
                 <span class="sr-only" aria-live="polite" data-storm-timeline-status></span>
-                {# The timeline's track, thick enough to read as the bar's main control (Hugo, 20 Dec 2026). A drag snaps to days; Play runs the hours. #}
-                <input
-                    type="range"
-                    class="my-1 h-6 w-full appearance-none bg-transparent enabled:cursor-pointer [&::-webkit-slider-runnable-track]:h-2 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-border-strong [&::-webkit-slider-thumb]:-mt-2 [&::-webkit-slider-thumb]:size-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-card [&::-webkit-slider-thumb]:bg-text-1 [&::-webkit-slider-thumb]:shadow-glass [&::-moz-range-track]:h-2 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-border-strong [&::-moz-range-thumb]:size-5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-card [&::-moz-range-thumb]:bg-text-1"
-                    min="0"
-                    max="{{ timeline_last }}"
-                    step="1"
-                    value="{{ timeline_hour }}"
-                    aria-label="{% trans 'Day and hour of the forecast' %}"
-                    data-storm-timeline-range
-                    data-testid="storm-timeline-range"
-                    {% if timeline_past %}disabled{% endif %}
-                >
             {% endif %}
-            {# The day markers: a dot under the middle of each day, where a drag snaps; a link that shows the day. No names: the line over the map says the day (Hugo, 20 Dec 2026). Past days stay hidden for now. #}
-            <nav class="flex" aria-label="{% trans 'Days' %}" data-testid="day-tabs">
-                {% for entry in map_days %}
-                    {% if not entry.past %}
-                        {% include "weather_site/_day_marker.html" with entry=entry page_url=page_url map_run=map_run only %}
-                    {% endif %}
-                {% endfor %}
-            </nav>
+            {# The track (Hugo, 20 Dec 2026, mockup v6): a thin line that fills dark up to the knob, the day dots on it. #}
+            {# The line and dots sit 11px in from each end, the knob's radius, so a dot is where the knob stands at its day's middle. #}
+            {# Each dot is centred in its day's equal share, within a few px of the knob at the day's middle. storm_timeline.js sets the fill; a click anywhere on the track snaps to that day. #}
+            <div class="relative my-1 h-[22px]" data-storm-timeline-track>
+                <span class="absolute inset-x-[11px] top-1/2 h-1 -translate-y-1/2 rounded-full bg-border-strong"></span>
+                <span
+                    class="absolute left-[11px] top-1/2 h-1 w-[calc((100%-22px)*var(--fill,0))] -translate-y-1/2 rounded-full bg-text-1"
+                    data-storm-timeline-fill
+                ></span>
+                {# The day dots: links, so a keyboard reaches each day; under the range, which takes a pointer. Past days stay hidden for now. #}
+                <nav
+                    class="absolute inset-x-[11px] inset-y-0 flex"
+                    aria-label="{% trans 'Days' %}"
+                    data-testid="day-tabs"
+                >
+                    {% for entry in map_days %}
+                        {% if not entry.past %}
+                            {% include "weather_site/_day_marker.html" with entry=entry page_url=page_url map_run=map_run only %}
+                        {% endif %}
+                    {% endfor %}
+                </nav>
+                {% if timeline %}
+                    <input
+                        type="range"
+                        class="absolute inset-0 z-[1] h-[22px] w-full appearance-none bg-transparent enabled:cursor-pointer [&::-webkit-slider-runnable-track]:h-[22px] [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:size-[22px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-card [&::-webkit-slider-thumb]:bg-text-1 [&::-webkit-slider-thumb]:shadow-glass [&::-moz-range-track]:bg-transparent [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-card [&::-moz-range-thumb]:bg-text-1"
+                        min="0"
+                        max="{{ timeline_last }}"
+                        step="1"
+                        value="{{ timeline_hour }}"
+                        aria-label="{% trans 'Day and hour of the forecast' %}"
+                        data-storm-timeline-range
+                        data-testid="storm-timeline-range"
+                        {% if timeline_past %}disabled{% endif %}
+                    >
+                {% endif %}
+            </div>
         </div>
     </div>
 </div>

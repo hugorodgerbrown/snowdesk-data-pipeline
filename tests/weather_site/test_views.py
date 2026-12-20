@@ -551,7 +551,8 @@ class TestPage:
     def test_the_key_explains_the_dots(self, staff: Client, stormy_run: None) -> None:
         """Each dot is a grid point; a dry one is in the key too."""
         html = staff.get("/").content.decode()
-        assert "New snow at 2,000–2,500 m, one dot per grid point" in html
+        assert "New snow in 24 hours at 2,000–2,500 m" in html
+        assert "During Play: the 24 hours up to the hour shown." in html
         assert "0–1 cm" in html
         assert 'data-testid="storm-day-key"' in html
 
@@ -814,7 +815,7 @@ def _hours_for_every_point(run: dt.date = RUN) -> None:
 
 def _timeline(html: str) -> str | None:
     """Return the timeline's root tag, or None when the page has none."""
-    found = re.search(r"<div[^>]*data-storm-timeline[^>]*>", html, re.DOTALL)
+    found = re.search(r"<div[^>]*data-storm-timeline(?=[\s>])[^>]*>", html, re.DOTALL)
     return found.group(0) if found else None
 
 
@@ -905,10 +906,13 @@ class TestTimeline:
         assert 'data-timeline-url="/hours.json?run=2026-12-10"' in tag
         assert 'data-string-play="Play"' in tag
         assert 'data-string-pause="Pause"' in tag
-        # The labels say what the map shows, in times only (Hugo, 20 Dec 2026).
-        assert 'data-string-whole-day="New snow from 00:00 to 24:00 UTC"' in tag
-        assert 'data-string-since="New snow from 00:00 to %(hour)s UTC"' in tag
-        assert 'data-string-hour="New snow in the 24 h to %(hour)s UTC"' in tag
+        # The label is the timeline's position (Hugo, 20 Dec 2026): day, then hour.
+        assert 'data-string-whole-day="%(day)s"' in tag
+        assert "data-string-since" not in tag
+        assert 'data-string-hour="%(day)s, %(hour)s UTC"' in tag
+        label = _tag(html, r"<output[^>]*data-storm-timeline-label[^>]*>")
+        after = html[html.index(label) + len(label) :]
+        assert after[: after.index("</output>")].strip() == "Fri 11 Dec"
         assert html.index('data-testid="storm-map"') < html.index(
             'data-testid="storm-timeline"'
         )
@@ -922,7 +926,7 @@ class TestTimeline:
         assert 'aria-live="polite"' in html
         label = re.search(r"data-storm-timeline-label[^>]*>([^<]*)<", html)
         assert label is not None
-        assert " ".join(label.group(1).split()) == "New snow from 00:00 to 24:00 UTC"
+        assert " ".join(label.group(1).split()) == "Fri 11 Dec"
         assert _json_script(html, "storm-timeline-bands") == {
             "dry_below": 1.0,
             "dry": "snow-dry",
@@ -942,23 +946,28 @@ class TestTimeline:
     def test_one_bar_holds_the_track_and_the_day_markers(
         self, staff: Client, stormy_run: None
     ) -> None:
-        """Play, the track, then a marker per day under it (Hugo, 20 Dec 2026)."""
+        """Play, then the track: its fill, a dot per day on it, the range (v6 mockup)."""
         _hours_for_every_point()
         html = staff.get("/").content.decode()
         bar = html[html.index('data-testid="storm-timeline"') :]
-        bar = bar[: bar.index("</nav>")]
+        track = bar[bar.index("data-storm-timeline-track") :]
         assert bar.index('data-action="storm-timeline-play"') < bar.index(
-            "data-storm-timeline-range"
+            "data-storm-timeline-track"
         )
-        assert bar.index("data-storm-timeline-range") < bar.index(
+        play = _tag(html, r'<button[^>]*data-action="storm-timeline-play"[^>]*>')
+        assert "size-10" in play  # 40px, as the roundels (Hugo, 20 Dec 2026)
+        assert track.index("data-storm-timeline-fill") < track.index(
             'data-testid="day-tab"'
         )
-        assert bar.count('data-testid="day-tab"') == 7
+        assert track.index('data-testid="day-tab"') < track.index(
+            "data-storm-timeline-range"
+        )
+        dots = track[: track.index("data-storm-timeline-range")]
+        assert dots.count('data-testid="day-tab"') == 7
         assert 'data-testid="storm-timeline-days"' not in html
-        # Each marker is a tick (its left border) and the day's name.
-        # Each marker is a dot named by its aria-label: no words on the bar.
-        assert 'aria-label="Thu 10 Dec"' in bar
-        assert "Thu 10<" not in bar
+        # Each dot is named by its aria-label: no words on the track.
+        assert 'aria-label="Thu 10 Dec"' in dots
+        assert "Thu 10<" not in dots
 
     def test_the_show_switches_with_wind_beside_the_timeline(
         self, staff: Client, stormy_run: None
