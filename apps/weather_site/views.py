@@ -48,6 +48,9 @@ apps/weather_site/views.py — the weather page (SNOW-1655, SNOW-1690, SNOW-1707
   row is enough. 404 for a ``?lon=``/``?lat=`` that is not a number or
   names no grid point. The page carries its URL (``point_url``) only on
   the latest complete run; an older run's sheet fetches nothing.
+* Since SNOW-1711 the first three answer from bytes encoded once per run
+  state (``services/json_body.py``), with an ETag and a five-minute private
+  ``Cache-Control``, so a return visit fetches nothing new.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff always see it; anyone else, signed in or not, only while the
@@ -68,19 +71,28 @@ from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.urls import reverse
+from django.utils.cache import patch_vary_headers
 from django.utils.formats import date_format
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
 from apps.public.map_shared import beyond_switzerland_context
 from apps.weather_site.services import map_layers, narrative, snowfall
-from apps.weather_site.services.air import air_payload
-from apps.weather_site.services.hours import hours_payload, is_covered
+from apps.weather_site.services.air import air_body
+from apps.weather_site.services.hours import hours_body, is_covered
+from apps.weather_site.services.json_body import JsonBody
 from apps.weather_site.services.point import point_payload
 from apps.weather_site.services.story import Story, cached_story, latest_complete_run
-from apps.weather_site.services.wind import wind_payload
+from apps.weather_site.services.wind import wind_body
 
 logger = logging.getLogger(__name__)
+
+# How long a browser may reuse hours.json, wind.json or air.json before it
+# asks again with its ETag (SNOW-1711). ``private``: the page is flag-gated.
+JSON_CACHE_CONTROL = "private, max-age=300"
+
+# A client that accepts gzip, as django.middleware.gzip reads the header.
+_ACCEPTS_GZIP = re.compile(r"\bgzip\b")
 
 
 def _is_staff(request: HttpRequest) -> bool:
@@ -351,17 +363,50 @@ def weather_page(request: HttpRequest) -> HttpResponse:
     return render(request, "weather_site/weather_page.html", context)
 
 
-@gzip_page
+def _body_response(request: HttpRequest, body: JsonBody | None) -> HttpResponse:
+    """Answer a JSON endpoint from its encoded body (SNOW-1711).
+
+    Sends the cached gzip bytes as they are to a client that accepts gzip,
+    and plain JSON otherwise, with the body's ETag and ``JSON_CACHE_CONTROL``;
+    a request whose ``If-None-Match`` holds that ETag gets a 304 and no body.
+
+    Args:
+        request: The incoming request.
+        body: The endpoint's body, or None for a run that is not covered.
+
+    Returns:
+        The response.
+
+    Raises:
+        Http404: ``body`` is None.
+
+    """
+    if body is None:
+        raise Http404
+    if body.etag in request.headers.get("If-None-Match", ""):
+        response = HttpResponse(status=304)
+    elif _ACCEPTS_GZIP.search(request.headers.get("Accept-Encoding", "")):
+        response = HttpResponse(body.gzipped, content_type="application/json")
+        response["Content-Encoding"] = "gzip"
+    else:
+        response = HttpResponse(body.plain(), content_type="application/json")
+    response["ETag"] = body.etag
+    response["Cache-Control"] = JSON_CACHE_CONTROL
+    patch_vary_headers(response, ("Accept-Encoding",))
+    return response
+
+
 @require_GET
-def weather_hours(request: HttpRequest) -> JsonResponse:
+def weather_hours(request: HttpRequest) -> HttpResponse:
     """Serve the latest complete run's hour-by-hour snow, for the timeline.
 
     Args:
         request: The incoming request; ``?run=`` names the page's run.
 
     Returns:
-        The ``services/hours.py`` payload as JSON, gzipped when the client
-        accepts it.
+        The ``services/hours.py`` payload as JSON, from bytes encoded once
+        (``_body_response``): gzipped when the client accepts it, with an
+        ETag; a 304 when the client holds it already.
 
     Raises:
         Http404: The reader has no access; ``?run=`` is missing or not a
@@ -369,24 +414,20 @@ def weather_hours(request: HttpRequest) -> JsonResponse:
             grid points hold its hours.
 
     """
-    run = _json_run(request)
-    payload = hours_payload(run)
-    if payload is None:
-        raise Http404
-    return JsonResponse(payload)
+    return _body_response(request, hours_body(_json_run(request)))
 
 
-@gzip_page
 @require_GET
-def weather_wind(request: HttpRequest) -> JsonResponse:
+def weather_wind(request: HttpRequest) -> HttpResponse:
     """Serve the latest complete run's hour-by-hour wind, for the Wind switch.
 
     Args:
         request: The incoming request; ``?run=`` names the page's run.
 
     Returns:
-        The ``services/wind.py`` payload as JSON, gzipped when the client
-        accepts it.
+        The ``services/wind.py`` payload as JSON, from bytes encoded once
+        (``_body_response``): gzipped when the client accepts it, with an
+        ETag; a 304 when the client holds it already.
 
     Raises:
         Http404: The reader has no access; ``?run=`` is missing or not a
@@ -394,24 +435,20 @@ def weather_wind(request: HttpRequest) -> JsonResponse:
             grid points hold its hours.
 
     """
-    run = _json_run(request)
-    payload = wind_payload(run)
-    if payload is None:
-        raise Http404
-    return JsonResponse(payload)
+    return _body_response(request, wind_body(_json_run(request)))
 
 
-@gzip_page
 @require_GET
-def weather_air(request: HttpRequest) -> JsonResponse:
+def weather_air(request: HttpRequest) -> HttpResponse:
     """Serve the latest complete run's hour-by-hour air change, for its wash.
 
     Args:
         request: The incoming request; ``?run=`` names the page's run.
 
     Returns:
-        The ``services/air.py`` payload as JSON, gzipped when the client
-        accepts it.
+        The ``services/air.py`` payload as JSON, from bytes encoded once
+        (``_body_response``): gzipped when the client accepts it, with an
+        ETag; a 304 when the client holds it already.
 
     Raises:
         Http404: The reader has no access (staff, or the ``weather_page``
@@ -420,11 +457,7 @@ def weather_air(request: HttpRequest) -> JsonResponse:
             grid points hold its hours.
 
     """
-    run = _json_run(request)
-    payload = air_payload(run)
-    if payload is None:
-        raise Http404
-    return JsonResponse(payload)
+    return _body_response(request, air_body(_json_run(request)))
 
 
 @gzip_page

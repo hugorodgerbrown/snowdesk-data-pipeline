@@ -541,3 +541,29 @@ class TestThroughTheFeed:
         assert after is not None
         assert after["times"] == before["times"]
         assert _by_point(after) == _by_point(before)
+
+
+@pytest.mark.django_db
+def test_the_payload_is_cached_under_cache_key() -> None:
+    """SNOW-1711: the key the warm command checks is the one written."""
+    from django.core.cache import cache
+
+    point = GridPointFactory.create()
+    GridHourlyFactory.create(
+        grid_point=point,
+        forecast_on=RUN,
+        hours={"time": _times(), "snowfall": [0.5] * WEEK},
+    )
+    key = hours.cache_key(RUN)
+    assert key is not None
+    assert cache.get(key) is None
+    payload = hours.hours_payload(RUN)
+    assert cache.get(key) == payload
+
+
+@pytest.mark.django_db
+def test_no_hours_no_key() -> None:
+    """SNOW-1711: a run too few points hold the hours of has no key."""
+    GridPointFactory.create()
+    assert hours.cache_key(RUN) is None
+    assert hours.hours_body(RUN) is None

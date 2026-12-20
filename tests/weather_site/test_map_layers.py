@@ -22,6 +22,7 @@ from tests.factories import (
     MicroRegionFactory,
     SubRegionFactory,
 )
+from tests.weather_site.conftest import dot_features
 
 DAY = dt.date(2026, 12, 11)
 NEXT = dt.date(2026, 12, 12)
@@ -81,9 +82,14 @@ def test_band_keys_are_their_fill_tokens() -> None:
 
 def test_dots_are_one_point_per_grid_point_and_day() -> None:
     """Each day gets every point, as a GeoJSON Point with its day and band."""
-    collection = map_layers.dots(_story())
-    assert collection["type"] == "FeatureCollection"
-    features = collection["features"]
+    compact = map_layers.dots(_story())
+    # Each position once, in the order first drawn; then rows per day.
+    assert compact["points"] == [[8.6123, 46.6], [8.5, 46.5]]
+    assert compact["days"]["2026-12-11"] == [
+        [0, 0.0, map_layers.DRY_KEY, 0],
+        [1, 35.0, "snow-5", 0],
+    ]
+    features = dot_features(compact)
     assert len(features) == 4
     assert {f["properties"]["day"] for f in features} == {"2026-12-11", "2026-12-12"}
     friday = [f for f in features if f["properties"]["day"] == "2026-12-11"]
@@ -100,7 +106,7 @@ def test_dots_carry_rain() -> None:
     """A dot's ``rain`` is whether its day rains at its point, snow or not."""
     story = _story()
     story.rain = {DAY: {1, 2}}
-    features = map_layers.dots(story)["features"]
+    features = dot_features(map_layers.dots(story))
     rain = {
         (f["properties"]["day"], f["geometry"]["coordinates"][0]): f["properties"][
             "rain"
@@ -122,7 +128,7 @@ def test_dots_include_past_days_with_only_their_own_points() -> None:
     story.past = [before]
     story.past_points = {before: {1: TWO_POINTS[1], 3: Point(46.7, 8.7, 2250.0, "CH")}}
     story.snow[before] = {3: 12.0}
-    features = map_layers.dots(story)["features"]
+    features = dot_features(map_layers.dots(story))
     drawn = [
         (f["properties"]["day"], f["geometry"]["coordinates"][0]) for f in features
     ]
@@ -136,9 +142,23 @@ def test_dots_include_past_days_with_only_their_own_points() -> None:
     assert ("2026-12-11", 8.7) not in drawn
 
 
+def test_a_point_only_a_past_day_draws_gets_a_position() -> None:
+    """SNOW-1711: the positions are every point any shown day draws, once."""
+    before = DAY - dt.timedelta(days=1)
+    story = _story()
+    story.past = [before]
+    story.past_points = {before: {3: Point(46.7, 8.7, 2250.0, "CH")}}
+    story.snow[before] = {3: 12.0}
+    compact = map_layers.dots(story)
+    assert [8.7, 46.7] in compact["points"]
+    assert len(compact["points"]) == 3
+    (row,) = compact["days"][before.isoformat()]
+    assert compact["points"][row[0]] == [8.7, 46.7]
+
+
 def test_no_points_no_dots() -> None:
     """A run with no points draws nothing."""
-    assert map_layers.dots(_story(points={}))["features"] == []
+    assert dot_features(map_layers.dots(_story(points={}))) == []
 
 
 def test_simplify_ring_drops_near_vertices_and_specks() -> None:

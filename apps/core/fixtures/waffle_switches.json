@@ -46,6 +46,11 @@
       "active": true
     },
     {
+      "name": "schedule_warm_weather_caches",
+      "note": "SNOW-1711: the scheduled job warm_weather_caches, hourly at :25 (schedule.py) — fills the weather page's caches for the latest complete run, so no visitor waits for a build. Off skips its runs from the next firing; on resumes them.",
+      "active": true
+    },
+    {
       "name": "schedule_backfill_weather",
       "note": "SNOW-1245: the scheduled job backfill_weather, hourly at :20 (schedule.py) — one budgeted sweep of missing past weather days. Off skips its runs from the next firing; on resumes them.",
       "active": true

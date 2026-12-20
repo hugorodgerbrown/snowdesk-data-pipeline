@@ -193,13 +193,10 @@ export function fakeMaplibre() {
  */
 export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, past = [] }) {
   const payload = layers || {
+    // The page's compact dots (SNOW-1711): one position, a row a day.
     dots: {
-      type: 'FeatureCollection',
-      features: days.map((day) => ({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [8, 46.5] },
-        properties: { day, band: 'snow-3', cm: 12 },
-      })),
+      points: [[8, 46.5]],
+      days: Object.fromEntries(days.map((day) => [day, [[0, 12, 'snow-3', 0]]])),
     },
     bounds: BOUNDS,
     past,

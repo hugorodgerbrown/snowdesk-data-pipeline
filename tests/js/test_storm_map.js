@@ -31,6 +31,8 @@
  *     daily until the next showHour;
  *   - the "Show" switches (Hugo, 20 Dec 2026) hide and show their groups' layers,
  *     keep the choice in localStorage and set it again after a style reload;
+ *   - SNOW-1711: expandDots turns the page's compact dots into the
+ *     features the dots source takes, a feature per row, day by day;
  *   - SNOW-1709: selectPoint draws the tapped dot on the selected layer,
  *     ringed in text-1, fades every dot and ring layer to SELECTION_FADE
  *     and restores them on null, with no camera call, and through a style
@@ -52,6 +54,34 @@ const root = () => /** @type {HTMLElement} */ (document.querySelector('[data-sto
 
 /** @param {any} map @param {string} id */
 const layer = (map, id) => map.layers.find((each) => each.id === id);
+
+describe('expandDots (SNOW-1711)', () => {
+  it('rebuilds a feature per row, day by day, in row order', () => {
+    const collection = core.expandDots({
+      points: [[8.6, 46.6], [8.5, 46.5]],
+      days: {
+        '2026-12-11': [[0, 0, 'snow-dry', 0], [1, 35, 'snow-5', 1]],
+        '2026-12-12': [[1, 4.2, 'snow-2', 0]],
+      },
+    });
+    expect(collection.type).toBe('FeatureCollection');
+    expect(collection.features).toEqual([
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [8.6, 46.6] },
+        properties: { day: '2026-12-11', band: 'snow-dry', cm: 0, rain: false } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [8.5, 46.5] },
+        properties: { day: '2026-12-11', band: 'snow-5', cm: 35, rain: true } },
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [8.5, 46.5] },
+        properties: { day: '2026-12-12', band: 'snow-2', cm: 4.2, rain: false } },
+    ]);
+  });
+
+  it('gives an empty collection for nothing, and passes a collection through', () => {
+    expect(core.expandDots(null).features).toEqual([]);
+    expect(core.expandDots({ points: [], days: {} }).features).toEqual([]);
+    const ready = { type: 'FeatureCollection', features: [] };
+    expect(core.expandDots(ready)).toBe(ready);
+  });
+});
 
 describe('storm_map', () => {
   let maplibre;
