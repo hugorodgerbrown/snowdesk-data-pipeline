@@ -20,9 +20,9 @@
  *   renderStormMap(doc, {days, shown, layers, climate, past}) → writes the day
  *                     tabs, the run arrows, each day's wind line, the map
  *                     root with its arrow overlay and reset button, the
- *                     border boxes and the json_script payloads (a cold
- *                     front per day among the layers; a northern band's
- *                     area and label as the climate bands, none when
+ *                     border boxes and the json_script payloads (a
+ *                     northern band's area and label as the climate
+ *                     bands, none when
  *                     `climate` is null), as _weather_map.html does. The
  *                     `past` days (SNOW-1698), among `days`, get data-past
  *                     tabs and the layers' `past` list.
@@ -183,14 +183,6 @@ export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, pa
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [8, 46.5] },
         properties: { day, band: 'snow-3', cm: 12 },
-      })),
-    },
-    fronts: {
-      type: 'FeatureCollection',
-      features: days.map((day) => ({
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: [[8, 47], [8.4, 46.5]] },
-        properties: { day, kind: 'cold', hour: '12:00', order: 0, oriented: true, opacity: 1 },
       })),
     },
     bounds: BOUNDS,

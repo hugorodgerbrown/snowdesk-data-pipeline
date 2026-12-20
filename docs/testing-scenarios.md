@@ -1654,7 +1654,7 @@ and that the Wind switch (SNOW-1695) draws the 3,000 m wind as particles.
 | 6 | Tap the reset button (top left) | The map frames the whole grid again |
 | 7 | Switch the site to dark mode and reload | The card goes dark; the map, its dots and the key's swatches keep their light colours |
 | 8 | Look under the map (latest forecast only; staging holds no hours, so it shows no timeline) | A timeline: Play, a scrubber and a label reading the shown day and "whole day". The map is the day's total, as before |
-| 9 | Press Play | The label reads the day's hours in UTC, from 00:00, one every half second; the dots change hour by hour and the fronts change at each 6-hourly snapshot. On the forecast's first day the label adds "since 00:00 UTC" |
+| 9 | Press Play | The label reads the day's hours in UTC, from 00:00, one every half second; the dots change hour by hour. On the forecast's first day the label adds "since 00:00 UTC" |
 | 10 | Let it run past midnight, or drag the scrubber into another day | The day tab, heading, wind line, the snowfall table's shaded day and the address bar move to the new day; the map stays put |
 | 11 | Press Pause, then tap another day tab | Play stops where it is. The tap jumps the scrubber to that day's 23:00, where the dots match that day on the daily map |
 | 12 | Press Back | The previous day comes back at its 23:00: tab, heading, table shading and address |
