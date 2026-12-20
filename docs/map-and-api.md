@@ -438,6 +438,14 @@ takes effect on the next visit, with no deploy. The targets are
 `VERBIER_FLIER_HOME_TARGET` and `VERBIER_FLIER_TARGET` in
 `apps/public/views.py`; keep it a 302, since the cards are already printed.
 
+**`/scan` (SNOW-1710)** is the promo QR sticker's address, stuck up in bars in
+any resort and matched in any capitalisation: a never-cached 302
+(`public:scan_sticker`, `apps.public.views.scan_sticker`) to
+`/?utm_source=sticker&utm_medium=print&utm_campaign=stickers-2026`, the
+homepage, so fivebar counts sticker scans apart from the flier. It has no
+switch; the target is `SCAN_STICKER_TARGET` in `apps/public/views.py`, changed
+by a deploy. Keep it a 302, since the stickers are printed.
+
 **Favourites overlay (SNOW-414)**: the Favourites roundel
 (`#favourite-add-btn`) in the bottom-right control column
 (`#map-controls-br`) opens the favourites panel for every visitor — a
