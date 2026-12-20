@@ -457,19 +457,30 @@ def snapshot_times(
 ) -> list[datetime.datetime]:
     """Return the times a snapshot can end at: a step after an earlier one.
 
+    A snapshot starts no earlier than the run's midnight. Since SNOW-1708
+    a run's hours also hold the day before it, for the weather map's
+    air-change wash; those hours start no snapshot, so the stored fronts
+    are what they were.
+
     Args:
         hours: The run's hours.
         run_day: The run.
         step_hours: The snapshot's length.
 
     Returns:
-        Sorted times ``t`` held with ``t - step_hours`` also held.
+        Sorted times ``t`` held with ``t - step_hours`` also held, and
+        ``t - step_hours`` on or after the run's midnight.
 
     """
     held = set(hours)
     step = datetime.timedelta(hours=step_hours)
+    midnight = datetime.datetime.combine(run_day, datetime.time(), tzinfo=datetime.UTC)
     return sorted(
-        t for t in held if _aligned(t, run_day, step_hours) and t - step in held
+        t
+        for t in held
+        if _aligned(t, run_day, step_hours)
+        and t - step in held
+        and t - step >= midnight
     )
 
 

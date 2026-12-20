@@ -127,5 +127,7 @@ _weather_map.html), whose map_days entries carry each day's title.
     {% endif %}
     {% if timeline %}
         <script defer src="{% static 'js/storm_wind.js' %}"></script>
+        {# After storm_map.js, which draws the wash's layer (SNOW-1708). #}
+        <script defer src="{% static 'js/storm_air.js' %}"></script>
     {% endif %}
 {% endblock extra_js %}

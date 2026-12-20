@@ -35,9 +35,10 @@ panel's hidden attribute; the ×, Escape, a second tap). The panels stay in
 the page while closed, so storm_map.js and storm_wind.js find their
 controls and apply the saved choices on load.
 
-The fronts SNOW-1676 stores, and the warm/cold wash, are not drawn (Hugo,
-20 Dec 2026): the front study (SNOW-1675) found the 6-hour 850 hPa change
-mostly follows the day/night cycle.
+The fronts SNOW-1676 stores, and the old 6-hour warm/cold wash, are not
+drawn (Hugo, 20 Dec 2026): the front study (SNOW-1675) found the 6-hour
+850 hPa change mostly follows the day/night cycle. The air-change wash
+(SNOW-1708) compares each hour with the same hour the day before instead.
 
 Layers: switches (includes/_switch.html) for EAWS regions (the L4
 borders) and Alpine regions (the climate bands), on by default;
@@ -45,14 +46,17 @@ storm_map.js keeps each choice in localStorage (LAYER_GROUPS, by the id
 storm-layer-<group>). With the timeline, the Wind switch (off by default;
 SNOW-1695): storm_wind.js fetches data-wind-url the first time it is turned
 on and draws particles on the canvas over the map, pointer-events-none.
+With the timeline, too, the "Warmer or colder air" switch (storm-layer-air,
+on by default, kept like the region switches; SNOW-1708): storm_air.js
+fetches data-air-url while it is on and fills storm_map.js's wash layer.
 Then the Wind, Regions and Map strength sliders, in one grid so every track is
 the same width, each running faded (left) to strong (right).
 
 Map key: the day's wind line (the 3,000 m wind where it snows 10 cm, else
 across the grid, one [data-map-day] per day), then the dots' bands, the
 rain ring (SNOW-1697), the snow alert mark and the climate bands, one item
-a row. No fronts or warming wash: Hugo took them off the page, 20 Dec 2026,
-after PR 1998's study.
+a row, and with the timeline the air-change wash's warmer and colder rows.
+No fronts: Hugo took them off the page, 20 Dec 2026, after PR 1998's study.
 
 ## The timeline bar
 
@@ -87,7 +91,7 @@ wind_arrows}), map_layers ({dots, bounds, past}), map_borders,
 map_climate_bands, climate_key (map_layers.ClimateKey), map_style_url,
 page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
 (each day's "D j M" label by ISO date), timeline_last, timeline_hour,
-timeline_past, wind_url, and beyond_switzerland_context's keys.
+timeline_past, wind_url, air_url, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div

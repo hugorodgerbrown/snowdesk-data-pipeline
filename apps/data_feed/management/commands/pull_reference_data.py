@@ -68,10 +68,16 @@ pulled without the estate resolves its places against what is stored
 here. The fronts' reconcile needs both ``front-runs`` and ``fronts``, and
 the hours' coverage needs ``grid-hourly``.
 
-A read-only run prints no line per item, only one summary table at the
-end: per feed, the rows that would be created, updated, deleted, left
-unchanged and so on. ``--verbosity 2`` brings the per-item lines back. A
-``--commit`` run prints them as before, and the same table.
+A read-only run (SNOW-1706) counts and does nothing else: per feed, one
+one-row page for the ``count`` the service sends on a first page, and
+``queryset.count()`` here over the rows a ``--commit`` writes
+(``HELD_HERE``, or the feed's own queryset where the service serves the
+models a pull writes), in the same window.
+It prints one table (production, here, difference) and the hours'
+coverage, in seconds. It fetches, compares and writes no row, so it
+cannot say which rows a ``--commit`` would create or update. A
+``--commit`` run prints the per-item lines and a table of exact
+outcomes per feed.
 
 The time series are a subset, by the day each row is about: ``--recent N``
 (the default, 14) pulls from N days ago onwards, forecasts included;
@@ -89,7 +95,7 @@ Reads ``DATA_FEED_URL`` (its ``/v1/`` read as ``/v2/``) and either
 ``DATA_FEED_CLIENT_ID`` / ``DATA_FEED_CLIENT_SECRET`` pair.
 
 Usage:
-    # Preview: reads the feeds, compares, writes nothing.
+    # Preview: per feed, rows served against rows held. Seconds.
     uv run python manage.py pull_reference_data
 
     # Seed: the estate, and the last fortnight of bulletins and weather.
@@ -115,13 +121,15 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.management.base import CommandError
+from django.db.models import QuerySet
 from django.utils import timezone
 
-from apps.bulletins.models import PipelineRun
+from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.bulletins.services.golden_week import golden_week_dates
 from apps.core.command_iteration import countdown
 from apps.core.command_register import RegisteredCommand
 from apps.data_feed.client import FeedClient, FeedError, v2_url
+from apps.data_feed.feeds import FEEDS_V2
 from apps.data_feed.services.apply import apply_bulletin, apply_weather, lookups_for
 from apps.data_feed.services.reference import (
     ABSENT,
@@ -154,6 +162,9 @@ from apps.data_feed.services.storm_grid import (
     reconcile_candidates,
     reconcile_fronts_from_feed,
 )
+from apps.locations.models import Location
+from apps.regions.models import Pass, Resort
+from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.ski_network import (
     FAILED as SKI_FAILED,
     OUTCOMES as SKI_OUTCOMES,
@@ -162,7 +173,7 @@ from apps.routes.services.ski_network import (
     apply_ski_items,
     synced_since,
 )
-from apps.weather.models import GridHourly, GridPoint
+from apps.weather.models import GridHourly, GridPoint, Weather
 from apps.weather_site.services.story import COMPLETE_SHARE, latest_complete_run
 
 logger = logging.getLogger(__name__)
@@ -252,6 +263,23 @@ SUMMARY_COLUMNS: tuple[str, ...] = (
 )
 
 DEFAULT_RECENT_DAYS = 14
+
+# SNOW-1706: what a preview counts here for the feeds the service serves
+# from its ingest tables, by feed: the destination rows a --commit writes,
+# and the day field that windows them (None: pulled whole). Every other
+# feed is served from the models a pull writes; its FEEDS_V2 queryset is
+# counted instead.
+HELD_HERE: dict[str, tuple[Callable[[], QuerySet[Any]], str | None]] = {
+    "locations": (lambda: Location.objects.reference_data(), None),
+    "passes": (lambda: Pass.objects.filter(source_uuid__isnull=False), None),
+    "resorts": (lambda: Resort.all_objects.filter(source_uuid__isnull=False), None),
+    "ski-network": (lambda: SkiSegment.objects.all(), None),
+    "ski-tours": (lambda: SkiTour.objects.all(), None),
+    "rest-zones": (lambda: RestZone.objects.all(), None),
+    "bulletins": (lambda: Bulletin.objects.all(), "target_date"),
+    "day-ratings": (lambda: RegionDayRating.objects.all(), "date"),
+    "weather": (lambda: Weather.objects.all(), "observed_on"),
+}
 
 
 def parse_feeds(value: str | None) -> tuple[str, ...]:
@@ -468,10 +496,15 @@ class Command(RegisteredCommand):
         self._places: dict[str, str] = {}
         # Feeds that could not be read, each with why; the run fails on any.
         self._unread: dict[str, str] = {}
-        self._index = ReferenceIndex.load()
         # SNOW-1702: the latest complete run's hours here, and how many
         # more points the timeline needs; zero until measured.
         self._hours_coverage = (0, 0)
+        if not commit:
+            # SNOW-1706: a preview counts; it walks no rows, applies nothing
+            # and so loads no reference index (Codex, PR 2015).
+            self._preview(client, day_from=day_from, day_to=day_to)
+            return
+        self._index = ReferenceIndex.load()
         try:
             self._pull_all(client, day_from=day_from, day_to=day_to)
         except FeedError as exc:
@@ -530,6 +563,127 @@ class Command(RegisteredCommand):
             self._pull_fronts(client, day_from=day_from, day_to=day_to)
         if GRID_HOURLY_FEED in chosen:
             self._report_hours_coverage()
+
+    def _preview(
+        self, client: FeedClient, *, day_from: dt.date, day_to: dt.date | None
+    ) -> None:
+        """Print, per feed, the rows production serves and the rows held here.
+
+        SNOW-1706 (Hugo, 20 Dec 2026: a command without ``--commit``
+        summarises its impact and does not run the work): one one-row page
+        per feed for the service's ``count``, and ``queryset.count()`` here
+        over the rows a pull writes (``_held``), in the same window. No
+        row is fetched, compared or written. A feed that cannot be read is
+        listed and fails the run.
+
+        Args:
+            client: The feed client.
+            day_from: The time series' first day.
+            day_to: Their last day, or None for no bound.
+
+        Raises:
+            CommandError: A feed could not be read.
+
+        """
+        rows: list[tuple[str, int | None, int]] = []
+        for feed in self._feeds:
+            windowed = feed in SERIES_FEEDS or feed in FRONT_FEEDS
+            try:
+                served: int | None = client.count(
+                    feed,
+                    day_from=day_from.isoformat() if windowed else None,
+                    day_to=day_to.isoformat() if windowed and day_to else None,
+                )
+            except FeedError as exc:
+                logger.error("%s: %s could not be read: %s", COMMAND_NAME, feed, exc)
+                self._unread[feed] = str(exc)
+                served = None
+            held = self._held(
+                feed,
+                day_from=day_from if windowed else None,
+                day_to=day_to if windowed else None,
+            )
+            rows.append((feed, served, held))
+            self.tally(f"{feed}_served", served or 0)
+            self.tally(f"{feed}_held", held)
+        if GRID_HOURLY_FEED in self._feeds:
+            self._report_hours_coverage()
+        rows_held, shortfall = self._hours_coverage
+        self.tally("grid_hours_rows", rows_held)
+        self.tally("grid_hours_shortfall", shortfall)
+        # Nothing is applied, so nothing fails; tallied so the register's
+        # PARTIAL test reads the same key as on a --commit run.
+        self.tally("failed", 0)
+        self.tally("feeds_unread", len(self._unread))
+        self._preview_table(rows)
+        if self._unread:
+            raise CommandError(
+                f"{COMMAND_NAME} could not read "
+                + "; ".join(f"{feed} ({why})" for feed, why in self._unread.items())
+                + "."
+            )
+        if self._verbosity >= 1:
+            self.stdout.write(
+                self.style.SUCCESS("Read-only run complete. Pass --commit to pull.")
+            )
+
+    @staticmethod
+    def _held(feed: str, *, day_from: dt.date | None, day_to: dt.date | None) -> int:
+        """Count the rows a ``--commit`` writes ``feed`` into, held here.
+
+        The service serves some feeds from its ingest tables (``Source*``);
+        a pull writes the destination models, so those are counted
+        (HELD_HERE, Codex on PR 2015). The storm grid and the fronts are
+        served from the models a pull writes, so their ``FEEDS_V2``
+        queryset is counted. The window is the feed's day field.
+
+        Args:
+            feed: The feed's name.
+            day_from: The window's first day, or None for the whole feed.
+            day_to: The window's last day, or None for no bound.
+
+        Returns:
+            How many rows this database holds.
+
+        """
+        if feed in HELD_HERE:
+            make, day_field = HELD_HERE[feed]
+            queryset = make()
+        else:
+            spec = FEEDS_V2[feed]
+            queryset, day_field = spec.queryset(), spec.day_field
+        if day_field is not None and day_from is not None:
+            queryset = queryset.filter(**{f"{day_field}__gte": day_from})
+        if day_field is not None and day_to is not None:
+            queryset = queryset.filter(**{f"{day_field}__lte": day_to})
+        return queryset.count()
+
+    def _preview_table(self, rows: list[tuple[str, int | None, int]]) -> None:
+        """Print the preview's one table: served, held and the difference.
+
+        Args:
+            rows: ``(feed, served, held)``; ``served`` None when unread.
+
+        """
+        if self._verbosity < 1:
+            return
+        width = max([len("feed"), *(len(feed) for feed, _, _ in rows)])
+        self.stdout.write(
+            self.style.MIGRATE_HEADING(
+                "Preview (counts only; nothing read row by row or written)"
+            )
+        )
+        self.stdout.write(
+            f"{'feed':<{width}}  {'production':>10}  {'here':>10}  {'difference':>10}"
+        )
+        for feed, served, held in rows:
+            if served is None:
+                cells = ("unread", str(held), "-")
+            else:
+                cells = (str(served), str(held), f"{served - held:+d}")
+            self.stdout.write(
+                f"{feed:<{width}}  " + "  ".join(f"{cell:>10}" for cell in cells)
+            )
 
     def _isolated(self, feed: str, pull: Callable[[str], None]) -> None:
         """Pull one feed, so that failing to read it stops only that feed.

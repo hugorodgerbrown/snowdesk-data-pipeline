@@ -931,6 +931,22 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         tokens=(Token("--color-rain", "Rain ring", "#0891b2", "#22d3ee"),),
     ),
     FoundationCategory(
+        slug="storm-air",
+        label="Storm map air-change wash",
+        description=(
+            "The weather map's air-change wash (SNOW-1708; weather_site "
+            "services/air.py, static/js/storm_air.js): red where the air at "
+            "1,500 m is warmer than the same hour yesterday, blue where "
+            "colder, faint and blurred under the snow dots. Theme-invariant, "
+            "since the map surface stays light."
+        ),
+        kind="swatches",
+        tokens=(
+            Token("--color-air-warm", "Warmer air", "#dc2626", None),
+            Token("--color-air-cold", "Colder air", "#1d4ed8", None),
+        ),
+    ),
+    FoundationCategory(
         slug="storm-climate-bands",
         label="Storm map climate bands",
         description=(

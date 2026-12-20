@@ -96,6 +96,7 @@ from apps.ingest.normalise.weather import (
 )
 from apps.ingest.sources.open_meteo import (
     GRID_FORECAST_DAYS,
+    GRID_PAST_DAYS,
     fetch_forecast,
     history_base_url,
 )
@@ -202,7 +203,9 @@ def request_weight(days: int) -> float:
 # What one storm-grid point's daily request costs (SNOW-1641): its hourly
 # variables over its week, weighed like every other request — 1.3 calls
 # since SNOW-1691 added two, about 1,001 calls a day over the grid.
-GRID_REQUEST_WEIGHT = _weight(len(GRID_HOURLY_VARIABLES.split(",")), GRID_FORECAST_DAYS)
+GRID_REQUEST_WEIGHT = _weight(
+    len(GRID_HOURLY_VARIABLES.split(",")), GRID_FORECAST_DAYS + GRID_PAST_DAYS
+)
 
 
 def daily_calls() -> int:

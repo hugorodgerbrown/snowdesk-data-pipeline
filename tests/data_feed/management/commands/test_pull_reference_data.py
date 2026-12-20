@@ -323,23 +323,17 @@ def test_replay_into_an_empty_instance_restores_everything(
         "apps.data_feed.client.requests.Session", lambda: _ReplaySession(capture)
     )
 
-    # A dry run: the places are only planned, yet the resort and the
-    # weather that hang off them must not fail.
+    # A preview (SNOW-1706): counts what production serves against what
+    # is held here, one page per feed, and writes nothing.
     assert "[READ-ONLY]" in _run()
     counts = _counts()
-    assert counts["failed"] == 0
-    assert counts["locations_created"] == 3
-    assert counts["weather_created"] == 1
-    assert counts["ski-network_created"] == counts["ski-tours_created"] == 1
-    assert counts["rest-zones_created"] == 1
-    assert counts["grid-points_created"] == 1
-    # The record's point is only planned on a dry run.
-    assert counts["grid-forecasts_skipped"] == 1
-    assert counts["grid-hourly_skipped"] == 1
-    # Read-only: the coverage is what is stored, and nothing is.
-    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (0, 0)
-    assert counts["storm-candidates_created"] == 1
-    assert counts["front-runs_created"] == counts["fronts_created"] == 1
+    assert counts["failed"] == counts["feeds_unread"] == 0
+    # Held counts the rows a pull writes, not the ingest tables the
+    # service serves from (Codex, PR 2015): the places are gone here.
+    assert (counts["locations_served"], counts["locations_held"]) == (3, 0)
+    assert (counts["weather_served"], counts["weather_held"]) == (1, 0)
+    assert counts["ski-network_served"] == counts["ski-tours_served"] == 1
+    assert counts["grid-points_served"] == counts["fronts_served"] == 1
     assert not Location.objects.exists()
     assert not GridPoint.objects.exists()
     assert not StormCandidate.objects.exists()
@@ -525,7 +519,7 @@ def test_the_ski_lines_are_pulled_since_the_newest_held(
     session = _Recording({})
     session.seen = {}
     monkeypatch.setattr("apps.data_feed.client.requests.Session", lambda: session)
-    _run()
+    _run("--commit")
     assert session.seen["ski-network"]["since"] == held.source_updated_at.isoformat()
     assert "since" not in session.seen["ski-tours"]
 
@@ -921,11 +915,13 @@ class _Counting(_ReplaySession):
         """Hold the captured pages and an empty tally."""
         super().__init__(capture)
         self.requests: dict[str, int] = {}
+        self.params: list[dict] = []
 
     def get(self, url: str, *, params: dict, **kwargs: Any) -> Any:
         """Count the request against its path, then serve the capture."""
         path = urlsplit(url).path
         self.requests[path] = self.requests.get(path, 0) + 1
+        self.params.append(dict(params))
         return super().get(url, params=params, **kwargs)
 
 
@@ -995,11 +991,13 @@ def test_a_de_aggregated_window_is_consumed_within_its_page_budget(
     session = _Counting(capture)
     monkeypatch.setattr("apps.data_feed.client.requests.Session", lambda: session)
 
-    _run(*args)
+    # SNOW-1706: only a --commit run walks the feed. This test has no
+    # regions, so every bulletin fails to apply; each is still consumed.
+    with pytest.raises(CommandError):
+        _run(*args, "--commit")
 
     counts = _counts()
-    assert counts["bulletins_created"] == total
-    assert counts["bulletins_failed"] == 0
+    assert counts["bulletins_created"] + counts["bulletins_failed"] == total
     assert session.requests[path] == budget == pages
 
 
@@ -1160,9 +1158,9 @@ def test_a_read_only_run_reports_the_coverage_stored(
     capture = _grid_capture()
     GridHourly.objects.all().delete()
     _replay(monkeypatch, _ReplaySession(capture))
-    output = _run()
+    output = _run("--feeds", "grid-hourly")
     counts = _counts()
-    assert counts["grid-hourly_created"] == 2
+    assert (counts["grid-hourly_served"], counts["grid-hourly_held"]) == (2, 0)
     assert not GridHourly.objects.exists()
     assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (0, 2)
     assert "(stored here; nothing was written)" in output
@@ -1293,34 +1291,37 @@ def test_front_runs_alone_deletes_no_front(
 
 @pytest.mark.django_db
 @override_settings(**FEED_SETTINGS)
-def test_a_read_only_run_prints_a_summary_not_its_rows(
+def test_a_read_only_run_prints_counts_from_one_page_per_feed(
     service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """SNOW-1703: a preview prints one table of would-be counts, no countdown."""
+    """SNOW-1706: a preview asks one one-row page per feed and walks nothing."""
     capture = _capture()
     GridHourly.objects.all().delete()
-    _replay(monkeypatch, _ReplaySession(capture))
+    session = _Counting(capture)
+    _replay(monkeypatch, session)
+
+    def _no_index() -> None:
+        """A preview must not load the estate (Codex, PR 2015)."""
+        raise AssertionError("ReferenceIndex.load on a preview")
+
+    monkeypatch.setattr(
+        "apps.data_feed.management.commands.pull_reference_data.ReferenceIndex.load",
+        _no_index,
+    )
     output = _run("--feeds", "grid-hourly,fronts")
+    assert session.requests == {
+        "/api/data/v2/grid-hourly/": 1,
+        "/api/data/v2/fronts/": 1,
+    }
+    assert all(seen.get("limit") == "1" for seen in session.params)
     assert "remaining" not in output
-    assert "item(s)" not in output
-    assert "Summary (would be; nothing written)" in output
+    assert "Summary" not in output
     rows = {line.split()[0]: line.split()[1:] for line in output.splitlines()}
-    assert rows["feed"][:3] == ["created", "updated", "deleted"]
-    # grid-hourly: 1 created, 0 updated, no deleted outcome.
-    assert rows["grid-hourly"][:3] == ["1", "0", "-"]
+    assert rows["feed"] == ["production", "here", "difference"]
+    assert rows["grid-hourly"] == ["1", "0", "+1"]
+    assert rows["fronts"] == ["1", "1", "+0"]
     assert "locations" not in rows
     assert not GridHourly.objects.exists()
-
-
-@pytest.mark.django_db
-@override_settings(**FEED_SETTINGS)
-def test_a_read_only_run_at_verbosity_2_lists_its_rows(
-    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """SNOW-1703: --verbosity 2 brings a preview's per-item lines back."""
-    _replay(monkeypatch, _ReplaySession(_capture()))
-    output = _run("--feeds", "grid-hourly", "--verbosity", "2")
-    assert "1 grid-hourly item(s) remaining" in output
 
 
 @pytest.mark.django_db

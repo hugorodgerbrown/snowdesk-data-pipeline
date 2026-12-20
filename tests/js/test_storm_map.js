@@ -65,6 +65,29 @@ describe('storm_map', () => {
     document.documentElement.removeAttribute('style');
   });
 
+  it('paints the air-change wash red or blue, faint, by strength (SNOW-1708)', () => {
+    const paint = core.airPaint({ 'air-warm': '#dc2626', 'air-cold': '#1d4ed8' });
+    expect(paint['circle-color']).toEqual(['case', ['get', 'warm'], '#dc2626', '#1d4ed8']);
+    expect(paint['circle-opacity']).toEqual([
+      '*',
+      core.AIR.maxOpacity,
+      ['min', 1, ['max', 0, ['get', 'strength']]],
+    ]);
+    expect(core.AIR.maxOpacity).toBe(0.35);
+    expect(paint['circle-blur']).toBe(1);
+  });
+
+  it('records the wash before the style is in and draws it once it is', () => {
+    const map = core.init(document);
+    const wash = { type: 'FeatureCollection', features: [{ type: 'Feature' }] };
+    core.setAir(map, wash);
+    expect(map.sources['storm-air']).toBeUndefined();
+    map.fire('style.load');
+    expect(map.sources['storm-air'].data).toBe(wash);
+    core.setAir(map, null);
+    expect(map.sources['storm-air'].data.features).toEqual([]);
+  });
+
   it('frames the points with no rotation or pitch and compact credits', () => {
     const map = core.init(document);
     expect(map.options).toMatchObject({
@@ -122,6 +145,7 @@ describe('storm_map', () => {
       'storm-climate-fill',
       'storm-climate-line',
       'storm-border',
+      'storm-air',
       'storm-dots',
       'storm-rain-ring',
       'storm-dots-hour',
@@ -131,7 +155,7 @@ describe('storm_map', () => {
     expect(map.getLayoutProperty('storm-border', 'visibility')).toBeUndefined(); // always drawn
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(9); // added once, with the fade
+    expect(map.layers).toHaveLength(10); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -274,7 +298,8 @@ describe('storm_map', () => {
     });
     toggle('eaws');
     expect(map.getLayoutProperty('storm-border', 'visibility')).toBe('visible');
-    expect(Object.keys(core.LAYER_GROUPS)).toEqual(['eaws', 'alpine']);
+    expect(Object.keys(core.LAYER_GROUPS)).toEqual(['eaws', 'alpine', 'air']);
+    expect(core.LAYER_GROUPS.air).toEqual(['storm-air']);
     // The dots are no switch's: never touched.
     expect(map.getLayoutProperty('storm-dots', 'visibility')).not.toBe('none');
   });
