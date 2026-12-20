@@ -18,7 +18,8 @@
  *     with `push` names the day in the URL (`replace` in the current entry); a click or Back then tells the
  *     timeline with `storm-days:shown`, a call from the timeline does not;
  *   - SNOW-1698: a past day's tab, carrying data-past, switches like any
- *     other and tells the timeline.
+ *     other and tells the timeline; a page opened on a past day with no
+ *     marker still records it as the opening history entry.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -230,5 +231,24 @@ describe('storm_days', () => {
     expect(window.location.search).toBe(`?run=2026-12-10&day=${past}`);
     expect(heard.mock.calls.map(([event]) => event.detail.day)).toContain(past);
     document.removeEventListener('storm-days:shown', heard);
+  });
+
+  it('opens on a day with no marker and Back returns to it', async () => {
+    // A past day has no marker for now (Hugo, 20 Dec 2026): the opening
+    // history entry comes from the map's data-shown-day, not a marker.
+    document.body.innerHTML = '';
+    const past = '2026-12-10';
+    window.history.replaceState(null, '', `/?run=2026-12-10&day=${past}`);
+    renderStormMap(document, { days: [past, ...DAYS], shown: past, past: [past] });
+    find('day-tab', past).remove();
+    map = self.pwaStormMapCore.init(document);
+    map.fire('style.load');
+    vi.resetModules();
+    await import('../../static/js/storm_days.js');
+    expect(window.history.state).toEqual({ stormDay: past });
+    click(find('day-tab', '2026-12-12'));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    expect(root().getAttribute('data-shown-day')).toBe(past);
+    expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], past]);
   });
 });

@@ -119,7 +119,8 @@ def _map_context(
         (its JSON, for this run), ``band_scale`` (the bands' thresholds,
         for its script), ``timeline_days`` (each day's label, by ISO
         date), ``timeline_last`` (its last hour's index) and
-        ``timeline_hour`` (the shown day's 23:00, where it opens) and
+        ``timeline_hour`` (the shown day's 12:00, where the cursor rests on a
+        whole day) and
         ``timeline_past`` (the page opens on a past day, off its axis); and
         ``wind_url``, the Wind switch's JSON for this run (SNOW-1695),
         empty unless the timeline is shown.
@@ -167,17 +168,8 @@ def _map_context(
         "timeline_days": {
             each.isoformat(): date_format(each, "D j M") for each in story.days
         },
-        # The scrubber's day marks: the weekday alone on a phone, the date beside.
-        "timeline_marks": [
-            {
-                "iso": each.isoformat(),
-                "short": date_format(each, "D"),
-                "long": date_format(each, "D j M"),
-            }
-            for each in story.days
-        ],
         "timeline_last": len(story.days) * 24 - 1,
-        "timeline_hour": (story.days.index(day) * 24 + 23 if day in story.days else 23),
+        "timeline_hour": (story.days.index(day) * 24 + 12 if day in story.days else 12),
         "timeline_past": day in past,
         "wind_url": (
             f"{reverse('weather_wind')}?run={story.run.isoformat()}"

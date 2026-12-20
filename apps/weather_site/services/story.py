@@ -76,6 +76,7 @@ from dataclasses import dataclass, field
 from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, Max, Q, QuerySet
+from django.utils import timezone
 
 from apps.regions.services.point_match import regions_for_points
 from apps.weather.models import ForecastRecord, GridPoint, StormCandidate
@@ -288,12 +289,26 @@ class Story:
         """Return the storms whose days include ``day``, in title order."""
         return [c for c in self.storms if c.first_day <= day <= c.last_day]
 
-    def opening_day(self) -> dt.date | None:
-        """Return the day the map opens on: the first storm day, else tomorrow."""
-        if self.lead is not None:
-            return self.lead.first_day
+    def opening_day(self, today: dt.date | None = None) -> dt.date | None:
+        """Return the day the map opens on: today when shown, else the run's next day.
+
+        The page is weather-first, so it opens on today rather than on the
+        first snow alert day; the alert day stays marked on its tab (Hugo,
+        20 Dec 2026). An older run, which does not show today, opens on the
+        day after it.
+
+        Args:
+            today: The UTC day to open on; the current one when None.
+
+        Returns:
+            The day, or None when there is no run.
+
+        """
         if self.run is None:
             return None
+        today = today or timezone.now().date()
+        if today in self.shown_days:
+            return today
         return self.run + dt.timedelta(days=1)
 
     def previous_run(self) -> dt.date | None:

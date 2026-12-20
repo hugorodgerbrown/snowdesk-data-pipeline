@@ -22,17 +22,11 @@ Context:
     class="inline-flex items-center gap-2 text-text-1 leading-none font-semibold tracking-tight hover:opacity-80 {% if back_url %}text-label{% else %}text-lg{% endif %}"
     {% if brand_prefix %}data-testid="nav-wordmark-prefixed"{% endif %}
 >
-    <svg
-        viewBox="0 0 32 32"
-        class="block shrink-0 {% if back_url %}size-[18px]{% else %}size-[22px]{% endif %}"
-        aria-hidden="true"
-        data-testid="nav-logo"
-    >
-        {# ds-lint-allow: SVG fill — the logo tile's brand green, as in static/favicon.svg; the mark is the same in both themes. #}
-        <rect width="32" height="32" rx="6" fill="#2d4a3e" />
-        {# ds-lint-allow: SVG fill — the logo's snow-white peaks, as in static/favicon.svg. #}
-        <path d="M3.26 24.5 L12.5 8.5 L19.28 20.25 L22.75 14.25 L28.67 24.5 Z" fill="#f2f0ec" />
-    </svg>
+    {% if back_url %}
+        {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-[18px]" only %}
+    {% else %}
+        {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-[22px]" only %}
+    {% endif %}
     <span class="nav-wordmark-words app-hidden" data-testid="nav-wordmark-words">
         {% if brand_prefix %}
             <span class="text-text-2">{{ brand_prefix }}</span> Snowdesk

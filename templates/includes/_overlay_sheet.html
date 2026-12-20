@@ -125,6 +125,20 @@ Optional context:
                 map_overlay_bounds.js places by and what map.css slides the
                 bottom-left roundels aside for (2026-10-21).
 
+  within_frame — Bool; default False. The sheet sits ABSOLUTE inside the
+                nearest positioned frame instead of fixed to the viewport:
+                docked to the frame's foot on a phone, a 320px panel left
+                of the frame's roundel column at ``sm`` and up. For a map
+                that is not the whole screen: the staff weather map
+                (weather_site/_weather_map.html), where the panels are
+                roundel panels (no detents) and stay in the page while
+                closed. Ignored when ``static``.
+  body_template — A template rendered inside the sheet, with the caller's
+                context; default none, so the sheet is the empty shell the
+                JS callers fill. Only the weather map's panels pass one:
+                their body is static, and its controls must be in the page
+                on load.
+  data_testid — Renders ``data-testid``; default none.
 The handle is a ``<button>`` with an accessible name, not a bare grip: a
 press cycles to the next detent, so a keyboard or switch user can reach all
 three without a drag. It is rendered here rather than built in JS so the
@@ -196,7 +210,12 @@ bug in a subtler form.
     {% if not static %}hidden{% endif %}
     tabindex="-1"
     data-overlay
-    class="{% if static %}relative{% else %}fixed bottom-[var(--map-edge-inset-bottom)] left-[var(--map-edge-inset-left)] right-[var(--map-edge-inset-right)] z-[var(--z-popup)] max-h-[calc(100dvh-var(--map-edge-inset-top)-var(--map-edge-inset-bottom))]{% if scroll_body %} flex flex-col overflow-hidden{% else %} overflow-y-auto{% endif %}{% endif %} rounded-card border border-border bg-card px-4 pb-8 pt-4 shadow-glass sm:bottom-4 {% if side == 'left' %}sm:right-auto {% firstof width 'sm:w-[25rem]' %}{% else %}sm:left-auto sm:right-4 {% firstof width 'sm:w-96' %}{% endif %}"
+    {% if data_testid %}data-testid="{{ data_testid }}"{% endif %}
+    {% if within_frame and not static %}
+        class="absolute inset-x-0 bottom-0 z-[3] max-h-[75%] overflow-y-auto rounded-t-card border-t border-border bg-card px-4 pb-6 pt-4 shadow-glass sm:inset-x-auto sm:bottom-auto sm:top-2.5 sm:right-16 sm:w-80 sm:max-h-[calc(100%-1.25rem)] sm:rounded-card sm:border"
+    {% else %}
+        class="{% if static %}relative{% else %}fixed bottom-[var(--map-edge-inset-bottom)] left-[var(--map-edge-inset-left)] right-[var(--map-edge-inset-right)] z-[var(--z-popup)] max-h-[calc(100dvh-var(--map-edge-inset-top)-var(--map-edge-inset-bottom))]{% if scroll_body %} flex flex-col overflow-hidden{% else %} overflow-y-auto{% endif %}{% endif %} rounded-card border border-border bg-card px-4 pb-8 pt-4 shadow-glass sm:bottom-4 {% if side == 'left' %}sm:right-auto {% firstof width 'sm:w-[25rem]' %}{% else %}sm:left-auto sm:right-4 {% firstof width 'sm:w-96' %}{% endif %}"
+    {% endif %}
     {% if side == 'left' and not static %}data-sheet-side="left"{% endif %}
     {% if reader %}data-reader="{{ reader }}"{% endif %}
     aria-label="{{ aria_label }}"
@@ -216,6 +235,9 @@ bug in a subtler form.
         >
             <span aria-hidden="true" class="block h-1 w-9 rounded-pill bg-border-strong"></span>
         </button>
+    {% endif %}
+    {% if body_template %}
+        {% include body_template %}
     {% endif %}
     {% if static %}
         <p class="px-2 py-4 text-sm text-text-3">Content injected by JS (favourites.js / report.js) at open time.</p>

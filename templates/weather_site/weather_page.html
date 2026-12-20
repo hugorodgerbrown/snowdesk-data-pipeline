@@ -2,24 +2,17 @@
 {% comment %}
 templates/weather_site/weather_page.html — one weather grid run, told (SNOW-1655, SNOW-1690, SNOW-1692).
 
-The heading follows the map's day (Hugo, 18 Dec 2026): each day has its own
-heading block, a [data-map-day] element hidden but on the shown day, so
-static/js/storm_days.js switches it with the wind line and the map. Every
-day is headed by its kind of weather in plain words, with its
-meteorological name (and, on a Südstau, the Föhn note) underneath
-(SNOW-1692, narrative.day_title). A storm day adds a "Snow alert" badge
-(includes/_chip.html) with each storm's country and days; any other day in
-a run with storms names the next one. Fronts are not shown (Hugo, 20 Dec
-2026: the front study, SNOW-1675, found no reliable rule). The map holds
-every day and shows one; the day tabs and the snowfall table's day headings
-switch it in the browser through static/js/storm_days.js (SNOW-1661), and
-link to the full page for that day without it. The map is MapLibre on the swisstopo
-winter basemap (SNOW-1665), drawn by static/js/storm_map.js. It loads the
-beyond-Switzerland scripts the resort page's map card does, and
-explorer_core.js for collapseAttribution. On the latest complete run it
-loads static/js/storm_timeline.js too, which plays the map hour by hour
-(SNOW-1693; see _weather_map.html), and static/js/storm_wind.js, behind the
-Wind switch (SNOW-1695).
+Map first (Hugo, 20 Dec 2026): a generic heading, "Weather forecast,
+10–16 Dec" over the run's days, then one line for the shown day, then the
+map, which runs to the foot of the screen. Each day has its own line, a
+[data-map-day] element kept in one grid cell, off days invisible, so
+static/js/storm_days.js switches it with the map and the map stays put. The
+line names the day, then its one-line summary, its weather
+(narrative.day_title's heading); no fronts (off the page, 20 Dec 2026). A storm day adds the
+"Snow alert" badge (includes/_chip.html); a past day (SNOW-1698) the "What
+happened, per the model" chip. The map, its roundels and the day bar are
+_weather_map.html; storm_panels.js opens the Layers and Map key panels.
+The page's <title> keeps the opening day's heading and storms.
 
 Under the map, the week's snowfall: one table, a row per climate band,
 always Northern, Inner and Southern Alps in that order, a symbol per day
@@ -28,11 +21,6 @@ always Northern, Inner and Southern Alps in that order, a symbol per day
 The forecast-run arrows are a staff tool (Hugo, 14 Dec 2026: how a day's
 forecast changes between runs is the forecaster's concern, not the
 reader's), so they sit in a quiet line at the foot of the page.
-
-Past days (SNOW-1698) come first, oldest first: each heading block opens
-with a chip, "What happened, per the model" on a past day (its own last
-forecast) and "Forecast" on a run day, so the reader always knows which
-they are reading. A past day has no snow-alert badge and no storm note.
 
 Context: story, title (the opening day's DayTitle, for <title>), snowfall
 (snowfall.SnowfallTable), page_url, and the map's context (see
@@ -46,64 +34,48 @@ _weather_map.html), whose map_days entries carry each day's title.
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
 {% endblock extra_head %}
 {% block content %}
-    <main class="w-full max-w-6xl mx-auto px-4 py-6 flex flex-col gap-4">
+    <main class="w-full max-w-6xl mx-auto px-4 py-3 flex flex-col gap-3">
         {% if not story.run %}
             <h1 class="text-2xl font-semibold" data-testid="day-heading">{% trans "No forecast yet" %}</h1>
             <p class="bg-card rounded-card border border-border p-5 text-text-2" data-testid="no-run">
                 {% trans "No forecast has landed yet." %}
             </p>
         {% else %}
-            {# One grid cell for every day's heading, off days invisible, so the map stays put (Hugo, 19 Dec 2026). #}
+            {# A generic heading over the run's days, then one line for the shown day (Hugo, 20 Dec 2026: the top took too much space). #}
+            {% with first=story.days|first last=story.days|last %}
+                <h1 class="text-lg font-semibold leading-tight" data-testid="page-heading">
+                    {% if first.month == last.month %}
+                        {% blocktrans with start=first|date:"j" end=last|date:"j M" %}Weather forecast, {{ start }}–{{ end }}{% endblocktrans %}
+                    {% else %}
+                        {% blocktrans with start=first|date:"j M" end=last|date:"j M" %}Weather forecast, {{ start }} – {{ end }}{% endblocktrans %}
+                    {% endif %}
+                </h1>
+            {% endwith %}
             {% trans "What happened, per the model" as past_label %}
-            {% trans "Forecast" as forecast_label %}
-            <div class="grid" data-testid="day-titles">
+            {# One grid cell for every day's line, off days invisible, so the map stays put (Hugo, 19 Dec 2026). #}
+            <div class="-mt-2.5 grid" data-testid="day-titles">
                 {% for entry in map_days %}
-                    <div
-                        class="[grid-area:1/1] data-off:invisible"
+                    <p
+                        class="[grid-area:1/1] flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-text-2 data-off:invisible"
                         data-map-day="{{ entry.day|date:'Y-m-d' }}"
                         data-testid="day-title"
                         data-keep-space
                         {% if not entry.selected %}data-off inert aria-hidden="true"{% endif %}
                     >
-                        <p class="mb-1" data-testid="day-label">
-                            {% if entry.past %}
-                                {% include "includes/_chip.html" with text=past_label data_testid="day-label-past" only %}
-                            {% else %}
-                                {% include "includes/_chip.html" with text=forecast_label data_testid="day-label-forecast" only %}
-                            {% endif %}
-                        </p>
-                        <h1 class="text-2xl font-semibold" data-testid="day-heading">{{ entry.title.heading }}</h1>
-                        {% if entry.title.name or entry.title.foehn %}
-                            <p class="mt-1 text-text-2" data-testid="day-kind">
-                                {% if entry.title.name %}
-                                    <i data-testid="day-kind-name">{{ entry.title.name }}</i>
-                                {% endif %}
-                                {% if entry.title.name and entry.title.foehn %}
-                                    <span aria-hidden="true">·</span>
-                                {% endif %}
-                                {% if entry.title.foehn %}
-                                    <span data-testid="day-foehn">{{ entry.title.foehn }}</span>
-                                {% endif %}
-                            </p>
+                        <b class="font-semibold text-text-1">{{ entry.day|date:"D j" }}</b>
+                        {% if entry.past %}
+                            {% include "includes/_chip.html" with text=past_label data_testid="day-label-past" only %}
                         {% endif %}
-                        <p class="mt-1 text-text-3" data-testid="day-where">
-                            {% if entry.title.badge %}
-                                {% include "includes/_chip.html" with text=entry.title.badge data_testid="storm-badge" only %}
-                            {% endif %}
-                            {% for place in entry.title.storms %}
-                                <b class="font-semibold text-text-1">{{ place.country }}</b> · {{ place.dates }}
-                                {% if not forloop.last %}<span aria-hidden="true">;</span>{% endif %}
-                            {% empty %}
-                                {{ entry.title.note }}
-                            {% endfor %}
-                        </p>
-                    </div>
+                        {# The day's one-line summary. No fronts line: Hugo took fronts off the page, 20 Dec 2026 (PR 1998's study). #}
+                        <span data-testid="day-heading">{{ entry.title.heading }}</span>
+                        {% if entry.title.badge %}
+                            {% include "includes/_chip.html" with text=entry.title.badge data_testid="storm-badge" only %}
+                        {% endif %}
+                    </p>
                 {% endfor %}
             </div>
-            <div class="bg-card rounded-card border border-border p-3 flex flex-col gap-2">
-                <div id="storm-map" class="flex flex-col gap-2">
-                    {% include "weather_site/_weather_map.html" %}
-                </div>
+            <div id="storm-map">
+                {% include "weather_site/_weather_map.html" %}
             </div>
             {% include "weather_site/_snowfall_table.html" %}
             <nav
@@ -146,6 +118,7 @@ _weather_map.html), whose map_days entries carry each day's title.
         {% include "explorer/partials/_beyond_switzerland_scripts.html" %}
         <script defer src="{% static 'js/explorer_core.js' %}"></script>
         <script defer src="{% static 'js/storm_map.js' %}"></script>
+        <script defer src="{% static 'js/storm_panels.js' %}"></script>
     {% endif %}
     <script defer src="{% static 'js/storm_days.js' %}"></script>
     {% if timeline %}

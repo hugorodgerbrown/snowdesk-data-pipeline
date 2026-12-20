@@ -1,0 +1,116 @@
+{% load i18n weather_tags %}
+{% comment %}
+templates/weather_site/_key_panel.html — the weather map's Map key panel body.
+
+The body of a roundel panel (AGENTS.md rule 6): _weather_map.html renders it
+inside includes/_overlay_sheet.html (within_frame=True), opened by the Map key
+roundel through static/js/storm_panels.js. First the shown day's wind line
+(one [data-map-day] per day; off days hidden), then the key, one item a row.
+
+Context: the caller's (key_title, key_close, map_days, the key's bands).
+{% endcomment %}
+{% include "includes/_sheet_header.html" with title=key_title icon_template="includes/_icon_info.html" close_action="storm-panel-close" close_label=key_close title_class="text-lg font-semibold" only %}
+{# The shown day's wind; in a panel nothing sits below to shift, so off days are hidden, not kept. #}
+<div>
+    {% for entry in map_days %}
+        {% if entry.wind %}
+            <p
+                class="mb-3 flex items-center gap-1 text-meta text-text-2"
+                data-map-day="{{ entry.day|date:'Y-m-d' }}"
+                data-testid="map-wind"
+                {% if not entry.selected %}hidden{% endif %}
+            >
+                <svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">
+                    <g transform="rotate({{ entry.wind.downwind_deg|stringformat:'g' }})">
+                        <line
+                            x1="0"
+                            y1="8"
+                            x2="0"
+                            y2="-7"
+                            class="stroke-text-1"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                        />
+                        <path
+                            d="M -4.5 -2.5 L 0 -8 L 4.5 -2.5"
+                            fill="none"
+                            class="stroke-text-1"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        />
+                    </g>
+                </svg>
+                {% if entry.wind.over == "snow" %}
+                    {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, where it snows{% endblocktrans %}
+                {% else %}
+                    {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, across the Alps{% endblocktrans %}
+                {% endif %}
+            </p>
+        {% endif %}
+    {% endfor %}
+</div>
+{# One item a row, in sections (Hugo, 20 Dec 2026: the panel has the height). #}
+<ul class="flex flex-col gap-1.5 text-meta text-text-2" data-testid="map-key">
+    {# The dots hold 24 hours of snow (Hugo, 20 Dec 2026): say which 24 hours, at rest and while Play runs. #}
+    <li class="flex flex-col">
+        <span class="font-semibold text-text-1">{% trans "New snow in 24 hours at 2,000–2,500 m" %}</span>
+        <span
+            class="text-text-3"
+        >{% trans "One dot per grid point. At rest: the shown day, 00:00–24:00 UTC. During Play: the 24 hours up to the hour shown." %}</span>
+    </li>
+    {# Each swatch is a light map surface, so it matches the dots in dark mode too. #}
+    <li class="flex items-center gap-2">
+        <svg width="10" height="10" class="map-surface-light" aria-hidden="true">
+            <circle cx="5" cy="5" r="1.5" class="{{ dry_fill }}" fill-opacity="0.8" />
+        </svg>
+        {% trans "0–1 cm" %}
+    </li>
+    {% for band in bands %}
+        <li class="flex items-center gap-2">
+            <svg width="10" height="10" class="map-surface-light" aria-hidden="true">
+                <circle
+                    cx="5"
+                    cy="5"
+                    r="4.5"
+                    class="{{ band.fill }} stroke-text-3"
+                    stroke-opacity="0.45"
+                    stroke-width="0.8"
+                />
+            </svg>
+            {{ band.label }}
+        </li>
+    {% endfor %}
+    <li class="flex items-center gap-2" data-testid="rain-key">
+        <svg width="12" height="12" class="map-surface-light" aria-hidden="true">
+            <circle cx="6" cy="6" r="4.5" fill="none" class="stroke-text-1" stroke-width="2" />
+            <circle cx="6" cy="6" r="4.5" fill="none" class="stroke-rain" stroke-width="1.2" />
+        </svg>
+        {% trans "Ring: rain at the point's height" %}
+    </li>
+    <li class="mt-2 font-semibold text-text-1">{% trans "Timeline" %}</li>
+    <li class="flex items-center gap-2" data-testid="storm-day-key">
+        <span class="size-2.5 rounded-full bg-status-info-text" aria-hidden="true"></span>
+        {% trans "Snow alert day" %}
+    </li>
+    <li class="mt-2 flex flex-col gap-1.5" data-testid="climate-key">
+        <span class="font-semibold text-text-1">{% trans "Climate regions" %}</span>
+        {% for entry in climate_key %}
+            <span class="flex items-center gap-2" data-testid="climate-key-{{ entry.band }}">
+                <svg width="12" height="10" class="map-surface-light" aria-hidden="true">
+                    <rect
+                        x="1"
+                        y="1"
+                        width="10"
+                        height="8"
+                        rx="2"
+                        class="{{ entry.fill }} {{ entry.stroke }}"
+                        fill-opacity="0.25"
+                        stroke-width="1.2"
+                    />
+                </svg>
+                {{ entry.name }}
+            </span>
+        {% endfor %}
+    </li>
+</ul>

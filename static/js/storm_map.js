@@ -95,7 +95,7 @@
  *
  * ## Moving the map
  *
- * Drag to pan, scroll or pinch to zoom, and MapLibre's zoom buttons.
+ * Drag to pan, scroll or pinch to zoom; no zoom buttons (Hugo, 20 Dec 2026).
  * Rotation and pitch are off. The reset button
  * (`[data-storm-map-reset]`) frames every point again. The credits are a
  * compact attribution, folded at start by
@@ -864,7 +864,7 @@
     if (explorer) explorer.collapseAttribution(map);
     if (map.touchZoomRotate) map.touchZoomRotate.disableRotation();
     if (map.keyboard) map.keyboard.disableRotation();
-    map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right');
+    // No zoom buttons: pinch, scroll or double-tap zooms (Hugo, 20 Dec 2026).
     // The winter style past the Swiss border, as in the GPX Explorer.
     var attach = /** @type {any} */ (self).pwaBeyondSwitzerlandAttach;
     if (typeof attach === 'function') attach(map, root);

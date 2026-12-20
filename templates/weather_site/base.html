@@ -32,14 +32,12 @@ extra_js  : scripts loaded at the end of <body>.
         {% block extra_head %}{% endblock extra_head %}
     </head>
     <body class="bg-bg text-text-1 font-sans min-h-screen flex flex-col">
-        <header class="flex items-center gap-3 px-5 py-3 border-b border-border">
-            <span class="font-semibold">Snowdesk <span
+        {# Tight, one line: the logo mark and the site's name (Hugo, 20 Dec 2026: no Staff chip; the page is staff-only already). #}
+        <header class="flex items-center gap-2 px-4 py-2 border-b border-border">
+            {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-6" only %}
+            <span class="font-semibold leading-none">Snowdesk <span
                     class="text-text-3 font-normal"
                 >{% trans "Weather" %}</span></span>
-            <span
-                class="text-chip px-2 py-0.5 rounded-pill bg-status-warning-bg text-status-warning-text"
-                data-testid="staff-tag"
-            >{% trans "Staff" %}</span>
         </header>
         {% block content %}{% endblock content %}
         {% block extra_js %}{% endblock extra_js %}

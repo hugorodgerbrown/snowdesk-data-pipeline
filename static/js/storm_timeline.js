@@ -4,15 +4,15 @@
  * (SNOW-1693).
  *
  * Under the map, on the latest complete run, templates/weather_site/
- * _weather_map.html renders the timeline: a Play/Pause button, a scrubber
+ * _weather_map.html renders the timeline: a Play/Pause icon button, a scrubber
  * over every hour of the run (0 is the run day's 00:00 UTC), the hour's
  * label and a polite live region. The page opens in daily mode, as without
- * it: the shown day's whole-day dots, the scrubber on that day's
- * 23:00 and the label "<day>, whole day".
+ * it: the shown day's whole-day dots, the scrubber in the middle of
+ * that day (DAY_MIDDLE) and the label for the whole day.
  *
  * ## The first use switches to hours
  *
- * The first touch of Play or the scrubber fetches `data-timeline-url`
+ * The first Play (or a call to `scrub`) fetches `data-timeline-url`
  * (apps/weather_site/views.weather_hours): one axis of hours, each grid
  * point's position and its rolling 24-hour snowfall at every hour, in
  * hundredths of a cm. Then every hour shown hands the map
@@ -22,16 +22,26 @@
  * the payload's `rain` for the hour (SNOW-1697): true where the same 24-hour
  * window rains at the point's height, so storm_map.js rings it. A 404 (a newer
  * run replaced the page's, or too few points hold its hours) or a failed
- * fetch disables the controls and leaves the day tabs working.
+ * fetch disables the controls and leaves the day markers working.
  *
  * ## Days follow the hour
  *
  * When the hour crosses midnight the page's day-based parts follow it
  * through `self.pwaStormDays.show(day, {replace: true})` (storm_days.js),
  * once per crossing; it names the day in the current history entry, so
- * playback adds no entries to Back. A day tab, a snowfall table heading or Back reaches this
- * module as `storm-days:shown`: the scrubber jumps to that day's 23:00,
- * where the dots equal that day's total.
+ * playback adds no entries to Back. A day marker, a snowfall table heading
+ * or Back reaches this module as `storm-days:shown`: playback pauses, the
+ * map goes back to daily mode (`pwaStormMapCore.leaveHours`) and shows that
+ * day whole, and the cursor rests in the middle of the day (DAY_MIDDLE),
+ * under its marker.
+ *
+ * ## A drag snaps to days (Hugo, 20 Dec 2026)
+ *
+ * Moving the scrubber by hand does not scrub hours: the cursor snaps to
+ * the middle of the day it is in, and that day shows whole, as a day
+ * marker's click shows it: `pwaStormDays.show(day, {replace: true})`, then
+ * SHOWN_EVENT, which this module and the Wind switch hear. Nothing is fetched. Only Play steps through the hours;
+ * the module's `scrub()` is kept for the console and the tests.
  *
  * ## Off the axis: a past day (SNOW-1698)
  *
@@ -52,10 +62,8 @@
  *
  * Every hour drawn in hourly mode dispatches HOUR_EVENT on the document,
  * `detail` `{index, hour}` (the hour's index and its ISO-8601 UTC time),
- * while playing, scrubbing or on a day jump, so the Wind switch
- * (storm_wind.js) draws that hour's wind. Daily mode dispatches nothing: a
- * day tab there moves the scrubber to 23:00 but the map still shows the
- * whole day.
+ * while playing or scrubbing, so the Wind switch (storm_wind.js) draws
+ * that hour's wind. Daily mode dispatches nothing.
  *
  * ## Playback
  *
@@ -63,8 +71,13 @@
  * the last hour; from daily mode it starts at the shown day's 00:00, and
  * from the last hour at the first. Pause stops where it is; so does a
  * hidden tab and a day jump. With reduced motion set (and when it changes)
- * Play is hidden and the loop cancelled; the scrubber and day tabs still
+ * Play is hidden and the loop cancelled; the scrubber and day markers still
  * work.
+ *
+ * The button is a glyph, not a word (Hugo, 20 Dec 2026): it shows the
+ * play glyph and is labelled `data-string-play`, or while playing the
+ * pause glyph and `data-string-pause`, both as its aria-label and title.
+ * Its `data-playing` attribute is set while playing.
  *
  * NO USER-FACING LITERALS: every word comes from the root's data-string-*
  * attributes and #storm-timeline-days, rendered by the template.
@@ -72,12 +85,20 @@
  * Markup contract:
  *   [data-storm-timeline]          the root; data-timeline-url and the
  *                                  data-string-* labels (play, pause,
- *                                  hour, since, whole-day, unavailable,
- *                                  past); data-timeline-past when the page
+ *                                  hour, whole-day, unavailable, past);
+ *                                  data-timeline-past when the page
  *                                  opens on a past day.
- *   [data-action="storm-timeline-play"]  the Play/Pause button.
+ *   [data-action="storm-timeline-play"]  the Play/Pause icon button,
+ *                                  holding the two glyphs below.
+ *   [data-storm-timeline-glyph="play"|"pause"]  each glyph's wrapper; the
+ *                                  one not in use is hidden.
  *   [data-storm-timeline-range]    the scrubber, 0 to the last hour.
- *   [data-storm-timeline-label]    the hour's label.
+ *   [data-storm-timeline-label]    the timeline's position: the day at
+ *                                  rest, the day and hour while playing.
+ *   [data-storm-timeline-track]    the track; holds the fill and the dots.
+ *   [data-storm-timeline-fill]     the line's dark part, up to the knob.
+ *   [data-day-link]                a day's dot in the track; data-passed
+ *                                  once the knob is at or past its middle.
  *   [data-storm-timeline-status]   the polite live region.
  *   #storm-timeline-bands          {dry_below, dry, bands: [{high, key}]}.
  *   #storm-timeline-days           each day's label, by YYYY-MM-DD.
@@ -101,6 +122,13 @@
   /** How many hours each day holds on the axis. */
   var DAY_HOURS = 24;
 
+  /**
+   * Where the cursor rests on a day shown whole: its middle hour, so it
+   * sits under the day's marker (Hugo, 20 Dec 2026). Decoration only: in
+   * daily mode the map shows the whole day whatever the cursor's hour.
+   */
+  var DAY_MIDDLE = 12;
+
   /** The event storm_days.js dispatches after a reader shows a day. */
   var SHOWN_EVENT = 'storm-days:shown';
 
@@ -114,7 +142,7 @@
    * @typedef {{dry_below: number, dry: string, bands: Array<{high: ?number, key: string}>}} BandScale
    * @typedef {{run: string, times: string[], points: number[][],
    *     snow: number[][], rain?: string[]}} Hours
-   * @typedef {{play: string, pause: string, hour: string, since: string,
+   * @typedef {{play: string, pause: string, hour: string,
    *     wholeDay: string, unavailable: string, past: string}} Strings
    */
 
@@ -207,8 +235,9 @@
   }
 
   /**
-   * An hour's label: its day and UTC time; on the run's first day, where
-   * the window starts at 00:00, it says so.
+   * An hour's label: its day and UTC time, the timeline's position (Hugo,
+   * 20 Dec 2026). That the dots hold the 24 h to the hour is the key's to
+   * say, not the label's.
    *
    * @param {Strings} strings The root's data-string-* labels.
    * @param {Object<string, string>} days Each day's label, by YYYY-MM-DD.
@@ -218,8 +247,7 @@
    */
   function rollingLabel(strings, days, hourIso, index) {
     var day = hourIso.slice(0, 10);
-    var template = index < DAY_HOURS ? strings.since : strings.hour;
-    return interpolate(template, { day: days[day] || day, hour: hourIso.slice(11, 16) });
+    return interpolate(strings.hour, { day: days[day] || day, hour: hourIso.slice(11, 16) });
   }
 
   /**
@@ -264,6 +292,12 @@
     if (!button || !range) return null;
     var play = /** @type {HTMLButtonElement} */ (button);
     var scrubber = /** @type {HTMLInputElement} */ (range);
+    var playGlyph = /** @type {?HTMLElement} */ (
+      play.querySelector('[data-storm-timeline-glyph="play"]')
+    );
+    var pauseGlyph = /** @type {?HTMLElement} */ (
+      play.querySelector('[data-storm-timeline-glyph="pause"]')
+    );
 
     /** @param {string} name @returns {string} */
     function string(name) {
@@ -274,7 +308,6 @@
       play: string('play'),
       pause: string('pause'),
       hour: string('hour'),
-      since: string('since'),
       wholeDay: string('whole-day'),
       unavailable: string('unavailable'),
       past: string('past'),
@@ -389,9 +422,29 @@
       return /** @type {Promise<boolean>} */ (loading);
     }
 
+    var fill = /** @type {?HTMLElement} */ (timeline.querySelector('[data-storm-timeline-fill]'));
+    var dots = /** @type {HTMLElement[]} */ (
+      Array.from(timeline.querySelectorAll('[data-storm-timeline-track] [data-day-link]'))
+    );
+
+    /**
+     * Fill the line up to the knob and darken the dots it has reached. The
+     * line is inset by the knob's radius, as the knob's centre is.
+     */
+    function paintTrack() {
+      var share = last > 0 ? index / last : 0;
+      if (fill) fill.style.setProperty('--fill', String(share));
+      dots.forEach(function (dot) {
+        var at = dayKeys.indexOf(dot.getAttribute('data-day-link') || '');
+        dot.toggleAttribute('data-passed', at >= 0 && at * DAY_HOURS + DAY_MIDDLE <= index);
+      });
+    }
+    paintTrack();
+
     /** Draw the current hour: the map, the label and, past midnight, the day. */
     function render() {
       scrubber.value = String(index);
+      paintTrack();
       if (mode !== 'hourly' || !hours) return;
       var hourIso = hours.times[index];
       doc.dispatchEvent(new CustomEvent(HOUR_EVENT, { detail: { index: index, hour: hourIso } }));
@@ -415,13 +468,27 @@
       render();
     }
 
+    /**
+     * Show the button as Play or as Pause: its glyph, aria-label and title.
+     *
+     * @param {boolean} on Whether the timeline is playing.
+     */
+    function showPlaying(on) {
+      var name = on ? strings.pause : strings.play;
+      play.setAttribute('aria-label', name);
+      play.setAttribute('title', name);
+      play.toggleAttribute('data-playing', on);
+      if (playGlyph) playGlyph.hidden = on;
+      if (pauseGlyph) pauseGlyph.hidden = !on;
+    }
+
     /** Stop the loop and show Play. */
     function stop() {
       playing = false;
       since = null;
       if (frame !== null) self.cancelAnimationFrame(frame);
       frame = null;
-      play.textContent = strings.play;
+      showPlaying(false);
     }
 
     /** Pause where it is and say the hour. */
@@ -462,7 +529,7 @@
         render();
         playing = true;
         since = null;
-        play.textContent = strings.pause;
+        showPlaying(true);
         frame = self.requestAnimationFrame(step);
       });
     }
@@ -485,8 +552,47 @@
       if (playing) pause();
       else start();
     });
+    // A drag snaps to days (Hugo, 20 Dec 2026): the cursor settles in the
+    // middle of the day it is in, which shows whole, as a day marker's
+    // click would; only Play steps through the hours.
     scrubber.addEventListener('input', function () {
-      scrub(Number(scrubber.value));
+      if (offAxis) return;
+      var at = Math.max(0, Math.min(dayKeys.length - 1, Math.floor(Number(scrubber.value) / DAY_HOURS)));
+      var day = dayKeys[at];
+      scrubber.value = String(at * DAY_HOURS + DAY_MIDDLE);
+      if (!day || (day === shownDay && mode === 'daily' && !playing)) {
+        index = Number(scrubber.value);
+        paintTrack();
+        return;
+      }
+      var stormDays = /** @type {any} */ (self).pwaStormDays;
+      if (stormDays) stormDays.show(day, { replace: true });
+      // As a day marker's click: this module picks the day from the event,
+      // and the Wind switch (storm_wind.js) hears it too.
+      doc.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: { day: day } }));
+    });
+    // The keys step a day, not the track's hour: an hour's step would land
+    // in the same day and the snap above would undo it (Codex, PR 2011).
+    var DAY_KEYS = /** @type {Record<string, number>} */ ({
+      ArrowRight: 1,
+      ArrowUp: 1,
+      PageUp: 1,
+      ArrowLeft: -1,
+      ArrowDown: -1,
+      PageDown: -1,
+    });
+    scrubber.addEventListener('keydown', function (event) {
+      if (offAxis || event.altKey || event.ctrlKey || event.metaKey) return;
+      var at = Math.floor(Number(scrubber.value) / DAY_HOURS);
+      var to;
+      if (event.key === 'Home') to = 0;
+      else if (event.key === 'End') to = dayKeys.length - 1;
+      else if (event.key in DAY_KEYS) to = at + DAY_KEYS[event.key];
+      else return;
+      event.preventDefault();
+      to = Math.max(0, Math.min(dayKeys.length - 1, to));
+      scrubber.value = String(to * DAY_HOURS + DAY_MIDDLE);
+      scrubber.dispatchEvent(new Event('input', { bubbles: true }));
     });
     scrubber.addEventListener('change', function () {
       if (mode === 'hourly') announce();
@@ -497,6 +603,17 @@
       var detail = /** @type {CustomEvent} */ (event).detail;
       var day = detail && detail.day;
       if (!day) return;
+      pickDay(day);
+    });
+
+    /**
+     * Show a picked day: back to daily mode, its whole day, the cursor in
+     * the middle of the day (DAY_MIDDLE), under its marker. A day off the
+     * axis (a past day) leaves it.
+     *
+     * @param {string} day The day, as YYYY-MM-DD.
+     */
+    function pickDay(day) {
       var at = dayKeys.indexOf(day);
       if (at < 0) {
         leaveAxis(day);
@@ -504,25 +621,24 @@
       }
       generation += 1;
       shownDay = day;
+      pause();
       if (offAxis) {
-        // Back on the axis from a past day: daily mode, its whole day.
         offAxis = false;
         setControls();
-        index = at * DAY_HOURS + DAY_HOURS - 1;
-        render();
-        setLabel(
-          failed ? strings.unavailable : interpolate(strings.wholeDay, { day: days[day] || day }),
-        );
-      } else if (mode === 'hourly') {
-        pause();
-        setHour(at * DAY_HOURS + DAY_HOURS - 1);
-      } else {
-        index = at * DAY_HOURS + DAY_HOURS - 1;
-        render();
-        setLabel(interpolate(strings.wholeDay, { day: days[day] || day }));
       }
+      if (mode === 'hourly') {
+        mode = 'daily';
+        var core = /** @type {any} */ (self).pwaStormMapCore;
+        var map = /** @type {any} */ (self).pwaStormMap;
+        if (core && map) core.leaveHours(map, day);
+      }
+      index = at * DAY_HOURS + DAY_MIDDLE;
+      render();
+      setLabel(
+        failed ? strings.unavailable : interpolate(strings.wholeDay, { day: days[day] || day }),
+      );
       announce();
-    });
+    }
 
     doc.addEventListener('visibilitychange', function () {
       if (timeline.isConnected && doc.visibilityState === 'hidden') pause();

@@ -675,6 +675,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
             {"caption": "20 · TRAIL", "context": {"family": "TRAIL"}},
         ),
     ),
+    _icon(
+        "pause",
+        "Pause — the weather map's timeline button while it plays",
+        16,
+    ),
     _icon("pencil", "Rename", 17, why="the design's row-action glyph size"),
     _icon(
         "pin",
@@ -682,6 +687,11 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         18,
         why="the roundel size; the panel header passes 22",
         variants=(_PANEL_HEADER,),
+    ),
+    _icon(
+        "play",
+        "Play — the weather map's timeline button",
+        16,
     ),
     _icon("plus", "Zoom in", 18),
     _icon(

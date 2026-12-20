@@ -33,8 +33,11 @@
  * is in. Before the timeline is used, it is 12:00 UTC of the shown day
  * (the map root's `data-shown-day`, then each `storm-days:shown`). Once
  * the timeline dispatches its first `storm-timeline:hour` (storm_timeline.js
- * HOUR_EVENT, hourly mode only), each one names the hour, a day tab
- * included (its 23:00), and the noon rule stops. An hour with no wind
+ * HOUR_EVENT, hourly mode only), each one names the hour and the noon
+ * rule stops, until a day is picked: a day marker, a drag of the
+ * timeline (which snaps to days) or Back sends `storm-days:shown`, the
+ * timeline goes back to the whole day, and so does the wind, to that
+ * day's noon (Hugo, 20 Dec 2026). An hour with no wind
  * anywhere draws nothing, with the switch left on; the next hour with wind
  * draws again.
  *
@@ -794,9 +797,10 @@
     doc.addEventListener(SHOWN_EVENT, function (event) {
       var detail = /** @type {CustomEvent} */ (event).detail;
       if (!detail || !detail.day) return;
-      // A past day has no hours: leave the timeline's hour, clear the wind.
-      if (past.indexOf(detail.day) >= 0) hourly = false;
-      if (hourly) return;
+      // A picked day leaves the timeline's hour (Hugo, 20 Dec 2026: a pick
+      // shows the day whole): the wind goes back to the day's noon, and a
+      // past day, which has no hours, clears it.
+      hourly = false;
       shownDay = detail.day;
       selected = noonOf(shownDay);
       refresh();

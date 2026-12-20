@@ -1,151 +1,98 @@
 {% comment %}
 templates/weather_site/_weather_map.html — the weather grid map, every day of the run (SNOW-1655, SNOW-1665).
 
+Map first (Hugo, 20 Dec 2026, retiring PR 2006's card and reveals): the map
+runs to the foot of the screen, edge to edge on a phone, and every control sits on it, in the shapes
+the main Snowdesk map uses.
+
 Every grid point as a dot coloured by the day's new snow, on swisstopo's
 winter basemap. static/js/storm_map.js draws it with MapLibre from the
 GeoJSON below (json_script: parsed, never executed); you can pan, zoom and
-pinch it, and the reset button frames the whole grid again.
+pinch it. The map root carries .map-surface-light
+(docs/decisions/the-map-surface-stays-light.md) and the beyond-Switzerland
+attributes (explorer/partials/_beyond_switzerland_attrs.html).
 
-The map root carries .map-surface-light
-(docs/decisions/the-map-surface-stays-light.md), so in dark mode the dots
-keep the light palette storm_map.js reads off it, and the beyond-Switzerland
-attributes (explorer/partials/_beyond_switzerland_attrs.html), so the winter
-style carries on past the Swiss border as in the GPX Explorer.
+All the days are in the page at once (SNOW-1661). Each day's wind arrows
+sit in their own [data-map-day] element, hidden but the shown one, and
+static/js/storm_days.js switches days with no request; it also tells
+storm_map.js, which filters the dots to the day. The arrows are a
+screen-space SVG over the map, along its upwind edges.
 
-All seven days are in the page at once (SNOW-1661): each day's wind line
-and its wind arrows sit in their own [data-map-day] element (the wind is
-measured where it snows 10 cm, else across the grid, and says which), hidden but the
-shown one, and static/js/storm_days.js switches days with no request; it
-also tells storm_map.js, which filters the dots to the day. The arrows are
-a screen-space SVG over the map, along its upwind edges, because they show
-the wind's direction, not a place. Each day link's href is the full page
-for that day.
+## The roundels
+
+On a phone the day bar spans the map's foot, so MapLibre's credits (bottom
+right) sit above it.
+
+Top right, a column of roundels (no zoom buttons: pinch or scroll zooms;
+Hugo, 20 Dec 2026): Layers
+(includes/_icon_layers.html), Map key (_icon_info.html) and "Show the whole
+grid" (_icon_bullseye.html). Layers and Map key each open a roundel panel
+(docs/design-system.md, rule 6), one at a time: a card over the map's foot
+on a phone, beside the column on a desktop. Each opens on
+includes/_sheet_header.html with its roundel's glyph. static/js/
+storm_panels.js opens and closes them (aria-expanded on the roundel, the
+panel's hidden attribute; the ×, Escape, a second tap). The panels stay in
+the page while closed, so storm_map.js and storm_wind.js find their
+controls and apply the saved choices on load.
 
 The fronts SNOW-1676 stores, and the warm/cold wash, are not drawn (Hugo,
 20 Dec 2026): the front study (SNOW-1675) found the 6-hour 850 hPa change
 mostly follows the day/night cycle.
 
-A rain-blue ring on a dark edge circles each dot where it rains at the
-point's own height (SNOW-1697): in the whole-day view where the day counts
-as rain, and on the timeline where the 24 hours up to the shown hour do.
-The day rings draw whether or not the timeline is offered, so the key line
-"Ring: rain at the point's height" is always shown.
+Layers: switches (includes/_switch.html) for EAWS regions (the L4
+borders) and Alpine regions (the climate bands), on by default;
+storm_map.js keeps each choice in localStorage (LAYER_GROUPS, by the id
+storm-layer-<group>). With the timeline, the Wind switch (off by default;
+SNOW-1695): storm_wind.js fetches data-wind-url the first time it is turned
+on and draws particles on the canvas over the map, pointer-events-none.
+Then the Regions and Map strength sliders.
 
-Under the dots, the three climate bands the page's snowfall table reads by
-(Northern, Inner and Southern Alps) are drawn as faint tinted areas with a
-thin line and their name; the key names their colours.
+Map key: the day's wind line (the 3,000 m wind where it snows 10 cm, else
+across the grid, one [data-map-day] per day), then the dots' bands, the
+rain ring (SNOW-1697), the snow alert mark and the climate bands, one item
+a row. No fronts or warming wash: Hugo took them off the page, 20 Dec 2026,
+after PR 1998's study.
 
-Under the map, on the latest complete run only, and only while 90% of grid
-points hold its hours (timeline), the timeline
-(SNOW-1693): a Play/Pause button, a scrubber over every hour of the run, the
-hour's label and a polite live region. static/js/storm_timeline.js reads its
-words from the data-string-* attributes, rendered here so they translate,
-fetches data-timeline-url the first time Play or the scrubber is touched, and
-colours each hour's dots by the thresholds in #storm-timeline-bands
-(map_layers.band_scale). It opens on the shown day's 23:00, labelled "whole
-day", the map as the day tabs leave it. The day tabs stay above the map as
-quick jumps (Hugo, 19 Dec 2026). Under the scrubber, one mark per day at
-its 00:00 UTC (data-storm-timeline-days; Hugo, 20 Dec 2026), decoration
-only, so the scrubber reads as days.
+## The timeline bar
 
-Under the map, a "Show" row of switches (includes/_switch.html, on by
-default; Hugo, 20 Dec 2026): EAWS regions (the L4 borders) and
-Alpine regions (the climate bands). storm_map.js hides or shows each
-group's layers (LAYER_GROUPS) by the switch's id, storm-layer-<group>, and
-keeps the choice in localStorage. The Regions slider still sets the climate
-bands' strength under the switch.
+Across the map's foot, one bar (Hugo, 20 Dec 2026, mockup v6): Play (40px,
+as the roundels), the label, the timeline's position ("Fri 11 Dec" at rest,
+"Fri 11 Dec, 15:00 UTC" while Play runs: the hour the wind is drawn for;
+that the dots hold the 24 h to that hour is not said), and the track: a
+thin line that fills dark up to the knob, with the day markers
+(_day_marker.html) on it. Each marker is a dot in the middle of its day,
+where a drag snaps, a [data-day-link] whose href is the full page for that
+day; storm_days.js marks the shown one aria-current="date". A snow alert
+day's dot is blue; a passed day's (data-passed, set by storm_timeline.js)
+is dark. Without the timeline the track holds the dots alone.
+Past days (SNOW-1698) have no marker for now; ?day= still opens one, with
+the timeline off and its label the "Hours are not kept for past days."
+note (data-string-past).
 
-With the timeline, a Wind switch in that row (includes/_switch.html, off by
-default; SNOW-1695): static/js/storm_wind.js fetches data-wind-url the first
-time it is turned on and draws particles flowing with the 3,000 m wind of
-the timeline's hour (before the timeline is used, the shown day's 12:00 UTC)
-on the canvas over the map, between the MapLibre canvas and the wind arrows,
-pointer-events-none so the map still pans, zooms and takes taps. Its words
-are the data-string-* attributes; the canvas is rendered hidden and only
-with the timeline.
-
-Past days (SNOW-1698): up to three day tabs before the run's, oldest
-first, each that day's own last forecast. A past tab carries data-past and
-is muted (opacity). Opened on one (timeline_past), the timeline renders
-with its scrubber disabled and the "Hours are not kept for past days."
-note as its label (data-string-past), and carries data-timeline-past;
-storm_timeline.js keeps it off on any past day and turns it back on for a
-forecast day. map_layers.past lists the past days for storm_map.js and
-storm_wind.js, which leave the hour on one.
+On the latest complete run, while 90% of grid points hold its hours
+(timeline), the bar holds the timeline (SNOW-1693): the Play/Pause icon
+button (includes/_icon_play.html, _icon_pause.html while playing), the
+hour's label and the track over every hour of the run, so the markers'
+equal columns line up with its days. A polite live region speaks the
+hour. Dragging the track snaps to days: the cursor settles in the middle of
+the day it is in, under its marker, and the map shows that whole day; only Play steps through
+the hours. storm_timeline.js reads its words from the data-string-*
+attributes, fetches data-timeline-url the first time Play is pressed, and
+colours each hour's dots by #storm-timeline-bands (map_layers.band_scale).
+It opens on the middle of the shown day, "whole day". As the hour crosses
+midnight the shown marker follows. Without the timeline the bar holds the
+markers alone.
 
 Context: map_day, map_run, map_days ({day, past, storm, selected, title, wind,
-wind_arrows}), map_layers ({dots, bounds, past}), map_borders (the
-L4 borders, one FeatureCollection, always drawn), map_climate_bands (the
-climate bands' areas and label points, one FeatureCollection, always drawn),
-climate_key (map_layers.ClimateKey: band, name, fill, stroke), map_style_url,
-page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days, timeline_marks
+wind_arrows}), map_layers ({dots, bounds, past}), map_borders,
+map_climate_bands, climate_key (map_layers.ClimateKey), map_style_url,
+page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
 (each day's "D j M" label by ISO date), timeline_last, timeline_hour,
 timeline_past, wind_url, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
-<div class="flex flex-wrap items-end justify-between gap-3 px-1">
-    <nav class="flex gap-1 overflow-x-auto" aria-label="{% trans 'Days' %}" data-testid="day-tabs">
-        {% for entry in map_days %}
-            <a
-                href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ entry.day|date:'Y-m-d' }}"
-                data-day-link="{{ entry.day|date:'Y-m-d' }}"
-                class="flex flex-col items-center min-w-14 px-2 py-1 rounded-sm border text-meta border-border text-text-3 not-aria-[current=date]:hover:text-text-1 aria-[current=date]:bg-text-1 aria-[current=date]:border-text-1 aria-[current=date]:text-card aria-[current=date]:font-semibold data-past:opacity-60"
-                {% if entry.selected %}aria-current="date"{% endif %}
-                {% if entry.past %}data-past{% endif %}
-                data-testid="day-tab"
-            >
-                <span>{{ entry.day|date:"D j" }}</span>
-                <span
-                    class="h-1 w-6 mt-1 rounded-pill {% if entry.storm %}bg-status-info-text{% endif %}"
-                    {% if entry.storm %}data-testid="storm-day"{% endif %}
-                ></span>
-            </a>
-        {% endfor %}
-    </nav>
-    {# One grid cell for every day's wind line, so the row keeps its height when a day has none. #}
-    <div class="grid">
-        {% for entry in map_days %}
-            {% if entry.wind %}
-                <span
-                    class="[grid-area:1/1] flex items-center gap-1 text-meta text-text-2 data-off:invisible"
-                    data-map-day="{{ entry.day|date:'Y-m-d' }}"
-                    data-testid="map-wind"
-                    data-keep-space
-                    {% if not entry.selected %}data-off inert aria-hidden="true"{% endif %}
-                >
-                    <svg width="22" height="22" viewBox="-11 -11 22 22" aria-hidden="true">
-                        <g transform="rotate({{ entry.wind.downwind_deg|stringformat:'g' }})">
-                            <line
-                                x1="0"
-                                y1="8"
-                                x2="0"
-                                y2="-7"
-                                class="stroke-text-1"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                            />
-                            <path
-                                d="M -4.5 -2.5 L 0 -8 L 4.5 -2.5"
-                                fill="none"
-                                class="stroke-text-1"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            />
-                        </g>
-                    </svg>
-                    {% if entry.wind.over == "snow" %}
-                        {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, where it snows{% endblocktrans %}
-                    {% else %}
-                        {% blocktrans with point=entry.wind.direction_deg|compass_point speed=entry.wind.speed_kmh|floatformat:"0" %}{{ point }} wind {{ speed }} km/h at 3,000 m, across the Alps{% endblocktrans %}
-                    {% endif %}
-                </span>
-            {% endif %}
-        {% endfor %}
-    </div>
-</div>
 <div
-    class="map-surface-light relative aspect-[4/3] sm:aspect-auto sm:h-[32rem] overflow-hidden rounded-sm border border-border bg-bg"
+    class="map-surface-light relative -mx-4 h-[calc(100svh-7rem)] min-h-96 max-sm:[&_.maplibregl-ctrl-bottom-right]:bottom-28 overflow-hidden border-y border-border bg-bg sm:mx-0 sm:h-[calc(100svh-7.5rem)] sm:rounded-sm sm:border"
     role="region"
     aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
     data-storm-map
@@ -196,153 +143,149 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
             </g>
         {% endfor %}
     </svg>
-    <button
-        type="button"
-        class="absolute left-2.5 top-2.5 z-[2] flex items-center justify-center size-[29px] rounded-sm bg-card text-text-1 border border-border hover:bg-card-hover"
-        aria-label="{% trans 'Show the whole grid' %}"
-        title="{% trans 'Show the whole grid' %}"
-        data-storm-map-reset
-        data-testid="storm-map-reset"
-    >
-        {% include "includes/_icon_bullseye.html" with size=16 only %}
-    </button>
-</div>
-{% if timeline %}
+    {# The roundel column, top right: the main map's order, panels first. No zoom buttons: pinch or scroll (Hugo, 20 Dec 2026). #}
+    {% trans "Layers" as layers_title %}
+    {% trans "Map key" as key_title %}
+    <div class="absolute right-2.5 top-2.5 z-[2] flex flex-col gap-2" data-testid="storm-map-roundels">
+        <button
+            type="button"
+            class="flex items-center justify-center size-10 rounded-full bg-card text-text-1 border border-border shadow-glass hover:bg-card-hover aria-expanded:bg-text-1 aria-expanded:text-card aria-expanded:border-text-1"
+            aria-label="{{ layers_title }}"
+            title="{{ layers_title }}"
+            aria-expanded="false"
+            aria-controls="storm-panel-layers"
+            data-storm-panel-toggle="layers"
+            data-testid="storm-layers-roundel"
+        >
+            {% include "includes/_icon_layers.html" %}
+        </button>
+        <button
+            type="button"
+            class="flex items-center justify-center size-10 rounded-full bg-card text-text-1 border border-border shadow-glass hover:bg-card-hover aria-expanded:bg-text-1 aria-expanded:text-card aria-expanded:border-text-1"
+            aria-label="{{ key_title }}"
+            title="{{ key_title }}"
+            aria-expanded="false"
+            aria-controls="storm-panel-key"
+            data-storm-panel-toggle="key"
+            data-testid="storm-key-roundel"
+        >
+            {% include "includes/_icon_info.html" with size=18 only %}
+        </button>
+        <button
+            type="button"
+            class="flex items-center justify-center size-10 rounded-full bg-card text-text-1 border border-border shadow-glass hover:bg-card-hover aria-expanded:bg-text-1 aria-expanded:text-card aria-expanded:border-text-1"
+            aria-label="{% trans 'Show the whole grid' %}"
+            title="{% trans 'Show the whole grid' %}"
+            data-storm-map-reset
+            data-testid="storm-map-reset"
+        >
+            {% include "includes/_icon_bullseye.html" with size=16 only %}
+        </button>
+    </div>
+    {# Layers: a roundel panel (rule 6). Rendered closed; the switches and sliders work while it is. #}
+    {% trans "Close layers" as layers_close %}
+    {% include "includes/_overlay_sheet.html" with id="storm-panel-layers" aria_label=layers_title within_frame=True body_template="weather_site/_layers_panel.html" data_testid="storm-map-settings" %}
+    {% trans "Close map key" as key_close %}
+    {% include "includes/_overlay_sheet.html" with id="storm-panel-key" aria_label=key_title within_frame=True body_template="weather_site/_key_panel.html" data_testid="map-key-reveal" %}
+    {# The timeline bar (Hugo, 20 Dec 2026): Play, the hour, the track and the day markers in one bar over the map's foot. #}
     {% trans "Play" as play %}
     {% trans "Pause" as pause %}
+    {# The label is the timeline's position (Hugo, 20 Dec 2026): the day at rest, the day and hour while Play runs, the hour the wind is drawn for. #}
     {% blocktrans asvar hour_label %}%(day)s, %(hour)s UTC{% endblocktrans %}
-    {% blocktrans asvar since_label %}%(day)s, %(hour)s UTC, since 00:00 UTC{% endblocktrans %}
-    {% blocktrans asvar whole_day_label %}%(day)s, whole day{% endblocktrans %}
+    {% blocktrans asvar whole_day_label %}%(day)s{% endblocktrans %}
     {% trans "Hours not available" as unavailable %}
     {% trans "Hours are not kept for past days." as past_note %}
     <div
-        class="flex flex-wrap items-center gap-3 px-1"
-        data-storm-timeline
-        data-timeline-url="{{ hours_url }}"
-        {% if timeline_past %}data-timeline-past{% endif %}
-        data-string-past="{{ past_note }}"
-        data-string-play="{{ play }}"
-        data-string-pause="{{ pause }}"
-        data-string-hour="{{ hour_label }}"
-        data-string-since="{{ since_label }}"
-        data-string-whole-day="{{ whole_day_label }}"
-        data-string-unavailable="{{ unavailable }}"
-        data-testid="storm-timeline"
+        class="absolute inset-x-2.5 bottom-2.5 z-[2] flex items-center gap-3 rounded-card bg-card px-3 py-2 shadow-glass sm:inset-x-auto sm:left-1/2 sm:w-[40rem] sm:-translate-x-1/2"
+        {% if timeline %}
+            data-storm-timeline
+            data-timeline-url="{{ hours_url }}"
+            {% if timeline_past %}data-timeline-past{% endif %}
+            data-string-past="{{ past_note }}"
+            data-string-play="{{ play }}"
+            data-string-pause="{{ pause }}"
+            data-string-hour="{{ hour_label }}"
+            data-string-whole-day="{{ whole_day_label }}"
+            data-string-unavailable="{{ unavailable }}"
+            data-testid="storm-timeline"
+        {% endif %}
     >
-        {% include "includes/_button.html" with label=play button_type="button" variant="secondary" size="compact" data_action="storm-timeline-play" only %}
-        <div class="flex flex-1 min-w-40 flex-col">
-            <input
-                type="range"
-                class="w-full accent-text-1"
-                min="0"
-                max="{{ timeline_last }}"
-                step="1"
-                value="{{ timeline_hour }}"
-                aria-label="{% trans 'Hour of the forecast' %}"
-                data-storm-timeline-range
-                data-testid="storm-timeline-range"
-                {% if timeline_past %}disabled{% endif %}
+        {% if timeline %}
+            {# Play as a glyph, pause while playing; storm_timeline.js swaps the glyphs and the aria-label. #}
+            <button
+                type="button"
+                class="flex shrink-0 items-center justify-center size-10 rounded-full bg-text-1 text-card hover:opacity-90 disabled:opacity-50"
+                aria-label="{{ play }}"
+                title="{{ play }}"
+                data-action="storm-timeline-play"
+                data-testid="storm-timeline-play"
             >
-            {# One mark per forecast day at its 00:00 UTC, so the scrubber reads as days (Hugo, 20 Dec 2026). Each day is 24 of the range's hours, so equal columns line up with the hours. Decoration: the label and the day tabs already say the day. #}
-            <ol
-                class="flex text-caption text-text-3"
-                aria-hidden="true"
-                data-storm-timeline-days
-                data-testid="storm-timeline-days"
-            >
-                {# A phone shows the weekday only, so seven labels fit on one line (Hugo, 20 Dec 2026). #}
-                {% for mark in timeline_marks %}
-                    <li
-                        class="flex-1 min-w-0 overflow-hidden whitespace-nowrap border-l border-border pl-1 leading-prose"
-                        data-day="{{ mark.iso }}"
-                    >
-                        <span class="sm:hidden">{{ mark.short }}</span><span
-                            class="hidden sm:inline"
-                        >{{ mark.long }}</span>
-                    </li>
-                {% endfor %}
-            </ol>
-        </div>
-        <output class="text-meta text-text-2 tabular-nums" data-storm-timeline-label data-testid="storm-timeline-label">
-            {% if timeline_past %}
-                {{ past_note }}
-            {% else %}
-                {% blocktrans with day=map_day|date:"D j M" %}{{ day }}, whole day{% endblocktrans %}
+                <span
+                    class="flex"
+                    data-storm-timeline-glyph="play"
+                >{% include "includes/_icon_play.html" with size=18 only %}</span>
+                <span
+                    class="flex"
+                    data-storm-timeline-glyph="pause"
+                    hidden
+                >{% include "includes/_icon_pause.html" with size=18 only %}</span>
+            </button>
+        {% endif %}
+        <div class="flex min-w-0 flex-1 flex-col">
+            {% if timeline %}
+                <output
+                    class="px-0.5 text-meta font-semibold text-text-1 tabular-nums"
+                    data-storm-timeline-label
+                    data-testid="storm-timeline-label"
+                >
+                    {% if timeline_past %}
+                        {{ past_note }}
+                    {% else %}
+                        {% for entry in map_days %}
+                            {% if entry.selected %}{{ entry.day|date:"D j M" }}{% endif %}
+                        {% endfor %}
+                    {% endif %}
+                </output>
+                <span class="sr-only" aria-live="polite" data-storm-timeline-status></span>
             {% endif %}
-        </output>
-        <span class="sr-only" aria-live="polite" data-storm-timeline-status></span>
-    </div>
-{% endif %}
-{# The "Show" switches (Hugo, 20 Dec 2026): each hides a kind of layer, so the page's look can be tuned; storm_map.js keeps each choice in localStorage. The Wind switch joins them when the timeline is offered. #}
-{# On a phone the row is a two-column grid: the switches in pairs, each slider on its own line (Hugo, 20 Dec 2026). #}
-<div
-    class="grid grid-cols-2 items-center gap-x-4 gap-y-2 px-1 sm:flex sm:flex-wrap sm:gap-y-1"
-    data-testid="storm-map-layers"
->
-    <span class="col-span-2 text-meta text-text-2 sm:col-auto">{% trans "Show" %}</span>
-    <div class="flex items-center gap-2">
-        {% include "includes/_switch.html" with id="storm-layer-eaws" checked=True only %}
-        <label for="storm-layer-eaws" class="text-meta text-text-2">{% trans "EAWS regions" %}</label>
-    </div>
-    <div class="flex items-center gap-2">
-        {% include "includes/_switch.html" with id="storm-layer-alpine" checked=True only %}
-        <label for="storm-layer-alpine" class="text-meta text-text-2">{% trans "Alpine regions" %}</label>
-    </div>
-    {% if timeline %}
-        {% trans "Particles follow the 3,000 m wind, faster and brighter where it is stronger" as wind_on %}
-        {% trans "Wind off" as wind_off %}
-        {% trans "Wind not available" as wind_unavailable %}
-        <div
-            class="flex flex-wrap items-center gap-2"
-            data-storm-wind
-            data-wind-url="{{ wind_url }}"
-            data-string-on="{{ wind_on }}"
-            data-string-off="{{ wind_off }}"
-            data-string-unavailable="{{ wind_unavailable }}"
-            data-testid="storm-wind"
-        >
-            {% include "includes/_switch.html" with id="storm-wind-switch" only %}
-            <label for="storm-wind-switch" class="text-meta text-text-2">{% trans "Wind" %}</label>
-            <span
-                class="basis-full text-meta text-text-3 sm:basis-auto"
-                data-storm-wind-note
-                data-testid="storm-wind-note"
-            ></span>
-            <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
+            {# The track (Hugo, 20 Dec 2026, mockup v6): a thin line that fills dark up to the knob, the day dots on it. #}
+            {# The line and dots sit 11px in from each end, the knob's radius, so a dot is where the knob stands at its day's middle. #}
+            {# Each dot is centred in its day's equal share, within a few px of the knob at the day's middle. storm_timeline.js sets the fill; a click anywhere on the track snaps to that day. #}
+            <div class="relative my-1 h-[22px]" data-storm-timeline-track>
+                <span class="absolute inset-x-[11px] top-1/2 h-1 -translate-y-1/2 rounded-full bg-border-strong"></span>
+                <span
+                    class="absolute left-[11px] top-1/2 h-1 w-[calc((100%-22px)*var(--fill,0))] -translate-y-1/2 rounded-full bg-text-1"
+                    data-storm-timeline-fill
+                ></span>
+                {# The day dots: links, so a keyboard reaches each day; under the range, which takes a pointer. Past days stay hidden for now. #}
+                <nav
+                    class="absolute inset-x-[11px] inset-y-0 flex"
+                    aria-label="{% trans 'Days' %}"
+                    data-testid="day-tabs"
+                >
+                    {% for entry in map_days %}
+                        {% if not entry.past %}
+                            {% include "weather_site/_day_marker.html" with entry=entry page_url=page_url map_run=map_run only %}
+                        {% endif %}
+                    {% endfor %}
+                </nav>
+                {% if timeline %}
+                    <input
+                        type="range"
+                        class="absolute inset-0 z-[1] h-[22px] w-full appearance-none bg-transparent enabled:cursor-pointer [&::-webkit-slider-runnable-track]:h-[22px] [&::-webkit-slider-runnable-track]:bg-transparent [&::-webkit-slider-thumb]:size-[22px] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-[3px] [&::-webkit-slider-thumb]:border-card [&::-webkit-slider-thumb]:bg-text-1 [&::-webkit-slider-thumb]:shadow-glass [&::-moz-range-track]:bg-transparent [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-[3px] [&::-moz-range-thumb]:border-card [&::-moz-range-thumb]:bg-text-1"
+                        min="0"
+                        max="{{ timeline_last }}"
+                        step="1"
+                        value="{{ timeline_hour }}"
+                        aria-label="{% trans 'Day and hour of the forecast' %}"
+                        data-storm-timeline-range
+                        data-testid="storm-timeline-range"
+                        {% if timeline_past %}disabled{% endif %}
+                    >
+                {% endif %}
+            </div>
         </div>
-    {% endif %}
-    {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. In this row, off the map (Hugo, 20 Dec 2026). #}
-    <label class="col-span-2 flex items-center gap-2 text-meta text-text-2 sm:col-auto">
-        {% trans "Regions" %}
-        <input
-            type="range"
-            class="min-w-0 flex-1 accent-text-1 sm:w-24 sm:flex-none"
-            min="0"
-            max="100"
-            step="5"
-            value="35"
-            aria-label="{% trans 'Strength of the climate regions' %}"
-            data-storm-map-regions
-            data-testid="storm-map-regions"
-        >
-        <span class="text-text-3">{% trans "strong" %}</span>
-    </label>
-    {# Fades the tiles under the dots (Hugo, 12 Dec 2026); storm_map.js keeps the choice in localStorage. #}
-    <label class="col-span-2 flex items-center gap-2 text-meta text-text-2 sm:col-auto">
-        {% trans "Map" %}
-        <input
-            type="range"
-            class="min-w-0 flex-1 accent-text-1 sm:w-24 sm:flex-none"
-            min="0"
-            max="85"
-            step="5"
-            value="40"
-            aria-label="{% trans 'Fade the map' %}"
-            data-storm-map-fade
-            data-testid="storm-map-fade"
-        >
-        <span class="text-text-3">{% trans "faded" %}</span>
-    </label>
+    </div>
 </div>
 {% if timeline %}
     {{ band_scale|json_script:"storm-timeline-bands" }}
@@ -351,59 +294,3 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
 {{ map_layers|json_script:"storm-map-layers" }}
 {{ map_borders|json_script:"storm-map-borders" }}
 {{ map_climate_bands|json_script:"storm-map-climate-bands" }}
-<ul class="flex flex-wrap gap-x-4 gap-y-1 px-1 pt-2 text-meta text-text-3" data-testid="map-key">
-    <li class="text-text-2">{% trans "One dot per grid point, 2,000–2,500 m:" %}</li>
-    {# Each swatch is a light map surface, so it matches the dots in dark mode too. #}
-    <li class="flex items-center gap-1">
-        <svg width="10" height="10" class="map-surface-light" aria-hidden="true">
-            <circle cx="5" cy="5" r="1.5" class="{{ dry_fill }}" fill-opacity="0.8" />
-        </svg>
-        {% trans "0–1 cm" %}
-    </li>
-    {% for band in bands %}
-        <li class="flex items-center gap-1">
-            <svg width="10" height="10" class="map-surface-light" aria-hidden="true">
-                <circle
-                    cx="5"
-                    cy="5"
-                    r="4.5"
-                    class="{{ band.fill }} stroke-text-3"
-                    stroke-opacity="0.45"
-                    stroke-width="0.8"
-                />
-            </svg>
-            {{ band.label }}
-        </li>
-    {% endfor %}
-    <li class="flex items-center gap-1" data-testid="rain-key">
-        <svg width="12" height="12" class="map-surface-light" aria-hidden="true">
-            <circle cx="6" cy="6" r="4.5" fill="none" class="stroke-text-1" stroke-width="2" />
-            <circle cx="6" cy="6" r="4.5" fill="none" class="stroke-rain" stroke-width="1.2" />
-        </svg>
-        {% trans "Ring: rain at the point's height" %}
-    </li>
-    <li class="flex items-center gap-1" data-testid="storm-day-key">
-        <span class="h-1 w-4 rounded-pill bg-status-info-text" aria-hidden="true"></span>
-        {% trans "snow alert day" %}
-    </li>
-    <li class="flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="climate-key">
-        <span class="text-text-2">{% trans "Climate regions:" %}</span>
-        {% for entry in climate_key %}
-            <span class="flex items-center gap-1" data-testid="climate-key-{{ entry.band }}">
-                <svg width="12" height="10" class="map-surface-light" aria-hidden="true">
-                    <rect
-                        x="1"
-                        y="1"
-                        width="10"
-                        height="8"
-                        rx="2"
-                        class="{{ entry.fill }} {{ entry.stroke }}"
-                        fill-opacity="0.25"
-                        stroke-width="1.2"
-                    />
-                </svg>
-                {{ entry.name }}
-            </span>
-        {% endfor %}
-    </li>
-</ul>

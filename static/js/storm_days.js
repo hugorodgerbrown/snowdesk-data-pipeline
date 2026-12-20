@@ -142,13 +142,16 @@
     return true;
   }
 
-  /** @returns {string | null} the day the tabs mark as shown. */
-  function shownDay() {
-    var tab = document.querySelector('[data-testid="day-tab"][aria-current="date"]');
-    return tab ? tab.getAttribute('data-day-link') : null;
+  /**
+   * @returns {string | null} the day the page opened on: the map's
+   * data-shown-day, which a past day (no marker for now) carries too.
+   */
+  function openingDay() {
+    var root = document.querySelector('[data-storm-map]');
+    return root ? root.getAttribute('data-shown-day') : null;
   }
 
-  var opening = shownDay();
+  var opening = openingDay();
   if (opening) {
     window.history.replaceState({ stormDay: opening }, '', window.location.href);
   }

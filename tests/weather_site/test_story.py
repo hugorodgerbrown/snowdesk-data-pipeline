@@ -381,6 +381,23 @@ class TestLoadStory:
         build_run({1: [1.0]})
         assert load_story(RUN).opening_day() == FRIDAY
 
+    def test_opening_day_is_today_when_shown(self, build_run: BuildRun) -> None:
+        """Today is shown: the map opens on it, not on a later storm (Hugo, 20 Dec 2026)."""
+        build_run({1: [10.0, 20.0, 30.0, 40.0]})
+        storm()
+        story = load_story(RUN)
+        assert story.lead is not None
+        assert story.opening_day(today=RUN) == RUN
+
+    def test_opening_day_for_an_older_run_is_its_next_day(
+        self, build_run: BuildRun
+    ) -> None:
+        """A run that does not show today opens on the day after it, storm or not."""
+        build_run({1: [10.0, 20.0, 30.0, 40.0]})
+        storm()
+        later = RUN + dt.timedelta(days=30)
+        assert load_story(RUN).opening_day(today=later) == FRIDAY
+
     def test_only_live_grid_records_are_read(self, build_run: BuildRun) -> None:
         """Backfilled records are not a run."""
         grid = build_run({1: [5.0]})
