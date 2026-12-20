@@ -157,6 +157,18 @@ class TestWeatherHostRedirect:
         )
 
     @_HOSTS
+    @override_settings(
+        WEATHER_SITE_AT_PATH=True, SITE_BASE_URL="https://snowdesk.example.test"
+    )
+    def test_a_double_slash_path_stays_on_the_site(self) -> None:
+        """A path like //evil.example cannot move the redirect off SITE_BASE_URL."""
+        response = host_redirect(
+            RequestFactory(HTTP_HOST="weather.example.test").get("//evil.example/x")
+        )
+        assert response is not None
+        assert response["Location"].startswith("https://snowdesk.example.test/weather/")
+
+    @_HOSTS
     @override_settings(WEATHER_SITE_AT_PATH=True)
     def test_health_checks_are_not_redirected(self) -> None:
         """/livez on the weather host still reaches the probe."""
