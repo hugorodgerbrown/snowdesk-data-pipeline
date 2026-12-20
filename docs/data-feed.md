@@ -300,7 +300,18 @@ uv run python manage.py pull_reference_data                          # preview
 uv run python manage.py pull_reference_data --commit                 # estate + last 14 days
 uv run python manage.py pull_reference_data --recent 3 --commit      # estate + last 3 days
 uv run python manage.py pull_reference_data --golden-week --commit   # estate + 9–15 Feb 2026
+uv run python manage.py pull_reference_data --feeds grid-hourly --commit   # only the grid hours
 ```
+
+- **`--feeds` picks the feeds** (SNOW-1703), comma-separated, run in the
+  usual order; with none, every feed. `--help` lists the names. A series
+  pulled without the estate resolves its places against what is stored
+  here. The fronts' reconcile runs only when `front-runs` and `fronts` are
+  both pulled, and the hours' coverage only with `grid-hourly`.
+- **A preview is a summary** (SNOW-1703): without `--commit` it prints no
+  line per item, only a table at the end of what each feed would create,
+  update, delete or leave unchanged. `--verbosity 2` brings the per-item
+  lines back. A `--commit` run prints its countdown and the same table.
 
 - **The estate is pulled whole, every time:** places, then passes, then
   resorts, each matched on `source_uuid`. A new place takes the service's

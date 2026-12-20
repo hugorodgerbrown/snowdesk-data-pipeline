@@ -32,6 +32,14 @@ summarised in AGENTS.md; this is the full contract. Rationale:
    or call out to a paid/rate-limited external service. The user (or a
    script) must take an **explicit** step to commit changes.
 
+   **Without `--commit`, summarise the impact; don't narrate the run**
+   (Hugo, 20 Dec 2026; first applied in SNOW-1703). The read-only run
+   prints one summary, by type: how many rows it would create, update,
+   delete or leave alone. It prints no countdown line per row; those
+   belong to a `--commit` run, or to `--verbosity 2` when debugging a
+   preview. A command may still read and compare to know those numbers.
+   Existing commands adopt this when they are next changed.
+
 3. **Pick one of the two safe shapes** — be consistent within a command:
 
    **Option A (preferred for new commands): explicit `--commit`.**
@@ -1996,12 +2004,14 @@ window by run day, for the staff storm page; a candidate production no
 longer has for a run it served is removed. Since SNOW-1702 it also pulls
 each grid point's latest hours (`grid-hourly`, after the records), so the
 staff weather page's timeline plays on staging; a point's row is replaced
-only by the same or a newer run.
+only by the same or a newer run. `--feeds` (SNOW-1703) pulls only the
+feeds it names; a preview prints only a summary table, by feed.
 
 ```bash
 uv run python manage.py pull_reference_data                          # preview
 uv run python manage.py pull_reference_data --commit                 # estate + last 14 days
 uv run python manage.py pull_reference_data --golden-week --commit   # estate + 9–15 Feb 2026
+uv run python manage.py pull_reference_data --feeds grid-hourly      # preview the grid hours
 ```
 
 `--recent N` (default 14) pulls the time series from N days ago with no

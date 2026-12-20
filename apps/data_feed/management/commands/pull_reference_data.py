@@ -62,6 +62,17 @@ is fatal, since every series after it resolves its places against it.
 asked for ``ski-network`` before production served it, and that 404 cut
 off every day of weather after it.)
 
+``--feeds`` (SNOW-1703) pulls only the feeds it names, comma-separated,
+in the order above; with no ``--feeds`` every feed is pulled. A series
+pulled without the estate resolves its places against what is stored
+here. The fronts' reconcile needs both ``front-runs`` and ``fronts``, and
+the hours' coverage needs ``grid-hourly``.
+
+A read-only run prints no line per item, only one summary table at the
+end: per feed, the rows that would be created, updated, deleted, left
+unchanged and so on. ``--verbosity 2`` brings the per-item lines back. A
+``--commit`` run prints them as before, and the same table.
+
 The time series are a subset, by the day each row is about: ``--recent N``
 (the default, 14) pulls from N days ago onwards, forecasts included;
 ``--golden-week`` pulls the seven days ``seed_test_week`` covers, for
@@ -86,6 +97,9 @@ Usage:
 
     # The golden week instead.
     uv run python manage.py pull_reference_data --golden-week --commit
+
+    # Only the storm grid's hours, as a preview.
+    uv run python manage.py pull_reference_data --feeds grid-hourly
 """
 
 from __future__ import annotations
@@ -213,7 +227,56 @@ OUTCOMES: dict[str, tuple[str, ...]] = {
     **dict.fromkeys((*SKI_KINDS, *REST_ZONE_KINDS), SKI_OUTCOMES),
 }
 
+# SNOW-1703: every feed ``--feeds`` can name, in the order they are pulled.
+ALL_FEEDS: tuple[str, ...] = (
+    *REFERENCE_FEEDS,
+    *SKI_KINDS,
+    *REST_ZONE_KINDS,
+    GRID_POINTS_FEED,
+    *SERIES_FEEDS,
+    *FRONT_FEEDS,
+)
+# The summary table's columns, in order; a feed's outcome it cannot have
+# is shown as a dash.
+SUMMARY_COLUMNS: tuple[str, ...] = (
+    CREATED,
+    UPDATED,
+    DELETED,
+    DETACHED,
+    UNCHANGED,
+    KEPT,
+    RECOMPUTED,
+    SKIPPED,
+    ABSENT,
+    FAILED,
+)
+
 DEFAULT_RECENT_DAYS = 14
+
+
+def parse_feeds(value: str | None) -> tuple[str, ...]:
+    """Return the feeds ``--feeds`` names, in pull order (SNOW-1703).
+
+    Args:
+        value: The option's comma-separated names, or None for every feed.
+
+    Returns:
+        The chosen feeds, in the order of ``ALL_FEEDS``.
+
+    Raises:
+        CommandError: A name is not a feed, or none is given.
+
+    """
+    if value is None:
+        return ALL_FEEDS
+    names = {name.strip() for name in value.split(",") if name.strip()}
+    unknown = sorted(names - set(ALL_FEEDS))
+    if unknown or not names:
+        raise CommandError(
+            f"Unknown feed(s): {', '.join(unknown) or '(none given)'}. "
+            f"Choose from: {', '.join(ALL_FEEDS)}."
+        )
+    return tuple(feed for feed in ALL_FEEDS if feed in names)
 
 
 def place_label(item: dict[str, Any]) -> str:
@@ -359,6 +422,14 @@ class Command(RegisteredCommand):
             help="Pull the golden week's days instead (seed_test_week's).",
         )
         parser.add_argument(
+            "--feeds",
+            metavar="FEED[,FEED...]",
+            help=(
+                "Pull only these feeds, comma-separated. Default: every feed. "
+                f"Feeds: {', '.join(ALL_FEEDS)}."
+            ),
+        )
+        parser.add_argument(
             "--commit",
             action="store_true",
             help="Write. Without it the feeds are read and compared, nothing written.",
@@ -370,6 +441,7 @@ class Command(RegisteredCommand):
         verbosity: int = options["verbosity"]
         if options["recent"] < 0:
             raise CommandError("--recent must be zero or more days")
+        feeds = parse_feeds(options["feeds"])
         day_from, day_to = self._window(options)
         client = self._client()
 
@@ -378,8 +450,10 @@ class Command(RegisteredCommand):
             self.style.MIGRATE_HEADING(
                 f"Pulling reference data from {client.base_url}, days "
                 f"{day_from} to {day_to or 'the latest'}{label}"
+                + ("" if feeds == ALL_FEEDS else f"; feeds: {', '.join(feeds)}")
             )
         )
+        self._feeds = feeds
         self._commit = commit
         self._verbosity = verbosity
         self._outcomes: dict[str, Counter[str]] = {f: Counter() for f in OUTCOMES}
@@ -404,6 +478,7 @@ class Command(RegisteredCommand):
             raise CommandError(str(exc)) from exc
         finally:
             self._tally_all()
+            self._summary()
 
         failed = sum(c[FAILED] for c in self._outcomes.values())
         if self._unread:
@@ -436,19 +511,25 @@ class Command(RegisteredCommand):
             day_to: Their last day, or None for no bound.
 
         """
+        chosen = self._feeds
         self._pull_estate(client)
         for feed in (*SKI_KINDS, *REST_ZONE_KINDS):
-            self._isolated(feed, lambda f: self._pull_ski(client, f))
-        self._isolated(GRID_POINTS_FEED, lambda f: self._pull_grid_points(client))
+            if feed in chosen:
+                self._isolated(feed, lambda f: self._pull_ski(client, f))
+        if GRID_POINTS_FEED in chosen:
+            self._isolated(GRID_POINTS_FEED, lambda f: self._pull_grid_points(client))
         for feed in SERIES_FEEDS:
-            self._isolated(
-                feed,
-                lambda f: self._pull_series(
-                    client, f, day_from=day_from, day_to=day_to
-                ),
-            )
-        self._pull_fronts(client, day_from=day_from, day_to=day_to)
-        self._report_hours_coverage()
+            if feed in chosen:
+                self._isolated(
+                    feed,
+                    lambda f: self._pull_series(
+                        client, f, day_from=day_from, day_to=day_to
+                    ),
+                )
+        if any(feed in chosen for feed in FRONT_FEEDS):
+            self._pull_fronts(client, day_from=day_from, day_to=day_to)
+        if GRID_HOURLY_FEED in chosen:
+            self._report_hours_coverage()
 
     def _isolated(self, feed: str, pull: Callable[[str], None]) -> None:
         """Pull one feed, so that failing to read it stops only that feed.
@@ -472,16 +553,17 @@ class Command(RegisteredCommand):
             client: The feed client.
 
         """
-        tombstones: dict[str, list[dict[str, Any]]] = {f: [] for f in REFERENCE_FEEDS}
-        deferred: dict[str, list[dict[str, Any]]] = {f: [] for f in REFERENCE_FEEDS}
-        for feed in REFERENCE_FEEDS:
+        estate = [f for f in REFERENCE_FEEDS if f in self._feeds]
+        tombstones: dict[str, list[dict[str, Any]]] = {f: [] for f in estate}
+        deferred: dict[str, list[dict[str, Any]]] = {f: [] for f in estate}
+        for feed in estate:
             self._pull_reference(client, feed, tombstones[feed], deferred[feed])
         for feed in TOMBSTONE_ORDER:
-            for item in tombstones[feed]:
+            for item in tombstones.get(feed, ()):
                 self._record(feed, item, self._burier(feed))
         # A pass or resort recreated under a new uuid wanted a slug its old
         # row held; that row is gone (or detached, and so adoptable) now.
-        for feed in REFERENCE_FEEDS:
+        for feed in estate:
             for item in deferred[feed]:
                 self._record(feed, item, self._applier(feed))
             if deferred[feed] and self._verbosity >= 1:
@@ -522,6 +604,45 @@ class Command(RegisteredCommand):
         rows, shortfall = self._hours_coverage
         self.tally("grid_hours_rows", rows)
         self.tally("grid_hours_shortfall", shortfall)
+
+    def _summary(self) -> None:
+        """Print one table of every pulled feed's outcomes (SNOW-1703).
+
+        A row per feed pulled, a column per outcome one of them can have,
+        ``-`` where a feed has no such outcome. On a read-only run the counts are what a
+        ``--commit`` would do.
+        """
+        if self._verbosity < 1:
+            return
+        width = max(len(feed) for feed in self._feeds)
+        # Only the outcomes some pulled feed can have.
+        columns = [
+            column
+            for column in SUMMARY_COLUMNS
+            if any(column in OUTCOMES[feed] for feed in self._feeds)
+        ]
+        header = f"{'feed':<{width}}  " + "  ".join(
+            f"{column:>{max(len(column), 5)}}" for column in columns
+        )
+        self.stdout.write(
+            self.style.MIGRATE_HEADING(
+                "Summary" if self._commit else "Summary (would be; nothing written)"
+            )
+        )
+        self.stdout.write(header)
+        for feed in self._feeds:
+            counts = self._outcomes[feed]
+            cells = (
+                str(counts[column]) if column in OUTCOMES[feed] else "-"
+                for column in columns
+            )
+            self.stdout.write(
+                f"{feed:<{width}}  "
+                + "  ".join(
+                    f"{cell:>{max(len(column), 5)}}"
+                    for column, cell in zip(columns, cells, strict=True)
+                )
+            )
 
     def _report_hours_coverage(self) -> None:
         """Measure and print the latest complete run's hourly coverage (SNOW-1702).
@@ -626,7 +747,11 @@ class Command(RegisteredCommand):
         pages = client.pages(feed, **params)
         first = next(pages)
         remaining = first.count if first.count is not None else len(first.results)
-        self.stdout.write(self.style.MIGRATE_LABEL(f"{feed}: {remaining} item(s)"))
+        # SNOW-1703: a read-only run is a preview, read from its summary
+        # table, so its per-item lines need --verbosity 2.
+        verbosity = self._verbosity if self._commit else max(0, self._verbosity - 1)
+        if verbosity >= 1:
+            self.stdout.write(self.style.MIGRATE_LABEL(f"{feed}: {remaining} item(s)"))
         describe = describe_item(feed, self._places)
         page = first
         while True:
@@ -639,7 +764,7 @@ class Command(RegisteredCommand):
                     self,
                     page.results,
                     total=max(remaining, len(page.results)),
-                    verbosity=self._verbosity,
+                    verbosity=verbosity,
                     label=f"{feed} item(s)",
                     describe=describe,
                 ),
@@ -683,8 +808,8 @@ class Command(RegisteredCommand):
         return outcome
 
     def _report(self, feed: str) -> None:
-        """Print one feed's counts."""
-        if self._verbosity >= 1:
+        """Print one feed's counts, on a commit run (a preview has its table)."""
+        if self._commit and self._verbosity >= 1:
             counts = self._outcomes[feed]
             self.stdout.write(
                 f"{feed}: "
@@ -819,8 +944,11 @@ class Command(RegisteredCommand):
         """
         runs: set[dt.date] = set()
         served: set[Any] = set()
-        whole = True
-        for feed in FRONT_FEEDS:
+        # SNOW-1703: the markers alone would list runs with no served front
+        # and delete every front of them, so the reconcile needs both feeds.
+        chosen = [feed for feed in FRONT_FEEDS if feed in self._feeds]
+        whole = len(chosen) == len(FRONT_FEEDS)
+        for feed in chosen:
             try:
                 for _page, items in self._walk(
                     client,
@@ -839,7 +967,7 @@ class Command(RegisteredCommand):
                 runs, served, commit=self._commit
             ):
                 self._outcomes[FRONTS_FEED][outcome] += 1
-        for feed in FRONT_FEEDS:
+        for feed in chosen:
             self._report(feed)
 
     def _apply_fronts(
