@@ -324,6 +324,7 @@ extend-include = [
     "bin/capture-pwa-screenshots",
     "bin/build-weather-icons",
     "bin/claude-hook-deny-command",
+    "bin/codex-scope-review",
     "bin/docs-lint",
     "bin/ds-lint",
     "bin/e2e-lint",

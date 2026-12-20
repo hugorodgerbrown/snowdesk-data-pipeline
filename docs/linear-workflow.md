@@ -2,7 +2,7 @@
 name: linear-workflow
 description: Linear ticket lifecycle — states, Requires input, scope contract (user + technical), Codex scope review, branches, Closes SNOW-xxx
 status: current
-last-reviewed: 2026-11-07
+last-reviewed: 2026-12-20
 ---
 
 # Linear workflow
@@ -72,8 +72,7 @@ approach is settled:
 
 Claude shows Hugo the user scope to sign off. Then it writes it into the
 description, posts the technical scope as the scoping comment (see **Scope
-contract** below), moves the ticket to `Todo` and posts the review request
-for Codex. The `scope` skill does this. If the ticket already
+contract** below), moves the ticket to `Todo` and runs Codex's review. The `scope` skill does this. If the ticket already
 carries a scope, `scope` updates that one instead of posting a second,
 and if the ticket is redundant, out of date or low value it proposes
 parking it in `Deferred` instead of scoping it.
@@ -97,7 +96,7 @@ Two sub-patterns:
 
    Claude creates the issue with the user scope as its description and
    the technical scope as its first comment, then moves it to `Todo` and
-   posts the review request. No `Backlog` stop.
+   runs the scope review. No `Backlog` stop.
 
 2. **Multiple tickets from one discussion.** When the conversation
    decomposes into several pieces of work:
@@ -174,7 +173,7 @@ questions goes straight to `Ready for dev`; with an open question it goes to
 `Requires input` — never back with Codex for a second round.
 
 ```
- Backlog ──scope (Hugo signs off the user scope)──▶ Todo + "@Codex This is a scope review only…"
+ Backlog ──scope (Hugo signs off the user scope)──▶ Todo + review request + bin/codex-scope-review
                       │
                       ▼
             ## Codex scope review   (AGENTS.md → "Scope review")
@@ -198,13 +197,13 @@ questions goes straight to `Ready for dev`; with an open question it goes to
    `create-ticket`) shows Hugo the user scope. Once he approves, it writes
    the description, posts the technical scope as the scoping comment, moves
    the ticket to `Todo`, and posts **the review request** below as a new
-   comment. The `@Codex` mention starts a Codex task, and
-   the comment is that task's prompt.
-2. **Codex reviews.** Codex runs a cloud task on the repo, reads
-   `AGENTS.md`, and replies under the request with one `## Codex scope
-   review` comment: `**Verdict:** Approved` or `Changes requested`, then
-   Suggestions, Questions and non-blocking Notes. It writes no code and
-   moves nothing.
+   comment.
+2. **Codex reviews.** Claude runs `bin/codex-scope-review`, which runs the
+   Codex CLI read-only on the checkout. Codex reads `AGENTS.md` and the code,
+   and returns one `## Codex scope review`: `**Verdict:** Approved` or
+   `Changes requested`, then Suggestions, Questions and non-blocking Notes.
+   Claude posts it, unedited, as a reply under the request. Codex writes no
+   code and never touches Linear.
 3. **Claude resolves.** `resolve-scope-review` reads the review.
    - On Approved, it moves the ticket to `Ready for dev`.
    - On Changes requested, it accepts or declines each suggestion with a
@@ -229,33 +228,45 @@ so in its first line.
 
 ### The review request
 
-`scope`, `create-ticket` and `audit-map` post this verbatim, as a new
-top-level comment, once the scope is on the ticket:
+`scope`, `create-ticket` and `audit-map` do this once the scope is on the
+ticket. `resolve-scope-review` does steps 2 and 3 for a request that has no
+review yet.
 
-```markdown
-@Codex This is a **scope review only — do not implement this ticket.** Do not edit any file, commit, create a branch or open a pull request.
+1. Post this verbatim, as a new top-level comment. It marks which scope the
+   review belongs to:
 
-Follow the "Scope review (Linear)" section of `AGENTS.md` in the repo: review both parts of this ticket's scope, the user scope in the description and the technical scope in the scoping comment, against the code and each other, then reply with a single comment in exactly the shape that section gives, starting with the heading `## Codex scope review` and a `**Verdict:**` line. Leave the product questions you cannot answer from the code as Questions — do not decide them. Your reply is the whole deliverable.
-```
+   ```markdown
+   **Scope review requested.** Codex reviews this scope through `bin/codex-scope-review`.
+   ```
 
-**Write `@Codex` only where you mean to start a task.** A mention starts
-a Codex task on Linear and on GitHub alike, even inside backticks. Quoting
-this request in a PR description started an unrequested Codex task on that
-PR. Elsewhere, refer to it as "the review request".
+2. Write the ticket's title and both parts of the scope, verbatim, to a file
+   outside the repo, then run:
 
-**Never delegate the issue to Codex instead.** Linear's delegation hands
-Codex the ticket's title and description as a task to *do*. In the
-2026-10-29 test that framing beat `AGENTS.md`: Codex implemented the
-ticket and settled a product question on its own. The comment above
-worked first time on both tickets.
+   ```bash
+   bin/codex-scope-review SNOW-123 <file>
+   ```
 
-**What starts step 3.** Codex cannot hand a ticket back, because there
-is no first-party Claude agent in Linear. So two things pick up a
-reviewed ticket:
-- a scheduled Claude task that runs `resolve-scope-review routine`. It
-  acts only on `Todo` tickets Codex has reviewed, and
-  never touches a `Requires input` ticket;
-- the same command, run by hand, for any ticket wanted sooner.
+   It takes minutes, so run it in the background. It needs to run outside
+   Claude Code's command sandbox, because Codex writes state to `~/.codex` and
+   starts a sandbox of its own. Run it on a checkout level with `origin/main`;
+   it warns when the checkout is behind.
+3. On exit 0, post stdout verbatim as a reply under the request (`parentId` =
+   the request's `id`). On any other exit, post nothing. The ticket stays in
+   `Todo` with its request unanswered, and the next local
+   `resolve-scope-review` runs the review. **Never write or complete the
+   review yourself**: a review Claude wrote is not a second opinion.
+
+The review is posted through Hugo's Linear account, so its author says
+nothing. Its `## Codex scope review` heading and the closing
+`_Codex CLI, at commit …_` line identify it. Reviews from before 20 December
+2026 were posted by Codex itself, under a request that opens with an `@Codex`
+mention; read those the same way.
+
+**A cloud session cannot run the review.** It has no signed-in Codex, and the
+script exits 69. The ticket waits in `Todo` for a session on Hugo's machine.
+
+**Do not write an `@Codex` mention on GitHub** unless you mean to start a task
+there. It starts one even inside backticks.
 
 **What keeps it to one round.** Once Claude's `### Response to Codex's
 review` reply exists under the review, the round is done.
@@ -265,23 +276,11 @@ request. A ticket that is parked and scoped again gets a fresh request,
 and its old review and response are ignored, so they cannot pass for the
 new scope's round.
 
-**Setup this depends on** (one-off, in Linear and Codex):
-- Codex for Linear installed in the workspace.
+**Setup this depends on** (one-off):
+- The Codex CLI on the machine that runs the review, signed in (`codex login`).
+  The script ignores the rest of `~/.codex/config.toml`, so the MCP servers
+  configured there are not available to a review.
 - A `Requires input` state on the SNOW team, in the Unstarted group.
-- **The Codex Cloud (Legacy) environment for this repo**, which is the one
-  Linear's integration uses. GitHub PR review uses the other environment
-  system. Configure the legacy one like this:
-  - an **empty setup script**. `bin/build.sh` is Render's deploy build:
-    it migrates, fetches GeoIP data with the MaxMind key and syncs flags,
-    and must never run in a review container. The stale `./build.sh`
-    script failed both of the first test runs;
-  - **no secrets**, and no environment variables are needed. A review
-    reads code and runs nothing
-    ([why no provider keys](decisions/cloud-sessions-hold-no-provider-credentials.md));
-  - the review itself needs no internet access from the container, since
-    it only reads the checked-out code. It has only been tested with
-    access on. If you turn it off and a review then completes without
-    posting a reply, turn it back on, restricted to `linear.app`.
 
 Why it is built this way:
 [`decisions/codex-reviews-every-scope-once.md`](decisions/codex-reviews-every-scope-once.md).

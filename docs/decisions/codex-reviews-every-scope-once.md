@@ -1,8 +1,8 @@
 ---
 name: codex-reviews-every-scope-once
-description: Why every scope gets one Codex review before Ready for dev — AGENTS.md, @Codex review request, resolve-scope-review, Requires input
+description: Why every scope gets one Codex review before Ready for dev — bin/codex-scope-review, codex exec, resolve-scope-review
 status: current
-last-reviewed: 2026-11-07
+last-reviewed: 2026-12-20
 ---
 
 # Codex reviews every scope, once
@@ -65,19 +65,37 @@ signs off, and the technical scope in the scoping comment. Codex reviews
 both. Where this record says "the scoping comment", read "the scope"
 ([why](hugo-signs-off-the-user-scope.md)).
 
+## Amended 20 December 2026
+
+Codex no longer reviews from Linear: the link between the two is no longer
+supported. Claude now runs the Codex CLI through `bin/codex-scope-review` and
+posts the result on the ticket. The rules above on the single round, the fixed
+reply shape and who moves the status stand. What this record says about the
+`@Codex` comment, delegation and the Codex Cloud (Legacy) environment is
+history.
+
+- **The CLI, not a GitHub mention.** Codex still answers on GitHub, but a
+  scope has no pull request, and opening one per scope to carry a comment adds
+  a branch and a CI run to every ticket.
+- **Claude carries the text; Codex holds no Linear access.** The script takes
+  the scope in and prints the review. Codex runs in a read-only sandbox with
+  the user's config ignored, so it has no MCP server that could write to
+  Linear or production.
+- **Claude posts the review unedited, and never writes one.** The script
+  rejects a reply without the heading or the verdict, and a failed run leaves
+  the ticket in `Todo`. Nothing but that rule stops Claude from altering a
+  review, since both post through Hugo's account.
+- **The wait is gone.** A review returns within the session, so `work-on`
+  takes a fresh ticket through to a PR in one run.
+- **The cost is cloud sessions.** They have no signed-in Codex. A ticket
+  scoped there waits in `Todo` until `resolve-scope-review` runs locally.
+
 ## Consequences
 
 - `Todo` now means "scoped, with Codex"; unscoped tickets live in `Backlog`.
   `scope` takes `Backlog`, not `Todo`.
-- `work-on` cannot take a fresh ticket to a PR in one session: the first run
-  stops with Codex, the second resolves the review and implements.
 - `implement` builds from the one scoping comment, which revisions edit in
   place.
-- Linear's integration runs Codex in the **Codex Cloud (Legacy)**
-  environment, not the one GitHub PR review uses. Its setup script must stay
-  empty. The stale `./build.sh` script failed the first two runs, and
-  `bin/build.sh` is Render's deploy build, which must never run in a review
-  container.
 - `AGENTS.md` carries the review brief, so the Codex that reviews PRs reads
   the same rules. `agents-md-is-the-rulebook.md` has since made it the rulebook, and `CLAUDE.md` imports it.
 - The PR carries the agreed scope verbatim (`## Agreed scope`) and a

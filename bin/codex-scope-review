@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+# bin/codex-scope-review — ask the local Codex CLI to review a ticket's scope.
+#
+# Replaces the Linear integration, which no longer starts Codex from a mention
+# (docs/decisions/codex-reviews-every-scope-once.md). Claude passes the scope
+# in, this script runs `codex exec` against the checkout in a read-only
+# sandbox, and prints the review. The script never touches Linear: the skill
+# that called it posts the output on the ticket.
+#
+# The review brief is `AGENTS.md` → "Scope review (Linear)", so Codex reads the
+# same rules whether it reviews a scope or a pull request.
+#
+# User config is ignored (`--ignore-user-config`), so a review has none of the
+# MCP servers in ~/.codex/config.toml, some of which can write to production.
+# Sign-in still comes from ~/.codex.
+#
+# Stdlib only.
+#
+# Usage:
+#   bin/codex-scope-review SNOW-123 scope.md   # both parts of the scope
+#   bin/codex-scope-review SNOW-123 -          # the same, on stdin
+#
+# The review goes to stdout, progress and errors to stderr. Exit 0 with a
+# review, 1 when Codex fails or its reply is not a review, 64 on a usage error,
+# 69 when Codex is not installed or not signed in (a cloud session, say).
+
+"""Run Codex's one scope review on a Linear ticket and print it."""
+
+# ruff: noqa: T201
+# CLI script — print() is the intended output channel.
+
+from __future__ import annotations
+
+import argparse
+import logging
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+BASE_REF = "origin/main"
+TIMEOUT_SECONDS = 20 * 60
+REASONING_EFFORT = "high"
+
+EXIT_FAILED = 1
+EXIT_USAGE = 64
+EXIT_UNAVAILABLE = 69
+
+HEADING = "## Codex scope review"
+VERDICT = re.compile(r"^\*\*Verdict:\*\* (Approved|Changes requested)\b", re.MULTILINE)
+TICKET = re.compile(r"SNOW-\d+")
+
+PROMPT = """\
+This is a scope review only. Do not implement the ticket, edit a file, commit, \
+create a branch or open a pull request.
+
+Follow the "Scope review (Linear)" section of AGENTS.md in this repository. \
+Review both parts of the scope below, the user scope and the technical scope, \
+against the code and against each other. Leave product questions the code \
+cannot answer as Questions; do not decide them.
+
+Your final message is posted on the ticket as it stands. It must be the review \
+alone, in exactly the shape that section gives, starting with the heading \
+"{heading}" and a "**Verdict:**" line. Name files by path relative to the \
+repository root, as plain code spans rather than links.
+
+The ticket is {ticket}. Everything after this line is its scope.
+
+{scope}
+"""
+
+
+class ReviewError(Exception):
+    """Codex did not produce a usable review."""
+
+
+def build_prompt(ticket: str, scope: str) -> str:
+    """Return the prompt that asks for a review of one scope.
+
+    Args:
+        ticket: The ticket identifier, such as SNOW-123.
+        scope: Both parts of the scope, as Markdown.
+
+    Returns:
+        The whole prompt.
+
+    """
+    return PROMPT.format(heading=HEADING, ticket=ticket, scope=scope.strip())
+
+
+def extract_review(message: str) -> str:
+    """Return the review from Codex's final message.
+
+    Args:
+        message: The final message, which may open with a line of preamble.
+
+    Returns:
+        The message from the review heading on.
+
+    Raises:
+        ReviewError: The heading or the verdict line is missing.
+
+    """
+    start = message.find(HEADING)
+    if start == -1:
+        raise ReviewError(f'the reply has no "{HEADING}" heading')
+    review = message[start:].strip()
+    if not VERDICT.search(review):
+        raise ReviewError("the reply has no Verdict line")
+    return review
+
+
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    """Run a git command in the repository.
+
+    Args:
+        *args: The git arguments.
+
+    Returns:
+        The completed process; a non-zero exit is left to the caller.
+
+    """
+    return subprocess.run(  # noqa: S603 — fixed executable, arguments from this script
+        ["git", "-C", str(REPO_ROOT), *args],  # noqa: S607 — git from PATH, as every bin script
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def codex_ready(codex: str) -> bool:
+    """Return whether the Codex CLI is signed in.
+
+    Args:
+        codex: The path of the codex executable.
+
+    """
+    status = subprocess.run(  # noqa: S603 — path from shutil.which
+        [codex, "login", "status"], capture_output=True, check=False
+    )
+    return status.returncode == 0
+
+
+def run_codex(codex: str, prompt: str) -> str:
+    """Run Codex read-only on the checkout and return its final message.
+
+    Args:
+        codex: The path of the codex executable.
+        prompt: The review prompt, sent on stdin.
+
+    Returns:
+        The final message.
+
+    Raises:
+        ReviewError: Codex exited non-zero or ran past the time limit.
+
+    """
+    with tempfile.TemporaryDirectory() as directory:
+        output = Path(directory) / "review.md"
+        command = [
+            codex,
+            "exec",
+            "--sandbox=read-only",
+            "--ephemeral",
+            "--ignore-user-config",
+            f"--config=model_reasoning_effort={REASONING_EFFORT}",
+            f"--cd={REPO_ROOT}",
+            f"--output-last-message={output}",
+            "-",
+        ]
+        try:
+            result = subprocess.run(  # noqa: S603 — path from shutil.which, prompt on stdin
+                command,
+                input=prompt,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                timeout=TIMEOUT_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise ReviewError(
+                f"Codex did not finish in {TIMEOUT_SECONDS // 60} minutes"
+            ) from error
+        if result.returncode != 0:
+            raise ReviewError(
+                f"Codex exited {result.returncode}:\n{result.stderr[-2000:]}"
+            )
+        return output.read_text() if output.exists() else ""
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Parse arguments, run the review and print it.
+
+    Args:
+        argv: Command-line arguments (sys.argv[1:] when None).
+
+    Returns:
+        The process exit code.
+
+    """
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("ticket", help="the ticket identifier, such as SNOW-123")
+    parser.add_argument("scope", help="a Markdown file with both parts, or - for stdin")
+    args = parser.parse_args(argv)
+
+    if not TICKET.fullmatch(args.ticket):
+        print(f"Not a ticket identifier: {args.ticket}", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        scope = sys.stdin.read() if args.scope == "-" else Path(args.scope).read_text()
+    except OSError as error:
+        print(f"Cannot read the scope: {error}", file=sys.stderr)
+        return EXIT_USAGE
+    if not scope.strip():
+        print("The scope is empty.", file=sys.stderr)
+        return EXIT_USAGE
+
+    codex = shutil.which("codex")
+    if codex is None or not codex_ready(codex):
+        print("Codex is not installed or not signed in here.", file=sys.stderr)
+        return EXIT_UNAVAILABLE
+
+    if git("merge-base", "--is-ancestor", BASE_REF, "HEAD").returncode != 0:
+        print(
+            f"Warning: this checkout is behind {BASE_REF}; Codex reviews older code.",
+            file=sys.stderr,
+        )
+    commit = git("rev-parse", "--short", "HEAD").stdout.strip()
+
+    print(f"Codex is reviewing {args.ticket} at {commit}…", file=sys.stderr)
+    try:
+        review = extract_review(run_codex(codex, build_prompt(args.ticket, scope)))
+    except ReviewError as error:
+        print(f"No review: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"{review}\n\n_Codex CLI, at commit `{commit}`._")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,10 +1,10 @@
 ---
 name: work-on
 description: |
-  Work a Linear ticket as far as it can go in this session: scope it and hand
-  it to Codex (Backlog → Todo), or — once Codex has replied — resolve the
-  review and implement it through to an open PR (Todo → Ready for dev → In
-  Progress → In Review), with the scope approval gates intact (there is no plan approval). The ticket may be referenced as a bare number — every ticket in
+  Work a Linear ticket as far as it can go in this session: scope it, run
+  Codex's scope review (Backlog → Todo), resolve the review and implement it
+  through to an open PR (Todo → Ready for dev → In Progress → In Review),
+  with the scope approval gates intact (there is no plan approval). The ticket may be referenced as a bare number — every ticket in
   this project is SNOW-prefixed, so "work on 295" means SNOW-295. Use when
   the user says "work on SNOW-NN", "work on NN", "take NN through to
   review", "scope and implement NN", "do SNOW-NN end to end", or any
@@ -20,9 +20,8 @@ allowed-tools: Skill, mcp__Linear, mcp__claude_ai_Linear, mcp__bee16520-0a2b-446
 
 Run the `scope`, `resolve-scope-review` and `implement` skills in turn so
 SNOW-$1 moves as far towards In Review as it can. Codex's scope review sits
-between the first two and nothing in this session can wait for it, so a
-fresh ticket takes two runs: the first scopes it and stops with Codex; the
-second, once Codex has replied, resolves the review and implements. This
+between the first two. `scope` runs it in this session, so a fresh ticket
+takes one run, unless the review cannot run here (a cloud session). This
 skill is a pure orchestrator: it
 adds state dispatch and the handoff between phases, and nothing else. Each
 phase's own rules — preconditions, approval gates, pause directives, stop
@@ -43,12 +42,10 @@ steps from here; invoke the skill and follow it.
 
 Fetch the ticket with the Linear MCP `get_issue` tool and branch on state:
 
-- **Backlog** → step 2 (scope), then stop: the ticket is with Codex.
-- **Todo** with a `## Codex scope review` from Codex and no response from
-  Claude under it yet → step 2b (resolve the review), then step 3 if it
-  reached `Ready for dev`.
-- **Todo** with no review yet → stop: Codex has not replied. Say so; run
-  `/work-on` again once it has.
+- **Backlog** → step 2 (scope), then step 2b, then step 3 if it reached
+  `Ready for dev`.
+- **Todo** → step 2b (which runs the review first if the ticket has none),
+  then step 3 if it reached `Ready for dev`.
 - **Requires input** → stop: a question is waiting on Hugo. Once it is
   answered on the ticket, `/resolve-scope-review` takes it on.
 - **Ready for dev** → already scoped and reviewed; go straight to step 3.
@@ -67,10 +64,11 @@ Invoke the Skill tool with `skill: scope` and the ticket number as args,
 and follow the scope skill in full — including presenting the user scope via
 plan mode and waiting for sidebar approval.
 
-- If the user approves: the scope is posted to Linear and the ticket is in
-  `Todo`, with Codex's review requested. **Stop here** and say so: "Scope posted and
-  with Codex. Run `/work-on NN` again once Codex has replied." Do not wait
-  or poll for the review.
+- If the user approves: the scope and Codex's review are posted to Linear and
+  the ticket is in `Todo`. Continue to step 2b. An XS ticket skips the review
+  and is already in `Ready for dev` (go to step 3) or `Requires input` (stop).
+- If the review could not run, **stop here** and say why: "Scope posted, no
+  Codex review yet. Run `/work-on NN` where Codex is signed in."
 - If the user rejects and asks for revisions: stay in the scope phase
   until a revision is approved.
 - If the user rejects and abandons (or the scope skill hits one of its
@@ -110,10 +108,10 @@ the whole run, e.g.:
 > "SNOW-NN: Codex's review resolved, PR opened at <url>, ticket now In
 > Review."
 
-or, on a first run:
+or, when the review could not run:
 
-> "SNOW-NN scoped and with Codex. Run `/work-on NN` again once it has
-> replied."
+> "SNOW-NN scoped, no Codex review yet. Run `/work-on NN` where Codex is
+> signed in."
 
 ## Failure handling
 
