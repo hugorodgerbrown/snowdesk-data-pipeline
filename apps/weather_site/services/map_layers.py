@@ -19,6 +19,7 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
   union of its micro-regions, with a label point inside it. Like the
   borders they are the same for every request and built once.
 - ``bounds`` — the box round every drawn point, the map's opening camera.
+- ``GRID_BOX`` — the storm grid's box, the map's limit (``maxBounds``).
 - ``band_scale`` — the bands' thresholds, for the timeline's script to
   colour each hour's dots the way ``band_for`` colours a day's (SNOW-1693).
 - ``wind_arrows`` — the day's wind arrows, placed along the map's upwind
@@ -492,6 +493,12 @@ def climate_bands() -> dict[str, Any]:
     return _region_layer("climate-bands", _climate_band_features)
 
 
+# The storm grid's box, ``[[west, south], [east, north]]``: everything the page
+# draws, wind included, lies inside it, so the map may not pan or zoom out
+# past it (Hugo, 20 Dec 2026), and on a desktop the map takes its shape.
+GRID_BOX = [[WEST, SOUTH], [EAST, NORTH]]
+
+
 def bounds(story: Story) -> list[list[float]]:
     """Return the box round every drawn point, for the opening camera.
 
@@ -504,7 +511,7 @@ def bounds(story: Story) -> list[list[float]]:
 
     """
     if not story.points:
-        return [[WEST, SOUTH], [EAST, NORTH]]
+        return [list(corner) for corner in GRID_BOX]
     lons = [point.longitude for point in story.points.values()]
     lats = [point.latitude for point in story.points.values()]
     return [_round(min(lons), min(lats)), _round(max(lons), max(lats))]

@@ -6,7 +6,9 @@
  *   - a roundel opens its panel and marks itself aria-expanded;
  *   - a second tap closes it;
  *   - opening one panel closes the other;
- *   - the × and Escape close it and give focus back to its roundel.
+ *   - the × and Escape close it and give focus back to its roundel;
+ *   - a slider's readout follows a move, and a value set while the panel
+ *     was closed shows when it opens.
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -22,6 +24,10 @@ beforeEach(() => {
       data-storm-panel-toggle="key">Key</button>
     <div id="storm-panel-layers" data-overlay hidden>
       <button type="button" data-action="storm-panel-close">×</button>
+      <div>
+        <input id="storm-map-fade" type="range" min="15" max="100" step="5" value="60">
+        <output for="storm-map-fade" data-storm-readout>60 %</output>
+      </div>
     </div>
     <div id="storm-panel-key" data-overlay hidden>
       <button type="button" data-action="storm-panel-close">×</button>
@@ -72,5 +78,20 @@ describe('storm_panels', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(panel.hidden).toBe(true);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it("shows a moved slider's value at its row end", () => {
+    const slider = document.getElementById('storm-map-fade');
+    const readout = document.querySelector('[data-storm-readout]');
+    slider.value = '45';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(readout.textContent).toBe('45 %');
+  });
+
+  it('shows a saved value set while the panel was closed when it opens', () => {
+    // storm_map.js applies a kept value to the hidden slider on load.
+    document.getElementById('storm-map-fade').value = '80';
+    pair('layers').toggle.click();
+    expect(document.querySelector('[data-storm-readout]').textContent).toBe('80 %');
   });
 });

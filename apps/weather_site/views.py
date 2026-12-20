@@ -274,6 +274,7 @@ def _map_context(
         "map_layers": {
             "dots": map_layers.dots(story),
             "bounds": map_layers.bounds(story),
+            "grid": map_layers.GRID_BOX,
             "past": [each.isoformat() for each in story.past],
         },
         "map_borders": map_layers.borders(),

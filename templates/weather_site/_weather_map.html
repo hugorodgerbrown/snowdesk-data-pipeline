@@ -105,15 +105,16 @@ data-string-* attributes. As the hour crosses midnight the shown marker
 follows.
 
 Context: map_day, map_run, map_days ({day, past, storm, selected, title, wind,
-wind_arrows}), map_layers ({dots, bounds, past}), map_borders,
+wind_arrows}), map_layers ({dots, bounds, grid, past}), map_borders,
 map_climate_bands, climate_key (map_layers.ClimateKey), map_style_url,
 page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
 (each day's "D j M" label by ISO date), timeline_last, timeline_hour,
 timeline_past, wind_url, air_url, point_url, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
+{# On a desktop the map has the storm grid's shape, 11.5° by 5° of latitude in Web Mercator, 1.596:1 (map_layers.GRID_BOX), and cannot leave it (Hugo, 20 Dec 2026). A phone keeps its full-height map tab. #}
 <div
-    class="map-surface-light relative h-[calc(100svh-16.25rem)] min-h-96 overflow-hidden rounded-card border border-border bg-bg sm:h-[calc(100svh-13.5rem)]"
+    class="map-surface-light relative h-[calc(100svh-16.25rem)] min-h-96 overflow-hidden rounded-card border border-border bg-bg sm:aspect-[1.596] sm:h-auto"
     role="region"
     aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
     data-storm-map
