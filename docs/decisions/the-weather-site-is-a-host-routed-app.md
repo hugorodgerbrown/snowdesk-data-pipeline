@@ -2,7 +2,7 @@
 name: the-weather-site-is-a-host-routed-app
 description: Staff weather page weather.snowdesk.info — apps/weather_site, weather_page, WEATHER_HOST, /storms/ on staging, MapLibre map
 status: current
-last-reviewed: 2026-12-19
+last-reviewed: 2026-12-20
 ---
 
 # The weather site is a host-routed app (SNOW-1655)
@@ -41,7 +41,8 @@ exactly as the GPX Explorer is
   `apps.map`.
 - **The server builds GeoJSON, the browser draws it.**
   `apps/weather_site/services/map_layers.py` turns the run into each day's
-  dots, the storm regions' outlines and labels, the L4 borders (always
+  dots (the storm regions' outlines and labels went on 20 Dec 2026: Hugo
+  found them not useful), the L4 borders (always
   drawn, no switches; Hugo, 12 Dec 2026; cached per process) and the bounds of the drawn points; the page embeds
   them with `json_script`, so there is no new URL, and
   `static/js/storm_map.js` draws them. The basemap draws the national

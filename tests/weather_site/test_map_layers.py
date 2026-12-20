@@ -2,7 +2,7 @@
 tests/weather_site/test_map_layers.py — the storm map's GeoJSON (SNOW-1655, SNOW-1665).
 
 The snow bands, every day's dots, ring simplification, the cached
-borders, the storm outlines and their labels, the bounds of the drawn
+borders, the bounds of the drawn
 points, the screen-space wind arrows, the fronts' lines and each
 day's summary of them (SNOW-1676, Beta), and the climate bands' areas and
 label points. SNOW-1697: each dot says whether its day rains there.
@@ -193,7 +193,7 @@ def test_bounds_with_no_points_are_the_grid() -> None:
 
 @pytest.mark.django_db
 class TestRegions:
-    """The borders and the storm outlines come from the regions."""
+    """The borders come from the regions."""
 
     def test_borders_are_the_micro_regions(self) -> None:
         """Only the L4 regions with a boundary are drawn, as line features."""
@@ -215,38 +215,6 @@ class TestRegions:
         again = map_layers.borders()
         assert again is not first
         assert len(again["features"]) == 2
-
-    def test_outlines_only_for_the_storms_regions(self) -> None:
-        """Only the named regions are outlined, with a label at the top, on each storm day."""
-        MicroRegionFactory.create(region_id="CH-4115", name="Obergoms", boundary=SQUARE)
-        MicroRegionFactory.create(
-            region_id="CH-9999", name="Elsewhere", boundary=SQUARE
-        )
-        MicroRegionFactory.create(region_id="CH-1111", name="No shape", boundary=None)
-        friday, saturday = dt.date(2026, 12, 11), dt.date(2026, 12, 12)
-        features = map_layers.outlines(
-            {"CH-4115": {saturday, friday}, "CH-1111": {friday}}
-        )["features"]
-        assert len(features) == 4  # an outline and a label per storm day
-        outline, label = features[:2]
-        assert outline["properties"] == {
-            "name": "Obergoms",
-            "day": "2026-12-11",
-            "kind": "outline",
-        }
-        assert outline["geometry"]["type"] == "MultiLineString"
-        assert label["properties"] == {
-            "name": "Obergoms",
-            "day": "2026-12-11",
-            "kind": "label",
-        }
-        assert label["geometry"]["type"] == "Point"
-        assert label["geometry"]["coordinates"][1] == 47.0  # its northern edge
-        assert features[2]["properties"]["day"] == "2026-12-12"
-        assert map_layers.outlines({}) == {
-            "type": "FeatureCollection",
-            "features": [],
-        }
 
 
 # A strip south of SQUARE, sharing its southern edge.

@@ -284,17 +284,6 @@ class Story:
         """Return the run's first storm, or None."""
         return self.storms[0] if self.storms else None
 
-    @property
-    def region_days(self) -> dict[str, set[dt.date]]:
-        """Return each storm region's code and the days of the storms that name it."""
-        found: dict[str, set[dt.date]] = defaultdict(set)
-        for candidate in self.storms:
-            days = _storm_days(candidate)
-            for region in candidate.regions or []:
-                if region.get("region_id"):
-                    found[str(region["region_id"])].update(days)
-        return dict(found)
-
     def storms_on(self, day: dt.date) -> list[StormCandidate]:
         """Return the storms whose days include ``day``, in title order."""
         return [c for c in self.storms if c.first_day <= day <= c.last_day]

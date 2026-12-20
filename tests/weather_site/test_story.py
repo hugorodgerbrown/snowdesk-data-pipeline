@@ -328,7 +328,7 @@ class TestLoadStory:
         assert _band(load_story(RUN), NORTH).storms == []
 
     def test_a_storm_over_two_bands_is_one_storm(self, build_run: BuildRun) -> None:
-        """It is on both cards, and once in the run's storms, days and regions."""
+        """It is on both cards, and once in the run's storms and days."""
         build_run({1: [12.0]})
         build_run({2: [15.0]}, band=INNER)
         swiss = storm()
@@ -337,7 +337,6 @@ class TestLoadStory:
         assert _band(story, INNER).storms == [swiss]
         assert story.storms == [swiss]
         assert story.storms_on(FRIDAY) == [swiss]
-        assert story.region_days == {"CH-4115": {FRIDAY, SATURDAY}}
 
     def test_a_storm_with_no_points_is_not_lost(self, build_run: BuildRun) -> None:
         """A storm no band holds is still the run's, and still names the day."""

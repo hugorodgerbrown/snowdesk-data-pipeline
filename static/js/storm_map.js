@@ -9,11 +9,9 @@
  * templates/weather_site/_weather_map.html, built by
  * apps/weather_site/services/map_layers.py:
  *
- *   #storm-map-layers   {dots, outlines, fronts, bounds, past}: every grid point
+ *   #storm-map-layers   {dots, fronts, bounds, past}: every grid point
  *                       on every day (a feature per point and day, with its
- *                       `day`, `band` and `rain`), the storm regions' outlines and
- *                       their label points (a pair per region and storm day,
- *                       with its `day`), the fronts (a line per 6-hour
+ *                       `day`, `band` and `rain`), the fronts (a line per 6-hour
  *                       snapshot, with its `day`, `kind` and `opacity`;
  *                       Beta), the box round the points and the past
  *                       days (SNOW-1698), as YYYY-MM-DD.
@@ -35,10 +33,9 @@
  * stronger, filtered to the shown day, with cold triangles and warm
  * semicircles along a front that has a direction (SNOW-1696);
  * the climate bands' names, in each band's colour on a white halo, above
- * the dots so a dense grid does not cut them up;
- * the outlines, ink on a white casing; their labels, bold ink on a white
- * halo above each region. The outlines and labels are filtered to the shown
- * day too, so a region is drawn only on its storm's days. The winter style's country and boundary labels
+ * the dots so a dense grid does not cut them up. The storm regions'
+ * outlines and names were taken off (Hugo, 20 Dec 2026: "not useful").
+ * The winter style's country and boundary labels
  * are hidden (layer ids matching HIDDEN_BASEMAP_LABELS), so they do not
  * collide with the dots; the basemap's own border lines stay.
  *
@@ -67,8 +64,8 @@
  *
  * `storm_days.js` owns the day tabs, the URL and the wind line and arrows.
  * When it shows a day it sets the root's `data-shown-day` and dispatches
- * DAY_EVENT on it; this module sets the dots', fronts', outlines' and
- * labels' filters to that day.
+ * DAY_EVENT on it; this module sets the dots' and fronts' filters to that
+ * day.
  * The camera is left alone. Before the style has loaded, the style.load
  * handler reads `data-shown-day` itself.
  *
@@ -79,9 +76,9 @@
  * map in hourly mode: the hour's dots go in the `storm-dots-hour` source,
  * drawn as the daily dots are, the daily dots are hidden, and both front
  * layers show only the snapshot whose `at` is `snapshotAt` (none before the
- * first snapshot). In hourly mode DAY_EVENT refilters only the outlines and
- * their labels, so a day change never brings back the daily dots or the
- * day's fronts. The mode and hour are applied again after a style reload.
+ * first snapshot). In hourly mode DAY_EVENT changes nothing on the map, so
+ * a day change never brings back the daily dots or the day's fronts. The
+ * mode and hour are applied again after a style reload.
  *
  * ## A past day leaves the hours (SNOW-1698)
  *
@@ -89,7 +86,7 @@
  * in the layers' `past` list leaves hourly mode (`leaveHours`): the map's
  * HOURLY entry is deleted, the hour's dots, rings and wash hidden, the
  * day's dots and rings shown and `showDay` applied, so the dots, rings,
- * fronts (their symbols too) and outlines are that day's. A style reload
+ * and fronts (their symbols too) are that day's. A style reload
  * then has no hour to replay. Back on a forecast day the map stays daily
  * until the timeline's next scrub or Play calls showHour again.
  * storm_days.js dispatches DAY_EVENT just before `storm-days:shown` on
@@ -153,14 +150,12 @@
  *   ringPaint(colours, edge)     → a rain ring layer's paint, or its dark edge's
  *   climateColour(colours)       → a climate band's colour, by its `band`
  *   addLayers(map, layers, borders, colours, day, climate) → adds them all
- *   outlineFilter(kind, day)     → an outline or label layer's filter for a day
  *   frontsPaint(colours)         → the front line layer's paint
  *   symbolFilter(kind, current)  → a front symbol layer's filter: kind, oriented, current
  *   frontIcon(kind)              → a front symbol's SDF pixels {width, height, data}
  *   addIcons(map)                → registers both front icons, unless already in
  *   washPaint(colours)           → the wash layer's paint
- *   showDay(map, day)            → filters the dots, fronts and outlines to a day
- *   showOutlines(map, day)       → filters the outlines and labels alone to a day
+ *   showDay(map, day)            → filters the dots and fronts to a day
  *   snapshotFilter(at)           → a front layer's filter for one snapshot
  *   showHour(map, hour, snapshotAt, wash) → hourly mode: the hour's dots, snapshot and wash
  *   isHourly(map)                → whether showHour has put the map in hourly mode
@@ -195,10 +190,6 @@
     frontCold: 'storm-front-cold-symbols',
     frontWarm: 'storm-front-warm-symbols',
     wash: 'storm-wash',
-    outlines: 'storm-outlines',
-    outlineCasing: 'storm-outline-casing',
-    outline: 'storm-outline',
-    label: 'storm-outline-label',
     border: 'storm-border',
     climate: 'storm-climate-bands',
     climateFill: 'storm-climate-fill',
@@ -272,7 +263,7 @@
     'text-3': '#6e6b65',
   });
 
-  /** The ring round a snow dot, the outline's casing and the label's halo. */
+  /** The ring round a snow dot, the fronts' casing and the names' halo. */
   var WHITE = '#ffffff';
 
   /**
@@ -432,17 +423,6 @@
    */
   function dayFilter(day) {
     return ['==', ['get', 'day'], day];
-  }
-
-  /**
-   * The filter for the outline or label layer on one day.
-   *
-   * @param {string} kind `outline` or `label`.
-   * @param {string} day The day, as YYYY-MM-DD.
-   * @returns {Array<any>} The MapLibre filter expression.
-   */
-  function outlineFilter(kind, day) {
-    return ['all', ['==', ['get', 'kind'], kind], dayFilter(day)];
   }
 
   /**
@@ -820,20 +800,6 @@
   }
 
   /**
-   * Filter the storm outlines and their labels to one day. Nothing before
-   * the layers exist.
-   *
-   * @param {any} map The MapLibre map.
-   * @param {?string} day The day, as YYYY-MM-DD.
-   */
-  function showOutlines(map, day) {
-    if (!day || !map.getLayer(LAYERS.outline)) return;
-    map.setFilter(LAYERS.outlineCasing, outlineFilter('outline', day));
-    map.setFilter(LAYERS.outline, outlineFilter('outline', day));
-    map.setFilter(LAYERS.label, outlineFilter('label', day));
-  }
-
-  /**
    * Filter the dots and their rain rings to one day, the day's rings shown
    * and the hour's hidden. Nothing before the layer exists.
    *
@@ -851,7 +817,6 @@
     filterFronts(map, dayFilter(day));
     // The whole day has no wash.
     if (map.getLayer(LAYERS.wash)) map.setLayoutProperty(LAYERS.wash, 'visibility', 'none');
-    showOutlines(map, day);
   }
 
   /**
@@ -947,11 +912,12 @@
 
   /**
    * Add every source and layer: the climate bands, the borders, the wash,
-   * the dots and their rain rings, the hour's dots and theirs, the bands' names, the fronts and their symbols, the outlines
-   * and their labels. Nothing if the dots are already there.
+   * the dots and their rain rings, the hour's dots and theirs, the bands'
+   * names, the fronts and their symbols. Nothing if the dots are already
+   * there.
    *
    * @param {any} map The MapLibre map.
-   * @param {{dots: any, outlines: any, fronts?: any}} layers From #storm-map-layers.
+   * @param {{dots: any, fronts?: any}} layers From #storm-map-layers.
    * @param {?Object<string, any>} borders From #storm-map-borders.
    * @param {Object<string, string>} colours From readColours.
    * @param {?string} day The shown day.
@@ -1050,43 +1016,6 @@
     addIcons(map);
     map.addLayer(symbolLayer('cold', colours, dayFilter(day || '')));
     map.addLayer(symbolLayer('warm', colours, dayFilter(day || '')));
-    map.addSource(LAYERS.outlines, { type: 'geojson', data: layers.outlines });
-    var outline = outlineFilter('outline', day || '');
-    map.addLayer({
-      id: LAYERS.outlineCasing,
-      type: 'line',
-      source: LAYERS.outlines,
-      filter: outline,
-      layout: { 'line-join': 'round' },
-      paint: { 'line-color': WHITE, 'line-width': 3.6, 'line-opacity': 0.8 },
-    });
-    map.addLayer({
-      id: LAYERS.outline,
-      type: 'line',
-      source: LAYERS.outlines,
-      filter: outline,
-      layout: { 'line-join': 'round' },
-      paint: { 'line-color': colours['text-1'], 'line-width': 1.6 },
-    });
-    map.addLayer({
-      id: LAYERS.label,
-      type: 'symbol',
-      source: LAYERS.outlines,
-      filter: outlineFilter('label', day || ''),
-      layout: {
-        'text-field': ['get', 'name'],
-        'text-font': LABEL_FONT,
-        'text-size': 13,
-        'text-anchor': 'bottom',
-        'text-offset': [0, -0.4],
-        'text-variable-anchor': ['bottom', 'top', 'left', 'right'],
-      },
-      paint: {
-        'text-color': colours['text-1'],
-        'text-halo-color': WHITE,
-        'text-halo-width': 1.6,
-      },
-    });
   }
 
   /**
@@ -1341,8 +1270,7 @@
       // The hours never reach a past day: back to its whole day (SNOW-1698).
       if (day && past.indexOf(day) >= 0) leaveHours(map, day);
       // In hourly mode the timeline owns the dots and fronts.
-      else if (isHourly(map)) showOutlines(map, day);
-      else showDay(map, day);
+      else if (!isHourly(map)) showDay(map, day);
     });
     // For the browser test (tests/e2e/test_storm_map.py) and the console.
     self.pwaStormMap = map;
@@ -1367,7 +1295,6 @@
     readJson: readJson,
     readColours: readColours,
     dayFilter: dayFilter,
-    outlineFilter: outlineFilter,
     dotsPaint: dotsPaint,
     ringFilter: ringFilter,
     ringPaint: ringPaint,
@@ -1379,7 +1306,6 @@
     climateColour: climateColour,
     addLayers: addLayers,
     showDay: showDay,
-    showOutlines: showOutlines,
     snapshotFilter: snapshotFilter,
     showHour: showHour,
     isHourly: isHourly,

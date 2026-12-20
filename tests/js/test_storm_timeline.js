@@ -105,7 +105,6 @@ function render() {
     past: [PAST],
     layers: {
       dots: { type: 'FeatureCollection', features: [] },
-      outlines: { type: 'FeatureCollection', features: [] },
       fronts: {
         type: 'FeatureCollection',
         features: [front('2026-12-10', SNAPSHOTS[0]), front('2026-12-11', SNAPSHOTS[1])],
