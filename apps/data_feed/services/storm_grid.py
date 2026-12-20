@@ -14,6 +14,12 @@ shows the same runs:
   stays null here. An item with no ``countries`` is an older producer's
   country row: two of them can share both dates, so it is ``skipped``,
   never written;
+* ``apply_grid_hourly`` — one point's latest run, hour by hour (SNOW-1702),
+  matched on the point alone (``GridHourly`` keeps one row a point). The
+  newer run wins: an item from a run older than the row held here is
+  ``unchanged`` and writes nothing. Only ``contract.GRID_HOURLY_COLUMNS``
+  are stored; an item without a ``time`` list, or whose run day does not
+  parse, is refused;
 * ``reconcile_candidates`` — removes a storm production no longer has.
   ``detect_storms`` rewrites each run whole, so for every run the feed
   served, the served storms are the whole set. A skipped legacy row is not
@@ -40,6 +46,7 @@ from apps.weather.models import (
     ForecastRecord,
     Front,
     FrontRun,
+    GridHourly,
     GridPoint,
     StormCandidate,
 )
@@ -157,6 +164,69 @@ def apply_grid_forecast(item: dict[str, Any], *, commit: bool, index: GridIndex)
     values["source"] = ForecastRecord.Source.LIVE
     existing = ForecastRecord.objects.filter(**keys).first()
     return _upsert(ForecastRecord, existing, keys, values, commit=commit)
+
+
+def grid_hours(item: dict[str, Any]) -> dict[str, Any]:
+    """Return a ``grid-hourly`` item's hours, trimmed to the columns stored.
+
+    Args:
+        item: ``{grid_point, forecast_on, fields: {hours}}``.
+
+    Returns:
+        The hours, holding only ``contract.GRID_HOURLY_COLUMNS``.
+
+    Raises:
+        ValueError: The hours are not a dict with a ``time`` list, or a
+            kept series is not a list.
+
+    """
+    hours = (item.get("fields") or {}).get("hours")
+    if not isinstance(hours, dict) or not isinstance(hours.get("time"), list):
+        raise ValueError("hours carry no time list")
+    trimmed = contract.trim_hours(hours)
+    for name, series in trimmed.items():
+        if not isinstance(series, list):
+            raise ValueError(f"hours: {name} is not a list")
+    return trimmed
+
+
+def apply_grid_hourly(item: dict[str, Any], *, commit: bool, index: GridIndex) -> str:
+    """Apply one ``grid-hourly`` item (SNOW-1702).
+
+    A point holds one row, its latest run's, so the row is matched on the
+    point alone and the run day is a value: a newer run replaces the row,
+    the same run updates it, and an older run leaves it as it is.
+
+    Args:
+        item: ``{grid_point: [lat, lon], forecast_on, fields: {hours}}``.
+        commit: Whether to write.
+        index: Grid point pks by coordinates, from ``grid_point_index``.
+
+    Returns:
+        The outcome; ``unchanged`` for a run older than the row held here,
+        ``skipped`` when its point is not here.
+
+    Raises:
+        ValueError: The run day does not parse, or the hours carry no
+            ``time`` list.
+
+    """
+    forecast_on = _date(item["forecast_on"])
+    hours = grid_hours(item)
+    lat, lon = item["grid_point"]
+    point = index.get((float(lat), float(lon)))
+    if point is None:
+        return SKIPPED
+    existing = GridHourly.objects.filter(grid_point_id=point).first()
+    if existing is not None and existing.forecast_on > forecast_on:
+        return UNCHANGED
+    return _upsert(
+        GridHourly,
+        existing,
+        {"grid_point_id": point},
+        {"forecast_on": forecast_on, "hours": hours},
+        commit=commit,
+    )
 
 
 def is_legacy_candidate(item: dict[str, Any]) -> bool:

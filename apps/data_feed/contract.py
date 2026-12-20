@@ -267,6 +267,43 @@ FRONT_RUN_NOT_SENT = frozenset(
     {"id", "uuid", "created_at", "updated_at", "forecast_on"}
 )
 
+# SNOW-1702: each grid point's latest run, hour by hour, so staging's staff
+# weather page plays the same timeline, wind, wash, front symbols and rain
+# rings as production's. A row travels by its point's coordinates and its
+# run day, like a grid record; ``hours`` is the only field. It is trimmed
+# to ``GRID_HOURLY_COLUMNS``, the series the weather page reads
+# (``apps/weather_site/services/hours.py`` and ``wind.py``), on both sides:
+# the producer sends nothing else and the client stores nothing else.
+GRID_HOURLY_FIELDS: tuple[str, ...] = ("hours",)
+GRID_HOURLY_NOT_SENT = frozenset(
+    {"id", "uuid", "created_at", "updated_at", "grid_point", "forecast_on"}
+)
+GRID_HOURLY_COLUMNS: tuple[str, ...] = (
+    "time",
+    "snowfall",
+    "precipitation",
+    "temperature_850hpa",
+    "freezing_level_height",
+    "wind_speed_700hpa",
+    "wind_direction_700hpa",
+)
+
+
+def trim_hours(hours: Any) -> dict[str, Any]:
+    """Return ``hours`` holding only the series ``GRID_HOURLY_COLUMNS`` names.
+
+    Args:
+        hours: A ``GridHourly.hours`` value, column-oriented.
+
+    Returns:
+        The named series that are present, in ``GRID_HOURLY_COLUMNS``
+        order; an empty dict for anything that is not a dict.
+
+    """
+    if not isinstance(hours, dict):
+        return {}
+    return {name: hours[name] for name in GRID_HOURLY_COLUMNS if name in hours}
+
 
 def to_wire(value: Any) -> Any:
     """Return a column value as JSON: dates and datetimes as ISO 8601.

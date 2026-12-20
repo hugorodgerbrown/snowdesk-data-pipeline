@@ -2,7 +2,7 @@
 name: data-feed
 description: Data feed /api/data/v1/ + v2, from/to windows, service clients, pull_reference_data, pull_production_data, DATA_FEED_*, mint_feed_token
 status: current
-last-reviewed: 2026-12-18
+last-reviewed: 2026-12-20
 ---
 
 # The production data feed
@@ -46,6 +46,7 @@ All eighteen are `GET`, take the same parameters and answer the same shape.
 | `/api/data/v2/day-ratings/` | `region_code` + `date` | Every `SourceDayRating`: the danger range the governing bulletin gives a region's day, naming that bulletin by `bulletin_id`, with the `version` of the rule it was computed under (SNOW-1270) |
 | `/api/data/v2/grid-points/` | `latitude` + `longitude` | Every storm grid point: `elevation_m` and `country` (SNOW-1657) |
 | `/api/data/v2/grid-forecasts/` | `grid_point` `[lat, lon]` + `forecast_on` + `observed_on` | Every live `ForecastRecord` a grid point owns, windowed by run day (`forecast_on`); a place's records are never served (SNOW-1657) |
+| `/api/data/v2/grid-hourly/` | `grid_point` `[lat, lon]` | Every `GridHourly` row, a grid point's latest run hour by hour, windowed by run day (`forecast_on`, sent beside the point); `hours` in `fields` holds only `time`, `snowfall`, `precipitation`, `temperature_850hpa`, `freezing_level_height`, `wind_speed_700hpa` and `wind_direction_700hpa` (`contract.GRID_HOURLY_COLUMNS`), at most `FEED_GRID_HOURLY_MAX_LIMIT` (50) rows a page (SNOW-1702) |
 | `/api/data/v2/storm-candidates/` | `forecast_on` + `first_day` | Every `StormCandidate`, windowed by run day; `countries` (every country the storm covers, SNOW-1694) travels in `fields`; `continues` is not sent (SNOW-1657) |
 | `/api/data/v2/front-runs/` | `forecast_on` | Every `FrontRun`, a marker per run `detect_fronts --commit` reconciled, a run with no front included; windowed by run day (SNOW-1676) |
 | `/api/data/v2/fronts/` | `forecast_on` + `valid_to` + `kind` + `anchor` `[lat, lon]` | Every `Front` snapshot, windowed by run day; its `points` travel as `[lat, lon]` pairs in `fields`, never as grid point pks (SNOW-1676) |
@@ -104,9 +105,10 @@ filters on `updated_at`), `cursor` (the previous page's `next_cursor`) and
 `limit` (default 100, at most 100 — the `FEED_MAX_LIMIT` setting; `ski-tours`
 at most 25, `FEED_SKI_TOURS_MAX_LIMIT`, because a rendered tour carries its
 whole drawing and 500 of them on one page ran production's web worker out of
-memory on 1 November 2026). A page is built whole in a web worker, so the
-ceilings are kept small and a client drips through on `next_cursor`; both are
-read per request, so either can be changed in the environment without a
+memory on 1 November 2026; `grid-hourly` at most 50,
+`FEED_GRID_HOURLY_MAX_LIMIT`, because a row is a week of hours). A page is
+built whole in a web worker, so the ceilings are kept small and a client drips
+through on `next_cursor`; each is read per request, so either can be changed in the environment without a
 release. The dated v2 feeds also take `from` and
 `to` (ISO dates, inclusive), which window them by the day each row is about
 — a bulletin's `target_date`, a day rating's `date`, a weather row's
@@ -352,6 +354,21 @@ uv run python manage.py pull_reference_data --golden-week --commit   # estate + 
   it is `skipped`: never written, and its run is not reconciled on its
   account. Staging deploys first, so this covers the days until production
   catches up ([why](decisions/storms-are-connected-areas-on-the-grid.md)).
+- **The grid's hours are pulled after its records (SNOW-1702):**
+  `grid-hourly`, in the same window, by run day, for the staff weather
+  page's timeline, wind, wash, front symbols and rain rings. A point holds
+  one row, so an item is matched on its point alone: the same or a newer
+  run writes (`created`, `updated` or `unchanged`), an older run is
+  `unchanged` and leaves the row as it is, and a point not here is
+  `skipped`. Only the series the feed sends are stored. An item with no
+  `time` list or an unreadable run day is `failed`. A read failure partway
+  keeps the pages already applied; the feed is named and the run exits
+  non-zero. Once every feed is pulled, the command prints how many points
+  hold the latest complete run's hours against the 90% of the grid the
+  timeline needs, and tallies `grid_hours_rows` and `grid_hours_shortfall`
+  (zeros included). A shortfall alone does not fail the run; on a
+  read-only run the line counts what is already stored
+  ([why](decisions/the-storm-grid-is-not-a-location.md)).
 - **The fronts are pulled too (SNOW-1676):** `front-runs`, then `fronts`,
   in the same window, by run day. A front is matched on its run,
   `valid_to`, kind and anchor point. Only once both feeds were read to the

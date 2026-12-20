@@ -1,8 +1,8 @@
 ---
 name: the-storm-grid-is-not-a-location
-description: Why a storm GridPoint is its own model, not a Location — narrows axiom A1; ForecastRecord for either; staging regenerates the grid
+description: Why a storm GridPoint is its own model, not a Location — axiom A1 narrowed; ForecastRecord for either; GridHourly and its copy to staging
 status: current
-last-reviewed: 2026-12-18
+last-reviewed: 2026-12-20
 ---
 
 # The storm grid is not a Location
@@ -110,8 +110,31 @@ original eleven, so the backfill's requests and weights are unchanged.
   `forecast_on`. With no row, or a partial one held, a same-or-newer
   partial reply is stored. An empty reply writes nothing. The daily
   records are unchanged.
-- **Not fed to staging.** The v2 data feed's contract sends grid points,
-  grid records and storm candidates, not these hours; `GridHourly` rows
-  never leave production. Staff read them in the admin
-  (`GridHourlyAdmin`, read-only); no page, map, feed or ops tool shows
-  them.
+- **Fed to staging since SNOW-1702** (below). As first shipped the v2
+  data feed's contract sent grid points, grid records and storm
+  candidates, not these hours, and staff read them only in the admin
+  (`GridHourlyAdmin`, read-only).
+
+**Update, SNOW-1702: the hours reach staging.** The staff weather page's
+timeline (SNOW-1693), wind (SNOW-1695), warming wash (SNOW-1696), front
+symbols and rain rings (SNOW-1697) all read `GridHourly`, so staging, fed
+no hours, only ever showed the day view. `pull_reference_data` now copies
+production's rows through the v2 feed `grid-hourly`, after
+`grid-forecasts`, windowed by run day:
+
+- **Trimmed to what the page reads.** An item carries the point as
+  `[latitude, longitude]`, its `forecast_on`, and `hours` holding only
+  `contract.GRID_HOURLY_COLUMNS`: `time`, `snowfall`, `precipitation`,
+  `temperature_850hpa`, `freezing_level_height`, `wind_speed_700hpa` and
+  `wind_direction_700hpa`. The client stores only those too. A page holds
+  at most `FEED_GRID_HOURLY_MAX_LIMIT` rows (50), since a row is a week of
+  hours.
+- **The newer run wins.** A point holds one row, so an item is matched on
+  its point alone and its run day is a value: the same or a newer run
+  writes, an older run leaves the row as it is, as on production.
+- **Coverage is reported, not enforced.** After the pull the command
+  prints and tallies how many points hold the latest complete run's hours
+  (`grid_hours_rows`) and how many more the timeline's `COMPLETE_SHARE`
+  needs (`grid_hours_shortfall`). A shortfall alone does not fail the run.
+
+Staging still fetches nothing and runs no detector.

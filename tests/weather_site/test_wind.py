@@ -8,7 +8,8 @@ with no wind at all, a point of another run left out, the points in
 cache. The ``wind.json`` view: not-found for anyone but staff, for a
 missing, malformed or older ``?run=`` and under coverage; 200 and its
 shape, gzipped, for staff. The page: ``data-wind-url`` and the Wind switch
-only where the timeline is offered.
+only where the timeline is offered. SNOW-1702: the same u/v after the rows
+are copied through the ``grid-hourly`` data feed, as staging's are.
 """
 
 from __future__ import annotations
@@ -33,7 +34,12 @@ from tests.factories import (
     GridPointFactory,
     UserFactory,
 )
-from tests.weather_site.conftest import RUN, BuildRun, storm
+from tests.weather_site.conftest import (
+    RUN,
+    BuildRun,
+    copy_hours_through_feed,
+    storm,
+)
 
 START = dt.datetime(2026, 12, 10, tzinfo=dt.UTC)
 WEEK = 7 * 24
@@ -201,6 +207,35 @@ class TestPayload:
         row.hours = {**row.hours, "wind_speed_700hpa": [20.0] * WEEK}
         row.save()
         assert wind.wind_payload(RUN)["v"][0][0] == -20  # type: ignore[index]
+
+
+@pytest.mark.django_db
+def test_the_wind_survives_the_feed(build_run: BuildRun) -> None:
+    """SNOW-1702: every point's u and v, built from the copy, equal production's."""
+    grid = build_run({1: [5.0] * 6})
+    for n, point in enumerate(grid):
+        speed: list[float | None] = [10.0 + n + (h % 13) for h in range(WEEK)]
+        direction: list[float | None] = [(n * 40.0 + h * 7) % 360 for h in range(WEEK)]
+        speed[50 + n] = None
+        _row(speed, direction, point=point)
+    before = wind.wind_payload(RUN)
+    assert before is not None
+    assert any(any(series) for series in before["u"])
+
+    copy_hours_through_feed()
+
+    after = wind.wind_payload(RUN)
+    assert after is not None
+    assert after["times"] == before["times"]
+
+    def by_point(payload: dict) -> dict[tuple, tuple]:
+        """Each point's u and v, keyed by its coordinates."""
+        return {
+            tuple(coords): (payload["u"][n], payload["v"][n])
+            for n, coords in enumerate(payload["points"])
+        }
+
+    assert by_point(after) == by_point(before)
 
 
 _ON_HOST = override_settings(

@@ -21,7 +21,8 @@ Defines the two models the Open-Meteo domain needs:
   none (``docs/decisions/the-storm-grid-is-not-a-location.md``).
 * ``GridHourly`` — one grid point's latest usable run, hour by hour
   (SNOW-1691): seven days of the hours ``fetch_storm_grid`` asked for,
-  replaced by the next run. Staff only, in the admin; not fed to staging.
+  replaced by the next run. Read by the staff weather page's timeline;
+  copied to staging on the v2 data feed (SNOW-1702).
 * ``StormCandidate`` — one storm window ``detect_storms`` found in one
   country's grid forecast for one run (SNOW-1642): its days, a pattern
   label, the share of the grid it covers and how many resorts it brings
@@ -543,8 +544,8 @@ class GridPoint(BaseModel):
     staging on the v2 data feed (SNOW-1657) for the staff storm page.
 
     Since SNOW-1691 the fetch also keeps the point's latest run hour by
-    hour, as its one ``GridHourly`` row (``hourly_forecast``), which is
-    not fed to staging.
+    hour, as its one ``GridHourly`` row (``hourly_forecast``), which
+    reaches staging on the same feed since SNOW-1702.
     """
 
     latitude = models.FloatField(
@@ -627,10 +628,12 @@ class GridHourly(BaseModel):
     ``{"time": [ISO-8601 UTC, ...], "temperature_850hpa": [...], ...}``,
     one list per ``GridHour`` field, each aligned to ``time``.
 
-    **Not fed to staging.** The data feed's contract
-    (``apps/data_feed/contract.py``) sends points, records and storms, not
-    these hours: about a thousand points of a week of hours a day is bulk
-    nothing on staging reads. Staff see them in the admin only.
+    **Fed to staging** (SNOW-1702). The staff weather page's timeline and
+    wind read these hours, so ``pull_reference_data`` copies them through
+    the v2 ``grid-hourly`` feed, trimmed to the series the page reads
+    (``apps/data_feed/contract.py``, ``GRID_HOURLY_COLUMNS``). A copied
+    row follows the same rule: the newer run wins, an older one never
+    replaces it.
     """
 
     grid_point = models.OneToOneField(

@@ -14,10 +14,12 @@ from typing import Any
 
 import pytest
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from oauth2_provider.models import Application
 
 from apps.data_feed.feeds import FEEDS, FEEDS_V2
-from apps.ingest.public import feed_page
+from apps.ingest.public import FEED_MAX_LIMIT, feed_page
 from apps.locations.models import ResortLocation
 from apps.weather.models import Weather
 from tests.factories import (
@@ -25,9 +27,11 @@ from tests.factories import (
     ForecastRecordFactory,
     FrontFactory,
     FrontRunFactory,
+    GridHourlyFactory,
     GridPointFactory,
     LocationFactory,
     MicroRegionFactory,
+    OAuthAccessTokenFactory,
     PassFactory,
     ResortFactory,
     ResortLocationFactory,
@@ -148,6 +152,121 @@ class TestStormGridFeeds:
         GridPointFactory.create()
         GridPointFactory.create(country="")
         assert len(self._all("grid-points")) == 2
+
+
+def _hours(run: dt.date, count: int = 3) -> dict[str, list]:
+    """Return ``count`` hours of every series a row may hold, from ``run``."""
+    start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
+    names = (
+        "snowfall",
+        "precipitation",
+        "temperature_850hpa",
+        "freezing_level_height",
+        "wind_speed_700hpa",
+        "wind_direction_700hpa",
+        "temperature_2m",
+        "relative_humidity_700hpa",
+        "wind_gusts_10m",
+    )
+    hours: dict[str, list] = {
+        "time": [(start + dt.timedelta(hours=n)).isoformat() for n in range(count)]
+    }
+    for n, name in enumerate(names):
+        hours[name] = [float(n + 1)] * count
+    return hours
+
+
+@pytest.mark.django_db
+class TestGridHourlyFeed:
+    """SNOW-1702: each grid point's latest run, hour by hour."""
+
+    RUN = dt.date(2026, 12, 10)
+
+    def test_only_the_sent_series_travel(self) -> None:
+        """The point by its coordinates, the run at the top, seven series."""
+        point = GridPointFactory.create(latitude=46.5, longitude=8.0)
+        GridHourlyFactory.create(
+            grid_point=point, forecast_on=self.RUN, hours=_hours(self.RUN)
+        )
+        body = feed_page(FEEDS_V2["grid-hourly"], since=None, cursor=None, limit=10)
+        (item,) = body["results"]
+        assert item["grid_point"] == [46.5, 8.0]
+        assert item["forecast_on"] == "2026-12-10"
+        assert "updated_at" in item
+        assert set(item["fields"]) == {"hours"}
+        hours = item["fields"]["hours"]
+        assert list(hours) == [
+            "time",
+            "snowfall",
+            "precipitation",
+            "temperature_850hpa",
+            "freezing_level_height",
+            "wind_speed_700hpa",
+            "wind_direction_700hpa",
+        ]
+        assert hours["time"][0] == "2026-12-10T00:00:00+00:00"
+        assert hours["snowfall"] == [1.0] * 3
+
+    def test_windowed_by_run_day(self) -> None:
+        """from/to select rows by their run, not by when they changed."""
+        GridHourlyFactory.create(forecast_on=self.RUN)
+        GridHourlyFactory.create(forecast_on=self.RUN - dt.timedelta(days=3))
+        body = feed_page(
+            FEEDS_V2["grid-hourly"],
+            since=None,
+            cursor=None,
+            limit=10,
+            day_from=self.RUN - dt.timedelta(days=1),
+            day_to=None,
+        )
+        assert [item["forecast_on"] for item in body["results"]] == ["2026-12-10"]
+
+    def test_pages_by_cursor_under_its_own_ceiling(self, settings: Any) -> None:
+        """A client asking for the most it may gets the feed's ceiling a page."""
+        del settings.FEED_MAX_LIMIT
+        settings.FEED_GRID_HOURLY_MAX_LIMIT = 2
+        for _ in range(3):
+            GridHourlyFactory.create(forecast_on=self.RUN)
+        feed = FEEDS_V2["grid-hourly"]
+        first = feed_page(feed, since=None, cursor=None, limit=FEED_MAX_LIMIT)
+        assert len(first["results"]) == 2
+        rest = feed_page(
+            feed, since=None, cursor=first["next_cursor"], limit=FEED_MAX_LIMIT
+        )
+        assert len(rest["results"]) == 1
+        assert rest["next_cursor"] is None
+
+    def test_the_ceiling_defaults_to_50(self, settings: Any) -> None:
+        """Unset, or set to nonsense, the ceiling is 50 rows."""
+        feed = FEEDS_V2["grid-hourly"]
+        assert feed.max_limit is not None
+        del settings.FEED_GRID_HOURLY_MAX_LIMIT
+        assert feed.max_limit() == 50
+        settings.FEED_GRID_HOURLY_MAX_LIMIT = "lots"
+        assert feed.max_limit() == 50
+        settings.FEED_GRID_HOURLY_MAX_LIMIT = 0
+        assert feed.max_limit() == 50
+
+    def test_it_needs_a_v2_token(
+        self, client: Client, service_client: Application, feed_token: str
+    ) -> None:
+        """Served under /api/data/v2/ only, to a token bound there."""
+        GridHourlyFactory.create(forecast_on=self.RUN)
+        url = "/api/data/v2/grid-hourly/"
+        refused = client.get(url, headers={"Authorization": f"Bearer {feed_token}"})
+        assert refused.status_code == 401
+        token = OAuthAccessTokenFactory.create(
+            user=None,
+            application=service_client,
+            scope="data",
+            resource=["http://testserver/api/data/v2/"],
+        ).raw_token
+        response = client.get(url, headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        body = response.json()
+        assert (body["feed"], body["version"]) == ("grid-hourly", 2)
+        assert len(body["results"]) == 1
+        assert client.get("/api/data/v1/grid-hourly/").status_code in (401, 404)
 
 
 @pytest.mark.django_db
