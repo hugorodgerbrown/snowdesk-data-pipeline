@@ -2,7 +2,7 @@
 name: debug-log
 description: On-device debug trace — window.pwaDebugLog, log:debug store, debug_log flag (GRP_DEBUG), sw classify/pinned.search, req serve request ledger
 status: current
-last-reviewed: 2026-12-02
+last-reviewed: 2026-12-20
 ---
 
 # Debug log (SNOW-812)
@@ -83,8 +83,9 @@ req  serve  url=/api/ratings.json   strategy=network  source=passthrough status=
 
 `_debugServe` in `sw.js` is the one emitter, and its docstring is the
 authoritative list; `strategy` is one of `shell`, `navigate`, `basemap`,
-`network`, `probe` (the unclassified cross-origin probe) or `guard`
-(`_guardedRespond`'s recovery path).
+`network`, `probe` (the unclassified cross-origin probe), `guard`
+(`_guardedRespond`'s recovery path) or one of the network-first JSON
+reads, such as `ratings` (SNOW-1704, the danger ratings feeds).
 
 Two properties worth knowing before you read one:
 
