@@ -216,44 +216,6 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
     >
         {% include "includes/_icon_bullseye.html" with size=16 only %}
     </button>
-    <div class="absolute left-2.5 bottom-2.5 z-[2] flex flex-col items-start gap-1.5">
-        {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. #}
-        <label
-            class="flex items-center gap-2 px-2.5 py-1 rounded-sm bg-card border border-border text-meta text-text-2"
-        >
-            {% trans "Regions" %}
-            <input
-                type="range"
-                class="w-24 accent-text-1"
-                min="0"
-                max="100"
-                step="5"
-                value="35"
-                aria-label="{% trans 'Strength of the climate regions' %}"
-                data-storm-map-regions
-                data-testid="storm-map-regions"
-            >
-            <span class="text-text-3">{% trans "strong" %}</span>
-        </label>
-        {# Fades the tiles under the dots (Hugo, 12 Dec 2026); storm_map.js keeps the choice in localStorage. #}
-        <label
-            class="flex items-center gap-2 px-2.5 py-1 rounded-sm bg-card border border-border text-meta text-text-2"
-        >
-            {% trans "Map" %}
-            <input
-                type="range"
-                class="w-24 accent-text-1"
-                min="0"
-                max="85"
-                step="5"
-                value="40"
-                aria-label="{% trans 'Fade the map' %}"
-                data-storm-map-fade
-                data-testid="storm-map-fade"
-            >
-            <span class="text-text-3">{% trans "faded" %}</span>
-        </label>
-    </div>
 </div>
 {% if timeline %}
     {% trans "Play" as play %}
@@ -347,6 +309,38 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
             <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
         </div>
     {% endif %}
+    {# Sets the climate bands' strength (Hugo, 19 Dec 2026: at full strength they drew the eye from the dots); storm_map.js keeps the choice in localStorage. In this row, off the map (Hugo, 20 Dec 2026). #}
+    <label class="flex items-center gap-2 text-meta text-text-2">
+        {% trans "Regions" %}
+        <input
+            type="range"
+            class="w-24 accent-text-1"
+            min="0"
+            max="100"
+            step="5"
+            value="35"
+            aria-label="{% trans 'Strength of the climate regions' %}"
+            data-storm-map-regions
+            data-testid="storm-map-regions"
+        >
+        <span class="text-text-3">{% trans "strong" %}</span>
+    </label>
+    {# Fades the tiles under the dots (Hugo, 12 Dec 2026); storm_map.js keeps the choice in localStorage. #}
+    <label class="flex items-center gap-2 text-meta text-text-2">
+        {% trans "Map" %}
+        <input
+            type="range"
+            class="w-24 accent-text-1"
+            min="0"
+            max="85"
+            step="5"
+            value="40"
+            aria-label="{% trans 'Fade the map' %}"
+            data-storm-map-fade
+            data-testid="storm-map-fade"
+        >
+        <span class="text-text-3">{% trans "faded" %}</span>
+    </label>
 </div>
 {% if timeline %}
     {{ band_scale|json_script:"storm-timeline-bands" }}
