@@ -536,6 +536,19 @@ class TestRecordGridForecast:
             == []
         )
 
+    def test_a_reply_with_the_past_day_writes_the_same_week(self) -> None:
+        """SNOW-1708: the day before the run adds no record and changes none."""
+        point = GridPointFactory.create()
+        before = DAY - datetime.timedelta(days=1)
+        week = grid_week(DAY)
+        records = record_grid_forecast(point, week, DAY)
+        snapshot = [(r.observed_on, r.snowfall_cm) for r in records]
+        ForecastRecord.objects.all().delete()
+        with_past = grid_week(before, count=GRID_WEEK_HOURS + 24)
+        records = record_grid_forecast(point, with_past, DAY)
+        assert [(r.observed_on, r.snowfall_cm) for r in records] == snapshot
+        assert min(r.observed_on for r in records) == DAY
+
     def test_the_highs_are_written(self) -> None:
         """A grid record keeps the day's high and highest freezing level."""
         point = GridPointFactory.create()
@@ -644,6 +657,20 @@ class TestRecordGridHours:
         assert row.hours["temperature_850hpa"][5] == -5.0
         assert row.hours["relative_humidity_700hpa"][167] == 90.0
         assert row.hour_count == 168
+
+    def test_a_reply_with_the_past_day_is_a_complete_week(self) -> None:
+        """SNOW-1708: the day before the run is kept, and the week counts."""
+        point = GridPointFactory.create()
+        later = DAY + datetime.timedelta(days=1)
+        record_grid_hours(point, grid_week(DAY), DAY)
+        row = record_grid_hours(
+            point, grid_week(DAY, count=GRID_WEEK_HOURS + 24), later
+        )
+        assert row is not None
+        row.refresh_from_db()
+        assert row.forecast_on == later
+        assert row.hour_count == GRID_WEEK_HOURS + 24
+        assert row.hours["time"][0] == "2026-12-09T00:00:00+00:00"
 
     def test_a_same_day_run_replaces(self) -> None:
         """A second run the same day rewrites the one row."""

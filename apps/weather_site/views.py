@@ -34,6 +34,11 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   SNOW-1695): each grid point's 700 hPa wind as u/v at every hour of the
   run, gzipped, fetched by ``static/js/storm_wind.js`` only when the switch
   is first turned on. Guarded as ``weather_hours`` is.
+* ``weather_air`` — the "Warmer or colder air" switch's JSON
+  (``services/air.py``, SNOW-1708): each grid point's 850 hPa change from
+  the same hour the day before, at every hour of the run, gzipped, fetched
+  by ``static/js/storm_air.js`` only while the switch is on. Guarded as
+  ``weather_hours`` is.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff only: anyone else gets the not-found page, so the page does not
@@ -56,6 +61,7 @@ from django.views.decorators.http import require_GET
 
 from apps.public.map_shared import beyond_switzerland_context
 from apps.weather_site.services import map_layers, narrative, snowfall
+from apps.weather_site.services.air import air_payload
 from apps.weather_site.services.hours import hours_payload, is_covered
 from apps.weather_site.services.story import Story, cached_story, latest_complete_run
 from apps.weather_site.services.wind import wind_payload
@@ -123,7 +129,8 @@ def _map_context(
         whole day) and
         ``timeline_past`` (the page opens on a past day, off its axis); and
         ``wind_url``, the Wind switch's JSON for this run (SNOW-1695),
-        empty unless the timeline is shown.
+        and ``air_url``, the air-change wash's (SNOW-1708), both empty
+        unless the timeline is shown.
 
     """
     shown_days = story.shown_days
@@ -173,6 +180,11 @@ def _map_context(
         "timeline_past": day in past,
         "wind_url": (
             f"{reverse('weather_wind')}?run={story.run.isoformat()}"
+            if latest and story.run
+            else ""
+        ),
+        "air_url": (
+            f"{reverse('weather_air')}?run={story.run.isoformat()}"
             if latest and story.run
             else ""
         ),
@@ -275,6 +287,34 @@ def weather_wind(request: HttpRequest) -> JsonResponse:
     if run is None or run != latest_complete_run():
         raise Http404
     payload = wind_payload(run)
+    if payload is None:
+        raise Http404
+    return JsonResponse(payload)
+
+
+@gzip_page
+@require_GET
+def weather_air(request: HttpRequest) -> JsonResponse:
+    """Serve the latest complete run's hour-by-hour air change, for its wash.
+
+    Args:
+        request: The incoming request; ``?run=`` names the page's run.
+
+    Returns:
+        The ``services/air.py`` payload as JSON, gzipped when the client
+        accepts it.
+
+    Raises:
+        Http404: The reader is not staff; ``?run=`` is missing or not a
+            date; the run is no longer the latest complete one; or too few
+            grid points hold its hours.
+
+    """
+    _require_staff(request)
+    run = _date(request, "run")
+    if run is None or run != latest_complete_run():
+        raise Http404
+    payload = air_payload(run)
     if payload is None:
         raise Http404
     return JsonResponse(payload)

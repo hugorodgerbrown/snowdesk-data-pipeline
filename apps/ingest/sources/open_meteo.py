@@ -88,6 +88,13 @@ ELEVATION_BATCH_SIZE = 100
 # The storm grid's forecast window, in days, today included (SNOW-1641).
 GRID_FORECAST_DAYS = 7
 
+# Whole UTC days before today the storm grid also asks for (SNOW-1708), so
+# the weather map's first day has a "same hour yesterday" to compare its
+# 850 hPa temperature with. The daily records and a run's completeness
+# count only its GRID_FORECAST_DAYS; the past hours are kept in the run's
+# GridHourly row alone.
+GRID_PAST_DAYS = 1
+
 # The weather model the storm grid asks for. ``best_match`` picks the best
 # model for each coordinate. The first production run should confirm it
 # returns non-null 700 and 250 hPa winds across the grid; if it does not,
@@ -394,7 +401,9 @@ def fetch_grid_forecast(
     """Issue one storm-grid point's forecast request (SNOW-1641).
 
     Asks for ``GRID_HOURLY_VARIABLES`` over the next ``GRID_FORECAST_DAYS``
-    days in UTC from ``GRID_FORECAST_MODEL``, with no daily block. No
+    days in UTC from ``GRID_FORECAST_MODEL``, with no daily block, plus the
+    ``GRID_PAST_DAYS`` before today (SNOW-1708): the reply starts at 00:00
+    UTC yesterday. No
     ``elevation`` is sent: Open-Meteo then downscales to the coordinate's
     own terrain height, the same lookup the grid point was chosen by.
 
@@ -417,6 +426,7 @@ def fetch_grid_forecast(
         "hourly": GRID_HOURLY_VARIABLES,
         "models": GRID_FORECAST_MODEL,
         "forecast_days": str(GRID_FORECAST_DAYS),
+        "past_days": str(GRID_PAST_DAYS),
         "timezone": "UTC",
     }
     logger.debug("Fetching grid forecast from %s", url)
