@@ -1810,9 +1810,7 @@ class TestPointSheet:
         html = staff.get("/").content.decode()
         start = html.index('<template id="storm-point-strings">')
         strings = html[start : html.index("</template>", start)]
-        found = dict(
-            re.findall(r'data-string="([\w-]+)">\s*(.*?)\s*</span>', strings)
-        )
+        found = dict(re.findall(r'data-string="([\w-]+)">\s*(.*?)\s*</span>', strings))
         assert html_module.unescape(found["hour"]) == "%(day)s, %(hour)s UTC"
         assert html_module.unescape(found["snowfall"]) == "%(cm)s cm / 24 h"
         assert html_module.unescape(found["wind"]) == "%(direction)s %(kmh)s km/h"

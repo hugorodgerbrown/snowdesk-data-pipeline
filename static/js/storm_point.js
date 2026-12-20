@@ -431,7 +431,7 @@
      * @param {number[]} coords
      */
     function load(key, coords) {
-      if (!pointUrl || key in payloads || loading[key]) return;
+      if (!pointUrl || key in payloads || key in loading) return;
       var url = pointUrl + '&lon=' + coords[0] + '&lat=' + coords[1];
       loading[key] = self
         .fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })

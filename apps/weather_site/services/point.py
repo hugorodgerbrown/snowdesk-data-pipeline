@@ -114,8 +114,10 @@ def _series(column: Any, count: int) -> list[float | None] | None:
     values: list[float | None] = []
     for at in range(count):
         value = column[at] if at < len(column) else None
-        ok = isinstance(value, int | float) and not isinstance(value, bool)
-        values.append(float(value) if ok else None)
+        if isinstance(value, int | float) and not isinstance(value, bool):
+            values.append(float(value))
+        else:
+            values.append(None)
     return values
 
 
