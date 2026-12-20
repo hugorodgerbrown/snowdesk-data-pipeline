@@ -16,7 +16,13 @@
  *                     canvas (SNOW-1695): `project([lon, lat])` is a plain
  *                     linear projection, 100 px a degree, and `getBounds()`
  *                     returns `view` (BOUNDS until a test sets it) with
- *                     getWest/South/East/North.
+ *                     getWest/South/East/North. For the point sheet
+ *                     (SNOW-1709): `on(event, layerId, handler)` keeps a
+ *                     layer's handler under `event:layerId`, and
+ *                     `fire(event, data)` hands `data` to each handler;
+ *                     `queryRenderedFeatures(point, {layers})` returns
+ *                     `rendered` (set by a test) on those layers;
+ *                     `getCanvas()` is one canvas element.
  *   renderStormMap(doc, {days, shown, layers, climate, past}) → writes the day
  *                     tabs, the run arrows, each day's wind line, the map
  *                     root with its arrow overlay and reset button, the
@@ -99,14 +105,24 @@ export function fakeMaplibre() {
         getNorth: () => view.north,
       };
     }
-    on(event, handler) {
-      (this.handlers[event] = this.handlers[event] || []).push(handler);
+    on(event, layerOrHandler, handler) {
+      const key = typeof layerOrHandler === 'function' ? event : `${event}:${layerOrHandler}`;
+      const fn = typeof layerOrHandler === 'function' ? layerOrHandler : handler;
+      (this.handlers[key] = this.handlers[key] || []).push(fn);
     }
     off(event, handler) {
       this.handlers[event] = (this.handlers[event] || []).filter((h) => h !== handler);
     }
-    fire(event) {
-      for (const handler of [...(this.handlers[event] || [])]) handler();
+    fire(event, data) {
+      for (const handler of [...(this.handlers[event] || [])]) handler(data);
+    }
+    queryRenderedFeatures(_point, options) {
+      const layers = (options && options.layers) || null;
+      return (this.rendered || []).filter((each) => !layers || layers.includes(each.layer.id));
+    }
+    getCanvas() {
+      if (!this.canvas) this.canvas = document.createElement('canvas');
+      return this.canvas;
     }
     addControl(control, position) {
       this.controls.push([control, position]);

@@ -693,6 +693,12 @@ interface Window {
   pwaStormWind: any;
   /** SNOW-1708: static/js/storm_air.js — the weather map's air-change wash. */
   pwaStormAir: any;
+  /** SNOW-1709: static/js/storm_point.js — the weather map's point sheet. */
+  pwaStormPoint: {
+    point(): number[] | null;
+    close(): void;
+    [name: string]: any;
+  };
   /** static/js/row_rename_commit.js — commit a panel row's inline rename. */
   pwaRowRenameCommit: {
     handleClick(event: Event, options: {
