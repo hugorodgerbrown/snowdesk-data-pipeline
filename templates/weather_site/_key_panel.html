@@ -7,7 +7,8 @@ inside includes/_overlay_sheet.html (within_frame=True), opened by the Map key
 roundel through static/js/storm_panels.js. First the shown day's wind line
 (one [data-map-day] per day; off days hidden), then the key, one item a row.
 
-Context: the caller's (key_title, key_close, map_days, the key's bands).
+Context: the caller's (key_title, key_close, map_days, the key's bands,
+timeline).
 {% endcomment %}
 {% include "includes/_sheet_header.html" with title=key_title icon_template="includes/_icon_info.html" close_action="storm-panel-close" close_label=key_close title_class="text-lg font-semibold" only %}
 {# The shown day's wind; in a panel nothing sits below to shift, so off days are hidden, not kept. #}
@@ -88,6 +89,24 @@ Context: the caller's (key_title, key_close, map_days, the key's bands).
         </svg>
         {% trans "Ring: rain at the point's height" %}
     </li>
+    {% if timeline %}
+        {# The air-change wash (SNOW-1708); swatches on the light map surface, as the dots'. #}
+        <li class="mt-2 flex flex-col gap-1.5" data-testid="air-key">
+            <span class="font-semibold text-text-1">{% trans "Air at 1,500 m vs this time yesterday" %}</span>
+            <span class="flex items-center gap-2">
+                <svg width="12" height="12" class="map-surface-light" aria-hidden="true">
+                    <circle cx="6" cy="6" r="5.5" class="fill-air-warm" fill-opacity="0.45" />
+                </svg>
+                {% trans "Warmer" %}
+            </span>
+            <span class="flex items-center gap-2">
+                <svg width="12" height="12" class="map-surface-light" aria-hidden="true">
+                    <circle cx="6" cy="6" r="5.5" class="fill-air-cold" fill-opacity="0.45" />
+                </svg>
+                {% trans "Colder" %}
+            </span>
+        </li>
+    {% endif %}
     <li class="mt-2 font-semibold text-text-1">{% trans "Timeline" %}</li>
     <li class="flex items-center gap-2" data-testid="storm-day-key">
         <span class="size-2.5 rounded-full bg-status-info-text" aria-hidden="true"></span>

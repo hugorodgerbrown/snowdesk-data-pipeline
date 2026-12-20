@@ -46,7 +46,7 @@ WEATHER_SITE_PATH = "weather"
 
 # The page's own paths under WEATHER_SITE_PATH: apps.weather_site.urls'
 # page_patterns. A new page route joins this list.
-WEATHER_SITE_PAGES = ("", "hours.json", "wind.json")
+WEATHER_SITE_PAGES = ("", "hours.json", "wind.json", "air.json")
 WEATHER_SITE_PREFIXES = ("csp/",)
 
 # Where the page was mounted before SNOW-1705; its paths redirect.

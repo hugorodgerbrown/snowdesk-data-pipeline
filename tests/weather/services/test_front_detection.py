@@ -164,6 +164,11 @@ class TestChanges:
         times = [T0, T1, T1 + datetime.timedelta(hours=1)]
         assert snapshot_times(times, RUN, 6) == [T1]
 
+    def test_the_day_before_the_run_starts_no_snapshot(self) -> None:
+        """SNOW-1708: hours before the run's midnight end or start nothing."""
+        before = [T0 - datetime.timedelta(hours=n) for n in (6, 12, 18, 24)]
+        assert snapshot_times([*before, T0, T1], RUN, 6) == [T1]
+
     def test_a_snapshot_with_no_change_is_skipped(self) -> None:
         """Every temperature missing at T1: nothing found."""
         grid = lattice(1, 2)

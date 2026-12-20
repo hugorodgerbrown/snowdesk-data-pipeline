@@ -16,7 +16,9 @@ The storm grid's two commands only enqueue, through
       ``fetch_storm_grid --commit``, one task per grid point. One
       ``GridPoint``'s week of hourly forecast in UTC, summarised into
       one ``ForecastRecord`` per UTC day and kept hour by hour as its
-      ``GridHourly`` row (SNOW-1691), in one transaction. The run is
+      ``GridHourly`` row (SNOW-1691), in one transaction. The reply also
+      holds the day before the run (SNOW-1708, ``GRID_PAST_DAYS``): it
+      writes no record, and only the ``GridHourly`` row keeps it. The run is
       the UTC day the task runs, not the day it was enqueued. It writes no
       ``Weather``, ``SourceLocation`` or ``SourceWeather`` row: the grid is
       nobody's place and reaches no page or feed.

@@ -250,6 +250,7 @@ class TestFetchGridForecast:
             ),
             "models": "best_match",
             "forecast_days": "7",
+            "past_days": "1",
             "timezone": "UTC",
         }
         assert open_meteo.GRID_FORECAST_MODEL == "best_match"

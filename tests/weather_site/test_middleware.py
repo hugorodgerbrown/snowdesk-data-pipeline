@@ -82,6 +82,7 @@ class TestWeatherHostMiddleware:
             "/weather",
             "/weather/hours.json",
             "/weather/wind.json",
+            "/weather/air.json",
             "/weather/csp/",
         ):
             request, response = _run(RequestFactory().get(path))

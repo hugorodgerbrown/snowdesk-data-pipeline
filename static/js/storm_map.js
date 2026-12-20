@@ -23,14 +23,15 @@
  *
  * The climate bands, always drawn: a faint fill per band, each its own
  * tint, and a thin line round it, a shade stronger; the micro-region (L4)
- * borders, always drawn; the dots, filtered to the shown day, and the
+ * borders, always drawn; the air-change wash (SNOW-1708), empty until
+ * storm_air.js fills it; the dots, filtered to the shown day, and the
  * day's rain rings over them (SNOW-1697); the timeline's hour of dots
  * (SNOW-1693) and its rain rings, hidden until used; the climate bands'
  * names, in each band's colour on a white halo, above
  * the dots so a dense grid does not cut them up. The storm regions'
  * outlines and names were taken off (Hugo, 20 Dec 2026: "not useful"), and
- * so were the fronts and the timeline's warm/cold wash (Hugo, 20 Dec 2026:
- * the front study, SNOW-1675, found the 6-hour 850 hPa change mostly
+ * so were the fronts and the timeline's 6-hour warm/cold wash (Hugo, 20 Dec
+ * 2026: the front study, SNOW-1675, found the 6-hour 850 hPa change mostly
  * follows the day/night cycle).
  * The winter style's country and boundary labels
  * are hidden (layer ids matching HIDDEN_BASEMAP_LABELS), so they do not
@@ -56,6 +57,15 @@
  * `rain`; the hour's (`storm-rain-ring-hour`, `-hour-edge`) on `rain` alone,
  * over the hour's dots. Each pair shows and hides with its dots: showHour
  * shows the hour's and hides the day's, showDay the reverse.
+ *
+ * ## The air-change wash (SNOW-1708)
+ *
+ * A blurred circle per grid point, red where the air at 1,500 m is warmer
+ * than the same hour yesterday and blue where colder, its opacity its
+ * `strength` of AIR.maxOpacity. This module only draws it: `setAir(map,
+ * collection)` sets its points, which storm_air.js builds from air.json for
+ * the hour shown, and records them, so a style reload draws them again.
+ * Its switch is the "air" group of LAYER_GROUPS, kept with the others.
  *
  * ## A day switch
  *
@@ -112,7 +122,7 @@
  *
  * ## Exports (frozen `self.pwaStormMapCore`)
  *
- *   DAY_EVENT, LAYERS, DOT, RING, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY,
+ *   DAY_EVENT, LAYERS, DOT, RING, AIR, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY,
  *   LAYER_GROUPS, LAYERS_KEY
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
@@ -124,6 +134,8 @@
  *   addLayers(map, layers, borders, colours, day, climate) → adds them all
  *   showDay(map, day)            → filters the dots to a day
  *   showHour(map, hour)          → hourly mode: the hour's dots
+ *   airPaint(colours)            → the air-change wash's paint
+ *   setAir(map, collection)      → sets (and records) the wash's points
  *   isHourly(map)                → whether showHour has put the map in hourly mode
  *   leaveHours(map, day)         → daily mode again, on a past day: HOURLY cleared, showDay
  *   hideBasemapLabels(map)       → hides the country and boundary labels
@@ -151,6 +163,7 @@
     ringHour: 'storm-rain-ring-hour',
     ringHourEdge: 'storm-rain-ring-hour-edge',
     border: 'storm-border',
+    air: 'storm-air',
     climate: 'storm-climate-bands',
     climateFill: 'storm-climate-fill',
     climateLine: 'storm-climate-line',
@@ -176,6 +189,7 @@
   var LAYER_GROUPS = Object.freeze({
     eaws: Object.freeze([LAYERS.border]),
     alpine: Object.freeze([LAYERS.climateFill, LAYERS.climateLine, LAYERS.climateLabel]),
+    air: Object.freeze([LAYERS.air]),
   });
 
   /** Where the "Show" switches' settings are kept: {group: boolean}. */
@@ -212,6 +226,8 @@
     'snow-4': '#1e3a8a',
     'snow-5': '#7c3aed',
     rain: '#0891b2',
+    'air-warm': '#dc2626',
+    'air-cold': '#1d4ed8',
     'climate-north': '#0f766e',
     'climate-inner': '#b45309',
     'climate-south': '#7a5c7e',
@@ -244,6 +260,17 @@
     gap: [0.8, 1.2, 1.6],
     width: [0.9, 1.3, 1.8],
     edge: 1,
+  });
+
+  /**
+   * The air-change wash's look: a blurred circle per point, its radius in px
+   * at each DOT zoom stop (wide enough that neighbours merge into a wash),
+   * its blur and its opacity at full strength, faint so the dots lead.
+   */
+  var AIR = Object.freeze({
+    radius: [14, 26, 60],
+    blur: 1,
+    maxOpacity: 0.35,
   });
 
   /** The ring layers' filter part: the dots where it rains. */
@@ -368,6 +395,23 @@
           return ['case', dry, 0, width];
         }),
       ),
+    };
+  }
+
+  /**
+   * The air-change wash's paint: a wide blurred circle per point, red where
+   * `warm`, else blue, its opacity its `strength` (0 to 1) of AIR.maxOpacity.
+   *
+   * @param {Object<string, string>} colours From readColours.
+   * @returns {Object<string, any>} The paint properties.
+   */
+  function airPaint(colours) {
+    return {
+      'circle-color': ['case', ['get', 'warm'], colours['air-warm'], colours['air-cold']],
+      'circle-radius': byZoom(AIR.radius),
+      'circle-blur': AIR.blur,
+      'circle-opacity': ['*', AIR.maxOpacity, ['min', 1, ['max', 0, ['get', 'strength']]]],
+      'circle-stroke-width': 0,
     };
   }
 
@@ -587,6 +631,28 @@
   }
 
   /**
+   * Each map's air-change wash, as last set, for the style.load handler.
+   *
+   * @type {WeakMap<object, any>}
+   */
+  var AIR_SHOWN = new WeakMap();
+
+  /**
+   * Set the air-change wash's points and record them. Before the layer
+   * exists it only records them; addLayers draws them once it does.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {any} collection A FeatureCollection of points with `warm` and
+   *     `strength`; an empty one clears the wash.
+   */
+  function setAir(map, collection) {
+    var data = collection || emptyCollection();
+    AIR_SHOWN.set(map, data);
+    var source = map.getSource && map.getSource(LAYERS.air);
+    if (source) source.setData(data);
+  }
+
+  /**
    * Leave hourly mode for a day the hours do not reach, a past day
    * (SNOW-1698): forget the hour, so a style reload does not replay it,
    * show the day's dots in place of the hour's and filter everything to
@@ -623,7 +689,8 @@
   }
 
   /**
-   * Add every source and layer: the climate bands, the borders, the dots
+   * Add every source and layer: the climate bands, the borders, the
+   * air-change wash, the dots
    * and their rain rings, the hour's dots and theirs and the bands' names.
    * Nothing if the dots are already there.
    *
@@ -652,6 +719,18 @@
         },
       });
     }
+    // The air-change wash (SNOW-1708), under the dots: what storm_air.js
+    // last set, or nothing yet.
+    map.addSource(LAYERS.air, {
+      type: 'geojson',
+      data: AIR_SHOWN.get(map) || emptyCollection(),
+    });
+    map.addLayer({
+      id: LAYERS.air,
+      type: 'circle',
+      source: LAYERS.air,
+      paint: airPaint(colours),
+    });
     map.addSource(LAYERS.dots, { type: 'geojson', data: layers.dots });
     map.addLayer({
       id: LAYERS.dots,
@@ -961,6 +1040,7 @@
     LAYERS: LAYERS,
     DOT: DOT,
     RING: RING,
+    AIR: AIR,
     FIT_PADDING: FIT_PADDING,
     HIDDEN_BASEMAP_LABELS: HIDDEN_BASEMAP_LABELS,
     readJson: readJson,
@@ -973,6 +1053,8 @@
     addLayers: addLayers,
     showDay: showDay,
     showHour: showHour,
+    airPaint: airPaint,
+    setAir: setAir,
     isHourly: isHourly,
     leaveHours: leaveHours,
     hideBasemapLabels: hideBasemapLabels,

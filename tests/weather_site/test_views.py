@@ -800,6 +800,24 @@ class TestStagingPath:
         assert 'href="/weather/?run=2026-12-10&amp;day=2026-12-11"' in html
         assert 'data-testid="snowfall-card"' in html
 
+    def test_air_json_under_the_path(self, stormy_run: None) -> None:
+        """SNOW-1708: /weather/air.json is the page's, linked from the page."""
+        start = dt.datetime.combine(RUN, dt.time(0), tzinfo=dt.UTC)
+        times = [(start + dt.timedelta(hours=n)).isoformat() for n in range(7 * 24)]
+        for point in GridPoint.objects.all():
+            GridHourlyFactory.create(
+                grid_point=point,
+                forecast_on=RUN,
+                hours={"time": times, "temperature_850hpa": [-5.0] * len(times)},
+            )
+        client = Client()
+        client.force_login(UserFactory.create())
+        html = client.get("/weather/").content.decode()
+        assert 'data-air-url="/weather/air.json?run=2026-12-10"' in html
+        response = client.get("/weather/air.json?run=2026-12-10")
+        assert response.status_code == 200
+        assert len(response.json()["times"]) == 7 * 24
+
     def test_the_old_storms_path_redirects(self) -> None:
         """/storms/ was the page's path until SNOW-1705: it now redirects."""
         response = Client().get("/storms/?day=2026-12-11")

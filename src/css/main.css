@@ -307,6 +307,13 @@
      ring round a dot on a text-1 edge so it reads on any ground. */
   --color-rain: #0891b2;   /* cyan-600 */
 
+  /* Storm map air-change wash (SNOW-1708): red where the air at 1,500 m is
+     warmer than the same hour yesterday, blue where colder, drawn faint and
+     blurred under the dots. One value in both themes: the map surface stays
+     light. */
+  --color-air-warm: #dc2626;   /* red-600  */
+  --color-air-cold: #1d4ed8;   /* blue-700 */
+
   /* Storm map climate bands (weather_site map_layers.climate_bands): a faint
      fill, a thin line and the name in each, one value in both themes. Earthy,
      muted hues, so they sit under the blue snow dots without competing:

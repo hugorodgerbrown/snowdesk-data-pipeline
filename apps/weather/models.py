@@ -626,7 +626,12 @@ class GridHourly(BaseModel):
 
     ``hours`` is column-oriented, like a response's ``hourly`` block:
     ``{"time": [ISO-8601 UTC, ...], "temperature_850hpa": [...], ...}``,
-    one list per ``GridHour`` field, each aligned to ``time``.
+    one list per ``GridHour`` field, each aligned to ``time``. Since
+    SNOW-1708 a fetch also asks for the day before the run
+    (``open_meteo.GRID_PAST_DAYS``), so a new row holds 192 hours from
+    00:00 UTC the day before; "complete week" still counts only the run's
+    own 168. The weather map's air-change wash compares each hour with
+    that day.
 
     **Fed to staging** (SNOW-1702). The staff weather page's timeline and
     wind read these hours, so ``pull_reference_data`` copies them through
