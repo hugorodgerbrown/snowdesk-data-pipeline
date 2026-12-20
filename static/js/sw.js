@@ -12,10 +12,9 @@
  *   - Same-origin static shell  (CSS, JS, fonts, images, manifest,
  *                                /sw.js itself, the region/resort
  *                                GeoJSON feeds which don't change
- *                                between deploys, and /api/ratings/
- *                                whose URL encodes the date window —
- *                                see STATIC_PATHS below for the full
- *                                list and the per-entry safety argument)
+ *                                between deploys — see STATIC_PATHS
+ *                                below for the full list and the
+ *                                per-entry safety argument)
  *     → stale-while-revalidate. Cache-served responses get an added
  *       ``X-SW-Cache: hit`` header (SNOW-482) so the page can tell a
  *       replay apart from a real network round-trip.
@@ -31,6 +30,15 @@
  *   - A trip's own route        (SNOW-965: /trips/<uuid>/route.geojson)
  *     → network-first, kept stamped with the signed-in principal and
  *     served offline to that principal only (_privateJsonNetworkFirst).
+ *
+ *   - The danger ratings        (SNOW-1704: /api/ratings/ and
+ *                                /api/rating-subdivisions/, dated and
+ *                                season) — STATIC_PATHS members, so a
+ *                                download and the shell warm still keep
+ *                                them, but read network-first with a
+ *                                cache fallback (_ratingsNetworkFirst).
+ *                                A dated ratings answer with nothing for
+ *                                its day is never stored.
  *
  *   - A weather sheet           (SNOW-965: /api/weather/<id>/detail/)
  *     and the problem-terrain feed (SNOW-1379: /api/problem-terrain/?d=)
@@ -54,10 +62,8 @@
  *                                basemap)
  *     → network-only. Bulletin JSON, calendar partials, and map tiles
  *     must always reflect server-side freshness; cached avalanche
- *     ratings are dangerous. Exception: /api/ratings/ gets
- *     stale-while-revalidate because its URL encodes the (country,
- *     date) window via query parameters — a stale entry can never be
- *     served for the wrong day, since date rollover changes the URL.
+ *     ratings are dangerous, which is why the ratings feeds above are
+ *     network-first and fall back to the cache only offline.
  *
  *   - Active basemap origins    (SNOW-484: vector tiles, sprites, glyphs
  *                                from whichever basemap(s) map.js has
@@ -1257,18 +1263,17 @@ const STATIC_SHELL_EXTENSIONS = new Set([
 //   changes only on deploy, so a stale polygon never misleads the user
 //   about danger (unlike a stale rating, which would).
 //
-//   /api/ratings/ — safe for a different reason: its URL encodes the
-//   data window via ?d=YYYY-MM-DD and ?country= parameters, so each
-//   (country, date) variant cache-keys separately. Date rollover
-//   changes the URL, meaning a stale entry can never be returned for
-//   the wrong day. The cache rule is the same as for geo feeds; the
-//   safety argument is URL-encoded date window rather than
-//   deploy-versioned geometry.
-//
-//   /api/rating-subdivisions/ (SNOW-1529) — SLF's sub-levels for the same
-//   (country, date) windows, on the same URL shape, so the same argument
-//   holds. Cached beside the ratings so an offline map dots the day it
-//   colours.
+//   /api/ratings/ and /api/rating-subdivisions/ (SNOW-1529) — members so
+//   a download and the shell warm keep them for an offline map, but NOT
+//   read stale-while-revalidate: the fetch listener sends them to
+//   ``_ratingsNetworkFirst`` (RATINGS_PATHS below). Until SNOW-1704 they
+//   were, on the argument that the URL's ?d= names the day so a stale
+//   entry could never answer for the wrong one. That missed two cases: a
+//   dated URL cached before its day's bulletin existed holds ``{}``, and
+//   the season URL (?country= alone) names no day at all. A device holding
+//   both drew today with no danger colours until a hard refresh (Hugo,
+//   20 Dec 2026). A cache-first read also shows the previous issue of
+//   today's ratings, which is the staleness this file calls dangerous.
 //
 //   /api/bulletin-groupings.geojson (SNOW-526) — safe only for the subset
 //   of ``?d=`` values the server has declared settled (no future ingest
@@ -1376,6 +1381,39 @@ const EMPTY_SENSITIVE_PATHS = new Set([
   '/api/major-regions.geojson',
   '/api/sub-regions.geojson',
 ]);
+
+// SNOW-1704: the STATIC_PATHS feeds that carry danger ratings. Read
+// network-first (``_ratingsNetworkFirst``): online they always show what
+// the server holds now, offline what a download or a visit stored.
+const RATINGS_PATHS = new Set(['/api/ratings/', '/api/rating-subdivisions/']);
+
+/**
+ * Whether a ratings answer holds nothing for the day it was asked for
+ * (SNOW-1704), and so must not be stored.
+ *
+ * Only a dated ``/api/ratings/`` answer can say so: one valid ``d`` whose
+ * body has no non-empty object under that day. That is what the server
+ * sends for a day whose bulletin is not out yet, and stored it would later
+ * stand in for the real one. ``/api/rating-subdivisions/`` is exempt: a day
+ * with no SLF sub-levels is a true empty. The season feed is exempt too,
+ * as it names no day. Reads a clone; an unreadable body answers false.
+ *
+ * @param {URL} url The request URL.
+ * @param {Response} response An unread response (or clone) to inspect.
+ * @returns {Promise<boolean>}
+ */
+async function _ratingsAnswerLacksItsDay(url, response) {
+  if (url.pathname !== '/api/ratings/') return false;
+  const days = url.searchParams.getAll('d');
+  if (days.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(days[0])) return false;
+  try {
+    const body = JSON.parse(await response.text());
+    const day = body && body[days[0]];
+    return !day || typeof day !== 'object' || Object.keys(day).length === 0;
+  } catch (_e) {
+    return false;
+  }
+}
 
 /**
  * Whether this response is an empty FeatureCollection from a path where that
@@ -4121,6 +4159,57 @@ async function _publicJsonNetworkFirst(request) {
 }
 
 /**
+ * Network-first for the danger ratings feeds (SNOW-1704).
+ *
+ * Online, the server's answer is returned and kept under its exact url,
+ * unless it holds nothing for its day (``_ratingsAnswerLacksItsDay``), when
+ * the page still gets it and the stored entry stays as it was. Offline, or
+ * when the fetch fails or runs past ``SHELL_FETCH_BUDGET_MS``, the stored
+ * entry, stamped ``X-SW-Cache: hit``, or the synthesised 504 — the same
+ * offline answers ``_staleWhileRevalidate`` gave these feeds before.
+ *
+ * @param {Request} request
+ * @returns {Promise<Response>}
+ */
+async function _ratingsNetworkFirst(request) {
+  const startedAt = Date.now();
+  const cache = await _openShellCache();
+  const fromCache = async () => {
+    const cached = await cache.match(request);
+    if (cached) {
+      const hit = _stampCacheHit(cached);
+      _debugServe(request, 'ratings', 'shell', hit, startedAt);
+      return hit;
+    }
+    const miss = _synthesizedGatewayTimeout();
+    _debugServe(request, 'ratings', 'timeout-504', miss, startedAt);
+    return miss;
+  };
+  if (!(await _shouldUseNetwork())) return fromCache();
+  let response;
+  try {
+    response = await _boundedFetch(request, SHELL_FETCH_BUDGET_MS);
+  } catch (_err) {
+    return fromCache();
+  }
+  if (!response) return fromCache();
+  if (response.ok && response.type === 'basic' && !_isNoStore(response)) {
+    // Both clones now, while the body is unread (SNOW-902's rule).
+    const toStore = response.clone();
+    const toRead = response.clone();
+    const url = new URL(request.url);
+    _ratingsAnswerLacksItsDay(url, toRead)
+      .then((lacks) => {
+        if (!lacks) return cache.put(request, toStore);
+        return undefined;
+      })
+      .catch(() => {});
+  }
+  _debugServe(request, 'ratings', 'network', response, startedAt);
+  return response;
+}
+
+/**
  * The key a region sheet is kept under: its path and ``d``, nothing else
  * (SNOW-1312).
  *
@@ -4545,6 +4634,8 @@ async function _warmShellFeeds(html, cache) {
       if (await cache.match(url)) return;
       const response = await _boundedFetch(url, SHELL_FETCH_BUDGET_MS);
       if (!response || !response.ok || response.type !== 'basic') return;
+      // SNOW-1704: a day's ratings fetched before its bulletin is out.
+      if (await _ratingsAnswerLacksItsDay(new URL(url), response.clone())) return;
       await cache.put(url, response.clone());
       written += 1;
       bytes += await _warmCacheResponseBytes(response);
@@ -4615,6 +4706,8 @@ async function _warmSameOrigin(urls, cache, logKey) {
       if (await cache.match(url)) return;
       const response = await _boundedFetch(url, SHELL_FETCH_BUDGET_MS);
       if (!response || !response.ok || response.type !== 'basic') return;
+      // SNOW-1704: a day's ratings fetched before its bulletin is out.
+      if (await _ratingsAnswerLacksItsDay(new URL(url), response.clone())) return;
       await cache.put(url, response.clone());
       written += 1;
       bytes += await _warmCacheResponseBytes(response);
@@ -5597,7 +5690,11 @@ self.addEventListener('fetch', (event) => {
   const sync = _classifySync(request, url);
 
   if (sync === 'static') {
-    event.respondWith(_guardedRespond(_staleWhileRevalidate(request), request, event.clientId));
+    // SNOW-1704: the ratings feeds are static members read network-first.
+    const strategy = RATINGS_PATHS.has(url.pathname)
+      ? _ratingsNetworkFirst(request)
+      : _staleWhileRevalidate(request);
+    event.respondWith(_guardedRespond(strategy, request, event.clientId));
     return;
   }
   if (sync === 'private-json') {

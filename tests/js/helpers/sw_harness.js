@@ -169,6 +169,11 @@ export const SW_EXPORTS = [
   '_signedInPrincipal',
   '_privateJsonNetworkFirst',
   '_publicJsonNetworkFirst',
+  // SNOW-1704: the danger ratings, network-first, and the guard that keeps
+  // an answer with nothing for its day out of the cache.
+  '_ratingsNetworkFirst',
+  '_ratingsAnswerLacksItsDay',
+  'RATINGS_PATHS',
   // SNOW-1312: the map's region sheet, read offline on path + `d`.
   '_publicPartialNetworkFirst',
   '_publicPartialKey',

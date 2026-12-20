@@ -704,6 +704,10 @@ function bodyFor(path, who) {
   if (path.startsWith('/api/regions.geojson')) {
     return JSON.stringify({ type: 'FeatureCollection', features: [{ id: path }] });
   }
+  // SNOW-1704: a dated ratings answer with nothing for its day is never
+  // stored, so the fixture holds the day it is asked for, as the server's does.
+  const ratingsDay = /^\/api\/ratings\/\?(?:.*&)?d=(\d{4}-\d{2}-\d{2})/.exec(path);
+  if (ratingsDay) return JSON.stringify({ [ratingsDay[1]]: { 'CH-1111': 2 }, url: path });
   return JSON.stringify({ url: path });
 }
 

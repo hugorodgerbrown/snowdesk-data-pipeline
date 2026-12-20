@@ -3714,6 +3714,9 @@ describe('re-warming the shell after an activation (SNOW-912)', () => {
       const url = typeof request === 'string' ? request : request.url;
       if (seen) seen.push(url);
       if (url === MAP_URL) return typed(MAP_HTML, 'text/html; charset=utf-8');
+      // SNOW-1704: a dated ratings feed holds its day, or it is not stored.
+      const day = /\/api\/ratings\/\?d=(\d{4}-\d{2}-\d{2})/.exec(url);
+      if (day) return typed(JSON.stringify({ [day[1]]: { 'CH-1111': 2 } }), 'application/json');
       if (url.indexOf('/api/') >= 0) return typed('{"ok":true}', 'application/json');
       return typed('asset bytes', 'text/javascript');
     };
@@ -6160,5 +6163,190 @@ describe('notificationclick', () => {
 
     expect(map.seen).not.toContainEqual({ type: 'open-today' });
     expect(openWindow).toHaveBeenCalledWith('/ch-4115/');
+  });
+});
+
+describe('the danger ratings are read network-first (SNOW-1704)', () => {
+  // 20 Dec 2026: a browser that had used the map the day before opened today
+  // with outlines and weather but no danger colours, until a hard refresh.
+  // Both ratings feeds were read stale-while-revalidate: the dated one held
+  // the `{}` the server sends before a day's bulletin is out, and the season
+  // one (`?country=` alone) names no day, so yesterday's copy had no today.
+  const SHELL = 'snowdesk-shell-UNSUBSTITUTED';
+  const DAY = '2026-12-20';
+  const DATED = `${ORIGIN}/api/ratings/?d=${DAY}&country=ch`;
+  const SEASON = `${ORIGIN}/api/ratings/?country=ch`;
+  const SUBDIVISIONS = `${ORIGIN}/api/rating-subdivisions/?d=${DAY}&country=ch`;
+  const TODAY = JSON.stringify({ [DAY]: { 'CH-1111': 2 } });
+
+  /** A plain same-origin fetch, as map_shared.js makes. */
+  function jsonRequest(url) {
+    return { url, method: 'GET', mode: 'cors', destination: '' };
+  }
+
+  /** A sandbox whose network answers `answer()` until it is switched off. */
+  function switchableSw(caches, answer) {
+    const state = { online: true };
+    const fetchSpy = vi.fn(async () => {
+      if (!state.online) throw new TypeError('Failed to fetch');
+      return basicResponse(answer(), { headers: { 'Content-Type': 'application/json' } });
+    });
+    const sw = loadSw({ caches, fetch: fetchSpy });
+    return { sw, state, fetchSpy };
+  }
+
+  /** What the shell cache holds for `url`, as text, or null. */
+  async function stored(caches, url) {
+    const hit = await (await caches.open(SHELL)).match(url);
+    return hit ? hit.text() : null;
+  }
+
+  /** Dispatch one fetch event at the real listener; resolve its answer. */
+  function dispatchFetch(sw, request) {
+    let promise = null;
+    sw.__listeners.fetch({
+      request,
+      clientId: '',
+      respondWith(value) {
+        promise = value;
+      },
+    });
+    return promise;
+  }
+
+  beforeEach(async () => {
+    await resetDb();
+  });
+
+  it('answers a dated feed from the network over a stale empty entry, and replaces it', async () => {
+    const caches = makeCaches();
+    caches.seed(SHELL, DATED, basicResponse('{}'));
+    const { sw } = switchableSw(caches, () => TODAY);
+
+    const response = await dispatchFetch(sw, jsonRequest(DATED));
+    await flush();
+
+    expect(await response.text()).toBe(TODAY);
+    expect(response.headers.get('X-SW-Cache')).toBeNull();
+    expect(await stored(caches, DATED)).toBe(TODAY);
+  });
+
+  it("answers the season feed from the network over yesterday's copy", async () => {
+    const caches = makeCaches();
+    const yesterday = JSON.stringify({ '2026-12-19': { 'CH-1111': 3 } });
+    const season = JSON.stringify({ '2026-12-19': { 'CH-1111': 3 }, [DAY]: { 'CH-1111': 2 } });
+    caches.seed(SHELL, SEASON, basicResponse(yesterday));
+    const { sw } = switchableSw(caches, () => season);
+
+    const response = await dispatchFetch(sw, jsonRequest(SEASON));
+    await flush();
+
+    expect(await response.text()).toBe(season);
+    expect(await stored(caches, SEASON)).toBe(season);
+  });
+
+  it('routes the sub-levels the same way', async () => {
+    const caches = makeCaches();
+    caches.seed(SHELL, SUBDIVISIONS, basicResponse('{"old":1}'));
+    const { sw } = switchableSw(caches, () => JSON.stringify({ [DAY]: { 'CH-1111': '+' } }));
+
+    const response = await dispatchFetch(sw, jsonRequest(SUBDIVISIONS));
+
+    expect(JSON.parse(await response.text())[DAY]['CH-1111']).toBe('+');
+  });
+
+  it('falls back to the stored entry when the fetch fails', async () => {
+    const caches = makeCaches();
+    const { sw, state } = switchableSw(caches, () => TODAY);
+    await sw._ratingsNetworkFirst(jsonRequest(DATED));
+    await flush();
+    state.online = false;
+
+    const offline = await sw._ratingsNetworkFirst(jsonRequest(DATED));
+
+    expect(offline.status).toBe(200);
+    expect(await offline.text()).toBe(TODAY);
+    expect(offline.headers.get('X-SW-Cache')).toBe('hit');
+  });
+
+  it('reads only the cache in offline mode, and answers 504 on a miss', async () => {
+    const caches = makeCaches();
+    caches.seed(SHELL, DATED, basicResponse(TODAY));
+    const { sw, fetchSpy } = switchableSw(caches, () => TODAY);
+    await sw._hydrateNetworkMode();
+    sw._forceOffline();
+
+    const hit = await sw._ratingsNetworkFirst(jsonRequest(DATED));
+    const miss = await sw._ratingsNetworkFirst(jsonRequest(SEASON));
+
+    expect(await hit.text()).toBe(TODAY);
+    expect(hit.headers.get('X-SW-Cache')).toBe('hit');
+    expect(miss.status).toBe(504);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([['{}'], [JSON.stringify({ [DAY]: {} })], [JSON.stringify({ '2026-12-19': { 'CH-1111': 3 } })]])(
+    'hands the page a dated answer with nothing for its day (%s) but never stores it',
+    async (empty) => {
+      const caches = makeCaches();
+      caches.seed(SHELL, DATED, basicResponse(TODAY));
+      const { sw } = switchableSw(caches, () => empty);
+
+      const response = await sw._ratingsNetworkFirst(jsonRequest(DATED));
+      await flush();
+
+      expect(await response.text()).toBe(empty);
+      expect(await stored(caches, DATED)).toBe(TODAY);
+    },
+  );
+
+  it('stores a sub-level day with no sub-levels, which is a true empty', async () => {
+    const caches = makeCaches();
+    const none = JSON.stringify({ [DAY]: {} });
+    const { sw } = switchableSw(caches, () => none);
+
+    await sw._ratingsNetworkFirst(jsonRequest(SUBDIVISIONS));
+    await flush();
+
+    expect(await stored(caches, SUBDIVISIONS)).toBe(none);
+  });
+
+  it('judges only a dated /api/ratings/ answer', async () => {
+    const sw = loadSw();
+    const lacks = (url, body) => sw._ratingsAnswerLacksItsDay(new URL(url), basicResponse(body));
+
+    expect(await lacks(DATED, '{}')).toBe(true);
+    expect(await lacks(DATED, TODAY)).toBe(false);
+    expect(await lacks(SEASON, '{}')).toBe(false);
+    expect(await lacks(SUBDIVISIONS, '{}')).toBe(false);
+    expect(await lacks(`${DATED}&d=2026-12-21`, '{}')).toBe(false);
+    expect(await lacks(DATED, 'not json')).toBe(false);
+  });
+
+  it("keeps the shell re-warm from storing a day's ratings before its bulletin is out", async () => {
+    const caches = makeCaches();
+    const html = `<div id="season-scrubber" data-today="${DAY}"></div>`;
+    const sw = loadSw({
+      caches,
+      fetch: async (url) => basicResponse(String(url).includes('/api/ratings/?d=') ? '{}' : '{"ok":1}'),
+    });
+
+    await sw._warmShellFeeds(html, await caches.open(SHELL));
+
+    expect(await stored(caches, DATED)).toBeNull();
+    expect(await stored(caches, SEASON)).toBe('{"ok":1}');
+  });
+
+  it('leaves the other static feeds stale-while-revalidate', async () => {
+    const caches = makeCaches();
+    const regions = `${ORIGIN}/api/regions.geojson?country=ch`;
+    const cachedBody = JSON.stringify({ type: 'FeatureCollection', features: [{ id: 1 }] });
+    caches.seed(SHELL, regions, basicResponse(cachedBody));
+    const { sw } = switchableSw(caches, () => '{"type":"FeatureCollection","features":[{"id":2}]}');
+
+    const response = await dispatchFetch(sw, jsonRequest(regions));
+
+    expect(await response.text()).toBe(cachedBody);
+    expect(response.headers.get('X-SW-Cache')).toBe('hit');
   });
 });
