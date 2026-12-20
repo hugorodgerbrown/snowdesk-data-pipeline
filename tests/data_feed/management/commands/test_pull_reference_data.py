@@ -47,8 +47,10 @@ from apps.data_feed.feeds import (
     serialise_grid_point,
 )
 from apps.data_feed.management.commands.pull_reference_data import (
+    ALL_FEEDS,
     describe_item,
     item_key,
+    parse_feeds,
     place_label,
 )
 from apps.ingest.public import (
@@ -1229,3 +1231,105 @@ def test_grid_hours_are_described_and_keyed() -> None:
     item = {"grid_point": [46.5, 8.0], "forecast_on": "2026-12-18"}
     assert describe_item("grid-hourly")(item) == "46.5, 8.0 · run 2026-12-18"
     assert item_key(item) == ([46.5, 8.0], "2026-12-18", None)
+
+
+class _FeedsAsked(_ReplaySession):
+    """Answers from a capture and remembers every feed asked for (SNOW-1703)."""
+
+    def __init__(self, capture: dict[tuple[str, str | None], dict]) -> None:
+        """Hold the captured pages and an empty list of paths asked."""
+        super().__init__(capture)
+        self.asked: list[str] = []
+
+    def get(self, url: str, *, params: dict, **kwargs: Any) -> Any:
+        """Note the path, then serve the capture."""
+        self.asked.append(urlsplit(url).path)
+        return super().get(url, params=params, **kwargs)
+
+
+def test_parse_feeds() -> None:
+    """SNOW-1703: names come back in pull order; none means every feed."""
+    assert parse_feeds(None) == ALL_FEEDS
+    assert set(ALL_FEEDS) == set(FEEDS)
+    assert parse_feeds(" fronts,grid-hourly ") == ("grid-hourly", "fronts")
+    with pytest.raises(CommandError, match=r"Unknown feed\(s\): nope\. Choose from"):
+        parse_feeds("grid-hourly,nope")
+    with pytest.raises(CommandError, match="none given"):
+        parse_feeds(",")
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_feeds_pulls_only_the_named_feeds(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1703: only grid-hourly is asked for; every other key tallies zero."""
+    session = _FeedsAsked(_capture())
+    GridHourly.objects.all().delete()
+    _replay(monkeypatch, session)
+    output = _run("--feeds", "grid-hourly", "--commit")
+    assert set(session.asked) == {"/api/data/v2/grid-hourly/"}
+    assert GridHourly.objects.count() == 1
+    counts = _counts()
+    assert counts["grid-hourly_created"] == 1
+    assert counts["locations_unchanged"] == 0
+    assert counts["fronts_deleted"] == 0
+    assert "feeds: grid-hourly" in output
+    assert "grid hours:" in output
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_front_runs_alone_deletes_no_front(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1703: the markers without the fronts must not reconcile them away."""
+    _replay(monkeypatch, _ReplaySession(_capture()))
+    output = _run("--feeds", "front-runs", "--commit")
+    assert Front.objects.count() == 1
+    assert _counts()["fronts_deleted"] == 0
+    assert "grid hours:" not in output
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_read_only_run_prints_a_summary_not_its_rows(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1703: a preview prints one table of would-be counts, no countdown."""
+    capture = _capture()
+    GridHourly.objects.all().delete()
+    _replay(monkeypatch, _ReplaySession(capture))
+    output = _run("--feeds", "grid-hourly,fronts")
+    assert "remaining" not in output
+    assert "item(s)" not in output
+    assert "Summary (would be; nothing written)" in output
+    rows = {line.split()[0]: line.split()[1:] for line in output.splitlines()}
+    assert rows["feed"][:3] == ["created", "updated", "deleted"]
+    # grid-hourly: 1 created, 0 updated, no deleted outcome.
+    assert rows["grid-hourly"][:3] == ["1", "0", "-"]
+    assert "locations" not in rows
+    assert not GridHourly.objects.exists()
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_read_only_run_at_verbosity_2_lists_its_rows(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1703: --verbosity 2 brings a preview's per-item lines back."""
+    _replay(monkeypatch, _ReplaySession(_capture()))
+    output = _run("--feeds", "grid-hourly", "--verbosity", "2")
+    assert "1 grid-hourly item(s) remaining" in output
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_commit_run_prints_its_rows_and_the_summary(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1703: the countdown stays on a commit run, with the same table."""
+    _replay(monkeypatch, _ReplaySession(_capture()))
+    output = _run("--feeds", "grid-hourly", "--commit")
+    assert "1 grid-hourly item(s) remaining" in output
+    assert "Summary\n" in output
