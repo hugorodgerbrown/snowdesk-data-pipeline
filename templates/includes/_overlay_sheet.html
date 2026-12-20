@@ -129,10 +129,18 @@ Optional context:
                 nearest positioned frame instead of fixed to the viewport:
                 docked to the frame's foot on a phone, a 320px panel left
                 of the frame's roundel column at ``sm`` and up. For a map
-                that is not the whole screen: the staff weather map
-                (weather_site/_weather_map.html), where the panels are
-                roundel panels (no detents) and stay in the page while
-                closed. Ignored when ``static``.
+                that is not the whole screen: the weather map
+                (weather_site/_weather_map.html), where the Layers and Map
+                key panels are roundel panels (no ``side``, no detents) and
+                stay in the page while closed. With ``side="left"`` the
+                desktop panel docks top left of the frame instead
+                (``sm:left-2.5 sm:top-2.5``), as a selection does: the
+                weather map's point sheet (SNOW-1709). With ``detents``
+                the handle and ``data-detents`` render as in the fixed
+                layout; the caller binds them (storm_point.js binds the
+                point sheet's peek and full with sheet_detents_core.js's
+                rules, since map_sheet.js and map.css are the main map's).
+                Ignored when ``static``.
   body_template — A template rendered inside the sheet, with the caller's
                 context; default none, so the sheet is the empty shell the
                 JS callers fill. Only the weather map's panels pass one:
@@ -212,7 +220,7 @@ bug in a subtler form.
     data-overlay
     {% if data_testid %}data-testid="{{ data_testid }}"{% endif %}
     {% if within_frame and not static %}
-        class="absolute inset-x-0 bottom-0 z-[3] max-h-[75%] overflow-y-auto rounded-t-card border-t border-border bg-card px-4 pb-6 pt-4 shadow-glass sm:inset-x-auto sm:bottom-auto sm:top-2.5 sm:right-16 sm:w-80 sm:max-h-[calc(100%-1.25rem)] sm:rounded-card sm:border"
+        class="absolute inset-x-0 bottom-0 z-[3] max-h-[75%] overflow-y-auto rounded-t-card border-t border-border bg-card px-4 pb-6 pt-4 shadow-glass sm:inset-x-auto sm:bottom-auto sm:top-2.5 {% if side == 'left' %}sm:left-2.5 sm:right-auto{% else %}sm:right-16{% endif %} sm:w-80 sm:max-h-[calc(100%-1.25rem)] sm:rounded-card sm:border"
     {% else %}
         class="{% if static %}relative{% else %}fixed bottom-[var(--map-edge-inset-bottom)] left-[var(--map-edge-inset-left)] right-[var(--map-edge-inset-right)] z-[var(--z-popup)] max-h-[calc(100dvh-var(--map-edge-inset-top)-var(--map-edge-inset-bottom))]{% if scroll_body %} flex flex-col overflow-hidden{% else %} overflow-y-auto{% endif %}{% endif %} rounded-card border border-border bg-card px-4 pb-8 pt-4 shadow-glass sm:bottom-4 {% if side == 'left' %}sm:right-auto {% firstof width 'sm:w-[25rem]' %}{% else %}sm:left-auto sm:right-4 {% firstof width 'sm:w-96' %}{% endif %}"
     {% endif %}

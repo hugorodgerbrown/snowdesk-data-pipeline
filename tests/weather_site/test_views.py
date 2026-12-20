@@ -15,7 +15,9 @@ by ``?day=``, with the timeline off on one and no extra query per day.
 SNOW-1702: hours copied through the data feed, as staging's are, play the
 same timeline. SNOW-1707: production's form, /weather/ on the main host,
 for staff always and for anyone else behind the ``weather_page`` flag, with
-"Forecast from" and earlier runs kept for staff.
+"Forecast from" and earlier runs kept for staff. SNOW-1709: ``point.json``
+for a tapped dot, guarded as the other JSON is but not by coverage, its
+URL on the latest run's map only, and the point sheet rendered closed.
 """
 
 from __future__ import annotations
@@ -1594,3 +1596,253 @@ class TestPastDaysOnStaging:
         assert f'href="/weather/?run=2026-12-10&amp;day={day}"' in html
         assert html.count('data-testid="day-label-past"') == 3
         assert f'data-shown-day="{day}"' in html
+
+
+def _point_query(point: GridPoint | None = None) -> str:
+    """Return ``lon`` and ``lat`` for a grid point, as its dot carries them."""
+    point = point or GridPoint.objects.order_by("id").first()
+    assert point is not None
+    return f"lon={round(point.longitude, 4)}&lat={round(point.latitude, 4)}"
+
+
+@pytest.mark.django_db
+class TestPointJson:
+    """SNOW-1709: ``point.json``, staff or the flag; the latest run only."""
+
+    URL = "/point.json?run=2026-12-10"
+
+    @override_flag("weather_page", active=False)
+    def test_not_found_for_anyone_but_staff(self, stormy_run: None) -> None:
+        """A signed-out or non-staff reader gets not-found while the flag is off."""
+        url = f"{self.URL}&{_point_query()}"
+        assert Client(HTTP_HOST=HOST).get(url).status_code == 404
+        client = Client(HTTP_HOST=HOST)
+        client.force_login(AccountFactory.create().user)
+        assert client.get(url).status_code == 404
+
+    @override_flag("weather_page", active=True)
+    def test_a_reader_with_the_flag_gets_it(self, stormy_run: None) -> None:
+        """The flag on, a signed-out reader is served."""
+        url = f"{self.URL}&{_point_query()}"
+        assert Client(HTTP_HOST=HOST).get(url).status_code == 200
+
+    def test_staff_get_the_point_gzipped(self, staff: Client, stormy_run: None) -> None:
+        """200, JSON, gzipped, the point's hours aligned to its times."""
+        _hours_for_every_point()
+        point = GridPoint.objects.order_by("id").first()
+        assert point is not None
+        response = staff.get(
+            f"{self.URL}&{_point_query(point)}", HTTP_ACCEPT_ENCODING="gzip"
+        )
+        assert response.status_code == 200
+        assert response["Content-Type"] == "application/json"
+        assert response["Content-Encoding"] == "gzip"
+        payload = json.loads(gzip.decompress(response.content))
+        assert set(payload) == {
+            "lon",
+            "lat",
+            "elevation_m",
+            "times",
+            "temperature_c",
+            "freezing_level_m",
+            "wind_kmh",
+            "wind_from_deg",
+        }
+        assert payload["elevation_m"] == point.elevation_m
+        assert len(payload["times"]) == 7 * 24
+        assert payload["times"][0] == "2026-12-10T00:00:00+00:00"
+        # _hours_for_every_point writes snowfall alone.
+        assert payload["temperature_c"] is None
+
+    def test_served_on_a_run_too_few_points_hold_the_hours_of(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Coverage gates the timeline, not the point: its place, no hours."""
+        response = staff.get(f"{self.URL}&{_point_query()}")
+        assert response.status_code == 200
+        assert response.json()["times"] == []
+
+    def test_only_a_get(self, staff: Client, stormy_run: None) -> None:
+        """A POST is refused."""
+        assert staff.post(f"{self.URL}&{_point_query()}").status_code == 405
+
+    @pytest.mark.parametrize(
+        "query",
+        [
+            "",
+            "lon=8.0",
+            "lat=46.0",
+            "lon=east&lat=46.0",
+            "lon=nan&lat=46.0",
+            "lon=NaN&lat=46.0",
+            "lon=8e0&lat=46.0",
+            "lon=8.0&lat=inf",
+            "lon=200&lat=46.0",
+            "lon=8.0&lat=-91",
+            "lon=1.2345&lat=40.0",
+        ],
+    )
+    def test_a_bad_or_unknown_point_is_not_found(
+        self, staff: Client, stormy_run: None, query: str
+    ) -> None:
+        """Missing, not a number, out of range, or no grid point there: 404."""
+        assert staff.get(f"{self.URL}&{query}").status_code == 404
+
+    def test_a_run_is_required(self, staff: Client, stormy_run: None) -> None:
+        """No run: not-found."""
+        assert staff.get(f"/point.json?{_point_query()}").status_code == 404
+
+    def test_an_older_run_is_not_found(self, staff: Client, two_runs: None) -> None:
+        """An earlier forecast's point is not served, to staff either."""
+        query = _point_query()
+        assert staff.get(f"/point.json?run=2026-12-09&{query}").status_code == 404
+        assert staff.get(f"{self.URL}&{query}").status_code == 200
+
+    def test_point_url_on_the_host(self) -> None:
+        """point.json is at the weather host's root, beside hours.json."""
+        assert (
+            reverse("weather_point", urlconf="apps.weather_site.urls") == "/point.json"
+        )
+
+
+@pytest.mark.django_db
+class TestPointOnProductionPath:
+    """SNOW-1709: /weather/point.json on the main host, behind the flag."""
+
+    @pytest.fixture(autouse=True)
+    def _production(self, settings: Settings) -> None:
+        """The path form on, as config.settings.production has."""
+        settings.WEATHER_SITE_AT_PATH = True
+
+    @override_flag("weather_page", active=False)
+    def test_flag_off_readers_get_404(self, stormy_run: None) -> None:
+        """Signed out, the flag off: not found."""
+        url = f"/weather/point.json?run=2026-12-10&{_point_query()}"
+        assert _reader(signed_in=False).get(url).status_code == 404
+
+    @override_flag("weather_page", active=True)
+    def test_flag_on_readers_get_it(self, stormy_run: None) -> None:
+        """Signed out, the flag on: served under /weather/."""
+        url = f"/weather/point.json?run=2026-12-10&{_point_query()}"
+        assert _reader(signed_in=False).get(url).status_code == 200
+
+    @override_flag("weather_page", active=True)
+    def test_the_page_carries_the_url_without_a_timeline(
+        self, stormy_run: None
+    ) -> None:
+        """Too few points hold the hours: no timeline, the point URL all the same."""
+        html = _reader(signed_in=False).get("/weather/").content.decode()
+        _days_only(html)
+        root = _tag(html, r"<div[^>]*data-storm-map(?=[\s>])[^>]*>")
+        assert 'data-point-url="/weather/point.json?run=2026-12-10"' in root
+
+    @override_flag("weather_page", active=False)
+    def test_an_older_runs_page_has_no_point_url(
+        self, main_staff: Client, two_runs: None
+    ) -> None:
+        """Staff reading an earlier run: the sheet fetches nothing."""
+        older = main_staff.get("/weather/?run=2026-12-09").content.decode()
+        assert 'data-point-url=""' in _tag(
+            older, r"<div[^>]*data-storm-map(?=[\s>])[^>]*>"
+        )
+        latest = main_staff.get("/weather/?run=2026-12-10").content.decode()
+        assert 'data-point-url="/weather/point.json?run=2026-12-10"' in latest
+
+
+@pytest.mark.django_db
+class TestPointSheet:
+    """SNOW-1709: the point sheet, closed in the page until a dot is tapped."""
+
+    ROWS = (
+        "Location",
+        "Elevation",
+        "Snowfall",
+        "Wind @ 3,000 m",
+        "Temperature",
+        "Freezing level",
+    )
+
+    def test_the_sheet_renders_closed_and_docked_left(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """An object sheet in the map's frame: left on a desktop, peek and full."""
+        html = staff.get("/").content.decode()
+        sheet = _tag(html, r'<div\s[^>]*id="storm-point-sheet"[^>]*>')
+        assert re.search(r"\shidden(\s|>|$)", sheet)
+        assert "absolute" in sheet and "fixed" not in sheet
+        assert "sm:left-2.5 sm:right-auto" in sheet
+        assert "sm:right-16" not in sheet
+        assert 'data-sheet-side="left"' in sheet
+        assert 'data-detents="peek,full"' in sheet
+        assert 'data-detent-initial="full"' in sheet
+        assert 'data-testid="storm-point-sheet"' in sheet
+        # Inside the map's root, so the leader and the frame hold it.
+        assert html.index('data-testid="storm-map"') < html.index(sheet)
+        body = html[html.index(sheet) :]
+        assert body.index("data-sheet-handle") < body.index("data-storm-point-heading")
+        assert 'id="storm-point-title"' in body
+        assert 'data-action="storm-point-close"' in body
+
+    def test_six_rows_in_order_all_hidden(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Location first, Freezing level last; none shown until filled."""
+        html = staff.get("/").content.decode()
+        rows = html[html.index('data-testid="storm-point-rows"') :]
+        rows = rows[: rows.index("</dl>")]
+        keys = re.findall(r'data-storm-point-row="(\w+)"', rows)
+        assert keys == [
+            "location",
+            "elevation",
+            "snowfall",
+            "wind",
+            "temperature",
+            "freezing",
+        ]
+        labels = [
+            html_module.unescape(label)
+            for label in re.findall(r"<dt[^>]*>(.*?)</dt>", rows)
+        ]
+        assert labels == list(self.ROWS)
+        tags = re.findall(r"<div[^>]*data-storm-point-row[^>]*>", rows)
+        assert all(re.search(r"\shidden(\s|>|$)", tag) for tag in tags)
+
+    def test_the_strings_template(self, staff: Client, stormy_run: None) -> None:
+        """Every format, the compass and each shown day's label, past days too."""
+        html = staff.get("/").content.decode()
+        start = html.index('<template id="storm-point-strings">')
+        strings = html[start : html.index("</template>", start)]
+        found = dict(re.findall(r'data-string="([\w-]+)">\s*(.*?)\s*</span>', strings))
+        assert html_module.unescape(found["hour"]) == "%(day)s, %(hour)s UTC"
+        assert html_module.unescape(found["snowfall"]) == "%(cm)s cm / 24 h"
+        assert html_module.unescape(found["wind"]) == "%(direction)s %(kmh)s km/h"
+        assert html_module.unescape(found["temperature"]) == "%(value)s °C"
+        assert [found[f"compass-{n}"] for n in (0, 4, 8, 13)] == [
+            "N",
+            "E",
+            "S",
+            "WNW",
+        ]
+        assert found["day-2026-12-11"] == "Fri 11 Dec"
+
+    def test_the_scripts_follow_the_map(self, staff: Client, stormy_run: None) -> None:
+        """The sheet's scripts load after storm_map.js, which they read."""
+        html = staff.get("/").content.decode()
+        order = [
+            html.index(f"js/{name}")
+            for name in (
+                "storm_map.js",
+                "i18n_strings.js",
+                "sheet_detents_core.js",
+                "route_leader_core.js",
+                "storm_point.js",
+                "sheet_leader.js",
+            )
+        ]
+        assert order == sorted(order)
+
+    def test_no_sheet_without_a_run(self, staff: Client) -> None:
+        """No forecast yet: no map, so no sheet and no script."""
+        html = staff.get("/").content.decode()
+        assert "storm-point-sheet" not in html
+        assert "js/storm_point.js" not in html

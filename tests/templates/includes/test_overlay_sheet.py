@@ -23,6 +23,9 @@ Covers:
     scroll region.
   - ``static=True`` ignores ``scroll_body`` entirely (component-library
     demo shape — no positioning classes of any kind).
+  - SNOW-1709: ``within_frame`` with ``side="left"`` docks the panel top
+    left of the frame, with its detents and handle; without ``side`` the
+    weather map's roundel panels render the classes they always have.
 """
 
 from __future__ import annotations
@@ -213,3 +216,55 @@ class TestDetents:
         assert "data-sheet-handle" in html
         assert "flex flex-col overflow-hidden" in html
         assert "overflow-y-auto" not in html
+
+
+# The within_frame panel's classes before SNOW-1709: the weather map's Layers
+# and Map key panels render exactly these.
+WITHIN_FRAME_CLASSES = (
+    "absolute inset-x-0 bottom-0 z-[3] max-h-[75%] overflow-y-auto rounded-t-card "
+    "border-t border-border bg-card px-4 pb-6 pt-4 shadow-glass sm:inset-x-auto "
+    "sm:bottom-auto sm:top-2.5 sm:right-16 sm:w-80 sm:max-h-[calc(100%-1.25rem)] "
+    "sm:rounded-card sm:border"
+)
+
+
+def _class_of(html: str) -> str:
+    """Return the sheet's class attribute, its whitespace collapsed."""
+    start = html.index('class="') + len('class="')
+    return " ".join(html[start : html.index('"', start)].split())
+
+
+class TestWithinFrame:
+    """The weather map's sheets, inside its frame (SNOW-1709)."""
+
+    def test_a_roundel_panel_is_unchanged(self) -> None:
+        """No side: the right-hand panel beside the roundels, no detents."""
+        html = render(
+            {"id": "storm-panel-key", "aria_label": "Map key", "within_frame": True}
+        )
+        assert _class_of(html) == WITHIN_FRAME_CLASSES
+        assert "data-sheet-side" not in html
+        assert "data-sheet-handle" not in html
+        assert "data-detents" not in html
+
+    def test_side_left_docks_top_left(self) -> None:
+        """The point sheet: top left of the frame from sm, the phone's foot below."""
+        html = render(
+            {
+                "id": "storm-point-sheet",
+                "aria_label": "Weather at this point",
+                "within_frame": True,
+                "side": "left",
+                "detents": "peek,full",
+                "initial": "full",
+            }
+        )
+        classes = _class_of(html)
+        assert classes == WITHIN_FRAME_CLASSES.replace(
+            "sm:right-16", "sm:left-2.5 sm:right-auto"
+        )
+        assert "fixed" not in classes
+        assert 'data-sheet-side="left"' in html
+        assert 'data-detents="peek,full"' in html
+        assert 'data-detent-initial="full"' in html
+        assert "data-sheet-handle" in html

@@ -58,6 +58,20 @@ rain ring (SNOW-1697), the snow alert mark and the climate bands, one item
 a row, and with the timeline the air-change wash's warmer and colder rows.
 No fronts: Hugo took them off the page, 20 Dec 2026, after PR 1998's study.
 
+## The point sheet (SNOW-1709)
+
+A tap on a dot opens #storm-point-sheet, an object sheet (rule 6) on
+includes/_overlay_sheet.html: within the map's frame, docked top left on a
+desktop (side="left"), sliding up from the foot on a phone with peek and
+full detents, opening at full. Its body is _point_sheet.html: a heading
+for the time the map shows and six rows. static/js/storm_point.js opens
+and fills it, fetching data-point-url (point.json for this run, plus the
+dot's &lon=&lat=) once per point; the URL is empty on an older run, where
+the sheet shows only what the dot carries (Location, Snowfall). While it
+is open storm_map.js lights the dot and fades the rest, and
+sheet_leader.js joins the sheet to the dot with a line. The pointer is a
+hand over a dot.
+
 ## The timeline bar
 
 Under the map, covering none of it (Hugo, 20 Dec 2026, mockup v8), one
@@ -91,7 +105,7 @@ wind_arrows}), map_layers ({dots, bounds, past}), map_borders,
 map_climate_bands, climate_key (map_layers.ClimateKey), map_style_url,
 page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
 (each day's "D j M" label by ISO date), timeline_last, timeline_hour,
-timeline_past, wind_url, air_url, and beyond_switzerland_context's keys.
+timeline_past, wind_url, air_url, point_url, and beyond_switzerland_context's keys.
 {% endcomment %}
 {% load i18n weather_tags %}
 <div
@@ -101,6 +115,7 @@ timeline_past, wind_url, air_url, and beyond_switzerland_context's keys.
     data-storm-map
     data-style-url="{{ map_style_url }}"
     data-shown-day="{{ map_day|date:'Y-m-d' }}"
+    data-point-url="{{ point_url }}"
     data-testid="storm-map"
     {% include "explorer/partials/_beyond_switzerland_attrs.html" %}
 >
@@ -190,6 +205,9 @@ timeline_past, wind_url, air_url, and beyond_switzerland_context's keys.
     {% include "includes/_overlay_sheet.html" with id="storm-panel-layers" aria_label=layers_title within_frame=True body_template="weather_site/_layers_panel.html" data_testid="storm-map-settings" %}
     {% trans "Close map key" as key_close %}
     {% include "includes/_overlay_sheet.html" with id="storm-panel-key" aria_label=key_title within_frame=True body_template="weather_site/_key_panel.html" data_testid="map-key-reveal" %}
+    {# The point sheet (SNOW-1709): an object sheet, docked top left on a desktop, peek and full on a phone. Rendered closed; storm_point.js opens it. #}
+    {% trans "Weather at this point" as point_title %}
+    {% include "includes/_overlay_sheet.html" with id="storm-point-sheet" aria_label=point_title within_frame=True side="left" detents="peek,full" initial="full" body_template="weather_site/_point_sheet.html" data_testid="storm-point-sheet" %}
 </div>
 {# The timeline bar (Hugo, 20 Dec 2026): Play, the position, the track and the day markers in one bar under the map, covering none of it (Hugo, 20 Dec 2026, mockup v8). #}
 {% trans "Play" as play %}

@@ -73,7 +73,7 @@ logger = logging.getLogger(__name__)
 
 # SNOW-1702: the most GridHourly rows one page holds, unless the
 # FEED_GRID_HOURLY_MAX_LIMIT setting says otherwise. A row is a week of
-# hours in seven series, about 10 KB of JSON, so a page is held well under
+# hours in eight series, about 11 KB of JSON, so a page is held well under
 # the shared ceiling.
 GRID_HOURLY_MAX_LIMIT = 50
 
