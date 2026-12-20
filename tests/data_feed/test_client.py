@@ -196,6 +196,37 @@ class TestWalk:
             list(_client(_PageDown([_token()], [])).pages("weather"))
 
 
+class TestCount:
+    """FeedClient.count (SNOW-1706): one one-row page for the feed's count."""
+
+    def test_reads_the_count_from_one_one_row_page(self) -> None:
+        """limit=1 and the window go out; the first page's count comes back."""
+        session = _Session([_token()], [_page([1], "c1", count=420)])
+        count = _client(session).count(
+            "weather", day_from="2026-12-06", day_to="2026-12-20"
+        )
+        assert count == 420
+        (_token_call, page_call) = session.calls
+        assert page_call[1] == f"{BASE}weather/"
+        assert page_call[2]["params"] == {
+            "limit": "1",
+            "from": "2026-12-06",
+            "to": "2026-12-20",
+        }
+
+    def test_a_whole_feed_sends_no_window(self) -> None:
+        """No days: only limit=1."""
+        session = _Session([_token()], [_page([], count=0)])
+        assert _client(session).count("locations") == 0
+        assert session.calls[1][2]["params"] == {"limit": "1"}
+
+    def test_a_page_without_a_count_is_a_feed_error(self) -> None:
+        """A page that carries no count cannot be counted."""
+        session = _Session([_token()], [_page([1])])
+        with pytest.raises(FeedError, match="carried no count"):
+            _client(session).count("locations")
+
+
 class TestMintedToken:
     """FeedClient with a token from mint_feed_token (SNOW-1254)."""
 

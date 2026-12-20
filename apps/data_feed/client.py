@@ -262,6 +262,41 @@ class FeedClient:
             return body
         raise FeedError(f"GET {url} refused the token twice")  # pragma: no cover
 
+    def count(
+        self,
+        feed: str,
+        *,
+        day_from: str | None = None,
+        day_to: str | None = None,
+    ) -> int:
+        """Return how many rows ``feed`` serves, from one one-row page (SNOW-1706).
+
+        The first page of any walk carries ``count``; asking for one row
+        reads it without walking the feed.
+
+        Args:
+            feed: The feed's name.
+            day_from: Only rows whose day is on or after this ISO date.
+            day_to: Only rows whose day is on or before this ISO date.
+
+        Returns:
+            The rows the whole walk would return.
+
+        Raises:
+            FeedError: The page could not be read, or carried no count.
+
+        """
+        params: dict[str, str] = {"limit": "1"}
+        if day_from:
+            params["from"] = day_from
+        if day_to:
+            params["to"] = day_to
+        url = f"{self.base_url}{feed}/"
+        count = self._get(url, params).get("count")
+        if not isinstance(count, int):
+            raise FeedError(f"GET {url} carried no count")
+        return count
+
     def pages(
         self,
         feed: str,

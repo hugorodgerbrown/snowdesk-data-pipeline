@@ -2005,10 +2005,12 @@ longer has for a run it served is removed. Since SNOW-1702 it also pulls
 each grid point's latest hours (`grid-hourly`, after the records), so the
 staff weather page's timeline plays on staging; a point's row is replaced
 only by the same or a newer run. `--feeds` (SNOW-1703) pulls only the
-feeds it names; a preview prints only a summary table, by feed.
+feeds it names. A preview (SNOW-1706) only counts, in seconds: per
+feed, the rows production serves (one one-row page) against the rows held
+here (`queryset.count()`). It reads and writes no row.
 
 ```bash
-uv run python manage.py pull_reference_data                          # preview
+uv run python manage.py pull_reference_data                          # preview: counts
 uv run python manage.py pull_reference_data --commit                 # estate + last 14 days
 uv run python manage.py pull_reference_data --golden-week --commit   # estate + 9–15 Feb 2026
 uv run python manage.py pull_reference_data --feeds grid-hourly      # preview the grid hours
