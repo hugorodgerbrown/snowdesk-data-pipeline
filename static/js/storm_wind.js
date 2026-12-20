@@ -872,8 +872,9 @@
       else if (typeof query.addListener === 'function') query.addListener(apply);
     }
 
-    // The template renders the switch off; a browser restoring a form
-    // state may have it on, so honour what it shows.
+    // The template renders the switch as the admin's Wind default sets it
+    // (SNOW-1713; off unless staff turn it on), and a browser restoring a
+    // form state may have changed it, so honour what it shows.
     if (toggle.checked) setOn(true);
 
     return {

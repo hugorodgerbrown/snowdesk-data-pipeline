@@ -49,7 +49,7 @@ from apps.bulletins.services.render_model import (
     build_render_model,
     danger_levels_column,
 )
-from apps.core.models import CommandRun, Lease, RequestLog
+from apps.core.models import CommandRun, Lease, RequestLog, TunableValue
 from apps.downloads.models import DownloadArea
 from apps.favourites.models import Favourite
 from apps.feedback.models import FeedbackMessage
@@ -835,6 +835,19 @@ class LeaseFactory(factory.django.DjangoModelFactory[Lease]):
     expires_at = factory.LazyFunction(
         lambda: django_timezone.now() + datetime.timedelta(seconds=30)
     )
+
+
+class TunableValueFactory(factory.django.DjangoModelFactory[TunableValue]):
+    """Factory for TunableValue instances — an override of the weather map's Map slider."""
+
+    class Meta:
+        """Factory metadata."""
+
+        model = TunableValue
+        django_get_or_create = ("key",)
+
+    key = "weather.map.fade"
+    value = 75
 
 
 class RequestLogFactory(factory.django.DjangoModelFactory[RequestLog]):

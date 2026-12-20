@@ -80,7 +80,9 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
                  ``CommandRun`` plus ``RegisteredCommand``, the base class
                  every project command inherits (SNOW-1189); ``Lease``, the
                  database lease behind run_command's one-at-a-time guard and
-                 the outside-call slot lock (SNOW-1490)
+                 the outside-call slot lock (SNOW-1490); tunables, the
+                 defaults staff change on the admin's "Defaults" page
+                 (``apps.core.tunables``, ``TunableValue``; SNOW-1713)
   locations/     Location — the domain primitive every place reaches (SNOW-700):
                  a resort's village, mid-station and peak, a favourite, an
                  observation, a region centroid. A curated place is simply a

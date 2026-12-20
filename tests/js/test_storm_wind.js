@@ -216,6 +216,15 @@ describe('storm_wind', () => {
     expect(canvas().hidden).toBe(true);
   });
 
+  it('starts on when the admin default renders the switch on (SNOW-1713)', async () => {
+    toggle().checked = true;
+    const started = wind.init(document);
+    await flush();
+    expect(started.state()).toMatchObject({ on: true, looping: true, any: true });
+    expect(windFetches()).toHaveLength(1);
+    expect(canvas().hidden).toBe(false);
+  });
+
   it('fetches once when turned on and moves particles', async () => {
     flip(true);
     await flush();

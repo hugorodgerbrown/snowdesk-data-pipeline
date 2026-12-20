@@ -48,6 +48,7 @@ from tests.factories import (
     FrontFactory,
     GridHourlyFactory,
     MicroRegionFactory,
+    TunableValueFactory,
     UserFactory,
 )
 from tests.weather_site.conftest import (
@@ -541,10 +542,73 @@ class TestPage:
             )
             assert readout is not None and readout.group(1) == f"{default} %"
             assert "data-storm-readout" in readout.group(0)
-            assert (
-                f'<datalist id="{ident}-default"><option value="{default}"></option>'
-                in html
+            assert re.search(
+                rf'<datalist id="{ident}-default">\s*<option value="{default}"></option>',
+                html,
             )
+
+    def test_the_layers_panel_follows_the_admin_defaults(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Each switch, slider, tick and readout renders the saved override (SNOW-1713)."""
+        _hours_for_every_point()
+        for key, value in (
+            ("eaws", False),
+            ("alpine", False),
+            ("wind", True),
+            ("air", False),
+            ("wind_strength", 30),
+            ("regions", 50),
+            ("fade", 80),
+        ):
+            TunableValueFactory.create(key=f"weather.map.{key}", value=value)
+        html = staff.get("/").content.decode()
+        for ident, on in (
+            ("storm-layer-eaws", False),
+            ("storm-layer-alpine", False),
+            ("storm-wind-switch", True),
+            ("storm-layer-air", False),
+        ):
+            switch = _tag(html, rf"<input\s[^>]*id=\"{ident}\"[^>]*>")
+            assert bool(re.search(r"\schecked\s", switch)) is on, ident
+        for ident, shown in (
+            ("storm-wind-strength", "30"),
+            ("storm-map-regions", "50"),
+            ("storm-map-fade", "80"),
+        ):
+            slider = _tag(html, rf"<input\s[^>]*id=\"{ident}\"[^>]*>")
+            assert f'value="{shown}"' in slider
+            assert re.search(
+                rf'<datalist id="{ident}-default">\s*<option value="{shown}"></option>',
+                html,
+            )
+            readout = re.search(
+                rf"<output[^>]*for=\"{ident}\"[^>]*>([^<]*)</output>", html
+            )
+            assert readout is not None and readout.group(1) == f"{shown} %"
+
+    def test_the_layers_panel_keeps_the_code_defaults_with_no_override(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """No override: EAWS, Alpine and air on, Wind off (SNOW-1713)."""
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        for ident, on in (
+            ("storm-layer-eaws", True),
+            ("storm-layer-alpine", True),
+            ("storm-wind-switch", False),
+            ("storm-layer-air", True),
+        ):
+            switch = _tag(html, rf"<input\s[^>]*id=\"{ident}\"[^>]*>")
+            assert bool(re.search(r"\schecked\s", switch)) is on, ident
+
+    def test_the_layers_panel_has_a_reset_button(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Reset is a secondary button storm_panels.js hooks (SNOW-1713)."""
+        html = staff.get("/").content.decode()
+        button = _tag(html, r"<button\s[^>]*data-action=\"storm-layers-reset\"[^>]*>")
+        assert 'type="button"' in button
 
     def test_the_wind_slider_starts_disabled_at_half(
         self, staff: Client, stormy_run: None

@@ -8,10 +8,12 @@
  *   - opening one panel closes the other;
  *   - the × and Escape close it and give focus back to its roundel;
  *   - a slider's readout follows a move, and a value set while the panel
- *     was closed shows when it opens.
+ *     was closed shows when it opens;
+ *   - Reset (SNOW-1713) clears the saved Layers choices, under the keys
+ *     storm_map.js and storm_wind.js export, and reloads.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/storm_panels.js';
 
@@ -93,5 +95,43 @@ describe('storm_panels', () => {
     document.getElementById('storm-map-fade').value = '80';
     pair('layers').toggle.click();
     expect(document.querySelector('[data-storm-readout]').textContent).toBe('80 %');
+  });
+
+  describe('Reset', () => {
+    const MAP = { LAYERS_KEY: 'map-layers', FADE_KEY: 'map-fade', REGIONS_KEY: 'map-regions' };
+    const WIND = { STRENGTH_KEY: 'wind-strength' };
+
+    beforeEach(() => {
+      ['map-layers', 'map-fade', 'map-regions', 'wind-strength', 'other'].forEach((key) => {
+        localStorage.setItem(key, '1');
+      });
+    });
+
+    afterEach(() => {
+      delete self.pwaStormMapCore;
+      delete self.pwaStormWind;
+      localStorage.clear();
+    });
+
+    it("clears the map's and the wind's saved choices, then reloads", () => {
+      self.pwaStormMapCore = MAP;
+      self.pwaStormWind = WIND;
+      const reload = vi.fn();
+      self.pwaStormPanels.reset(reload);
+      ['map-layers', 'map-fade', 'map-regions', 'wind-strength'].forEach((key) => {
+        expect(localStorage.getItem(key)).toBeNull();
+      });
+      expect(localStorage.getItem('other')).toBe('1');
+      expect(reload).toHaveBeenCalledOnce();
+    });
+
+    it('clears only what the loaded modules keep', () => {
+      self.pwaStormMapCore = MAP;
+      const reload = vi.fn();
+      self.pwaStormPanels.reset(reload);
+      expect(localStorage.getItem('map-fade')).toBeNull();
+      expect(localStorage.getItem('wind-strength')).toBe('1');
+      expect(reload).toHaveBeenCalledOnce();
+    });
   });
 });

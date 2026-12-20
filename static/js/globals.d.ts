@@ -689,6 +689,8 @@ interface Window {
     open(doc: Document, toggle: Element): void;
     closeAll(doc: Document, refocus: boolean): void;
     syncReadouts(doc: Document, root: ParentNode): void;
+    /** SNOW-1713: clear the saved Layers choices, then call reload. */
+    reset(reload: () => void): void;
   };
   /** static/js/storm_phone_tabs.js — the weather page's Map / Forecast tabs on a phone. */
   pwaStormPhoneTabs: {

@@ -29,6 +29,12 @@
  *                                       `hidden` while closed.
  *   [data-action="storm-panel-close"]   a close button inside a panel.
  *   output[data-storm-readout][for]     a slider's value, "<n> %".
+ *   [data-action="storm-layers-reset"]  the Layers panel's Reset button.
+ *
+ * Reset (SNOW-1713) clears this device's saved Layers choices, under the
+ * keys storm_map.js and storm_wind.js export, and reloads the page. The
+ * page then renders the current defaults (set by staff on the admin's
+ * Defaults page) and every module applies them through its usual path.
  */
 
 (function () {
@@ -92,6 +98,30 @@
   }
 
   /**
+   * Clear this device's saved Layers choices, then reload.
+   *
+   * The keys come from the modules that keep them, so they cannot drift;
+   * a module the page did not load has nothing to clear.
+   *
+   * @param {function(): void} reload  reloads the page.
+   */
+  function reset(reload) {
+    var map = self.pwaStormMapCore;
+    var wind = self.pwaStormWind;
+    /** @type {string[]} */
+    var keys = [];
+    if (map) keys.push(map.LAYERS_KEY, map.FADE_KEY, map.REGIONS_KEY);
+    if (wind) keys.push(wind.STRENGTH_KEY);
+    keys.forEach(function (key) {
+      try {
+        self.localStorage.removeItem(key);
+      } catch (error) {
+        // Storage off: nothing was kept.
+      }
+    });
+    reload();
+  }
+  /**
    * Open one panel, closing any other.
    *
    * @param {Document} doc
@@ -126,6 +156,12 @@
       }
       if (target.closest('[data-action="storm-panel-close"]')) {
         closeAll(doc, true);
+        return;
+      }
+      if (target.closest('[data-action="storm-layers-reset"]')) {
+        reset(function () {
+          self.location.reload();
+        });
       }
     });
     doc.addEventListener('keydown', function (event) {
@@ -139,7 +175,7 @@
     });
   }
 
-  self.pwaStormPanels = Object.freeze({ init: init, open: open, closeAll: closeAll, syncReadouts: syncReadouts });
+  self.pwaStormPanels = Object.freeze({ init: init, open: open, closeAll: closeAll, syncReadouts: syncReadouts, reset: reset });
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {

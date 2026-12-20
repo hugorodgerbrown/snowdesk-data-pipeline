@@ -76,7 +76,9 @@ from django.utils.formats import date_format
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
+from apps.core import tunables
 from apps.public.map_shared import beyond_switzerland_context
+from apps.weather_site import tunables as weather_tunables
 from apps.weather_site.services import map_layers, narrative, snowfall
 from apps.weather_site.services.air import air_body
 from apps.weather_site.services.hours import hours_body, is_covered
@@ -248,7 +250,9 @@ def _map_context(
         and ``air_url``, the air-change wash's (SNOW-1708), both empty
         unless the timeline is shown; and ``point_url``, the point
         sheet's JSON for this run (SNOW-1709), without its ``lon`` and
-        ``lat``, empty unless ``newest``.
+        ``lat``, empty unless ``newest``; and ``layer_defaults``, the
+        Layers panel's switch and slider defaults, set in the admin
+        (SNOW-1713).
 
     """
     shown_days = story.shown_days
@@ -277,6 +281,7 @@ def _map_context(
             "grid": map_layers.GRID_BOX,
             "past": [each.isoformat() for each in story.past],
         },
+        "layer_defaults": tunables.values(weather_tunables.PREFIX),
         "map_borders": map_layers.borders(),
         "map_climate_bands": map_layers.climate_bands(),
         "climate_key": map_layers.CLIMATE_KEY,

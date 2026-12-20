@@ -1,0 +1,73 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% comment %}
+templates/admin/core/tunablevalue/defaults.html — the admin's "Defaults" page (SNOW-1713).
+
+Rendered by apps.core.admin.TunableValueAdmin.changelist_view. One table per
+group of tunables (apps.core.tunables), each row with its label, description,
+code default, limits, the value to use and a "Use code default" box. Plain
+Django admin markup and classes, as the rest of the admin.
+
+Context: form (DefaultsForm), groups (DefaultsForm.rows()), and the admin's.
+{% endcomment %}
+
+{% block breadcrumbs %}
+    <div class="breadcrumbs">
+        <a href="{% url 'admin:index' %}">{% translate "Home" %}</a>
+        &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+        &rsaquo; {{ title }}
+    </div>
+{% endblock %}
+
+{% block content %}
+    <div id="content-main">
+        <p>
+            Each value applies from the next page load, for every reader who has not made their own choice. A value left
+            on its code default follows the code.
+        </p>
+        <form method="post" novalidate data-testid="tunable-defaults">
+            {% csrf_token %}
+            {% if form.non_field_errors %}{{ form.non_field_errors }}{% endif %}
+            {% for group in groups %}
+                <div class="module">
+                    <table>
+                        <caption>{{ group.group }}</caption>
+                        <thead>
+                            <tr>
+                                <th scope="col">Setting</th>
+                                <th scope="col">Code default</th>
+                                <th scope="col">Limits</th>
+                                <th scope="col">Value</th>
+                                <th scope="col">Use code default</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in group.rows %}
+                                <tr data-tunable="{{ row.tunable.key }}">
+                                    <td>
+                                        <label for="{{ row.field.id_for_label }}"><strong
+                                            >{{ row.tunable.label }}</strong></label>
+                                        <div class="help">{{ row.tunable.description }}</div>
+                                        <div class="help"><code>{{ row.tunable.key }}</code></div>
+                                    </td>
+                                    <td>{{ row.default }}</td>
+                                    <td>{{ row.tunable.limits }}</td>
+                                    <td>
+                                        {{ row.field.errors }}
+                                        {{ row.field }}
+                                    </td>
+                                    <td>{{ row.use_default }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% empty %}
+                <p>No tunable values are declared.</p>
+            {% endfor %}
+            <div class="submit-row">
+                <input type="submit" value="{% translate 'Save' %}" class="default">
+            </div>
+        </form>
+    </div>
+{% endblock %}
