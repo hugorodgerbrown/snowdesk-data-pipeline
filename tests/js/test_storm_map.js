@@ -30,7 +30,12 @@
  *     style reload replays no hour, and a forecast day after it stays
  *     daily until the next showHour;
  *   - the "Show" switches (Hugo, 20 Dec 2026) hide and show their groups' layers,
- *     keep the choice in localStorage and set it again after a style reload.
+ *     keep the choice in localStorage and set it again after a style reload;
+ *   - SNOW-1709: selectPoint draws the tapped dot on the selected layer,
+ *     ringed in text-1, fades every dot and ring layer to SELECTION_FADE
+ *     and restores them on null, with no camera call, and through a style
+ *     reload; hourDots hands back the hour showHour drew; the projection
+ *     window.pwaMapProjection projects and follows move and resize.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -150,12 +155,13 @@ describe('storm_map', () => {
       'storm-rain-ring',
       'storm-dots-hour',
       'storm-rain-ring-hour',
+      'storm-point-selected',
       'storm-climate-label',
     ]);
     expect(map.getLayoutProperty('storm-border', 'visibility')).toBeUndefined(); // always drawn
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(10); // added once, with the fade
+    expect(map.layers).toHaveLength(11); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -646,6 +652,78 @@ describe('storm_map', () => {
         expect(stops[index * 2 + 1]).toBeGreaterThan(core.DOT.dryRadius[index]);
       });
       expect(core.ringFilter(DAYS[0])).toEqual(dayRing(DAYS[0]));
+    });
+  });
+
+  describe('a selected dot (SNOW-1709)', () => {
+    const FEATURE = {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [8, 46.5] },
+      properties: { band: 'snow-3', cm: 12 },
+    };
+
+    it('lights the tapped dot and fades the rest, then restores them', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      const before = layer(map, 'storm-dots').paint['circle-opacity'];
+      core.selectPoint(map, FEATURE);
+      expect(map.sources['storm-point-selected'].data.features).toEqual([FEATURE]);
+      const selected = layer(map, 'storm-point-selected');
+      expect(selected.paint['circle-stroke-color']).toBe(core.selectedPaint({ 'text-1': '#1a1916' })['circle-stroke-color']);
+      expect(selected.paint['circle-opacity']).toBe(1);
+      for (const id of ['storm-dots', 'storm-dots-hour']) {
+        expect(layer(map, id).paint['circle-opacity']).toEqual(['*', core.SELECTION_FADE, before]);
+        expect(layer(map, id).paint['circle-stroke-opacity']).toBe(core.SELECTION_FADE);
+      }
+      expect(layer(map, 'storm-rain-ring').paint['circle-stroke-opacity']).toBeCloseTo(
+        core.RING.opacity * core.SELECTION_FADE,
+      );
+      core.selectPoint(map, null);
+      expect(map.sources['storm-point-selected'].data.features).toEqual([]);
+      expect(layer(map, 'storm-dots').paint['circle-opacity']).toEqual(before);
+      expect(layer(map, 'storm-dots-hour').paint['circle-stroke-opacity']).toBe(1);
+      expect(layer(map, 'storm-rain-ring-hour').paint['circle-stroke-opacity']).toBe(core.RING.opacity);
+      expect(map.camera).toEqual([]);
+    });
+
+    it('keeps the selection through a style reload', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      core.selectPoint(map, FEATURE);
+      map.reloadStyle();
+      expect(map.sources['storm-point-selected'].data.features).toEqual([FEATURE]);
+      expect(layer(map, 'storm-dots').paint['circle-stroke-opacity']).toBe(core.SELECTION_FADE);
+    });
+
+    it('records a selection made before the style is in', () => {
+      const map = core.init(document);
+      core.selectPoint(map, FEATURE);
+      map.fire('style.load');
+      expect(map.sources['storm-point-selected'].data.features).toEqual([FEATURE]);
+    });
+
+    it('hands back the hour showHour drew, and none in daily mode', () => {
+      const map = core.init(document);
+      map.fire('style.load');
+      expect(core.hourDots(map)).toBeNull();
+      const hour = { type: 'FeatureCollection', features: [FEATURE] };
+      core.showHour(map, hour);
+      expect(core.hourDots(map)).toBe(hour);
+    });
+
+    it('publishes the projection the leader line reads', () => {
+      const map = core.init(document);
+      const projection = window.pwaMapProjection;
+      expect(projection.project([8, 46.5])).toEqual(map.project([8, 46.5]));
+      expect(projection.project(null)).toBeNull();
+      const moved = vi.fn();
+      const unbind = projection.onChange(moved);
+      map.fire('move');
+      map.fire('resize');
+      expect(moved).toHaveBeenCalledTimes(2);
+      unbind();
+      map.fire('move');
+      expect(moved).toHaveBeenCalledTimes(2);
     });
   });
 });

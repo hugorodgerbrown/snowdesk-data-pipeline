@@ -26,7 +26,8 @@
  * borders, always drawn; the air-change wash (SNOW-1708), empty until
  * storm_air.js fills it; the dots, filtered to the shown day, and the
  * day's rain rings over them (SNOW-1697); the timeline's hour of dots
- * (SNOW-1693) and its rain rings, hidden until used; the climate bands'
+ * (SNOW-1693) and its rain rings, hidden until used; the selected dot
+ * (SNOW-1709), empty until a dot is tapped; the climate bands'
  * names, in each band's colour on a white halo, above
  * the dots so a dense grid does not cut them up. The storm regions'
  * outlines and names were taken off (Hugo, 20 Dec 2026: "not useful"), and
@@ -67,6 +68,22 @@
  * collection)` sets its points, which storm_air.js builds from air.json for
  * the hour shown, and records them, so a style reload draws them again.
  * Its switch is the "air" group of LAYER_GROUPS, kept with the others.
+ *
+ * ## A selected dot (SNOW-1709)
+ *
+ * storm_point.js opens the point sheet on a tap on a dot and calls
+ * `selectPoint(map, feature)`: the dot is drawn again on the
+ * `storm-point-selected` layer, lit and ringed in text-1, and every dot
+ * and rain ring layer fades to SELECTION_FADE of its own opacity
+ * (`selectionPaint`). `selectPoint(map, null)` empties the layer and
+ * restores them; the camera stays put. The selection is recorded, so a
+ * style reload draws it again. `hourDots(map)` hands storm_point.js the
+ * hour's dots showHour last drew, for the sheet's snowfall.
+ *
+ * For the sheet's leader line (sheet_leader.js), init publishes
+ * `window.pwaMapProjection`, the shape map.js publishes on the main map:
+ * `project([lon, lat])` → viewport px, and `onChange(fn)` → called on
+ * every camera move and resize, returning an unbind.
  *
  * ## A day switch
  *
@@ -124,7 +141,7 @@
  * ## Exports (frozen `self.pwaStormMapCore`)
  *
  *   DAY_EVENT, LAYERS, DOT, RING, AIR, FIT_PADDING, HIDDEN_BASEMAP_LABELS, FADE_KEY, REGIONS_KEY,
- *   LAYER_GROUPS, LAYERS_KEY
+ *   LAYER_GROUPS, LAYERS_KEY, SELECTION_FADE
  *   readJson(doc, id)            → the parsed json_script payload, or null
  *   readColours(surface)         → the paint colours, off the light surface
  *   dayFilter(day)               → the dots layer's filter for a day
@@ -138,6 +155,10 @@
  *   airPaint(colours)            → the air-change wash's paint
  *   setAir(map, collection)      → sets (and records) the wash's points
  *   isHourly(map)                → whether showHour has put the map in hourly mode
+ *   hourDots(map)                → the hour's dots showHour last drew, or null
+ *   selectionPaint(faded)        → each dot layer's opacities, faded or not
+ *   selectedPaint(colours)       → the selected dot's paint
+ *   selectPoint(map, feature)    → lights one dot and fades the rest; null restores
  *   leaveHours(map, day)         → daily mode again, on a past day: HOURLY cleared, showDay
  *   hideBasemapLabels(map)       → hides the country and boundary labels
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
@@ -168,7 +189,15 @@
     climateLine: 'storm-climate-line',
     climateLabel: 'storm-climate-label',
     fade: 'storm-fade',
+    selected: 'storm-point-selected',
   });
+
+  /**
+   * How strongly the other dots show while one is selected (AGENTS.md
+   * rule 8): route_drawing_core.js's SELECTION_FADE, which is not on this
+   * page.
+   */
+  var SELECTION_FADE = 0.3;
 
   /** Where the map fade slider's setting is kept, as a percentage. */
   var FADE_KEY = 'snowdesk:storm-map-fade';
@@ -635,6 +664,109 @@
   }
 
   /**
+   * The hour's dots showHour last drew, while the map is in hourly mode.
+   *
+   * @param {any} map The MapLibre map.
+   * @returns {?any} A FeatureCollection, or null in daily mode.
+   */
+  function hourDots(map) {
+    var hourly = HOURLY.get(map);
+    return hourly ? hourly.hour : null;
+  }
+
+  /**
+   * Each dot layer's opacities, with a dot selected or not (AGENTS.md
+   * rule 8): faded, each is SELECTION_FADE of its own, so the selected dot,
+   * drawn again above them, is the one at full strength.
+   *
+   * @param {boolean} faded Whether a dot is selected.
+   * @returns {Object<string, Object<string, any>>} By layer id, each
+   *     paint property's value.
+   */
+  function selectionPaint(faded) {
+    var dry = ['==', ['get', 'band'], 'snow-dry'];
+    var dot = ['case', dry, DOT.dryOpacity, 1];
+    var dots = {
+      'circle-opacity': faded ? ['*', SELECTION_FADE, dot] : dot,
+      'circle-stroke-opacity': faded ? SELECTION_FADE : 1,
+    };
+    var ring = { 'circle-stroke-opacity': faded ? RING.opacity * SELECTION_FADE : RING.opacity };
+    /** @type {Object<string, Object<string, any>>} */
+    var paint = {};
+    paint[LAYERS.dots] = dots;
+    paint[LAYERS.dotsHour] = dots;
+    paint[LAYERS.ring] = ring;
+    paint[LAYERS.ringHour] = ring;
+    return paint;
+  }
+
+  /**
+   * The selected dot's paint: its band's colour at full strength, a little
+   * larger than a dot, ringed in text-1.
+   *
+   * @param {Object<string, string>} colours From readColours.
+   * @returns {Object<string, any>} The paint properties.
+   */
+  function selectedPaint(colours) {
+    var paint = dotsPaint(colours);
+    return {
+      'circle-color': paint['circle-color'],
+      'circle-radius': byZoom(
+        DOT.radius.map(function (radius) {
+          return radius + 2;
+        }),
+      ),
+      'circle-opacity': 1,
+      'circle-stroke-color': colours['text-1'],
+      'circle-stroke-width': 2.5,
+    };
+  }
+
+  /**
+   * Each map's selected dot, as last set, for the style.load handler.
+   *
+   * @type {WeakMap<object, any>}
+   */
+  var SELECTED = new WeakMap();
+
+  /**
+   * Fade or restore every dot and rain ring layer there is.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {boolean} faded Whether a dot is selected.
+   */
+  function applySelectionPaint(map, faded) {
+    var paint = selectionPaint(faded);
+    Object.keys(paint).forEach(function (id) {
+      if (!map.getLayer(id)) return;
+      Object.keys(paint[id]).forEach(function (name) {
+        map.setPaintProperty(id, name, paint[id][name]);
+      });
+    });
+  }
+
+  /**
+   * Light one dot and fade the rest, or, with none, restore every dot.
+   * Recorded, so addLayers draws it again after a style reload. The camera
+   * is left alone.
+   *
+   * @param {any} map The MapLibre map.
+   * @param {?any} feature The tapped dot's feature (a Point with `band`),
+   *     or null to clear the selection.
+   */
+  function selectPoint(map, feature) {
+    if (feature) SELECTED.set(map, feature);
+    else SELECTED.delete(map);
+    var source = map.getSource && map.getSource(LAYERS.selected);
+    if (source) {
+      source.setData(
+        feature ? { type: 'FeatureCollection', features: [feature] } : emptyCollection(),
+      );
+    }
+    applySelectionPaint(map, Boolean(feature));
+  }
+
+  /**
    * Leave hourly mode for a day the hours do not reach, a past day
    * (SNOW-1698): forget the hour, so a style reload does not replay it,
    * show the day's dots in place of the hour's and filter everything to
@@ -749,6 +881,20 @@
       colours,
       true,
     );
+    // The selected dot (SNOW-1709), over every dot and ring: what
+    // selectPoint last set, or nothing yet.
+    var selected = SELECTED.get(map);
+    map.addSource(LAYERS.selected, {
+      type: 'geojson',
+      data: selected ? { type: 'FeatureCollection', features: [selected] } : emptyCollection(),
+    });
+    map.addLayer({
+      id: LAYERS.selected,
+      type: 'circle',
+      source: LAYERS.selected,
+      paint: selectedPaint(colours),
+    });
+    if (selected) applySelectionPaint(map, true);
     addClimateLabels(map, colours);
   }
 
@@ -1010,6 +1156,32 @@
     });
     // For the browser test (tests/e2e/test_storm_map.py) and the console.
     self.pwaStormMap = map;
+    // The point sheet's leader (sheet_leader.js, SNOW-1709) asks where a
+    // place is on screen, as it does of map.js on the main map.
+    /** @type {any} */ (self).pwaMapProjection = Object.freeze({
+      /**
+       * @param {Array<number>} lngLat [lng, lat].
+       * @returns {?{x: number, y: number}} Viewport px.
+       */
+      project: function (lngLat) {
+        if (!Array.isArray(lngLat)) return null;
+        var px = map.project(lngLat);
+        var rect = map.getContainer().getBoundingClientRect();
+        return px ? { x: rect.left + px.x, y: rect.top + px.y } : null;
+      },
+      /**
+       * @param {function(): void} fn Called on every camera move and resize.
+       * @returns {function(): void} Removes the listeners.
+       */
+      onChange: function (fn) {
+        map.on('move', fn);
+        map.on('resize', fn);
+        return function () {
+          map.off('move', fn);
+          map.off('resize', fn);
+        };
+      },
+    });
     var reset = doc.querySelector('[data-storm-map-reset]');
     if (reset) {
       reset.addEventListener('click', function () {
@@ -1048,6 +1220,11 @@
     REGIONS_KEY: REGIONS_KEY,
     LAYER_GROUPS: LAYER_GROUPS,
     LAYERS_KEY: LAYERS_KEY,
+    SELECTION_FADE: SELECTION_FADE,
+    hourDots: hourDots,
+    selectionPaint: selectionPaint,
+    selectedPaint: selectedPaint,
+    selectPoint: selectPoint,
     setGroup: setGroup,
     mapOptions: mapOptions,
     init: init,
