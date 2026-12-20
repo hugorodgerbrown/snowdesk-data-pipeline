@@ -1,0 +1,27 @@
+{% comment %}
+templates/weather_site/_day_marker.html — one day's dot under the weather map's timeline (Hugo, 20 Dec 2026).
+
+A dot under the middle of the day, where a drag of the track snaps. No
+name: the line over the map says the shown day, and the dot's
+aria-label and title name it. It is a link to the full page for the day,
+which static/js/storm_days.js turns into an in-page switch, marking the
+shown one aria-current="date": that dot is larger and dark. A snow alert
+day's dot is blue. Each marker takes an equal share of the bar, as each
+day takes 24 of the track's hours.
+
+Context: entry (a map_days entry: day, storm, selected), page_url, map_run.
+{% endcomment %}
+<a
+    href="{{ page_url }}?run={{ map_run|date:'Y-m-d' }}&amp;day={{ entry.day|date:'Y-m-d' }}"
+    data-day-link="{{ entry.day|date:'Y-m-d' }}"
+    class="group flex h-6 min-w-0 flex-1 items-center justify-center"
+    aria-label="{{ entry.day|date:'D j M' }}"
+    title="{{ entry.day|date:'D j M' }}"
+    {% if entry.selected %}aria-current="date"{% endif %}
+    data-testid="day-tab"
+>
+    <span
+        class="size-2 rounded-full transition-transform group-hover:scale-125 group-aria-[current=date]:size-3 {% if entry.storm %}bg-status-info-text{% else %}bg-text-3 group-aria-[current=date]:bg-text-1{% endif %}"
+        {% if entry.storm %}data-testid="storm-day"{% endif %}
+    ></span>
+</a>

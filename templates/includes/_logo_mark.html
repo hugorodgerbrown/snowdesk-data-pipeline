@@ -1,0 +1,17 @@
+{% comment %}
+templates/includes/_logo_mark.html — the Snowdesk logo mark: white peaks on the brand-green tile.
+
+One source for the mark, as static/favicon.svg draws it, the same in both
+themes. The nav wordmark (includes/_nav_wordmark.html) and the staff
+weather site's header (weather_site/base.html) draw it. Decorative: the
+words beside it name the site.
+
+Parameters (passed via {% include … with … %}):
+  svg_class (string) — size and layout classes on the <svg>.
+{% endcomment %}
+<svg viewBox="0 0 32 32" class="{{ svg_class }}" aria-hidden="true" data-testid="nav-logo">
+    {# ds-lint-allow: SVG fill — the logo tile's brand green, as in static/favicon.svg; the mark is the same in both themes. #}
+    <rect width="32" height="32" rx="6" fill="#2d4a3e" />
+    {# ds-lint-allow: SVG fill — the logo's snow-white peaks, as in static/favicon.svg. #}
+    <path d="M3.26 24.5 L12.5 8.5 L19.28 20.25 L22.75 14.25 L28.67 24.5 Z" fill="#f2f0ec" />
+</svg>

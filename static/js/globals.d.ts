@@ -683,6 +683,12 @@ interface Window {
   };
   /** SNOW-1693: static/js/storm_timeline.js — the weather map's hour-by-hour timeline. */
   pwaStormTimeline: any;
+  /** static/js/storm_panels.js — the weather map's roundel panels. */
+  pwaStormPanels: {
+    init(doc: Document): void;
+    open(doc: Document, toggle: Element): void;
+    closeAll(doc: Document, refocus: boolean): void;
+  };
   /** SNOW-1695: static/js/storm_wind.js — the weather map's wind as moving particles. */
   pwaStormWind: any;
   /** static/js/row_rename_commit.js — commit a panel row's inline rename. */

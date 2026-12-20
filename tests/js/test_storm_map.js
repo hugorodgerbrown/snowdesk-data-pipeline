@@ -89,9 +89,8 @@ describe('storm_map', () => {
     });
     expect(map.touchRotation).toBe(false);
     expect(map.keyRotation).toBe(false);
-    const [[control, position]] = map.controls;
-    expect(control.options).toEqual({ showCompass: false });
-    expect(position).toBe('top-right');
+    // No zoom buttons: pinch or scroll zooms (Hugo, 20 Dec 2026).
+    expect(map.controls).toEqual([]);
   });
 
   it('draws nothing without MapLibre or its payload', () => {

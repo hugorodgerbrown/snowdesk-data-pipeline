@@ -7,12 +7,12 @@
  * _weather_map.html renders the timeline: a Play/Pause icon button, a scrubber
  * over every hour of the run (0 is the run day's 00:00 UTC), the hour's
  * label and a polite live region. The page opens in daily mode, as without
- * it: the shown day's whole-day dots and fronts, the scrubber on that day's
- * 23:00 and the label "<day>, whole day".
+ * it: the shown day's whole-day dots and fronts, the scrubber in the
+ * middle of that day (DAY_MIDDLE) and the label "<day>, whole day".
  *
  * ## The first use switches to hours
  *
- * The first touch of Play or the scrubber fetches `data-timeline-url`
+ * The first Play (or a call to `scrub`) fetches `data-timeline-url`
  * (apps/weather_site/views.weather_hours): one axis of hours, each grid
  * point's position and its rolling 24-hour snowfall at every hour, in
  * hundredths of a cm. Then every hour shown hands the map
@@ -23,7 +23,7 @@
  * the payload's `rain` for the hour (SNOW-1697): true where the same 24-hour
  * window rains at the point's height, so storm_map.js rings it. A 404 (a newer
  * run replaced the page's, or too few points hold its hours) or a failed
- * fetch disables the controls and leaves the day tabs working.
+ * fetch disables the controls and leaves the day markers working.
  *
  * ## The wash (SNOW-1696, Beta)
  *
@@ -41,9 +41,19 @@
  * When the hour crosses midnight the page's day-based parts follow it
  * through `self.pwaStormDays.show(day, {replace: true})` (storm_days.js),
  * once per crossing; it names the day in the current history entry, so
- * playback adds no entries to Back. A day tab, a snowfall table heading or Back reaches this
- * module as `storm-days:shown`: the scrubber jumps to that day's 23:00,
- * where the dots equal that day's total.
+ * playback adds no entries to Back. A day marker, a snowfall table heading
+ * or Back reaches this module as `storm-days:shown`: playback pauses, the
+ * map goes back to daily mode (`pwaStormMapCore.leaveHours`) and shows that
+ * day whole, and the cursor rests in the middle of the day (DAY_MIDDLE),
+ * under its marker.
+ *
+ * ## A drag snaps to days (Hugo, 20 Dec 2026)
+ *
+ * Moving the scrubber by hand does not scrub hours: the cursor snaps to
+ * the middle of the day it is in, and that day shows whole, as a day
+ * marker's click shows it: `pwaStormDays.show(day, {replace: true})`, then
+ * SHOWN_EVENT, which this module and the Wind switch hear. Nothing is fetched. Only Play steps through the hours;
+ * the module's `scrub()` is kept for the console and the tests.
  *
  * ## Off the axis: a past day (SNOW-1698)
  *
@@ -64,10 +74,8 @@
  *
  * Every hour drawn in hourly mode dispatches HOUR_EVENT on the document,
  * `detail` `{index, hour}` (the hour's index and its ISO-8601 UTC time),
- * while playing, scrubbing or on a day jump, so the Wind switch
- * (storm_wind.js) draws that hour's wind. Daily mode dispatches nothing: a
- * day tab there moves the scrubber to 23:00 but the map still shows the
- * whole day.
+ * while playing or scrubbing, so the Wind switch (storm_wind.js) draws
+ * that hour's wind. Daily mode dispatches nothing.
  *
  * ## Playback
  *
@@ -75,7 +83,7 @@
  * the last hour; from daily mode it starts at the shown day's 00:00, and
  * from the last hour at the first. Pause stops where it is; so does a
  * hidden tab and a day jump. With reduced motion set (and when it changes)
- * Play is hidden and the loop cancelled; the scrubber and day tabs still
+ * Play is hidden and the loop cancelled; the scrubber and day markers still
  * work.
  *
  * The button is a glyph, not a word (Hugo, 20 Dec 2026): it shows the
@@ -125,6 +133,13 @@
 
   /** How many hours each day holds on the axis. */
   var DAY_HOURS = 24;
+
+  /**
+   * Where the cursor rests on a day shown whole: its middle hour, so it
+   * sits under the day's marker (Hugo, 20 Dec 2026). Decoration only: in
+   * daily mode the map shows the whole day whatever the cursor's hour.
+   */
+  var DAY_MIDDLE = 12;
 
   /** The event storm_days.js dispatches after a reader shows a day. */
   var SHOWN_EVENT = 'storm-days:shown';
@@ -618,8 +633,20 @@
       if (playing) pause();
       else start();
     });
+    // A drag snaps to days (Hugo, 20 Dec 2026): the cursor settles in the
+    // middle of the day it is in, which shows whole, as a day marker's
+    // click would; only Play steps through the hours.
     scrubber.addEventListener('input', function () {
-      scrub(Number(scrubber.value));
+      if (offAxis) return;
+      var at = Math.max(0, Math.min(dayKeys.length - 1, Math.floor(Number(scrubber.value) / DAY_HOURS)));
+      var day = dayKeys[at];
+      scrubber.value = String(at * DAY_HOURS + DAY_MIDDLE);
+      if (!day || (day === shownDay && mode === 'daily' && !playing)) return;
+      var stormDays = /** @type {any} */ (self).pwaStormDays;
+      if (stormDays) stormDays.show(day, { replace: true });
+      // As a day marker's click: this module picks the day from the event,
+      // and the Wind switch (storm_wind.js) hears it too.
+      doc.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: { day: day } }));
     });
     scrubber.addEventListener('change', function () {
       if (mode === 'hourly') announce();
@@ -630,6 +657,17 @@
       var detail = /** @type {CustomEvent} */ (event).detail;
       var day = detail && detail.day;
       if (!day) return;
+      pickDay(day);
+    });
+
+    /**
+     * Show a picked day: back to daily mode, its whole day, the cursor in
+     * the middle of the day (DAY_MIDDLE), under its marker. A day off the
+     * axis (a past day) leaves it.
+     *
+     * @param {string} day The day, as YYYY-MM-DD.
+     */
+    function pickDay(day) {
       var at = dayKeys.indexOf(day);
       if (at < 0) {
         leaveAxis(day);
@@ -637,25 +675,25 @@
       }
       generation += 1;
       shownDay = day;
+      pause();
       if (offAxis) {
-        // Back on the axis from a past day: daily mode, its whole day.
         offAxis = false;
         setControls();
-        index = at * DAY_HOURS + DAY_HOURS - 1;
-        render();
-        setLabel(
-          failed ? strings.unavailable : interpolate(strings.wholeDay, { day: days[day] || day }),
-        );
-      } else if (mode === 'hourly') {
-        pause();
-        setHour(at * DAY_HOURS + DAY_HOURS - 1);
-      } else {
-        index = at * DAY_HOURS + DAY_HOURS - 1;
-        render();
-        setLabel(interpolate(strings.wholeDay, { day: days[day] || day }));
       }
+      if (mode === 'hourly') {
+        mode = 'daily';
+        var core = /** @type {any} */ (self).pwaStormMapCore;
+        var map = /** @type {any} */ (self).pwaStormMap;
+        if (core && map) core.leaveHours(map, day);
+        if (washKey) washKey.hidden = true;
+      }
+      index = at * DAY_HOURS + DAY_MIDDLE;
+      render();
+      setLabel(
+        failed ? strings.unavailable : interpolate(strings.wholeDay, { day: days[day] || day }),
+      );
       announce();
-    });
+    }
 
     doc.addEventListener('visibilitychange', function () {
       if (timeline.isConnected && doc.visibilityState === 'hidden') pause();

@@ -286,14 +286,15 @@ describe('storm_wind', () => {
     expect(ctx.calls.stroke).toBeGreaterThan(strokes);
   });
 
-  it('follows day tabs at noon before hourly mode, and at 23:00 after', async () => {
+  it('follows a picked day at its noon, before and after hourly mode', async () => {
     click(tab('2026-12-12'));
     expect(controller.state()).toMatchObject({ hour: '2026-12-12T12:00:00+00:00', hourly: false });
     click(tab('2026-12-10'));
     expect(controller.state().hour).toBe('2026-12-10T12:00:00+00:00');
     await timeline.scrub(30);
+    expect(controller.state()).toMatchObject({ hour: TIMES[30], hourly: true });
     click(tab('2026-12-12'));
-    expect(controller.state()).toMatchObject({ hour: TIMES[LAST], hourly: true });
+    expect(controller.state()).toMatchObject({ hour: '2026-12-12T12:00:00+00:00', hourly: false });
   });
 
   it('clears on a past day, mid-timeline, and draws a forecast day\'s noon after', async () => {
