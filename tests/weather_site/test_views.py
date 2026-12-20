@@ -520,6 +520,32 @@ class TestPage:
             )
             grid = after
 
+    def test_each_slider_shows_its_value_and_ticks_its_default(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """Each slider reads "<n> %" at its row end and ticks its default.
+
+        Hugo, 20 Dec 2026: read a moved slider against its default.
+        """
+        _hours_for_every_point()
+        html = staff.get("/").content.decode()
+        for ident, default in (
+            ("storm-wind-strength", "50"),
+            ("storm-map-regions", "35"),
+            ("storm-map-fade", "60"),
+        ):
+            slider = _tag(html, rf"<input\s[^>]*id=\"{ident}\"[^>]*>")
+            assert f'list="{ident}-default"' in slider
+            readout = re.search(
+                rf"<output[^>]*for=\"{ident}\"[^>]*>([^<]*)</output>", html
+            )
+            assert readout is not None and readout.group(1) == f"{default} %"
+            assert "data-storm-readout" in readout.group(0)
+            assert (
+                f'<datalist id="{ident}-default"><option value="{default}"></option>'
+                in html
+            )
+
     def test_the_wind_slider_starts_disabled_at_half(
         self, staff: Client, stormy_run: None
     ) -> None:

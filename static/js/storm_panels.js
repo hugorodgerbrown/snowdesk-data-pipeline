@@ -16,12 +16,19 @@
  * A closed panel stays in the page, so storm_map.js and storm_wind.js find
  * the switches and sliders inside it and apply the saved choices on load.
  *
+ * Each slider's value shows in an <output data-storm-readout for="<id>"> at
+ * its row end, as "50 %" (Hugo, 20 Dec 2026: read a moved slider against its
+ * default, which the track ticks). The page renders the default; a move, and
+ * opening the panel (storm_map.js and storm_wind.js may have set a saved
+ * value since), write it again.
+ *
  * Markup contract:
  *   [data-storm-panel-toggle="<name>"]  a roundel; aria-controls names its panel.
  *   #<aria-controls>                    the toggle's panel (an
  *                                       includes/_overlay_sheet.html sheet),
  *                                       `hidden` while closed.
  *   [data-action="storm-panel-close"]   a close button inside a panel.
+ *   output[data-storm-readout][for]     a slider's value, "<n> %".
  */
 
 (function () {
@@ -72,6 +79,19 @@
   }
 
   /**
+   * Write each slider readout in `root` from its slider's value.
+   *
+   * @param {Document} doc
+   * @param {ParentNode} root
+   */
+  function syncReadouts(doc, root) {
+    root.querySelectorAll('output[data-storm-readout]').forEach(function (each) {
+      var input = /** @type {HTMLInputElement | null} */ (doc.getElementById(each.getAttribute('for') || ''));
+      if (input) each.textContent = input.value + ' %'; // i18n-allow: a number and its unit, no words
+    });
+  }
+
+  /**
    * Open one panel, closing any other.
    *
    * @param {Document} doc
@@ -83,6 +103,7 @@
     closeAll(doc, false);
     panel.removeAttribute('hidden');
     toggle.setAttribute('aria-expanded', 'true');
+    syncReadouts(doc, panel);
   }
 
   /**
@@ -110,9 +131,15 @@
     doc.addEventListener('keydown', function (event) {
       if (event.key === 'Escape') closeAll(doc, true);
     });
+    doc.addEventListener('input', function (event) {
+      var target = /** @type {HTMLInputElement | null} */ (event.target);
+      if (!target || !target.id) return;
+      var readout = doc.querySelector('output[data-storm-readout][for="' + target.id + '"]');
+      if (readout && readout.parentNode) syncReadouts(doc, readout.parentNode);
+    });
   }
 
-  self.pwaStormPanels = Object.freeze({ init: init, open: open, closeAll: closeAll });
+  self.pwaStormPanels = Object.freeze({ init: init, open: open, closeAll: closeAll, syncReadouts: syncReadouts });
 
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') {
