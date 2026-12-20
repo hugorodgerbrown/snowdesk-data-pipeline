@@ -7,7 +7,7 @@ track and the fieldset (with its legend) and includes this once per option:
 
     <fieldset>
         <legend class="sr-only">…</legend>
-        <div class="inline-flex rounded-pill border border-border bg-card p-0.5">
+        <div class="inline-flex rounded-full border border-border bg-card p-0.5">
             {% include "includes/_segmented_option.html" with name="x" value="a" label=a_label checked=True %}
             {% include "includes/_segmented_option.html" with name="x" value="b" label=b_label %}
         </div>

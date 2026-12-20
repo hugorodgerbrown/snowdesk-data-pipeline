@@ -181,7 +181,7 @@ block in full, as templates/explorer/base.html does for the explorer.
                 {% include "public/claude/_connector_address.html" with testid="claude-setup-address" %}
                 <fieldset class="mt-6">
                     <legend class="sr-only">{% trans "Your assistant" %}</legend>
-                    <div class="inline-flex rounded-pill border border-border bg-card p-0.5">
+                    <div class="inline-flex rounded-full border border-border bg-card p-0.5">
                         {% include "includes/_segmented_option.html" with name="assistant" value="claude" label="Claude" checked=True only %}
                         {% include "includes/_segmented_option.html" with name="assistant" value="chatgpt" label="ChatGPT" only %}
                     </div>

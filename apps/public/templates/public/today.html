@@ -42,7 +42,7 @@ Context: ``heading``, ``another_day``, ``as_of``, ``today_url``, ``body``
         <div class="max-w-narrow mx-auto">
             {% if switch %}
                 <nav aria-label="{% trans 'Day' %}" class="mb-3" data-testid="today-switch">
-                    <div class="inline-flex rounded-pill border border-border bg-card p-0.5">
+                    <div class="inline-flex rounded-full border border-border bg-card p-0.5">
                         {% for option in switch %}
                             {% include "includes/_segmented_option.html" with href=option.href label=option.label checked=option.selected only %}
                         {% endfor %}
