@@ -2,7 +2,7 @@
 name: deployment
 description: Path-to-live: main→staging, release→production, auto-release after staging smoke test, release App, cut-release, Deploy-Step, CalVer
 status: current
-last-reviewed: 2026-12-18
+last-reviewed: 2026-12-20
 ---
 
 # Deployment / path-to-live
@@ -300,10 +300,19 @@ domain can stay.
 
 ## Weather host: weather.snowdesk.info
 
-Production serves the staff weather page at the root of weather.snowdesk.info
-(SNOW-1655, [why](decisions/the-weather-site-is-a-host-routed-app.md)).
-Until `WEATHER_HOST` is set, production does not serve it at all. Staging
-serves it at staging.snowdesk.info/weather/ (/storms/ redirects there). In order:
+Since SNOW-1707 production serves the weather page at snowdesk.info/weather/
+(`WEATHER_SITE_AT_PATH`, on in `config/settings/production.py`), as staging
+serves it at staging.snowdesk.info/weather/ (/storms/ redirects there).
+Staff always see it; anyone else only while the `weather_page` waffle flag is
+on for them ([`feature-flags.md`](feature-flags.md)), and a 404 otherwise
+([why](decisions/the-weather-site-is-a-host-routed-app.md)).
+
+weather.snowdesk.info, its first home (SNOW-1655), now answers a 301 to the
+same path and query under `SITE_BASE_URL`/weather/, except its health checks
+and its own `robots.txt`, which still disallows everything. Keep the custom
+domain, the DNS record and `WEATHER_HOST` so old links keep landing. With
+`WEATHER_HOST` unset the host is not served at all. To set the host up, in
+order:
 
 1. **Cloudflare** (DNS → Records): add a CNAME `weather` →
    `snowdesk-data-pipeline.onrender.com`, **DNS only** for now.
@@ -314,10 +323,13 @@ serves it at staging.snowdesk.info/weather/ (/storms/ redirects there). In order
    [`runbooks/cloudflare-edge.md`](runbooks/cloudflare-edge.md#what-is-live).
 4. **Production env group**: append `weather.snowdesk.info` to
    `ALLOWED_HOSTS`, then set `WEATHER_HOST=weather.snowdesk.info`.
-5. **Check**: signed in as staff, https://weather.snowdesk.info/ shows the
-   weather page; signed out, it is a 404.
+5. **Check**: https://weather.snowdesk.info/ answers a 301 to
+   https://snowdesk.info/weather/, which shows staff the weather page and,
+   with the `weather_page` flag off, is a 404 signed out;
+   https://weather.snowdesk.info/robots.txt is not redirected.
 
-To roll back, unset `WEATHER_HOST`.
+To stop serving the host, unset `WEATHER_HOST`. To hide the page from
+everyone but staff, turn the `weather_page` flag off in the admin.
 
 ## Edge: Cloudflare in front of snowdesk.info
 

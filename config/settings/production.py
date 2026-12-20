@@ -136,6 +136,17 @@ CSP_ENABLED = config("CSP_ENABLED", default=True, cast=bool)
 CSP_REPORT_ONLY = config("CSP_REPORT_ONLY", default=True, cast=bool)
 
 # ---------------------------------------------------------------------------
+# Weather page at /weather/ (SNOW-1707)
+# ---------------------------------------------------------------------------
+# The weather page is served at /weather/ on the main host
+# (apps.weather_site.prefixed_urls), behind the weather_page waffle flag for
+# anyone who is not staff. weather.snowdesk.info (WEATHER_HOST), its first
+# home, now answers a 301 to the same path there, except its own
+# /robots.txt (apps.weather_site.middleware). Staging inherits this.
+
+WEATHER_SITE_AT_PATH = True
+
+# ---------------------------------------------------------------------------
 # django-tasks background task queue — production uses the ORM-backed backend
 # ---------------------------------------------------------------------------
 # DatabaseBackend persists tasks in the DB and retries on failure. Requires

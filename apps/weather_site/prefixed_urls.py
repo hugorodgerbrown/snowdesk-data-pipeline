@@ -1,12 +1,13 @@
 """
 apps/weather_site/prefixed_urls.py — the weather page under /weather/ (SNOW-1705).
 
-Staging has no weather host, so ``WEATHER_SITE_AT_PATH`` (on there) serves
-the page at ``/weather/`` on the staging host instead (``/storms/`` before
-SNOW-1705, which now redirects). The routes are included, not re-rooted, so
-``{% url %}`` reverses to ``/weather/…``. The middleware sends only the
-page's own paths here; the main site keeps ``/weather/<id>/``.
-``robots.txt`` is not mounted: the staging root keeps the main site's.
+``WEATHER_SITE_AT_PATH`` (on in production since SNOW-1707, and on staging)
+serves the page at ``/weather/`` on the main host (``/storms/`` before
+SNOW-1705, which now redirects; the weather host redirects here too). The
+routes are included, not re-rooted, so ``{% url %}`` reverses to
+``/weather/…``. The middleware sends only the page's own paths here; the
+main site keeps ``/weather/<id>/``. ``robots.txt`` is not mounted: the main
+host's root keeps the main site's.
 """
 
 from django.urls import URLPattern, URLResolver, include, path

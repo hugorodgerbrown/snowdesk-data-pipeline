@@ -1,6 +1,6 @@
 ---
 name: the-weather-site-is-a-host-routed-app
-description: Staff weather page weather.snowdesk.info — apps/weather_site, weather_page, WEATHER_HOST, /weather/ on staging, MapLibre map
+description: Weather page at /weather/ — apps/weather_site, weather_page flag, weather.snowdesk.info redirect, WEATHER_SITE_AT_PATH, MapLibre map
 status: current
 last-reviewed: 2026-12-20
 ---
@@ -113,7 +113,33 @@ exactly as the GPX Explorer is
 - A run is shown only once it is complete: at least 90% of grid points
   have a lead-1 record. Otherwise a fetch still landing at 05:30 UTC would
   show half a map. An asked-for run (`?run=`) is shown as it stands.
-- Production serves nothing until `WEATHER_HOST` is set. The steps are in
+- Production served nothing until `WEATHER_HOST` was set; since SNOW-1707
+  it serves `/weather/` and the host redirects there. The steps are in
   [`deployment.md`](../deployment.md#weather-host-weathersnowdeskinfo).
 - Staging shows production's runs, copied by the nightly reference-data
   pull (SNOW-1657).
+
+## Addendum, 20 Dec 2026: a public path behind a flag (SNOW-1707)
+
+Hugo asked for the page to open beyond staff. Production now serves it at
+snowdesk.info/weather/, as staging does: `WEATHER_SITE_AT_PATH` is on in
+`config/settings/production.py`, and staging inherits it.
+
+- **Who sees it.** Staff always. Anyone else, signed in or not, only while
+  the `weather_page` waffle flag is on for them; otherwise the not-found
+  page, as before (`_require_access` in `apps/weather_site/views.py`). The
+  flag starts on for staff only, so nothing changes for readers until it
+  is widened in the admin ([`feature-flags.md`](../feature-flags.md)).
+- **"Forecast from" stays staff-only.** A reader who is not staff always
+  reads the latest complete run: `?run=` is ignored for them, the run
+  arrows are not rendered, and `hours.json` / `wind.json` answer only for
+  the latest run, as they already did for staff.
+- **The host redirects.** weather.snowdesk.info answers a 301 to the same
+  path and query under `SITE_BASE_URL` + `/weather/`
+  (`host_redirect` in `apps/weather_site/middleware.py`), so old links
+  land. Its health checks are not redirected, and its `robots.txt` keeps
+  its own disallow-all answer. With `WEATHER_SITE_AT_PATH` off the host
+  routes as before.
+- **Still never indexed.** Every routed response keeps
+  `X-Robots-Tag: noindex, nofollow` while the page is flagged. A place's
+  forecast at `/weather/<id>/` is the main site's and is unchanged.

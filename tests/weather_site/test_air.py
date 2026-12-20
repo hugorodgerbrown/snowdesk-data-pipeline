@@ -5,7 +5,8 @@ tests/weather_site/test_air.py — the air-change wash's 850 hPa change (SNOW-17
 first day from the day before the run, a missing hour kept null and in its
 place, one pass of neighbour smoothing, the points in ``hours.json``'s order
 and rounding, nothing under the coverage bar, and the cache. The
-``air.json`` view: not-found for anyone but staff, for a missing, malformed
+``air.json`` view: not-found for anyone but staff while the
+``weather_page`` flag is off (SNOW-1707), for a missing, malformed
 or older ``?run=`` and under coverage; 200 and its shape, gzipped, for
 staff. The page: the "Warmer or colder air" switch, on by default,
 ``data-air-url``, its key and its script, only where the timeline is offered.
@@ -24,6 +25,7 @@ from django.db import connection
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from waffle.testutils import override_flag
 
 from apps.weather.models import GridHourly, GridPoint
 from apps.weather_site.services import air, hours
@@ -228,12 +230,13 @@ def _hours_for_every_point(run: dt.date = RUN) -> None:
 
 @pytest.mark.django_db
 class TestView:
-    """``air.json``: staff only, the latest covered run only."""
+    """``air.json``: staff, or the flag (SNOW-1707); the latest covered run only."""
 
     URL = "/air.json?run=2026-12-10"
 
+    @override_flag("weather_page", active=False)
     def test_not_found_for_anyone_but_staff(self, stormy_run: None) -> None:
-        """A signed-out or non-staff reader gets not-found."""
+        """A signed-out or non-staff reader gets not-found while the flag is off."""
         _hours_for_every_point()
         assert Client(HTTP_HOST=HOST).get(self.URL).status_code == 404
         client = Client(HTTP_HOST=HOST)

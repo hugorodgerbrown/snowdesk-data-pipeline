@@ -289,7 +289,7 @@ INSTALLED_APPS = [
     "apps.data_feed",
     # SNOW-1540: the GPX Explorer, served on its own host (EXPLORER_HOST).
     "apps.explorer",
-    # SNOW-1655: the staff storm page, served on its own host (WEATHER_HOST).
+    # SNOW-1655: the weather page, at /weather/ since SNOW-1707 (WEATHER_SITE_AT_PATH).
     "apps.weather_site",
     # SNOW-1535: sending a route to a Suunto watch.
     "apps.suunto",
@@ -312,8 +312,9 @@ MIDDLEWARE = [
     # SNOW-1612: swaps in config.admin_urls on ADMIN_HOST, before
     # CommonMiddleware for the same reason.
     "apps.core.admin_host.AdminHostMiddleware",
-    # SNOW-1655: swaps in apps.weather_site.urls on WEATHER_HOST (or under
-    # /weather/ with WEATHER_SITE_AT_PATH, SNOW-1705), before CommonMiddleware likewise.
+    # SNOW-1655: swaps in apps.weather_site.urls on WEATHER_HOST, or under
+    # /weather/ with WEATHER_SITE_AT_PATH (SNOW-1705), where the host then
+    # redirects (SNOW-1707); before CommonMiddleware likewise.
     "apps.weather_site.middleware.WeatherHostMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -1450,16 +1451,17 @@ EXPLORER_HOST = config("EXPLORER_HOST", default="")
 EXPLORER_AT_PATH = config("EXPLORER_AT_PATH", default=False, cast=bool)
 
 # ---------------------------------------------------------------------------
-# Staff storm page (SNOW-1655)
+# Weather page (SNOW-1655, SNOW-1707)
 # ---------------------------------------------------------------------------
-# WEATHER_HOST is the host the staff storm page answers on
-# (``weather.snowdesk.info``); apps.weather_site.middleware serves
-# apps.weather_site.urls to a request for it. Empty, the default, routes
-# nothing. The host must also be in ALLOWED_HOSTS.
+# WEATHER_HOST is the weather page's first host (``weather.snowdesk.info``).
+# With WEATHER_SITE_AT_PATH off, apps.weather_site.middleware serves
+# apps.weather_site.urls to a request for it; with it on, the host answers a
+# 301 to the same path under SITE_BASE_URL/weather/, except its robots.txt.
+# Empty, the default, routes nothing. The host must also be in ALLOWED_HOSTS.
 WEATHER_HOST = config("WEATHER_HOST", default="")
 
-# WEATHER_SITE_AT_PATH serves the page at /weather/ on any host, for staging,
-# which has no weather host (config/settings/staging.py turns it on).
+# WEATHER_SITE_AT_PATH serves the page at /weather/ on any host
+# (config/settings/production.py turns it on, and staging inherits it).
 WEATHER_SITE_AT_PATH = config("WEATHER_SITE_AT_PATH", default=False, cast=bool)
 
 # Largest .gpx the explorer will analyse, in bytes; larger gets a 413. The

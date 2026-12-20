@@ -1,5 +1,5 @@
 """
-apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
+apps/weather_site/views.py — the weather page (SNOW-1655, SNOW-1690, SNOW-1707).
 
 * ``weather_page`` — the page: a heading for the map's day, the map on
   that day and, under it, the week's snowfall by climate band, Northern,
@@ -7,7 +7,8 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   Hugo, 18 Dec 2026, retiring SNOW-1690's band cards). Each day's heading
   and wind line follow the day shown (Hugo, 18 Dec 2026),
   and the forecast-run arrows sit in a staff line at the foot. ``?run=``
-  picks a run (default: the latest complete one) and ``?day=`` the map's
+  picks a run for staff only (default, and always for anyone else: the
+  latest complete one, SNOW-1707) and ``?day=`` the map's
   day (default: the first storm day, else tomorrow). Before the run's
   days come up to three past days (SNOW-1698), each told by its own last
   forecast, headed "What happened, per the model" and muted; ``?day=``
@@ -41,8 +42,9 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
   ``weather_hours`` is.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
-Staff only: anyone else gets the not-found page, so the page does not
-admit it exists.
+Staff always see it; anyone else, signed in or not, only while the
+``weather_page`` waffle flag is on for them (SNOW-1707). Without it they
+get the not-found page, so the page does not admit it exists.
 """
 
 from __future__ import annotations
@@ -51,6 +53,7 @@ import datetime as dt
 import logging
 from typing import Any
 
+import waffle
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
@@ -69,18 +72,76 @@ from apps.weather_site.services.wind import wind_payload
 logger = logging.getLogger(__name__)
 
 
-def _require_staff(request: HttpRequest) -> None:
-    """Raise ``Http404`` unless the request is from signed-in staff.
+def _is_staff(request: HttpRequest) -> bool:
+    """Return whether the request is from signed-in staff.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        True for a signed-in staff user.
+
+    """
+    return bool(request.user.is_authenticated and request.user.is_staff)
+
+
+def _require_access(request: HttpRequest) -> None:
+    """Raise ``Http404`` unless the reader may see the weather page.
+
+    Staff always may; anyone else, signed in or not, only while the
+    ``weather_page`` flag is on for them (SNOW-1707).
 
     Args:
         request: The incoming request.
 
     Raises:
-        Http404: The reader is not staff.
+        Http404: The reader is not staff and the flag is off for them.
 
     """
-    if not (request.user.is_authenticated and request.user.is_staff):
+    if _is_staff(request):
+        return
+    if not waffle.flag_is_active(request, "weather_page"):
         raise Http404
+
+
+def _asked_run(request: HttpRequest) -> dt.date | None:
+    """Return the run ``?run=`` names, for staff only.
+
+    Stepping back through earlier forecasts is a staff tool (SNOW-1707):
+    anyone else always reads the latest complete run.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        The asked run for staff, else None.
+
+    """
+    return _date(request, "run") if _is_staff(request) else None
+
+
+def _json_run(request: HttpRequest) -> dt.date:
+    """Return the run a JSON endpoint answers for, or raise ``Http404``.
+
+    Only the latest complete run is served, to staff and readers alike;
+    a reader asking for any other run is not served.
+
+    Args:
+        request: The incoming request; ``?run=`` names the page's run.
+
+    Returns:
+        The run, which is the latest complete one.
+
+    Raises:
+        Http404: The reader has no access; ``?run=`` is missing or not a
+            date; or the run is no longer the latest complete one.
+
+    """
+    _require_access(request)
+    run = _date(request, "run")
+    if run is None or run != latest_complete_run():
+        raise Http404
+    return run
 
 
 def _date(request: HttpRequest, key: str) -> dt.date | None:
@@ -210,11 +271,13 @@ def weather_page(request: HttpRequest) -> HttpResponse:
         The page.
 
     Raises:
-        Http404: The reader is not staff.
+        Http404: The reader is not staff and the ``weather_page`` flag is
+            off for them.
 
     """
-    _require_staff(request)
-    asked = _date(request, "run")
+    _require_access(request)
+    staff = _is_staff(request)
+    asked = _asked_run(request)
     story = cached_story(asked)
     day = _day_for(story, request)
     title = narrative.day_title(story, day) if day else None
@@ -228,6 +291,7 @@ def weather_page(request: HttpRequest) -> HttpResponse:
     latest = latest and story.run is not None and is_covered(story.run)
     context = {
         "story": story,
+        "staff": staff,
         "title": title,
         "snowfall": snowfall.table(story, day),
         **_map_context(story, day, latest=latest),
@@ -249,15 +313,12 @@ def weather_hours(request: HttpRequest) -> JsonResponse:
         accepts it.
 
     Raises:
-        Http404: The reader is not staff; ``?run=`` is missing or not a
+        Http404: The reader has no access; ``?run=`` is missing or not a
             date; the run is no longer the latest complete one; or too few
             grid points hold its hours.
 
     """
-    _require_staff(request)
-    run = _date(request, "run")
-    if run is None or run != latest_complete_run():
-        raise Http404
+    run = _json_run(request)
     payload = hours_payload(run)
     if payload is None:
         raise Http404
@@ -277,15 +338,12 @@ def weather_wind(request: HttpRequest) -> JsonResponse:
         accepts it.
 
     Raises:
-        Http404: The reader is not staff; ``?run=`` is missing or not a
+        Http404: The reader has no access; ``?run=`` is missing or not a
             date; the run is no longer the latest complete one; or too few
             grid points hold its hours.
 
     """
-    _require_staff(request)
-    run = _date(request, "run")
-    if run is None or run != latest_complete_run():
-        raise Http404
+    run = _json_run(request)
     payload = wind_payload(run)
     if payload is None:
         raise Http404
@@ -305,15 +363,13 @@ def weather_air(request: HttpRequest) -> JsonResponse:
         accepts it.
 
     Raises:
-        Http404: The reader is not staff; ``?run=`` is missing or not a
-            date; the run is no longer the latest complete one; or too few
+        Http404: The reader has no access (staff, or the ``weather_page``
+            flag, SNOW-1707); ``?run=`` is missing or not a date; the run is
+            no longer the latest complete one; or too few
             grid points hold its hours.
 
     """
-    _require_staff(request)
-    run = _date(request, "run")
-    if run is None or run != latest_complete_run():
-        raise Http404
+    run = _json_run(request)
     payload = air_payload(run)
     if payload is None:
         raise Http404

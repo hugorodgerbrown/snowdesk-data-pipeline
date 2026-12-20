@@ -20,10 +20,11 @@ always Northern, Inner and Southern Alps in that order, a symbol per day
 
 The forecast-run arrows are a staff tool (Hugo, 14 Dec 2026: how a day's
 forecast changes between runs is the forecaster's concern, not the
-reader's), so they sit in a quiet line at the foot of the page.
+reader's), so they sit in a quiet line at the foot of the page, and only
+staff see it (SNOW-1707): anyone else always reads the latest forecast.
 
-Context: story, title (the opening day's DayTitle, for <title>), snowfall
-(snowfall.SnowfallTable), page_url, and the map's context (see
+Context: story, staff (whether the reader is staff), title (the opening
+day's DayTitle, for <title>), snowfall (snowfall.SnowfallTable), page_url, and the map's context (see
 _weather_map.html), whose map_days entries carry each day's title.
 {% endcomment %}
 {% load i18n static weather_tags %}
@@ -78,37 +79,40 @@ _weather_map.html), whose map_days entries carry each day's title.
                 {% include "weather_site/_weather_map.html" %}
             </div>
             {% include "weather_site/_snowfall_table.html" %}
-            <nav
-                class="flex items-center gap-2 pt-3 border-t border-border text-meta text-text-3"
-                aria-label="{% trans 'Forecasts' %}"
-                data-testid="run-nav"
-            >
-                <span>{% trans "Staff:" %}</span>
-                {% with previous=story.previous_run next=story.next_run %}
-                    {% if previous %}
-                        <a
-                            href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
-                            data-run-link
-                            class="px-2 rounded-pill border border-border hover:text-text-1"
-                            aria-label="{% trans 'Earlier forecast' %}"
-                            data-testid="run-previous"
-                        >‹</a>
-                    {% endif %}
-                    <span>{% trans "Forecast from" %} <b
-                            class="text-text-2"
-                            data-testid="run-day"
-                        >{{ story.run|date:"D j M" }}</b></span>
-                    {% if next %}
-                        <a
-                            href="{{ page_url }}?run={{ next|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
-                            data-run-link
-                            class="px-2 rounded-pill border border-border hover:text-text-1"
-                            aria-label="{% trans 'Later forecast' %}"
-                            data-testid="run-next"
-                        >›</a>
-                    {% endif %}
-                {% endwith %}
-            </nav>
+            {# Staff only (SNOW-1707): anyone else always reads the latest forecast. #}
+            {% if staff %}
+                <nav
+                    class="flex items-center gap-2 pt-3 border-t border-border text-meta text-text-3"
+                    aria-label="{% trans 'Forecasts' %}"
+                    data-testid="run-nav"
+                >
+                    <span>{% trans "Staff:" %}</span>
+                    {% with previous=story.previous_run next=story.next_run %}
+                        {% if previous %}
+                            <a
+                                href="{{ page_url }}?run={{ previous|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                                data-run-link
+                                class="px-2 rounded-pill border border-border hover:text-text-1"
+                                aria-label="{% trans 'Earlier forecast' %}"
+                                data-testid="run-previous"
+                            >‹</a>
+                        {% endif %}
+                        <span>{% trans "Forecast from" %} <b
+                                class="text-text-2"
+                                data-testid="run-day"
+                            >{{ story.run|date:"D j M" }}</b></span>
+                        {% if next %}
+                            <a
+                                href="{{ page_url }}?run={{ next|date:'Y-m-d' }}{% if map_day %}&amp;day={{ map_day|date:'Y-m-d' }}{% endif %}"
+                                data-run-link
+                                class="px-2 rounded-pill border border-border hover:text-text-1"
+                                aria-label="{% trans 'Later forecast' %}"
+                                data-testid="run-next"
+                            >›</a>
+                        {% endif %}
+                    {% endwith %}
+                </nav>
+            {% endif %}
         {% endif %}
     </main>
 {% endblock content %}

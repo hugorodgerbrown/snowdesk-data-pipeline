@@ -1,24 +1,28 @@
 """
-apps/weather_site/middleware.py — route the weather host to its URL conf (SNOW-1655).
+apps/weather_site/middleware.py — route the weather page (SNOW-1655, SNOW-1707).
 
-weather.snowdesk.info is served by the same web service as snowdesk.info,
-as gpx.snowdesk.info is (docs/decisions/the-explorer-is-a-host-routed-app.md).
-A request whose host is ``settings.WEATHER_HOST`` gets
-``request.urlconf = "apps.weather_site.urls"``; every other host is left
-alone, and an empty ``WEATHER_HOST`` (the default) makes this a no-op.
+The weather page is served at ``/weather/`` on the main host when
+``WEATHER_SITE_AT_PATH`` is on, as it is in production and on staging
+(SNOW-1707; Hugo, 20 Dec 2026): a request for one of the page's own paths
+under ``/weather/`` gets ``apps.weather_site.prefixed_urls``, the same
+routes under that path (SNOW-1705). The main site keeps the rest of
+``/weather/``, a place's forecast at ``/weather/<id>/``: its id is an int
+or an 11-character short id, so it never names one of the page's paths.
+The old ``/storms/`` paths answer a permanent redirect to the same path
+under ``/weather/``.
 
-``WEATHER_SITE_AT_PATH`` is the path form, for staging, which has no host
-of its own for it: a request for one of the page's own paths under
-``/weather/`` gets ``apps.weather_site.prefixed_urls``, the same routes
-under that path (SNOW-1705; Hugo, 20 Dec 2026). The main site keeps the
-rest of ``/weather/``, a place's forecast at ``/weather/<id>/``: its id is
-an int or an 11-character short id, so it never names one of the page's
-paths. The old ``/storms/`` paths answer a permanent redirect to the same
-path under ``/weather/``.
+weather.snowdesk.info, ``settings.WEATHER_HOST``, is the page's first
+home, served by the same web service as snowdesk.info, as gpx.snowdesk.info
+is (docs/decisions/the-explorer-is-a-host-routed-app.md). With the path
+form on, a request to it answers a permanent redirect to the same path and
+query under ``SITE_BASE_URL`` + ``/weather/``, except its ``/robots.txt``,
+which keeps the host's own disallow-all answer. With the path form off,
+the host gets ``request.urlconf = "apps.weather_site.urls"`` as before. An
+empty ``WEATHER_HOST`` (the default) leaves every host alone.
 
-The health-check paths are never swapped, whatever the host, so Render's
-deploy probe always reaches ``/livez``. It sits before ``CommonMiddleware``,
-whose ``APPEND_SLASH`` check reads ``request.urlconf``.
+The health-check paths are never swapped or redirected, whatever the host,
+so Render's deploy probe always reaches ``/livez``. It sits before
+``CommonMiddleware``, whose ``APPEND_SLASH`` check reads ``request.urlconf``.
 """
 
 from __future__ import annotations
@@ -47,6 +51,10 @@ WEATHER_SITE_PREFIXES = ("csp/",)
 
 # Where the page was mounted before SNOW-1705; its paths redirect.
 OLD_SITE_PATH = "storms"
+
+# The weather host's own path that is not redirected to the main host once
+# the path form is on (SNOW-1707): crawlers keep its disallow-all answer.
+HOST_ONLY_PATHS = ("/robots.txt",)
 
 
 def is_weather_host(request: HttpRequest) -> bool:
@@ -113,8 +121,30 @@ def old_path_redirect(request: HttpRequest) -> HttpResponsePermanentRedirect | N
     return HttpResponsePermanentRedirect(f"{target}?{query}" if query else target)
 
 
+def host_redirect(request: HttpRequest) -> HttpResponsePermanentRedirect | None:
+    """Return a redirect from the weather host to ``/weather/`` on the main host.
+
+    Args:
+        request: The incoming request.
+
+    Returns:
+        A 301 to ``SITE_BASE_URL`` + ``/weather/`` + the same path and query
+        when the request is to ``WEATHER_HOST``, ``WEATHER_SITE_AT_PATH`` is
+        on and the path is not one of ``HOST_ONLY_PATHS``; otherwise None.
+
+    """
+    if not getattr(settings, "WEATHER_SITE_AT_PATH", False):
+        return None
+    if not is_weather_host(request) or request.path_info in HOST_ONLY_PATHS:
+        return None
+    base = settings.SITE_BASE_URL.rstrip("/")
+    target = f"{base}/{WEATHER_SITE_PATH}/" + request.path_info.lstrip("/")
+    query = request.META.get("QUERY_STRING", "")
+    return HttpResponsePermanentRedirect(f"{target}?{query}" if query else target)
+
+
 class WeatherHostMiddleware:
-    """Serve the weather page on ``WEATHER_HOST``, or at ``/weather/`` on staging."""
+    """Serve the weather page at ``/weather/``, and on or from ``WEATHER_HOST``."""
 
     def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
         """Keep the next handler in the chain.
@@ -126,19 +156,20 @@ class WeatherHostMiddleware:
         self.get_response = get_response
 
     def __call__(self, request: HttpRequest) -> HttpResponse:
-        """Swap the URL conf for a weather-site request, then carry on.
+        """Redirect or swap the URL conf for a weather-site request, then carry on.
 
         Args:
             request: The incoming request.
 
         Returns:
-            The response from the rest of the chain. On the weather host
-            every response is marked noindex.
+            A redirect from the weather host or an old ``/storms/`` path, or
+            the response from the rest of the chain. Every response the
+            weather site's URL confs route is marked noindex.
 
         """
         if request.path in settings.HEALTH_CHECK_PATHS:
             return self.get_response(request)
-        redirect = old_path_redirect(request)
+        redirect = host_redirect(request) or old_path_redirect(request)
         if redirect is not None:
             return redirect
         routed = False

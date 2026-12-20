@@ -12,7 +12,7 @@ header middleware reverses it on every response.
 ``wind.json`` beside it is the Wind switch's 700 hPa wind (SNOW-1695), and
 ``air.json`` the air-change wash's 850 hPa change (SNOW-1708).
 
-``page_patterns`` are also mounted under ``/weather/`` on staging
+``page_patterns`` are also mounted under ``/weather/`` (production and staging)
 (``apps.weather_site.prefixed_urls``); ``robots.txt`` is only at the root of
 the weather host.
 """

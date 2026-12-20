@@ -5,7 +5,8 @@ tests/weather_site/test_wind.py — the Wind switch's 700 hPa wind (SNOW-1695).
 four compass points, a missing hour kept null and in its place, a payload
 with no wind at all, a point of another run left out, the points in
 ``hours.json``'s order and rounding, nothing under the coverage bar, and the
-cache. The ``wind.json`` view: not-found for anyone but staff, for a
+cache. The ``wind.json`` view: not-found for anyone but staff while the
+``weather_page`` flag is off (SNOW-1707), for a
 missing, malformed or older ``?run=`` and under coverage; 200 and its
 shape, gzipped, for staff. The page: ``data-wind-url`` and the Wind switch
 only where the timeline is offered. SNOW-1702: the same u/v after the rows
@@ -25,6 +26,7 @@ from django.db import connection
 from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from waffle.testutils import override_flag
 
 from apps.weather.models import GridHourly, GridPoint
 from apps.weather_site.services import hours, wind
@@ -290,12 +292,13 @@ def _wind_switch(html: str) -> str | None:
 
 @pytest.mark.django_db
 class TestView:
-    """``wind.json``: staff only, the latest covered run only."""
+    """``wind.json``: staff, or the flag (SNOW-1707); the latest covered run only."""
 
     URL = "/wind.json?run=2026-12-10"
 
+    @override_flag("weather_page", active=False)
     def test_not_found_for_anyone_but_staff(self, stormy_run: None) -> None:
-        """A signed-out or non-staff reader gets not-found."""
+        """A signed-out or non-staff reader gets not-found while the flag is off."""
         _wind_for_every_point()
         assert Client(HTTP_HOST=HOST).get(self.URL).status_code == 404
         client = Client(HTTP_HOST=HOST)
