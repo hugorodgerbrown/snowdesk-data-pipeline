@@ -29,6 +29,18 @@
  * Every coordinate it returns is rounded to a whole tile unit, which is
  * what a vector tile can store.
  *
+ * FAST ON A PHONE. The extent is about 2,400 vertices, and a low-zoom
+ * border tile holds roads and borders that run across Europe. Testing
+ * every segment against every edge took 2.5–3.5 s a tile on a desktop
+ * (more on a phone), so the local extent is indexed once per tile
+ * (edgeIndex: its box and a GRID × GRID grid of its edges). A feature
+ * whose box misses the extent's box is kept as it is, with no clipping;
+ * a line segment is tested only against the edges in the cells it
+ * crosses; a point inside test casts its ray along one grid row; a
+ * polygon with no extent edge near it is kept or dropped whole, and one
+ * with edges near is clipped against the extent cut to its box
+ * (clipToBox). The answers are the plain tests' answers.
+ *
  * Exports (frozen `self.pwaOsmClipCore`):
  *
  *   PROTOCOL / INSIDE / OUTSIDE / BORDER
@@ -36,9 +48,9 @@
  *   project(lng, lat, tile, extent)
  *   localExtent(polygons, tile, extent, clipping, margin)
  *   classifyTile(polygons, tile, extent, clipping)
- *   pointInPolygons(polygons, point)
+ *   pointInPolygons(polygons, point) / inLocal(local, point)
  *   classifyRings(rings)
- *   clipPolygon(rings, local, clipping)
+ *   clipPolygon(rings, local, clipping) / clipToBox(local, box)
  *   cutLine(line, local)
  *   clipFeature(feature, local, clipping)
  *   clipLayers(layers, polygons, tile, clipping)
@@ -248,6 +260,202 @@
       inRing(outer, point) && !holes.some((hole) => inRing(hole, point)));
   }
 
+  /** The edge index's cells per side (edgeIndex). */
+  const GRID = 32;
+
+  /**
+   * @typedef {{
+   *   edges: Array<[ReadonlyArray<number>, ReadonlyArray<number>]>,
+   *   closing: Set<number>,
+   *   minX: number, minY: number, maxX: number, maxY: number,
+   *   cellW: number, cellH: number, cells: number[][],
+   * }} EdgeIndex
+   */
+
+  /** @type {WeakMap<object, EdgeIndex>} */
+  const INDEXES = new WeakMap();
+
+  /**
+   * A local extent's edges, its box, and a GRID × GRID grid over the box
+   * with each cell listing the edges whose box touches it. Built once per
+   * local extent and kept while the extent is.
+   *
+   * @param {MultiPolygon} local
+   * @returns {EdgeIndex}
+   */
+  function edgeIndex(local) {
+    const known = INDEXES.get(local);
+    if (known) return known;
+    /** @type {Array<[ReadonlyArray<number>, ReadonlyArray<number>]>} */
+    const edges = [];
+    /** @type {Set<number>} */
+    const closing = new Set();
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const polygon of local) {
+      for (const ring of polygon) {
+        for (let i = 0; i < ring.length; i += 1) {
+          const [px, py] = ring[i];
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+          if (i) edges.push([ring[i - 1], ring[i]]);
+        }
+        // An open ring's closing edge counts for inside tests (inRing walks
+        // it) but not for cuts (cutLine never did).
+        const first = ring[0];
+        const last = ring[ring.length - 1];
+        if (ring.length > 1 && (first[0] !== last[0] || first[1] !== last[1])) {
+          closing.add(edges.length);
+          edges.push([last, first]);
+        }
+      }
+    }
+    const cellW = (maxX - minX) / GRID || 1;
+    const cellH = (maxY - minY) / GRID || 1;
+    /** @type {number[][]} */
+    const cells = Array.from({ length: GRID * GRID }, () => []);
+    /** @type {EdgeIndex} */
+    const index = { edges, closing, minX, minY, maxX, maxY, cellW, cellH, cells };
+    edges.forEach(([a, b], e) => {
+      const [c0, c1] = colSpan(index, Math.min(a[0], b[0]), Math.max(a[0], b[0]));
+      const [r0, r1] = rowSpan(index, Math.min(a[1], b[1]), Math.max(a[1], b[1]));
+      for (let r = r0; r <= r1; r += 1) {
+        for (let c = c0; c <= c1; c += 1) cells[r * GRID + c].push(e);
+      }
+    });
+    INDEXES.set(local, index);
+    return index;
+  }
+
+  /**
+   * @param {number} value
+   * @returns {number} The grid cell, clamped to the grid.
+   */
+  function clampCell(value) {
+    return Math.max(0, Math.min(GRID - 1, Math.floor(value)));
+  }
+
+  /**
+   * The grid columns an x range covers.
+   *
+   * @param {EdgeIndex} index
+   * @param {number} x0
+   * @param {number} x1
+   * @returns {[number, number]}
+   */
+  function colSpan(index, x0, x1) {
+    return [clampCell((x0 - index.minX) / index.cellW), clampCell((x1 - index.minX) / index.cellW)];
+  }
+
+  /**
+   * The grid rows a y range covers.
+   *
+   * @param {EdgeIndex} index
+   * @param {number} y0
+   * @param {number} y1
+   * @returns {[number, number]}
+   */
+  function rowSpan(index, y0, y1) {
+    return [clampCell((y0 - index.minY) / index.cellH), clampCell((y1 - index.minY) / index.cellH)];
+  }
+
+  /**
+   * Whether a box touches the extent's box.
+   *
+   * @param {EdgeIndex} index
+   * @param {number} x0
+   * @param {number} y0
+   * @param {number} x1
+   * @param {number} y1
+   * @returns {boolean}
+   */
+  function boxTouches(index, x0, y0, x1, y1) {
+    return x1 >= index.minX && x0 <= index.maxX && y1 >= index.minY && y0 <= index.maxY;
+  }
+
+  /**
+   * The box of a list of rings or points.
+   *
+   * @param {ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>>} rings
+   * @returns {[number, number, number, number]} minX, minY, maxX, maxY.
+   */
+  function ringsBox(rings) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const ring of rings) {
+      for (const [px, py] of ring) {
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+      }
+    }
+    return [minX, minY, maxX, maxY];
+  }
+
+  /**
+   * The edges whose box may touch a box, each once.
+   *
+   * @param {EdgeIndex} index
+   * @param {number} x0
+   * @param {number} y0
+   * @param {number} x1
+   * @param {number} y1
+   * @returns {number[]} Edge numbers.
+   */
+  function edgesNear(index, x0, y0, x1, y1) {
+    if (!boxTouches(index, x0, y0, x1, y1)) return [];
+    const [c0, c1] = colSpan(index, x0, x1);
+    const [r0, r1] = rowSpan(index, y0, y1);
+    if (c0 === c1 && r0 === r1) return index.cells[r0 * GRID + c0];
+    /** @type {Set<number>} */
+    const found = new Set();
+    for (let r = r0; r <= r1; r += 1) {
+      for (let c = c0; c <= c1; c += 1) {
+        for (const e of index.cells[r * GRID + c]) found.add(e);
+      }
+    }
+    return Array.from(found);
+  }
+
+  /**
+   * Whether a point is inside a local extent: the even-odd test of
+   * inRing over every ring at once (holes included), with only the edges
+   * that can cross the point's ray to +x tested. The same answer as
+   * pointInPolygons for an extent whose polygons do not overlap, which
+   * polygon-clipping's output never does.
+   *
+   * @param {MultiPolygon} local
+   * @param {ReadonlyArray<number>} point
+   * @returns {boolean}
+   */
+  function inLocal(local, point) {
+    if (!local.length) return false;
+    const index = edgeIndex(local);
+    const [x, y] = point;
+    if (!boxTouches(index, x, y, x, y)) return false;
+    const row = clampCell((y - index.minY) / index.cellH);
+    const [c0] = colSpan(index, x, x);
+    /** @type {Set<number>} */
+    const seen = new Set();
+    let inside = false;
+    for (let c = c0; c < GRID; c += 1) {
+      for (const e of index.cells[row * GRID + c]) {
+        if (seen.has(e)) continue;
+        seen.add(e);
+        const [[xj, yj], [xi, yi]] = index.edges[e];
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+      }
+    }
+    return inside;
+  }
+
   /**
    * A vector tile's polygon rings, grouped into polygons: a ring wound like
    * the first starts a polygon, one wound the other way is its hole. Each
@@ -319,6 +527,87 @@
   }
 
   /**
+   * polygon-clipping's difference of a feature's polygons and the extent,
+   * kept cheap. No edge of the extent near the feature's box: the feature
+   * is wholly inside (nothing is left) or wholly outside (it is kept as it
+   * is), which one point tells. Otherwise the extent is first cut to the
+   * feature's box (clipToBox), so the sweep sees tens of vertices, not
+   * thousands; should that throw, the whole extent is used.
+   *
+   * @param {Polygon[]} polygons classifyRings' polygons.
+   * @param {Ring[]} rings The same rings, as given.
+   * @param {MultiPolygon} local
+   * @param {any} clipping
+   * @returns {MultiPolygon}
+   */
+  function outsidePart(polygons, rings, local, clipping) {
+    if (!local.length) return polygons;
+    const index = edgeIndex(local);
+    const box = ringsBox(rings);
+    if (!boxTouches(index, ...box)) return polygons;
+    if (!edgesNear(index, ...box).length) {
+      return inLocal(local, polygons[0][0][0]) ? [] : polygons;
+    }
+    const near = clipToBox(local, box);
+    try {
+      return clipping.difference(polygons, near);
+    } catch (_err) {
+      return clipping.difference(polygons, local);
+    }
+  }
+
+  /**
+   * A multipolygon cut to a box one unit wider than `box` on each side
+   * (Sutherland–Hodgman, one box side at a time). Exact inside the box,
+   * which is all a difference with a feature inside it reads. Rings left
+   * with under three corners are dropped, and so is a polygon whose outer
+   * ring goes.
+   *
+   * @param {MultiPolygon} local
+   * @param {[number, number, number, number]} box minX, minY, maxX, maxY.
+   * @returns {MultiPolygon}
+   */
+  function clipToBox(local, box) {
+    const [x0, y0, x1, y1] = [box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1];
+    /** @type {Array<[number, number, number]>} axis (0 x, 1 y), limit, sign (+1 keep >=, -1 keep <=). */
+    const sides = [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]];
+    /** @type {MultiPolygon} */
+    const out = [];
+    for (const polygon of local) {
+      /** @type {Polygon} */
+      const kept = [];
+      for (const [r, ring] of polygon.entries()) {
+        /** @type {ReadonlyArray<ReadonlyArray<number>>} */
+        let pts = ring;
+        for (const [axis, limit, sign] of sides) {
+          /** @type {Pair[]} */
+          const next = [];
+          for (let i = 0; i < pts.length; i += 1) {
+            const a = pts[i];
+            const b = pts[(i + 1) % pts.length];
+            const inA = sign * (a[axis] - limit) >= 0;
+            const inB = sign * (b[axis] - limit) >= 0;
+            if (inA) next.push([a[0], a[1]]);
+            if (inA !== inB) {
+              const t = (limit - a[axis]) / (b[axis] - a[axis]);
+              next.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            }
+          }
+          pts = next;
+          if (!pts.length) break;
+        }
+        if (pts.length < 3) {
+          if (!r) break;
+          continue;
+        }
+        kept.push(/** @type {Ring} */ (closeRing(/** @type {Ring} */ (pts))));
+      }
+      if (kept.length) out.push(kept);
+    }
+    return out;
+  }
+
+  /**
    * The part of a polygon outside the extent, holes kept.
    *
    * @param {Ring[]} rings The feature's rings, as the tile stores them.
@@ -330,7 +619,7 @@
   function clipPolygon(rings, local, clipping) {
     const polygons = classifyRings(rings);
     if (!polygons.length) return [];
-    const outside = local.length ? clipping.difference(polygons, local) : polygons;
+    const outside = outsidePart(polygons, rings, local, clipping);
     /** @type {Ring[]} */
     const out = [];
     for (const polygon of outside) {
@@ -379,16 +668,11 @@
    */
   function cutLine(line, local) {
     if (line.length < 2) return [];
-    if (!local.length) {
+    const index = local.length ? edgeIndex(local) : null;
+    // No extent here, or a line whose box misses the extent's: kept whole.
+    if (!index || !boxTouches(index, ...ringsBox([line]))) {
       const whole = roundPoints(line);
       return whole.length >= 2 ? [whole] : [];
-    }
-    /** @type {Array<[ReadonlyArray<number>, ReadonlyArray<number>]>} */
-    const edges = [];
-    for (const polygon of local) {
-      for (const ring of polygon) {
-        for (let i = 1; i < ring.length; i += 1) edges.push([ring[i - 1], ring[i]]);
-      }
     }
     /** @type {Ring[]} */
     const pieces = [];
@@ -398,7 +682,16 @@
       const a = line[i - 1];
       const b = line[i];
       const cuts = [0, 1];
-      for (const [c, d] of edges) {
+      const near = edgesNear(
+        index,
+        Math.min(a[0], b[0]),
+        Math.min(a[1], b[1]),
+        Math.max(a[0], b[0]),
+        Math.max(a[1], b[1]),
+      );
+      for (const e of near) {
+        if (index.closing.has(e)) continue;
+        const [c, d] = index.edges[e];
         const t = crossing(a, b, c, d);
         if (t !== null) cuts.push(t);
       }
@@ -412,7 +705,7 @@
           a[1] + (b[1] - a[1]) * t,
         ]);
         const mid = at((t0 + t1) / 2);
-        if (pointInPolygons(local, mid)) {
+        if (inLocal(local, mid)) {
           if (current) pieces.push(current);
           current = null;
           continue;
@@ -441,7 +734,7 @@
     const rings = feature.geometry;
     let geometry;
     if (feature.type === 1) {
-      geometry = roundPoints(rings.flat()).filter((point) => !pointInPolygons(local, point));
+      geometry = roundPoints(rings.flat()).filter((point) => !inLocal(local, point));
     } else if (feature.type === 2) {
       geometry = rings.flatMap((line) => cutLine(line, local));
     } else if (feature.type === 3) {
@@ -515,8 +808,10 @@
     localExtent,
     classifyTile,
     pointInPolygons,
+    inLocal,
     classifyRings,
     clipPolygon,
+    clipToBox,
     cutLine,
     clipFeature,
     clipLayers,
