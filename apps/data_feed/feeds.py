@@ -28,15 +28,19 @@ On v2 only (SNOW-1657), the storm grid, for staging's storm page:
 ``grid-points`` (terrain, nobody's place), ``grid-forecasts`` (the grid's
 own live records, never a place's) and ``storm-candidates``; since
 SNOW-1676, ``front-runs`` and ``fronts``, the fronts found on the grid and
-a marker per run reconciled.
+a marker per run reconciled; since SNOW-1702, ``grid-hourly``, each grid
+point's latest run hour by hour, trimmed to the series the weather page
+reads, in pages of at most ``FEED_GRID_HOURLY_MAX_LIMIT``.
 
 Paging is a keyset on ``(updated_at, id)``; see ``apps/ingest/api/paging.py``.
 """
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+from django.conf import settings
 from django.db.models import Prefetch, QuerySet
 
 from apps.data_feed import contract
@@ -59,10 +63,19 @@ from apps.weather.models import (
     ForecastRecord,
     Front,
     FrontRun,
+    GridHourly,
     GridPoint,
     StormCandidate,
     Weather,
 )
+
+logger = logging.getLogger(__name__)
+
+# SNOW-1702: the most GridHourly rows one page holds, unless the
+# FEED_GRID_HOURLY_MAX_LIMIT setting says otherwise. A row is a week of
+# hours in seven series, about 10 KB of JSON, so a page is held well under
+# the shared ceiling.
+GRID_HOURLY_MAX_LIMIT = 50
 
 # ---------------------------------------------------------------------------
 # Serialisers — one row, one item
@@ -278,6 +291,26 @@ def serialise_front(front: Front) -> dict[str, Any]:
     }
 
 
+def serialise_grid_hourly(row: GridHourly) -> dict[str, Any]:
+    """Return one grid point's latest run, hour by hour (SNOW-1702).
+
+    Args:
+        row: A row with its ``grid_point`` selected.
+
+    Returns:
+        The wire item; the point travels as ``[latitude, longitude]`` and
+        ``hours`` holds only ``contract.GRID_HOURLY_COLUMNS``.
+
+    """
+    point = row.grid_point
+    return {
+        "grid_point": [point.latitude, point.longitude],
+        "forecast_on": contract.to_wire(row.forecast_on),
+        "updated_at": contract.to_wire(row.updated_at),
+        "fields": {"hours": contract.trim_hours(row.hours)},
+    }
+
+
 def _grid_points() -> QuerySet[GridPoint]:
     """Every storm grid point."""
     return GridPoint.objects.all()
@@ -288,6 +321,34 @@ def _grid_forecasts() -> QuerySet[ForecastRecord]:
     return ForecastRecord.objects.filter(
         grid_point__isnull=False, source=ForecastRecord.Source.LIVE
     ).select_related("grid_point")
+
+
+def _grid_hourly() -> QuerySet[GridHourly]:
+    """Every grid point's latest run of hours, with its point."""
+    return GridHourly.objects.select_related("grid_point")
+
+
+def _grid_hourly_max_limit() -> int:
+    """Return the most ``GridHourly`` rows one page holds (SNOW-1702).
+
+    Read at call time, so ``FEED_GRID_HOURLY_MAX_LIMIT`` moves the ceiling
+    with no code change; a value that is not a whole number of at least
+    one falls back to ``GRID_HOURLY_MAX_LIMIT`` with a warning.
+    """
+    raw = getattr(settings, "FEED_GRID_HOURLY_MAX_LIMIT", GRID_HOURLY_MAX_LIMIT)
+    try:
+        value = int(raw)
+    except TypeError, ValueError:
+        value = 0
+    if value < 1:
+        logger.warning(
+            "FEED_GRID_HOURLY_MAX_LIMIT=%r is not a whole number of at least "
+            "one; using %d",
+            raw,
+            GRID_HOURLY_MAX_LIMIT,
+        )
+        return GRID_HOURLY_MAX_LIMIT
+    return value
 
 
 def _storm_candidates() -> QuerySet[StormCandidate]:
@@ -339,6 +400,16 @@ FEEDS_V2: dict[str, Feed] = {
         serialise_grid_forecast,
         version=2,
         day_field="forecast_on",
+    ),
+    # SNOW-1702: each point's latest run, hour by hour, for the staff
+    # weather page's timeline; heavy rows, so a ceiling of their own.
+    "grid-hourly": Feed(
+        "grid-hourly",
+        _grid_hourly,
+        serialise_grid_hourly,
+        version=2,
+        day_field="forecast_on",
+        max_limit=_grid_hourly_max_limit,
     ),
     "storm-candidates": Feed(
         "storm-candidates",
