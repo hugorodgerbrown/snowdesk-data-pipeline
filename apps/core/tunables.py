@@ -17,7 +17,10 @@ the weather map's Layers defaults. Staff can override it on the admin's
 
 Every read goes through one dict of all overrides, kept in the shared cache
 (``DatabaseCache`` in production, so every web worker sees a change at once)
-and rebuilt from the table on a miss. Writes call ``forget()`` inline: no
+and rebuilt from the table on a miss. The dict sits under a versioned key,
+and ``forget()`` moves the version on, once the write has committed: a reader
+that read the old rows before a save can only write them under the old
+version, which nobody reads again. Writes call ``forget()`` inline: no
 signals (docs/decisions/no-signals-for-side-effects.md).
 
 An override that no longer passes its tunable's limits (a code limit moved
@@ -29,6 +32,7 @@ docs/decisions/tunable-defaults-live-in-the-admin.md.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
@@ -41,8 +45,11 @@ from apps.core.models import TunableValue
 
 logger = logging.getLogger(__name__)
 
-# One cache entry holds every override: {key: raw JSON value}.
+# One cache entry holds every override, {key: raw JSON value}, under
+# "tunables:v1:<version>". The version lives under its own key, kept until
+# forget() moves it on.
 CACHE_KEY = "tunables:v1"
+VERSION_KEY = f"{CACHE_KEY}:version"
 
 # A backstop only: every write through ``store()`` drops the entry at once.
 # The hour bounds how long a row changed outside the Defaults page (a shell,
@@ -174,13 +181,29 @@ def clean(tunable: Tunable, raw: object) -> Value:
     return raw
 
 
+def _version() -> int:
+    """Return the overrides' cache version, starting one if there is none."""
+    found = cache.get(VERSION_KEY)
+    if isinstance(found, int):
+        return found
+    # add(), not set(): two workers starting at once keep the first one's.
+    cache.add(VERSION_KEY, time.time_ns(), None)
+    found = cache.get(VERSION_KEY)
+    return found if isinstance(found, int) else 0
+
+
 def overrides() -> dict[str, object]:
-    """Return every saved override, {key: raw value}, from the shared cache."""
-    found = cache.get(CACHE_KEY)
+    """Return every saved override, {key: raw value}, from the shared cache.
+
+    The version is read before the rows: rows read before a save that lands
+    meanwhile go under the version that save retires, never the new one.
+    """
+    key = f"{CACHE_KEY}:{_version()}"
+    found = cache.get(key)
     if isinstance(found, dict):
         return found
     rows = dict(TunableValue.objects.values_list("key", "value"))
-    cache.set(CACHE_KEY, rows, CACHE_SECONDS)
+    cache.set(key, rows, CACHE_SECONDS)
     return rows
 
 
@@ -231,8 +254,16 @@ def values(prefix: str) -> dict[str, Value]:
 
 
 def forget() -> None:
-    """Drop the cached overrides, so the next read sees the table."""
-    cache.delete(CACHE_KEY)
+    """Retire the cached overrides, so the next read sees the table.
+
+    Moves the version on rather than deleting the entry, so a reader still
+    holding rows from before cannot put them back where readers look.
+    """
+    try:
+        cache.incr(VERSION_KEY)
+    except ValueError:
+        # No version yet (or evicted): any new one retires the old entries.
+        cache.set(VERSION_KEY, time.time_ns(), None)
 
 
 def store(changes: Mapping[str, Value | None]) -> int:
@@ -268,7 +299,9 @@ def store(changes: Mapping[str, Value | None]) -> int:
             ):
                 TunableValue.objects.update_or_create(key=key, defaults={"value": raw})
                 written += 1
-    forget()
+        # After the commit, even inside an outer transaction: a reader in
+        # between would cache the old rows under the new version.
+        transaction.on_commit(forget)
     if written:
         logger.info("Tunables: %d override(s) written or cleared.", written)
     return written

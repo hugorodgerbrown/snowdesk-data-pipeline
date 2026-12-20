@@ -29,7 +29,11 @@ with limits. A settings or environment variable needs a redeploy.
 override from the shared cache (`DatabaseCache` in production, so every
 worker sees a change), rebuilt from the table on a miss. Writes go through
 `store()`, which checks every value with `clean()` and then calls `forget()`
-inline (no signals: [no-signals-for-side-effects.md](no-signals-for-side-effects.md)).
+inline once the write commits (no signals:
+[no-signals-for-side-effects.md](no-signals-for-side-effects.md)). The dict
+sits under a versioned key, and `forget()` moves the version on rather than
+deleting the entry: a reader that read the rows before a save can only cache
+them under the retired version, so it cannot undo the save (Codex, PR 2033).
 An override that no longer passes its limits, because the code's limits
 moved, is ignored with a warning, and the code default stands.
 

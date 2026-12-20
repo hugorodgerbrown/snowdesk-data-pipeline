@@ -5,13 +5,16 @@ Covers the registry (declaration order, duplicate keys, a default that
 breaks its own limits), clean() (type, limits, step), value() and values()
 (code default with no row, a saved override wins, a bad override is ignored
 and logged), the shared cache (one query for many reads, dropped by
-forget()) and store() (writes, clears, refuses a bad value).
+forget(), and a reader that read before a save cannot undo it) and store()
+(writes, clears, refuses a bad value, retires the cache after the commit).
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from contextlib import AbstractContextManager
+from typing import Any
 
 import pytest
 from django.core.cache import cache
@@ -214,15 +217,24 @@ class TestCache:
         assert tunables.value("test.area.slider") == 90
 
 
+type Commits = Callable[..., AbstractContextManager[list[Callable[[], Any]]]]
+
+
 @pytest.mark.django_db
 class TestStore:
-    """store() writes and clears overrides, then drops the cache."""
+    """store() writes and clears overrides, then retires the cache on commit."""
+
+    @pytest.fixture(autouse=True)
+    def _commits(self, django_capture_on_commit_callbacks: Commits) -> None:
+        """Keep the commit hook for the tests."""
+        self.commits = django_capture_on_commit_callbacks
 
     def test_writes_an_override_and_drops_the_cache(self) -> None:
         """A new value is saved and read at once."""
         tunables.register(SWITCH, SLIDER)
         assert tunables.value("test.area.slider") == 60
-        written = tunables.store({"test.area.slider": 70, "test.area.switch": None})
+        with self.commits(execute=True):
+            written = tunables.store({"test.area.slider": 70, "test.area.switch": None})
         assert written == 1
         assert TunableValue.objects.get(key="test.area.slider").value == 70
         assert tunables.value("test.area.slider") == 70
@@ -231,7 +243,8 @@ class TestStore:
         """None deletes the row: back to the code default."""
         tunables.register(SLIDER)
         TunableValueFactory.create(key="test.area.slider", value=80)
-        assert tunables.store({"test.area.slider": None}) == 1
+        with self.commits(execute=True):
+            assert tunables.store({"test.area.slider": None}) == 1
         assert not TunableValue.objects.exists()
         assert tunables.value("test.area.slider") == 60
 
@@ -247,3 +260,32 @@ class TestStore:
         with pytest.raises(ValidationError):
             tunables.store({"test.area.switch": False, "test.area.slider": 7})
         assert not TunableValue.objects.exists()
+
+    def test_the_cache_is_retired_only_after_the_commit(self) -> None:
+        """Until the write commits, readers keep the old value."""
+        tunables.register(SLIDER)
+        assert tunables.value("test.area.slider") == 60
+        with self.commits() as callbacks:
+            tunables.store({"test.area.slider": 70})
+            assert tunables.value("test.area.slider") == 60
+        assert len(callbacks) == 1
+        callbacks[0]()
+        assert tunables.value("test.area.slider") == 70
+
+    def test_a_reader_from_before_a_save_cannot_undo_it(self) -> None:
+        """Old rows cached late go under the retired version, unread."""
+        tunables.register(SLIDER)
+        TunableValueFactory.create(key="test.area.slider", value=80)
+        stale_key = f"{tunables.CACHE_KEY}:{tunables._version()}"
+        stale_rows = dict(TunableValue.objects.values_list("key", "value"))
+        with self.commits(execute=True):
+            tunables.store({"test.area.slider": 70})
+        cache.set(stale_key, stale_rows)
+        assert tunables.value("test.area.slider") == 70
+
+    def test_forget_starts_a_version_when_there_is_none(self) -> None:
+        """An evicted version is replaced, not an error."""
+        tunables.register(SLIDER)
+        cache.delete(tunables.VERSION_KEY)
+        tunables.forget()
+        assert isinstance(cache.get(tunables.VERSION_KEY), int)

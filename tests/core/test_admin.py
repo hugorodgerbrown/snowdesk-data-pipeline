@@ -86,12 +86,15 @@ class TestDefaultsPage:
         assert "15–100, step 5" in html
         assert "On or off" in html
 
-    def test_saves_a_value_within_limits_and_drops_the_cache(self) -> None:
-        """A saved value writes a row and is read at once."""
+    def test_saves_a_value_within_limits_and_drops_the_cache(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """A saved value writes a row and is read once the save commits."""
         assert tunables.value("weather.map.fade") == 60
-        response = _staff("change_tunablevalue").post(
-            PAGE, _form(weather__map__fade=80)
-        )
+        with django_capture_on_commit_callbacks(execute=True):
+            response = _staff("change_tunablevalue").post(
+                PAGE, _form(weather__map__fade=80)
+            )
         assert response.status_code == 302
         assert response["Location"] == PAGE
         assert TunableValue.objects.get(key="weather.map.fade").value == 80
@@ -117,10 +120,13 @@ class TestDefaultsPage:
         assert "Must be 0 plus a multiple of 5." in response.content.decode()
         assert not TunableValue.objects.exists()
 
-    def test_use_code_default_deletes_the_row(self) -> None:
+    def test_use_code_default_deletes_the_row(
+        self, django_capture_on_commit_callbacks: Any
+    ) -> None:
         """A ticked "Use code default" clears the override."""
         TunableValueFactory.create(key="weather.map.fade", value=80)
-        _staff("change_tunablevalue").post(PAGE, _form())
+        with django_capture_on_commit_callbacks(execute=True):
+            _staff("change_tunablevalue").post(PAGE, _form())
         assert not TunableValue.objects.exists()
         assert tunables.value("weather.map.fade") == 60
 
