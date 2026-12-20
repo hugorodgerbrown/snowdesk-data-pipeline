@@ -304,6 +304,31 @@ describe('clipPolygon with the edge index', () => {
     expect(Math.abs(area(kept[0]))).toBe(100 * 100);
   });
 
+  it('gives the same shape as a difference with the whole real extent, holes included', () => {
+    // Canonical comparison: the symmetric difference of the two answers
+    // has no area, so the cut line and the holes match, not only the sums.
+    const next = random(1460);
+    const shapeArea = (multi) => multi.reduce(
+      (s, polygon) => s + polygon.reduce((t, r, i) => t + (i ? -1 : 1) * Math.abs(area(r)), 0),
+      0,
+    );
+    for (let n = 0; n < 20; n += 1) {
+      const x = Math.round(next() * 6000 - 1000);
+      const y = Math.round(next() * 6000 - 1000);
+      const w = Math.round(200 + next() * 1500);
+      const h = Math.round(200 + next() * 1500);
+      const outer = rect(x, y, x + w, y + h);
+      const hole = rect(x + Math.round(w / 4), y + Math.round(h / 4), x + Math.round(w / 2), y + Math.round(h / 2)).reverse();
+      const fast = core.clipPolygon([outer, hole], LOCAL, clipping);
+      const plain = clipping.difference(core.classifyRings([outer, hole]), LOCAL);
+      const fastMulti = core.classifyRings(fast);
+      const xor = fastMulti.length || plain.length ? clipping.xor(fastMulti.length ? fastMulti : [], plain) : [];
+      // Rounding to whole tile units moves an edge by at most half a unit.
+      const perimeter = 2 * (w + h) + (w + h);
+      expect(shapeArea(xor)).toBeLessThanOrEqual(perimeter);
+    }
+  });
+
   it('keeps the area a difference with the whole real extent keeps', () => {
     const next = random(42);
     for (let n = 0; n < 20; n += 1) {
