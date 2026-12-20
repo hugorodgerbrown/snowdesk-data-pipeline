@@ -64,6 +64,10 @@ DRY_BELOW_CM = 1.0
 WIND_ARROWS_ACROSS = 4
 WIND_ARROWS_DOWN = 2
 WIND_EDGE_FACING = 0.3
+# Below this steadiness the day's winds mostly cancel (Hugo, 20 Dec 2026:
+# on Mon 21 Dec the snow points blew south, east and north, and their mean
+# was a weak SE wind nobody had), so the edges draw no arrows at all.
+WIND_STEADY_MIN = 0.5
 # How far in from its edge an arrow's centre sits, in px.
 WIND_INSET_PX = 16.0
 
@@ -525,10 +529,11 @@ def wind_arrows(wind: Wind | None) -> list[WindArrow]:
         wind: The day's prevailing wind, or None.
 
     Returns:
-        The arrows; none with no wind.
+        The arrows; none with no wind, or with winds that mostly cancel
+        (``WIND_STEADY_MIN``).
 
     """
-    if wind is None:
+    if wind is None or wind.steadiness < WIND_STEADY_MIN:
         return []
     rad = math.radians(wind.downwind_deg)
     down_x, down_y = math.sin(rad), -math.cos(rad)

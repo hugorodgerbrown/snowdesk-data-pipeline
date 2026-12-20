@@ -76,6 +76,19 @@ def test_prevailing_wind_wraps_and_cancels() -> None:
     assert calm.speed_kmh == 0.0
 
 
+def test_prevailing_wind_measures_how_steady_it_is() -> None:
+    """One direction is fully steady; winds that mostly cancel are not."""
+    steady = prevailing_wind([(290.0, 30.0), (290.0, 10.0)])
+    assert steady is not None
+    assert steady.steadiness == 1.0
+    mixed = prevailing_wind([(180.0, 30.0), (90.0, 30.0), (0.0, 30.0), (270.0, 20.0)])
+    assert mixed is not None
+    assert mixed.steadiness < 0.2
+    calm = prevailing_wind([(90.0, 0.0)])
+    assert calm is not None
+    assert calm.steadiness == 0.0
+
+
 def test_prevailing_wind_needs_samples() -> None:
     """No readings, no wind."""
     assert prevailing_wind([]) is None
@@ -486,7 +499,7 @@ class TestCachedStory:
 
         monkeypatch.setattr(story_module, "cache", Recording())
         cached_story(RUN)
-        assert keys and keys[0].startswith("weather-story:v7:")
+        assert keys and keys[0].startswith("weather-story:v8:")
 
     def test_new_records_or_storms_build_it_afresh(self, build_run: BuildRun) -> None:
         """A fetch adding records, or a detector run, changes the story."""

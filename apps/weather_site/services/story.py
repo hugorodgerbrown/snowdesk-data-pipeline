@@ -164,11 +164,14 @@ class Wind:
     ``direction_deg`` is where it blows from, as forecast records store it.
     ``over`` is where it was measured: ``"snow"``, the points forecast
     ``STORM_POINT_SNOW_CM`` or more that day, or ``"grid"``, every point.
+    ``steadiness`` is the mean wind's speed over the points' mean speed:
+    1 when every point blows the same way, near 0 when they cancel out.
     """
 
     direction_deg: float
     speed_kmh: float
     over: str = "grid"
+    steadiness: float = 1.0
 
     @property
     def downwind_deg(self) -> float:
@@ -189,19 +192,23 @@ def prevailing_wind(samples: Iterable[tuple[float, float]]) -> Wind | None:
         The mean wind, or None with no samples.
 
     """
-    east = north = 0.0
+    east = north = total = 0.0
     count = 0
     for direction, speed in samples:
         rad = math.radians(direction)
         east += speed * math.sin(rad)
         north += speed * math.cos(rad)
+        total += speed
         count += 1
     if not count:
         return None
     east, north = east / count, north / count
     direction = math.degrees(math.atan2(east, north)) % 360
+    speed = math.hypot(east, north)
     return Wind(
-        direction_deg=round(direction, 1), speed_kmh=round(math.hypot(east, north), 1)
+        direction_deg=round(direction, 1),
+        speed_kmh=round(speed, 1),
+        steadiness=round(speed / (total / count), 2) if total else 0.0,
     )
 
 
@@ -614,7 +621,12 @@ def _prevailing_by_day(records: Iterable[ForecastRecord]) -> dict[dt.date, Wind]
         wind: Wind | None
         if len(snowing[day]) >= SNOWING_MIN_POINTS:
             mean = prevailing_wind(snowing[day])
-            wind = mean and Wind(mean.direction_deg, mean.speed_kmh, over="snow")
+            wind = mean and Wind(
+                mean.direction_deg,
+                mean.speed_kmh,
+                over="snow",
+                steadiness=mean.steadiness,
+            )
         else:
             wind = prevailing_wind(samples)
         if wind is not None:
@@ -755,7 +767,7 @@ def cached_story(run: dt.date | None = None) -> Story:
     key = ":".join(
         str(part)
         for part in (
-            "weather-story:v7",
+            "weather-story:v8",
             run.isoformat(),
             records["n"],
             records["latest"] and records["latest"].isoformat(),
