@@ -410,6 +410,25 @@ Each section below records one block as it was found. The canonical list
 above supersedes them; they stay as the record of why each domain was
 asked for.
 
+## Requested — 2026-12-20 (competitor-scan routine)
+
+All failed with `getaddrinfo ENOTFOUND` (outside the allowed domains),
+not a site's own 403.
+
+- `www.sportsmarketing.fr` — French trade press carrying the nivia app
+  launch (bulletins from SnowSafe). Add `sportsmarketing.fr` and
+  `*.sportsmarketing.fr`.
+- `www.alpin.de` — German alpine magazine reporting that LAWIS is replaced
+  by the warning services' own applications for 2026/27. Add `alpin.de`
+  and `*.alpin.de`.
+- `www.lfu.bayern.de` — Bavarian Environment Agency press release (3 Dec
+  2026) on the Bavarian avalanche bulletin's new aspect-specific danger
+  level and SNOBS profiles. Add `lfu.bayern.de` and `*.lfu.bayern.de`.
+- `peaks.buycycle.com` — a ski-tour conditions page ("Verhältnisse
+  heute", danger level per tour) that surfaced in search; unclear whether
+  it is a product worth listing. Low priority. Add `buycycle.com` and
+  `*.buycycle.com`.
+
 ## Requested — 2026-12-13 (competitor-scan routine)
 
 Failed with `getaddrinfo ENOTFOUND` (outside the allowed domains), not a
