@@ -1170,7 +1170,7 @@ def test_a_read_only_run_reports_the_coverage_stored(
 @override_settings(**FEED_SETTINGS)
 def test_no_complete_run_tallies_no_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
     """With no complete run there is nothing to cover: zeros, said so."""
-    empty = {
+    empty: dict[tuple[str, str | None], dict] = {
         (f"/api/data/v2/{feed}/", None): {"results": [], "next_cursor": None}
         for feed in FEEDS
     }
