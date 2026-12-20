@@ -121,8 +121,11 @@ _weather_map.html), whose map_days entries carry each day's title.
         <script defer src="{% static 'js/storm_panels.js' %}"></script>
     {% endif %}
     <script defer src="{% static 'js/storm_days.js' %}"></script>
-    {% if timeline %}
+    {% if story.run %}
+        {# The timeline bar shows on every run: hours where they are kept, else day by day. #}
         <script defer src="{% static 'js/storm_timeline.js' %}"></script>
+    {% endif %}
+    {% if timeline %}
         <script defer src="{% static 'js/storm_wind.js' %}"></script>
     {% endif %}
 {% endblock extra_js %}
