@@ -70,7 +70,9 @@ the hours' coverage needs ``grid-hourly``.
 
 A read-only run (SNOW-1706) counts and does nothing else: per feed, one
 one-row page for the ``count`` the service sends on a first page, and
-``queryset.count()`` here over the same ``FEEDS_V2`` queryset and window.
+``queryset.count()`` here over the rows a ``--commit`` writes
+(``HELD_HERE``, or the feed's own queryset where the service serves the
+models a pull writes), in the same window.
 It prints one table (production, here, difference) and the hours'
 coverage, in seconds. It fetches, compares and writes no row, so it
 cannot say which rows a ``--commit`` would create or update. A
@@ -119,9 +121,10 @@ from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.management.base import CommandError
+from django.db.models import QuerySet
 from django.utils import timezone
 
-from apps.bulletins.models import PipelineRun
+from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.bulletins.services.golden_week import golden_week_dates
 from apps.core.command_iteration import countdown
 from apps.core.command_register import RegisteredCommand
@@ -159,6 +162,9 @@ from apps.data_feed.services.storm_grid import (
     reconcile_candidates,
     reconcile_fronts_from_feed,
 )
+from apps.locations.models import Location
+from apps.regions.models import Pass, Resort
+from apps.routes.models import RestZone, SkiSegment, SkiTour
 from apps.routes.services.ski_network import (
     FAILED as SKI_FAILED,
     OUTCOMES as SKI_OUTCOMES,
@@ -167,7 +173,7 @@ from apps.routes.services.ski_network import (
     apply_ski_items,
     synced_since,
 )
-from apps.weather.models import GridHourly, GridPoint
+from apps.weather.models import GridHourly, GridPoint, Weather
 from apps.weather_site.services.story import COMPLETE_SHARE, latest_complete_run
 
 logger = logging.getLogger(__name__)
@@ -257,6 +263,23 @@ SUMMARY_COLUMNS: tuple[str, ...] = (
 )
 
 DEFAULT_RECENT_DAYS = 14
+
+# SNOW-1706: what a preview counts here for the feeds the service serves
+# from its ingest tables, by feed: the destination rows a --commit writes,
+# and the day field that windows them (None: pulled whole). Every other
+# feed is served from the models a pull writes; its FEEDS_V2 queryset is
+# counted instead.
+HELD_HERE: dict[str, tuple[Callable[[], QuerySet[Any]], str | None]] = {
+    "locations": (lambda: Location.objects.reference_data(), None),
+    "passes": (lambda: Pass.objects.filter(source_uuid__isnull=False), None),
+    "resorts": (lambda: Resort.all_objects.filter(source_uuid__isnull=False), None),
+    "ski-network": (lambda: SkiSegment.objects.all(), None),
+    "ski-tours": (lambda: SkiTour.objects.all(), None),
+    "rest-zones": (lambda: RestZone.objects.all(), None),
+    "bulletins": (lambda: Bulletin.objects.all(), "target_date"),
+    "day-ratings": (lambda: RegionDayRating.objects.all(), "date"),
+    "weather": (lambda: Weather.objects.all(), "observed_on"),
+}
 
 
 def parse_feeds(value: str | None) -> tuple[str, ...]:
@@ -473,14 +496,15 @@ class Command(RegisteredCommand):
         self._places: dict[str, str] = {}
         # Feeds that could not be read, each with why; the run fails on any.
         self._unread: dict[str, str] = {}
-        self._index = ReferenceIndex.load()
         # SNOW-1702: the latest complete run's hours here, and how many
         # more points the timeline needs; zero until measured.
         self._hours_coverage = (0, 0)
         if not commit:
-            # SNOW-1706: a preview counts; it walks no rows and applies nothing.
+            # SNOW-1706: a preview counts; it walks no rows, applies nothing
+            # and so loads no reference index (Codex, PR 2015).
             self._preview(client, day_from=day_from, day_to=day_to)
             return
+        self._index = ReferenceIndex.load()
         try:
             self._pull_all(client, day_from=day_from, day_to=day_to)
         except FeedError as exc:
@@ -548,7 +572,7 @@ class Command(RegisteredCommand):
         SNOW-1706 (Hugo, 20 Dec 2026: a command without ``--commit``
         summarises its impact and does not run the work): one one-row page
         per feed for the service's ``count``, and ``queryset.count()`` here
-        over the same feed queryset and window. No row is fetched, compared
+        over the rows a pull writes (``_held``), in the same window. No row is fetched, compared
         or written. A feed that cannot be read is listed and fails the run.
 
         Args:
@@ -604,10 +628,13 @@ class Command(RegisteredCommand):
 
     @staticmethod
     def _held(feed: str, *, day_from: dt.date | None, day_to: dt.date | None) -> int:
-        """Count the rows held here for ``feed``, as the service counts its own.
+        """Count the rows a ``--commit`` writes ``feed`` into, held here.
 
-        The same ``FEEDS_V2`` queryset and ``day_field`` window the service
-        serves the feed from, so the two counts compare like for like.
+        The service serves some feeds from its ingest tables (``Source*``);
+        a pull writes the destination models, so those are counted
+        (HELD_HERE, Codex on PR 2015). The storm grid and the fronts are
+        served from the models a pull writes, so their ``FEEDS_V2``
+        queryset is counted. The window is the feed's day field.
 
         Args:
             feed: The feed's name.
@@ -618,12 +645,16 @@ class Command(RegisteredCommand):
             How many rows this database holds.
 
         """
-        spec = FEEDS_V2[feed]
-        queryset = spec.queryset()
-        if spec.day_field is not None and day_from is not None:
-            queryset = queryset.filter(**{f"{spec.day_field}__gte": day_from})
-        if spec.day_field is not None and day_to is not None:
-            queryset = queryset.filter(**{f"{spec.day_field}__lte": day_to})
+        if feed in HELD_HERE:
+            make, day_field = HELD_HERE[feed]
+            queryset = make()
+        else:
+            spec = FEEDS_V2[feed]
+            queryset, day_field = spec.queryset(), spec.day_field
+        if day_field is not None and day_from is not None:
+            queryset = queryset.filter(**{f"{day_field}__gte": day_from})
+        if day_field is not None and day_to is not None:
+            queryset = queryset.filter(**{f"{day_field}__lte": day_to})
         return queryset.count()
 
     def _preview_table(self, rows: list[tuple[str, int | None, int]]) -> None:

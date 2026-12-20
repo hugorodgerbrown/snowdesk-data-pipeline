@@ -328,8 +328,10 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert "[READ-ONLY]" in _run()
     counts = _counts()
     assert counts["failed"] == counts["feeds_unread"] == 0
-    assert counts["locations_served"] == 3
-    assert counts["weather_served"] == 1
+    # Held counts the rows a pull writes, not the ingest tables the
+    # service serves from (Codex, PR 2015): the places are gone here.
+    assert (counts["locations_served"], counts["locations_held"]) == (3, 0)
+    assert (counts["weather_served"], counts["weather_held"]) == (1, 0)
     assert counts["ski-network_served"] == counts["ski-tours_served"] == 1
     assert counts["grid-points_served"] == counts["fronts_served"] == 1
     assert not Location.objects.exists()
@@ -1297,6 +1299,15 @@ def test_a_read_only_run_prints_counts_from_one_page_per_feed(
     GridHourly.objects.all().delete()
     session = _Counting(capture)
     _replay(monkeypatch, session)
+
+    def _no_index() -> None:
+        """A preview must not load the estate (Codex, PR 2015)."""
+        raise AssertionError("ReferenceIndex.load on a preview")
+
+    monkeypatch.setattr(
+        "apps.data_feed.management.commands.pull_reference_data.ReferenceIndex.load",
+        _no_index,
+    )
     output = _run("--feeds", "grid-hourly,fronts")
     assert session.requests == {
         "/api/data/v2/grid-hourly/": 1,
