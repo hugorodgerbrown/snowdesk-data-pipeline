@@ -240,7 +240,10 @@ class DefaultsForm(forms.Form):
             if each.kind == "bool":
                 field = forms.BooleanField(required=False, initial=start)
             else:
+                # Not required: a row left on its code default may be empty.
+                # clean() asks for a number only when the box is unticked.
                 field = forms.IntegerField(
+                    required=False,
                     initial=start,
                     widget=forms.NumberInput(
                         attrs={
@@ -259,11 +262,22 @@ class DefaultsForm(forms.Form):
             )
 
     def clean(self) -> dict[str, Any]:
-        """Check each value that is not left on the code default."""
+        """Check each value that is not left on the code default.
+
+        A row left on its code default is not checked at all: its value is
+        ignored, so an empty or mistyped one must not block the save.
+        """
         cleaned = super().clean() or {}
         for each in tunables.registered():
             name = _field_name(each)
-            if cleaned.get(_default_name(each)) or name not in cleaned:
+            if cleaned.get(_default_name(each)):
+                self.errors.pop(name, None)
+                cleaned.pop(name, None)
+                continue
+            if name not in cleaned:
+                continue
+            if cleaned[name] is None:
+                self.add_error(name, "Enter a value, or tick Use code default.")
                 continue
             try:
                 cleaned[name] = tunables.clean(each, cleaned[name])

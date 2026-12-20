@@ -130,6 +130,29 @@ class TestDefaultsPage:
         assert not TunableValue.objects.exists()
         assert tunables.value("weather.map.fade") == 60
 
+    @pytest.mark.parametrize("typed", ["", "abc"])
+    def test_use_code_default_ignores_the_typed_value(
+        self, typed: str, django_capture_on_commit_callbacks: Any
+    ) -> None:
+        """An empty or mistyped value beside a ticked box does not block the save."""
+        TunableValueFactory.create(key="weather.map.fade", value=80)
+        data = _form(weather__map__regions=50)
+        data["weather__map__fade"] = typed
+        with django_capture_on_commit_callbacks(execute=True):
+            response = _staff("change_tunablevalue").post(PAGE, data)
+        assert response.status_code == 302
+        assert list(TunableValue.objects.values_list("key", "value")) == [
+            ("weather.map.regions", 50)
+        ]
+
+    def test_an_empty_value_needs_the_default_box(self) -> None:
+        """An empty value with the box unticked is refused, saying why."""
+        data = _form(weather__map__fade="")
+        response = _staff("change_tunablevalue").post(PAGE, data)
+        assert response.status_code == 200
+        assert "Enter a value, or tick Use code default." in response.content.decode()
+        assert not TunableValue.objects.exists()
+
     def test_shows_a_saved_value_unticked(self) -> None:
         """A saved override shows as the field's value, its default box unticked."""
         TunableValueFactory.create(key="weather.map.fade", value=80)
