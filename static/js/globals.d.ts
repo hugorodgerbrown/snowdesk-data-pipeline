@@ -689,6 +689,11 @@ interface Window {
     open(doc: Document, toggle: Element): void;
     closeAll(doc: Document, refocus: boolean): void;
   };
+  /** static/js/storm_phone_tabs.js — the weather page's Map / Forecast tabs on a phone. */
+  pwaStormPhoneTabs: {
+    init(doc: Document): boolean;
+    showMap(doc: Document): void;
+  };
   /** SNOW-1695: static/js/storm_wind.js — the weather map's wind as moving particles. */
   pwaStormWind: any;
   /** SNOW-1708: static/js/storm_air.js — the weather map's air-change wash. */

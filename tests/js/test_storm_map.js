@@ -409,6 +409,24 @@ describe('storm_map', () => {
     expect(map.sources['storm-climate-bands'].data).toEqual({ type: 'FeatureCollection', features: [] });
   });
 
+  it('opens on Switzerland on a phone, and returns there on reset', () => {
+    const before = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: query === core.PHONE_QUERY });
+    try {
+      const map = core.init(document);
+      expect(map.options.bounds).toEqual(core.SWITZERLAND);
+      document.querySelector('[data-storm-map-reset]').dispatchEvent(new MouseEvent('click'));
+      expect(map.camera).toEqual([['fitBounds', core.SWITZERLAND, { padding: core.FIT_PADDING }]]);
+    } finally {
+      window.matchMedia = before;
+    }
+  });
+
+  it('frames Switzerland only on a phone', () => {
+    expect(core.frameFor(BOUNDS, true)).toEqual(core.SWITZERLAND);
+    expect(core.frameFor(BOUNDS, false)).toBe(BOUNDS);
+  });
+
   it('frames the points again on reset', () => {
     const map = core.init(document);
     document.querySelector('[data-storm-map-reset]').dispatchEvent(new MouseEvent('click'));

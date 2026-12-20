@@ -164,6 +164,7 @@
  *   setFade(map, percent)        → lays or sets the white veil over the tiles
  *   setRegions(map, percent)     → sets the climate bands' strength
  *   setGroup(map, group, on)     → shows or hides one "Show" switch's layers
+ *   frameFor(bounds, phone)      → the map's opening frame: Switzerland on a phone
  *   mapOptions(container, style, bounds) → the Map constructor's options
  *   init(doc)                    → draws the map; the map, or null
  *
@@ -235,6 +236,12 @@
 
   /** Padding round the points when the map frames them, in px. */
   var FIT_PADDING = 24;
+  // A phone opens on Switzerland, not the whole grid: the Alps from Nice to
+  // Vienna left every dot too small to tap (Hugo, 20 Dec 2026). The rest of
+  // the grid is a pan away. `[[w, s], [e, n]]`.
+  var SWITZERLAND = [[5.96, 45.82], [10.49, 47.81]];
+  // Tailwind's sm breakpoint (40rem): under it the page is a phone's.
+  var PHONE_QUERY = '(max-width: 39.99rem)';
 
   /** The winter style's layers hidden under the dots: country names, border labels. */
   var HIDDEN_BASEMAP_LABELS = /country|boundary_label/;
@@ -899,6 +906,28 @@
   }
 
   /**
+   * The map's opening frame, and the frame its reset roundel returns to.
+   *
+   * @param {Array<Array<number>>} bounds Every point's box, `[[w, s], [e, n]]`.
+   * @param {boolean} phone Whether the page is a phone's.
+   * @returns {Array<Array<number>>} Switzerland on a phone, else `bounds`.
+   */
+  function frameFor(bounds, phone) {
+    return phone ? SWITZERLAND : bounds;
+  }
+
+  /**
+   * Whether the page is a phone's (under Tailwind's sm breakpoint).
+   *
+   * @param {Document} doc
+   * @returns {boolean}
+   */
+  function isPhone(doc) {
+    var view = doc.defaultView;
+    return !!(view && typeof view.matchMedia === 'function' && view.matchMedia(PHONE_QUERY).matches);
+  }
+
+  /**
    * The Map constructor's options: framed on the points, no rotation or
    * pitch, compact credits.
    *
@@ -1064,7 +1093,8 @@
     var borders = readJson(doc, 'storm-map-borders');
     var climate = readJson(doc, 'storm-map-climate-bands');
 
-    var map = new maplibre.Map(mapOptions(canvas, style, bounds));
+    var frame = frameFor(bounds, isPhone(doc));
+    var map = new maplibre.Map(mapOptions(canvas, style, frame));
     var explorer = /** @type {any} */ (self).pwaExplorerCore;
     if (explorer) explorer.collapseAttribution(map);
     if (map.touchZoomRotate) map.touchZoomRotate.disableRotation();
@@ -1185,7 +1215,7 @@
     var reset = doc.querySelector('[data-storm-map-reset]');
     if (reset) {
       reset.addEventListener('click', function () {
-        map.fitBounds(bounds, { padding: FIT_PADDING });
+        map.fitBounds(frame, { padding: FIT_PADDING });
       });
     }
     return map;
@@ -1198,6 +1228,9 @@
     RING: RING,
     AIR: AIR,
     FIT_PADDING: FIT_PADDING,
+    SWITZERLAND: SWITZERLAND,
+    PHONE_QUERY: PHONE_QUERY,
+    frameFor: frameFor,
     HIDDEN_BASEMAP_LABELS: HIDDEN_BASEMAP_LABELS,
     readJson: readJson,
     readColours: readColours,

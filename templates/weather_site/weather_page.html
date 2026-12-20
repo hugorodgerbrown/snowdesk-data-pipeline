@@ -16,6 +16,11 @@ and storm_point.js the point sheet a tap on a dot opens (SNOW-1709), with
 sheet_leader.js's line from the sheet to the dot.
 The page's <title> keeps the opening day's heading and storms.
 
+On a phone (under sm) the map and the snowfall table are two tabs, Map and
+Forecast, a segmented control under the day line (Hugo, 20 Dec 2026, mockup
+v14 option A): a swipe over the full-width map moved the map, never the
+page. Each tab fills the screen; a desktop shows both and no tabs.
+
 Under the map, the week's snowfall: one table, a row per climate band,
 always Northern, Inner and Southern Alps in that order, a symbol per day
 (_snowfall_table.html; Hugo, 18 Dec 2026, retiring SNOW-1690's band cards).
@@ -37,7 +42,7 @@ _weather_map.html), whose map_days entries carry each day's title.
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
 {% endblock extra_head %}
 {% block content %}
-    <main class="w-full max-w-6xl mx-auto px-4 py-3 flex flex-col gap-3">
+    <main class="group/tabs w-full max-w-6xl mx-auto px-4 py-3 flex flex-col gap-3">
         {% if not story.run %}
             <h1 class="text-2xl font-semibold" data-testid="day-heading">{% trans "No forecast yet" %}</h1>
             <p class="bg-card rounded-card border border-border p-5 text-text-2" data-testid="no-run">
@@ -77,10 +82,29 @@ _weather_map.html), whose map_days entries carry each day's title.
                     </p>
                 {% endfor %}
             </div>
-            <div id="storm-map">
+            {# On a phone the map and the table are two tabs, each the full screen: on one long page a swipe over the full-width map moved the map, not the page (Hugo, 20 Dec 2026, mockup v14 option A). CSS alone switches them, through :has() on the checked radio; static/js/storm_phone_tabs.js only opens the map after a day is picked in the table. A desktop shows both and no tabs. #}
+            <fieldset class="sm:hidden" data-testid="phone-tabs" data-storm-phone-tabs>
+                <legend class="sr-only">{% trans "Show" %}</legend>
+                {% trans "Map" as map_tab_label %}
+                {% trans "Forecast" as forecast_tab_label %}
+                <div class="inline-flex rounded-pill border border-border bg-card p-0.5">
+                    {% include "includes/_segmented_option.html" with name="weather-tab" value="map" label=map_tab_label checked=True %}
+                    {% include "includes/_segmented_option.html" with name="weather-tab" value="forecast" label=forecast_tab_label %}
+                </div>
+            </fieldset>
+            <div
+                id="storm-map"
+                class="max-sm:group-has-[[name=weather-tab][value=forecast]:checked]/tabs:hidden"
+                data-testid="phone-tab-map"
+            >
                 {% include "weather_site/_weather_map.html" %}
             </div>
-            {% include "weather_site/_snowfall_table.html" %}
+            <div
+                class="max-sm:hidden max-sm:group-has-[[name=weather-tab][value=forecast]:checked]/tabs:block"
+                data-testid="phone-tab-forecast"
+            >
+                {% include "weather_site/_snowfall_table.html" %}
+            </div>
             {# Staff only (SNOW-1707): anyone else always reads the latest forecast. #}
             {% if staff %}
                 <nav
@@ -133,6 +157,7 @@ _weather_map.html), whose map_days entries carry each day's title.
         <script defer src="{% static 'js/sheet_leader.js' %}"></script>
     {% endif %}
     <script defer src="{% static 'js/storm_days.js' %}"></script>
+    <script defer src="{% static 'js/storm_phone_tabs.js' %}"></script>
     {% if story.run %}
         {# The timeline bar shows on every run: hours where they are kept, else day by day. #}
         <script defer src="{% static 'js/storm_timeline.js' %}"></script>

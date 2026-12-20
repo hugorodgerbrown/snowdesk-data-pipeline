@@ -695,6 +695,42 @@ class TestSnowfallTable:
 
 
 @pytest.mark.django_db
+class TestPhoneTabs:
+    """On a phone the map and the table are tabs (Hugo, 20 Dec 2026, v14 A)."""
+
+    def test_map_then_forecast_tabs_under_the_day_line(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """A phone-only radio group, Map checked, between the day line and the map."""
+        html = staff.get("/").content.decode()
+        tabs = html.index('data-testid="phone-tabs"')
+        assert html.index('data-testid="day-titles"') < tabs
+        assert tabs < html.index('data-testid="phone-tab-map"')
+        fieldset = html[tabs - 200 : html.index("</fieldset>", tabs)]
+        assert 'class="sm:hidden"' in fieldset
+        inputs = re.findall(r"<input\b[^>]*>", fieldset)
+        values = [re.findall(r'value="(\w+)"', each)[0] for each in inputs]
+        assert values == ["map", "forecast"]
+        assert ["checked" in each for each in inputs] == [True, False]
+        words = re.sub(r"<[^>]+>", " ", fieldset).split()
+        assert words[-2:] == ["Map", "Forecast"]
+
+    def test_the_table_is_the_forecast_tab(
+        self, staff: Client, stormy_run: None
+    ) -> None:
+        """The map sits in the Map panel, the table in the Forecast panel."""
+        html = staff.get("/").content.decode()
+        forecast = html.index('data-testid="phone-tab-forecast"')
+        assert (
+            html.index('data-testid="phone-tab-map"')
+            < html.index("data-storm-map")
+            < forecast
+        )
+        assert forecast < html.index('data-testid="snowfall-card"')
+        assert "storm_phone_tabs.js" in html
+
+
+@pytest.mark.django_db
 class TestMap:
     """SNOW-1665: the map is MapLibre on the winter basemap."""
 
