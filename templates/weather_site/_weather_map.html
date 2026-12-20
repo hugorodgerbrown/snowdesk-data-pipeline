@@ -2,7 +2,9 @@
 templates/weather_site/_weather_map.html — the weather grid map, every day of the run (SNOW-1655, SNOW-1665).
 
 Map first (Hugo, 20 Dec 2026, retiring PR 2006's card and reveals): the map
-runs to the foot of the screen, edge to edge on a phone, and every control sits on it, in the shapes
+runs to the foot of the screen, inset with the timeline bar's margins and
+card corners so the two match (Hugo, 20 Dec 2026, mockup v15 B), and every
+control sits on it, in the shapes
 the main Snowdesk map uses.
 
 Every grid point as a dot coloured by the day's new snow, on swisstopo's
@@ -109,7 +111,7 @@ timeline_past, wind_url, air_url, point_url, and beyond_switzerland_context's ke
 {% endcomment %}
 {% load i18n weather_tags %}
 <div
-    class="map-surface-light relative -mx-4 h-[calc(100svh-13rem)] min-h-96 overflow-hidden border-y border-border bg-bg sm:mx-0 sm:h-[calc(100svh-13.5rem)] sm:rounded-sm sm:border"
+    class="map-surface-light relative h-[calc(100svh-16.25rem)] min-h-96 overflow-hidden rounded-card border border-border bg-bg sm:h-[calc(100svh-13.5rem)]"
     role="region"
     aria-label="{% blocktrans with day=map_day|date:'l j M' %}New snow at every grid point on {{ day }}{% endblocktrans %}"
     data-storm-map
