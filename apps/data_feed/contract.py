@@ -272,7 +272,8 @@ FRONT_RUN_NOT_SENT = frozenset(
 # rings as production's. A row travels by its point's coordinates and its
 # run day, like a grid record; ``hours`` is the only field. It is trimmed
 # to ``GRID_HOURLY_COLUMNS``, the series the weather page reads
-# (``apps/weather_site/services/hours.py`` and ``wind.py``), on both sides:
+# (``apps/weather_site/services/hours.py``, ``wind.py`` and, for the point
+# sheet's temperature, ``point.py``, SNOW-1709), on both sides:
 # the producer sends nothing else and the client stores nothing else.
 GRID_HOURLY_FIELDS: tuple[str, ...] = ("hours",)
 GRID_HOURLY_NOT_SENT = frozenset(
@@ -286,6 +287,7 @@ GRID_HOURLY_COLUMNS: tuple[str, ...] = (
     "freezing_level_height",
     "wind_speed_700hpa",
     "wind_direction_700hpa",
+    "temperature_2m",
 )
 
 

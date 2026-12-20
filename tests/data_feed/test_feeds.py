@@ -183,7 +183,7 @@ class TestGridHourlyFeed:
     RUN = dt.date(2026, 12, 10)
 
     def test_only_the_sent_series_travel(self) -> None:
-        """The point by its coordinates, the run at the top, seven series."""
+        """The point by its coordinates, the run at the top, eight series."""
         point = GridPointFactory.create(latitude=46.5, longitude=8.0)
         GridHourlyFactory.create(
             grid_point=point, forecast_on=self.RUN, hours=_hours(self.RUN)
@@ -203,9 +203,12 @@ class TestGridHourlyFeed:
             "freezing_level_height",
             "wind_speed_700hpa",
             "wind_direction_700hpa",
+            "temperature_2m",
         ]
         assert hours["time"][0] == "2026-12-10T00:00:00+00:00"
         assert hours["snowfall"] == [1.0] * 3
+        # The point sheet's temperature (SNOW-1709).
+        assert hours["temperature_2m"] == [7.0] * 3
 
     def test_windowed_by_run_day(self) -> None:
         """from/to select rows by their run, not by when they changed."""

@@ -171,11 +171,12 @@ def test_a_front_travels_by_its_snapshot_key() -> None:
 
 
 def test_the_grid_hours_sent_are_what_the_weather_page_reads() -> None:
-    """SNOW-1702: ``time`` and six variables, every one a stored series.
+    """SNOW-1702: ``time`` and seven variables, every one a stored series.
 
     The timeline reads snowfall, precipitation, the freezing level and the
     850 hPa temperature (``hours.py``); the wind switch the 700 hPa wind
-    (``wind.py``). Nothing else a row holds is sent.
+    (``wind.py``); the point sheet the 2 m temperature (``point.py``,
+    SNOW-1709). Nothing else a row holds is sent.
     """
     assert contract.GRID_HOURLY_COLUMNS == (
         "time",
@@ -185,11 +186,11 @@ def test_the_grid_hours_sent_are_what_the_weather_page_reads() -> None:
         "freezing_level_height",
         "wind_speed_700hpa",
         "wind_direction_700hpa",
+        "temperature_2m",
     )
     assert set(contract.GRID_HOURLY_COLUMNS) <= {"time", *_GRID_HOUR_COLUMNS}
     unsent = set(_GRID_HOUR_COLUMNS) - set(contract.GRID_HOURLY_COLUMNS)
     assert unsent == {
-        "temperature_2m",
         "wind_speed_10m",
         "wind_direction_10m",
         "wind_gusts_10m",
