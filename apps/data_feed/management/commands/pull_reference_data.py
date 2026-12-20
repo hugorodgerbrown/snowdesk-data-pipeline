@@ -572,8 +572,9 @@ class Command(RegisteredCommand):
         SNOW-1706 (Hugo, 20 Dec 2026: a command without ``--commit``
         summarises its impact and does not run the work): one one-row page
         per feed for the service's ``count``, and ``queryset.count()`` here
-        over the rows a pull writes (``_held``), in the same window. No row is fetched, compared
-        or written. A feed that cannot be read is listed and fails the run.
+        over the rows a pull writes (``_held``), in the same window. No
+        row is fetched, compared or written. A feed that cannot be read is
+        listed and fails the run.
 
         Args:
             client: The feed client.
