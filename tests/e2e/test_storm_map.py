@@ -87,7 +87,7 @@ def test_storm_map_zooms_and_resets(
     held: list[Any] = []  # never answered, so MapLibre's load never fires
     page.context.route(f"{_STALLED_TILES}**", lambda route: held.append(route))
     _session_login(page.context, live_server.url, staff)
-    page.goto(f"{live_server.url}/storms/")
+    page.goto(f"{live_server.url}/weather/")
     page.wait_for_function(_LOADED, timeout=30_000)
     assert held and page.evaluate("self.pwaStormMap.loaded()") is False
     assert page.evaluate("self.pwaStormMap.getStyle().name") == "e2e-basemap"

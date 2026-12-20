@@ -313,7 +313,7 @@ MIDDLEWARE = [
     # CommonMiddleware for the same reason.
     "apps.core.admin_host.AdminHostMiddleware",
     # SNOW-1655: swaps in apps.weather_site.urls on WEATHER_HOST (or under
-    # /storms/ with WEATHER_SITE_AT_PATH), before CommonMiddleware likewise.
+    # /weather/ with WEATHER_SITE_AT_PATH, SNOW-1705), before CommonMiddleware likewise.
     "apps.weather_site.middleware.WeatherHostMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -1458,7 +1458,7 @@ EXPLORER_AT_PATH = config("EXPLORER_AT_PATH", default=False, cast=bool)
 # nothing. The host must also be in ALLOWED_HOSTS.
 WEATHER_HOST = config("WEATHER_HOST", default="")
 
-# WEATHER_SITE_AT_PATH serves the page at /storms/ on any host, for staging,
+# WEATHER_SITE_AT_PATH serves the page at /weather/ on any host, for staging,
 # which has no weather host (config/settings/staging.py turns it on).
 WEATHER_SITE_AT_PATH = config("WEATHER_SITE_AT_PATH", default=False, cast=bool)
 

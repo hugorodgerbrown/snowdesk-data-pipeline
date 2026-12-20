@@ -1,9 +1,11 @@
 """
-apps/weather_site/prefixed_urls.py — the weather page under /storms/ (SNOW-1655).
+apps/weather_site/prefixed_urls.py — the weather page under /weather/ (SNOW-1705).
 
 Staging has no weather host, so ``WEATHER_SITE_AT_PATH`` (on there) serves
-the page at ``/storms/`` on the staging host instead. The routes are
-included, not re-rooted, so ``{% url %}`` reverses to ``/storms/…``.
+the page at ``/weather/`` on the staging host instead (``/storms/`` before
+SNOW-1705, which now redirects). The routes are included, not re-rooted, so
+``{% url %}`` reverses to ``/weather/…``. The middleware sends only the
+page's own paths here; the main site keeps ``/weather/<id>/``.
 ``robots.txt`` is not mounted: the staging root keeps the main site's.
 """
 

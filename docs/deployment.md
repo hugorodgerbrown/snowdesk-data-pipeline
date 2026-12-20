@@ -303,7 +303,7 @@ domain can stay.
 Production serves the staff weather page at the root of weather.snowdesk.info
 (SNOW-1655, [why](decisions/the-weather-site-is-a-host-routed-app.md)).
 Until `WEATHER_HOST` is set, production does not serve it at all. Staging
-serves it at staging.snowdesk.info/storms/. In order:
+serves it at staging.snowdesk.info/weather/ (/storms/ redirects there). In order:
 
 1. **Cloudflare** (DNS → Records): add a CNAME `weather` →
    `snowdesk-data-pipeline.onrender.com`, **DNS only** for now.

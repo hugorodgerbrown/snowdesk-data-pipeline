@@ -270,7 +270,7 @@ apps/            Parent package for the twenty-two Django apps (SNOW-557 — mov
                  (docs/decisions/the-explorer-is-a-host-routed-app.md)
   weather_site/  The staff storm page at weather.snowdesk.info (SNOW-1655),
                  no models. WeatherHostMiddleware gives WEATHER_HOST its own
-                 URL conf (on staging, /storms/: WEATHER_SITE_AT_PATH);
+                 URL conf (on staging, /weather/: WEATHER_SITE_AT_PATH);
                  services/story.py summarises a storm grid run,
                  narrative.py tells it by fixed rules, map_layers.py builds
                  its map's GeoJSON for MapLibre on the winter basemap
