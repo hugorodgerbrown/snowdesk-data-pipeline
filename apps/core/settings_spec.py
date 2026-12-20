@@ -415,6 +415,11 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         validator=positive_int,
         note="Most SAC tours one ski-tours page holds",
     ),
+    SettingSpec(
+        "FEED_GRID_HOURLY_MAX_LIMIT",
+        validator=positive_int,
+        note="Most GridHourly rows one grid-hourly page holds (SNOW-1702)",
+    ),
     # --- geo.admin (SNOW-1263) --------------------------------------------
     SettingSpec(
         "GEO_ADMIN_API_URL",

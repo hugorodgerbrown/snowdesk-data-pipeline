@@ -52,9 +52,11 @@ exactly and lands in the same ``map_layers.band_for`` band.
 
 **Only a covered run.** ``GridHourly`` keeps each point's latest run alone,
 so a run is served only while at least ``COMPLETE_SHARE`` of the grid's
-points hold its hours; under that (an older run, a run still landing, or
-staging, which is fed no hours) ``hours_payload`` returns None and the view
-answers 404, and ``is_covered`` tells the page not to show the timeline.
+points hold its hours; under that (an older run, or a run still landing)
+``hours_payload`` returns None and the view answers 404, and ``is_covered``
+tells the page not to show the timeline. Staging holds production's hours,
+copied by ``pull_reference_data`` through the ``grid-hourly`` feed
+(SNOW-1702), so it plays the same timeline for the same run.
 
 The payload is cached on the run, its row count and its newest change, so a
 fetch that rewrites a point's hours builds it afresh.

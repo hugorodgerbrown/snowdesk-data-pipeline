@@ -818,6 +818,9 @@ SWISSTOPO_STAC_URL = config(
 # from 1 November 2026, which is why the tours have a ceiling of their own.
 FEED_MAX_LIMIT = config("FEED_MAX_LIMIT", default=100, cast=int)
 FEED_SKI_TOURS_MAX_LIMIT = config("FEED_SKI_TOURS_MAX_LIMIT", default=25, cast=int)
+# SNOW-1702: a GridHourly row is a week of hours, so the grid-hourly feed
+# has a ceiling of its own too (apps/data_feed/feeds.py).
+FEED_GRID_HOURLY_MAX_LIMIT = config("FEED_GRID_HOURLY_MAX_LIMIT", default=50, cast=int)
 
 # SNOW-1263: geo.admin's MapServer API, where FOEN's wildlife rest zones
 # (ch.bafu.wrz-wildruhezonen_portal) are read, one canton at a time, by

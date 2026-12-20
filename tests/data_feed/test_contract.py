@@ -22,10 +22,12 @@ from apps.weather.models import (
     ForecastRecord,
     Front,
     FrontRun,
+    GridHourly,
     GridPoint,
     StormCandidate,
     Weather,
 )
+from apps.weather.services.forecast_record import _GRID_HOUR_COLUMNS
 
 
 @pytest.mark.parametrize(
@@ -47,6 +49,7 @@ from apps.weather.models import (
         ),
         (Front, contract.FRONT_FIELDS, contract.FRONT_NOT_SENT),
         (FrontRun, contract.FRONT_RUN_FIELDS, contract.FRONT_RUN_NOT_SENT),
+        (GridHourly, contract.GRID_HOURLY_FIELDS, contract.GRID_HOURLY_NOT_SENT),
     ],
 )
 def test_every_column_is_classified(
@@ -165,3 +168,47 @@ def test_a_front_travels_by_its_snapshot_key() -> None:
     key = {"forecast_on", "valid_to", "kind", "anchor_latitude", "anchor_longitude"}
     assert key <= contract.FRONT_NOT_SENT
     assert "points" in contract.FRONT_FIELDS
+
+
+def test_the_grid_hours_sent_are_what_the_weather_page_reads() -> None:
+    """SNOW-1702: ``time`` and six variables, every one a stored series.
+
+    The timeline reads snowfall, precipitation, the freezing level and the
+    850 hPa temperature (``hours.py``); the wind switch the 700 hPa wind
+    (``wind.py``). Nothing else a row holds is sent.
+    """
+    assert contract.GRID_HOURLY_COLUMNS == (
+        "time",
+        "snowfall",
+        "precipitation",
+        "temperature_850hpa",
+        "freezing_level_height",
+        "wind_speed_700hpa",
+        "wind_direction_700hpa",
+    )
+    assert set(contract.GRID_HOURLY_COLUMNS) <= {"time", *_GRID_HOUR_COLUMNS}
+    unsent = set(_GRID_HOUR_COLUMNS) - set(contract.GRID_HOURLY_COLUMNS)
+    assert unsent == {
+        "temperature_2m",
+        "wind_speed_10m",
+        "wind_direction_10m",
+        "wind_gusts_10m",
+        "wind_speed_250hpa",
+        "wind_direction_250hpa",
+        "relative_humidity_700hpa",
+    }
+
+
+def test_trim_hours_keeps_only_the_sent_series() -> None:
+    """Every other series is dropped; a value that is not a dict is empty."""
+    hours = {
+        "time": ["2026-12-10T00:00:00+00:00"],
+        "snowfall": [1.0],
+        "relative_humidity_700hpa": [90.0],
+    }
+    assert contract.trim_hours(hours) == {
+        "time": ["2026-12-10T00:00:00+00:00"],
+        "snowfall": [1.0],
+    }
+    assert contract.trim_hours(None) == {}
+    assert contract.trim_hours([]) == {}
