@@ -139,12 +139,14 @@ Every new or refactored command (full contract and catalogue:
 1. **Runs with no arguments**, doing the most useful thing for the common case.
 2. **Never alters data by default.** Either an explicit `--commit` (preferred)
    or `--dry-run` + `Proceed? [y/N]` with `--no-input`, never both
-   ([why](docs/decisions/dry-run-default-commands.md)).
+   ([why](docs/decisions/dry-run-default-commands.md)). Without `--commit` it
+   summarises its impact, by type: how many rows it would create, update and
+   delete. It prints no line per row.
 3. **Respects `--verbosity`** in log calls.
 4. **Exits non-zero on failure**, including `records_failed > 0`.
 5. **Streams a growable queryset.** Order `-id` and iterate with
    `apps.core.command_iteration.iterate_rows` (or `countdown` for a derived unit
-   of work), printing each row's id and a readable label. `describe` is required
+   of work), printing each row's id and a readable label on a `--commit` run. `describe` is required
    and reads only loaded fields. State kept across rows holds keys or slim
    `.only()` instances. An exemption needs an inline reason.
 6. **Inherits `RegisteredCommand`, not `BaseCommand`**, and calls
