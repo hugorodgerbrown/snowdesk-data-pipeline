@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-20
 ---
 
 # PWA shell
@@ -458,17 +458,26 @@ The SW classifies every fetch into one of four buckets:
 - **`static`** — same-origin requests for assets in
   `STATIC_SHELL_EXTENSIONS` (CSS, JS, SVG, PNG/JPG/WEBP, ICO,
   WOFF/WOFF2, WEBMANIFEST) plus the paths in `STATIC_PATHS`
-  (`/api/ratings/`, `/api/regions.geojson`, `/api/major-regions.geojson`,
-  `/api/sub-regions.geojson`, `/api/resorts.geojson`,
-  `/api/resorts-by-region/`, `/api/bulletin-groupings.geojson`). Strategy:
+  (`/api/ratings/`, `/api/rating-subdivisions/`, `/api/regions.geojson`,
+  `/api/major-regions.geojson`, `/api/sub-regions.geojson`,
+  `/api/resorts.geojson`, `/api/resorts-by-region/`,
+  `/api/bulletin-groupings.geojson`). Strategy:
   **stale-while-revalidate** — except when `settings.SW_DEV_SHELL_BYPASS`
   is on (dev default), in which case `_staleWhileRevalidate` skips the
   cache entirely and goes straight to the network; see "Dev shell-cache
   bypass" above. In production the cache is served immediately if hit; a
-  background fetch refreshes the entry for next time. `/api/ratings/` is
-  safe to cache this way because its URL encodes the data window via
-  `?d=YYYY-MM-DD` and `?country=` — each variant cache-keys separately, so
-  a stale entry can never be returned for the wrong day.
+  background fetch refreshes the entry for next time.
+  The two ratings feeds (`RATINGS_PATHS`: `/api/ratings/` and
+  `/api/rating-subdivisions/`) are the exception (SNOW-1704): the fetch
+  listener reads them **network-first** through `_ratingsNetworkFirst`,
+  falling back to the stored entry only offline or when the fetch fails.
+  They were stale-while-revalidate on the argument that `?d=` names the
+  day, so a stale entry could never answer for the wrong one. That missed
+  a dated URL cached before its day's bulletin existed (`{}`) and the
+  season URL (`?country=` alone), which names no day; a device holding
+  both drew today with no danger colours until a hard refresh. A dated
+  `/api/ratings/` answer with nothing for its day is never stored
+  (`_ratingsAnswerLacksItsDay`, also applied by the shell re-warm).
   `/api/bulletin-groupings.geojson` (SNOW-526) is the one entry that isn't
   unconditionally persisted: it's also listed in `IMMUTABLE_ONLY_PATHS`, so
   `_staleWhileRevalidate` only writes it to the cache when the response

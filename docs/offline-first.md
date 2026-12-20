@@ -2,7 +2,7 @@
 name: offline-first
 description: Offline-first PWA compliance — §12 non-negotiables → code; version, freshness, idempotency, X-SW-Principal, reset, install, sync log
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-20
 ---
 
 # Offline-first PWA compliance
@@ -68,7 +68,8 @@ response.
 
 A header drift is treated as a **hint, not a verdict**: cacheable API
 responses (`/api/ratings/`, the geo feeds) can be replayed by the
-browser HTTP cache or the SW's stale-while-revalidate cache with
+browser HTTP cache or the SW's shell cache (the ratings offline only,
+since SNOW-1704) with
 pre-deploy headers, which is indistinguishable from a real drift at the
 header level (the staging stuck-banner bug — Reload clears Cache
 Storage but not the HTTP cache, so the stale header returned

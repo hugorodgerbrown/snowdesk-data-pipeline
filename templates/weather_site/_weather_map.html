@@ -35,6 +35,10 @@ panel's hidden attribute; the ×, Escape, a second tap). The panels stay in
 the page while closed, so storm_map.js and storm_wind.js find their
 controls and apply the saved choices on load.
 
+The fronts SNOW-1676 stores, and the warm/cold wash, are not drawn (Hugo,
+20 Dec 2026): the front study (SNOW-1675) found the 6-hour 850 hPa change
+mostly follows the day/night cycle.
+
 Layers: switches (includes/_switch.html) for EAWS regions (the L4
 borders) and Alpine regions (the climate bands), on by default;
 storm_map.js keeps each choice in localStorage (LAYER_GROUPS, by the id
@@ -78,7 +82,7 @@ midnight the shown marker follows. Without the timeline the bar holds the
 markers alone.
 
 Context: map_day, map_run, map_days ({day, past, storm, selected, title, wind,
-wind_arrows, fronts}), map_layers ({dots, fronts, bounds, past}), map_borders,
+wind_arrows}), map_layers ({dots, bounds, past}), map_borders,
 map_climate_bands, climate_key (map_layers.ClimateKey), map_style_url,
 page_url, bands, dry_fill, timeline, hours_url, band_scale, timeline_days
 (each day's "D j M" label by ISO date), timeline_last, timeline_hour,

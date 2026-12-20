@@ -931,29 +931,13 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         tokens=(Token("--color-rain", "Rain ring", "#0891b2", "#22d3ee"),),
     ),
     FoundationCategory(
-        slug="storm-fronts",
-        label="Storm map fronts",
-        description=(
-            "The staff storm map's front lines (weather_site "
-            "map_layers.fronts, Beta): red warm, blue cold, purple "
-            "occluded, as on a weather chart. Theme-invariant, since the "
-            "map surface stays light."
-        ),
-        kind="swatches",
-        tokens=(
-            Token("--color-front-warm", "Warm front", "#dc2626", None),
-            Token("--color-front-cold", "Cold front", "#1d4ed8", None),
-            Token("--color-front-occluded", "Occluded front", "#9333ea", None),
-        ),
-    ),
-    FoundationCategory(
         slug="storm-climate-bands",
         label="Storm map climate bands",
         description=(
             "The staff storm map's climate bands (weather_site "
             "map_layers.climate_bands): a faint fill, a thin line and the "
             "name, teal north, amber inner, mauve south. Muted, so they sit "
-            "under the snow dots and fronts. Theme-invariant, since the map "
+            "under the snow dots. Theme-invariant, since the map "
             "surface stays light."
         ),
         kind="swatches",

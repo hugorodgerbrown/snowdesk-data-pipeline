@@ -7,8 +7,8 @@
  * _weather_map.html renders the timeline: a Play/Pause icon button, a scrubber
  * over every hour of the run (0 is the run day's 00:00 UTC), the hour's
  * label and a polite live region. The page opens in daily mode, as without
- * it: the shown day's whole-day dots and fronts, the scrubber in the
- * middle of that day (DAY_MIDDLE) and the label "<day>, whole day".
+ * it: the shown day's whole-day dots, the scrubber in the middle of
+ * that day (DAY_MIDDLE) and the label for the whole day.
  *
  * ## The first use switches to hours
  *
@@ -18,23 +18,11 @@
  * hundredths of a cm. Then every hour shown hands the map
  * (`self.pwaStormMapCore.showHour`) that hour's dots, coloured by the
  * thresholds in #storm-timeline-bands (map_layers.band_scale) and sorted
- * snowier last, as map_layers.dots sorts a day's, and the latest front
- * snapshot at or before the hour (none before the first). Each dot carries
+ * snowier last, as map_layers.dots sorts a day's. Each dot carries
  * the payload's `rain` for the hour (SNOW-1697): true where the same 24-hour
  * window rains at the point's height, so storm_map.js rings it. A 404 (a newer
  * run replaced the page's, or too few points hold its hours) or a failed
  * fetch disables the controls and leaves the day markers working.
- *
- * ## The wash (SNOW-1696, Beta)
- *
- * The payload's `warming` is each point's 850 hPa change over the front
- * detector's step, in tenths of a °C, and `delta_tenths` its threshold.
- * Each hour also hands showHour its wash (`washFeatures`): a point per
- * change of at least WASH_START of the threshold, with its `sign` and a
- * `strength` rising from 0 there to 1 at the threshold. Hourly mode shows
- * the wash's key row ([data-storm-wash-key]); it stays hidden in daily mode
- * and after a failed fetch. With reduced motion there is no Play, so the
- * wash changes only on a scrub.
  *
  * ## Days follow the hour
  *
@@ -109,18 +97,13 @@
  *   [data-storm-timeline-status]   the polite live region.
  *   #storm-timeline-bands          {dry_below, dry, bands: [{high, key}]}.
  *   #storm-timeline-days           each day's label, by YYYY-MM-DD.
- *   #storm-map-layers              its fronts' `at`, the snapshot times.
- *   [data-storm-wash-key]          the wash's key row, hidden until hourly.
  *
  * ## Exports (frozen `self.pwaStormTimeline`)
  *
- *   HOUR_MS, SHOWN_EVENT, HOUR_EVENT, WASH_START
+ *   HOUR_MS, SHOWN_EVENT, HOUR_EVENT
  *   interpolate(template, values)  → `%(name)s` placeholders filled by name
  *   bandFor(hundredths, scale)     → a band token, as map_layers.band_for
  *   hourFeatures(payload, index, scale) → the hour's dots with `rain`, snowier last
- *   washFeatures(payload, index)   → the hour's wash: points with sign and strength
- *   snapshotTimes(fronts)          → the fronts' distinct `at`, earliest first
- *   latestSnapshotAt(times, hourIso) → the latest `at` at or before, or null
  *   rollingLabel(strings, days, hourIso, index) → the hour's label
  *   init(doc)                      → the timeline's controller, or null
  */
@@ -147,20 +130,13 @@
   /** The event dispatched on the document for each hour drawn in hourly mode. */
   var HOUR_EVENT = 'storm-timeline:hour';
 
-  /**
-   * The share of the front detector's threshold where the wash starts: a
-   * change under it draws nothing, one at the threshold draws fully.
-   */
-  var WASH_START = 0.5;
-
   /** The media query that turns playback off. */
   var REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
   /**
    * @typedef {{dry_below: number, dry: string, bands: Array<{high: ?number, key: string}>}} BandScale
-   * @typedef {{run: string, times: string[], snapshots?: string[], points: number[][],
-   *     snow: number[][], warming?: number[][], delta_tenths?: number,
-   *     rain?: string[]}} Hours
+   * @typedef {{run: string, times: string[], points: number[][],
+   *     snow: number[][], rain?: string[]}} Hours
    * @typedef {{play: string, pause: string, hour: string, since: string,
    *     wholeDay: string, unavailable: string, past: string}} Strings
    */
@@ -254,75 +230,6 @@
   }
 
   /**
-   * One hour's wash: a point for each change of at least WASH_START of the
-   * detector's threshold, with its `sign` (1 warming, -1 cooling) and a
-   * `strength` from 0 there to 1 at the threshold and beyond. Empty when
-   * the payload has no `warming` or threshold.
-   *
-   * @param {Hours} payload The fetched hours.
-   * @param {number} index The hour, from 0.
-   * @returns {{type: string, features: Array<any>}} A FeatureCollection.
-   */
-  function washFeatures(payload, index) {
-    /** @type {Array<any>} */
-    var features = [];
-    var delta = Number(payload && payload.delta_tenths);
-    var given = payload && payload.warming;
-    if (!(delta > 0) || !Array.isArray(given)) {
-      return { type: 'FeatureCollection', features: features };
-    }
-    var warming = /** @type {number[][]} */ (given);
-    payload.points.forEach(function (point, at) {
-      var series = warming[at];
-      var tenths = (series && Number(series[index])) || 0;
-      var share = Math.abs(tenths) / delta;
-      if (share <= WASH_START) return;
-      var strength = Math.min(1, (share - WASH_START) / (1 - WASH_START));
-      features.push({
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: point },
-        properties: { sign: tenths > 0 ? 1 : -1, strength: Math.round(strength * 100) / 100 },
-      });
-    });
-    return { type: 'FeatureCollection', features: features };
-  }
-
-  /**
-   * The fronts' snapshot times, each once, earliest first.
-   *
-   * @param {?{features?: Array<any>}} fronts From #storm-map-layers.
-   * @returns {string[]} Their `at` values.
-   */
-  function snapshotTimes(fronts) {
-    /** @type {Object<string, boolean>} */
-    var seen = {};
-    ((fronts && fronts.features) || []).forEach(function (feature) {
-      var at = feature.properties && feature.properties.at;
-      if (at) seen[at] = true;
-    });
-    return Object.keys(seen).sort(function (a, b) {
-      return Date.parse(a) - Date.parse(b);
-    });
-  }
-
-  /**
-   * The latest snapshot at or before an hour.
-   *
-   * @param {string[]} times From snapshotTimes, earliest first.
-   * @param {string} hourIso The hour, ISO-8601.
-   * @returns {?string} Its `at`, or null before the first snapshot.
-   */
-  function latestSnapshotAt(times, hourIso) {
-    var hour = Date.parse(hourIso);
-    /** @type {?string} */
-    var found = null;
-    times.forEach(function (at) {
-      if (Date.parse(at) <= hour) found = at;
-    });
-    return found;
-  }
-
-  /**
    * An hour's label: its day and UTC time; on the run's first day, where
    * the window starts at 00:00, it says so.
    *
@@ -406,10 +313,7 @@
     /** @type {Object<string, string>} */
     var days = readJson(doc, 'storm-timeline-days') || {};
     var dayKeys = Object.keys(days).sort();
-    var layers = readJson(doc, 'storm-map-layers');
-    var snapshots = snapshotTimes(layers && layers.fronts);
     var mapRoot = doc.querySelector('[data-storm-map]');
-    var washKey = /** @type {?HTMLElement} */ (doc.querySelector('[data-storm-wash-key]'));
 
     var mode = 'daily';
     var index = Number(scrubber.value) || 0;
@@ -504,9 +408,6 @@
           })
           .then(function (payload) {
             hours = /** @type {Hours} */ (payload);
-            // The detector's snapshot times, empty ones included, so a
-            // front clears once a later snapshot finds none.
-            if (hours && Array.isArray(hours.snapshots)) snapshots = hours.snapshots;
             return true;
           })
           .catch(function () {
@@ -526,14 +427,8 @@
       var core = /** @type {any} */ (self).pwaStormMapCore;
       var map = /** @type {any} */ (self).pwaStormMap;
       if (core && map) {
-        core.showHour(
-          map,
-          hourFeatures(hours, index, scale),
-          latestSnapshotAt(snapshots, hourIso),
-          washFeatures(hours, index),
-        );
+        core.showHour(map, hourFeatures(hours, index, scale));
       }
-      if (washKey) washKey.hidden = false;
       setLabel(rollingLabel(strings, days, hourIso, index));
       var day = dayOf(index);
       if (day && day !== shownDay) {
@@ -708,7 +603,6 @@
         var core = /** @type {any} */ (self).pwaStormMapCore;
         var map = /** @type {any} */ (self).pwaStormMap;
         if (core && map) core.leaveHours(map, day);
-        if (washKey) washKey.hidden = true;
       }
       index = at * DAY_HOURS + DAY_MIDDLE;
       render();
@@ -752,14 +646,10 @@
     HOUR_MS: HOUR_MS,
     SHOWN_EVENT: SHOWN_EVENT,
     HOUR_EVENT: HOUR_EVENT,
-    WASH_START: WASH_START,
     interpolate: interpolate,
     bandFor: bandFor,
     hourFeatures: hourFeatures,
-    washFeatures: washFeatures,
     tenthsLikePython: tenthsLikePython,
-    snapshotTimes: snapshotTimes,
-    latestSnapshotAt: latestSnapshotAt,
     rollingLabel: rollingLabel,
     init: init,
   });

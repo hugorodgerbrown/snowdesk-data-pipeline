@@ -13,18 +13,12 @@
  *     23:00 and update the heading, tabs, table and address bar;
  *   - reduced motion hides Play and cancels the loop; a hidden tab pauses;
  *   - an arrow key steps a whole day (Home and End go to the ends);
- *   - latestSnapshotAt, including before the first snapshot, and an empty
- *     detector snapshot clearing the front; a scrub waiting on the fetch
- *     dropped once the reader picks a day; the first
+ *   - a scrub waiting on the fetch dropped once the reader picks a day;
+ *     no fronts or wash on the map in hourly mode (20 Dec 2026); the first
  *     day's "since 00:00 UTC" label; the hour's dots snowier last, in the
  *     bands map_layers.band_for gives;
  *   - a 404 or a failed fetch disables the controls, and the day tabs
  *     still work;
- *   - SNOW-1696: washFeatures (sign, the half-threshold start, the scale to
- *     the threshold, empty without data); each hour hands showHour its
- *     wash; the wash key row is hidden at start and after a failed fetch,
- *     and shown once hourly; with reduced motion Play leaves the wash as it
- *     is and a scrub updates it;
  *   - SNOW-1697: hourFeatures carries each point's `rain` ("1" true, "0"
  *     or none false) through the snow sort;
  *   - SNOW-1698: the page holds a past day before the run's; picking it
@@ -47,7 +41,6 @@ const DAYS = ['2026-12-10', '2026-12-11', '2026-12-12'];
 const PAST = '2026-12-09';
 const PAST_NOTE = 'Hours are not kept for past days.';
 const LAST = DAYS.length * 24 - 1;
-const SNAPSHOTS = ['2026-12-10T06:00:00+00:00', '2026-12-11T12:00:00+00:00'];
 
 const SCALE = {
   dry_below: 1,
@@ -86,17 +79,7 @@ const HOURS = {
     [9, 46.8],
   ],
   snow: [TIMES.map((_, n) => n * 10), TIMES.map(() => 300)],
-  // The first warms 1.6 °C from 06:00; the second cools 1.2 °C from 06:00 on day 2.
-  warming: [TIMES.map((_, n) => (n < 6 ? 0 : 16)), TIMES.map((_, n) => (n < 30 ? 0 : -12))],
-  delta_tenths: 16,
 };
-
-/** @param {string} day @param {string} hour */
-const front = (day, at) => ({
-  type: 'Feature',
-  geometry: { type: 'LineString', coordinates: [[8, 47], [8.4, 46.5]] },
-  properties: { day, kind: 'cold', hour: at.slice(11, 16), at, order: 0, opacity: 1 },
-});
 
 /** Write the map, the snowfall table's day headings and the timeline. */
 function render() {
@@ -106,10 +89,6 @@ function render() {
     past: [PAST],
     layers: {
       dots: { type: 'FeatureCollection', features: [] },
-      fronts: {
-        type: 'FeatureCollection',
-        features: [front('2026-12-10', SNAPSHOTS[0]), front('2026-12-11', SNAPSHOTS[1])],
-      },
       bounds: BOUNDS,
       past: [PAST],
     },
@@ -123,7 +102,6 @@ function render() {
   document.body.insertAdjacentHTML(
     'beforeend',
     `<table><tr>${headings}</tr></table>
-     <ul><li data-storm-wash-key data-testid="wash-key" hidden>Air at 1,500 m</li></ul>
      <div data-storm-timeline data-timeline-url="/hours.json?run=2026-12-10"
           data-string-play="Play" data-string-pause="Pause"
           data-string-hour="${STRINGS.hour}" data-string-since="${STRINGS.since}"
@@ -160,10 +138,6 @@ const shows = () => {
 const range = () => document.querySelector('[data-storm-timeline-range]');
 const label = () => document.querySelector('[data-storm-timeline-label]').textContent;
 const status = () => document.querySelector('[data-storm-timeline-status]').textContent;
-/** @returns {HTMLElement} */
-const washKey = () => document.querySelector('[data-storm-wash-key]');
-/** @returns {Array<any>} the wash's feature properties */
-const washDrawn = () => self.pwaStormMap.sources['storm-wash'].data.features.map((f) => f.properties);
 /** @param {string} day */
 const tab = (day) => document.querySelector(`[data-testid="day-tab"][data-day-link="${day}"]`);
 const current = () => document.querySelector('[aria-current="date"]').getAttribute('data-day-link');
@@ -346,34 +320,15 @@ describe('storm_timeline', () => {
     expect(controller.state()).toMatchObject({ mode: 'daily', index: 12, playing: false });
     expect(self.pwaStormMapCore.isHourly(map)).toBe(false);
     expect(label()).toBe('Thu 10 Dec, whole day');
-    expect(washKey().hidden).toBe(true);
     expect(current()).toBe('2026-12-10');
   });
 
-  it('shows the latest front snapshot at or before the hour, none before the first', async () => {
-    await controller.scrub(5);
-    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], '']);
-    await controller.scrub(6);
-    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
+  it('draws no fronts or wash on the map in hourly mode', async () => {
     await controller.scrub(40);
-    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[1]]);
-  });
-
-  it("clears a front at a later snapshot the detector found empty", async () => {
-    // The detector ended snapshots every 6 h; only 06:00 and next day's 12:00 found fronts.
-    const cadence = TIMES.filter((at, n) => n >= 6 && n % 6 === 0);
-    fetchMock.mockImplementation(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({ ...HOURS, snapshots: cadence }),
-    }));
-    await controller.scrub(6);
-    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
-    await controller.scrub(13);
-    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], TIMES[12]]);
-    expect(map.filters['storm-front']).not.toEqual(['==', ['get', 'at'], SNAPSHOTS[0]]);
-    await controller.scrub(40);
-    expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], SNAPSHOTS[1]]);
+    expect(controller.state().mode).toBe('hourly');
+    const ids = map.layers.map((each) => each.id).concat(Object.keys(map.sources));
+    expect(ids.filter((id) => id.includes('front') || id.includes('wash'))).toEqual([]);
+    expect(timeline.washFeatures).toBeUndefined();
   });
 
   it('drops a scrub still waiting on the hours once the reader picks a day', async () => {
@@ -528,33 +483,6 @@ describe('storm_timeline', () => {
     expect(heard).toEqual([]);
   });
 
-  it("hands each hour's wash to the map", async () => {
-    await controller.scrub(5);
-    expect(washDrawn()).toEqual([]);
-    await controller.scrub(10);
-    expect(washDrawn()).toEqual([{ sign: 1, strength: 1 }]);
-    await controller.scrub(40);
-    expect(washDrawn()).toEqual([
-      { sign: 1, strength: 1 },
-      { sign: -1, strength: 0.5 },
-    ]);
-    expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('visible');
-  });
-
-  it('shows the wash key only once the hours are in', async () => {
-    expect(washKey().hidden).toBe(true);
-    await controller.scrub(30);
-    expect(washKey().hidden).toBe(false);
-  });
-
-  it('keeps the wash key hidden after a failed fetch', async () => {
-    fetchMock.mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
-    await controller.scrub(30);
-    expect(controller.state().failed).toBe(true);
-    expect(washKey().hidden).toBe(true);
-    expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('none');
-  });
-
   describe('a past day (SNOW-1698)', () => {
     it('disables Play and the scrubber with the not-kept note', () => {
       click(tab(PAST));
@@ -698,20 +626,6 @@ describe('storm_timeline', () => {
       expect(controller.state()).toMatchObject({ mode: 'hourly', index: 30 });
     });
 
-    it('leaves the wash alone on Play, and a scrub updates it', async () => {
-      controller = timeline.init(document);
-      await controller.play();
-      expect(washDrawn()).toEqual([]);
-      expect(map.getLayoutProperty('storm-wash', 'visibility')).toBe('none');
-      await controller.scrub(10);
-      expect(washDrawn()).toEqual([{ sign: 1, strength: 1 }]);
-      tick(10 * timeline.HOUR_MS);
-      expect(frames).toHaveLength(0);
-      expect(washDrawn()).toEqual([{ sign: 1, strength: 1 }]);
-      await controller.scrub(40);
-      expect(washDrawn()).toHaveLength(2);
-    });
-
     it('cancels the loop when it is turned on mid-play', async () => {
       query.matches = false;
       controller = timeline.init(document);
@@ -734,22 +648,6 @@ describe('storm_timeline helpers', () => {
     for (const [hundredths, cm] of cases) {
       expect(timeline.tenthsLikePython(hundredths)).toBe(cm);
     }
-  });
-
-  it('finds the latest snapshot at or before an hour', () => {
-    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-10T05:00:00+00:00')).toBeNull();
-    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-10T06:00:00+00:00')).toBe(SNAPSHOTS[0]);
-    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-11T11:00:00+00:00')).toBe(SNAPSHOTS[0]);
-    expect(timeline.latestSnapshotAt(SNAPSHOTS, '2026-12-12T23:00:00+00:00')).toBe(SNAPSHOTS[1]);
-    expect(timeline.latestSnapshotAt([], '2026-12-12T23:00:00+00:00')).toBeNull();
-  });
-
-  it("reads the fronts' snapshot times once each, earliest first", () => {
-    const fronts = {
-      features: [front('2026-12-11', SNAPSHOTS[1]), front('2026-12-10', SNAPSHOTS[0]), front('2026-12-11', SNAPSHOTS[1])],
-    };
-    expect(timeline.snapshotTimes(fronts)).toEqual(SNAPSHOTS);
-    expect(timeline.snapshotTimes(null)).toEqual([]);
   });
 
   it('labels the first day since 00:00 UTC and later days by the hour', () => {
@@ -809,32 +707,6 @@ describe('storm_timeline helpers', () => {
   it('draws no rain from a payload without it', () => {
     const payload = { points: [[1, 1]], snow: [[0]] };
     expect(timeline.hourFeatures(payload, 0, SCALE).features[0].properties.rain).toBe(false);
-  });
-
-  it('washes each point by its sign, from half the threshold to all of it', () => {
-    const payload = {
-      points: [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6]],
-      warming: [[8], [9], [12], [-16], [40], [-4]],
-      delta_tenths: 16,
-    };
-    const { type, features } = timeline.washFeatures(payload, 0);
-    expect(type).toBe('FeatureCollection');
-    expect(features.map((f) => f.geometry.coordinates)).toEqual([[2, 2], [3, 3], [4, 4], [5, 5]]);
-    expect(features.map((f) => f.properties)).toEqual([
-      { sign: 1, strength: 0.13 },
-      { sign: 1, strength: 0.5 },
-      { sign: -1, strength: 1 },
-      { sign: 1, strength: 1 },
-    ]);
-    expect(timeline.WASH_START).toBe(0.5);
-  });
-
-  it('washes nothing without warming, a threshold or a value', () => {
-    const points = [[1, 1]];
-    expect(timeline.washFeatures({ points }, 0).features).toEqual([]);
-    expect(timeline.washFeatures({ points, warming: [[30]], delta_tenths: 0 }, 0).features).toEqual([]);
-    expect(timeline.washFeatures({ points, warming: [[30]], delta_tenths: 16 }, 3).features).toEqual([]);
-    expect(timeline.washFeatures({ points, warming: [], delta_tenths: 16 }, 0).features).toEqual([]);
   });
 
   it('fills placeholders by name and leaves unknown ones', () => {
