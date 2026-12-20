@@ -40,6 +40,14 @@ apps/weather_site/views.py — the weather page (SNOW-1655, SNOW-1690, SNOW-1707
   the same hour the day before, at every hour of the run, gzipped, fetched
   by ``static/js/storm_air.js`` only while the switch is on. Guarded as
   ``weather_hours`` is.
+* ``weather_point`` — the point sheet's JSON (``services/point.py``,
+  SNOW-1709): one grid point's elevation and its hours of temperature,
+  freezing level and 3,000 m wind, gzipped, fetched by
+  ``static/js/storm_point.js`` once per tapped dot. Guarded by
+  ``_json_run`` as the others are, but not by coverage: a point's own
+  row is enough. 404 for a ``?lon=``/``?lat=`` that is not a number or
+  names no grid point. The page carries its URL (``point_url``) only on
+  the latest complete run; an older run's sheet fetches nothing.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
 Staff always see it; anyone else, signed in or not, only while the
@@ -51,6 +59,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import math
 from typing import Any
 
 import waffle
@@ -66,6 +75,7 @@ from apps.public.map_shared import beyond_switzerland_context
 from apps.weather_site.services import map_layers, narrative, snowfall
 from apps.weather_site.services.air import air_payload
 from apps.weather_site.services.hours import hours_payload, is_covered
+from apps.weather_site.services.point import point_payload
 from apps.weather_site.services.story import Story, cached_story, latest_complete_run
 from apps.weather_site.services.wind import wind_payload
 
@@ -162,8 +172,33 @@ def _date(request: HttpRequest, key: str) -> dt.date | None:
         return None
 
 
+def _coordinate(request: HttpRequest, key: str, limit: float) -> float | None:
+    """Return the query string's ``key`` as a finite coordinate, or None.
+
+    Args:
+        request: The incoming request.
+        key: ``lon`` or ``lat``.
+        limit: The largest magnitude allowed: 180 or 90.
+
+    Returns:
+        The number, or None when absent, not a number or out of range.
+
+    """
+    try:
+        value = float(request.GET.get(key, ""))
+    except ValueError:
+        return None
+    if not math.isfinite(value) or abs(value) > limit:
+        return None
+    return value
+
+
 def _map_context(
-    story: Story, day: dt.date | None, *, latest: bool = False
+    story: Story,
+    day: dt.date | None,
+    *,
+    latest: bool = False,
+    newest: bool = False,
 ) -> dict[str, Any]:
     """Return the map's template context: every shown day, one selected.
 
@@ -173,6 +208,9 @@ def _map_context(
         latest: Whether the run is the latest complete one and enough
             grid points hold its hours, the only run the timeline plays
             (SNOW-1693).
+        newest: Whether the run is the latest complete one, however many
+            points hold its hours: the only run ``point.json`` serves
+            (SNOW-1709).
 
     Returns:
         The map's GeoJSON under ``map_layers`` (dots for every
@@ -191,7 +229,9 @@ def _map_context(
         ``timeline_past`` (the page opens on a past day, off its axis); and
         ``wind_url``, the Wind switch's JSON for this run (SNOW-1695),
         and ``air_url``, the air-change wash's (SNOW-1708), both empty
-        unless the timeline is shown.
+        unless the timeline is shown; and ``point_url``, the point
+        sheet's JSON for this run (SNOW-1709), without its ``lon`` and
+        ``lat``, empty unless ``newest``.
 
     """
     shown_days = story.shown_days
@@ -249,6 +289,11 @@ def _map_context(
             if latest and story.run
             else ""
         ),
+        "point_url": (
+            f"{reverse('weather_point')}?run={story.run.isoformat()}"
+            if newest and story.run
+            else ""
+        ),
     }
 
 
@@ -284,17 +329,18 @@ def weather_page(request: HttpRequest) -> HttpResponse:
     # With no ?run= the story is the latest complete run already; an asked
     # run is compared, so an older one, or the latest asked by name, is told
     # apart without a second read on the common path.
-    latest = asked is None or (
-        story.run is not None and story.run == latest_complete_run()
+    newest = story.run is not None and (
+        asked is None or story.run == latest_complete_run()
     )
-    # The timeline is not offered on a run too few points hold the hours of.
-    latest = latest and story.run is not None and is_covered(story.run)
+    # The timeline is not offered on a run too few points hold the hours of;
+    # the point sheet's data is (SNOW-1709): a point's own row is enough.
+    latest = newest and story.run is not None and is_covered(story.run)
     context = {
         "story": story,
         "staff": staff,
         "title": title,
         "snowfall": snowfall.table(story, day),
-        **_map_context(story, day, latest=latest),
+        **_map_context(story, day, latest=latest, newest=newest),
         **beyond_switzerland_context(request),
     }
     return render(request, "weather_site/weather_page.html", context)
@@ -371,6 +417,37 @@ def weather_air(request: HttpRequest) -> JsonResponse:
     """
     run = _json_run(request)
     payload = air_payload(run)
+    if payload is None:
+        raise Http404
+    return JsonResponse(payload)
+
+
+@gzip_page
+@require_GET
+def weather_point(request: HttpRequest) -> JsonResponse:
+    """Serve one grid point's weather for the latest run, for the point sheet.
+
+    Args:
+        request: The incoming request; ``?run=`` names the page's run,
+            ``?lon=`` and ``?lat=`` the tapped dot.
+
+    Returns:
+        The ``services/point.py`` payload as JSON, gzipped when the client
+        accepts it.
+
+    Raises:
+        Http404: The reader has no access (staff, or the ``weather_page``
+            flag, SNOW-1707); ``?run=`` is missing, not a date or no longer
+            the latest complete run; ``?lon=`` or ``?lat=`` is not a
+            coordinate; or no grid point is there.
+
+    """
+    run = _json_run(request)
+    lon = _coordinate(request, "lon", 180.0)
+    lat = _coordinate(request, "lat", 90.0)
+    if lon is None or lat is None:
+        raise Http404
+    payload = point_payload(run, lon, lat)
     if payload is None:
         raise Http404
     return JsonResponse(payload)

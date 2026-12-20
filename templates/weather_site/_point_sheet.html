@@ -1,0 +1,89 @@
+{% load i18n %}
+{% comment %}
+templates/weather_site/_point_sheet.html — the weather map's point sheet body (SNOW-1709).
+
+A tap on a dot opens an object sheet (AGENTS.md rule 6): _weather_map.html
+renders it closed inside includes/_overlay_sheet.html (#storm-point-sheet,
+within_frame, docked left on a desktop, peek and full on a phone) with this
+body. static/js/storm_point.js opens and fills it.
+
+The heading ([data-storm-point-heading]; its text in #storm-point-title) is
+the time the map shows: the timeline's hour, or 12:00 UTC of the shown day
+before the timeline is used. sheet_leader.js levels its notch with it. The
+× (data-action="storm-point-close") closes the sheet.
+
+Then six rows, in this order: Location, Elevation, Snowfall,
+Wind @ 3,000 m, Temperature, Freezing level, each
+[data-storm-point-row=<key>] with its value in [data-storm-point-value].
+Every row renders hidden; the script shows a row only once it has a value
+for the heading's time.
+
+#storm-point-strings holds every word and format the script writes
+(docs/i18n.md): the heading's format, each row's format, the compass's
+sixteen points and each shown day's label ("Thu 24 Dec", by YYYY-MM-DD,
+past days too).
+
+Context: the caller's map_days.
+{% endcomment %}
+{% trans "Close point" as point_close %}
+<div data-storm-point-heading>
+    {% include "includes/_sheet_header.html" with title="" heading_id="storm-point-title" close_action="storm-point-close" close_label=point_close title_class="text-lg font-semibold" only %}
+</div>
+<dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 px-2 text-meta" data-testid="storm-point-rows">
+    <div class="contents" data-storm-point-row="location" hidden>
+        <dt class="text-text-3">{% trans "Location" %}</dt>
+        <dd class="text-text-1 tabular-nums" data-storm-point-value></dd>
+    </div>
+    <div class="contents" data-storm-point-row="elevation" hidden>
+        <dt class="text-text-3">{% trans "Elevation" %}</dt>
+        <dd class="text-text-1 tabular-nums" data-storm-point-value></dd>
+    </div>
+    <div class="contents" data-storm-point-row="snowfall" hidden>
+        <dt class="text-text-3">{% trans "Snowfall" %}</dt>
+        <dd class="text-text-1 tabular-nums" data-storm-point-value></dd>
+    </div>
+    <div class="contents" data-storm-point-row="wind" hidden>
+        <dt class="text-text-3">{% trans "Wind @ 3,000 m" %}</dt>
+        <dd class="text-text-1 tabular-nums" data-storm-point-value></dd>
+    </div>
+    <div class="contents" data-storm-point-row="temperature" hidden>
+        <dt class="text-text-3">{% trans "Temperature" %}</dt>
+        <dd class="text-text-1 tabular-nums" data-storm-point-value></dd>
+    </div>
+    <div class="contents" data-storm-point-row="freezing" hidden>
+        <dt class="text-text-3">{% trans "Freezing level" %}</dt>
+        <dd class="text-text-1 tabular-nums" data-storm-point-value></dd>
+    </div>
+</dl>
+<template id="storm-point-strings">
+    <span data-string="hour">{% blocktrans %}%(day)s, %(hour)s UTC{% endblocktrans %}</span>
+    <span data-string="location">{% blocktrans %}%(lat)s, %(lon)s{% endblocktrans %}</span>
+    <span data-string="north">{% blocktrans %}%(value)s° N{% endblocktrans %}</span>
+    <span data-string="south">{% blocktrans %}%(value)s° S{% endblocktrans %}</span>
+    <span data-string="east">{% blocktrans %}%(value)s° E{% endblocktrans %}</span>
+    <span data-string="west">{% blocktrans %}%(value)s° W{% endblocktrans %}</span>
+    <span data-string="metres">{% blocktrans %}%(value)s m{% endblocktrans %}</span>
+    <span data-string="snowfall">{% blocktrans %}%(cm)s cm / 24 h{% endblocktrans %}</span>
+    <span data-string="wind">{% blocktrans %}%(direction)s %(kmh)s km/h{% endblocktrans %}</span>
+    <span data-string="temperature">{% blocktrans %}%(value)s °C{% endblocktrans %}</span>
+    {# The sixteen compass points, clockwise from north: where the wind blows FROM. #}
+    <span data-string="compass-0">{% trans "N" context "compass point" %}</span>
+    <span data-string="compass-1">{% trans "NNE" context "compass point" %}</span>
+    <span data-string="compass-2">{% trans "NE" context "compass point" %}</span>
+    <span data-string="compass-3">{% trans "ENE" context "compass point" %}</span>
+    <span data-string="compass-4">{% trans "E" context "compass point" %}</span>
+    <span data-string="compass-5">{% trans "ESE" context "compass point" %}</span>
+    <span data-string="compass-6">{% trans "SE" context "compass point" %}</span>
+    <span data-string="compass-7">{% trans "SSE" context "compass point" %}</span>
+    <span data-string="compass-8">{% trans "S" context "compass point" %}</span>
+    <span data-string="compass-9">{% trans "SSW" context "compass point" %}</span>
+    <span data-string="compass-10">{% trans "SW" context "compass point" %}</span>
+    <span data-string="compass-11">{% trans "WSW" context "compass point" %}</span>
+    <span data-string="compass-12">{% trans "W" context "compass point" %}</span>
+    <span data-string="compass-13">{% trans "WNW" context "compass point" %}</span>
+    <span data-string="compass-14">{% trans "NW" context "compass point" %}</span>
+    <span data-string="compass-15">{% trans "NNW" context "compass point" %}</span>
+    {% for entry in map_days %}
+        <span data-string="day-{{ entry.day|date:'Y-m-d' }}">{{ entry.day|date:"D j M" }}</span>
+    {% endfor %}
+</template>

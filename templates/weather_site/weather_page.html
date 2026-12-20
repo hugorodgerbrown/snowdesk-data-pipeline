@@ -11,7 +11,9 @@ line names the day, then its one-line summary, its weather
 (narrative.day_title's heading); no fronts (off the page, 20 Dec 2026). A storm day adds the
 "Snow alert" badge (includes/_chip.html); a past day (SNOW-1698) the "What
 happened, per the model" chip. The map, its roundels and the day bar are
-_weather_map.html; storm_panels.js opens the Layers and Map key panels.
+_weather_map.html; storm_panels.js opens the Layers and Map key panels,
+and storm_point.js the point sheet a tap on a dot opens (SNOW-1709), with
+sheet_leader.js's line from the sheet to the dot.
 The page's <title> keeps the opening day's heading and storms.
 
 Under the map, the week's snowfall: one table, a row per climate band,
@@ -123,6 +125,12 @@ _weather_map.html), whose map_days entries carry each day's title.
         <script defer src="{% static 'js/explorer_core.js' %}"></script>
         <script defer src="{% static 'js/storm_map.js' %}"></script>
         <script defer src="{% static 'js/storm_panels.js' %}"></script>
+        {# The point sheet (SNOW-1709), after storm_map.js, whose map it reads: its strings, its phone detents' rules, the leader's bend, then the leader. #}
+        <script defer src="{% static 'js/i18n_strings.js' %}"></script>
+        <script defer src="{% static 'js/sheet_detents_core.js' %}"></script>
+        <script defer src="{% static 'js/route_leader_core.js' %}"></script>
+        <script defer src="{% static 'js/storm_point.js' %}"></script>
+        <script defer src="{% static 'js/sheet_leader.js' %}"></script>
     {% endif %}
     <script defer src="{% static 'js/storm_days.js' %}"></script>
     {% if story.run %}

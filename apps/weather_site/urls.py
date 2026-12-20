@@ -10,7 +10,8 @@ header middleware reverses it on every response.
 ``hours.json`` is the timeline's hour-by-hour snow (SNOW-1693), in
 ``page_patterns`` so it is reversed for the host and for ``/weather/`` alike;
 ``wind.json`` beside it is the Wind switch's 700 hPa wind (SNOW-1695), and
-``air.json`` the air-change wash's 850 hPa change (SNOW-1708).
+``air.json`` the air-change wash's 850 hPa change (SNOW-1708), and
+``point.json`` one tapped dot's weather for the point sheet (SNOW-1709).
 
 ``page_patterns`` are also mounted under ``/weather/`` (production and staging)
 (``apps.weather_site.prefixed_urls``); ``robots.txt`` is only at the root of
@@ -26,6 +27,7 @@ page_patterns: list[URLPattern | URLResolver] = [
     path("hours.json", views.weather_hours, name="weather_hours"),
     path("wind.json", views.weather_wind, name="weather_wind"),
     path("air.json", views.weather_air, name="weather_air"),
+    path("point.json", views.weather_point, name="weather_point"),
     path("csp/", include("csp.urls")),
 ]
 
