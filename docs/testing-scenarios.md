@@ -2,7 +2,7 @@
 name: testing-scenarios
 description: Manual test scenarios — bulletin, map, search, accounts, PWA install/update/kill-switch, offline downloads, coverage, end-user offline run
 status: current
-last-reviewed: 2026-12-19
+last-reviewed: 2026-12-20
 ---
 
 # User Testing Scenarios -- Snowdesk
@@ -1646,7 +1646,7 @@ and that the Wind switch (SNOW-1695) draws the 3,000 m wind as particles.
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Signed in as staff, open http://localhost:8000/storms/ | The map shows the winter map with relief and towns, framed on the grid's dots; no country names sit under the dots. Snow dots have a white ring; dry dots are small and grey. Each storm region has a dark outline on a white edge, its name in bold above it |
+| 1 | Signed in as staff, open http://localhost:8000/storms/ | The map shows the winter map with relief and towns, framed on the grid's dots; no country names sit under the dots. Snow dots have a white ring; dry dots are small and grey. No storm region is outlined or named, and the key has no "region with a resort ≥20 cm" item |
 | 2 | Scroll on the map, or pinch on a phone, then drag it | It zooms and pans; it does not turn or tilt. The + and − buttons are top right, and the credits are folded to an (i) bottom right |
 | 3 | Tap another day tab | The dots change to that day, the wind line and the wind arrows round the map's edges follow, and the address bar names the day. The map stays where you put it |
 | 4 | Press Back | The previous day comes back: dots, wind, tab and address |
@@ -1655,7 +1655,7 @@ and that the Wind switch (SNOW-1695) draws the 3,000 m wind as particles.
 | 7 | Switch the site to dark mode and reload | The card goes dark; the map, its dots and the key's swatches keep their light colours |
 | 8 | Look under the map (latest forecast only; staging holds no hours, so it shows no timeline) | A timeline: Play, a scrubber and a label reading the shown day and "whole day". The map is the day's total, as before |
 | 9 | Press Play | The label reads the day's hours in UTC, from 00:00, one every half second; the dots change hour by hour and the fronts change at each 6-hourly snapshot. On the forecast's first day the label adds "since 00:00 UTC" |
-| 10 | Let it run past midnight, or drag the scrubber into another day | The day tab, heading, wind line, storm outlines, the snowfall table's shaded day and the address bar move to the new day; the map stays put |
+| 10 | Let it run past midnight, or drag the scrubber into another day | The day tab, heading, wind line, the snowfall table's shaded day and the address bar move to the new day; the map stays put |
 | 11 | Press Pause, then tap another day tab | Play stops where it is. The tap jumps the scrubber to that day's 23:00, where the dots match that day on the daily map |
 | 12 | Press Back | The previous day comes back at its 23:00: tab, heading, table shading and address |
 | 13 | Turn on reduced motion on the device and reload | There is no Play button; the scrubber and the day tabs still work |

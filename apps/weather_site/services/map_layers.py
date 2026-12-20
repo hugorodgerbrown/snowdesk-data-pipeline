@@ -10,9 +10,6 @@ what goes on it, as GeoJSON the page embeds with ``json_script``:
   there (``rain``, SNOW-1697: the page rings it). The page filters the
   dots layer by day, so a day switch fetches nothing. A past day
   (SNOW-1698) draws only its own points, those with a record that day.
-- ``outlines`` — the outline of each region where a storm brings a resort
-  20 cm, and a label point at its northern edge, once per day of that
-  storm, so the page shows a region only on its storm's days.
 - ``borders`` — the EAWS micro-region (L4) borders, always drawn; they
   hold the major and sub-region lines too. They are the same for every
   request, so they are built once per process and rebuilt only when the
@@ -461,56 +458,6 @@ def climate_bands() -> dict[str, Any]:
         _CLIMATE_BANDS["key"] = key
     found: dict[str, Any] = _CLIMATE_BANDS["bands"]
     return found
-
-
-def outlines(region_days: dict[str, set[dt.date]]) -> dict[str, Any]:
-    """Return each storm region's outline and its label point, once per storm day.
-
-    Each region gives two features per day a storm names it, both with its
-    ``name`` and the ``day`` (``YYYY-MM-DD``), so the map draws a region
-    only on its storm's days, with the same day filter as the dots: a
-    MultiLineString with ``kind: "outline"``, and a Point with
-    ``kind: "label"`` at the region's northernmost vertex, where the page
-    hangs the label above it.
-
-    Args:
-        region_days: The regions' codes and their storm days, from
-            ``Story.region_days``.
-
-    Returns:
-        The FeatureCollection; empty with no region or no boundary.
-
-    """
-    if not region_days:
-        return _collection([])
-    features: list[dict[str, Any]] = []
-    for region in MicroRegion.objects.filter(
-        region_id__in=region_days, boundary__isnull=False
-    ).order_by("region_id"):
-        geometry = outline_geometry(region.boundary)
-        if geometry is None:
-            continue
-        top = max(
-            (position for line in geometry["coordinates"] for position in line),
-            key=lambda position: position[1],
-        )
-        for day in sorted(region_days[region.region_id]):
-            properties = {"name": region.name, "day": day.isoformat()}
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": geometry,
-                    "properties": {**properties, "kind": "outline"},
-                }
-            )
-            features.append(
-                {
-                    "type": "Feature",
-                    "geometry": {"type": "Point", "coordinates": list(top)},
-                    "properties": {**properties, "kind": "label"},
-                }
-            )
-    return _collection(features)
 
 
 def bounds(story: Story) -> list[list[float]]:

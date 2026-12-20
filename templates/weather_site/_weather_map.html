@@ -1,8 +1,7 @@
 {% comment %}
 templates/weather_site/_weather_map.html — the weather grid map, every day of the run (SNOW-1655, SNOW-1665).
 
-Every grid point as a dot coloured by the day's new snow, with an outline
-round each region where a storm brings a resort 20 cm on that storm's days, on swisstopo's
+Every grid point as a dot coloured by the day's new snow, on swisstopo's
 winter basemap. static/js/storm_map.js draws it with MapLibre from the
 GeoJSON below (json_script: parsed, never executed); you can pan, zoom and
 pinch it, and the reset button frames the whole grid again.
@@ -84,7 +83,7 @@ forecast day. map_layers.past lists the past days for storm_map.js and
 storm_wind.js, which leave the hour on one.
 
 Context: map_day, map_run, map_days ({day, past, storm, selected, title, wind,
-wind_arrows, fronts}), map_layers ({dots, outlines, fronts, bounds}), map_borders (the
+wind_arrows, fronts}), map_layers ({dots, fronts, bounds, past}), map_borders (the
 L4 borders, one FeatureCollection, always drawn), map_climate_bands (the
 climate bands' areas and label points, one FeatureCollection, always drawn),
 climate_key (map_layers.ClimateKey: band, name, fill, stroke), map_style_url,
@@ -379,12 +378,6 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
             <circle cx="6" cy="6" r="4.5" fill="none" class="stroke-rain" stroke-width="1.2" />
         </svg>
         {% trans "Ring: rain at the point's height" %}
-    </li>
-    <li class="flex items-center gap-1" data-testid="outline-key">
-        <svg width="12" height="10" aria-hidden="true">
-            <rect x="1" y="1" width="10" height="8" rx="2" fill="none" class="stroke-text-1" stroke-width="1.6" />
-        </svg>
-        {% trans "region with a resort ≥20 cm" %}
     </li>
     <li class="flex items-center gap-1" data-testid="storm-day-key">
         <span class="h-1 w-4 rounded-pill bg-status-info-text" aria-hidden="true"></span>

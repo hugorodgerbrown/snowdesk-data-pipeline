@@ -6,21 +6,21 @@
  *   - the map is framed on the points, with no rotation or pitch, zoom
  *     buttons and compact credits, folded after styledata or sourcedata;
  *   - it is handed to map_beyond_switzerland.js with its root;
- *   - on load it adds the L4 borders, the dots filtered
- *     to the shown day, the outlines and their labels;
+ *   - on load it adds the L4 borders and the dots filtered
+ *     to the shown day, and no storm region outlines or labels (Hugo,
+ *     20 Dec 2026);
  *   - band colours are read off .map-surface-light, not <html>;
  *   - the winter style's country and boundary labels are hidden;
- *   - DAY_EVENT filters the dots, the fronts and the storm outlines and
- *     labels, so a region is drawn only on its storm's days, and reset
- *     frames the points again;
- *   - the fronts (SNOW-1676, Beta) sit between the dots and the outlines,
+ *   - DAY_EVENT filters the dots and the fronts, and reset frames the
+ *     points again;
+ *   - the fronts (SNOW-1676, Beta) sit on top, over the dots,
  *     coloured by kind off the light surface, the later snapshots stronger;
  *   - the climate bands sit under the borders and dots, a fill and a line
  *     tinted by band off the light surface, their names above the dots,
  *     and a payload without them draws none;
  *   - SNOW-1693's hourly mode: showHour fills the hour's source, hides the
  *     daily dots and shows one front snapshot (none before the first); a day
- *     event then refilters only the outlines and labels; daily mode is as
+ *     event then changes no filter; daily mode is as
  *     before; a style reload keeps the hour;
  *   - SNOW-1696: the wash layer (blurred, red/blue by sign, capped and never
  *     transitioning) is hidden until showHour fills it and showDay hides it;
@@ -124,7 +124,7 @@ describe('storm_map', () => {
     expect(credits.classList.contains('maplibregl-compact-show')).toBe(true);
   });
 
-  it('adds the borders, the day\'s dots, the outlines and labels once the style is in', () => {
+  it('adds the borders and the day\'s dots once the style is in', () => {
     const map = core.init(document);
     map.fire('style.load');
     expect(map.layers.map((each) => each.id)).toEqual([
@@ -144,15 +144,11 @@ describe('storm_map', () => {
       'storm-front',
       'storm-front-cold-symbols',
       'storm-front-warm-symbols',
-      'storm-outline-casing',
-      'storm-outline',
-      'storm-outline-label',
     ]);
     expect(map.getLayoutProperty('storm-border', 'visibility')).toBeUndefined(); // always drawn
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
-    expect(layer(map, 'storm-outline-label').layout['text-field']).toEqual(['get', 'name']);
     map.fire('style.load');
-    expect(map.layers).toHaveLength(19); // added once, with the fade
+    expect(map.layers).toHaveLength(16); // added once, with the fade
   });
 
   it('reads the band colours off the light map surface, not <html>', () => {
@@ -341,18 +337,14 @@ describe('storm_map', () => {
     expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
   });
 
-  it('draws a storm region only on its storm days', () => {
+  it('draws no storm region outlines or labels on any day (Hugo, 20 Dec 2026)', () => {
     const map = core.init(document);
     map.fire('style.load');
-    const day0 = ['==', ['get', 'day'], DAYS[0]];
-    expect(map.filters['storm-outline']).toEqual(['all', ['==', ['get', 'kind'], 'outline'], day0]);
-    expect(map.filters['storm-outline-casing']).toEqual(map.filters['storm-outline']);
-    expect(map.filters['storm-outline-label']).toEqual(['all', ['==', ['get', 'kind'], 'label'], day0]);
     root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
-    const day1 = ['==', ['get', 'day'], DAYS[1]];
-    expect(map.filters['storm-outline']).toEqual(['all', ['==', ['get', 'kind'], 'outline'], day1]);
-    expect(map.filters['storm-outline-casing']).toEqual(map.filters['storm-outline']);
-    expect(map.filters['storm-outline-label']).toEqual(['all', ['==', ['get', 'kind'], 'label'], day1]);
+    const ids = map.layers.map((each) => each.id).concat(Object.keys(map.sources));
+    expect(ids.filter((id) => id.includes('outline'))).toEqual([]);
+    expect(Object.values(core.LAYERS).filter((id) => id.includes('outline'))).toEqual([]);
+    expect(core.showOutlines).toBeUndefined();
   });
 
   it('draws the fronts only on their day', () => {
@@ -389,7 +381,6 @@ describe('storm_map', () => {
       shown: DAYS[0],
       layers: {
         dots: { type: 'FeatureCollection', features: [] },
-        outlines: { type: 'FeatureCollection', features: [] },
         bounds: BOUNDS,
       },
     });
@@ -488,14 +479,11 @@ describe('storm_map', () => {
       expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], '']);
     });
 
-    it('refilters only the outlines and labels on a day event in hourly mode', () => {
+    it('changes no filter on a day event in hourly mode', () => {
       const map = core.init(document);
       map.fire('style.load');
       core.showHour(map, HOUR, AT);
       root().dispatchEvent(new CustomEvent(core.DAY_EVENT, { detail: { day: DAYS[1] } }));
-      const day1 = ['==', ['get', 'day'], DAYS[1]];
-      expect(map.filters['storm-outline']).toEqual(['all', ['==', ['get', 'kind'], 'outline'], day1]);
-      expect(map.filters['storm-outline-label']).toEqual(['all', ['==', ['get', 'kind'], 'label'], day1]);
       expect(map.filters['storm-dots']).toEqual(['==', ['get', 'day'], DAYS[0]]);
       expect(map.filters['storm-front']).toEqual(['==', ['get', 'at'], AT]);
       expect(map.getLayoutProperty('storm-dots', 'visibility')).toBe('none');

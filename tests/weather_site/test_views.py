@@ -60,7 +60,7 @@ HOST = "weather.example.test"
 # The climate bands' names, in the order the page lists them.
 BAND_ORDER = ("Northern Alps", "Inner Alps", "Southern Alps")
 
-# A region boundary for the storm outlines.
+# A region boundary, for a storm region the map no longer outlines.
 SQUARE = {
     "type": "Polygon",
     "coordinates": [[[8.0, 46.0], [9.0, 46.0], [9.0, 47.0], [8.0, 47.0], [8.0, 46.0]]],
@@ -367,17 +367,16 @@ class TestPage:
         )
         assert 'data-testid="storm-badge"' not in today
 
-    def test_storm_outlines_carry_their_days(
-        self, staff: Client, stormy_run: None
-    ) -> None:
-        """An outline is drawn on each day of its storm, not on every day."""
+    def test_no_storm_region_outlines(self, staff: Client, stormy_run: None) -> None:
+        """A storm region with a boundary is not outlined, nor in the key.
+
+        Hugo took the outlines off on 20 Dec 2026: "not useful".
+        """
         MicroRegionFactory.create(region_id="CH-4115", boundary=SQUARE)
         html = staff.get("/").content.decode()
-        outlines = _json_script(html, "storm-map-layers")["outlines"]["features"]
-        assert {each["properties"]["day"] for each in outlines} == {
-            "2026-12-11",
-            "2026-12-12",
-        }
+        assert "outlines" not in _json_script(html, "storm-map-layers")
+        assert 'data-testid="outline-key"' not in html
+        assert "region with a resort ≥20 cm" not in html
 
     def test_the_run_arrows_are_a_staff_line_at_the_foot(
         self, staff: Client, stormy_run: None
@@ -558,8 +557,6 @@ class TestPage:
         html = staff.get("/").content.decode()
         assert "One dot per grid point, 2,000–2,500 m:" in html
         assert "0–1 cm" in html
-        assert "region with a resort ≥20 cm" in html
-        assert 'data-testid="outline-key"' in html
         assert 'data-testid="storm-day-key"' in html
 
 
@@ -678,8 +675,7 @@ class TestMap:
         style = django_settings.BASEMAP_STYLES["swisstopo_winter"]
         assert f'data-style-url="{style}"' in tag
         layers = _json_script(html, "storm-map-layers")
-        assert set(layers) == {"dots", "outlines", "fronts", "bounds", "past"}
-        assert layers["outlines"]["type"] == "FeatureCollection"
+        assert set(layers) == {"dots", "fronts", "bounds", "past"}
         (west, south), (east, north) = layers["bounds"]
         for dot in layers["dots"]["features"]:
             lon, lat = dot["geometry"]["coordinates"]

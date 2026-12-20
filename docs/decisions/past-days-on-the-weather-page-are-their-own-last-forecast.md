@@ -2,7 +2,7 @@
 name: past-days-on-the-weather-page-are-their-own-last-forecast
 description: Weather page past days — Story.past, shown_days, live lead-0 records, own_day_fronts, timeline offAxis, leaveHours
 status: current
-last-reviewed: 2026-12-19
+last-reviewed: 2026-12-20
 ---
 
 # Past days on the weather page are their own last forecast (SNOW-1698)
@@ -74,7 +74,7 @@ Hours are not kept for past days, so the timeline cannot play one.
   every path to a day. For a day in the layers' `past` list it calls
   `leaveHours`: the map's hourly state is deleted, the hour's dots, rings
   and wash hidden, the day's shown and `showDay` applied (dots, rings,
-  fronts and their symbols, outlines). A style reload then has no hour to
+  fronts and their symbols). A style reload then has no hour to
   replay. Back on a forecast day the map stays on the whole day until the
   timeline's next scrub or Play.
 - **Timeline.** On `storm-days:shown` for a day off its axis,

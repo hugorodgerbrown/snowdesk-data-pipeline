@@ -46,7 +46,7 @@ BuildRun = Callable[..., list[GridPoint]]
 OUTSIDE = "outside"
 
 # Each band's strip of longitude starts here; points sit 0.2° into it. The
-# strips stay clear of the 8–9° E squares the page tests draw outlines with.
+# strips stay clear of the 8–9° E squares the page tests draw regions with.
 STRIP_WEST: dict[str, float] = {NORTH: 6.8, INNER: 10.0, SOUTH: 11.0, OUTSIDE: 13.0}
 
 # Each band's region, by a code band_for places in it.

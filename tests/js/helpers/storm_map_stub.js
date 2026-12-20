@@ -185,7 +185,6 @@ export function renderStormMap(doc, { days, shown, layers, climate = CLIMATE, pa
         properties: { day, band: 'snow-3', cm: 12 },
       })),
     },
-    outlines: { type: 'FeatureCollection', features: [] },
     fronts: {
       type: 'FeatureCollection',
       features: days.map((day) => ({

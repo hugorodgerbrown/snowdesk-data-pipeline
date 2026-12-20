@@ -4,8 +4,8 @@ apps/weather_site/views.py — the staff weather page (SNOW-1655, SNOW-1690).
 * ``weather_page`` — the page: a heading for the map's day, the map on
   that day and, under it, the week's snowfall by climate band, Northern,
   Inner and Southern Alps, and day, as snow symbols (``services/snowfall.py``;
-  Hugo, 18 Dec 2026, retiring SNOW-1690's band cards). Each day's heading,
-  wind line and storm outlines follow the day shown (Hugo, 18 Dec 2026),
+  Hugo, 18 Dec 2026, retiring SNOW-1690's band cards). Each day's heading
+  and wind line follow the day shown (Hugo, 18 Dec 2026),
   and the forecast-run arrows sit in a staff line at the foot. ``?run=``
   picks a run (default: the latest complete one) and ``?day=`` the map's
   day (default: the first storm day, else tomorrow). Before the run's
@@ -135,8 +135,8 @@ def _map_context(
             (SNOW-1693).
 
     Returns:
-        The map's GeoJSON under ``map_layers`` (dots, storm outlines and
-        fronts for every day, and the bounds), ``map_borders`` and
+        The map's GeoJSON under ``map_layers`` (dots and fronts for every
+        day, and the bounds), ``map_borders`` and
         ``map_climate_bands`` (not per day), the winter style's URL, the
         legend with the climate bands' key, and one entry per shown day
         under ``map_days`` with its title, wind, wind arrows, fronts and
@@ -177,7 +177,6 @@ def _map_context(
         "map_days": map_days,
         "map_layers": {
             "dots": map_layers.dots(story),
-            "outlines": map_layers.outlines(story.region_days),
             "fronts": map_layers.fronts(fronts, shown_days),
             "bounds": map_layers.bounds(story),
             "past": [each.isoformat() for each in story.past],
