@@ -31,6 +31,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read # `bin/auto-release check` looks for an open release PR
   statuses: write # records "Staging smoke test" on the commit
 
 # One run at a time and never cancelled, because cancelling between opening
