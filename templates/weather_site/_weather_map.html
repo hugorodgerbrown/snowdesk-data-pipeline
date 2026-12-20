@@ -292,7 +292,12 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
                 {% if timeline_past %}disabled{% endif %}
             >
             {# One mark per forecast day at its 00:00 UTC, so the scrubber reads as days (Hugo, 20 Dec 2026). Each day is 24 of the range's hours, so equal columns line up with the hours. Decoration: the label and the day tabs already say the day. #}
-            <ol class="flex text-caption text-text-3" aria-hidden="true" data-storm-timeline-days data-testid="storm-timeline-days">
+            <ol
+                class="flex text-caption text-text-3"
+                aria-hidden="true"
+                data-storm-timeline-days
+                data-testid="storm-timeline-days"
+            >
                 {% for iso, label in timeline_days.items %}
                     <li class="flex-1 border-l border-border pl-1 leading-prose" data-day="{{ iso }}">{{ label }}</li>
                 {% endfor %}
@@ -323,25 +328,25 @@ timeline_past, wind_url, and beyond_switzerland_context's keys.
         {% include "includes/_switch.html" with id="storm-layer-alpine" checked=True only %}
         <label for="storm-layer-alpine" class="text-meta text-text-2">{% trans "Alpine regions" %}</label>
     </div>
-{% if timeline %}
-    {% trans "Particles follow the 3,000 m wind, faster and brighter where it is stronger" as wind_on %}
-    {% trans "Wind off" as wind_off %}
-    {% trans "Wind not available" as wind_unavailable %}
-    <div
-        class="flex flex-wrap items-center gap-2 px-1"
-        data-storm-wind
-        data-wind-url="{{ wind_url }}"
-        data-string-on="{{ wind_on }}"
-        data-string-off="{{ wind_off }}"
-        data-string-unavailable="{{ wind_unavailable }}"
-        data-testid="storm-wind"
-    >
-        {% include "includes/_switch.html" with id="storm-wind-switch" only %}
-        <label for="storm-wind-switch" class="text-meta text-text-2">{% trans "Wind" %}</label>
-        <span class="text-meta text-text-3" data-storm-wind-note data-testid="storm-wind-note"></span>
-        <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
-    </div>
-{% endif %}
+    {% if timeline %}
+        {% trans "Particles follow the 3,000 m wind, faster and brighter where it is stronger" as wind_on %}
+        {% trans "Wind off" as wind_off %}
+        {% trans "Wind not available" as wind_unavailable %}
+        <div
+            class="flex flex-wrap items-center gap-2 px-1"
+            data-storm-wind
+            data-wind-url="{{ wind_url }}"
+            data-string-on="{{ wind_on }}"
+            data-string-off="{{ wind_off }}"
+            data-string-unavailable="{{ wind_unavailable }}"
+            data-testid="storm-wind"
+        >
+            {% include "includes/_switch.html" with id="storm-wind-switch" only %}
+            <label for="storm-wind-switch" class="text-meta text-text-2">{% trans "Wind" %}</label>
+            <span class="text-meta text-text-3" data-storm-wind-note data-testid="storm-wind-note"></span>
+            <span class="sr-only" aria-live="polite" data-storm-wind-status></span>
+        </div>
+    {% endif %}
 </div>
 {% if timeline %}
     {{ band_scale|json_script:"storm-timeline-bands" }}
