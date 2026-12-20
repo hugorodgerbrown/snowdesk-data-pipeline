@@ -37,12 +37,22 @@ instance loads with its migrations, so the pull starts after them:
    first day and lists its countries (SNOW-1694); an item in the old
    country-keyed shape, from a production not yet on that release, is
    skipped for both the upsert and the reconcile, and counted.
+   ``grid-hourly`` (SNOW-1702) comes after ``grid-forecasts``: each
+   point's latest run, hour by hour, for the staff weather page's
+   timeline. A point holds one row, so it is matched on the point and the
+   newer run wins; an older run's item leaves the row alone.
 7. The fronts (SNOW-1676): ``front-runs``, a marker per run
    ``detect_fronts`` reconciled, then ``fronts``, both for the window. Only
    once both were read to the end without error are the fronts production
    no longer has removed, and only for the runs ``front-runs`` listed: a
    run marked with no front loses its stale ones, a run with no marker is
    left alone, and a feed production does not serve yet deletes nothing.
+8. The hours' coverage (SNOW-1702): how many points hold hours of the
+   latest complete run (``story.latest_complete_run``) against the
+   ``COMPLETE_SHARE`` of the grid the timeline needs, printed and tallied
+   as ``grid_hours_rows`` and ``grid_hours_shortfall``. A shortfall is
+   reported, never a failure on its own. It counts what is stored here,
+   so on a read-only run it is the coverage before the pull, and says so.
 
 One feed that cannot be read — refused, unreachable, or not served yet
 by the service's release — costs only itself: the feeds after it are
@@ -82,6 +92,7 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+import math
 from argparse import ArgumentParser
 from collections import Counter
 from collections.abc import Callable, Iterator
@@ -118,6 +129,7 @@ from apps.data_feed.services.storm_grid import (
     apply_front,
     apply_front_run,
     apply_grid_forecast,
+    apply_grid_hourly,
     apply_grid_point,
     apply_storm_candidate,
     candidate_key,
@@ -136,6 +148,8 @@ from apps.routes.services.ski_network import (
     apply_ski_items,
     synced_since,
 )
+from apps.weather.models import GridHourly, GridPoint
+from apps.weather_site.services.story import COMPLETE_SHARE, latest_complete_run
 
 logger = logging.getLogger(__name__)
 
@@ -153,16 +167,21 @@ REFERENCE_APPLY: dict[str, Callable[..., str]] = {
     "resorts": apply_reference_resort,
 }
 # The time series, pulled for a window of days. SNOW-1657: the storm grid's
-# records and storms come last, windowed by run day.
+# records and storms come last, windowed by run day; SNOW-1702: its hours
+# after its records.
+GRID_HOURLY_FEED = "grid-hourly"
 SERIES_FEEDS: tuple[str, ...] = (
     "bulletins",
     "day-ratings",
     "weather",
     "grid-forecasts",
+    GRID_HOURLY_FEED,
     "storm-candidates",
 )
 # The series applied by ``_apply_storm_grid`` rather than page lookups.
-STORM_GRID_SERIES: frozenset[str] = frozenset({"grid-forecasts", "storm-candidates"})
+STORM_GRID_SERIES: frozenset[str] = frozenset(
+    {"grid-forecasts", GRID_HOURLY_FEED, "storm-candidates"}
+)
 # SNOW-1657: the storm grid's points, pulled whole (about 740 rows).
 GRID_POINTS_FEED = "grid-points"
 # SNOW-1676: the fronts, windowed by run day; the markers first, so the
@@ -187,6 +206,7 @@ OUTCOMES: dict[str, tuple[str, ...]] = {
     "weather": (CREATED, UPDATED, UNCHANGED, KEPT, SKIPPED, FAILED),
     "grid-points": (CREATED, UPDATED, UNCHANGED, FAILED),
     "grid-forecasts": (CREATED, UPDATED, UNCHANGED, SKIPPED, FAILED),
+    GRID_HOURLY_FEED: (CREATED, UPDATED, UNCHANGED, SKIPPED, FAILED),
     "storm-candidates": (CREATED, UPDATED, UNCHANGED, DELETED, SKIPPED, FAILED),
     "front-runs": (CREATED, UPDATED, UNCHANGED, FAILED),
     "fronts": (CREATED, UPDATED, UNCHANGED, DELETED, FAILED),
@@ -225,6 +245,9 @@ _GRID_LABELS: dict[str, Callable[[dict[str, Any]], str]] = {
     "grid-forecasts": lambda item: (
         f"{item['grid_point'][0]}, {item['grid_point'][1]} · "
         f"run {item['forecast_on']}, {item['observed_on']}"
+    ),
+    GRID_HOURLY_FEED: lambda item: (
+        f"{item['grid_point'][0]}, {item['grid_point'][1]} · run {item['forecast_on']}"
     ),
     "storm-candidates": lambda item: (
         f"{storm_countries(item)} run {item['forecast_on']}, from {item['first_day']}"
@@ -372,6 +395,9 @@ class Command(RegisteredCommand):
         # Feeds that could not be read, each with why; the run fails on any.
         self._unread: dict[str, str] = {}
         self._index = ReferenceIndex.load()
+        # SNOW-1702: the latest complete run's hours here, and how many
+        # more points the timeline needs; zero until measured.
+        self._hours_coverage = (0, 0)
         try:
             self._pull_all(client, day_from=day_from, day_to=day_to)
         except FeedError as exc:
@@ -422,6 +448,7 @@ class Command(RegisteredCommand):
                 ),
             )
         self._pull_fronts(client, day_from=day_from, day_to=day_to)
+        self._report_hours_coverage()
 
     def _isolated(self, feed: str, pull: Callable[[str], None]) -> None:
         """Pull one feed, so that failing to read it stops only that feed.
@@ -492,6 +519,35 @@ class Command(RegisteredCommand):
                 self.tally(f"{feed}_{outcome}", counts[outcome])
         self.tally("failed", sum(c[FAILED] for c in self._outcomes.values()))
         self.tally("feeds_unread", len(self._unread))
+        rows, shortfall = self._hours_coverage
+        self.tally("grid_hours_rows", rows)
+        self.tally("grid_hours_shortfall", shortfall)
+
+    def _report_hours_coverage(self) -> None:
+        """Measure and print the latest complete run's hourly coverage (SNOW-1702).
+
+        The staff weather page plays its timeline only while at least
+        ``COMPLETE_SHARE`` of the grid's points hold the run's hours
+        (``apps.weather_site.services.hours``). Counts what is stored, so a
+        read-only run reports the coverage before the pull. A shortfall is
+        reported and tallied, never a failure on its own.
+        """
+        run = latest_complete_run()
+        if run is None:
+            self._hours_coverage = (0, 0)
+            if self._verbosity >= 1:
+                self.stdout.write("grid hours: no complete run to cover")
+            return
+        rows = GridHourly.objects.filter(forecast_on=run).count()
+        needed = math.ceil(COMPLETE_SHARE * GridPoint.objects.count())
+        shortfall = max(0, needed - rows)
+        self._hours_coverage = (rows, shortfall)
+        if self._verbosity >= 1:
+            self.stdout.write(
+                f"grid hours: {rows} point(s) hold run {run}, {needed} needed"
+                + (f", {shortfall} short" if shortfall else "")
+                + ("" if self._commit else " (stored here; nothing was written)")
+            )
 
     def _window(self, options: dict[str, Any]) -> tuple[dt.date, dt.date | None]:
         """Return the first and last day of the time series to pull.
@@ -701,26 +757,25 @@ class Command(RegisteredCommand):
         self._report(feed)
 
     def _apply_storm_grid(self, feed: str, items: Iterator[dict[str, Any]]) -> None:
-        """Apply one page of grid records or storms (SNOW-1657).
+        """Apply one page of grid records, hours or storms (SNOW-1657).
 
         Every storm the feed served joins the set reconciliation keeps, one
         that failed to apply included: a failure must not delete it here.
         An old country row (SNOW-1694) is skipped and joins nothing.
 
         Args:
-            feed: ``grid-forecasts`` or ``storm-candidates``.
+            feed: ``grid-forecasts``, ``grid-hourly`` or ``storm-candidates``.
             items: The page's items, through the countdown.
 
         """
         commit = self._commit
-        if feed == "grid-forecasts":
+        if feed in ("grid-forecasts", GRID_HOURLY_FEED):
             index = grid_point_index()
+            apply = (
+                apply_grid_forecast if feed == "grid-forecasts" else apply_grid_hourly
+            )
             for item in items:
-                self._record(
-                    feed,
-                    item,
-                    lambda i: apply_grid_forecast(i, commit=commit, index=index),
-                )
+                self._record(feed, item, lambda i: apply(i, commit=commit, index=index))
             return
         for item in items:
             self._record(feed, item, lambda i: apply_storm_candidate(i, commit=commit))

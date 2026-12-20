@@ -15,7 +15,8 @@ from the service's row. Then:
 
 The rest cover the window, tombstones through the command, the refusals
 and the exit code, and a window at SLF's 2026/27 per-region volume
-(SNOW-998).
+(SNOW-998). SNOW-1702: the grid's hours — mixed run days, a newer run
+still landing, a read failure partway, and the coverage tallies.
 """
 
 from __future__ import annotations
@@ -40,6 +41,11 @@ from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
 from apps.bulletins.services.apply import apply_bulletin
 from apps.core.models import CommandRun
 from apps.data_feed import contract
+from apps.data_feed.feeds import (
+    serialise_grid_forecast,
+    serialise_grid_hourly,
+    serialise_grid_point,
+)
 from apps.data_feed.management.commands.pull_reference_data import (
     describe_item,
     item_key,
@@ -60,11 +66,13 @@ from apps.weather.models import (
     ForecastRecord,
     Front,
     FrontRun,
+    GridHourly,
     GridPoint,
     StormCandidate,
     Weather,
 )
 from apps.weather.services.reference import apply_source_weather
+from apps.weather_site.services.story import latest_complete_run
 from tests.data_feed.management.commands.test_pull_production_data import (
     SECRET,
     _LiveSession,
@@ -75,6 +83,7 @@ from tests.factories import (
     ForecastRecordFactory,
     FrontFactory,
     FrontRunFactory,
+    GridHourlyFactory,
     GridPointFactory,
     LocationFactory,
     MicroRegionFactory,
@@ -112,6 +121,7 @@ FEEDS = (
     "weather",
     "grid-points",
     "grid-forecasts",
+    "grid-hourly",
     "storm-candidates",
     "front-runs",
     "fronts",
@@ -182,6 +192,12 @@ def estate(db: None) -> dict[str, Any]:
         location=None, grid_point=point, observed_on=today + dt.timedelta(days=1)
     )
     ForecastRecordFactory.create(location=link.location)
+    # SNOW-1702: the point's hours of the same run, only series the feed sends.
+    GridHourlyFactory.create(
+        grid_point=point,
+        forecast_on=today,
+        hours={"time": [f"{today}T00:00:00+00:00"], "snowfall": [1.5]},
+    )
     StormCandidateFactory.create(forecast_on=today)
     # SNOW-1676: a run's marker and its front.
     FrontRunFactory.create(forecast_on=today, fronts_found=1)
@@ -257,6 +273,8 @@ def test_live_pull_against_itself_changes_nothing(
     assert counts["rest-zones_unchanged"] == 1
     assert counts["grid-points_unchanged"] == 1
     assert counts["grid-forecasts_unchanged"] == 1  # the place's is not sent
+    assert counts["grid-hourly_unchanged"] == 1
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (1, 0)
     assert counts["storm-candidates_unchanged"] == 1
     assert counts["storm-candidates_deleted"] == 0
     assert counts["front-runs_unchanged"] == counts["fronts_unchanged"] == 1
@@ -295,6 +313,7 @@ def test_replay_into_an_empty_instance_restores_everything(
     RestZone.objects.all().delete()
     StormCandidate.objects.all().delete()
     ForecastRecord.objects.all().delete()
+    GridHourly.objects.all().delete()
     GridPoint.objects.all().delete()
     Front.objects.all().delete()
     FrontRun.objects.all().delete()
@@ -314,6 +333,9 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert counts["grid-points_created"] == 1
     # The record's point is only planned on a dry run.
     assert counts["grid-forecasts_skipped"] == 1
+    assert counts["grid-hourly_skipped"] == 1
+    # Read-only: the coverage is what is stored, and nothing is.
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (0, 0)
     assert counts["storm-candidates_created"] == 1
     assert counts["front-runs_created"] == counts["fronts_created"] == 1
     assert not Location.objects.exists()
@@ -343,6 +365,12 @@ def test_replay_into_an_empty_instance_restores_everything(
     record = ForecastRecord.objects.get()
     assert record.grid_point is not None and record.location is None
     assert record.source == ForecastRecord.Source.LIVE
+    hourly = GridHourly.objects.get()
+    assert hourly.grid_point_id == record.grid_point_id
+    assert hourly.hours["snowfall"] == [1.5]
+    assert hourly.forecast_on == record.forecast_on
+    assert counts["grid-hourly_created"] == 1
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (1, 0)
     storm = StormCandidate.objects.get()
     assert storm.continues is None
     assert FrontRun.objects.get().fronts_found == 1
@@ -464,6 +492,7 @@ def test_the_window_reaches_the_series_and_not_the_estate(
         "day-ratings",
         "weather",
         "grid-forecasts",
+        "grid-hourly",
         "storm-candidates",
         "front-runs",
         "fronts",
@@ -970,3 +999,233 @@ def test_a_de_aggregated_window_is_consumed_within_its_page_budget(
     assert counts["bulletins_created"] == total
     assert counts["bulletins_failed"] == 0
     assert session.requests[path] == budget == pages
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1702: the grid's hours
+# ---------------------------------------------------------------------------
+
+
+def _hours_grid(runs: list[dt.date], complete: dt.date, *, lead_1: int) -> None:
+    """Write one grid point per entry of ``runs``, each holding that run's hours.
+
+    Every point has a lead-1 record of ``complete``; the first ``lead_1``
+    also have one of the newest run, so that run is complete only when
+    ``lead_1`` reaches the grid's ``COMPLETE_SHARE``.
+    """
+    newest = max(runs)
+    for n, run in enumerate(runs):
+        point = GridPointFactory.create()
+        for day in {complete, newest} if n < lead_1 else {complete}:
+            ForecastRecordFactory.create(
+                location=None,
+                grid_point=point,
+                forecast_on=day,
+                observed_on=day + dt.timedelta(days=1),
+            )
+        start = dt.datetime.combine(run, dt.time(0), tzinfo=dt.UTC)
+        GridHourlyFactory.create(
+            grid_point=point,
+            forecast_on=run,
+            hours={
+                "time": [(start + dt.timedelta(hours=h)).isoformat() for h in range(3)],
+                "snowfall": [0.5, 1.0, 0.0],
+                "wind_speed_700hpa": [30.0] * 3,
+                "relative_humidity_700hpa": [90.0] * 3,
+            },
+        )
+
+
+def _grid_capture(pages: int = 1) -> dict[tuple[str, str | None], dict]:
+    """Every feed empty but the storm grid's, served from this database's rows.
+
+    ``grid-hourly`` is split into ``pages`` pages chained by cursor.
+    """
+    capture: dict[tuple[str, str | None], dict] = {
+        (f"/api/data/v2/{feed}/", None): {"results": [], "next_cursor": None}
+        for feed in FEEDS
+    }
+
+    def put(feed: str, items: list[dict[str, Any]]) -> None:
+        """Serve ``items`` as the feed's one page."""
+        capture[(f"/api/data/v2/{feed}/", None)] = {
+            "results": items,
+            "next_cursor": None,
+            "count": len(items),
+        }
+
+    put("grid-points", [serialise_grid_point(p) for p in GridPoint.objects.all()])
+    put(
+        "grid-forecasts",
+        [
+            serialise_grid_forecast(r)
+            for r in ForecastRecord.objects.filter(grid_point__isnull=False)
+        ],
+    )
+    hourly = [
+        serialise_grid_hourly(row)
+        for row in GridHourly.objects.select_related("grid_point").order_by("pk")
+    ]
+    size = math.ceil(len(hourly) / pages)
+    path = "/api/data/v2/grid-hourly/"
+    for page in range(pages):
+        capture[(path, f"p{page}" if page else None)] = {
+            "results": hourly[page * size : (page + 1) * size],
+            "next_cursor": f"p{page + 1}" if page + 1 < pages else None,
+            "count": len(hourly),
+        }
+    return capture
+
+
+def _replay(monkeypatch: pytest.MonkeyPatch, session: _ReplaySession) -> None:
+    """Point the command's client at ``session``."""
+    monkeypatch.setattr("apps.data_feed.client.requests.Session", lambda: session)
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_hours_of_mixed_run_days_are_copied_each_on_its_own_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A point production has not refreshed keeps its older run here too.
+
+    Each point's row lands with its own run day; the coverage counts only
+    the latest complete run's, and a second run writes nothing.
+    """
+    today = timezone.localdate()
+    yesterday = today - dt.timedelta(days=1)
+    _hours_grid([today, today, yesterday], today, lead_1=3)
+    capture = _grid_capture()
+    GridHourly.objects.all().delete()
+    _replay(monkeypatch, _ReplaySession(capture))
+
+    output = _run("--commit")
+    counts = _counts()
+    assert counts["grid-hourly_created"] == 3
+    assert counts["failed"] == 0
+    runs = sorted(GridHourly.objects.values_list("forecast_on", flat=True))
+    assert runs == [yesterday, today, today]
+    assert all(
+        set(hours) == {"time", "snowfall", "wind_speed_700hpa"}
+        for hours in GridHourly.objects.values_list("hours", flat=True)
+    )
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (2, 1)
+    assert f"grid hours: 2 point(s) hold run {today}, 3 needed, 1 short" in output
+    assert "grid-hourly: 3 created, 0 updated, 0 unchanged, 0 skipped" in output
+    assert " · run " in output  # the countdown names each point's run
+
+    _run("--commit")
+    counts = _counts()
+    assert counts["grid-hourly_unchanged"] == 3
+    assert _written(counts) == 0
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_newer_run_still_landing_leaves_the_older_complete_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Three of ten points hold today's run: the page stays on yesterday's.
+
+    Yesterday's run is the latest complete one; seven points still hold
+    its hours, two short of the nine the timeline needs. The shortfall is
+    tallied and printed, and does not fail the run.
+    """
+    today = timezone.localdate()
+    yesterday = today - dt.timedelta(days=1)
+    _hours_grid([today] * 3 + [yesterday] * 7, yesterday, lead_1=3)
+    capture = _grid_capture()
+    GridHourly.objects.all().delete()
+    _replay(monkeypatch, _ReplaySession(capture))
+
+    output = _run("--commit")
+    counts = _counts()
+    assert counts["grid-hourly_created"] == 10
+    assert latest_complete_run() == yesterday
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (7, 2)
+    assert counts["failed"] == counts["feeds_unread"] == 0
+    assert f"7 point(s) hold run {yesterday}, 9 needed, 2 short" in output
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_read_only_run_reports_the_coverage_stored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Nothing is written, and the coverage line says it is what is stored."""
+    today = timezone.localdate()
+    _hours_grid([today] * 2, today, lead_1=2)
+    capture = _grid_capture()
+    GridHourly.objects.all().delete()
+    _replay(monkeypatch, _ReplaySession(capture))
+    output = _run()
+    counts = _counts()
+    assert counts["grid-hourly_created"] == 2
+    assert not GridHourly.objects.exists()
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (0, 2)
+    assert "(stored here; nothing was written)" in output
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_no_complete_run_tallies_no_coverage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With no complete run there is nothing to cover: zeros, said so."""
+    empty = {
+        (f"/api/data/v2/{feed}/", None): {"results": [], "next_cursor": None}
+        for feed in FEEDS
+    }
+    _replay(monkeypatch, _ReplaySession(empty))
+    output = _run("--commit")
+    counts = _counts()
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (0, 0)
+    assert counts["grid-hourly_created"] == 0
+    assert "grid hours: no complete run to cover" in output
+
+
+class _HoursBreakOnSecondPage(_ReplaySession):
+    """A replay whose grid-hourly feed fails on its second page."""
+
+    def get(self, url: str, *, params: dict, **kwargs: Any) -> Any:
+        """Answer 500 for the hours' second page, the capture for the rest."""
+        if urlsplit(url).path == "/api/data/v2/grid-hourly/" and params.get("cursor"):
+            return type("R", (), {"status_code": 500, "text": "boom", "json": None})()
+        return super().get(url, params=params, **kwargs)
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_hours_failing_partway_keep_the_first_page_and_cost_only_themselves(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The first page's rows stay written; the feeds after it are still pulled."""
+    today = timezone.localdate()
+    _hours_grid([today] * 4, today, lead_1=4)
+    FrontRunFactory.create(forecast_on=today, fronts_found=0)
+    capture = _grid_capture(pages=2)
+    capture[("/api/data/v2/front-runs/", None)] = {
+        "results": [
+            {
+                "forecast_on": today.isoformat(),
+                "updated_at": timezone.now().isoformat(),
+                "fields": {"fronts_found": 0},
+            }
+        ],
+        "next_cursor": None,
+    }
+    GridHourly.objects.all().delete()
+    _replay(monkeypatch, _HoursBreakOnSecondPage(capture))
+    with pytest.raises(CommandError, match=r"could not read grid-hourly \(.*500"):
+        _run("--commit")
+    counts = _counts()
+    assert counts["grid-hourly_created"] == 2
+    assert GridHourly.objects.count() == 2
+    assert counts["feeds_unread"] == 1
+    assert counts["front-runs_unchanged"] == 1  # pulled after the hours
+    assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (2, 2)
+
+
+def test_grid_hours_are_described_and_keyed() -> None:
+    """A point's hours are named by its coordinates and its run."""
+    item = {"grid_point": [46.5, 8.0], "forecast_on": "2026-12-18"}
+    assert describe_item("grid-hourly")(item) == "46.5, 8.0 · run 2026-12-18"
+    assert item_key(item) == ([46.5, 8.0], "2026-12-18", None)
