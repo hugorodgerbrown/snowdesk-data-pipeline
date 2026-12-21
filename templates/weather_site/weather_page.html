@@ -14,7 +14,9 @@ happened, per the model" chip. The map, its roundels and the day bar are
 _weather_map.html; storm_panels.js opens the Layers and Map key panels,
 and storm_point.js the point sheet a tap on a dot opens (SNOW-1709), with
 sheet_leader.js's line from the sheet to the dot.
-The page's <title> keeps the opening day's heading and storms.
+The page's <title> keeps the opening day's heading and storms (the view's
+page_title); its share card has an evergreen title and description, and
+og:url is canonical_url (Hugo, 21 Dec 2026).
 
 On a phone (under sm) the map and the snowfall table are two tabs, Map and
 Forecast, a segmented control under the day line (Hugo, 20 Dec 2026, mockup
@@ -31,13 +33,16 @@ reader's), so they sit in a quiet line at the foot of the page, and only
 staff see it (SNOW-1707): anyone else always reads the latest forecast.
 
 Context: story, staff (whether the reader is staff), title (the opening
-day's DayTitle, for <title>), snowfall (snowfall.SnowfallTable), page_url, and the map's context (see
+day's DayTitle), page_title (the <title>), canonical_url (og:url), snowfall (snowfall.SnowfallTable), page_url, and the map's context (see
 _weather_map.html), whose map_days entries carry each day's title.
 {% endcomment %}
 {% load i18n static weather_tags %}
-{% block title %}{% if title %}{{ title.heading }}{% for place in title.storms %}
-            · {{ place.country }} {{ place.dates }}{% endfor %}{% else %}{% trans "No forecast yet" %}{% endif %} ·
-    {% trans "Snowdesk Weather" %}{% endblock title %}
+{% block page_meta %}
+    {% trans "Snowdesk Weather: where will it snow in the Alps?" as share_title %}
+    {% trans "New snow, wind, temperature and freezing level across the Alps for the next seven days, on one map. Updated every morning from the latest forecast run." as page_description %}
+    {# page_title is the opening day's heading for the tab; the card takes the evergreen share_title. #}
+    {% include "includes/_page_meta.html" with title=page_title share_title=share_title description=page_description url=canonical_url noindex=True %}
+{% endblock page_meta %}
 {% block extra_head %}
     <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
 {% endblock extra_head %}

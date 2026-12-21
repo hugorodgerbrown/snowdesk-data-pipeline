@@ -109,6 +109,13 @@ def _visible_main(html: str) -> str:
     return " ".join(main.split())
 
 
+def _meta(html: str, key: str, *, attr: str = "property") -> str:
+    """Return the ``content`` of the page's one ``<meta {attr}="{key}">`` tag."""
+    found = re.findall(rf'<meta\s+{attr}="{re.escape(key)}"\s+content="([^"]*)"', html)
+    assert len(found) == 1, (key, found)
+    return str(found[0])
+
+
 def _day_line(html: str, day: str) -> str:
     """Return one day's line under the page heading (Hugo, 20 Dec 2026)."""
     start = html.index(f'data-map-day="{day}"\n')
@@ -187,6 +194,11 @@ class TestAccess:
         assert response["X-Robots-Tag"] == "noindex, nofollow"
         assert b'name="robots" content="noindex, nofollow"' in response.content
 
+    def test_the_card_on_the_weather_host(self, staff: Client) -> None:
+        """On its own host (the path form off) og:url is the host's root."""
+        html = staff.get("/").content.decode()
+        assert _meta(html, "og:url") == f"http://{HOST}/"
+
     def test_robots_disallows_everything(self) -> None:
         """The host's robots.txt keeps every crawler out."""
         response = Client(HTTP_HOST=HOST).get("/robots.txt")
@@ -218,6 +230,10 @@ class TestPage:
         assert b'data-testid="no-run"' in response.content
         assert b"No forecast yet" in response.content
         assert b"No forecast has landed yet." in response.content
+        assert (
+            b"<title>No forecast yet \xc2\xb7 Snowdesk Weather</title>"
+            in response.content
+        )
         assert b"storm" not in _visible_main(response.content.decode()).encode()
 
     def test_the_url_is_named_for_weather(self) -> None:
@@ -999,6 +1015,32 @@ class TestStagingPath:
     def test_robots_is_not_under_the_path(self) -> None:
         """/weather/robots.txt is not a page; the staging root keeps its own."""
         assert Client().get("/weather/robots.txt").status_code == 404
+
+    def test_the_share_card(self, stormy_run: None, settings: Settings) -> None:
+        """The card: evergreen title and text, its own image, one og:url (Hugo, 21 Dec 2026)."""
+        settings.SITE_BASE_URL = "https://snowdesk.example.test"
+        client = Client()
+        client.force_login(UserFactory.create())
+        html = html_module.unescape(
+            client.get("/weather/?day=2026-12-12").content.decode()
+        )
+        assert _meta(html, "og:title") == (
+            "Snowdesk Weather: where will it snow in the Alps?"
+        )
+        assert _meta(html, "twitter:title", attr="name") == _meta(html, "og:title")
+        assert _meta(html, "og:description").startswith(
+            "New snow, wind, temperature and freezing level across the Alps"
+        )
+        assert _meta(html, "og:url") == "https://snowdesk.example.test/weather/"
+        assert _meta(html, "og:image") == (
+            "https://snowdesk.example.test/static/social/og-weather.jpg"
+        )
+        assert _meta(html, "twitter:card", attr="name") == "summary_large_image"
+        # The tab keeps the day's weather; the card does not.
+        title = html[html.index("<title>") + 7 : html.index("</title>")]
+        assert "Snowdesk Weather" in title
+        assert title != _meta(html, "og:title")
+        assert html.count('name="robots"') == 1
 
 
 MAIN = "snowdesk.example.test"

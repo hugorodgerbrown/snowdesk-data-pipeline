@@ -76,6 +76,30 @@ card.save("static/social/og-claude.jpg", "JPEG", quality=85, progressive=True, o
 
 `tests/public/test_og_image.py` holds it to the same spec as `og-explorer.jpg`.
 
+## `og-weather.jpg`
+
+The weather page's share card (`/weather/`), referenced by the `og:image` /
+`twitter:image` tags in
+[`templates/weather_site/base.html`](../../templates/weather_site/base.html).
+Hugo chose its layout from two mockups on 21 Dec 2026.
+
+**What it shows:** the GPX Explorer card's layout. On the left, "Snowdesk
+Weather", the question "Where will it snow in the Alps?", one line on what
+the page shows, the snow key (the `--color-snow-1`…`-5` tokens of
+`src/css/main.css`) and `snowdesk.info/weather`. On the right, the page's
+map for Thu 24 Dec 2026 from that week's run (a widespread snow day), with
+the roundels and the wind streaks hidden. It is static: it does not change
+with the forecast, and the page's card text is evergreen to match.
+
+**Provenance:** a 2× screenshot of the map element (`[data-testid=storm-map]`)
+of `https://snowdesk.info/weather/?day=2026-12-24` in a 1500×1000 headless
+Chromium viewport, with `[data-testid=storm-map-roundels]`,
+`[data-testid=storm-wind-canvas]` and `.maplibregl-ctrl` hidden. That image
+was composed into a 1200×630 HTML card set in DM Sans
+(`static/fonts/dm-sans-latin.woff2`), screenshotted at 1×, and saved with
+Pillow as a progressive JPEG at quality 85 (about 145 KB). There is no
+committed source artefact; to regenerate, repeat the capture on a snowy day.
+
 ## `briefing/`
 
 The cover photographs of the daily social briefing (SNOW-1630), the

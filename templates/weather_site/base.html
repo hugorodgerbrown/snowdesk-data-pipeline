@@ -3,28 +3,42 @@ templates/weather_site/base.html — the weather page's shell (SNOW-1655).
 
 The weather page at /weather/ (staff, and anyone the weather_page flag is
 on for, SNOW-1707) is its own surface, not the Snowdesk app, so it does not
-extend public/base.html: no service worker, no telemetry, no tab bar, no
-share card. It keeps the theme and the stylesheet. Its header resolves no
-URL name, because the main site's do not exist under the page's URL conf.
-Never indexed: robots meta here, X-Robots-Tag from the middleware.
+extend public/base.html: no service worker, no telemetry, no tab bar. It
+keeps the theme and the stylesheet. Its header resolves no URL name,
+because the main site's do not exist under the page's URL conf.
+Never indexed: the page's includes/_page_meta.html passes noindex=True,
+and the middleware adds X-Robots-Tag.
+
+It has its own share card (Hugo, 21 Dec 2026), as templates/explorer/base.html
+has: the page's title, description and og:url through
+includes/_page_meta.html in page_meta, and the card's constants here:
+static/social/og-weather.jpg, provenance in static/social/README.md.
 
 Blocks
 ------
-title     : the <title>.
+page_meta : the page's <title>, description, robots and share card.
 extra_head: tags at the end of <head>, such as a page's own stylesheet.
 content   : the page body.
 extra_js  : scripts loaded at the end of <body>.
 {% endcomment %}
-{% load i18n static %}
+{% load i18n og_tags static %}
 <!DOCTYPE html>
 <html lang="{{ LANGUAGE_CODE }}">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <meta name="robots" content="noindex, nofollow">
-        <title>
-            {% block title %}{% trans "Snowdesk Weather" %}{% endblock title %}
-        </title>
+        {% block page_meta %}{% endblock page_meta %}
+        <meta property="og:site_name" content="{{ SITE_NAME_DISPLAY }}">
+        <meta property="og:locale" content="{{ LANGUAGE_CODE|og_locale }}">
+        <meta property="og:image" content="{{ SITE_BASE_URL }}{% static 'social/og-weather.jpg' %}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta
+            property="og:image:alt"
+            content="{% trans 'A map of the Alps with a dot for each place snow is forecast, coloured from light blue for a few centimetres to violet for 30 cm or more' %}"
+        >
+        <meta name="twitter:card" content="summary_large_image">
+        <meta name="twitter:image" content="{{ SITE_BASE_URL }}{% static 'social/og-weather.jpg' %}">
         <link rel="icon" type="image/svg+xml" href="{% static SITE_FAVICON %}">
         <meta name="theme-color" content="{{ PWA_THEME_COLOR }}">
         {% include "includes/theme_head.html" %}

@@ -116,8 +116,12 @@ EXPLORER_CARD = "og-explorer.jpg"
 # capture (static/social/README.md). Held to the explorer card's spec.
 CLAUDE_CARD = "og-claude.jpg"
 
+# The weather page's card (Hugo, 21 Dec 2026): a week's snow on the Alps
+# map beside the page's question (static/social/README.md).
+WEATHER_CARD = "og-weather.jpg"
 
-@pytest.mark.parametrize("card", [EXPLORER_CARD, CLAUDE_CARD])
+
+@pytest.mark.parametrize("card", [EXPLORER_CARD, CLAUDE_CARD, WEATHER_CARD])
 def test_jpeg_card_meets_the_same_spec(card: str) -> None:
     """Each page-specific card is a 1200×630 opaque JPEG under 300 KB."""
     from PIL import Image
