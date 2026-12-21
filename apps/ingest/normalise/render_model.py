@@ -157,6 +157,11 @@ Version 12 changes (SNOW-1458):
     since 2023 and Météo-France never does, so it is ``None`` for them in
     practice. Read for every provider, not dispatched per adapter.
 
+Version 13 changes (SNOW-1719):
+  - Added ``derived.core_zone``: an SLF bulletin's danger as a continuous
+    number with its one critical height and set of critical aspects, or
+    ``None`` (:func:`~apps.ingest.normalise.problem_terrain.core_zone`).
+
 Also exposes ``compute_period_transition``, a pure function that inspects the
 ``danger.ratings`` list in a render model and derives a ``PeriodTransition``
 dataclass describing whether the day escalates, de-escalates, is flat-but-split,
@@ -177,7 +182,11 @@ from django.utils.html import strip_tags as _strip_tags
 
 import apps.ingest.normalise.prose.en  # noqa: F401 — registers "en" parser side-effect
 from apps.ingest.normalise.bulletin_state import BulletinState, bulletin_state
-from apps.ingest.normalise.problem_terrain import terrain_rules
+from apps.ingest.normalise.problem_terrain import (
+    WET_PROBLEM_TYPES,
+    core_zone,
+    terrain_rules,
+)
 from apps.ingest.normalise.prose import parse_for as _prose_parse_for
 from apps.ingest.runs import PROVIDER_ALBINA, PROVIDER_METEOFRANCE, PROVIDER_SLF
 
@@ -206,7 +215,10 @@ logger = logging.getLogger(__name__)
 # v12 (SNOW-1458): ``prose.highlights``, the bulletin's top-level key
 # message, which the EAWS feed's services send on some days. Stored v11
 # models are rebuilt the same way.
-RENDER_MODEL_VERSION: int = 12
+#
+# v13 (SNOW-1719): ``derived.core_zone``, what the SLABS model takes from an
+# SLF bulletin. Stored v12 models are rebuilt the same way.
+RENDER_MODEL_VERSION: int = 13
 
 # The headline danger key of a bulletin that carries no valid rating — the
 # same value as ``RegionDayRating.Rating.NO_RATING`` (SNOW-1437).
@@ -226,7 +238,6 @@ DRY_PROBLEM_TYPES: frozenset[str] = frozenset(
         "favourable_situation",
     }
 )
-WET_PROBLEM_TYPES: frozenset[str] = frozenset({"wet_snow", "gliding_snow"})
 KNOWN_PROBLEM_TYPES: frozenset[str] = DRY_PROBLEM_TYPES | WET_PROBLEM_TYPES
 
 PROBLEM_TYPE_TO_CATEGORY: dict[str, str] = {
@@ -2646,8 +2657,9 @@ def build_derived(render_model: dict[str, Any]) -> dict[str, Any]:
         render_model: A render model without (or ignoring) ``derived``.
 
     Returns:
-        ``terrain_rules``, ``period_transition``, ``problem_family``,
-        ``headline_inputs``, ``state`` and ``danger_levels``.
+        ``terrain_rules``, ``core_zone``, ``period_transition``,
+        ``problem_family``, ``headline_inputs``, ``state`` and
+        ``danger_levels``.
 
     """
     transition = compute_period_transition(render_model)
@@ -2658,6 +2670,7 @@ def build_derived(render_model: dict[str, Any]) -> dict[str, Any]:
     state = bulletin_state(render_model)
     return {
         "terrain_rules": terrain_rules(render_model),
+        "core_zone": core_zone(render_model),
         "period_transition": (
             dataclasses.asdict(transition) if transition is not None else None
         ),

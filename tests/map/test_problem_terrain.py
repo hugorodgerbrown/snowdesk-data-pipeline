@@ -9,6 +9,8 @@ Covers:
     ``derived.terrain_rules`` (SNOW-1341), a region whose
     bulletin describes no ground listed with an empty list, a region with
     no bulletin that day left out.
+  - ``core_zones`` (SNOW-1719): each bulletin's stored
+    ``derived.core_zone``, a bulletin with none left out.
   - The gates: empty while the terrain-class tiles are unconfigured, and
     only the countries those tiles cover.
   - The view: today by default, a malformed ``?d=`` a 400, publicly
@@ -135,6 +137,13 @@ WIND_SLAB_RULE = {
     "upper": None,
     "decided": True,
 }
+WIND_SLAB_ZONE = {
+    "level": 3.0,
+    "aspects": [0, 1, 2],
+    "elevation": 2200,
+    "above": True,
+    "source": "bulletin",
+}
 
 
 @pytest.mark.django_db
@@ -153,6 +162,7 @@ class TestPayload:
             "date": today.isoformat(),
             "bulletins": {key: [WIND_SLAB_RULE]},
             "regions": {a.region_id: key, b.region_id: key},
+            "core_zones": {key: WIND_SLAB_ZONE},
         }
 
     def test_a_bulletin_without_problems_is_listed_empty(self, settings: Any) -> None:
@@ -164,6 +174,7 @@ class TestPayload:
         payload = build_problem_terrain_payload(today)
         assert payload["bulletins"] == {str(bulletin.bulletin_id): []}
         assert payload["regions"] == {region.region_id: str(bulletin.bulletin_id)}
+        assert payload["core_zones"] == {}
 
     def test_leaves_out_a_region_without_a_bulletin_that_day(
         self, settings: Any
@@ -218,10 +229,13 @@ class TestPayload:
         region = MicroRegionFactory.create()
         stored = {**WIND_SLAB_RULE, "rating": 5, "aspects": [4]}
         bulletin = _bulletin(today, [region])
-        model = {**bulletin.render_model, "derived": {"terrain_rules": [stored]}}
+        zone = {**WIND_SLAB_ZONE, "level": 4.667}
+        derived = {"terrain_rules": [stored], "core_zone": zone}
+        model = {**bulletin.render_model, "derived": derived}
         Bulletin.objects.filter(pk=bulletin.pk).update(render_model=model)
         payload = build_problem_terrain_payload(today)
         assert payload["bulletins"] == {str(bulletin.bulletin_id): [stored]}
+        assert payload["core_zones"] == {str(bulletin.bulletin_id): zone}
 
     def test_a_day_is_two_queries(self, settings: Any) -> None:
         """The ratings with their bulletins, and the links; nothing per region."""
@@ -304,6 +318,7 @@ class TestPayload:
         payload = build_problem_terrain_payload(today)
         assert payload["bulletins"] == {}
         assert payload["regions"] == {}
+        assert payload["core_zones"] == {}
 
     def test_only_the_countries_the_tiles_cover(self, settings: Any) -> None:
         """A rule for ground the map cannot paint is a promise nothing keeps."""
@@ -313,7 +328,9 @@ class TestPayload:
         region.subregion.major.country = "AT"
         region.subregion.major.save()
         _bulletin(today, [region])
-        assert build_problem_terrain_payload(today)["regions"] == {}
+        payload = build_problem_terrain_payload(today)
+        assert payload["regions"] == {}
+        assert payload["core_zones"] == {}
 
 
 @pytest.mark.django_db
@@ -350,6 +367,14 @@ class TestView:
         """As /api/ratings/."""
         response = client.get(reverse("api:problem_terrain"), {"d": raw})
         assert response.status_code == 400
+
+    def test_a_payload_cached_before_core_zones_is_not_served(
+        self, client: Client
+    ) -> None:
+        """SNOW-1719 changed the shape, so the server's cache key moved."""
+        today = timezone.localdate().isoformat()
+        cache.set(f"problem-terrain:v1:{today}", {"date": today})
+        assert client.get(reverse("api:problem_terrain")).json()["core_zones"] == {}
 
     def test_publicly_cacheable_for_five_minutes(self, client: Client) -> None:
         """The URL carries the date, so a shared cache may keep it."""

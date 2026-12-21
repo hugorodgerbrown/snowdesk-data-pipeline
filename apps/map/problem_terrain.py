@@ -12,7 +12,10 @@ once, and this feed is where the map gets every region's rules from:
     {
       "date": "2026-04-27",
       "bulletins": {"<bulletin_id>": [rule, …], …},
-      "regions": {"CH-4115": "<bulletin_id>", …}
+      "regions": {"CH-4115": "<bulletin_id>", …},
+      "core_zones": {"<bulletin_id>": {"level": 2.333, "aspects": [7, 0, 1],
+                                       "elevation": 2200, "above": true,
+                                       "source": "bulletin"}, …}
     }
 
 The rules are grouped by bulletin, because one Swiss bulletin covers many
@@ -31,6 +34,13 @@ undescribed and leaves it clear. A region with no bulletin that day, or none tha
 built (SNOW-1368: a failed build describes nothing, so classing its steep
 ground as undescribed would claim the bulletin named nothing there), is
 left out, and keeps its danger colour.
+
+``core_zones`` (SNOW-1719) gives each bulletin's danger as a continuous
+number with its one critical height and set of critical aspects (an empty
+list is every aspect), stored as ``derived.core_zone``. A bulletin with no
+zone — wet or gliding snow at its worst, or a zone that cannot be placed —
+has no key, and the map paints its regions from the rules. ``source`` is
+``"default_level_1"`` where the zone is the SLABS paper's, not SLF's.
 
 Empty unless the terrain-class tiles are configured, and only the
 countries those tiles cover (``TERRAIN_COUNTRIES``): a rule for ground
@@ -60,7 +70,7 @@ from django.views.decorators.vary import vary_on_headers
 
 from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
-from apps.ingest.public import TerrainRule, derived_of
+from apps.ingest.public import CoreZone, TerrainRule, derived_of
 from apps.public.bulletin_panels import DANGER_PANEL_META, get_render_model
 
 logger = logging.getLogger(__name__)
@@ -105,6 +115,20 @@ def bulletin_terrain_rules(bulletin: Bulletin) -> list[TerrainRule]:
     # no ground, as before.
     rules: list[TerrainRule] = derived_of(get_render_model(bulletin))["terrain_rules"]
     return rules
+
+
+def bulletin_core_zone(bulletin: Bulletin) -> CoreZone | None:
+    """Return one bulletin's core zone, as the service stored it (SNOW-1719).
+
+    Args:
+        bulletin: The issue to read.
+
+    Returns:
+        Its danger and core zone, or None when it has none.
+
+    """
+    zone: CoreZone | None = derived_of(get_render_model(bulletin)).get("core_zone")
+    return zone
 
 
 def problem_terrain_key(rules: list[TerrainRule] | None) -> dict[str, Any]:
@@ -222,20 +246,23 @@ def build_problem_terrain_payload(target_date: date) -> dict[str, Any]:
     its rated bulletin, a rating naming only a built issue, unless that
     rating has not yet been recomputed for a newer built one or the day has
     no rating at all. Those few are loaded by id. A region with no built
-    issue is left out. Each issue's rules are read from its render model's
-    ``derived.terrain_rules``.
+    issue is left out. Each issue's rules and core zone are read from its
+    render model's ``derived`` block.
 
     Args:
         target_date: The day the map is showing.
 
     Returns:
-        ``{"date", "bulletins": {id: rules}, "regions": {region_id: id}}``.
+        ``{"date", "bulletins": {id: rules}, "regions": {region_id: id},
+        "core_zones": {id: zone}}``, a bulletin with no zone left out of
+        ``core_zones``.
 
     """
     payload: dict[str, Any] = {
         "date": target_date.isoformat(),
         "bulletins": {},
         "regions": {},
+        "core_zones": {},
     }
     if not settings.TERRAIN_CLASS_TILE_URL:
         return payload
@@ -251,15 +278,20 @@ def build_problem_terrain_payload(target_date: date) -> dict[str, Any]:
         )
 
     rules_by_id: dict[str, list[TerrainRule]] = {}
+    zones_by_id: dict[str, CoreZone] = {}
     regions: dict[str, str] = {}
     for region_id in sorted(picks):
         selected = loaded[picks[region_id]]
         key = str(selected.bulletin_id)
         if key not in rules_by_id:
             rules_by_id[key] = bulletin_terrain_rules(selected)
+            zone = bulletin_core_zone(selected)
+            if zone is not None:
+                zones_by_id[key] = zone
         regions[region_id] = key
     payload["bulletins"] = rules_by_id
     payload["regions"] = regions
+    payload["core_zones"] = zones_by_id
     return payload
 
 
@@ -293,7 +325,7 @@ def problem_terrain(request: HttpRequest) -> JsonResponse:
     payload = cast(
         "dict[str, Any]",
         cache.get_or_set(
-            f"problem-terrain:v1:{target_date.isoformat()}",
+            f"problem-terrain:v2:{target_date.isoformat()}",
             lambda: build_problem_terrain_payload(target_date),
             timeout=_CACHE_TTL_S,
         ),
