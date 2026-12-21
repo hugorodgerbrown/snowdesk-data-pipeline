@@ -40,7 +40,9 @@ number with its one critical height and set of critical aspects (an empty
 list is every aspect), stored as ``derived.core_zone``. A bulletin with no
 zone — wet or gliding snow at its worst, or a zone that cannot be placed —
 has no key, and the map paints its regions from the rules. ``source`` is
-``"default_level_1"`` where the zone is the SLABS paper's, not SLF's.
+``"default_level_1"`` where the zone is the SLABS paper's, not SLF's. Since
+SNOW-1720 the map rates a region with a zone by the SLABS model
+(``track/slabs.py``, ``static/js/slabs_core.js``) up to danger level 3+.
 
 Empty unless the terrain-class tiles are configured, and only the
 countries those tiles cover (``TERRAIN_COUNTRIES``): a rule for ground
@@ -72,6 +74,7 @@ from apps.bulletins.models import Bulletin, RegionBulletin, RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
 from apps.ingest.public import CoreZone, TerrainRule, derived_of
 from apps.public.bulletin_panels import DANGER_PANEL_META, get_render_model
+from track.slabs import model_applies
 
 logger = logging.getLogger(__name__)
 
@@ -131,21 +134,28 @@ def bulletin_core_zone(bulletin: Bulletin) -> CoreZone | None:
     return zone
 
 
-def problem_terrain_key(rules: list[TerrainRule] | None) -> dict[str, Any]:
+def problem_terrain_key(
+    rules: list[TerrainRule] | None, zone: CoreZone | None = None
+) -> dict[str, Any]:
     """Return what a problem-terrain colour key lists.
 
     The region sheet's key lists only what its bulletin can paint today;
     the map legend's key covers every region, so it lists everything
-    (``rules=None``).
+    (``rules=None``). A region the SLABS model rates (SNOW-1720) is painted
+    in the model's two classes and none of the rules' colours.
 
     Args:
         rules: One bulletin's rules, or None for the whole scale.
+        zone: The same bulletin's core zone, if it has one.
 
     Returns:
         ``levels`` — one ``{"level", "label"}`` per decided rating, highest
-        first; ``undecided`` — whether the undecided grey can show.
+        first; ``undecided`` — whether the undecided grey can show;
+        ``slabs`` — whether the model's elevated and high can show.
 
     """
+    if rules is not None and model_applies(zone):
+        return {"levels": [], "undecided": False, "slabs": True}
     if rules is None:
         ratings = sorted(_LEVEL_BY_RATING, reverse=True)
         undecided = True
@@ -161,6 +171,7 @@ def problem_terrain_key(rules: list[TerrainRule] | None) -> dict[str, Any]:
             for rating in ratings
         ],
         "undecided": undecided,
+        "slabs": rules is None,
     }
 
 

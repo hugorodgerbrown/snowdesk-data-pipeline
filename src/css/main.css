@@ -548,6 +548,17 @@
      ————————————————————————————————————————— */
   --color-bulletin-terrain-undecided: #78716c;
 
+  /* —— SLABS risk classes (SNOW-1720) ——————————
+     Swiss problem terrain is rated by the SLABS model:
+     elevated (burnt orange) and high (crimson). Their own
+     pair, clear of the EAWS orange, red and dark red, so a
+     risk class is not read as a danger level. Mirrored in
+     static/js/bulletin_terrain_core.js; a Vitest test holds
+     them equal.
+     ————————————————————————————————————————— */
+  --color-slabs-elevated: #c2570c;
+  --color-slabs-high: #9b0f4f;
+
   /* —— the track scale's first step (SNOW-1064) ——
      The aspect wheel's INNER ring names the track on its
      own five-step scale (level < 5°, gentle < 15°,

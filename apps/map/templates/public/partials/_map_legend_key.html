@@ -49,8 +49,24 @@ paints a literal the class restates it.
         {% trans "SLF sub-levels: dots lean to the level below or above" %}
     </div>
 {% elif key == "problem_terrain" %}
-    {# Painted in the danger colours, so the scale is not repeated. #}
-    <div class="map-legend-row map-legend-row--note">{% trans "Same colours, on the slopes" %}</div>
+    {# SNOW-1720: the SLABS model's classes, then the regions it does not rate, #}
+    {# painted in the danger colours, so the scale is not repeated.           #}
+    {% if bulletin_terrain_key.slabs %}
+        <div class="map-legend-row">
+            <span class="map-legend-swatch map-legend-swatch--terrain-slabs-high" aria-hidden="true"></span>
+            {% translate "High risk" %}
+        </div>
+        <div class="map-legend-row">
+            <span class="map-legend-swatch map-legend-swatch--terrain-slabs-elevated" aria-hidden="true"></span>
+            {% translate "Elevated risk" %}
+        </div>
+        <div class="map-legend-row map-legend-row--note">
+            {% translate "A planning starting point, not a verdict. Clear is not safe." %}
+        </div>
+    {% endif %}
+    <div class="map-legend-row map-legend-row--note">
+        {% translate "Danger colours where the model is not used" %}
+    </div>
     {% if bulletin_terrain_key.undecided %}
         <div class="map-legend-row map-legend-row--wide">
             <span class="map-legend-swatch map-legend-swatch--terrain-undecided" aria-hidden="true"></span>

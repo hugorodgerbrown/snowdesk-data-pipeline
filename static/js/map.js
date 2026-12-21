@@ -6448,7 +6448,7 @@
     const day = BULLETIN_TERRAIN_CORE.normaliseDay(raw);
     const classifiers = new Map();
     for (const [id, rules] of day.bulletins) {
-      classifiers.set(id, BULLETIN_TERRAIN_CORE.createClassifier(rules));
+      classifiers.set(id, BULLETIN_TERRAIN_CORE.createClassifier(rules, day.zones.get(id)));
     }
     const regions = [];
     // SNOW-1195: how many regions the day's bulletins cover at all, before

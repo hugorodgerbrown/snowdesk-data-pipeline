@@ -1293,6 +1293,8 @@ class TestBulletinTerrainHelpTopic:
         """
         content = client.get(reverse("public:help")).content
         for testid in (
+            b"help-bulletin-terrain-model",
+            b"help-bulletin-terrain-rules",
             b"help-bulletin-terrain-undescribed",
             b"help-bulletin-terrain-undecided",
             b"help-bulletin-terrain-runout",
@@ -1300,6 +1302,18 @@ class TestBulletinTerrainHelpTopic:
             b"help-bulletin-terrain-coverage",
         ):
             assert testid in content, testid
+
+    def test_topic_explains_the_model(self, client: Client) -> None:
+        """SNOW-1720: orange, crimson and clear, and not a verdict."""
+        content = client.get(reverse("public:help")).content.decode()
+        start = content.index('data-testid="help-bulletin-terrain-model"')
+        topic = _text(
+            content[start : content.index("help-bulletin-terrain-undecided", start)]
+        )
+        assert "Burnt orange is elevated risk and crimson is high risk" in topic
+        assert "a planning starting point, not a verdict" in topic
+        assert "at danger levels 4 and 5" in topic
+        assert "Steep ground the model rates slight" in topic
 
     def test_topic_says_the_change_is_automatic(self, client: Client) -> None:
         """SNOW-1378: the slopes take over by themselves, and a card says so."""

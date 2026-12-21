@@ -1,6 +1,6 @@
 /*
  * static/js/bulletin_terrain_core.js — the pure half of the map's
- * problem-terrain layer (SNOW-979, SNOW-1194).
+ * problem-terrain layer (SNOW-979, SNOW-1194, SNOW-1720).
  *
  * "Sync with map terrain" (SNOW-1377; "Highlight problem terrain" before) —
  * the layers menu's row under Avalanche bulletins, and the region sheet's
@@ -12,7 +12,14 @@
  * day's rules for every region (/api/problem-terrain/, grouped by
  * bulletin); this turns them into a per-pixel answer.
  *
- * FOUR STATES, and blank is never one of them for steep ground:
+ * TWO WAYS TO CLASS A REGION (SNOW-1720). Where the region's bulletin has a
+ * core zone and its danger is under level 4 — Switzerland only — the SLABS
+ * model (slabs_core.js) rates each slope: ELEVATED and HIGH ground is
+ * painted, slight ground is clear. Everywhere else the bulletin's rules
+ * paint it, in the four states below. See
+ * docs/decisions/swiss-problem-terrain-is-the-slabs-model.md.
+ *
+ * FOUR STATES by the rules, and blank is never one of them for steep ground:
  *
  *   DESCRIBED   — ground of 30° or more inside a problem's aspects and
  *                 heights, painted the EAWS colour of the highest-rated
@@ -45,8 +52,8 @@
  * and `tileBBox` let the caller skip, cheaply, every region a tile cannot
  * touch.
  *
- * Reads `self.pwaTerrainFilterCore` at parse time, so terrain_filter_core.js
- * must load first.
+ * Reads `self.pwaTerrainFilterCore` and `self.pwaSlabsCore` at parse time, so
+ * terrain_filter_core.js and slabs_core.js must load first.
  *
  * Every function here is pure.
  *
@@ -56,7 +63,7 @@
  *   rasterOpacity(step)          → the layer's raster-opacity
  *   normaliseRules(raw)          → Rule[]
  *   normaliseDay(raw)            → Day (the /api/problem-terrain/ payload)
- *   createClassifier(rules)      → (cell) => PALETTE index
+ *   createClassifier(rules, zone?) → (cell) => PALETTE index
  *   ringsOf(geometry)            → lng/lat rings of a Polygon / MultiPolygon
  *   ringsBBox(rings) / tileBBox(tile) / bboxesOverlap(a, b)
  *   regionMask(rings, tile, size?) → Uint8Array | null (null: tile outside)
@@ -72,6 +79,7 @@
   'use strict';
 
   const TERRAIN = self.pwaTerrainFilterCore;
+  const SLABS = self.pwaSlabsCore;
 
   /**
    * @typedef {object} Rule
@@ -106,6 +114,15 @@
    * @property {string} date The day, YYYY-MM-DD, or '' when unknown.
    * @property {Map<string, Rule[]>} bulletins Rules by bulletin id.
    * @property {Map<string, string>} regions Bulletin id by region id.
+   * @property {Map<string, Zone>} zones Core zone by bulletin id, where it has one.
+   */
+
+  /**
+   * @typedef {object} Zone A bulletin's core zone (slabs_core.js normaliseZone).
+   * @property {number} level
+   * @property {number[]} aspects
+   * @property {number} elevation
+   * @property {boolean} above
    */
 
   /** The custom protocol MapLibre fetches painted tiles through. */
@@ -118,7 +135,8 @@
 
   /**
    * Palette indices. A described pixel is `DESCRIBED_BASE + rating`, so
-   * a considerable (3) problem paints index 6.
+   * a considerable (3) problem paints index 6. The SLABS model's two painted
+   * classes follow the five levels.
    */
   const STATE = Object.freeze({
     NONE: 0,
@@ -126,6 +144,8 @@
     UNDESCRIBED: 2,
     UNDECIDED: 3,
     DESCRIBED_BASE: 3,
+    SLABS_ELEVATED: 9,
+    SLABS_HIGH: 10,
   });
 
   /**
@@ -193,7 +213,8 @@
   /**
    * What each state paints. The EAWS colours are the standard's own
    * (src/css/main.css --color-eaws-*); the undecided grey is this layer's,
-   * `--color-bulletin-terrain-undecided`. A Vitest test holds every hex
+   * `--color-bulletin-terrain-undecided`, and the SLABS pair is its own too,
+   * so a class is not read as a danger level. A Vitest test holds every hex
    * equal to its token, as terrain_filter_core.js's does.
    */
   const PALETTE = Object.freeze([
@@ -208,6 +229,8 @@
     entry('considerable', '--color-eaws-considerable', '#ff9900', FILL_ALPHA),
     entry('high', '--color-eaws-high', '#ff0000', FILL_ALPHA),
     entry('very_high', '--color-eaws-very-high', '#820100', FILL_ALPHA),
+    entry('slabs-elevated', '--color-slabs-elevated', '#c2570c', FILL_ALPHA),
+    entry('slabs-high', '--color-slabs-high', '#9b0f4f', FILL_ALPHA),
   ]);
 
   /**
@@ -278,7 +301,16 @@
     for (const [regionId, id] of Object.entries(rawRegions)) {
       if (typeof id === 'string' && bulletins.has(id)) regions.set(regionId, id);
     }
-    return { date: typeof src.date === 'string' ? src.date : '', bulletins, regions };
+    // SNOW-1719: absent from a payload a device cached before it, which then
+    // paints by the rules.
+    /** @type {Map<string, Zone>} */
+    const zones = new Map();
+    const rawZones = src.core_zones && typeof src.core_zones === 'object' ? src.core_zones : {};
+    for (const [id, rawZone] of Object.entries(rawZones)) {
+      const zone = SLABS.normaliseZone(rawZone);
+      if (zone) zones.set(id, zone);
+    }
+    return { date: typeof src.date === 'string' ? src.date : '', bulletins, regions, zones };
   }
 
   /**
@@ -295,16 +327,35 @@
   }
 
   /**
+   * Build the per-pixel classifier for a region the SLABS model rates.
+   *
+   * @param {Zone} zone
+   * @returns {(cell: Cell) => number} The PALETTE index; slight ground is NONE.
+   */
+  function slabsClassifier(zone) {
+    return function classify(cell) {
+      if (cell.kind === 'nodata') return STATE.NODATA;
+      if (cell.kind === 'level' || cell.band < STEEP_BAND) return STATE.NONE;
+      const rated = SLABS.groundClass(zone, cell.height, cell.octant, cell.band);
+      if (!rated || rated.cls === 'slight') return STATE.NONE;
+      return rated.cls === 'high' ? STATE.SLABS_HIGH : STATE.SLABS_ELEVATED;
+    };
+  }
+
+  /**
    * Build the per-pixel classifier for one region's rules.
    *
    * Precedence: no data, then not steep (transparent), then the highest
    * decided rating that admits the pixel, then UNDECIDED if an undecided
-   * rule admits it on what it does state, else UNDESCRIBED.
+   * rule admits it on what it does state, else UNDESCRIBED. With a core
+   * zone the SLABS model rates ground with, the model answers instead.
    *
    * @param {ReadonlyArray<Rule>} rules From normaliseRules.
+   * @param {Zone|null} [zone] The bulletin's core zone, from normaliseDay.
    * @returns {(cell: Cell) => number} The PALETTE index.
    */
-  function createClassifier(rules) {
+  function createClassifier(rules, zone) {
+    if (SLABS.modelApplies(zone)) return slabsClassifier(/** @type {Zone} */ (zone));
     const decided = rules.filter((r) => r.decided).sort((a, b) => b.rating - a.rating);
     const undecided = rules.filter((r) => !r.decided);
     return function classify(cell) {
@@ -518,7 +569,9 @@
     const body = ids.map((id) => id + ':' + (day.bulletins.get(id) || [])
       .map((r) => [r.rating, r.mask.toString(16), part(r.lower), part(r.upper), r.decided ? 1 : 0].join('.'))
       .join('_')).join('|')
-      + '#' + [...day.regions.entries()].sort().map((e) => e.join('=')).join(',');
+      + '#' + [...day.regions.entries()].sort().map((e) => e.join('=')).join(',')
+      + '#' + [...day.zones.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))
+        .map(([id, z]) => [id, z.level, z.aspects.join('.'), z.elevation, z.above ? 1 : 0].join(':')).join(',');
     let h = 0x811c9dc5;
     for (let i = 0; i < body.length; i += 1) {
       h ^= body.charCodeAt(i);

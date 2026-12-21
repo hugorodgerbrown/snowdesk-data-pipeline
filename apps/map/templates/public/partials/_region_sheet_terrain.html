@@ -40,7 +40,8 @@ The rows are ``includes/_bulletin_terrain_key.html``, the same key the map
 legend shows for the whole scale.
 
 Context (from apps.map.region_sheet.region_sheet_partial):
-  terrain_key — ``levels`` [{level, label}] and ``undecided``.
+  terrain_key — ``levels`` [{level, label}], ``undecided`` and ``slabs``,
+    which also picks the sentence (SNOW-1720).
 {% endcomment %}
 <div class="rounded-tag bg-tag" data-testid="region-sheet-terrain">
     {% translate "Sync with map terrain" as terrain_label %}
@@ -58,7 +59,11 @@ Context (from apps.map.region_sheet.region_sheet_partial):
                 {% include "includes/_bulletin_terrain_key.html" with key=terrain_key %}
             </div>
             <p class="text-xs text-text-3">
-                {% translate "Highlighted terrain is over 30° and matching the aspect and elevations described in the region's bulletin." %}
+                {% if terrain_key.slabs %}
+                    {% translate "Highlighted terrain is over 30° and rated by a risk model, from the slope and the day's bulletin. It is a planning starting point, not a verdict, and clear ground is not safe." %}
+                {% else %}
+                    {% translate "Highlighted terrain is over 30° and matching the aspect and elevations described in the region's bulletin." %}
+                {% endif %}
                 <a
                     href="{% url 'public:help' %}#help-topic-bulletin-terrain"
                     class="underline"

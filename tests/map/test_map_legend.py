@@ -297,7 +297,11 @@ class TestFirstTier:
         problem = problem[: problem.index("</section>")]
         assert "map-legend-swatch--terrain-" in problem
         assert "map-legend-swatch--terrain-very_high" not in problem
-        assert "Same colours, on the slopes" in problem
+        assert "Danger colours where the model is not used" in problem
+        # SNOW-1720: the SLABS model's own pair, and what it is.
+        assert "map-legend-swatch--terrain-slabs-high" in problem
+        assert "map-legend-swatch--terrain-slabs-elevated" in problem
+        assert "A planning starting point, not a verdict" in problem
 
     def test_the_danger_key_carries_the_sub_levels(self) -> None:
         """SNOW-1529: 3-, 3= and 3+ under the scale, view-tested on page one.

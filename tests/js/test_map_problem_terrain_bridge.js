@@ -52,6 +52,9 @@ const REGIONS_GEOJSON = {
 // The day's one region, painted by a bulletin that describes no ground.
 const PROBLEM_TERRAIN = { date: DAY, bulletins: { b1: [] }, regions: { 'CH-4115': 'b1' } };
 
+/** The day's payload the feed answers with; a case may set it before booting. */
+let dayPayload = PROBLEM_TERRAIN;
+
 /** The stub camera's zoom; z12 unless a case sets it before booting. */
 let cameraZoom = 12;
 
@@ -257,7 +260,7 @@ async function boot(stored, options = {}) {
         const country = (href.match(/[?&]country=([a-z]+)/) || [])[1];
         body = !country || country === 'ch' ? REGIONS_GEOJSON : { type: 'FeatureCollection', features: [] };
       } else if (href.startsWith('/api/problem-terrain/')) {
-        body = PROBLEM_TERRAIN;
+        body = dayPayload;
       }
       return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
     }),
@@ -269,9 +272,11 @@ async function boot(stored, options = {}) {
   await import('../../static/js/slope_classes_core.js');
   await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
+  await import('../../static/js/slabs_core.js');
   await import('../../static/js/bulletin_terrain_core.js');
   await import('../../static/js/layer_visibility_core.js');
   await import('../../static/js/map_mode_core.js');
+  if (options.bulletinTerrainCore) self.pwaBulletinTerrainCore = options.bulletinTerrainCore;
   loadMapBundle();
   for (const handler of map.handlers.load || []) await handler();
   await settle();
@@ -300,6 +305,7 @@ function watchSwitchWrites() {
 beforeEach(() => {
   vi.restoreAllMocks();
   cameraZoom = 12;
+  dayPayload = PROBLEM_TERRAIN;
 });
 
 afterAll(() => {
@@ -326,6 +332,31 @@ describe('on by default', () => {
     expect(row().getAttribute('aria-checked')).toBe('false');
     expect(rasterVisibility(map)).toBe('none');
     expect(regionPainted(map)).toBe(false);
+  });
+});
+
+describe('the SLABS paint (SNOW-1720)', () => {
+  it('hands each bulletin its core zone, so the tiles are painted by the model', async () => {
+    const zone = { level: 3, aspects: [], elevation: 2000, above: true, source: 'bulletin' };
+    dayPayload = { ...PROBLEM_TERRAIN, core_zones: { b1: zone } };
+    const asked = [];
+    vi.resetModules();
+    await import('../../static/js/slope_classes_core.js');
+    await import('../../static/js/terrain_coverage.js');
+    await import('../../static/js/terrain_filter_core.js');
+    await import('../../static/js/slabs_core.js');
+    await import('../../static/js/bulletin_terrain_core.js');
+    const real = self.pwaBulletinTerrainCore;
+    const spied = {
+      ...real,
+      createClassifier: (rules, given) => {
+        asked.push(given);
+        return real.createClassifier(rules, given);
+      },
+    };
+    const map = await boot({}, { bulletinTerrainCore: spied });
+    expect(regionPainted(map)).toBe(true);
+    expect(asked).toEqual([{ level: 3, aspects: [], elevation: 2000, above: true }]);
   });
 });
 

@@ -3593,6 +3593,8 @@ html[data-route-drawing] #map-slopes-notice {
 .map-legend-swatch--terrain-considerable { background: color-mix(in srgb, var(--color-eaws-considerable) 50%, transparent); }
 .map-legend-swatch--terrain-high         { background: color-mix(in srgb, var(--color-eaws-high) 50%, transparent); }
 .map-legend-swatch--terrain-very_high    { background: color-mix(in srgb, var(--color-eaws-very-high) 50%, transparent); }
+.map-legend-swatch--terrain-slabs-elevated { background: color-mix(in srgb, var(--color-slabs-elevated) 50%, transparent); }
+.map-legend-swatch--terrain-slabs-high     { background: color-mix(in srgb, var(--color-slabs-high) 50%, transparent); }
 .map-legend-swatch--terrain-undecided {
     background: color-mix(in srgb, var(--color-bulletin-terrain-undecided) 32%, transparent);
 }

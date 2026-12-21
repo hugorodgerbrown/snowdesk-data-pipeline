@@ -20,6 +20,7 @@ beforeAll(async () => {
   await import('../../static/js/slope_classes_core.js');
   await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
+  await import('../../static/js/slabs_core.js');
   await import('../../static/js/bulletin_terrain_core.js');
   core = self.pwaBulletinTerrainCore;
   terrain = self.pwaTerrainFilterCore;
@@ -226,6 +227,75 @@ describe('the tile URL', () => {
   });
 });
 
+describe('the SLABS paint (SNOW-1720)', () => {
+  /** Level 3, NW–N–NE above 2,200 m. */
+  const ZONE = { level: 3, aspects: [7, 0, 1], elevation: 2200, above: true, source: 'bulletin' };
+  const payload = {
+    date: '2026-04-27',
+    bulletins: { a: [WIND_SLAB] },
+    regions: { 'CH-4115': 'a' },
+    core_zones: { a: ZONE },
+  };
+  const classifierFor = (raw) => {
+    const day = core.normaliseDay(raw);
+    return core.createClassifier(day.bulletins.get('a'), day.zones.get('a'));
+  };
+
+  it('paints high and elevated, and leaves slight ground clear', () => {
+    const classify = classifierFor(payload);
+    // 40–45° facing north, 960 m inside; 35–40° just under the critical height.
+    expect(classify(cell(N, 8, 3160))).toBe(core.STATE.SLABS_HIGH);
+    expect(classify(cell(N, 7, 2100))).toBe(core.STATE.SLABS_ELEVATED);
+    expect(classify(cell(S, 6, 1500))).toBe(core.STATE.NONE);
+    expect(core.PALETTE[core.STATE.NONE].rgba[3]).toBe(0);
+  });
+
+  it('paints steep ground outside the critical directions, which the rules leave clear', () => {
+    const steepSouth = cell(S, 8, 3160);
+    expect(classifierFor(payload)(steepSouth)).toBe(core.STATE.SLABS_HIGH);
+    expect(classifierFor({ ...payload, core_zones: {} })(steepSouth)).toBe(core.STATE.UNDESCRIBED);
+  });
+
+  it('keeps ground under 30° clear and ground with no data hatched', () => {
+    const classify = classifierFor(payload);
+    expect(classify(cell(N, 5, 3160))).toBe(core.STATE.NONE);
+    expect(classify(terrain.decodeCell(10, 0, 254))).toBe(core.STATE.NONE);
+    expect(classify(terrain.decodeCell(0, 0, 255))).toBe(core.STATE.NODATA);
+  });
+
+  it('paints by the rules with no zone, a malformed one, or from 4− up', () => {
+    const { core_zones: _gone, ...cached } = payload;
+    const samples = [cell(N, 8, 3160), cell(N, 7, 2100), cell(S, 8, 3160)];
+    const byRules = samples.map(core.createClassifier(core.normaliseRules([WIND_SLAB])));
+    for (const raw of [
+      cached,
+      { ...payload, core_zones: null },
+      { ...payload, core_zones: { a: { ...ZONE, elevation: null } } },
+      { ...payload, core_zones: { a: { ...ZONE, level: 3.667 } } },
+      { ...payload, core_zones: { b: ZONE } },
+    ]) {
+      expect(samples.map(classifierFor(raw)), JSON.stringify(raw.core_zones)).toEqual(byRules);
+    }
+  });
+
+  it('gives a changed zone a new tile URL', () => {
+    const hash = (zones) => core.dayHash(core.normaliseDay({ ...payload, core_zones: zones }));
+    const a = hash({ a: ZONE });
+    expect(hash({ a: { ...ZONE } })).toBe(a);
+    for (const change of [{ level: 2.333 }, { aspects: [0] }, { elevation: 2400 }, { above: false }]) {
+      expect(hash({ a: { ...ZONE, ...change } }), JSON.stringify(change)).not.toBe(a);
+    }
+    expect(hash({})).not.toBe(a);
+  });
+
+  it('has a key swatch for each class, in its own token', () => {
+    const css = readFileSync('static/css/map.css', 'utf8');
+    for (const cls of ['elevated', 'high']) {
+      expect(css).toMatch(new RegExp(`\\.map-legend-swatch--terrain-slabs-${cls}\\s*\\{[^}]*--color-slabs-${cls}`));
+    }
+  });
+});
+
 describe('the key swatches', () => {
   // A CSS gradient's stripes run at right angles to its angle, with y down:
   // 45deg stripes keep (x - y) constant ("\\"), 135deg keep (x + y) ("/").
@@ -275,7 +345,9 @@ describe('palette', () => {
   it('puts each EAWS level at DESCRIBED_BASE + its number', () => {
     expect(core.PALETTE[core.STATE.DESCRIBED_BASE + 3].id).toBe('considerable');
     expect(core.PALETTE[core.STATE.DESCRIBED_BASE + 5].id).toBe('very_high');
-    expect(core.PALETTE).toHaveLength(core.STATE.DESCRIBED_BASE + 6);
+    expect(core.PALETTE[core.STATE.SLABS_ELEVATED].id).toBe('slabs-elevated');
+    expect(core.PALETTE[core.STATE.SLABS_HIGH].id).toBe('slabs-high');
+    expect(core.PALETTE).toHaveLength(core.STATE.SLABS_HIGH + 1);
   });
 
   it('leaves undescribed ground clear', () => {

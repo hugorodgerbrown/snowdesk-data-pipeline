@@ -46,9 +46,11 @@ legend."
   `syncCoverageLegend`). The legend never writes `hidden` on them. It adds
   `data-legend-out-of-view` for the in-view half and reads `hidden` back,
   watched by a MutationObserver, so the two writers cannot fight.
-- **The danger scale is shown once.** Problem slopes are painted in the
-  danger colours, so their key says "Same colours, on the slopes" and keeps
-  only the marks that are not on the scale (Hugo: "The scale is the danger
+- **The danger scale is shown once.** Where the SLABS model does not rate
+  them, problem slopes are painted in the danger colours, so their key says
+  "Danger colours where the model is not used" ("Same colours, on the
+  slopes" until SNOW-1720 added the model's own two rows) and keeps only the
+  marks that are not on the scale (Hugo: "The scale is the danger
   level - it doesn't need repeating"). The scale therefore shows while
   problem slopes are painted, even with the regions' own colour off or
   faded to nothing.

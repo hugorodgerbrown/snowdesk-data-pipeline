@@ -2,7 +2,8 @@
 {% comment %}
 templates/includes/_bulletin_terrain_key.html — the problem-terrain colour key (SNOW-979, SNOW-1194).
 
-One row per EAWS level the key lists, the undecided grey when it can show,
+The SLABS model's two classes where it rates the ground (SNOW-1720), then one
+row per EAWS level the key lists, the undecided grey when it can show,
 then the no-data hatch every day can show. Steep ground no problem
 describes is left clear (14 Nov 2026), so it has no row. The region sheet lists only
 what its bulletin paints today; the map legend lists the whole scale,
@@ -15,9 +16,19 @@ painted from the same tokens static/js/bulletin_terrain_core.js paints the
 map with.
 
 Parameters:
-  key — ``{"levels": [{level, label}], "undecided": bool}``, from
-        apps.map.problem_terrain.problem_terrain_key.
+  key — ``{"levels": [{level, label}], "undecided": bool, "slabs": bool}``,
+        from apps.map.problem_terrain.problem_terrain_key.
 {% endcomment %}
+{% if key.slabs %}
+    <div class="map-legend-row">
+        <span class="map-legend-swatch map-legend-swatch--terrain-slabs-high" aria-hidden="true"></span>
+        {% translate "High risk" %}
+    </div>
+    <div class="map-legend-row">
+        <span class="map-legend-swatch map-legend-swatch--terrain-slabs-elevated" aria-hidden="true"></span>
+        {% translate "Elevated risk" %}
+    </div>
+{% endif %}
 {% for row in key.levels %}
     <div class="map-legend-row">
         <span

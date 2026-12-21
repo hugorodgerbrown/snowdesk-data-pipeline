@@ -35,6 +35,7 @@ from django.utils import timezone
 from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.bulletins.services.day_rating import apply_bulletin_day_ratings
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
+from apps.ingest.public import CoreZone
 from apps.map.problem_terrain import (
     build_problem_terrain_payload,
     problem_terrain_key,
@@ -418,11 +419,47 @@ class TestKey:
         assert problem_terrain_key(rules) == {
             "levels": [{"level": "low", "label": "Low"}],
             "undecided": False,
+            "slabs": False,
         }
+
+    def test_a_region_the_model_rates_lists_only_its_two_classes(self) -> None:
+        """SNOW-1720: none of the rules' colours can show there."""
+        rules: list[Any] = [
+            {"rating": 3, "aspects": [], "lower": None, "upper": None, "decided": False}
+        ]
+        zone: CoreZone = {
+            "level": 3.333,
+            "aspects": [7, 0, 1],
+            "elevation": 2200,
+            "above": True,
+            "source": "bulletin",
+        }
+        assert problem_terrain_key(rules, zone) == {
+            "levels": [],
+            "undecided": False,
+            "slabs": True,
+        }
+
+    def test_a_region_at_level_4_keeps_the_rules_key(self) -> None:
+        """SLF 4- and up are painted by the rules, so keyed by them."""
+        rules: list[Any] = [
+            {"rating": 4, "aspects": [], "lower": None, "upper": None, "decided": True}
+        ]
+        zone: CoreZone = {
+            "level": 3.667,
+            "aspects": [],
+            "elevation": 2200,
+            "above": True,
+            "source": "bulletin",
+        }
+        key = problem_terrain_key(rules, zone)
+        assert [row["level"] for row in key["levels"]] == ["high"]
+        assert key["slabs"] is False
 
     def test_the_whole_scale(self) -> None:
         """The legend and the filter's key: every region is painted."""
         key = problem_terrain_key(None)
+        assert key["slabs"] is True
         assert [row["level"] for row in key["levels"]] == [
             "very_high",
             "high",
