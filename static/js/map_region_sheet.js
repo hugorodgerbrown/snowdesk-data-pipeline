@@ -619,7 +619,8 @@
     const retry = ev.target.closest?.('[data-sheet-retry]');
     if (!retry || !sheet.contains(retry)) return;
     ev.preventDefault();
-    load();
+    // During playback the retry waits for the stop, as every other read does.
+    load({ paused: playback.isPlaying() });
   });
 
   /** @returns {void} */

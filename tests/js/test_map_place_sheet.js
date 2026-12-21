@@ -539,6 +539,23 @@ describe('during playback', () => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
     }));
 
+  it('holds a Try again pressed during playback until the stop (21 Dec 2026)', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve({
+      ok: false, status: 504, headers: new Headers(), text: () => Promise.resolve(''),
+    }));
+    window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier', name: 'Verbier' });
+    await settle();
+    const retry = sheet.querySelector('[data-sheet-retry]');
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(() => answer(RESORT_BODY));
+    announceState(true);
+    retry.click();
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    announceState(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('fetches nothing for a hundred frames, then once for the last day', async () => {
     fetchMock.mockImplementation(() => answer(RESORT_BODY));
     window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });

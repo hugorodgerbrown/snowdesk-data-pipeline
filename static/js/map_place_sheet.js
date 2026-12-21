@@ -699,6 +699,11 @@
     // The "Try again" under a sheet that could not load online.
     if (target.closest?.('[data-sheet-retry]')) {
       ev.preventDefault();
+      // During playback the retry waits for the stop, as every other read does.
+      if (playback.isPlaying()) {
+        pendingRefresh = true;
+        return;
+      }
       load();
       return;
     }

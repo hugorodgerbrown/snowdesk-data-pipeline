@@ -735,6 +735,23 @@ describe('during playback', () => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
     }));
 
+  it('holds a Try again pressed during playback until the stop (21 Dec 2026)', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({ ok: false, status: 504, headers: new Headers(), text: () => Promise.resolve('') }),
+    );
+    select('CH-4115', 'tap');
+    await settle();
+    const retry = sheet.querySelector('[data-sheet-retry]');
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, text: () => Promise.resolve(BODY) }));
+    announceState(true);
+    retry.click();
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    announceState(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('fetches nothing for a hundred frames, then once for the last day', async () => {
     select('CH-4115', 'tap');
     await settle();
