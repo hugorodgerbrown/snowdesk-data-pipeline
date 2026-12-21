@@ -88,8 +88,10 @@ forecast" on one line and Hugo's line "Snow, wind, and temperature for the
 next 7 days, across the Alps." (21 Dec 2026). Behind it on the right, the
 page's map for Thu 24 Dec 2026 from that week's run (a widespread snow
 day), wind streaks on, roundels hidden; `snowdesk.info/weather` top right.
-Along the bottom left, the page's "Snowfall by day" table for Mon 21 to
-Sun 27 Dec (the three past days cropped off). It is static: it does not
+Along the bottom left, quiet and behind the map, the page's "Snowfall by
+day" table for Mon 21 to Sun 27 Dec (the three past days cropped off): its
+white made transparent, at 75% opacity, and faded out under the map's
+soft left edge (Hugo, 21 Dec 2026: the table must not compete with the map). It is static: it does not
 change with the forecast, and the page's card text is evergreen to match.
 
 **Provenance:** 2× screenshots, in a 1500×1000 headless Chromium viewport,
