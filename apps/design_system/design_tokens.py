@@ -2543,7 +2543,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "route's stops (pauses of 10 minutes or more) each draw a "
             "pause mark — a card disc with two bars — on the outline "
             "where they happened; a tap within 10 px of one shows the "
-            "stop card in the point header's slot."
+            "stop card in the point header's slot. SNOW-1723: on the map, a "
+            "saved route's stretches over elevated or high-risk ground on "
+            "the day have a band behind the outline, with a key per class."
         ),
         kind="components",
         partial="includes/_route_profile.html",

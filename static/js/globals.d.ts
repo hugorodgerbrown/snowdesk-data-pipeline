@@ -232,6 +232,8 @@ interface Window {
   pwaRouteMarkersCore: any;
   /** static/js/route_slope_core.js — slope class buckets and segment split. */
   pwaRouteSlopeCore: any;
+  /** static/js/route_risk_core.js — a route's stretches over elevated or high-risk ground (SNOW-1723). */
+  pwaRouteRiskCore: any;
   /** static/js/route_legs_core.js — a saved route's leg lines and transitions. */
   pwaRouteLegsCore: any;
   /** static/js/route_lifts_core.js — a recorded route's lift rides (SNOW-994). */
@@ -497,6 +499,8 @@ interface Window {
   pwaTerrainFilter: any;
   /** static/js/map.js — the region sheet's problem-terrain switch (SNOW-979, SNOW-1194): isEnabled, setEnabled(on, regionId?), availability. */
   pwaBulletinTerrain: any;
+  /** static/js/map.js — the day's risk class per segment of a saved route (SNOW-1723): classesFor(uuid) → Array<'elevated' | 'high' | null>. */
+  pwaRouteRisk: any;
   /** static/js/terrain_filter_sheet.js — opens the terrain filter sheet. */
   pwaTerrainFilterSheet: any;
   /** static/js/map.js — the zoom-gated layers: list() → [{key, zoom, active}]. */

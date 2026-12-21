@@ -1548,6 +1548,12 @@ ROUTE_PROFILE_VARIANTS: tuple[dict[str, Any], ...] = (
     # SNOW-994: the key under a route that rode a lift; the teal band
     # itself is drawn by route_profile.js over the lane.
     {"caption": "With the Lift key (a lift ride drawn)", "context": {"lift_key": True}},
+    # SNOW-1723: the keys under a route that crosses elevated and high-risk
+    # ground on the day; the bands are drawn behind the outline by the script.
+    {
+        "caption": "With the risk keys (both classes crossed)",
+        "context": {"risk_key": True},
+    },
     # SNOW-1537: a recorded route's stops, a pause mark each on the outline;
     # route_profile.js places them by the stop's metres along the line.
     {

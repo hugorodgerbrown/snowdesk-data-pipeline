@@ -208,6 +208,11 @@ route_markers_core.js
 # and not inside the map bundle's contiguous run.
 route_slope_core.js
 
+# SNOW-1723: where a saved route crosses elevated or high-risk ground on the
+# day (window.pwaRouteRiskCore). Reads route_slope_core.js and is handed
+# slabs_core.js's raters by map.js, both at call time.
+route_risk_core.js
+
 # SNOW-1017: the route as its legs (window.pwaRouteLegsCore) — one
 # line per leg sliced from the route's own coordinates, a numbered
 # point at each transition, and the opacity a leg opened on the rail

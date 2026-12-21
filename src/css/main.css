@@ -1921,6 +1921,11 @@ a.season-day:focus-visible {
    so the ride reads as the line the map draws it in. */
 .route-rail-lift { fill: var(--color-route-lift); fill-opacity: 0.35; }
 .route-rail-lift-outline { stroke: var(--color-route-lift); }
+/* SNOW-1723: where the route crosses elevated or high-risk ground on the day,
+   a band behind the outline, high wider than elevated, as the map marks the
+   line (route_drawing_core.js `riskLayer`). */
+.route-rail-risk { fill: none; stroke: var(--color-slabs-elevated); stroke-width: 6; }
+.route-rail-risk[data-risk="high"] { stroke: var(--color-slabs-high); stroke-width: 9; }
 /* SNOW-1545: the GPX Explorer's breakdown highlights one row's stretch on
    the profile (route_profile.js `highlight`): a band in the text ink over
    the leg fills, or, for a stop, its pause mark in the stop's amber (a

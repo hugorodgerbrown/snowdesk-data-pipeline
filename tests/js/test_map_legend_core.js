@@ -246,6 +246,18 @@ describe('legendState', () => {
     expect(core.LAYERS.route_lifts).toEqual(['routes-lift']);
   });
 
+  it('shows each risk row only while a stretch of its class is in view (SNOW-1723)', () => {
+    const view = (...risks) => core.legendState({
+      routeLegsOn: true,
+      rendered: { routes: [feature({})], route_risk: risks.map((risk) => feature({ risk })) },
+    }).items;
+    expect(view('high')['route-risk-high']).toBe(true);
+    expect(view('high')['route-risk-elevated']).toBe(false);
+    expect(view('elevated')['route-risk-elevated']).toBe(true);
+    expect(view()['route-risk-elevated']).toBe(false);
+    expect(core.LAYERS.route_risk).toEqual(['routes-risk']);
+  });
+
   it('needs a leg in view as well as the routes key on', () => {
     const legs = { routes: [feature({})] };
     expect(core.legendState({ routeLegsOn: false, rendered: legs }).keys.routes).toBe(false);

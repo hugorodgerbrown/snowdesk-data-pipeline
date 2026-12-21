@@ -400,6 +400,8 @@
   var sampleCount = 0;
   /** The open route's readProfile result, for the cursor's point on it. */
   var currentProfile = null;
+  /** Redraws the open route's lane with the day's risk marks, or null (SNOW-1723). */
+  var drawProfile = null;
   /** @type {{uuid: ?string, name: string}} */
   var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null };
   /** The open route's feature, for the edit panel (SNOW-1536). */
@@ -424,6 +426,14 @@
   function announceRoutesChanged() {
     document.dispatchEvent(new CustomEvent('snowdesk:routes-changed', { detail: null }));
   }
+
+  // SNOW-1723: map.js rated the routes against another day. draw() clears
+  // the cursor line, so the placed point goes back over it.
+  document.addEventListener('snowdesk:route-risk-changed', function () {
+    if (rail.hidden || !drawProfile) return;
+    drawProfile();
+    drawCursorLine(cursor ? cursor.state().index : null);
+  });
 
   /**
    * Draw the cursor index on the profile, or clear it.
@@ -982,7 +992,20 @@
     var lifts = sampleCount > 0 ? read.lifts || [] : [];
     // SNOW-1537: nor for the stops, which select a segment.
     var stops = sampleCount > 0 ? read.stops || [] : [];
-    profileView.draw(profile, legs, sampleCount, read.spanM, current.name, lifts, stops);
+    // SNOW-1723: kept, so a change of day redraws the lane with its marks.
+    drawProfile = function () {
+      if (!current) return;
+      var riskCore = self.pwaRouteRiskCore;
+      var classes = riskCore && window.pwaRouteRisk && current.uuid
+        ? window.pwaRouteRisk.classesFor(current.uuid)
+        : [];
+      profileView.draw(
+        profile, legs, sampleCount, read.spanM, current.name, lifts, stops,
+        // Classes of another length are of another copy of the line.
+        classes.length === sampleCount && sampleCount > 0 ? riskCore.ranges(classes) : [],
+      );
+    };
+    drawProfile();
     // SNOW-1064: the point header follows the rail's cursor.
     if (window.pwaRoutePointCard) {
       if (cursor) {
@@ -1053,6 +1076,7 @@
     legs = [];
     sampleCount = 0;
     currentProfile = null;
+    drawProfile = null;
     routeMeta = '';
     fillTimeLine('');
     fillClaim(null);

@@ -2,7 +2,7 @@
 name: a-slope-segment-is-the-shared-record
 description: Route.slope_samples, Trip.slope_samples, slope_segments.py, compact_slope — a 25 m stride sampled from the terrain, not the track
 status: current
-last-reviewed: 2026-10-24
+last-reviewed: 2026-12-21
 ---
 
 # A slope segment is the shared record, and it samples the ground
@@ -20,7 +20,7 @@ each stride.
                 {"unknown": "outside_coverage"}, ... ] } // N
 ```
 
-Five rules go with it:
+Six rules go with it:
 
 - **The terrain, never the track.** Nothing reads the third ordinate of
   `Route.points` for an angle. Since SNOW-1043 the record also carries the
@@ -39,6 +39,10 @@ Five rules go with it:
   `fall_lines`, `banks` (SNOW-1021) and `aspects` (SNOW-976). The
   per-segment aspect travels only as `aspects`, an eight-sector index,
   never as the stored degree.
+- **The day's risk class is worked out on the device, never stored.**
+  `route_risk_core.js` rates each segment from this record and the day's core
+  zones (SNOW-1723). Per segment only; a route total is not allowed
+  ([legs-not-slope-classes-on-the-map.md](legs-not-slope-classes-on-the-map.md)).
 - **A run in which every sample was `UNAVAILABLE` stores nothing.**
 
 ## Why

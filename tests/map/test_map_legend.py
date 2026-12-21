@@ -338,6 +338,8 @@ class TestFirstTier:
             "route-flat",
             "route-transition",
             "route-ends",
+            "route-risk-elevated",
+            "route-risk-high",
             "boundary-major",
             "boundary-minor",
             "boundary-micro",

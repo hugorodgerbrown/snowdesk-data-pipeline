@@ -2,7 +2,7 @@
 name: legs-not-slope-classes-on-the-map
 description: route_drawing_core.js, route_legs_core.js, ROUTE_SLOPE_MINZOOM — a route is its legs, slope classes from z14, on the map and both trip maps
 status: current
-last-reviewed: 2026-10-24
+last-reviewed: 2026-12-21
 ---
 
 # A saved route on the map is drawn as its legs, not in slope classes
@@ -206,6 +206,21 @@ choropleth and the other overlay polygons on each install
 (`raiseRouteLayers` in `map.js`), under the resort pins and the point
 markers: a share arrival installed the routes before the regions, which
 painted the choropleth over the line.
+
+**2026-12-21 (SNOW-1723): the day's risk is a band behind the line.**
+Where a saved route crosses Swiss ground the SLABS model rates elevated or
+high on the day shown, `routes-risk` draws a band under the casings, in the
+colour the map paints that ground, with high wider than elevated
+(`riskLayer` in `route_drawing_core.js`). The profile in the route panel has
+the same bands behind its outline. The line keeps its legs, and its slope
+classes from z14. The band is one statement per stretch
+(`ranges` in `route_risk_core.js` joins consecutive segments of a class), and
+it is wide enough to clear the casing, which the steep-ground shadow was not.
+The marks follow the day and Conditions, not the "Sync with map terrain" row,
+and they are the map page's alone: a trip, a tour and a shared route have
+none. **A class per segment is allowed; a route total is not**: no metres,
+share or score of elevated or high ground is shown or computed (Hugo,
+21 Dec 2026).
 
 ## Consequences
 
