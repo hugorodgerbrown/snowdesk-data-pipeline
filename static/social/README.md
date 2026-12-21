@@ -99,7 +99,7 @@ of `https://snowdesk.info/weather/?day=2026-12-24`: the map element
 its band names and the forecast days cropped and joined). Both were composed
 into a 1200×630 HTML card set in DM Sans (`static/fonts/dm-sans-latin.woff2`),
 screenshotted at 1×, and saved with Pillow as a progressive JPEG at quality
-85 (about 150 KB). There is no committed source artefact; to regenerate,
+85 (about 140 KB). There is no committed source artefact; to regenerate,
 repeat the capture on a snowy day.
 
 ## `briefing/`
