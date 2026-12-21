@@ -76,6 +76,32 @@ card.save("static/social/og-claude.jpg", "JPEG", quality=85, progressive=True, o
 
 `tests/public/test_og_image.py` holds it to the same spec as `og-explorer.jpg`.
 
+## `og-weather.jpg`
+
+The weather page's share card (`/weather/`), referenced by the `og:image` /
+`twitter:image` tags in
+[`templates/weather_site/base.html`](../../templates/weather_site/base.html).
+Hugo chose its layout (option B of two mockups) and its words on 21 Dec 2026.
+
+**What it shows:** the page's map, full bleed: Thu 24 Dec 2026 from that
+week's run (a widespread snow day), its snow dots and its wind streaks at
+35% strength, roundels hidden. Bottom left, a white box holds "Snowdesk
+Weather · snowdesk.info/weather", the title "7-day forecast" on one line
+and the strapline "Snow, wind, and temperature for the next 7 days, across
+the Alps." It is static: it does not change with the forecast, and the
+page's card text is evergreen to match.
+
+**Provenance:** two 2× screenshots of the map element
+(`[data-testid=storm-map]`) of `https://snowdesk.info/weather/?day=2026-12-24`
+in a 1500×1000 headless Chromium viewport, with
+`[data-testid=storm-map-roundels]` and `.maplibregl-ctrl` hidden: one with
+`[data-testid=storm-wind-canvas]` hidden, one with it shown. Pillow blended
+them at 0.35 (the wind at 35%). That map was composed into a 1200×630 HTML
+card set in DM Sans (`static/fonts/dm-sans-latin.woff2`), screenshotted at
+1×, and saved with Pillow as a progressive JPEG at quality 85 (about
+195 KB). There is no committed source artefact; to regenerate, repeat the
+capture on a snowy day.
+
 ## `briefing/`
 
 The cover photographs of the daily social briefing (SNOW-1630), the

@@ -53,6 +53,14 @@ apps/weather_site/views.py — the weather page (SNOW-1655, SNOW-1690, SNOW-1707
   ``Cache-Control``, so a return visit fetches nothing new.
 * ``robots`` — the host's ``/robots.txt``: nothing here is for a crawler.
 
+The page's share card (Hugo, 21 Dec 2026) goes through
+``includes/_page_meta.html`` like every public page's: the tab's title
+names the opening day's weather (``_page_title``), and the card takes the
+evergreen ``share_title`` beside a static image,
+``static/social/og-weather.jpg``, so a chat app's cached card never shows
+a day that has passed. ``og:url`` is ``canonical_url`` (``_canonical_url``),
+whatever ``?day=`` a link carries.
+
 Staff always see it; anyone else, signed in or not, only while the
 ``weather_page`` waffle flag is on for them (SNOW-1707). Without it they
 get the not-found page, so the page does not admit it exists.
@@ -73,6 +81,7 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 from django.utils.formats import date_format
+from django.utils.translation import gettext
 from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET
 
@@ -320,6 +329,44 @@ def _map_context(
     }
 
 
+def _page_title(title: narrative.DayTitle | None) -> str:
+    """Return the page's ``<title>``: the opening day's heading and its storms.
+
+    Args:
+        title: The opening day's title, or None before any run has landed.
+
+    Returns:
+        "<heading> · <country> <dates> … · Snowdesk Weather", or
+        "No forecast yet · Snowdesk Weather".
+
+    """
+    parts = [title.heading] if title else [gettext("No forecast yet")]
+    if title:
+        parts += [f"{place.country} {place.dates}" for place in title.storms]
+    return " · ".join([*parts, gettext("Snowdesk Weather")])
+
+
+def _canonical_url(request: HttpRequest) -> str:
+    """Return the page's own absolute URL, for ``og:url``.
+
+    At ``/weather/`` (production and staging) it is on ``SITE_BASE_URL``;
+    on the weather host (``WEATHER_SITE_AT_PATH`` off) it is that host's
+    root. Never the request's ``Host`` header or query string, so every
+    link to the page shares one card.
+
+    Args:
+        request: The incoming request, for its scheme on the weather host.
+
+    Returns:
+        The URL.
+
+    """
+    path = reverse("weather_page")
+    if settings.WEATHER_SITE_AT_PATH or not settings.WEATHER_HOST:
+        return f"{settings.SITE_BASE_URL}{path}"
+    return f"{request.scheme}://{settings.WEATHER_HOST}{path}"
+
+
 def _day_for(story: Story, request: HttpRequest) -> dt.date | None:
     """Return the map's day: the one asked for if shown (past too), else the opening."""
     day = _date(request, "day")
@@ -362,6 +409,8 @@ def weather_page(request: HttpRequest) -> HttpResponse:
         "story": story,
         "staff": staff,
         "title": title,
+        "page_title": _page_title(title),
+        "canonical_url": _canonical_url(request),
         "snowfall": snowfall.table(story, day),
         **_map_context(story, day, latest=latest, newest=newest),
         **beyond_switzerland_context(request),

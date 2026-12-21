@@ -56,6 +56,11 @@ published_time / modified_time
              _build_article_times, never times recomputed in the template
              — the point is that the share card and the JSON-LD cannot
              disagree about when a bulletin was issued.
+share_title  (optional) The og:title / twitter:title when the card's
+             title should differ from the <title>. The weather page's tab
+             names the day's weather, which a chat app's cached card would
+             show long after the day has passed, so its card takes an
+             evergreen title instead. Defaults to ``title``.
 url          (optional) Absolute URL for og:url. Defaults to
              SITE_BASE_URL + the current request path. Pass an explicit
              value when the page has a canonical URL that differs from
@@ -109,8 +114,9 @@ don't vary per page, so they don't belong in a per-page emitter.
 {# the empty string, which |default would treat the same as an explicit   #}
 {# sharing=False and silently strip the card from every page.             #}
 {% if sharing is not False %}
-    <meta property="og:title" content="{{ title|squish }}">
+    {% firstof share_title title as card_title %}
+    <meta property="og:title" content="{{ card_title|squish }}">
     <meta property="og:description" content="{{ description|squish }}">
-    <meta name="twitter:title" content="{{ title|squish }}">
+    <meta name="twitter:title" content="{{ card_title|squish }}">
     <meta name="twitter:description" content="{{ description|squish }}">
 {% endif %}
