@@ -61,6 +61,8 @@ const dayAt = (date, level) => ({
 let days = {};
 /** The dates asked for. */
 let asked = [];
+/** What the routes feed answers. */
+let routes = ROUTES;
 const cameraZoom = 12;
 
 /**
@@ -244,7 +246,7 @@ async function boot(stored = {}) {
       const country = (href.match(/[?&]country=([a-z]+)/) || [])[1];
       body = !country || country === 'ch' ? REGIONS_GEOJSON : { type: 'FeatureCollection', features: [] };
     } else if (href.startsWith('/routes.geojson')) {
-      body = ROUTES;
+      body = routes;
     } else if (href.startsWith('/api/problem-terrain/')) {
       const date = href.split('d=')[1];
       asked.push(date);
@@ -276,6 +278,7 @@ const marks = (map) => map.getSource('routes-risk').data.features.map((f) => f.p
 beforeEach(() => {
   vi.restoreAllMocks();
   asked = [];
+  routes = ROUTES;
   days = { [DAY]: dayAt(DAY, 3), [NEXT_DAY]: dayAt(NEXT_DAY, 2) };
 });
 
@@ -324,6 +327,29 @@ describe('a saved route\'s risk marks', () => {
     expect(heard).toHaveBeenCalledTimes(2);
     expect(heard.mock.results[1].value).toEqual(['elevated', 'elevated', null]);
     expect(asked).toEqual([DAY, NEXT_DAY]);
+  });
+
+  it('rates an edited route again, and an unchanged one no more than once', async () => {
+    const map = await boot();
+    const source = map.getSource('routes-risk');
+    const setData = vi.spyOn(source, 'setData');
+    window.pwaBulletinTerrain.setEnabled?.(false);
+    window.pwaBulletinTerrain.setEnabled?.(true);
+    expect(setData).not.toHaveBeenCalled();
+    const [feature] = ROUTES.features;
+    const trimmed = {
+      ...feature,
+      geometry: { ...feature.geometry, coordinates: feature.geometry.coordinates.slice(0, 2) },
+      properties: {
+        ...feature.properties,
+        slope: { points: POINTS.slice(0, 2), angles: [42], aspects: [0], seams: [0, 1] },
+      },
+    };
+    routes = { ...ROUTES, features: [trimmed] };
+    document.dispatchEvent(new CustomEvent('snowdesk:routes-changed'));
+    await settle(100);
+    expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high']);
+    expect(source.data.features[0].geometry.coordinates).toHaveLength(2);
   });
 
   it('leaves none when the day cannot be fetched', async () => {

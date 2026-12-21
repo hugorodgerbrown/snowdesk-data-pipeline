@@ -6566,6 +6566,9 @@
   // The class per segment of each marked route, by uuid.
   let routeRiskClasses = new Map();
   let routeRiskKey = '[]';
+  // What those were rated from. An edit or a refetch replaces the cache, so
+  // the same day and the same cache are the same marks.
+  let routeRiskFrom = { day: null, routes: null };
 
   /**
    * Whether any saved route on the map can carry marks. A pending share has
@@ -6601,9 +6604,12 @@
   const syncRouteRisk = () => {
     const core = self.pwaRouteRiskCore;
     if (!core) return;
+    const day = routeRiskShown() ? bulletinTerrainDay : null;
+    if (routeRiskFrom.day === day && routeRiskFrom.routes === routesGeojsonCache) return;
+    routeRiskFrom = { day, routes: routesGeojsonCache };
     const next = new Map();
-    if (bulletinTerrainDay && routeRiskShown()) {
-      const raterAt = core.regionIndex(bulletinTerrainDay.regions);
+    if (day) {
+      const raterAt = core.regionIndex(day.regions);
       for (const feature of routesGeojsonCache.features) {
         const uuid = feature && feature.properties && feature.properties.uuid;
         if (!uuid) continue;

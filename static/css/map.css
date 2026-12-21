@@ -2840,6 +2840,12 @@ html[data-route-drawing] #map-slopes-notice {
     gap: 4px;
 }
 
+/* A note is a sentence, so it wraps where a swatch's label may not: on a
+   phone the longest one is wider than its column. */
+.map-legend-items .map-legend-row--note {
+    white-space: normal;
+}
+
 .map-legend-items > .map-legend-attribution,
 .map-legend-items > .map-legend-strip,
 .map-legend-items > .map-legend-strip-ends {

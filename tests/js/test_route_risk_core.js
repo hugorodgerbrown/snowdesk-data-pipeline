@@ -140,6 +140,13 @@ describe('ranges and riskCollection', () => {
     expect(features[0].geometry.coordinates).toEqual(feature.properties.slope.points.slice(0, 3));
   });
 
+  it('draws nothing from classes of an earlier, longer copy of the line', () => {
+    const trimmed = route({ angles: [42, 42] });
+    expect(core.riskCollection({ features: [trimmed] }, () => CLASSES).features).toEqual([]);
+    trimmed.geometry = null;
+    expect(core.riskCollection({ features: [trimmed] }, () => ['high', 'high']).features).toEqual([]);
+  });
+
   it('draws nothing for a route shared with the reader, which has no uuid', () => {
     const shared = route({ angles: [42], uuid: null });
     shared.properties.token = 'tok';

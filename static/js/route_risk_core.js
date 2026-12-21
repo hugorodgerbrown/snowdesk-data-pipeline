@@ -182,9 +182,13 @@
     for (const feature of (slopeCore && geojson && geojson.features) || []) {
       const properties = (feature && feature.properties) || {};
       if (!properties.uuid) continue;
-      const runs = ranges(classesFor(String(properties.uuid)));
-      if (!runs.length) continue;
+      const classes = classesFor(String(properties.uuid)) || [];
+      const runs = ranges(classes);
+      if (!runs.length || !feature.geometry) continue;
       const paths = slopeCore.segmentPaths(properties.slope, feature.geometry.coordinates);
+      // Classes of another length were rated from an earlier copy of the
+      // line: an edited route draws none until it is rated again.
+      if (paths.length !== classes.length) continue;
       for (const run of runs) {
         /** @type {number[][]} */
         const line = [];
