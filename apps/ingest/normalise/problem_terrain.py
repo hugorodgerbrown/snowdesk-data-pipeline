@@ -39,6 +39,12 @@ The rules say where the bulletin DESCRIBES its problems, not where it is
 dangerous: a bulletin's aspects and heights mark its core zone, not a
 boundary. See docs/decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md.
 
+``core_zone`` (SNOW-1719) reads the same rules as ONE zone per bulletin —
+the danger as a continuous number, one critical height and one set of
+critical aspects — which is what the SLABS model takes. It is SLF-only and
+gives ``None`` wherever the model does not apply or the zone cannot be
+placed, so the map keeps painting from the rules there.
+
 Moved here from ``apps/bulletins/services/`` by SNOW-1270: the rules are a
 pure reading of the service's render model, so they are the service's too
 (``apps.ingest.public.terrain_rules``). The map's feed that groups them by
@@ -49,7 +55,9 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from typing import Any, TypedDict
+from typing import Any, Literal, TypedDict
+
+from apps.ingest.runs import PROVIDER_SLF
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +81,20 @@ _NO_GROUND_PROBLEMS = frozenset(
     {"no_distinct_avalanche_problem", "favourable_situation"}
 )
 
+# Problem types the SLABS model does not cover: it was fitted to dry-snow slab
+# accidents. Defined here rather than in ``render_model``, which imports this
+# module.
+WET_PROBLEM_TYPES: frozenset[str] = frozenset({"wet_snow", "gliding_snow"})
+
+# SLF's sub-level → its offset from the whole danger level (SNOW-1719).
+_SUBDIVISION_OFFSET: dict[str, float] = {"-": -1 / 3, "=": 0.0, "+": 1 / 3}
+
+# The core zone at danger level 1, where SLF names none: the SLABS paper's
+# default, west through north to south-east above 2,000 m (Degraeuwe et al.
+# 2024, doi:10.1016/j.coldregions.2024.104169).
+_LEVEL_1_ASPECTS = (0, 1, 2, 3, 6, 7)
+_LEVEL_1_ELEVATION_M = 2000
+
 # The first 5° slope band the map paints problem terrain on: 30° and up.
 # The same threshold as ``STEEP_BAND`` in static/js/bulletin_terrain_core.js,
 # so a point the "Your location" sheet calls problem terrain (SNOW-1395) is a
@@ -90,6 +112,20 @@ class TerrainRule(TypedDict):
     lower: int | None
     upper: int | None
     decided: bool
+
+
+class CoreZone(TypedDict):
+    """A bulletin's danger and core zone, as the SLABS model takes them."""
+
+    # The danger level with its sub-level: 2−, 2= and 2+ are 1.667, 2.0, 2.333.
+    level: float
+    # Octant indices, N=0 … NW=7; an empty list is every aspect.
+    aspects: list[int]
+    # The one critical height, in metres.
+    elevation: int
+    # True when the danger lies above ``elevation``, False when below it.
+    above: bool
+    source: Literal["bulletin", "default_level_1"]
 
 
 def _octants(aspects: list[Any]) -> list[int]:
@@ -246,6 +282,109 @@ def terrain_rules(render_model: dict[str, Any] | None) -> list[TerrainRule]:
         rules.append(rule)
     rules.sort(key=lambda r: -r["rating"])
     return rules
+
+
+def _danger_level(render_model: dict[str, Any]) -> float | None:
+    """Return a bulletin's headline danger as a continuous number.
+
+    Args:
+        render_model: A bulletin's render model.
+
+    Returns:
+        The level plus its sub-level's third, to three decimals, or ``None``
+        when the bulletin rates nothing (number ``"0"``, or no danger).
+
+    """
+    danger = render_model.get("danger") or {}
+    number = int(danger.get("number") or 0)
+    if number == 0:
+        return None
+    offset = _SUBDIVISION_OFFSET.get(danger.get("subdivision") or "", 0.0)
+    return round(number + offset, 3)
+
+
+def _critical_height(rules: list[TerrainRule]) -> tuple[int, bool] | None:
+    """Return the one height that bounds every rule, and its side.
+
+    A rule with both bounds counts by its lower one.
+
+    Args:
+        rules: The tied worst problems' rules; at least one.
+
+    Returns:
+        ``(metres, above)`` — the lowest lower bound, or the highest upper
+        bound when every rule has only an upper one. ``None`` when a rule has
+        no height, or some lie above a height and others only below one.
+
+    """
+    lowers = [r["lower"] for r in rules if r["lower"] is not None]
+    if len(lowers) == len(rules):
+        return min(lowers), True
+    uppers = [r["upper"] for r in rules if r["upper"] is not None]
+    if not lowers and len(uppers) == len(rules):
+        return max(uppers), False
+    return None
+
+
+def core_zone(render_model: dict[str, Any] | None) -> CoreZone | None:
+    """Return the danger and the one core zone of an SLF bulletin (SNOW-1719).
+
+    The zone is that of the worst-rated problem, or of every problem tied
+    for worst, whichever period they belong to. A problem with no height of
+    its own cannot be placed. That includes one described only in prose
+    inside a trait whose other problems have geography: the trait's
+    ``geography.source`` reads ``"problems"``, so its rule is ``decided``.
+
+    Args:
+        render_model: A bulletin's render model, or ``None``.
+
+    Returns:
+        The zone, or ``None`` when the bulletin is not SLF's or rates
+        nothing, when any worst-rated problem is wet or gliding snow, and —
+        above level 1 — when there is no problem or any worst-rated one
+        cannot be placed.
+
+    """
+    # Models stored before SNOW-582 carry the source in lower case.
+    if not render_model or (
+        str(render_model.get("source") or "").upper() != PROVIDER_SLF.upper()
+    ):
+        return None
+    level = _danger_level(render_model)
+    if level is None:
+        return None
+
+    problems = list(_problem_rules(render_model))
+    peak = max((rule["rating"] for _, rule in problems), default=None)
+    worst = [(kind, rule) for kind, rule in problems if rule["rating"] == peak]
+    if any(kind in WET_PROBLEM_TYPES for kind, _ in worst):
+        return None
+    if render_model["danger"]["number"] == "1":
+        return {
+            "level": level,
+            "aspects": list(_LEVEL_1_ASPECTS),
+            "elevation": _LEVEL_1_ELEVATION_M,
+            "above": True,
+            "source": "default_level_1",
+        }
+
+    rules = [rule for _, rule in worst]
+    if not rules or not all(rule["decided"] for rule in rules):
+        return None
+    height = _critical_height(rules)
+    if height is None:
+        return None
+    elevation, above = height
+    every_aspect = any(not rule["aspects"] for rule in rules)
+    return {
+        "level": level,
+        "aspects": (
+            [] if every_aspect else sorted({a for r in rules for a in r["aspects"]})
+        ),
+        "elevation": elevation,
+        "above": above,
+        "source": "bulletin",
+    }
 
 
 def _admits(rule: TerrainRule, height_m: float, octant: int) -> bool:

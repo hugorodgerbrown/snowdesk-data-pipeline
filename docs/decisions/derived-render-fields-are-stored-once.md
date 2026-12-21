@@ -2,7 +2,7 @@
 name: derived-render-fields-are-stored-once
 description: render_model["derived"] built once by the ingest builder — terrain_rules, state, danger_levels; derived_of, state_of; Bulletin.danger_levels
 status: current
-last-reviewed: 2026-10-31
+last-reviewed: 2026-12-21
 ---
 
 # Derived render fields are stored once
@@ -11,8 +11,8 @@ last-reviewed: 2026-10-31
 
 **What a reader computes from a render model, the builder computes once
 and stores in it** (SNOW-1341). `build_render_model` ends by writing
-`render_model["derived"]`: the problem-terrain rules, the period
-transition, the problem family, the five inputs of the headline matrix,
+`render_model["derived"]`: the problem-terrain rules, the core zone
+(`core_zone`, SNOW-1719), the period transition, the problem family, the five inputs of the headline matrix,
 the alert state with its fingerprint, and the distinct danger levels.
 The readers — `/api/problem-terrain/`, the region sheet's key, the region
 body's transition and headline, the alerts run and the "since" strip —

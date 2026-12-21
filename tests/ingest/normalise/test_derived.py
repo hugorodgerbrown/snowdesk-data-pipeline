@@ -2,8 +2,8 @@
 tests/ingest/normalise/test_derived.py — the render model's derived block (SNOW-1341).
 
 The builder stores what every reader used to compute from the model:
-terrain rules, period transition, problem family, headline inputs, alert
-state and danger levels. Each must equal what the function it replaces
+terrain rules, core zone, period transition, problem family, headline
+inputs, alert state and danger levels. Each must equal what the function it replaces
 computes, for a sentinel from every provider, and the readers' accessors
 (``derived_of``, ``period_transition_of``, ``state_of``) must read the
 stored block and compute only when there is none.
@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 
 from apps.ingest.normalise.bulletin_state import bulletin_state
-from apps.ingest.normalise.problem_terrain import terrain_rules
+from apps.ingest.normalise.problem_terrain import core_zone, terrain_rules
 from apps.ingest.normalise.render_model import (
     build_derived,
     build_render_model,
@@ -60,6 +60,7 @@ class TestEverySentinel:
         bare = _without_derived(model)
         derived = model["derived"]
         assert derived["terrain_rules"] == terrain_rules(bare)
+        assert derived["core_zone"] == core_zone(bare)
         transition = compute_period_transition(bare)
         assert derived["period_transition"] == (
             dataclasses.asdict(transition) if transition else None
@@ -129,6 +130,7 @@ def test_a_model_with_no_ratings_names_no_level() -> None:
     derived = derived_of(sentinel)
     assert derived["danger_levels"] == {"levels": [], "max": None}
     assert derived["terrain_rules"] == []
+    assert derived["core_zone"] is None
     assert derived["period_transition"] is None
     assert derived["headline_inputs"] == {
         "source": "",

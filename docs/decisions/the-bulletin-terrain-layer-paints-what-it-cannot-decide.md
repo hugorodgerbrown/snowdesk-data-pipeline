@@ -2,7 +2,7 @@
 name: the-bulletin-terrain-layer-paints-what-it-cannot-decide
 description: Problem terrain states, undescribed ground clear, Bulletin opacity step; Sync with map terrain, Steep terrain first; /api/problem-terrain/
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-12-21
 ---
 
 # The problem-terrain layer paints what it cannot decide
@@ -155,6 +155,8 @@ choropleth shows as ever (z12 until 15 Nov 2026, below).
   no switch. The class tiles reach the Alps since SNOW-1459, so widening
   this layer needs only ALBINA's and Météo-France's rules, a ticket of its
   own.
+- The feed also carries `core_zones` (SNOW-1719): each SLF bulletin's danger
+  level and one core zone, for the SLABS paint. This layer does not read it.
 - It models no runout and is not a hazard map; the help topic
   (`#help-topic-bulletin-terrain`) says so.
 - The whole map and a layers-menu control synced to the sheet's switch,

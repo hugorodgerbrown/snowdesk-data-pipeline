@@ -72,9 +72,10 @@ The names are grouped by what they are for:
       danger range it gives it (``target_day_for_valid_from``,
       ``rate_render_model``), and its problems as terrain rules
       (``terrain_rules``) and the problems one point of ground is on
-      (``problems_at``, SNOW-1395), and what an alert compares about it
-      (``bulletin_state``, ``BulletinState``, SNOW-1341). The labels and
-      copy a page shows for them, and
+      (``problems_at``, SNOW-1395), the shape of its one core zone
+      (``CoreZone``, read from the derived block, SNOW-1719), and what
+      an alert compares about it (``bulletin_state``, ``BulletinState``,
+      SNOW-1341). The labels and copy a page shows for them, and
       which bulletin governs a region's day, are the instance's.
   The weather backfill
       Filling a station's missing past days from the historical forecast
@@ -244,6 +245,8 @@ from apps.ingest.normalise.meteofrance.translator import (
     parse_dpbra_xml,
 )
 from apps.ingest.normalise.problem_terrain import (
+    WET_PROBLEM_TYPES,
+    CoreZone,
     ProblemAtPoint,
     TerrainRule,
     problems_at,
@@ -255,7 +258,6 @@ from apps.ingest.normalise.render_model import (
     KNOWN_PROBLEM_TYPES,
     PROBLEM_TYPE_TO_CATEGORY,
     RENDER_MODEL_VERSION,
-    WET_PROBLEM_TYPES,
     PeriodTransition,
     RenderModelBuildError,
     band_id_for_problem,
@@ -462,6 +464,7 @@ __all__ = [
     "WET_PROBLEM_TYPES",
     "BackfillResult",
     "CaamlPayloadShape",
+    "CoreZone",
     "DayRating",
     "DocumentRecord",
     "Feed",
