@@ -5464,6 +5464,60 @@ MAP_LAYER_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# ── Place sheet risk explainer (SNOW-1721) ──────────────────────────────────
+
+PLACE_SHEET_RISK_EXPLAINER_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "High — the crimson the map paints",
+        "context": {
+            "risk": {
+                "cls": "high",
+                "title": "High risk",
+                "multiple": "About 7× average risk",
+                "facts": [
+                    "35–40° slope",
+                    "Danger level 3",
+                    "210 m above critical height",
+                    "NE, critical direction",
+                ],
+            }
+        },
+    },
+    {
+        "caption": "Elevated — outside the critical directions",
+        "context": {
+            "risk": {
+                "cls": "elevated",
+                "title": "Elevated risk",
+                "multiple": "About 4× average risk",
+                "facts": [
+                    "35–40° slope",
+                    "Danger level 3",
+                    "960 m above critical height",
+                    "S, not a critical direction",
+                ],
+            }
+        },
+    },
+    {
+        "caption": "Slight — clear on the map, so no swatch, and a reminder",
+        "context": {
+            "risk": {
+                "cls": "slight",
+                "title": "Slight risk",
+                "multiple": "Less than 0.1× average risk",
+                "facts": [
+                    "30–35° slope",
+                    "Danger level 2−",
+                    "300 m below critical height",
+                    "W, not a critical direction",
+                ],
+            }
+        },
+    },
+)
+
+
 # ── Map place review (SNOW-1616) ────────────────────────────────────────────
 # The sheet a place candidate's dot opens on /map/?edit=places (superusers
 # only): one candidate likely to be a resort already, whose resort has a pin,

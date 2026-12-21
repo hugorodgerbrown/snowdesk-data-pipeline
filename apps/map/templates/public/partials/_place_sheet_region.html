@@ -6,13 +6,15 @@ day, on the "Your location" sheet (SNOW-1395) and a place's (SNOW-1608).
 Extracted from _place_sheet_location_body.html when a place's sheet became
 its second caller. The bulletin card is the resort body's
 (``_place_link_row.html`` with the region's level, opening the region),
-named as the region's, with ONE addition for a locate-me fix: a warning row
-inside it when the fix stands in that day's problem terrain — the same test
-the map's problem-terrain layer paints with (``apps.ingest.public.
-problems_at``). A place passes no ``in_terrain``, so it never has one.
+named as the region's, with ONE addition for a locate-me fix, in step with the
+map's problem-terrain layer. Where the SLABS model paints the region, that is
+why the ground has its colour (``_place_sheet_risk_explainer.html``,
+SNOW-1721); elsewhere, a warning row when the fix stands in that day's problem
+terrain (``apps.ingest.public.problems_at``). A place passes neither.
 
 Context:
   region, day_rating, level_label, bulletin_url — the region and its day.
+  risk            — optional: the model's answer for the fix, or None.
   in_terrain      — optional: one line per problem the fix stands in, or [].
   section_day, another_day — the day the dated eyebrow names.
 {% endcomment %}
@@ -37,7 +39,9 @@ Context:
                 </p>
             </div>
         {% endif %}
-        {% if in_terrain %}
+        {% if risk %}
+            {% include "public/partials/_place_sheet_risk_explainer.html" with risk=risk only %}
+        {% elif in_terrain %}
             <div
                 class="flex items-start gap-3 border-t border-border bg-status-warning-bg px-4 py-3 text-status-warning-text"
                 role="note"

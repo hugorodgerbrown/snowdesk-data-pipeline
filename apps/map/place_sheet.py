@@ -30,10 +30,13 @@ SNOW-1395 adds a third kind: YOUR LOCATION, the sheet a tap on the map's
 locate-me dot opens (``location_sheet_partial``). Its title is the ground
 under the fix — height, aspect and slope band, read by
 ``apps.map.your_location`` — and under it the region's bulletin row for
-the day, one warning row when the fix stands in that day's problem terrain
-(``apps.ingest.public.problems_at``, the map layer's own test), and the
-day's weather borrowed from the nearest curated point, as a saved pin's is.
-The star saves the spot as a dropped pin.
+the day, what the map paints there, and the day's weather borrowed from
+the nearest curated point, as a saved pin's is.
+The star saves the spot as a dropped pin. What the map paints there is, on
+Swiss ground the SLABS model rates, its risk class and the four facts behind
+it (SNOW-1721, ``track.slabs.ground_class``); in any other region, one warning
+row when the fix stands in the day's problem terrain
+(``apps.ingest.public.problems_at``). Both are the map layer's own test.
 
 The Conditions switch changes the map, not the sheet (Hugo, 30 Nov 2026):
 every kind renders the same body for the map's day whether Conditions is
@@ -79,7 +82,7 @@ from apps.core.coordinates import parse_coordinates
 from apps.core.decorators import require_htmx
 from apps.favourites.models import Favourite
 from apps.favourites.relevance import annotate_problem_relevance
-from apps.ingest.public import problems_at
+from apps.ingest.public import CoreZone, problems_at
 from apps.locations.models import Location, PlaceSuggestion
 from apps.locations.services.place_suggestions import (
     MAX_TEXT,
@@ -87,6 +90,7 @@ from apps.locations.services.place_suggestions import (
     display_value,
 )
 from apps.locations.services.what3words import what3words_map_url
+from apps.map.problem_terrain import bulletin_core_zone
 from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S, PAST_DAY_MAX_AGE_S
 from apps.map.your_location import Ground, read_ground
 from apps.public.bulletin_panels import (
@@ -106,6 +110,7 @@ from apps.weather.services.weather_display import (
     build_point_forecast_panel,
     build_weather_display,
 )
+from track.slabs import ground_class
 
 logger = logging.getLogger(__name__)
 
@@ -714,6 +719,115 @@ def _band_label(lower: int | None, upper: int | None) -> str:
     return ""
 
 
+def _level_label(level: float) -> str:
+    """Write a core zone's danger level as SLF does: "2−", "2" or "2+".
+
+    Args:
+        level: The level with its sub-level, 1.667, 2.0 or 2.333.
+
+    Returns:
+        The label. "2=" and a bulletin with no sub-level both read "2".
+
+    """
+    whole = round(level)
+    if level < whole:
+        return f"{whole}−"
+    return f"{whole}+" if level > whole else str(whole)
+
+
+def _height_fact(height_m: int, zone: CoreZone) -> str:
+    """Say how far the ground lies above or below the critical height.
+
+    Args:
+        height_m: The ground's height in metres.
+        zone: The day's core zone.
+
+    Returns:
+        "960 m above critical height". Where the danger lies BELOW the
+        height, the fact also says whether the ground is inside the zone,
+        since lower is then worse.
+
+    """
+    away = height_m - zone["elevation"]
+    metres = f"{abs(away):,}"
+    if away == 0:
+        return _("At critical height")
+    if zone["above"]:
+        if away > 0:
+            return _("%(metres)s m above critical height") % {"metres": metres}
+        return _("%(metres)s m below critical height") % {"metres": metres}
+    if away > 0:
+        return _("%(metres)s m above critical height, outside") % {"metres": metres}
+    return _("%(metres)s m below critical height, inside") % {"metres": metres}
+
+
+def _risk_multiple(risk: float) -> str:
+    """Say roughly how many times the average risk a slope carries.
+
+    Args:
+        risk: The model's risk, 1.0 at the average ski-touring point.
+
+    Returns:
+        A whole number from 1.5 up, one decimal below 0.95, and no more
+        than that: the model does not hold a finer figure.
+
+    """
+    if risk >= 1.5:
+        return _("About %(times)s× average risk") % {"times": round(risk)}
+    if risk >= 0.95:
+        return _("About average risk")
+    if risk >= 0.1:
+        return _("About %(times)s× average risk") % {"times": f"{risk:.1f}"}
+    return _("Less than 0.1× average risk")
+
+
+def _risk_explanation(bulletin: Any, ground: Ground) -> dict[str, Any] | None:
+    """Explain the colour the map paints under the fix (SNOW-1721).
+
+    The class is ``track.slabs.ground_class`` on the stored core zone, the
+    rule the map paints with, so the sheet and the map cannot disagree.
+
+    Args:
+        bulletin: The day's Bulletin, or None.
+        ground: The ground under the fix.
+
+    Returns:
+        ``_place_sheet_risk_explainer.html``'s ``risk``, or None where the
+        model gives no answer: no bulletin or core zone (every region
+        outside Switzerland), level 4 and up, no terrain reading, or level
+        ground.
+
+    """
+    if bulletin is None or ground.height_m is None:
+        return None
+    zone = bulletin_core_zone(bulletin)
+    rated = ground_class(zone, ground.height_m, ground.octant_index, ground.slope_band)
+    if zone is None or rated is None:
+        return None
+    if not zone["aspects"]:
+        direction = _("%(aspect)s, every direction critical")
+    elif ground.octant_index in zone["aspects"]:
+        direction = _("%(aspect)s, critical direction")
+    else:
+        direction = _("%(aspect)s, not a critical direction")
+    titles = {
+        "slight": _("Slight risk"),
+        "elevated": _("Elevated risk"),
+        "high": _("High risk"),
+    }
+    return {
+        "cls": rated.cls,
+        "title": titles[rated.cls],
+        "multiple": _risk_multiple(rated.risk),
+        "facts": [
+            _("%(band)s slope") % {"band": ground.slope_label},
+            _("Danger level %(level)s") % {"level": _level_label(zone["level"])},
+            _height_fact(ground.height_m, zone),
+            direction % {"aspect": ground.octant},
+        ],
+    }
+
+
 def _in_problem_terrain(bulletin: Any, ground: Ground) -> list[str]:
     """Return the day's problems the fix stands in, labelled for the sheet.
 
@@ -811,12 +925,17 @@ def location_sheet_partial(request: HttpRequest) -> HttpResponse:
         elevation=ground.height_m,
         point=coords,
     )
+    risk = _risk_explanation(context["bulletin"], ground)
     context.update(
         {
             "kind": "location",
             "name": "",
             "ground": ground,
-            "in_terrain": _in_problem_terrain(context["bulletin"], ground),
+            "risk": risk,
+            # Where the model answers, the map no longer paints by the problems.
+            "in_terrain": []
+            if risk
+            else _in_problem_terrain(context["bulletin"], ground),
             "fix_lat": latitude,
             "fix_lon": longitude,
             "favourites_eligible": request.user.is_authenticated,

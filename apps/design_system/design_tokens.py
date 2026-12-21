@@ -102,6 +102,7 @@ from apps.design_system._component_fixtures import (
     PANEL_ADD_BUTTON_VARIANTS,
     PLACE_LINK_ROW_VARIANTS,
     PLACE_PIN_VARIANTS,
+    PLACE_SHEET_RISK_EXPLAINER_VARIANTS,
     PLACE_STATUS_LADDER_VARIANTS,
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
@@ -2019,6 +2020,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_edit_place_sheet.html",
         variants=EDIT_PLACE_SHEET_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="place-sheet-risk-explainer",
+        label="Place sheet risk explainer",
+        description=(
+            "Why the map paints a Swiss slope the colour it does (SNOW-1721): "
+            "the SLABS model's class, roughly how many times the average risk "
+            "that is, and the four facts behind it as one wrapping row of "
+            "chips. The last row of the 'Your location' sheet's bulletin card. "
+            "Slight ground is clear on the map, so it has no swatch, and it "
+            "says that accidents happen there too."
+        ),
+        kind="components",
+        partial="public/partials/_place_sheet_risk_explainer.html",
+        variants=PLACE_SHEET_RISK_EXPLAINER_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
