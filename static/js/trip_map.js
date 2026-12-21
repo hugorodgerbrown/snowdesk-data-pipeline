@@ -487,8 +487,9 @@
       button.addEventListener('click', function () {
         notice.hidden = true;
         // The layers go with the style; `style.load` reinstalls them, which
-        // is why that handler is idempotent.
-        map.setStyle(fallback.url);
+        // is why that handler is idempotent. `diff: false` because a diffed
+        // swap drops the layers and never fires it (SNOW-1717).
+        map.setStyle(fallback.url, { diff: false });
       });
     } else if (button) {
       // Nothing to switch TO. Saying what happened still beats a silent

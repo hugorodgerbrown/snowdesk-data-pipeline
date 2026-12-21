@@ -1,0 +1,38 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_basemap_blank_notice.html — "Your chosen map has no
+detail for this area", with one way out (SNOW-829; a partial since
+SNOW-1717).
+
+A national basemap covers one country and paints nothing outside it. A
+page with a small map and no basemap picker renders this, hidden, straight
+under its canvas; the map's module reveals it when only the route drew
+(pwaBasemapStyleCore.drewNothing), and its button swaps to the standard
+map. Not a picker: one escape from a broken state.
+
+Used by the trip page (trips/partials/_trip_map.html, trip_map.js) and
+"Import old trips" (suunto/partials/_older_route.html,
+suunto_older_route_core.js).
+
+Parameters (passed via {% include … with … %}):
+  notice_id (string) — the notice's DOM id, which its module finds it by.
+  shown     (bool, optional) — render it revealed. For the component
+            library, which loads no map.
+{% endcomment %}
+<div
+    id="{{ notice_id }}"
+    {% if not shown %}hidden{% endif %}
+    role="status"
+    class="flex flex-wrap items-center gap-2 border-b border-border bg-status-warning-bg px-4.5 py-2 text-xs text-status-warning-text"
+>
+    <span class="min-w-0 flex-1" data-blank-message>
+        {% trans "Your chosen map has no detail for this area." %}
+    </span>
+    <button
+        type="button"
+        data-blank-switch
+        class="shrink-0 cursor-pointer font-medium underline underline-offset-2"
+    >
+        {% trans "Switch to the standard map" %}
+    </button>
+</div>

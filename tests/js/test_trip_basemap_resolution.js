@@ -124,3 +124,42 @@ describe('resolveBasemapFor', () => {
     expect(core.resolveBasemapFor(container, document)).toBeNull();
   });
 });
+
+describe('the switch to the standard map', () => {
+  it('swaps the whole style, so style.load draws the route again (SNOW-1717)', async () => {
+    document.body.innerHTML = `
+      <script type="application/json" id="trip-basemaps">
+        {"standard": "https://maps.test/standard.json", "swiss": "https://maps.test/swiss.json"}
+      </script>
+      <div data-trip-map data-default-basemap-key="standard"></div>
+      <div id="trip-basemap-blank" hidden><button data-blank-switch></button></div>`;
+    localStorage.setItem('snowdesk.map.basemap', 'swiss');
+    /** @type {Record<string, Function>} */
+    const handlers = {};
+    const map = {
+      addControl: vi.fn(),
+      on: (name, handler) => { handlers[name] = handler; },
+      off: vi.fn(),
+      // Only the page's own route drew.
+      queryRenderedFeatures: () => [{ source: 'trip-route' }],
+      setStyle: vi.fn(),
+    };
+    vi.stubGlobal('maplibregl', {
+      Map: vi.fn(function () { return map; }),
+      NavigationControl: vi.fn(),
+    });
+    vi.resetModules();
+    await import('../../static/js/trip_map.js');
+    await vi.waitFor(() => expect(handlers.idle).toBeDefined());
+
+    handlers.idle();
+    document.querySelector('[data-blank-switch]').click();
+
+    expect(map.setStyle).toHaveBeenCalledExactlyOnceWith(
+      'https://maps.test/standard.json',
+      { diff: false },
+    );
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+});
