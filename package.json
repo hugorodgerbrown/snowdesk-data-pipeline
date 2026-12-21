@@ -14,7 +14,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "@lhci/cli": "^0.17.0",
+    "@lhci/cli": "^0.18.0",
     "@mapbox/vector-tile": "3.0.0",
     "@tailwindcss/cli": "^4.3.5",
     "esbuild": "^0.28.1",
