@@ -38,8 +38,8 @@ _weather_map.html), whose map_days entries carry each day's title.
 {% endcomment %}
 {% load i18n static weather_tags %}
 {% block page_meta %}
-    {% trans "Snowdesk Weather: where will it snow in the Alps?" as share_title %}
-    {% trans "New snow, wind, temperature and freezing level across the Alps for the next seven days, on one map. Updated every morning from the latest forecast run." as page_description %}
+    {% trans "7-day forecast · Snowdesk Weather" as share_title %}
+    {% trans "Snow, wind, and temperature for the next 7 days, across the Alps. Updated every morning from the latest forecast run." as page_description %}
     {# page_title is the opening day's heading for the tab; the card takes the evergreen share_title. #}
     {% include "includes/_page_meta.html" with title=page_title share_title=share_title description=page_description url=canonical_url noindex=True %}
 {% endblock page_meta %}

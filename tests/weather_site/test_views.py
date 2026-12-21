@@ -1024,12 +1024,10 @@ class TestStagingPath:
         html = html_module.unescape(
             client.get("/weather/?day=2026-12-12").content.decode()
         )
-        assert _meta(html, "og:title") == (
-            "Snowdesk Weather: where will it snow in the Alps?"
-        )
+        assert _meta(html, "og:title") == "7-day forecast · Snowdesk Weather"
         assert _meta(html, "twitter:title", attr="name") == _meta(html, "og:title")
         assert _meta(html, "og:description").startswith(
-            "New snow, wind, temperature and freezing level across the Alps"
+            "Snow, wind, and temperature for the next 7 days, across the Alps."
         )
         assert _meta(html, "og:url") == "https://snowdesk.example.test/weather/"
         assert _meta(html, "og:image") == (
