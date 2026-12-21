@@ -1,8 +1,8 @@
 ---
 name: suunto-workouts-arrive-by-webhook-with-a-daily-catch-up
-description: Suunto workout import — WORKOUT_CREATED webhook, daily catch-up, Import old trips (suunto:older), SuuntoImportedWorkout ledger, flag
+description: Suunto workout import — WORKOUT_CREATED webhook, daily catch-up, Import old trips, workout_line, SuuntoImportedWorkout ledger
 status: current
-last-reviewed: 2026-12-13
+last-reviewed: 2026-12-21
 ---
 
 # Suunto workouts arrive by webhook, with a daily catch-up
@@ -51,6 +51,13 @@ reader chooses them (SNOW-1670).
   same task runs with `chosen=True` (`queue_chosen`): it skips the switch
   and `import_since`, which exist to keep the automatic ways in from
   back-filling, and nothing else.
+- **A route to look at before choosing (SNOW-1717).** Each row's chevron
+  opens that workout's route on a map (`suunto:older_route`), naming the
+  workout by the tick box's signed value. `workout_line` downloads the FIT
+  on the request path, draws its climbs and descents
+  (`build_track_render`, with no slope record) and keeps the drawing, or
+  "no track", in the cache for a day per reader and workout. It writes no
+  ledger row.
 - **A ledger, not a Trip column.** `SuuntoImportedWorkout` holds one row
   per (user, workout key), pointing at the trip it became. It is written
   in `create_tour`'s `after_create`, inside the trip's own transaction.
@@ -105,6 +112,16 @@ import any workout key at all: the list is where the snow-sport filter
 and the reader's own account were checked. Signing each key with a salt
 holding the reader's pk carries that check to the post without a second
 call to Suunto.
+
+**Why a look downloads the FIT there and then.** Suunto's list carries no
+geometry, so a route costs one download, and only for a row the reader
+opens. They are waiting for it, so it takes no turn at `wait_for_slot`; the
+rate limit (20 a minute) and the cache bound the calls instead. It respects
+an open breaker, and opens it on a 429, which is Suunto speaking to every
+caller, but not on an outage: one reader's failed look must not stop
+everyone's imports. Nothing is cached on a failure, so the next tap tries
+again. The map has no slope colours, because sampling the terrain takes
+seconds to minutes; the trip gets them once it is imported.
 
 **Why a separate flag.** The import writes trips into a reader's account
 without asking. It should open later and more carefully than sending a

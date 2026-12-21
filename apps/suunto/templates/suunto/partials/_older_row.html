@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n components %}
 {% comment %}
 suunto/partials/_older_row.html — one Suunto workout in "Import old trips"
 (SNOW-1670), with its tick box.
@@ -9,52 +9,86 @@ it becomes will: the day ("Sun 6 Dec", in the reader's zone), the figures
 from Suunto's list, mono ("14.2km · 1610m ↑ · 6h05m", each part left out
 when Suunto does not give it), and the sport, mono caps.
 
-The whole row is the tick box's label, so a tap anywhere ticks it. Its
-value is the workout key signed for this reader
-(apps.suunto.views._older_signer). A workout already in Snowdesk is drawn
-muted with "✓ In Snowdesk" and its box disabled, so it cannot be posted.
+Two controls side by side. The tick box's label fills the row up to the
+chevron, so a tap anywhere else ticks it. Its value is the workout key
+signed for this reader (apps.suunto.views._older_signer). A workout already
+in Snowdesk has a muted label with "✓ In Snowdesk" and its box disabled, so
+it cannot be posted; its chevron works like any other.
+
+The chevron (SNOW-1717) opens the workout's route in the slot under the two
+(suunto/partials/_older_route.html). A button beside the label, never inside
+it, so it ticks nothing. Its htmx trigger is `older-route:open`, which
+static/js/suunto_older_route_core.js dispatches when the row opens: a click
+that closes the row must send nothing.
 
 Context:
-    row : _OlderRow — apps.suunto.views (``value``, ``day``, ``figures``,
+    row : _OlderRow — apps.suunto.views (``key``, ``value``, ``day``, ``figures``,
           ``sport``, ``in_snowdesk``).
 {% endcomment %}
 <li>
-    <label
-        class="flex items-start gap-3 rounded-tag border border-border px-4 py-3 {% if row.in_snowdesk %}bg-card-subtle opacity-70{% else %}cursor-pointer bg-card hover:bg-card-hover has-checked:border-text-1{% endif %}"
+    <div
+        class="rounded-tag border border-border {% if row.in_snowdesk %}bg-card-subtle{% else %}bg-card hover:bg-card-hover has-checked:border-text-1{% endif %}"
         data-testid="suunto-older-row"
     >
-        <input
-            type="checkbox"
-            name="workout"
-            value="{{ row.value }}"
-            class="mt-1 h-4 w-4 shrink-0 accent-text-1"
-            {% if row.in_snowdesk %}disabled{% endif %}
+        <div class="flex">
+            <label
+                class="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4 pr-2 {% if row.in_snowdesk %}opacity-70{% else %}cursor-pointer{% endif %}"
+            >
+                <input
+                    type="checkbox"
+                    name="workout"
+                    value="{{ row.value }}"
+                    class="mt-1 h-4 w-4 shrink-0 accent-text-1"
+                    {% if row.in_snowdesk %}disabled{% endif %}
+                >
+                <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span class="flex items-baseline justify-between gap-3">
+                        <span
+                            class="truncate text-label font-medium text-text-1"
+                            data-testid="suunto-older-day"
+                        >{{ row.day|date:"D j M" }}</span>
+                        {% if row.in_snowdesk %}
+                            <span
+                                class="shrink-0 whitespace-nowrap text-chip font-medium text-status-success-text"
+                                data-testid="suunto-older-in"
+                            >{% trans "✓ In Snowdesk" %}</span>
+                        {% endif %}
+                    </span>
+                    {% if row.figures %}
+                        <span
+                            class="block truncate font-mono text-summary text-text-2"
+                            data-testid="suunto-older-figures"
+                        >{{ row.figures }}</span>
+                    {% endif %}
+                    {% if row.sport %}
+                        <span
+                            class="block truncate font-mono text-meta uppercase text-text-3"
+                            data-testid="suunto-older-sport"
+                        >{{ row.sport }}</span>
+                    {% endif %}
+                </span>
+            </label>
+            <button
+                type="button"
+                class="group {% icon_button_classes extra='mr-1 self-center' %}"
+                aria-label="{% blocktrans trimmed with day=row.day|date:"D j M" %}Route on {{ day }}{% endblocktrans %}{% if row.figures %}, {{ row.figures }}{% endif %}"
+                aria-expanded="false"
+                aria-controls="suunto-older-route-{{ row.key }}"
+                hx-get="{% url 'suunto:older_route' %}?workout={{ row.value|urlencode:'' }}"
+                hx-target="#suunto-older-route-{{ row.key }}"
+                hx-swap="innerHTML"
+                hx-trigger="older-route:open"
+                data-suunto-older-chevron
+                data-testid="suunto-older-chevron"
+            >
+                {% include "includes/_icon_chevron.html" with svg_class="transition-transform group-aria-expanded:rotate-180" only %}
+            </button>
+        </div>
+        <div
+            id="suunto-older-route-{{ row.key }}"
+            class="overflow-hidden rounded-b-tag"
+            data-suunto-older-route
         >
-        <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="flex items-baseline justify-between gap-3">
-                <span
-                    class="truncate text-label font-medium text-text-1"
-                    data-testid="suunto-older-day"
-                >{{ row.day|date:"D j M" }}</span>
-                {% if row.in_snowdesk %}
-                    <span
-                        class="shrink-0 whitespace-nowrap text-chip font-medium text-status-low-text"
-                        data-testid="suunto-older-in"
-                    >{% trans "✓ In Snowdesk" %}</span>
-                {% endif %}
-            </span>
-            {% if row.figures %}
-                <span
-                    class="block truncate font-mono text-summary text-text-2"
-                    data-testid="suunto-older-figures"
-                >{{ row.figures }}</span>
-            {% endif %}
-            {% if row.sport %}
-                <span
-                    class="block truncate font-mono text-meta uppercase text-text-3"
-                    data-testid="suunto-older-sport"
-                >{{ row.sport }}</span>
-            {% endif %}
-        </span>
-    </label>
+        </div>
+    </div>
 </li>

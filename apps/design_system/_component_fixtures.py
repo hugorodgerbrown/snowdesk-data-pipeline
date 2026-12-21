@@ -2869,6 +2869,7 @@ SUUNTO_OLDER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "A workout to choose — the day, its figures and the sport",
         "context": {
             "row": SimpleNamespace(
+                key="fixture-free",
                 value="fixture-signed-key",
                 day=datetime.date(2026, 12, 6),
                 figures="14.2km · 1610m ↑ · 6h05m",
@@ -2881,6 +2882,7 @@ SUUNTO_OLDER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
         "caption": "Already in Snowdesk — muted, and its box cannot be ticked",
         "context": {
             "row": SimpleNamespace(
+                key="fixture-in",
                 value="fixture-signed-key",
                 day=datetime.date(2026, 12, 12),
                 figures="9.8km · 1240m ↑ · 4h40m",
@@ -2888,6 +2890,27 @@ SUUNTO_OLDER_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
                 in_snowdesk=True,
             )
         },
+    },
+)
+
+# SNOW-1717: what opens under that row when there is no map to draw. The map
+# itself is left out: the library loads no MapLibre.
+SUUNTO_OLDER_ROUTE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "No GPS track — an indoor session",
+        "context": {},
+    },
+    {
+        "caption": "Suunto failed, or its file could not be read",
+        "context": {"route_error": True},
+    },
+)
+
+# SNOW-1717: the notice under a small map whose basemap painted nothing.
+BASEMAP_BLANK_NOTICE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Revealed — a national basemap outside its own country",
+        "context": {"notice_id": "component-library-basemap-blank", "shown": True},
     },
 )
 

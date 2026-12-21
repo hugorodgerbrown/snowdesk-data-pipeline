@@ -14,6 +14,7 @@ URL structure:
   suunto/partials/import/             POST — HTMX: the "Import new trips" switch
   suunto/older/                       GET  — "Import old trips" (SNOW-1670)
   suunto/partials/older/              GET  — HTMX: "Show older", the next twelve months
+  suunto/partials/older/route/        GET  — HTMX: a workout's route map (SNOW-1717)
   suunto/older/import/                POST — queue the chosen workouts; on to Your trips
 
 The webhook's absolute URL is set in the Suunto partner profile, beside the
@@ -38,5 +39,6 @@ urlpatterns = [
     path("partials/import/", views.suunto_import_toggle, name="import_toggle"),
     path("older/", views.suunto_older, name="older"),
     path("partials/older/", views.suunto_older_page, name="older_page"),
+    path("partials/older/route/", views.suunto_older_route, name="older_route"),
     path("older/import/", views.suunto_older_import, name="older_import"),
 ]

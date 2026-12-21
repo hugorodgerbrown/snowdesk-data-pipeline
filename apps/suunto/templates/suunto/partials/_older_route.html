@@ -1,0 +1,41 @@
+{% load i18n %}
+{% comment %}
+suunto/partials/_older_route.html — what opens under a workout's row in
+"Import old trips" (SNOW-1717): its route on a map, or why there is none.
+
+suunto:older_route answers this into the row's empty slot
+(suunto/partials/_older_row.html) when its chevron is tapped. One of:
+
+- a workout with a track: the drawing as inline JSON, an empty canvas that
+  static/js/suunto_older_route_core.js builds the map in, and the hidden
+  notice for a basemap that paints nothing here. The canvas has an explicit
+  height, because MapLibre measures its container on construction. Only one
+  row is open at a time, so the ids are on the page once;
+- a workout with no GPS track: "No route recorded";
+- a Suunto failure or an unreadable file: the error line the list shows.
+
+Context:
+    route_payload : dict — ``route`` (a LineString Feature with ``legs``)
+                    and ``bounds``; absent with no track or on an error.
+    route_error   : bool — Suunto failed; tapping the chevron twice retries.
+{% endcomment %}
+{% if route_payload %}
+    {{ route_payload|json_script:"suunto-older-route-payload" }}
+    <div
+        data-suunto-older-map
+        class="map-surface-light h-80 w-full border-t border-border bg-tag"
+        role="img"
+        aria-label="{% trans "Map of the workout's route" %}"
+        data-testid="suunto-older-map"
+    >
+    </div>
+    {% include "includes/_basemap_blank_notice.html" with notice_id="suunto-older-route-blank" only %}
+{% elif route_error %}
+    <p class="px-4 pb-3 text-sm text-status-error-text" role="status" data-testid="suunto-older-route-error">
+        {% trans "Suunto didn't answer. Try again in a minute." %}
+    </p>
+{% else %}
+    <p class="px-4 pb-3 font-mono text-meta text-text-3" role="status" data-testid="suunto-older-route-none">
+        {% trans "No route recorded" %}
+    </p>
+{% endif %}

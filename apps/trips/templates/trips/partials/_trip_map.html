@@ -102,23 +102,7 @@ Context:
 {# rather than JS-built, so the strings are translated and the tokens are #}
 {# this template's business. Not a picker: one way out of a broken state, #}
 {# which is the same family as the map-failed message above.              #}
-<div
-    id="trip-basemap-blank"
-    hidden
-    role="status"
-    class="flex flex-wrap items-center gap-2 border-b border-border bg-status-warning-bg px-4.5 py-2 text-xs text-status-warning-text"
->
-    <span class="min-w-0 flex-1" data-blank-message>
-        {% trans "Your chosen map has no detail for this area." %}
-    </span>
-    <button
-        type="button"
-        data-blank-switch
-        class="shrink-0 cursor-pointer font-medium underline underline-offset-2"
-    >
-        {% trans "Switch to the standard map" %}
-    </button>
-</div>
+{% include "includes/_basemap_blank_notice.html" with notice_id="trip-basemap-blank" only %}
 {# SNOW-1216: the route, named, with its figures and the map's own      #}
 {# profile — the lane the map's route panel draws (_route_profile.html), #}
 {# leg fills, km ticks and a cursor. A press or a drag on it places the  #}

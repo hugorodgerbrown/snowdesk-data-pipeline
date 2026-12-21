@@ -49,6 +49,11 @@ connection to Settings' Connected devices:
 - ``suunto_older_page`` (GET, HTMX) — "Show older": the next twelve
   months before ``?until=`` (epoch ms), and a fresh button, until the
   window reaches ``workout_import.OLDER_FLOOR``.
+- ``suunto_older_route`` (GET, HTMX, rate-limited; SNOW-1717) — a row's
+  chevron: the route of the workout ``?workout=`` names, by the same
+  signed token its tick box carries (400 when bad or expired). Answers the
+  map's payload, "No route recorded", or the error line
+  (``workout_import.workout_line``). Ticks and imports nothing.
 - ``suunto_older_import`` (POST, a plain form) — "Import N". Each tick box
   carries a ``TimestampSigner`` token over its workout key, salted with
   the reader's pk, so the post can name only workouts this page listed
@@ -97,6 +102,7 @@ from django_ratelimit.decorators import ratelimit
 from apps.accounts.services.time_zone import DEFAULT_ZONE, account_zone
 from apps.core.decorators import require_htmx
 from apps.core.durations import split_hours_minutes
+from apps.public.map_shared import basemap_context
 from apps.routes.models import Route
 from apps.suunto import services, workout_import
 from apps.suunto.activities import SNOW_ACTIVITY_NAMES
@@ -128,6 +134,10 @@ _WEBHOOK_RATE = "120/m"
 # years of workouts a minute, so the budget only stops a hammered button
 # from draining Suunto's quota.
 _OLDER_RATE = "20/m"
+
+# SNOW-1717: routes opened per reader per minute. Each one not yet cached
+# downloads a FIT on the request path.
+_OLDER_ROUTE_RATE = "20/m"
 
 # SNOW-1670: how long a tick box's signed workout key is good for. A page
 # left open overnight and then posted lists its workouts again.
@@ -162,6 +172,21 @@ def _require_flag(request: HttpRequest) -> None:
 def _devices_url() -> str:
     """Return Settings' Connected devices group, by its anchor."""
     return f"{reverse('accounts:settings')}#devices"
+
+
+def _htmx_redirect(url: str) -> HttpResponse:
+    """Answer an HTMX request by sending the whole page to ``url``.
+
+    Args:
+        url: Where to go.
+
+    Returns:
+        An empty 204 carrying ``HX-Redirect``.
+
+    """
+    response = HttpResponse(status=204)
+    response["HX-Redirect"] = url
+    return response
 
 
 def _sign_in_redirect(next_url: str | None = None) -> HttpResponseRedirect:
@@ -730,7 +755,8 @@ def suunto_older(request: HttpRequest) -> HttpResponse:
     gate = _older_gate(request, next_url=reverse("suunto:older"))
     if isinstance(gate, HttpResponse):
         return gate
-    context: dict[str, object] = {"older_error": False}
+    # SNOW-1717: the basemaps a row's map resolves the reader's choice from.
+    context: dict[str, object] = {"older_error": False, **basemap_context()}
     if getattr(request, "limited", False):
         logger.warning("suunto: older list rate-limited for user %s", request.user.pk)
         context["older_error"] = True
@@ -791,9 +817,7 @@ def suunto_older_page(request: HttpRequest) -> HttpResponse:
     """
     gate = _older_gate(request, next_url=reverse("suunto:older"))
     if isinstance(gate, HttpResponse):
-        response = HttpResponse(status=204)
-        response["HX-Redirect"] = gate["Location"]
-        return response
+        return _htmx_redirect(gate["Location"])
     until = _until_from(request.GET.get("until", ""))
     if until is None:
         return HttpResponseBadRequest("Not a valid window.")
@@ -802,9 +826,7 @@ def suunto_older_page(request: HttpRequest) -> HttpResponse:
             raise SuuntoError("Rate-limited before calling Suunto.")
         context = _older_window(request, gate, until)
     except SuuntoAuthExpired:
-        response = HttpResponse(status=204)
-        response["HX-Redirect"] = _devices_url()
-        return response
+        return _htmx_redirect(_devices_url())
     except SuuntoError:
         logger.warning("suunto: workout list failed for user %s", request.user.pk)
         context = {
@@ -813,6 +835,82 @@ def suunto_older_page(request: HttpRequest) -> HttpResponse:
             "older_next_until": int(until.timestamp() * 1000),
         }
     return render(request, "suunto/partials/_older_months.html", context)
+
+
+def _line_payload(line: workout_import.WorkoutLine) -> dict[str, object]:
+    """Return what ``suunto_older_route_core.js`` draws a workout from.
+
+    The trip page's payload shape (``apps.trips.views._trip_map_payload``)
+    with no meeting point and no ``slope``: the terrain is not walked until
+    the workout is imported.
+
+    Args:
+        line: A workout's route.
+
+    Returns:
+        A JSON-serialisable dict with ``route`` and ``bounds``.
+
+    """
+    return {
+        "route": {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": line.geometry},
+            # Omitted rather than empty: the drawing reads its presence.
+            "properties": {"legs": line.legs} if line.legs else {},
+        },
+        "bounds": line.bounds,
+    }
+
+
+@require_htmx
+@require_GET
+@ratelimit(key="user_or_ip", rate=_OLDER_ROUTE_RATE, block=False)
+def suunto_older_route(request: HttpRequest) -> HttpResponse:
+    """Answer a row's chevron: the workout's route, for the map under it.
+
+    Errors:
+        400 — non-HTMX request, or ``workout`` missing, forged, another
+            reader's or expired.
+        404 — either flag is off.
+
+    Args:
+        request: The HTMX GET from the row's chevron, ``?workout=`` being
+            the row's signed workout key.
+
+    Returns:
+        ``suunto/partials/_older_route.html``: the map, "No route
+        recorded", or the error line. With no connection, or a refused
+        sign-in, an ``HX-Redirect`` to Settings.
+
+    """
+    gate = _older_gate(request, next_url=reverse("suunto:older"))
+    if isinstance(gate, HttpResponse):
+        return _htmx_redirect(gate["Location"])
+    try:
+        key = _older_signer(request).unsign(
+            request.GET.get(_OLDER_FIELD, ""), max_age=_OLDER_TOKEN_MAX_AGE_S
+        )
+    except BadSignature:
+        return HttpResponseBadRequest("Not a listed workout.")
+    context: dict[str, object] = {}
+    try:
+        if getattr(request, "limited", False):
+            raise SuuntoError("Rate-limited before calling Suunto.")
+        line = workout_import.workout_line(gate, key)
+    except SuuntoAuthExpired:
+        return _htmx_redirect(_devices_url())
+    except SuuntoError as exc:
+        logger.warning(
+            "suunto: route of workout %s failed for user %s: %s",
+            key,
+            request.user.pk,
+            exc,
+        )
+        context["route_error"] = True
+    else:
+        if line.has_track:
+            context["route_payload"] = _line_payload(line)
+    return render(request, "suunto/partials/_older_route.html", context)
 
 
 @require_POST

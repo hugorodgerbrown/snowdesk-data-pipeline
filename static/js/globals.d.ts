@@ -236,6 +236,37 @@ interface Window {
   pwaRouteLiftsCore: any;
   /** static/js/route_drawing_core.js — the route layers every map draws. */
   pwaRouteDrawingCore: any;
+  /** static/js/basemap_style_core.js — which basemap a reader gets, and whether it drew anything. */
+  pwaBasemapStyleCore: {
+    STORAGE_KEY: string;
+    resolveBasemap(
+      storedKey: string | null,
+      catalogue: Record<string, string> | null,
+      defaultKey: string | null,
+    ): { key: string; url: string } | null;
+    resolveStyle(key: string, url: string): string | Promise<object>;
+    drewNothing(features: Array<any> | null, ourSourceIds: string[] | null): boolean;
+  };
+  /** static/js/trip_map.js — the trip page's map; the members a checked file reads (SNOW-1717). */
+  pwaTripMapCore: {
+    fitBoundsFor(bounds: unknown): [[number, number], [number, number]] | null;
+    routeSourceData(payload: any): { type: string; features: any[] };
+    readBasemaps(doc?: Document): Record<string, string> | null;
+    resolveBasemapFor(container: Element, doc?: Document): { key: string; url: string } | null;
+  };
+  /** static/js/suunto_older_route_core.js — "Import old trips"' one open map (SNOW-1717). */
+  pwaSuuntoOlderRouteCore: {
+    OPEN_EVENT: string;
+    create(options: {
+      strings: { routeLoading: string; routeFailed: string; mapFailed: string };
+      defaultBasemapKey: string;
+    }): {
+      toggle(button: HTMLElement): void;
+      accepts(slot: unknown): boolean;
+      swapped(slot: unknown): Promise<void>;
+      failed(button: unknown): void;
+    };
+  };
   /** static/js/meeting_place_core.js — a meeting point placed against its route. */
   pwaMeetingPlaceCore: any;
   /** static/js/alerts_optin_core.js — can this device take a bulletin alert (SNOW-1325). */
@@ -732,6 +763,9 @@ declare const htmx: {
   process(element: Element): void;
   swap(target: Element | string, content: string, swapSpec: { swapStyle: string; ignoreTitle?: boolean }): void;
 };
+
+/** MapLibre GL (static/js/maplibre-gl.min.js), a classic script; untyped here. */
+declare const maplibregl: any;
 
 /**
  * The service worker and several modules publish via `self` rather than

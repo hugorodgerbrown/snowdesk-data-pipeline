@@ -175,7 +175,7 @@ Context expected:
 {# to my routes and an Add to per same-day trip — into the slot below.      #}
 <template id="route-tour-confirmation-template">
     <div data-sheet-fit class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto py-4 text-center">
-        <div class="text-4xl text-status-low-text" aria-hidden="true">✓</div>
+        <div class="text-4xl text-status-success-text" aria-hidden="true">✓</div>
         <p class="text-base font-medium text-text-1">{% trans "Trip saved!" %}</p>
         <p class="text-sm text-text-2" data-route-tour-notice data-testid="route-tour-notice">
             {% trans "Your file has times, so it is a trip on the day you skied." %}
@@ -201,7 +201,7 @@ Context expected:
     {# overflowing the bounded sheet.                                       #}
     {# SNOW-1486: a confirmation fits its content (`data-sheet-fit`).    #}
     <div data-sheet-fit class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto py-4 text-center">
-        <div class="text-4xl text-status-low-text" aria-hidden="true">✓</div>
+        <div class="text-4xl text-status-success-text" aria-hidden="true">✓</div>
         <p class="text-base font-medium text-text-1">{% trans "Route saved!" %}</p>
         <p class="text-sm text-text-2">
             {% trans "Your route has been added to the map." %}
