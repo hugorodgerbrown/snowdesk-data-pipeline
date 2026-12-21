@@ -132,6 +132,8 @@
     'rename-failed': 'Could not rename this pin — please try again.',
     'delete-failed': 'Could not delete this pin — please try again.',
     notDownloaded: "This day isn't downloaded for offline use.",
+    unreachable: "Couldn't load this.",
+    retry: 'Try again',
     'location-title': 'Your location',
     'location-offline': 'The bulletin and weather need a connection.',
     'location-saved': 'Saved as a pin.',
@@ -201,7 +203,7 @@
    * @param {string} [note] SNOW-1313: "this day isn't downloaded".
    * @returns {void}
    */
-  const paintLines = (title, line, note) => {
+  const paintLines = (title, line, note, retry = false) => {
     const wrap = document.createElement('div');
     wrap.setAttribute('data-sheet-peek', '');
     wrap.className = 'px-2';
@@ -218,9 +220,17 @@
     if (note) {
       const n = document.createElement('p');
       n.className = 'mt-2 text-sm text-text-2';
-      n.setAttribute('data-testid', 'place-sheet-not-downloaded');
+      n.setAttribute('data-testid', retry ? 'place-sheet-unreachable' : 'place-sheet-not-downloaded');
       n.textContent = note;
       wrap.appendChild(n);
+    }
+    if (retry) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mt-2 text-sm font-semibold text-text-1 underline';
+      button.setAttribute('data-sheet-retry', '');
+      button.textContent = STRINGS.retry;
+      wrap.appendChild(button);
     }
     sheet.replaceChildren(wrap);
   };
@@ -390,11 +400,21 @@
       .catch((err) => {
         settled();
         if (!ask.isCurrent() || !controller.isOpen() || playback.isAbort(err)) return;
+        // Online, a failure is the server's or the route's — a slow answer
+        // the worker cut at its budget, or a 5xx — never a missing download:
+        // the sheet says it could not load and offers a retry (21 Dec 2026).
+        const notDownloaded = !!(err && err.notDownloaded);
+        const unreachable = !notDownloaded
+          && !(typeof navigator !== 'undefined' && navigator.onLine === false);
         // Offline, a saved pin still has what the map holds for it: its name
         // and when it was saved, both on the feature the map holds.
         if (current && current.kind === 'favourite') {
           const saved = window.snowdeskMapFormat?.relativeTime?.(current.createdAt || '') || '';
-          const note = err && err.notDownloaded ? STRINGS.notDownloaded : '';
+          if (unreachable) {
+            paintLines(current.name || '', saved, STRINGS.unreachable, true);
+            return;
+          }
+          const note = notDownloaded ? STRINGS.notDownloaded : '';
           paintLines(current.name || '', saved || (note ? '' : STRINGS.failed), note);
           return;
         }
@@ -407,11 +427,15 @@
         // SNOW-1318: a resort's sheet is kept by a download for each day it
         // took; a day it did not take says so, under the resort's name.
         // SNOW-1608: a listed place keeps its name offline.
+        if (unreachable && current && (current.kind === 'place' || current.kind === 'resort')) {
+          paintLines(current.name || '', '', STRINGS.unreachable, true);
+          return;
+        }
         if (current && current.kind === 'place') {
           paintLines(current.name || '', STRINGS.failed);
           return;
         }
-        if (current && current.kind === 'resort' && err && err.notDownloaded) {
+        if (current && current.kind === 'resort' && notDownloaded) {
           paintLines(current.name || '', '', STRINGS.notDownloaded);
           return;
         }
@@ -671,6 +695,18 @@
 
   sheet.addEventListener('click', (ev) => {
     const target = /** @type {HTMLElement} */ (ev.target);
+
+    // The "Try again" under a sheet that could not load online.
+    if (target.closest?.('[data-sheet-retry]')) {
+      ev.preventDefault();
+      // During playback the retry waits for the stop, as every other read does.
+      if (playback.isPlaying()) {
+        pendingRefresh = true;
+        return;
+      }
+      load();
+      return;
+    }
 
     const suggestToggle = /** @type {?HTMLElement} */ (target.closest?.('[data-suggest-toggle]'));
     if (suggestToggle) {

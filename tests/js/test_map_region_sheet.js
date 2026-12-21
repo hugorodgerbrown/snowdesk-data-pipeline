@@ -59,6 +59,8 @@ document.body.innerHTML = `
     <span data-string="loading">Loading region details…</span>
     <span data-string="failed">Region details are unavailable offline.</span>
     <span data-string="notDownloaded">This day isn't downloaded for offline use.</span>
+    <span data-string="unreachable">Couldn't load this.</span>
+    <span data-string="retry">Try again</span>
     <span data-string="share-copied">Copied.</span>
     <span data-string="share-failed">Could not share this region.</span>
   </template>
@@ -228,6 +230,7 @@ describe('opening', () => {
   });
 
   it('says so when the region cannot be fetched, under the peek it keeps', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     fetchMock.mockImplementation(() => Promise.reject(new Error('offline')));
     const sheet = await boot();
     select('CH-4115', 'tap', { region_name: 'Martigny-Verbier' });
@@ -260,7 +263,9 @@ describe("a day the device didn't download (SNOW-1312)", () => {
     expect(sheet.querySelector('[data-sheet-peek]')).not.toBeNull();
   });
 
-  it('keeps the general line for any other failure', async () => {
+  it("says it couldn't load, online, for any other failure, and offers a retry (21 Dec 2026)", async () => {
+    // The worker's 504 after its budget ran out on a slow server: no
+    // offline-miss header, and the device is online.
     fetchMock.mockImplementation(() =>
       Promise.resolve({ ok: false, status: 504, headers: new Headers(), text: () => Promise.resolve('') }),
     );
@@ -268,8 +273,27 @@ describe("a day the device didn't download (SNOW-1312)", () => {
     select('CH-4115', 'tap', { region_name: 'Martigny-Verbier' });
     await settle();
 
-    expect(sheet.textContent).toContain('Region details are unavailable offline.');
+    expect(sheet.textContent).toContain("Couldn't load this.");
     expect(sheet.textContent).not.toContain("isn't downloaded");
+    expect(sheet.textContent).not.toContain('unavailable offline');
+    expect(sheet.textContent).toContain('Martigny-Verbier');
+
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, text: () => Promise.resolve(BODY) }));
+    sheet.querySelector('[data-sheet-retry]').click();
+    await settle();
+    expect(sheet.querySelector('[data-sheet-retry]')).toBeNull();
+    expect(sheet.textContent).not.toContain("Couldn't load this.");
+  });
+
+  it('keeps the offline line for a failure with no network', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
+    const sheet = await boot();
+    select('CH-4115', 'tap', { region_name: 'Martigny-Verbier' });
+    await settle();
+
+    expect(sheet.textContent).toContain('Region details are unavailable offline.');
+    expect(sheet.querySelector('[data-sheet-retry]')).toBeNull();
   });
 });
 
@@ -429,7 +453,7 @@ describe('from one region to the next (Hugo, 27 Oct 2026)', () => {
     await settle();
     expect(sheet.textContent).not.toContain('Old problems');
     expect(sheet.querySelector('[data-region-sheet-slot="name"]').textContent).toBe("Val d'Hérens");
-    expect(sheet.textContent).toContain('unavailable offline');
+    expect(sheet.textContent).toContain("Couldn't load this.");
   });
 });
 
@@ -710,6 +734,23 @@ describe('during playback', () => {
     fetchMock.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
     }));
+
+  it('holds a Try again pressed during playback until the stop (21 Dec 2026)', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({ ok: false, status: 504, headers: new Headers(), text: () => Promise.resolve('') }),
+    );
+    select('CH-4115', 'tap');
+    await settle();
+    const retry = sheet.querySelector('[data-sheet-retry]');
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, text: () => Promise.resolve(BODY) }));
+    announceState(true);
+    retry.click();
+    await settle();
+    expect(fetchMock).not.toHaveBeenCalled();
+    announceState(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 
   it('fetches nothing for a hundred frames, then once for the last day', async () => {
     select('CH-4115', 'tap');

@@ -5038,6 +5038,37 @@ describe("the map's region sheet is read offline on its day (SNOW-1312)", () => 
     }
   });
 
+  it('answers a budget expiry online with no saved copy without the offline-miss header (21 Dec 2026)', async () => {
+    // A slow server: the fetch never settles until the worker aborts it.
+    const fetchSpy = hangingFetch();
+    const sw = loadSw({ caches: makeCaches(), fetch: fetchSpy });
+    // fake-indexeddb runs on real timers: hydrate before faking the clock.
+    await settleHydration(sw);
+    vi.useFakeTimers();
+    try {
+      const pending = sw._publicPartialNetworkFirst(sheetRequest(KEY));
+      for (let i = 0; i < 20 && fetchSpy.mock.calls.length === 0; i += 1) await Promise.resolve();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(sw.SHELL_FETCH_BUDGET_MS + 1);
+      const response = await pending;
+
+      expect(response.status).toBe(504);
+      expect(response.headers.get('X-SW-Offline-Miss')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still answers a refused fetch with no saved copy with the offline-miss 504', async () => {
+    const sw = loadSw({ caches: makeCaches(), fetch: async () => { throw new TypeError('Failed to fetch'); } });
+    await settleHydration(sw);
+
+    const response = await sw._publicPartialNetworkFirst(sheetRequest(KEY));
+
+    expect(response.status).toBe(504);
+    expect(response.headers.get('X-SW-Offline-Miss')).toBe('1');
+  });
+
   it('keeps an ok sheet fetched online under its key, and never a 400 or 404', async () => {
     const caches = makeCaches();
     let answer = () => fragment('<p>live</p>');
