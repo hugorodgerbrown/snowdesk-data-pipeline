@@ -242,6 +242,19 @@ paints a literal the class restates it.
             aria-hidden="true"
         ></span>{% trans "Lift" %}
     </div>
+    {# SNOW-1723: the band behind the line, by the ground it crosses that day. #}
+    <div class="map-legend-row" {% if now %}data-legend-item="route-risk-elevated"{% endif %}>
+        <span
+            class="map-legend-line map-legend-line--route-risk-elevated"
+            aria-hidden="true"
+        ></span>{% trans "Crosses elevated risk" %}
+    </div>
+    <div class="map-legend-row" {% if now %}data-legend-item="route-risk-high"{% endif %}>
+        <span
+            class="map-legend-line map-legend-line--route-risk-high"
+            aria-hidden="true"
+        ></span>{% trans "Crosses high risk" %}
+    </div>
     <div class="map-legend-row" {% if now %}data-legend-item="route-transition"{% endif %}>
         <span class="map-legend-mark map-legend-mark--transition" aria-hidden="true">1</span>{% trans "Transition" %}
     </div>

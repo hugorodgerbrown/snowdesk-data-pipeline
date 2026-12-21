@@ -3993,6 +3993,8 @@
         endpoints: 'route-endpoints',
         // SNOW-994: a recorded route's lift rides, over its legs.
         lifts: 'route-lifts',
+        // SNOW-1723: the day's risk marks, under the line.
+        risk: ROUTE_RISK_SOURCE_ID,
       },
       visible: overlayState.routes,
       textFont: overlayTextFont,
@@ -4003,6 +4005,7 @@
     });
     map.addSource('routes-slopes', { type: 'geojson', data: routeSlopesFor(geojson) });
     map.addSource('route-lifts', { type: 'geojson', data: routeLiftsFor(geojson) });
+    map.addSource(ROUTE_RISK_SOURCE_ID, { type: 'geojson', data: routeRiskFor(geojson) });
     const lineLayerDefs = drawing.lineLayers(drawingOptions);
     for (const layer of lineLayerDefs) map.addLayer(layer);
     // SNOW-1019: the route cursor on the map — the cursor index as a dot
@@ -4045,6 +4048,7 @@
     routeLayerDefs = lineLayerDefs.concat(markLayerDefs).map(
       (layer) => ({ id: layer.id, type: layer.type, paint: { ...(layer.paint || {}) } }),
     );
+    refreshRouteRisk();
     // A basemap swap re-installs these with their own opacities: the
     // selection is painted over them again.
     paintRouteSelection();
@@ -6191,6 +6195,8 @@
    * @property {Array} rings Its lng/lat rings.
    * @property {Array<number>} bbox Its lng/lat box.
    * @property {Function} classify Its bulletin's classifier.
+   * @property {?Function} rate Its bulletin's SLABS rater (slabs_core.js
+   *   `raterFor`), or null where the model gives no answer that day.
    */
 
   /**
@@ -6447,8 +6453,10 @@
   const readBulletinTerrainDay = (raw) => {
     const day = BULLETIN_TERRAIN_CORE.normaliseDay(raw);
     const classifiers = new Map();
+    const raters = new Map();
     for (const [id, rules] of day.bulletins) {
       classifiers.set(id, BULLETIN_TERRAIN_CORE.createClassifier(rules, day.zones.get(id)));
+      raters.set(id, self.pwaSlabsCore.raterFor(day.zones.get(id)));
     }
     const regions = [];
     // SNOW-1195: how many regions the day's bulletins cover at all, before
@@ -6462,20 +6470,30 @@
       const rings = BULLETIN_TERRAIN_CORE.ringsOf(feature.geometry);
       const bbox = BULLETIN_TERRAIN_CORE.ringsBBox(rings);
       if (!bbox) continue;
-      regions.push({ regionId, featureId: feature.id, rings, bbox, classify: classifiers.get(bulletinId) });
+      regions.push({
+        regionId,
+        featureId: feature.id,
+        rings,
+        bbox,
+        classify: classifiers.get(bulletinId),
+        rate: raters.get(bulletinId) || null,
+      });
     }
     return { date: day.date, hash: BULLETIN_TERRAIN_CORE.dayHash(day), regions, issued };
   };
 
   /**
-   * Fetch the day the map shows, if the layer shows and holds another day.
+   * Fetch the day the map shows, if the layer shows or a saved route wants
+   * its risk marks, and another day is held.
    * A failed fetch paints nothing and leaves every danger fill in place;
    * the next day or toggle tries again.
    *
    * @returns {void}
    */
   const refreshBulletinTerrainDay = () => {
-    if (!bulletinTerrainShown()) return;
+    // SNOW-1723: a saved route's risk marks need the day too, whether or not
+    // the slopes are drawn. One fetch serves both.
+    if (!bulletinTerrainShown() && !routeRiskShown()) return;
     const date = currentDisplayedDate;
     if (!date) {
       setBulletinTerrainDay(null);
@@ -6514,6 +6532,7 @@
       source.setTiles([BULLETIN_TERRAIN_CORE.protocolTileUrl(day ? day.hash : 'none')]);
     }
     syncBulletinTerrainFill();
+    syncRouteRisk();
     map.triggerRepaint();
     // SNOW-1195: the row says when the day has no bulletin to paint by, so
     // it has to hear that the day moved.
@@ -6533,8 +6552,96 @@
       map.setLayoutProperty(BULLETIN_TERRAIN_LAYER_ID, 'visibility', shown ? 'visible' : 'none');
     }
     syncBulletinTerrainFill();
+    syncRouteRisk();
     refreshBulletinTerrainDay();
   };
+
+  // ---- a saved route's risk marks (SNOW-1723) ----
+  //
+  // Where a saved route crosses ground the SLABS model rates elevated or
+  // high on the day shown, the line and its profile are marked
+  // (route_risk_core.js). The day is the one above; the marks do not follow
+  // the "Sync with map terrain" row, only Conditions, which holds the day.
+  const ROUTE_RISK_SOURCE_ID = 'routes-risk';
+  // The class per segment of each marked route, by uuid.
+  let routeRiskClasses = new Map();
+  let routeRiskKey = '[]';
+
+  /**
+   * Whether any saved route on the map can carry marks. A pending share has
+   * no uuid and carries none.
+   *
+   * @returns {boolean}
+   */
+  const routeRiskShown = () =>
+    PROBLEM_TERRAIN_ENABLED && !modeSuppressed('problem_terrain')
+    && ((routesGeojsonCache && routesGeojsonCache.features) || []).some(
+      (f) => f && f.properties && f.properties.uuid && f.properties.slope,
+    );
+
+  /**
+   * The marked stretches for a routes payload, from the classes last rated.
+   *
+   * @param {?object} geojson The routes FeatureCollection.
+   * @returns {{type: string, features: Array<object>}}
+   */
+  const routeRiskFor = (geojson) => {
+    const core = self.pwaRouteRiskCore;
+    if (!core) return { type: 'FeatureCollection', features: [] };
+    return core.riskCollection(geojson, (uuid) => routeRiskClasses.get(uuid) || []);
+  };
+
+  /**
+   * Rate every saved route against the day held, redraw the marks, and tell
+   * the open profile when any changed. With no day held there are none, so a
+   * day change or a failed fetch leaves no other day's marks up.
+   *
+   * @returns {void}
+   */
+  const syncRouteRisk = () => {
+    const core = self.pwaRouteRiskCore;
+    if (!core) return;
+    const next = new Map();
+    if (bulletinTerrainDay && routeRiskShown()) {
+      const raterAt = core.regionIndex(bulletinTerrainDay.regions);
+      for (const feature of routesGeojsonCache.features) {
+        const uuid = feature && feature.properties && feature.properties.uuid;
+        if (!uuid) continue;
+        const classes = core.classesOf(feature, raterAt);
+        if (classes.some(Boolean)) next.set(String(uuid), classes);
+      }
+    }
+    routeRiskClasses = next;
+    map.getSource(ROUTE_RISK_SOURCE_ID)?.setData(routeRiskFor(routesGeojsonCache));
+    const key = JSON.stringify([...next]);
+    if (key === routeRiskKey) return;
+    routeRiskKey = key;
+    document.dispatchEvent(new CustomEvent('snowdesk:route-risk-changed'));
+  };
+
+  /**
+   * The saved routes landed or changed: rate them, and fetch the day if no
+   * one has. Until the regions are on the map there is nothing to rate
+   * against, and syncBulletinTerrain runs once they are.
+   *
+   * @returns {void}
+   */
+  const refreshRouteRisk = () => {
+    if (!BULLETIN_TERRAIN_ELIGIBLE || !map.getSource('regions')) return;
+    syncRouteRisk();
+    refreshBulletinTerrainDay();
+  };
+
+  // Read by the route panel's profile (route_rail.js), which redraws on
+  // snowdesk:route-risk-changed.
+  window.pwaRouteRisk = Object.freeze({
+    /**
+     * @param {?string} uuid A saved route's.
+     * @returns {Array<?string>} 'elevated', 'high' or null per segment; empty
+     *   for a route with no marks.
+     */
+    classesFor: (uuid) => routeRiskClasses.get(String(uuid)) || [],
+  });
 
   /**
    * Switching on below the layer's zoom would draw nothing, so take the
@@ -6560,13 +6667,15 @@
       if ((map.getZoom() >= bulletinTerrainFrom()) !== bulletinTerrainAtZoom) syncBulletinTerrainFill();
     });
 
-    // currentDisplayedDate is updated by an earlier listener (registration
-    // order), so it is the new day by the time this runs.
-    document.addEventListener('snowdesk:date-changed', () => {
+    // The day comes off the event: the listener that moves
+    // currentDisplayedDate is registered after this one, so here it is still
+    // the old day. It is the new one by the time the timer fires.
+    document.addEventListener('snowdesk:date-changed', (e) => {
+      const next = (e.detail && e.detail.date) || null;
       // Drop the old day at once: until the new one arrives — or for good,
       // if its fetch fails — the map must not paint one day's choropleth
       // with another day's problem terrain.
-      if (bulletinTerrainDay && bulletinTerrainDay.date !== currentDisplayedDate) {
+      if (bulletinTerrainDay && bulletinTerrainDay.date !== next) {
         setBulletinTerrainDay(null);
       }
       clearTimeout(bulletinTerrainDayTimer);
@@ -8942,9 +9051,9 @@
         window.pwaMapOverlayCache?.putOverlay(key, data);
         if (key === 'routes') {
           routesGeojsonCache = data;
-          // SIX sources, not one: the lines, the derived start/finish
-          // points, the legs, the slope-class segments, the transitions
-          // and the lift rides (see installRoutesLayer).
+          // SEVEN sources, not one: the lines, the derived start/finish
+          // points, the legs, the slope-class segments, the transitions,
+          // the lift rides and the risk marks (see installRoutesLayer).
           // Refreshing only the first would leave a deleted route's flag
           // standing on the map, its legs drawn along a track that is no
           // longer there, and its marks on ground nothing is drawn across.
@@ -8954,6 +9063,7 @@
           map.getSource('routes-slopes')?.setData(routeSlopesFor(data));
           map.getSource('route-transitions')?.setData(routeTransitionsFor(data));
           map.getSource('route-lifts')?.setData(routeLiftsFor(data));
+          refreshRouteRisk();
           // An upload is the one way the key's condition changes with no
           // visibility event behind it: the overlay was already on and
           // already drawn, and the route that just landed is the first

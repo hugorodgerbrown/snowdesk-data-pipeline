@@ -3620,6 +3620,17 @@ html[data-route-drawing] #map-slopes-notice {
    the route between two station rings. */
 .map-legend-line--route-lift { --legend-line: var(--color-route-lift); --legend-line-width: 2px; }
 
+/* SNOW-1723: the risk marks, the band route_drawing_core.js draws behind the
+   line, high wider than elevated, with the line down its middle. */
+.map-legend-line--route-risk-elevated,
+.map-legend-line--route-risk-high {
+    background:
+        linear-gradient(var(--color-route-rail-climb), var(--color-route-rail-climb)) center / 100% 2px no-repeat,
+        linear-gradient(var(--legend-line), var(--legend-line)) center / 100% var(--legend-line-width) no-repeat;
+}
+.map-legend-line--route-risk-elevated { --legend-line: var(--color-slabs-elevated); --legend-line-width: 6px; }
+.map-legend-line--route-risk-high     { --legend-line: var(--color-slabs-high); --legend-line-width: 9px; }
+
 /* SNOW-78: legend pin matches the on-map resort circle paint — neutral
  * dark fill with a thin white stroke so it reads against any basemap or
  * EAWS rating fill. Smaller than the rating swatches so the pin looks

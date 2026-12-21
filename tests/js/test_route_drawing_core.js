@@ -10,6 +10,8 @@
  * groups — stays in tests/js/test_map_route_leg_layers.js.
  */
 
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import '../../static/js/route_markers_core.js';
@@ -97,6 +99,34 @@ describe('lineLayers', () => {
     expect(stations.filter).toEqual(['==', ['get', 'role'], 'station']);
     expect(stations.paint['circle-stroke-color']).toBe('#0d9488');
     expect(layers.some((layer) => layer.type === 'symbol')).toBe(false);
+  });
+
+  it('draws the risk marks first, under every casing, when asked (SNOW-1723)', () => {
+    const opts = options();
+    opts.sources = { ...opts.sources, risk: 'p-risk' };
+    const layers = core.lineLayers(opts);
+    expect(layers.map((layer) => layer.id).slice(0, 2)).toEqual(['p-risk', 'p-line-casing']);
+    expect(layers.slice(1)).toEqual(core.lineLayers(options()));
+    const css = readFileSync('src/css/main.css', 'utf-8');
+    const token = (name) => css.match(new RegExp(`--color-slabs-${name}: (#[0-9a-f]{6})`))[1];
+    expect(layers[0].paint['line-color'])
+      .toEqual(['case', ['==', ['get', 'risk'], 'high'], token('high'), token('elevated')]);
+    // High is wider at every stop, so the pair does not rest on hue alone.
+    const width = layers[0].paint['line-width'];
+    for (let i = 4; i < width.length; i += 2) expect(width[i][2]).toBeGreaterThan(width[i][3]);
+  });
+
+  it('adds no risk layer for a map without a risk source', () => {
+    expect(core.lineLayers(options()).some((layer) => layer.id === 'p-risk')).toBe(false);
+  });
+
+  it('keeps the selected route\'s marks and dims every other\'s (SNOW-1723)', () => {
+    const opts = options();
+    opts.sources = { ...opts.sources, risk: 'p-risk' };
+    const [mark] = core.lineLayers(opts);
+    expect(core.selectionPaint([mark], { uuid: 'r-1' })).toEqual([[
+      'p-risk', 'line-opacity', ['case', ['==', ['get', 'uuid'], 'r-1'], 1, core.SELECTION_FADE],
+    ]]);
   });
 
   it('adds no lift layer for a map without a lifts source', () => {

@@ -41,6 +41,7 @@ import '../../static/js/elevation_profile_core.js';
 import '../../static/js/slope_classes_core.js';
 import '../../static/js/route_slope_core.js';
 import '../../static/js/route_rail_core.js';
+import '../../static/js/route_risk_core.js';
 import '../../static/js/route_profile.js';
 // SNOW-1450: routeShare3dUrl, for a Share in the 3D view.
 import '../../static/js/map_3d_core.js';
@@ -1603,5 +1604,51 @@ describe('the link row (SNOW-1568)', () => {
 
     expect(link().hidden).toBe(true);
     expect(document.getElementById('route-rail-eyebrow').textContent).toBe('Route · Uploaded');
+  });
+});
+
+describe('the day\'s risk marks (SNOW-1723)', () => {
+  let classes = [];
+  const bands = () => Array.from(rail.querySelectorAll('.route-rail-risk')).map((el) => el.dataset.risk);
+
+  beforeEach(() => {
+    classes = new Array(24).fill(null).fill('high', 2, 5).fill('elevated', 5, 9);
+    window.pwaRouteRisk = { classesFor: (uuid) => (uuid === UUID ? classes : []) };
+  });
+  afterEach(() => { delete window.pwaRouteRisk; });
+
+  it('draws the open route\'s, and leaves its figures as they were: no total', () => {
+    window.pwaRouteRail.open(feature());
+    expect(bands()).toEqual(['high', 'elevated']);
+    const marked = [meta.textContent, rail.textContent];
+    window.pwaRouteRail.close();
+    classes = [];
+    window.pwaRouteRail.open(feature());
+    expect(bands()).toEqual([]);
+    expect([meta.textContent, rail.textContent]).toEqual(marked);
+  });
+
+  it('redraws when the day changes, and keeps the placed point', () => {
+    layOutLane();
+    window.pwaRouteRail.open(feature());
+    window.pwaRouteRail.cursor().setIndex(7);
+    const x = lane.querySelector('[data-route-rail-cursor]').getAttribute('x1');
+    classes = new Array(24).fill(null).fill('elevated', 0, 3);
+    document.dispatchEvent(new CustomEvent('snowdesk:route-risk-changed'));
+    expect(bands()).toEqual(['elevated']);
+    expect(lane.querySelector('[data-route-rail-cursor]').getAttribute('x1')).toBe(x);
+    expect(readout.hidden).toBe(false);
+    expect(window.pwaRouteRail.cursor().state().index).toBe(7);
+  });
+
+  it('draws none for a pending share, for classes of another line, or once closed', () => {
+    window.pwaRouteRail.open(feature({ uuid: undefined, token: 'abc', pending: true }));
+    expect(bands()).toEqual([]);
+    classes = ['high'];
+    window.pwaRouteRail.open(feature());
+    expect(bands()).toEqual([]);
+    window.pwaRouteRail.close();
+    document.dispatchEvent(new CustomEvent('snowdesk:route-risk-changed'));
+    expect(rail.hidden).toBe(true);
   });
 });

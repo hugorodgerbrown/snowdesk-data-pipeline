@@ -55,7 +55,9 @@
  *   sourceIds(prefix)          — the five source ids `install` adds
  *   sourceData(collection)     — the five sources' data
  *   lineLayers(options)        — the line layers, bottom to top; the lift
- *                                rides' last, when `sources.lifts` is set
+ *                                rides' last, when `sources.lifts` is set,
+ *                                and the risk marks first, under the
+ *                                casings, when `sources.risk` is
  *   markLayers(options)        — the marker layers, bottom to top
  *   ensureMarkerImages(map)    — registers the start dot and finish flag
  *   styleTextFont(style)       — a font stack the style declares
@@ -114,6 +116,10 @@
   /** A lift ride's line and station ring (SNOW-994), mirroring `--color-route-lift`. */
   const LIFT_COLOUR = '#0d9488';
 
+  /** The risk marks' two colours, mirroring `--color-slabs-elevated` / `-high`. */
+  const RISK_ELEVATED_COLOUR = '#c2570c';
+  const RISK_HIGH_COLOUR = '#9b0f4f';
+
   /** A transition marker's ring, so it reads over either leg colour. */
   const TRANSITION_RING_COLOUR = '#ffffff';
 
@@ -135,6 +141,9 @@
    * @property {string} endpoints The start and finish points.
    * @property {string} [lifts] A recorded route's lift rides and their
    *   stations (SNOW-994); its layers are added only when it is named.
+   * @property {string} [risk] The stretches over elevated or high-risk
+   *   ground on the day (SNOW-1723); its layer is added only when it is
+   *   named.
    *
    * @typedef {object} LayerOptions
    * @property {string} prefix Every layer id starts with it.
@@ -440,7 +449,39 @@
       });
     }
     if (s.lifts) layers.push(...liftLayers(options));
+    if (s.risk) layers.unshift(riskLayer(options));
     return layers;
+  }
+
+  /**
+   * The risk marks (SNOW-1723): a band behind the line wherever it crosses
+   * ground the SLABS model rates elevated or high that day, in the colour the
+   * map paints that ground. High is wider as well, so the two do not rest on
+   * hue alone. Under every casing: the line keeps its legs and its slope
+   * classes, and the band shows either side of it. Added only for a caller
+   * that names a `risk` source, which is the map page's saved routes; the
+   * features are route_risk_core.js's `riskCollection`.
+   *
+   * @param {LayerOptions} options
+   * @returns {Object<string, any>}
+   */
+  function riskLayer(options) {
+    /** @param {number} elevated @param {number} high */
+    const width = (elevated, high) => ['case', ['==', ['get', 'risk'], 'high'], high, elevated];
+    return {
+      id: options.prefix + '-risk',
+      type: 'line',
+      source: /** @type {string} */ (options.sources.risk),
+      // Butt caps: a round one would run on over ground of another class.
+      layout: layoutFor(options, { 'line-cap': 'butt', 'line-join': 'round' }),
+      paint: {
+        'line-color': ['case', ['==', ['get', 'risk'], 'high'], RISK_HIGH_COLOUR, RISK_ELEVATED_COLOUR],
+        'line-width': [
+          'interpolate', ['linear'], ['zoom'],
+          6, width(5, 6.5), 12, width(10, 14), 16, width(16, 22),
+        ],
+      },
+    };
   }
 
   /**
@@ -644,9 +685,9 @@
     if (map.getSource(sources.route)) return sources;
     ensureMarkerImages(map);
     const data = sourceData(collection);
-    // The five sources `sourceIds` names; `lifts` is optional and added by
-    // map.js's own install, never here (SNOW-994).
-    for (const key of /** @type {Array<Exclude<keyof SourceIds, 'lifts'>>} */ (Object.keys(sources))) {
+    // The five sources `sourceIds` names; `lifts` and `risk` are optional
+    // and added by map.js's own install, never here (SNOW-994, SNOW-1723).
+    for (const key of /** @type {Array<Exclude<keyof SourceIds, 'lifts'|'risk'>>} */ (Object.keys(sources))) {
       map.addSource(sources[key], { type: 'geojson', data: data[key] });
     }
     const layerOptions = {

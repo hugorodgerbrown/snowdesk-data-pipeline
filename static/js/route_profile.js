@@ -25,7 +25,7 @@
  * Publishes (frozen `window.pwaRouteProfile`):
  *
  *   mount(root, strings) → view, or null when `root` holds no lane
- *     view.draw(profile, legs, sampleCount, spanM, name, lifts?, stops?)
+ *     view.draw(profile, legs, sampleCount, spanM, name, lifts?, stops?, risk?)
  *                  — draw the lane for one route: a `readProfile` result,
  *                    its wire legs, N (the segments the legs index; 0 for
  *                    the outline alone), the route's length for the
@@ -33,7 +33,10 @@
  *                    rides (SNOW-994), a teal band each, with the
  *                    partial's "Lift" key shown only when there is one,
  *                    and its stops (SNOW-1537), a pause mark each on the
- *                    outline, cloned from the partial's template
+ *                    outline, cloned from the partial's template; and,
+ *                    given `risk` (SNOW-1723), a band behind the outline
+ *                    on each stretch over elevated or high-risk ground,
+ *                    `{from, to, risk}` in segment indices, with its key
  *     view.stopAt(clientX, clientY, tolerancePx)
  *                  — the stop whose pause mark a press is within
  *                    `tolerancePx` of, or null (SNOW-1537)
@@ -192,6 +195,10 @@
     var readoutEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-readout]'));
     // SNOW-994: the "Lift" key, shown only while a ride is drawn.
     var liftKeyEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-profile-lift-key]'));
+    // SNOW-1723: one key per risk class, shown while a stretch of it is drawn.
+    var riskKeyEls = /** @type {Array<HTMLElement>} */ (
+      Array.from(root.querySelectorAll('[data-route-profile-risk-key]'))
+    );
     var dotEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-dot]'));
     var elevationEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-elevation]'));
     var distanceEl = /** @type {HTMLElement|null} */ (root.querySelector('[data-route-rail-distance]'));
@@ -226,8 +233,10 @@
      *   teal over the leg fills; none when omitted.
      * @param {Array} [stops] The route's stops (SNOW-1537), a pause mark
      *   each; none when omitted.
+     * @param {Array<{from: number, to: number, risk: string}>} [risk] The
+     *   day's marked stretches (SNOW-1723); none when omitted.
      */
-    function draw(nextProfile, legs, nextSampleCount, nextSpanM, name, lifts, stops) {
+    function draw(nextProfile, legs, nextSampleCount, nextSpanM, name, lifts, stops, risk) {
       var core = self.pwaRouteRailCore;
       var box = core.BOX;
       profile = nextProfile;
@@ -251,6 +260,8 @@
           'data-climbing': fill.climbing ? 'true' : 'false',
         }));
       });
+
+      drawRisk(risk || []);
 
       if (paths.outline) {
         lane.appendChild(svgEl('path', {
@@ -311,6 +322,35 @@
         label.style.left = (fraction * 100).toFixed(3) + '%';
         label.textContent = tick.label;
         ticksEl.appendChild(label);
+      });
+    }
+
+    /**
+     * Draw the day's risk marks (SNOW-1723): a band behind the outline on
+     * each stretch, in the colour the map paints that ground, and the key to
+     * each class drawn. Butt ends, so a band stops where its ground does.
+     *
+     * @param {Array<{from: number, to: number, risk: string}>} stretches
+     */
+    function drawRisk(stretches) {
+      var core = self.pwaRouteRailCore;
+      /** @type {Object<string, boolean>} */
+      var drawn = {};
+      stretches.forEach(function (stretch) {
+        var line = core.liftPaths ? core.liftPaths(profile, [stretch], sampleCount, core.BOX)[0] : null;
+        if (!line || !line.outline) return;
+        drawn[stretch.risk] = true;
+        lane.appendChild(svgEl('path', {
+          d: line.outline,
+          class: 'route-rail-risk',
+          'data-risk': stretch.risk,
+          'stroke-linejoin': 'round',
+          'vector-effect': 'non-scaling-stroke',
+          'pointer-events': 'none',
+        }));
+      });
+      riskKeyEls.forEach(function (el) {
+        el.hidden = !drawn[el.getAttribute('data-route-profile-risk-key') || ''];
       });
     }
 

@@ -38,6 +38,8 @@ Context:
                    the panel's.
     lift_key : bool, optional — render the "Lift" key visible, for the
                component library, which runs no JS (SNOW-994).
+    risk_key : bool, optional — render the two risk keys visible, likewise
+               (SNOW-1723).
     pause_marks : list, optional — pause marks to render in place, each
                ``{"left": percent, "top": percent}``, for the component
                library (SNOW-1537).
@@ -85,4 +87,22 @@ Context:
             aria-hidden="true"
         ></span>{% trans "Lift" context "a ski lift ridden on a route" %}
     </p>
+    {# SNOW-1723: the keys to the bands behind the outline, each shown by #}
+    {# route_profile.js only while a stretch of its class is drawn.       #}
+    <div class="flex flex-wrap gap-x-3 text-meta text-text-3">
+        <p
+            data-route-profile-risk-key="elevated"
+            {% if not risk_key %}hidden{% endif %}
+            class="mt-1 flex items-center gap-1.5"
+        >
+            <span class="h-1.5 w-3 rounded-sm bg-slabs-elevated" aria-hidden="true"></span>{% trans "Elevated risk" %}
+        </p>
+        <p
+            data-route-profile-risk-key="high"
+            {% if not risk_key %}hidden{% endif %}
+            class="mt-1 flex items-center gap-1.5"
+        >
+            <span class="h-2.5 w-3 rounded-sm bg-slabs-high" aria-hidden="true"></span>{% trans "High risk" %}
+        </p>
+    </div>
 </div>

@@ -266,6 +266,7 @@ const OVERLAY_LAYERS = Object.freeze({
     'routes-leg-casing', 'routes-leg-climb', 'routes-leg-descent',
     'routes-slope-line', 'routes-slope-unknown',
     'routes-lift', 'routes-lift-stations',
+    'routes-risk',
     'routes-transitions', 'routes-transition-labels',
     'routes-cursor-segment-casing',
     'routes-cursor-segment-halo',
