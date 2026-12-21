@@ -606,6 +606,13 @@ CHIP_VARIANTS: tuple[dict[str, Any], ...] = (
             "variant": "time",
         },
     },
+    {
+        "caption": "variant=fact — a measurement, with its unit as written",
+        "context": {
+            "text": "443 m above critical height",
+            "variant": "fact",
+        },
+    },
 )
 
 

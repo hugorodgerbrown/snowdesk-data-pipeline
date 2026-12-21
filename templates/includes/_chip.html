@@ -23,6 +23,9 @@ Context:
                   "strong"     inverted: ``bg-text-1`` with ``text-card`` copy,
                                for the one chip in a list that is news (the
                                since strip's "New"). For use on ``bg-card``.
+                  "fact"       the neutral fill with the copy as written, not in
+                               capitals, for a chip that states a measurement:
+                               "443 m" must not read "443 M" (SNOW-1721).
   data_testid — optional data-testid attribute value.
 
 The dry/wet ``type-dry`` / ``type-wet`` variants were removed in SNOW-727:
@@ -37,6 +40,11 @@ category, so the pill was a fourth telling of it.
 {% elif variant == "time" %}
     <span
         class="font-mono text-pill uppercase bg-transparent text-text-2 border border-border-strong px-2.5 py-[5px] rounded-pill shrink-0"
+        {% if data_testid %}data-testid="{{ data_testid }}"{% endif %}
+    >{{ text }}</span>
+{% elif variant == "fact" %}
+    <span
+        class="font-mono text-pill bg-tag text-text-3 border border-border px-2.5 py-[5px] rounded-pill shrink-0"
         {% if data_testid %}data-testid="{{ data_testid }}"{% endif %}
     >{{ text }}</span>
 {% else %}

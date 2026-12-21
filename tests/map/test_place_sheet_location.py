@@ -25,6 +25,7 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.ingest.public import CoreZone, derived_of
+from apps.map.place_sheet import _risk_multiple
 from apps.map.your_location import GROUND_DEVICE, GROUND_TERRAIN, Ground
 from apps.regions.models import MicroRegion
 from tests.factories import (
@@ -312,6 +313,29 @@ class TestRisk:
         reminder = "Accidents happen on slight ground too." in text
         assert reminder is (cls == "slight")
         assert "A planning starting point, not a verdict." in text
+
+    @pytest.mark.parametrize(
+        ("risk", "words"),
+        [
+            (0.0999, "Less than 0.1× average risk"),
+            (0.1, "About 0.1× average risk"),
+            (0.949, "About 0.9× average risk"),
+            (0.95, "About average risk"),
+            (1.49, "About average risk"),
+            (1.5, "About 2× average risk"),
+            (2.52, "About 3× average risk"),
+            (6.73, "About 7× average risk"),
+        ],
+    )
+    def test_the_multiple_is_rounded(self, risk: float, words: str) -> None:
+        """Whole from 1.5 up, one decimal under the average, no finer."""
+        assert _risk_multiple(risk) == words
+
+    def test_the_facts_keep_their_units_case(self, client: Client) -> None:
+        """A metre is "m": the facts are not set in capitals."""
+        content = _get(client, region=_rated_region(ZONE)).content.decode()
+        block = content[content.index('data-testid="location-risk-facts"') :]
+        assert "uppercase" not in block[: block.index("</div>")]
 
     def test_the_class_is_the_maps_own(self, client: Client) -> None:
         """The shared rule on the same inputs, over the painted range."""

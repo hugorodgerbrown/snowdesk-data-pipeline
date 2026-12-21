@@ -32,7 +32,7 @@ Context:
     </div>
     <div class="flex flex-wrap gap-1.5" data-testid="location-risk-facts">
         {% for fact in risk.facts %}
-            {% include "includes/_chip.html" with text=fact variant="" data_testid="location-risk-fact" only %}
+            {% include "includes/_chip.html" with text=fact variant="fact" data_testid="location-risk-fact" only %}
         {% endfor %}
     </div>
     <p class="text-meta text-text-3">
