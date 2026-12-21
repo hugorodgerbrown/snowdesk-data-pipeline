@@ -606,6 +606,13 @@ CHIP_VARIANTS: tuple[dict[str, Any], ...] = (
             "variant": "time",
         },
     },
+    {
+        "caption": "variant=fact — a measurement, with its unit as written",
+        "context": {
+            "text": "443 m above critical height",
+            "variant": "fact",
+        },
+    },
 )
 
 
@@ -5460,6 +5467,60 @@ MAP_LAYER_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "The map as drawn, every slider at its default — staff only",
         "context": {"static": True},
+    },
+)
+
+
+# ── Place sheet risk explainer (SNOW-1721) ──────────────────────────────────
+
+PLACE_SHEET_RISK_EXPLAINER_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "High — the crimson the map paints",
+        "context": {
+            "risk": {
+                "cls": "high",
+                "title": "High risk",
+                "multiple": "About 7× average risk",
+                "facts": [
+                    "35–40° slope",
+                    "Danger level 3",
+                    "210 m above critical height",
+                    "NE, critical direction",
+                ],
+            }
+        },
+    },
+    {
+        "caption": "Elevated — outside the critical directions",
+        "context": {
+            "risk": {
+                "cls": "elevated",
+                "title": "Elevated risk",
+                "multiple": "About 4× average risk",
+                "facts": [
+                    "35–40° slope",
+                    "Danger level 3",
+                    "960 m above critical height",
+                    "S, not a critical direction",
+                ],
+            }
+        },
+    },
+    {
+        "caption": "Slight — clear on the map, so no swatch, and a reminder",
+        "context": {
+            "risk": {
+                "cls": "slight",
+                "title": "Slight risk",
+                "multiple": "Less than 0.1× average risk",
+                "facts": [
+                    "30–35° slope",
+                    "Danger level 2−",
+                    "300 m below critical height",
+                    "W, not a critical direction",
+                ],
+            }
+        },
     },
 )
 

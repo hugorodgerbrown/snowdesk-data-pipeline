@@ -5,8 +5,9 @@ on the locate-me dot opens (SNOW-1395, ``place_sheet.location_sheet_partial``).
 Covers the guards (HTMX only, a coordinate required, a malformed date), the
 no-store policy (the fix is never kept), the title as the ground under the
 fix and its fallbacks (the device's altitude, the region's name, the
-coordinate), the bulletin card, the problem-terrain row shown only when the
-fix stands in a decided rule on steep ground, and the save star's two shapes.
+coordinate), the bulletin card, the SLABS model's explanation of the map's
+colour (SNOW-1721), the problem-terrain row that stands in for it where the
+model is not used, and the save star's two shapes.
 
 The ground reading and the region lookup are patched: the terrain tileset is
 remote and the regions' geometry is fixture data the tests do not load.
@@ -14,6 +15,7 @@ remote and the regions' geometry is fixture data the tests do not load.
 
 from __future__ import annotations
 
+import html
 import re
 from typing import Any
 from unittest import mock
@@ -22,6 +24,8 @@ import pytest
 from django.test import Client
 from django.urls import reverse
 
+from apps.ingest.public import CoreZone, derived_of
+from apps.map.place_sheet import _risk_multiple
 from apps.map.your_location import GROUND_DEVICE, GROUND_TERRAIN, Ground
 from apps.regions.models import MicroRegion
 from tests.factories import (
@@ -30,6 +34,7 @@ from tests.factories import (
     UserFactory,
 )
 from tests.public.test_resort_detail import _todays_bulletin
+from track.slabs import ground_class
 
 # A fix NE of Verbier, on the ground the tests below describe.
 LAT, LON = 46.0905, 7.2737
@@ -61,10 +66,26 @@ def _get(
         return client.get(_url(**query), HTTP_HX_REQUEST="true")
 
 
-def _rated_region() -> MicroRegion:
-    """A region with today's bulletin (a wind slab, N–E, 2,200 m+) and its rating."""
+ZONE: CoreZone = {
+    "level": 3.0,
+    "aspects": [0, 1, 2],
+    "elevation": 2200,
+    "above": True,
+    "source": "bulletin",
+}
+
+
+def _rated_region(zone: CoreZone | None = None) -> MicroRegion:
+    """A region with today's bulletin (a wind slab, N–E, 2,200 m+) and its rating.
+
+    ``zone`` is the bulletin's stored core zone. With none, the map paints the
+    region by its problems, as it does every region outside Switzerland.
+    """
     region = MicroRegionFactory.create(name="Martigny-Verbier")
-    _todays_bulletin(region)
+    bulletin = _todays_bulletin(region)
+    derived = {**derived_of(bulletin.render_model), "core_zone": zone}
+    bulletin.render_model = {**bulletin.render_model, "derived": derived}
+    bulletin.save()
     RegionDayRatingFactory.create(region=region, max_rating="considerable")
     return region
 
@@ -245,6 +266,176 @@ class TestBulletin:
         ) as annotate:
             _get(client, region=_rated_region())
         assert annotate.call_args.args[1] == 2410
+
+
+def _ground(height: int, octant: str | None, band: int | None) -> Ground:
+    """Ground the terrain model read."""
+    return Ground(
+        height_m=height, octant=octant, slope_band=band, source=GROUND_TERRAIN
+    )
+
+
+def _facts(content: str) -> list[str]:
+    """The facts the risk block lists, in order."""
+    return [
+        " ".join(html.unescape(fact).split())
+        for fact in re.findall(
+            r'data-testid="location-risk-fact"\s*>(.*?)</span>', content, re.S
+        )
+    ]
+
+
+@pytest.mark.django_db
+class TestRisk:
+    """SNOW-1721: why the map paints Swiss ground the colour it does."""
+
+    @pytest.mark.parametrize(
+        ("ground", "cls", "title", "multiple"),
+        [
+            (_ground(3160, "NE", 7), "high", "High risk", "About 14× average"),
+            (_ground(3160, "S", 7), "elevated", "Elevated risk", "About 4× average"),
+            (_ground(3160, "NE", 5), "slight", "Slight risk", "About 0.9× average"),
+            (_ground(2410, "NE", 6), "slight", "Slight risk", "About 2× average"),
+            (_ground(700, "S", 2), "slight", "Slight risk", "Less than 0.1× average"),
+        ],
+    )
+    def test_names_the_class_and_the_multiple(
+        self, client: Client, ground: Ground, cls: str, title: str, multiple: str
+    ) -> None:
+        content = _get(client, ground=ground, region=_rated_region(ZONE))
+        text = content.content.decode()
+        assert f'data-risk-class="{cls}"' in text
+        assert title in text
+        assert multiple in text
+        assert "In problem terrain" not in text
+        # Only what the map paints has its colour here.
+        assert (f"--terrain-slabs-{cls}" in text) is (cls != "slight")
+        reminder = "Accidents happen on slight ground too." in text
+        assert reminder is (cls == "slight")
+        assert "A planning starting point, not a verdict." in text
+
+    @pytest.mark.parametrize(
+        ("risk", "words"),
+        [
+            (0.0999, "Less than 0.1× average risk"),
+            (0.1, "About 0.1× average risk"),
+            (0.949, "About 0.9× average risk"),
+            (0.95, "About average risk"),
+            (1.49, "About average risk"),
+            (1.5, "About 2× average risk"),
+            (2.52, "About 3× average risk"),
+            (6.73, "About 7× average risk"),
+        ],
+    )
+    def test_the_multiple_is_rounded(self, risk: float, words: str) -> None:
+        """Whole from 1.5 up, one decimal under the average, no finer."""
+        assert _risk_multiple(risk) == words
+
+    def test_the_facts_keep_their_units_case(self, client: Client) -> None:
+        """A metre is "m": the facts are not set in capitals."""
+        content = _get(client, region=_rated_region(ZONE)).content.decode()
+        block = content[content.index('data-testid="location-risk-facts"') :]
+        assert "uppercase" not in block[: block.index("</div>")]
+
+    def test_the_class_is_the_maps_own(self, client: Client) -> None:
+        """The shared rule on the same inputs, over the painted range."""
+        region = _rated_region(ZONE)
+        for height, octant, band in [
+            (1700, "NE", 6),
+            (2100, "NE", 7),
+            (2300, "S", 8),
+            (2700, "N", 6),
+        ]:
+            ground = _ground(height, octant, band)
+            rated = ground_class(ZONE, height, ground.octant_index, band)
+            assert rated is not None
+            content = _get(client, ground=ground, region=region).content.decode()
+            assert f'data-risk-class="{rated.cls}"' in content
+
+    def test_four_facts(self, client: Client) -> None:
+        zone: CoreZone = {**ZONE, "level": 2.333}
+        content = _get(client, region=_rated_region(zone)).content.decode()
+        assert _facts(content) == [
+            "30–35° slope",
+            "Danger level 2+",
+            "210 m above critical height",
+            "NE, critical direction",
+        ]
+
+    @pytest.mark.parametrize(
+        ("level", "label"), [(1.667, "2−"), (2.0, "2"), (2.333, "2+"), (1.0, "1")]
+    )
+    def test_the_level_is_written_as_slf_does(
+        self, client: Client, level: float, label: str
+    ) -> None:
+        zone: CoreZone = {**ZONE, "level": level}
+        content = _get(client, region=_rated_region(zone)).content.decode()
+        assert _facts(content)[1] == f"Danger level {label}"
+
+    @pytest.mark.parametrize(
+        ("above", "height", "fact"),
+        [
+            (True, 1000, "1,200 m below critical height"),
+            (True, 2200, "At critical height"),
+            (False, 1900, "300 m below critical height, inside"),
+            (False, 2410, "210 m above critical height, outside"),
+        ],
+    )
+    def test_the_height_fact(
+        self, client: Client, above: bool, height: int, fact: str
+    ) -> None:
+        zone: CoreZone = {**ZONE, "above": above}
+        content = _get(
+            client, ground=_ground(height, "NE", 6), region=_rated_region(zone)
+        ).content.decode()
+        assert _facts(content)[2] == fact
+
+    @pytest.mark.parametrize(
+        ("aspects", "fact"),
+        [
+            ([0, 1, 2], "S, not a critical direction"),
+            ([], "S, every direction critical"),
+        ],
+    )
+    def test_the_direction_fact(
+        self, client: Client, aspects: list[int], fact: str
+    ) -> None:
+        zone: CoreZone = {**ZONE, "aspects": aspects}
+        content = _get(
+            client, ground=_ground(2410, "S", 6), region=_rated_region(zone)
+        ).content.decode()
+        assert _facts(content)[3] == fact
+
+    @pytest.mark.parametrize("zone", [None, {**ZONE, "level": 3.667}])
+    def test_where_the_model_is_not_used_the_warning_stays(
+        self, client: Client, zone: CoreZone | None
+    ) -> None:
+        """No core zone (all ground outside Switzerland too), and 4− up."""
+        content = _get(client, region=_rated_region(zone)).content.decode()
+        assert 'data-testid="location-risk"' not in content
+        assert 'data-testid="location-in-terrain"' in content
+
+    @pytest.mark.parametrize(
+        "ground",
+        [
+            _ground(2410, None, 0),
+            Ground(height_m=2410, octant=None, slope_band=None, source=GROUND_DEVICE),
+            Ground(height_m=None, octant=None, slope_band=None, source=None),
+        ],
+    )
+    def test_ground_it_cannot_rate_says_nothing(
+        self, client: Client, ground: Ground
+    ) -> None:
+        """Level ground, a device's height alone, and nothing at all."""
+        content = _get(
+            client, ground=ground, region=_rated_region(ZONE)
+        ).content.decode()
+        assert 'data-testid="location-risk"' not in content
+        assert 'data-testid="location-in-terrain"' not in content
+
+    def test_no_bulletin_says_nothing(self, client: Client) -> None:
+        content = _get(client, region=MicroRegionFactory.create()).content.decode()
+        assert 'data-testid="location-risk"' not in content
 
 
 @pytest.mark.django_db

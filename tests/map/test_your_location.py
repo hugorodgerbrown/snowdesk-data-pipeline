@@ -68,6 +68,15 @@ class TestReadGround:
         assert ground.octant is None
         assert ground.slope_band == 0
 
+    @pytest.mark.parametrize(
+        ("angle", "band"), [(29.999, 5), (30.0, 6), (34.999, 6), (35.0, 7)]
+    )
+    def test_a_slope_on_a_boundary_takes_the_upper_band(
+        self, angle: float, band: int
+    ) -> None:
+        """As the terrain-class tiles do, so the sheet and the map agree."""
+        assert _read(_known(2410.0), angle=angle).slope_band == band
+
     def test_off_the_model_the_device_height_alone(self) -> None:
         ground = _read(_unknown(), device=980.6)
         assert ground == Ground(

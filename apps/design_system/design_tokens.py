@@ -102,6 +102,7 @@ from apps.design_system._component_fixtures import (
     PANEL_ADD_BUTTON_VARIANTS,
     PLACE_LINK_ROW_VARIANTS,
     PLACE_PIN_VARIANTS,
+    PLACE_SHEET_RISK_EXPLAINER_VARIANTS,
     PLACE_STATUS_LADDER_VARIANTS,
     PLACES_VARIANTS,
     POINT_CARD_VARIANTS,
@@ -2022,6 +2023,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         panel_layout="stack",
     ),
     FoundationCategory(
+        slug="place-sheet-risk-explainer",
+        label="Place sheet risk explainer",
+        description=(
+            "Why the map paints a Swiss slope the colour it does (SNOW-1721): "
+            "the SLABS model's class, roughly how many times the average risk "
+            "that is, and the four facts behind it as one wrapping row of "
+            "chips. The last row of the 'Your location' sheet's bulletin card. "
+            "Slight ground is clear on the map, so it has no swatch, and it "
+            "says that accidents happen there too."
+        ),
+        kind="components",
+        partial="public/partials/_place_sheet_risk_explainer.html",
+        variants=PLACE_SHEET_RISK_EXPLAINER_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
         slug="button",
         label="Button",
         description=(
@@ -2826,12 +2843,14 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="chip",
         label="Chip",
         description=(
-            "Mono uppercase pill chip. Two variants: the default filled "
-            "pill, which carries an opaque bg-tag and is the one to use "
+            "Mono pill chip, in capitals but for one variant. The default filled "
+            "pill carries an opaque bg-tag and is the one to use "
             "inside a hazard bar (the EAWS tint takes no dark-mode "
             "override, so a transparent chip there drops to ~2:1); and "
             "the 'time' ghost pill, for the Day Risk Profile rows, which "
-            "sit on bg-card. The dry/wet type variants were removed in "
+            "sit on bg-card. 'fact' is the filled pill with its copy as "
+            "written, so a unit keeps its case ('443 m', SNOW-1721). The "
+            "dry/wet type variants were removed in "
             "SNOW-727 — the problem card's title bar already names the "
             "category."
         ),

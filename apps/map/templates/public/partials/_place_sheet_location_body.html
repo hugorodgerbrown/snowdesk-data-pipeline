@@ -5,14 +5,18 @@ public/partials/_place_sheet_location_body.html — under the peek row of the
 day's borrowed weather, and at FULL the problems against the fix's height.
 
 The bulletin card is the resort body's (``_place_link_row.html`` with the
-region's level, opening the region), with ONE addition: a warning row inside
-it when the fix stands in that day's problem terrain — the same test the
-map's problem-terrain layer paints with (``apps.ingest.public.problems_at``).
-When it does not, the card says nothing more: no "below", no "outside", no
-"cannot tell" (Hugo, 3 Nov 2026: alert when inside, ignore the rest).
+region's level, opening the region), with ONE addition. Swiss ground the SLABS
+model rates gets the class the map paints and the four facts behind it, slight
+ground included (SNOW-1721). Any other region gets a warning row when the fix
+stands in that day's problem terrain, by the test the map paints it with
+(``apps.ingest.public.problems_at``), and nothing more when it does not: no
+"below", no "outside", no "cannot tell" (Hugo, 3 Nov 2026: alert when inside,
+ignore the rest).
 
 Context (from ``place_sheet.location_sheet_partial``):
   region, day_rating, level_label, bulletin_url — the region and its day.
+  risk            — the SLABS model's answer for the fix
+                    (``place_sheet._risk_explanation``), or None.
   in_terrain      — one line per problem the fix stands in ("Wind slab ·
                     NE · 2,200 m+"), highest rating first, or [].
   section_day, another_day — the day the dated eyebrows name.

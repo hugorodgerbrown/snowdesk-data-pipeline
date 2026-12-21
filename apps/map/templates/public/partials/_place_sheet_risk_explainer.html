@@ -1,0 +1,44 @@
+{% load i18n %}
+{% comment %}
+public/partials/_place_sheet_risk_explainer.html — why the map paints a Swiss
+slope the colour it does, on the "Your location" sheet (SNOW-1721).
+
+The last row of the region's bulletin card (_place_sheet_region.html), in
+place of "In problem terrain". The class comes from the rule the map paints
+with (``track.slabs.ground_class``), so the two agree. Slight ground is not
+painted, so it has no swatch.
+
+Context:
+  risk — ``cls`` ("slight", "elevated" or "high"), ``title``, ``multiple``
+         ("About 3× average risk") and ``facts``, the four facts in words.
+{% endcomment %}
+<div
+    class="space-y-2 border-t border-border px-4 py-3"
+    role="note"
+    data-testid="location-risk"
+    data-risk-class="{{ risk.cls }}"
+>
+    <div>
+        <p class="flex items-center gap-2 font-semibold text-text-1">
+            {% if risk.cls != "slight" %}
+                <span
+                    class="map-legend-swatch map-legend-swatch--terrain-slabs-{{ risk.cls }}"
+                    aria-hidden="true"
+                ></span>
+            {% endif %}
+            {{ risk.title }}
+        </p>
+        <p class="text-sm text-text-2">{{ risk.multiple }}</p>
+    </div>
+    <div class="flex flex-wrap gap-1.5" data-testid="location-risk-facts">
+        {% for fact in risk.facts %}
+            {% include "includes/_chip.html" with text=fact variant="fact" data_testid="location-risk-fact" only %}
+        {% endfor %}
+    </div>
+    <p class="text-meta text-text-3">
+        {% if risk.cls == "slight" %}
+            {% translate "Accidents happen on slight ground too." %}
+        {% endif %}
+        {% translate "A planning starting point, not a verdict." %}
+    </p>
+</div>
