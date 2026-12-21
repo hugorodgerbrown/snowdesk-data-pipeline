@@ -30,6 +30,15 @@ SNOW-1670, "Import old trips":
   _connection_to_import passes a null-trip row only when chosen;
   queue_chosen runs one thread inline and enqueues each key otherwise.
 
+SNOW-1717, workout_line (a route to look at before choosing):
+  returns the drawing: geometry, legs and bounds, and no slope;
+  a FIT with no track is an answer, cached like a drawing; an unreadable
+    FIT and a Suunto failure raise, and the next call downloads again;
+  two readers of one key each download and get their own;
+  a 429 opens the breaker, an outage does not, and an open breaker raises
+    without a call; a refused sign-in raises SuuntoAuthExpired;
+  no ledger row and no trip is written.
+
 valid_signature, workout_from and the activity list:
   the signature is lower-case hex HMAC-SHA256 of the body; a non-ASCII
     one is refused, not an error;
@@ -70,6 +79,7 @@ from apps.suunto.workout_import import (
     queue_import,
     valid_signature,
     workout_from,
+    workout_line,
 )
 from apps.trips.models import Trip
 from tests.factories import TripFactory
@@ -761,3 +771,113 @@ class TestQueueChosen:
 
         assert task_.enqueue.call_count == 2
         close.assert_called_once()
+
+
+@pytest.mark.django_db
+class TestWorkoutLine:
+    """One workout's route, looked at before it is chosen (SNOW-1717)."""
+
+    def test_returns_the_drawing_and_writes_nothing(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        # Up for three points, then down for three.
+        points = [
+            (7.0, 46.0 + index * 0.01, 1000.0 + ele, index * 1200)
+            for index, ele in enumerate([0, 300, 600, 900, 600, 300, 0])
+        ]
+        client.export_fit.return_value = fit_activity(points, start=_START)
+
+        line = workout_line(connection, "wk-1")
+
+        assert line.has_track
+        assert line.geometry[0] == pytest.approx([7.0, 46.0, 1000.0], abs=1e-5)
+        assert {len(point) for point in line.geometry} == {3}
+        assert [leg["climbing"] for leg in line.legs] == [True, False]
+        assert line.legs[-1]["point_to"] == len(line.geometry) - 1
+        assert line.bounds == pytest.approx([7.0, 46.0, 7.0, 46.06], abs=1e-5)
+        client.export_fit.assert_called_once_with("live", "wk-1")
+        assert not SuuntoImportedWorkout.objects.exists()
+        assert not Trip.objects.exists()
+
+    def test_a_second_look_is_served_from_the_cache(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        first = workout_line(connection, "wk-1")
+        assert workout_line(connection, "wk-1") == first
+        client.export_fit.assert_called_once()
+
+    def test_a_cached_drawing_is_answered_with_the_breaker_open(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        first = workout_line(connection, "wk-1")
+        back_off(workout_import.SUUNTO, 60)
+        assert workout_line(connection, "wk-1") == first
+
+    def test_no_track_is_an_answer_and_is_cached(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        client.export_fit.return_value = fit_activity([], no_position=True)
+
+        assert not workout_line(connection, "wk-1").has_track
+        assert not workout_line(connection, "wk-1").has_track
+
+        client.export_fit.assert_called_once()
+        assert not SuuntoImportedWorkout.objects.exists()
+
+    def test_an_unreadable_fit_raises_and_is_fetched_again(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        client.export_fit.return_value = _fit()[:-20]
+        with pytest.raises(SuuntoError):
+            workout_line(connection, "wk-1")
+
+        client.export_fit.return_value = _fit()
+        assert workout_line(connection, "wk-1").has_track
+        assert client.export_fit.call_count == 2
+
+    @pytest.mark.parametrize("status", [None, 503])
+    def test_an_outage_raises_keeps_the_breaker_closed_and_is_tried_again(
+        self, client: MagicMock, connection: SuuntoConnection, status: int | None
+    ) -> None:
+        client.export_fit.side_effect = SuuntoError("down", status)
+        with pytest.raises(SuuntoError):
+            workout_line(connection, "wk-1")
+        assert not backing_off(workout_import.SUUNTO)
+
+        client.export_fit.side_effect = None
+        assert workout_line(connection, "wk-1").has_track
+        assert client.export_fit.call_count == 2
+
+    def test_a_429_opens_the_breaker_and_the_next_look_calls_nothing(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        client.export_fit.side_effect = SuuntoError("slow down", 429)
+        with pytest.raises(SuuntoError):
+            workout_line(connection, "wk-1")
+        assert backing_off(workout_import.SUUNTO)
+
+        with pytest.raises(SuuntoError):
+            workout_line(connection, "wk-1")
+        client.export_fit.assert_called_once()
+
+    def test_a_refused_sign_in_raises_and_removes_the_connection(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        client.export_fit.side_effect = SuuntoAuthExpired("401", 401)
+        client.refresh.side_effect = SuuntoAuthExpired("refused", 400)
+
+        with pytest.raises(SuuntoAuthExpired):
+            workout_line(connection, "wk-1")
+        assert not SuuntoConnection.objects.filter(pk=connection.pk).exists()
+
+    def test_two_readers_of_one_key_each_get_their_own(
+        self, client: MagicMock, connection: SuuntoConnection
+    ) -> None:
+        other = SuuntoConnectionFactory.create(access="other")
+        mine = workout_line(connection, "wk-1")
+        client.export_fit.return_value = fit_activity([], no_position=True)
+
+        assert not workout_line(other, "wk-1").has_track
+
+        assert client.export_fit.call_count == 2
+        assert workout_line(connection, "wk-1") == mine

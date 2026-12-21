@@ -46,6 +46,7 @@ from apps.design_system._component_fixtures import (
     ASPECT_ELEVATION_VARIANTS,
     ASPECT_WHEEL_VARIANTS,
     ASSISTANT_EXCHANGE_VARIANTS,
+    BASEMAP_BLANK_NOTICE_VARIANTS,
     BRIEFING_COVER_VARIANTS,
     BRIEFING_PROBLEMS_VARIANTS,
     BRIEFING_SNOW_VARIANTS,
@@ -142,6 +143,7 @@ from apps.design_system._component_fixtures import (
     STATUS_PAGE_VARIANTS,
     STOP_POINT_CARD_VARIANTS,
     SUUNTO_DEVICES_ROW_VARIANTS,
+    SUUNTO_OLDER_ROUTE_VARIANTS,
     SUUNTO_OLDER_ROW_VARIANTS,
     SUUNTO_SEND_TOAST_VARIANTS,
     SWITCH_TRACK_VARIANTS,
@@ -3048,12 +3050,41 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "One Suunto workout in Import old trips (SNOW-1670), in the "
             "day-first shape of a past trip's row: the day, the figures "
             "from Suunto's list in mono, the sport in mono caps, and a tick "
-            "box; the whole row is its label. One already in Snowdesk is "
-            "muted, says ✓ In Snowdesk and cannot be ticked."
+            "box whose label fills the row up to the chevron. The chevron "
+            "(SNOW-1717) opens the workout's route on a map under the row "
+            "and ticks nothing. One already in Snowdesk is muted, says "
+            "✓ In Snowdesk and cannot be ticked; its chevron still works."
         ),
         kind="components",
         partial="suunto/partials/_older_row.html",
         variants=SUUNTO_OLDER_ROW_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="suunto-older-route",
+        label="Import old trips route",
+        description=(
+            "What opens under an Import old trips row (SNOW-1717): the "
+            "workout's route on a small map, one row at a time, or one of "
+            "the two lines shown here when there is no map to draw."
+        ),
+        kind="components",
+        partial="suunto/partials/_older_route.html",
+        variants=SUUNTO_OLDER_ROUTE_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="basemap-blank-notice",
+        label="Blank basemap notice",
+        description=(
+            "Under a small map with no basemap picker, hidden until the "
+            "reader's chosen basemap paints nothing there (SNOW-829): says "
+            "so and offers the standard map. On the trip page and, since "
+            "SNOW-1717, on an Import old trips row's map."
+        ),
+        kind="components",
+        partial="includes/_basemap_blank_notice.html",
+        variants=BASEMAP_BLANK_NOTICE_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

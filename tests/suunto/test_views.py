@@ -26,6 +26,16 @@ next window, keeps the button past an empty year and drops it at
 OLDER_FLOOR. suunto_older_import drops forged, other readers' and
 expired tokens, refuses more than 50, skips keys already in as a live
 trip, queues the rest and redirects with ?importing=n.
+
+SNOW-1717, a row's route: the page carries the basemap catalogue, the
+default's key and the map's scripts, and a chevron on every row, one
+already in Snowdesk included. suunto_older_route is 400 without HTMX or
+for a bad or expired token and 404 with either flag off; a track answers
+its payload with legs and bounds and no slope, no track "No route
+recorded", an unreadable file and a Suunto failure the error line;
+a refused sign-in or no connection answers HX-Redirect to Settings; an
+open breaker and a rate-limited request answer the error line and call
+nothing; a second look is served from the cache.
 """
 
 from __future__ import annotations
@@ -40,6 +50,7 @@ from unittest.mock import MagicMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from django.core.signing import TimestampSigner
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -47,6 +58,8 @@ from freezegun import freeze_time
 from pytest_django.fixtures import Settings
 from waffle.testutils import override_flag
 
+from apps.core.command_tasks import back_off
+from apps.suunto import workout_import
 from apps.suunto.client import SuuntoAuthExpired, SuuntoError, SuuntoTokens
 from apps.suunto.models import SuuntoConnection, SuuntoImportedWorkout
 from tests.factories import AccountFactory, RouteFactory, UserFactory
@@ -92,7 +105,7 @@ def flag_on() -> Any:
 
 @pytest.fixture
 def mock_client() -> Any:
-    """Patch the client class the views and the service build."""
+    """Patch the client class the views, the service and the import build."""
     instance = MagicMock()
     instance.authorize_url.return_value = "https://suunto.test/oauth/authorize?x=1"
     instance.exchange_code.return_value = _tokens()
@@ -100,6 +113,7 @@ def mock_client() -> Any:
     with (
         patch("apps.suunto.views.SuuntoClient", return_value=instance),
         patch("apps.suunto.services.SuuntoClient", return_value=instance),
+        patch("apps.suunto.workout_import.SuuntoClient", return_value=instance),
     ):
         yield instance
 
@@ -1267,3 +1281,229 @@ class TestOlderImport:
     def test_get_is_refused(self, client: Client) -> None:
         client.force_login(SuuntoConnectionFactory.create().user)
         assert client.get(self._url()).status_code == 405
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("both_flags", "frozen")
+class TestOlderRoute:
+    """A row's chevron: one workout's route, for the map (SNOW-1717)."""
+
+    _TRACK = fit_activity(
+        [(7.0, 46.0 + i * 0.01, 1000.0 + i * 50, i * 1200) for i in range(4)]
+    )
+
+    @pytest.fixture
+    def connection(self, client: Client) -> SuuntoConnection:
+        """A signed-in reader's connection."""
+        connection = SuuntoConnectionFactory.create()
+        client.force_login(connection.user)
+        return connection
+
+    def _get(self, client: Client, connection: SuuntoConnection, **headers: Any) -> Any:
+        """Open the workout ``wk-1`` with the token its row would carry."""
+        signer = TimestampSigner(salt=f"suunto-older:{connection.user_id}")
+        return client.get(
+            reverse("suunto:older_route"),
+            {"workout": signer.sign("wk-1")},
+            **(headers or HTMX),
+        )
+
+    def test_reverses_under_partials(self) -> None:
+        assert reverse("suunto:older_route") == "/suunto/partials/older/route/"
+
+    def test_the_page_carries_the_basemaps_and_the_map_scripts(
+        self,
+        client: Client,
+        mock_client: Any,
+        connection: SuuntoConnection,
+        settings: Settings,
+    ) -> None:
+        mock_client.list_workouts.return_value = []
+
+        body = client.get(reverse("suunto:older")).content.decode()
+
+        found = re.search(r'<script id="trip-basemaps"[^>]*>(.*?)</script>', body)
+        assert found is not None
+        assert json.loads(found.group(1)) == settings.BASEMAP_STYLES
+        assert f'data-default-basemap-key="{settings.BASEMAP}"' in body
+        assert "css/maplibre-gl.css" in body
+        for name in (
+            "maplibre-gl.min",
+            "trip_map",
+            "suunto_older_route_core",
+            "suunto_older_route",
+        ):
+            assert len(re.findall(rf"js/{name}(?:\.\w+)?\.js", body)) == 1, name
+
+    def test_every_row_has_a_chevron_that_opens_its_own_route(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        SuuntoImportedWorkoutFactory.create(user=connection.user, workout_key="wk-in")
+        mock_client.list_workouts.return_value = [
+            _listed("wk-in", datetime(2026, 12, 12, 8, tzinfo=UTC)),
+            _listed("wk-1", datetime(2026, 12, 5, 8, tzinfo=UTC)),
+        ]
+        mock_client.export_fit.return_value = self._TRACK
+
+        body = client.get(reverse("suunto:older")).content.decode()
+
+        assert body.count("✓ In Snowdesk") == 1
+        urls = re.findall(r'hx-get="(/suunto/partials/older/route/[^"]*)"', body)
+        assert len(urls) == 2
+        # TimestampSigner's own colons are escaped.
+        assert all(":" not in url for url in urls)
+        for key in ("wk-in", "wk-1"):
+            assert f'aria-controls="suunto-older-route-{key}"' in body
+            assert f'id="suunto-older-route-{key}"' in body
+        assert "suunto-older-map" in client.get(urls[0], **HTMX).content.decode()
+        assert mock_client.export_fit.call_args.args[1] == "wk-in"
+
+    def test_a_plain_request_is_400(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        assert self._get(client, connection, HTTP_ACCEPT="*/*").status_code == 400
+
+    @pytest.mark.parametrize("flag", [FLAG, IMPORT_FLAG])
+    def test_either_flag_off_is_404(
+        self, client: Client, connection: SuuntoConnection, flag: str
+    ) -> None:
+        with override_flag(flag, active=False):
+            assert self._get(client, connection).status_code == 404
+
+    @pytest.mark.parametrize("value", ["", "wk-1", "wk-1:forged:token"])
+    def test_a_bad_token_is_400(
+        self,
+        client: Client,
+        mock_client: Any,
+        connection: SuuntoConnection,
+        value: str,
+    ) -> None:
+        response = client.get(reverse("suunto:older_route"), {"workout": value}, **HTMX)
+        assert response.status_code == 400
+        mock_client.export_fit.assert_not_called()
+
+    def test_another_readers_token_is_400(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        other = SuuntoConnectionFactory.create()
+        assert self._get(client, other).status_code == 400
+        mock_client.export_fit.assert_not_called()
+
+    def test_an_expired_token_is_400(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        signer = TimestampSigner(salt=f"suunto-older:{connection.user_id}")
+        with freeze_time(_NOW - timedelta(hours=25)):
+            value = signer.sign("wk-1")
+
+        response = client.get(reverse("suunto:older_route"), {"workout": value}, **HTMX)
+
+        assert response.status_code == 400
+        mock_client.export_fit.assert_not_called()
+
+    def test_a_track_renders_its_payload(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        mock_client.export_fit.return_value = self._TRACK
+
+        response = self._get(client, connection)
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "<html" not in body
+        assert 'data-testid="suunto-older-map"' in body
+        assert re.search(r'id="suunto-older-route-blank"\s+hidden', body)
+        found = re.search(
+            r'<script id="suunto-older-route-payload"[^>]*>(.*?)</script>', body
+        )
+        assert found is not None
+        payload = json.loads(found.group(1))
+        assert payload["bounds"] == pytest.approx([7.0, 46.0, 7.0, 46.03], abs=1e-5)
+        assert len(payload["route"]["geometry"]["coordinates"]) >= 2
+        assert payload["route"]["properties"]["legs"][0]["climbing"] is True
+        assert "slope" not in payload["route"]["properties"]
+        assert not SuuntoImportedWorkout.objects.exists()
+
+    def test_no_track_says_so(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        mock_client.export_fit.return_value = fit_activity([], no_position=True)
+
+        body = self._get(client, connection).content.decode()
+
+        assert "No route recorded" in body
+        assert "suunto-older-map" not in body
+
+    @pytest.mark.parametrize(
+        "export",
+        [
+            {"return_value": b"not a FIT file"},
+            {"side_effect": SuuntoError("down", 503)},
+        ],
+        ids=["unreadable file", "Suunto failed"],
+    )
+    def test_a_failure_renders_the_error_line(
+        self,
+        client: Client,
+        mock_client: Any,
+        connection: SuuntoConnection,
+        export: dict[str, Any],
+    ) -> None:
+        mock_client.export_fit.configure_mock(**export)
+
+        response = self._get(client, connection)
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert 'data-testid="suunto-older-route-error"' in body
+        assert "Suunto didn't answer. Try again in a minute." in body
+
+    def test_a_refused_sign_in_redirects_htmx_to_settings(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        mock_client.export_fit.side_effect = SuuntoAuthExpired("401", 401)
+        mock_client.refresh.side_effect = SuuntoAuthExpired("refused", 400)
+
+        response = self._get(client, connection)
+
+        assert response.status_code == 204
+        assert response["HX-Redirect"] == f"{reverse('accounts:settings')}#devices"
+
+    def test_not_connected_redirects_htmx_to_settings(
+        self, client: Client, connection: SuuntoConnection
+    ) -> None:
+        connection.delete()
+
+        response = self._get(client, connection)
+
+        assert response.status_code == 204
+        assert response["HX-Redirect"] == f"{reverse('accounts:settings')}#devices"
+
+    def test_an_open_breaker_renders_the_error_line_and_calls_nothing(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        back_off(workout_import.SUUNTO, 60)
+
+        body = self._get(client, connection).content.decode()
+
+        assert 'data-testid="suunto-older-route-error"' in body
+        mock_client.export_fit.assert_not_called()
+
+    def test_rate_limited_renders_the_error_line_and_calls_nothing(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            body = self._get(client, connection).content.decode()
+
+        assert 'data-testid="suunto-older-route-error"' in body
+        mock_client.export_fit.assert_not_called()
+
+    def test_a_second_look_is_served_from_the_cache(
+        self, client: Client, mock_client: Any, connection: SuuntoConnection
+    ) -> None:
+        mock_client.export_fit.return_value = self._TRACK
+
+        first = self._get(client, connection).content
+        assert self._get(client, connection).content == first
+
+        mock_client.export_fit.assert_called_once()

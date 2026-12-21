@@ -23,6 +23,13 @@ in reach as "Show older" grows the list. static/js/suunto_older.js keeps
 "N chosen" and "Import N" and disables the button at 0; without it the
 button reads "Import" and still submits.
 
+A ROUTE UNDER EACH ROW (SNOW-1717). A row's chevron opens that workout's
+route on a map (suunto/partials/_older_route.html), one at a time, driven
+by static/js/suunto_older_route.js. The map is a trip page's: the basemap
+catalogue (trips/partials/_trip_basemaps.html) and the default's key on the
+form let it use the reader's own basemap, and trip_map.js is loaded for the
+helpers it exports; it draws nothing here itself.
+
 No share card: the page is one signed-in reader's own workouts.
 
 Context:
@@ -31,6 +38,8 @@ Context:
     older_since      : date — the window's start, for the empty line.
     older_until      : date — the window's end, for the empty line.
     older_next_until : int | None — "Show older"'s ?until=, epoch ms.
+    basemaps         : dict — the {key: url} basemap catalogue.
+    default_basemap_key : str — the standard map's key.
 {% endcomment %}
 
 {% block page_meta %}
@@ -39,6 +48,11 @@ Context:
     {# sharing=False: a signed-in reader's own Suunto workouts; nothing to unfurl. #}
     {% include "includes/_page_meta.html" with title=page_name|add:" · Snowdesk" description=page_description sharing=False %}
 {% endblock page_meta %}
+
+{% block extra_head %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'css/maplibre-gl.css' %}">
+{% endblock extra_head %}
 
 {% block content %}
     <main class="{% page_shell_classes %}">
@@ -53,7 +67,13 @@ Context:
                     {% trans "Suunto didn't answer. Try again in a minute." %}
                 </p>
             {% else %}
-                <form method="post" action="{% url 'suunto:older_import' %}" data-testid="suunto-older-form">
+                {% include "trips/partials/_trip_basemaps.html" %}
+                <form
+                    method="post"
+                    action="{% url 'suunto:older_import' %}"
+                    data-default-basemap-key="{{ default_basemap_key }}"
+                    data-testid="suunto-older-form"
+                >
                     {% csrf_token %}
                     <div class="flex flex-col gap-2">
                         {% include "suunto/partials/_older_months.html" %}
@@ -74,6 +94,11 @@ Context:
                     <span data-string="importN">{% blocktrans trimmed %}Import %(count)s{% endblocktrans %}</span>
                     <span data-string="import">{% trans "Import" %}</span>
                 </template>
+                <template id="suunto-older-route-strings-template">
+                    <span data-string="routeLoading">{% trans "Loading route…" %}</span>
+                    <span data-string="routeFailed">{% trans "Suunto didn't answer. Try again in a minute." %}</span>
+                    <span data-string="mapFailed">{% trans "The map couldn't be loaded." %}</span>
+                </template>
             {% endif %}
         </div>
     </main>
@@ -83,4 +108,9 @@ Context:
     {# "Show older" is an hx-get; the count and the button's label are suunto_older.js. #}
     <script defer src="{% static 'js/htmx.min.js' %}"></script>
     <script defer src="{% static 'js/suunto_older.js' %}"></script>
+    {# SNOW-1717: a row's map. trip_map.js is here for pwaTripMapCore. #}
+    {% include "includes/_map_core_scripts.html" %}
+    <script defer src="{% static 'js/trip_map.js' %}"></script>
+    <script defer src="{% static 'js/suunto_older_route_core.js' %}"></script>
+    <script defer src="{% static 'js/suunto_older_route.js' %}"></script>
 {% endblock extra_js %}

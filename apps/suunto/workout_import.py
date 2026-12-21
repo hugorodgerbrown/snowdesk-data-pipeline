@@ -27,6 +27,11 @@ Three ways in, one task:
   and its ledger gate (``has_live_import``) lets through a row whose trip
   was deleted, which ``_write_tour`` then replaces.
 
+Before ticking, the reader can look at one workout's route (SNOW-1717).
+``workout_line`` downloads that workout's FIT on the request path and
+returns its drawing, or that it has none, kept in the cache for a day. It
+reads only: no ledger row, no trip, nothing claimed.
+
 ``import_suunto_workout(connection_pk, workout_key)`` re-checks its row
 (the switch on, the ``suunto_workout_import`` flag on for the reader, the
 workout not yet in the ledger), waits its turn at Suunto
@@ -63,6 +68,7 @@ from typing import TYPE_CHECKING, Any
 
 import waffle
 from django.conf import settings
+from django.core.cache import cache
 from django.db import IntegrityError, close_old_connections
 from django.utils import timezone
 from django_tasks import task, task_backends
@@ -80,6 +86,8 @@ from apps.suunto.client import SuuntoAuthExpired, SuuntoClient, SuuntoError
 from apps.suunto.models import SuuntoConnection, SuuntoImportedWorkout
 from apps.suunto.services import with_fresh_token
 from apps.trips.services.trips import TripLimitReached, create_tour
+from track.render import build_track_render
+from track.timing import strip_time
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -121,6 +129,10 @@ OLDER_WINDOW = timedelta(days=365)
 # How far back "Import old trips" ever reads: a guard so "Show older" cannot
 # page back for ever through empty years.
 OLDER_FLOOR = datetime(2010, 1, 1, tzinfo=UTC)
+
+# How long a workout's drawing stays in the cache (SNOW-1717). A recorded
+# workout does not change, and a day outlasts one sitting with the list.
+WORKOUT_LINE_CACHE_S = 24 * 60 * 60
 
 # A workout key, as Suunto issues them; anything else is refused before it
 # reaches a URL.
@@ -169,6 +181,29 @@ class OlderWorkout:
     ascent_m: float | None
     duration_s: float | None
     in_snowdesk: bool = False
+
+
+@dataclass(frozen=True)
+class WorkoutLine:
+    """One workout's route, ready for the map (SNOW-1717).
+
+    Attributes:
+        geometry: The track, ``[[lon, lat, ele], …]``; empty for a workout
+            with no GPS track.
+        legs: Its climbs and descents, indexed into ``geometry``
+            (``track.leg_wire.wire_legs``).
+        bounds: ``[west, south, east, north]``, or empty with no track.
+
+    """
+
+    geometry: list[list[float | None]]
+    legs: list[dict[str, Any]]
+    bounds: list[float]
+
+    @property
+    def has_track(self) -> bool:
+        """Return whether the workout recorded a route."""
+        return bool(self.geometry)
 
 
 def valid_signature(body: bytes, signature: str) -> bool:
@@ -847,3 +882,103 @@ def older_workouts(
     ]
     workouts.sort(key=lambda workout: workout.started_at, reverse=True)
     return workouts
+
+
+def _line_cache_key(user_id: int, workout_key: str) -> str:
+    """Return the cache key of one reader's drawing of one workout.
+
+    Args:
+        user_id: The reader's pk, so no reader is answered another's.
+        workout_key: Suunto's key.
+
+    Returns:
+        The key.
+
+    """
+    return f"suunto:workout-line:{user_id}:{workout_key}"
+
+
+def _export_for_line(connection: SuuntoConnection, workout_key: str) -> bytes:
+    """Download a workout's FIT for a reader who is waiting for its map.
+
+    Not ``_download``, which answers None for a refused sign-in: the reader
+    is here to be sent to Settings. Only a 429 opens the breaker, since one
+    reader's failed look says too little to stop every import.
+
+    Args:
+        connection: The reader's connection.
+        workout_key: Suunto's key.
+
+    Returns:
+        The FIT bytes.
+
+    Raises:
+        SuuntoAuthExpired: The reader must connect again; the connection
+            has been deleted.
+        SuuntoError: Suunto failed.
+
+    """
+    client = SuuntoClient()
+    try:
+        return with_fresh_token(
+            connection,
+            lambda access: client.export_fit(access, workout_key),
+            client=client,
+            what="workout export",
+        )
+    except SuuntoError as exc:
+        if exc.status_code == 429:
+            back_off(SUUNTO, SUUNTO_BACK_OFF_S)
+        raise
+
+
+def workout_line(connection: SuuntoConnection, workout_key: str) -> WorkoutLine:
+    """Return one workout's route, for its map in "Import old trips" (SNOW-1717).
+
+    The drawing is the one the imported trip's page starts with: its legs,
+    before the terrain walk adds slope classes. It and the no-track answer
+    are cached for ``WORKOUT_LINE_CACHE_S``; a failure never is. Runs on
+    the request path, so it does not wait for a slot at Suunto.
+
+    Args:
+        connection: The reader's connection.
+        workout_key: Suunto's key.
+
+    Returns:
+        The line; ``has_track`` is False for a workout with no GPS track.
+
+    Raises:
+        SuuntoAuthExpired: The reader must connect again; the connection
+            has been deleted.
+        SuuntoError: Suunto failed or is being left alone, or its file
+            could not be read.
+
+    """
+    cache_key = _line_cache_key(connection.user_id, workout_key)
+    cached: WorkoutLine | None = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    if backing_off(SUUNTO):
+        raise SuuntoError("Backing off; Suunto was not called.")
+    raw = _export_for_line(connection, workout_key)
+    try:
+        parsed = parse_fit(raw)
+    except FITNoTrackError:
+        line = WorkoutLine(geometry=[], legs=[], bounds=[])
+    except FITParseError as exc:
+        logger.warning("suunto: workout %s FIT unreadable: %s", workout_key, exc)
+        raise SuuntoError("Suunto's workout file could not be read.") from exc
+    else:
+        render = build_track_render(
+            strip_time(parsed.points),
+            None,
+            ascent_m=parsed.ascent_m,
+            descent_m=parsed.descent_m,
+        )
+        line = WorkoutLine(
+            geometry=render["geometry"],
+            legs=render.get("legs", []),
+            bounds=parsed.bounds,
+        )
+    cache.set(cache_key, line, timeout=WORKOUT_LINE_CACHE_S)
+    return line
