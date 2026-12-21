@@ -4,10 +4,12 @@ apps/trips/services/exposure.py — a line's steep ground in the day's problem t
 SNOW-1512. Planning a trip through Claude lists each option with its
 **exposure**: how many metres of the line's steep ground (30° and over) fall
 inside the aspects and heights the day's bulletin gives its avalanche
-problems. It is the map's problem-terrain layer
+problems. It is the bulletin-rules half of the map's problem-terrain layer
 (``static/js/bulletin_terrain_core.js``) asked about the ground under one
-line rather than about every pixel, so the two say the same of the same
-slope:
+line rather than about every pixel. Since SNOW-1720 the map paints most
+Swiss ground by the SLABS model instead, so there the two can differ on one
+slope: these metres count what the bulletin describes, not modelled risk
+(Hugo, 21 Dec 2026).
 
 * the ground is the line's terrain record (``slope_samples``, the shape
   ``track.slope_samples`` writes): each segment's ``angle_deg`` and

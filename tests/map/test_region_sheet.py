@@ -49,6 +49,7 @@ from freezegun import freeze_time
 from apps.accounts.models import Account
 from apps.bulletins.models import RegionDayRating
 from apps.bulletins.services.render_model import RENDER_MODEL_VERSION
+from apps.ingest.public import derived_of
 from apps.regions.models import Resort
 from tests.factories import (
     BulletinFactory,
@@ -161,6 +162,28 @@ def _rated_on(region: Any, day: datetime.date) -> None:
         render_model_version=RENDER_MODEL_VERSION,
     )
     RegionBulletinFactory.create(bulletin=bulletin, region=region)
+
+
+def _give_zone(region: Any, level: float | None) -> None:
+    """Give the region's bulletin a stored core zone at ``level`` (SNOW-1719).
+
+    None is a bulletin with no zone, whose region is painted by its rules.
+    """
+    bulletin = region.bulletin_links.get().bulletin
+    derived = {**derived_of(bulletin.render_model)}
+    derived["core_zone"] = (
+        None
+        if level is None
+        else {
+            "level": level,
+            "aspects": [7, 0, 1],
+            "elevation": 2200,
+            "above": True,
+            "source": "bulletin",
+        }
+    )
+    bulletin.render_model = {**bulletin.render_model, "derived": derived}
+    bulletin.save()
 
 
 @pytest.mark.django_db
@@ -592,6 +615,7 @@ class TestProblemTerrainSwitch:
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         region = MicroRegionFactory.create()
         _rated_today(region)
+        _give_zone(region, None)
         content = _get(client, _url(region.region_id.lower())).content.decode()
         assert 'data-testid="region-sheet-terrain"' in content
         assert 'id="region-sheet-terrain-toggle"' in content
@@ -648,6 +672,7 @@ class TestProblemTerrainSwitch:
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         region = MicroRegionFactory.create()
         _rated_today(region)
+        _give_zone(region, None)
         content = _get(client, _url(region.region_id.lower())).content.decode()
         details = re.search(
             r"<details[^>]*data-region-sheet-terrain-key[^>]*>", content
@@ -662,6 +687,25 @@ class TestProblemTerrainSwitch:
         assert "map-legend-swatch--terrain-considerable" in inside
         assert "Highlighted terrain is over 30°" in _text(inside)
         assert "How to read it" in inside
+
+    @pytest.mark.parametrize(("level", "modelled"), [(3.0, True), (4.0, False)])
+    def test_the_key_and_sentence_follow_the_paint(
+        self, client: Client, settings: Any, level: float, modelled: bool
+    ) -> None:
+        """SNOW-1720: the model's pair where it rates the region, else the levels."""
+        settings.TERRAIN_CLASS_TILE_URL = _TILES
+        region = MicroRegionFactory.create()
+        _rated_today(region)
+        _give_zone(region, level)
+        sheet = _get(client, _url(region.region_id.lower())).content.decode()
+        sheet = sheet[sheet.index("data-region-sheet-terrain-key") :]
+        notice = _get(client, _key_url(region.region_id.lower())).content.decode()
+        for key in (sheet[: sheet.index("</details>")], notice):
+            assert ("map-legend-swatch--terrain-slabs-high" in key) is modelled
+            assert ("map-legend-swatch--terrain-slabs-elevated" in key) is modelled
+            assert ("map-legend-swatch--terrain-considerable" in key) is not modelled
+        assert ("a planning starting point, not a verdict" in _text(sheet)) is modelled
+        assert ("matching the aspect and elevations" in _text(sheet)) is not modelled
 
     def test_no_switch_while_the_terrain_tiles_are_unconfigured(
         self, client: Client, settings: Any
@@ -1161,6 +1205,7 @@ class TestSlopesNoticeKey:
         settings.TERRAIN_CLASS_TILE_URL = _TILES
         region = MicroRegionFactory.create()
         _rated_today(region)
+        _give_zone(region, None)
         response = _get(client, _key_url(region.region_id.lower()))
         assert response.status_code == 200
         content = response.content.decode()
@@ -1195,6 +1240,7 @@ class TestSlopesNoticeKey:
         region = MicroRegionFactory.create()
         day = timezone.localdate() - datetime.timedelta(days=3)
         _rated_on(region, day)
+        _give_zone(region, None)
         assert not _get(client, _key_url(region.region_id.lower())).content.strip()
         content = _get(
             client, _key_url(region.region_id.lower(), day.isoformat())

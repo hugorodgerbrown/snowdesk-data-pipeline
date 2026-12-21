@@ -3124,7 +3124,7 @@ def test_sync_with_map_terrain_is_on_the_bulletins_page() -> None:
     # tier already shows once (Hugo, 3 Nov 2026: "The scale is the danger
     # level - it doesn't need repeating"); only the marks off it remain.
     assert "map-legend-swatch--terrain-very_high" not in legend
-    assert "Same colours, on the slopes" in legend
+    assert "Danger colours where the model is not used" in legend
     # Steep ground no problem describes is left clear (14 Nov 2026).
     assert "map-legend-swatch--terrain-undescribed" not in legend
     assert "map-legend-swatch--terrain-nodata" in legend
@@ -3521,8 +3521,8 @@ def test_slopes_notice_renders_hidden_with_its_strings() -> None:
     text = html.unescape(" ".join(re.sub(r"<[^>]+>", " ", card).split()))
     assert "Now showing the bulletin's slopes" in text
     assert (
-        "Close in, the region colour gives way to the slopes the bulletin's "
-        "problems describe. Zoom out to see regions again."
+        "Close in, the region colour gives way to steep slopes, coloured from "
+        "the day's bulletin. Zoom out to see regions again."
     ) in text
     assert "Got it" in text
     assert "What's shown?" in text
@@ -3530,6 +3530,7 @@ def test_slopes_notice_renders_hidden_with_its_strings() -> None:
     # The fallback is the legend's whole-scale key.
     assert "data-slopes-notice-key" in card
     assert "map-legend-swatch--terrain-very_high" in card
+    assert "map-legend-swatch--terrain-slabs-high" in card
     assert "Additional steep terrain (>30°)" not in text
     assert "js/map_slopes_notice_core.js" in content
     assert "js/map_slopes_notice.js" in content

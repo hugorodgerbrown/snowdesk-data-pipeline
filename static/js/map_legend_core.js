@@ -210,9 +210,11 @@
     }
 
     const keys = {
-      // Problem slopes are painted in the danger colours and their key
-      // says so, so the scale shows while either one needs it — even with
-      // the regions' own colour faded to nothing by the opacity row.
+      // Problem slopes the SLABS model does not rate are painted in the
+      // danger colours and their key says so, so the scale shows while
+      // either one needs it — even with the regions' own colour faded to
+      // nothing by the opacity row. It stays up in a view the model rates
+      // whole: that key still names the danger colours (SNOW-1720).
       danger: (!!v.bulletins && rendered(v, 'danger').length > 0) || !!v.problemTerrain,
       problem_terrain: !!v.problemTerrain,
       community_reports: reports.length > 0,

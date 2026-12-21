@@ -1148,7 +1148,9 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
             "colour (the danger tokens — the colour is the rating), at the "
             "Bulletin opacity step. Undecided ground (a treeline band or a "
             "prose-only problem) is this flat grey; steep ground no problem "
-            "describes is left clear. Theme-invariant. Painted on "
+            "describes is left clear. Where the SLABS model rates the ground "
+            "(SNOW-1720) it takes one of the model's two classes instead, a "
+            "pair of its own. Theme-invariant. Painted on "
             "the device by static/js/bulletin_terrain_core.js, which "
             "carries these as literals; a Vitest test holds them equal."
         ),
@@ -1161,6 +1163,8 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
                 "#78716c",
                 None,
             ),
+            Token("--color-slabs-elevated", "Elevated risk", "#c2570c", None),
+            Token("--color-slabs-high", "High risk", "#9b0f4f", None),
         ),
     ),
     FoundationCategory(

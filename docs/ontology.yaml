@@ -219,6 +219,14 @@ concepts:
     not: [risk, risk level, grade, score, danger of a resort]
     align: EAWS danger level
 
+  RiskClass:
+    is: What the SLABS model rates one slope on one day — slight, elevated or high. Modelled from a Swiss bulletin's core zone and the ground; not in the bulletin.
+    code: ground_class in track/slabs.py; groundClass in static/js/slabs_core.js
+    rel: {rates: a slope on a TargetDay, from: [DangerLevel, core zone]}
+    say: [elevated risk, high risk, planning starting point]
+    not: [danger level, danger of a slope, safe, verdict]
+    note: A class is not a DangerLevel. "Risk" is right only for the model's class of one slope, never for a region or a bulletin.
+
   DayRating:
     is: A region's danger range (min, max, with AM/PM and subdivisions) for one day, taken from the selected issue.
     code: RegionDayRating (instance) ← SourceDayRating (service)

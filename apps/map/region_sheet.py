@@ -68,9 +68,9 @@ from apps.bulletins.models import Bulletin, RegionDayRating
 from apps.bulletins.services.coverage import covered_region_ids
 from apps.bulletins.services.selection import issues_for_date, select_default_pick
 from apps.core.decorators import require_htmx
-from apps.ingest.public import TerrainRule
 from apps.map.problem_terrain import (
     TERRAIN_COUNTRIES,
+    bulletin_core_zone,
     bulletin_terrain_rules,
     problem_terrain_key,
 )
@@ -96,16 +96,16 @@ PAST_DAY_MAX_AGE_S = 24 * 60 * 60
 CURRENT_DAY_MAX_AGE_S = 10 * 60
 
 
-def _problem_terrain_rules(
+def _problem_terrain_key(
     country: str, selected: Bulletin | None
-) -> list[TerrainRule] | None:
-    """Return the rules behind the sheet's problem-terrain key (SNOW-979).
+) -> dict[str, Any] | None:
+    """Return the sheet's problem-terrain key (SNOW-979).
 
     Since SNOW-1194 the switch turns on the problem-terrain layer (the
     layers menu's "Sync with map terrain" row), which paints every
     region from ``/api/problem-terrain/``; the sheet keeps the switch, and
-    these rules only decide its key — the levels this region's bulletin
-    paints today.
+    this is its key — the levels this region's bulletin paints today, or
+    the SLABS model's two classes where the model rates it (SNOW-1720).
 
     ``None`` — so the sheet draws no switch — unless the terrain-class
     tiles are configured (the terrain filter's own gate), the region is
@@ -119,14 +119,16 @@ def _problem_terrain_rules(
             one that rated the day; ``None`` on a day with none.
 
     Returns:
-        The bulletin's problems as terrain rules (possibly empty), or None.
+        The key ``problem_terrain_key`` builds, or None.
 
     """
     if selected is None:
         return None
     if not settings.TERRAIN_CLASS_TILE_URL or country not in TERRAIN_COUNTRIES:
         return None
-    return bulletin_terrain_rules(selected)
+    return problem_terrain_key(
+        bulletin_terrain_rules(selected), bulletin_core_zone(selected)
+    )
 
 
 def _sheet_pick(
@@ -242,7 +244,7 @@ def region_sheet_partial(request: HttpRequest, region_id: str) -> HttpResponse:
     )
     # SNOW-1377: every reader gets the switch wherever the tiles cover the
     # region (SNOW-1374's flag is gone).
-    terrain = _problem_terrain_rules(country, selected)
+    terrain_key = _problem_terrain_key(country, selected)
     covered = region.region_id in covered_region_ids()
     context = {
         # The bulletin page's body (SNOW-1164), from the page's own builder.
@@ -267,8 +269,8 @@ def region_sheet_partial(request: HttpRequest, region_id: str) -> HttpResponse:
         "resorts": list(Resort.objects.resorts().filter(region=region)),
         # SNOW-979: the "Sync with map terrain" switch and its key;
         # SNOW-1194 moved the rules themselves to /api/problem-terrain/.
-        "terrain_switch": terrain is not None,
-        "terrain_key": problem_terrain_key(terrain or []),
+        "terrain_switch": terrain_key is not None,
+        "terrain_key": terrain_key,
         # SNOW-1498: the sheet draws the "Alerts for this region" slot
         # above the terrain switch, so the body leaves it out; and not at
         # all where the provider publishes nothing. Only the slot, which
@@ -349,7 +351,7 @@ def slopes_notice_key_partial(request: HttpRequest, region_id: str) -> HttpRespo
     marks with this key: the region sheet's own
     (``includes/_bulletin_terrain_key.html`` with ``problem_terrain_key``),
     built from the same issue (``_sheet_pick``) and the same gate
-    (``_problem_terrain_rules``), so the card and the sheet list the same
+    (``_problem_terrain_key``), so the card and the sheet list the same
     levels.
 
     Query parameters:
@@ -391,14 +393,14 @@ def slopes_notice_key_partial(request: HttpRequest, region_id: str) -> HttpRespo
             .first()
         )
         selected, _skipped = _sheet_pick(region, target_date, day_rating)
-        rules = _problem_terrain_rules(country, selected)
-        if rules is None:
+        key = _problem_terrain_key(country, selected)
+        if key is None:
             response = HttpResponse("")
         else:
             response = render(
                 request,
                 "includes/_bulletin_terrain_key.html",
-                {"key": problem_terrain_key(rules)},
+                {"key": key},
             )
     settled = target_date < timezone.localdate()
     patch_cache_control(

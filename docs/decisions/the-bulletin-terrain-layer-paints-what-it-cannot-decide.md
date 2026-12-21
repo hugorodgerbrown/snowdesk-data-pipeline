@@ -7,6 +7,13 @@ last-reviewed: 2026-12-21
 
 # The problem-terrain layer paints what it cannot decide
 
+> **Superseded in part, 21 Dec 2026 (SNOW-1720).** A Swiss region whose
+> bulletin has a core zone and whose danger is under level 4 is painted by the
+> SLABS model
+> ([swiss-problem-terrain-is-the-slabs-model.md](swiss-problem-terrain-is-the-slabs-model.md)).
+> The four states below still paint every other region, and the layer's switch,
+> zoom, opacity and clipping are as described here.
+
 **Decision.** The layers menu has a "Sync with map terrain" row under
 Avalanche bulletins (one line since SNOW-1410: its "From zoom 12,
 Switzerland" second line repeated the page's context), and the
@@ -156,7 +163,7 @@ choropleth shows as ever (z12 until 15 Nov 2026, below).
   this layer needs only ALBINA's and Météo-France's rules, a ticket of its
   own.
 - The feed also carries `core_zones` (SNOW-1719): each SLF bulletin's danger
-  level and one core zone, for the SLABS paint. This layer does not read it.
+  level and one core zone, which the SLABS paint reads (SNOW-1720).
 - It models no runout and is not a hazard map; the help topic
   (`#help-topic-bulletin-terrain`) says so.
 - The whole map and a layers-menu control synced to the sheet's switch,

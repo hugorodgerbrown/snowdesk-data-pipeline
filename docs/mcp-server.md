@@ -561,8 +561,12 @@ once, as their route. Nobody else's route is read. Each option carries:
 * `exposure` — how many metres of its steep ground (30° and over) fall in
   the day's problem aspects and heights, from its terrain record and each
   segment's region's terrain rules
-  (`apps.trips.services.exposure`, the map classifier's precedence; see
+  (`apps.trips.services.exposure`, the map's precedence where it paints by
+  the bulletin's rules; see
   [`decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md`](decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md)).
+  Most Swiss ground on the map is rated by the SLABS model instead, so the two
+  can differ on a slope
+  ([`decisions/swiss-problem-terrain-is-the-slabs-model.md`](decisions/swiss-problem-terrain-is-the-slabs-model.md)).
   A line never sampled, or outside the terrain model (outside
   Switzerland), has `exposure: null` and an `exposure_note` saying why;
 * `forecast` — the day from the nearest public forecast point to its start
