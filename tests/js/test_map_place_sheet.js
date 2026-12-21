@@ -76,6 +76,8 @@ document.body.innerHTML = `
     <span data-string="loading">Loading place details…</span>
     <span data-string="failed">Place details are unavailable offline.</span>
     <span data-string="notDownloaded">This day isn't downloaded for offline use.</span>
+    <span data-string="unreachable">Couldn't load this.</span>
+    <span data-string="retry">Try again</span>
   </template>
 `;
 await import('../../static/js/i18n_strings.js');
@@ -106,6 +108,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('opening', () => {
@@ -282,7 +285,7 @@ describe('from one place to the next (Hugo, 27 Oct 2026)', () => {
     release({ ok: false });
     await settle();
     expect(sheet.textContent).not.toContain('Zermatt weather');
-    expect(sheet.textContent).toContain('unavailable offline');
+    expect(sheet.textContent).toContain("Couldn't load this.");
     expect(sheet.hasAttribute('data-sheet-pending')).toBe(false);
   });
 });
@@ -316,10 +319,52 @@ describe('offline', () => {
   });
 
   it('says a resort is unavailable', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     fetchMock.mockImplementation(() => Promise.reject(new Error('offline')));
     window.pwaPlaceSheet.open({ kind: 'resort', id: 'verbier' });
     await settle();
     expect(sheet.textContent).toContain('Place details are unavailable offline.');
+  });
+});
+
+describe('a slow server, online (21 Dec 2026)', () => {
+  /** The worker's 504 after its budget ran out online: no offline-miss header. */
+  const timedOut = () => Promise.resolve({
+    ok: false,
+    status: 504,
+    headers: new Headers({ 'X-SW-Cache': 'miss' }),
+    text: () => Promise.resolve(''),
+  });
+
+  it("says a resort couldn't load, under its name, never that the day isn't downloaded", async () => {
+    fetchMock.mockImplementation(timedOut);
+    window.pwaPlaceSheet.open({ kind: 'resort', id: 'st-moritz', name: 'St. Moritz' });
+    await settle();
+    expect(sheet.textContent).toContain('St. Moritz');
+    expect(sheet.querySelector('[data-testid="place-sheet-unreachable"]').textContent)
+      .toBe("Couldn't load this.");
+    expect(sheet.textContent).not.toContain("isn't downloaded");
+    expect(sheet.textContent).not.toContain('offline');
+  });
+
+  it('reads the sheet again from Try again', async () => {
+    fetchMock.mockImplementationOnce(timedOut);
+    window.pwaPlaceSheet.open({ kind: 'resort', id: 'st-moritz', name: 'St. Moritz' });
+    await settle();
+    fetchMock.mockImplementation(() => answer('<p>St. Moritz body</p>'));
+    sheet.querySelector('[data-sheet-retry]').click();
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sheet.textContent).toContain('St. Moritz body');
+  });
+
+  it("keeps a saved pin's name and saved time, and offers a retry", async () => {
+    fetchMock.mockImplementation(timedOut);
+    window.pwaPlaceSheet.open({ kind: 'favourite', id: 'abc', name: 'Lac des Vaux' });
+    await settle();
+    expect(sheet.textContent).toContain('Lac des Vaux');
+    expect(sheet.querySelector('[data-sheet-retry]')).not.toBeNull();
+    expect(sheet.textContent).not.toContain("isn't downloaded");
   });
 });
 

@@ -86,6 +86,8 @@
     loading: 'Loading region details…',
     failed: 'Region details are unavailable offline.',
     notDownloaded: "This day isn't downloaded for offline use.",
+    unreachable: "Couldn't load this.",
+    retry: 'Try again',
     'share-copied': 'Copied.',
     'share-failed': 'Could not share this region.',
   });
@@ -580,18 +582,45 @@
         if (swapped) paintPeek();
         // The peek the page painted is still true: keep it, and say below
         // it that the rest could not be fetched — or, SNOW-1312, that this
-        // day is not one the device downloaded.
-        const message = err && err.notDownloaded ? STRINGS.notDownloaded : STRINGS.failed;
-        if (!peeked) {
-          paintLine(message);
-          return;
+        // day is not one the device downloaded. Online, a failure is the
+        // server's or the route's, never a missing download: say it could
+        // not load and offer a retry (21 Dec 2026).
+        const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+        let message = STRINGS.unreachable;
+        if (err && err.notDownloaded) message = STRINGS.notDownloaded;
+        else if (offline) message = STRINGS.failed;
+        if (!peeked) paintLine(message);
+        else {
+          const p = document.createElement('p');
+          p.className = 'mt-4 px-2 text-sm text-text-2';
+          p.textContent = message;
+          sheet.appendChild(p);
         }
-        const p = document.createElement('p');
-        p.className = 'mt-4 px-2 text-sm text-text-2';
-        p.textContent = message;
-        sheet.appendChild(p);
+        if (message === STRINGS.unreachable) sheet.appendChild(retryButton());
       });
   };
+
+  /**
+   * The "Try again" under a sheet that could not load online; a click
+   * reads the sheet again (the delegated listener below).
+   *
+   * @returns {HTMLButtonElement}
+   */
+  const retryButton = () => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'mt-2 px-2 text-sm font-semibold text-text-1 underline';
+    button.setAttribute('data-sheet-retry', '');
+    button.textContent = STRINGS.retry;
+    return button;
+  };
+
+  sheet.addEventListener('click', (ev) => {
+    const retry = ev.target.closest?.('[data-sheet-retry]');
+    if (!retry || !sheet.contains(retry)) return;
+    ev.preventDefault();
+    load();
+  });
 
   /** @returns {void} */
   const close = () => {

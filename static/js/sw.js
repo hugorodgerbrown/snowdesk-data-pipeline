@@ -3068,7 +3068,12 @@ async function _boundedFetch(request, ms) {
     // gives for a blocked request, a CORS failure or a DNS miss on an
     // otherwise live connection — latching on those would take the app offline
     // while the network is fine.
-    if (timedOut) _recordReadPathTimeout();
+    if (timedOut) {
+      _recordReadPathTimeout();
+      // Marked so a caller with nothing saved can tell "the network was
+      // tried and ran out of time" from "there is no network" (a refusal).
+      if (err && typeof err === 'object') err.budgetExpired = true;
+    }
     throw err;
   } finally {
     clearTimeout(timer);
@@ -4267,6 +4272,25 @@ function _offlineMissResponse() {
 }
 
 /**
+ * What a region or place sheet gets when no copy is saved for its key.
+ *
+ * ``expired`` is true when the network WAS tried and ran out of budget: the
+ * device is online as far as anyone knows, and the server (or the route to
+ * it) was slow. That is the plain ``_synthesizedGatewayTimeout``, with no
+ * ``X-SW-Offline-Miss``, so the sheet says it could not load and offers a
+ * retry rather than "this day isn't downloaded" (21 Dec 2026: a St. Moritz
+ * sheet cut at 4,980 ms on a busy server said exactly that, online). Not
+ * tried — an offline mode, or no interface — or refused, it is
+ * ``_offlineMissResponse``.
+ *
+ * @param {boolean} expired
+ * @returns {Response}
+ */
+function _partialMissResponse(expired) {
+  return expired ? _synthesizedGatewayTimeout() : _offlineMissResponse();
+}
+
+/**
  * Network-first for the map's region sheet (SNOW-1312).
  *
  * The sheet a downloaded region opens offline. Every area download warms
@@ -4297,7 +4321,8 @@ function _offlineMissResponse() {
  * ``_publicPartialKey`` — path and ``d`` — and anything else (a 400 for a
  * bad date, a 404 for an unknown region, a 5xx) is passed through and
  * never kept. Offline, or when the fetch fails or runs out of budget, the
- * kept entry for that key is served; a miss is ``_offlineMissResponse``.
+ * kept entry for that key is served; a miss is ``_partialMissResponse``:
+ * the offline-miss 504, except after a budget expiry online.
  *
  * @param {Request} request
  * @returns {Promise<Response>}
@@ -4306,7 +4331,7 @@ async function _publicPartialNetworkFirst(request) {
   const startedAt = Date.now();
   const key = _publicPartialKey(new URL(request.url));
   const cache = await _openShellCache();
-  const fromCache = async () => {
+  const fromCache = async (expired) => {
     // `ignoreVary`: the entry is keyed on a bare url, and the sheet's own
     // request carries `HX-Request`, which a `Vary` on the answer could
     // otherwise hold against it.
@@ -4316,16 +4341,16 @@ async function _publicPartialNetworkFirst(request) {
       _debugServe(request, 'public-partial', 'shell', hit, startedAt);
       return hit;
     }
-    const miss = _offlineMissResponse();
+    const miss = _partialMissResponse(expired);
     _debugServe(request, 'public-partial', 'timeout-504', miss, startedAt);
     return miss;
   };
-  if (!(await _shouldUseNetwork())) return fromCache();
+  if (!(await _shouldUseNetwork())) return fromCache(false);
   let response;
   try {
     response = await _boundedFetch(request, SHELL_FETCH_BUDGET_MS);
-  } catch (_err) {
-    return fromCache();
+  } catch (err) {
+    return fromCache(!!(err && err.budgetExpired));
   }
   if (key && response && response.ok && response.type === 'basic' && !_isNoStore(response)) {
     cache.put(key, response.clone()).catch(() => {});
@@ -4388,7 +4413,7 @@ async function _privatePartialNetworkFirst(request) {
   const startedAt = Date.now();
   const key = _publicPartialKey(new URL(request.url));
   const cache = await _openShellCache();
-  const fromCache = async () => {
+  const fromCache = async (expired) => {
     const principal = await _signedInPrincipal();
     // `ignoreVary`, as for the region sheet: the entry is keyed on a bare
     // url and the sheet's request carries `HX-Request`.
@@ -4398,16 +4423,16 @@ async function _privatePartialNetworkFirst(request) {
       _debugServe(request, 'private-partial', 'shell', hit, startedAt);
       return hit;
     }
-    const miss = _offlineMissResponse();
+    const miss = _partialMissResponse(expired);
     _debugServe(request, 'private-partial', 'timeout-504', miss, startedAt);
     return miss;
   };
-  if (!(await _shouldUseNetwork())) return fromCache();
+  if (!(await _shouldUseNetwork())) return fromCache(false);
   let response;
   try {
     response = await _boundedFetch(request, SHELL_FETCH_BUDGET_MS);
-  } catch (_err) {
-    return fromCache();
+  } catch (err) {
+    return fromCache(!!(err && err.budgetExpired));
   }
   if (key && response && response.ok && response.type === 'basic' && !_isNoStore(response)) {
     // Cloned now, while the body is unread: the sheet consumes the
