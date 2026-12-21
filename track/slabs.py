@@ -117,6 +117,13 @@ def _number(value: object) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
+def _index(value: object, size: int) -> int | None:
+    """Return a whole number from 0 up to ``size``, or None for anything else."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if 0 <= value < size else None
+
+
 def risk_class(risk: float) -> RiskClass:
     """Return the class of a risk; each lower bound is inclusive.
 
@@ -181,6 +188,7 @@ def model_applies(zone: Mapping[str, Any] | None) -> bool:
         and _number(zone.get("elevation")) is not None
         and isinstance(zone.get("above"), bool)
         and isinstance(aspects, (list, tuple))
+        and all(_index(aspect, 8) is not None for aspect in aspects)
     )
 
 
@@ -213,9 +221,9 @@ def ground_class(
         or not model_applies(zone)
         or metres is None
         or octant is None
-        or not 0 <= octant <= 7
+        or _index(octant, 8) is None
         or band is None
-        or not 0 <= band < _BANDS
+        or _index(band, _BANDS) is None
     ):
         return None
     inside = metres - zone["elevation"] if zone["above"] else zone["elevation"] - metres

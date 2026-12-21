@@ -96,7 +96,29 @@ def main() -> None:
         ground.append(
             {"zone": z, "height": height, "octant": octant, "band": band, **expected}
         )
-    for z in (None, zone(3.667, [7, 0, 1], 2200, True), zone(4.0, [], 2200, True)):
+    # The highest level the model is used at: the bound is inclusive.
+    ground.append(
+        {
+            "zone": zone(3.5, [], 2200, True),
+            "height": 2500,
+            "octant": 0,
+            "band": 7,
+            **result(risk(37.5, 3.5, 300, True)),
+        }
+    )
+    for z in (
+        None,
+        {},
+        zone(3.5001, [], 2200, True),
+        zone(3.667, [7, 0, 1], 2200, True),
+        zone(4.0, [], 2200, True),
+        zone(3.0, [9], 2200, True),
+        {**north, "aspects": ["N"]},
+        {**north, "aspects": None},
+        {**north, "level": "3"},
+        {**north, "elevation": None},
+        {**north, "above": 1},
+    ):
         ground.append(
             {
                 "zone": z,

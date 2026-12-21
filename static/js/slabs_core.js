@@ -35,6 +35,7 @@
  *   riskClass(risk)                          → 'slight' | 'elevated' | 'high'
  *   classify(slope, level, dce, inAspect)    → {risk, cls} | null
  *   normaliseZone(raw)                       → Zone | null
+ *   raterFor(zone)                           → (height, octant, band) => … | null
  *   modelApplies(zone)                       → boolean
  *   groundClass(zone, height, octant, band)  → {risk, cls} | null
  */
@@ -156,6 +157,32 @@
   }
 
   /**
+   * Build one zone's rater — the rule every surface shares. The zone is read
+   * once, so a tile's 65,536 pixels do not each check it again.
+   *
+   * The slope is the band's midpoint, the only steepness the tiles hold.
+   *
+   * @param {*} raw A core zone, or null.
+   * @returns {((height: *, octant: *, band: *) => GroundRisk|null)|null} null
+   *   where the model is not used; see `modelApplies`.
+   */
+  function raterFor(raw) {
+    const zone = normaliseZone(raw);
+    if (!zone || zone.level > MAX_LEVEL) return null;
+    const { level, elevation, above, aspects } = zone;
+    const critical = [0, 1, 2, 3, 4, 5, 6, 7].map((o) => aspects.length === 0 || aspects.includes(o));
+    return function rate(height, octant, band) {
+      if (!Number.isFinite(height)) return null;
+      if (!Number.isInteger(octant) || octant < 0 || octant > 7) return null;
+      if (!Number.isInteger(band) || band < 0 || band >= BANDS) return null;
+      const dce = above ? height - elevation : elevation - height;
+      const rated = classify(band * BAND_DEG + BAND_DEG / 2, level, dce, critical[octant]);
+      if (rated && band < STEEP_BAND) rated.cls = 'slight';
+      return rated;
+    };
+  }
+
+  /**
    * Whether the model rates ground with this zone: there is one, and the
    * danger level is under 4. Elsewhere the map keeps the bulletin's rules.
    *
@@ -163,13 +190,11 @@
    * @returns {boolean}
    */
   function modelApplies(zone) {
-    return normaliseZone(zone) !== null && zone.level <= MAX_LEVEL;
+    return raterFor(zone) !== null;
   }
 
   /**
-   * Rate one piece of ground on one day — the rule every surface shares.
-   *
-   * The slope is the band's midpoint, the only steepness the tiles hold.
+   * Rate one piece of ground on one day.
    *
    * @param {*} zone A core zone, or null.
    * @param {*} height Metres.
@@ -178,14 +203,8 @@
    * @returns {GroundRisk|null} null where the model gives no answer.
    */
   function groundClass(zone, height, octant, band) {
-    if (!modelApplies(zone) || !Number.isFinite(height)) return null;
-    if (!Number.isInteger(octant) || octant < 0 || octant > 7) return null;
-    if (!Number.isInteger(band) || band < 0 || band >= BANDS) return null;
-    const dce = zone.above ? height - zone.elevation : zone.elevation - height;
-    const inAspect = zone.aspects.length === 0 || zone.aspects.includes(octant);
-    const rated = classify(band * BAND_DEG + BAND_DEG / 2, zone.level, dce, inAspect);
-    if (!rated || band >= STEEP_BAND) return rated;
-    return { risk: rated.risk, cls: 'slight' };
+    const rate = raterFor(zone);
+    return rate ? rate(height, octant, band) : null;
   }
 
   self.pwaSlabsCore = Object.freeze({
@@ -196,6 +215,7 @@
     riskClass,
     classify,
     normaliseZone,
+    raterFor,
     modelApplies,
     groundClass,
   });

@@ -329,14 +329,15 @@
   /**
    * Build the per-pixel classifier for a region the SLABS model rates.
    *
-   * @param {Zone} zone
+   * @param {(height: number, octant: number, band: number) => ({cls: string}|null)} rate
+   *   The zone's rater (slabs_core.js `raterFor`).
    * @returns {(cell: Cell) => number} The PALETTE index; slight ground is NONE.
    */
-  function slabsClassifier(zone) {
+  function slabsClassifier(rate) {
     return function classify(cell) {
       if (cell.kind === 'nodata') return STATE.NODATA;
       if (cell.kind === 'level' || cell.band < STEEP_BAND) return STATE.NONE;
-      const rated = SLABS.groundClass(zone, cell.height, cell.octant, cell.band);
+      const rated = rate(cell.height, cell.octant, cell.band);
       if (!rated || rated.cls === 'slight') return STATE.NONE;
       return rated.cls === 'high' ? STATE.SLABS_HIGH : STATE.SLABS_ELEVATED;
     };
@@ -355,7 +356,8 @@
    * @returns {(cell: Cell) => number} The PALETTE index.
    */
   function createClassifier(rules, zone) {
-    if (SLABS.modelApplies(zone)) return slabsClassifier(/** @type {Zone} */ (zone));
+    const rate = SLABS.raterFor(zone);
+    if (rate) return slabsClassifier(rate);
     const decided = rules.filter((r) => r.decided).sort((a, b) => b.rating - a.rating);
     const undecided = rules.filter((r) => !r.decided);
     return function classify(cell) {

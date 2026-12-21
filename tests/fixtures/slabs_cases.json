@@ -674,8 +674,17 @@
 {"zone": {"level": 3.333, "aspects": [7, 0, 1], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 3160, "octant": 4, "band": 7, "ln_risk": 1.910322968, "cls": "high"},
 {"zone": {"level": 3.333, "aspects": [7, 0, 1], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 3160, "octant": 4, "band": 8, "ln_risk": 2.660134492, "cls": "high"},
 {"zone": {"level": 3.333, "aspects": [7, 0, 1], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 3160, "octant": 4, "band": 9, "ln_risk": 2.82837061, "cls": "high"},
+{"zone": {"level": 3.5, "aspects": [], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": 2.88507622, "cls": "high"},
 {"zone": null, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {"level": 3.5001, "aspects": [], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
 {"zone": {"level": 3.667, "aspects": [7, 0, 1], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
-{"zone": {"level": 4.0, "aspects": [], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null}
+{"zone": {"level": 4.0, "aspects": [], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {"level": 3.0, "aspects": [9], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {"level": 3.0, "aspects": ["N"], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {"level": 3.0, "aspects": null, "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {"level": "3", "aspects": [7, 0, 1], "elevation": 2200, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {"level": 3.0, "aspects": [7, 0, 1], "elevation": null, "above": true, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null},
+{"zone": {"level": 3.0, "aspects": [7, 0, 1], "elevation": 2200, "above": 1, "source": "bulletin"}, "height": 2500, "octant": 0, "band": 7, "ln_risk": null, "cls": null}
 ]
 }
