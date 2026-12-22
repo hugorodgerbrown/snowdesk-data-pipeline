@@ -136,10 +136,13 @@ def fetch_weather_for_location(
 
     # The request and its parsing are ingest's (SNOW-1253), shared with the
     # service's own fetch of its reference places so the two cannot drift.
+    # SNOW-1726: a location that shares an SLF snow station is forecast at
+    # the station; any other at its own coordinate and height.
+    latitude, longitude, elevation_m = location.forecast_point()
     rows = forecast_rows(
-        location.latitude,
-        location.longitude,
-        location.elevation_m,
+        latitude,
+        longitude,
+        elevation_m,
         observed_on,
         label=location.pk,
         base_url=base_url,

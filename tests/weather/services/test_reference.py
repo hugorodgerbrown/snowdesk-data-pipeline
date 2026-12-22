@@ -26,6 +26,7 @@ from tests.factories import (
     MicroRegionFactory,
     ResortFactory,
     ResortLocationFactory,
+    SnowStationFactory,
     SourceLocationFactory,
     SourceWeatherFactory,
     WeatherFactory,
@@ -107,6 +108,46 @@ class TestMirrorReferenceLocations:
         counts = mirror_reference_locations()
         assert counts["deleted"] == 1
         assert SourceLocation.objects.get().deleted_at is not None
+
+
+class TestMirrorStationPoints:
+    """SNOW-1726: a place sharing an SLF snow station is forecast there."""
+
+    def test_a_matched_place_carries_the_stations_point(self) -> None:
+        """The forecast point is the station's; the place keeps its own."""
+        link = ResortLocationFactory.create(
+            location__latitude=46.1,
+            location__longitude=7.2,
+            location__elevation_m=2000.0,
+        )
+        SnowStationFactory.create(
+            location=link.location,
+            latitude=46.105,
+            longitude=7.205,
+            elevation_m=2050.0,
+        )
+        mirror_reference_locations()
+        row = SourceLocation.objects.get()
+        assert (row.latitude, row.longitude, row.elevation_m) == (46.1, 7.2, 2000.0)
+        assert row.forecast_point() == (46.105, 7.205, 2050.0)
+
+    def test_an_unlinked_place_has_no_forecast_point(self) -> None:
+        """No station, no override: the forecast is fetched at the place."""
+        ResortLocationFactory.create()
+        mirror_reference_locations()
+        row = SourceLocation.objects.get()
+        assert row.forecast_latitude is None
+        assert row.forecast_longitude is None
+        assert row.forecast_elevation_m is None
+
+    def test_a_station_point_is_mirrored_and_fetched(self) -> None:
+        """A station's own named point is public and fetched."""
+        point = LocationFactory.create(name="Lac des Vaux")
+        SnowStationFactory.create(location=point)
+        mirror_reference_locations()
+        row = SourceLocation.objects.get()
+        assert row.name == "Lac des Vaux"
+        assert row.fetched is True
 
 
 class TestMirrorListedPlaces:

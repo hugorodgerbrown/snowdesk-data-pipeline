@@ -37,6 +37,7 @@ from tests.factories import (
     FieldObservationFactory,
     LocationFactory,
     ResortLocationFactory,
+    SnowStationFactory,
 )
 
 # A fixed day so the payloads below read as literal dates rather than
@@ -399,6 +400,27 @@ class TestWrittenShape:
             fetch_weather_for_location(location, today, commit=True)
 
         assert get.call_args.kwargs["params"]["elevation"] == str(location.elevation_m)
+
+    def test_a_station_linked_location_is_fetched_at_the_station(self) -> None:
+        """SNOW-1726: the forecast point is the station's, not the pin's."""
+        location = LocationFactory.create(
+            latitude=46.1, longitude=7.2, elevation_m=2000.0
+        )
+        SnowStationFactory.create(
+            location=location, latitude=46.105, longitude=7.205, elevation_m=2050.0
+        )
+        today = timezone.localdate()
+        days = _window(today, 2)
+        payload = {"daily": _daily(days), "hourly": _hourly(days)}
+
+        with mock.patch("requests.get", return_value=_response(payload)) as get:
+            fetch_weather_for_location(location, today, commit=True)
+
+        params = get.call_args.kwargs["params"]
+        assert (params["latitude"], params["longitude"]) == ("46.105", "7.205")
+        assert params["elevation"] == "2050.0"
+        location.refresh_from_db()
+        assert (location.latitude, location.longitude) == (46.1, 7.2)
 
     def test_elevation_is_omitted_when_the_location_has_none(self) -> None:
         """An unresolved location is still fetched — it just gets the cell's."""
