@@ -164,6 +164,25 @@ class TestSourceLocation:
         """``Meta.ordering`` is ``-created_at``."""
         assert SourceLocation._meta.ordering == ["-created_at"]
 
+    def test_forecast_point_is_its_own_without_an_override(self) -> None:
+        """SNOW-1726: no override, so the forecast is fetched at the place."""
+        row = SourceLocationFactory.create(
+            latitude=46.1, longitude=7.2, elevation_m=2000
+        )
+        assert row.forecast_point() == (46.1, 7.2, 2000)
+
+    def test_forecast_point_is_the_override(self) -> None:
+        """SNOW-1726: the station's coordinate and height when one is set."""
+        row = SourceLocationFactory.create(
+            latitude=46.1,
+            longitude=7.2,
+            elevation_m=2000,
+            forecast_latitude=46.105,
+            forecast_longitude=7.205,
+            forecast_elevation_m=2050,
+        )
+        assert row.forecast_point() == (46.105, 7.205, 2050)
+
 
 @pytest.mark.django_db
 class TestSourceWeather:

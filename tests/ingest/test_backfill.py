@@ -362,6 +362,22 @@ class TestAddressing:
             "https://historical-forecast-api.open-meteo.com/v1/forecast"
         )
 
+    def test_the_request_goes_to_the_forecast_point(self) -> None:
+        """SNOW-1726: backfilled at the station the place shares, as live."""
+        location = SourceLocationFactory.create(
+            forecast_latitude=46.105,
+            forecast_longitude=7.205,
+            forecast_elevation_m=2050.0,
+        )
+        day = backfill.backfill_until()
+
+        with mock.patch("requests.get", return_value=_response(_payload([day]))) as get:
+            backfill.backfill_location(location, floor=day, until=day, commit=False)
+
+        params = get.call_args.kwargs["params"]
+        assert (params["latitude"], params["longitude"]) == ("46.105", "7.205")
+        assert params["elevation"] == "2050.0"
+
     def test_no_api_key_is_sent_to_the_free_history_host(self, settings: Any) -> None:
         """A key set for the customer tier is not leaked to the public host.
 

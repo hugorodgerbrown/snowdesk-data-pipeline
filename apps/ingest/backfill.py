@@ -473,11 +473,13 @@ def _request_window(
     )
     # The same request as the live fetch, statistically downscaled to the
     # point's own altitude, so a backfilled day and a live day are
-    # comparable; only the host differs.
+    # comparable; only the host differs. SNOW-1726: at the station the
+    # place shares, as the live fetch is.
+    latitude, longitude, elevation_m = location.forecast_point()
     return fetch_forecast(
-        location.latitude,
-        location.longitude,
-        location.elevation_m,
+        latitude,
+        longitude,
+        elevation_m,
         start,
         end,
         base_url=history_base_url() if base_url is None else base_url,

@@ -121,6 +121,23 @@ class TestSyncSourceLocations:
         assert counts["updated"] == 1
         assert SourceLocation.objects.get().fetched is True
 
+    def test_the_forecast_point_is_stored_and_a_change_is_an_update(self) -> None:
+        """SNOW-1726: the station a place shares travels with it."""
+        record = _record()
+        sync_source_locations([record])
+        assert SourceLocation.objects.get().forecast_latitude is None
+        moved = _record(
+            uuid=record.uuid,
+            forecast_latitude=46.105,
+            forecast_longitude=7.305,
+            forecast_elevation_m=3300.0,
+        )
+        assert sync_source_locations([moved])["updated"] == 1
+        row = SourceLocation.objects.get()
+        assert row.forecast_point() == (46.105, 7.305, 3300.0)
+        assert (row.latitude, row.longitude) == (46.10361, 7.29889)
+        assert sync_source_locations([moved])["unchanged"] == 1
+
     def test_a_changed_document_is_an_update(self) -> None:
         """The host's extras travel too, and a change to them is a change."""
         record = _record(document={"kind": "PEAK"})
@@ -204,6 +221,25 @@ class TestFetchSourceWeather:
         assert {row.forecast_on for row in rows} == {today}
         assert seen == rows
         assert counts == {"created": 3, "updated": 0, "failed": 0}
+
+    def test_a_place_with_a_forecast_point_is_fetched_there(self) -> None:
+        """SNOW-1726: the request goes to the station the place shares."""
+        SourceLocationFactory.create(
+            latitude=46.1,
+            longitude=7.2,
+            elevation_m=2000.0,
+            forecast_latitude=46.105,
+            forecast_longitude=7.205,
+            forecast_elevation_m=2050.0,
+        )
+        today = timezone.localdate()
+
+        with mock.patch("requests.get", return_value=_response(_payload(today))) as get:
+            fetch_source_weather(today, commit=False)
+
+        params = get.call_args.kwargs["params"]
+        assert (params["latitude"], params["longitude"]) == ("46.105", "7.205")
+        assert params["elevation"] == "2050.0"
 
     def test_an_unfetched_place_costs_no_request(self) -> None:
         """SNOW-1608: a listed place the host sent ``fetched=False`` is skipped."""
