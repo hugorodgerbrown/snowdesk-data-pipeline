@@ -68,7 +68,7 @@ concepts:
       anonymous: no name, no kind — minted for a favourite, an observation or a trip's meeting point.
       kind: VILLAGE | MID | PEAK — what the place is, whoever looks at it.
       public: rows a public feed may publish — the curated ones and the listed places (Location.objects.public()).
-      fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()). A resort's pin and points count only when the resort is curated (SNOW-1510), or once a reader has opened the listed resort (Location.weather_requested_at, SNOW-1628). An SLF snow station's point always counts, and is forecast at the station (Location.forecast_point, SNOW-1726).
+      fetched: the curated rows inside public, the only ones whose weather is fetched (Location.objects.fetched()). A resort's pin and points count only when the resort is curated (SNOW-1510), or once a reader has opened the listed resort (Location.weather_requested_at, SNOW-1628). An SLF snow station's point counts while its link is active (SnowStation.location_active), and is forecast at the station (Location.forecast_point, SNOW-1726).
       listed: staff listed it as a place (Location.listed); it stays set as provenance once a resort is made of it.
       imported: a place approved from a PlaceCandidate carries Location.osm_id and alt_names (other names search finds it by).
     rel:
@@ -299,7 +299,7 @@ concepts:
     code: apps.weather.models.SnowStation (network, code, label, elevation_m, station_type, snow_depth_cm, measured_at)
     facets:
       network: IMIS (automatic, half-hourly) | STUDY_PLOT (an observer, daily)
-    rel: {near: Resort (matched at render by resort_snow_depths, never stored), location: Location (its weather point, SNOW-1726; set by link_snow_station_locations)}
+    rel: {near: Resort (matched at render by resort_snow_depths, never stored), location: Location (its weather point, SNOW-1726; set by link_snow_station_locations; owns_location when the command made it, location_active False while a silent station keeps it)}
     say: [snow station, station, snow depth]
     not: [Location, weather station (our map's weather points are forecast points, not stations), GridPoint]
     note: Fetched hourly by fetch_snow_depths from SLF's public measurement API (CC BY 4.0, credit SLF). Not a Location itself. SNOW-1726 links every Swiss depth station reporting in the last 14 days to a weather point — a resort point within 1 km and 100 m, or a named point of its own — forecast at the station (Location.forecast_point). docs/decisions/snow-depth-matches-at-render.md, docs/decisions/slf-stations-are-swiss-weather-points.md.

@@ -1028,10 +1028,12 @@ uv run python manage.py fetch_snow_depths --commit
 ### `link_snow_station_locations` — SLF's stations as weather points
 
 Makes every Swiss SLF station that measures snow on the ground, and has
-reported in the last 14 days, a weather point (SNOW-1726): a curated resort
-point within 1 km and 100 m takes the station, and any other station gets
-a named point of its own. A station that no longer qualifies loses its
-link. Without `--commit` it prints how many stations would be created,
+reported in the last 14 days, a weather point (SNOW-1726): a curated,
+unretired resort's point within 1 km and 100 m takes the station, and any
+other station gets a named point of its own, which it owns
+(`owns_location`); only an owned point is ever moved or renamed. A station
+that no longer qualifies keeps its own point, inactive (`location_active`),
+or lets a shared resort point go. Without `--commit` it prints how many stations would be created,
 linked, relinked, unlinked, moved and left unchanged; with it, the links
 are written in one transaction and each changed station's id and label is
 printed. Tallies those six outcomes, zeros included, and `failed` on an

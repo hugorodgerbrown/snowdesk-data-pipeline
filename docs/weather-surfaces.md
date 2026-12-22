@@ -42,26 +42,48 @@ station that measures snow on the ground (flat field, slope or study plot,
 never a `WIND` or `FLOWCAPT` ridge station) and has reported a depth in
 the last 14 days is one:
 
-- **A resort point within 1 km and 100 m takes the station.** Its forecast
+- **A curated resort point within 1 km and 100 m takes the station.** A
+  resort point is the pin or a `ResortLocation` of a curated resort that is
+  not retired, as `fetched()` reads them. Its forecast
   is fetched at the station's coordinate and height; its own coordinate,
   name and pin are unchanged, and no second point is drawn. Pairs are
   taken nearest first (then the smaller height gap, the station code, the
   point's id), one station to a point and one point to a station. A point
-  with no height never matches.
+  with no height never matches, but a linked point whose height is cleared
+  for a while keeps its link, untouched, while it is within 1 km.
 - **Any other station gets a point of its own**: a public, fetched
   `Location` named as SLF names it, at its coordinate and height, `MID` for
-  an automatic station and `VILLAGE` for a study plot. It follows the
-  station if SLF moves it.
+  an automatic station and `VILLAGE` for a study plot. The station owns it
+  (`SnowStation.owns_location`), and it follows the station if SLF moves or
+  renames it.
+- **Only an owned point is ever rewritten.** Ownership is stored, never
+  inferred: `owns_location` is set only on a point the command made. Even
+  an owned point is left alone once a resort link, a resort pin or a region
+  reaches it; the station then gets a new point of its own. A resort point
+  a station shares is never moved, renamed or re-heighted: when it stops
+  matching (it becomes a centroid, its resort link goes, its resort is
+  retired) the station is relinked or unlinked.
 - **Region centroids and listed places never match.** A centroid stands for
   its region and its alerts read it; a place buys no weather.
-- **A station that stops qualifying loses its link** (reclassified, silent
-  for 14 days, moved out of reach). Its resort point is forecast at its own
-  spot again; its own point leaves `public()` and the weather service, and
-  is taken up again if the station reports once more.
+- **A station that stops qualifying** (reclassified, silent for 14 days,
+  out of Switzerland) lets a shared resort point go, which is forecast at
+  its own spot again. It keeps its own point, made inactive
+  (`SnowStation.location_active=False`): the point leaves `public()`,
+  `fetched()` and the weather service, and no forecast is moved by the
+  link, but it is no listed place, no orphan and safe from
+  `import_locations`. When the station reports again the same point is
+  taken up, and moved if SLF moved the station. A station moved out of
+  reach of its resort point is relinked to a point of its own.
+
+Every reader of the link counts only an active one: `public()`,
+`fetched()`, `forecast_point()`, the mirror's forecast override and the
+map's centroid hiding filter on `snow_stations__location_active=True`.
+`places()`, `orphaned()` and `import_locations` count any station link,
+active or not.
 
 `Location.forecast_point()` returns where a location is forecast: its
-station's `(latitude, longitude, elevation_m)` when one is linked, else its
-own. The app's fetch (`fetch_weather_for_location`) asks Open-Meteo there.
+station's `(latitude, longitude, elevation_m)` when one is actively
+linked, else its own. The app's fetch (`fetch_weather_for_location`) asks Open-Meteo there.
 The weather service fetches each `SourceLocation` at its own
 `forecast_point()`: `mirror_reference_locations` sends the station's
 coordinate and height as `forecast_latitude`, `forecast_longitude` and
@@ -70,15 +92,19 @@ served places feed keeps the place's own coordinate, so every client draws
 the point where it is.
 
 **On the map**, a region centroid is left out of `/api/weather.geojson`
-when every region it is the centre of holds a station's point (`regions_with_stations`).
-It is still fetched, and the region's alerts still read it.
+when every region it is the centre of holds an active station point with a
+weather row for the day drawn (`regions_with_stations`). A point made
+since the last fetch has no row yet, so it covers nothing and the centroid
+stays until it does. The centroid is still fetched, and the region's
+alerts still read it.
 
 **Re-running.** `link_snow_station_locations --commit` makes the links; it
 is idempotent. Run it after `fetch_snow_depths` has filled `SnowStation`
 and after a resort point is added or moved. The next `fetch_weather`
 mirrors the change to the weather service. Staging copies the links from
 production: the `snow-stations` feed names each station's point by its
-`source_uuid` (`docs/data-feed.md`).
+`source_uuid`, with `owns_location` and `location_active` beside it
+(`docs/data-feed.md`).
 
 ## The surfaces
 
@@ -723,8 +749,9 @@ its coordinates.
 location is absent, because a comment would not have caught it.
 
 SNOW-1726: a region centroid is left out where every region it is the
-centre of holds an SLF snow station's point, unless a resort or a station
-also reaches it (`_centroids_a_station_replaces`).
+centre of holds an active SLF snow station point with a weather row for
+the day, unless a resort or an active station also reaches it
+(`_centroids_a_station_replaces`).
 
 A location with no row for today still gets a feature, with an empty
 `days`. The map filters it out at draw time, and an absent feature would be
