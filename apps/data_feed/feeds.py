@@ -222,7 +222,9 @@ def serialise_snow_station(station: SnowStation) -> dict[str, Any]:
     """Return one SLF station, keyed by its network and code (SNOW-1725).
 
     SNOW-1726: ``location`` is the ``source_uuid`` of the weather point the
-    station is linked to, or None, so staging links the same point.
+    station is linked to, or None, so staging links the same point;
+    ``owns_location`` and ``location_active`` travel beside it, so staging
+    knows the point is the station's own and whether it is live.
 
     Args:
         station: The station, with its ``location`` selected.
@@ -242,6 +244,8 @@ def serialise_snow_station(station: SnowStation) -> dict[str, Any]:
             if location is not None and location.source_uuid is not None
             else None
         ),
+        "owns_location": station.owns_location,
+        "location_active": station.location_active,
     }
 
 

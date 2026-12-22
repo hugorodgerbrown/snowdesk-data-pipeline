@@ -11,9 +11,12 @@ network and code, and written through ``store_snow_station``, the write
 keeps the depth already held.
 
 SNOW-1726: each item names the weather point its station is linked to
-(``location``, the point's ``source_uuid``). The ``locations`` feed is
-pulled first, so the point is normally here; one this instance lacks is
-logged and the link left empty until a later pull.
+(``location``, the point's ``source_uuid``), whether the station owns it
+(``owns_location``) and whether the link is live (``location_active``). An
+explicit null unlinks; an item with no ``location`` member at all — from
+a release before the link — leaves the link alone. The ``locations`` feed
+is pulled first, so the point is normally here; one this instance lacks
+is logged and the link left empty until a later pull.
 """
 
 from __future__ import annotations
@@ -34,7 +37,8 @@ def apply_snow_station(item: dict[str, Any], *, commit: bool) -> str:
     """Apply one ``snow-stations`` item.
 
     Args:
-        item: ``{network, code, fields}``.
+        item: ``{network, code, fields}``, and the link members
+            ``location``, ``owns_location`` and ``location_active``.
         commit: Whether to write.
 
     Returns:
@@ -55,26 +59,31 @@ def apply_snow_station(item: dict[str, Any], *, commit: bool) -> str:
     outcome = store_snow_station(
         {"network": network, "code": code, **values}, commit=commit
     )
-    if _link_location(network, code, item.get("location"), commit=commit):
+    if "location" not in item:
+        return outcome
+    if _link_location(network, code, item, commit=commit):
         return UPDATED if outcome == UNCHANGED else outcome
     return outcome
 
 
 def _link_location(
-    network: str, code: str, source_uuid: str | None, *, commit: bool
+    network: str, code: str, item: dict[str, Any], *, commit: bool
 ) -> bool:
     """Link a station to the weather point the item names (SNOW-1726).
 
     Args:
         network: The station's network.
         code: Its code.
-        source_uuid: The point's ``source_uuid``, or None for no point.
+        item: The item, holding ``location`` (the point's ``source_uuid``,
+            or None for no point) and optionally ``owns_location`` and
+            ``location_active``.
         commit: Whether to write.
 
     Returns:
         Whether the link changes.
 
     """
+    source_uuid = item["location"]
     location_id: int | None = None
     if source_uuid:
         location_id = (
@@ -90,13 +99,28 @@ def _link_location(
                 network,
                 code,
             )
+    linked = location_id is not None
+    wanted = {
+        "location_id": location_id,
+        "owns_location": linked and bool(item.get("owns_location", False)),
+        "location_active": bool(item.get("location_active", True)) or not linked,
+    }
     station = SnowStation.objects.filter(network=network, code=code).first()
     if station is None:
         # Created on a dry run, so nothing to compare: a link is a change.
-        return location_id is not None
-    if station.location_id == location_id:
+        return linked
+    changed = [
+        name for name, value in wanted.items() if getattr(station, name) != value
+    ]
+    if not changed:
         return False
     if commit:
-        station.location_id = location_id
-        station.save(update_fields=["location", "updated_at"])
+        for name in changed:
+            setattr(station, name, wanted[name])
+        station.save(
+            update_fields=[
+                "location" if name == "location_id" else name for name in changed
+            ]
+            + ["updated_at"]
+        )
     return True

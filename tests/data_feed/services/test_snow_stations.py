@@ -119,3 +119,64 @@ class TestLocation:
         assert apply_snow_station(item, commit=True) == UPDATED
         station.refresh_from_db()
         assert station.location is None
+
+    def test_a_missing_location_member_leaves_the_link_alone(self) -> None:
+        """An item from a release before the link says nothing of it."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        station = SnowStationFactory.create(
+            location=point, owns_location=True, location_active=False
+        )
+        item = serialise_snow_station(station)
+        for member in ("location", "owns_location", "location_active"):
+            del item[member]
+        assert apply_snow_station(item, commit=True) == UNCHANGED
+        station.refresh_from_db()
+        assert (station.location, station.owns_location, station.location_active) == (
+            point,
+            True,
+            False,
+        )
+
+    def test_ownership_and_activity_travel_with_the_link(self) -> None:
+        """Staging knows the point is the station's own, and kept inactive."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        item = _item_of(
+            SnowStationFactory.create(
+                location=point, owns_location=True, location_active=False
+            )
+        )
+        assert (item["owns_location"], item["location_active"]) == (True, False)
+        assert apply_snow_station(item, commit=True) == CREATED
+        station = SnowStation.objects.get()
+        assert (station.location, station.owns_location, station.location_active) == (
+            point,
+            True,
+            False,
+        )
+
+    def test_a_change_of_activity_alone_is_an_update(self) -> None:
+        """Production made the station's point inactive; staging follows."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        station = SnowStationFactory.create(location=point, owns_location=True)
+        item = serialise_snow_station(station)
+        item["location_active"] = False
+        assert apply_snow_station(item, commit=True) == UPDATED
+        station.refresh_from_db()
+        assert not station.location_active
+        assert apply_snow_station(item, commit=True) == UNCHANGED
+
+    def test_an_explicit_null_clears_ownership_too(self) -> None:
+        """Unlinked, the station owns nothing and is active by default."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        station = SnowStationFactory.create(
+            location=point, owns_location=True, location_active=False
+        )
+        item = serialise_snow_station(station)
+        item["location"] = None
+        assert apply_snow_station(item, commit=True) == UPDATED
+        station.refresh_from_db()
+        assert (station.location, station.owns_location, station.location_active) == (
+            None,
+            False,
+            True,
+        )

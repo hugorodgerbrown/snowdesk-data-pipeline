@@ -230,4 +230,7 @@ def test_the_released_station_link_is_still_nullable_and_released() -> None:
 
     assert field.null
     script = SCRIPT.read_text(encoding="utf-8")
-    assert "UPDATE weather_snowstation SET location_id = NULL" in script
+    assert (
+        "UPDATE weather_snowstation SET location_id = NULL, "
+        "owns_location = false, location_active = true" in script
+    )
