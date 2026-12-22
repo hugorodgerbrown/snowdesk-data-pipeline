@@ -78,6 +78,8 @@ keys by ``bulletin_panels.build_resort_body``, documented in
   about_facts        — list of ResortFact: operator, other names, website.
   about_blank_state  — bool: About opens with the why-it-matters blank state.
   nearby             — list of nearby resorts (``_resort_nearby.html``).
+  snow_depths        — list of SnowDepth (``_resort_snow_depth.html``,
+                       SNOW-1725); empty on another day's page.
   map_payload        — dict, or None for a resort with no pin.
   basemaps, default_basemap_key — the basemap catalogue (pinned only).
   map_credit         — str: the default basemap's credit.
@@ -232,6 +234,7 @@ keys by ``bulletin_panels.build_resort_body``, documented in
                 {% include "includes/_eyebrow.html" with text=conditions_heading heading_id="resort-conditions-heading" class_extra="mb-4" only %}
                 <div class="flex flex-col gap-6">
                     {% include "public/partials/_resort_conditions.html" %}
+                    {% include "public/partials/_resort_snow_depth.html" %}
                 </div>
             </section>
 

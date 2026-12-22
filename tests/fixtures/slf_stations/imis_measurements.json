@@ -1,0 +1,6 @@
+[
+  {"station_code": "VER2", "measure_date": "2026-12-22T05:30:00Z", "HS": 71.0},
+  {"station_code": "VER2", "measure_date": "2026-12-22T06:00:00Z", "HS": 72.4},
+  {"station_code": "VER2", "measure_date": "2026-12-22T06:30:00Z", "HS": null},
+  {"station_code": "VER1", "measure_date": "2026-12-22T06:00:00Z", "HS": null}
+]

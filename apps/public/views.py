@@ -123,6 +123,7 @@ from apps.regions.models import MicroRegion, Resort
 from apps.routes.models import RouteShare
 from apps.trips.models import Trip
 from apps.weather.services.resort_weather_request import request_resort_weather
+from apps.weather.services.snow_depth import resort_snow_depths
 
 from . import competitor_matrix
 from .bulletin_panels import (
@@ -3685,6 +3686,14 @@ def resort_detail(
         "about_blank_state": not resort.why_it_matters.strip()
         and (request.user.is_staff or not request.user.is_authenticated),
         "nearby": resort_nearby(resort, timezone.localdate()),
+        # SNOW-1725: the depth measured at up to two SLF stations near the
+        # resort, below the weather. Today's page only: a depth is what is
+        # on the ground now, not on another day's page.
+        "snow_depths": (
+            resort_snow_depths(resort, timezone.now())
+            if target_date == timezone.localdate()
+            else []
+        ),
         # The map card's still map: the pin, and each basemap's credit for
         # the sources line. None draws no card (no pin, not on the map).
         "map_payload": (

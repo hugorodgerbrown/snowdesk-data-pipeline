@@ -43,6 +43,7 @@ from apps.public.templatetags.components import input_classes
 from apps.routes.models import Route
 from apps.weather.services.day_strips import build_day_strips
 from apps.weather.services.hourly_chart import build_hourly_chart
+from apps.weather.services.snow_depth import SnowDepth
 from apps.weather.services.snow_strip import SnowStrip, build_snow_strip
 from apps.weather.services.snow_week import SnowWeek, WeekPointInput, build_snow_week
 from apps.weather.services.weather_display import weather_icon_filename
@@ -2090,6 +2091,26 @@ RESORT_MAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 _RATED = {"max_rating": "considerable", "max_subdivision": ""}
+
+# SNOW-1725: Verbier's two stations on 22 Dec 2026, low first.
+_DEPTH_AT = datetime.datetime(2026, 12, 22, 6, 30, tzinfo=datetime.UTC)
+RESORT_SNOW_DEPTH_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Two stations, low first",
+        "solo": True,
+        "context": {
+            "snow_depths": [
+                SnowDepth("Les Ruinettes", 2200, 72, _DEPTH_AT, 2.4),
+                SnowDepth("Lac des Vaux", 2550, 96, _DEPTH_AT, 3.1),
+            ]
+        },
+    },
+    {
+        "caption": "One station; a village reading 0 cm",
+        "solo": True,
+        "context": {"snow_depths": [SnowDepth("Engelberg", 1035, 0, _DEPTH_AT, 0.8)]},
+    },
+)
 
 RESORT_NEARBY_VARIANTS: tuple[dict[str, Any], ...] = (
     {

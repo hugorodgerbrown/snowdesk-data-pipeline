@@ -1,0 +1,5 @@
+[
+  {"code": "VER2", "label": "Les Ruinettes", "lat": 46.0812, "lon": 7.2465, "elevation": 2200, "country_code": "CH", "type": "SNOW_FLAT"},
+  {"code": "VER1", "label": "Creppon Blanc", "lat": 46.0754, "lon": 7.2902, "elevation": 2713, "country_code": "CH", "type": "WIND"},
+  {"code": "BROKEN", "label": "No position", "lat": null, "lon": 7.0, "elevation": 2000, "country_code": "CH", "type": "SNOW_FLAT"}
+]

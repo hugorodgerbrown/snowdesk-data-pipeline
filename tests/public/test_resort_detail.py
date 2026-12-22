@@ -77,6 +77,7 @@ from tests.factories import (
     RegionDayRatingFactory,
     ResortFactory,
     ResortLocationFactory,
+    SnowStationFactory,
     SubRegionFactory,
     UserFactory,
     WeatherFactory,
@@ -2271,3 +2272,99 @@ class TestResortPageRequestsWeather:
         assert resort.location is not None
         resort.location.refresh_from_db()
         assert resort.location.weather_requested_at is None
+
+
+@pytest.mark.django_db
+class TestResortSnowDepth:
+    """SNOW-1725: the depth measured at SLF's stations, below the weather."""
+
+    def _verbier(self) -> Resort:
+        """A Swiss resort, 1,500–3,300 m, with a neighbour so Nearby draws."""
+        ResortFactory.create(name="Neighbour", latitude=46.11, longitude=7.23)
+        return ResortFactory.create(
+            name="Verbier",
+            latitude=46.0963,
+            longitude=7.2286,
+            base_elevation_m=1500,
+            top_elevation_m=3300,
+        )
+
+    def _stations(self) -> None:
+        """A high station listed first, so the order is the page's own."""
+        SnowStationFactory.create(
+            label="Lac des Vaux",
+            latitude=46.105,
+            longitude=7.2286,
+            elevation_m=2550,
+            snow_depth_cm=96,
+        )
+        SnowStationFactory.create(
+            label="Les Ruinettes",
+            latitude=46.10,
+            longitude=7.2286,
+            elevation_m=2200,
+            snow_depth_cm=72,
+        )
+
+    def test_two_stations_below_the_weather_low_first(self) -> None:
+        """Name over height on the left, depth on the right; after Conditions, before Nearby."""
+        resort = self._verbier()
+        self._stations()
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        card = content.index('data-testid="resort-snow-depth"')
+        assert content.index('data-testid="resort-conditions"') < card
+        assert card < content.index('data-testid="resort-nearby"')
+        section = _section(content, "resort-snow-depth")
+        assert _text(section) == (
+            "Snow depth • SLF Les Ruinettes 2,200 m 72 cm Lac des Vaux 2,550 m 96 cm"
+        )
+        assert (
+            'href="https://www.slf.ch/en/services-and-products/slf-data-service/"'
+            in section
+        )
+
+    def test_no_station_in_range_means_no_card(self) -> None:
+        """Nothing within 12 km: no empty "Snow depth"."""
+        resort = self._verbier()
+        SnowStationFactory.create(latitude=46.5, longitude=7.2286, elevation_m=2200)
+
+        content = Client().get(resort.get_absolute_url()).content.decode()
+
+        assert 'data-testid="resort-snow-depth"' not in content
+
+    def test_another_days_page_shows_no_depth(self) -> None:
+        """A depth is today's: a dated page carries none."""
+        resort = self._verbier()
+        self._stations()
+        yesterday = timezone.localdate() - datetime.timedelta(days=1)
+
+        content = (
+            Client()
+            .get(
+                reverse(
+                    "public:resort_date",
+                    kwargs={"slug": resort.slug, "date_str": yesterday.isoformat()},
+                )
+            )
+            .content.decode()
+        )
+
+        assert 'data-testid="resort-snow-depth"' not in content
+
+    def test_the_map_sheet_does_not_carry_it(self) -> None:
+        """Page only: the resort's map sheet has no snow depth."""
+        resort = self._verbier()
+        self._stations()
+
+        sheet = (
+            Client()
+            .get(
+                reverse("public:resort_sheet_partial", args=[resort.slug]),
+                HTTP_HX_REQUEST="true",
+            )
+            .content.decode()
+        )
+
+        assert "resort-snow-depth" not in sheet

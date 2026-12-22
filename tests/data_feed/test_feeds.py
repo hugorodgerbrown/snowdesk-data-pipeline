@@ -35,6 +35,7 @@ from tests.factories import (
     PassFactory,
     ResortFactory,
     ResortLocationFactory,
+    SnowStationFactory,
     StormCandidateFactory,
     WeatherFactory,
 )
@@ -152,6 +153,16 @@ class TestStormGridFeeds:
         GridPointFactory.create()
         GridPointFactory.create(country="")
         assert len(self._all("grid-points")) == 2
+
+    def test_every_snow_station_is_served_by_network_and_code(self) -> None:
+        """SNOW-1725: SLF's public stations, ridge ones included, keyed by network and code."""
+        SnowStationFactory.create(code="VER2", snow_depth_cm=72)
+        SnowStationFactory.create(code="VER1", station_type="WIND", snow_depth_cm=None)
+        items = {i["code"]: i for i in self._all("snow-stations")}
+        assert set(items) == {"VER1", "VER2"}
+        assert items["VER2"]["network"] == "IMIS"
+        assert items["VER2"]["fields"]["snow_depth_cm"] == 72
+        assert isinstance(items["VER2"]["fields"]["measured_at"], str)
 
 
 def _hours(run: dt.date, count: int = 3) -> dict[str, list]:

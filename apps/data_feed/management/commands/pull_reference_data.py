@@ -41,6 +41,9 @@ instance loads with its migrations, so the pull starts after them:
    point's latest run, hour by hour, for the staff weather page's
    timeline. A point holds one row, so it is matched on the point and the
    newer run wins; an older run's item leaves the row alone.
+   ``snow-stations`` (SNOW-1725) comes before the series, whole: SLF's
+   stations and the depth each last measured, for the resort page,
+   through ``apps/data_feed/services/snow_stations.py``.
 7. The fronts (SNOW-1676): ``front-runs``, a marker per run
    ``detect_fronts`` reconciled, then ``fronts``, both for the window. Only
    once both were read to the end without error are the fronts production
@@ -147,6 +150,7 @@ from apps.data_feed.services.reference import (
     apply_tombstone,
     reference_weather_lookups,
 )
+from apps.data_feed.services.snow_stations import apply_snow_station
 from apps.data_feed.services.storm_grid import (
     apply_front,
     apply_front_run,
@@ -209,6 +213,8 @@ STORM_GRID_SERIES: frozenset[str] = frozenset(
 )
 # SNOW-1657: the storm grid's points, pulled whole (about 740 rows).
 GRID_POINTS_FEED = "grid-points"
+# SNOW-1725: SLF's stations and their latest depth, pulled whole (~300 rows).
+SNOW_STATIONS_FEED = "snow-stations"
 # SNOW-1676: the fronts, windowed by run day; the markers first, so the
 # fronts' reconcile knows which runs are whole.
 FRONT_RUNS_FEED = "front-runs"
@@ -230,6 +236,7 @@ OUTCOMES: dict[str, tuple[str, ...]] = {
     "day-ratings": (CREATED, UPDATED, UNCHANGED, RECOMPUTED, SKIPPED, FAILED),
     "weather": (CREATED, UPDATED, UNCHANGED, KEPT, SKIPPED, FAILED),
     "grid-points": (CREATED, UPDATED, UNCHANGED, FAILED),
+    SNOW_STATIONS_FEED: (CREATED, UPDATED, UNCHANGED, FAILED),
     "grid-forecasts": (CREATED, UPDATED, UNCHANGED, SKIPPED, FAILED),
     GRID_HOURLY_FEED: (CREATED, UPDATED, UNCHANGED, SKIPPED, FAILED),
     "storm-candidates": (CREATED, UPDATED, UNCHANGED, DELETED, SKIPPED, FAILED),
@@ -244,6 +251,7 @@ ALL_FEEDS: tuple[str, ...] = (
     *SKI_KINDS,
     *REST_ZONE_KINDS,
     GRID_POINTS_FEED,
+    SNOW_STATIONS_FEED,
     *SERIES_FEEDS,
     *FRONT_FEEDS,
 )
@@ -333,6 +341,7 @@ def place_label(item: dict[str, Any]) -> str:
 # SNOW-1676): each reads only its item.
 _GRID_LABELS: dict[str, Callable[[dict[str, Any]], str]] = {
     "grid-points": lambda item: f"{item['latitude']}, {item['longitude']}",
+    SNOW_STATIONS_FEED: lambda item: f"{item['network']} {item['code']}",
     "grid-forecasts": lambda item: (
         f"{item['grid_point'][0]}, {item['grid_point'][1]} · "
         f"run {item['forecast_on']}, {item['observed_on']}"
@@ -546,19 +555,26 @@ class Command(RegisteredCommand):
         """
         chosen = self._feeds
         self._pull_estate(client)
-        for feed in (*SKI_KINDS, *REST_ZONE_KINDS):
+
+        def ski(feed: str) -> None:
+            """Pull one line feed since the newest line held."""
+            self._pull_ski(client, feed)
+
+        def series(feed: str) -> None:
+            """Pull one time series for the window."""
+            self._pull_series(client, feed, day_from=day_from, day_to=day_to)
+
+        # After the estate, in order: the lines, the storm grid's points and
+        # SLF's stations (SNOW-1725), both whole, then the time series.
+        pulls: list[tuple[str, Callable[[str], None]]] = [
+            *((feed, ski) for feed in (*SKI_KINDS, *REST_ZONE_KINDS)),
+            (GRID_POINTS_FEED, lambda f: self._pull_grid_points(client)),
+            (SNOW_STATIONS_FEED, lambda f: self._pull_snow_stations(client)),
+            *((feed, series) for feed in SERIES_FEEDS),
+        ]
+        for feed, pull in pulls:
             if feed in chosen:
-                self._isolated(feed, lambda f: self._pull_ski(client, f))
-        if GRID_POINTS_FEED in chosen:
-            self._isolated(GRID_POINTS_FEED, lambda f: self._pull_grid_points(client))
-        for feed in SERIES_FEEDS:
-            if feed in chosen:
-                self._isolated(
-                    feed,
-                    lambda f: self._pull_series(
-                        client, f, day_from=day_from, day_to=day_to
-                    ),
-                )
+                self._isolated(feed, pull)
         if any(feed in chosen for feed in FRONT_FEEDS):
             self._pull_fronts(client, day_from=day_from, day_to=day_to)
         if GRID_HOURLY_FEED in chosen:
@@ -1080,6 +1096,23 @@ class Command(RegisteredCommand):
                     GRID_POINTS_FEED, item, lambda i: apply_grid_point(i, commit=commit)
                 )
         self._report(GRID_POINTS_FEED)
+
+    def _pull_snow_stations(self, client: FeedClient) -> None:
+        """Apply every SLF station and its latest depth (SNOW-1725).
+
+        Args:
+            client: The feed client.
+
+        """
+        commit = self._commit
+        for _page, items in self._walk(client, SNOW_STATIONS_FEED):
+            for item in items:
+                self._record(
+                    SNOW_STATIONS_FEED,
+                    item,
+                    lambda i: apply_snow_station(i, commit=commit),
+                )
+        self._report(SNOW_STATIONS_FEED)
 
     def _pull_fronts(
         self, client: FeedClient, *, day_from: dt.date, day_to: dt.date | None

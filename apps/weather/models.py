@@ -35,6 +35,10 @@ Defines the two models the Open-Meteo domain needs:
   on its leading edge. ``FrontRun`` marks each run it reconciled, a run
   with no front included. Staff only
   (``docs/decisions/fronts-are-stored-snapshots-of-the-latest-grid-run.md``).
+* ``SnowStation`` — one SLF measuring station and the latest snow depth it
+  reported (SNOW-1725), refreshed hourly by ``fetch_snow_depths``. Not a
+  ``Location``: the resort page shows the depth at up to two near a resort
+  (``docs/decisions/snow-depth-matches-at-render.md``).
 
 **One row per day, created ahead and refined** (SNOW-1337). Each fetch
 covers today and the six days after it and writes one row for each: a day's
@@ -1302,6 +1306,158 @@ class FrontRun(BaseModel):
     def to_string(self) -> str:
         """Return ``FrontRun(2026-12-18: 12 fronts)``."""
         return f"FrontRun({self.forecast_on}: {self.fronts_found} fronts)"
+
+    def __str__(self) -> str:
+        """Return a human-readable representation."""
+        return self.to_string()
+
+
+# ---------------------------------------------------------------------------
+# SnowStation (SNOW-1725)
+# ---------------------------------------------------------------------------
+
+
+class SnowStationQuerySet(models.QuerySet["SnowStation"]):
+    """Custom queryset for SnowStation."""
+
+    def depth_capable(self) -> "SnowStationQuerySet":
+        """Return the stations whose depth measures the snow on the ground.
+
+        Flat and slope IMIS stations and the observer study plots. Ridge
+        wind (``WIND``) and snow-drift (``FLOWCAPT``) stations are left out:
+        the wind strips the snow where they stand.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(
+            models.Q(network=SnowStation.Network.STUDY_PLOT)
+            | models.Q(station_type__in=SnowStation.DEPTH_STATION_TYPES)
+        )
+
+    def reporting_since(self, since: Any) -> "SnowStationQuerySet":
+        """Return the stations with a depth measured at or after ``since``.
+
+        Args:
+            since: An aware datetime.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(snow_depth_cm__isnull=False, measured_at__gte=since)
+
+    def within_box(
+        self, south: float, west: float, north: float, east: float
+    ) -> "SnowStationQuerySet":
+        """Return the stations inside a latitude/longitude box.
+
+        Args:
+            south: The box's least latitude.
+            west: The box's least longitude.
+            north: The box's greatest latitude.
+            east: The box's greatest longitude.
+
+        Returns:
+            Filtered queryset.
+
+        """
+        return self.filter(
+            latitude__gte=south,
+            latitude__lte=north,
+            longitude__gte=west,
+            longitude__lte=east,
+        )
+
+
+class SnowStation(BaseModel):
+    """One SLF measuring station and the latest snow depth it reported (SNOW-1725).
+
+    One row per ``(network, code)``: SLF's automatic IMIS stations and its
+    observer study plots. Written by ``fetch_snow_depths`` from
+    ``apps.ingest.public.fetch_snow_stations``, hourly; a station that
+    reports no new depth keeps its last one, and one SLF stops listing is
+    kept, never deleted. Either goes stale, and a reader asks for a recent
+    reading (``reporting_since``).
+
+    Not a ``Location`` and not a forecast point: a place where snow is
+    measured. The resort page shows the depth at up to two stations near a
+    resort (``apps.weather.services.snow_depth``). Every station is kept
+    with its type, the ridge ones included; ``depth_capable`` is the filter
+    for snow on the ground. Reaches staging on the v2 ``snow-stations``
+    feed.
+    """
+
+    class Network(models.TextChoices):
+        """SLF's two station networks."""
+
+        IMIS = "IMIS", "IMIS (automatic)"
+        STUDY_PLOT = "STUDY_PLOT", "Study plot (observer)"
+
+    # The IMIS types whose depth is the snow on the ground.
+    DEPTH_STATION_TYPES = ("SNOW_FLAT", "SNOW_SLOPE")
+
+    network = models.CharField(
+        max_length=16,
+        choices=Network.choices,
+        help_text="The SLF network the station belongs to.",
+    )
+    code = models.CharField(
+        max_length=16,
+        help_text="SLF's station code, unique within its network (e.g. DAV2).",
+    )
+    label = models.CharField(
+        max_length=128,
+        help_text="SLF's name for the station.",
+    )
+    latitude = models.FloatField(help_text="Latitude in degrees.")
+    longitude = models.FloatField(help_text="Longitude in degrees.")
+    elevation_m = models.FloatField(help_text="The station's height, in metres.")
+    country = models.CharField(
+        max_length=2,
+        blank=True,
+        db_index=True,
+        help_text="ISO-3166-1 alpha-2 code, as SLF gives it.",
+    )
+    station_type = models.CharField(
+        max_length=16,
+        blank=True,
+        help_text=(
+            "The IMIS type: SNOW_FLAT, SNOW_SLOPE, WIND or FLOWCAPT; blank "
+            "for a study plot."
+        ),
+    )
+    snow_depth_cm = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The latest snow depth reported, in cm; empty if none yet.",
+    )
+    measured_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the latest snow depth was measured.",
+    )
+
+    objects = SnowStationQuerySet.as_manager()
+
+    class Meta(BaseModel.Meta):
+        """Model metadata."""
+
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["network", "code"], name="snow_station_network_code"
+            ),
+        ]
+
+    def to_string(self) -> str:
+        """Return ``SnowStation(IMIS DAV2 Bärentälli @2558m: 65 cm)``."""
+        depth = "-" if self.snow_depth_cm is None else f"{self.snow_depth_cm:.0f} cm"
+        return (
+            f"SnowStation({self.network} {self.code} {self.label} "
+            f"@{self.elevation_m:.0f}m: {depth})"
+        )
 
     def __str__(self) -> str:
         """Return a human-readable representation."""

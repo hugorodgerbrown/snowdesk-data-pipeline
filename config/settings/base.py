@@ -598,6 +598,13 @@ SLF_API_BASE_URL = config(
 # ``slf_fetcher.detect_caaml_shape`` is for.
 SLF_API_LEGACY_URL = config("SLF_API_LEGACY_URL", default="")
 
+# SNOW-1725: SLF's public station measurements (snow depth at its IMIS
+# stations and observer study plots). No credentials; CC BY 4.0.
+SLF_MEASUREMENT_API_BASE_URL = config(
+    "SLF_MEASUREMENT_API_BASE_URL",
+    default="https://measurement-api.slf.ch/public/api",
+)
+
 # On-disk archive of every bulletin captured by ``fetch_bulletins
 # --stash`` runs. NDJSON: one un-wrapped CAAML record per line, sorted
 # ascending by ``validTime.startTime``, deduped by ``bulletinID``. Both
