@@ -1,0 +1,173 @@
+# docs/features.yaml — every Snowdesk feature, by what people use it for.
+#
+# The source of the feature map (https://claude.ai/artifact/ByLYQcC3QSUTunkPKyixBv),
+# which bin/render-feature-map draws from this file plus the production flags
+# and the Linear ticket states. Hugo chose a registry in the repo (22 Dec 2026)
+# so the map catches a feature the moment it ships, rather than whenever
+# somebody remembers to re-inventory the product.
+#
+# Keep it current: a PR that adds, changes or removes something a person can
+# do edits this file in the same PR (AGENTS.md → Documentation).
+# tests/bin/test_render_feature_map.py fails when a waffle flag in
+# apps/core/fixtures/waffle_flags.json is named by no feature here, or a feature names a
+# flag the manifest does not hold.
+#
+# Each feature:
+#   name    the feature as a person would call it; short
+#   what    one line on what it does for them; fewest words
+#   status  live     shipped (a `flag` decides Live or Gated from production)
+#           gated    shipped but only for some, with no flag (staff views, a
+#                    prototype); say who in `who`
+#           planned  not shipped; `tickets` decide Next (ticketed and moving)
+#                    or Later (Backlog). With no ticket, `stage` decides.
+#   flag    optional: the waffle flag that gates it
+#   who     optional: who sees it (signed in, staff, installed app, …)
+#   tickets optional: SNOW ids for planned work
+#   stage   optional, planned only, no tickets: next | later (default later)
+#
+# Chores, bugs and reviews stay out: this lists what people can do.
+
+groups:
+  - name: Check the danger
+    question: What is the avalanche danger where I'm going?
+    features:
+      - {name: Region bulletins, status: live, what: "SLF for Switzerland, Météo-France for France, ALBINA for Austria and Italy, in full"}
+      - {name: Danger map, status: live, what: "Each region coloured by today's level, with SLF's 3−, 3= and 3+ as dots"}
+      - {name: Avalanche problems, status: live, what: "Aspects and heights per problem, with EAWS terms explained on tap"}
+      - {name: Problem terrain, status: live, what: "The bulletin's aspects and heights painted onto the slopes they mean"}
+      - {name: Since yesterday, status: live, what: "What came, changed or went since the last bulletin, at the top of a region"}
+      - {name: Any past day, status: live, what: "Season calendar and a scrubber to replay the map day by day"}
+      - {name: Resort pages, status: live, what: "Today's danger and forecast for a resort, plus an index of every resort"}
+      - {name: Across the Alps today, status: live, what: "Homepage read of what moved since yesterday, country by country"}
+      - {name: Learn to read a bulletin, status: live, what: "Primer, worked examples at each level, a random example"}
+      - {name: Share and follow, status: live, what: "Short share links and an RSS feed per country"}
+      - {name: SLF tendency, status: planned, tickets: [SNOW-999, SNOW-1506], what: "Collect SLF's next-day tendency, then show it as a labelled outlook"}
+      - {name: Explain each problem, status: planned, tickets: [SNOW-1592], what: "Link every avalanche problem to a short explainer"}
+      - {name: SLABS risk model, status: planned, tickets: [SNOW-1718], what: "Paint Swiss avalanche risk on the terrain itself"}
+
+  - name: Read the weather and snow
+    question: What will the sky and the snow do?
+    features:
+      - {name: Forecast for any place, status: live, what: "Seven days, hour by hour, for every resort, village and pass"}
+      - {name: Weather on the map, status: live, what: "Symbols for the day across the map, on the same date as the danger"}
+      - {name: Today, status: live, who: signed in, what: "Your places today in one view: danger, weather and new snow"}
+      - {name: The Alps' week, status: live, flag: weather_page, what: "/weather/: the week by Northern, Inner and Southern Alps, storms and wind"}
+      - {name: Storm and front detection, status: gated, who: staff, what: "Daily shadow run finding storms and fronts on the storm grid"}
+      - {name: Forecast from earlier runs, status: gated, who: staff, what: "Step the weather page back through older model runs"}
+      - {name: Snow-first animated map, status: planned, tickets: [SNOW-1689], what: "The weather page as an animated map of the Alps"}
+      - {name: SLF stations as weather points, status: planned, tickets: [SNOW-1726], what: "Swiss points placed at SLF's snow stations"}
+      - {name: Measured snow depth, status: live, what: "Snow depth from nearby SLF stations on the resort page"}
+      - {name: Observed readings, status: planned, tickets: [SNOW-1372], what: "New snow, depth and ridge wind beside the forecast"}
+      - {name: Storm as one event, status: planned, tickets: [SNOW-1662, SNOW-1645], what: "A storm total across its days, with model agreement"}
+      - {name: Better new-snow numbers, status: planned, tickets: [SNOW-1663], what: "Snow from precipitation and temperature, not a fixed 7:1"}
+      - {name: Storm story, status: planned, tickets: [SNOW-1677, SNOW-1660, SNOW-1656], what: "Fronts explained, resorts marked, narrative written by Claude"}
+
+  - name: Explore the terrain
+    question: What does the ground look like?
+    features:
+      - {name: Winter map, status: live, flag: map_beyond_switzerland_contours, what: "swisstopo's winter map, carried past the border on OpenStreetMap with contours"}
+      - {name: Other basemaps, status: live, what: "swisstopo light, IGN for France, basemap.at for Austria"}
+      - {name: 3D map, status: live, flag: map_3d, what: "Tilt into terrain anywhere in the Alps"}
+      - {name: Steep terrain, status: live, what: "Slope angle, aspect and height filters painted on the device"}
+      - {name: SAC ski tours, status: live, flag: route_drawing, what: "The touring network, tours, summits and huts, all searchable"}
+      - {name: Wildlife rest zones, status: live, flag: route_drawing, what: "FOEN's protected zones, binding and recommended"}
+      - {name: Search, status: live, what: "Regions, resorts, villages, summits, huts and your own pins"}
+      - {name: Conditions switch, status: live, flag: map_modes, what: "One switch takes the day's layers off to show pure terrain"}
+      - {name: Map key, status: live, what: "Explains only what the map draws right now"}
+      - {name: Full map, status: live, what: "Hide every control for the largest map"}
+      - {name: Getting started, status: live, what: "What's the plan?, help mode and an example route, from the ? menu"}
+      - {name: Nearby names when search fails, status: planned, tickets: [SNOW-1611], what: "Offer the map's own place names around you"}
+      - {name: "Beyond the Alps' data", status: planned, tickets: [SNOW-1532, SNOW-1461], what: "Terrain for the Pyrenees and Corsica; tours and zones outside CH"}
+
+  - name: Plan a route
+    question: Which line, and what does it cross?
+    features:
+      - {name: Upload a GPX, status: live, what: "Any track becomes a route, its heights from the terrain model"}
+      - {name: Draw a route, status: live, flag: route_drawing, what: "Tap waypoints on the map, with ski routes shown while drawing"}
+      - {name: Start from an SAC tour, status: live, flag: route_drawing, what: "Save any tour as your own route"}
+      - {name: Slope under every metre, status: live, what: "Profile, climb and descent legs, the point card along the line"}
+      - {name: Time and pace, status: live, what: "Munter estimate, and your own pace learnt from your recordings"}
+      - {name: Edit and restore, status: live, what: "Trim or change a route and keep the original"}
+      - {name: Share a route, status: live, what: "A link that opens the route on the map, in 3D too"}
+      - {name: Download GPX, status: live, flag: route_drawing, what: "Take any route to another app or device"}
+      - {name: GPX Explorer, status: live, what: "gpx.snowdesk.info: inspect a track without saving anything"}
+      - {name: Send to Suunto, status: live, flag: suunto_route_sync, what: "Put a route on a Suunto watch"}
+      - {name: Rest zone warning, status: planned, tickets: [SNOW-1263, SNOW-1385], what: "Warn when a drawn route enters a wildlife rest zone"}
+
+  - name: Go with friends
+    question: Who's coming, where do we meet?
+    features:
+      - {name: Plan a trip, status: live, what: "Pick a day from tiles showing that day's danger, from a route"}
+      - {name: Meeting point, status: live, flag: what3words, what: "Move the map under a pin; a what3words address comes with it"}
+      - {name: Share and join, status: live, what: "One link to the trip's page; friends join without seeing who else has"}
+      - {name: Notes and observations, status: live, what: "Trip notes and what you saw, on the trip's page"}
+      - {name: Recorded trips, status: live, what: "A timed GPX becomes the day's trip, with lifts found automatically"}
+      - {name: Share a track, status: live, what: "A separate link to the recorded line, which you can stop sharing"}
+      - {name: Plan with Claude, status: live, what: "Ask Claude to find options and create the trip, from /claude/"}
+      - {name: Bring in Suunto workouts, status: live, flag: suunto_workout_import, what: "Recorded tours arrive as trips, old and new"}
+      - {name: Share a shortlist, status: planned, tickets: [SNOW-1673], what: "Send friends a list of saved places, no account needed"}
+
+  - name: Keep watch
+    question: Tell me when something changes.
+    features:
+      - {name: Saved places, status: live, who: signed in, what: "Pins, resorts and whole regions you follow"}
+      - {name: Bulletin alerts, status: live, flag: bulletin_alerts, who: signed in, what: "One message per country when a followed bulletin changes; push first, email if not"}
+      - {name: Powder alerts, status: live, who: signed in, what: "New snow about to fall at a saved place, once a day at most"}
+      - {name: Alerts per region, status: live, what: "A switch at the foot of every bulletin"}
+      - {name: Unread dot, status: live, what: "The Today sun shows a dot until you have read the latest alert"}
+      - {name: Field observations, status: live, what: "Report what you see; everyone sees today's and the last three days'"}
+      - {name: Suggest a place, status: live, what: "Ask for a village or spot to be added"}
+      - {name: Storm alert, status: planned, tickets: [SNOW-1644], what: "\"Powder | New snow incoming\" from the storm detector"}
+
+  - name: Use it on the mountain
+    question: Will it work with no signal?
+    features:
+      - {name: Install as an app, status: live, who: installed app, what: "Home-screen app with Map, Today, Saved and You tabs"}
+      - {name: Offline areas, status: live, what: "Download an area, or the area around you, for use with no signal"}
+      - {name: What this device holds, status: live, what: "/offline/ shows each downloaded area and what is cached"}
+      - {name: Dark mode, status: live, what: "Follows the device, or set per browser"}
+      - {name: Sync log, status: live, flag: sync_log, what: "Recent server round-trips, for diagnosing sync"}
+      - {name: Android widget, status: gated, who: prototype, what: "Home-screen widget with a resort's danger"}
+      - {name: Install help, status: planned, stage: next, what: "Picture steps for iPhone and Android, mockup awaiting Hugo's yes"}
+
+  - name: Account and connections
+    question: Who am I to Snowdesk?
+    features:
+      - {name: Sign in, status: live, what: "Email link, password or passkey"}
+      - {name: Settings, status: live, what: "Time zone, theme, pace, alerts, anonymous usage data"}
+      - {name: Connected apps, status: live, what: "Claude and other assistants connect over OAuth"}
+      - {name: Delete account, status: live, what: "Removes everything saved, self-serve"}
+      - {name: Send feedback, status: live, what: "From help, emails and the map"}
+      - {name: Connected devices, status: live, flag: suunto_route_sync, what: "Suunto connection in Settings"}
+
+  - name: Get found
+    question: How do people discover Snowdesk?
+    features:
+      - {name: Homepage, status: live, what: "What Snowdesk is, four cards into the map"}
+      - {name: Daily social briefing, status: live, what: "An Instagram and Facebook carousel for one resort each morning"}
+      - {name: Search engines and AI, status: live, what: "Sitemaps, schema.org, llms.txt and a public MCP server"}
+      - {name: Compare, status: live, what: "Snowdesk beside WhiteRisk, SnowSafe, Whympr and others"}
+      - {name: Explainers, status: live, what: "How a GPX becomes a line, the track scale, the fall line"}
+      - {name: Printed card, status: live, what: "snowdesk.info/verbier lands on the homepage"}
+      - {name: Link the hidden pages, status: planned, tickets: [SNOW-1595], what: "Explainers, /compare/ and worked examples from the site"}
+
+behind_the_scenes:
+  - name: Data in
+    features:
+      - {name: "Bulletins, hourly", status: live, what: "SLF, ALBINA and Météo-France, normalised to CAAML"}
+      - {name: "Weather, four times a day", status: live, what: "Open-Meteo for every place, with history kept a season"}
+      - {name: "Storm grid, daily", status: live, what: "About 740 points at 2,000 to 2,500 m"}
+      - {name: "Reference data, weekly", status: live, what: "SAC tours and FOEN rest zones, rendered once"}
+  - name: Watching it run
+    features:
+      - {name: Ingest report and check, status: live, who: staff, what: "Red feeds raise an alert hourly"}
+      - {name: Ops tools for Claude, status: live, who: staff, what: "Flags, commands, resorts, places and health"}
+      - {name: Errors and telemetry, status: live, what: "Sentry plus first-party events like a stalled map"}
+      - {name: Auto release, status: live, what: "Staging smoke test, then the release cuts itself"}
+  - name: Staff tools
+    features:
+      - {name: Admin, status: live, who: staff, what: "admin.snowdesk.info"}
+      - {name: Component library, status: live, who: staff, what: "/_components/, the design system"}
+      - {name: Edit on the map, status: live, who: staff, what: "Move resorts and places, tune overlays and relief"}
+      - {name: Previews and replays, status: live, who: staff, what: "Briefing slides, alert replays, error pages, push test"}
+      - {name: Debug log, status: live, flag: debug_log, who: GRP_DEBUG, what: "On-device trace for a debug group"}

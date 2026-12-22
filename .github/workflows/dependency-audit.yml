@@ -155,8 +155,11 @@ jobs:
           --format requirements-txt
           --output-file /tmp/requirements-audit.txt
 
+      # CVE-2026-137940 (pillow 13.0.0, no fix yet) is ignored by Hugo's call
+      # on 22 Dec 2026; [testenv:audit] in tox.ini says why and when to remove
+      # it, here and there together.
       - name: Audit dependencies for known CVEs
-        run: pip-audit -r /tmp/requirements-audit.txt
+        run: pip-audit -r /tmp/requirements-audit.txt --ignore-vuln CVE-2026-137940
 
   dependency-audit-dev:
     # Detection-only counterpart to `Security audit` above, covering what the

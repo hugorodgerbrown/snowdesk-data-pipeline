@@ -360,6 +360,10 @@ These hold at all times. Any violation blocks a PR.
   are exempt.
 - A non-obvious architectural choice gets a file in `docs/decisions/`. A domain
   term that gains a code symbol gets a line in `docs/glossary.md`.
+- A PR that adds, changes or removes something a person can do edits
+  [`docs/features.yaml`](docs/features.yaml), the feature map's registry
+  ([why](docs/feature-map.md#why-a-registry-in-the-repo)). A planned feature
+  moves to `live` in the PR that ships it.
 - This file states rules and links to their reasons. History and narrative go in
   the decision record or doc it links.
 

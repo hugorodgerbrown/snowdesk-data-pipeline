@@ -1,0 +1,432 @@
+#!/usr/bin/env python3
+# bin/render-feature-map — draw the Snowdesk feature map from docs/features.yaml.
+#
+# The feature map is one page listing everything a person can do with
+# Snowdesk, grouped by what they use it for, each feature marked Live, Gated,
+# Next or Later. Hugo asked for it to stay in sync (22 Dec 2026) and chose a
+# registry in the repo with a daily refresh: docs/features.yaml says WHAT the
+# features are, and this script asks two live sources WHICH STATE each is in.
+#
+#   - a feature with a `flag` is Live when that flag is on for everyone in
+#     production, otherwise Gated (and tagged with who has it);
+#   - a planned feature is Next when any of its tickets is moving (Todo to
+#     In Review, or Requires input), otherwise Later.
+#
+# Both sources are JSON files the caller fetches, so the script itself makes
+# no network call and runs anywhere:
+#
+#   --flags    the Snowdesk Ops `feature_flags` tool's answer, as saved
+#   --tickets  {"SNOW-999": "Ready for dev", ...}, or a list of
+#              {"identifier": ..., "status": ...} as Linear returns them
+#
+# Without --flags a flagged feature is drawn Live; without --tickets a planned
+# one is drawn Later. Either way a warning goes to stderr, as does a planned
+# feature whose tickets are all Done or Canceled (it has shipped: move it to
+# `live` in the registry).
+#
+# Prints a complete HTML document to stdout unless --output names a file.
+# The page is never committed; re-running this is how it is kept current
+# (same reasoning as bin/render-churn).
+#
+#     uv run python bin/render-feature-map --flags /tmp/flags.json \
+#         --tickets /tmp/tickets.json --release 115 --output /tmp/features.html
+#
+# ruff: noqa: T201, E501
+# T201 — CLI script; print() is the intended output channel.
+# E501 — most of this file is an embedded HTML document; rewrapping its CSS
+#        and markup to 88 columns would damage the output for no reader.
+
+"""Feature map renderer — see the header block above for full behaviour."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REGISTRY = REPO_ROOT / "docs" / "features.yaml"
+
+STATUSES = frozenset({"live", "gated", "planned"})
+STAGES = frozenset({"next", "later"})
+KEYS = frozenset({"name", "what", "status", "flag", "who", "tickets", "stage"})
+
+# Linear states that mean a ticket is moving. Backlog is Later; Done and
+# Canceled mean the work has shipped or stopped.
+MOVING = frozenset(
+    {"Todo", "Ready for dev", "In Progress", "In Review", "Requires input"}
+)
+FINISHED = frozenset({"Done", "Canceled", "Cancelled", "Duplicate", "Deferred"})
+
+
+class RegistryError(ValueError):
+    """docs/features.yaml does not have the shape this script reads."""
+
+
+def load_registry(path: Path) -> dict[str, Any]:
+    """Read and check the registry.
+
+    Args:
+        path: The registry file.
+
+    Returns:
+        The parsed registry, with `groups` and `behind_the_scenes` lists.
+
+    Raises:
+        RegistryError: On any feature with a missing or unknown key or value.
+
+    """
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    for section in ("groups", "behind_the_scenes"):
+        for group in data.get(section) or []:
+            if not group.get("name"):
+                raise RegistryError(f"{section}: a group has no name")
+            for feature in group.get("features") or []:
+                check_feature(group["name"], feature)
+    return data
+
+
+def check_feature(group: str, feature: dict[str, Any]) -> None:
+    """Raise when one feature entry breaks the registry's rules.
+
+    Args:
+        group: The group's name, for the message.
+        feature: One entry from the group's `features`.
+
+    Raises:
+        RegistryError: When a key or value is missing or not allowed.
+
+    """
+    where = f"{group} / {feature.get('name', '?')}"
+    unknown = set(feature) - KEYS
+    if unknown:
+        raise RegistryError(f"{where}: unknown key(s) {sorted(unknown)}")
+    for key in ("name", "what", "status"):
+        if not feature.get(key):
+            raise RegistryError(f"{where}: missing {key}")
+    status = feature["status"]
+    if status not in STATUSES:
+        raise RegistryError(f"{where}: status must be one of {sorted(STATUSES)}")
+    if feature.get("tickets") and status != "planned":
+        raise RegistryError(f"{where}: only a planned feature names tickets")
+    if feature.get("flag") and status == "planned":
+        raise RegistryError(f"{where}: a planned feature has no flag yet")
+    if "stage" in feature and (status != "planned" or feature["stage"] not in STAGES):
+        raise RegistryError(f"{where}: stage is next or later, on a planned feature")
+
+
+def registry_flags(data: dict[str, Any]) -> set[str]:
+    """Every flag name the registry's features name."""
+    return {
+        feature["flag"]
+        for section in ("groups", "behind_the_scenes")
+        for group in data.get(section) or []
+        for feature in group.get("features") or []
+        if feature.get("flag")
+    }
+
+
+def load_flags(path: Path | None) -> dict[str, dict[str, Any]] | None:
+    """Read the ops tool's flags answer into {name: flag}, or None."""
+    if path is None:
+        return None
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return {flag["name"]: flag for flag in raw.get("flags", [])}
+
+
+def load_tickets(path: Path | None) -> dict[str, str] | None:
+    """Read ticket states into {identifier: status name}, or None."""
+    if path is None:
+        return None
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(raw, dict) and "issues" in raw:
+        raw = raw["issues"]
+    if isinstance(raw, list):
+        return {item["identifier"]: item["status"] for item in raw}
+    return dict(raw)
+
+
+def flag_audience(flag: dict[str, Any]) -> str:
+    """Name who holds a flag that is not on for everyone."""
+    if flag.get("everyone") is False:
+        return "off"
+    if flag.get("superusers"):
+        return "superusers"
+    if flag.get("staff"):
+        return "staff"
+    return "some users"
+
+
+def shorten(tickets: list[str]) -> str:
+    """SNOW-1662, SNOW-1645 → "SNOW-1662, 1645"."""
+    if not tickets:
+        return ""
+    rest = [t.removeprefix("SNOW-") for t in tickets[1:]]
+    return ", ".join([tickets[0], *rest])
+
+
+def resolve(
+    feature: dict[str, Any],
+    flags: dict[str, dict[str, Any]] | None,
+    tickets: dict[str, str] | None,
+    warn: list[str],
+) -> list[str]:
+    """Work out one feature's drawn status and tag.
+
+    Args:
+        feature: The registry entry.
+        flags: Production flags by name, or None when not supplied.
+        tickets: Ticket states by identifier, or None when not supplied.
+        warn: Collects warnings for stderr.
+
+    Returns:
+        [status, name, what, tag] as the page's script reads them.
+
+    """
+    status = feature["status"]
+    if status == "gated":
+        return ["gated", feature["name"], feature["what"], feature.get("who", "")]
+    if status == "live":
+        return _resolve_live(feature, flags, warn)
+    return _resolve_planned(feature, tickets, warn)
+
+
+def _resolve_live(
+    feature: dict[str, Any],
+    flags: dict[str, dict[str, Any]] | None,
+    warn: list[str],
+) -> list[str]:
+    """Live, or Gated when its flag is not on for everyone in production."""
+    name, what, who = feature["name"], feature["what"], feature.get("who", "")
+    flag_name = feature.get("flag")
+    if not flag_name or flags is None:
+        return ["live", name, what, who]
+    flag = flags.get(flag_name)
+    if flag is None:
+        warn.append(f"{name}: flag {flag_name} is not in production")
+        return ["live", name, what, who]
+    if flag.get("everyone") is True:
+        return ["live", name, what, who]
+    return ["gated", name, what, who or flag_audience(flag)]
+
+
+def _resolve_planned(
+    feature: dict[str, Any],
+    tickets: dict[str, str] | None,
+    warn: list[str],
+) -> list[str]:
+    """Next when any ticket is moving, otherwise Later."""
+    name, what = feature["name"], feature["what"]
+    ids = list(feature.get("tickets") or [])
+    if not ids:
+        return [feature.get("stage", "later"), name, what, ""]
+    if tickets is None:
+        return ["later", name, what, shorten(ids)]
+    states = [tickets.get(i) for i in ids]
+    missing = [i for i, s in zip(ids, states, strict=True) if s is None]
+    if missing:
+        warn.append(f"{name}: no state for {', '.join(missing)}")
+    known = [s for s in states if s is not None]
+    if known and all(s in FINISHED for s in known):
+        warn.append(f"{name}: every ticket is finished; move it to live or drop it")
+    stage = "next" if any(s in MOVING for s in known) else "later"
+    return [stage, name, what, shorten(ids)]
+
+
+def build_payload(
+    data: dict[str, Any],
+    flags: dict[str, dict[str, Any]] | None,
+    tickets: dict[str, str] | None,
+) -> tuple[dict[str, Any], list[str]]:
+    """Turn the registry into the page's data block.
+
+    Returns:
+        The payload ({"groups": [...], "behind": [...]}) and the warnings.
+
+    """
+    warn: list[str] = []
+    if flags is None:
+        warn.append("no --flags: flagged features drawn Live")
+    if tickets is None:
+        warn.append("no --tickets: planned features drawn Later")
+
+    def section(key: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "h": group["name"],
+                "q": group.get("question", ""),
+                "f": [
+                    resolve(f, flags, tickets, warn)
+                    for f in group.get("features") or []
+                ],
+            }
+            for group in data.get(key) or []
+        ]
+
+    return {"groups": section("groups"), "behind": section("behind_the_scenes")}, warn
+
+
+def render(payload: dict[str, Any], subtitle: str) -> str:
+    """Fill the page template."""
+    blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+    safe = subtitle.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return TEMPLATE.replace("__SUBTITLE__", safe).replace("__DATA__", blob)
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Command-line entry point."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--registry", type=Path, default=DEFAULT_REGISTRY)
+    parser.add_argument("--flags", type=Path)
+    parser.add_argument("--tickets", type=Path)
+    parser.add_argument("--release", help="production release number, for the subtitle")
+    parser.add_argument("--date", type=dt.date.fromisoformat, default=dt.date.today())
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args(argv)
+
+    data = load_registry(args.registry)
+    payload, warnings = build_payload(
+        data, load_flags(args.flags), load_tickets(args.tickets)
+    )
+    release = f" (release {args.release})" if args.release else ""
+    subtitle = (
+        "Every feature, grouped by what people use it for. Live state read from "
+        f"production flags on {args.date.day} {args.date:%b %Y}{release}; next and later from Linear."
+    )
+    html = render(payload, subtitle)
+    for line in warnings:
+        print(f"warning: {line}", file=sys.stderr)
+    if args.output:
+        args.output.write_text(html, encoding="utf-8")
+        count = sum(len(g["f"]) for g in payload["groups"])
+        print(f"{count} features, {len(html)} bytes → {args.output}", file=sys.stderr)
+    else:
+        print(html)
+    return 0
+
+
+TEMPLATE = r"""<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowdesk feature map</title>
+<meta name="claude:search" content="A one-page map of every Snowdesk feature, grouped by what people use it for: checking avalanche danger, reading the weather, exploring terrain, planning routes and trips, staying alerted, and using the app offline. Each feature is marked live, gated, next or later, with filters by status. Looks like a product capability map or feature inventory board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700;9..40,800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f0ec,#151412);--card:light-dark(#fff,#1f1e1b);--ink:light-dark(#1a1916,#f2f0ec);--ink2:light-dark(#6b6860,#a9a59c);--line:light-dark(rgba(0,0,0,.09),rgba(255,255,255,.1));
+--live:#16a34a;--gated:#d97706;--next:#1a73e8;--later:light-dark(#9c978c,#7d796f);--hero:light-dark(#1a1916,#0d0c0b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "DM Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,48px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1400px;margin:0 auto}
+header{background:var(--hero);color:#f2f0ec}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 8px;font-weight:800;letter-spacing:-.02em}
+.sub{color:#c9c5bb;margin:0 0 24px;max-width:70ch}
+.bar{display:flex;height:44px;border-radius:10px;overflow:hidden;gap:2px}
+.bar button{border:0;color:#fff;font:700 15px "DM Sans",sans-serif;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;padding:0 8px;white-space:nowrap;min-width:44px}
+.bar button[aria-pressed=false]{opacity:.3}
+.bar button:focus-visible,.chip:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.key{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:14px;font-size:14px;color:#c9c5bb}
+.key b{color:#f2f0ec}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;margin-top:5px}
+.s-live{background:var(--live)}
+.s-gated{background:conic-gradient(var(--gated) 0 50%,transparent 0);box-shadow:inset 0 0 0 2px var(--gated)}
+.s-next{box-shadow:inset 0 0 0 3px var(--next)}
+.s-later{box-shadow:inset 0 0 0 2px var(--later);background:repeating-linear-gradient(45deg,transparent 0 2px,var(--later) 2px 3px)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px;align-items:start}
+.col{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 16px 8px}
+.col h2{font-size:20px;line-height:1.15;margin:0 0 2px;font-weight:800}
+.col .q{color:var(--ink2);font-size:14px;margin:0 0 10px}
+.mini{display:flex;height:6px;border-radius:3px;overflow:hidden;margin-bottom:10px;background:var(--line)}
+.mini i{display:block}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+li[hidden]{display:none}
+.n{font-weight:700;font-size:15px;line-height:1.3}
+.d{color:var(--ink2);font-size:14px;line-height:1.35}
+.t{display:inline-block;font-size:13px;font-weight:500;padding:0 7px;border-radius:99px;margin-left:4px;vertical-align:1px;white-space:nowrap}
+.t-gated{background:light-dark(#fef3c7,#3a2a0c);color:light-dark(#92400e,#fbbf24)}
+.t-next{background:light-dark(#dbeafe,#0f2342);color:light-dark(#1e40af,#93c5fd)}
+.t-later{background:light-dark(#f0eee9,#2a2925);color:var(--ink2)}
+.t-who{background:light-dark(#f0eee9,#2a2925);color:var(--ink2)}
+h3{font-size:26px;line-height:1.1;margin:0 0 4px;font-weight:800}
+.ops{background:light-dark(#e7e4dd,#1b1a17)}
+.ops .grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))}
+.ops .col{background:transparent;border-color:light-dark(rgba(0,0,0,.14),rgba(255,255,255,.12))}
+footer{font-size:14px;color:var(--ink2)}
+footer p{margin:4px 0;max-width:90ch}
+@media(prefers-reduced-motion:no-preference){li{transition:opacity .15s}}
+</style>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <h1>Everything Snowdesk does</h1>
+  <p class="sub">__SUBTITLE__</p>
+  <div class="bar" id="bar" role="group" aria-label="Filter by status"></div>
+  <div class="key">
+   <span><span class="dot s-live"></span> <b>Live</b> for everyone</span>
+   <span><span class="dot s-gated"></span> <b>Gated</b> behind a flag (superusers or staff)</span>
+   <span><span class="dot s-next"></span> <b>Next</b> ticketed and moving: Todo to In Review</span>
+   <span><span class="dot s-later"></span> <b>Later</b> in the Backlog</span>
+  </div>
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap grid" id="jobs"></div>
+</main>
+
+<section class="band ops">
+ <div class="wrap">
+  <h3>Behind the scenes</h3>
+  <p class="q" style="color:var(--ink2);margin:0 0 16px">What keeps the features fed, and what only staff see.</p>
+  <div class="grid" id="ops"></div>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p>Signed in, installed app and staff mark who sees a live feature. Ticket numbers are SNOW tickets in Linear.</p>
+  <p>Drawn by bin/render-feature-map from docs/features.yaml, the production flags and the Linear ticket states. Chores, bugs and reviews are left out.</p>
+ </div>
+</footer>
+
+<script id="feature-data" type="application/json">__DATA__</script>
+<script>
+{
+const DATA=JSON.parse(document.getElementById("feature-data").textContent);
+const J=DATA.groups,O=DATA.behind;
+const S=["live","gated","next","later"],L={live:"Live",gated:"Gated",next:"Next",later:"Later"},C={live:"var(--live)",gated:"var(--gated)",next:"var(--next)",later:"var(--later)"};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tag=(s,t)=>!t?"":`<span class="t ${s==="live"?"t-who":"t-"+s}">${esc(t)}</span>`;
+const item=([s,n,d,t])=>`<li data-s="${s}"><span class="dot s-${s}" title="${L[s]}"></span><div><div class="n">${esc(n)}${tag(s,t)}</div><div class="d">${esc(d)}</div></div></li>`;
+const mini=f=>{const c={};f.forEach(x=>c[x[0]]=(c[x[0]]||0)+1);return `<div class="mini" aria-hidden="true">${S.map(s=>c[s]?`<i style="width:${c[s]/f.length*100}%;background:${C[s]}"></i>`:"").join("")}</div>`};
+const col=(g,o)=>`<section class="col"><h2>${esc(g.h)}</h2>${g.q?`<p class="q">${esc(g.q)}</p>`:""}${o?"":mini(g.f)}<ul>${g.f.map(item).join("")}</ul></section>`;
+document.getElementById("jobs").innerHTML=J.map(g=>col(g)).join("");
+document.getElementById("ops").innerHTML=O.map(g=>col(g,1)).join("");
+const all=J.flatMap(g=>g.f),cnt={};all.forEach(x=>cnt[x[0]]=(cnt[x[0]]||0)+1);
+const on=new Set(S.filter(s=>cnt[s])),bar=document.getElementById("bar");
+bar.innerHTML=S.filter(s=>cnt[s]).map(s=>`<button type="button" id="f-${s}" data-s="${s}" aria-pressed="true" style="flex:${cnt[s]};background:${C[s]}" title="Show or hide ${L[s]}">${cnt[s]} ${L[s]}</button>`).join("");
+const apply=()=>{document.querySelectorAll("li[data-s]").forEach(li=>li.hidden=!on.has(li.dataset.s));bar.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",on.has(b.dataset.s)))};
+bar.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=b.dataset.s;on.has(s)?on.delete(s):on.add(s);if(!on.size)S.forEach(x=>cnt[x]&&on.add(x));apply()});
+addEventListener("claude:export",e=>e.detail.setRows("#jobs",[...J,...O].flatMap(g=>g.f.map(([s,n,d,t])=>({Group:g.h,Feature:n,Status:L[s],What:d,Note:t||""})))));
+}
+</script>
+</body>
+</html>
+"""
+
+
+if __name__ == "__main__":
+    sys.exit(main())
