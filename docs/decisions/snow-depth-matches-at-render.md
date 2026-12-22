@@ -55,5 +55,6 @@ Switzerland only: SLF measures only there.
   and show no card.
 - Staging has no scheduler, so the v2 `snow-stations` feed copies
   production's rows (`apply_snow_station`).
-- A station is not a Location. SNOW-1726 links stations to the forecast
-  points they stand on.
+- A station is not a Location. SNOW-1726 links each Swiss depth station
+  to a weather point
+  ([why](slf-stations-are-swiss-weather-points.md)).

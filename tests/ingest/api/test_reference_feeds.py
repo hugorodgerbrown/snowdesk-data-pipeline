@@ -59,6 +59,26 @@ def test_a_place_item_carries_its_columns_and_document() -> None:
     }
 
 
+def test_a_place_is_served_at_its_own_coordinate_not_its_forecast_point() -> None:
+    """SNOW-1726: the station's point moves the fetch, never what clients draw."""
+    SourceLocationFactory.create(
+        latitude=46.1,
+        longitude=7.2,
+        elevation_m=2000.0,
+        forecast_latitude=46.105,
+        forecast_longitude=7.205,
+        forecast_elevation_m=2050.0,
+    )
+    body = feed_page(LOCATIONS_FEED, since=None, cursor=None, limit=10)
+    (item,) = body["results"]
+    assert item["fields"] == {
+        "name": item["fields"]["name"],
+        "latitude": 46.1,
+        "longitude": 7.2,
+        "elevation_m": 2000.0,
+    }
+
+
 @pytest.mark.parametrize(
     ("feed", "factory_class"),
     [(PASSES_FEED, SourcePassFactory), (RESORTS_FEED, SourceResortFactory)],

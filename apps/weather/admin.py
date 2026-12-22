@@ -50,8 +50,9 @@ whether two runs have confirmed them. Read-only: a candidate is what a run
 found, and the next run reconciles its own.
 
 ``SnowStationAdmin`` (SNOW-1725) lists SLF's stations with each one's
-latest depth, filterable by network, type and country. Read-only:
-``fetch_snow_depths`` writes every row.
+latest depth, filterable by network, type and country, and the weather
+point each is linked to (SNOW-1726). Read-only: ``fetch_snow_depths``
+writes every row and ``link_snow_station_locations`` its link.
 
 ``FrontAdmin`` (SNOW-1676) lists the front snapshots ``detect_fronts``
 found, filterable by kind, run and the UTC day of ``valid_to``, and
@@ -771,8 +772,10 @@ class SnowStationAdmin(admin.ModelAdmin):
         "country",
         "snow_depth_cm",
         "measured_at",
+        "location",
     ]
     list_filter = ["network", "station_type", "country"]
+    list_select_related = ["location"]
     search_fields = ["code", "label"]
     ordering = ["label"]
 

@@ -42,6 +42,10 @@ NULLED_REFERENCE = ("regions_microregion", "centroid_location_id")
 # way and never restored.
 RELEASED_LINK = ("routes_route", "skied_on_trip_id")
 
+# SNOW-1726. A surviving snow station's link to its weather point, released
+# the same way; the next pull_reference_data links it again.
+RELEASED_STATION_LINK = ("weather_snowstation", "location_id")
+
 
 def _bash_array(name: str) -> list[str]:
     """Return the entries of a bash array literal in the script.
@@ -95,7 +99,8 @@ def test_truncate_list_is_the_complete_closure(declared: set[str]) -> None:
         for target in declared
         for source, column, _ in inbound.get(target, [])
         if source not in declared
-        and (source, column) not in {NULLED_REFERENCE, RELEASED_LINK}
+        and (source, column)
+        not in {NULLED_REFERENCE, RELEASED_LINK, RELEASED_STATION_LINK}
     ]
 
     assert not unlisted, (
@@ -215,3 +220,17 @@ def test_the_released_link_is_still_nullable_and_released() -> None:
     script = SCRIPT.read_text(encoding="utf-8")
     assert "SET skied_on_trip_id = NULL" in script
     assert "UPDATE routes_route" in script
+
+
+def test_the_released_station_link_is_still_nullable_and_released() -> None:
+    """A surviving snow station's weather point can be, and is, nulled first."""
+    table, column = RELEASED_STATION_LINK
+    model = next(m for m in apps.get_models() if m._meta.db_table == table)
+    field = next(f for f in model._meta.concrete_fields if str(f.column) == column)
+
+    assert field.null
+    script = SCRIPT.read_text(encoding="utf-8")
+    assert (
+        "UPDATE weather_snowstation SET location_id = NULL, "
+        "owns_location = false, location_active = true" in script
+    )

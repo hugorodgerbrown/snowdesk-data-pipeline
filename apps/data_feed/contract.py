@@ -303,8 +303,22 @@ SNOW_STATION_FIELDS: tuple[str, ...] = (
     "snow_depth_cm",
     "measured_at",
 )
+# SNOW-1726: the link travels at the top of the item, not as fields:
+# ``location`` as the point's ``source_uuid``, with ``owns_location`` and
+# ``location_active`` beside it. ``store_snow_station`` writes the fields
+# and knows nothing of the link.
 SNOW_STATION_NOT_SENT = frozenset(
-    {"id", "uuid", "created_at", "updated_at", "network", "code"}
+    {
+        "id",
+        "uuid",
+        "created_at",
+        "updated_at",
+        "network",
+        "code",
+        "location",
+        "owns_location",
+        "location_active",
+    }
 )
 
 

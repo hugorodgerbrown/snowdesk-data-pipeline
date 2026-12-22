@@ -10,6 +10,7 @@ apps.ingest with SNOW-1250 and are tested in tests/ingest/api/.
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from typing import Any
 
 import pytest
@@ -163,6 +164,16 @@ class TestStormGridFeeds:
         assert items["VER2"]["network"] == "IMIS"
         assert items["VER2"]["fields"]["snow_depth_cm"] == 72
         assert isinstance(items["VER2"]["fields"]["measured_at"], str)
+
+    def test_a_snow_station_names_its_weather_point(self) -> None:
+        """SNOW-1726: the linked point's source uuid, or None."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        SnowStationFactory.create(code="VER2", location=point)
+        SnowStationFactory.create(code="VER1")
+        items = {i["code"]: i for i in self._all("snow-stations")}
+        assert items["VER2"]["location"] == str(point.source_uuid)
+        assert items["VER1"]["location"] is None
+        assert "location" not in items["VER2"]["fields"]
 
 
 def _hours(run: dt.date, count: int = 3) -> dict[str, list]:

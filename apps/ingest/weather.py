@@ -84,6 +84,10 @@ class LocationRecord:
             given and never read by the service (SNOW-1271).
         fetched: Whether the service fetches its weather; False for a
             listed place that borrows (SNOW-1608).
+        forecast_latitude: Where to fetch its forecast instead of at the
+            place — the station it shares (SNOW-1726) — or None.
+        forecast_longitude: The forecast's longitude, or None.
+        forecast_elevation_m: The forecast's height, or None.
 
     """
 
@@ -94,6 +98,9 @@ class LocationRecord:
     elevation_m: float | None
     document: dict[str, Any] = field(default_factory=dict)
     fetched: bool = True
+    forecast_latitude: float | None = None
+    forecast_longitude: float | None = None
+    forecast_elevation_m: float | None = None
 
 
 def forecast_rows(
@@ -256,6 +263,9 @@ def sync_source_locations(records: Iterable[LocationRecord]) -> dict[str, int]:
                 "elevation_m": record.elevation_m,
                 "document": record.document,
                 "fetched": record.fetched,
+                "forecast_latitude": record.forecast_latitude,
+                "forecast_longitude": record.forecast_longitude,
+                "forecast_elevation_m": record.forecast_elevation_m,
                 "deleted_at": None,
             }
             row = existing.get(record.uuid)
@@ -307,10 +317,12 @@ def fetch_source_location(
         None.
 
     """
+    # SNOW-1726: at the station the place shares, when it shares one.
+    latitude, longitude, elevation_m = location.forecast_point()
     rows = forecast_rows(
-        location.latitude,
-        location.longitude,
-        location.elevation_m,
+        latitude,
+        longitude,
+        elevation_m,
         observed_on,
         label=location.uuid,
         base_url=base_url,

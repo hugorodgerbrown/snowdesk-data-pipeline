@@ -221,18 +221,31 @@ def serialise_grid_point(point: GridPoint) -> dict[str, Any]:
 def serialise_snow_station(station: SnowStation) -> dict[str, Any]:
     """Return one SLF station, keyed by its network and code (SNOW-1725).
 
+    SNOW-1726: ``location`` is the ``source_uuid`` of the weather point the
+    station is linked to, or None, so staging links the same point;
+    ``owns_location`` and ``location_active`` travel beside it, so staging
+    knows the point is the station's own and whether it is live.
+
     Args:
-        station: The station.
+        station: The station, with its ``location`` selected.
 
     Returns:
         The wire item.
 
     """
+    location = station.location
     return {
         "network": station.network,
         "code": station.code,
         "updated_at": contract.to_wire(station.updated_at),
         "fields": contract.dump_fields(station, contract.SNOW_STATION_FIELDS),
+        "location": (
+            str(location.source_uuid)
+            if location is not None and location.source_uuid is not None
+            else None
+        ),
+        "owns_location": station.owns_location,
+        "location_active": station.location_active,
     }
 
 
@@ -339,8 +352,8 @@ def _grid_points() -> QuerySet[GridPoint]:
 
 
 def _snow_stations() -> QuerySet[SnowStation]:
-    """Every SLF station."""
-    return SnowStation.objects.all()
+    """Every SLF station, with the point it is linked to (SNOW-1726)."""
+    return SnowStation.objects.select_related("location")
 
 
 def _grid_forecasts() -> QuerySet[ForecastRecord]:

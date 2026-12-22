@@ -51,6 +51,9 @@ and left empty**, because they reference the copied tables (a trip's meeting
 point is minted from user input like a favourite's pin — SNOW-819). Staging's
 user accounts, passkeys and routes survive; a route saved from a trip loses
 its link to the cleared trip (`skied_on_trip`, released first — SNOW-1568).
+Staging's SLF snow stations survive too; each loses its link to its weather
+point (`SnowStation.location`, released first — SNOW-1726) until the next
+`pull_reference_data` links it again.
 
 **No user data crosses the boundary.** That is what makes the job safe to
 run unattended with no anonymisation step, and it matters more here than in

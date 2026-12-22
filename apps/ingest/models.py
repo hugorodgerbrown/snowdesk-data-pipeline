@@ -264,6 +264,11 @@ class SourceLocation(models.Model):
     snapped to a grid. ``elevation_m`` is passed to Open-Meteo so the
     forecast is downscaled to the place's own height; null fetches the
     model cell's mean.
+
+    SNOW-1726: a host may ask for the forecast somewhere else — at the
+    measuring station the place shares (``forecast_latitude``,
+    ``forecast_longitude``, ``forecast_elevation_m``). The place keeps its
+    own coordinate; only the request moves (``forecast_point``).
     """
 
     id = models.BigAutoField(primary_key=True)
@@ -303,6 +308,25 @@ class SourceLocation(models.Model):
         "for a host's listed place nothing curates (SNOW-1608): it is "
         "reference data a client shows, but it borrows a forecast.",
     )
+    forecast_latitude = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Where the forecast is fetched, when not at the place "
+        "itself: the latitude of the measuring station it shares "
+        "(SNOW-1726). Empty to fetch at the place.",
+    )
+    forecast_longitude = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The forecast's longitude, with forecast_latitude "
+        "(SNOW-1726). Empty to fetch at the place.",
+    )
+    forecast_elevation_m = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="The forecast's height in metres, with forecast_latitude "
+        "(SNOW-1726). Read only when forecast_latitude is set.",
+    )
     deleted_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -323,6 +347,25 @@ class SourceLocation(models.Model):
     def __str__(self) -> str:
         """Return ``to_string()``."""
         return self.to_string()
+
+    def forecast_point(self) -> tuple[float, float, float | None]:
+        """Return where this place's forecast is fetched (SNOW-1726).
+
+        The override when ``forecast_latitude`` and ``forecast_longitude``
+        are both set, with ``forecast_elevation_m``; otherwise the place's
+        own coordinate and height.
+
+        Returns:
+            ``(latitude, longitude, elevation_m)``.
+
+        """
+        if self.forecast_latitude is not None and self.forecast_longitude is not None:
+            return (
+                self.forecast_latitude,
+                self.forecast_longitude,
+                self.forecast_elevation_m,
+            )
+        return self.latitude, self.longitude, self.elevation_m
 
     def to_string(self) -> str:
         """Return the name (or the coordinate) and the height.

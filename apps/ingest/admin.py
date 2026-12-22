@@ -137,6 +137,10 @@ class SourceLocationAdmin(_ReadOnly, admin.ModelAdmin[SourceLocation]):
         "latitude",
         "longitude",
         "elevation_m",
+        # SNOW-1726: where the forecast is fetched, when not at the place.
+        "forecast_latitude",
+        "forecast_longitude",
+        "forecast_elevation_m",
         "document",
         "deleted_at",
         "created_at",

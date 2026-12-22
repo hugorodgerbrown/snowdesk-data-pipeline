@@ -446,13 +446,25 @@ def _build_plan(
             _plan_update(plan, location, row, uuid)
 
     if Mode.DELETE in modes:
+        # SNOW-1726: an SLF snow station's point is made by
+        # link_snow_station_locations, not the sheet, so its absence from
+        # the sheet is no reason to delete it either. Any point a station
+        # references counts, an inactive one too: a silent station takes
+        # it up again when it reports.
+        station_points = set(
+            Location.objects.filter(snow_stations__isnull=False).values_list(
+                "pk", flat=True
+            )
+        )
         plan.deletions = [
             location
             for uuid, location in sorted(by_uuid.items(), key=lambda kv: kv[1].name)
             # SNOW-1608: a listed place is added through the ops tools, not
             # the sheet, so its absence from the sheet is no reason to delete
             # it (and a saved one would roll the whole import back on PROTECT).
-            if uuid not in live_uuids and not location.listed
+            if uuid not in live_uuids
+            and not location.listed
+            and location.pk not in station_points
         ]
 
     _plan_links(plan, link_rows, modes, by_uuid)

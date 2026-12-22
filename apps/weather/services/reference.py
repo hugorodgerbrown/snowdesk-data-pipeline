@@ -20,6 +20,11 @@ does around it:
       borrows the nearest curated forecast and costs the service no
       request. Its ``listed`` flag rides in the document.
 
+      SNOW-1726: a place linked to an SLF snow station is sent with the
+      station's coordinate and height as its forecast point, so the
+      service fetches its forecast there. The place's own coordinate is
+      what clients show, so the served feed keeps it.
+
   apply_source_weather(row)
       Copy one ``SourceWeather`` row into the ``Weather`` row of the
       location carrying its uuid, through ``upsert_weather`` and so under
@@ -48,7 +53,7 @@ from apps.ingest.public import (
     sync_source_locations,
 )
 from apps.locations.models import Location
-from apps.weather.models import Weather
+from apps.weather.models import SnowStation, Weather
 from apps.weather.services.upsert import upsert_weather
 
 logger = logging.getLogger(__name__)
@@ -87,6 +92,27 @@ def _centroids() -> dict[int, list[str]]:
     return {pk: sorted(codes) for pk, codes in regions.items()}
 
 
+def _station_points() -> dict[int, tuple[float, float, float]]:
+    """Return ``{location pk: (latitude, longitude, elevation_m)}`` of linked stations.
+
+    One query. Only an active link counts: a silent station's kept point
+    is no weather point. A location several stations reach is forecast at the first
+    by id, as ``Location.forecast_point`` reads it.
+
+    Returns:
+        Each station-linked location's forecast point.
+
+    """
+    points: dict[int, tuple[float, float, float]] = {}
+    for location_id, latitude, longitude, elevation_m in (
+        SnowStation.objects.filter(location__isnull=False, location_active=True)
+        .order_by("id")
+        .values_list("location_id", "latitude", "longitude", "elevation_m")
+    ):
+        points.setdefault(location_id, (latitude, longitude, elevation_m))
+    return points
+
+
 def location_document(location: Location, centroid_of: list[str]) -> dict[str, Any]:
     """Return what a client needs of ``location`` beyond the four fetch columns.
 
@@ -118,6 +144,7 @@ def mirror_reference_locations() -> dict[str, int]:
     records: list[LocationRecord] = []
     with transaction.atomic():
         centroids = _centroids()
+        stations = _station_points()
         # SNOW-1608: the public rows whose weather is fetched; a listed
         # place outside it is mirrored with ``fetched=False``.
         fetched = set(Location.objects.fetched().values_list("pk", flat=True))
@@ -134,6 +161,8 @@ def mirror_reference_locations() -> dict[str, int]:
                 location.source_uuid = location.uuid
                 location.save(update_fields=["source_uuid", "updated_at"])
                 linked += 1
+            # SNOW-1726: forecast at the station this place shares, if any.
+            forecast = stations.get(location.pk, (None, None, None))
             records.append(
                 LocationRecord(
                     uuid=location.source_uuid,
@@ -145,6 +174,9 @@ def mirror_reference_locations() -> dict[str, int]:
                         location, centroids.get(location.pk, [])
                     ),
                     fetched=location.pk in fetched,
+                    forecast_latitude=forecast[0],
+                    forecast_longitude=forecast[1],
+                    forecast_elevation_m=forecast[2],
                 )
             )
         counts = sync_source_locations(records)

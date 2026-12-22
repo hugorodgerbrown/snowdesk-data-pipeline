@@ -233,6 +233,13 @@ psql_local -c "UPDATE regions_microregion SET centroid_location_id = NULL;" > /d
 # restored, because the trips are not reloaded.
 echo "Releasing saved-route links to trips..."
 psql_local -c "UPDATE routes_route SET skied_on_trip_id = NULL WHERE skied_on_trip_id IS NOT NULL;" > /dev/null
+# SNOW-1726. Staging's SLF stations survive (pull_reference_data writes
+# them) and each points at its weather point (weather_snowstation.location_id,
+# SET_NULL in Django). Release the link as the ORM would, with the flags
+# that describe it (owns_location, location_active); the next pull's
+# snow-stations feed links it again.
+echo "Releasing snow stations' links to their weather points..."
+psql_local -c "UPDATE weather_snowstation SET location_id = NULL, owns_location = false, location_active = true WHERE location_id IS NOT NULL;" > /dev/null
 
 # Children before parents, and CLEAR_ONLY before all of them. No CASCADE
 # anywhere: a table left out of these lists fails the run naming its own
