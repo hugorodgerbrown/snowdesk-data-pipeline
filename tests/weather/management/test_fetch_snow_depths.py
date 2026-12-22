@@ -11,6 +11,7 @@ included), and a failed request exits non-zero. SLF is mocked at
 
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from io import StringIO
 from unittest.mock import patch
@@ -79,6 +80,29 @@ class TestFetchSnowDepths:
         """Idempotent: the same readings leave every row unchanged."""
         _run("--commit")
         assert "0 created, 0 updated, 2 unchanged" in _run("--commit")
+
+    def test_a_changed_depth_updates_and_a_missing_one_keeps_the_last(self) -> None:
+        """A newer depth updates its row; a reading with no depth keeps the held one."""
+        _run("--commit")
+        later = NOW + dt.timedelta(hours=1)
+        newer = [
+            dataclasses.replace(READINGS[0], snow_depth_cm=75.0, measured_at=later)
+        ]
+        with patch(FETCH, return_value=newer):
+            call_command("fetch_snow_depths", "--commit", stdout=StringIO())
+        assert SnowStation.objects.get(code="VER2").snow_depth_cm == 75.0
+        empty = [dataclasses.replace(READINGS[0], snow_depth_cm=None, measured_at=None)]
+        with patch(FETCH, return_value=empty):
+            call_command("fetch_snow_depths", "--commit", stdout=StringIO())
+        station = SnowStation.objects.get(code="VER2")
+        assert (station.snow_depth_cm, station.measured_at) == (75.0, later)
+
+    def test_a_station_slf_no_longer_lists_is_kept(self) -> None:
+        """A vanished station is never deleted; it goes stale instead."""
+        _run("--commit")
+        with patch(FETCH, return_value=READINGS[:1]):
+            call_command("fetch_snow_depths", "--commit", stdout=StringIO())
+        assert SnowStation.objects.filter(code="VER1").exists()
 
     def test_registers_its_run_with_a_tally_per_outcome(self) -> None:
         """A CommandRun counting stations and each outcome, zeros included."""
