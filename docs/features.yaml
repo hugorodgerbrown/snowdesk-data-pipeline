@@ -69,8 +69,8 @@ groups:
       - {name: Other basemaps, status: live, what: "swisstopo light, IGN for France, basemap.at for Austria"}
       - {name: 3D map, status: live, flag: map_3d, what: "Tilt into terrain anywhere in the Alps"}
       - {name: Steep terrain, status: live, what: "Slope angle, aspect and height filters painted on the device"}
-      - {name: SAC ski tours, status: live, what: "The touring network, tours, summits and huts, all searchable"}
-      - {name: Wildlife rest zones, status: live, what: "FOEN's protected zones, binding and recommended"}
+      - {name: SAC ski tours, status: live, flag: route_drawing, what: "The touring network, tours, summits and huts, all searchable"}
+      - {name: Wildlife rest zones, status: live, flag: route_drawing, what: "FOEN's protected zones, binding and recommended"}
       - {name: Search, status: live, what: "Regions, resorts, villages, summits, huts and your own pins"}
       - {name: Conditions switch, status: live, flag: map_modes, what: "One switch takes the day's layers off to show pure terrain"}
       - {name: Map key, status: live, what: "Explains only what the map draws right now"}
@@ -84,12 +84,12 @@ groups:
     features:
       - {name: Upload a GPX, status: live, what: "Any track becomes a route, its heights from the terrain model"}
       - {name: Draw a route, status: live, flag: route_drawing, what: "Tap waypoints on the map, with ski routes shown while drawing"}
-      - {name: Start from an SAC tour, status: live, what: "Save any tour as your own route"}
+      - {name: Start from an SAC tour, status: live, flag: route_drawing, what: "Save any tour as your own route"}
       - {name: Slope under every metre, status: live, what: "Profile, climb and descent legs, the point card along the line"}
       - {name: Time and pace, status: live, what: "Munter estimate, and your own pace learnt from your recordings"}
       - {name: Edit and restore, status: live, what: "Trim or change a route and keep the original"}
       - {name: Share a route, status: live, what: "A link that opens the route on the map, in 3D too"}
-      - {name: Download GPX, status: live, what: "Take any route to another app or device"}
+      - {name: Download GPX, status: live, flag: route_drawing, what: "Take any route to another app or device"}
       - {name: GPX Explorer, status: live, what: "gpx.snowdesk.info: inspect a track without saving anything"}
       - {name: Send to Suunto, status: live, flag: suunto_route_sync, what: "Put a route on a Suunto watch"}
       - {name: Rest zone warning, status: planned, tickets: [SNOW-1263, SNOW-1385], what: "Warn when a drawn route enters a wildlife rest zone"}
