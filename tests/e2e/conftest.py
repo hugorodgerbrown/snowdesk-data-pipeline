@@ -397,15 +397,17 @@ def pwa_page(live_server: LiveServer, page: Page) -> Iterator[PwaPage]:
     that disable the real SW don't need this (there is nothing to clean up);
     this one drives it, so it owns cleaning up after it.
 
-    Stubs ``Math.random`` to always return 0 before the first navigation
-    (same technique as the freshness / storage-eviction tests in
-    ``test_pwa_client_signals.py``) so ``telemetry.js``'s sample-rate gate
+    Scales ``Math.random`` below 0.01 before the first navigation so ``telemetry.js``'s sample-rate gate
     (``pwa.sw.installed`` / ``.activated`` / ``.update_available`` /
     ``.update_applied`` are sampled at 25% on repeat launches) always
     passes — without it, a test asserting on more than one of those events
     in the same page-load session would be flaky, since only the first
     ``pwa.sw.*`` emit per session is forced to 100% by the
-    first-launch bump.
+    first-launch bump. The values stay random, and are never a constant:
+    MapLibre names each message to its worker with ``Math.random()``, and
+    with every name the same, a message replaces the one still waiting in
+    the worker's queue. A lost "set layers" message then failed the next
+    "update layers" one (SNOW-1669).
 
     Two further guarantees make ``queue:events`` rows deterministic to
     assert on (SNOW-427 — the ``pwa.sw.installed`` CI flake):
@@ -468,7 +470,27 @@ def pwa_page(live_server: LiveServer, page: Page) -> Iterator[PwaPage]:
             _describe_page_error(err, page.url, console_tail)
         ),
     )
-    page.add_init_script("Math.random = () => 0;")
+    page.add_init_script(
+        """(() => {
+            const realRandom = Math.random.bind(Math);
+            Math.random = () => realRandom() * 0.01;
+          })();"""
+    )
+    # SNOW-1669: MapLibre rebuilds an error its worker threw with
+    # ``Object.create(Error.prototype)``, which has no stack, and Playwright
+    # then reports the rejection as a bare "Error". The rejection's own
+    # message is still on the object, so it is written to the console, which
+    # ``console_tail`` prints with the failure.
+    page.add_init_script(
+        """window.addEventListener('unhandledrejection', (event) => {
+            const reason = event.reason;
+            console.error(
+              'unhandled rejection:',
+              (reason && reason.message) || String(reason),
+              JSON.stringify(reason),
+            );
+          });"""
+    )
     # Guarantee 1 above — answer the telemetry drain POST with a synthetic
     # 503 so queue:events rows stay observable for the whole test.
     page.add_init_script(
