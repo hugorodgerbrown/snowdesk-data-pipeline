@@ -469,6 +469,21 @@ def pwa_page(live_server: LiveServer, page: Page) -> Iterator[PwaPage]:
         ),
     )
     page.add_init_script("Math.random = () => 0;")
+    # SNOW-1669: MapLibre rebuilds an error its worker threw with
+    # ``Object.create(Error.prototype)``, which has no stack, and Playwright
+    # then reports the rejection as a bare "Error". The rejection's own
+    # message is still on the object, so it is written to the console, which
+    # ``console_tail`` prints with the failure.
+    page.add_init_script(
+        """window.addEventListener('unhandledrejection', (event) => {
+            const reason = event.reason;
+            console.error(
+              'unhandled rejection:',
+              (reason && reason.message) || String(reason),
+              JSON.stringify(reason),
+            );
+          });"""
+    )
     # Guarantee 1 above — answer the telemetry drain POST with a synthetic
     # 503 so queue:events rows stay observable for the whole test.
     page.add_init_script(
