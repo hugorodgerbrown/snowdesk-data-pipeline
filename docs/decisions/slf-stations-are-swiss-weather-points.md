@@ -1,0 +1,70 @@
+---
+name: slf-stations-are-swiss-weather-points
+description: SLF snow stations as Swiss weather points (SnowStation.location, link_snow_station_locations, forecast_point); 1 km / 100 m match
+status: current
+last-reviewed: 2026-12-22
+---
+
+# SLF's snow stations are our Swiss weather points
+
+## Decision
+
+Every Swiss SLF station that measures snow on the ground, and has reported
+a depth in the last 14 days, is a weather point (SNOW-1726). Ridge wind
+and snow-drift stations (`WIND`, `FLOWCAPT`) never are.
+
+- **A curated resort point within 1 km and 100 m takes the station** (Hugo,
+  22 Dec 2026). A resort point is a resort's pin or one of its
+  `ResortLocation` points. Its forecast is fetched at the station's
+  coordinate and height; its own coordinate, name and pin stay as they are,
+  and no second point is drawn. Pairs are taken nearest first, one station
+  to a point and one point to a station.
+- **Any other station gets a point of its own**, a named `Location` at the
+  station, named as SLF names it.
+- **Region centroids and listed places never match.**
+- **On the map, a region centroid gives way** where every region it is the
+  centre of holds a station's point.
+
+`SnowStation.location` holds the link; `link_snow_station_locations`
+makes it. `Location.forecast_point()` and `SourceLocation.forecast_point()`
+say where a forecast is fetched. How the points fit together is in
+[`docs/weather-surfaces.md`](../weather-surfaces.md#where-each-forecast-point-comes-from).
+
+## Why
+
+- **The measured snow and the forecast at one named place.** A station
+  reports the snow on the ground and SLF names the spot. When the forecast
+  is fetched there too, the two describe the same place.
+- **SLF's points sit high, ours low.** Our resort points are mostly villages
+  and lift stations; SLF's automatic stations stand on the mountain. Verbier
+  has stations at Les Ruinettes and Lac des Vaux and none at Mont Fort. The
+  stations fill heights our points miss.
+- **Move the forecast, not the pin.** A resort's pin and its Base / Mid /
+  Top are where readers expect them, and the sheet owns them. Moving them
+  to a station a few hundred metres away would fight the sheet, so only
+  the forecast moves. 1 km and 100 m keep the move small enough that the
+  forecast still describes the point.
+- **Centroids stay.** A centroid stands for its region, and the region's
+  alerts read it. Matching it to a station would move a region's forecast
+  to one hillside. It is hidden on the map only where a station already
+  gives a better point.
+
+## Consequences
+
+- About 230 more points are fetched four times a day: one Open-Meteo
+  request each.
+- A station that stops qualifying loses its link. Its resort point is
+  forecast at its own spot again; its own point leaves `public()` and the
+  weather service, and is taken up again when the station reports once
+  more. Study plots go silent every summer.
+- The weather service learns the station's point through
+  `forecast_latitude`, `forecast_longitude` and `forecast_elevation_m` on
+  `SourceLocation`. The served places feed keeps the place's own
+  coordinate, so clients draw the point where it is.
+- Staging copies the links: the `snow-stations` feed names each station's
+  point by its `source_uuid`, and the `locations` feed is pulled first.
+- `import_locations` never deletes a station's point, as it never deletes
+  a listed place.
+- `link_snow_station_locations` runs by hand and as a deploy step, not on
+  a schedule. A station that falls silent keeps its link until the next
+  run.

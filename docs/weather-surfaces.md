@@ -1,8 +1,8 @@
 ---
 name: weather-surfaces
-description: Weather UI — _weather_detail, _weather_panel, _weather_day_picker, _weather_day_line, _resort_forecast, build_weather_display, geojson
+description: Weather UI and forecast point sources (pins, centroids, SLF stations) — _weather_panel, _resort_forecast, build_weather_display, geojson
 status: current
-last-reviewed: 2026-11-01
+last-reviewed: 2026-12-22
 ---
 
 # Weather surfaces
@@ -19,6 +19,66 @@ top of the bulletin page whose hue and icon shifted between a day and a
 night palette; SNOW-762 removed it along with the rest of the estate, and
 SNOW-761 rebuilt weather on a different shape. Nothing below is a
 restoration.
+
+## Where each forecast point comes from
+
+Snowdesk fetches a forecast only at points it curates
+(`Location.objects.fetched()`). There are four sources:
+
+| Source | Made by | Named | Forecast fetched at |
+|--------|---------|-------|---------------------|
+| A resort's pin (`Resort.location`) | `set_resort_pin`, the resort editor | no: the resort names it | the pin, or its SLF station |
+| A resort's Base / Mid / Top (`ResortLocation`) | the locations sheet (`import_locations`), the admin | yes | the point, or its SLF station |
+| A region centroid (`MicroRegion.centroid_location`) | `link_region_centroid_locations` | no: it stands for its region | the centroid, always |
+| An SLF snow station's point (`SnowStation.location`, SNOW-1726) | `link_snow_station_locations` | yes, as SLF names it | the station |
+
+A curated resort's pin and links are fetched; a listed resort's only once a
+reader opens it (SNOW-1628). A listed place is never fetched: it borrows
+the nearest forecast.
+
+**SLF's snow stations are our Swiss weather points**
+([why](decisions/slf-stations-are-swiss-weather-points.md)). Every Swiss
+station that measures snow on the ground (flat field, slope or study plot,
+never a `WIND` or `FLOWCAPT` ridge station) and has reported a depth in
+the last 14 days is one:
+
+- **A resort point within 1 km and 100 m takes the station.** Its forecast
+  is fetched at the station's coordinate and height; its own coordinate,
+  name and pin are unchanged, and no second point is drawn. Pairs are
+  taken nearest first (then the smaller height gap, the station code, the
+  point's id), one station to a point and one point to a station. A point
+  with no height never matches.
+- **Any other station gets a point of its own**: a public, fetched
+  `Location` named as SLF names it, at its coordinate and height, `MID` for
+  an automatic station and `VILLAGE` for a study plot. It follows the
+  station if SLF moves it.
+- **Region centroids and listed places never match.** A centroid stands for
+  its region and its alerts read it; a place buys no weather.
+- **A station that stops qualifying loses its link** (reclassified, silent
+  for 14 days, moved out of reach). Its resort point is forecast at its own
+  spot again; its own point leaves `public()` and the weather service, and
+  is taken up again if the station reports once more.
+
+`Location.forecast_point()` returns where a location is forecast: its
+station's `(latitude, longitude, elevation_m)` when one is linked, else its
+own. The app's fetch (`fetch_weather_for_location`) asks Open-Meteo there.
+The weather service fetches each `SourceLocation` at its own
+`forecast_point()`: `mirror_reference_locations` sends the station's
+coordinate and height as `forecast_latitude`, `forecast_longitude` and
+`forecast_elevation_m`, and the live fetch and the backfill use them. The
+served places feed keeps the place's own coordinate, so every client draws
+the point where it is.
+
+**On the map**, a region centroid is left out of `/api/weather.geojson`
+when every region it is the centre of holds a station's point (`regions_with_stations`).
+It is still fetched, and the region's alerts still read it.
+
+**Re-running.** `link_snow_station_locations --commit` makes the links; it
+is idempotent. Run it after `fetch_snow_depths` has filled `SnowStation`
+and after a resort point is added or moved. The next `fetch_weather`
+mirrors the change to the weather service. Staging copies the links from
+production: the `snow-stations` feed names each station's point by its
+`source_uuid` (`docs/data-feed.md`).
 
 ## The surfaces
 
@@ -661,6 +721,10 @@ widen `active()`, and serving it here would publish a stranger's pin and
 its coordinates.
 `tests/map/test_weather_geojson_api.py` asserts a favourite-only
 location is absent, because a comment would not have caught it.
+
+SNOW-1726: a region centroid is left out where every region it is the
+centre of holds an SLF snow station's point, unless a resort or a station
+also reaches it (`_centroids_a_station_replaces`).
 
 A location with no row for today still gets a feature, with an empty
 `days`. The map filters it out at draw time, and an absent feature would be

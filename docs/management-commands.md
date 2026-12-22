@@ -1025,6 +1025,26 @@ uv run python manage.py fetch_snow_depths            # preview
 uv run python manage.py fetch_snow_depths --commit
 ```
 
+### `link_snow_station_locations` — SLF's stations as weather points
+
+Makes every Swiss SLF station that measures snow on the ground, and has
+reported in the last 14 days, a weather point (SNOW-1726): a curated resort
+point within 1 km and 100 m takes the station, and any other station gets
+a named point of its own. A station that no longer qualifies loses its
+link. Without `--commit` it prints how many stations would be created,
+linked, relinked, unlinked, moved and left unchanged; with it, the links
+are written in one transaction and each changed station's id and label is
+printed. Tallies those six outcomes, zeros included, and `failed` on an
+error, which exits non-zero. Matched as a whole, nearest pair first, so it
+does not stream rows. `mcp_runnable`. Run after `fetch_snow_depths` and
+after a resort point is added or moved
+([why](decisions/slf-stations-are-swiss-weather-points.md)).
+
+```bash
+uv run python manage.py link_snow_station_locations            # preview
+uv run python manage.py link_snow_station_locations --commit
+```
+
 ### `fetch_storm_grid` — the storm grid's daily forecast
 
 SNOW-1641. With `--commit`, enqueues one `fetch_grid_point_task` per
