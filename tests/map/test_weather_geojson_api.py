@@ -30,6 +30,7 @@ from tests.factories import (
     MicroRegionFactory,
     ResortFactory,
     ResortLocationFactory,
+    SnowStationFactory,
     WeatherFactory,
     weather_rows_from_days,
 )
@@ -344,3 +345,54 @@ class TestRequestedListedResort:
 
         properties = _get()["features"][0]["properties"]
         assert properties["resort_name"] == "Chamonix"
+
+
+_WEST = {
+    "type": "Polygon",
+    "coordinates": [[[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]]],
+}
+_EAST = {
+    "type": "Polygon",
+    "coordinates": [[[8.0, 46.0], [8.5, 46.0], [8.5, 46.5], [8.0, 46.5], [8.0, 46.0]]],
+}
+
+
+@pytest.mark.django_db
+class TestCentroidsAStationReplaces:
+    """SNOW-1726: a centroid gives way to a snow station's point in its region."""
+
+    def _centroid(self, name: str, boundary: dict[str, Any]) -> Any:
+        """Return a named centroid for a new region with ``boundary``."""
+        centroid = LocationFactory.create(name=name)
+        MicroRegionFactory.create(centroid_location=centroid, boundary=boundary)
+        return centroid
+
+    def test_a_centroid_whose_region_holds_a_station_point_is_hidden(self) -> None:
+        """The station's point is drawn; the centroid beside it is not."""
+        self._centroid("West centre", _WEST)
+        self._centroid("East centre", _EAST)
+        point = LocationFactory.create(
+            name="Lac des Vaux", latitude=46.2, longitude=7.2
+        )
+        SnowStationFactory.create(location=point)
+
+        names = set(_properties_by_name(_get()))
+
+        assert names == {"Lac des Vaux", "East centre"}
+
+    def test_a_centroid_a_resort_reaches_is_kept(self) -> None:
+        """A centroid that is also a resort's point stays, as that point."""
+        centroid = self._centroid("Village centre", _WEST)
+        ResortLocationFactory.create(location=centroid)
+        point = LocationFactory.create(
+            name="Lac des Vaux", latitude=46.2, longitude=7.2
+        )
+        SnowStationFactory.create(location=point)
+
+        assert set(_properties_by_name(_get())) == {"Village centre", "Lac des Vaux"}
+
+    def test_every_centroid_is_drawn_without_stations(self) -> None:
+        """No station point, nothing hidden."""
+        self._centroid("West centre", _WEST)
+
+        assert set(_properties_by_name(_get())) == {"West centre"}

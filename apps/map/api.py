@@ -130,6 +130,7 @@ from apps.routes.services.ski_tours import (
 from apps.weather.models import Weather
 from apps.weather.services.fetch import FORECAST_DAYS
 from apps.weather.services.resort_weather_request import weather_feed_cache_key
+from apps.weather.services.snow_station_links import regions_with_stations
 from apps.weather.services.weather_display import build_point_weather_days
 
 logger = logging.getLogger(__name__)
@@ -898,6 +899,36 @@ def weather_geojson(request: HttpRequest) -> JsonResponse:
     return response
 
 
+def _centroids_a_station_replaces() -> set[int]:
+    """Return the region centroids the weather layer leaves out (SNOW-1726).
+
+    A centroid whose every region holds an SLF snow station's point: the
+    station is the better point there, measured and named. A centroid a
+    resort or a station also reaches is kept, as that point. The centroid
+    itself stays, and the region's alerts still read it.
+
+    One query for the centroids; when there are any, one for the station
+    points and, when there are those, one over the region boundaries
+    (``regions_with_stations``).
+
+    Returns:
+        Location primary keys.
+
+    """
+    centres: defaultdict[int, set[str]] = defaultdict(set)
+    for pk, region_id in Location.objects.filter(
+        micro_regions__isnull=False,
+        resort_locations__isnull=True,
+        pinned_resorts__isnull=True,
+        snow_stations__isnull=True,
+    ).values_list("pk", "micro_regions__region_id"):
+        centres[pk].add(region_id)
+    if not centres:
+        return set()
+    covered = regions_with_stations()
+    return {pk for pk, regions in centres.items() if regions <= covered}
+
+
 def _build_weather_payload(
     observed_on: date,
 ) -> tuple[dict[str, Any], datetime | None]:
@@ -908,6 +939,11 @@ def _build_weather_payload(
     bulk ``Weather`` fetch for the week from ``observed_on`` across those
     locations, grouped by ``location_id`` in Python. Each day of the week is
     its own row (SNOW-1337), so the week is that one query.
+
+    SNOW-1726: a region centroid is left out where an SLF snow station's
+    point stands in its region (``_centroids_a_station_replaces``), which
+    costs two queries more, and a third, over the region boundaries, once
+    any station is linked.
 
     The row lookup is keyed on the ``(location, observed_on)`` unique
     constraint — never ordered by ``fetched_at``, since today's row is
@@ -934,14 +970,17 @@ def _build_weather_payload(
     # by name, as ``Resort.objects.standing_at`` orders them; a retired
     # resort is left out by ``Resort.objects``.
     pinned = Resort.objects.filter(location=OuterRef("pk")).order_by("name")
-    locations = list(
-        Location.objects.fetched()
+    replaced = _centroids_a_station_replaces()
+    locations = [
+        location
+        for location in Location.objects.fetched()
         .annotate(
             pinned_resort_slug=Subquery(pinned.values("slug")[:1]),
             pinned_resort_name=Subquery(pinned.values("name")[:1]),
         )
         .order_by("id")
-    )
+        if location.pk not in replaced
+    ]
     week: dict[int, list[Weather]] = defaultdict(list)
     for row in (
         Weather.objects.filter(location__in=locations)
