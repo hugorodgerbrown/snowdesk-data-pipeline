@@ -361,20 +361,30 @@ _EAST = {
 class TestCentroidsAStationReplaces:
     """SNOW-1726: a centroid gives way to a snow station's point in its region."""
 
-    def _centroid(self, name: str, boundary: dict[str, Any]) -> Any:
-        """Return a named centroid for a new region with ``boundary``."""
+    def _centroid(self, name: str, *boundaries: dict[str, Any]) -> Any:
+        """Return a named centroid of a new region for each of ``boundaries``."""
         centroid = LocationFactory.create(name=name)
-        MicroRegionFactory.create(centroid_location=centroid, boundary=boundary)
+        for boundary in boundaries:
+            MicroRegionFactory.create(centroid_location=centroid, boundary=boundary)
         return centroid
+
+    def _station_point(
+        self, latitude: float = 46.2, longitude: float = 7.2, *, today: bool = True
+    ) -> Any:
+        """Return a station's point, with a weather row for today if ``today``."""
+        point = LocationFactory.create(
+            name="Lac des Vaux", latitude=latitude, longitude=longitude
+        )
+        SnowStationFactory.create(location=point, owns_location=True)
+        if today:
+            WeatherFactory.create(location=point, observed_on=timezone.localdate())
+        return point
 
     def test_a_centroid_whose_region_holds_a_station_point_is_hidden(self) -> None:
         """The station's point is drawn; the centroid beside it is not."""
         self._centroid("West centre", _WEST)
         self._centroid("East centre", _EAST)
-        point = LocationFactory.create(
-            name="Lac des Vaux", latitude=46.2, longitude=7.2
-        )
-        SnowStationFactory.create(location=point)
+        self._station_point()
 
         names = set(_properties_by_name(_get()))
 
@@ -384,15 +394,44 @@ class TestCentroidsAStationReplaces:
         """A centroid that is also a resort's point stays, as that point."""
         centroid = self._centroid("Village centre", _WEST)
         ResortLocationFactory.create(location=centroid)
-        point = LocationFactory.create(
-            name="Lac des Vaux", latitude=46.2, longitude=7.2
-        )
-        SnowStationFactory.create(location=point)
+        self._station_point()
 
         assert set(_properties_by_name(_get())) == {"Village centre", "Lac des Vaux"}
 
     def test_every_centroid_is_drawn_without_stations(self) -> None:
         """No station point, nothing hidden."""
         self._centroid("West centre", _WEST)
+
+        assert set(_properties_by_name(_get())) == {"West centre"}
+
+    def test_a_centroid_of_two_regions_needs_a_station_in_both(self) -> None:
+        """A station in one of its regions leaves the other uncovered: kept."""
+        self._centroid("Shared centre", _WEST, _EAST)
+        self._station_point()
+
+        assert set(_properties_by_name(_get())) == {"Shared centre", "Lac des Vaux"}
+
+    def test_a_centroid_of_two_regions_each_holding_a_station_is_hidden(
+        self,
+    ) -> None:
+        """Both its regions covered: the centroid gives way."""
+        self._centroid("Shared centre", _WEST, _EAST)
+        self._station_point()
+        self._station_point(longitude=8.2)
+
+        assert set(_properties_by_name(_get())) == {"Lac des Vaux"}
+
+    def test_a_station_point_with_no_weather_today_covers_nothing(self) -> None:
+        """A point made since the last fetch: the centroid stays drawn."""
+        self._centroid("West centre", _WEST)
+        self._station_point(today=False)
+
+        assert "West centre" in set(_properties_by_name(_get()))
+
+    def test_an_inactive_station_point_covers_nothing(self) -> None:
+        """A silent station's kept point is no weather point."""
+        self._centroid("West centre", _WEST)
+        point = self._station_point()
+        point.snow_stations.update(location_active=False)
 
         assert set(_properties_by_name(_get())) == {"West centre"}

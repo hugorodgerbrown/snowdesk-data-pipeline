@@ -2,9 +2,10 @@
 tests/weather/services/test_snow_station_links.py — SLF snow stations as weather points (SNOW-1726).
 
 Which stations are weather points, which resort points take a station
-(1 km and 100 m, nearest first, one to one), the station's own point when
-nothing does, what a re-run and a withdrawal do, and which regions hold a
-station.
+(1 km and 100 m, nearest first, one to one, curated and unretired), the
+station's own point when nothing does, that only an owned point is ever
+rewritten, what a re-run and a withdrawal do, a silent station's inactive
+point, and which regions hold a station point with weather.
 """
 
 from __future__ import annotations
@@ -35,6 +36,7 @@ from tests.factories import (
     ResortFactory,
     ResortLocationFactory,
     SnowStationFactory,
+    WeatherFactory,
 )
 
 pytestmark = pytest.mark.django_db
@@ -49,12 +51,23 @@ OUTSIDE_KM = 0.0091
 
 def _resort_point(**overrides: Any) -> Location:
     """Return a resort's linked point at the station's spot, fields overridden."""
-    values = {"latitude": LAT, "longitude": LON, "elevation_m": HEIGHT}
+    values = {
+        "name": "Resort top",
+        "latitude": LAT,
+        "longitude": LON,
+        "elevation_m": HEIGHT,
+    }
     values.update(overrides)
     link = ResortLocationFactory.create(
         **{f"location__{name}": value for name, value in values.items()}
     )
     return link.location
+
+
+def _curated_fields(location: Location) -> tuple[Any, ...]:
+    """Return a point's name, coordinate and height, read fresh."""
+    location.refresh_from_db()
+    return (location.name, location.latitude, location.longitude, location.elevation_m)
 
 
 def _link(now: dt.datetime | None = None) -> dict[str, int]:
@@ -117,6 +130,44 @@ class TestTolerance:
         station = SnowStationFactory.create()
         _link()
         assert _location_of(station) == pin
+
+
+class TestCandidates:
+    """Only a curated, unretired resort's point may take a station."""
+
+    def test_a_retired_resorts_point_does_not_match(self) -> None:
+        """A retired resort is off every public surface."""
+        link = ResortLocationFactory.create(
+            resort__retired=True,
+            location__latitude=LAT,
+            location__longitude=LON,
+            location__elevation_m=HEIGHT,
+        )
+        station = SnowStationFactory.create()
+        assert _link()[CREATED] == 1
+        assert _location_of(station) != link.location
+
+    def test_a_retired_resorts_pin_does_not_match(self) -> None:
+        """Its pin no more than its links."""
+        pin = LocationFactory.create(
+            anonymous=True, latitude=LAT, longitude=LON, elevation_m=HEIGHT
+        )
+        ResortFactory.create(location=pin, retired=True)
+        station = SnowStationFactory.create()
+        _link()
+        assert _location_of(station) != pin
+
+    def test_an_uncurated_resorts_point_does_not_match(self) -> None:
+        """A listed resort's point is not fetched, so takes no station."""
+        link = ResortLocationFactory.create(
+            resort__curated=False,
+            location__latitude=LAT,
+            location__longitude=LON,
+            location__elevation_m=HEIGHT,
+        )
+        station = SnowStationFactory.create()
+        _link()
+        assert _location_of(station) != link.location
 
 
 class TestEligibility:
@@ -239,6 +290,26 @@ class TestOneToOne:
         assert _location_of(first) == point
         assert _location_of(second) != point
 
+    def test_a_full_tie_goes_to_the_lower_location_id(self) -> None:
+        """One station, two points at one spot and height: the older row wins."""
+        first = _resort_point()
+        second = _resort_point()
+        assert first.pk < second.pk
+        station = SnowStationFactory.create()
+        _link()
+        assert _location_of(station) == first
+        assert not second.snow_stations.exists()
+
+    def test_a_nearer_resort_point_takes_the_station_over(self) -> None:
+        """A point added nearer than the one it shares: relinked."""
+        farther = _resort_point(latitude=LAT + 0.005)
+        station = SnowStationFactory.create()
+        _link()
+        nearer = _resort_point()
+        assert _link()[RELINKED] == 1
+        assert _location_of(station) == nearer
+        assert not farther.snow_stations.exists()
+
     def test_the_arolla_case_a_resort_pin_beside_a_centroid(self) -> None:
         """A resort pin and a centroid by one station: the resort takes it."""
         centroid = LocationFactory.create(
@@ -278,6 +349,17 @@ class TestOwnPoint:
         )
         assert point in Location.objects.public()
         assert point in Location.objects.fetched()
+        station.refresh_from_db()
+        assert station.owns_location
+        assert station.location_active
+
+    def test_a_shared_resort_point_is_not_owned(self) -> None:
+        """A station on a resort point does not own it."""
+        _resort_point()
+        station = SnowStationFactory.create()
+        _link()
+        station.refresh_from_db()
+        assert not station.owns_location
 
     def test_a_rerun_changes_nothing(self) -> None:
         """A second run finds every station where the first left it."""
@@ -312,19 +394,140 @@ class TestOwnPoint:
         # Last: mypy narrows the column to None from here on.
         assert point.what3words is None
 
+    def test_a_resort_point_taking_the_station_releases_its_own(self) -> None:
+        """The own point is let go, and owning passes to no one."""
+        station = SnowStationFactory.create()
+        _link()
+        own = _location_of(station)
+        resort = _resort_point()
+        assert _link()[RELINKED] == 1
+        assert _location_of(station) == resort
+        station.refresh_from_db()
+        assert not station.owns_location
+        assert own not in Location.objects.public()
+
+
+class TestOwnershipIsStored:
+    """Only a point the station owns is ever rewritten (SNOW-1726 review)."""
+
+    def _linked_resort_point(self) -> tuple[SnowStation, Location, tuple[Any, ...]]:
+        """Link a station to a resort point, then move and rename the station.
+
+        Returns:
+            The station, the point and the point's fields before the re-run.
+
+        """
+        point = _resort_point()
+        station = SnowStationFactory.create()
+        _link()
+        assert _location_of(station) == point
+        SnowStation.objects.filter(pk=station.pk).update(
+            latitude=LAT + 0.001, elevation_m=HEIGHT + 20, label="Renamed station"
+        )
+        return station, point, _curated_fields(point)
+
+    def test_a_resort_point_that_becomes_a_centroid_is_not_rewritten(self) -> None:
+        """No longer a candidate; let go, its name, place and height kept."""
+        station, point, before = self._linked_resort_point()
+        MicroRegionFactory.create(centroid_location=point)
+        assert _link()[CREATED] == 1
+        assert _curated_fields(point) == before
+        assert _location_of(station) != point
+
+    def test_a_resort_point_whose_height_is_cleared_keeps_its_link(self) -> None:
+        """A height cleared for a while: the link stays, the point untouched."""
+        station, point, before = self._linked_resort_point()
+        Location.objects.filter(pk=point.pk).update(elevation_m=None)
+        counts = _link()
+        assert counts[UNCHANGED] == 1
+        assert sum(counts.values()) == 1
+        assert _curated_fields(point) == (*before[:3], None)
+        assert _location_of(station) == point
+
+    def test_a_point_whose_resort_link_is_removed_is_not_rewritten(self) -> None:
+        """No resort reaches it now; let go, not taken as the station's own."""
+        station, point, before = self._linked_resort_point()
+        point.resort_locations.all().delete()
+        assert _link()[CREATED] == 1
+        assert _curated_fields(point) == before
+        assert _location_of(station) != point
+
+    def test_an_own_point_a_region_takes_up_is_not_rewritten(self) -> None:
+        """Owned, but now a region's centroid: left as the region has it."""
+        station = SnowStationFactory.create(label="Lac des Vaux")
+        _link()
+        own = _location_of(station)
+        assert own is not None
+        MicroRegionFactory.create(centroid_location=own)
+        before = _curated_fields(own)
+        SnowStation.objects.filter(pk=station.pk).update(
+            latitude=LAT + 0.001, label="Renamed station"
+        )
+        assert _link()[CREATED] == 1
+        assert _curated_fields(own) == before
+        assert _location_of(station) != own
+
+
+class TestInactivePoint:
+    """A silent station keeps its own point, inactive, and takes it up again."""
+
+    def _silence(self, station: SnowStation, days: int = 30) -> None:
+        """Make ``station``'s last depth ``days`` old."""
+        SnowStation.objects.filter(pk=station.pk).update(
+            measured_at=timezone.now() - dt.timedelta(days=days)
+        )
+
+    def test_a_silent_station_keeps_its_point_inactive(self) -> None:
+        """Kept and owned, but no weather point."""
+        station = SnowStationFactory.create()
+        _link()
+        point = _location_of(station)
+        self._silence(station)
+        assert _link()[UNLINKED] == 1
+        assert _location_of(station) == point
+        assert (station.owns_location, station.location_active) == (True, False)
+        assert point not in Location.objects.public()
+        assert point not in Location.objects.fetched()
+        assert point not in Location.objects.places()
+        assert point not in Location.objects.orphaned()
+
+    def test_an_inactive_point_is_left_alone_on_a_rerun(self) -> None:
+        """Nothing to do for a station already inactive."""
+        station = SnowStationFactory.create()
+        _link()
+        self._silence(station)
+        _link()
+        assert sum(_link().values()) == 0
+
     def test_a_station_back_from_silence_takes_up_its_old_point(self) -> None:
         """A study plot silent all summer reuses its point in the winter."""
         station = SnowStationFactory.create(label="Arolla")
         _link()
         point = _location_of(station)
-        SnowStation.objects.filter(pk=station.pk).update(
-            measured_at=timezone.now() - dt.timedelta(days=30)
-        )
-        assert _link()[UNLINKED] == 1
+        self._silence(station)
+        _link()
         SnowStation.objects.filter(pk=station.pk).update(measured_at=timezone.now())
         assert _link()[LINKED] == 1
         assert _location_of(station) == point
+        assert station.location_active
         assert Location.objects.count() == 1
+
+    def test_a_station_back_somewhere_else_moves_its_point(self) -> None:
+        """Back from silence, re-placed by SLF: the same point, moved."""
+        station = SnowStationFactory.create()
+        _link()
+        point = _location_of(station)
+        self._silence(station)
+        _link()
+        SnowStation.objects.filter(pk=station.pk).update(
+            measured_at=timezone.now(), latitude=46.2
+        )
+        assert _link()[MOVED] == 1
+        assert _location_of(station) == point
+        assert station.location_active
+        assert point is not None
+        point.refresh_from_db()
+        assert point.latitude == 46.2
 
 
 class TestWithdrawal:
@@ -341,18 +544,17 @@ class TestWithdrawal:
         point.refresh_from_db()
         assert point.forecast_point() == (LAT, LON, HEIGHT)
 
-    def test_a_silent_station_is_unlinked_and_its_point_leaves_public(self) -> None:
-        """Its own point is no longer public, fetched or mirrored."""
+    def test_a_silent_station_lets_its_resort_point_go(self) -> None:
+        """A shared point is unlinked, not kept inactive."""
+        point = _resort_point()
         station = SnowStationFactory.create()
         _link()
-        point = _location_of(station)
         SnowStation.objects.filter(pk=station.pk).update(
             measured_at=timezone.now() - dt.timedelta(days=15)
         )
-        _link()
+        assert _link()[UNLINKED] == 1
         assert _location_of(station) is None
-        assert point not in Location.objects.public()
-        assert point not in Location.objects.fetched()
+        assert _curated_fields(point) == ("Resort top", LAT, LON, HEIGHT)
 
     def test_a_station_moved_beyond_reach_is_relinked_to_its_own_point(self) -> None:
         """Moved 2 km from the resort point it shared: a point of its own."""
@@ -394,10 +596,27 @@ class TestRegionsWithStations:
                 ],
             },
         )
+        station = SnowStationFactory.create()
+        _link()
+        today = timezone.localdate()
+        WeatherFactory.create(location=_location_of(station), observed_on=today)
+        assert regions_with_stations(today) == {holding.region_id}
+
+    def test_a_point_without_weather_for_the_day_covers_nothing(self) -> None:
+        """A point made since the last fetch holds no region yet."""
+        MicroRegionFactory.create(
+            region_id="CH-4115",
+            boundary={
+                "type": "Polygon",
+                "coordinates": [
+                    [[7.0, 46.0], [7.5, 46.0], [7.5, 46.5], [7.0, 46.5], [7.0, 46.0]]
+                ],
+            },
+        )
         SnowStationFactory.create()
         _link()
-        assert regions_with_stations() == {holding.region_id}
+        assert regions_with_stations(timezone.localdate()) == set()
 
     def test_none_without_a_station_point(self) -> None:
         """No link, no region."""
-        assert regions_with_stations() == set()
+        assert regions_with_stations(timezone.localdate()) == set()

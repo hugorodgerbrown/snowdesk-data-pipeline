@@ -2,11 +2,14 @@
 apps/weather/management/commands/link_snow_station_locations.py — SLF station points.
 
 Makes every Swiss SLF snow station a weather point (SNOW-1726), through
-``apps.weather.services.snow_station_links``: a curated resort point within
-1 km and 100 m takes the station, and its forecast is fetched there; any
-other station gets a named point of its own, at its own coordinate and
-height. A station that is no longer eligible — a ridge station, one silent
-for 14 days, one outside Switzerland — loses its link.
+``apps.weather.services.snow_station_links``: a curated, unretired resort's
+point within 1 km and 100 m takes the station, and its forecast is fetched
+there; any other station gets a named point of its own, at its own
+coordinate and height (``SnowStation.owns_location``). Only an owned point
+is ever moved, renamed or re-heighted. A station that is no longer
+eligible — a ridge station, one silent for 14 days, one outside
+Switzerland — keeps its own point, inactive (``location_active``), or lets
+a shared resort point go.
 
 Without ``--commit`` it plans and prints how many stations would be
 created, linked, relinked, unlinked, moved and left unchanged, writing

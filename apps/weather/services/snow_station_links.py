@@ -8,22 +8,35 @@ forecast is fetched at the station (``Location.forecast_point``).
 
   plan_links(now) -> LinkPlan
       Match the stations to our curated resort points as a whole. A resort
-      point — a ``ResortLocation``'s or a resort's pin — within
-      ``MAX_DISTANCE_KM`` and ``MAX_HEIGHT_M`` of a station takes the
-      station: its forecast moves to the station, its own coordinate, name
-      and pin do not, and no second point is drawn. Pairs are taken
+      point — a curated, unretired resort's ``ResortLocation`` or pin —
+      within ``MAX_DISTANCE_KM`` and ``MAX_HEIGHT_M`` of a station takes
+      the station: its forecast moves to the station, its own coordinate,
+      name and pin do not, and no second point is drawn. Pairs are taken
       greedily, nearest first, so each station has one point and each
       point one station. A station nothing matches gets a named point of
-      its own, at its own coordinate and height. A station that is no
-      longer eligible (a ridge station, silent for a fortnight, outside
-      Switzerland) loses its link.
+      its own, at its own coordinate and height.
 
   apply_plan(plan)
       Write a plan, in one transaction.
 
-  regions_with_stations()
-      The micro-regions holding a station-linked point. The map hides a
-      region centroid there: the station is the better point.
+  regions_with_stations(observed_on)
+      The micro-regions holding an active station point with weather for
+      the day. The map hides a region centroid there: the station is the
+      better point.
+
+Ownership is stored, never inferred. ``SnowStation.owns_location`` is set
+only on a point this module made for the station, and only an owned point
+is renamed, moved or re-heighted to follow the station — never while a
+resort link, a resort pin or a region reaches it. A resort point a station
+shares is never rewritten: when it stops matching, the station is relinked
+or unlinked. One exception keeps a link as it is: a resort point whose
+height is unknown for now, still within ``MAX_DISTANCE_KM``.
+
+A station that stops being eligible (a ridge station, silent for a
+fortnight, outside Switzerland) keeps an owned point, marked inactive
+(``location_active=False``): the point is no weather point until the
+station reports again, when it is taken up once more. A station sharing a
+resort point is unlinked instead.
 
 Region centroids never match: a centroid stands for its region, and it is
 what the region's alerts read. A listed place never matches either: it
@@ -34,7 +47,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from django.db import models, transaction
 
@@ -52,7 +65,9 @@ MAX_HEIGHT_M = 100
 # A station silent for longer than this is no weather point.
 REPORTING_WINDOW = timedelta(days=14)
 
-# The outcomes counted, in the order they are reported.
+# The outcomes counted, in the order they are reported. ``linked`` is also
+# a station taking up its own inactive point again; ``unlinked`` is also a
+# station's own point made inactive.
 CREATED = "created"
 LINKED = "linked"
 RELINKED = "relinked"
@@ -68,6 +83,23 @@ _BOX_DEGREES = 0.02
 # The Location columns the plan reads.
 _LOCATION_FIELDS = ("id", "name", "latitude", "longitude", "elevation_m")
 
+# A point a curated resort that is not retired reaches, by a
+# ``ResortLocation`` or its pin: as ``Location.objects.fetched()`` reads a
+# resort's points, less the retired. Each clause is one join, so the two
+# conditions hold of the same resort.
+_RESORT_POINT = models.Q(
+    resort_locations__resort__curated=True,
+    resort_locations__resort__retired_at__isnull=True,
+) | models.Q(pinned_resorts__curated=True, pinned_resorts__retired_at__isnull=True)
+
+# Any relation that makes a point someone else's: a resort's link or pin,
+# or a region's centroid. A point one reaches is never rewritten.
+_REACHED = (
+    models.Q(resort_locations__isnull=False)
+    | models.Q(pinned_resorts__isnull=False)
+    | models.Q(micro_regions__isnull=False)
+)
+
 
 @dataclass
 class StationChange:
@@ -76,17 +108,22 @@ class StationChange:
     Attributes:
         station: The station.
         outcome: One of ``OUTCOMES``.
-        location: The existing point it is linked to, or None when a point
-            is to be created for it or it is unlinked.
-        own_point: Whether ``location`` is the station's own point, kept at
-            the station's coordinate, height and name.
+        location: The point it is to be linked to, or None when a point is
+            to be created for it, it is unlinked, or its own point is made
+            inactive (``owns`` and not ``active``).
+        owns: The station's ``owns_location`` after the change.
+        active: Its ``location_active`` after the change.
+        rewrite: Whether ``location``, the station's own point, is moved,
+            renamed and re-heighted to the station's.
 
     """
 
     station: SnowStation
     outcome: str
     location: Location | None = None
-    own_point: bool = False
+    owns: bool = False
+    active: bool = True
+    rewrite: bool = False
 
 
 @dataclass
@@ -113,6 +150,23 @@ class LinkPlan:
         self.counts[change.outcome] += 1
 
 
+@dataclass
+class _HeldPoints:
+    """The points eligible stations are linked to now, and what reaches them.
+
+    Attributes:
+        rows: ``{pk: slim row}``.
+        reached: The pks a resort link, a resort pin or a region reaches.
+        heightless: The pks that are resort points but for an unknown
+            height, and no region's centroid.
+
+    """
+
+    rows: dict[int, Location]
+    reached: set[int]
+    heightless: set[int]
+
+
 def eligible_stations(now: datetime) -> list[SnowStation]:
     """Return the stations that are weather points.
 
@@ -137,20 +191,18 @@ def eligible_stations(now: datetime) -> list[SnowStation]:
 def candidate_locations() -> list[Location]:
     """Return the curated resort points a station may take.
 
-    A point a ``ResortLocation`` or a resort's pin reaches, with a known
-    height. A region centroid never matches, even one a resort also
-    reaches: it stands for its region. A listed place, a user's point and
-    a station's own point are not reached by a resort, so are not here.
+    A point a curated, unretired resort reaches by a ``ResortLocation`` or
+    its pin (``_RESORT_POINT``), with a known height. A region centroid
+    never matches, even one a resort also reaches: it stands for its
+    region. A listed place, a user's point and a station's own point are
+    not reached by a resort, so are not here.
 
     Returns:
         Slim rows, by id.
 
     """
     return list(
-        Location.objects.filter(
-            models.Q(resort_locations__isnull=False)
-            | models.Q(pinned_resorts__isnull=False)
-        )
+        Location.objects.filter(_RESORT_POINT)
         .filter(micro_regions__isnull=True, elevation_m__isnull=False)
         .distinct()
         .only(*_LOCATION_FIELDS)
@@ -158,32 +210,43 @@ def candidate_locations() -> list[Location]:
     )
 
 
-def _dormant_points() -> dict[str, list[Location]]:
-    """Return named points nothing reaches, by name.
+def _held_points(stations: list[SnowStation]) -> _HeldPoints:
+    """Load the points the stations are linked to now. Three queries.
 
-    A station's own point stays when the station falls silent (study plots
-    do every summer); this is how the same point is taken up again when it
-    reports once more, rather than a second one being made.
+    Args:
+        stations: The eligible stations.
 
     Returns:
-        ``{name: [rows]}``.
+        The points and what reaches them.
 
     """
-    dormant: dict[str, list[Location]] = {}
-    for location in (
-        Location.objects.named()
-        .filter(
-            listed=False,
-            resort_locations__isnull=True,
-            pinned_resorts__isnull=True,
-            micro_regions__isnull=True,
-            snow_stations__isnull=True,
-        )
-        .only(*_LOCATION_FIELDS)
-        .order_by("id")
-    ):
-        dormant.setdefault(location.name, []).append(location)
-    return dormant
+    pks = {station.location_id for station in stations if station.location_id}
+    held = Location.objects.filter(pk__in=pks)
+    return _HeldPoints(
+        rows={row.pk: row for row in held.only(*_LOCATION_FIELDS)},
+        reached=set(held.filter(_REACHED).values_list("pk", flat=True)),
+        heightless=set(
+            held.filter(_RESORT_POINT)
+            .filter(micro_regions__isnull=True, elevation_m__isnull=True)
+            .values_list("pk", flat=True)
+        ),
+    )
+
+
+def _distance_km(station: SnowStation, location: Location) -> float:
+    """Return how far a point is from a station, in km.
+
+    Args:
+        station: The station.
+        location: The point.
+
+    Returns:
+        The great-circle distance.
+
+    """
+    return haversine_km(
+        station.latitude, station.longitude, location.latitude, location.longitude
+    )
 
 
 def _gap(station: SnowStation, location: Location) -> tuple[float, float] | None:
@@ -205,9 +268,7 @@ def _gap(station: SnowStation, location: Location) -> tuple[float, float] | None
     ):
         return None
     height = abs(location.elevation_m - station.elevation_m)
-    distance = haversine_km(
-        station.latitude, station.longitude, location.latitude, location.longitude
-    )
+    distance = _distance_km(station, location)
     if height > MAX_HEIGHT_M or distance > MAX_DISTANCE_KM:
         return None
     return distance, height
@@ -223,7 +284,7 @@ def _matches(
     and taken greedily: a station or point already paired is skipped.
 
     Args:
-        stations: The eligible stations.
+        stations: The stations to match.
         candidates: The resort points.
 
     Returns:
@@ -267,6 +328,71 @@ def _own_point_differs(station: SnowStation, location: Location) -> bool:
     ) != (station.latitude, station.longitude, station.elevation_m, station.label)
 
 
+def _kept_point(station: SnowStation, held: _HeldPoints) -> Location | None:
+    """Return the heightless resort point a station keeps its link to, if any.
+
+    A resort point whose height is unknown cannot be checked against
+    ``MAX_HEIGHT_M``, so it is no candidate; but a height cleared for a
+    while (a move of the pin, an edit) is no reason to drop a link the
+    point had. The station keeps it while the point is within
+    ``MAX_DISTANCE_KM``, and nothing about it is changed.
+
+    Args:
+        station: An eligible station.
+        held: ``_held_points``' result.
+
+    Returns:
+        The point, kept unchanged, or None.
+
+    """
+    pk = station.location_id
+    if pk is None or not station.location_active or pk not in held.heightless:
+        return None
+    point = held.rows[pk]
+    return point if _distance_km(station, point) <= MAX_DISTANCE_KM else None
+
+
+def _plan_eligible(
+    plan: LinkPlan,
+    station: SnowStation,
+    target: Location | None,
+    held: _HeldPoints,
+) -> None:
+    """Add one eligible station's change to the plan.
+
+    Args:
+        plan: The plan.
+        station: The station.
+        target: The resort point it matched, or None.
+        held: ``_held_points``' result.
+
+    """
+    current = station.location_id
+    if target is not None:
+        if current == target.pk:
+            outcome = UNCHANGED if station.location_active else LINKED
+        else:
+            outcome = LINKED if current is None else RELINKED
+        owns = station.owns_location and current == target.pk
+        plan.add(StationChange(station, outcome, target, owns=owns))
+        return
+
+    # No resort point: the station's own, when it has one nothing else
+    # has since reached. Anything else it holds is let go, never rewritten.
+    if current is not None and station.owns_location and current not in held.reached:
+        own = held.rows[current]
+        rewrite = _own_point_differs(station, own)
+        if rewrite:
+            outcome = MOVED
+        elif not station.location_active:
+            outcome = LINKED
+        else:
+            outcome = UNCHANGED
+        plan.add(StationChange(station, outcome, own, owns=True, rewrite=rewrite))
+        return
+    plan.add(StationChange(station, CREATED, None, owns=True))
+
+
 def plan_links(now: datetime) -> LinkPlan:
     """Decide every station's weather point.
 
@@ -279,77 +405,45 @@ def plan_links(now: datetime) -> LinkPlan:
     """
     plan = LinkPlan()
     stations = eligible_stations(now)
-    candidates = candidate_locations()
-    candidate_pks = {location.pk for location in candidates}
-    matched = _matches(stations, candidates)
-    eligible_pks = {station.pk for station in stations}
+    held = _held_points(stations)
 
-    # The points stations hold now, loaded once.
-    held = {
-        location.pk: location
-        for location in Location.objects.filter(snow_stations__in=stations).only(
-            *_LOCATION_FIELDS
-        )
-    }
-    dormant = _dormant_points()
+    # A station on a heightless resort point keeps it, out of the match.
+    kept: dict[int, Location] = {}
+    for station in stations:
+        point = _kept_point(station, held)
+        if point is not None:
+            kept[station.pk] = point
+    kept_point_pks = {point.pk for point in kept.values()}
+    matched = _matches(
+        [station for station in stations if station.pk not in kept],
+        [row for row in candidate_locations() if row.pk not in kept_point_pks],
+    )
 
     for station in stations:
-        current = station.location_id
-        target = matched.get(station.pk)
-        if target is not None:
-            if current == target.pk:
-                outcome = UNCHANGED
-            else:
-                outcome = LINKED if current is None else RELINKED
-            plan.add(StationChange(station, outcome, target))
+        if station.pk in kept:
+            plan.add(
+                StationChange(
+                    station, UNCHANGED, kept[station.pk], owns=station.owns_location
+                )
+            )
             continue
+        _plan_eligible(plan, station, matched.get(station.pk), held)
 
-        # No resort point: the station's own. Kept when it already has one.
-        if current is not None and current not in candidate_pks:
-            own = held[current]
-            outcome = MOVED if _own_point_differs(station, own) else UNCHANGED
-            plan.add(StationChange(station, outcome, own, own_point=True))
-            continue
-
-        reused = _take_dormant(dormant, station)
-        if reused is not None:
-            outcome = LINKED if current is None else RELINKED
-            plan.add(StationChange(station, outcome, reused, own_point=True))
-            continue
-        plan.add(StationChange(station, CREATED, None, own_point=True))
-
-    # A station that is no weather point any more loses its link.
+    # A station that is no weather point any more: its own point is kept,
+    # inactive, for when it reports again; a shared one is let go.
+    eligible_pks = {station.pk for station in stations}
     for station in (
         SnowStation.objects.filter(location__isnull=False)
         .exclude(pk__in=eligible_pks)
+        .exclude(owns_location=True, location_active=False)
         .order_by("code", "network")
     ):
-        plan.add(StationChange(station, UNLINKED))
+        if station.owns_location:
+            plan.add(StationChange(station, UNLINKED, owns=True, active=False))
+        else:
+            plan.add(StationChange(station, UNLINKED))
 
     return plan
-
-
-def _take_dormant(
-    dormant: dict[str, list[Location]], station: SnowStation
-) -> Location | None:
-    """Take a dormant point named as the station and within reach of it.
-
-    Args:
-        dormant: ``_dormant_points()``, consumed as points are taken.
-        station: The station.
-
-    Returns:
-        The point, or None.
-
-    """
-    for location in dormant.get(station.label, []):
-        distance = haversine_km(
-            station.latitude, station.longitude, location.latitude, location.longitude
-        )
-        if distance <= MAX_DISTANCE_KM:
-            dormant[station.label].remove(location)
-            return location
-    return None
 
 
 def _own_point_kind(station: SnowStation) -> str:
@@ -375,7 +469,7 @@ def _place_own_point(station: SnowStation, location: Location) -> None:
 
     Args:
         station: The station.
-        location: Its own point.
+        location: Its own point, which nothing else reaches.
 
     """
     fields = location.move_to(station.latitude, station.longitude)
@@ -393,10 +487,10 @@ def apply_plan(plan: LinkPlan) -> None:
     """
     with transaction.atomic():
         for change in plan.changes:
+            if change.outcome == UNCHANGED:
+                continue
             station = change.station
-            if change.outcome == UNLINKED:
-                station.location = None
-            elif change.outcome == CREATED:
+            if change.outcome == CREATED:
                 station.location = Location.objects.create(
                     name=station.label,
                     kind=_own_point_kind(station),
@@ -404,39 +498,57 @@ def apply_plan(plan: LinkPlan) -> None:
                     longitude=station.longitude,
                     elevation_m=station.elevation_m,
                 )
+            elif change.outcome == UNLINKED and change.owns:
+                # Kept, inactive: the link itself stays.
+                pass
             else:
-                location = change.location
-                if location is None:
-                    continue
-                if change.own_point and _own_point_differs(station, location):
-                    _place_own_point(station, location)
-                if station.location_id == location.pk:
-                    continue
-                station.location = location
-            station.save(update_fields=["location", "updated_at"])
+                if change.rewrite and change.location is not None:
+                    _place_own_point(station, change.location)
+                station.location = change.location
+            station.owns_location = change.owns
+            station.location_active = change.active
+            station.save(
+                update_fields=[
+                    "location",
+                    "owns_location",
+                    "location_active",
+                    "updated_at",
+                ]
+            )
             logger.info(
-                "link_snow_station_locations: %s %s -> %s",
+                "link_snow_station_locations: %s %s -> %s (owned=%s, active=%s)",
                 change.outcome,
                 station.code,
                 station.location_id,
+                change.owns,
+                change.active,
             )
 
 
-def regions_with_stations() -> set[str]:
-    """Return the ids of the micro-regions holding a station-linked point.
+def regions_with_stations(observed_on: date) -> set[str]:
+    """Return the micro-regions holding an active station point with weather.
 
-    One query for the points, and ``regions_for_points``' one over the
-    region boundaries.
+    Only a point actively linked to a station and holding a ``Weather``
+    row for ``observed_on`` counts, so a point made today, whose forecast
+    has not been fetched yet, covers no region. One query for the points,
+    and ``regions_for_points``' one over the region boundaries.
+
+    Args:
+        observed_on: The day the point must have weather for.
 
     Returns:
         Region ids, such as ``CH-4115``.
 
     """
     points = list(
-        Location.objects.filter(snow_stations__isnull=False)
+        Location.objects.filter(
+            snow_stations__location_active=True, weather__observed_on=observed_on
+        )
         .distinct()
         .values_list("latitude", "longitude")
     )
+    if not points:
+        return set()
     return {
         region.region_id for region in regions_for_points(points) if region is not None
     }
