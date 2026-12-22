@@ -290,6 +290,23 @@ GRID_HOURLY_COLUMNS: tuple[str, ...] = (
     "temperature_2m",
 )
 
+# SNOW-1725: SLF's stations and the latest depth each measured, so
+# staging's resort pages show production's snow depth. A station travels
+# by its network and code (unique, ``snow_station_network_code``).
+SNOW_STATION_FIELDS: tuple[str, ...] = (
+    "label",
+    "latitude",
+    "longitude",
+    "elevation_m",
+    "country",
+    "station_type",
+    "snow_depth_cm",
+    "measured_at",
+)
+SNOW_STATION_NOT_SENT = frozenset(
+    {"id", "uuid", "created_at", "updated_at", "network", "code"}
+)
+
 
 def trim_hours(hours: Any) -> dict[str, Any]:
     """Return ``hours`` holding only the series ``GRID_HOURLY_COLUMNS`` names.

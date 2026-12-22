@@ -45,6 +45,7 @@ All eighteen are `GET`, take the same parameters and answer the same shape.
 | `/api/data/v2/rest-zones/` | `uuid` (`SourceRestZone`, a uuid5 of the geo.admin feature id) | Every FOEN wildlife rest zone, with `slug`, `deleted_at` and the `document`: `feature_id`, `name`, `binding`, `status` and `restriction` by language, `restriction_code`, `period`, `basis`, `decided`, `note`, `canton`, the canton's `url` (or null) and the polygon as WGS84 GeoJSON (SNOW-1263) |
 | `/api/data/v2/day-ratings/` | `region_code` + `date` | Every `SourceDayRating`: the danger range the governing bulletin gives a region's day, naming that bulletin by `bulletin_id`, with the `version` of the rule it was computed under (SNOW-1270) |
 | `/api/data/v2/grid-points/` | `latitude` + `longitude` | Every storm grid point: `elevation_m` and `country` (SNOW-1657) |
+| `/api/data/v2/snow-stations/` | `network` + `code` | Every SLF station and the depth it last measured: `label`, `latitude`, `longitude`, `elevation_m`, `country`, `station_type`, `snow_depth_cm`, `measured_at` (SNOW-1725) |
 | `/api/data/v2/grid-forecasts/` | `grid_point` `[lat, lon]` + `forecast_on` + `observed_on` | Every live `ForecastRecord` a grid point owns, windowed by run day (`forecast_on`); a place's records are never served (SNOW-1657) |
 | `/api/data/v2/grid-hourly/` | `grid_point` `[lat, lon]` | Every `GridHourly` row, a grid point's latest run hour by hour, windowed by run day (`forecast_on`, sent beside the point); `hours` in `fields` holds only `time`, `snowfall`, `precipitation`, `temperature_850hpa`, `freezing_level_height`, `wind_speed_700hpa` and `wind_direction_700hpa` (`contract.GRID_HOURLY_COLUMNS`), at most `FEED_GRID_HOURLY_MAX_LIMIT` (50) rows a page (SNOW-1702) |
 | `/api/data/v2/storm-candidates/` | `forecast_on` + `first_day` | Every `StormCandidate`, windowed by run day; `countries` (every country the storm covers, SNOW-1694) travels in `fields`; `continues` is not sent (SNOW-1657) |
@@ -365,6 +366,11 @@ uv run python manage.py pull_reference_data --feeds grid-hourly --commit   # onl
   it is `skipped`: never written, and its run is not reconciled on its
   account. Staging deploys first, so this covers the days until production
   catches up ([why](decisions/storms-are-connected-areas-on-the-grid.md)).
+- **SLF's stations are pulled whole after the grid points (SNOW-1725):**
+  `snow-stations`, for the resort page's snow depth, through
+  `apps/data_feed/services/snow_stations.py`. An item is matched on its
+  network and code and written by `store_snow_station`, the write
+  `fetch_snow_depths` uses, so an older depth never replaces a newer one.
 - **The grid's hours are pulled after its records (SNOW-1702):**
   `grid-hourly`, in the same window, by run day, for the staff weather
   page's timeline, wind, wash, front symbols and rain rings. A point holds

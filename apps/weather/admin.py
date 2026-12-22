@@ -49,6 +49,10 @@ found, filterable by country (any of the storm's, SNOW-1694), pattern and
 whether two runs have confirmed them. Read-only: a candidate is what a run
 found, and the next run reconciles its own.
 
+``SnowStationAdmin`` (SNOW-1725) lists SLF's stations with each one's
+latest depth, filterable by network, type and country. Read-only:
+``fetch_snow_depths`` writes every row.
+
 ``FrontAdmin`` (SNOW-1676) lists the front snapshots ``detect_fronts``
 found, filterable by kind, run and the UTC day of ``valid_to``, and
 searchable by country. Its "Matching storms (approximate)" column and
@@ -76,6 +80,7 @@ from .models import (
     GridHourly,
     GridPoint,
     SnowOutlook,
+    SnowStation,
     StormCandidate,
     Weather,
 )
@@ -747,4 +752,38 @@ class FrontRunAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Refuse a delete: a fed copy reconciles by it."""
+        return False
+
+
+@admin.register(SnowStation)
+class SnowStationAdmin(admin.ModelAdmin):
+    """Admin view for SnowStation, one SLF station's latest depth (SNOW-1725).
+
+    Read-only: ``fetch_snow_depths`` writes every row from SLF.
+    """
+
+    list_display = [
+        "label",
+        "code",
+        "network",
+        "station_type",
+        "elevation_m",
+        "country",
+        "snow_depth_cm",
+        "measured_at",
+    ]
+    list_filter = ["network", "station_type", "country"]
+    search_fields = ["code", "label"]
+    ordering = ["label"]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> list[str]:
+        """Return every field: a station is what SLF reported."""
+        return [field.name for field in self.model._meta.fields]
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        """Refuse a hand-made station: only fetch_snow_depths writes one."""
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Refuse an edit: the next fetch would overwrite it."""
         return False

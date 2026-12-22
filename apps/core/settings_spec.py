@@ -289,6 +289,11 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         note="Pin back to the pre-2026/27 SLF export; empty uses the live URL",
     ),
     SettingSpec(
+        "SLF_MEASUREMENT_API_BASE_URL",
+        validator=absolute_url,
+        note="SLF's station measurements, for resort snow depth (SNOW-1725)",
+    ),
+    SettingSpec(
         "ALBINA_API_BASE_URL",
         validator=absolute_url,
         note="ALBINA EAWS feed base (static.avalanche.report/eaws_bulletins)",

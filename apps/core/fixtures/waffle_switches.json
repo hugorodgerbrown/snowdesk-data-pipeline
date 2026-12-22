@@ -36,6 +36,11 @@
       "active": true
     },
     {
+      "name": "schedule_fetch_snow_depths",
+      "note": "SNOW-1725: the scheduled job fetch_snow_depths, hourly at :35 UTC (schedule.py) — SLF's stations and their latest snow depth, for the resort page. Off skips its runs from the next firing; on resumes them.",
+      "active": true
+    },
+    {
       "name": "schedule_detect_storms",
       "note": "SNOW-1642: the scheduled job detect_storms, daily at 07:00 UTC (schedule.py) — records the storms in the morning's grid forecast for staff; sends nothing. Off skips its runs from the next firing; on resumes them.",
       "active": true

@@ -137,6 +137,7 @@ def test_mcp_runnable_commands_are_pinned() -> None:
         "detect_storms",
         "diagnose_region_coverage",
         "fetch_bulletins",
+        "fetch_snow_depths",
         "fetch_storm_grid",
         "fetch_weather",
         "fill_location_elevations",

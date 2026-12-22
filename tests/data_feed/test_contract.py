@@ -24,6 +24,7 @@ from apps.weather.models import (
     FrontRun,
     GridHourly,
     GridPoint,
+    SnowStation,
     StormCandidate,
     Weather,
 )
@@ -50,6 +51,7 @@ from apps.weather.services.forecast_record import _GRID_HOUR_COLUMNS
         (Front, contract.FRONT_FIELDS, contract.FRONT_NOT_SENT),
         (FrontRun, contract.FRONT_RUN_FIELDS, contract.FRONT_RUN_NOT_SENT),
         (GridHourly, contract.GRID_HOURLY_FIELDS, contract.GRID_HOURLY_NOT_SENT),
+        (SnowStation, contract.SNOW_STATION_FIELDS, contract.SNOW_STATION_NOT_SENT),
     ],
 )
 def test_every_column_is_classified(

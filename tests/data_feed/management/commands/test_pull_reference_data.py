@@ -70,6 +70,7 @@ from apps.weather.models import (
     FrontRun,
     GridHourly,
     GridPoint,
+    SnowStation,
     StormCandidate,
     Weather,
 )
@@ -95,6 +96,7 @@ from tests.factories import (
     ResortFactory,
     ResortLocationFactory,
     SkiSegmentFactory,
+    SnowStationFactory,
     SourceRestZoneFactory,
     SourceSkiSegmentFactory,
     SourceSkiTourFactory,
@@ -122,6 +124,7 @@ FEEDS = (
     "day-ratings",
     "weather",
     "grid-points",
+    "snow-stations",
     "grid-forecasts",
     "grid-hourly",
     "storm-candidates",
@@ -190,6 +193,8 @@ def estate(db: None) -> dict[str, Any]:
     # SNOW-1657: a grid point, its record for tomorrow and a storm. A
     # place's own record stays on production.
     point = GridPointFactory.create()
+    # SNOW-1725: one SLF station and its latest depth.
+    SnowStationFactory.create(code="VER2", label="Les Ruinettes")
     ForecastRecordFactory.create(
         location=None, grid_point=point, observed_on=today + dt.timedelta(days=1)
     )
@@ -274,6 +279,7 @@ def test_live_pull_against_itself_changes_nothing(
     assert counts["ski-network_unchanged"] == counts["ski-tours_unchanged"] == 1
     assert counts["rest-zones_unchanged"] == 1
     assert counts["grid-points_unchanged"] == 1
+    assert counts["snow-stations_unchanged"] == 1
     assert counts["grid-forecasts_unchanged"] == 1  # the place's is not sent
     assert counts["grid-hourly_unchanged"] == 1
     assert (counts["grid_hours_rows"], counts["grid_hours_shortfall"]) == (1, 0)
@@ -317,6 +323,7 @@ def test_replay_into_an_empty_instance_restores_everything(
     ForecastRecord.objects.all().delete()
     GridHourly.objects.all().delete()
     GridPoint.objects.all().delete()
+    SnowStation.objects.all().delete()
     Front.objects.all().delete()
     FrontRun.objects.all().delete()
     monkeypatch.setattr(
@@ -334,6 +341,7 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert (counts["weather_served"], counts["weather_held"]) == (1, 0)
     assert counts["ski-network_served"] == counts["ski-tours_served"] == 1
     assert counts["grid-points_served"] == counts["fronts_served"] == 1
+    assert (counts["snow-stations_served"], counts["snow-stations_held"]) == (1, 0)
     assert not Location.objects.exists()
     assert not GridPoint.objects.exists()
     assert not StormCandidate.objects.exists()
@@ -371,6 +379,13 @@ def test_replay_into_an_empty_instance_restores_everything(
     assert storm.continues is None
     assert FrontRun.objects.get().fronts_found == 1
     assert Front.objects.get().points
+    station = SnowStation.objects.get()
+    assert (station.code, station.label, station.snow_depth_cm) == (
+        "VER2",
+        "Les Ruinettes",
+        72,
+    )
+    assert counts["snow-stations_created"] == 1
 
     _run("--commit")
     assert _written(_counts()) == 0
@@ -503,6 +518,7 @@ def test_the_window_reaches_the_series_and_not_the_estate(
         "ski-tours",
         "rest-zones",
         "grid-points",
+        "snow-stations",
     ):
         assert "from" not in session.seen[feed]
         assert "since" not in session.seen[feed]
