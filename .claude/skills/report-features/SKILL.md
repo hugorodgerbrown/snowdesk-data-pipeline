@@ -37,13 +37,18 @@ than publishing a second one.
 
 ## Steps
 
-1. **Current registry.**
+1. **Production's build.** Call the Snowdesk Ops (production, not STAGING)
+   `build_info` tool and note `git_sha` and `release`. Call `feature_flags`
+   and write its JSON answer, unchanged, to `/tmp/flags.json`.
 
-       git fetch origin --quiet && git checkout main && git pull --ff-only
+2. **The registry production serves.** Live means in production, and main
+   runs ahead of it until the next release, so read the registry at
+   production's commit:
 
-2. **Production flags and release.** Call the Snowdesk Ops (production, not
-   STAGING) `feature_flags` tool and write its JSON answer, unchanged, to
-   `/tmp/flags.json`. Call `build_info` and note `release`.
+       git fetch origin --quiet && git checkout --detach <git_sha>
+
+   If `docs/features.yaml` does not exist at that commit, production predates
+   the registry: stop and say so rather than rendering main.
 
 3. **Ticket states.** List the tickets the registry names:
 

@@ -20,9 +20,14 @@
 #              {"identifier": ..., "status": ...} as Linear returns them
 #
 # Without --flags a flagged feature is drawn Live; without --tickets a planned
-# one is drawn Later. Either way a warning goes to stderr, as does a planned
-# feature whose tickets are all Done or Canceled (it has shipped: move it to
-# `live` in the registry).
+# one is drawn Later. Either way a warning goes to stderr. A planned feature
+# whose tickets are Done is merged but not yet released, so it stays Next; one
+# whose tickets were all dropped is reported too.
+#
+# Live means in production. Run this on the registry as it stands at the
+# commit production serves (`build_info`'s git_sha), not on main: the PR that
+# ships a feature moves it to `live`, and main reaches production only with
+# the next release.
 #
 # Prints a complete HTML document to stdout unless --output names a file.
 # The page is never committed; re-running this is how it is kept current
@@ -61,7 +66,11 @@ KEYS = frozenset({"name", "what", "status", "flag", "who", "tickets", "stage"})
 MOVING = frozenset(
     {"Todo", "Ready for dev", "In Progress", "In Review", "Requires input"}
 )
-FINISHED = frozenset({"Done", "Canceled", "Cancelled", "Duplicate", "Deferred"})
+# Done means merged: in production only from the next release, so it stays
+# Next until then (the registry is read at production's commit, where the
+# feature is still `planned` until that release). The rest mean dropped.
+DONE = frozenset({"Done"})
+DROPPED = frozenset({"Canceled", "Cancelled", "Duplicate", "Deferred"})
 
 
 class RegistryError(ValueError):
@@ -232,9 +241,11 @@ def _resolve_planned(
     if missing:
         warn.append(f"{name}: no state for {', '.join(missing)}")
     known = [s for s in states if s is not None]
-    if known and all(s in FINISHED for s in known):
-        warn.append(f"{name}: every ticket is finished; move it to live or drop it")
-    stage = "next" if any(s in MOVING for s in known) else "later"
+    if known and all(s in DROPPED for s in known):
+        warn.append(f"{name}: every ticket was dropped; remove it or ticket it again")
+    elif known and all(s in DONE | DROPPED for s in known):
+        warn.append(f"{name}: done, so Next until released; if released, move to live")
+    stage = "next" if any(s in MOVING | DONE for s in known) else "later"
     return [stage, name, what, shorten(ids)]
 
 

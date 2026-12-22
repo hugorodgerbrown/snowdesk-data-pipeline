@@ -143,12 +143,20 @@ def test_tickets_decide_next_or_later(states: list[str], stage: str) -> None:
     assert result[0] == stage
 
 
-def test_finished_tickets_warn() -> None:
-    """A planned feature whose tickets are all done has shipped."""
+def test_done_tickets_stay_next_until_released() -> None:
+    """A merged ticket is not in production yet, so its feature stays Next."""
     warn: list[str] = []
     entry = _feature(status="planned", tickets=["SNOW-1"])
-    fm.resolve(entry, FLAGS, {"SNOW-1": "Done"}, warn)
-    assert warn == ["Thing: every ticket is finished; move it to live or drop it"]
+    assert fm.resolve(entry, FLAGS, {"SNOW-1": "Done"}, warn)[0] == "next"
+    assert warn == ["Thing: done, so Next until released; if released, move to live"]
+
+
+def test_dropped_tickets_warn() -> None:
+    """A planned feature whose tickets were all dropped is reported, and Later."""
+    warn: list[str] = []
+    entry = _feature(status="planned", tickets=["SNOW-1"])
+    assert fm.resolve(entry, FLAGS, {"SNOW-1": "Canceled"}, warn)[0] == "later"
+    assert warn == ["Thing: every ticket was dropped; remove it or ticket it again"]
 
 
 def test_planned_without_tickets_uses_stage() -> None:
