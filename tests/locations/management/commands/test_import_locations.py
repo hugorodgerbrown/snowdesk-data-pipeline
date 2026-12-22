@@ -34,6 +34,7 @@ from tests.factories import (
     LocationFactory,
     ResortFactory,
     ResortLocationFactory,
+    SnowStationFactory,
 )
 
 LOCATION_HEADER = "uuid\tname\tkind\tlatitude\tlongitude\tnote"
@@ -244,6 +245,16 @@ class TestImportLocationsCommit:
         call_command("import_locations", "--commit", stdout=StringIO(), **sheets)
 
         assert Location.objects.filter(pk=place.pk).exists()
+
+    def test_delete_never_touches_a_snow_station_point(self, tmp_path: Path) -> None:
+        """A station's point is made by link_snow_station_locations (SNOW-1726)."""
+        point = LocationFactory.create(name="Lac des Vaux")
+        SnowStationFactory.create(location=point)
+        sheets = write_sheets(tmp_path, [], [])
+
+        call_command("import_locations", "--commit", stdout=StringIO(), **sheets)
+
+        assert Location.objects.filter(pk=point.pk).exists()
 
     def test_an_imported_place_is_skipped_and_kept_whole(self, tmp_path: Path) -> None:
         """A place approved from the candidates is not the sheet's (SNOW-1609).
