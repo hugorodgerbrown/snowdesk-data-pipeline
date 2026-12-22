@@ -474,8 +474,26 @@ def _place_own_point(station: SnowStation, location: Location) -> None:
     """
     fields = location.move_to(station.latitude, station.longitude)
     location.elevation_m = station.elevation_m
-    location.name = station.label
+    location.name = _point_name(station)
     location.save(update_fields=sorted({*fields, "elevation_m", "name", "updated_at"}))
+
+
+def _point_name(station: SnowStation) -> str:
+    """Return the name a station's own point carries.
+
+    SLF's label, cut to ``Location.name``'s length: ``SnowStation.label``
+    allows 128 characters and ``Location.name`` 120, and one long label
+    must not fail the whole ``--commit`` transaction.
+
+    Args:
+        station: The station.
+
+    Returns:
+        The name.
+
+    """
+    max_length = Location._meta.get_field("name").max_length or 120
+    return station.label[:max_length]
 
 
 def apply_plan(plan: LinkPlan) -> None:
@@ -492,7 +510,7 @@ def apply_plan(plan: LinkPlan) -> None:
             station = change.station
             if change.outcome == CREATED:
                 station.location = Location.objects.create(
-                    name=station.label,
+                    name=_point_name(station),
                     kind=_own_point_kind(station),
                     latitude=station.latitude,
                     longitude=station.longitude,

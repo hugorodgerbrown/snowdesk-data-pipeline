@@ -87,7 +87,13 @@ say where a forecast is fetched. How the points fit together is in
 - Staging copies the links: the `snow-stations` feed names each station's
   point by its `source_uuid`, with `owns_location` and `location_active`,
   and the `locations` feed is pulled first. An item with no `location`
-  member leaves the link alone; an explicit null unlinks.
+  member leaves the link alone; an explicit null unlinks. An inactive
+  point is not public, so the `locations` feed tombstones it and staging
+  leaves that station unlinked (and logs it) until the station reports
+  again.
+- A station's own point that a resort point later takes over is released,
+  not deleted: it stays as an unreferenced named `Location`, which
+  `import_locations` in delete mode removes.
 - `import_locations` never deletes a point a station references, active or
   not, as it never deletes a listed place.
 - `link_snow_station_locations` runs by hand and as a deploy step, not on

@@ -353,6 +353,14 @@ class TestOwnPoint:
         assert station.owns_location
         assert station.location_active
 
+    def test_a_label_longer_than_a_location_name_is_cut(self) -> None:
+        """A 128-character label fits Location.name's 120, not the commit."""
+        station = SnowStationFactory.create(label="x" * 128)
+        assert _link()[CREATED] == 1
+        point = _location_of(station)
+        assert point is not None
+        assert point.name == "x" * 120
+
     def test_a_shared_resort_point_is_not_owned(self) -> None:
         """A station on a resort point does not own it."""
         _resort_point()
