@@ -1,0 +1,50 @@
+{% load humanize i18n %}
+{% comment %}
+public/partials/_resort_snow_depth.html — the resort page's measured snow
+depth (SNOW-1725).
+
+Up to two SLF stations near the resort, low first: each row the station's
+name over its height on the left, its latest depth on the right (Hugo,
+round 3 mockup, 22 Dec 2026). Below the weather on the resort page only;
+the map's place sheet does not carry it. Renders nothing with no station.
+
+The eyebrow is "Snow depth • SLF", and "SLF" links to SLF's data service:
+the measurements are CC BY 4.0, and SLF asks for a visible, linked credit.
+
+Context:
+  snow_depths — list[apps.weather.services.snow_depth.SnowDepth]; empty for
+                no card.
+{% endcomment %}
+{% if snow_depths %}
+    <section aria-labelledby="resort-snow-depth-heading" data-testid="resort-snow-depth">
+        <h2
+            class="text-xs font-mono uppercase tracking-widest text-text-3 mb-3"
+            id="resort-snow-depth-heading"
+        >
+            {% translate "Snow depth" %} •
+            <a
+                href="https://www.slf.ch/en/services-and-products/slf-data-service/"
+                class="underline hover:text-text-2"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="resort-snow-depth-credit"
+            >SLF</a>
+        </h2>
+        <ul class="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
+            {% for station in snow_depths %}
+                <li class="flex min-w-0 items-center gap-3 px-4 py-3" data-testid="resort-snow-depth-row">
+                    <span class="min-w-0 flex-1">
+                        <span class="block truncate text-label font-semibold text-text-1">{{ station.label }}</span>
+                        <span
+                            class="block truncate text-sm text-text-3"
+                        >{% blocktranslate trimmed with height=station.elevation_m|intcomma %}{{ height }}
+                                m{% endblocktranslate %}</span>
+                    </span>
+                    <span class="flex-none text-lg font-semibold tabular-nums text-text-1">
+                        {{ station.depth_cm }}<span class="text-sm font-normal text-text-3"> cm</span>
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+    </section>
+{% endif %}

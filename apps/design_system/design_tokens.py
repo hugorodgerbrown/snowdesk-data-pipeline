@@ -119,6 +119,7 @@ from apps.design_system._component_fixtures import (
     RESORT_GLANCE_VARIANTS,
     RESORT_MAP_CARD_VARIANTS,
     RESORT_NEARBY_VARIANTS,
+    RESORT_SNOW_DEPTH_VARIANTS,
     RESORT_TILE_VARIANTS,
     RESORT_WHY_IT_MATTERS_VARIANTS,
     ROUTE_ADD_MENU_VARIANTS,
@@ -2759,6 +2760,22 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_resort_nearby.html",
         variants=RESORT_NEARBY_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="resort-snow-depth",
+        label="Resort snow depth",
+        description=(
+            "The resort page's measured snow depth (SNOW-1725), below the "
+            "weather: up to two SLF stations, low first, each row the "
+            "station's name over its height on the left and its depth on "
+            "the right. The eyebrow reads 'Snow depth • SLF', 'SLF' linking "
+            "to SLF's data service for the CC BY credit. No station, no "
+            "section. Page only, not the map sheet."
+        ),
+        kind="components",
+        partial="public/partials/_resort_snow_depth.html",
+        variants=RESORT_SNOW_DEPTH_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

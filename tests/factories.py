@@ -92,6 +92,7 @@ from apps.weather.models import (
     GridHourly,
     GridPoint,
     SnowOutlook,
+    SnowStation,
     StormCandidate,
     Weather,
 )
@@ -2086,6 +2087,32 @@ class GridPointFactory(factory.django.DjangoModelFactory[GridPoint]):
     longitude = factory.Sequence(lambda n: round(7.0 + n * 0.0001, 4))
     elevation_m = 2250.0
     country = "CH"
+
+
+class SnowStationFactory(factory.django.DjangoModelFactory[SnowStation]):
+    """Factory for SnowStation rows (SNOW-1725): one SLF station's latest depth.
+
+    Defaults to an automatic flat-field station at 2,200 m near Verbier,
+    reading 72 cm an hour ago, each with its own code.
+    """
+
+    class Meta:
+        """Factory metadata."""
+
+        model = SnowStation
+
+    network = SnowStation.Network.IMIS
+    code = factory.Sequence(lambda n: f"TST{n}")
+    label = factory.Sequence(lambda n: f"Station {n}")
+    latitude = 46.08
+    longitude = 7.25
+    elevation_m = 2200
+    country = "CH"
+    station_type = "SNOW_FLAT"
+    snow_depth_cm = 72
+    measured_at = factory.LazyFunction(
+        lambda: django_timezone.now() - datetime.timedelta(hours=1)
+    )
 
 
 class GridHourlyFactory(factory.django.DjangoModelFactory[GridHourly]):

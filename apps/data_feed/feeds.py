@@ -32,6 +32,9 @@ a marker per run reconciled; since SNOW-1702, ``grid-hourly``, each grid
 point's latest run hour by hour, trimmed to the series the weather page
 reads, in pages of at most ``FEED_GRID_HOURLY_MAX_LIMIT``.
 
+Since SNOW-1725, ``snow-stations``: SLF's stations and the depth each last
+measured, public data, for staging's resort pages.
+
 Paging is a keyset on ``(updated_at, id)``; see ``apps/ingest/api/paging.py``.
 """
 
@@ -65,6 +68,7 @@ from apps.weather.models import (
     FrontRun,
     GridHourly,
     GridPoint,
+    SnowStation,
     StormCandidate,
     Weather,
 )
@@ -214,6 +218,24 @@ def serialise_grid_point(point: GridPoint) -> dict[str, Any]:
     }
 
 
+def serialise_snow_station(station: SnowStation) -> dict[str, Any]:
+    """Return one SLF station, keyed by its network and code (SNOW-1725).
+
+    Args:
+        station: The station.
+
+    Returns:
+        The wire item.
+
+    """
+    return {
+        "network": station.network,
+        "code": station.code,
+        "updated_at": contract.to_wire(station.updated_at),
+        "fields": contract.dump_fields(station, contract.SNOW_STATION_FIELDS),
+    }
+
+
 def serialise_grid_forecast(record: ForecastRecord) -> dict[str, Any]:
     """Return one grid point's record for one day of one run (SNOW-1657).
 
@@ -314,6 +336,11 @@ def serialise_grid_hourly(row: GridHourly) -> dict[str, Any]:
 def _grid_points() -> QuerySet[GridPoint]:
     """Every storm grid point."""
     return GridPoint.objects.all()
+
+
+def _snow_stations() -> QuerySet[SnowStation]:
+    """Every SLF station."""
+    return SnowStation.objects.all()
 
 
 def _grid_forecasts() -> QuerySet[ForecastRecord]:
@@ -433,5 +460,9 @@ FEEDS_V2: dict[str, Feed] = {
         serialise_front,
         version=2,
         day_field="forecast_on",
+    ),
+    # SNOW-1725: SLF's stations and their latest depth, for the resort page.
+    "snow-stations": Feed(
+        "snow-stations", _snow_stations, serialise_snow_station, version=2
     ),
 }

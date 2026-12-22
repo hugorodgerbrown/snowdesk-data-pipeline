@@ -88,6 +88,9 @@ The names are grouped by what they are for:
       ``daily_calls``, ``daily_spare`` and ``previous_runs_weight``, the
       allowance a day, what the live fetches leave of it and what a
       forecast history request costs (SNOW-1646).
+  SLF's stations
+      ``fetch_snow_stations``, every SLF measuring station with the latest
+      snow depth it reported, as ``SnowStationReading`` (SNOW-1725).
   Passes and resorts
       ``SourcePass`` and ``SourceResort``, the curated records held as the
       JSON document a client applies, and ``sync_source_documents``, which
@@ -329,6 +332,10 @@ from apps.ingest.runs import (
     fetch_bulletins,
 )
 from apps.ingest.sources.meteofrance import pdf_session
+from apps.ingest.sources.slf_stations import (
+    SnowStationReading,
+    fetch_snow_stations,
+)
 from apps.ingest.sources.open_meteo import (
     GRID_FORECAST_DAYS,
     fetch_elevation,
@@ -494,6 +501,7 @@ __all__ = [
     "SourceWeather",
     "SkiArchiveError",
     "SlfConflictingBulletinIdError",
+    "SnowStationReading",
     "SwisstopoError",
     "SweepResult",
     "SweepUnit",
@@ -533,6 +541,7 @@ __all__ = [
     "fetch_forecast",
     "fetch_grid_forecast",
     "fetch_previous_runs",
+    "fetch_snow_stations",
     "fetch_source_location",
     "fetch_source_weather",
     "forecast_rows",

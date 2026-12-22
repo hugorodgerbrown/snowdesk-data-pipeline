@@ -24,6 +24,7 @@ from apps.weather.models import (
     GridHourly,
     GridPoint,
     SnowOutlook,
+    SnowStation,
     StormCandidate,
     Weather,
 )
@@ -35,6 +36,7 @@ from tests.factories import (
     GridPointFactory,
     LocationFactory,
     SnowOutlookFactory,
+    SnowStationFactory,
     StormCandidateFactory,
     WeatherFactory,
 )
@@ -572,3 +574,71 @@ class TestFrontModel:
         assert str(marker) == marker.to_string()
         with pytest.raises(IntegrityError):
             FrontRun.objects.create(forecast_on=self.RUN)
+
+
+@pytest.mark.django_db
+class TestSnowStationModel:
+    """SNOW-1725: SLF's stations and their latest depth."""
+
+    def test_to_string_names_the_station_and_its_depth(self) -> None:
+        """to_string() and __str__ give the network, code, name, height and depth."""
+        station = SnowStationFactory.create(
+            code="DAV2", label="Bärentälli", elevation_m=2558, snow_depth_cm=65.4
+        )
+        assert station.to_string() == "SnowStation(IMIS DAV2 Bärentälli @2558m: 65 cm)"
+        assert str(station) == station.to_string()
+
+    def test_to_string_shows_a_dash_without_a_depth(self) -> None:
+        """A station with no depth reads ``-``."""
+        station = SnowStationFactory.create(snow_depth_cm=None, measured_at=None)
+        assert station.to_string().endswith(": -)")
+
+    def test_network_and_code_are_unique(self) -> None:
+        """Two rows cannot share a network and code."""
+        SnowStationFactory.create(code="VER2")
+        with pytest.raises(IntegrityError):
+            SnowStationFactory.create(code="VER2")
+
+    def test_the_same_code_may_appear_in_both_networks(self) -> None:
+        """A code is unique within its network only."""
+        SnowStationFactory.create(code="VER2")
+        SnowStationFactory.create(code="VER2", network=SnowStation.Network.STUDY_PLOT)
+        assert SnowStation.objects.count() == 2
+
+    def test_depth_capable_drops_ridge_stations(self) -> None:
+        """Flat, slope and study-plot stations measure the ground; wind and drift do not."""
+        kept = {
+            SnowStationFactory.create(station_type="SNOW_FLAT").pk,
+            SnowStationFactory.create(station_type="SNOW_SLOPE").pk,
+            SnowStationFactory.create(
+                network=SnowStation.Network.STUDY_PLOT, station_type=""
+            ).pk,
+        }
+        SnowStationFactory.create(station_type="WIND")
+        SnowStationFactory.create(station_type="FLOWCAPT")
+        assert (
+            set(SnowStation.objects.depth_capable().values_list("pk", flat=True))
+            == kept
+        )
+
+    def test_reporting_since_needs_a_recent_depth(self) -> None:
+        """Only a depth measured at or after the cut-off counts."""
+        now = timezone.now()
+        fresh = SnowStationFactory.create(measured_at=now)
+        SnowStationFactory.create(measured_at=now - datetime.timedelta(days=3))
+        SnowStationFactory.create(snow_depth_cm=None, measured_at=now)
+        since = now - datetime.timedelta(hours=1)
+        assert list(SnowStation.objects.reporting_since(since)) == [fresh]
+
+    def test_within_box_keeps_the_stations_inside(self) -> None:
+        """The box bounds are inclusive and filter both axes."""
+        inside = SnowStationFactory.create(latitude=46.1, longitude=7.2)
+        SnowStationFactory.create(latitude=47.0, longitude=7.2)
+        SnowStationFactory.create(latitude=46.1, longitude=8.5)
+        assert list(SnowStation.objects.within_box(46.0, 7.0, 46.2, 7.4)) == [inside]
+
+    def test_ordering_is_newest_first(self) -> None:
+        """Meta.ordering is -created_at."""
+        older = SnowStationFactory.create()
+        newer = SnowStationFactory.create()
+        assert list(SnowStation.objects.all()) == [newer, older]

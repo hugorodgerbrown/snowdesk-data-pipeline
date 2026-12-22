@@ -294,6 +294,16 @@ concepts:
     not: [Location, ForecastPoint, ForecastCell, station]
     note: Not a Location (docs/decisions/the-storm-grid-is-not-a-location.md) — on no public page, map or offline download; the v2 data feed carries it to staging for the staff weather page (SNOW-1657). Made by generate_storm_grid, fetched by fetch_storm_grid; a point outside every region we hold has no country.
 
+  SnowStation:
+    is: One of SLF's measuring stations in Switzerland — automatic (IMIS) or an observer's study plot — with the snow depth it last measured. Only flat-field, slope and study-plot stations measure snow on the ground; ridge wind and snow-drift stations are kept for their position.
+    code: apps.weather.models.SnowStation (network, code, label, elevation_m, station_type, snow_depth_cm, measured_at)
+    facets:
+      network: IMIS (automatic, half-hourly) | STUDY_PLOT (an observer, daily)
+    rel: {near: Resort (matched at render by resort_snow_depths, never stored)}
+    say: [snow station, station, snow depth]
+    not: [Location, weather station (our map's weather points are forecast points, not stations), GridPoint]
+    note: Fetched hourly by fetch_snow_depths from SLF's public measurement API (CC BY 4.0, credit SLF). Not a Location; SNOW-1726 links one to the forecast point it stands on. docs/decisions/snow-depth-matches-at-render.md.
+
   StormCandidate:
     is: A storm one daily run of the grid forecast found on the whole grid, one to four days ahead — consecutive days on which a large enough connected area of grid points is forecast significant snow — with the countries it covers, its pattern, how many resorts it brings 20 cm to and the avalanche regions they lie in. One storm across a border. Staff only; nothing is sent from it.
     code: apps.weather.models.StormCandidate (countries, forecast_on, first_day, last_day, pattern, runs_seen, continues)

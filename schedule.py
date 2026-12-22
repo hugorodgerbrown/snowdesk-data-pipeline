@@ -107,6 +107,10 @@ pre-loaded with the recurring data-pipeline jobs:
   the hour of the 05:30 grid fetch, the 07:00 ``detect_storms`` run and any
   release. A run with every cache warm builds nothing. Database and cache
   only; at :25, clear of :20 ``backfill_weather`` and :40.
+- **fetch_snow_depths** — fires at :35 every hour, running
+  ``fetch_snow_depths --commit`` (SNOW-1725). Four requests to SLF's
+  public measurement API: every station's latest snow depth, which the
+  resort page shows. At :35, clear of :25 and :40.
 - **import_suunto_workouts** — fires at 06:30 UTC, running
   ``import_suunto_workouts --commit`` (SNOW-1652). The daily catch-up on
   Suunto workout webhooks that never arrived: lists each enabled
@@ -426,6 +430,12 @@ def _run_warm_weather_caches() -> None:
     run_command_in_child("warm_weather_caches", "--commit")
 
 
+def _run_fetch_snow_depths() -> None:
+    """Invoke ``fetch_snow_depths``: SLF's stations and their depth (SNOW-1725)."""
+    logger.info("schedule: firing fetch_snow_depths")
+    run_command_in_child("fetch_snow_depths", "--commit")
+
+
 def _run_mirror_reference_data() -> None:
     """Invoke ``mirror_reference_data``: the estate into the service (SNOW-1271)."""
     logger.info("schedule: firing mirror_reference_data")
@@ -574,7 +584,7 @@ def build_scheduler() -> BlockingScheduler:
     Returns
     -------
     BlockingScheduler
-        A scheduler with twenty jobs pre-registered:
+        A scheduler with twenty-four jobs pre-registered:
 
         ``fetch_bulletins``
             Cron: ``minute=2,7`` (every hour at :02 and :07 UTC, SNOW-1380).
@@ -588,6 +598,8 @@ def build_scheduler() -> BlockingScheduler:
             Cron: ``minute=40`` (every hour, SNOW-1271).
         ``warm_weather_caches``
             Cron: ``minute=25`` (every hour, SNOW-1711).
+        ``fetch_snow_depths``
+            Cron: ``minute=35`` (every hour, SNOW-1725).
         ``import_ski_tours``
             Cron: ``day_of_week=mon, hour=2, minute=30`` (weekly, SNOW-1276).
         ``import_rest_zones``
@@ -807,6 +819,15 @@ def build_scheduler() -> BlockingScheduler:
         switched("warm_weather_caches", _run_warm_weather_caches),
         trigger=CronTrigger(minute=25, timezone="UTC"),
         id="warm_weather_caches",
+        **_common,
+    )
+
+    # SNOW-1725: SLF's measured snow depth, hourly at :35, clear of :25
+    # (warm_weather_caches) and :40 (mirror_reference_data).
+    scheduler.add_job(
+        switched("fetch_snow_depths", _run_fetch_snow_depths),
+        trigger=CronTrigger(minute=35, timezone="UTC"),
+        id="fetch_snow_depths",
         **_common,
     )
 

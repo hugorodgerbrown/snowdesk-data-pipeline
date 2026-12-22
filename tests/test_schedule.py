@@ -3,7 +3,7 @@ tests/test_schedule.py — Unit tests for schedule.py.
 
 Covers:
   - ``build_scheduler()`` returns a :class:`BlockingScheduler` with exactly
-    twenty-two jobs.
+    twenty-four jobs.
   - The jobs have the expected IDs, one per wrapped command in
     ``schedule.py``.
   - Their ``CronTrigger``s have the correct non-default field expressions.
@@ -59,9 +59,9 @@ def test_build_scheduler_returns_blocking_scheduler(
     assert isinstance(scheduler, BlockingScheduler)
 
 
-def test_scheduler_has_exactly_twenty_three_jobs(scheduler: BlockingScheduler) -> None:
-    """The scheduler has exactly twenty-three registered jobs."""
-    assert len(scheduler.get_jobs()) == 23
+def test_scheduler_has_exactly_twenty_four_jobs(scheduler: BlockingScheduler) -> None:
+    """The scheduler has exactly twenty-four registered jobs."""
+    assert len(scheduler.get_jobs()) == 24
 
 
 def test_job_ids(jobs: dict) -> None:
@@ -86,6 +86,7 @@ def test_job_ids(jobs: dict) -> None:
         "detect_storms",
         "detect_fronts",
         "warm_weather_caches",
+        "fetch_snow_depths",
         "check_ingest",
         "prepare_social_briefing",
         "publish_social_briefing",
@@ -410,6 +411,21 @@ def test_detect_fronts_commits() -> None:
     with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
         schedule_module._run_detect_fronts()
     mock_cc.assert_called_once_with("detect_fronts", "--commit")
+
+
+def test_fetch_snow_depths_runs_hourly_at_thirty_five_past(jobs: dict) -> None:
+    """:35 every hour, clear of :25 and :40 (SNOW-1725)."""
+    trigger = jobs["fetch_snow_depths"].trigger
+    assert str(_get_field(trigger, "hour")) == "*"
+    assert str(_get_field(trigger, "minute")) == "35"
+    assert str(trigger.timezone) == "UTC"
+
+
+def test_fetch_snow_depths_commits() -> None:
+    """The scheduled fetch writes with --commit."""
+    with mock.patch("schedule.run_command_in_child", autospec=True) as mock_cc:
+        schedule_module._run_fetch_snow_depths()
+    mock_cc.assert_called_once_with("fetch_snow_depths", "--commit")
 
 
 def test_warm_weather_caches_runs_hourly_at_twenty_five_past(jobs: dict) -> None:
