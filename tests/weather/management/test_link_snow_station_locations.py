@@ -35,9 +35,11 @@ def _run(*args: str) -> str:
 
 def _counts() -> dict[str, int]:
     """Return the latest run's tallies."""
-    return CommandRun.objects.filter(command="link_snow_station_locations").latest(
+    run = CommandRun.objects.filter(command="link_snow_station_locations").latest(
         "started_at"
-    ).counts
+    )
+    counts: dict[str, int] = run.counts
+    return counts
 
 
 def test_a_preview_writes_nothing_and_counts_by_type() -> None:

@@ -308,8 +308,9 @@ class TestOwnPoint:
             2400,
             "New name",
         )
-        assert point.what3words is None
         assert _location_of(station) == point
+        # Last: mypy narrows the column to None from here on.
+        assert point.what3words is None
 
     def test_a_station_back_from_silence_takes_up_its_old_point(self) -> None:
         """A study plot silent all summer reuses its point in the winter."""

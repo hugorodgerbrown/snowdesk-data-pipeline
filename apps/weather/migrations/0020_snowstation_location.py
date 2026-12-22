@@ -5,7 +5,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("locations", "0013_location_weather_requested_at"),
         ("weather", "0019_snowstation"),

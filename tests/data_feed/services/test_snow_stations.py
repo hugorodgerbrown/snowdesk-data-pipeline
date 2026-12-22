@@ -98,10 +98,9 @@ class TestLocation:
         item["location"] = str(point.source_uuid)
         assert apply_snow_station(item, commit=False) == UPDATED
         station.refresh_from_db()
-        assert station.location is None
+        assert station.location_id is None
         assert apply_snow_station(item, commit=True) == UPDATED
-        station.refresh_from_db()
-        assert station.location == point
+        assert SnowStation.objects.get(pk=station.pk).location == point
         assert apply_snow_station(item, commit=True) == UNCHANGED
 
     def test_an_unknown_point_leaves_the_station_unlinked(self) -> None:
