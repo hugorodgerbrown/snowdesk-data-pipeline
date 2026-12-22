@@ -448,7 +448,9 @@ def _build_plan(
     if Mode.DELETE in modes:
         # SNOW-1726: an SLF snow station's point is made by
         # link_snow_station_locations, not the sheet, so its absence from
-        # the sheet is no reason to delete it either.
+        # the sheet is no reason to delete it either. Any point a station
+        # references counts, an inactive one too: a silent station takes
+        # it up again when it reports.
         station_points = set(
             Location.objects.filter(snow_stations__isnull=False).values_list(
                 "pk", flat=True

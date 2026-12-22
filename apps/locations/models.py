@@ -112,12 +112,14 @@ def generate_short_id() -> str:
 #
 # SNOW-1726: an SLF snow station's point (``SnowStation.location``, reverse
 # ``snow_stations``) is curated too — SLF named and placed it, and it is a
-# weather point anyone may see.
+# weather point anyone may see. Only an active link counts: a silent
+# station's own point is kept (``location_active=False``) but is no
+# weather point until the station reports again.
 _CURATED = (
     models.Q(resort_locations__isnull=False)
     | models.Q(micro_regions__isnull=False)
     | models.Q(pinned_resorts__isnull=False)
-    | models.Q(snow_stations__isnull=False)
+    | models.Q(snow_stations__location_active=True)
 )
 
 # SNOW-1510: the rows with weather of their own — ``_CURATED`` narrowed to
@@ -132,12 +134,13 @@ _CURATED = (
 # reaches is fetched from then on. A stamped row no resort reaches — a
 # listed place — stays unfetched.
 #
-# SNOW-1726: a snow station's point is always fetched, at the station.
+# SNOW-1726: an active snow station's point is always fetched, at the
+# station.
 _FETCHED = (
     models.Q(resort_locations__resort__curated=True)
     | models.Q(micro_regions__isnull=False)
     | models.Q(pinned_resorts__curated=True)
-    | models.Q(snow_stations__isnull=False)
+    | models.Q(snow_stations__location_active=True)
     | (
         models.Q(weather_requested_at__isnull=False)
         & (
@@ -229,7 +232,8 @@ class LocationQuerySet(models.QuerySet["Location"]):
         two answer different questions.
 
         SNOW-1726: an SLF snow station's point (``SnowStation.location``)
-        is public too: a station SLF names is a weather point.
+        is public too while the link is active: a station SLF names is a
+        weather point.
 
         ``.distinct()`` because a location reached from both sides — a
         resort's village that is also a region centroid — joins twice.
@@ -275,7 +279,8 @@ class LocationQuerySet(models.QuerySet["Location"]):
         leaves this set — search then shows the resort, not the place —
         and ``listed`` stays True as provenance.
 
-        SNOW-1726: nor a snow station, whose point is fetched.
+        SNOW-1726: nor a point a snow station references, active or not:
+        it is the station's.
 
         Returns:
             Filtered queryset of listed, uncurated locations.
@@ -424,7 +429,8 @@ class LocationQuerySet(models.QuerySet["Location"]):
             # PROTECT too, so a live trip's pin counted as an orphan raised
             # ProtectedError and rolled the whole sweep back.
             trips__isnull=True,
-            # SNOW-1726: a snow station's weather point.
+            # SNOW-1726: a snow station's point, active or not: a silent
+            # station takes it up again when it reports.
             snow_stations__isnull=True,
         )
 
@@ -711,8 +717,9 @@ class Location(BaseModel):
     def forecast_point(self) -> tuple[float, float, float | None]:
         """Return where this location's forecast is fetched (SNOW-1726).
 
-        The coordinate and height of the SLF snow station linked to it
-        (``SnowStation.location``), the first by id when there are several,
+        The coordinate and height of the SLF snow station actively linked
+        to it (``SnowStation.location`` with ``location_active``), the
+        first by id when there are several,
         so a resort point within 1 km and 100 m of a station is forecast at
         the station. Otherwise its own. The row's own coordinate, name and
         pin are never changed: only the forecast moves.
@@ -725,7 +732,10 @@ class Location(BaseModel):
             ``(latitude, longitude, elevation_m)``.
 
         """
-        stations = sorted(self.snow_stations.all(), key=lambda station: station.pk)
+        stations = sorted(
+            (s for s in self.snow_stations.all() if s.location_active),
+            key=lambda station: station.pk,
+        )
         if stations:
             station = stations[0]
             return station.latitude, station.longitude, station.elevation_m

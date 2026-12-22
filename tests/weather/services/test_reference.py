@@ -140,6 +140,13 @@ class TestMirrorStationPoints:
         assert row.forecast_longitude is None
         assert row.forecast_elevation_m is None
 
+    def test_an_inactive_link_moves_no_forecast(self) -> None:
+        """A silent station's link carries no override."""
+        link = ResortLocationFactory.create()
+        SnowStationFactory.create(location=link.location, location_active=False)
+        mirror_reference_locations()
+        assert SourceLocation.objects.get().forecast_latitude is None
+
     def test_a_station_point_is_mirrored_and_fetched(self) -> None:
         """A station's own named point is public and fetched."""
         point = LocationFactory.create(name="Lac des Vaux")

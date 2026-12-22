@@ -23,4 +23,20 @@ class Migration(migrations.Migration):
                 to="locations.location",
             ),
         ),
+        migrations.AddField(
+            model_name="snowstation",
+            name="owns_location",
+            field=models.BooleanField(
+                default=False,
+                help_text="Whether link_snow_station_locations made ``location`` for this station (SNOW-1726). Only an owned point is ever renamed, moved or re-heighted to follow the station, and never while a resort link, a resort pin or a region reaches it. False for a resort point the station shares.",
+            ),
+        ),
+        migrations.AddField(
+            model_name="snowstation",
+            name="location_active",
+            field=models.BooleanField(
+                default=True,
+                help_text="Whether ``location`` is a weather point now (SNOW-1726). False while a station with an owned point is not eligible (silent for a fortnight, reclassified, out of Switzerland): the point is kept for when it reports again, but is not public, fetched or forecast at the station.",
+            ),
+        ),
     ]

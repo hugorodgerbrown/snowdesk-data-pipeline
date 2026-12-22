@@ -95,7 +95,8 @@ def _centroids() -> dict[int, list[str]]:
 def _station_points() -> dict[int, tuple[float, float, float]]:
     """Return ``{location pk: (latitude, longitude, elevation_m)}`` of linked stations.
 
-    One query. A location several stations reach is forecast at the first
+    One query. Only an active link counts: a silent station's kept point
+    is no weather point. A location several stations reach is forecast at the first
     by id, as ``Location.forecast_point`` reads it.
 
     Returns:
@@ -104,7 +105,7 @@ def _station_points() -> dict[int, tuple[float, float, float]]:
     """
     points: dict[int, tuple[float, float, float]] = {}
     for location_id, latitude, longitude, elevation_m in (
-        SnowStation.objects.filter(location__isnull=False)
+        SnowStation.objects.filter(location__isnull=False, location_active=True)
         .order_by("id")
         .values_list("location_id", "latitude", "longitude", "elevation_m")
     ):

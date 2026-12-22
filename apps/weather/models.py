@@ -1390,7 +1390,10 @@ class SnowStation(BaseModel):
     SNOW-1726: every Swiss depth station reporting in the last fortnight is
     also a weather point, through ``location`` — a curated resort point
     within 1 km and 100 m of it, or a named point of its own
-    (``apps.weather.services.snow_station_links``).
+    (``apps.weather.services.snow_station_links``). ``owns_location`` says
+    the point is the station's own; ``location_active`` is False while a
+    station with its own point is not eligible, so the point is kept but
+    is no weather point.
     """
 
     class Network(models.TextChoices):
@@ -1454,6 +1457,26 @@ class SnowStation(BaseModel):
             "Its forecast is fetched at the station. Set by "
             "link_snow_station_locations; empty for a station that is not a "
             "weather point (a ridge station, a foreign or silent one)."
+        ),
+    )
+    owns_location = models.BooleanField(
+        default=False,
+        help_text=(
+            "Whether link_snow_station_locations made ``location`` for this "
+            "station (SNOW-1726). Only an owned point is ever renamed, moved "
+            "or re-heighted to follow the station, and never while a resort "
+            "link, a resort pin or a region reaches it. False for a resort "
+            "point the station shares."
+        ),
+    )
+    location_active = models.BooleanField(
+        default=True,
+        help_text=(
+            "Whether ``location`` is a weather point now (SNOW-1726). False "
+            "while a station with an owned point is not eligible (silent for "
+            "a fortnight, reclassified, out of Switzerland): the point is "
+            "kept for when it reports again, but is not public, fetched or "
+            "forecast at the station."
         ),
     )
 

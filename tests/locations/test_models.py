@@ -1113,6 +1113,33 @@ class TestSnowStationPoints:
 
         assert point not in Location.objects.orphaned()
 
+    def test_an_inactive_station_point_is_neither_public_nor_fetched(self) -> None:
+        """A silent station's kept point is no weather point."""
+        point = LocationFactory.create(name="Lac des Vaux")
+        SnowStationFactory.create(
+            location=point, owns_location=True, location_active=False
+        )
+
+        assert point not in Location.objects.public()
+        assert point not in Location.objects.fetched()
+
+    def test_an_inactive_station_point_is_no_place_and_no_orphan(self) -> None:
+        """Still the station's: neither a listed place nor swept as an orphan."""
+        place = LocationFactory.create(place=True)
+        SnowStationFactory.create(location=place, location_active=False)
+        orphan = LocationFactory.create(anonymous=True)
+        SnowStationFactory.create(location=orphan, location_active=False)
+
+        assert place not in Location.objects.places()
+        assert orphan not in Location.objects.orphaned()
+
+    def test_forecast_point_ignores_an_inactive_station(self) -> None:
+        """An inactive link moves no forecast."""
+        point = LocationFactory.create(latitude=46.1, longitude=7.2, elevation_m=2000)
+        SnowStationFactory.create(location=point, location_active=False, latitude=46.0)
+
+        assert point.forecast_point() == (46.1, 7.2, 2000)
+
     def test_forecast_point_is_the_stations(self) -> None:
         """A linked location is forecast at its station, the first by id."""
         point = LocationFactory.create(latitude=46.1, longitude=7.2, elevation_m=2000)
