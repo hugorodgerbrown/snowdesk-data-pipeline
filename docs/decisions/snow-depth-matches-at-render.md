@@ -25,9 +25,10 @@ The match (Hugo, 22 Dec 2026):
 2. Within 12 km of the resort's pin.
 3. Inside the resort's height range: from 200 m below its base to 50 m
    above its top. A resort with only its top recorded takes the 1,000 m
-   below its top as its range.
+   below its top as its range, with no 200 m margin under it.
 4. A depth measured in the last 36 hours.
-5. The range is split at its midpoint, and the nearest station in each half
+5. The resort's heights (base, or the fallback, to top) are split at
+   their midpoint, and the nearest station in each half
    is shown, the lower first.
 
 Switzerland only: SLF measures only there.

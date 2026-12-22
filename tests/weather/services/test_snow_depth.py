@@ -163,14 +163,23 @@ def test_reading_values_maps_a_reading_to_the_row() -> None:
 @pytest.mark.django_db
 def test_height_range_runs_from_below_the_base_to_over_the_top() -> None:
     """Base less 200 m to top plus 50 m."""
-    assert height_range(_resort()) == (1300, 3350)
+    assert height_range(_resort()) == (1300, 3350, 2400)
 
 
 @pytest.mark.django_db
 def test_height_range_without_a_base_takes_the_span_below_the_top() -> None:
-    """Only a top: the range starts FALLBACK_SPAN_M below it."""
+    """Only a top: the range starts FALLBACK_SPAN_M below it, with no margin."""
     resort = _resort(base_elevation_m=None, top_elevation_m=2500)
-    assert height_range(resort) == (2500 - FALLBACK_SPAN_M - 200, 2550)
+    assert height_range(resort) == (2500 - FALLBACK_SPAN_M, 2550, 2000)
+
+
+@pytest.mark.django_db
+def test_without_a_base_a_station_under_the_fallback_is_not_shown() -> None:
+    """Top 2,500 m, no base: 1,500 m matches, 1,400 m does not (Codex, PR 2054)."""
+    _station(1, 1400, label="Too low")
+    _station(2, 1500, label="At the floor")
+    resort = _resort(base_elevation_m=None, top_elevation_m=2500)
+    assert [d.label for d in resort_snow_depths(resort, NOW)] == ["At the floor"]
 
 
 @pytest.mark.django_db

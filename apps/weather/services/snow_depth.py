@@ -20,8 +20,9 @@ stations) with a depth measured in the last ``FRESH_FOR``, within
 ``RADIUS_KM`` of the resort's pin, and inside its height range: from
 ``BELOW_BASE_M`` under its base to ``ABOVE_TOP_M`` over its top. A resort
 with no base height recorded takes its range as the ``FALLBACK_SPAN_M``
-below its top. The range is split at its midpoint and the nearest station
-in each half is shown, the lower first. Computed at render: about 300
+below its top (to ``ABOVE_TOP_M`` over it), with no margin under that.
+The resort's own heights are split at their midpoint and the nearest
+station in each half is shown, the lower first. Computed at render: about 300
 stations and a bounding-box query, so there is nothing worth storing.
 """
 
@@ -186,23 +187,31 @@ def store_snow_station(values: Mapping[str, Any], *, commit: bool = True) -> str
         return "updated"
 
 
-def height_range(resort: Resort) -> tuple[int, int] | None:
-    """Return the heights a resort's stations may stand between.
+def height_range(resort: Resort) -> tuple[int, int, float] | None:
+    """Return the heights a resort's stations may stand between, and its midpoint.
+
+    From ``BELOW_BASE_M`` under the resort's base to ``ABOVE_TOP_M`` over its
+    top. A resort with only its top recorded takes the ``FALLBACK_SPAN_M``
+    below its top as its range, with no margin under it. The midpoint splits
+    the resort's own heights, base (or fallback) to top.
 
     Args:
         resort: The resort.
 
     Returns:
-        ``(lowest, highest)`` in metres, or None without a top height.
+        ``(lowest, highest, midpoint)`` in metres, or None without a top height.
 
     """
     top = resort.top_elevation_m
     if not top:
         return None
     base = resort.base_elevation_m
-    if not base or base >= top:
+    if base and base < top:
+        lowest = base - BELOW_BASE_M
+    else:
         base = max(0, top - FALLBACK_SPAN_M)
-    return (base - BELOW_BASE_M, top + ABOVE_TOP_M)
+        lowest = base
+    return (lowest, top + ABOVE_TOP_M, (base + top) / 2)
 
 
 def resort_snow_depths(resort: Resort, now: datetime) -> list[SnowDepth]:
@@ -223,7 +232,7 @@ def resort_snow_depths(resort: Resort, now: datetime) -> list[SnowDepth]:
     if pin is None or band is None or resort.country != "CH":
         return []
     latitude, longitude = pin
-    lowest, highest = band
+    lowest, highest, midpoint = band
     lat_span = RADIUS_KM * _DEGREES_PER_KM
     lon_span = lat_span / max(0.1, math.cos(math.radians(latitude)))
     candidates = (
@@ -237,7 +246,6 @@ def resort_snow_depths(resort: Resort, now: datetime) -> list[SnowDepth]:
         )
         .filter(elevation_m__gte=lowest, elevation_m__lte=highest)
     )
-    midpoint = (lowest + BELOW_BASE_M + highest - ABOVE_TOP_M) / 2
     nearest: dict[bool, tuple[float, SnowStation]] = {}
     for station in candidates:
         distance = haversine_km(
