@@ -303,8 +303,10 @@ SNOW_STATION_FIELDS: tuple[str, ...] = (
     "snow_depth_cm",
     "measured_at",
 )
+# SNOW-1726: ``location`` travels at the top of the item as the point's
+# ``source_uuid``, not as a field.
 SNOW_STATION_NOT_SENT = frozenset(
-    {"id", "uuid", "created_at", "updated_at", "network", "code"}
+    {"id", "uuid", "created_at", "updated_at", "network", "code", "location"}
 )
 
 

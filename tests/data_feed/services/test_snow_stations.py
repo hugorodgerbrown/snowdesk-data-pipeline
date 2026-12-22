@@ -3,12 +3,14 @@ tests/data_feed/services/test_snow_stations.py — apply the ``snow-stations`` v
 
 An item round-trips from ``serialise_snow_station``; the apply has its
 three outcomes, writes nothing on a dry run, keeps a newer depth over an
-older item, and refuses a network it does not know.
+older item, and refuses a network it does not know. SNOW-1726: it links
+the weather point the item names.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 
 import pytest
 
@@ -16,7 +18,7 @@ from apps.data_feed.feeds import serialise_snow_station
 from apps.data_feed.services.reference import CREATED, UNCHANGED, UPDATED
 from apps.data_feed.services.snow_stations import apply_snow_station
 from apps.weather.models import SnowStation
-from tests.factories import SnowStationFactory
+from tests.factories import LocationFactory, SnowStationFactory
 
 
 def _item_of(station: SnowStation) -> dict:
@@ -74,3 +76,47 @@ def test_an_unknown_network_is_refused() -> None:
     with pytest.raises(ValueError, match="unknown network"):
         apply_snow_station(item, commit=True)
     assert not SnowStation.objects.exists()
+
+
+@pytest.mark.django_db
+class TestLocation:
+    """SNOW-1726: the station's weather point travels by its source uuid."""
+
+    def test_the_station_is_linked_to_the_named_point(self) -> None:
+        """The point carrying the item's uuid is linked."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        item = _item_of(SnowStationFactory.create(location=point))
+        assert item["location"] == str(point.source_uuid)
+        assert apply_snow_station(item, commit=True) == CREATED
+        assert SnowStation.objects.get().location == point
+
+    def test_a_new_link_on_an_unchanged_station_is_an_update(self) -> None:
+        """The depth is the same; the link is the change."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        station = SnowStationFactory.create()
+        item = serialise_snow_station(station)
+        item["location"] = str(point.source_uuid)
+        assert apply_snow_station(item, commit=False) == UPDATED
+        station.refresh_from_db()
+        assert station.location is None
+        assert apply_snow_station(item, commit=True) == UPDATED
+        station.refresh_from_db()
+        assert station.location == point
+        assert apply_snow_station(item, commit=True) == UNCHANGED
+
+    def test_an_unknown_point_leaves_the_station_unlinked(self) -> None:
+        """A point this instance has not pulled yet: no link, no error."""
+        item = _item_of(SnowStationFactory.create())
+        item["location"] = str(uuid.uuid4())
+        assert apply_snow_station(item, commit=True) == CREATED
+        assert SnowStation.objects.get().location is None
+
+    def test_no_point_unlinks_the_station(self) -> None:
+        """Production unlinked it, so staging does too."""
+        point = LocationFactory.create(source_uuid=uuid.uuid4())
+        station = SnowStationFactory.create(location=point)
+        item = serialise_snow_station(station)
+        item["location"] = None
+        assert apply_snow_station(item, commit=True) == UPDATED
+        station.refresh_from_db()
+        assert station.location is None
