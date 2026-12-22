@@ -18,9 +18,12 @@ Covers:
     (factory, to_string, ordering, queryset).
   - SNOW-1610: the PlaceSuggestion model kit and its three partial unique
     constraints.
+  - SNOW-1726: an SLF snow station's point — public, fetched, never a
+    place or an orphan — and Location.forecast_point.
 """
 
 import datetime
+from typing import Any
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
@@ -45,6 +48,7 @@ from tests.factories import (
     PlaceSuggestionFactory,
     ResortFactory,
     ResortLocationFactory,
+    SnowStationFactory,
     SubRegionFactory,
     TripFactory,
     UserFactory,
@@ -1077,3 +1081,67 @@ class TestRequestedResortPoints:
         place.save()
 
         assert place not in Location.objects.fetched()
+
+
+@pytest.mark.django_db
+class TestSnowStationPoints:
+    """SNOW-1726: an SLF snow station's point is public, fetched and no place."""
+
+    def test_a_station_point_is_public_and_fetched(self) -> None:
+        """A station links a named point into both sets."""
+        point = LocationFactory.create(name="Les Ruinettes", kind=Location.KIND.MID)
+        assert point not in Location.objects.public()
+        SnowStationFactory.create(location=point)
+
+        assert point in Location.objects.public()
+        assert point in Location.objects.fetched()
+        assert point in Location.objects.active()
+        assert point in Location.objects.visible_to(AnonymousUser())
+
+    def test_a_listed_place_a_station_reaches_leaves_places(self) -> None:
+        """A station curates a listed place as a resort pin does."""
+        place = LocationFactory.create(place=True)
+        SnowStationFactory.create(location=place)
+
+        assert place not in Location.objects.places()
+        assert not place.is_place
+
+    def test_an_anonymous_station_point_is_never_an_orphan(self) -> None:
+        """``prune_orphan_locations`` never collects a station's point."""
+        point = LocationFactory.create(anonymous=True)
+        SnowStationFactory.create(location=point)
+
+        assert point not in Location.objects.orphaned()
+
+    def test_forecast_point_is_the_stations(self) -> None:
+        """A linked location is forecast at its station, the first by id."""
+        point = LocationFactory.create(latitude=46.1, longitude=7.2, elevation_m=2000)
+        first = SnowStationFactory.create(
+            location=point, latitude=46.105, longitude=7.205, elevation_m=2050
+        )
+        SnowStationFactory.create(
+            location=point, latitude=46.0, longitude=7.0, elevation_m=1000
+        )
+
+        assert point.forecast_point() == (
+            first.latitude,
+            first.longitude,
+            first.elevation_m,
+        )
+
+    def test_forecast_point_is_its_own_without_a_station(self) -> None:
+        """An unlinked location is forecast where it stands."""
+        point = LocationFactory.create(latitude=46.1, longitude=7.2, elevation_m=2000)
+
+        assert point.forecast_point() == (46.1, 7.2, 2000)
+
+    def test_forecast_point_reads_a_prefetch(
+        self, django_assert_num_queries: Any
+    ) -> None:
+        """A caller that prefetches the stations pays no query per row."""
+        point = LocationFactory.create()
+        SnowStationFactory.create(location=point, elevation_m=2100)
+        loaded = Location.objects.prefetch_related("snow_stations").get(pk=point.pk)
+
+        with django_assert_num_queries(0):
+            assert loaded.forecast_point()[2] == 2100

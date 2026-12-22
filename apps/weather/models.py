@@ -1381,12 +1381,16 @@ class SnowStation(BaseModel):
     kept, never deleted. Either goes stale, and a reader asks for a recent
     reading (``reporting_since``).
 
-    Not a ``Location`` and not a forecast point: a place where snow is
-    measured. The resort page shows the depth at up to two stations near a
-    resort (``apps.weather.services.snow_depth``). Every station is kept
-    with its type, the ridge ones included; ``depth_capable`` is the filter
-    for snow on the ground. Reaches staging on the v2 ``snow-stations``
-    feed.
+    Not a ``Location`` itself: a place where snow is measured. The resort
+    page shows the depth at up to two stations near a resort
+    (``apps.weather.services.snow_depth``). Every station is kept with its
+    type, the ridge ones included; ``depth_capable`` is the filter for snow
+    on the ground. Reaches staging on the v2 ``snow-stations`` feed.
+
+    SNOW-1726: every Swiss depth station reporting in the last fortnight is
+    also a weather point, through ``location`` — a curated resort point
+    within 1 km and 100 m of it, or a named point of its own
+    (``apps.weather.services.snow_station_links``).
     """
 
     class Network(models.TextChoices):
@@ -1437,6 +1441,20 @@ class SnowStation(BaseModel):
         null=True,
         blank=True,
         help_text="When the latest snow depth was measured.",
+    )
+    location = models.ForeignKey(
+        "locations.Location",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="snow_stations",
+        help_text=(
+            "The weather point at this station (SNOW-1726): a curated resort "
+            "point within 1 km and 100 m, or the station's own named point. "
+            "Its forecast is fetched at the station. Set by "
+            "link_snow_station_locations; empty for a station that is not a "
+            "weather point (a ridge station, a foreign or silent one)."
+        ),
     )
 
     objects = SnowStationQuerySet.as_manager()
