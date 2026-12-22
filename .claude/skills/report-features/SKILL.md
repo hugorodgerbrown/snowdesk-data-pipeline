@@ -37,17 +37,24 @@ than publishing a second one.
 
 ## Steps
 
-1. **Current registry.**
+1. **Production's build.** Call the Snowdesk Ops (production, not STAGING)
+   `build_info` tool and note `git_sha` and `release`. Call `feature_flags`
+   and write its JSON answer, unchanged, to `/tmp/flags.json`.
 
-       git fetch origin --quiet && git checkout main && git pull --ff-only
+2. **The registry production serves.** Live means in production, and main
+   runs ahead of it until the next release, so read the registry at
+   production's commit, and keep the renderer from main (an older renderer
+   may lack fixes that are themselves waiting for a release):
 
-2. **Production flags and release.** Call the Snowdesk Ops (production, not
-   STAGING) `feature_flags` tool and write its JSON answer, unchanged, to
-   `/tmp/flags.json`. Call `build_info` and note `release`.
+       git fetch origin --quiet && git show <git_sha>:docs/features.yaml > /tmp/features.yaml
+
+   If that fails because `docs/features.yaml` does not exist at that commit,
+   production predates the registry: stop and say so rather than rendering
+   main.
 
 3. **Ticket states.** List the tickets the registry names:
 
-       uv run python -c "import yaml;d=yaml.safe_load(open('docs/features.yaml'));print(sorted({t for g in d['groups']+d['behind_the_scenes'] for f in g['features'] for t in f.get('tickets',[])}))"
+       uv run python -c "import yaml;d=yaml.safe_load(open('/tmp/features.yaml'));print(sorted({t for g in d['groups']+d['behind_the_scenes'] for f in g['features'] for t in f.get('tickets',[])}))"
 
    Read them from Linear (`RetrieveEntities`, ten at a time, `identifier` and
    `status`) and write `{"SNOW-999": "Ready for dev", ...}` to
@@ -55,7 +62,8 @@ than publishing a second one.
 
 4. **Render** to a temporary path:
 
-       uv run python bin/render-feature-map --flags /tmp/flags.json \
+       uv run python bin/render-feature-map --registry /tmp/features.yaml \
+           --flags /tmp/flags.json \
            --tickets /tmp/tickets.json --release <release> \
            --output /tmp/features.html
 

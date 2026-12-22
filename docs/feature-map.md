@@ -20,9 +20,13 @@ they use it for, each feature marked **Live**, **Gated**, **Next** or
 | Live or Gated, for a flagged feature | Production waffle flags (the Snowdesk Ops `feature_flags` tool) | The admin |
 | Next or Later, for a planned feature | The Linear state of its `tickets` | The ticket workflow |
 
-A flagged feature is Live only while its flag is on for everyone; a planned
-feature is Next while any of its tickets sits between Todo and In Review (or
-in Requires input). The file's header comment states every key.
+Live means in production. The registry is read at the commit production
+serves (`build_info`'s `git_sha`), not at main: the PR that ships a feature
+moves it to `live`, and main reaches production only with the next release.
+A flagged feature is Live only while its flag is on for everyone. A planned
+feature is Next while any of its tickets sits between Todo and Done (or in
+Requires input): a Done ticket is merged and waiting for its release. The
+file's header comment states every key.
 
 ## Why a registry in the repo
 
