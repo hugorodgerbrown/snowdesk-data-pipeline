@@ -359,7 +359,7 @@ def _first_segment(render: dict[str, Any], first_point: int) -> int:
         if leg["point_from"] >= first_point
     ]
     if after:
-        return min(after)
+        return int(min(after))
     before = [
         leg["to"] for leg in render.get("legs") or [] if leg["point_from"] < first_point
     ]

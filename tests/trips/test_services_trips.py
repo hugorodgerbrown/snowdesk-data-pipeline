@@ -1440,7 +1440,9 @@ class TestAttachRecording:
 
         assert trip.breaks == source.breaks
         assert trip.original == source.original
-        assert trip.track_render["breaks"] == source.track_render["breaks"]
+        assert (trip.track_render or {})["breaks"] == (source.track_render or {})[
+            "breaks"
+        ]
 
     def test_a_non_organiser_is_refused(self) -> None:
         """Both trips must be the caller's."""

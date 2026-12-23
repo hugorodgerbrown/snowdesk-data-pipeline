@@ -827,7 +827,9 @@ class TestAKeptLineWithGaps:
 
     def test_interim_windows_render_has_breaks(self) -> None:
         """Several windows of a terrain geometry, one line with gaps."""
-        geometry = [[7.0, 46.0 + 0.001 * index, 2000.0 + index] for index in range(10)]
+        geometry: list[list[float | None]] = [
+            [7.0, 46.0 + 0.001 * index, 2000.0 + index] for index in range(10)
+        ]
         render = interim_windows_render(geometry, [[0.0, 300.0], [600.0, 900.0]])
         assert render["breaks"]
         assert render["ascent_m"] == pytest.approx(5.4, abs=0.2)

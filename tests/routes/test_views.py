@@ -3425,8 +3425,9 @@ class TestRoutesGeojsonBreaks:
 
         feature = client.get(GEOJSON_URL).json()["features"][0]
 
-        assert feature["properties"]["breaks"] == route.track_render["breaks"]
-        assert feature["geometry"]["coordinates"] == route.track_render["geometry"]
+        render = route.track_render or {}
+        assert feature["properties"]["breaks"] == render["breaks"]
+        assert feature["geometry"]["coordinates"] == render["geometry"]
 
     def test_a_whole_route_has_no_key(self, client: Client) -> None:
         """A line with no gap is drawn as it always was."""

@@ -582,7 +582,7 @@ def segment_lengths_of(record: dict[str, Any]) -> list[float]:
 
     """
     boundaries = record.get("points") or []
-    cumulative = cumulative_distances(boundaries)  # type: ignore[arg-type]
+    cumulative = cumulative_distances(boundaries)
     stride_m = record.get("stride_m")
     count = len(record.get("segments") or [])
     if cumulative and isinstance(stride_m, int | float) and stride_m > 0:

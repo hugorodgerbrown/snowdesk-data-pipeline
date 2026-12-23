@@ -437,7 +437,7 @@ class TestRebaseWindows:
 
 def test_cut_metre_windows_moves_rides_onto_the_kept_line() -> None:
     """SNOW-1732: a ride in the second window moves back by the gap."""
-    rides = [
+    rides: list[dict[str, Any]] = [
         {"from_m": 100.0, "to_m": 200.0, "kind": "gondola"},
         {"from_m": 450.0, "to_m": 550.0, "kind": None},
         {"from_m": 800.0, "to_m": 900.0, "kind": None},

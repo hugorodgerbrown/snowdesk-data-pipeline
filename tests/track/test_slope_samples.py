@@ -124,10 +124,12 @@ class TestBuildSlopeSamples:
     def test_no_gap_is_one_walk(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """A line with no break is walked whole, as before."""
         walked: list[int] = []
-        monkeypatch.setattr(
-            slope_samples,
-            "_walk",
-            lambda points, *_, **__: walked.append(len(points)) or {"ok": True},
-        )
+
+        def walk(points: list[Any], *_args: Any, **_kwargs: Any) -> dict[str, bool]:
+            """Record the stretch walked and answer a stub record."""
+            walked.append(len(points))
+            return {"ok": True}
+
+        monkeypatch.setattr(slope_samples, "_walk", walk)
         assert build_slope_samples(LINE, "test", grid=None) == {"ok": True}
         assert walked == [len(LINE)]

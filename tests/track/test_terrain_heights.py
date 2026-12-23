@@ -786,7 +786,10 @@ class TestAGapAddsNoClimb:
         ascent, descent = climb_totals(LINE, None, BREAKS)
         assert (ascent, descent) == (40.0 + 40.0, 0.0)
         assert climb_totals(LINE)[0] == 40.0 + 960.0 + 40.0
-        assert climb_totals(FIRST)[0] + climb_totals(SECOND)[0] == ascent
+        first, _ = climb_totals(FIRST)
+        second, _ = climb_totals(SECOND)
+        assert first is not None and second is not None
+        assert first + second == ascent
 
     def test_climb_figures_read_each_stretch_on_its_own_record(self) -> None:
         """Model heights per stretch; the gap adds nothing."""

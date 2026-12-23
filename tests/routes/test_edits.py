@@ -1039,7 +1039,7 @@ class TestKeptWindows:
         assert route.distance_m == pytest.approx(1200.0 * kept_m / length)
         assert route.ascent_m == pytest.approx(20.0 + 50.0)
         assert is_trimmed(route)
-        assert route.track_render["breaks"] == [3]
+        assert (route.track_render or {})["breaks"] == [3]
         assert result.previous_kept == [0.0, pytest.approx(length)]
         enqueue.assert_called_once()
 
@@ -1093,7 +1093,7 @@ class TestKeptWindows:
         route.refresh_from_db()
         assert route.breaks == []
         assert route.points == before
-        assert "breaks" not in route.track_render
+        assert "breaks" not in (route.track_render or {})
         _assert_restored(route)
         assert len(result.previous_kept) == 2
 
@@ -1156,7 +1156,7 @@ class TestKeptWindows:
                 kept=[[0.0, length / 3], [length / 2, length]],
             )
         route.refresh_from_db()
-        render = route.track_render
+        render = route.track_render or {}
         assert render["breaks"]
         assert "slope" not in render
         assert render["ascent_m"] is not None
@@ -1256,7 +1256,9 @@ class TestCopiesOfAKeptLine:
             start_time=datetime(2026, 3, 20, 8, 0).time(),
         )
         assert trip.breaks == route.breaks
-        assert trip.track_render["breaks"] == route.track_render["breaks"]
+        assert (trip.track_render or {})["breaks"] == (route.track_render or {})[
+            "breaks"
+        ]
 
     def test_a_claimed_share_keeps_its_breaks(self) -> None:
         """The claimer's copy is the same line, gaps and all."""
@@ -1265,4 +1267,4 @@ class TestCopiesOfAKeptLine:
         claimer = UserFactory.create()
         copy = claim_route_share(claimer, share.token)
         assert copy.breaks == route.breaks
-        assert copy.track_render["breaks"] == [3]
+        assert (copy.track_render or {})["breaks"] == [3]
