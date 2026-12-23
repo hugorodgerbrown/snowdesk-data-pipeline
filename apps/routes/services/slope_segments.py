@@ -130,7 +130,11 @@ def partly_unsurveyed(record: dict[str, Any] | None) -> bool:
 
 
 def build_slope_samples(
-    points: list[list[float | None]], label: str, *, steepest: bool = False
+    points: list[list[float | None]],
+    label: str,
+    *,
+    steepest: bool = False,
+    breaks: list[int] | None = None,
 ) -> dict[str, Any] | None:
     """Sample the terrain along a track, against this instance's tile origin.
 
@@ -144,6 +148,8 @@ def build_slope_samples(
         steepest: Read the steepest ground within 40 m too (SNOW-1728),
             while ``TERRAIN_MSA_TILE_URL`` is set. Only a saved route's
             callers ask: nothing else is marked by risk.
+        breaks: A kept line's gaps (SNOW-1732), or None: walked stretch by
+            stretch, no stride across a gap.
 
     Returns:
         ``track.slope_samples.build_slope_samples``'s record, or None.
@@ -154,6 +160,7 @@ def build_slope_samples(
         label,
         grid=load_grid(settings.TERRAIN_TILE_BASE_URL),
         msa_template=settings.TERRAIN_MSA_TILE_URL if steepest else None,
+        breaks=breaks,
     )
 
 
@@ -216,7 +223,11 @@ def _walk_and_store(route: Route) -> str:
         ``"stale"`` when the route's line changed while it was walked.
 
     """
-    samples = build_slope_samples(route.points, f"route pk={route.pk}", steepest=True)
+    # SNOW-1732: a kept line with gaps is walked stretch by stretch.
+    gaps = {"breaks": route.breaks} if route.breaks else {}
+    samples = build_slope_samples(
+        route.points, f"route pk={route.pk}", steepest=True, **gaps
+    )
     if samples is None:
         # Left null on purpose: null is "never sampled", which is what a
         # run that learned nothing leaves true. See the module docstring.
@@ -224,18 +235,26 @@ def _walk_and_store(route: Route) -> str:
 
     # SNOW-1309: the record and its render, written together. Imported
     # here: the render's builders import this module's stride walk.
-    from apps.routes.services.track_render import store_terrain  # noqa: PLC0415
+    from apps.routes.services.track_render import (  # noqa: PLC0415
+        fill_original_terrain,
+        store_terrain,
+    )
 
     with transaction.atomic():
         stored = (
             Route.objects.select_for_update()
             .filter(pk=route.pk)
-            .values_list("points", flat=True)
+            .values_list("points", "breaks")
             .first()
         )
         # The walk read the geometry alone (``strip_time``), so a line
         # whose times were re-based but which did not move keeps its walk.
-        if stored is None or not same_geometry(stored, route.points):
+        # SNOW-1732: one whose gaps moved does not.
+        if (
+            stored is None
+            or not same_geometry(stored[0], route.points)
+            or list(stored[1] or []) != list(route.breaks or [])
+        ):
             logger.info(
                 "route pk=%s changed or went while its terrain was walked; "
                 "the walk is dropped",
@@ -243,6 +262,8 @@ def _walk_and_store(route: Route) -> str:
             )
             return "stale"
         store_terrain(route, samples)
+        # SNOW-1732: an edit made before this walk landed gets it too.
+        fill_original_terrain(route, samples)
     logger.info(
         "route slopes sampled: pk=%s uuid=%s segments=%d unknown=%d",
         route.pk,

@@ -664,9 +664,14 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
             # ``lift_ranges`` (SNOW-994): a recorded route's lift rides, in
             # the legs' two index spaces (track/lift_wire.py), for the map's
             # teal line, the profile's band and the point card.
+            #
+            # ``breaks`` (SNOW-1732): a kept line with gaps, the index in
+            # the geometry of each stretch's first vertex after a gap, so
+            # the client draws no line across one and counts nothing over
+            # it. Absent on a line with no gap, which is every line before.
             **{
                 key: render[key]
-                for key in ("slope", "legs", "lift_ranges", "terrain")
+                for key in ("slope", "legs", "lift_ranges", "terrain", "breaks")
                 if key in render
             },
             # SNOW-994: rides whose kind the map is still being asked for;
@@ -929,6 +934,7 @@ _ROUTE_TRIP_ROW_FIELDS = (
     "duration",
     "bounds",
     "points",
+    "breaks",
     "slope_samples",
     "track_render",
 )

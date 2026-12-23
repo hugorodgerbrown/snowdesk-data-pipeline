@@ -20,6 +20,10 @@ restore; so is Restore original in the route panel's "…" menu
 rewrites the live fields from the original and sets `kept` to the whole
 line.
 
+**Several windows (SNOW-1732).** `original` is now version 2: `kept` is an
+ordered list of windows, so a kept line can have gaps; a version 1 pair is
+still read ([why](a-kept-line-can-have-gaps.md)).
+
 **`original` is written once and never cleared** (Hugo: "chuck the
 original into that field… keep it there forever"). A restored route is
 still `edited`, so Restore original stays in the menu; a second Restore

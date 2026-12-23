@@ -314,6 +314,7 @@ def draft_pending_route(upload: PendingUpload) -> Route:
         name=parsed.name[:name_max],
         source_filename=upload.source_filename[:filename_max],
         points=parsed.points,
+        breaks=list(parsed.breaks),
         distance_m=parsed.distance_m,
         ascent_m=parsed.ascent_m,
         descent_m=parsed.descent_m,

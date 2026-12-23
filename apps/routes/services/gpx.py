@@ -65,7 +65,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import pairwise
 from typing import TYPE_CHECKING, Any
@@ -161,6 +161,8 @@ class ParsedRoute:
             from (SNOW-1537).
         creator: The root's ``creator`` attribute, stripped and cut to
             ``CREATOR_MAX_LENGTH``, or "" when the file names none.
+        breaks: A kept line's gaps (SNOW-1732), for a copy handed over as
+            a parsed track; empty for a file.
 
     """
 
@@ -179,6 +181,9 @@ class ParsedRoute:
     timing: dict[str, Any] | None = None
     element: str = "trk"
     creator: str = ""
+    # SNOW-1732: a kept line's gaps, when a copy of one is handed over as a
+    # parsed track (a shared trip's Save to Snowdesk). A file has none.
+    breaks: list[int] = field(default_factory=list)
 
 
 # ---------------------------------------------------------------------------

@@ -79,6 +79,7 @@ GET never writes one.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import Any, Protocol
 
 from django.db import models
@@ -92,8 +93,11 @@ from track.render import (
     is_current,
     same_render,
 )
-from track.timing import strip_time
-from track.trim import cut_profile
+from track.stretches import clean_breaks, split
+from track.terrain_heights import climb_totals
+from track.timing import same_geometry, strip_time
+from track.timing_summary import kept_spans
+from track.trim import cut_profile, cut_windows, line_length_m
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +131,7 @@ class Recording(Tracked, Protocol):
     started_at: Any
     finished_at: Any
     original: dict[str, Any] | None
+    breaks: list[int]
     point_count: int
     source_point_count: int | None
     bounds: Any
@@ -192,7 +197,9 @@ def _stored_ranges(timing: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def lift_ranges_of(
-    points: list[list[Any]] | None, timing: dict[str, Any] | None
+    points: list[list[Any]] | None,
+    timing: dict[str, Any] | None,
+    breaks: list[int] | None = None,
 ) -> list[dict[str, Any]]:
     """Return a route's lift rides in metres along its stored points.
 
@@ -200,6 +207,9 @@ def lift_ranges_of(
         points: The stored track: timed (``[lon, lat, ele, t]``) for a
             recording, time-free for a copy of one.
         timing: Its timing record, a copy's (``copied_timing``), or None.
+        breaks: The line's gaps (SNOW-1732), or None. A recording's rides
+            are then placed stretch by stretch (``_stretch_rides``), in
+            metres along the kept line: a gap adds none.
 
     Returns:
         ``track.lifts.ride_ranges_m``'s answer for a recording; a copy's
@@ -210,14 +220,80 @@ def lift_ranges_of(
     """
     if not points or not isinstance(timing, dict):
         return []
-    rides = ride_ranges_m(points, timing.get("lifts"))
+    cleaned = clean_breaks(breaks, len(points))
+    rides = (
+        _stretch_rides(points, timing.get("lifts"), cleaned)
+        if cleaned
+        else ride_ranges_m(points, timing.get("lifts"))
+    )
     if rides:
         return rides
     return _stored_ranges(timing)
 
 
+def _stretch_rides(
+    points: list[list[Any]], lifts: Any, breaks: list[int]
+) -> list[dict[str, Any]]:
+    """Return a gapped recording's rides, placed one stretch at a time.
+
+    A window keeps only the part of a ride inside it
+    (``track.trim.rebase_windows``), so every ride lies in one stretch's
+    time; it is placed on that stretch's points and moved on by the kept
+    metres before it.
+
+    Args:
+        points: The stored timed track.
+        lifts: The timing record's ``lifts``.
+        breaks: The line's gaps, already clean.
+
+    Returns:
+        ``ride_ranges_m``'s shape, in metres along the kept line.
+
+    """
+    if not lifts:
+        return []
+    placed: list[dict[str, Any]] = []
+    offset_m = 0.0
+    for stretch in split(points, breaks):
+        if len(stretch) > 1 and len(stretch[0]) > 3 and len(stretch[-1]) > 3:
+            t_from, t_to = stretch[0][3], stretch[-1][3]
+            own = [ride for ride in lifts if ride[1] > t_from and ride[0] < t_to]
+            for ride in ride_ranges_m(stretch, own):
+                placed.append(
+                    {
+                        **ride,
+                        "from_m": round(ride["from_m"] + offset_m, 1),
+                        "to_m": round(ride["to_m"] + offset_m, 1),
+                    }
+                )
+        offset_m += line_length_m(stretch)
+    return placed
+
+
+def kept_duration(points: list[list[Any]], breaks: list[int] | None) -> Any:
+    """Return how long a timed kept line took, its gaps left out (SNOW-1732).
+
+    Args:
+        points: The stored timed track.
+        breaks: Its gaps.
+
+    Returns:
+        A ``timedelta``, the sum of each stretch's span; None for an
+        untimed line.
+
+    """
+    if len(points) < 2 or not all(
+        len(point) > 3 and isinstance(point[3], int | float) for point in points
+    ):
+        return None
+    spans = kept_spans(points, clean_breaks(breaks, len(points)))
+    return timedelta(seconds=sum(end - start for start, end in spans))
+
+
 def copied_timing(
-    points: list[list[Any]] | None, timing: dict[str, Any] | None
+    points: list[list[Any]] | None,
+    timing: dict[str, Any] | None,
+    breaks: list[int] | None = None,
 ) -> dict[str, Any] | None:
     """Return the ``timing`` a time-free copy of a track carries (SNOW-1736).
 
@@ -229,13 +305,15 @@ def copied_timing(
     Args:
         points: The source's stored track, timed or not.
         timing: The source's timing record, or None.
+        breaks: The source's gaps (SNOW-1732), or None: the copy keeps
+            them, so its rides are in the same kept metres.
 
     Returns:
         ``{"lift_ranges": [{"from_m", "to_m", "kind", "duration_s"}]}``, or
         None when the source rode no lift.
 
     """
-    ranges = lift_ranges_of(points, timing)
+    ranges = lift_ranges_of(points, timing, breaks)
     if not ranges:
         return None
     return {
@@ -264,7 +342,9 @@ def _route_lifts(obj: Tracked) -> list[dict[str, Any]]:
         The rides, ``lift_ranges_of``'s shape.
 
     """
-    return lift_ranges_of(obj.points, getattr(obj, "timing", None))
+    return lift_ranges_of(
+        obj.points, getattr(obj, "timing", None), getattr(obj, "breaks", None)
+    )
 
 
 def render_of(
@@ -288,12 +368,14 @@ def render_of(
         )
     # SNOW-994: the rides are placed on the timed points, before
     # ``strip_time`` takes their clock away.
+    # SNOW-1732: a kept line with gaps is drawn stretch by stretch.
     return build_track_render(
         strip_time(obj.points),
         obj.slope_samples,
         ascent_m=obj.ascent_m,
         descent_m=obj.descent_m,
         lifts=_route_lifts(obj),
+        breaks=getattr(obj, "breaks", None),
     )
 
 
@@ -353,12 +435,14 @@ def stamped_fields(fields: dict[str, Any]) -> dict[str, Any]:
 
     Args:
         fields: Holds ``points``, ``slope_samples``, ``ascent_m`` and
-            ``descent_m``, and ``timing`` when the copy keeps it.
+            ``descent_m``, and ``timing`` when the copy keeps it, and
+            ``breaks`` (SNOW-1732) when the line has gaps.
 
     Returns:
         ``fields`` with ``track_render``.
 
     """
+    breaks = fields.get("breaks")
     return {
         **fields,
         "track_render": build_track_render(
@@ -366,7 +450,8 @@ def stamped_fields(fields: dict[str, Any]) -> dict[str, Any]:
             fields.get("slope_samples"),
             ascent_m=fields.get("ascent_m"),
             descent_m=fields.get("descent_m"),
-            lifts=lift_ranges_of(fields["points"], fields.get("timing")),
+            lifts=lift_ranges_of(fields["points"], fields.get("timing"), breaks),
+            breaks=breaks,
         ),
     }
 
@@ -401,6 +486,82 @@ def store_terrain(
         slope_samples=record,
         track_render=obj.track_render,  # type: ignore[attr-defined]
         updated_at=timezone.now(),
+    )
+
+
+def fill_original_terrain(obj: models.Model, record: dict[str, Any]) -> bool:
+    """Give an edit's original the terrain a late walk found (SNOW-1732).
+
+    An edit made before an upload's first terrain walk landed snapshots an
+    original with no ``slope_samples``, and every later cut would then be
+    drawn on the device's heights. A walk of the points the original
+    holds — the line before any edit, or restored to it — fills the gap.
+    Called under the walk's row lock, beside ``store_terrain``.
+
+    Args:
+        obj: A saved Route or Trip, as the walk read it.
+        record: The walk's record.
+
+    Returns:
+        True when the original was written.
+
+    """
+    original = getattr(obj, "original", None)
+    if not isinstance(original, dict) or original.get("slope_samples") is not None:
+        return False
+    if not same_geometry(original.get("points") or [], obj.points) or list(  # type: ignore[attr-defined]
+        original.get("breaks") or []
+    ) != list(getattr(obj, "breaks", None) or []):
+        return False
+    filled = {**original, "slope_samples": record}
+    obj.original = filled  # type: ignore[attr-defined]
+    type(obj)._default_manager.filter(pk=obj.pk).update(original=filled)
+    logger.info(
+        "Original's terrain filled by a late walk: %s pk=%s",
+        type(obj).__name__,
+        obj.pk,
+    )
+    return True
+
+
+def interim_windows_render(
+    geometry: list[list[float | None]],
+    windows: list[list[float]],
+    lifts: list[dict[str, Any]] | None = None,
+    breaks: list[int] | None = None,
+) -> dict[str, Any]:
+    """Return the interim drawing of an edit that keeps several windows.
+
+    SNOW-1732. ``interim_render`` for each window, as one line with a gap
+    between each: the terrain geometry cut to the windows
+    (``track.trim.cut_windows``) and drawn stretch by stretch, with no
+    slope record, its climb summed per stretch.
+
+    Args:
+        geometry: A render's ``geometry``, drawn from terrain.
+        windows: ``[[from_m, to_m], …]`` along it.
+        lifts: The kept rides in metres along the kept line, or None.
+        breaks: The geometry's own gaps, when it was drawn from a line
+            that had some, or None.
+
+    Returns:
+        The record, with ``breaks`` when it keeps more than one stretch.
+
+    Raises:
+        track.trim.TrimError: When a window keeps nothing.
+
+    """
+    if len(windows) == 1 and not breaks:
+        return interim_render(geometry, windows[0][0], windows[0][1], lifts=lifts)
+    cut = cut_windows(strip_time(geometry), windows, breaks)
+    ascent_m, descent_m = climb_totals(cut.points, lifts, cut.breaks)
+    return build_track_render(
+        cut.points,
+        None,
+        ascent_m=ascent_m,
+        descent_m=descent_m,
+        lifts=lifts,
+        breaks=cut.breaks,
     )
 
 

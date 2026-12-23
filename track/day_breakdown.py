@@ -92,9 +92,12 @@ from typing import Any
 
 from track.leg_wire import nearest_boundary, wire_boundaries
 from track.lifts import ride_ranges_m
-from track.slope_samples import cumulative_distances
+from track.render import stretch_renders
+from track.slope_samples import cumulative_distances, split_record
+from track.stretches import clean_breaks, split
 from track.timing import stops
-from track.timing_summary import merged_s
+from track.timing_summary import merged_s, timing_summary
+from track.trim import rebase_timing
 
 logger = logging.getLogger(__name__)
 
@@ -843,6 +846,7 @@ def day_breakdown(
     samples: dict[str, Any] | None,
     timing: dict[str, Any] | None,
     summary: dict[str, Any] | None,
+    breaks: Sequence[int] | None = None,
 ) -> list[dict[str, Any]]:
     """Return a day's rows, in the order they happened.
 
@@ -854,10 +858,135 @@ def day_breakdown(
         timing: The track's timing record, or None.
         summary: Its ``track.timing_summary.timing_summary``, or None for
             an untimed day.
+        breaks: The stored line's gaps (SNOW-1732), or None. A render
+            with ``breaks`` is cut stretch by stretch (``_stretch_rows``).
 
     Returns:
         The rows described in this module's header; empty for a line too
         short to hold one.
+
+    """
+    if render.get("breaks"):
+        return _stretch_rows(
+            points,
+            render,
+            samples=samples,
+            timing=timing,
+            timed=summary is not None,
+            breaks=breaks,
+        )
+    return _day_rows(points, render, samples=samples, timing=timing, summary=summary)
+
+
+def _stretch_rows(
+    points: Sequence[Point],
+    render: dict[str, Any],
+    *,
+    samples: dict[str, Any] | None,
+    timing: dict[str, Any] | None,
+    timed: bool,
+    breaks: Sequence[int] | None,
+) -> list[dict[str, Any]]:
+    """Return the rows of a kept line with gaps, one stretch at a time.
+
+    SNOW-1732. Each stretch is a day of its own (``_day_rows``) over its
+    own render (``track.render.stretch_renders``), slope record, points
+    and timing, so no row runs across a gap and no second of the time a
+    gap stood for is in any row. Each stretch's rows are moved on by its
+    first segment, its first vertex and the kept metres before it.
+
+    Args:
+        points: The stored track.
+        render: Its render record, with ``breaks``.
+        samples: Its slope record, or None.
+        timing: Its timing record, or None.
+        timed: Whether the day has a clock (a summary was made).
+        breaks: The stored line's gaps.
+
+    Returns:
+        The rows, in order.
+
+    """
+    parts = stretch_renders(render)
+    cleaned = clean_breaks(list(breaks or ()), len(points))
+    stretches = (
+        split(list(points), cleaned)
+        if len(cleaned) + 1 == len(parts)
+        else [[] for _ in parts]
+    )
+    records = split_record(samples, len(parts))
+    rows: list[dict[str, Any]] = []
+    metres_offset = 0.0
+    for part, stretch, record in zip(parts, stretches, records, strict=True):
+        segment_offset = int(part["offset"]["segment"])
+        point_offset = int(part["offset"]["point"])
+        stretch_timing, stretch_summary = None, None
+        if timed and timing and stretch:
+            t_from, t_to = int(stretch[0][3]), int(stretch[-1][3])
+            stretch = [[*point[:3], int(point[3]) - t_from] for point in stretch]
+            stretch_timing = rebase_timing(timing, t_from, t_to)
+            stretch_summary = timing_summary(stretch, stretch_timing)
+        for row in _day_rows(
+            stretch,
+            part,
+            samples=record,
+            timing=stretch_timing,
+            summary=stretch_summary,
+        ):
+            rows.append(_moved(row, segment_offset, point_offset, metres_offset))
+        metres_offset += (cumulative_distances(part.get("geometry") or []) or [0.0])[-1]
+    return rows
+
+
+def _moved(
+    row: dict[str, Any], segments: int, points: int, metres: float
+) -> dict[str, Any]:
+    """Return a stretch's row moved on into the whole line's indexes.
+
+    Args:
+        row: A row as ``_day_rows`` answers it.
+        segments: The stretch's first segment in the whole line.
+        points: Its first vertex.
+        metres: The kept metres before it.
+
+    Returns:
+        A new row.
+
+    """
+    moved = dict(row)
+    for key, offset in (
+        ("from", segments),
+        ("to", segments),
+        ("point_from", points),
+        ("point_to", points),
+    ):
+        if isinstance(moved.get(key), int):
+            moved[key] += offset
+    for key in ("from_m", "to_m", "along_m"):
+        if isinstance(moved.get(key), int | float):
+            moved[key] = round(moved[key] + metres, _METRE_PRECISION)
+    return moved
+
+
+def _day_rows(
+    points: Sequence[Point],
+    render: dict[str, Any],
+    *,
+    samples: dict[str, Any] | None,
+    timing: dict[str, Any] | None,
+    summary: dict[str, Any] | None,
+) -> list[dict[str, Any]]:
+    """Return one stretch's rows: ``day_breakdown``'s body, for one line.
+
+    Args:
+        points: The stored track.
+        render: Its render record.
+        samples: Its slope record, or None.
+        timing: Its timing record, or None.
+        summary: Its timing summary, or None for an untimed day.
+
+    Returns:
+        The rows.
 
     """
     geometry = render.get("geometry") or []

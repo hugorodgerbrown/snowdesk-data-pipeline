@@ -374,3 +374,43 @@ describe('Centre on route (2026-10-31)', () => {
     expect(core.centreOffset(phone, null, null)).toEqual([0, 0]);
   });
 });
+
+describe('a kept line with gaps (SNOW-1732)', () => {
+  /** Two stretches of one segment each, joined by a gap segment (1). */
+  const GAPPED = {
+    points: [[7.0, 46.0], [7.0, 46.002], [7.0, 46.01], [7.0, 46.012]],
+    angles: [20, null, 35],
+    gaps: [1],
+  };
+
+  it('puts no cursor dot or cursor line on a gap', () => {
+    expect(core.cursorPoint(GAPPED, 1)).toBeNull();
+    expect(core.cursorSegment(GAPPED, 1)).toBeNull();
+    expect(core.cursorPoint(GAPPED, 0)).not.toBeNull();
+    expect(core.cursorSegment(GAPPED, 2)).not.toBeNull();
+  });
+
+  it('gives a gap no middle, so a pointer never picks it', () => {
+    const middles = core.segmentMidpoints(GAPPED);
+
+    expect(middles[1]).toBeNull();
+    expect(middles[0][1]).toBeCloseTo(46.001);
+    expect(middles[2][1]).toBeCloseTo(46.011);
+  });
+
+  it('shares the kept length alone, none landing in the gap', () => {
+    // Two 0.01° stretches with a 0.02° gap between them.
+    const line = [[7.0, 46.0], [7.0, 46.01], [7.0, 46.03], [7.0, 46.04]];
+    const middles = core.shareMidpoints(line, 2, [2]);
+
+    expect(middles.map((m) => m[1])).toEqual([
+      expect.closeTo(46.005), expect.closeTo(46.035),
+    ]);
+  });
+
+  it('leaves a line with no breaks as it was', () => {
+    const line = [[7.0, 46.0], [7.0, 46.04]];
+
+    expect(core.shareMidpoints(line, 2, [])).toEqual(core.shareMidpoints(line, 2));
+  });
+});

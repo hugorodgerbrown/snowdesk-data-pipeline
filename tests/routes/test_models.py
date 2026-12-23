@@ -129,7 +129,7 @@ class TestRouteOriginal:
         route.refresh_from_db()
         assert route.original is not None
         assert route.original["points"][1:] == route.points
-        assert route.original["kept"][0] > 0
+        assert route.original["kept"][0][0] > 0
 
 
 @pytest.mark.django_db

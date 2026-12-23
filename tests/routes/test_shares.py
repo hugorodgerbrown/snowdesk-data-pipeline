@@ -719,7 +719,7 @@ class TestClaimCarriesCrossedRegions:
         depth = len(connection.atomic_blocks)
         seen: list[int] = []
 
-        def resolve(points: Any) -> list[str]:
+        def resolve(points: Any, breaks: Any = None) -> list[str]:
             """Record how deep in transactions the walk ran."""
             seen.append(len(connection.atomic_blocks))
             return ["CH-7003"]

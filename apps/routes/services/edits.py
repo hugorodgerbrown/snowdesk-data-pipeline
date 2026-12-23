@@ -114,17 +114,25 @@ from apps.routes.services.track_render import (
     COPIED_LIFTS_KEY,
     Recording,
     interim_render,
+    interim_windows_render,
+    kept_duration,
     lift_ranges_of,
 )
 from track.render import build_track_render, is_current
-from track.terrain_heights import climb_totals, has_terrain_heights, terrain_points
+from track.stretches import clean_breaks, offsets
+from track.terrain_heights import (
+    climb_totals,
+    has_terrain_heights,
+    terrain_points,
+    terrain_stretches,
+)
 from track.timing import strip_time
 from track.trim import (
     TrimError,
-    cut_line,
-    cut_metre_ranges,
+    cut_metre_windows,
+    cut_windows,
     line_length_m,
-    rebase_timing,
+    rebase_windows,
 )
 
 if TYPE_CHECKING:
@@ -144,8 +152,11 @@ MIN_KEPT_M = 100.0
 # the whole original — and so a Restore rather than an edit of nothing.
 _WHOLE_TOLERANCE_M = 1.0
 
-# The shape of ``Route.original``; raised whenever its keys change.
-ORIGINAL_VERSION = 1
+# The shape of ``Route.original``; raised whenever its keys change. 2
+# (SNOW-1732): ``kept`` is an ordered list of windows, and ``breaks`` holds
+# the gaps the line had when it was snapshotted. A version-1 original's
+# ``kept`` is one ``[from_m, to_m]`` pair, and is still read.
+ORIGINAL_VERSION = 2
 
 
 class RouteEditError(ValueError):
@@ -160,12 +171,13 @@ class EditResult:
         route: The route (or tour, SNOW-1562), as written.
         previous_kept: The window it was before, ``[from_m, to_m]`` in
             metres along the original's points — what Undo sends back as
-            ``kept``.
+            ``kept``. A route that kept several windows (SNOW-1732) was
+            them all, ``[[from_m, to_m], …]``.
 
     """
 
     route: Any
-    previous_kept: list[float]
+    previous_kept: list[Any]
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -198,8 +210,10 @@ def snapshot(route: Recording) -> dict[str, Any]:
 
     Every field an edit rewrites, as it is now, plus the length of the
     stored line (the scale every window is in) and ``kept``, the whole of
-    it. The terrain record is kept too, so a Restore draws the original's
-    terrain at once rather than walking it again.
+    it as one window. The terrain record is kept too, so a Restore draws
+    the original's terrain at once rather than walking it again. A line
+    that has gaps already (a copy of a kept line, SNOW-1732) keeps them in
+    ``breaks``, and its length is in kept metres, a gap adding none.
 
     Args:
         route: The route, not yet edited.
@@ -208,10 +222,12 @@ def snapshot(route: Recording) -> dict[str, Any]:
         The snapshot.
 
     """
-    length_m = line_length_m(route.points)
+    breaks = clean_breaks(getattr(route, "breaks", None), len(route.points))
+    length_m = line_length_m(route.points, breaks)
     return {
         "v": ORIGINAL_VERSION,
         "points": route.points,
+        "breaks": breaks,
         "length_m": length_m,
         "distance_m": route.distance_m,
         "ascent_m": route.ascent_m,
@@ -225,24 +241,72 @@ def snapshot(route: Recording) -> dict[str, Any]:
         "slope_samples": route.slope_samples,
         # SNOW-751: the pauses and gaps, so a Restore puts them back.
         "timing": route.timing,
-        "kept": [0.0, length_m],
+        "kept": [[0.0, length_m]],
     }
 
 
-def kept_window(route: Recording) -> list[float]:
-    """Return the stretch of its original a route now is, in metres.
+def original_windows(original: dict[str, Any]) -> list[list[float]]:
+    """Return an original's kept windows, whichever version wrote it.
+
+    Args:
+        original: A ``Route.original``.
+
+    Returns:
+        ``[[from_m, to_m], …]``: version 2's list as it is, or version 1's
+        single pair as a list of one.
+
+    """
+    kept = original["kept"]
+    if kept and isinstance(kept[0], int | float) and not isinstance(kept[0], bool):
+        return [[float(kept[0]), float(kept[1])]]
+    return [[float(window[0]), float(window[1])] for window in kept]
+
+
+def kept_windows(route: Recording) -> list[list[float]]:
+    """Return the stretches of its original a route now is, in metres.
 
     Args:
         route: Any route.
 
     Returns:
-        ``original["kept"]`` for an edited route; the whole stored line,
-        ``[0, length]``, for one never edited.
+        ``original_windows`` for an edited route; the whole stored line,
+        ``[[0, length]]``, for one never edited.
 
     """
     if route.original is not None:
-        return [float(value) for value in route.original["kept"]]
-    return [0.0, line_length_m(route.points)]
+        return original_windows(route.original)
+    breaks = clean_breaks(getattr(route, "breaks", None), len(route.points))
+    return [[0.0, line_length_m(route.points, breaks)]]
+
+
+def kept_window(route: Recording) -> list[float]:
+    """Return the outer span of what a route keeps of its original, in metres.
+
+    Args:
+        route: Any route.
+
+    Returns:
+        ``[from_m, to_m]``: the first window's start and the last's end.
+
+    """
+    windows = kept_windows(route)
+    return [windows[0][0], windows[-1][1]]
+
+
+def undo_value(windows: list[list[float]]) -> list[Any]:
+    """Return the ``kept`` value Undo sends back for a set of windows.
+
+    One window is the ``[from_m, to_m]`` pair the edit endpoints have
+    always answered; several are the list (SNOW-1732).
+
+    Args:
+        windows: The windows.
+
+    Returns:
+        The pair, or the list.
+
+    """
+    return list(windows[0]) if len(windows) == 1 else [list(w) for w in windows]
 
 
 def is_trimmed(route: Recording) -> bool:
@@ -255,14 +319,15 @@ def is_trimmed(route: Recording) -> bool:
         route: Any route.
 
     Returns:
-        True when ``original`` is set and ``kept`` stops short of either
-        end of it, by more than a metre.
+        True when ``original`` is set and ``kept`` is not the whole of it:
+        a window stops short of either end by more than a metre, or there
+        is more than one.
 
     """
     original = route.original
     if original is None:
         return False
-    return not _is_whole(kept_window(route), float(original["length_m"]))
+    return not _is_whole(kept_windows(route), float(original["length_m"]))
 
 
 def _finite(value: Any) -> float:
@@ -285,6 +350,69 @@ def _finite(value: Any) -> float:
     return float(value)
 
 
+def _checked_windows(kept: Any, length_m: float) -> list[list[float]]:
+    """Return the windows a request's ``kept`` names, checked.
+
+    Args:
+        kept: ``[from_m, to_m]``, or ``[[from_m, to_m], …]`` (SNOW-1732).
+        length_m: The original's length.
+
+    Returns:
+        The windows, each clamped to the original.
+
+    Raises:
+        RouteEditError: For a value that is neither shape, a window off
+            the original, an empty one, or windows that overlap or run
+            backwards.
+
+    """
+    if not isinstance(kept, list | tuple) or not kept:
+        raise RouteEditError("kept is not a [from_m, to_m] pair")
+    pairs = (
+        list(kept) if all(isinstance(item, list | tuple) for item in kept) else [kept]
+    )
+    windows: list[list[float]] = []
+    for pair in pairs:
+        if not isinstance(pair, list | tuple) or len(pair) != 2:
+            raise RouteEditError("kept is not a [from_m, to_m] pair")
+        from_m, to_m = _finite(pair[0]), _finite(pair[1])
+        if from_m < -_WHOLE_TOLERANCE_M or to_m > length_m + _WHOLE_TOLERANCE_M:
+            raise RouteEditError("kept runs off the original")
+        window = [max(from_m, 0.0), min(to_m, length_m)]
+        if window[1] - window[0] < _WHOLE_TOLERANCE_M:
+            raise RouteEditError("a kept window is empty")
+        if windows and window[0] < windows[-1][1]:
+            raise RouteEditError("the kept windows overlap or run backwards")
+        windows.append(window)
+    return windows
+
+
+def _slice_windows(
+    windows: list[list[float]], from_m: float, to_m: float
+) -> list[list[float]]:
+    """Return the part of a set of windows between two kept-line distances.
+
+    Args:
+        windows: Windows along the original, in order.
+        from_m: Where the part starts, metres along the KEPT line (the
+            route as it is now, a gap adding none).
+        to_m: Where it ends.
+
+    Returns:
+        The windows that part covers, in metres along the original.
+
+    """
+    sliced: list[list[float]] = []
+    reached = 0.0
+    for start, end in windows:
+        length = end - start
+        low, high = max(from_m - reached, 0.0), min(to_m - reached, length)
+        if high > low:
+            sliced.append([start + low, start + high])
+        reached += length
+    return sliced
+
+
 def requested_window(
     route: Recording,
     original: dict[str, Any],
@@ -292,178 +420,225 @@ def requested_window(
     side: str | None = None,
     cut_m: Any = None,
     kept: Any = None,
-) -> list[float]:
-    """Return the window an edit asks for, in metres along the original.
+) -> list[list[float]]:
+    """Return the windows an edit asks for, in metres along the original.
 
     Args:
         route: The route as it is now.
         original: Its original (or the snapshot a first edit will write).
         side: ``"start"`` or ``"end"``, with ``cut_m``.
-        cut_m: Where the cut falls, metres along the route as it is now.
-        kept: ``[from_m, to_m]`` along the original, instead of the two.
+        cut_m: Where the cut falls, metres along the route as it is now —
+            along the kept line, a gap adding none (SNOW-1732).
+        kept: ``[from_m, to_m]`` along the original, or an ordered list of
+            such windows, instead of the two.
 
     Returns:
-        ``[from_m, to_m]``.
+        ``[[from_m, to_m], …]``; one window for the side-and-cut form and
+        for a pair.
 
     Raises:
         RouteEditError: For a request that names neither or both forms, a
-            side that is not one, a cut off the route, or a window that
-            keeps less than ``MIN_KEPT_M``.
+            side that is not one, a cut off the route, or a request that
+            keeps less than ``MIN_KEPT_M`` in all.
 
     """
     length_m = float(original["length_m"])
     if kept is not None:
         if side is not None or cut_m is not None:
             raise RouteEditError("send a side and a cut, or a kept window, not both")
-        if not isinstance(kept, list | tuple) or len(kept) != 2:
-            raise RouteEditError("kept is not a [from_m, to_m] pair")
-        from_m, to_m = _finite(kept[0]), _finite(kept[1])
-        if from_m < -_WHOLE_TOLERANCE_M or to_m > length_m + _WHOLE_TOLERANCE_M:
-            raise RouteEditError("kept runs off the original")
-        window = [max(from_m, 0.0), min(to_m, length_m)]
+        windows = _checked_windows(kept, length_m)
     else:
         if side not in SIDES:
             raise RouteEditError("side is not start or end")
         cut = _finite(cut_m)
-        current = kept_window(route)
-        if not 0 < cut < current[1] - current[0]:
+        current = kept_windows(route)
+        kept_m = sum(end - start for start, end in current)
+        if not 0 < cut < kept_m:
             raise RouteEditError("the cut is not on the route")
-        window = (
-            [current[0] + cut, current[1]]
+        windows = (
+            _slice_windows(current, cut, kept_m)
             if side == "start"
-            else [current[0], current[0] + cut]
+            else _slice_windows(current, 0.0, cut)
         )
-    if window[1] - window[0] < MIN_KEPT_M:
+    if sum(end - start for start, end in windows) < MIN_KEPT_M:
         raise RouteEditError("the edit keeps too little of the route")
-    return window
+    return windows
 
 
-def _is_whole(window: list[float], length_m: float) -> bool:
-    """Return whether a window is the whole original, to a metre."""
-    return window[0] <= _WHOLE_TOLERANCE_M and window[1] >= length_m - (
-        _WHOLE_TOLERANCE_M
+def _is_whole(windows: list[list[float]], length_m: float) -> bool:
+    """Return whether a set of windows is the whole original, to a metre."""
+    return (
+        len(windows) == 1
+        and windows[0][0] <= _WHOLE_TOLERANCE_M
+        and windows[0][1] >= length_m - _WHOLE_TOLERANCE_M
     )
 
 
 def _interim(
     route: Recording,
     original: dict[str, Any],
-    window: list[float],
+    windows: list[list[float]],
     lifts: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any] | None:
     """Return the drawing a cut shows until its terrain walk lands.
 
-    The pre-edit TERRAIN geometry cut to the new window
+    The pre-edit TERRAIN geometry cut to the new windows
     (``track_render.interim_render``): the route's own render when it was
-    drawn from terrain and still covers the window (a second cut inside
-    the first), else the original's terrain, else None, and the caller
-    draws the kept points as they are.
+    drawn from terrain and still covers a single window (a second cut
+    inside the first), else the original's terrain, else None, and the
+    caller draws the kept points as they are. Several windows, or an
+    original with gaps of its own (SNOW-1732), are cut from the original's
+    terrain stretch by stretch.
 
     Args:
         route: The route as it is now.
         original: Its original.
-        window: The new window, metres along the original.
+        windows: The new windows, metres along the original.
         lifts: The kept line's lift rides (SNOW-994), metres along it.
 
     Returns:
         A ``track_render`` record, or None when no terrain covers it.
 
     """
-    current = kept_window(route)
+    current = kept_windows(route)
+    original_breaks = clean_breaks(original.get("breaks"), len(original["points"]))
     if (
-        is_current(route.track_render)
+        len(windows) == 1
+        and len(current) == 1
+        and not original_breaks
+        and is_current(route.track_render)
         and has_terrain_heights(route.slope_samples)
-        and current[0] <= window[0]
-        and window[1] <= current[1]
+        and current[0][0] <= windows[0][0]
+        and windows[0][1] <= current[0][1]
     ):
         geometry = route.track_render["geometry"]
-        offset_m, reference_m = current[0], line_length_m(route.points)
+        offset_m, reference_m = current[0][0], line_length_m(route.points)
+        geometry_breaks: list[int] = []
     elif has_terrain_heights(original.get("slope_samples")):
-        geometry = terrain_points(original["points"], original["slope_samples"])
+        parts = (
+            terrain_stretches(
+                original["points"], original["slope_samples"], original_breaks
+            )
+            if original_breaks
+            else [terrain_points(original["points"], original["slope_samples"])]
+        )
+        geometry = [vertex for part in parts for vertex in part]
+        geometry_breaks = offsets([len(part) for part in parts])[1:]
         offset_m, reference_m = 0.0, float(original["length_m"])
     else:
         return None
     # The terrain geometry's boundary points are rounded to six decimals,
     # so it measures a hair longer than the stored line it lies on: the
     # window is placed by share of each, so the ends meet.
-    scale = line_length_m(geometry) / reference_m if reference_m > 0 else 1.0
-    return interim_render(
-        geometry,
-        (window[0] - offset_m) * scale,
-        (window[1] - offset_m) * scale,
-        lifts=lifts,
-    )
+    measured = line_length_m(geometry, geometry_breaks)
+    scale = measured / reference_m if reference_m > 0 else 1.0
+    scaled = [
+        [(start - offset_m) * scale, (end - offset_m) * scale] for start, end in windows
+    ]
+    if len(scaled) == 1 and not geometry_breaks:
+        return interim_render(geometry, scaled[0][0], scaled[0][1], lifts=lifts)
+    return interim_windows_render(geometry, scaled, lifts=lifts, breaks=geometry_breaks)
 
 
 def _cut_copied_timing(
-    points: list[list[Any]], timing: dict[str, Any] | None, window: list[float]
+    points: list[list[Any]],
+    timing: dict[str, Any] | None,
+    windows: list[list[float]],
+    breaks: list[int] | None = None,
 ) -> dict[str, Any] | None:
-    """Return an untimed copy's ``timing`` cut to ``window`` (SNOW-1736).
+    """Return an untimed copy's ``timing`` cut to ``windows`` (SNOW-1736).
 
     A copy of a recorded day holds its lift rides in metres along its
     points (``track_render.copied_timing``), not by time, so the cut moves
-    them by distance (``track.trim.cut_metre_ranges``).
+    them by distance (``track.trim.cut_metre_windows``).
 
     Args:
         points: The original's stored points, time-free.
         timing: The original's timing record, or None.
-        window: The kept window, metres along the original.
+        windows: The kept windows, metres along the original.
+        breaks: The original's own gaps, or None.
 
     Returns:
         ``{"lift_ranges": [...]}`` with the rides left, or None when the
-        original carried none or the window keeps none of them.
+        original carried none or the windows keep none of them.
 
     """
-    ranges = cut_metre_ranges(lift_ranges_of(points, timing), window[0], window[1])
+    ranges = cut_metre_windows(lift_ranges_of(points, timing, breaks), windows)
     return {COPIED_LIFTS_KEY: ranges} if ranges else None
 
 
+def _regions(line: list[list[Any]], breaks: list[int]) -> list[str]:
+    """Return the regions a kept line crosses, stretch by stretch (SNOW-1732).
+
+    No stretch is joined to the next, so a region only the gap passes
+    through is not crossed. First-entered order, de-duplicated.
+
+    Args:
+        line: The kept points, time-free.
+        breaks: Their gaps.
+
+    Returns:
+        ``MicroRegion.region_id`` values.
+
+    """
+    return resolve_track_regions(line, breaks)
+
+
 def _cut_fields(
-    route: Recording, original: dict[str, Any], window: list[float]
+    route: Recording, original: dict[str, Any], windows: list[list[float]]
 ) -> dict[str, Any]:
-    """Return the field values a cut to ``window`` writes.
+    """Return the field values a cut to ``windows`` writes.
+
+    One window is the cut SNOW-1536 made. Several (SNOW-1732) are one line
+    with a gap between each (``breaks``): every figure is worked stretch
+    by stretch, so no length, climb, time or region comes from a gap.
 
     Args:
         route: The route as it is now.
         original: Its original.
-        window: The window, metres along the original.
+        windows: The windows, metres along the original.
 
     Returns:
         Field name to value, ``original`` included.
 
     """
-    cut = cut_line(original["points"], window[0], window[1])
-    points = cut.points
+    original_breaks = clean_breaks(original.get("breaks"), len(original["points"]))
+    cut = cut_windows(original["points"], windows, original_breaks)
+    points, breaks = cut.points, cut.breaks
     # Everything but the stored points reads the line time-free (SNOW-751).
     line = strip_time(points)
-    share = (window[1] - window[0]) / float(original["length_m"])
+    kept_m = sum(end - start for start, end in windows)
+    share = kept_m / float(original["length_m"])
     started_at = _from_iso(original["started_at"])
     timing: dict[str, Any] | None = None
-    if started_at is not None and cut.t_from is not None and cut.t_to is not None:
+    if started_at is not None and cut.spans:
         # t = 0 is started_at (docs/decisions/a-stored-point-carries-its-
         # time.md): the kept points are re-based to the first kept one, so
         # the start moves on by its original time, and the timing record
-        # is cut and re-based to the same window.
-        finished_at: datetime | None = started_at + timedelta(seconds=cut.t_to)
-        started_at += timedelta(seconds=cut.t_from)
-        timing = rebase_timing(original.get("timing"), cut.t_from, cut.t_to)
+        # is cut and re-based to the same windows.
+        finished_at: datetime | None = started_at + timedelta(seconds=cut.spans[-1][1])
+        started_at += timedelta(seconds=cut.spans[0][0])
+        timing = rebase_windows(original.get("timing"), cut.spans)
     else:
         started_at, finished_at = None, None
         # SNOW-1736: an untimed copy of a recorded day keeps its rides in
-        # metres along its points; they are cut to the same window.
-        timing = _cut_copied_timing(original["points"], original.get("timing"), window)
+        # metres along its points; they are cut to the same windows.
+        timing = _cut_copied_timing(
+            original["points"], original.get("timing"), windows, original_breaks
+        )
     # SNOW-994: the kept rides, in metres along the kept points, so the
     # climb summed again leaves them out as the upload's did.
-    lifts = lift_ranges_of(points, timing)
+    lifts = lift_ranges_of(points, timing, breaks)
     if original["ascent_m"] is None and original["descent_m"] is None:
         ascent_m, descent_m = None, None
     else:
-        ascent_m, descent_m = climb_totals(line, lifts)
-    render = _interim(route, original, window, lifts) or build_track_render(
-        line, None, ascent_m=ascent_m, descent_m=descent_m, lifts=lifts
+        ascent_m, descent_m = climb_totals(line, lifts, breaks)
+    render = _interim(route, original, windows, lifts) or build_track_render(
+        line, None, ascent_m=ascent_m, descent_m=descent_m, lifts=lifts, breaks=breaks
     )
     return {
         "points": points,
+        "breaks": breaks,
         "point_count": len(points),
         "source_point_count": None,
         "bounds": _bounds(points),
@@ -473,10 +648,10 @@ def _cut_fields(
         "started_at": started_at,
         "finished_at": finished_at,
         "timing": timing,
-        "crossed_regions": resolve_track_regions(line),
+        "crossed_regions": _regions(line, breaks),
         "slope_samples": None,
         "track_render": render,
-        "original": {**original, "kept": window},
+        "original": {**original, "v": ORIGINAL_VERSION, "kept": windows},
     }
 
 
@@ -488,11 +663,13 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
 
     Returns:
         Field name to value, ``original`` kept with ``kept`` set to the
-        whole line.
+        whole line as one window.
 
     """
+    breaks = clean_breaks(original.get("breaks"), len(original["points"]))
     return {
         "points": original["points"],
+        "breaks": breaks,
         "point_count": original["point_count"],
         "source_point_count": original.get("source_point_count"),
         "bounds": original["bounds"],
@@ -509,9 +686,14 @@ def _restored_fields(original: dict[str, Any]) -> dict[str, Any]:
             original["slope_samples"],
             ascent_m=original["ascent_m"],
             descent_m=original["descent_m"],
-            lifts=lift_ranges_of(original["points"], original.get("timing")),
+            lifts=lift_ranges_of(original["points"], original.get("timing"), breaks),
+            breaks=breaks,
         ),
-        "original": {**original, "kept": [0.0, float(original["length_m"])]},
+        "original": {
+            **original,
+            "v": ORIGINAL_VERSION,
+            "kept": [[0.0, float(original["length_m"])]],
+        },
     }
 
 
@@ -529,10 +711,11 @@ def _write(route: models.Model, fields: dict[str, Any]) -> None:
     """
     if not isinstance(route, Route) and "started_at" in fields:
         started, finished = fields["started_at"], fields["finished_at"]
-        fields = {
-            **fields,
-            "duration": finished - started if started and finished else None,
-        }
+        duration = finished - started if started and finished else None
+        if duration is not None and fields.get("breaks"):
+            # SNOW-1732: the windows' sum; a gap is not time on the line.
+            duration = kept_duration(fields["points"], fields["breaks"]) or duration
+        fields = {**fields, "duration": duration}
         if started is not None:
             local_start = started.astimezone(_TOUR_ZONE)
             fields["date"] = local_start.date()
@@ -581,7 +764,8 @@ def edit_recording(
             commit: the model's own sampler.
         side: ``"start"`` or ``"end"``, with ``cut_m``.
         cut_m: Where the cut falls, metres along the line as it is now.
-        kept: ``[from_m, to_m]`` along the original, instead of the two.
+        kept: ``[from_m, to_m]`` along the original, or an ordered list
+            of such windows (SNOW-1732), instead of the two.
 
     Returns:
         The ``EditResult``. A window that is the whole original restores
@@ -595,38 +779,39 @@ def edit_recording(
     """
     with transaction.atomic():
         route = model._default_manager.select_for_update().get(pk=pk)
-        previous = kept_window(route)  # type: ignore[arg-type]
+        previous = kept_windows(route)  # type: ignore[arg-type]
         original = route.original or snapshot(route)  # type: ignore[attr-defined, arg-type]
-        window = requested_window(
+        windows = requested_window(
             route,  # type: ignore[arg-type]
             original,
             side=side,
             cut_m=cut_m,
             kept=kept,
         )
-        if _is_whole(window, float(original["length_m"])):
+        if _is_whole(windows, float(original["length_m"])):
             if route.original is None:  # type: ignore[attr-defined]
                 raise RouteEditError("the edit removes nothing")
             fields = _restored_fields(original)
         else:
             try:
-                fields = _cut_fields(route, original, window)  # type: ignore[arg-type]
+                fields = _cut_fields(route, original, windows)  # type: ignore[arg-type]
             except TrimError as exc:
                 raise RouteEditError(str(exc)) from exc
         _write(route, fields)
 
     logger.info(
-        "Recording edited: %s pk=%s kept=%.1f-%.1f of %.1f m",
+        "Recording edited: %s pk=%s kept %d window(s), %.1f-%.1f of %.1f m",
         model.__name__,
         pk,
-        window[0],
-        window[1],
+        len(windows),
+        windows[0][0],
+        windows[-1][1],
         float(original["length_m"]),
     )
     # After the commit, never inside it — see enqueue_route_slope_sampling.
     if _needs_walk(route):  # type: ignore[arg-type]
         enqueue_walk(route)
-    return EditResult(route=route, previous_kept=previous)
+    return EditResult(route=route, previous_kept=undo_value(previous))
 
 
 def restore_recording(

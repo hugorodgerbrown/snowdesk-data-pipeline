@@ -17,7 +17,8 @@ import pytest
 
 from apps.routes.services.canonical import canonical_documents
 from apps.routes.services.gpx import parse_gpx
-from track.leg_wire import wire_legs
+from tests.track.gapped import FIRST, SECOND, record
+from track.leg_wire import join_legs, wire_legs
 from track.legs import Leg, detect_legs
 from track.slope_samples import (
     SAMPLE_STRIDE_M,
@@ -376,3 +377,18 @@ class TestShortAndOddRecords:
 
         assert legs is not None
         _assert_covers(legs, 7)
+
+
+def test_join_legs_keeps_each_stretch_its_own_legs() -> None:
+    """SNOW-1732: legs re-indexed per stretch, none across the gap."""
+    first = wire_legs(FIRST, record(FIRST))
+    second = wire_legs(SECOND, record(SECOND))
+    assert first is not None and second is not None
+    joined = join_legs([first, second], [0, 20], [0, 5])
+    assert [leg["i"] for leg in joined] == [1, 2]
+    assert joined[1]["from"] == second[0]["from"] + 20
+    assert joined[1]["point_from"] == 5
+    # No leg holds the gap's segment, or a vertex pair across it.
+    assert joined[0]["to"] < 19 < joined[1]["from"]
+    assert joined[0]["point_to"] == 4
+    assert join_legs([None, second], [0, 20], [0, 5])[0]["i"] == 1

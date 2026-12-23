@@ -42,8 +42,9 @@ import pytest
 
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.gpx import parse_gpx
+from tests.track.gapped import FIRST, SECOND, record as gapped_record
 from track.slope_samples import SAMPLE_STRIDE_M, stride_coordinates
-from track.slope_wire import compact_slope
+from track.slope_wire import compact_slope, join_slopes
 from track.terrain_heights import terrain_points
 
 _RECORDS = Path(__file__).parent.parent / "routes" / "fixtures" / "slope_records"
@@ -341,3 +342,44 @@ class TestCruxesAreNotSent:
 
         assert slope is not None
         assert "cruxes" not in slope
+
+
+class TestJoinSlopes:
+    """SNOW-1732: one wire slope for a gapped line, a null for the gap."""
+
+    def test_a_gap_is_a_null_segment_named_in_gaps(self) -> None:
+        """Angles, banks and aspects hold null at the gap; points pair."""
+        first = compact_slope(gapped_record(FIRST), coordinates=FIRST)
+        second = compact_slope(gapped_record(SECOND), coordinates=SECOND)
+        assert first is not None and second is not None
+        joined = join_slopes([first, second], [0, len(FIRST)])
+        gap = len(first["angles"])
+        assert joined["gaps"] == [gap]
+        assert len(joined["points"]) == len(joined["angles"]) + 1
+        for key in ("angles", "banks", "aspects", "steepest"):
+            assert joined[key][gap] is None
+            assert len(joined[key]) == len(joined["angles"])
+        assert joined["seams"][: len(first["seams"])] == first["seams"]
+        assert joined["seams"][len(first["seams"])] == len(FIRST)
+
+    def test_passages_and_marks_move_on_by_the_stretches_before(self) -> None:
+        """A passage on the second stretch is indexed past the gap."""
+        first = {
+            "points": [[0, 0], [0, 1]],
+            "angles": [10.0],
+            "passages": [],
+            "fall_lines": [],
+        }
+        second = {
+            "points": [[1, 0], [1, 1], [1, 2]],
+            "angles": [40.0, 41.0],
+            "passages": [{"from": 0, "to": 1, "m": 50.0, "fall_line": "across"}],
+            "fall_lines": [{"i": 1, "deg": 90}],
+        }
+        joined = join_slopes([first, second], [0, 2])
+        assert joined["passages"] == [
+            {"from": 2, "to": 3, "m": 50.0, "fall_line": "across"}
+        ]
+        assert joined["fall_lines"] == [{"i": 3, "deg": 90}]
+        assert "seams" not in joined
+        assert "banks" not in joined

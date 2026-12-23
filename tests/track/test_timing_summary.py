@@ -20,6 +20,7 @@ import pytest
 
 from apps.routes.services.canonical import recording_documents
 from apps.routes.services.gpx import parse_gpx
+from tests.track import gapped
 from track.geo import haversine_m
 from track.lift_wire import with_ride_stations
 from track.lifts import ride_ranges_m
@@ -301,3 +302,42 @@ class TestUntimed:
     def test_too_short(self) -> None:
         """One point is not a route."""
         assert timing_summary(_POINTS[:1], _record([], None)) is None
+
+
+class TestAGapIsNoTime:
+    """SNOW-1732: total and moving time are the stretches' own."""
+
+    FIRST = gapped.stretch(7.0, 2000.0, t0=0)
+    SECOND = gapped.stretch(7.1, 3000.0, t0=3600)
+
+    def test_the_time_a_gap_stood_for_counts_in_neither(self) -> None:
+        """Two four-minute stretches an hour apart are eight minutes."""
+        timing = {"pauses": [], "gaps": [], "paused_s": 0}
+        summary = timing_summary(self.FIRST + self.SECOND, timing, gapped.BREAKS)
+        assert summary is not None
+        assert summary["total_s"] == 480
+        assert summary["moving_s"] == 480
+        # Without the break, the hour between them would be the day's.
+        plain = timing_summary(self.FIRST + self.SECOND, timing)
+        assert plain is not None
+        assert plain["total_s"] == 3840
+
+    def test_a_stop_in_a_stretch_is_off_its_moving_time(self) -> None:
+        """A stop counts against the stretch it was made on, placed past the gap."""
+        second = gapped.stretch(7.1, 3000.0, t0=3600)
+        # A twelve-minute stop at the second stretch's second point.
+        for point in second[2:]:
+            point[3] += 720
+        timing = {
+            "pauses": [[3660, 4380, 7.1, 46.001]],
+            "gaps": [],
+            "paused_s": 720,
+            "grain": {"pause_s": 120, "gap_s": 60},
+        }
+        summary = timing_summary(self.FIRST + second, timing, gapped.BREAKS)
+        assert summary is not None
+        assert summary["total_s"] == 240 + 960
+        assert summary["moving_s"] == 480
+        (stop,) = summary["stops"]
+        first_m = cumulative_distances(self.FIRST)[-1]
+        assert stop["along_m"] == pytest.approx(first_m + 111.2, abs=1.0)

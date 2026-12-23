@@ -21,6 +21,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.accounts.identity import PRINCIPAL_RESPONSE_HEADER
+from apps.routes.services.edits import edit_recording
 from apps.trips.models import Trip
 from tests.factories import (
     AccountFactory,
@@ -193,3 +194,24 @@ class TestTripLinesGeojson:
 
         assert len(features) == 3
         assert len(three) == len(one)
+
+
+@pytest.mark.django_db
+def test_a_kept_line_with_gaps_is_drawn_in_stretches(client: Client) -> None:
+    """SNOW-1732: one line per stretch, none across the gap."""
+    user = UserFactory.create()
+    trip = TripFactory.create(created_by=user, tour=True)
+    edit_recording(
+        Trip,
+        trip.pk,
+        enqueue_walk=lambda _: None,
+        kept=[[0.0, 800.0], [1500.0, 2500.0]],
+    )
+    trip.refresh_from_db()
+    client.force_login(user)
+
+    (line,) = _of(_features(client), trip)
+
+    geometry = _render(trip)["geometry"]
+    (gap,) = _render(trip)["breaks"]
+    assert line["geometry"]["coordinates"] == [geometry[:gap], geometry[gap:]]
