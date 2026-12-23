@@ -1,7 +1,8 @@
 // @ts-check
 /*
  * static/js/map_intro_core.js — when the first-launch intro opens by itself
- * (SNOW-1729), and which card the carousel has snapped to.
+ * (SNOW-1729). Which card the carousel has snapped to moved to
+ * static/js/intro_carousel.js with SNOW-1730.
  *
  * The intro (#map-intro, public/partials/_map_intro.html) says what
  * Snowdesk does. It opens by itself once per device, on the installed app's
@@ -25,7 +26,6 @@
  *   isDeepLink(search, hash)     whether the link opens something specific
  *   isPhoneOrTablet(input)       installed, touch, short side ≤ 1024px
  *   shouldAutoOpen(input)        all of the above, and not yet seen
- *   snappedIndex(scrollLeft, stride, count, maxScroll)  the card it is on
  */
 
 (function () {
@@ -150,29 +150,6 @@
     return !isDeepLink(input.params, input.hash);
   }
 
-  /**
-   * The card a scroll-snap carousel is on: the nearest whole stride,
-   * clamped to the cards there are. A card narrower than the list means
-   * the last card can never scroll to the start, so a list scrolled to
-   * its end is on the last card.
-   *
-   * @param {number} scrollLeft The list's scroll offset.
-   * @param {number} stride One card's width plus the gap.
-   * @param {number} count How many cards there are.
-   * @param {number} [maxScroll] The furthest the list scrolls
-   *   (scrollWidth - clientWidth); unknown when omitted.
-   * @returns {number} 0-based index.
-   */
-  function snappedIndex(scrollLeft, stride, count, maxScroll) {
-    if (!(count > 0)) return 0;
-    if (!(stride > 0)) return 0;
-    if (typeof maxScroll === 'number' && maxScroll > 0 && scrollLeft >= maxScroll - 1) {
-      return count - 1;
-    }
-    const index = Math.round(Math.max(0, scrollLeft) / stride);
-    return Math.min(count - 1, index);
-  }
-
   self.pwaMapIntroCore = Object.freeze({
     SEEN_KEY,
     FORCE_PARAM,
@@ -183,6 +160,5 @@
     isDeepLink,
     isPhoneOrTablet,
     shouldAutoOpen,
-    snappedIndex,
   });
 })();

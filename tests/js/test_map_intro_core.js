@@ -1,6 +1,7 @@
 /*
  * tests/js/test_map_intro_core.js — when the first-launch intro opens by
- * itself (SNOW-1729), and which card its carousel is on.
+ * itself (SNOW-1729). Which card its carousel is on moved to
+ * tests/js/test_intro_carousel.js with SNOW-1730.
  *
  * shouldAutoOpen is pinned as a truth table: the installed app × a coarse
  * pointer × a phone-or-tablet short side × seen, with ?intro forcing it on
@@ -120,24 +121,6 @@ describe('ARRIVAL', () => {
   it('keeps the address bar the page arrived with', () => {
     expect(core.ARRIVAL).toEqual({ search: location.search, hash: location.hash });
     expect(Object.isFrozen(core.ARRIVAL)).toBe(true);
-  });
-});
-
-describe('snappedIndex', () => {
-  it.each([
-    [0, 300, 8, undefined, 0],
-    [140, 300, 8, undefined, 0],
-    [160, 300, 8, undefined, 1],
-    [900, 300, 8, undefined, 3],
-    [9000, 300, 8, undefined, 7],
-    [-50, 300, 8, undefined, 0],
-    // The last card can never reach the start: the end of the list is it.
-    [1890, 300, 8, 1890, 7],
-    [1500, 300, 8, 1890, 5],
-    [100, 0, 8, undefined, 0],
-    [100, 300, 0, undefined, 0],
-  ])('scrollLeft %i, stride %i, %i cards, max %s → %i', (left, stride, count, max, expected) => {
-    expect(core.snappedIndex(left, stride, count, max)).toBe(expected);
   });
 });
 
