@@ -199,6 +199,18 @@
     }
   }
 
+  /**
+   * Say that the reader's trips have changed (SNOW-1731): renamed,
+   * deleted, given a recording or added to another. map.js reads every
+   * trip's line again, and Saved → Routes (static/js/routes.js) its list,
+   * since each trip is a line there too.
+   *
+   * @returns {void}
+   */
+  function announceTripsChanged() {
+    document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+  }
+
   /** (Re)load the rows from trips:panel_list. */
   function loadRows() {
     const rows = rowsEl();
@@ -311,7 +323,10 @@
       uuidAttribute: 'data-trip-rename',
       urlTemplate: urlFor('data-trips-rename-url-template', '__UUID__'),
       csrfToken: csrfToken,
-      onCommitted: loadRows,
+      onCommitted: function () {
+        loadRows();
+        announceTripsChanged();
+      },
       onFailed: function () {
         toast(STRINGS['rename-failed']);
       },
@@ -533,8 +548,12 @@
   }
 
   // A deleted trip's row has swapped out; re-read the list, whose empty
-  // state only a fresh response carries.
-  window.pwaRowRemoved?.watch('[data-trips-rows]', loadRows);
+  // state only a fresh response carries, and say so (SNOW-1731): the trip's
+  // line leaves the map and Saved → Routes.
+  window.pwaRowRemoved?.watch('[data-trips-rows]', function () {
+    loadRows();
+    announceTripsChanged();
+  });
 
   // ---------------------------------------------------------------------
   // SNOW-1563: Upload GPX and the Trip notes sheet.
@@ -575,6 +594,16 @@
     const inMenu = form.getAttribute('hx-swap') === 'none';
     if (!detail.successful) toast(STRINGS['upload-failed']);
     else if (inMenu) toast(STRINGS['upload-done']);
+    // SNOW-1731: a recording makes a Planned line a Recorded one.
+    if (detail.successful) announceTripsChanged();
+  });
+
+  // SNOW-1731: Add to adds an upload's recording to a same-day plan, which
+  // turns that plan's line Recorded and takes the upload's own trip away.
+  document.addEventListener('htmx:afterRequest', function (event) {
+    const detail = /** @type {CustomEvent} */ (event).detail || {};
+    const elt = detail.elt instanceof Element ? detail.elt : null;
+    if (elt && elt.closest('[data-trip-add-to]') && detail.successful) announceTripsChanged();
   });
 
   // SNOW-1568: the menu's Save to my routes. A refusal is a 4xx, which

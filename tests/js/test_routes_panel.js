@@ -295,8 +295,8 @@ beforeEach(() => {
   window.pwaTelemetry = { emit: vi.fn() };
   // The map.js bridge, stubbed: routes.js reaches the overlay only through
   // this frozen shape, so the panel's whole contract with the layer is the
-  // four methods below. isEnabled defaults false to match the overlay's own
-  // default (opt-in, unlike favourites).
+  // four methods below. isEnabled answers false here, a user who switched
+  // the overlay off (it defaults ON since SNOW-1731).
   window.pwaRoutesOverlay = {
     show: vi.fn(),
     hide: vi.fn(),
@@ -1029,8 +1029,8 @@ describe('framing a route from its row', () => {
   });
 
   it('switches the routes overlay on first', () => {
-    // The overlay defaults OFF (opt-in, unlike favourites), so without this
-    // the common case is a flight to an empty map.
+    // A user who switched the overlay off would otherwise fly to an empty
+    // map (it defaults ON since SNOW-1731).
     renderRow('7.1,46.0,7.3,46.2').click();
 
     expect(window.pwaRoutesOverlay.show).toHaveBeenCalledOnce();
@@ -1043,6 +1043,69 @@ describe('framing a route from its row', () => {
     row.click();
 
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('opening a line from its row (SNOW-1731)', () => {
+  // Every row is a line on the map now, and a press opens its sheet as a
+  // tap on the line does: a trip's through window.pwaTripOpener without
+  // moving the day, a route's through window.pwaRouteOpener, framed.
+
+  /** Put one row with `attrs` on its name into the open panel. */
+  function renderRow(attrs) {
+    btn.click();
+    sheet.querySelector('[data-routes-rows]').innerHTML = `
+      <ul><li data-row-renameable>
+        <button data-row-label data-row-focus="7.1,46.0,7.3,46.2" ${attrs}>Haute Route</button>
+      </li></ul>`;
+    return sheet.querySelector('[data-row-label]');
+  }
+
+  beforeEach(() => {
+    window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn() };
+    window.pwaTripOpener = { open: vi.fn(() => Promise.resolve(true)) };
+    window.pwaRouteOpener = { open: vi.fn(() => true) };
+  });
+
+  afterEach(() => {
+    delete window.pwaMapFocus;
+    delete window.pwaTripOpener;
+    delete window.pwaRouteOpener;
+  });
+
+  it("opens a trip's sheet on its line, leaving the day, and closes the panel", () => {
+    renderRow('data-trip-open="t-1"').click();
+
+    expect(window.pwaTripOpener.open).toHaveBeenCalledWith('t-1', { moveDate: false });
+    expect(window.pwaMapFocus.bounds).not.toHaveBeenCalled();
+    expect(window.pwaRoutesOverlay.show).toHaveBeenCalledOnce();
+    expect(sheet.hidden).toBe(true);
+  });
+
+  it("opens a route's sheet, framed, and closes the panel", () => {
+    renderRow('data-route-open="r-1"').click();
+
+    expect(window.pwaRouteOpener.open).toHaveBeenCalledWith('r-1', { frame: true });
+    expect(window.pwaMapFocus.bounds).not.toHaveBeenCalled();
+    expect(sheet.hidden).toBe(true);
+  });
+
+  it('frames a route the map does not hold yet, as a press did before', () => {
+    window.pwaRouteOpener.open = vi.fn(() => false);
+
+    renderRow('data-route-open="r-1"').click();
+
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
+  it('re-reads the rows when a trip changes, while open', () => {
+    btn.click();
+    globalThis.htmx.ajax.mockClear();
+
+    document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+
+    expect(globalThis.htmx.ajax).toHaveBeenCalledOnce();
+    expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(LIST_URL);
   });
 });
 

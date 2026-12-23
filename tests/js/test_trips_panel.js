@@ -459,6 +459,84 @@ describe("an organiser's Delete", () => {
   });
 });
 
+describe('a change to the reader\'s trips is announced (SNOW-1731)', () => {
+  // map.js redraws every trip's line on it, and Saved → Routes re-reads
+  // its list: each trip is a line in both.
+  let heard;
+  const listen = () => { heard += 1; };
+
+  beforeEach(() => {
+    heard = 0;
+    document.addEventListener('snowdesk:trips-changed', listen);
+  });
+
+  afterEach(() => {
+    document.removeEventListener('snowdesk:trips-changed', listen);
+  });
+
+  /** Fire htmx's afterRequest for `elt`. */
+  function answered(elt, successful) {
+    document.dispatchEvent(
+      new CustomEvent('htmx:afterRequest', { detail: { xhr: {}, elt, successful } }),
+    );
+  }
+
+  it('after a rename is saved', () => {
+    window.pwaRowRenameCommit = {
+      handleClick: vi.fn((_event, options) => {
+        options.onCommitted();
+        return true;
+      }),
+    };
+    window.pwaTripsSheet.open();
+    rows().innerHTML = `<button data-row-rename data-trip-rename="${UUID}">Rename</button>`;
+
+    rows().querySelector('[data-trip-rename]').click();
+
+    expect(heard).toBe(1);
+  });
+
+  it('after a delete has swapped its row out', () => {
+    window.pwaTripsSheet.open();
+    rows().innerHTML = '<form data-row-remove id="delete"></form>';
+    const xhr = {};
+    const form = document.getElementById('delete');
+    document.dispatchEvent(new CustomEvent('htmx:beforeRequest', { detail: { xhr, elt: form } }));
+    document.dispatchEvent(
+      new CustomEvent('htmx:afterRequest', { detail: { xhr, elt: form, successful: true } }),
+    );
+
+    expect(heard).toBe(1);
+  });
+
+  it('after a recording is uploaded, and not after a failed one', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<form data-trip-upload-form id="upload-1731" hx-swap="none"></form>',
+    );
+    const form = document.getElementById('upload-1731');
+
+    answered(form, false);
+    expect(heard).toBe(0);
+    answered(form, true);
+    expect(heard).toBe(1);
+    form.remove();
+  });
+
+  it('after Add to has added a recording to a plan', () => {
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div data-trip-add-to><button id="add-to-1731"></button></div>',
+    );
+    const button = document.getElementById('add-to-1731');
+
+    answered(button, true);
+
+    expect(heard).toBe(1);
+    button.parentElement.remove();
+  });
+});
+
 describe('a plan becoming a trip, or back (SNOW-1569)', () => {
   it.each(['trip-notes-saved', 'snowdesk:trip-observations-changed', 'trip-line-changed'])(
     're-reads the open list on %s',

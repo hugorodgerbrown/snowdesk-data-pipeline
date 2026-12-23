@@ -479,6 +479,14 @@
     loadRows();
   });
 
+  // SNOW-1731: the list holds every trip's line too, under Planned and
+  // Recorded, so a trip renamed, deleted or given a recording
+  // (static/js/trips_panel.js) re-reads it on the same terms.
+  document.addEventListener('snowdesk:trips-changed', function () {
+    if (!controller.isOpen()) return;
+    loadRows();
+  });
+
   // SNOW-1520: the roundel binds no click of its own. It is the Saved
   // rail's Routes, and static/js/saved_panel.js owns its tap (openAt, or a
   // close on the inverted roundel), opening this sheet through
@@ -567,11 +575,49 @@
    *   rather than also testing rename and the add CTA.
    */
   function handleFocusClick(event) {
+    if (handleLineOpen(event)) return true;
     if (!window.pwaRowFocus) return false;
     return window.pwaRowFocus.handleClick(event, {
       overlay: window.pwaRoutesOverlay,
       close: closeSheet,
     });
+  }
+
+  /** Open the pressed row's line in its sheet (SNOW-1731).
+   *
+   * Every row in this list is a line on the map, and a press now opens its
+   * sheet as well as framing it, as a tap on the line does. A trip's row
+   * (`data-trip-open`) opens the trip through window.pwaTripOpener without
+   * moving the map's day; a route's (`data-route-open`, its uuid or a
+   * pending row's token) through window.pwaRouteOpener, framed. Either way
+   * the overlay is switched on and this sheet closes first, as
+   * window.pwaRowFocus does it.
+   *
+   * A route the map does not hold yet (the overlay still loading) falls
+   * through to pwaRowFocus, which frames it, as a press did before.
+   *
+   * @param {MouseEvent} event
+   * @returns {boolean} Whether the press was taken here.
+   */
+  function handleLineOpen(event) {
+    const target = /** @type {HTMLElement} */ (event.target);
+    const label = target && target.closest ? target.closest('[data-row-label]') : null;
+    if (!label) return false;
+    const overlay = window.pwaRoutesOverlay;
+    const tripUuid = label.getAttribute('data-trip-open');
+    if (tripUuid && window.pwaTripOpener) {
+      if (overlay && !overlay.isEnabled() && overlay.show) overlay.show();
+      closeSheet();
+      Promise.resolve(window.pwaTripOpener.open(tripUuid, { moveDate: false }))
+        .catch(function () {});
+      return true;
+    }
+    const routeId = label.getAttribute('data-route-open');
+    if (!routeId || !window.pwaRouteOpener || !window.pwaRouteOpener.open) return false;
+    if (overlay && !overlay.isEnabled() && overlay.show) overlay.show();
+    // Closed first, so the frame measures the route's sheet, not this one.
+    closeSheet();
+    return window.pwaRouteOpener.open(routeId, { frame: true });
   }
 
   /**
