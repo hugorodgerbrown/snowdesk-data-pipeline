@@ -1,6 +1,6 @@
 ---
 name: a-lift-ride-is-found-by-speed-and-named-by-the-map
-description: detect_lifts, rides up and down (downloading), station anchors, ride_ranges_m, copied_timing, resolve_lift_kinds — found by speed, kept by time (metres on a copy), map-named
+description: detect_lifts, rides up and down, station anchors, ride_ranges_m, copied_timing, resolve_lift_kinds — found by speed, map-named
 status: current
 last-reviewed: 2026-12-23
 ---

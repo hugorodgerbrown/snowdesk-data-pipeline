@@ -476,4 +476,4 @@ class TestClaimASharedTrack:
         rides = lift_ranges_of(saved.points, saved.timing)
         assert rides
         assert saved.climb.ascent_m == climb_totals(geometry, rides)[0]
-        assert saved.climb.ascent_m < climb_totals(geometry)[0]  # type: ignore[operator]
+        assert saved.climb.ascent_m < climb_totals(geometry)[0]

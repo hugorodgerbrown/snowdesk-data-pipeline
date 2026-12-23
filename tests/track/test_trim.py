@@ -34,6 +34,8 @@ the track's own measured length.
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from track.lifts import ride_ranges_m
@@ -330,7 +332,7 @@ class TestCutProfile:
 class TestCutMetreRanges:
     """SNOW-1736: a copy's rides in metres, cut to the kept window."""
 
-    _RIDES = [
+    _RIDES: list[dict[str, Any]] = [
         {"from_m": 100.0, "to_m": 300.0, "kind": "gondola", "duration_s": None},
         {"from_m": 600.0, "to_m": 900.0, "kind": None, "duration_s": None},
     ]
