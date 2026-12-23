@@ -32,6 +32,11 @@ restore_route:
     terrain is restored with it, so no walk is enqueued when it carries
     heights; a route never edited is refused.
 
+a copy's rides (SNOW-1736): an untimed copy's lift rides, kept in metres,
+  are clipped and re-based to the kept window, their climb left out of the
+  kept part; a cut clear of every ride keeps no timing; Restore puts the
+  whole ride back.
+
 recorded fields: source_point_count is null after a cut and back on
   Restore; a drawn route (no heights) trims.
 
@@ -378,6 +383,72 @@ class TestTimedEdit:
         assert route.timing is None
         assert route.started_at is None
         assert route.finished_at is None
+
+
+class TestACopysRides:
+    """SNOW-1736: a copy's rides, in metres, are cut with the line."""
+
+    @staticmethod
+    def _copy() -> tuple[Route, float]:
+        """Return an untimed copy riding a chair over legs 4 to 8, and a leg."""
+        points = _meridian()
+        leg = line_length_m(points) / 10
+        timing = {
+            "lift_ranges": [
+                {
+                    "from_m": round(leg * 4, 1),
+                    "to_m": round(leg * 8, 1),
+                    "kind": "chair_lift",
+                    "duration_s": None,
+                }
+            ]
+        }
+        return _route(points=points, timing=timing), leg
+
+    def test_a_cut_inside_a_ride_keeps_the_rest_of_it_and_none_of_its_climb(
+        self,
+    ) -> None:
+        """Kept from leg 6: two legs still on the chair, two walked."""
+        route, leg = self._copy()
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=leg * 6)
+
+        route.refresh_from_db()
+        assert route.timing is not None
+        (ride,) = route.timing["lift_ranges"]
+        assert ride["from_m"] == 0.0
+        assert ride["to_m"] == pytest.approx(leg * 2, abs=0.2)
+        assert ride["kind"] == "chair_lift"
+        assert route.ascent_m == pytest.approx(20.0)
+        assert route.track_render is not None
+        assert route.track_render["lift_ranges"][0]["kind"] == "chair_lift"
+        assert route.started_at is None
+
+    def test_a_cut_clear_of_every_ride_keeps_no_timing(self) -> None:
+        """Nothing of the chair is kept, so nothing is left to carry."""
+        route, leg = self._copy()
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="end", cut_m=leg * 3)
+
+        route.refresh_from_db()
+        assert route.timing is None
+        assert route.ascent_m == pytest.approx(30.0)
+
+    def test_restore_puts_the_whole_ride_back(self) -> None:
+        """The original's ranges, drawn again."""
+        route, leg = self._copy()
+        original = route.timing
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=leg * 6)
+            restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert route.timing == original
+        assert route.track_render is not None
+        assert len(route.track_render["lift_ranges"]) == 1
 
 
 class TestLaterEdits:

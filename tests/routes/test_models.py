@@ -23,7 +23,9 @@ Covers:
 from __future__ import annotations
 
 import datetime
+import math
 from datetime import UTC, timedelta
+from typing import Any
 
 import pytest
 from django.utils import timezone
@@ -39,6 +41,8 @@ from tests.factories import (
     UserFactory,
     drifting_track_record,
 )
+from tests.routes.terrain import terrain_of
+from track.geo import EARTH_RADIUS_M
 
 
 class TestRouteToString:
@@ -492,6 +496,30 @@ class TestRouteShareDefaults:
         assert share.last_claimed_at is None
 
 
+def _copied_lift_day() -> tuple[list[list[float]], dict[str, Any], dict[str, Any]]:
+    """Return a copy's untimed line, its rides in metres and its terrain.
+
+    A walk 500 m and 100 m up, a chair 1,000 m and 500 m up, a walk 300 m
+    and 50 m up (SNOW-1736): the climb without the chair is 150 m.
+    """
+    metres_per_degree = EARTH_RADIUS_M * math.pi / 180
+    points = [
+        [7.0, 46.0 + north / metres_per_degree, ele]
+        for north, ele in (
+            (0.0, 1400.0),
+            (500.0, 1500.0),
+            (1500.0, 2000.0),
+            (1800.0, 2050.0),
+        )
+    ]
+    timing = {
+        "lift_ranges": [
+            {"from_m": 500.0, "to_m": 1500.0, "kind": "chair_lift", "duration_s": None}
+        ]
+    }
+    return points, timing, terrain_of(points)
+
+
 @pytest.mark.django_db
 class TestRouteClimb:
     """``Route.climb`` — the figures every surface shows (SNOW-1043)."""
@@ -514,6 +542,18 @@ class TestRouteClimb:
         )
 
         assert route.climb == (850.0, 1100.0)
+
+    def test_with_no_render_a_copys_rides_are_left_out(self) -> None:
+        """SNOW-1736: the in-memory path reads a copy's metre ranges."""
+        points, timing, record = _copied_lift_day()
+        route = RouteFactory.create(
+            points=points, timing=timing, ascent_m=150.0, slope_samples=record
+        )
+        route.track_render = None
+
+        assert route.climb.ascent_m == pytest.approx(150.0, abs=0.5)
+        route.timing = None
+        assert route.climb.ascent_m == pytest.approx(650.0, abs=0.5)
 
 
 @pytest.mark.django_db

@@ -50,8 +50,11 @@ figures re-derived from them:
   untimed track, because its cut has no time of its own to show. A
   Restore puts the original's back.
 * ``timing`` — the original's pauses, gaps and lift rides cut and
-  re-based to the same window (``track.trim.rebase_timing``); null for an
-  untimed track.
+  re-based to the same window (``track.trim.rebase_timing``). An untimed
+  copy of a recorded day keeps only its rides, in metres
+  (``track_render.copied_timing``, SNOW-1736), and they are cut by
+  distance (``track.trim.cut_metre_ranges``); null for any other untimed
+  track.
   A Restore puts the original's back.
 * ``crossed_regions`` — resolved again for the kept line.
 * ``slope_samples`` — null: the kept line has not been walked. The walk
@@ -108,6 +111,7 @@ from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import (
+    COPIED_LIFTS_KEY,
     Recording,
     interim_render,
     lift_ranges_of,
@@ -115,7 +119,13 @@ from apps.routes.services.track_render import (
 from track.render import build_track_render, is_current
 from track.terrain_heights import climb_totals, has_terrain_heights, terrain_points
 from track.timing import strip_time
-from track.trim import TrimError, cut_line, line_length_m, rebase_timing
+from track.trim import (
+    TrimError,
+    cut_line,
+    cut_metre_ranges,
+    line_length_m,
+    rebase_timing,
+)
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import User
@@ -385,6 +395,29 @@ def _interim(
     )
 
 
+def _cut_copied_timing(
+    points: list[list[Any]], timing: dict[str, Any] | None, window: list[float]
+) -> dict[str, Any] | None:
+    """Return an untimed copy's ``timing`` cut to ``window`` (SNOW-1736).
+
+    A copy of a recorded day holds its lift rides in metres along its
+    points (``track_render.copied_timing``), not by time, so the cut moves
+    them by distance (``track.trim.cut_metre_ranges``).
+
+    Args:
+        points: The original's stored points, time-free.
+        timing: The original's timing record, or None.
+        window: The kept window, metres along the original.
+
+    Returns:
+        ``{"lift_ranges": [...]}`` with the rides left, or None when the
+        original carried none or the window keeps none of them.
+
+    """
+    ranges = cut_metre_ranges(lift_ranges_of(points, timing), window[0], window[1])
+    return {COPIED_LIFTS_KEY: ranges} if ranges else None
+
+
 def _cut_fields(
     route: Recording, original: dict[str, Any], window: list[float]
 ) -> dict[str, Any]:
@@ -416,6 +449,9 @@ def _cut_fields(
         timing = rebase_timing(original.get("timing"), cut.t_from, cut.t_to)
     else:
         started_at, finished_at = None, None
+        # SNOW-1736: an untimed copy of a recorded day keeps its rides in
+        # metres along its points; they are cut to the same window.
+        timing = _cut_copied_timing(original["points"], original.get("timing"), window)
     # SNOW-994: the kept rides, in metres along the kept points, so the
     # climb summed again leaves them out as the upload's did.
     lifts = lift_ranges_of(points, timing)

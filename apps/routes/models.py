@@ -318,8 +318,10 @@ class Route(BaseModel):
         help_text=(
             "Pauses (2 minutes or more within 30 m) and signal gaps worked "
             "out at upload from the full-resolution recording, as offsets "
-            "on the points' t (track/timing.py, SNOW-751). Null for an "
-            "untimed route."
+            "on the points' t (track/timing.py, SNOW-751). An untimed copy "
+            "of a recorded day holds only its lift rides, as "
+            '{"lift_ranges": [{from_m, to_m, kind, duration_s}]} in metres '
+            "along the points (SNOW-1736). Null for any other untimed route."
         ),
     )
     crossed_regions = models.JSONField(
