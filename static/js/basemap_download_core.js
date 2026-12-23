@@ -390,6 +390,11 @@
  *     family: a download pins them only when its area carries the
  *     ``terrain`` flag. ``TERRAIN_CLASS_BYTES_PER_TILE`` is the per-tile
  *     figure the estimate charges.
+ *   terrainMsaMb(count) / swissTileTest(extent)
+ *     SNOW-1728: the steepest-ground-within-40-m tiles ride with the class
+ *     tiles and are listed and counted by the same functions, clipped to
+ *     Swiss ground by ``swissTileTest``. ``TERRAIN_MSA_BYTES_PER_TILE`` is
+ *     what one costs.
  *   elevationTileURLs(template, blob, bounds) / elevationTileCount(blob,
  *   bounds) / elevationMb(count) / areaElevationTileURLs(record, template,
  *   bounds) / elevationAreaBoxes(records, template)
@@ -530,6 +535,13 @@
   // (no data, or outside z12-14) is a few hundred bytes of headers and is
   // charged the same — an estimate that over-reads, never under.
   var TERRAIN_CLASS_BYTES_PER_TILE = 88 * 1024;
+
+  // SNOW-1728: what one steepest-ground-within-40-m tile costs (the 256 px
+  // greyscale PNGs of tiles.snowdesk-data.info/terrain-msa/). Sampled on
+  // 23 Dec 2026 over Verbier, Davos and Grindelwald: about 48 KB at z12,
+  // 41 KB at z13 and 24 KB at z14, so 26-30 KB a tile over an area's
+  // z12-14. Charged at 32 KiB, above all three.
+  var TERRAIN_MSA_BYTES_PER_TILE = 32 * 1024;
 
   // SNOW-1453: what one elevation tile costs (the 512 px Terrarium tiles
   // the 3D map's terrain is drawn from — tiles.snowdesk-data.info/dem/).
@@ -1097,6 +1109,19 @@
   }
 
   /**
+   * What ``count`` steepest-ground-within-40-m tiles cost, in megabytes,
+   * rounded up (SNOW-1728). The readouts fold it into the terrain figure.
+   *
+   * @param {number} count
+   * @returns {number} 0 for no tiles.
+   */
+  function terrainMsaMb(count) {
+    var n = Number(count);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.ceil((n * TERRAIN_MSA_BYTES_PER_TILE) / (1024 * 1024));
+  }
+
+  /**
    * The per-source tile price ``budgetScaleForBBox`` should size a frame
    * at, with terrain data included or not.
    *
@@ -1120,15 +1145,19 @@
    * @param {boolean} [terrain] Whether terrain data is included.
    * @param {boolean} [elevation] Whether that terrain data includes the
    *   elevation tiles (the 3D map's DEM template is on the page).
+   * @param {boolean} [msa] SNOW-1728: whether it includes the steepest
+   *   ground within 40 m, one tile per class tile and so charged as one is.
    * @returns {number}
    */
-  function terrainScaledBytesPerTile(bytesPerTile, sourceCount, terrain, elevation) {
+  function terrainScaledBytesPerTile(bytesPerTile, sourceCount, terrain, elevation, msa) {
     var base =
       Number.isFinite(bytesPerTile) && bytesPerTile > 0 ? bytesPerTile : WORST_CASE_BYTES_PER_TILE;
     if (!terrain) return base;
     var sources = Number.isFinite(sourceCount) && sourceCount > 1 ? sourceCount : 1;
     var perCell =
-      TERRAIN_CLASS_BYTES_PER_TILE + (elevation ? ELEVATION_BYTES_PER_TILE * ELEVATION_BAND_SHARE : 0);
+      TERRAIN_CLASS_BYTES_PER_TILE +
+      (elevation ? ELEVATION_BYTES_PER_TILE * ELEVATION_BAND_SHARE : 0) +
+      (msa ? TERRAIN_MSA_BYTES_PER_TILE : 0);
     return base + perCell / sources;
   }
 
@@ -4450,6 +4479,41 @@
     return vertexInside ? 'cross' : 'outside';
   }
 
+  /** @type {{extent: *, held: Map<string, boolean>, test: CoveragePredicate} | null} */
+  var swissTiles = null;
+
+  /**
+   * A test of whether a tile holds Swiss ground (SNOW-1728): the
+   * ``coverage`` predicate for the steepest-ground-within-40-m tiles, which
+   * answer 204 past the border. Its answers are kept, because a size
+   * readout asks again on every frame of a pan and the border is 2,339
+   * points long.
+   *
+   * @param {Array | null | undefined} extent ``pwaSwisstopoExtent.EXTENT``.
+   * @returns {CoveragePredicate | null} Null without an extent, and then
+   *   the tileset's rectangle alone decides.
+   */
+  function swissTileTest(extent) {
+    if (!Array.isArray(extent) || extent.length === 0) return null;
+    if (swissTiles && swissTiles.extent === extent) return swissTiles.test;
+    /** @type {Map<string, boolean>} */
+    var held = new Map();
+    var test = function (/** @type {number} */ z, /** @type {number} */ x, /** @type {number} */ y) {
+      var key = z + '/' + x + '/' + y;
+      var known = held.get(key);
+      if (known !== undefined) return known;
+      var box = tileBounds(z, x, y);
+      // The middle first: it settles most tiles in one look.
+      var swiss =
+        inPolygons(extent, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2) ||
+        groundInSwitzerland(box, extent) !== 'outside';
+      held.set(key, swiss);
+      return swiss;
+    };
+    swissTiles = { extent: extent, held: held, test: test };
+    return test;
+  }
+
   /**
    * The map a download saves over ground outside Switzerland: the one on
    * screen when it covers every foreign country the ground touches, the
@@ -5362,6 +5426,7 @@
     areaTerrainClassTileURLs: areaTerrainClassTileURLs,
     terrainClassTileCount: terrainClassTileCount,
     terrainClassMb: terrainClassMb,
+    terrainMsaMb: terrainMsaMb,
     terrainScaledBytesPerTile: terrainScaledBytesPerTile,
     elevationTileURLs: elevationTileURLs,
     elevationTileCount: elevationTileCount,
@@ -5392,6 +5457,7 @@
     DOWNLOAD_CEILING_MB: DOWNLOAD_CEILING_MB,
     DOWNLOAD_DOCUMENTS_MB: DOWNLOAD_DOCUMENTS_MB,
     TERRAIN_CLASS_BYTES_PER_TILE: TERRAIN_CLASS_BYTES_PER_TILE,
+    TERRAIN_MSA_BYTES_PER_TILE: TERRAIN_MSA_BYTES_PER_TILE,
     ELEVATION_BYTES_PER_TILE: ELEVATION_BYTES_PER_TILE,
     ELEVATION_BAND: ELEVATION_BAND,
     ELEVATION_PARENT_MIN_ZOOM: ELEVATION_PARENT_MIN_ZOOM,
@@ -5401,6 +5467,7 @@
     FALLBACK_BASEMAP_KEY: FALLBACK_BASEMAP_KEY,
     SWISS_COUNTRIES: SWISS_COUNTRIES,
     groundInSwitzerland: groundInSwitzerland,
+    swissTileTest: swissTileTest,
     basemapsForGround: basemapsForGround,
     countriesForBBox: countriesForBBox,
     recordBasemaps: recordBasemaps,

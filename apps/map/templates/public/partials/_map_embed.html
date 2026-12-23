@@ -150,6 +150,9 @@ Optional context:
     {# endpoint behind it to 404, so an ineligible page carrying the template #}
     {# would be an invitation to install the layer anyway.                    #}
     {% if terrain_filter_eligible %}data-terrain-class-tile-url="{{ terrain_class_tile_url }}"{% endif %}
+    {# SNOW-1728: the steepest-ground-within-40-m tiles, which the Swiss risk #}
+    {# colours are rated by where settings.TERRAIN_MSA_TILE_URL is set.       #}
+    {% if terrain_msa_tile_url %}data-terrain-msa-tile-url="{{ terrain_msa_tile_url }}"{% endif %}
     data-terrain-filter-eligible="{{ terrain_filter_eligible|yesno:'true,false' }}"
     {# The problem-terrain layer ("Sync with map terrain"): offered wherever #}
     {# the terrain tiles are (SNOW-1377 took SNOW-1374's flag off).          #}
@@ -783,6 +786,60 @@ Optional context:
                         >
                             <span class="basemap-menu-item-text">
                                 <span data-row-label>{% trans "Sync with map terrain" %}</span>
+                            </span>
+                            <span
+                                class="basemap-menu-switch-slot"
+                            >{% include "includes/_switch_track.html" only %}</span>
+                        </button>
+                    </li>
+                {% endif %}
+                {# SNOW-1728: the slope the Swiss risk colours are rated by, for  #}
+                {# the map, the location sheet and the route marks alike. Under    #}
+                {# "Sync with map terrain", and here with the map_modes flag too,  #}
+                {# where that row is on level one. Not overlay rows: they switch   #}
+                {# no layer, so they carry no data-overlay-key and no summary      #}
+                {# counts them. map_basemap_picker.js drives both through          #}
+                {# window.pwaRiskSlope and hides the second at the point, where    #}
+                {# ground under 30° is never coloured.                             #}
+                {% if terrain_msa_tile_url %}
+                    {% trans "Rate Swiss slopes by the steepest ground" as risk_slope_label %}
+                    <li role="presentation" class="basemap-menu-page-label">{{ risk_slope_label }}</li>
+                    <li role="none">
+                        <ul class="basemap-menu-group" role="group" aria-label="{{ risk_slope_label }}">
+                            <li role="none">
+                                <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    class="basemap-menu-item hover-affordance"
+                                    data-risk-slope="radius"
+                                    aria-checked="true"
+                                >
+                                    {% trans "Within 40 m" %}
+                                </button>
+                            </li>
+                            <li role="none">
+                                <button
+                                    type="button"
+                                    role="menuitemradio"
+                                    class="basemap-menu-item hover-affordance"
+                                    data-risk-slope="point"
+                                    aria-checked="false"
+                                >
+                                    {% trans "At the point" %}
+                                </button>
+                            </li>
+                        </ul>
+                    </li>
+                    <li role="none" data-risk-gentle-row>
+                        <button
+                            type="button"
+                            role="menuitemcheckbox"
+                            class="basemap-menu-item basemap-menu-layer-row group hover-affordance"
+                            data-risk-gentle
+                            aria-checked="true"
+                        >
+                            <span class="basemap-menu-item-text">
+                                <span data-row-label>{% trans "Colour ground under 30°" %}</span>
                             </span>
                             <span
                                 class="basemap-menu-switch-slot"

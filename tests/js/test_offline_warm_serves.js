@@ -448,6 +448,12 @@ const MAP_DATA_URLS = {
     swClass: 'navigate',
     request: 'navigate',
   },
+  'data-terrain-msa-tile-url': {
+    // SNOW-1728: the steepest ground within 40 m, pinned with the class tiles.
+    kind: 'worker-cache',
+    sample: 'https://tiles.snowdesk-data.info/terrain-msa/v1/14/8529/5800.png',
+    swClass: null,
+  },
   'data-terrain-class-tile-url': {
     // Cross-origin tiles, pinned by a download into the area's basemap
     // bucket; the weekly offline suite (tests/offline/) covers them.

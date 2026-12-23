@@ -1150,6 +1150,9 @@ def offline_page(request: HttpRequest) -> HttpResponse:
                             while ineligible), the same value the map
                             renders as ``data-terrain-class-tile-url``
                             (SNOW-1138).
+        terrain_msa_tile_url — the steepest-ground-within-40-m tile template
+                            (``settings.TERRAIN_MSA_TILE_URL``), the same
+                            value the map renders (SNOW-1728).
         dem_tile_url — the 3D map's elevation tile template
                             (``settings.MAP_3D_DEM_TILE_URL``) for a reader
                             the map shows the 3D view to, empty otherwise

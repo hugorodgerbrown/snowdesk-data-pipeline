@@ -31,7 +31,7 @@ describe('the shared fixture', () => {
 
   it('groundClass matches every case, those with no answer included', () => {
     for (const c of FIXTURE.ground) {
-      const rated = slabs.groundClass(c.zone, c.height, c.octant, c.band);
+      const rated = slabs.groundClass(c.zone, c.height, c.octant, c.band, c.steepest);
       expect(rated ? rated.cls : null, JSON.stringify(c)).toBe(c.cls);
       if (rated) expect(Math.log(rated.risk)).toBeCloseTo(c.ln_risk, 6);
     }
@@ -67,6 +67,24 @@ describe('classify', () => {
 describe('groundClass', () => {
   it('rates a band at its midpoint', () => {
     expect(slabs.groundClass(ZONE, 3160, 0, 7)).toEqual(slabs.classify(37.5, 3, 960, true));
+  });
+
+  it('rates by the steepest ground within 40 m where it is known (SNOW-1728)', () => {
+    expect(slabs.groundClass(ZONE, 3160, 0, 2, 37.5)).toEqual(slabs.classify(37.5, 3, 960, true));
+    expect(slabs.groundClass(ZONE, 3160, 0, 8, 20)).toEqual(slabs.classify(20, 3, 960, true));
+  });
+
+  it('first rises above slight at 30.0°, so the figure needs no floor', () => {
+    const top = { ...ZONE, level: 3.333 };
+    expect(slabs.groundClass(top, 4000, 0, 5, 29.5).cls).toBe('slight');
+    expect(slabs.groundClass(top, 4000, 0, 5, 30).cls).toBe('elevated');
+  });
+
+  it('falls back to the band, floor and all, without a 40 m figure', () => {
+    for (const steepest of [null, undefined, NaN, -0.5, 90.5, '40']) {
+      expect(slabs.groundClass(ZONE, 3160, 0, 7, steepest)).toEqual(slabs.groundClass(ZONE, 3160, 0, 7));
+      expect(slabs.groundClass({ ...ZONE, level: 3.333 }, 4000, 0, 5, steepest).cls).toBe('slight');
+    }
   });
 
   it('turns the distance round for a zone below its height', () => {

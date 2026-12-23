@@ -2,7 +2,7 @@
 name: map-surface
 description: Map zoom bands (REGION_SELECT_MAXZOOM), tap priority, overlay kinds, pwaMapOverlays, one bottom sheet, camera padding owner
 status: current
-last-reviewed: 2026-11-17
+last-reviewed: 2026-12-23
 ---
 
 # The map surface: zoom, taps and overlays
@@ -38,7 +38,7 @@ z  4    5    6    7    8    9   10   11   12   13   14   15 … 18
                                        route transitions 11 →
                                        pin / report focus 11 (POINT_FOCUS_ZOOM)
                                        Steep terrain drawn 11 → (DRAW_MIN_ZOOM; its tiles are 12–14, overzoomed above)
-                                       problem slopes drawn 11 → (same tiles; SLABS risk classes in CH, else the bulletin's rules)
+                                       problem slopes drawn 11 → (same tiles; SLABS risk classes in CH, by the steepest ground within 40 m, else the bulletin's rules)
    route drawn as LEGS (climb / descent) ..........|
                                                       route drawn in SLOPE CLASSES 14 → (ROUTE_SLOPE_MINZOOM)
    route cursor a DOT ..................................|  its 25 m SEGMENT 14 → (SNOW-1145)

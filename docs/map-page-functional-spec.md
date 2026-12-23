@@ -2,7 +2,7 @@
 name: map-page-functional-spec
 description: Map page / functional spec — coverage, EAWS region layers, UGC (favourites, resorts, observations, routes), basemaps
 status: current
-last-reviewed: 2026-12-03
+last-reviewed: 2026-12-23
 ---
 
 # Map page — functional specification
@@ -737,7 +737,7 @@ at every width.
 
 | Group | Row | Switch | Options |
 |-------|-----|--------|---------|
-| **Reference data** | Avalanche bulletins | Master: on while an opacity step above 0 is checked; remembers the step it was switched off at | SLF bulletins (CH), MétéoFrance (FR), ALBINA (AT, IT); Bulletin opacity (four steps); Sync with map terrain (a switch, on by default, one line; absent without `TERRAIN_CLASS_TILE_URL`) |
+| **Reference data** | Avalanche bulletins | Master: on while an opacity step above 0 is checked; remembers the step it was switched off at | SLF bulletins (CH), MétéoFrance (FR), ALBINA (AT, IT); Bulletin opacity (four steps); Sync with map terrain (a switch, on by default, one line; absent without `TERRAIN_CLASS_TILE_URL`); Rate Swiss slopes by the steepest ground (Within 40 m, the default, or At the point) and Colour ground under 30° (a switch, on by default, hidden at the point), both absent without `TERRAIN_MSA_TILE_URL` (SNOW-1728) |
 | | Steep terrain (absent without `TERRAIN_CLASS_TILE_URL`) | The terrain filter | The terrain filter's own sheet (§3.5a–b) |
 | | Weather | Yes | None |
 | | Ski touring: Tours and Summits (only with the `route_drawing` flag, signed in) | Yes, both on by default; SAC's tours, Switzerland only, drawn and tappable from z9 | None |

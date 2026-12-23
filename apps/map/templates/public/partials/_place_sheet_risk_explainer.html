@@ -10,7 +10,9 @@ painted, so it has no swatch.
 
 Context:
   risk — ``cls`` ("slight", "elevated" or "high"), ``title``, ``multiple``
-         ("About 3× average risk") and ``facts``, the four facts in words.
+         ("About 3× average risk"), ``facts``, the four facts in words, and
+         ``left_clear``, set where the reader has the map leave ground under
+         30° clear (SNOW-1728), so this slope has a class and no colour.
 {% endcomment %}
 <div
     class="space-y-2 border-t border-border px-4 py-3"
@@ -35,6 +37,11 @@ Context:
             {% include "includes/_chip.html" with text=fact variant="fact" data_testid="location-risk-fact" only %}
         {% endfor %}
     </div>
+    {% if risk.left_clear %}
+        <p class="text-sm text-text-2" data-testid="location-risk-left-clear">
+            {% translate "Not coloured on your map: colouring ground under 30° is switched off." %}
+        </p>
+    {% endif %}
     <p class="text-meta text-text-3">
         {% if risk.cls == "slight" %}
             {% translate "Accidents happen on slight ground too." %}

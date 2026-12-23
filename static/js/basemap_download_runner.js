@@ -598,7 +598,8 @@
     // SNOW-1073 the slope layer — paints from, over the same ground as the
     // basemap tiles. Derived from the BLOB, so unlike `feedUrls` they cannot
     // be resolved before the blob has loaded — hence a dep taking it as an
-    // argument.
+    // argument. SNOW-1728: the steepest-ground-within-40-m tiles come in
+    // the same list.
     //
     // Appended AFTER the grid plan's own URLs, never before: `progressGrid`
     // is given the offset at which tile URLs start, so anything inserted

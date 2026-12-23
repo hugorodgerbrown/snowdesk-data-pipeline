@@ -101,6 +101,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.db import models, transaction
 
 from apps.regions.services.track_regions import resolve_track_regions
@@ -508,9 +509,19 @@ def _write(route: models.Model, fields: dict[str, Any]) -> None:
 
 
 def _needs_walk(route: Recording) -> bool:
-    """Return whether a written route's terrain must be walked again."""
+    """Return whether a written route's terrain must be walked again.
+
+    A ``Route`` restored to a record older than the 40 m figure is walked
+    for it (SNOW-1728); a ``Trip`` never carries one.
+    """
     samples = route.slope_samples
-    return not (isinstance(samples, dict) and "heights" in samples)
+    if not isinstance(samples, dict) or "heights" not in samples:
+        return True
+    return (
+        isinstance(route, Route)
+        and bool(settings.TERRAIN_MSA_TILE_URL)
+        and "steepest" not in samples
+    )
 
 
 def edit_recording(

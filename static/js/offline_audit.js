@@ -1588,6 +1588,9 @@
    * no template. Null makes no claim, which is also what the sheet does
    * with no template.
    *
+   * SNOW-1728: followed by the steepest-ground-within-40-m tiles, which
+   * ride on the same flag, where the panel carries their template too.
+   *
    * @param {Object} record
    * @param {HTMLElement|null} panel
    * @returns {string[]|null}
@@ -1601,13 +1604,27 @@
       return null;
     }
     try {
-      return core.areaTerrainClassTileURLs(
+      var tiles = core.areaTerrainClassTileURLs(
         record,
         template,
         terrain.COVERAGE_BOUNDS,
         terrain.MIN_ZOOM,
         terrain.MAX_ZOOM,
         terrain.tileInCoverage,
+      );
+      var msa = self.pwaTerrainMsaCore;
+      var extent = self.pwaSwisstopoExtent;
+      var msaTemplate = (panel && panel.getAttribute('data-terrain-msa-tile-url')) || '';
+      if (!msaTemplate || !msa || !extent) return tiles;
+      return tiles.concat(
+        core.areaTerrainClassTileURLs(
+          record,
+          msaTemplate,
+          msa.BOUNDS,
+          msa.MIN_ZOOM,
+          msa.MAX_ZOOM,
+          core.swissTileTest(extent.EXTENT),
+        ),
       );
     } catch (_err) {
       return null;

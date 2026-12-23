@@ -382,6 +382,34 @@ class TestTerrainClassTiles:
 
 
 @pytest.mark.django_db
+class TestSteepestGroundTiles:
+    """SNOW-1728: and on its steepest-ground-within-40-m tiles."""
+
+    MSA = "https://tiles.example/msa/{z}/{x}/{y}.png"
+
+    @pytest.mark.parametrize(
+        ("class_url", "expected"),
+        [("https://tiles.example/tc/{z}/{x}/{y}.png", MSA), ("", "")],
+    )
+    def test_it_renders_the_template_only_with_the_class_tiles(
+        self, settings: Any, class_url: str, expected: str
+    ) -> None:
+        """The map's own gate: neither template without the class tiles."""
+        settings.TERRAIN_CLASS_TILE_URL = class_url
+        settings.TERRAIN_MSA_TILE_URL = self.MSA
+        html = Client().get(reverse("public:offline_page")).content.decode()
+
+        assert f'data-terrain-msa-tile-url="{expected}"' in html
+
+    def test_it_loads_what_derives_the_list(self) -> None:
+        """The tileset's bounds and the Swiss outline are both on the page."""
+        html = Client().get(reverse("public:offline_page")).content.decode()
+
+        assert "js/terrain_msa_core" in html
+        assert "js/swisstopo_extent" in html
+
+
+@pytest.mark.django_db
 class TestElevationTiles:
     """SNOW-1453: the report judges an opted-in area on its elevation tiles."""
 

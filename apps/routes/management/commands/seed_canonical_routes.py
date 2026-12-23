@@ -265,7 +265,9 @@ class Command(RegisteredCommand):
 
         """
         try:
-            samples = build_slope_samples(route.points, f"route pk={route.pk}")
+            samples = build_slope_samples(
+                route.points, f"route pk={route.pk}", steepest=True
+            )
         except Exception:  # noqa: BLE001 — broad catch intentional: one route must not abort the rest
             logger.exception(
                 "seed_canonical_routes: failed to sample route uuid=%s", route.uuid

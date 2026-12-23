@@ -43,7 +43,7 @@ groups:
       - {name: Share and follow, status: live, what: "Short share links and an RSS feed per country"}
       - {name: SLF tendency, status: planned, tickets: [SNOW-999, SNOW-1506], what: "Collect SLF's next-day tendency, then show it as a labelled outlook"}
       - {name: Explain each problem, status: planned, tickets: [SNOW-1592], what: "Link every avalanche problem to a short explainer"}
-      - {name: SLABS risk model, status: planned, tickets: [SNOW-1718], what: "Paint Swiss avalanche risk on the terrain itself"}
+      - {name: SLABS risk model, status: live, what: "Swiss slopes coloured by modelled avalanche risk, from the steepest ground within 40 m or at the point"}
 
   - name: Read the weather and snow
     question: What will the sky and the snow do?

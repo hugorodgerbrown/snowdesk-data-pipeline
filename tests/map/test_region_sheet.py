@@ -706,6 +706,11 @@ class TestProblemTerrainSwitch:
             assert ("map-legend-swatch--terrain-considerable" in key) is not modelled
         assert ("a planning starting point, not a verdict" in _text(sheet)) is modelled
         assert ("matching the aspect and elevations" in _text(sheet)) is not modelled
+        # SNOW-1728: the model colours gentle ground beside steep ground, so
+        # only the rules' sentence may say the highlight is over 30°.
+        beside = "Ground beside a steep slope is highlighted too."
+        assert (beside in _text(sheet)) is modelled
+        assert ("Highlighted terrain is over 30°" in _text(sheet)) is not modelled
 
     def test_no_switch_while_the_terrain_tiles_are_unconfigured(
         self, client: Client, settings: Any

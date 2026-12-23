@@ -413,6 +413,14 @@ describe('seeding the terrain filter’s class-tile origin (SNOW-978)', () => {
     expect(registeredOrigins()).toContain('https://tiles.example.test');
   });
 
+  // SNOW-1728: the 40 m slope tiles, wherever they are served from.
+  it('registers the 40 m slope tiles’ origin beside it', async () => {
+    const { registeredOrigins } = await boot(
+      `${TILE_ATTRS} data-terrain-msa-tile-url="https://msa.example.test/v1/{z}/{x}/{y}.png"`,
+    );
+    expect(registeredOrigins()).toContain('https://msa.example.test');
+  });
+
   it('registers no class-tile origin when the filter is not eligible', async () => {
     const { registeredOrigins } = await boot();
     expect(registeredOrigins()).not.toContain('https://tiles.example.test');

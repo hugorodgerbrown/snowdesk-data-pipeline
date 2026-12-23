@@ -318,6 +318,12 @@
       if (typeof place.altitude === 'number' && isFinite(place.altitude)) {
         query.push('alt=' + encodeURIComponent(String(Math.round(place.altitude))));
       }
+      // SNOW-1728: the class is rated by the slope the map paints by.
+      const riskSlope = window.pwaRiskSlope;
+      if (riskSlope) {
+        query.push('slope=' + (riskSlope.within40m() ? 'radius' : 'point'));
+        query.push('gentle=' + (riskSlope.gentle() ? '1' : '0'));
+      }
     }
     if (url && dateKey) query.push('d=' + encodeURIComponent(dateKey));
     return url && query.length ? url + '?' + query.join('&') : url;
@@ -844,6 +850,17 @@
     // SNOW-1395: the body says nothing about the favourites; re-reading it
     // would only turn a just-saved star back to an outline.
     if (place.kind === 'location') return;
+    if (playback.isPlaying()) {
+      pendingRefresh = true;
+      return;
+    }
+    load();
+  });
+
+  // SNOW-1728: the reader changed the slope the risk colours are rated by,
+  // which the "Your location" body explains.
+  document.addEventListener('snowdesk:risk-slope-changed', () => {
+    if (!controller.isOpen() || !place || place.kind !== 'location') return;
     if (playback.isPlaying()) {
       pendingRefresh = true;
       return;

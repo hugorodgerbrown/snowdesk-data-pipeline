@@ -762,6 +762,8 @@
       sourceCount,
       _includesTerrain(),
       downloadPinsElevation(keys),
+      // SNOW-1728: and the steepest-ground-within-40-m tiles.
+      !!terrainMsaTiles(),
     );
     const scale = core.budgetScaleForBBox(
       naturalBbox,

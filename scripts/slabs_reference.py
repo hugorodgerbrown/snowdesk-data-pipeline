@@ -96,6 +96,34 @@ def main() -> None:
         ground.append(
             {"zone": z, "height": height, "octant": octant, "band": band, **expected}
         )
+    # The steepest ground within 40 m (SNOW-1728) wins over the band, with no
+    # floor at 30°; null, or a figure that is no angle, falls back to it.
+    top = zone(3.333, [7, 0, 1], 2200, True)
+    for z, band, steepest in itertools.product(
+        [north, top], [0, 3, 5, 6, 8], [12.0, 29.5, 30.0, 34.5, 41.0, 60.0]
+    ):
+        dce = 3160 - z["elevation"]
+        ground.append(
+            {
+                "zone": z,
+                "height": 3160,
+                "octant": 0,
+                "band": band,
+                "steepest": steepest,
+                **result(risk(steepest, z["level"], dce, True)),
+            }
+        )
+    for steepest, band in itertools.product([None, -1, 90.5, "40"], [6, 8]):
+        ground.append(
+            {
+                "zone": top,
+                "height": 3160,
+                "octant": 0,
+                "band": band,
+                "steepest": steepest,
+                **result(risk(band * 5 + 2.5, 3.333, 960, True)),
+            }
+        )
     # The highest level the model is used at: the bound is inclusive.
     ground.append(
         {

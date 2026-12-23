@@ -2,7 +2,7 @@
 name: management-commands
 description: Commands — RegisteredCommand / CommandRun, fetch_*, purge_*, backfill_*, make_tours, prepare/publish_social_briefing
 status: current
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-23
 ---
 
 # Management commands
@@ -460,7 +460,7 @@ command runs on every worktree session instead.
 For each canonical file the user does not hold (matched on
 `source_filename`) it calls `create_route`, the upload path. For each of
 the user's canonical routes whose `slope_samples` is null it calls
-`build_slope_samples`, as `backfill_route_slope_samples` does; a route the
+`build_slope_samples`, with the steepest ground within 40 m (SNOW-1728), as `backfill_route_slope_samples` does; a route the
 origin cannot answer for stays null and is not a failure. A route created
 in the same run is not sampled a second time. Only canonical routes are
 touched.
@@ -1809,6 +1809,12 @@ answer and does not make the row a candidate. `cruxes` (SNOW-911) was
 once a second such key; SNOW-1066 removed route cruxes, so a record
 without it is current. `backfill_trip_slope_samples` selects on the same
 key, and will not copy a source route's record that lacks it.
+
+SNOW-1728 adds `steepest`, the steepest ground within 40 m of each segment, for
+routes only and only while `TERRAIN_MSA_TILE_URL` is set
+(`stale_route_terrain()`). A record in which one tile was unavailable has no
+such key and stays a candidate; the nightly reconcile picks it up. Run the
+command once **after** the setting is on: with it empty there is nothing to do.
 
 **Since SNOW-1398 it only enqueues**: one `backfill_route_slopes_task` (`apps/routes/services/slope_segments.py`, at `BULK_TASK_PRIORITY`; uploads keep `_worker_sample_route_slopes` at the default priority) per candidate through
 `enqueue_each` (see [`bulk-commands-enqueue-each-row`](decisions/bulk-commands-enqueue-each-row.md)),

@@ -262,9 +262,9 @@ def offline_audit_context(request: HttpRequest, *, map_3d_view: bool) -> dict[st
 
     Returns:
         Dict with ``default_basemap_key``, ``content_feeds``,
-        ``content_countries``, ``today``, ``terrain_class_tile_url`` and
-        ``dem_tile_url``: the keys ``includes/_offline_audit_host_attrs.html``
-        reads.
+        ``content_countries``, ``today``, ``terrain_class_tile_url``,
+        ``terrain_msa_tile_url`` and ``dem_tile_url``: the keys
+        ``includes/_offline_audit_host_attrs.html`` reads.
 
     """
     trips = trip_url_templates()
@@ -346,6 +346,11 @@ def offline_audit_context(request: HttpRequest, *, map_3d_view: bool) -> dict[st
         # same value off `#map`; empty while the filter is unconfigured,
         # which is the sheet's "not judged" case too.
         "terrain_class_tile_url": settings.TERRAIN_CLASS_TILE_URL,
+        # SNOW-1728: and the steepest-ground-within-40-m tiles beside them,
+        # on the map's gate: neither without the class tiles.
+        "terrain_msa_tile_url": settings.TERRAIN_MSA_TILE_URL
+        if settings.TERRAIN_CLASS_TILE_URL
+        else "",
         # SNOW-1453: the elevation tile template, on the map's own gate
         # for its 3D view (`map_3d_view` in apps/map/views.py).
         "dem_tile_url": settings.MAP_3D_DEM_TILE_URL if map_3d_view else "",

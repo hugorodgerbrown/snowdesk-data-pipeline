@@ -16,7 +16,8 @@ here. Keep it beside the colours.
 The pictures are the live map with its controls hidden, for 12 December
 2026: Mont Fort at level 3, where the risk model paints, and Davos at level
 4, where the danger colours do. Retake them when the paint changes. They
-are content, so they carry real alt text. The swatches are the paint's own
+are content, so they carry real alt text. They show both slope choices at
+their defaults (SNOW-1728). The swatches are the paint's own
 tokens at the paint's own strength; /help/ does not load map.css, so they
 cannot be the legend's.
 {% endcomment %}
@@ -24,8 +25,8 @@ cannot be the legend's.
 <div class="text-sm leading-prose text-text-2">
     <p class="mb-3" data-testid="help-bulletin-terrain-what">
         {% blocktrans trimmed %}
-            Zoom in on the Swiss mountains and the map stops colouring whole regions. It colours the steep slopes where
-            the avalanche risk is raised that day.
+            Zoom in on the Swiss mountains and the map stops colouring whole regions. It colours the slopes where the
+            avalanche risk is raised that day.
         {% endblocktrans %}
     </p>
     <div class="grid gap-4 sm:grid-cols-2 mb-5" data-testid="help-bulletin-terrain-pictures">
@@ -50,7 +51,7 @@ cannot be the legend's.
                 height="900"
                 loading="lazy"
                 class="block w-full h-auto rounded-card border border-border"
-                alt="{% trans 'The map around Mont Fort, above Verbier, zoomed in on the same day: the steep faces are crimson with burnt orange edges, and the flatter ground between them has no colour.' %}"
+                alt="{% trans 'The map around Mont Fort, above Verbier, zoomed in on the same day: the steep faces and the ground right beside them are crimson with burnt orange edges, and the flatter ground between them has no colour.' %}"
             >
             <figcaption class="mt-2">
                 <span class="block font-semibold text-text-1">{% trans "Zoomed in" %}</span>
@@ -80,6 +81,12 @@ cannot be the legend's.
             {% endblocktrans %}
         </li>
     </ul>
+    <p class="mb-3" data-testid="help-bulletin-terrain-beside">
+        {% blocktrans trimmed %}
+            Ground beside a steep slope is coloured too. The map goes by the steepest ground within 40 metres, so a flat
+            spot in a steep face still counts as steep.
+        {% endblocktrans %}
+    </p>
     <p class="mb-3" data-testid="help-bulletin-terrain-model">
         {% blocktrans trimmed %}
             The colours come from SLABS, a published risk model. It looks at how steep the slope is, how high it is,
@@ -122,8 +129,7 @@ cannot be the legend's.
     <ul class="mb-3 list-disc space-y-1 pl-5">
         <li data-testid="help-bulletin-terrain-runout">
             {% blocktrans trimmed %}
-                Where an avalanche will stop. Ground under 30 degrees is never coloured, but a slide from above can
-                reach it.
+                Where an avalanche will stop. A slide from above can run far past the coloured ground.
             {% endblocktrans %}
         </li>
         <li data-testid="help-bulletin-terrain-not-a-verdict">
@@ -142,6 +148,12 @@ cannot be the legend's.
         {% blocktrans trimmed %}
             It is on to start with. The switch is &ldquo;Sync with map terrain&rdquo;, under Avalanche bulletins in the
             layers menu. The same switch is in each Swiss region&rsquo;s panel, and either one changes the whole map.
+        {% endblocktrans %}
+    </p>
+    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-choices">
+        {% blocktrans trimmed %}
+            Two choices sit under it. You can go by the slope at the point instead of within 40 metres, or leave ground
+            under 30 degrees clear.
         {% endblocktrans %}
     </p>
 </div>

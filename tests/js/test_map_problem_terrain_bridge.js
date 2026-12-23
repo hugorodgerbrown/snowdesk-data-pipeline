@@ -55,6 +55,10 @@ const PROBLEM_TERRAIN = { date: DAY, bulletins: { b1: [] }, regions: { 'CH-4115'
 /** The day's payload the feed answers with; a case may set it before booting. */
 let dayPayload = PROBLEM_TERRAIN;
 
+/** The protocol handlers map.js registers, and the layer's last tile URL. */
+const protocols = {};
+let tileUrl = '';
+
 /** The stub camera's zoom; z12 unless a case sets it before booting. */
 let cameraZoom = 12;
 
@@ -98,7 +102,7 @@ function stubMapLibre() {
     getSource: (id) => sources.get(id) || null,
     addSource: (id) => {
       if (id === 'regions' || id === 'bulletin-terrain') {
-        sources.set(id, { setData: () => {}, setTiles: () => {} });
+        sources.set(id, { setData: () => {}, setTiles: ([url]) => { tileUrl = url; } });
       }
     },
     addLayer: (def, beforeId) => {
@@ -166,7 +170,7 @@ function stubMapLibre() {
     GeolocateControl: function () { return { on: () => {} }; },
     AttributionControl: function () { return {}; },
     MercatorCoordinate: { fromLngLat: () => ({ x: 0, y: 0 }) },
-    addProtocol: () => {},
+    addProtocol: (name, handler) => { protocols[name] = handler; },
   };
   return map;
 }
@@ -175,8 +179,9 @@ function stubMapLibre() {
  * The DOM map.js's boot reads, carrying the two rows under test.
  *
  * @param {boolean} [modes] Render the map_modes flag's attribute.
+ * @param {string} [msaUrl] The 40 m tiles' template, where it is set.
  */
-function buildFixture(modes = false) {
+function buildFixture(modes = false, msaUrl = '') {
   document.body.innerHTML = `
     <div id="map"
          data-map-modes-enabled="${modes ? 'true' : 'false'}"
@@ -187,6 +192,7 @@ function buildFixture(modes = false) {
          data-terrain-filter-eligible="true"
          data-problem-terrain-enabled="true"
          data-terrain-class-tile-url="${TILE_URL}"
+         ${msaUrl ? `data-terrain-msa-tile-url="${msaUrl}"` : ''}
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>
@@ -236,15 +242,17 @@ const settle = () => new Promise((r) => setTimeout(r, 50));
  * problem-terrain fetch land.
  *
  * @param {Object<string, string>} stored localStorage to start from.
- * @param {{modes?: boolean}} [options] `modes`: boot with the map_modes
- *   flag, in Conditions (the bare URL's mode).
+ * @param {{modes?: boolean, msaUrl?: string}} [options] `modes`: boot with
+ *   the map_modes flag, in Conditions (the bare URL's mode). `msaUrl`: with
+ *   the 40 m tiles set (SNOW-1728).
  * @returns {Promise<object>} The stub map.
  */
 async function boot(stored, options = {}) {
   localStorage.clear();
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   window.history.replaceState({}, '', `/?d=${DAY}`);
-  buildFixture(!!options.modes);
+  buildFixture(!!options.modes, options.msaUrl);
+  delete window.pwaRiskSlope;
   window.pwaDb = {
     get: vi.fn(async () => undefined),
     put: vi.fn(async () => {}),
@@ -255,6 +263,7 @@ async function boot(stored, options = {}) {
     'fetch',
     vi.fn((url) => {
       const href = String(url);
+      if (href.startsWith('https://tiles.example.invalid/')) return tileAnswer(href);
       let body = {};
       if (href.includes('regions.geojson')) {
         const country = (href.match(/[?&]country=([a-z]+)/) || [])[1];
@@ -272,6 +281,7 @@ async function boot(stored, options = {}) {
   await import('../../static/js/slope_classes_core.js');
   await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
+  await import('../../static/js/terrain_msa_core.js');
   await import('../../static/js/slabs_core.js');
   await import('../../static/js/bulletin_terrain_core.js');
   await import('../../static/js/layer_visibility_core.js');
@@ -286,6 +296,61 @@ async function boot(stored, options = {}) {
 /** Whether the day's region has its danger fill dropped for the slopes. */
 const regionPainted = (map) => !!map.getFeatureState({ source: 'regions', id: 0 }).terrain;
 const rasterVisibility = (map) => map.getLayoutProperty(RASTER, 'visibility');
+
+// ---- the tiles (SNOW-1728) ----
+
+const MSA_URL = 'https://tiles.example.invalid/terrain-msa/v1/{z}/{x}/{y}.png';
+const SLOPE_KEY = 'snowdesk.map.risk_slope';
+const GENTLE_KEY = 'snowdesk.map.risk_gentle';
+const ZONE = { level: 3, aspects: [], elevation: 2000, above: true, source: 'bulletin' };
+// Two z14 tiles inside the day's region.
+const TILE = 'bulletinterrain://14/8512/5820';
+const OTHER = 'bulletinterrain://14/8513/5820';
+
+/** What the 40 m tiles answer: a grey, a status, or 'reject'. */
+let msaOutcome = { grey: 82 };
+let msaAsked = [];
+
+/** A 256 px tile of one colour, as the canvas reads it back. */
+function solid(r, g, b) {
+  const pixels = new Uint8ClampedArray(256 * 256 * 4);
+  for (let i = 0; i < pixels.length; i += 4) pixels.set([r, g, b, 255], i);
+  return pixels;
+}
+
+/** The tile origin: every class pixel is 15–20°, north, at 3,000 m. */
+function tileAnswer(href) {
+  const png = (pixels) => Promise.resolve({ ok: true, status: 200, blob: async () => ({ pixels }) });
+  if (!href.includes('/terrain-msa/')) return png(solid(3000 >> 8, 3000 & 255, 3));
+  msaAsked.push(href);
+  if (msaOutcome === 'reject') return Promise.reject(new TypeError('network down'));
+  if (msaOutcome.status) return Promise.resolve({ ok: msaOutcome.status < 300, status: msaOutcome.status });
+  return png(solid(msaOutcome.grey, msaOutcome.grey, msaOutcome.grey));
+}
+
+/** Stand in for the canvas and the bitmaps: the pixels pass straight through. */
+function stubPixels() {
+  vi.stubGlobal('ImageData', class { constructor(data) { this.data = data; } });
+  vi.stubGlobal('createImageBitmap', async (source) => source);
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext() {
+      let drawn;
+      return {
+        drawImage: (bitmap) => { drawn = bitmap; },
+        getImageData: () => ({ data: drawn.pixels }),
+      };
+    }
+  });
+}
+
+/** Paint a tile as MapLibre would, and name what its middle pixel is. */
+async function paint(url) {
+  const { data } = await protocols.bulletinterrain({ url }, new AbortController());
+  const at = (128 * 256 + 128) * 4;
+  const rgba = [...data.data.slice(at, at + 4)];
+  const entry = self.pwaBulletinTerrainCore.PALETTE.find((p) => String(p.rgba) === String(rgba));
+  return entry && rgba[3] ? entry.id : 'clear';
+}
 
 /**
  * Count the writes to the stored switch from here on.
@@ -306,6 +371,8 @@ beforeEach(() => {
   vi.restoreAllMocks();
   cameraZoom = 12;
   dayPayload = PROBLEM_TERRAIN;
+  msaOutcome = { grey: 82 };
+  msaAsked = [];
 });
 
 afterAll(() => {
@@ -357,6 +424,86 @@ describe('the SLABS paint (SNOW-1720)', () => {
     const map = await boot({}, { bulletinTerrainCore: spied });
     expect(regionPainted(map)).toBe(true);
     expect(asked).toEqual([{ level: 3, aspects: [], elevation: 2000, above: true }]);
+  });
+});
+
+describe('the steepest ground within 40 m (SNOW-1728)', () => {
+  beforeEach(() => {
+    stubPixels();
+    dayPayload = { ...PROBLEM_TERRAIN, core_zones: { b1: ZONE } };
+  });
+
+  it('paints gentle ground beside steep, asking for each tile once', async () => {
+    await boot({}, { msaUrl: MSA_URL });
+    expect(await paint(TILE)).toBe('slabs-high');
+    expect(await paint(TILE)).toBe('slabs-high');
+    expect(msaAsked).toEqual(['https://tiles.example.invalid/terrain-msa/v1/14/8512/5820.png']);
+    await paint(OTHER);
+    expect(msaAsked).toHaveLength(2);
+  });
+
+  it('asks for nothing, and offers no choice, while the tiles are not set', async () => {
+    await boot({});
+    expect(await paint(TILE)).toBe('clear');
+    expect(msaAsked).toEqual([]);
+    expect(window.pwaRiskSlope).toBeUndefined();
+    expect(tileUrl).not.toContain('40m');
+  });
+
+  it('asks for nothing where no region is rated by the model', async () => {
+    dayPayload = PROBLEM_TERRAIN;
+    await boot({}, { msaUrl: MSA_URL });
+    await paint(TILE);
+    expect(msaAsked).toEqual([]);
+  });
+
+  it('rates by the slope under the point on a 204, and remembers it', async () => {
+    msaOutcome = { status: 204 };
+    await boot({}, { msaUrl: MSA_URL });
+    expect(await paint(TILE)).toBe('clear');
+    await paint(TILE);
+    expect(msaAsked).toHaveLength(1);
+  });
+
+  it.each([['an outage', 'reject'], ['a 503', { status: 503 }], ['a broken tile', { grey: 200 }]])(
+    'falls back the same way on %s, and asks again next time',
+    async (_what, outcome) => {
+      msaOutcome = outcome;
+      await boot({}, { msaUrl: MSA_URL });
+      expect(await paint(TILE)).toBe('clear');
+      msaOutcome = { grey: 82 };
+      expect(await paint(TILE)).toBe('slabs-high');
+      expect(msaAsked).toHaveLength(2);
+    },
+  );
+
+  it('"At the point" asks for no tile, repaints, and is remembered', async () => {
+    await boot({}, { msaUrl: MSA_URL });
+    const before = tileUrl;
+    window.pwaRiskSlope.setWithin40m(false);
+    expect(tileUrl).not.toBe(before);
+    expect(await paint(TILE)).toBe('clear');
+    expect(msaAsked).toEqual([]);
+    expect(localStorage.getItem(SLOPE_KEY)).toBe('point');
+    await boot({ [SLOPE_KEY]: 'point' }, { msaUrl: MSA_URL });
+    expect(window.pwaRiskSlope.within40m()).toBe(false);
+    window.pwaRiskSlope.setWithin40m(true);
+    expect(await paint(TILE)).toBe('slabs-high');
+  });
+
+  it('reads a value it does not know as the default', async () => {
+    await boot({ [SLOPE_KEY]: 'nearby', [GENTLE_KEY]: 'maybe' }, { msaUrl: MSA_URL });
+    expect(window.pwaRiskSlope.within40m()).toBe(true);
+    expect(window.pwaRiskSlope.gentle()).toBe(true);
+  });
+
+  it('leaves ground under 30° clear with that switched off, and repaints', async () => {
+    await boot({}, { msaUrl: MSA_URL });
+    const before = tileUrl;
+    window.pwaRiskSlope.setGentle(false);
+    expect(tileUrl).not.toBe(before);
+    expect(await paint(TILE)).toBe('clear');
+    expect(localStorage.getItem(GENTLE_KEY)).toBe('false');
   });
 });
 

@@ -514,6 +514,7 @@ beforeAll(async () => {
   await import('../../static/js/slope_classes_core.js');
   await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
+  await import('../../static/js/terrain_msa_core.js');
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   await import('../../static/js/calendar_core.js');
@@ -1090,6 +1091,59 @@ describe('elevation tiles (SNOW-1453)', () => {
     } finally {
       toggle.remove();
     }
+  });
+});
+
+// SNOW-1728: the steepest ground within 40 m rides with the class tiles.
+describe('the 40 m slope tiles in an area (SNOW-1728)', () => {
+  const MSA_TEMPLATE = 'https://terrain.example.invalid/terrain-msa/v1/{z}/{x}/{y}.png';
+  const VERBIER = { bbox: [7.0, 46.0, 7.2, 46.2], band: [10, 14], terrain: true };
+
+  beforeEach(() => {
+    terrainData(true);
+    document.getElementById('map').dataset.terrainMsaTileUrl = MSA_TEMPLATE;
+  });
+
+  afterEach(() => {
+    delete document.getElementById('map').dataset.terrainMsaTileUrl;
+  });
+
+  /** The 40 m tiles the seeded area holds: the class tiles, one for one. */
+  const expectedMsaTiles = () =>
+    expectedClassTiles().map((url) => url.replace('/terrain-class/v2/', '/terrain-msa/v1/'));
+
+  it('expects one beside every class tile, for an area with terrain data only', () => {
+    const bridge = window.pwaBasemapDownloads;
+    expect(bridge.areaTerrainClassTileUrls(VERBIER)).toEqual([
+      ...expectedClassTiles(),
+      ...expectedMsaTiles(),
+    ]);
+    expect(bridge.areaTerrainClassTileUrls({ ...VERBIER, terrain: false })).toEqual([]);
+  });
+
+  it('expects none past the Swiss border', () => {
+    // Chamonix: inside the tileset's box, outside Switzerland.
+    const urls = window.pwaBasemapDownloads.areaTerrainClassTileUrls({
+      ...VERBIER,
+      bbox: [6.84, 45.88, 6.88, 45.92],
+    });
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.some((url) => url.includes('/terrain-msa/'))).toBe(false);
+  });
+
+  it('brings an area saved before them up to date, fetching only them', async () => {
+    await seedArea({ terrain: true });
+    holdDependencies([...DEPS, ...expectedClassTiles()]);
+
+    const result = await window.pwaBasemapDownloads.syncArea(AREA_ID);
+
+    expect(result.tiles).toBe('ok');
+    expect(warmedUrls(0)).toEqual(expectedMsaTiles());
+  });
+
+  it('expects the class tiles alone with the setting empty', () => {
+    delete document.getElementById('map').dataset.terrainMsaTileUrl;
+    expect(window.pwaBasemapDownloads.areaTerrainClassTileUrls(VERBIER)).toEqual(expectedClassTiles());
   });
 });
 

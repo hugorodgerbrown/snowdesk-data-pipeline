@@ -1085,6 +1085,7 @@ def csp_defaults(
     tile_origin: str,
     *,
     terrain_class_origin: str | None = None,
+    terrain_msa_origin: str | None = None,
     dem_origin: str = "https://tiles.mapterhorn.com",
     analytics_origin: str | None = None,
     site_origin: str | None = None,
@@ -1110,6 +1111,10 @@ def csp_defaults(
         tile_origin: ``scheme://host[:port]`` of the basemap tile origin.
         terrain_class_origin: ``scheme://host[:port]`` of the terrain-class
             tile origin, or None to leave it out of the policy.
+        terrain_msa_origin: ``scheme://host[:port]`` of the "steepest ground
+            within 40 m" tiles (SNOW-1728), fetched and decoded exactly as
+            the class tiles are. None leaves it out, and one equal to
+            ``terrain_class_origin`` is not listed twice.
         dem_origin: ``scheme://host[:port]`` of the 3-D map's elevation
             tiles (SNOW-1444), derived from ``MAP_3D_DEM_TILE_URL``. It
             defaults to Mapterhorn's, the setting's own default, so the
@@ -1127,6 +1132,10 @@ def csp_defaults(
         The CSP directive name → source-list mapping.
 
     """
+    # SNOW-1728: production serves both tilesets from one host.
+    terrain_origins = list(
+        dict.fromkeys(o for o in (terrain_class_origin, terrain_msa_origin) if o)
+    )
     return {
         "default-src": ["'none'"],
         "base-uri": ["'self'"],
@@ -1153,7 +1162,7 @@ def csp_defaults(
         "img-src": [
             "'self'",
             "data:",
-            *([terrain_class_origin] if terrain_class_origin else []),
+            *terrain_origins,
             # SNOW-1260: swisstopo's ski-touring routes, a raster overlay
             # the route draw mode shows under the line being drawn.
             SWISSTOPO_WMTS_ORIGIN,
@@ -1189,7 +1198,7 @@ def csp_defaults(
             # map's protocol handler. Absent while the setting is unset.
             # Env-derived like tile_origin above, so the setting and the
             # policy cannot drift.
-            *([terrain_class_origin] if terrain_class_origin else []),
+            *terrain_origins,
             # SNOW-1260: MapLibre fetches raster tiles with fetch(), so the
             # ski-routes overlay's origin is here as well as in img-src.
             SWISSTOPO_WMTS_ORIGIN,
@@ -1288,6 +1297,17 @@ CSP_REPORT_ONLY = True
 TERRAIN_CLASS_TILE_URL = config("TERRAIN_CLASS_TILE_URL", default="")
 TERRAIN_CLASS_TILE_ORIGIN = optional_basemap_origin(TERRAIN_CLASS_TILE_URL)
 
+# SNOW-1728: the steepest ground within 40 m, Swiss PNG tiles at z12-14
+# (docs/decisions/msa40-is-a-separate-swiss-tileset.md). The SLABS risk
+# classes read it on the map (in the browser), in the location sheet and on
+# saved routes (on the server). EMPTY, the default, rates every surface by
+# the slope under the point, which is also the rollback. After setting it,
+# run ``backfill_route_slope_samples --commit`` to fill in saved routes.
+# Production:
+# https://tiles.snowdesk-data.info/terrain-msa/v1/{z}/{x}/{y}.png
+TERRAIN_MSA_TILE_URL = config("TERRAIN_MSA_TILE_URL", default="")
+TERRAIN_MSA_TILE_ORIGIN = optional_basemap_origin(TERRAIN_MSA_TILE_URL)
+
 # SNOW-1444: the 3D map's elevation tiles, an XYZ Terrarium WebP
 # template handed verbatim to the browser (static/js/map_3d_core.js's
 # createDemLoader fetches it, falling back to AWS per tile). Production
@@ -1311,6 +1331,7 @@ SITE_BASE_URL = config("SITE_BASE_URL", default="http://localhost:8000")
 CSP_DEFAULTS = csp_defaults(
     OPENFREEMAP_ORIGIN,
     terrain_class_origin=TERRAIN_CLASS_TILE_ORIGIN,
+    terrain_msa_origin=TERRAIN_MSA_TILE_ORIGIN,
     dem_origin=MAP_3D_DEM_TILE_ORIGIN,
     analytics_origin=(
         FIVEBAR_ORIGIN if FIVEBAR_DOMAIN or EXPLORER_FIVEBAR_DOMAIN else None

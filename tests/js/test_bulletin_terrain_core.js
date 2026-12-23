@@ -263,6 +263,41 @@ describe('the SLABS paint (SNOW-1720)', () => {
     expect(classify(terrain.decodeCell(0, 0, 255))).toBe(core.STATE.NODATA);
   });
 
+  describe('by the steepest ground within 40 m (SNOW-1728)', () => {
+    const paint = (one, degrees, options = {}, raw = payload) => core.indexClassifier(
+      [classifierFor(raw)], new Uint8Array([1]), { steepestAt: () => degrees, ...options },
+    )(one, 0, 0);
+    const bench = () => cell(N, 3, 3160);
+
+    it('paints gentle ground beside steep, and clears steep ground whose surroundings are gentler', () => {
+      expect(paint(bench(), 41)).toBe(core.STATE.SLABS_HIGH);
+      expect(paint(cell(N, 0, 3160), 41)).toBe(core.STATE.SLABS_HIGH);
+      expect(paint(cell(N, 6, 3160), 20)).toBe(core.STATE.NONE);
+    });
+
+    it('rates a pixel by its own slope where there is no figure', () => {
+      expect(paint(bench(), null)).toBe(core.STATE.NONE);
+      expect(paint(cell(N, 8, 3160), null)).toBe(core.STATE.SLABS_HIGH);
+      expect(paint(cell(N, 8, 3160), null, { steepestAt: null })).toBe(core.STATE.SLABS_HIGH);
+    });
+
+    it('keeps exactly level ground clear and ground with no data hatched', () => {
+      expect(paint(terrain.decodeCell(10, 0, 254), 41)).toBe(core.STATE.NONE);
+      expect(paint(terrain.decodeCell(0, 0, 255), 41)).toBe(core.STATE.NODATA);
+    });
+
+    it('leaves only ground that is itself under 30° clear with that switched off', () => {
+      expect(paint(bench(), 41, { gentle: false })).toBe(core.STATE.NONE);
+      expect(paint(cell(N, 6, 3160), 41, { gentle: false })).toBe(core.STATE.SLABS_HIGH);
+    });
+
+    it('changes nothing in a region painted by the rules', () => {
+      const rules = { ...payload, core_zones: {} };
+      expect(paint(bench(), 41, {}, rules)).toBe(core.STATE.NONE);
+      expect(paint(cell(N, 8), 20, {}, rules)).toBe(core.STATE.DESCRIBED_BASE + 3);
+    });
+  });
+
   it('paints by the rules with no zone, a malformed one, or from 4− up', () => {
     const { core_zones: _gone, ...cached } = payload;
     const samples = [cell(N, 8, 3160), cell(N, 7, 2100), cell(S, 8, 3160)];

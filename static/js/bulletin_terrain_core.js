@@ -15,7 +15,9 @@
  * TWO WAYS TO CLASS A REGION (SNOW-1720). Where the region's bulletin has a
  * core zone and its danger is under level 4 — Switzerland only — the SLABS
  * model (slabs_core.js) rates each slope: ELEVATED and HIGH ground is
- * painted, slight ground is clear. Everywhere else the bulletin's rules
+ * painted, slight ground is clear. The slope it rates is the steepest ground
+ * within 40 m where the caller has that figure (SNOW-1728, `RiskSlope`), and
+ * the pixel's own slope where not. Everywhere else the bulletin's rules
  * paint it, in the four states below. See
  * docs/decisions/swiss-problem-terrain-is-the-slabs-model.md.
  *
@@ -33,8 +35,8 @@
  * not be read as blank. Hugo found it "very distracting" over every steep
  * slope, so it paints nothing now; the help topic carries the warning that
  * clear steep ground is not safe. The state stays, so the classifier still
- * says why a pixel is clear. Ground under 30° and level ground are left
- * transparent, and so is everything outside the region. See
+ * says why a pixel is clear. By the rules, ground under 30° is left
+ * transparent, and level ground is everywhere, and so is everything outside the region. See
  * docs/decisions/the-bulletin-terrain-layer-paints-what-it-cannot-decide.md.
  *
  * OPACITY. The described colours are painted opaque here and the map's
@@ -68,7 +70,7 @@
  *   ringsBBox(rings) / tileBBox(tile) / bboxesOverlap(a, b)
  *   regionMask(rings, tile, size?) → Uint8Array | null (null: tile outside)
  *   regionIndex(masks)           → Uint8Array | null, slot k+1 = masks[k]
- *   indexClassifier(classifiers, index)
+ *   indexClassifier(classifiers, index, riskSlope?)
  *   dayHash(day)
  *   protocolTileUrl(hash) / parseProtocolUrl(url)
  */
@@ -103,6 +105,25 @@
    * @property {number} z
    * @property {number} x
    * @property {number} y
+   */
+
+  /**
+   * One region's answer for a pixel. `steepest` is the steepest ground
+   * within 40 m of it in degrees, null where that is not known; the rules'
+   * classifier does not read it.
+   *
+   * @typedef {(cell: Cell, steepest?: number|null) => number} Classify
+   */
+
+  /**
+   * How the reader has the SLABS regions rated (SNOW-1728).
+   *
+   * @typedef {object} RiskSlope
+   * @property {((pixel: number) => number|null)|null} [steepestAt] The
+   *   steepest ground within 40 m of a pixel, by its index in the tile; null
+   *   to rate every pixel by its own slope.
+   * @property {boolean} [gentle] False to leave ground that is itself under
+   *   30° clear, whatever is beside it.
    */
 
   /** @typedef {ReadonlyArray<ReadonlyArray<ReadonlyArray<number>>>} Rings */
@@ -329,15 +350,22 @@
   /**
    * Build the per-pixel classifier for a region the SLABS model rates.
    *
-   * @param {(height: number, octant: number, band: number) => ({cls: string}|null)} rate
+   * With the steepest ground within 40 m known (SNOW-1728), the model rates
+   * ground of any steepness: a bench in a steep face is coloured. Without it
+   * only ground of 30° or more is. Exactly level ground has no aspect, so it
+   * is clear either way.
+   *
+   * @param {(height: number, octant: number, band: number, steepest?: number|null) => ({cls: string}|null)} rate
    *   The zone's rater (slabs_core.js `raterFor`).
-   * @returns {(cell: Cell) => number} The PALETTE index; slight ground is NONE.
+   * @returns {Classify} The PALETTE index; slight ground is NONE.
    */
   function slabsClassifier(rate) {
-    return function classify(cell) {
+    return function classify(cell, steepest) {
       if (cell.kind === 'nodata') return STATE.NODATA;
-      if (cell.kind === 'level' || cell.band < STEEP_BAND) return STATE.NONE;
-      const rated = rate(cell.height, cell.octant, cell.band);
+      if (cell.kind === 'level') return STATE.NONE;
+      const known = steepest !== null && steepest !== undefined;
+      if (cell.band < STEEP_BAND && !known) return STATE.NONE;
+      const rated = rate(cell.height, cell.octant, cell.band, steepest);
       if (!rated || rated.cls === 'slight') return STATE.NONE;
       return rated.cls === 'high' ? STATE.SLABS_HIGH : STATE.SLABS_ELEVATED;
     };
@@ -353,7 +381,7 @@
    *
    * @param {ReadonlyArray<Rule>} rules From normaliseRules.
    * @param {Zone|null} [zone] The bulletin's core zone, from normaliseDay.
-   * @returns {(cell: Cell) => number} The PALETTE index.
+   * @returns {Classify} The PALETTE index.
    */
   function createClassifier(rules, zone) {
     const rate = SLABS.raterFor(zone);
@@ -545,15 +573,23 @@
    *
    * The shape terrain_filter_core.paintTile calls: `(cell, px, py, tile)`.
    *
-   * @param {ReadonlyArray<(cell: Cell) => number>} classifiers Slot k + 1's is classifiers[k].
+   * @param {ReadonlyArray<Classify>} classifiers Slot k + 1's is classifiers[k].
    * @param {Uint8Array} index From regionIndex, TILE_SIZE² entries.
+   * @param {RiskSlope} [riskSlope] Absent rates every pixel by its own slope.
    * @returns {(cell: Cell, px: number, py: number, tile: TileCoord) => number}
    */
-  function indexClassifier(classifiers, index) {
+  function indexClassifier(classifiers, index, riskSlope) {
     const size = Math.round(Math.sqrt(index.length));
+    const steepestAt = (riskSlope && riskSlope.steepestAt) || null;
+    const gentle = !riskSlope || riskSlope.gentle !== false;
     return function byRegion(cell, px, py, _tile) {
-      const slot = index[py * size + px];
-      return slot ? classifiers[slot - 1](cell) : STATE.NONE;
+      const pixel = py * size + px;
+      const slot = index[pixel];
+      if (!slot) return STATE.NONE;
+      // Withholding the figure from gentle ground leaves it clear, as it is
+      // where there is no figure.
+      const asks = steepestAt && (gentle || cell.band >= STEEP_BAND);
+      return classifiers[slot - 1](cell, asks ? steepestAt(pixel) : null);
     };
   }
 

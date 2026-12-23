@@ -561,6 +561,12 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
         validator=absolute_url,
         note="Terrain-filter class tile XYZ template; empty turns the filter off",
     ),
+    # SNOW-1728: an XYZ template too, read by the browser and the server.
+    SettingSpec(
+        "TERRAIN_MSA_TILE_URL",
+        validator=absolute_url,
+        note="Steepest-ground-within-40-m tile XYZ template; empty rates by the point",
+    ),
     # SNOW-917: a BASE, not a template — Django composes ``grid.json`` and
     # ``{x}/{y}.s16`` under it, so the only shape worth asserting is that it
     # is an absolute http(s) URL to concatenate onto.

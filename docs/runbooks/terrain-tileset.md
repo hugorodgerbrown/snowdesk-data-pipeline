@@ -2,7 +2,7 @@
 name: terrain-tileset
 description: Terrain tileset — 5 m EPSG:3035 Int16 grid, terrain/v1 Swiss, terrain/v2 Alps (SNOW-1505), seam blend, VM run figures, 204 rule
 status: current
-last-reviewed: 2026-11-22
+last-reviewed: 2026-12-23
 ---
 
 # Runbook — terrain elevation tileset (SNOW-908, SNOW-1505)
@@ -48,6 +48,13 @@ one model:
 | Who consumes it | The browser — the terrain filter and the slope layer | Django, server-side |
 | Answers | "paint this pixel for this filter" | "this coordinate is 2,417.25 m" |
 | Lives in | `TERRAIN_CLASS_TILE_URL`; `static/js/terrain_filter_core.js` | Served from `snowdesk-tiles`; read by `track/terrain.py` (SNOW-917) |
+
+A third tileset on the origin, `terrain-msa/v1`, holds the steepest ground
+within 40 m (MSA40), z12–14 and Switzerland only. `TERRAIN_MSA_TILE_URL` turns
+it on, and emptying it is the rollback: every surface then rates a slope by the
+ground under the point ([why](../decisions/msa40-is-a-separate-swiss-tileset.md)).
+Turn it on once `scripts/verify.sh` passes its `terrain-msa` checks, then run
+`backfill_route_slope_samples --commit` so saved routes gain the figure.
 
 ## Where the build lives
 

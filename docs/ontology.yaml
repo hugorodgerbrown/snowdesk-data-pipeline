@@ -225,6 +225,7 @@ concepts:
     rel: {rates: a slope on a TargetDay, from: [DangerLevel, core zone]}
     say: [elevated risk, high risk, planning starting point]
     not: [danger level, danger of a slope, safe, verdict]
+    rule: The slope rated is the steepest ground within 40 m of the point (MSA40) where it is known, else the SlopeStep under the point
     note: A class is not a DangerLevel. "Risk" is right only for the model's class of one slope, never for a region or a bulletin.
 
   DayRating:

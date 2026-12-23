@@ -37,7 +37,8 @@ The record written to ``Route.slope_samples``::
       "segments": [{"angle_deg": 34.2, "aspect_deg": 105.3},
                    {"unknown": "outside_coverage"}, …],    # N
       "summary":  {"sampled_m": …, "surveyed_m": …, …},    # SNOW-961
-      "heights":  [2834.6, null, …]                        # N + 1, SNOW-1043
+      "heights":  [2834.6, null, …],                       # N + 1, SNOW-1043
+      "steepest": [38.5, null, …]                          # N, SNOW-1728
     }
 
 ``heights`` pairs with ``points``: one terrain height per boundary, in
@@ -47,6 +48,12 @@ a reader falls back to the device's own elevation there. An OUTAGE during
 the height pass is different, and omits the key entirely: a missing key
 says "we could not look", which keeps the row a backfill candidate, where
 a list of nulls would say "there is no ground here" for good.
+
+``steepest`` pairs with ``segments``: the steepest ground within 40 m of
+the segment's middle, in degrees (``track.terrain_msa``), which is what the
+risk marks rate. It is written only when the caller passes the tileset's
+template, as saved routes alone do. ``null`` means the tileset has no figure
+there, and an outage omits the key, both on the ``heights`` rule.
 
 A record sampled before SNOW-1066 may also carry a ``cruxes`` list and a
 ``crux`` flag on some segments (SNOW-911). Nothing writes or reads them
@@ -107,6 +114,7 @@ a shared worker spent to reach the same "learned nothing" answer. See
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from track.geo import haversine_m
@@ -118,8 +126,12 @@ from track.terrain import (
     sample_slope,
 )
 from track.terrain_grid import TerrainGrid
+from track.terrain_msa import sample_steepest
 
 logger = logging.getLogger(__name__)
+
+# One figure, or the reason there is none.
+_Reading = tuple[float | None, TerrainUnknown | None]
 
 # How far apart the samples are taken, in metres along the track.
 #
@@ -166,7 +178,11 @@ _UNAVAILABLE_RUN_LIMIT = 3
 
 
 def build_slope_samples(
-    points: list[list[float | None]], label: str, *, grid: TerrainGrid | None
+    points: list[list[float | None]],
+    label: str,
+    *,
+    grid: TerrainGrid | None,
+    msa_template: str | None = None,
 ) -> dict[str, Any] | None:
     """Sample the terrain along a track and return the record for it.
 
@@ -191,6 +207,8 @@ def build_slope_samples(
             module carries one (SNOW-718/732).
         grid: The loaded grid definition, or None when it could not be
             loaded, which stores nothing.
+        msa_template: The MSA40 tileset's XYZ template, to add the
+            ``steepest`` key; None, or empty, reads none of it.
 
     Returns:
         The record described in the module docstring, or None when there
@@ -228,7 +246,8 @@ def build_slope_samples(
     # because the whole point is not to finish it.
     segments: list[dict[str, Any]] = []
     unavailable_run = 0
-    for longitude, latitude in _interpolate_along(points, cumulative, midpoints):
+    middles = _interpolate_along(points, cumulative, midpoints)
+    for longitude, latitude in middles:
         segment = _segment_record(sample_slope(grid, latitude, longitude))
         segments.append(segment)
         if segment.get("unknown") != TerrainUnknown.UNAVAILABLE:
@@ -281,6 +300,7 @@ def build_slope_samples(
     # outage. The tiles are the ones the walk has just read, so this is
     # mostly cache hits rather than a second pass over the origin.
     record.update(_height_record(grid, coordinates, label))
+    record.update(_steepest_record(msa_template, middles, label))
     record["summary"] = _walk_summary(boundaries, segments)
     return record
 
@@ -289,12 +309,6 @@ def _height_record(
     grid: TerrainGrid, coordinates: list[tuple[float, float]], label: str
 ) -> dict[str, Any]:
     """Return the ``heights`` key for a walked track, or no key at all.
-
-    **ONE UNAVAILABLE ANSWER VOIDS THE PASS**: a ``null`` in the list is
-    a permanent statement that the model has no ground there, and filing
-    an outage under it would keep the device's drifting elevation at
-    that boundary for good. Three in a row end the
-    pass early, on ``_UNAVAILABLE_RUN_LIMIT``'s arithmetic.
 
     Args:
         grid: The loaded grid definition.
@@ -307,37 +321,91 @@ def _height_record(
         origin could not be reached for any of them.
 
     """
-    heights: list[float | None] = []
-    unavailable_run = 0
-    complete = True
-    for longitude, latitude in coordinates:
+
+    def read(latitude: float, longitude: float) -> _Reading:
+        """Read one boundary's height."""
         answer = sample_height(grid, latitude, longitude)
-        if answer.unknown == TerrainUnknown.UNAVAILABLE:
-            complete = False
-            unavailable_run += 1
-            if unavailable_run >= _UNAVAILABLE_RUN_LIMIT:
-                logger.warning(
-                    "height sampling: %d consecutive unavailable samples, "
-                    "%s left without terrain heights",
-                    unavailable_run,
-                    label,
-                )
-                return {}
-            heights.append(None)
-            continue
-        unavailable_run = 0
-        heights.append(
-            None
-            if answer.height_m is None
-            else round(answer.height_m, _HEIGHT_PRECISION)
-        )
-    if not complete:
-        logger.warning(
-            "height sampling: an unavailable sample, %s left without terrain heights",
-            label,
-        )
+        if answer.height_m is None:
+            return None, answer.unknown
+        return round(answer.height_m, _HEIGHT_PRECISION), None
+
+    heights = _read_all(coordinates, read, "height", label)
+    return {} if heights is None else {"heights": heights}
+
+
+def _steepest_record(
+    template: str | None, midpoints: list[tuple[float, float]], label: str
+) -> dict[str, Any]:
+    """Return the ``steepest`` key for a walked track, or no key at all.
+
+    Args:
+        template: The MSA40 tileset's XYZ template; None or empty reads none.
+        midpoints: Every segment's middle, as ``(longitude, latitude)`` —
+            where its angle was sampled.
+        label: How the caller names this track in a log line.
+
+    Returns:
+        ``{"steepest": [...]}`` — one entry per segment, degrees or None —
+        when every segment was answered, else an EMPTY DICT.
+
+    """
+    if not template:
         return {}
-    return {"heights": heights}
+
+    def read(latitude: float, longitude: float) -> _Reading:
+        """Read one segment's steepest ground."""
+        answer = sample_steepest(template, latitude, longitude)
+        return answer.degrees, answer.unknown
+
+    steepest = _read_all(midpoints, read, "steepest-ground", label)
+    return {} if steepest is None else {"steepest": steepest}
+
+
+def _read_all(
+    coordinates: list[tuple[float, float]],
+    read: Callable[[float, float], _Reading],
+    what: str,
+    label: str,
+) -> list[float | None] | None:
+    """Read one figure at every coordinate, or give the pass up.
+
+    **ONE UNAVAILABLE ANSWER VOIDS THE PASS**: a ``null`` in the list is
+    a permanent statement that there is no figure there, and filing an
+    outage under it would keep the fallback at that place for good. Three
+    in a row end the pass early, on ``_UNAVAILABLE_RUN_LIMIT``'s arithmetic.
+
+    Args:
+        coordinates: Where to read, as ``(longitude, latitude)``.
+        read: Reads one place, given ``(latitude, longitude)``.
+        what: What is being read, for the log line.
+        label: How the caller names this track in a log line.
+
+    Returns:
+        One figure or None per coordinate, or None for the whole list when
+        any of them went unanswered.
+
+    """
+    figures: list[float | None] = []
+    unavailable = unavailable_run = 0
+    for longitude, latitude in coordinates:
+        figure, unknown = read(latitude, longitude)
+        figures.append(figure)
+        if unknown != TerrainUnknown.UNAVAILABLE:
+            unavailable_run = 0
+            continue
+        unavailable += 1
+        unavailable_run += 1
+        if unavailable_run >= _UNAVAILABLE_RUN_LIMIT:
+            break
+    if not unavailable:
+        return figures
+    logger.warning(
+        "%s sampling: %d unavailable sample(s), %s stored without them",
+        what,
+        unavailable,
+        label,
+    )
+    return None
 
 
 def _walk_summary(

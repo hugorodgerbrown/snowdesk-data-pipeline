@@ -15,6 +15,10 @@ grid, or with the origin unreachable, the height falls back to the device's
 own altitude reading, and the sheet names no aspect or slope: a device
 altitude says nothing about the ground around it.
 
+It reads the steepest ground within 40 m too (``track.terrain_msa``,
+SNOW-1728), the figure the map's risk colours are rated by, when the caller
+asks for it and ``TERRAIN_MSA_TILE_URL`` is set.
+
 Nothing here keeps the fix. The coordinate arrives on a GET, is read, and is
 gone with the request.
 """
@@ -30,6 +34,7 @@ from django.conf import settings
 from track.geo import OCTANTS, octant_for
 from track.terrain import sample_height, sample_slope
 from track.terrain_grid import load_grid
+from track.terrain_msa import sample_steepest
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +60,8 @@ class Ground:
             ground, off the terrain model, or with no terrain reading.
         slope_band: ``floor(slope / 5)``, or None with no terrain reading.
         source: ``GROUND_TERRAIN``, ``GROUND_DEVICE``, or None.
+        steepest_deg: The steepest ground within 40 m, in half degrees, or
+            None where it is not known or was not asked for.
 
     """
 
@@ -62,6 +69,7 @@ class Ground:
     octant: str | None
     slope_band: int | None
     source: str | None
+    steepest_deg: float | None = None
 
     @property
     def octant_index(self) -> int | None:
@@ -101,7 +109,11 @@ class Ground:
 
 
 def read_ground(
-    latitude: float, longitude: float, device_altitude: float | None = None
+    latitude: float,
+    longitude: float,
+    device_altitude: float | None = None,
+    *,
+    within_40_m: bool = True,
 ) -> Ground:
     """Read the ground under one fix.
 
@@ -113,6 +125,7 @@ def read_ground(
         longitude: The fix's longitude in degrees.
         device_altitude: The device's own altitude reading in metres, or
             None when it gave none.
+        within_40_m: Read the steepest ground within 40 m as well.
 
     Returns:
         The ground, from the terrain model where it covers the fix, else
@@ -133,6 +146,13 @@ def read_ground(
             octant=octant_for(slope.aspect_deg),
             slope_band=band,
             source=GROUND_TERRAIN,
+            steepest_deg=(
+                sample_steepest(
+                    settings.TERRAIN_MSA_TILE_URL, latitude, longitude
+                ).degrees
+                if within_40_m and settings.TERRAIN_MSA_TILE_URL
+                else None
+            ),
         )
     # The fix is a reader's position: it is never logged, only the reason.
     logger.debug("your location: no terrain height (%s)", height.unknown)

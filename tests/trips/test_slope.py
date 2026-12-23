@@ -622,6 +622,18 @@ class TestBackfillTaskUnsurveyed:
         assert trip.slope_samples is not None
         assert trip.slope_samples["summary"]["surveyed_m"] == 1112.0
 
+    def test_the_walk_never_asks_for_the_40_m_figure(self) -> None:
+        """SNOW-1728: nothing marks a trip by risk."""
+        trip = self._trip(None)
+
+        with (
+            patch(_TRIP_BUILDER, return_value=_summarised(1112.0, 1112.0)) as builder,
+            patch(_TRIP_SLOT),
+        ):
+            backfill_trip_slopes_task.call(trip.pk, 0.0, True)
+
+        assert "steepest" not in builder.call_args.kwargs
+
     def test_without_it_a_partly_unsurveyed_row_is_skipped(self) -> None:
         """The plain backfill reads a current record as current."""
         trip = self._trip(None)

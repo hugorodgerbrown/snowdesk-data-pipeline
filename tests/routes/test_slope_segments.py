@@ -63,6 +63,7 @@ from track.slope_samples import (
 )
 from track.terrain import TerrainHeight, TerrainSlope, TerrainUnknown
 from track.terrain_grid import TerrainGrid, grid_from_payload
+from track.terrain_msa import Steepest
 
 _GRID_FIXTURE = (
     Path(__file__).parent.parent / "track" / "fixtures" / "terrain" / "grid.json"
@@ -1278,3 +1279,89 @@ class TestBackfillTaskUnsurveyed:
             patch(_BACKFILL_SLOT),
         ):
             assert backfill_route_slopes_task.call(route.pk, 0.0, True) == "sampled"
+
+
+_MSA_URL = "https://tiles.example.test/msa/{z}/{x}/{y}.png"
+
+
+def _build(steepest: Any, *, asked: bool = True) -> tuple[Any, Any]:
+    """Walk the meridian track, its 40 m figures answered as given.
+
+    Args:
+        steepest: ``sample_steepest``'s ``side_effect``.
+        asked: Whether the caller asks for the figure, as a route's does.
+
+    Returns:
+        The record and the patched sampler.
+
+    """
+    with (
+        patch("apps.routes.services.slope_segments.load_grid", return_value=_grid()),
+        patch("track.slope_samples.sample_slope", return_value=_known(12.0)),
+        patch("track.slope_samples.sample_steepest", side_effect=steepest) as sampler,
+    ):
+        record = build_slope_samples(MERIDIAN_TRACK, "a track", steepest=asked)
+    return record, sampler
+
+
+class TestSteepestWithin40M:
+    """SNOW-1728: the ``steepest`` key, one figure per segment."""
+
+    @pytest.fixture(autouse=True)
+    def _tileset(self, settings: Any) -> None:
+        """Name the tileset."""
+        settings.TERRAIN_MSA_TILE_URL = _MSA_URL
+
+    def test_one_figure_per_segment_at_its_middle(self) -> None:
+        """Read where the segment's own angle was."""
+        record, sampler = _build(lambda *_: Steepest(38.5, None))
+
+        assert len(record["steepest"]) == len(record["segments"])
+        assert set(record["steepest"]) == {38.5}
+        template, latitude, longitude = sampler.call_args_list[0].args
+        assert template == _MSA_URL
+        first, second = record["points"][:2]
+        assert first[1] < latitude < second[1]
+        assert longitude == pytest.approx(first[0])
+
+    @pytest.mark.parametrize(
+        "reason", [TerrainUnknown.NO_DATA, TerrainUnknown.OUTSIDE_COVERAGE]
+    )
+    def test_no_figure_there_is_a_null(self, reason: TerrainUnknown) -> None:
+        """255 and a 204 are answers: they are stored, never asked again."""
+        answers = iter([Steepest(None, reason)])
+        record, _ = _build(lambda *_: next(answers, Steepest(30.0, None)))
+
+        assert record["steepest"][:3] == [None, 30.0, 30.0]
+
+    def test_one_outage_omits_the_key_and_keeps_the_rest(self) -> None:
+        """So the route stays a backfill candidate and keeps its slopes."""
+        answers = iter([Steepest(None, TerrainUnknown.UNAVAILABLE)])
+        record, _ = _build(lambda *_: next(answers, Steepest(30.0, None)))
+
+        assert "steepest" not in record
+        assert record["segments"][0]["angle_deg"] == 12.0
+        assert len(record["heights"]) == len(record["points"])
+        assert "summary" in record
+
+    def test_a_sustained_outage_ends_the_pass(self) -> None:
+        """Three in a row, as for the heights."""
+        record, sampler = _build(lambda *_: Steepest(None, TerrainUnknown.UNAVAILABLE))
+
+        assert "steepest" not in record
+        assert sampler.call_count == _UNAVAILABLE_RUN_LIMIT
+
+    def test_nothing_is_read_unless_asked_for(self) -> None:
+        """A trip, a SAC tour and a draft never ask."""
+        record, sampler = _build(None, asked=False)
+
+        assert "steepest" not in record
+        sampler.assert_not_called()
+
+    def test_nothing_is_read_with_the_setting_empty(self, settings: Any) -> None:
+        """The rollback, and the state every instance starts in."""
+        settings.TERRAIN_MSA_TILE_URL = ""
+        record, sampler = _build(None)
+
+        assert "steepest" not in record
+        sampler.assert_not_called()

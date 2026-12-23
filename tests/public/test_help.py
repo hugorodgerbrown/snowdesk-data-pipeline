@@ -1316,6 +1316,21 @@ class TestBulletinTerrainHelpTopic:
         assert "use it to start planning, not to decide" in topic
         assert "does not cover danger levels 4 and 5" in topic
 
+    def test_topic_says_ground_beside_steep_slopes_is_coloured(
+        self, client: Client
+    ) -> None:
+        """SNOW-1728: 30° is no longer a floor, and both choices are named."""
+        content = client.get(reverse("public:help")).content.decode()
+        start = content.index('data-testid="help-bulletin-terrain-what"')
+        end = content.index('data-testid="help-bulletin-terrain-choices"')
+        topic = _text(content[start:end])
+        assert "Ground beside a steep slope is coloured too." in topic
+        assert "within 40 metres" in topic
+        assert "never coloured" not in topic
+        choices = _text(content[end : content.index("</p>", end)])
+        assert "at the point" in choices
+        assert "under 30 degrees clear" in choices
+
     def test_topic_shows_the_paint_in_pictures(self, client: Client) -> None:
         """Zoomed out, zoomed in and a danger-colour day, each described."""
         from django.contrib.staticfiles import finders

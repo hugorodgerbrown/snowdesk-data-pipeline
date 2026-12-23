@@ -39,7 +39,7 @@ const region = (west, east, zone) => ({
  * @param {object} [options]
  * @returns {object} A routes feed Feature.
  */
-function route({ angles, aspects, heights, seams, lons, uuid = 'r-1' }) {
+function route({ angles, aspects, heights, seams, lons, steepest, uuid = 'r-1' }) {
   const n = angles.length;
   const points = (lons || Array.from({ length: n + 1 }, (_, i) => 7.1 + i / 1000)).map((lon) => [lon, 46.5]);
   const hs = heights || new Array(n + 1).fill(2600);
@@ -53,6 +53,7 @@ function route({ angles, aspects, heights, seams, lons, uuid = 'r-1' }) {
         angles,
         aspects: aspects || new Array(n).fill(0),
         seams: seams === undefined ? points.map((_p, i) => i) : seams,
+        ...(steepest === undefined ? {} : { steepest }),
       },
     },
   };
@@ -68,7 +69,12 @@ describe('classesOf', () => {
       if (c.octant === null || c.band === null || c.height === null) continue;
       const raterAt = core.regionIndex([region(7, 8, c.zone)]);
       const [cls] = core.classesOf(
-        route({ angles: [c.band * 5 + 2.5], aspects: [c.octant], heights: [c.height - 10, c.height + 10] }),
+        route({
+          angles: [c.band * 5 + 2.5],
+          aspects: [c.octant],
+          heights: [c.height - 10, c.height + 10],
+          steepest: [c.steepest ?? null],
+        }),
         raterAt,
       );
       const want = c.cls === 'elevated' || c.cls === 'high' ? c.cls : null;
@@ -86,6 +92,31 @@ describe('classesOf', () => {
     expect(core.classesOf(route({ ...steep, heights: [2600, undefined] }), at)).toEqual([null]);
     expect(core.classesOf(route({ ...steep, seams: null }), at)).toEqual([null]);
     expect(core.classesOf(route({ angles: [29.9] }), at)).toEqual([null]);
+  });
+
+  describe('the steepest ground within 40 m (SNOW-1728)', () => {
+    const bench = { angles: [12, 42, 42], steepest: [41, 20, null] };
+
+    it('rates by it, and by the segment\'s own slope where there is none', () => {
+      expect(core.classesOf(route(bench), at)).toEqual(['high', null, 'high']);
+    });
+
+    it('rates every segment by its own slope without the list, or with one that does not pair up', () => {
+      const own = [null, 'high', 'high'];
+      expect(core.classesOf(route({ ...bench, steepest: undefined }), at)).toEqual(own);
+      expect(core.classesOf(route({ ...bench, steepest: null }), at)).toEqual(own);
+      expect(core.classesOf(route({ ...bench, steepest: [41] }), at)).toEqual(own);
+    });
+
+    it('is not read when the reader rates at the point', () => {
+      expect(core.classesOf(route(bench), at, { within40m: false, gentle: true })).toEqual([null, 'high', 'high']);
+    });
+
+    it('leaves only ground that is itself under 30° unmarked with that switched off', () => {
+      const line = route({ angles: [12, 29.9, 30, 42], steepest: [41, 41, 41, 41] });
+      expect(core.classesOf(line, at)).toEqual(['high', 'high', 'high', 'high']);
+      expect(core.classesOf(line, at, { within40m: true, gentle: false })).toEqual([null, null, 'high', 'high']);
+    });
   });
 
   it('marks nothing in a region on today\'s paint: no zone, or level 4 and up', () => {

@@ -1,7 +1,8 @@
 """backfill_route_slope_samples — sample the terrain under existing routes.
 
 Backfill for SNOW-910, and for every later ticket that adds a key to the
-record — SNOW-1043's ``heights`` is the one it currently selects on.
+record — SNOW-1043's ``heights`` and SNOW-1728's ``steepest`` are the ones
+it currently selects on.
 (SNOW-911's ``cruxes`` was once a second; SNOW-1066 removed cruxes, so a
 record without that key is no longer a candidate.)
 
@@ -20,7 +21,9 @@ nothing else.
 ``slope_samples`` is null — never sampled — and rows whose record is
 missing a key a later ticket added: no ``heights`` is one sampled before
 SNOW-1043 and so drawing its profile, legs and totals off the recording
-device's drifting altimeter. A record carrying the key is current even
+device's drifting altimeter, and, while ``TERRAIN_MSA_TILE_URL`` is set, no
+``steepest`` is one whose risk marks are still rated by the slope under the
+point. Run it once after setting that URL. A record carrying the key is current even
 when the list inside holds nulls, because those are answers ("no ground
 there").
 
@@ -81,9 +84,9 @@ from apps.core.command_register import RegisteredCommand
 from apps.core.command_tasks import enqueue_each
 from apps.routes.models import Route
 from apps.routes.services.slope_segments import (
-    STALE_TERRAIN,
     UNSURVEYED_TERRAIN,
     backfill_route_slopes_task,
+    stale_route_terrain,
 )
 
 logger = logging.getLogger(__name__)
@@ -174,7 +177,9 @@ class Command(RegisteredCommand):
 
         # Slim: the task re-reads its row, so the walk needs only the pk
         # and the countdown the uuid.
-        needs_walk = STALE_TERRAIN | UNSURVEYED_TERRAIN if unsurveyed else STALE_TERRAIN
+        needs_walk = stale_route_terrain()
+        if unsurveyed:
+            needs_walk |= UNSURVEYED_TERRAIN
         candidates = Route.objects.filter(needs_walk).only("pk", "uuid")
         total = candidates.count()
 

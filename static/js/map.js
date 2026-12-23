@@ -120,6 +120,10 @@
   // settings.TERRAIN_CLASS_TILE_URL being configured. The template is
   // emitted only for an eligible page, so both have to be present.
   const TERRAIN_CLASS_TILE_URL = mapEl.dataset.terrainClassTileUrl || null;
+  // SNOW-1728: the steepest-ground-within-40-m tiles' template
+  // (settings.TERRAIN_MSA_TILE_URL), or null while it is not set, which rates
+  // every slope by itself.
+  const TERRAIN_MSA_TILE_URL = mapEl.dataset.terrainMsaTileUrl || null;
   const TERRAIN_FILTER_ELIGIBLE =
     mapEl.dataset.terrainFilterEligible === 'true' && !!TERRAIN_CLASS_TILE_URL;
   // The problem-terrain layer ("Sync with map terrain"). SNOW-1374 put it
@@ -344,6 +348,12 @@
         .concat(
           TERRAIN_FILTER_ELIGIBLE
             ? [new URL(TERRAIN_CLASS_TILE_URL, window.location.href).origin]
+            : [],
+        )
+        // SNOW-1728: and the steepest-ground-within-40-m tiles, the same way.
+        .concat(
+          TERRAIN_FILTER_ELIGIBLE && TERRAIN_MSA_TILE_URL
+            ? [new URL(TERRAIN_MSA_TILE_URL, window.location.href).origin]
             : [],
         )
         // SNOW-1460: the winter map past the border draws OpenFreeMap's
@@ -5710,7 +5720,8 @@
   };
 
   /**
-   * Decode a class-tile PNG to its raw pixels.
+   * Decode a terrain tile's PNG, the class tiles' or the 40 m figures', to
+   * its raw pixels.
    *
    * `premultiplyAlpha: 'none'` and `colorSpaceConversion: 'none'` are the
    * whole point: these bytes are numbers, not colours, and a browser that
@@ -5721,7 +5732,7 @@
    * @param {Blob} blob The PNG.
    * @returns {Promise<Uint8ClampedArray>}
    */
-  const decodeTerrainClassTile = async (blob) => {
+  const decodeTerrainTile = async (blob) => {
     const size = TERRAIN_CORE.TILE_SIZE;
     const bitmap = await createImageBitmap(blob, {
       premultiplyAlpha: 'none',
@@ -5776,7 +5787,7 @@
       return empty;
     }
     if (!response.ok) return null;
-    const pixels = await decodeTerrainClassTile(await response.blob());
+    const pixels = await decodeTerrainTile(await response.blob());
     terrainClassCache.set(key, pixels);
     return pixels;
   };
@@ -6205,6 +6216,87 @@
    * @type {?{date: string, hash: string, regions: Array<BulletinTerrainRegion>}}
    */
   let bulletinTerrainDay = null;
+
+  // ---- the slope the risk colours are rated by (SNOW-1728) ----
+  //
+  // The reader's two choices, for the map's paint, the route marks and the
+  // location sheet alike. Without the 40 m tiles there is nothing to choose:
+  // every slope is rated by itself, and no control renders.
+  const MSA_CORE = self.pwaTerrainMsaCore;
+  const RISK_SLOPE_ELIGIBLE = BULLETIN_TERRAIN_ELIGIBLE && !!TERRAIN_MSA_TILE_URL && !!MSA_CORE;
+  const terrainMsaCache = RISK_SLOPE_ELIGIBLE
+    ? TERRAIN_CORE.createTileCache(TERRAIN_CLASS_CACHE_TILES)
+    : null;
+  let riskWithin40m = readStorage(RISK_SLOPE_STORAGE_KEY) !== 'point';
+  let riskGentle = readStorage(RISK_GENTLE_STORAGE_KEY) !== 'false';
+
+  /**
+   * The two choices as they are drawn.
+   *
+   * @returns {{within40m: boolean, gentle: boolean}}
+   */
+  const riskSlopeOptions = () => ({
+    within40m: RISK_SLOPE_ELIGIBLE && riskWithin40m,
+    gentle: riskGentle,
+  });
+
+  /**
+   * A short key for what the choices paint: what joins the tiles' URL and
+   * says when the route marks are stale.
+   *
+   * @returns {string} '' while there is no choice.
+   */
+  const riskSlopeKey = () => {
+    if (!RISK_SLOPE_ELIGIBLE) return '';
+    if (!riskWithin40m) return '~point';
+    return riskGentle ? '~40m' : '~40m-steep';
+  };
+
+  /**
+   * The layer's tile template for a day and the choices.
+   *
+   * @param {?{hash: string}} day
+   * @returns {string}
+   */
+  const bulletinTerrainTileUrl = (day) =>
+    BULLETIN_TERRAIN_CORE.protocolTileUrl((day ? day.hash : 'none') + riskSlopeKey());
+
+  /**
+   * One tile of the steepest ground within 40 m, or null where there is no
+   * figure to rate by, which falls back to each pixel's own slope.
+   *
+   * A 204 is the tileset saying it has no Swiss value there, and is cached.
+   * A failed request and a broken tile are not, so the next pass over the
+   * tile tries again. An abort is re-thrown, as loadTerrainClassTile's is.
+   *
+   * @param {{z: number, x: number, y: number}} tile
+   * @param {AbortSignal} signal
+   * @returns {Promise<Uint8Array|null>} One grey a pixel (terrain_msa_core.js).
+   */
+  const loadTerrainMsaTile = async (tile, signal) => {
+    if (!MSA_CORE.tileInBounds(tile.z, tile.x, tile.y)) return null;
+    const key = `${tile.z}/${tile.x}/${tile.y}`;
+    const cached = terrainMsaCache.get(key);
+    if (cached !== undefined) return cached;
+    try {
+      const response = await fetch(
+        MSA_CORE.tileUrl(TERRAIN_MSA_TILE_URL, tile.z, tile.x, tile.y),
+        { signal, credentials: 'omit' },
+      );
+      if (response.status === 204) {
+        terrainMsaCache.set(key, null);
+        return null;
+      }
+      if (!response.ok) return null;
+      const greys = MSA_CORE.greysFrom(await decodeTerrainTile(await response.blob()));
+      if (greys) terrainMsaCache.set(key, greys);
+      return greys;
+    } catch (err) {
+      if (signal.aborted) throw err;
+      return null;
+    }
+  };
+
   let bulletinTerrainProtocolRegistered = false;
   let bulletinTerrainFetch = null;
   let bulletinTerrainDayTimer = null;
@@ -6324,11 +6416,22 @@
       });
       const index = BULLETIN_TERRAIN_CORE.regionIndex(masks);
       if (index) {
-        const pixels = await loadTerrainClassTile(tile, abortController.signal);
+        // SNOW-1728: the 40 m figures too, where a region here is rated by
+        // the model. Both requests at once; without the second the pixels
+        // are rated by their own slope.
+        const { within40m, gentle } = riskSlopeOptions();
+        const rated = within40m && hits.some((r, k) => masks[k] && r.rate);
+        const [pixels, greys] = await Promise.all([
+          loadTerrainClassTile(tile, abortController.signal),
+          rated ? loadTerrainMsaTile(tile, abortController.signal) : null,
+        ]);
         if (pixels) {
           TERRAIN_CORE.paintTile(
             pixels, out,
-            BULLETIN_TERRAIN_CORE.indexClassifier(hits.map((r) => r.classify), index),
+            BULLETIN_TERRAIN_CORE.indexClassifier(hits.map((r) => r.classify), index, {
+              steepestAt: greys ? (pixel) => MSA_CORE.degreesOf(greys[pixel]) : null,
+              gentle,
+            }),
             BULLETIN_TERRAIN_CORE.PALETTE, tile,
           );
         } else if (bulletinTerrainDay === day && map.getSource('regions')) {
@@ -6363,7 +6466,7 @@
     }
     map.addSource(BULLETIN_TERRAIN_SOURCE_ID, {
       type: 'raster',
-      tiles: [BULLETIN_TERRAIN_CORE.protocolTileUrl(bulletinTerrainDay ? bulletinTerrainDay.hash : 'none')],
+      tiles: [bulletinTerrainTileUrl(bulletinTerrainDay)],
       tileSize: TERRAIN_CORE.TILE_SIZE,
       minzoom: TERRAIN_CORE.MIN_ZOOM,
       maxzoom: TERRAIN_CORE.MAX_ZOOM,
@@ -6520,6 +6623,19 @@
   };
 
   /**
+   * Point the layer at the tiles of the day and the choices held, which
+   * repaints it where they differ from the ones drawn.
+   *
+   * @returns {void}
+   */
+  const repaintBulletinTerrain = () => {
+    const source = map.getSource(BULLETIN_TERRAIN_SOURCE_ID);
+    if (source && typeof source.setTiles === 'function') {
+      source.setTiles([bulletinTerrainTileUrl(bulletinTerrainDay)]);
+    }
+  };
+
+  /**
    * Paint another day (or none): new tiles, and the fills to match.
    *
    * @param {?{date: string, hash: string, regions: Array<BulletinTerrainRegion>}} day
@@ -6527,10 +6643,7 @@
    */
   const setBulletinTerrainDay = (day) => {
     bulletinTerrainDay = day;
-    const source = map.getSource(BULLETIN_TERRAIN_SOURCE_ID);
-    if (source && typeof source.setTiles === 'function') {
-      source.setTiles([BULLETIN_TERRAIN_CORE.protocolTileUrl(day ? day.hash : 'none')]);
-    }
+    repaintBulletinTerrain();
     syncBulletinTerrainFill();
     syncRouteRisk();
     map.triggerRepaint();
@@ -6567,8 +6680,9 @@
   let routeRiskClasses = new Map();
   let routeRiskKey = '[]';
   // What those were rated from. An edit or a refetch replaces the cache, so
-  // the same day and the same cache are the same marks.
-  let routeRiskFrom = { day: null, routes: null };
+  // the same day, the same cache and the same choice of slope are the same
+  // marks.
+  let routeRiskFrom = { day: null, routes: null, slope: '' };
 
   /**
    * Whether any saved route on the map can carry marks. A pending share has
@@ -6605,15 +6719,19 @@
     const core = self.pwaRouteRiskCore;
     if (!core) return;
     const day = routeRiskShown() ? bulletinTerrainDay : null;
-    if (routeRiskFrom.day === day && routeRiskFrom.routes === routesGeojsonCache) return;
-    routeRiskFrom = { day, routes: routesGeojsonCache };
+    const slope = riskSlopeKey();
+    if (
+      routeRiskFrom.day === day && routeRiskFrom.routes === routesGeojsonCache
+      && routeRiskFrom.slope === slope
+    ) return;
+    routeRiskFrom = { day, routes: routesGeojsonCache, slope };
     const next = new Map();
     if (day) {
       const raterAt = core.regionIndex(day.regions);
       for (const feature of routesGeojsonCache.features) {
         const uuid = feature && feature.properties && feature.properties.uuid;
         if (!uuid) continue;
-        const classes = core.classesOf(feature, raterAt);
+        const classes = core.classesOf(feature, raterAt, riskSlopeOptions());
         if (classes.some(Boolean)) next.set(String(uuid), classes);
       }
     }
@@ -6648,6 +6766,45 @@
      */
     classesFor: (uuid) => routeRiskClasses.get(String(uuid)) || [],
   });
+
+  if (RISK_SLOPE_ELIGIBLE) {
+    /**
+     * Repaint and re-rate by the choices as they now are, and tell the
+     * layers menu and the open location sheet.
+     *
+     * @returns {void}
+     */
+    const applyRiskSlope = () => {
+      repaintBulletinTerrain();
+      syncRouteRisk();
+      map.triggerRepaint();
+      document.dispatchEvent(new CustomEvent('snowdesk:risk-slope-changed'));
+    };
+
+    // The two choices' one owner (SNOW-1728). The layers menu writes them
+    // (map_basemap_picker.js); the location sheet sends them with its
+    // request (map_place_sheet.js).
+    window.pwaRiskSlope = Object.freeze({
+      /** @returns {boolean} Rated by the steepest ground within 40 m. */
+      within40m: () => riskWithin40m,
+      /** @returns {boolean} Ground that is itself under 30° is coloured. */
+      gentle: () => riskGentle,
+      /** @param {boolean} on False rates by the slope under the point. */
+      setWithin40m(on) {
+        if (riskWithin40m === !!on) return;
+        riskWithin40m = !!on;
+        writeStorage(RISK_SLOPE_STORAGE_KEY, on ? 'radius' : 'point');
+        applyRiskSlope();
+      },
+      /** @param {boolean} on */
+      setGentle(on) {
+        if (riskGentle === !!on) return;
+        riskGentle = !!on;
+        writeStorage(RISK_GENTLE_STORAGE_KEY, String(!!on));
+        applyRiskSlope();
+      },
+    });
+  }
 
   /**
    * Switching on below the layer's zoom would draw nothing, so take the

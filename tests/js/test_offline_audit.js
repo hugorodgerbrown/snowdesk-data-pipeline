@@ -849,6 +849,27 @@ describe('terrain-class tiles (SNOW-1138)', () => {
     expect(window.pwaOfflineAuditCore.areaState(present.areas[0]).status).toBe('ready');
   });
 
+  // SNOW-1728: the steepest ground within 40 m rides on the same flag.
+  it('expects the 40 m slope tiles too, where the panel carries their template', async () => {
+    await import('../../static/js/terrain_msa_core.js');
+    await import('../../static/js/swisstopo_extent.js');
+    installCachesStub({ 'snowdesk-shell-abc': [] });
+    await seedTerrainArea();
+    const root = panel(TEMPLATE);
+    root.setAttribute('data-terrain-msa-tile-url', 'https://msa.example/v1/{z}/{x}/{y}.png');
+
+    const both = await audit.collect(root);
+
+    expect(both.areas.find((a) => a.id === 'custom-t1').terrainTiles).toEqual([
+      ...expectedTiles(),
+      ...expectedTiles().map((url) => url.replace('terrain.example', 'msa.example')),
+    ]);
+
+    // Without the setting the panel carries no template, and nothing changes.
+    const without = await audit.collect(panel(TEMPLATE));
+    expect(without.areas.find((a) => a.id === 'custom-t1').terrainTiles).toEqual(expectedTiles());
+  });
+
   it('makes no claim where the page carries no template', async () => {
     installCachesStub({ 'snowdesk-shell-abc': [] });
     await seedTerrainArea();

@@ -13,6 +13,10 @@
  * route is elevated or high is not worked out here or anywhere (Hugo, 21 Dec
  * 2026; docs/decisions/legs-not-slope-classes-on-the-map.md).
  *
+ * The slope a segment is rated by is the steepest ground within 40 m of it
+ * (`slope.steepest`, SNOW-1728) where the record holds that figure and the
+ * reader has not chosen the slope under the point, else its own angle.
+ *
  * A segment is unmarked — null — on slight ground, and wherever there is no
  * answer: an unknown angle or aspect, no height, or no rated region under it,
  * which is every region outside Switzerland and every one that keeps the
@@ -23,7 +27,7 @@
  * Exports (frozen `self.pwaRouteRiskCore`):
  *
  *   regionIndex(regions)          → (lon, lat) => rater | null
- *   classesOf(feature, raterAt)   → one 'elevated' | 'high' | null per segment
+ *   classesOf(feature, raterAt, options?) → one 'elevated' | 'high' | null per segment
  *   ranges(classes)               → [{from, to, risk}], consecutive runs
  *   riskCollection(fc, classesFor) → one LineString per run,
  *                                   `{uuid, risk}`, for the map's source
@@ -37,7 +41,7 @@
   /** @typedef {'elevated'|'high'} MarkedRisk */
 
   /**
-   * @typedef {(height: *, octant: *, band: *) => ({cls: string}|null)} Rater
+   * @typedef {(height: *, octant: *, band: *, steepest?: *) => ({cls: string}|null)} Rater
    *
    * @typedef {object} RatedRegion
    * @property {number[][][]} rings Its lng/lat rings; a hole is one of them.
@@ -49,6 +53,9 @@
   /** The slope tiles' band width in degrees, and the last band's index. */
   const BAND_DEG = 5;
   const LAST_BAND = 17;
+
+  /** Ground under 30° is under this band. */
+  const STEEP_BAND = 6;
 
   /**
    * Whether a point is inside a region's rings, by the even-odd rule the
@@ -111,10 +118,14 @@
    *
    * @param {*} feature A route Feature from the routes feed.
    * @param {(lon: number, lat: number) => Rater|null} raterAt `regionIndex`'s.
+   * @param {{within40m?: boolean, gentle?: boolean}} [options] The reader's
+   *   two choices (SNOW-1728): `within40m` false rates by the slope under
+   *   the point, `gentle` false leaves ground that is itself under 30°
+   *   unmarked. Both are on by default.
    * @returns {Array<MarkedRisk|null>} One per segment; empty when the route
    *   has no usable slope record.
    */
-  function classesOf(feature, raterAt) {
+  function classesOf(feature, raterAt, options) {
     const slope = feature && feature.properties && feature.properties.slope;
     const coordinates = feature && feature.geometry && feature.geometry.coordinates;
     if (!slope || !Array.isArray(coordinates)) return [];
@@ -126,6 +137,12 @@
     // Without an aspect or a seam per segment no ground can be rated.
     if (!Array.isArray(aspects) || aspects.length !== angles.length) return unmarked;
     if (!Array.isArray(seams) || seams.length !== points.length) return unmarked;
+
+    const { within40m = true, gentle = true } = options || {};
+    // Absent on a route sampled before SNOW-1728, and on one whose figures
+    // could not all be read.
+    const steepest = within40m && Array.isArray(slope.steepest)
+      && slope.steepest.length === angles.length ? slope.steepest : null;
 
     /** @param {number} boundary */
     const heightAt = (boundary) => {
@@ -143,7 +160,10 @@
       );
       if (!rate) return null;
       const band = Math.min(LAST_BAND, Math.floor(angle / BAND_DEG));
-      const rated = rate((start + end) / 2, aspects[i], band);
+      // Its own slope alone never marks ground under 30°, so withholding the
+      // figure leaves it unmarked.
+      const asks = steepest && (gentle || band >= STEEP_BAND);
+      const rated = rate((start + end) / 2, aspects[i], band, asks ? steepest[i] : null);
       return rated && (rated.cls === 'elevated' || rated.cls === 'high') ? rated.cls : null;
     });
   }
