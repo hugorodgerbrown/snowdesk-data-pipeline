@@ -46,6 +46,7 @@ from apps.map.models import MAP_3D_TEST_OVERLAYS
 from apps.map.problem_terrain import problem_terrain_key
 from apps.observations.models import FieldObservation
 from apps.public.map_shared import (
+    intro_cards,
     map_3d_view_enabled,
     map_beyond_switzerland_contours_enabled,
     map_modes_enabled,
@@ -225,67 +226,6 @@ def _weather_deep_link(request: HttpRequest) -> dict[str, Any] | None:
         "lng": location.longitude,
         "lat": location.latitude,
     }
-
-
-# SNOW-1729: the first-launch intro's cards, in the order they swipe. Each
-# is (key, picture, Show me). The heading and line live in
-# public/partials/_map_intro.html, chosen by key, so they are translated
-# there (i18n-lint); a Show me is one of the guides the intro hands off to.
-# The pictures are 2:1 card art under static/img/intro/; the weather map's
-# is the still of its loop (weather.mp4), which the partial plays over it.
-INTRO_CARDS: tuple[tuple[str, str, str], ...] = (
-    ("bulletins", "img/intro/bulletins.webp", "region"),
-    ("forecasts", "img/intro/forecasts.webp", "resort"),
-    ("weather-map", "img/intro/weather-map.webp", ""),
-    ("terrain", "img/intro/terrain.webp", ""),
-    ("routes", "img/intro/routes.webp", "example"),
-    ("alerts", "img/intro/alerts.webp", ""),
-    ("offline", "img/intro/offline.webp", ""),
-    ("ai", "img/intro/ai.webp", ""),
-)
-
-# The waffle flag that opens the weather page (/weather/) to non-staff.
-WEATHER_PAGE_FLAG = "weather_page"
-
-
-def intro_cards(
-    request: HttpRequest, *, has_example: bool, has_popular: bool
-) -> list[dict[str, str]]:
-    """Return the intro's cards for this request (SNOW-1729).
-
-    The weather map's card is shown only to a reader who can open the
-    weather page: staff, or anyone the ``weather_page`` flag is on for
-    (apps/weather_site/views.py's gate). A Show me is dropped when its
-    guide has nothing to show: the region bulletin guide needs a popular
-    resort to open, the example route needs one set.
-
-    Args:
-        request: The incoming request.
-        has_example: Whether an example route is set (``routes:example``).
-        has_popular: Whether the resort guide has a popular resort, whose
-            region the bulletins card's Show me opens.
-
-    Returns:
-        One ``{key, image, show_me}`` dict per card, in swipe order;
-        ``show_me`` is ``""`` for none.
-
-    """
-    weather_open = bool(
-        request.user.is_authenticated and request.user.is_staff
-    ) or waffle.flag_is_active(request, WEATHER_PAGE_FLAG)
-    available = {"region": has_popular, "resort": True, "example": has_example}
-    cards = []
-    for key, image, show_me in INTRO_CARDS:
-        if key == "weather-map" and not weather_open:
-            continue
-        cards.append(
-            {
-                "key": key,
-                "image": image,
-                "show_me": show_me if show_me and available[show_me] else "",
-            }
-        )
-    return cards
 
 
 def map_page(request: HttpRequest) -> HttpResponse:

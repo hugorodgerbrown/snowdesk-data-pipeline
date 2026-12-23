@@ -5535,7 +5535,7 @@ MAP_LAYER_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
 
 # ── The first-launch intro (SNOW-1729) ──────────────────────────────────────
 #
-# The intro's cards as apps/map/views.py's intro_cards hands them over:
+# The intro's cards as apps/public/map_shared.py's intro_cards hands them over:
 # every card, each Show me available (a popular resort and an example
 # route), then the set a reader sees without the weather page.
 _INTRO_CARDS_ALL: list[dict[str, str]] = [

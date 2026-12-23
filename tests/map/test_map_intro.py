@@ -30,7 +30,7 @@ from django.test import Client, RequestFactory
 from django.urls import reverse
 from waffle.testutils import override_flag
 
-from apps.map.views import INTRO_CARDS, intro_cards
+from apps.public.map_shared import INTRO_CARDS, intro_cards
 from tests.factories import (
     MicroRegionFactory,
     ResortFactory,
