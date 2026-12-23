@@ -340,11 +340,13 @@
 
   const standalone = window.matchMedia('(display-mode: standalone)').matches
     || /** @type {any} */ (navigator).standalone === true;
-  const screenObj = window.screen || { width: 0, height: 0 };
+  const shortSide = typeof screen === 'undefined'
+    ? 0
+    : Math.min(screen.width || 0, screen.height || 0);
   const opens = core.shouldAutoOpen({
     standalone: standalone,
     coarse: window.matchMedia('(pointer: coarse)').matches,
-    shortSide: Math.min(screenObj.width || 0, screenObj.height || 0),
+    shortSide: shortSide,
     seen: readSeen(),
     params: core.ARRIVAL.search,
     hash: core.ARRIVAL.hash,
