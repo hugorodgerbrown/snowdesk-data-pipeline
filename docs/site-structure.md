@@ -2,7 +2,7 @@
 name: site-structure
 description: Public route map — two documents (bulletin, /weather/<short_id>/), the map, /resorts/ and /resorts/<slug>/; SNOW-795 redirects; partials
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-23
 ---
 
 # Snowdesk site structure
@@ -51,7 +51,7 @@ prefixes depend on this ordering — don't reorder
 
 | Route | View | Notes |
 |-------|------|-------|
-| `/` | `public.views.home` | **The homepage.** The headline, then the daily read — "Across the Alps today", what moved since yesterday per country, from `RegionDayRating` and the stored bulletin states, cached 15 minutes and absent on a day nothing is rated (SNOW-1357, `apps/public/daily_read.py`) — then four cards (conditions, route planning, weather, trips) each with a screenshot, the authority caveat and one button into `/map/`. Loads no map JavaScript. A request carrying any parameter other than attribution (`utm_*`, `ref`, …) is a map link from before the move and 301s to `/map/` with the query string intact. |
+| `/` | `public.views.home` | **The homepage.** The headline, then the daily read — "Across the Alps today", what moved since yesterday per country, from `RegionDayRating` and the stored bulletin states, cached 15 minutes and absent on a day nothing is rated (SNOW-1357, `apps/public/daily_read.py`) — then four cards (conditions, route planning, weather, trips) each with a screenshot, the authority caveat and one button into `/map/`. Loads no map JavaScript. Below 768 px it is the map's first-launch intro and nothing else — no nav, footer or other section: the eight picture cards, plain Show me links, Get started into `/map/` and a Sign in (or Account) pill (SNOW-1730, `_map_intro.html` in page mode, [why](decisions/a-first-launch-shows-what-snowdesk-does.md)); the page metadata is the same at every width. A request carrying any parameter other than attribution (`utm_*`, `ref`, …) is a map link from before the move and 301s to `/map/` with the query string intact. |
 | `/map/` | `map.views.map_page` | **The interactive map** — the app, and the manifest's `start_url`. Nothing over it on load, except the first-launch intro (`#map-intro`, SNOW-1729) on the installed app's first open on a phone or tablet; "?" → "Where to start" and `?intro` open it. CH-4115 (Martigny/Verbier) is pre-selected so the readout chip and breadcrumb are correct on first paint (SNOW-342). `?edit=resorts` / `?edit=locations` open the editors for a superuser (SNOW-74/86/724/755). |
 | `/<region_id>/` | `bulletin_detail` | Today's bulletin for a region, never redirecting away. |
 | `/<region_id>/<slug>/` | `bulletin_detail` | Slugged form, the canonical shareable URL. |

@@ -158,10 +158,13 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         "map.route.claimed",
         # SNOW-1729: the first-launch intro (static/js/map_intro.js), which
         # replaced "What's the plan?" and its `map.welcome.chosen`.
-        # `shown` carries `trigger` (auto / replay / link); `card` the
+        # `shown` carries `trigger` (auto / replay / link, or home: the
+        # phone homepage, which is the intro, SNOW-1730,
+        # static/js/home_intro.js); `card` the
         # 1-based `index` of the card snapped to and its `key`, once per
         # card per showing; `chosen` the `choice` (start / region / resort /
-        # example / close) and the `index` of the card it was made on.
+        # example / close; the homepage sends start / region / resort /
+        # example) and the `index` of the card it was made on.
         "map.intro.shown",
         "map.intro.card",
         "map.intro.chosen",

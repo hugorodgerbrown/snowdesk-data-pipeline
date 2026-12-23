@@ -144,7 +144,7 @@ groups:
   - name: Get found
     question: How do people discover Snowdesk?
     features:
-      - {name: Homepage, status: live, what: "What Snowdesk is, four cards into the map"}
+      - {name: Homepage, status: live, what: "What Snowdesk is, four cards into the map; on a phone, the app's intro alone"}
       - {name: Daily social briefing, status: live, what: "An Instagram and Facebook carousel for one resort each morning"}
       - {name: Search engines and AI, status: live, what: "Sitemaps, schema.org, llms.txt and a public MCP server"}
       - {name: Compare, status: live, what: "Snowdesk beside WhiteRisk, SnowSafe, Whympr and others"}
