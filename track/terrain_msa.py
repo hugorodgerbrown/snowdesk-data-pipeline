@@ -202,8 +202,10 @@ def decode_greys(png: bytes) -> bytes:
     header, packed = _read_chunks(png)
     if header != _IHDR:
         raise ValueError("not a 256 px 8-bit greyscale image")
-    raw = zlib.decompress(packed)
-    if len(raw) != TILE_SIZE * (TILE_SIZE + 1):
+    # Never inflate past one tile: a byte over is already the wrong size.
+    expected = TILE_SIZE * (TILE_SIZE + 1)
+    raw = zlib.decompressobj().decompress(packed, expected + 1)
+    if len(raw) != expected:
         raise ValueError(f"{len(raw)} bytes of image data")
     greys = _unfilter(raw)
     if greys.translate(None, _VALID_GREYS):

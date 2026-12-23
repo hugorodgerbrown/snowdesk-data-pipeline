@@ -350,6 +350,12 @@
             ? [new URL(TERRAIN_CLASS_TILE_URL, window.location.href).origin]
             : [],
         )
+        // SNOW-1728: and the steepest-ground-within-40-m tiles, the same way.
+        .concat(
+          TERRAIN_FILTER_ELIGIBLE && TERRAIN_MSA_TILE_URL
+            ? [new URL(TERRAIN_MSA_TILE_URL, window.location.href).origin]
+            : [],
+        )
         // SNOW-1460: the winter map past the border draws OpenFreeMap's
         // tiles through `osmclip://`, whose worker fetches them; the source
         // names only the protocol (origin "null"), so the live style cannot
