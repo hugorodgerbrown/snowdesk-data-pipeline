@@ -57,13 +57,19 @@ instance loads with its migrations, so the pull starts after them:
    reported, never a failure on its own. It counts what is stored here,
    so on a read-only run it is the coverage before the pull, and says so.
 
-One feed that cannot be read — refused, unreachable, or not served yet
-by the service's release — costs only itself: the feeds after it are
-still pulled and the run then exits non-zero naming it. Only the estate
-is fatal, since every series after it resolves its places against it.
-(An instance on ``main`` pulling from a production on an older release
-asked for ``ski-network`` before production served it, and that 404 cut
-off every day of weather after it.)
+One feed that cannot be read — refused or unreachable — costs only
+itself: the feeds after it are still pulled and the run then exits
+non-zero naming it. Only the estate is fatal, since every series after it
+resolves its places against it. (An instance on ``main`` pulling from a
+production on an older release asked for ``ski-network`` before
+production served it, and that 404 cut off every day of weather after
+it.)
+
+A feed the service answers 404 for is not served by its release yet
+(SNOW-1727): staging runs ahead of production, so each new feed did this
+until the next release. It is skipped with a warning, tallied as
+``feeds_not_served``, and does not fail the run. The estate's 404 is
+still fatal, so a wrong ``DATA_FEED_URL`` still fails.
 
 ``--feeds`` (SNOW-1703) pulls only the feeds it names, comma-separated,
 in the order above; with no ``--feeds`` every feed is pulled. A series
@@ -131,7 +137,7 @@ from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.bulletins.services.golden_week import golden_week_dates
 from apps.core.command_iteration import countdown
 from apps.core.command_register import RegisteredCommand
-from apps.data_feed.client import FeedClient, FeedError, v2_url
+from apps.data_feed.client import FeedClient, FeedError, FeedNotServed, v2_url
 from apps.data_feed.feeds import FEEDS_V2
 from apps.data_feed.services.apply import apply_bulletin, apply_weather, lookups_for
 from apps.data_feed.services.reference import (
@@ -505,6 +511,9 @@ class Command(RegisteredCommand):
         self._places: dict[str, str] = {}
         # Feeds that could not be read, each with why; the run fails on any.
         self._unread: dict[str, str] = {}
+        # SNOW-1727: feeds the service answered 404 for, not served by its
+        # release yet; each is warned of and skipped, never a failure.
+        self._not_served: dict[str, str] = {}
         # SNOW-1702: the latest complete run's hours here, and how many
         # more points the timeline needs; zero until measured.
         self._hours_coverage = (0, 0)
@@ -521,6 +530,7 @@ class Command(RegisteredCommand):
         finally:
             self._tally_all()
             self._summary()
+            self._warn_not_served()
 
         failed = sum(c[FAILED] for c in self._outcomes.values())
         if self._unread:
@@ -611,8 +621,7 @@ class Command(RegisteredCommand):
                     day_to=day_to.isoformat() if windowed and day_to else None,
                 )
             except FeedError as exc:
-                logger.error("%s: %s could not be read: %s", COMMAND_NAME, feed, exc)
-                self._unread[feed] = str(exc)
+                self._could_not_read(feed, exc, echo=False)
                 served = None
             held = self._held(
                 feed,
@@ -631,7 +640,9 @@ class Command(RegisteredCommand):
         # PARTIAL test reads the same key as on a --commit run.
         self.tally("failed", 0)
         self.tally("feeds_unread", len(self._unread))
+        self.tally("feeds_not_served", len(self._not_served))
         self._preview_table(rows)
+        self._warn_not_served()
         if self._unread:
             raise CommandError(
                 f"{COMMAND_NAME} could not read "
@@ -694,7 +705,8 @@ class Command(RegisteredCommand):
         )
         for feed, served, held in rows:
             if served is None:
-                cells = ("unread", str(held), "-")
+                state = "unserved" if feed in self._not_served else "unread"
+                cells = (state, str(held), "-")
             else:
                 cells = (str(served), str(held), f"{served - held:+d}")
             self.stdout.write(
@@ -712,9 +724,51 @@ class Command(RegisteredCommand):
         try:
             pull(feed)
         except FeedError as exc:
-            logger.error("%s: %s could not be read: %s", COMMAND_NAME, feed, exc)
+            self._could_not_read(feed, exc)
+
+    def _could_not_read(self, feed: str, exc: FeedError, *, echo: bool = True) -> None:
+        """Record a feed that could not be read, by why (SNOW-1727).
+
+        A 404 (``FeedNotServed``) is a feed the service's release does not
+        serve yet: a warning, kept apart from the failures. Anything else
+        is unread, and fails the run. The estate has always been served, so
+        its 404 is a wrong feed address: unread, on a preview too (Codex,
+        PR 2057).
+
+        Args:
+            feed: The feed's name.
+            exc: Why it could not be read.
+            echo: Also write the line to stderr (a ``--commit`` run).
+
+        """
+        if isinstance(exc, FeedNotServed) and feed not in REFERENCE_FEEDS:
+            logger.warning(
+                "%s: %s is not served by the service yet, skipped: %s",
+                COMMAND_NAME,
+                feed,
+                exc,
+            )
+            if echo:
+                self.stderr.write(
+                    self.style.WARNING(f"{feed}: not served yet, skipped: {exc}")
+                )
+            self._not_served[feed] = str(exc)
+            return
+        logger.error("%s: %s could not be read: %s", COMMAND_NAME, feed, exc)
+        if echo:
             self.stderr.write(f"{feed}: could not be read: {exc}")
-            self._unread[feed] = str(exc)
+        self._unread[feed] = str(exc)
+
+    def _warn_not_served(self) -> None:
+        """Name the feeds skipped as not served yet, if any (SNOW-1727)."""
+        if self._not_served and self._verbosity >= 1:
+            self.stdout.write(
+                self.style.WARNING(
+                    "Skipped, not served by the service yet: "
+                    + ", ".join(self._not_served)
+                    + ". A release of the service will serve them."
+                )
+            )
 
     def _pull_estate(self, client: FeedClient) -> None:
         """Pull places, passes and resorts whole, then apply their tombstones.
@@ -771,6 +825,7 @@ class Command(RegisteredCommand):
                 self.tally(f"{feed}_{outcome}", counts[outcome])
         self.tally("failed", sum(c[FAILED] for c in self._outcomes.values()))
         self.tally("feeds_unread", len(self._unread))
+        self.tally("feeds_not_served", len(self._not_served))
         rows, shortfall = self._hours_coverage
         self.tally("grid_hours_rows", rows)
         self.tally("grid_hours_shortfall", shortfall)
@@ -1145,9 +1200,7 @@ class Command(RegisteredCommand):
                 ):
                     self._apply_fronts(feed, items, runs, served)
             except FeedError as exc:
-                logger.error("%s: %s could not be read: %s", COMMAND_NAME, feed, exc)
-                self.stderr.write(f"{feed}: could not be read: {exc}")
-                self._unread[feed] = str(exc)
+                self._could_not_read(feed, exc)
                 whole = False
         if whole:
             for outcome in reconcile_fronts_from_feed(

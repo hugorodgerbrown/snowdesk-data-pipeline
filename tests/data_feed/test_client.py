@@ -13,7 +13,13 @@ from typing import Any
 import pytest
 import requests
 
-from apps.data_feed.client import FeedClient, FeedError, check_feed_url, v2_url
+from apps.data_feed.client import (
+    FeedClient,
+    FeedError,
+    FeedNotServed,
+    check_feed_url,
+    v2_url,
+)
 
 BASE = "https://prod.example/api/data/v1/"
 
@@ -175,8 +181,15 @@ class TestWalk:
     def test_a_server_error_raises(self) -> None:
         """Any other status is reported with its code."""
         session = _Session([_token()], [_Response(500, "boom")])
-        with pytest.raises(FeedError, match="500"):
+        with pytest.raises(FeedError, match="500") as raised:
             list(_client(session).pages("weather"))
+        assert not isinstance(raised.value, FeedNotServed)
+
+    def test_a_404_is_a_feed_not_served(self) -> None:
+        """SNOW-1727: a 404 is a feed the service's release does not serve."""
+        session = _Session([_token()], [_Response(404, {"error": "not_found"})])
+        with pytest.raises(FeedNotServed, match="404"):
+            list(_client(session).pages("snow-stations"))
 
     def test_network_failures_raise_feed_errors(self) -> None:
         """A connection failure on either request is a FeedError."""
