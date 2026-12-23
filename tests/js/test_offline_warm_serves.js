@@ -530,6 +530,14 @@ const MAP_DATA_URLS = {
     reader: 'pwaMapOverlayCache',
     resource: 'routes',
   },
+  'data-trip-lines-url': {
+    // SNOW-1731: every trip's line at rest, principal-scoped like routes.
+    kind: 'indexeddb',
+    sample: '/trips/lines.geojson',
+    swClass: 'network',
+    reader: 'pwaMapOverlayCache',
+    resource: 'trip_lines',
+  },
   'data-weather-url': {
     kind: 'indexeddb',
     sample: '/api/weather.geojson',

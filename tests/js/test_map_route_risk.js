@@ -11,7 +11,8 @@
  *     ones, and says so for the open profile — and the slopes' old day goes
  *     with them;
  *   - a failed fetch leaves no marks;
- *   - Conditions off holds the day, so it takes the marks off too.
+ *   - Conditions off holds the day, so it takes the marks off too;
+ *   - a route hidden at rest (planned from, SNOW-1731) has none.
  *
  * The MapLibre stub is test_map_problem_terrain_bridge.js's, keeping the data
  * of every source.
@@ -376,6 +377,13 @@ describe('a saved route\'s risk marks', () => {
     await boot();
     expect(window.pwaRiskSlope).toBeUndefined();
     expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high', 'high', null]);
+  });
+
+  it('marks no route a Planned trip was planned from, which is hidden at rest (SNOW-1731)', async () => {
+    routes = JSON.parse(JSON.stringify(ROUTES));
+    routes.features[0].properties.planned = true;
+    const map = await boot();
+    expect(marks(map)).toEqual([]);
   });
 
   it('leaves none when the day cannot be fetched', async () => {

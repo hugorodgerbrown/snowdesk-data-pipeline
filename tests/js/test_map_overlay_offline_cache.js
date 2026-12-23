@@ -101,3 +101,15 @@ describe('readOverlay (SNOW-1418)', () => {
     }
   });
 });
+
+describe('the stored trip lines (SNOW-1731)', () => {
+  it('are stamped with the reader, and another account never reads them', async () => {
+    userId = 'u-1';
+    await window.pwaMapOverlayCache.putOverlay('trip_lines', FAVOURITES);
+
+    expect(rows.get('trip_lines').principal).toBeDefined();
+    expect(await window.pwaMapOverlayCache.getOverlay('trip_lines')).toEqual(FAVOURITES);
+    userId = 'u-2';
+    expect(await window.pwaMapOverlayCache.getOverlay('trip_lines')).toBeNull();
+  });
+});

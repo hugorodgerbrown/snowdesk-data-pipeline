@@ -242,6 +242,8 @@ interface Window {
   pwaRouteLiftsCore: any;
   /** static/js/route_drawing_core.js — the route layers every map draws. */
   pwaRouteDrawingCore: any;
+  /** static/js/map_lines_core.js — every line on one map, at rest and selected (SNOW-1731). */
+  pwaMapLinesCore: any;
   /** static/js/basemap_style_core.js — which basemap a reader gets, and whether it drew anything. */
   pwaBasemapStyleCore: {
     STORAGE_KEY: string;

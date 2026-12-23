@@ -250,13 +250,14 @@ afterAll(() => {
 });
 
 describe('window.pwaRoutesOverlay', () => {
-  it('defaults OFF — nothing is drawn until the user asks', () => {
-    // Asserted before any show(), and before the beforeEach below arms the
-    // rest of the suite. Routes follow community_reports/weather rather than
-    // favourites (which defaults ON): a GPX track is visually far heavier
-    // than a pin, and a first boot should not paint every saved route.
-    expect(window.pwaRoutesOverlay.isEnabled()).toBe(false);
-    expect(window.pwaRoutesOverlay.isVisible()).toBe(false);
+  it('defaults ON — every line is on the map at first boot (SNOW-1731)', async () => {
+    // Asserted before any show(), with nothing stored. Routes used to
+    // default OFF, as community_reports/weather do; SNOW-1731 puts every
+    // line on the map by default, as favourites are. A stored OFF is still
+    // respected: test_map_routes_overlay_stored_off.js.
+    expect(window.pwaRoutesOverlay.isEnabled()).toBe(true);
+    await waitFor(() => window.pwaRoutesOverlay.isVisible());
+    expect(window.pwaRoutesOverlay.isVisible()).toBe(true);
     expect(localStorage.getItem(ROUTES_KEY)).toBe(null);
   });
 

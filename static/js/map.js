@@ -94,6 +94,10 @@
   // has to be fetchable before there is anything to fly to.
   const ROUTES_URL = mapEl.dataset.routesUrl || null;
   const ROUTES_ELIGIBLE = mapEl.dataset.routesEligible === 'true';
+  // SNOW-1731: every trip's line at rest, drawn by the routes overlay beside
+  // the routes. Emitted for a signed-in reader alone: a session holding a
+  // share has no trips.
+  const TRIP_LINES_URL = mapEl.dataset.tripLinesUrl || null;
   // SNOW-764: the shared-route popup's Save. Three values, because the
   // control has three states — post here, or send them to sign in first.
   // Templated on __TOKEN__ rather than a uuid: a pending feature carries
@@ -678,9 +682,11 @@
   // SNOW-473: this seed is re-run inside the ``styledata`` handler after a
   // basemap swap (search "SNOW-473") — keep the two blocks in sync when adding
   // an overlay key.
-  for (const key of ['weather', 'routes', 'terrain_filter', 'unsupported']) {
+  for (const key of ['weather', 'terrain_filter', 'unsupported']) {
     overlayState[key] = readBoolStorage(OVERLAY_STORAGE_KEY[key], false);
   }
+  // SNOW-1731: every line on by default; a stored "off" stays off.
+  overlayState.routes = readBoolStorage(OVERLAY_STORAGE_KEY.routes, true);
   // SNOW-1377: on unless switched off. A page without the terrain tiles has
   // no layer to draw, so it is off there.
   overlayState.problem_terrain =
@@ -1416,7 +1422,9 @@
   // order they are drawn, so the casing stays under its line and the
   // cursor over both. Every layer either route drawing adds is named
   // under one of these two prefixes (route_drawing_core.js's `prefix`).
-  const ROUTE_LAYER_PREFIXES = ['routes-', 'trip-route-'];
+  // SNOW-1731: and every trip's line at rest, 'trip-lines-', installed
+  // among the routes' own layers and lifted with them in that order.
+  const ROUTE_LAYER_PREFIXES = ['routes-', 'trip-lines-', 'trip-route-'];
   const raiseRouteLayers = () => {
     // getLayersOrder is MapLibre's own paint order; a copy, so moving a
     // layer while walking it is safe.
@@ -3066,13 +3074,116 @@
     // Any route, legged or not: the key has a row for the flat line a
     // route is drawn as before its legs, and the legend keeps to the rows
     // in view (map_legend.js, 3 Nov 2026).
+    // SNOW-1731: it keys the SELECTED line, a saved route or a trip, so
+    // it stands while any line is drawn, or a trip's own line is open.
     const features = (routesGeojsonCache && routesGeojsonCache.features) || [];
-    section.hidden = !layerPainted('routes-line') || features.length === 0;
+    const trips = (tripLinesCache && tripLinesCache.features) || [];
+    const anyLine = features.length > 0 || trips.length > 0;
+    section.hidden = !((layerPainted('routes-line') && anyLine) || !!tripRouteGeojsonCache);
   };
 
   document.addEventListener(
     'snowdesk:overlay-visibility-changed', syncRouteLegLegend,
   );
+
+  // ---- SNOW-1731: every line on one map ----
+  //
+  // The reader's trips draw at rest beside their routes, from
+  // /trips/lines.geojson: Recorded solid green, Planned dashed blue, a
+  // recorded day's lift rides thin and dashed (route_drawing_core.js
+  // `kindLineLayers`). They are part of the routes overlay, its switch and
+  // its offline cache, and sit over the routes' flat line and under the
+  // selected route's legs, so the order from the bottom is Other, Planned,
+  // Recorded. map_lines_core.js decides each layer's filter: a line at rest
+  // is flat, and only the selected one draws its detail.
+  const TRIP_LINES_SOURCE = 'trip-lines';
+  // The feed's last payload, for a basemap swap's re-install and the key.
+  let tripLinesCache = null;
+  // The trip-lines layers as installed, with their own filters and paint.
+  let tripLineLayerDefs = [];
+  // Bumped by every read, so only the latest one lands.
+  let tripLinesGeneration = 0;
+
+  /**
+   * Add the trip lines' source and layers, over the routes' flat line.
+   *
+   * Called from installRoutesLayer, which owns the overlay's install and
+   * its re-install after a basemap swap; idempotent on the source.
+   *
+   * @returns {void}
+   */
+  const installTripLines = () => {
+    const drawing = self.pwaRouteDrawingCore;
+    const lines = self.pwaMapLinesCore;
+    if (!drawing || !lines || typeof drawing.kindLineLayers !== 'function') return;
+    if (map.getSource(TRIP_LINES_SOURCE)) return;
+    map.addSource(TRIP_LINES_SOURCE, {
+      type: 'geojson',
+      data: lines.tripLinesData(tripLinesCache),
+    });
+    const defs = drawing.kindLineLayers({
+      prefix: TRIP_LINES_SOURCE,
+      source: TRIP_LINES_SOURCE,
+      visible: overlayState.routes,
+    });
+    // Under the selected route's legs, over every route's flat line.
+    const before = map.getLayer('routes-leg-casing') ? 'routes-leg-casing' : undefined;
+    for (const layer of defs) map.addLayer(layer, before);
+    tripLineLayerDefs = defs.map((layer) => ({
+      id: layer.id, type: layer.type, filter: layer.filter, paint: { ...(layer.paint || {}) },
+    }));
+  };
+
+  /**
+   * Read every trip's line and draw it, or the copy kept offline.
+   *
+   * Write-through to the offline overlay cache, principal-scoped as the
+   * routes are, so the lines draw offline; a trip's sheet opens offline
+   * only where its own route.geojson is held.
+   *
+   * @returns {Promise<boolean>} Whether a payload was applied.
+   */
+  const loadTripLines = async () => {
+    if (!TRIP_LINES_URL) return false;
+    const generation = ++tripLinesGeneration;
+    let data = await fetch(TRIP_LINES_URL, { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    if (data && Array.isArray(data.features)) {
+      window.pwaMapOverlayCache?.putOverlay('trip_lines', data);
+    } else {
+      data = (await window.pwaMapOverlayCache?.getOverlay('trip_lines')) || null;
+    }
+    if (!data || generation !== tripLinesGeneration) return false;
+    tripLinesCache = data;
+    const lines = self.pwaMapLinesCore;
+    if (lines) map.getSource(TRIP_LINES_SOURCE)?.setData(lines.tripLinesData(data));
+    syncLineKey();
+    syncRouteLegLegend();
+    return true;
+  };
+
+  /**
+   * Show the map's line key while a line is drawn, and each of its items
+   * while a line of that kind is (public/partials/_map_line_key.html).
+   *
+   * @returns {void}
+   */
+  const syncLineKey = () => {
+    const key = document.getElementById('map-line-key');
+    const lines = self.pwaMapLinesCore;
+    if (!key || !lines) return;
+    const kinds = lines.kindsDrawn(routesGeojsonCache, tripLinesCache);
+    let any = false;
+    key.querySelectorAll('[data-line-key-item]').forEach((item) => {
+      const on = !!kinds[item.getAttribute('data-line-key-item')];
+      item.hidden = !on;
+      any = any || on;
+    });
+    key.hidden = !any || !layerPainted('routes-line');
+  };
+
+  document.addEventListener('snowdesk:overlay-visibility-changed', syncLineKey);
 
   /**
    * The payload the `routes` source is given (SNOW-1017).
@@ -3132,11 +3243,40 @@
    * @returns {void}
    */
   const paintRouteSelection = () => {
+    applyLineFilters();
     const drawing = self.pwaRouteDrawingCore;
     if (!map || !drawing || typeof drawing.selectionPaint !== 'function') return;
     if (typeof map.setPaintProperty !== 'function') return;
     for (const [id, property, value] of drawing.selectionPaint(routeLayerDefs, selectedRoute)) {
       if (map.getLayer(id)) map.setPaintProperty(id, property, value);
+    }
+    // SNOW-1731: every line is one kind of object, so a trip's line at rest
+    // fades with the routes while any line is selected (design rule 8).
+    // The selected trip's own line is filtered out of these layers.
+    for (const [id, property, value] of drawing.selectionPaint(
+      tripLineLayerDefs, selectedRoute ? {} : null,
+    )) {
+      if (map.getLayer(id)) map.setPaintProperty(id, property, value);
+    }
+  };
+
+  /**
+   * Filter every line layer for the selection (SNOW-1731): a line at rest
+   * is flat, the selected route alone draws its legs, slope classes and
+   * marks, a route a Planned trip was planned from stays off at rest, and
+   * the selected trip's line at rest gives way to its own layers.
+   *
+   * @returns {void}
+   */
+  const applyLineFilters = () => {
+    const lines = self.pwaMapLinesCore;
+    if (!map || !lines || typeof map.setFilter !== 'function') return;
+    for (const [id, filter] of lines.routeFilters(routeLayerDefs, 'routes', selectedRoute)) {
+      if (map.getLayer(id)) map.setFilter(id, filter);
+    }
+    const tripUuid = openTrip && openTrip.uuid ? openTrip.uuid : null;
+    for (const [id, filter] of lines.tripLineFilters(tripLineLayerDefs, tripUuid)) {
+      if (map.getLayer(id)) map.setFilter(id, filter);
     }
   };
 
@@ -4018,6 +4158,9 @@
     map.addSource(ROUTE_RISK_SOURCE_ID, { type: 'geojson', data: routeRiskFor(geojson) });
     const lineLayerDefs = drawing.lineLayers(drawingOptions);
     for (const layer of lineLayerDefs) map.addLayer(layer);
+    // SNOW-1731: every trip's line at rest, between the routes' flat line
+    // and the selected route's legs.
+    installTripLines();
     // SNOW-1019: the route cursor on the map — the cursor index as a dot
     // on the open route's line. Its own source, filled from module state
     // by paintRouteCursor, so a basemap re-install repaints the current
@@ -4055,13 +4198,18 @@
     const markLayerDefs = drawing.markLayers(drawingOptions);
     for (const layer of markLayerDefs) map.addLayer(layer);
     // A copy of each paint: what the map is handed is the map's to change.
+    // SNOW-1731: and each layer's own filter, which the selection adds to.
     routeLayerDefs = lineLayerDefs.concat(markLayerDefs).map(
-      (layer) => ({ id: layer.id, type: layer.type, paint: { ...(layer.paint || {}) } }),
+      (layer) => ({
+        id: layer.id, type: layer.type, filter: layer.filter, paint: { ...(layer.paint || {}) },
+      }),
     );
     refreshRouteRisk();
     // A basemap swap re-installs these with their own opacities: the
-    // selection is painted over them again.
+    // selection is painted over them again (and, SNOW-1731, the filters
+    // that keep a line at rest flat).
     paintRouteSelection();
+    syncLineKey();
     // The lines were just added on top of everything, so lift the pin
     // layers back over them — a favourite star or a report pin sitting on
     // a route must stay visible and stay tappable (MARKER_EXCLUSION_LAYERS
@@ -4097,6 +4245,13 @@
   // SNOW-1213: the trip line's layers a tap can land on — the shared
   // drawing's line layers under the trip's prefix. A tap on any of them
   // opens the route panel for the trip, read-only.
+  // SNOW-1731: every trip's line at rest (installTripLines). A tap on one
+  // opens that trip's sheet.
+  const TRIP_LINES_TAP_LAYERS = Object.freeze([
+    'trip-lines-recorded',
+    'trip-lines-planned',
+    'trip-lines-lift',
+  ]);
   const TRIP_ROUTE_TAP_LAYERS = Object.freeze([
     'trip-route-line',
     'trip-route-leg-climb',
@@ -4521,11 +4676,14 @@
   //
   // "View on the map" shows a trip on its own day: the date row moves to
   // it (a day with no data included, in the date row's usual no-data
-  // state), and losing the trip's selection moves it back.
+  // state), and losing the trip's selection moves it back. A tap on the
+  // trip's line at rest, or its row in Saved → Routes, opens it without
+  // moving the day (SNOW-1731).
   //
-  // `openTrip` is the trip on the panel now, or null: `savedUuid` names
-  // the viewer's own route saved from it (SNOW-1568), which the map
-  // selects in the routes overlay instead of drawing the trip's line.
+  // `openTrip` is the trip on the panel now, or null: `uuid` is the trip's
+  // own (null for a link-holder), whose line at rest gives way to its
+  // drawn layers. SNOW-1731 dropped SNOW-1579's `savedUuid`: the trip's own
+  // line is always the one selected, never a route saved from it.
   let openTrip = null;
   // The day the map showed before the FIRST trip was opened: `date` is its
   // `?d=`, or null when the address bar named no day (a bare URL, today).
@@ -4535,13 +4693,8 @@
   // True while showTripRoute swaps one trip for the next: the close of the
   // first trip's panel is not the reader leaving the trip.
   let tripReplacing = false;
-  // The routes-overlay load a saved-route trip is waiting on, or null:
-  // `listener` is bound to the map's `sourcedata`; `fallback` draws the
-  // trip's own line when the load fails.
-  let tripSavedRouteWait = null;
-  // The boot handler's openers, set once they exist (it declares them):
-  // `trip` opens the trip's panel (activateTripRoute), `route` selects a
-  // routes-overlay Feature and frames it (activateRoute).
+  // The boot handler's opener, set once it exists (it declares it):
+  // `trip` opens the trip's panel (activateTripRoute).
   let tripSheetOpeners = null;
 
   /**
@@ -4559,47 +4712,14 @@
   };
 
   /**
-   * Whether the panel still shows the trip being viewed: its own line, or
-   * the saved route selected for it.
+   * Whether the panel still shows the trip being viewed: its own line.
    *
    * @returns {boolean}
    */
   const tripStillSelected = () => {
     const identity = boundRouteIdentity;
     if (!openTrip || !identity) return false;
-    if (openTrip.savedUuid) {
-      return identity.trip !== true && identity.tour !== true
-        && identity.uuid === openTrip.savedUuid;
-    }
     return identity.trip === true;
-  };
-
-  /**
-   * Stop waiting for the routes overlay a saved-route trip asked for.
-   *
-   * @returns {?function(): void} The wait's fallback, or null when nothing
-   *   was waiting.
-   */
-  const dropTripSavedRouteWait = () => {
-    const wait = tripSavedRouteWait;
-    if (!wait) return null;
-    tripSavedRouteWait = null;
-    map.off('sourcedata', wait.listener);
-    return wait.fallback;
-  };
-
-  /**
-   * The routes overlay failed to load: draw the waiting trip's own line.
-   *
-   * Called by the routes load's failure branch (`_loadOverlay`), beside
-   * the route-share deep link's release, because no `sourcedata` will
-   * ever come.
-   *
-   * @returns {void}
-   */
-  const releaseTripSavedRouteWait = () => {
-    const fallback = dropTripSavedRouteWait();
-    if (fallback) fallback();
   };
 
   /**
@@ -4627,23 +4747,21 @@
    * The reader has left the trip (SNOW-1579): its panel closed, or another
    * route or object took its place.
    *
-   * An unsaved trip's line comes off the map, with the collection a
-   * basemap swap would draw it again from. A saved route stays drawn: it
-   * is the reader's own, in the routes overlay. Either way the date row
-   * goes back to the day before the first trip.
+   * The trip's drawn line comes off the map, with the collection a
+   * basemap swap would draw it again from, and its line at rest comes
+   * back in its flat look (SNOW-1731). The date row goes back to the day
+   * before the first trip, when opening one moved it.
    *
    * @returns {void}
    */
   const clearTripRoute = () => {
     if (!openTrip) return;
-    const saved = !!openTrip.savedUuid;
     openTrip = null;
-    dropTripSavedRouteWait();
-    if (!saved) {
-      removeTripRouteLayers();
-      tripRouteGeojsonCache = null;
-      tripRouteFetchUrl = null;
-    }
+    removeTripRouteLayers();
+    tripRouteGeojsonCache = null;
+    tripRouteFetchUrl = null;
+    applyLineFilters();
+    syncRouteLegLegend();
     restoreTripDay();
   };
 
@@ -4678,66 +4796,24 @@
   });
 
   /**
-   * Draw the trip's own line and open its panel, framed as a route is.
+   * Draw the trip's own line and open its panel, framed as a route is
+   * unless the reader tapped a line already in view (SNOW-1731).
    *
    * @param {Object} collection The trips endpoint's FeatureCollection.
    * @param {Object} route Its route Feature.
    * @param {string} url Where it was read from (refreshTripRoute).
+   * @param {boolean} frame Whether to frame the line.
    * @returns {void}
    */
-  const drawTripLine = (collection, route, url) => {
-    if (openTrip) openTrip.savedUuid = null;
+  const drawTripLine = (collection, route, url, frame) => {
     installTripRouteLayers(collection);
     tripRouteFetchUrl = url;
+    // SNOW-1731: its line at rest gives way to the layers just drawn.
+    applyLineFilters();
+    syncRouteLegLegend();
     // Opened first: the fit measures the panel it has to clear.
     if (tripSheetOpeners) tripSheetOpeners.trip();
-    frameRouteLine(parseRouteProperty(route.properties.bounds));
-  };
-
-  /**
-   * Select the viewer's own route saved from the trip, as a tap on it in
-   * the routes overlay would, and frame it as an arrival is.
-   *
-   * The overlay is switched on if it is off (`showPanelOverlay`, as the
-   * route-share arrival does), and the selection waits for its first load
-   * when the route is not in the cache yet. A route the overlay does not
-   * hold, or an overlay that cannot load, falls back to the trip's line.
-   *
-   * @param {string} uuid The saved route's uuid.
-   * @param {number} generation showTripRoute's, so a later trip wins.
-   * @param {function(): void} fallback Draws the trip's own line.
-   * @returns {void}
-   */
-  const selectSavedTripRoute = (uuid, generation, fallback) => {
-    const find = () => ((routesGeojsonCache && routesGeojsonCache.features) || []).find(
-      (f) => f && f.properties && f.properties.uuid === uuid,
-    ) || null;
-    const select = () => {
-      if (generation !== tripShowGeneration || !openTrip) return;
-      const feature = find();
-      if (!feature || !tripSheetOpeners) {
-        fallback();
-        return;
-      }
-      tripSheetOpeners.route(feature);
-    };
-    if (!overlayState.routes) showPanelOverlay('routes');
-    if (find() || overlayLoaded.routes) {
-      select();
-      return;
-    }
-    const listener = (e) => {
-      if (e.sourceId !== 'routes' || !map.isSourceLoaded('routes')) return;
-      dropTripSavedRouteWait();
-      select();
-    };
-    tripSavedRouteWait = {
-      listener,
-      fallback: () => {
-        if (generation === tripShowGeneration && openTrip) fallback();
-      },
-    };
-    map.on('sourcedata', listener);
+    if (frame) frameRouteLine(parseRouteProperty(route.properties.bounds));
   };
 
   /**
@@ -4751,25 +4827,29 @@
    * opens (map.js's activateTripRoute), with its menu, its Trip notes and
    * Open the trip. One object sheet at a time (interaction principle 7).
    *
-   * DRAWN LIKE A SELECTED ROUTE (SNOW-1579). With no saved route the line
-   * is the trip's own layers, lit as a selection (selectRoute via
-   * activateTripRoute). With the viewer's own saved route
-   * (`saved_route_uuid`) the map selects that route in the routes overlay
-   * instead and draws no trip layers.
+   * DRAWN LIKE A SELECTED ROUTE (SNOW-1579). The line is the trip's own
+   * layers, lit as a selection (selectRoute via activateTripRoute), and
+   * its line at rest is filtered out meanwhile. SNOW-1731 dropped the
+   * substitution of the viewer's saved route (`saved_route_uuid`): the
+   * trip's own line is always the one selected.
    *
-   * ON THE TRIP'S DAY (SNOW-1579). `trip_date` is committed to the date
-   * row silently, so it is not written to `?d=`, whether or not the map
-   * has data for it. The first trip opened records the day before it
-   * (`tripDayRecord`), which losing the trip restores.
+   * ON THE TRIP'S DAY (SNOW-1579), unless `moveDate` is false: a tap on the
+   * trip's line or its row in Saved → Routes leaves the day where it is
+   * (SNOW-1731). `trip_date` is committed to the date row silently, so it
+   * is not written to `?d=`, whether or not the map has data for it. The
+   * first trip opened records the day before it (`tripDayRecord`), which
+   * losing the trip restores.
    *
-   * FRAMED AS A ROUTE IS (frameRouteLine): clear of the search pill, the
-   * map's controls and the open panel.
+   * FRAMED AS A ROUTE IS (frameRouteLine), unless `frame` is false: clear
+   * of the search pill, the map's controls and the open panel.
    *
    * @param {string} url The trip's geojson endpoint.
+   * @param {{moveDate?: boolean, frame?: boolean}} [options] Both true by
+   *   default, as `?trip=` and Trips → View on the map want them.
    * @returns {Promise<boolean>} False when the trip could not be read;
    *   true when it was drawn, or when a later request superseded it.
    */
-  const showTripRoute = async (url) => {
+  const showTripRoute = async (url, { moveDate = true, frame = true } = {}) => {
     // Only the latest request may draw: on a slow connection an earlier
     // trip's answer (a second pick from Saved, or a ?trip= arrival still
     // loading) must not land over the one picked last.
@@ -4791,7 +4871,6 @@
     );
     if (!route) return false;
     const props = route.properties;
-    const savedUuid = props.saved_route_uuid ? String(props.saved_route_uuid) : null;
 
     tripReplacing = true;
     try {
@@ -4801,18 +4880,15 @@
         && ((routeCursorTarget && routeCursorTarget.trip) || tripStillSelected())) {
         rail.close();
       }
-      dropTripSavedRouteWait();
       removeTripRouteLayers();
       tripRouteGeojsonCache = null;
       tripRouteFetchUrl = null;
-      if (!tripDayRecord) tripDayRecord = { date: readUrlDateParam() };
-      openTrip = { savedUuid: savedUuid };
-      if (typeof props.trip_date === 'string' && DATE_KEY_RE.test(props.trip_date)) {
+      openTrip = { uuid: props.trip_uuid ? String(props.trip_uuid) : null };
+      if (moveDate && typeof props.trip_date === 'string' && DATE_KEY_RE.test(props.trip_date)) {
+        if (!tripDayRecord) tripDayRecord = { date: readUrlDateParam() };
         scrubTo(props.trip_date, { silent: true });
       }
-      const drawLine = () => drawTripLine(collection, route, url);
-      if (savedUuid && ROUTES_ELIGIBLE) selectSavedTripRoute(savedUuid, generation, drawLine);
-      else drawLine();
+      drawTripLine(collection, route, url, frame);
     } finally {
       tripReplacing = false;
     }
@@ -6693,8 +6769,22 @@
   const routeRiskShown = () =>
     PROBLEM_TERRAIN_ENABLED && !modeSuppressed('problem_terrain')
     && ((routesGeojsonCache && routesGeojsonCache.features) || []).some(
-      (f) => f && f.properties && f.properties.uuid && f.properties.slope,
+      (f) => f && f.properties && f.properties.uuid && f.properties.slope
+        && !routeHiddenAtRest(f),
     );
+
+  /**
+   * Whether a saved route is kept off the map at rest (SNOW-1731): one of
+   * the reader's Planned trips was planned from it, and draws its own line.
+   * It carries no risk marks either.
+   *
+   * @param {?object} feature A routes Feature.
+   * @returns {boolean}
+   */
+  const routeHiddenAtRest = (feature) => {
+    const core = self.pwaMapLinesCore;
+    return !!(core && core.hiddenAtRest(feature));
+  };
 
   /**
    * The marked stretches for a routes payload, from the classes last rated.
@@ -6705,7 +6795,10 @@
   const routeRiskFor = (geojson) => {
     const core = self.pwaRouteRiskCore;
     if (!core) return { type: 'FeatureCollection', features: [] };
-    return core.riskCollection(geojson, (uuid) => routeRiskClasses.get(uuid) || []);
+    // SNOW-1731: a route hidden at rest is drawn by its trip, unmarked.
+    const lines = self.pwaMapLinesCore;
+    const drawn = lines ? lines.restCollection(geojson) : geojson;
+    return core.riskCollection(drawn, (uuid) => routeRiskClasses.get(uuid) || []);
   };
 
   /**
@@ -6730,7 +6823,7 @@
       const raterAt = core.regionIndex(day.regions);
       for (const feature of routesGeojsonCache.features) {
         const uuid = feature && feature.properties && feature.properties.uuid;
-        if (!uuid) continue;
+        if (!uuid || routeHiddenAtRest(feature)) continue;
         const classes = core.classesOf(feature, raterAt, riskSlopeOptions());
         if (classes.some(Boolean)) next.set(String(uuid), classes);
       }
@@ -7952,6 +8045,9 @@
       // the switch only exists in the DOM for an eligible user, but guard
       // the fetch too in case this is ever reached some other way.
       if (!ROUTES_ELIGIBLE || !ROUTES_URL) return;
+      // SNOW-1731: the trips' lines, read beside the routes and drawn into
+      // the layers installRoutesLayer adds. Not awaited: it lands on its own.
+      loadTripLines();
       const data = await fetch(ROUTES_URL).then(r => r.json()).catch(() => null);
       if (data) {
         // Write-through, like favourites: a route never expires (it is the
@@ -7974,9 +8070,6 @@
           // here rather than leaving it to run on every source event for the
           // rest of the session.
           dropRouteShareSourceDataListener();
-          // SNOW-1579: and a trip waiting on its saved route draws its own
-          // line instead.
-          releaseTripSavedRouteWait();
           return;
         } else {
           installRoutesLayer(cached);
@@ -9235,6 +9328,8 @@
           // SNOW-1077: the same reason, for the zoom control's route-slopes
           // tick — the first route landing turns its gate on.
           document.dispatchEvent(new CustomEvent('snowdesk:zoom-gates-changed'));
+          // SNOW-1731: and the key, which names the kinds drawn.
+          syncLineKey();
         }
         return true;
       })
@@ -9514,6 +9609,17 @@
       }
     }
   });
+  // SNOW-1731: a trip renamed, deleted, given a recording or added to
+  // another (static/js/trips_panel.js's snowdesk:trips-changed, or a GPX
+  // uploaded from its sheet): its line may change kind or go, and the route
+  // it was planned from may come back. Both feeds are read again.
+  const refreshLines = () => {
+    if (!overlayLoaded.routes) return;
+    loadTripLines();
+    refreshPanelOverlay('routes');
+  };
+  document.addEventListener('snowdesk:trips-changed', refreshLines);
+  document.addEventListener('trip-line-changed', refreshLines);
   /**
    * Re-read the routes drawn offline from the mutation queue and redraw
    * the routes source with them (SNOW-1262). Only those still waiting: a
@@ -10841,9 +10947,9 @@
       restoreOverlay('weather');
     }
 
-    // SNOW-687: restore the routes overlay if the user had it enabled in a
-    // prior session. Off by default (like community reports, unlike
-    // favourites), so this only fires for a returning user who opted in.
+    // SNOW-687: restore the routes overlay. On by default since SNOW-1731
+    // (every line on one map), so this fires for every eligible reader who
+    // has not switched it off.
     if (ROUTES_ELIGIBLE && overlayState.routes) {
       restoreOverlay('routes');
     }
@@ -11424,6 +11530,9 @@
       'routes-leg-descent',
       'routes-slope-line',
       'routes-slope-unknown',
+      // SNOW-1731: every trip's line at rest, drawn over the routes' flat
+      // line, so ahead of it here.
+      ...TRIP_LINES_TAP_LAYERS,
       'routes-line',
       // SNOW-1213: the trip an arrival drew, under the routes: a saved
       // route over it is the one with actions.
@@ -11449,6 +11558,7 @@
 
     /** The exclusion layers that are lines rather than points (SNOW-764). */
     const ROUTE_LINE_LAYERS = [
+      ...TRIP_LINES_TAP_LAYERS,
       'routes-line',
       'routes-leg-climb',
       'routes-leg-descent',
@@ -12669,6 +12779,16 @@
           break;
         }
         default:
+          // SNOW-1731: a trip's line at rest opens the trip's own sheet,
+          // where the reader is: no date move, no framing.
+          if (TRIP_LINES_TAP_LAYERS.includes(feature.layer.id)) {
+            const uuid = feature.properties && feature.properties.trip_uuid;
+            if (uuid && window.pwaTripOpener) {
+              window.pwaTripOpener.open(String(uuid), { moveDate: false, frame: false })
+                .catch(() => {});
+            }
+            break;
+          }
           // SNOW-1278: the open tour, the same way.
           if (TOUR_ROUTE_TAP_LAYERS.includes(feature.layer.id)) {
             if (tapOpenRoute(feature, point)) break;
@@ -12696,6 +12816,27 @@
     // false (a Resume past the zoom step keeps the reader's close-up).
     // Returns false when the routes layer does not hold it (yet).
     window.pwaRouteOpener = Object.freeze({
+      /**
+       * Open a route's sheet by its uuid, or a pending row's token
+       * (SNOW-1731: a press on its row in Saved → Routes). Lit as a tap
+       * lights it, and framed unless `frame` is false.
+       *
+       * @param {string} id The route's uuid, or a pending share's token.
+       * @param {{frame?: boolean}} [options]
+       * @returns {boolean} False when the routes layer does not hold it.
+       */
+      open: (id, { frame = true } = {}) => {
+        const key = String(id || '');
+        if (!key) return false;
+        const feature = ((routesGeojsonCache && routesGeojsonCache.features) || []).find(
+          (f) => f && f.properties
+            && (f.properties.uuid === key || (!f.properties.uuid && f.properties.token === key)),
+        );
+        if (!feature) return false;
+        if (!overlayState.routes) showPanelOverlay('routes');
+        activateRoute(feature, { frame });
+        return true;
+      },
       openShare: (token, { frame = true } = {}) => {
         const feature = ((routesGeojsonCache && routesGeojsonCache.features) || []).find(
           (f) => f && f.properties && f.properties.token === token,
@@ -12762,25 +12903,27 @@
     // map is transient. Published here, with the arrival, because the
     // style has to be ready for the source it adds.
     //
-    // SNOW-1579: showTripRoute opens the trip's panel itself, or selects
-    // the viewer's saved route, through these two, which are declared in
-    // this handler while it is declared at IIFE level.
+    // SNOW-1579: showTripRoute opens the trip's panel itself through this,
+    // which is declared in this handler while it is declared at IIFE level.
     tripSheetOpeners = Object.freeze({
       trip: activateTripRoute,
-      route: (feature) => activateRoute(feature, { frame: true }),
     });
     window.pwaTripOpener = Object.freeze({
       /**
        * @param {string} uuid The trip's uuid.
+       * @param {{moveDate?: boolean, frame?: boolean}} [options] SNOW-1731:
+       *   a tap on the trip's line or its row in Saved → Routes passes
+       *   `moveDate: false`, leaving the day where it is; a tap passes
+       *   `frame: false` too. Both true by default.
        * @returns {Promise<boolean>} Whether the trip was drawn.
        */
-      open: (uuid) => {
+      open: (uuid, options) => {
         const core = self.pwaTripDeepLinkCore;
         const link = core ? core.read('?trip=' + encodeURIComponent(String(uuid || ''))) : null;
         const url = link ? core.endpointFor(link, TRIP_ROUTE_URL_TEMPLATES) : null;
         if (!url) return Promise.resolve(false);
         // Its panel, as a tap on its line opens it.
-        return showTripRoute(url);
+        return showTripRoute(url, options || {});
       },
     });
 
@@ -14020,9 +14163,10 @@
       // downloadedOverlayVisible instead, which this handler must not touch
       // — a basemap swap must not silently close the downloads overlay out
       // from under an open "Manage downloads" sheet.
-      for (const key of ['weather', 'routes', 'terrain_filter', 'unsupported']) {
+      for (const key of ['weather', 'terrain_filter', 'unsupported']) {
         overlayState[key] = readBoolStorage(OVERLAY_STORAGE_KEY[key], false);
       }
+      overlayState.routes = readBoolStorage(OVERLAY_STORAGE_KEY.routes, true);
       overlayState.problem_terrain =
         PROBLEM_TERRAIN_ENABLED && readBoolStorage(OVERLAY_STORAGE_KEY.problem_terrain, true);
       overlayState.community_reports = readBoolStorage(OVERLAY_STORAGE_KEY.community_reports, true);

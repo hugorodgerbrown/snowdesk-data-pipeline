@@ -234,10 +234,15 @@ export function announce(detail) {
  *
  * @param {{showRoutes?: boolean}} [options] `showRoutes` enables the routes
  *   overlay before the suite runs; leave it off to test an unloaded one.
+ *   Routes default ON since SNOW-1731, so without it the boot stores the
+ *   switch OFF, as a user who turned it off would.
  * @returns {Promise<object>} The MapLibre stub, for tests that poke sources.
  */
 export async function boot(options) {
   localStorage.clear();
+  if (!(options && options.showRoutes)) {
+    localStorage.setItem('snowdesk.map.overlay.routes', 'false');
+  }
   stubCanvas2D();
   buildFixture();
   // The offline overlay cache map.js falls back to when a fetch rejects.
