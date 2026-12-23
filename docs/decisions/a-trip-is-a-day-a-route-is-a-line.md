@@ -1,6 +1,6 @@
 ---
 name: a-trip-is-a-day-a-route-is-a-line
-description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened; trip page, planned_duration; trip_date date row; no trips cap
+description: Trip vs Route — skied_on_trip, no route time; derived has_happened; trip page; trip_date row; no trips cap; Save to my routes retired
 status: current
 last-reviewed: 2026-12-23
 ---
@@ -24,12 +24,12 @@ a day, about when. "Plan", "tour", "Planned", "Recorded", "Tracks" and
   nearest the middle of the track within `NAMING_RADIUS_KM`, else the first
   region it crosses, else "Trip", then the day: "Verbier · Fri 13 Mar".
   Never the file's name.
-- **Save to my routes keeps a recorded line as a route.**
-  `save_recorded_route` (`apps/trips/services/routes.py`) copies the trip's
+- **Save to my routes kept a recorded line as a route.** Retired by
+  SNOW-1738; see the last section. `save_recorded_route` copied the trip's
   points with their times stripped, no timing, no ends and no GPX
-  provenance, through `write_route_copy`, so the routes cap holds. It is
-  the organiser's, offered whenever `Trip.started_at` is set, with no date
-  or state gate, and idempotent through the link.
+  provenance, through `write_route_copy`, so the routes cap held. It was
+  the organiser's, offered whenever `Trip.started_at` was set, with no
+  date or state gate, and idempotent through the link.
 - **The link is `Route.skied_on_trip`**, a nullable one-to-one with
   `SET_NULL` (`related_name="saved_route"`). It is not `Trip.route`, which
   means "planned from". Each side keeps its own copy of the line, so
@@ -66,7 +66,8 @@ says nothing a reader recognises, and the place and day say everything.
 
 **Because a line worth keeping is a route.** A recorded day is the best
 line a reader has for that place, and "do it again" wants it among their
-routes, without the times of that one day.
+routes, without the times of that one day. (SNOW-1731 put every trip's
+line in Routes itself, which is why SNOW-1738 retired the copy.)
 
 **Because two words are enough.** "Plan" and "tour" split one thing, a
 trip, by whether it had happened, which the date already says; "tour" also
@@ -148,7 +149,8 @@ plan again, as intended; `0010` dropped `closed_at`.
 cards and rows, and a row's name in Saved › Trips. Under the title the
 action row holds the organiser's Add trip notes (Edit trip notes once there
 are some), Add observation and Upload GPX, then Share and a "…" with
-Rename, Plan again, Save to my routes (a recorded trip) and Delete. A
+Rename, Plan again, Save to my routes (a recorded trip; retired by
+SNOW-1738) and Delete. A
 participant has Add observation and a "…" with Plan again. Nothing is
 gated on the day.
 
@@ -250,3 +252,30 @@ as do the upload and file size limits.
 stay unpaginated: the count per user is small, a handful of trips a
 season. If that stops being true, pagination is the change to make, not
 a cap.
+
+## Save to my routes is retired (SNOW-1738)
+
+**Retired 23 Dec 2026.** Save to my routes is gone from the upload's "Trip
+saved!" card, the trip page's "…" menu and the Saved › Trips row's "…"
+menu, with "Route saved", its endpoint (`trips:save_recorded_route`) and
+`save_recorded_route`. The older SNOW-824 Save route on a trip
+(`trips:save_route`, `trips:save_route_shared`, `save_trip_route`), which
+had no rendered control since SNOW-848, went too, and with them
+`apps/trips/services/routes.py`. The removed URLs answer 404.
+
+**Why.** Hugo, 23 Dec 2026: every line is already in Routes, so Save to my
+routes only made a duplicate. Since SNOW-1731 Saved › Routes lists every
+line the reader has, a recorded trip's under Recorded, and the map draws
+it ([every-line-is-on-the-map.md](every-line-is-on-the-map.md)); a copy
+put the same line in the list twice and spent a slot of the routes cap.
+
+**What stays.** `Route.skied_on_trip` stays, with no migration: the copies
+made before keep the "Route · Skied …" eyebrow and the "Skied on" / "The
+route" links between them and their trip, `attach_recording` still moves
+the link onto the trip a recording joins, `replace_trip_line` still clears
+it and deleting the trip still nulls it. Those copies list under Other in
+Saved › Routes, as any route not drawn from a plan does. Save to my routes
+on an SAC ski tour, saving a shared route link or a shared track, and Plan
+again are other paths and are unchanged.
+
+The rest of this record holds.

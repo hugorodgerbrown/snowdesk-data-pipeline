@@ -2,7 +2,7 @@
 name: site-structure
 description: Public route map — two documents (bulletin, /weather/<short_id>/), the map, /resorts/ and /resorts/<slug>/; SNOW-795 redirects; partials
 status: current
-last-reviewed: 2026-12-06
+last-reviewed: 2026-12-23
 ---
 
 # Snowdesk site structure
@@ -124,13 +124,15 @@ guarded by `require_htmx` (a plain HTTP request gets a 400 — invariant 4 in
   account-page variants); the surface that reaches these is open to every
   visitor and its contents to every signed-in one
   ([`docs/map-and-api.md`](map-and-api.md))
-- `/trips/partials/…` — create, edit, delete, join, leave, save-route
-  (SNOW-819). Join and save-route are addressed by share TOKEN and leave by uuid: holding a live link
-  is the whole access rule for joining, and a non-participant must never be
-  handed the uuid. **`join` and `leave` are "Join this trip" and "Leave
-  this trip" to a reader**, as the endpoint names say (SNOW-848 had
-  called them Save and Remove; Join came back on 29 Nov 2026), and `save-route` no longer has a rendering caller: a
-  trip is saved whole. The trip PAGES
+- `/trips/partials/…` — create, edit, delete, join, leave (SNOW-819) and
+  attach-recording (Add to, SNOW-1568). Join is addressed by share TOKEN
+  and leave by uuid: holding a live link is the whole access rule for
+  joining, and a non-participant must never be handed the uuid. **`join`
+  and `leave` are "Join this trip" and "Leave this trip" to a reader**, as
+  the endpoint names say (SNOW-848 had called them Save and Remove; Join
+  came back on 29 Nov 2026). A trip is saved whole: SNOW-1738 deleted
+  `save-route`, its share-token twin and `save-recorded-route` (Save to my
+  routes), which now 404. The trip PAGES
   sit outside this prefix because they are navigations, and so do
   `/trips/<uuid>/share/` and `/trips/<uuid>/track-share/`, which answer
   JSON to a plain `fetch()` for the native share sheet (SNOW-1584 removed
