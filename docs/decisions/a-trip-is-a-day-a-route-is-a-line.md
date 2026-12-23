@@ -2,7 +2,7 @@
 name: a-trip-is-a-day-a-route-is-a-line
 description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; trip page, planned_duration; trip_date date row
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-23
 ---
 
 # A trip is a day, a route is a line (SNOW-1568)
@@ -203,14 +203,16 @@ layers under its line are that day's, as if the reader had picked it.
   longer sends `duration_s` or `timing_summary`, so the panel has no Time
   line and no stop marks; the trip's page keeps its times (SNOW-1571).
   When the viewer saved a route from the trip, the Feature carries
-  `saved_route_uuid`, for that owner alone, and the map selects the route
-  in the routes overlay instead of drawing the trip's line.
+  `saved_route_uuid`, for that owner alone, and the map selected the route
+  in the routes overlay instead of drawing the trip's line. SNOW-1731
+  dropped that: the trip's own line is always the one selected
+  ([every-line-is-on-the-map.md](every-line-is-on-the-map.md)).
 - **One sheet.** A `?trip=` arrival opens the trip's panel as Saved ›
   Trips does; the SNOW-828 arrival banner is gone.
 - **Leaving puts the day back.** The first trip opened records the day
   before it, and whether `?d=` named it. Closing the panel, or another
-  route or object taking its place, removes an unsaved trip's line,
-  leaves a saved route drawn, and restores that day: a chosen day is
+  route or object taking its place, removes the trip's drawn line
+  (SNOW-1731: its line at rest returns) and restores that day: a chosen day is
   committed as any pick is, and a bare address bar gets today with `?d=`
   taken off (`clear`, `clearUrlDateParam` in `static/js/map_shared.js`,
   which keeps `?mode=` and `?view=`). The panel's Add observation round
@@ -218,7 +220,8 @@ layers under its line are that day's, as if the reader had picked it.
   `static/js/route_rail.js`). A day picked while the panel is open keeps
   it open.
 - **Only this path moves the day.** A route tapped on the map or opened
-  from Saved › Routes leaves the date row alone.
+  from Saved › Routes leaves the date row alone, and since SNOW-1731 so
+  does a trip's line tapped on the map or its row in Saved › Routes.
 
 **Why.** Opening "Fri 13 Mar" over today's danger put a March line on a
 November map, with the wrong day in the date row. The trip's day is the
