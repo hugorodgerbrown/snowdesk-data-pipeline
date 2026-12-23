@@ -101,16 +101,18 @@ class TestTheStylesheet:
         the taller header. The first-launch intro (.map-intro-inner,
         SNOW-1729) is the one other reader: it is fixed over the whole
         screen, header and status bar included, so it pads the inset itself,
-        less on a short screen (a phone on its side).
+        less on a short screen (a phone on its side). Its rules are in
+        main.css since SNOW-1730.
         """
         css = _uncommented(MAP_CSS)
         uses = re.findall(r"[^\n;{]*env\(safe-area-inset-top[^\n;]*", css)
         assert [use.strip() for use in uses] == [
             "--map-sheet-top: calc(env(safe-area-inset-top, 0px) + 116px)",
-            "calc(env(safe-area-inset-top, 0px) + 20px)",
-            "padding-top: calc(env(safe-area-inset-top, 0px) + 12px)",
         ]
-        intro_rules = css.split(".map-intro-inner {")[1:]
+        # SNOW-1730: the intro's rules live in main.css, for the homepage.
+        intro_rules = re.split(r"(?m)^\s*\.map-intro-inner \{", _uncommented(MAIN_CSS))[
+            1:
+        ]
         assert len(intro_rules) == 2
         intro, short = (rule.split("}", 1)[0] for rule in intro_rules)
         assert "calc(env(safe-area-inset-top, 0px) + 20px)" in intro
