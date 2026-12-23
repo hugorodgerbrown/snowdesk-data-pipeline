@@ -512,7 +512,7 @@ renders a title, a shell or a form field, it uses the component.
 |---|---|---|
 | Include partial | The shape has content slots and variants | `_button.html`, `_page_title.html`, `_form_field.html` |
 | Block tag | The shape *wraps* arbitrary page content and owns the wrapper element | `{% card %}` in [`apps/public/templatetags/components.py`](../apps/public/templatetags/components.py) |
-| Class-string tag | The element stays in the template — it carries its own attributes — and only the classes are shared | `{% page_shell_classes %}`, `{% input_classes %}`, `button_classes` |
+| Class-string tag | The element stays in the template — it carries its own attributes — and only the classes are shared | `{% page_shell_classes %}`, `{% input_classes %}`, `{% select_classes %}`, `button_classes` |
 | CSS component class | The shape styles *descendants* it does not author | `.slf-prose`, `.legal-prose`, `.text-link` in [`src/css/main.css`](../src/css/main.css) |
 
 Two of these are worth stating plainly.

@@ -39,7 +39,7 @@ from apps.public.daily_read import (
     present_daily_read,
 )
 from apps.public.guidance import load_field_guidance
-from apps.public.templatetags.components import input_classes
+from apps.public.templatetags.components import input_classes, select_classes
 from apps.routes.models import Route
 from apps.weather.services.day_strips import build_day_strips
 from apps.weather.services.hourly_chart import build_hourly_chart
@@ -1357,9 +1357,15 @@ class _DemoFieldForm(forms.Form):
             attrs={"class": input_classes(), "placeholder": "your@email.com"}
         ),
     )
+    elevation = forms.ChoiceField(
+        label="Above",
+        choices=[("", "Any"), ("2000", "2,000 m"), ("2500", "2,500 m")],
+        widget=forms.Select(attrs={"class": select_classes()}),
+    )
 
 
 _DEMO_FIELD = _DemoFieldForm()["email"]
+_DEMO_SELECT_FIELD = _DemoFieldForm()["elevation"]
 _DEMO_FIELD_WITH_ERROR = _DemoFieldForm(data={"email": "not-an-email"})["email"]
 
 FORM_FIELD_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -1370,6 +1376,10 @@ FORM_FIELD_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Optional field",
         "context": {"field": _DEMO_FIELD, "label": "Name", "optional": True},
+    },
+    {
+        "caption": "Select",
+        "context": {"field": _DEMO_SELECT_FIELD, "label": "Above"},
     },
     {
         "caption": "With a validation error",

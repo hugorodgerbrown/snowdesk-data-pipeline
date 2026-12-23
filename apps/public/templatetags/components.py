@@ -30,6 +30,11 @@ Registers three template abstractions that replace copy-pasted markup:
   design distinction; two *focus* treatments were not, so both now take
   the ring.
 
+* ``select_classes`` — simple tag returning the class string for a
+  ``<select>``: ``input_classes`` in the same two sizes, with the
+  browser's own arrow replaced by a chevron that sits as far from the
+  right edge as the value does from the left.
+
 * ``icon_button_classes`` — simple tag returning the class string for a
   44×44 icon-only control (SNOW-658).  Hugo's map-panel design gives every
   icon control in a panel — the header close, a row's Rename, a row's
@@ -203,6 +208,20 @@ _INPUT_SIZE_CLASSES: dict[str, str] = {
     "standard": "px-4 py-2.5 rounded-tag border-text-3/30",
     # Dense staff panels and debug pages, where inputs sit in a tight grid.
     "compact": "px-2 py-1 rounded-sm border-border text-sm",
+}
+
+# A <select> is an input whose arrow we draw. The browser places its own
+# hard against the right border whatever the padding, and indents the value
+# past it. The glyph's ink stops 4px short of its 16px box, so each offset is
+# the size's own horizontal padding less 4px. Forced colours take the native
+# control back: a background image cannot follow the reader's palette.
+_SELECT_BASE = (
+    "appearance-none bg-(image:--select-chevron) bg-no-repeat bg-size-[1rem]"
+    " forced-colors:appearance-auto forced-colors:bg-none"
+)
+_SELECT_SIZE_CLASSES: dict[str, str] = {
+    "standard": "pr-10 bg-position-[right_0.75rem_center]",
+    "compact": "pr-7 bg-position-[right_0.25rem_center]",
 }
 
 
@@ -451,6 +470,23 @@ def input_classes(size: str = "standard", extra: str = "") -> str:
 
     """
     return _input_classes(str(size), str(extra))
+
+
+@register.simple_tag
+def select_classes(size: str = "standard", extra: str = "") -> str:
+    """Return the class string for a ``<select>``.
+
+    Args:
+        size: ``"standard"`` or ``"compact"``, as for ``input_classes``. An
+            unknown value falls back to ``"standard"``.
+        extra: Any extra Tailwind utilities to append verbatim.
+
+    Returns:
+        Space-joined Tailwind class string.
+
+    """
+    size_cls = _SELECT_SIZE_CLASSES.get(str(size), _SELECT_SIZE_CLASSES["standard"])
+    return _input_classes(str(size), f"{_SELECT_BASE} {size_cls} {extra}".strip())
 
 
 # ---------------------------------------------------------------------------
