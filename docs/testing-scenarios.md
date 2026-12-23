@@ -48,7 +48,7 @@ SNOW-314 until the marketing page took the root — see
 | 1a | SNOW-1454: sign in as `admin@snowdesk.dev` (in `map_3d`) and reload | A full-width card sits between the daily read and the feature cards: a picture of the 3D map, "New · 3D", "3D visualisations (Switzerland only)", one line, "3D covers Switzerland for now" and an "Open the map in 3D" button. Pressing it opens /map/ tilted up the Mattertal, looking past Zermatt to the Matterhorn, with `view=3d` in the address bar |
 | 2 | Look at the page chrome | A thin top nav bar with a "Snowdesk" wordmark (no back link) sits above the page |
 | 3 | Clear `localStorage` for the site, then click "Open the map" | http://localhost:8000/map/ loads: the full-frame map, with no card or panel over it |
-| 4 | Wait for the danger colours to paint, then a moment more | Nothing opens over the map; "What’s the plan?" is under "?" → "Where to start" (Scenario MS7) |
+| 4 | Wait for the danger colours to paint, then a moment more | Nothing opens over the map in a browser; the intro is under "?" → "Where to start" (Scenario MS7) |
 | 5 | Note the pre-selected region | CH-4115 (Martigny/Verbier) is already selected, so the readout chip and breadcrumb are populated on first paint (SNOW-342) |
 | 6 | Navigate to http://localhost:8000/?d=2026-04-08 | A 301 to `http://localhost:8000/map/?d=2026-04-08` — map state on `/` is forwarded with its query string |
 
@@ -301,24 +301,26 @@ follow the scrubbed date.
 | 1 | Click into the search input and clear any existing text | Dropdown is hidden |
 | 2 | Type `xyznonexistent` | Dropdown does not open (no results, no error message shown) |
 
-### Scenario MS7: "Where to start" in Help opens "What’s the plan?"
+### Scenario MS7: The first-launch intro, and "Where to start" in Help
 
-**Goal**: Verify the map opens clean and stays clean — "What’s the plan?"
-never opens by itself — and that the "?" menu's "Where to start" opens it,
-each row handing off to its guide (SNOW-1573; a first visit landed on it
-until 30 Nov 2026 —
-[why](decisions/a-first-visit-asks-whats-the-plan.md)).
+**Goal**: Verify the intro that says what Snowdesk does (SNOW-1729): it
+opens by itself once on the installed app's first launch on a phone or
+tablet, never in a browser or over a deep link; `?intro` and the "?" menu's
+"Where to start" open it anywhere; its cards swipe, and each Show me hands
+off to its guide ([why](decisions/a-first-launch-shows-what-snowdesk-does.md)).
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ and wait well past the colours painting | The map loads with nothing over it, and nothing opens by itself |
-| 2 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Where to start", "Map tour", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14) |
-| 3 | Click "Where to start" | "What’s the plan?" opens at the bottom left (full width at the bottom on a phone): "Check the danger" (once a popular resort is pinned), "Find my resort", "See an example route" (only once `set_example_route --commit` has run), then "Just show me the map" |
-| 4 | Click "Just show me the map", then reload the page | The card closes on the plain map; after the reload it does not come back |
-| 5 | Click "?", "Where to start", "Check the danger" | Help mode comes on and Martigny-Verbier's sheet opens with its parts numbered and the key card beside them |
-| 6 | Click "Done", then "?", "Where to start", "Find my resort" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
-| 7 | Exit it, then "?", "Where to start", "See an example route" | The example route opens with its walkthrough (Scenario MS7a) |
-| 8 | Click "?", then "Map tour", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
+| 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ in a desktop browser and wait well past the colours painting | The map loads with nothing over it, and nothing opens by itself |
+| 2 | Navigate to http://localhost:8000/map/?intro | The intro covers the screen: the Snowdesk mark, "Know your line, stay avi-savvy." on a greyscale mountain, the first card, dots and "Get started". The address bar loses `?intro` |
+| 3 | Swipe (or scroll) the cards to the end | Eight cards in order — Avalanche bulletins, 7-day forecasts, Weather map (only with the `weather_page` flag on, or as staff; its picture moves, a still under reduced motion), Terrain, Routes, Alerts, Offline maps, Snowdesk & AI — and the dot follows the card in view |
+| 4 | Click "Get started", then reload the page | The intro closes on the map; after the reload it does not come back |
+| 5 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Where to start", "Map tour", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14) |
+| 6 | Click "Where to start", then Avalanche bulletins' "Show me" (once a popular resort is pinned) | The intro opens on its first card; Show me turns help mode on and opens Martigny-Verbier's sheet with its parts numbered |
+| 7 | Click "Done", then "?", "Where to start", swipe to 7-day forecasts, "Show me" | The "Find a resort" walkthrough starts: search opens with its lead and the popular resorts (Scenario MS7b) |
+| 8 | Exit it, then "?", "Where to start", swipe to Routes, "Show me" (only once `set_example_route --commit` has run) | The example route opens with its walkthrough (Scenario MS7a) |
+| 9 | On a phone, install the app, clear its storage and open it | The intro opens by itself; after Get started it does not open again. Opened from a shared route link (`?route_share=…`) it does not open at all |
+| 10 | Click "?", then "Map tour", then "Walkthrough" on the bar | Help mode names the controls; "Walkthrough" opens the coachmark tour on step 1 (Scenarios MS8, MS9) |
 
 ### Scenario MS7a: Explore the example route
 

@@ -257,10 +257,11 @@ is delegated to CI. Runs `npm ci && npm run test:js` (`vitest run`).
   failure toast, and the SNOW-462 account-change reconcile/drain-guard
   (`test_mutation_queue*.js`, split across several files for the same
   per-module-instance-state reason as telemetry.js).
-- `overlays.js`, `map_tour_offer.js`, `map_help.js` — the shared dismiss
-  primitive, the tour offer's rows and that it never opens by itself, and the
-  tour's persistence/keyboard/auto-start behaviour (`test_overlays.js`,
-  `test_map_tour_offer.js`, `test_map_help.js`;
+- `overlays.js`, `map_intro.js` / `map_intro_core.js`, `map_help.js` — the
+  shared dismiss primitive, when the first-launch intro opens by itself and
+  its Show me hand-offs, dots and loop (SNOW-1729), and the tour's
+  persistence/keyboard/auto-start behaviour (`test_overlays.js`,
+  `test_map_intro.js`, `test_map_intro_core.js`, `test_map_help.js`;
   the latter drops pixel-positioning assertions jsdom's zero-rect
   `getBoundingClientRect` can't support — none of the ported Playwright
   cases asserted on positions anyway).

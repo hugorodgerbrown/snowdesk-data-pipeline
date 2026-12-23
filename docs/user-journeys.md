@@ -98,10 +98,12 @@ ten seconds.
 
 **Entry points:**
 - Homepage `/` — a static page that describes Snowdesk and links into
-  the map at `/map/`, which opens with nothing over it. "?" → "Where to
-  start" opens "What's the plan?" (`#map-tour-offer`, SNOW-1573): Check
-  the danger, Find my resort or See an example route, each handed to its guide; an
-  installed app opens straight on `/map/`.
+  the map at `/map/`, which opens with nothing over it in a browser. The
+  installed app's first launch on a phone or tablet opens the first-launch
+  intro over it (`#map-intro`, SNOW-1729): eight picture cards saying what
+  Snowdesk does, a Show me on those with a guide, then Get started. "?" →
+  "Where to start" and `/map/?intro` open it again; it never covers a
+  link that opens something specific.
 - Deep link to a specific region (`/<region_id>/<slug>/`) from search
   engines, shared messages, or the PWA shortcut.
 

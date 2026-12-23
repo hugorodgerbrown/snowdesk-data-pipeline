@@ -75,7 +75,7 @@ groups:
       - {name: Conditions switch, status: live, flag: map_modes, what: "One switch takes the day's layers off to show pure terrain"}
       - {name: Map key, status: live, what: "Explains only what the map draws right now"}
       - {name: Full map, status: live, what: "Hide every control for the largest map"}
-      - {name: Getting started, status: live, what: "What's the plan?, help mode and an example route, from the ? menu"}
+      - {name: Getting started, status: live, what: "An intro to what Snowdesk does on the app's first launch, replayed from the ? menu, with help mode and an example route"}
       - {name: Nearby names when search fails, status: planned, tickets: [SNOW-1611], what: "Offer the map's own place names around you"}
       - {name: "Beyond the Alps' data", status: planned, tickets: [SNOW-1532, SNOW-1461], what: "Terrain for the Pyrenees and Corsica; tours and zones outside CH"}
 
