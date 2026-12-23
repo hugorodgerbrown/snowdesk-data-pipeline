@@ -147,6 +147,8 @@ async function boot(options = {}) {
     }),
   );
   vi.resetModules();
+  // nearestTour measures with map_lines_core.js (SNOW-1735).
+  await import('../../static/js/map_lines_core.js');
   await import('../../static/js/ski_tours_core.js');
   await import('../../static/js/ski_tours.js');
   return map;

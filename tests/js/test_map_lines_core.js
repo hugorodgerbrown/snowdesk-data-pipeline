@@ -10,9 +10,12 @@
  * layers, and the key's kinds follow what is drawn. Every filter is one
  * MapLibre reads as an expression: a legacy-shaped one fails validation at
  * `setFilter`, which swapped the map to its offline fallback style.
+ *
+ * SNOW-1735: which line a tap opens where several run together
+ * (`pickLine`), and the segment distance it measures with.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import '../../static/js/map_lines_core.js';
 
@@ -253,5 +256,132 @@ describe('every filter answered', () => {
 
   it('includes NEVER, which no feature passes', () => {
     expect(isExpressionFilter(core.NEVER)).toBe(true);
+  });
+});
+
+// SNOW-1735: which line a tap opens where lines run together. Coordinates
+// are screen px already: the tests project with the identity.
+describe('pickLine', () => {
+  const project = (c) => ({ x: c[0], y: c[1] });
+  const notOpen = () => false;
+  /** A horizontal route line at screen row `y`, from x = 0 to x = 100. */
+  const routeAt = (uuid, y, extra = {}) => ({
+    layer: { id: 'routes-line' },
+    geometry: { type: 'LineString', coordinates: [[0, y], [100, y]] },
+    properties: { uuid, ...extra },
+  });
+  const openIs = (uuid) => (f) => (f.properties || {}).uuid === uuid;
+
+  it('answers null when nothing was hit', () => {
+    expect(core.pickLine([], { x: 50, y: 0 }, project, notOpen)).toBeNull();
+  });
+
+  it('answers the one line hit without projecting anything', () => {
+    const projectSpy = vi.fn(project);
+    const only = routeAt('a', 0);
+
+    expect(core.pickLine([only, routeAt('a', 0)], { x: 50, y: 6 }, projectSpy, notOpen)).toBe(only);
+    expect(projectSpy).not.toHaveBeenCalled();
+  });
+
+  it('opens the nearest line, not the one drawn on top', () => {
+    const top = routeAt('top', 6);
+    const under = routeAt('under', 0);
+
+    expect(core.pickLine([top, under], { x: 50, y: 0 }, project, notOpen)).toBe(under);
+  });
+
+  it('keeps the open line within the margin', () => {
+    const open = routeAt('open', 4);
+    const other = routeAt('other', 0);
+
+    // The other line is 4px nearer: not more than the margin.
+    expect(core.pickLine([other, open], { x: 50, y: 0 }, project, openIs('open'))).toBe(open);
+  });
+
+  it('gives the tap to a line more than the margin nearer than the open one', () => {
+    const open = routeAt('open', 5);
+    const other = routeAt('other', 0);
+
+    expect(core.pickLine([open, other], { x: 50, y: 0 }, project, openIs('open'))).toBe(other);
+  });
+
+  it('gives a tie to the line drawn on top', () => {
+    const top = routeAt('top', 2);
+    const under = routeAt('under', 0);
+
+    // Within 2px of each other: paint order decides.
+    expect(core.pickLine([top, under], { x: 50, y: 0 }, project, notOpen)).toBe(top);
+    // Exactly on top of each other, likewise.
+    expect(core.pickLine([under, routeAt('same', 0)], { x: 50, y: 0 }, project, notOpen)).toBe(under);
+  });
+
+  it('counts several pieces of one line once, measuring the nearest', () => {
+    // Route a's far piece is drawn on top, and its near piece is nearer than
+    // b: a's pieces are one line, measured at its nearest.
+    const farPiece = routeAt('a', 7);
+    const nearPiece = routeAt('a', 0);
+    const b = routeAt('b', 4);
+
+    expect(core.pickLine([farPiece, b, nearPiece], { x: 50, y: 0 }, project, notOpen)).toBe(farPiece);
+  });
+
+  it('measures every part of a multi-part line', () => {
+    const multi = {
+      layer: { id: 'routes-line' },
+      geometry: {
+        type: 'MultiLineString',
+        coordinates: [[[0, 20], [100, 20]], [[0, 0], [100, 0]]],
+      },
+      properties: { uuid: 'multi' },
+    };
+    const single = routeAt('single', 6);
+
+    expect(core.pickLine([single, multi], { x: 50, y: 0 }, project, notOpen)).toBe(multi);
+  });
+
+  it('passes through a queued route', () => {
+    const queued = routeAt('queued', 0, { queued: true });
+    const other = routeAt('other', 6);
+
+    expect(core.pickLine([queued, other], { x: 50, y: 0 }, project, notOpen)).toBe(other);
+    expect(core.pickLine([queued], { x: 50, y: 0 }, project, notOpen)).toBeNull();
+  });
+
+  it('opens the line the tap is nearer where two run together then part', () => {
+    // Both share x 0–50 at y = 0; from x = 50 a heads down and b up.
+    const a = {
+      layer: { id: 'routes-line' },
+      geometry: { type: 'LineString', coordinates: [[0, 0], [50, 0], [100, 40]] },
+      properties: { uuid: 'a' },
+    };
+    const b = {
+      layer: { id: 'routes-line' },
+      geometry: { type: 'LineString', coordinates: [[0, 0], [50, 0], [100, -40]] },
+      properties: { uuid: 'b' },
+    };
+
+    expect(core.pickLine([a, b], { x: 90, y: -30 }, project, notOpen)).toBe(b);
+    expect(core.pickLine([b, a], { x: 90, y: 30 }, project, notOpen)).toBe(a);
+    // Where they run together, the one on top.
+    expect(core.pickLine([b, a], { x: 20, y: 0 }, project, notOpen)).toBe(b);
+  });
+
+  it('tells routes, trips at rest, the open trip and the open tour apart', () => {
+    expect(core.lineKey(routeAt('r', 0))).toBe('route:r');
+    expect(core.lineKey({ layer: { id: 'routes-line' }, properties: { token: 't' } })).toBe('token:t');
+    expect(core.lineKey({ layer: { id: 'trip-lines-lift' }, properties: { trip_uuid: 'u' } })).toBe('trip:u');
+    expect(core.lineKey({ layer: { id: 'trip-route-leg-climb' }, properties: {} })).toBe('trip-route');
+    expect(core.lineKey({ layer: { id: 'ski-tour-route-line' }, properties: {} })).toBe('tour-route');
+  });
+});
+
+describe('segmentDistance2', () => {
+  it('is the squared distance to the nearest point of the segment', () => {
+    const a = { x: 0, y: 0 };
+    const b = { x: 10, y: 0 };
+    expect(core.segmentDistance2({ x: 5, y: 3 }, a, b)).toBe(9);
+    expect(core.segmentDistance2({ x: 13, y: 4 }, a, b)).toBe(25);
+    expect(core.segmentDistance2({ x: 3, y: 4 }, a, a)).toBe(25);
   });
 });

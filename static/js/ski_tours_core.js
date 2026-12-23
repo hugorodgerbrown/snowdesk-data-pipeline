@@ -13,7 +13,9 @@
  * (Hugo, 30 Oct 2026: "Just a label for now. Users can see the routes."),
  * so the list sheet a summit and a crowded tap once opened is gone.
  *
- * Nothing here touches the DOM or the map.
+ * Nothing here touches the DOM or the map. The distance from a tap to a
+ * line is map_lines_core.js's `segmentDistance2` (SNOW-1735), which must
+ * be loaded before a tap is measured.
  *
  * WHAT IS LOADED follows the zoom (SNOW-1285): from MINZOOM the whole set
  * at once, every line thinned (`?overview=1`), and from DETAIL_MINZOOM the
@@ -66,24 +68,6 @@
    */
 
   /**
-   * The squared distance, px, from a point to a segment.
-   *
-   * @param {{x: number, y: number}} p
-   * @param {{x: number, y: number}} a
-   * @param {{x: number, y: number}} b
-   * @returns {number}
-   */
-  function segmentDistance2(p, a, b) {
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const length2 = dx * dx + dy * dy;
-    const t = length2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
-    const x = a.x + t * dx - p.x;
-    const y = a.y + t * dy - p.y;
-    return x * x + y * y;
-  }
-
-  /**
    * The tour a tap opens: the one whose line passes nearest the tap.
    *
    * @param {Array<TapFeature>} features The tour lines the tap's box hit,
@@ -95,6 +79,9 @@
    * @returns {?string} The tour's uuid, or null when no tour was hit.
    */
   function nearestTour(features, point, project) {
+    // SNOW-1735: the distance is the one every line's tap measures, in
+    // map_lines_core.js (the map bundle, loaded before any tap).
+    const segmentDistance2 = self.pwaMapLinesCore.segmentDistance2;
     /** @type {?string} */
     let best = null;
     let bestD = Infinity;

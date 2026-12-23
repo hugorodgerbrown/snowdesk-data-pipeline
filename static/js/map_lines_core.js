@@ -50,6 +50,21 @@
  *   kindsDrawn(routes, tripLines) — which kinds have a line, for the key
  *   tripLineBounds(tripLines, tripUuid)
  *                                 — one trip's line's bounds, to frame it
+ *   segmentDistance2(p, a, b)     — squared screen distance, point to segment
+ *   lineKey(feature)              — which line a tapped feature belongs to
+ *   pickLine(hits, point, project, isOpen)
+ *                                 — the line a tap opens (SNOW-1735)
+ *   OPEN_MARGIN_PX, TIE_PX        — pickLine's tuning constants
+ *
+ * ## Which line a tap opens (SNOW-1735)
+ *
+ * A tap's box can hold several lines where they run together. The line
+ * nearest the tap, in screen px, opens. The open line (the one whose sheet
+ * is up) keeps the tap unless another is more than OPEN_MARGIN_PX nearer,
+ * so a tap on it where others run alongside places its point rather than
+ * swapping lines. Lines within TIE_PX of the nearest tie, and the one
+ * drawn on top (first in the hits) takes the tap: where two lie exactly on
+ * top of each other, the one the reader sees opens.
  */
 
 // @ts-check
@@ -266,6 +281,139 @@
     return Number.isFinite(west) ? [west, south, east, north] : null;
   }
 
+  /**
+   * The squared distance, px, from a point to a segment.
+   *
+   * Moved here from ski_tours_core.js (SNOW-1735): the SAC tours' nearest
+   * line and every other line's tap measure the same way.
+   *
+   * @param {{x: number, y: number}} p
+   * @param {{x: number, y: number}} a
+   * @param {{x: number, y: number}} b
+   * @returns {number}
+   */
+  function segmentDistance2(p, a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length2 = dx * dx + dy * dy;
+    const t = length2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2)) : 0;
+    const x = a.x + t * dx - p.x;
+    const y = a.y + t * dy - p.y;
+    return x * x + y * y;
+  }
+
+  /** The open line keeps a tap unless another is more than this nearer, px. */
+  const OPEN_MARGIN_PX = 4;
+
+  /** Lines this near the nearest one tie, and the one drawn on top wins, px. */
+  const TIE_PX = 2;
+
+  /**
+   * @typedef {Feature & {layer?: ?{id?: string}}} TapHit
+   */
+
+  /**
+   * Which line a tapped feature belongs to, so the pieces one line is
+   * drawn in (tiles, legs, slope classes, lift rides) count once.
+   *
+   * The open trip's and the open tour's layers draw one line each and
+   * carry no uuid, so they are told by their layer. A trip's line at rest
+   * carries the trip's uuid; a route its uuid, or a pending share's token.
+   *
+   * @param {?TapHit} feature
+   * @returns {?string} The line's key, or null for a feature naming none.
+   */
+  function lineKey(feature) {
+    if (!feature) return null;
+    const layerId = (feature.layer && feature.layer.id) || '';
+    if (layerId.startsWith('trip-route-')) return 'trip-route';
+    if (layerId.startsWith('ski-tour-route-')) return 'tour-route';
+    const props = feature.properties || {};
+    if (props.trip_uuid) return 'trip:' + String(props.trip_uuid);
+    if (props.uuid) return 'route:' + String(props.uuid);
+    if (props.token) return 'token:' + String(props.token);
+    return null;
+  }
+
+  /**
+   * The screen distance, px, from a point to the nearest part of a
+   * feature's line, every part of a MultiLineString measured.
+   *
+   * @param {?TapHit} feature
+   * @param {{x: number, y: number}} point
+   * @param {function(Array<number>): {x: number, y: number}} project
+   * @returns {number} Infinity for a feature with no line to measure.
+   */
+  function lineDistance(feature, point, project) {
+    const g = feature && feature.geometry;
+    if (!g || !Array.isArray(g.coordinates)) return Infinity;
+    const parts = g.type === 'MultiLineString' ? g.coordinates
+      : g.type === 'LineString' ? [g.coordinates] : [];
+    let best = Infinity;
+    for (const part of parts) {
+      if (!Array.isArray(part) || !part.length) continue;
+      const pts = part.map(project);
+      for (let i = 0; i < pts.length; i++) {
+        const d = segmentDistance2(point, pts[i], pts[Math.min(i + 1, pts.length - 1)]);
+        if (d < best) best = d;
+      }
+    }
+    return Math.sqrt(best);
+  }
+
+  /**
+   * The line a tap opens, from what the tap's box hit (SNOW-1735).
+   *
+   * Queued routes are passed through: they are drawn, not opened. The
+   * pieces of one line count once. One line is the answer without any
+   * measuring. Otherwise each line's screen distance from the tap is
+   * measured: the open line wins unless another is more than
+   * OPEN_MARGIN_PX nearer; with no open line hit, the nearest wins, and
+   * lines within TIE_PX of it go to the one drawn on top.
+   *
+   * @param {Array<TapHit>} hits The line features the tap's box hit,
+   *   topmost first (MapLibre's own order).
+   * @param {{x: number, y: number}} point The tap, screen px.
+   * @param {function(Array<number>): {x: number, y: number}} project A
+   *   coordinate to screen px.
+   * @param {function(TapHit): boolean} isOpen Whether a feature belongs
+   *   to the open line.
+   * @returns {?TapHit} The winning line's topmost feature, or null.
+   */
+  function pickLine(hits, point, project, isOpen) {
+    /** @type {Map<string, {first: TapHit, features: Array<TapHit>, open: boolean}>} */
+    const lines = new Map();
+    let anon = 0;
+    for (const feature of hits || []) {
+      if (!feature || (feature.properties && feature.properties.queued)) continue;
+      const key = lineKey(feature) || 'anon:' + String(anon++);
+      let line = lines.get(key);
+      if (!line) {
+        line = { first: feature, features: [], open: false };
+        lines.set(key, line);
+      }
+      line.features.push(feature);
+      if (!line.open && isOpen(feature)) line.open = true;
+    }
+    const all = Array.from(lines.values());
+    if (!all.length) return null;
+    if (all.length === 1) return all[0].first;
+
+    const measured = all.map((line) => ({
+      line: line,
+      d: Math.min(...line.features.map((f) => lineDistance(f, point, project))),
+    }));
+    const nearestD = Math.min(...measured.map((m) => m.d));
+    if (!Number.isFinite(nearestD)) {
+      const open = all.find((line) => line.open);
+      return (open || all[0]).first;
+    }
+    const open = measured.find((m) => m.line.open);
+    if (open && !(nearestD < open.d - OPEN_MARGIN_PX)) return open.line.first;
+    const winner = measured.find((m) => m.d <= nearestD + TIE_PX);
+    return winner ? winner.line.first : all[0].first;
+  }
+
   self.pwaMapLinesCore = Object.freeze({
     NEVER: NEVER,
     emptyCollection: emptyCollection,
@@ -277,5 +425,10 @@
     tripLineFilters: tripLineFilters,
     kindsDrawn: kindsDrawn,
     tripLineBounds: tripLineBounds,
+    segmentDistance2: segmentDistance2,
+    OPEN_MARGIN_PX: OPEN_MARGIN_PX,
+    TIE_PX: TIE_PX,
+    lineKey: lineKey,
+    pickLine: pickLine,
   });
 })();
