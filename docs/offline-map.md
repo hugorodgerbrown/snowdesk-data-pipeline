@@ -2,7 +2,7 @@
 name: offline-map
 description: PWA shell — sw.js, CACHE_VERSION, BASEMAP_CACHE, X-SW-Principal partitioning, Download basemap, custom-area download, overlay offline caches
 status: current
-last-reviewed: 2026-12-20
+last-reviewed: 2026-12-23
 ---
 
 # PWA shell
@@ -1987,6 +1987,12 @@ then without terrain gains it on its next Sync (SNOW-1483, below).
   inside the tileset's `COVERAGE_BOUNDS` and its z12–14 band
   (`terrain_filter_core.js`). z10–11 of the download band have none; the
   filter overzooms z14 above.
+  SNOW-1728: the steepest-ground-within-40-m tiles (`TERRAIN_MSA_TILE_URL`)
+  ride in the same list, one beside each class tile on Swiss ground
+  (`terrainMsaTiles`, clipped by `swissTileTest`), whatever slope the reader
+  has chosen, so the choice can change offline. An area saved before them
+  keeps its colours by the slope under the point and reads incomplete until
+  its next sync.
 - **What is recorded.** The flag, never the URLs: `terrain: true` on the
   `basemap.regions` / `basemap.customAreas` record (absent means none), and
   `DownloadArea.terrain` on the account row so another device repeats it.
@@ -2015,6 +2021,7 @@ then without terrain gains it on its next Sync (SNOW-1483, below).
   The inventory's Terrain row reads its own tiles (`terrainHeld` from
   `measureAreaInventory`), never the map's answer.
 - **What it costs.** `TERRAIN_CLASS_BYTES_PER_TILE` (88 KiB) per tile,
+  plus `TERRAIN_MSA_BYTES_PER_TILE` (32 KiB) for each 40 m slope tile,
   stated on its own: the region roundel's idle label adds "plus up to N MB
   of terrain data", and the framing readout gains a second line. The
   runner adds it to the quota and budget pre-flights, and the device

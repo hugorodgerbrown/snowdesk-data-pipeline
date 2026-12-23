@@ -2,7 +2,7 @@
 name: offline-audit
 description: /offline/ debug page panels — offline_audit.js, offline_journey.js, Last download, View log, verified stamp, bounded reads
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-23
 ---
 
 # The offline-content report (SNOW-907)
@@ -726,7 +726,9 @@ area's ground implies is not a storage reading, so the collector asks
 `pwaBasemapDownloadCore.areaTerrainClassTileURLs` — the same pure function
 the sheet and the region roundel go through — fed the template off
 `[data-offline-audit][data-terrain-class-tile-url]` and the tileset's
-rectangle and band off `pwaTerrainFilterCore`. `/offline/` loads both
+rectangle and band off `pwaTerrainFilterCore`. SNOW-1728 adds the
+steepest-ground-within-40-m tiles to the same reading, off
+`data-terrain-msa-tile-url`, `pwaTerrainMsaCore` and the Swiss outline. `/offline/` loads both
 cores; `offline.html` loads neither, and there (or with no template) the
 reading is `terrainTiles: null` and the report makes no claim about class
 tiles — the sheet's own answer when it has no template.

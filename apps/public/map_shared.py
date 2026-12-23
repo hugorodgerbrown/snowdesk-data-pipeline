@@ -263,8 +263,8 @@ def offline_audit_context(request: HttpRequest, *, map_3d_view: bool) -> dict[st
     Returns:
         Dict with ``default_basemap_key``, ``content_feeds``,
         ``content_countries``, ``today``, ``terrain_class_tile_url``,
-        ``terrain_msa_tile_url`` and ``dem_tile_url``: the keys ``includes/_offline_audit_host_attrs.html``
-        reads.
+        ``terrain_msa_tile_url`` and ``dem_tile_url``: the keys
+        ``includes/_offline_audit_host_attrs.html`` reads.
 
     """
     trips = trip_url_templates()

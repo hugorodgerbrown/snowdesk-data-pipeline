@@ -2,7 +2,7 @@
 name: msa40-is-a-separate-swiss-tileset
 description: MSA40, SLABS steepest ground within 40 m, as its own Swiss terrain-msa tileset; plain disc, national-border cut
 status: current
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-23
 ---
 
 # MSA40 is a separate Swiss tileset
@@ -46,7 +46,9 @@ included), committed in snowdesk-tiles as `terrain/switzerland.geojson`. The
 slope and the disc read the real ground on both sides of the border, and only
 cells outside the outline are written 255. A slope at the border is then right.
 
-**Not yet read by the app.** The SLABS paint (`track/slabs.py`,
-`static/js/slabs_core.js`, [swiss-problem-terrain-is-the-slabs-model.md](swiss-problem-terrain-is-the-slabs-model.md))
-still reads the slope under the point. Feeding it MSA40 needs a tile-URL
-setting, a CSP origin, a decoder and offline pinning, all in a follow-up.
+**Read by the app since SNOW-1728**, where `TERRAIN_MSA_TILE_URL` is set: the
+map decodes it on the device (`static/js/terrain_msa_core.js`), and the
+location sheet and saved routes read z14 on the server
+(`track/terrain_msa.py`). Both decoders are held to
+`tests/fixtures/terrain_msa/`. What the rating does with it:
+[swiss-problem-terrain-is-the-slabs-model.md](swiss-problem-terrain-is-the-slabs-model.md).

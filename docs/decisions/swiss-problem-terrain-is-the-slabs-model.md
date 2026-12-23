@@ -1,15 +1,15 @@
 ---
 name: swiss-problem-terrain-is-the-slabs-model
-description: SLABS model paints Swiss problem terrain elevated or high; ground_class in track/slabs.py and slabs_core.js, level 4 fallback
+description: SLABS model paints Swiss problem terrain elevated or high; ground_class, MSA40 slope within 40 m, slope and gentle choices, level 4 fallback
 status: current
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-23
 ---
 
 # Swiss problem terrain is painted by the SLABS model
 
 **Decision.** In a Swiss region whose bulletin has a core zone and whose
-danger is under level 4, the problem-terrain layer rates each slope of 30° and
-over with the SLABS model and paints it **elevated** (burnt orange,
+danger is under level 4, the problem-terrain layer rates each slope with the
+SLABS model and paints it **elevated** (burnt orange,
 `--color-slabs-elevated`) or **high** (crimson, `--color-slabs-high`). Slight
 ground is clear. Every other region keeps the paint of
 [the-bulletin-terrain-layer-paints-what-it-cannot-decide.md](the-bulletin-terrain-layer-paints-what-it-cannot-decide.md).
@@ -33,10 +33,9 @@ than 500 m outside the critical height are our extrapolation.
   left steep ground just outside it clear and painted every slope inside it
   alike.
 - **One rule for every surface.** `ground_class` (`groundClass` in
-  JavaScript) takes a core zone, a height, an octant and a 5° slope band. The
-  map, the location sheet (SNOW-1721) and a route (SNOW-1723) all call it, so
-  they cannot disagree about one slope. The slope is the band's midpoint,
-  because the tiles hold nothing finer.
+  JavaScript) takes a core zone, a height, an octant, a 5° slope band and,
+  where it is known, MSA40. The map, the location sheet (SNOW-1721) and a route
+  (SNOW-1723) all call it, so they cannot disagree about one slope.
 - **Two twins, one fixture.** The map classes pixels on the device and the
   sheet is rendered on the server. `track/slabs.py` and
   `static/js/slabs_core.js` are both held to `tests/fixtures/slabs_cases.json`,
@@ -46,6 +45,43 @@ than 500 m outside the critical height are our extrapolation.
 - **Its own two colours.** A class is not a danger level, so the pair is not
   the EAWS orange and red. The values are Claude's, for Hugo to judge on
   staging.
+
+## The slope is the steepest ground within 40 m (SNOW-1728)
+
+The paper's slope input is MSA40, not the slope under the skier. Since 23 Dec
+2026 the rating reads it from
+[its own tileset](msa40-is-a-separate-swiss-tileset.md)
+(`TERRAIN_MSA_TILE_URL`).
+
+- **One optional input.** `ground_class` takes `steepest`, in degrees. Without
+  it the slope is the band's midpoint and ground under 30° is slight, exactly
+  as before. With it there is no 30° floor: a bench in a steep face can be high.
+- **No figure is not gentle ground.** No data, a 204, a failed request and a
+  broken tile all fall back to the band. The setting empty does the same on
+  every surface, which is the rollback.
+- **The class boundaries stay.** The published ones belong to MSA40, so the
+  paint grew. Measured at Davos, Verbier and Andermatt: ×1.40–1.61 more ground
+  coloured, ×1.53–2.05 more of it high, 10–22% of it under 30°, and 1–4% of
+  the ground coloured before now clear.
+- **Two choices, kept on the device** (Hugo, 23 Dec 2026). "Within 40 m" (the
+  default) or "At the point", and "Colour ground under 30°", on by default.
+  The first changes the input. The second only hides: it drops a pixel or a
+  segment whose own band is under 30° after rating, so the location sheet
+  still gives the class there and says the map leaves it clear.
+- **Routes store it, trips do not.** A saved route's slope record gains
+  `steepest`, one figure for each 25 m segment. One unavailable tile omits the
+  whole key, so an outage is never stored as an answer. `stale_route_terrain()`
+  picks such a route up again.
+
+**Known limits.**
+
+- The aspect and the height are still the point's own. Only the slope looks
+  round it.
+- The plain disc over-reads across a ridge or a narrow valley floor.
+- Exactly level ground has no aspect, so the map leaves it clear however steep
+  its surroundings (at most 0.02% of the pixels sampled).
+- A route segment under 5° carries no aspect (`ASPECT_FLAT_DEG`), so it is
+  unmarked even beside steep ground that the map colours.
 
 **This reverses "never a score".** The route overlay of SNOW-839 described
 which problems a route met and never scored it, and SNOW-1062 withdrew it.
