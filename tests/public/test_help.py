@@ -350,7 +350,9 @@ class TestHelpPage:
         panel = " ".join(panel.split())
         assert "Planned, Recorded and Other" in panel
         assert "on until you turn it off" in panel
-        routes = body.split('data-testid="help-map-key-routes"', 1)[1].split("</p>", 1)[0]
+        routes = body.split('data-testid="help-map-key-routes"', 1)[1].split("</p>", 1)[
+            0
+        ]
         assert "not worked out yet" not in routes
 
     def test_the_map_sends_trips_to_the_routes_topic(self, client: Client) -> None:

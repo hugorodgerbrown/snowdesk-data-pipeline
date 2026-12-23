@@ -36,7 +36,15 @@ def _features(client: Client) -> list[dict[str, Any]]:
     """Return the feed's Features for the signed-in client."""
     response = client.get(reverse(URL))
     assert response.status_code == 200
-    return response.json()["features"]
+    features: list[dict[str, Any]] = response.json()["features"]
+    return features
+
+
+def _render(trip: Any) -> dict[str, Any]:
+    """Return the trip's stored render, which the factories always set."""
+    render: dict[str, Any] | None = trip.track_render
+    assert render is not None
+    return render
 
 
 def _of(features: list[dict[str, Any]], trip: Any) -> list[dict[str, Any]]:
@@ -62,7 +70,7 @@ class TestTripLinesGeojson:
         }
         assert feature["geometry"] == {
             "type": "MultiLineString",
-            "coordinates": [trip.track_render["geometry"]],
+            "coordinates": [_render(trip)["geometry"]],
         }
 
     def test_a_past_trip_with_notes_and_no_recording_is_planned(
@@ -93,8 +101,8 @@ class TestTripLinesGeojson:
     def test_a_recording_is_cut_at_its_lift_rides(self, client: Client) -> None:
         """The rides are their own Feature, the stretches between them another."""
         trip = verbier_trip()
-        rides = trip.track_render["lift_ranges"]
-        geometry = trip.track_render["geometry"]
+        rides = _render(trip)["lift_ranges"]
+        geometry = _render(trip)["geometry"]
         client.force_login(trip.created_by)
 
         features = _of(_features(client), trip)
