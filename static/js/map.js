@@ -8038,8 +8038,9 @@
       // the fetch too in case this is ever reached some other way.
       if (!ROUTES_ELIGIBLE || !ROUTES_URL) return;
       // SNOW-1731: the trips' lines, read beside the routes and drawn into
-      // the layers installRoutesLayer adds. Not awaited: it lands on its own.
-      loadTripLines();
+      // the layers installRoutesLayer adds. Not awaited: it lands on its
+      // own, unless the routes cannot be read (below).
+      const tripLinesRead = loadTripLines();
       const data = await fetch(ROUTES_URL).then(r => r.json()).catch(() => null);
       if (data) {
         // Write-through, like favourites: a route never expires (it is the
@@ -8049,10 +8050,15 @@
         installRoutesLayer(data);
       } else {
         const cached = await window.pwaMapOverlayCache?.getOverlay('routes');
-        if (!cached && queuedRouteFeatures.length) {
+        // SNOW-1731: the trips' lines are drawn into the layers
+        // installRoutesLayer adds, so with no routes they would never draw.
+        const tripLinesHeld = (await tripLinesRead)
+          && ((tripLinesCache && tripLinesCache.features) || []).length > 0;
+        if (!cached && (queuedRouteFeatures.length || tripLinesHeld)) {
           // SNOW-1262: nothing cached, but a route drawn offline is waiting
-          // to sync — draw that much rather than nothing. The toast still
-          // says the saved routes could not be read.
+          // to sync, or a trip's line was read or held — draw that much
+          // rather than nothing. The toast still says the saved routes
+          // could not be read.
           revealOfflineToast('map-offline-toast-routes');
           installRoutesLayer({ type: 'FeatureCollection', features: [] });
         } else if (!cached) {
