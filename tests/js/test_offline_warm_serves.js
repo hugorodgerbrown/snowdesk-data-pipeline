@@ -84,7 +84,7 @@
  * apps/public/api_urls.py and apps/trips/urls.py); the same paths are the
  * ``MAP_DATA_URLS`` samples, so both halves read one set.
  *
- * Out of scope: tiles (tests/offline/ covers them weekly), Playwright, and
+ * Out of scope: tiles (no automated test since 23 Dec 2026), Playwright, and
  * booting map.js in jsdom.
  */
 
@@ -456,7 +456,7 @@ const MAP_DATA_URLS = {
   },
   'data-terrain-class-tile-url': {
     // Cross-origin tiles, pinned by a download into the area's basemap
-    // bucket; the weekly offline suite (tests/offline/) covers them.
+    // bucket; no automated test covers them.
     kind: 'worker-cache',
     sample: 'https://tiles.snowdesk-data.info/terrain-class/v1/14/8529/5800.png',
     swClass: null,

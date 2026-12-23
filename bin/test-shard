@@ -47,7 +47,7 @@ from collections import Counter
 from pathlib import Path
 
 # Run by their own tox envs, never by `tox -e test`.
-EXCLUDED = ("tests/e2e/", "tests/offline/")
+EXCLUDED = ("tests/e2e/",)
 
 WEIGHTS = Path("tests/shard-weights.json")
 

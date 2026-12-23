@@ -48,7 +48,7 @@ shard = _load()
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    """Return a repository root holding five unit tests and two browser ones."""
+    """Return a repository root holding five unit tests and a browser one."""
     for path in (
         "tests/test_a.py",
         "tests/app/test_b.py",
@@ -57,7 +57,6 @@ def root(tmp_path: Path) -> Path:
         "tests/test_e.py",
         "tests/app/helpers.py",
         "tests/e2e/test_browser.py",
-        "tests/offline/test_offline.py",
     ):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text("")
