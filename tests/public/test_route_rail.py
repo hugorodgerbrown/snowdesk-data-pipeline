@@ -572,6 +572,35 @@ def _split_phone_blocks(css: str) -> tuple[str, str]:
     return "".join(phone), "".join(rest)
 
 
+def _outside_media(css: str) -> str:
+    """The stylesheet with every ``@media`` block taken out.
+
+    Args:
+        css: The stylesheet's text.
+
+    Returns:
+        The rules that apply at every width.
+
+    """
+    kept: list[str] = []
+    cursor = 0
+    while (start := css.find("@media", cursor)) != -1:
+        kept.append(css[cursor:start])
+        depth = 0
+        index = css.index("{", start)
+        while True:
+            if css[index] == "{":
+                depth += 1
+            elif css[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    break
+            index += 1
+        cursor = index + 1
+    kept.append(css[cursor:])
+    return "".join(kept)
+
+
 def _withdrawn_ids(css: str) -> set[str]:
     """The ids a route-open rule hides, read off a stylesheet fragment.
 
@@ -595,9 +624,15 @@ class TestTheRouteOpenFurniture:
     """Desktop keeps every control; a phone keeps three (SNOW-1067)."""
 
     def test_a_phone_withdraws_the_top_row_the_stack_and_the_notice(self) -> None:
-        """Below 640 px the region row, search, the left stack and the slopes notice go."""
-        phone, _rest = _split_phone_blocks(_MAP_CSS.read_text(encoding="utf-8"))
-        hidden = _withdrawn_ids(phone) | {"map-slopes-notice"}
+        """Below 640 px the region row, search, the left stack and the slopes notice go.
+
+        The slopes notice goes at every width, by a rule outside any
+        ``@media`` block, so it is read from there rather than the phone's.
+        """
+        phone, rest = _split_phone_blocks(_MAP_CSS.read_text(encoding="utf-8"))
+        everywhere = _withdrawn_ids(_outside_media(rest))
+        assert "map-slopes-notice" in everywhere
+        hidden = _withdrawn_ids(phone) | everywhere
         assert set(_WITHDRAWN_ON_A_PHONE) <= hidden
         # The column goes whole only under the route sheet's peek, which
         # holds the profile and covers it (2026-10-18), never for the route
