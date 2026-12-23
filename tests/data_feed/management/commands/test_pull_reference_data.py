@@ -671,22 +671,29 @@ def test_a_day_of_weather_is_described_by_its_place() -> None:
 
 
 class _Refusing(_ReplaySession):
-    """Answers like a service on an older release: one feed is not served."""
+    """Answers like a service on an older release: one feed is not served.
+
+    ``status`` 404 is a feed the release lacks (SNOW-1727); any other is a
+    feed that cannot be read.
+    """
 
     def __init__(
-        self, capture: dict[tuple[str, str | None], dict], missing: str
+        self,
+        capture: dict[tuple[str, str | None], dict],
+        missing: str,
+        status: int = 404,
     ) -> None:
-        """Hold the captured pages and the path that answers 404."""
+        """Hold the captured pages, the refused path and its status."""
         super().__init__(capture)
         self.missing = missing
+        self.status = status
 
     def get(self, url: str, *, params: dict, **kwargs: Any) -> Any:
-        """Answer 404 for the missing feed, the capture for the rest."""
+        """Answer ``status`` for the missing feed, the capture for the rest."""
         if urlsplit(url).path == self.missing:
+            text = '{"error": "not_found"}' if self.status == 404 else "boom"
             return type(
-                "R",
-                (),
-                {"status_code": 404, "text": '{"error": "not_found"}', "json": None},
+                "R", (), {"status_code": self.status, "text": text, "json": None}
             )()
         return super().get(url, params=params, **kwargs)
 
@@ -696,25 +703,107 @@ class _Refusing(_ReplaySession):
 def test_an_unread_feed_costs_only_itself(
     service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A service that does not serve ski-network yet still sends its weather.
+    """A feed that cannot be read fails the run, but the rest still arrive.
 
     Staging on ``main`` pulled from a production on an older release: the
     ski-network 404 aborted the run before the weather, so staging's days
-    stopped. The feed is named and the run fails, but the rest arrive.
+    stopped. A failure (here a 500) is named and fails the run.
     """
     capture = _capture()
     Weather.objects.all().delete()
     monkeypatch.setattr(
         "apps.data_feed.client.requests.Session",
-        lambda: _Refusing(capture, "/api/data/v2/ski-network/"),
+        lambda: _Refusing(capture, "/api/data/v2/ski-network/", status=500),
     )
-    with pytest.raises(CommandError, match=r"could not read ski-network \(.*404"):
+    with pytest.raises(CommandError, match=r"could not read ski-network \(.*500"):
         _run("--commit")
     assert Weather.objects.exists()
     counts = _counts()
     assert counts["feeds_unread"] == 1
+    assert counts["feeds_not_served"] == 0
     assert counts["weather_created"] == Weather.objects.count()
     assert counts["ski-tours_unchanged"] == 1
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+@pytest.mark.parametrize("feed", ["ski-network", "snow-stations"])
+def test_a_feed_not_served_yet_is_skipped_with_a_warning(
+    service_client: Application,
+    estate: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    feed: str,
+) -> None:
+    """SNOW-1727: a 404 is a feed production's release lacks; the run succeeds.
+
+    Staging asked production for snow-stations a release early and the
+    cron failed every day until the next release.
+    """
+    capture = _capture()
+    Weather.objects.all().delete()
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, f"/api/data/v2/{feed}/"),
+    )
+    err = StringIO()
+    out = StringIO()
+    call_command("pull_reference_data", "--commit", stdout=out, stderr=err)
+    assert f"{feed}: not served yet, skipped" in err.getvalue()
+    assert f"Skipped, not served by the service yet: {feed}." in out.getvalue()
+    assert Weather.objects.exists()
+    counts = _counts()
+    assert counts["feeds_not_served"] == 1
+    assert counts["feeds_unread"] == 0
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_the_estate_not_served_still_fails_the_run(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1727: a 404 on the places is a wrong feed address, not a new feed."""
+    capture = _capture()
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, "/api/data/v2/locations/"),
+    )
+    with pytest.raises(CommandError, match="locations.*404"):
+        _run("--commit")
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_preview_skips_a_feed_not_served_yet(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1727: the preview lists it as unserved and succeeds."""
+    capture = _capture()
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, "/api/data/v2/snow-stations/"),
+    )
+    output = _run("--feeds", "snow-stations,fronts")
+    rows = {line.split()[0]: line.split()[1:] for line in output.splitlines()}
+    assert rows["snow-stations"][0] == "unserved"
+    assert "Skipped, not served by the service yet: snow-stations." in output
+    counts = _counts()
+    assert (counts["feeds_not_served"], counts["feeds_unread"]) == (1, 0)
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_a_preview_fails_on_a_feed_it_cannot_read(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A preview's 500 is still a failure, listed as unread."""
+    capture = _capture()
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, "/api/data/v2/snow-stations/", status=500),
+    )
+    with pytest.raises(CommandError, match=r"could not read snow-stations \(.*500"):
+        _run("--feeds", "snow-stations")
+    assert _counts()["feeds_unread"] == 1
 
 
 @pytest.mark.django_db
@@ -731,9 +820,9 @@ def test_an_unread_storm_feed_deletes_nothing(
         "apps.data_feed.client.requests.Session",
         lambda: _Refusing(capture, "/api/data/v2/storm-candidates/"),
     )
-    with pytest.raises(CommandError, match="could not read storm-candidates"):
-        _run("--commit")
+    _run("--commit")
     assert StormCandidate.objects.filter(pk=local.pk).exists()
+    assert _counts()["feeds_not_served"] == 1
     assert _counts()["storm-candidates_deleted"] == 0
 
 
@@ -852,8 +941,8 @@ def test_an_absent_front_feed_is_tolerated_and_deletes_nothing(
 ) -> None:
     """A production not serving a front feed yet: the rest is pulled, nothing goes.
 
-    The unread feed is named and the run exits non-zero, as any unread
-    feed does; every other feed is still applied.
+    SNOW-1727: the feed is skipped with a warning and the run succeeds;
+    every other feed is still applied.
     """
     capture = _capture()
     local = FrontFactory.create(forecast_on=Front.objects.get().forecast_on)
@@ -861,11 +950,10 @@ def test_an_absent_front_feed_is_tolerated_and_deletes_nothing(
         "apps.data_feed.client.requests.Session",
         lambda: _Refusing(capture, f"/api/data/v2/{feed}/"),
     )
-    with pytest.raises(CommandError, match=f"could not read {feed}"):
-        _run("--commit")
+    _run("--commit")
     counts = _counts()
     assert counts["fronts_deleted"] == 0
-    assert counts["feeds_unread"] == 1
+    assert counts["feeds_not_served"] == 1
     assert counts["storm-candidates_unchanged"] == 1
     assert Front.objects.filter(pk=local.pk).exists()
 

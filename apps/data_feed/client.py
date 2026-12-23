@@ -50,6 +50,34 @@ class FeedError(Exception):
     """The feed could not be read: refused, unreachable, or malformed."""
 
 
+class FeedNotServed(FeedError):
+    """The service answered 404: it does not serve this feed (SNOW-1727).
+
+    Staging often runs a release ahead of production, so it can ask for a
+    feed production's release does not have yet. A caller may skip such a
+    feed with a warning rather than fail.
+    """
+
+
+def _refusal(url: str, response: requests.Response) -> FeedError:
+    """Return the error for a page's non-200 answer.
+
+    A 404 is ``FeedNotServed`` (SNOW-1727); any other status a ``FeedError``.
+
+    Args:
+        url: The page's URL.
+        response: The non-200 answer.
+
+    Returns:
+        The error to raise, naming the status and the body's start.
+
+    """
+    message = f"GET {url} answered {response.status_code}: {response.text[:200]}"
+    if response.status_code == 404:
+        return FeedNotServed(message)
+    return FeedError(message)
+
+
 @dataclass(frozen=True)
 class FeedPage:
     """One page of a feed.
@@ -228,6 +256,7 @@ class FeedClient:
             The decoded JSON body.
 
         Raises:
+            FeedNotServed: The service answered 404 (SNOW-1727).
             FeedError: Refused twice, a non-200 answer, or a body that is not
                 a JSON object.
 
@@ -253,9 +282,7 @@ class FeedClient:
                 self._token = None
                 continue
             if response.status_code != 200:
-                raise FeedError(
-                    f"GET {url} answered {response.status_code}: {response.text[:200]}"
-                )
+                raise _refusal(url, response)
             body = _json(response)
             if not isinstance(body, dict) or not isinstance(body.get("results"), list):
                 raise FeedError(f"GET {url} did not answer with a feed page")
