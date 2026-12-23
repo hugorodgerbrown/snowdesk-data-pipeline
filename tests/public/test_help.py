@@ -1303,37 +1303,50 @@ class TestBulletinTerrainHelpTopic:
         ):
             assert testid in content, testid
 
-    def test_topic_explains_the_model(self, client: Client) -> None:
-        """SNOW-1720: orange, crimson and clear, and not a verdict."""
+    def test_topic_explains_the_colours_and_the_model(self, client: Client) -> None:
+        """SNOW-1720: crimson, orange and clear, and a start, not a decision."""
         content = client.get(reverse("public:help")).content.decode()
-        start = content.index('data-testid="help-bulletin-terrain-model"')
+        start = content.index('data-testid="help-bulletin-terrain-colours"')
         topic = _text(
             content[start : content.index("help-bulletin-terrain-undecided", start)]
         )
-        assert "Burnt orange is elevated risk and crimson is high risk" in topic
-        assert "a planning starting point, not a verdict" in topic
-        assert "at danger levels 4 and 5" in topic
-        assert "Steep ground the model rates slight" in topic
+        assert "Crimson is high risk." in topic
+        assert "Burnt orange is elevated risk." in topic
+        assert "No colour does not mean safe." in topic
+        assert "use it to start planning, not to decide" in topic
+        assert "does not cover danger levels 4 and 5" in topic
 
-    def test_topic_says_the_change_is_automatic(self, client: Client) -> None:
-        """SNOW-1378: the slopes take over by themselves, and a card says so."""
+    def test_topic_shows_the_paint_in_pictures(self, client: Client) -> None:
+        """Zoomed out, zoomed in and a danger-colour day, each described."""
+        from django.contrib.staticfiles import finders
+
         content = client.get(reverse("public:help")).content.decode()
-        para = content[content.index('data-testid="help-bulletin-terrain-automatic"') :]
-        para = _text(para[: para.index("</p>")])
-        assert "by itself as you zoom in past level 12" in para
-        assert "a card on the map says what has changed" in para
+        for name in ("zoomed-out", "zoomed-in", "danger-colours"):
+            path = f"img/help/problem-terrain/{name}.webp"
+            assert finders.find(path), path
+            tag = content[content.index(path) :]
+            tag = tag[: tag.index(">")]
+            assert 'alt="The map ' in tag, name
 
-    def test_topic_names_the_control_and_its_precedence(self, client: Client) -> None:
+    def test_topic_says_the_change_comes_with_the_zoom(self, client: Client) -> None:
+        """SNOW-1378: the slopes take over by themselves as the map zooms in."""
+        content = client.get(reverse("public:help")).content.decode()
+        what = content[content.index('data-testid="help-bulletin-terrain-what"') :]
+        what = _text(what[: what.index("</p>")])
+        assert "Zoom in" in what
+        assert "stops colouring whole regions" in what
+
+    def test_topic_names_the_control(self, client: Client) -> None:
         """SNOW-1377: "Sync with map terrain", on to start with, under the
         bulletins and in the region sheet — no longer the Steep terrain panel.
         """
         content = client.get(reverse("public:help")).content.decode()
-        what = content[content.index('data-testid="help-bulletin-terrain-what"') :]
-        what = _text(what[: what.index("</p>")])
-        assert "Sync with map terrain" in what
-        assert "under Avalanche bulletins" in what
-        assert "on to start with" in what
-        assert "Steep terrain panel" not in what
+        switch = content[content.index('data-testid="help-bulletin-terrain-switch"') :]
+        switch = _text(switch[: switch.index("</p>")])
+        assert "Sync with map terrain" in switch
+        assert "under Avalanche bulletins" in switch
+        assert "on to start with" in switch
+        assert "Steep terrain panel" not in switch
         assert "Highlight problem terrain" not in content
 
     def test_layers_topic_names_the_row_and_the_precedence(
