@@ -48,6 +48,8 @@
  *   tripLineFilters(layers, tripUuid)
  *                                 — `[layer id, filter]` per trip-lines layer
  *   kindsDrawn(routes, tripLines) — which kinds have a line, for the key
+ *   tripLineBounds(tripLines, tripUuid)
+ *                                 — one trip's line's bounds, to frame it
  */
 
 // @ts-check
@@ -225,6 +227,41 @@
     };
   }
 
+  /**
+   * The bounds of one trip's line at rest, every Feature of it (its line
+   * and its lift rides), for framing it when its sheet cannot be read.
+   *
+   * @param {?FeatureCollection} tripLines The trip lines payload.
+   * @param {?string} tripUuid The trip's uuid.
+   * @returns {?Array<number>} `[west, south, east, north]`, or null when
+   *   the payload holds no point of that trip.
+   */
+  function tripLineBounds(tripLines, tripUuid) {
+    if (!tripUuid || !tripLines || !Array.isArray(tripLines.features)) return null;
+    let west = Infinity;
+    let south = Infinity;
+    let east = -Infinity;
+    let north = -Infinity;
+    /** @param {any} node */
+    const visit = (node) => {
+      if (!Array.isArray(node)) return;
+      if (typeof node[0] === 'number' && typeof node[1] === 'number') {
+        west = Math.min(west, node[0]);
+        east = Math.max(east, node[0]);
+        south = Math.min(south, node[1]);
+        north = Math.max(north, node[1]);
+        return;
+      }
+      node.forEach(visit);
+    };
+    for (const feature of tripLines.features) {
+      const props = (feature && feature.properties) || {};
+      if (String(props.trip_uuid) !== String(tripUuid)) continue;
+      visit(feature.geometry && feature.geometry.coordinates);
+    }
+    return Number.isFinite(west) ? [west, south, east, north] : null;
+  }
+
   self.pwaMapLinesCore = Object.freeze({
     NEVER: NEVER,
     emptyCollection: emptyCollection,
@@ -235,5 +272,6 @@
     routeFilters: routeFilters,
     tripLineFilters: tripLineFilters,
     kindsDrawn: kindsDrawn,
+    tripLineBounds: tripLineBounds,
   });
 })();

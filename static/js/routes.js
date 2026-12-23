@@ -613,7 +613,8 @@
    * window.pwaRowFocus does it.
    *
    * A route the map does not hold yet (the overlay still loading) falls
-   * through to pwaRowFocus, which frames it, as a press did before.
+   * through to pwaRowFocus, which frames it, as a press did before; so
+   * does a trip whose line cannot be read for its sheet (offline).
    *
    * @param {MouseEvent} event
    * @returns {boolean} Whether the press was taken here.
@@ -627,8 +628,21 @@
     if (tripUuid && window.pwaTripOpener) {
       if (overlay && !overlay.isEnabled() && overlay.show) overlay.show();
       closeSheet();
+      // A trip whose route.geojson cannot be read (offline, and not held)
+      // opens no sheet; the row then frames its line, as a press did
+      // before, rather than closing Saved on nothing.
+      const focus = window.pwaRowFocus;
+      const coordinates = focus && focus.parse
+        ? focus.parse(label.getAttribute('data-row-focus'))
+        : null;
+      const frameRow = function () {
+        if (focus && coordinates) focus.reveal({ overlay: overlay, coordinates: coordinates });
+      };
       Promise.resolve(window.pwaTripOpener.open(tripUuid, { moveDate: false }))
-        .catch(function () {});
+        .then(function (drawn) {
+          if (!drawn) frameRow();
+        })
+        .catch(frameRow);
       return true;
     }
     const routeId = label.getAttribute('data-route-open');

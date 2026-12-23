@@ -157,3 +157,36 @@ describe('the key\'s kinds', () => {
     expect(Object.isFrozen(core)).toBe(true);
   });
 });
+
+describe("a trip's line bounds", () => {
+  const LINES = {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: { type: 'MultiLineString', coordinates: [[[7.0, 46.0], [7.2, 46.1]]] },
+        properties: { trip_uuid: 't-1', kind: 'recorded', role: 'line' },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'MultiLineString', coordinates: [[[7.2, 46.1], [7.3, 45.9]]] },
+        properties: { trip_uuid: 't-1', kind: 'recorded', role: 'lift' },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'MultiLineString', coordinates: [[[9.0, 47.0], [9.1, 47.1]]] },
+        properties: { trip_uuid: 't-2', kind: 'planned', role: 'line' },
+      },
+    ],
+  };
+
+  it('span its line and its lift rides, and no other trip', () => {
+    expect(core.tripLineBounds(LINES, 't-1')).toEqual([7.0, 45.9, 7.3, 46.1]);
+  });
+
+  it('are null for a trip with no line held, or nothing held', () => {
+    expect(core.tripLineBounds(LINES, 't-3')).toBeNull();
+    expect(core.tripLineBounds(null, 't-1')).toBeNull();
+    expect(core.tripLineBounds(LINES, null)).toBeNull();
+  });
+});

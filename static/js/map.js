@@ -12772,12 +12772,22 @@
         }
         default:
           // SNOW-1731: a trip's line at rest opens the trip's own sheet,
-          // where the reader is: no date move, no framing.
+          // where the reader is: no date move, no framing. A trip whose
+          // route.geojson cannot be read (offline, and not held) has no
+          // sheet to open, so the tap frames its line instead, as a press
+          // on its row in Saved does, rather than doing nothing.
           if (TRIP_LINES_TAP_LAYERS.includes(feature.layer.id)) {
             const uuid = feature.properties && feature.properties.trip_uuid;
             if (uuid && window.pwaTripOpener) {
+              const frameTripLine = () => {
+                const lines = self.pwaMapLinesCore;
+                frameRouteLine(lines ? lines.tripLineBounds(tripLinesCache, String(uuid)) : null);
+              };
               window.pwaTripOpener.open(String(uuid), { moveDate: false, frame: false })
-                .catch(() => {});
+                .then((drawn) => {
+                  if (!drawn) frameTripLine();
+                })
+                .catch(frameTripLine);
             }
             break;
           }

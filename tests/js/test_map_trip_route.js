@@ -707,6 +707,19 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
     expect(mapStub.fitBounds).not.toHaveBeenCalled();
   });
 
+  it("frames the line when the trip's sheet cannot be read (offline)", async () => {
+    rail.reset();
+    mapStub.fitBounds.mockClear();
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) }));
+
+    tapLayer('trip-lines-planned', { trip_uuid: LINE_TRIP, kind: 'planned', role: 'line' });
+    await settle();
+
+    expect(rail.last()).toBeNull();
+    expect(mapStub.fitBounds).toHaveBeenCalledTimes(1);
+    expect(mapStub.fitBounds.mock.calls[0][0]).toEqual([[7.0, 46.0], [7.0, 46.01]]);
+  });
+
   it('hides its line at rest while the sheet is open, and restores it on close', async () => {
     // The stub's route answer carries no trip_uuid; open one that does.
     await openTrip(LINE_TRIP, tripWith({ trip_uuid: LINE_TRIP }));

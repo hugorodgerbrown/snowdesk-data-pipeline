@@ -1096,6 +1096,32 @@ describe('opening a line from its row (SNOW-1731)', () => {
     expect(sheet.hidden).toBe(true);
   });
 
+  it("frames a trip's line when its sheet cannot be read (offline)", async () => {
+    window.pwaTripOpener.open = vi.fn(() => Promise.resolve(false));
+
+    renderRow('data-trip-open="t-1"').click();
+    await settle();
+
+    expect(window.pwaTripOpener.open).toHaveBeenCalledWith('t-1', { moveDate: false });
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
+  it("frames a trip's line when opening it throws", async () => {
+    window.pwaTripOpener.open = vi.fn(() => Promise.reject(new Error('offline')));
+
+    renderRow('data-trip-open="t-1"').click();
+    await settle();
+
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
+  it("does not frame a trip's line once its sheet opened", async () => {
+    renderRow('data-trip-open="t-1"').click();
+    await settle();
+
+    expect(window.pwaMapFocus.bounds).not.toHaveBeenCalled();
+  });
+
   it('frames a route the map does not hold yet, as a press did before', () => {
     window.pwaRouteOpener.open = vi.fn(() => false);
 
