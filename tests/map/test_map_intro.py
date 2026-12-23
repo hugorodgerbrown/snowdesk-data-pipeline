@@ -24,6 +24,7 @@ import re
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
+from django.http import HttpRequest
 from django.test import Client, RequestFactory
 from django.urls import reverse
 from waffle.testutils import override_flag
@@ -89,7 +90,9 @@ class TestIntroRenders:
         assert re.search(r"\shidden[\s>]", opening.group(0))
         intro = _intro(content)
         assert "Know your line, stay avi-savvy." in intro
-        start = re.search(r'<button[^>]*id="map-intro-start"[^>]*>\s*Get started\s*</button>', intro)
+        start = re.search(
+            r'<button[^>]*id="map-intro-start"[^>]*>\s*Get started\s*</button>', intro
+        )
         assert start is not None
         assert 'type="button"' in start.group(0)
 
@@ -100,7 +103,9 @@ class TestIntroRenders:
         assert _headings(intro) == EIGHT_HEADINGS
         assert intro.count("data-intro-dot") == 8
         assert "Live bulletins across Switzerland, France, Austria, Italy." in intro
-        assert "Add Snowdesk to your AI chat and ask about conditions and routes." in intro
+        assert (
+            "Add Snowdesk to your AI chat and ask about conditions and routes." in intro
+        )
 
     @override_flag("weather_page", active=False)
     def test_no_weather_card_without_the_weather_page(self) -> None:
@@ -195,7 +200,9 @@ class TestShowMe:
             re.DOTALL,
         )
 
-    @pytest.mark.parametrize("key", ["weather-map", "terrain", "alerts", "offline", "ai"])
+    @pytest.mark.parametrize(
+        "key", ["weather-map", "terrain", "alerts", "offline", "ai"]
+    )
     def test_the_other_cards_have_none(self, key: str) -> None:
         """Only bulletins, forecasts and routes have a guide today."""
         with override_flag("weather_page", active=True):
@@ -207,7 +214,8 @@ class TestShowMe:
 class TestIntroCards:
     """``intro_cards`` hands the template keys, pictures and Show mes only."""
 
-    def _request(self) -> object:
+    def _request(self) -> HttpRequest:
+        """Return an anonymous GET of /map/."""
         request = RequestFactory().get("/map/")
         request.user = AnonymousUser()
         return request
