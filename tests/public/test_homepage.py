@@ -730,12 +730,33 @@ class TestPhoneHomepageIsTheIntro:
         assert "map-surface-light" in tag
         assert 'role="dialog"' not in tag
         assert not re.search(r"\shidden[\s>]", tag)
-        assert re.search(
-            r'<div class="md:hidden">\s*(?:\{#.*?#\}\s*)*<div\s+id="home-intro"',
-            content,
+        assert "aria-labelledby" not in tag
+        assert 'id="map-intro"' not in content
+
+    def test_one_main_holds_the_intro_and_the_long_page(self, client: Client) -> None:
+        """A phone has a main landmark: the intro sits in the page's one <main>."""
+        content = client.get("/").content.decode()
+        assert content.count("<main") == 1
+        main = re.search(r'<main class="([^"]*)">(.*)</main>', content, re.DOTALL)
+        assert main is not None
+        assert "hidden" not in main.group(1).split()
+        assert re.match(
+            r'\s*<section class="md:hidden" aria-labelledby="home-intro-title">'
+            r'\s*(?:\{#.*?#\}\s*)*<div\s+id="home-intro"',
+            main.group(2),
             re.DOTALL,
         )
-        assert 'id="map-intro"' not in content
+        assert re.search(
+            r'</section>\s*<div class="hidden md:block[^"]*">', main.group(2)
+        )
+
+    def test_card_headings_follow_the_h1(self, client: Client) -> None:
+        """Under the intro's h1 each card heading is an h2, not an h3."""
+        intro = _home_intro(client.get("/").content.decode())
+        assert len(re.findall(r"<h2 class=[^>]*>[^<]+</h2>", intro)) == len(
+            re.findall(r"data-intro-card=", intro)
+        )
+        assert "<h3" not in intro
 
     def test_the_headline(self, client: Client) -> None:
         """The headline is "Know your line before you leave."."""
@@ -815,7 +836,7 @@ class TestPhoneHomepageIsTheIntro:
     def test_the_rest_of_the_page_is_hidden_below_md(self, client: Client) -> None:
         """The long page, the nav and the footer still render, from md up only."""
         content = client.get("/").content.decode()
-        assert re.search(r'<main class="hidden md:block[^"]*"', content)
+        assert re.search(r'</section>\s*<div class="hidden md:block[^"]*">', content)
         assert re.search(
             r'<div class="hidden md:block">\s*(?:\{#.*?#\}\s*)*<nav', content
         )

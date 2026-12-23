@@ -87,301 +87,308 @@ parameters never reaches this template — views.home 301s it to /map/.
 
 {% block content %}
     {% url 'public:map' as map_url %}
-    {# SNOW-1730: below md the homepage is the intro, and only the intro. #}
-    <div class="md:hidden">{% include "public/partials/_map_intro.html" with mode="page" %}</div>
-    <main class="hidden md:block font-sans w-full max-w-grid-max mx-auto px-4 py-8 flex-1">
-        {# ---------------------------------------------------------------- #}
-        {# Hero                                                             #}
-        {# ---------------------------------------------------------------- #}
-        <section
-            class="max-w-wide mx-auto text-center pt-4 pb-8"
-            aria-labelledby="home-heading"
-            data-testid="home-hero"
-        >
-            {% trans "Stay avi-savvy" as eyebrow_text %}
-            {% include "includes/_eyebrow.html" with text=eyebrow_text tag="p" class_extra="mb-3" %}
-            <h1 id="home-heading" class="text-3xl md:text-4xl font-semibold tracking-tight text-text-1">
-                {% trans "Know your line before you leave." %}
-            </h1>
+    {# SNOW-1730: below md the homepage is the intro, and only the intro;  #}
+    {# from md up, the long page. Both sit in the page's one <main>, so a  #}
+    {# phone has a main landmark too; the section is named by the h1.     #}
+    <main class="font-sans w-full flex-1">
+        <section class="md:hidden" aria-labelledby="home-intro-title">
+            {% include "public/partials/_map_intro.html" with mode="page" %}
         </section>
-
-        {# The daily read (SNOW-1357, SNOW-1526): one slim line of day     #}
-        {# pies, opening to the 14-day chart; narrower than the cards and  #}
-        {# centred (Hugo). Absent on a day no region is rated.             #}
-        {% if daily_read %}
-            {% include "public/partials/_daily_read.html" %}
-        {% endif %}
-
-        {# SNOW-1454: the 3D card, for readers who can open the map in 3D  #}
-        {# (map_3d, SNOW-1451); /map/?view=3d opens flat for everyone else. #}
-        {% if show_3d %}
-            {% include "public/partials/_home_3d_card.html" %}
-        {% endif %}
-
-        {# ---------------------------------------------------------------- #}
-        {# Four cards, one per thing Snowdesk does: conditions, the route,  #}
-        {# the weather, the trip. Two rows of two on desktop, stacked on a  #}
-        {# phone. A fifth, Ask Claude (the MCP server), spans both columns  #}
-        {# with its image beside the text, like the 3D card (Hugo); its     #}
-        {# image opens /claude/ (SNOW-1606). Each image box holds a fixed   #}
-        {# ratio (3:4 phone, 4:3 desktop) so a new capture at that ratio    #}
-        {# drops in unchanged.                                              #}
-        {# ---------------------------------------------------------------- #}
-        <div class="grid gap-8 md:grid-cols-2 md:gap-6 items-stretch mb-12" data-testid="home-features">
+        <div class="hidden md:block w-full max-w-grid-max mx-auto px-4 py-8">
+            {# ---------------------------------------------------------------- #}
+            {# Hero                                                             #}
+            {# ---------------------------------------------------------------- #}
             <section
-                class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
-                aria-labelledby="home-conditions-heading"
-                data-testid="home-feature-conditions"
+                class="max-w-wide mx-auto text-center pt-4 pb-8"
+                aria-labelledby="home-heading"
+                data-testid="home-hero"
             >
-                {# SNOW-1603: the picture is Martigny–Verbier open on its bulletin, #}
-                {# so the link opens that region (the map's region hash link).  #}
-                <a
-                    href="{{ map_url }}#CH-4115"
-                    class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
-                    data-testid="home-map-image"
-                >
-                    <picture>
-                        <source media="(min-width: 768px)" srcset="{% static 'img/home/conditions-desktop.jpg' %}">
-                        <img
-                            src="{% static 'img/home/conditions-mobile.jpg' %}"
-                            width="780"
-                            height="1040"
-                            loading="lazy"
-                            class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
-                            alt="{% trans 'The Snowdesk map: Swiss warning regions coloured by danger level, with the Martigny–Verbier bulletin open on its wind slab problem.' %}"
-                        >
-                    </picture>
-                </a>
-                <div>
-                    {% trans "Current conditions" as conditions_eyebrow %}
-                    {% include "includes/_eyebrow.html" with text=conditions_eyebrow tag="p" class_extra="mb-2" %}
-                    <h2 id="home-conditions-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "Daily bulletin map" %}
-                    </h2>
-                    <p class="text-sm leading-prose text-text-2">
-                        {% blocktrans trimmed %}
-                            Every warning region, coloured by the day’s danger level. Open one to read the bulletin as
-                            the warning service issued it. Zoom in and the day’s avalanche problems are painted on the
-                            ground, on the aspects and elevations they affect.
-                        {% endblocktrans %}
-                    </p>
-                </div>
+                {% trans "Stay avi-savvy" as eyebrow_text %}
+                {% include "includes/_eyebrow.html" with text=eyebrow_text tag="p" class_extra="mb-3" %}
+                <h1 id="home-heading" class="text-3xl md:text-4xl font-semibold tracking-tight text-text-1">
+                    {% trans "Know your line before you leave." %}
+                </h1>
             </section>
 
-            <section
-                class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
-                aria-labelledby="home-route-heading"
-                data-testid="home-feature-route"
-            >
-                <a
-                    href="{{ route_card_url }}"
-                    class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
+            {# The daily read (SNOW-1357, SNOW-1526): one slim line of day     #}
+            {# pies, opening to the 14-day chart; narrower than the cards and  #}
+            {# centred (Hugo). Absent on a day no region is rated.             #}
+            {% if daily_read %}
+                {% include "public/partials/_daily_read.html" %}
+            {% endif %}
+
+            {# SNOW-1454: the 3D card, for readers who can open the map in 3D  #}
+            {# (map_3d, SNOW-1451); /map/?view=3d opens flat for everyone else. #}
+            {% if show_3d %}
+                {% include "public/partials/_home_3d_card.html" %}
+            {% endif %}
+
+            {# ---------------------------------------------------------------- #}
+            {# Four cards, one per thing Snowdesk does: conditions, the route,  #}
+            {# the weather, the trip. Two rows of two on desktop, stacked on a  #}
+            {# phone. A fifth, Ask Claude (the MCP server), spans both columns  #}
+            {# with its image beside the text, like the 3D card (Hugo); its     #}
+            {# image opens /claude/ (SNOW-1606). Each image box holds a fixed   #}
+            {# ratio (3:4 phone, 4:3 desktop) so a new capture at that ratio    #}
+            {# drops in unchanged.                                              #}
+            {# ---------------------------------------------------------------- #}
+            <div class="grid gap-8 md:grid-cols-2 md:gap-6 items-stretch mb-12" data-testid="home-features">
+                <section
+                    class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
+                    aria-labelledby="home-conditions-heading"
+                    data-testid="home-feature-conditions"
                 >
-                    <picture>
-                        <source media="(min-width: 768px)" srcset="{% static 'img/home/route-desktop.jpg' %}">
-                        <img
-                            src="{% static 'img/home/route-mobile.jpg' %}"
-                            width="780"
-                            height="1040"
-                            loading="lazy"
-                            class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
-                            alt="{% trans 'The Verbier Backside route off Mont Fort in Snowdesk: the line coloured by slope angle over the day’s problem terrain, its elevation profile, and a point card reading a 35°+ fall-line descent on very steep 35–40° ground.' %}"
-                        >
-                    </picture>
-                </a>
-                <div>
-                    {% trans "Route planning" as route_eyebrow %}
-                    {% include "includes/_eyebrow.html" with text=route_eyebrow tag="p" class_extra="mb-2" %}
-                    <h2 id="home-route-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "View alpine routes" %}
-                    </h2>
-                    <p class="text-sm leading-prose text-text-2 mb-3">
-                        {% blocktrans trimmed %}
-                            Draw a route or upload a GPX and see the slope angle under every metre of it, the climbs and
-                            descents on its profile, and the day’s problem terrain beneath the line. Try the example
-                            route, no account needed.
-                        {% endblocktrans %}
-                    </p>
-                    <p class="text-sm leading-prose text-text-3">
-                        {% blocktrans trimmed %}
-                            No score and no verdict: the judgement stays with you. Full terrain analysis covers
-                            Switzerland today.
-                        {% endblocktrans %}
-                    </p>
-                    {# A recorded day, not a plan: the GPX Explorer reads it as lifts, #}
-                    {# climbs and descents (Hugo, 25 Nov 2026). No line where the     #}
-                    {# explorer is not served.                                        #}
-                    {% explorer_url as explorer_href %}
-                    {% if explorer_href %}
-                        <p class="mt-3 text-sm leading-prose text-text-2" data-testid="home-explorer-link">
+                    {# SNOW-1603: the picture is Martigny–Verbier open on its bulletin, #}
+                    {# so the link opens that region (the map's region hash link).  #}
+                    <a
+                        href="{{ map_url }}#CH-4115"
+                        class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
+                        data-testid="home-map-image"
+                    >
+                        <picture>
+                            <source media="(min-width: 768px)" srcset="{% static 'img/home/conditions-desktop.jpg' %}">
+                            <img
+                                src="{% static 'img/home/conditions-mobile.jpg' %}"
+                                width="780"
+                                height="1040"
+                                loading="lazy"
+                                class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
+                                alt="{% trans 'The Snowdesk map: Swiss warning regions coloured by danger level, with the Martigny–Verbier bulletin open on its wind slab problem.' %}"
+                            >
+                        </picture>
+                    </a>
+                    <div>
+                        {% trans "Current conditions" as conditions_eyebrow %}
+                        {% include "includes/_eyebrow.html" with text=conditions_eyebrow tag="p" class_extra="mb-2" %}
+                        <h2 id="home-conditions-heading" class="text-xl font-semibold text-text-1 mb-3">
+                            {% trans "Daily bulletin map" %}
+                        </h2>
+                        <p class="text-sm leading-prose text-text-2">
                             {% blocktrans trimmed %}
-                                Just want to see a recorded ski day? <a
-                                    href="{{ explorer_href }}"
-                                    class="font-medium text-accent hover:underline">Drop the GPX in GPX Explorer →</a>
+                                Every warning region, coloured by the day’s danger level. Open one to read the bulletin
+                                as the warning service issued it. Zoom in and the day’s avalanche problems are painted
+                                on the ground, on the aspects and elevations they affect.
                             {% endblocktrans %}
                         </p>
-                    {% endif %}
-                </div>
-            </section>
+                    </div>
+                </section>
 
-            <section
-                class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
-                aria-labelledby="home-weather-heading"
-                data-testid="home-feature-weather"
-            >
-                <a
-                    href="{{ forecast_card_url }}"
-                    class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
+                <section
+                    class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
+                    aria-labelledby="home-route-heading"
+                    data-testid="home-feature-route"
                 >
-                    <picture>
-                        <source media="(min-width: 768px)" srcset="{% static 'img/home/weather-desktop.jpg' %}">
-                        <img
-                            src="{% static 'img/home/weather-mobile.jpg' %}"
-                            width="780"
-                            height="1040"
-                            loading="lazy"
-                            class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
-                            alt="{% trans 'The Snowdesk forecast for Les Haudères at 1,441 m: the week ahead, and today hour by hour with temperature and freezing level.' %}"
-                        >
-                    </picture>
-                </a>
+                    <a
+                        href="{{ route_card_url }}"
+                        class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
+                    >
+                        <picture>
+                            <source media="(min-width: 768px)" srcset="{% static 'img/home/route-desktop.jpg' %}">
+                            <img
+                                src="{% static 'img/home/route-mobile.jpg' %}"
+                                width="780"
+                                height="1040"
+                                loading="lazy"
+                                class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
+                                alt="{% trans 'The Verbier Backside route off Mont Fort in Snowdesk: the line coloured by slope angle over the day’s problem terrain, its elevation profile, and a point card reading a 35°+ fall-line descent on very steep 35–40° ground.' %}"
+                            >
+                        </picture>
+                    </a>
+                    <div>
+                        {% trans "Route planning" as route_eyebrow %}
+                        {% include "includes/_eyebrow.html" with text=route_eyebrow tag="p" class_extra="mb-2" %}
+                        <h2 id="home-route-heading" class="text-xl font-semibold text-text-1 mb-3">
+                            {% trans "View alpine routes" %}
+                        </h2>
+                        <p class="text-sm leading-prose text-text-2 mb-3">
+                            {% blocktrans trimmed %}
+                                Draw a route or upload a GPX and see the slope angle under every metre of it, the climbs
+                                and descents on its profile, and the day’s problem terrain beneath the line. Try the
+                                example route, no account needed.
+                            {% endblocktrans %}
+                        </p>
+                        <p class="text-sm leading-prose text-text-3">
+                            {% blocktrans trimmed %}
+                                No score and no verdict: the judgement stays with you. Full terrain analysis covers
+                                Switzerland today.
+                            {% endblocktrans %}
+                        </p>
+                        {# A recorded day, not a plan: the GPX Explorer reads it as lifts, #}
+                        {# climbs and descents (Hugo, 25 Nov 2026). No line where the     #}
+                        {# explorer is not served.                                        #}
+                        {% explorer_url as explorer_href %}
+                        {% if explorer_href %}
+                            <p class="mt-3 text-sm leading-prose text-text-2" data-testid="home-explorer-link">
+                                {% blocktrans trimmed %}
+                                    Just want to see a recorded ski day? <a
+                                        href="{{ explorer_href }}"
+                                        class="font-medium text-accent hover:underline">Drop the GPX in GPX Explorer
+                                        →</a>
+                                {% endblocktrans %}
+                            </p>
+                        {% endif %}
+                    </div>
+                </section>
+
+                <section
+                    class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
+                    aria-labelledby="home-weather-heading"
+                    data-testid="home-feature-weather"
+                >
+                    <a
+                        href="{{ forecast_card_url }}"
+                        class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
+                    >
+                        <picture>
+                            <source media="(min-width: 768px)" srcset="{% static 'img/home/weather-desktop.jpg' %}">
+                            <img
+                                src="{% static 'img/home/weather-mobile.jpg' %}"
+                                width="780"
+                                height="1040"
+                                loading="lazy"
+                                class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
+                                alt="{% trans 'The Snowdesk forecast for Les Haudères at 1,441 m: the week ahead, and today hour by hour with temperature and freezing level.' %}"
+                            >
+                        </picture>
+                    </a>
+                    <div>
+                        {% trans "Weather" as weather_eyebrow %}
+                        {% include "includes/_eyebrow.html" with text=weather_eyebrow tag="p" class_extra="mb-2" %}
+                        <h2 id="home-weather-heading" class="text-xl font-semibold text-text-1 mb-3">
+                            {% trans "7-day forecasts" %}
+                        </h2>
+                        <p class="text-sm leading-prose text-text-2">
+                            {% blocktrans trimmed %}
+                                Snowfall, wind and freezing level at base, mid and summit, seven days ahead, hour by
+                                hour for the next two days.
+                            {% endblocktrans %}
+                        </p>
+                    </div>
+                </section>
+                <section
+                    class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
+                    aria-labelledby="home-trip-heading"
+                    data-testid="home-feature-trip"
+                >
+                    <a
+                        href="{{ trip_card_url }}"
+                        class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
+                    >
+                        <picture>
+                            <source media="(min-width: 768px)" srcset="{% static 'img/home/trip-desktop.jpg' %}">
+                            <img
+                                src="{% static 'img/home/trip-mobile.jpg' %}"
+                                width="780"
+                                height="1040"
+                                loading="lazy"
+                                class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
+                                alt="{% trans 'A Snowdesk trip: the route, the day, the meeting point, and the forecast and danger level for each day you might go.' %}"
+                            >
+                        </picture>
+                    </a>
+                    <div>
+                        {% trans "Trips" as trip_eyebrow %}
+                        {% include "includes/_eyebrow.html" with text=trip_eyebrow tag="p" class_extra="mb-2" %}
+                        <h2 id="home-trip-heading" class="text-xl font-semibold text-text-1 mb-3">
+                            {% trans "Share trip plans" %}
+                        </h2>
+                        <p class="text-sm leading-prose text-text-2">
+                            {% blocktrans trimmed %}
+                                Pick the route, the day and a meeting point. The trip carries the forecast and the
+                                danger level for each day you might go, and anyone you send the link to can save it.
+                            {% endblocktrans %}
+                        </p>
+                    </div>
+                </section>
+                <section
+                    class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5 md:col-span-2 md:flex-row md:items-center md:gap-6' %}"
+                    aria-labelledby="home-mcp-heading"
+                    data-testid="home-feature-mcp"
+                >
+                    <a
+                        href="{% url 'public:claude' %}"
+                        class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full md:w-1/2 md:flex-none"
+                        data-testid="home-mcp-image"
+                    >
+                        <picture>
+                            <source media="(min-width: 768px)" srcset="{% static 'img/home/mcp-desktop.jpg' %}">
+                            <img
+                                src="{% static 'img/home/mcp-mobile.jpg' %}"
+                                width="780"
+                                height="1040"
+                                loading="lazy"
+                                class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
+                                alt="{% trans 'Claude answering “What are the conditions like in Verbier today?” from Snowdesk: considerable danger, 7.2°C at 2000 m, wind 43 km/h from the south-west, from the Martigny–Verbier bulletin for 17 November.' %}"
+                            >
+                        </picture>
+                    </a>
+                    <div>
+                        {% trans "Ask Claude" as mcp_eyebrow %}
+                        {% include "includes/_eyebrow.html" with text=mcp_eyebrow tag="p" class_extra="mb-2" %}
+                        <h2 id="home-mcp-heading" class="text-xl font-semibold text-text-1 mb-3">
+                            {% trans "Snowdesk in your AI assistant" %}
+                        </h2>
+                        <p class="text-sm leading-prose text-text-2 mb-3">
+                            {% blocktrans trimmed %}
+                                Connect Snowdesk to Claude and ask in your own words: what the conditions are in Verbier
+                                today, how the danger has moved this week, which regions near you had new snow. The
+                                answers come from the same bulletins and forecasts as the map, and say which region and
+                                day they are from.
+                            {% endblocktrans %}
+                        </p>
+                        <p class="text-sm leading-prose text-text-3">
+                            {% blocktrans trimmed %}
+                                Free with a Snowdesk account. Works with any assistant that supports MCP connectors.
+                            {% endblocktrans %}
+                        </p>
+                    </div>
+                </section>
+            </div>
+
+            {# ---------------------------------------------------------------- #}
+            {# Supporting features: compact, no screenshots                     #}
+            {# ---------------------------------------------------------------- #}
+            <div class="max-w-wide mx-auto mb-12" data-testid="home-sections">
                 <div>
-                    {% trans "Weather" as weather_eyebrow %}
-                    {% include "includes/_eyebrow.html" with text=weather_eyebrow tag="p" class_extra="mb-2" %}
-                    <h2 id="home-weather-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "7-day forecasts" %}
+                    <h2 class="text-sheet-subhead font-semibold text-text-1 mb-1">
+                        {% trans "It still opens without signal" %}
                     </h2>
                     <p class="text-sm leading-prose text-text-2">
                         {% blocktrans trimmed %}
-                            Snowfall, wind and freezing level at base, mid and summit, seven days ahead, hour by hour
-                            for the next two days.
+                            Download the maps, bulletins and forecasts for an area before you leave mobile coverage.
                         {% endblocktrans %}
                     </p>
                 </div>
-            </section>
-            <section
-                class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5' %}"
-                aria-labelledby="home-trip-heading"
-                data-testid="home-feature-trip"
-            >
-                <a
-                    href="{{ trip_card_url }}"
-                    class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full"
-                >
-                    <picture>
-                        <source media="(min-width: 768px)" srcset="{% static 'img/home/trip-desktop.jpg' %}">
-                        <img
-                            src="{% static 'img/home/trip-mobile.jpg' %}"
-                            width="780"
-                            height="1040"
-                            loading="lazy"
-                            class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
-                            alt="{% trans 'A Snowdesk trip: the route, the day, the meeting point, and the forecast and danger level for each day you might go.' %}"
-                        >
-                    </picture>
-                </a>
-                <div>
-                    {% trans "Trips" as trip_eyebrow %}
-                    {% include "includes/_eyebrow.html" with text=trip_eyebrow tag="p" class_extra="mb-2" %}
-                    <h2 id="home-trip-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "Share trip plans" %}
-                    </h2>
-                    <p class="text-sm leading-prose text-text-2">
-                        {% blocktrans trimmed %}
-                            Pick the route, the day and a meeting point. The trip carries the forecast and the danger
-                            level for each day you might go, and anyone you send the link to can save it.
-                        {% endblocktrans %}
-                    </p>
-                </div>
-            </section>
-            <section
-                class="{% card_classes padding='p-4 md:p-5' extra='flex flex-col gap-5 md:col-span-2 md:flex-row md:items-center md:gap-6' %}"
-                aria-labelledby="home-mcp-heading"
-                data-testid="home-feature-mcp"
-            >
-                <a
-                    href="{% url 'public:claude' %}"
-                    class="block rounded-card overflow-hidden border border-border max-w-72 md:max-w-none mx-auto w-full md:w-1/2 md:flex-none"
-                    data-testid="home-mcp-image"
-                >
-                    <picture>
-                        <source media="(min-width: 768px)" srcset="{% static 'img/home/mcp-desktop.jpg' %}">
-                        <img
-                            src="{% static 'img/home/mcp-mobile.jpg' %}"
-                            width="780"
-                            height="1040"
-                            loading="lazy"
-                            class="block w-full h-auto aspect-[3/4] md:aspect-[4/3] object-cover object-top"
-                            alt="{% trans 'Claude answering “What are the conditions like in Verbier today?” from Snowdesk: considerable danger, 7.2°C at 2000 m, wind 43 km/h from the south-west, from the Martigny–Verbier bulletin for 17 November.' %}"
-                        >
-                    </picture>
-                </a>
-                <div>
-                    {% trans "Ask Claude" as mcp_eyebrow %}
-                    {% include "includes/_eyebrow.html" with text=mcp_eyebrow tag="p" class_extra="mb-2" %}
-                    <h2 id="home-mcp-heading" class="text-xl font-semibold text-text-1 mb-3">
-                        {% trans "Snowdesk in your AI assistant" %}
-                    </h2>
-                    <p class="text-sm leading-prose text-text-2 mb-3">
-                        {% blocktrans trimmed %}
-                            Connect Snowdesk to Claude and ask in your own words: what the conditions are in Verbier
-                            today, how the danger has moved this week, which regions near you had new snow. The answers
-                            come from the same bulletins and forecasts as the map, and say which region and day they are
-                            from.
-                        {% endblocktrans %}
-                    </p>
-                    <p class="text-sm leading-prose text-text-3">
-                        {% blocktrans trimmed %}
-                            Free with a Snowdesk account. Works with any assistant that supports MCP connectors.
-                        {% endblocktrans %}
-                    </p>
-                </div>
-            </section>
-        </div>
+            </div>
 
-        {# ---------------------------------------------------------------- #}
-        {# Supporting features: compact, no screenshots                     #}
-        {# ---------------------------------------------------------------- #}
-        <div class="max-w-wide mx-auto mb-12" data-testid="home-sections">
-            <div>
-                <h2 class="text-sheet-subhead font-semibold text-text-1 mb-1">
-                    {% trans "It still opens without signal" %}
+            {# ---------------------------------------------------------------- #}
+            {# The caveat and coverage                                          #}
+            {# ---------------------------------------------------------------- #}
+            <section class="max-w-wide mx-auto mb-8" aria-labelledby="home-authority-heading">
+                <h2 id="home-authority-heading" class="text-sheet-subhead font-semibold text-text-1 mb-2">
+                    {% trans "The bulletin is the authority" %}
                 </h2>
-                <p class="text-sm leading-prose text-text-2">
+                <p class="text-sm leading-prose text-text-2 mb-3">
                     {% blocktrans trimmed %}
-                        Download the maps, bulletins and forecasts for an area before you leave mobile coverage.
+                        Snowdesk does not write avalanche forecasts. Every danger level comes from the warning service
+                        that issued it, shown as they wrote it. The route analysis reads slope angle, and the problem
+                        terrain is the bulletin drawn on the ground — neither is a verdict, and a route with nothing
+                        marked is not a safe route. None of it replaces avalanche training, a transceiver you can use,
+                        and partners who can use theirs.
                     {% endblocktrans %}
                 </p>
+                <p class="text-sm leading-prose text-text-2" data-testid="home-coverage">
+                    {% blocktrans trimmed %}
+                        Avalanche bulletins from SLF (Switzerland), Météo-France (French Alps) and ALBINA (Austria and
+                        northern Italy). Weather forecasts from Open-Meteo.
+                    {% endblocktrans %}
+                </p>
+            </section>
+
+            <div class="text-center">
+                {% trans "Open the map" as open_label %}
+                {% include "includes/_button.html" with label=open_label href=map_url variant="primary" button_id="home-open-map" %}
             </div>
-        </div>
-
-        {# ---------------------------------------------------------------- #}
-        {# The caveat and coverage                                          #}
-        {# ---------------------------------------------------------------- #}
-        <section class="max-w-wide mx-auto mb-8" aria-labelledby="home-authority-heading">
-            <h2 id="home-authority-heading" class="text-sheet-subhead font-semibold text-text-1 mb-2">
-                {% trans "The bulletin is the authority" %}
-            </h2>
-            <p class="text-sm leading-prose text-text-2 mb-3">
-                {% blocktrans trimmed %}
-                    Snowdesk does not write avalanche forecasts. Every danger level comes from the warning service that
-                    issued it, shown as they wrote it. The route analysis reads slope angle, and the problem terrain is
-                    the bulletin drawn on the ground — neither is a verdict, and a route with nothing marked is not a
-                    safe route. None of it replaces avalanche training, a transceiver you can use, and partners who can
-                    use theirs.
-                {% endblocktrans %}
-            </p>
-            <p class="text-sm leading-prose text-text-2" data-testid="home-coverage">
-                {% blocktrans trimmed %}
-                    Avalanche bulletins from SLF (Switzerland), Météo-France (French Alps) and ALBINA (Austria and
-                    northern Italy). Weather forecasts from Open-Meteo.
-                {% endblocktrans %}
-            </p>
-        </section>
-
-        <div class="text-center">
-            {% trans "Open the map" as open_label %}
-            {% include "includes/_button.html" with label=open_label href=map_url variant="primary" button_id="home-open-map" %}
         </div>
     </main>
 {% endblock content %}

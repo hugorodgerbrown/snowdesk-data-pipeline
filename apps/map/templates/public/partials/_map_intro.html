@@ -49,13 +49,14 @@ Context:
   static              — optional: render it shown and in the page's flow,
                         for the component library.
 {% endcomment %}
-{# The phone homepage (mode "page") is in flow, no dialog, and always #}
-{# light, as over the map (.map-surface-light).                        #}
+{# The phone homepage (mode "page") is in flow, no dialog, and always   #}
+{# light, as over the map (.map-surface-light; main.css keeps its own  #}
+{# ink white in dark mode). home.html wraps it in the <section> its h1 #}
+{# names, so the name sits on a landmark, not on this plain div.       #}
 <div
     id="{% if mode == "page" %}home-intro{% else %}map-intro{% endif %}"
     class="map-intro{% if mode == "page" %} map-intro--page map-surface-light{% endif %}{% if static %} map-intro--static{% endif %}"
-    {% if mode != "page" %}role="dialog" aria-modal="true"{% endif %}
-    aria-labelledby="{% if mode == "page" %}home-intro-title{% else %}map-intro-title{% endif %}"
+    {% if mode != "page" %}role="dialog" aria-modal="true" aria-labelledby="map-intro-title"{% endif %}
     data-testid="{% if mode == "page" %}home-intro{% else %}map-intro{% endif %}"
     {% if mode != "page" and not static %}hidden{% endif %}
 >
@@ -153,7 +154,12 @@ Context:
                         {% endif %}
                     </div>
                     <div class="map-intro-card-body">
-                        <h3 class="text-base font-semibold text-text-1">{{ heading }}</h3>
+                        {# Under the page's h1 an h2; under the dialog's h2 an h3. #}
+                        {% if mode == "page" %}
+                            <h2 class="text-base font-semibold text-text-1">{{ heading }}</h2>
+                        {% else %}
+                            <h3 class="text-base font-semibold text-text-1">{{ heading }}</h3>
+                        {% endif %}
                         <p class="mt-1 text-sm leading-prose text-text-2">{{ line }}</p>
                         {% if mode == "page" and card.show_me %}
                             <a
