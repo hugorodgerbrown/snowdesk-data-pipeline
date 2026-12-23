@@ -577,6 +577,7 @@ Optional context:
                 {% include "includes/_sheet_header.html" with title=layers_menu_title icon_template="includes/_icon_layers.html" close_action="layers-close" close_label=layers_close_label title_class="text-lg font-semibold" %}
             </div>
             {% trans "Avalanche bulletins" as layer_bulletins %}
+            {% trans "Problem terrain" as layer_problem_terrain %}
             {% trans "Basemap" as layer_basemap %}
             {% trans "SAC ski touring" as layer_ski_touring %}
             {% if map_modes_enabled %}
@@ -625,7 +626,11 @@ Optional context:
                             {# the bulletins are off, with its tick live            #}
                             {# (map_basemap_picker.js).                             #}
                             {% if terrain_filter_eligible %}
-                                {% include "public/partials/_map_layers_switch_row.html" with key="problem_terrain" label=_("Problem terrain") icon="slope" zoom_gate="problem_terrain" tick=True only %}
+                                {% if terrain_msa_tile_url %}
+                                    {% include "public/partials/_map_layers_options_row.html" with page="problem_terrain" overlay_key="problem_terrain" label=layer_problem_terrain icon="slope" zoom_gate="problem_terrain" tick=True only %}
+                                {% else %}
+                                    {% include "public/partials/_map_layers_switch_row.html" with key="problem_terrain" label=layer_problem_terrain icon="slope" zoom_gate="problem_terrain" tick=True only %}
+                                {% endif %}
                             {% endif %}
                             {% include "public/partials/_map_layers_switch_row.html" with key="weather" label=_("Weather") icon="cloud" sync=True weather=True tick=True only %}
                             {# Field observations are the day's (SNOW-1586), so   #}
@@ -793,59 +798,11 @@ Optional context:
                         </button>
                     </li>
                 {% endif %}
-                {# SNOW-1728: the slope the Swiss risk colours are rated by, for  #}
-                {# the map, the location sheet and the route marks alike. Under    #}
-                {# "Sync with map terrain", and here with the map_modes flag too,  #}
-                {# where that row is on level one. Not overlay rows: they switch   #}
-                {# no layer, so they carry no data-overlay-key and no summary      #}
-                {# counts them. map_basemap_picker.js drives both through          #}
-                {# window.pwaRiskSlope and hides the second at the point, where    #}
-                {# ground under 30° is never coloured.                             #}
-                {% if terrain_msa_tile_url %}
-                    {% trans "Rate Swiss slopes by the steepest ground" as risk_slope_label %}
-                    <li role="presentation" class="basemap-menu-page-label">{{ risk_slope_label }}</li>
-                    <li role="none">
-                        <ul class="basemap-menu-group" role="group" aria-label="{{ risk_slope_label }}">
-                            <li role="none">
-                                <button
-                                    type="button"
-                                    role="menuitemradio"
-                                    class="basemap-menu-item hover-affordance"
-                                    data-risk-slope="radius"
-                                    aria-checked="true"
-                                >
-                                    {% trans "Within 40 m" %}
-                                </button>
-                            </li>
-                            <li role="none">
-                                <button
-                                    type="button"
-                                    role="menuitemradio"
-                                    class="basemap-menu-item hover-affordance"
-                                    data-risk-slope="point"
-                                    aria-checked="false"
-                                >
-                                    {% trans "At the point" %}
-                                </button>
-                            </li>
-                        </ul>
-                    </li>
-                    <li role="none" data-risk-gentle-row>
-                        <button
-                            type="button"
-                            role="menuitemcheckbox"
-                            class="basemap-menu-item basemap-menu-layer-row group hover-affordance"
-                            data-risk-gentle
-                            aria-checked="true"
-                        >
-                            <span class="basemap-menu-item-text">
-                                <span data-row-label>{% trans "Colour ground under 30°" %}</span>
-                            </span>
-                            <span
-                                class="basemap-menu-switch-slot"
-                            >{% include "includes/_switch_track.html" only %}</span>
-                        </button>
-                    </li>
+                {# SNOW-1728: the two slope choices belong to problem terrain.   #}
+                {# With the map_modes flag it is a layer of its own, with them   #}
+                {# on its page; without it they follow its switch here.          #}
+                {% if terrain_msa_tile_url and not map_modes_enabled %}
+                    {% include "public/partials/_map_layers_risk_slope.html" only %}
                 {% endif %}
                 {# Opacity last: the least-used setting (Hugo, 3 Nov 2026). #}
                 {# Bulletin opacity: the four strengths above off. "Off" is the #}
@@ -912,6 +869,19 @@ Optional context:
                 {# it; on by default. The same setting as the reports panel's      #}
                 {# "Show on the map" switch, through window.pwaCommunityReportsOverlay. #}
             </ul>
+            {% if terrain_msa_tile_url and map_modes_enabled %}
+                <ul
+                    id="basemap-menu-page-problem_terrain"
+                    class="basemap-menu-list"
+                    role="menu"
+                    aria-label="{{ layer_problem_terrain }}"
+                    data-layers-page="problem_terrain"
+                    hidden
+                >
+                    {% include "public/partials/_map_layers_page_header.html" with title=layer_problem_terrain only %}
+                    {% include "public/partials/_map_layers_risk_slope.html" only %}
+                </ul>
+            {% endif %}
             <ul
                 id="basemap-menu-page-boundaries"
                 class="basemap-menu-list"

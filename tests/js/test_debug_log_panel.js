@@ -146,6 +146,10 @@ describe('the /offline/ entry point (SNOW-921, moved by SNOW-1415)', () => {
     // flag, but a shell cached across a flag change can still render one
     // without the other. The module's ``window.pwaDebugLog`` guard is what
     // stops the row becoming a control that throws.
+    //
+    // Let the stale frames already queued run first: on a loaded machine one
+    // landed inside the gap below and read the missing recorder.
+    await new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); });
     delete window.pwaDebugLog;
     await loadPanel();
     // Put it back for the stale frames described above; the instance under

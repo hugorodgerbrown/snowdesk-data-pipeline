@@ -2,7 +2,7 @@
 name: the-layers-menu-is-on-off-then-options
 description: Layers menu #basemap-menu — switch per layer, options pages, master switches, zoom gates, Conditions group and ticks (SNOW-1586)
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-23
 ---
 
 # The layers menu is on/off first, options one level down
@@ -158,6 +158,11 @@ terrain-first mockups, Hugo, 29 Nov 2026):
   the opener to their options page), Problem terrain (it was "Sync
   problem terrain"), Weather and Observations. Each tick writes the
   layer's own preference exactly as its row always did.
+- **Problem terrain has a page of its own** where `TERRAIN_MSA_TILE_URL` is
+  set (Hugo, 23 Dec 2026): the two slope choices of SNOW-1728, first put on
+  the bulletins' page, belong to the layer they change. Its tick is still
+  the overlay's own row (`overlay_key` on the options row), not a master.
+  A choice that does not apply is disabled, never hidden.
 - **Ticks are the existing rows.** `_map_layers_switch_row.html` and
   `_map_layers_options_row.html` take `tick=True`, which draws
   `includes/_switch_track.html`'s new `tick` box on the left in place of

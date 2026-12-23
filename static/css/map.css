@@ -1125,7 +1125,8 @@
    are off (map_basemap_picker.js): nothing to sync, the switch still live. */
 [data-bulletins-off] .basemap-menu-layer-icon,
 [data-bulletins-off] .basemap-menu-item-name,
-[data-bulletins-off] .basemap-menu-item-detail {
+[data-bulletins-off] .basemap-menu-item-detail,
+[data-bulletins-off] .basemap-menu-layer-chevron {
     opacity: 0.4;
 }
 

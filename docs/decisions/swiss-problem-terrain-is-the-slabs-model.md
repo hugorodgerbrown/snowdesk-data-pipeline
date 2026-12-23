@@ -64,10 +64,13 @@ The paper's slope input is MSA40, not the slope under the skier. Since 23 Dec
   coloured, ×1.53–2.05 more of it high, 10–22% of it under 30°, and 1–4% of
   the ground coloured before now clear.
 - **Two choices, kept on the device** (Hugo, 23 Dec 2026). "Within 40 m" (the
-  default) or "At the point", and "Colour ground under 30°", on by default.
+  default) or "At the point", and "Include ground under 30°", on by default.
+  They sit on problem terrain's own page of the layers menu.
   The first changes the input. The second only hides: it drops a pixel or a
   segment whose own band is under 30° after rating, so the location sheet
-  still gives the class there and says the map leaves it clear.
+  still gives the class there and says the map leaves it clear. At the point
+  it has nothing to hide, so its row is disabled and reads off; the stored
+  value is kept.
 - **Routes store it, trips do not.** A saved route's slope record gains
   `steepest`, one figure for each 25 m segment. One unavailable tile omits the
   whole key, so an outage is never stored as an answer. `stale_route_terrain()`
