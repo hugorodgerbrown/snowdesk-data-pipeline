@@ -62,7 +62,7 @@ map click dispatcher"). It stops at the first rule that claims the tap:
    capture-phase document listener and stops it, or it would read as a tap
    on empty map (rule 9) and close whatever was open.
 1. **On a control over the map** (scrubber, utility cluster, bottom-right
-   roundels, legend, tour offer, help coachmark): ignored. In help mode
+   roundels, legend, help coachmark): ignored. In help mode
    (SNOW-1119) a control never gets that far — a capture-phase listener in
    `map_help_mode.js` takes the tap and shows the control's card — but a
    tap on the map itself is let through, so the rules below still decide
@@ -135,7 +135,7 @@ opens, closes and coexists (AGENTS.md, design-system rule 6).
 | **Object sheet** | region sheet, place sheet, weather sheet, rest zone sheet, route rail | a tap on something on the map | bottom sheet with detents (peek, half, full) | ×, drag below peek, Escape, deselecting, another object sheet |
 | **Roundel panel** | Saved (routes, favourites, trips, reports), downloads lists | its roundel | full-width docked panel, no detents; Saved is the inset card at half or full (SNOW-1486) | its roundel, its ×, another overlay; Saved a drag down from half |
 | **Form panel** | field report, New pin, terrain filter | a call to action | docked panel, no detents, no drag-to-close; in a Saved sheet the card as tall as the form | its own buttons, its × |
-| **Flyout / card** | layers menu, zoom flyout, calendar, legend card, help coachmark, tour offer, slopes notice (SNOW-1378, shown by the map once per device at z11 over the bulletin's slopes; closes on a map tap too) | its toggle | anchored card | a click away, another overlay |
+| **Flyout / card** | layers menu, zoom flyout, calendar, legend card, help coachmark, slopes notice (SNOW-1378, shown by the map once per device at z11 over the bulletin's slopes; closes on a map tap too) | its toggle | anchored card | a click away, another overlay |
 
 In the installed app on a phone Saved and the Today card (SNOW-1507,
 [`today-is-one-body-in-two-shells`](decisions/today-is-one-body-in-two-shells.md))

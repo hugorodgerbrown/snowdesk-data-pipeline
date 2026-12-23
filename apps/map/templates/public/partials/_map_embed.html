@@ -1905,8 +1905,7 @@ Optional context:
     {# as hidden <li> nodes so every string is translatable via {% trans %};   #}
     {# static/js/map_help.js reads them and sequences a highlight ring +       #}
     {# tooltip over each one. localStorage key 'snowdesk.map.help' persists    #}
-    {# the dismissed state; #map-tour-offer reads it too, so a finished tour   #}
-    {# is never offered again.                                                 #}
+    {# the dismissed state.                                                    #}
     {#                                                                         #}
     {# SNOW-1118: steps in four chapters, about the MAP and not only its       #}
     {# buttons. The tour it replaced walked thirteen controls one by one in    #}
@@ -2113,9 +2112,9 @@ Optional context:
         data-overlay
         data-overlay-persist="snowdesk.map.help=seen"
         {# SNOW-535: opt out of map_help.js's first-load auto-start. map.html  #}
-        {# does: there the tour opens from the "?" roundel or from             #}
-        {# #map-tour-offer's "Start the tour" (SNOW-1117), which asks once the #}
-        {# map has settled rather than starting over a map not yet seen.       #}
+        {# does: there the tour opens from the "?" roundel or from help mode's #}
+        {# tour button (map_help_mode.js), rather than starting over a map not #}
+        {# yet seen.                                                           #}
         {# Data-driven (an attribute the including template opts into) rather  #}
         {# than a hardcoded "am I map.html" check, so another page embedding  #}
         {# this partial can keep the auto-start behaviour if that's right for  #}
