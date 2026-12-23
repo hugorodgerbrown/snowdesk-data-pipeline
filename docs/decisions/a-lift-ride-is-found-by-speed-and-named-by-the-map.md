@@ -1,8 +1,8 @@
 ---
 name: a-lift-ride-is-found-by-speed-and-named-by-the-map
-description: detect_lifts, rides up and down (downloading), station anchors, ride_ranges_m, resolve_lift_kinds — found by speed, kept by time, map-named
+description: detect_lifts, rides up and down (downloading), station anchors, ride_ranges_m, copied_timing, resolve_lift_kinds — found by speed, kept by time (metres on a copy), map-named
 status: current
-last-reviewed: 2026-11-23
+last-reviewed: 2026-12-23
 ---
 
 # A lift ride is found by speed and shape, kept by time, and named by the map
@@ -103,8 +103,20 @@ ends of one aerialway line. A ride no line matches stays unnamed and reads
   stays unnamed: the 50 m rule is strict on purpose, since a wrong kind is
   worse than none.
 - `TRACK_RENDER_VERSION` is 2: the render carries `lift_ranges`.
-- A trip's terrain climb still counts lift climb; trips read their own
-  terrain and have no timing.
+- A copy of a recorded day has no clock to place a ride by: a plan made
+  from it (Plan a trip, Plan again) and a shared track saved to someone's
+  map. Since SNOW-1736 the copy's `timing` holds the rides already placed,
+  `{"lift_ranges": [{from_m, to_m, kind, duration_s: null}]}` in metres
+  along its own points (`copied_timing` in
+  `apps/routes/services/track_render.py`), and `lift_ranges_of` answers
+  those for untimed points, so its render, `Route.climb` / `Trip.climb`
+  and its terrain figures leave the rides out as the recording's do. Edit
+  route on a copy cuts them by distance (`cut_metre_ranges` in
+  `track/trim.py`). Metres are safe here because a copy's points are never
+  thinned or re-sampled again, only cut. Copies made before SNOW-1736
+  carry none and are not repaired.
+- Edit route's Removing and Keeping figures leave every ride out too, so
+  their sum is the climb the route's sheet shows (SNOW-1736).
 - Routes uploaded before SNOW-1546 keep three-item rides and their
   time-placed ends; nothing re-examines them. Their renders are unchanged.
 - Rides are found at upload only, so routes saved before SNOW-1559 keep
