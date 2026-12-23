@@ -38,7 +38,8 @@
   /**
    * The arrival parameters static/js/map.js (and the modules it hands
    * them to) act on. Any of them means the link opens something specific,
-   * and the intro does not cover it.
+   * and the intro does not cover it. ?downloads=open is
+   * map_downloads_manager.js's and ?fly= map_3d_flight.js's.
    */
   const DEEP_LINK_PARAMS = Object.freeze([
     'route',
@@ -52,6 +53,8 @@
     'weather',
     'example',
     'layers',
+    'downloads',
+    'fly',
   ]);
   /** A region hash, as map.js's REGION_ID_RE matches it (#CH-4115). */
   const REGION_HASH_RE = /^#[A-Za-z]{2}(-[A-Za-z0-9]+)+$/;

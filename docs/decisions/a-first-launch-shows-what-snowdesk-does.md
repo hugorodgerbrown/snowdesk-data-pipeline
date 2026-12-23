@@ -37,9 +37,10 @@ stay avi-savvy.", eight picture cards that swipe sideways, and Get started.
    is `snowdesk.map.intro-seen`, written on Get started, a Show me, Escape
    or any other close.
 3. **Never over a link that opens something.** A region hash or any arrival
-   parameter `map.js` acts on (`DEEP_LINK_PARAMS`: `route`, `route_share`,
+   parameter the map acts on (`DEEP_LINK_PARAMS`: `route`, `route_share`,
    `route_upload`, `trip`, `trip_share`, `favourite`, `resort`, `panel`,
-   `weather`, `example`, `layers`) keeps it shut. The core reads the URL the
+   `weather`, `example`, `layers`, and `downloads` and `fly`, which
+   `map_downloads_manager.js` and `map_3d_flight.js` read) keeps it shut. The core reads the URL the
    page arrived on at parse time, first among the map's scripts
    (`bundles/map_surfaces.txt`), because the tab bar and `map.js` take
    their parameters off the address bar as they boot.

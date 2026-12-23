@@ -65,6 +65,13 @@ describe('shouldAutoOpen', () => {
     expect(core.shouldAutoOpen({ ...phone, params: `?${name}=x` })).toBe(false);
   });
 
+  it.each([
+    ['?downloads=open', 'map_downloads_manager.js opens Downloads'],
+    ['?fly=CH-4115', 'map_3d_flight.js flies over a region'],
+  ])('stays shut over %s (%s)', (params) => {
+    expect(core.shouldAutoOpen({ ...phone, params })).toBe(false);
+  });
+
   it('stays shut over a region hash', () => {
     expect(core.shouldAutoOpen({ ...phone, hash: '#CH-4115' })).toBe(false);
   });
@@ -86,8 +93,8 @@ describe('shouldAutoOpen', () => {
 describe('DEEP_LINK_PARAMS', () => {
   it("lists every arrival map.js acts on", () => {
     expect([...core.DEEP_LINK_PARAMS].sort()).toEqual([
-      'example', 'favourite', 'layers', 'panel', 'resort', 'route',
-      'route_share', 'route_upload', 'trip', 'trip_share', 'weather',
+      'downloads', 'example', 'favourite', 'fly', 'layers', 'panel', 'resort',
+      'route', 'route_share', 'route_upload', 'trip', 'trip_share', 'weather',
     ]);
   });
 
