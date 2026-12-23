@@ -18,8 +18,9 @@ hint that it holds bulletins across four countries, a week of forecasts,
 terrain, routes, alerts, offline maps and an AI connector.
 
 Hugo chose a picture intro (SNOW-1729, mockup `get-started-intro/7-eight-cards.png`):
-a full-screen card on a greyscale mountain, the headline "Know your line,
-stay avi-savvy.", eight picture cards that swipe sideways, and Get started.
+a full-screen card on a greyscale mountain, a headline (first "Know your
+line, stay avi-savvy.", now "Know your line before you leave.", SNOW-1730),
+eight picture cards that swipe sideways, and Get started.
 
 ## Decision
 
