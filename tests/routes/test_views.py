@@ -65,6 +65,7 @@ from waffle.testutils import override_flag
 from apps.core.freshness import DEFAULT_MAX_AGE_SECONDS
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
+from apps.routes.services.edits import edit_route
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.pending_uploads import (
     PENDING_UPLOAD_SESSION_KEY,
@@ -3405,3 +3406,33 @@ class TestRouteListLines:
         TripFactory.create(created_by=user)
 
         assert 'data-testid="route-list-empty"' not in self._body(client)
+
+
+@pytest.mark.django_db
+class TestRoutesGeojsonBreaks:
+    """SNOW-1732: a kept line with gaps carries ``breaks`` on its Feature."""
+
+    def test_a_gapped_route_carries_its_breaks(self, client: Client) -> None:
+        """The render's vertex indices; the geometry is the render's."""
+        route = RouteFactory.create(
+            points=[[7.0, 46.0 + index * 0.001, 1000.0] for index in range(11)],
+            point_count=11,
+        )
+        with patch("apps.routes.services.edits.enqueue_route_slope_sampling"):
+            edit_route(route.user, route.uuid, kept=[[0.0, 250.0], [550.0, 1000.0]])
+        route.refresh_from_db()
+        client.force_login(route.user)
+
+        feature = client.get(GEOJSON_URL).json()["features"][0]
+
+        assert feature["properties"]["breaks"] == route.track_render["breaks"]
+        assert feature["geometry"]["coordinates"] == route.track_render["geometry"]
+
+    def test_a_whole_route_has_no_key(self, client: Client) -> None:
+        """A line with no gap is drawn as it always was."""
+        route = RouteFactory.create()
+        client.force_login(route.user)
+
+        feature = client.get(GEOJSON_URL).json()["features"][0]
+
+        assert "breaks" not in feature["properties"]

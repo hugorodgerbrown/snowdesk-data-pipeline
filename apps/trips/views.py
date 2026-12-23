@@ -374,11 +374,14 @@ def _route_drawing(
 
     Returns:
         ``(points, properties)`` — the terrain track to send as the
-        geometry, and the ``slope`` and ``legs`` keys that apply.
+        geometry, and the ``slope``, ``legs`` and ``breaks`` keys that
+        apply. ``breaks`` (SNOW-1732) are a kept line's gaps, in the
+        geometry's vertex indices, so the drawing joins no two stretches;
+        absent on a line with no gap.
 
     """
     return render["geometry"], {
-        key: render[key] for key in ("slope", "legs") if key in render
+        key: render[key] for key in ("slope", "legs", "breaks") if key in render
     }
 
 
@@ -712,6 +715,7 @@ def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
         "tour_date": trip.date.isoformat(),
         "trip_label": _trip_eyebrow(trip),
         "edited": trip.original is not None,
+        # SNOW-1732: ``breaks`` rides in ``_route_drawing``'s keys already.
         **{key: render[key] for key in ("lift_ranges", "terrain") if key in render},
         **({"lifts_pending": True} if needs_lift_kinds(trip.timing) else {}),
     }
@@ -2295,7 +2299,15 @@ _LINE_FIELDS = ("uuid", "started_at", "track_render")
 # What ``render_of`` builds a missing or stale render from. Read in one
 # further query, for those trips alone, so a stale row costs no query of
 # its own (a deferred field read is one query per row).
-_RENDER_SOURCE_FIELDS = ("points", "slope_samples", "ascent_m", "descent_m", "timing")
+# SNOW-1732: and ``breaks``, so a kept line with gaps is drawn as one.
+_RENDER_SOURCE_FIELDS = (
+    "points",
+    "breaks",
+    "slope_samples",
+    "ascent_m",
+    "descent_m",
+    "timing",
+)
 
 
 def _multi_line(stretches: list[list[list[float | None]]]) -> dict[str, Any]:
@@ -2312,6 +2324,26 @@ def _multi_line(stretches: list[list[list[float | None]]]) -> dict[str, Any]:
         "type": "MultiLineString",
         "coordinates": [stretch for stretch in stretches if len(stretch) >= 2],
     }
+
+
+def _cut_at_breaks(
+    spans: list[tuple[int, int]], breaks: list[int]
+) -> list[tuple[int, int]]:
+    """Return ``[start, end)`` vertex spans cut again at a line's gaps (SNOW-1732).
+
+    Args:
+        spans: Spans of the render's geometry, in order.
+        breaks: Its gaps, as vertex indices.
+
+    Returns:
+        The spans, none running across a gap.
+
+    """
+    cut: list[tuple[int, int]] = []
+    for low, high in spans:
+        edges = [low, *(b for b in breaks if low < b < high), high]
+        cut.extend(zip(edges, edges[1:], strict=False))
+    return cut
 
 
 def _trip_line_features(trip: Trip) -> list[dict[str, Any]]:
@@ -2341,17 +2373,23 @@ def _trip_line_features(trip: Trip) -> list[dict[str, Any]]:
     geometry = render["geometry"]
     kind = "recorded" if trip.started_at is not None else "planned"
     rides = (render.get("lift_ranges") or []) if kind == "recorded" else []
-    lines: list[list[list[float | None]]] = []
+    spans: list[tuple[int, int]] = []
     lifts: list[list[list[float | None]]] = []
     start = 0
     for ride in sorted(rides, key=lambda r: r["point_from"]):
         point_from, point_to = int(ride["point_from"]), int(ride["point_to"])
         if point_from < start:
             continue
-        lines.append(geometry[start : point_from + 1])
+        spans.append((start, point_from + 1))
         lifts.append(geometry[point_from : point_to + 1])
         start = point_to
-    lines.append(geometry[start:])
+    spans.append((start, len(geometry)))
+    # SNOW-1732: a kept line's gaps cut its stretches; no line is drawn
+    # across one. A ride lies on one stretch, so only the lines are cut.
+    lines = [
+        geometry[low:high]
+        for low, high in _cut_at_breaks(spans, render.get("breaks") or [])
+    ]
 
     def feature(role: str, stretches: list[list[list[float | None]]]) -> dict[str, Any]:
         """Return one Feature of the trip's line."""
@@ -2971,6 +3009,7 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
 # (bounds, regions) and Add to's refusal (notes, share link).
 _PANEL_ROW_FIELDS = (
     "points",
+    "breaks",
     "slope_samples",
     "track_render",
     "distance_m",
