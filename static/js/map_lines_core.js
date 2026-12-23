@@ -27,7 +27,9 @@
  *     when it has no drawable legs.
  *   - The routes' detail layers draw the selected route alone, and nothing
  *     while no route is selected. The risk marks are left to their own
- *     source (map.js skips a hidden route when it builds them).
+ *     source: every route is rated, so its sheet's profile has its bands,
+ *     but map.js leaves a hidden route's marks out of the source unless it
+ *     is the selected one (restCollection with the selection).
  *   - A trip's line at rest is filtered out while that trip is selected:
  *     its own `trip-route-*` layers draw it then.
  *
@@ -37,7 +39,9 @@
  *   emptyCollection()             — an empty FeatureCollection
  *   tripLinesData(payload)        — the trip lines source's data
  *   hiddenAtRest(feature)         — a planned-from route
- *   restCollection(collection)    — the routes payload less hidden routes
+ *   restCollection(collection, selection)
+ *                                 — the routes payload less hidden routes,
+ *                                   the selected one kept
  *   identityMatch(selection)      — the selected route's feature test
  *   routeFilters(layers, prefix, selection)
  *                                 — `[layer id, filter]` per routes layer
@@ -98,15 +102,21 @@
 
   /**
    * The routes payload less the routes hidden at rest, for what is built
-   * from every route drawn (the risk marks).
+   * from every route drawn (the risk marks). A hidden route that is the
+   * selection stays: it draws while its sheet is open, and so do its marks.
    *
    * @param {?FeatureCollection} collection
+   * @param {?Selection} [selection] What the route panel has open.
    * @returns {FeatureCollection}
    */
-  function restCollection(collection) {
+  function restCollection(collection, selection) {
     if (!collection || !Array.isArray(collection.features)) return emptyCollection();
+    const selected = selection && selection.uuid ? String(selection.uuid) : null;
     return Object.assign({}, collection, {
-      features: collection.features.filter((feature) => !hiddenAtRest(feature)),
+      features: collection.features.filter(
+        (feature) => !hiddenAtRest(feature)
+          || (selected !== null && String((feature.properties || {}).uuid) === selected),
+      ),
     });
   }
 

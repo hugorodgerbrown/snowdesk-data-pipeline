@@ -97,6 +97,15 @@ describe('a route planned from', () => {
     expect(rest.features).toEqual([other]);
     expect(core.restCollection(null)).toEqual(core.emptyCollection());
   });
+
+  it('is kept in what the risk marks are built from while it is selected', () => {
+    const planned = route({ uuid: 'r-1', planned: true });
+    const other = route({ uuid: 'r-2', planned: false });
+    const all = { type: 'FeatureCollection', features: [planned, other] };
+    expect(core.restCollection(all, { uuid: 'r-1' }).features).toEqual([planned, other]);
+    expect(core.restCollection(all, { uuid: 'r-2' }).features).toEqual([other]);
+    expect(core.restCollection(all, {}).features).toEqual([other]);
+  });
 });
 
 describe('the trip lines at rest', () => {

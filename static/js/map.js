@@ -3244,6 +3244,10 @@
    */
   const paintRouteSelection = () => {
     applyLineFilters();
+    // SNOW-1731: a hidden route's marks show while it is the one selected.
+    if (routeRiskClasses.size) {
+      map?.getSource(ROUTE_RISK_SOURCE_ID)?.setData(routeRiskFor(routesGeojsonCache));
+    }
     const drawing = self.pwaRouteDrawingCore;
     if (!map || !drawing || typeof drawing.selectionPaint !== 'function') return;
     if (typeof map.setPaintProperty !== 'function') return;
@@ -6769,22 +6773,8 @@
   const routeRiskShown = () =>
     PROBLEM_TERRAIN_ENABLED && !modeSuppressed('problem_terrain')
     && ((routesGeojsonCache && routesGeojsonCache.features) || []).some(
-      (f) => f && f.properties && f.properties.uuid && f.properties.slope
-        && !routeHiddenAtRest(f),
+      (f) => f && f.properties && f.properties.uuid && f.properties.slope,
     );
-
-  /**
-   * Whether a saved route is kept off the map at rest (SNOW-1731): one of
-   * the reader's Planned trips was planned from it, and draws its own line.
-   * It carries no risk marks either.
-   *
-   * @param {?object} feature A routes Feature.
-   * @returns {boolean}
-   */
-  const routeHiddenAtRest = (feature) => {
-    const core = self.pwaMapLinesCore;
-    return !!(core && core.hiddenAtRest(feature));
-  };
 
   /**
    * The marked stretches for a routes payload, from the classes last rated.
@@ -6795,9 +6785,11 @@
   const routeRiskFor = (geojson) => {
     const core = self.pwaRouteRiskCore;
     if (!core) return { type: 'FeatureCollection', features: [] };
-    // SNOW-1731: a route hidden at rest is drawn by its trip, unmarked.
+    // SNOW-1731: a route hidden at rest is drawn by its trip, unmarked,
+    // unless its own sheet is open (a ?route= arrival, the trip sheet's
+    // route link), when it is drawn, marks and all.
     const lines = self.pwaMapLinesCore;
-    const drawn = lines ? lines.restCollection(geojson) : geojson;
+    const drawn = lines ? lines.restCollection(geojson, selectedRoute) : geojson;
     return core.riskCollection(drawn, (uuid) => routeRiskClasses.get(uuid) || []);
   };
 
@@ -6823,7 +6815,7 @@
       const raterAt = core.regionIndex(day.regions);
       for (const feature of routesGeojsonCache.features) {
         const uuid = feature && feature.properties && feature.properties.uuid;
-        if (!uuid || routeHiddenAtRest(feature)) continue;
+        if (!uuid) continue;
         const classes = core.classesOf(feature, raterAt, riskSlopeOptions());
         if (classes.some(Boolean)) next.set(String(uuid), classes);
       }
