@@ -1,51 +1,65 @@
-{% load i18n static %}
+{% load i18n static accounts_tags %}
 {% comment %}
 public/partials/_map_intro.html — the first-launch intro: what Snowdesk does (SNOW-1729).
 
 A full-screen card over the map: the Snowdesk mark, the headline "Know your
-line, stay avi-savvy." on a greyscale mountain, then picture cards that
-swipe sideways, each a picture, a plain heading and one line, with dots
-under them and "Get started" at the foot. It replaced "What's the plan?"
-(#map-tour-offer, SNOW-1573). Why it opens when it does:
-docs/decisions/a-first-launch-shows-what-snowdesk-does.md.
+line before you leave." (SNOW-1730; "Know your line, stay avi-savvy." until
+then) on a greyscale mountain, darkened at the top so the mark and headline
+read over snow, then picture cards that swipe sideways, each a picture, a
+plain heading and one line, with dots under them and "Get started" at the
+foot. It replaced "What's the plan?" (#map-tour-offer, SNOW-1573). Why it
+opens when it does: docs/decisions/a-first-launch-shows-what-snowdesk-does.md.
 
-Rendered HIDDEN. static/js/map_intro.js shows it on the installed app's
-first open on a phone or tablet (once per device, never over a link that
-opens something), from the "?" menu's "Where to start", and at
-/map/?intro. Get started, a Show me, Escape or another overlay closes it.
+Two modes:
 
-The cards come from the view (apps/map/views.py, ``intro_cards``): each a
-``key``, an ``image`` (a static path) and a ``show_me`` ("region",
-"resort", "example" or ""). The heading and line are chosen here by key, so
-the copy is translated in this template, never in the view. The weather
-map's picture is a muted loop (static/img/intro/weather.mp4) over its still,
-which is the poster: map_intro.js plays it while the intro is up and swaps
-it for the still under prefers-reduced-motion. The service worker warms the
-stills from this page's <img src> and <video poster> (static/js/sw.js,
-PAGE_IMAGE_PATTERN), never the loop, so offline the card shows its still.
+  app (the default) — #map-intro, a dialog rendered HIDDEN on /map/.
+    static/js/map_intro.js shows it on the installed app's first open on a
+    phone or tablet (once per device, never over a link that opens
+    something), from the "?" menu's "Where to start", and at /map/?intro.
+    Get started, a Show me, Escape or another overlay closes it.
+  page (SNOW-1730) — #home-intro, the phone homepage: shown and in the
+    page's flow (home.html hides it from 768px up), no dialog. Each Show me
+    is a plain link (the card's ``href``, from views.home), Get started
+    links to the map, and a Sign in pill (Account once signed in, to the
+    account hub) sits at the top right. static/js/home_intro.js reports it.
 
-The carousel is CSS scroll-snap (static/css/map.css, .map-intro-cards). The
+The cards come from the view (apps/public/map_shared.py, ``intro_cards``):
+each a ``key``, an ``image`` (a static path) and a ``show_me`` ("region",
+"resort", "example" or ""), and in page mode an ``href``. The heading and
+line are chosen here by key, so the copy is translated in this template,
+never in the view. The weather map's picture is a muted loop
+(static/img/intro/weather.mp4) over its still, which is the poster: the
+intro's script plays it while the intro is up and swaps it for the still
+under prefers-reduced-motion. The service worker warms the stills from this
+page's <img src> and <video poster> (static/js/sw.js, PAGE_IMAGE_PATTERN),
+never the loop, so offline the card shows its still.
+
+The carousel is CSS scroll-snap (src/css/main.css, .map-intro-cards). The
 dots are buttons, one a card, so a mouse with no sideways scroll can move
-along it: map_intro.js scrolls to a dot's card and keeps the dots (and
-aria-current) on the card snapped to. Their labels ("Card 2 of 8") are
-translated here.
+along it: static/js/intro_carousel.js scrolls to a dot's card and keeps the
+dots (and aria-current) on the card snapped to. Their labels ("Card 2 of
+8") are translated here.
 
 Context:
-  intro_cards         — list of {key, image, show_me} dicts.
-  example_route_url   — the example route's URL, for the Routes card's
-                        Show me.
+  intro_cards         — list of {key, image, show_me} dicts; in page mode
+                        each with a Show me also carries its ``href``.
+  example_route_url   — app mode: the example route's URL, for the Routes
+                        card's Show me.
+  mode                — optional: "page" for the phone homepage.
   static              — optional: render it shown and in the page's flow,
                         for the component library.
 {% endcomment %}
+{# The phone homepage (mode "page") is in flow, no dialog, and always #}
+{# light, as over the map (.map-surface-light).                        #}
 <div
-    id="map-intro"
-    class="map-intro{% if static %} map-intro--static{% endif %}"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="map-intro-title"
-    data-testid="map-intro"
-    {% if not static %}hidden{% endif %}
+    id="{% if mode == "page" %}home-intro{% else %}map-intro{% endif %}"
+    class="map-intro{% if mode == "page" %} map-intro--page map-surface-light{% elif static %} map-intro--static{% endif %}"
+    {% if mode != "page" %}role="dialog" aria-modal="true"{% endif %}
+    aria-labelledby="{% if mode == "page" %}home-intro-title{% else %}map-intro-title{% endif %}"
+    data-testid="{% if mode == "page" %}home-intro{% else %}map-intro{% endif %}"
+    {% if mode != "page" and not static %}hidden{% endif %}
 >
+    {# Eager on the homepage, where it is the first thing a phone paints. #}
     <img
         class="map-intro-hero"
         src="{% static 'img/intro/hero.webp' %}"
@@ -53,14 +67,31 @@ Context:
         width="540"
         height="1168"
         decoding="async"
-        loading="lazy"
+        loading="{% if mode == "page" %}eager{% else %}lazy{% endif %}"
     >
     <div class="map-intro-inner">
-        <p class="map-intro-brand">
-            {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-8" only %}
-            <span>Snowdesk</span>
-        </p>
-        <h2 id="map-intro-title" class="map-intro-headline">{% trans "Know your line, stay avi-savvy." %}</h2>
+        <div class="map-intro-top">
+            <p class="map-intro-brand">
+                {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-8" only %}
+                <span>Snowdesk</span>
+            </p>
+            {% if mode == "page" %}
+                {% if user.is_authenticated %}
+                    {% trans "Account" as account_label %}
+                    {% url "accounts:hub" as account_href %}
+                    {% include "includes/_button.html" with label=account_label href=account_href variant="secondary" size="compact" button_id="home-intro-account" extra_classes="map-intro-account" %}
+                {% else %}
+                    {% trans "Sign in" as account_label %}
+                    {% sign_in_href as account_href %}
+                    {% include "includes/_button.html" with label=account_label href=account_href variant="secondary" size="compact" button_id="home-intro-account" extra_classes="map-intro-account" %}
+                {% endif %}
+            {% endif %}
+        </div>
+        {% if mode == "page" %}
+            <h1 id="home-intro-title" class="map-intro-headline">{% trans "Know your line before you leave." %}</h1>
+        {% else %}
+            <h2 id="map-intro-title" class="map-intro-headline">{% trans "Know your line before you leave." %}</h2>
+        {% endif %}
         <ul class="map-intro-cards" data-intro-cards>
             {% for card in intro_cards %}
                 {% if card.key == "bulletins" %}
@@ -124,7 +155,13 @@ Context:
                     <div class="map-intro-card-body">
                         <h3 class="text-base font-semibold text-text-1">{{ heading }}</h3>
                         <p class="mt-1 text-sm leading-prose text-text-2">{{ line }}</p>
-                        {% if card.show_me == "example" %}
+                        {% if mode == "page" and card.show_me %}
+                            <a
+                                class="map-intro-show-me text-sm font-medium text-text-1"
+                                href="{{ card.href }}"
+                                data-intro-show-me="{{ card.show_me }}"
+                            >{% trans "Show me" %}</a>
+                        {% elif card.show_me == "example" %}
                             <a
                                 class="map-intro-show-me text-sm font-medium text-text-1"
                                 href="{{ example_route_url }}"
@@ -157,7 +194,12 @@ Context:
         </div>
         <div class="map-intro-foot">
             {% trans "Get started" as get_started %}
-            {% include "includes/_button.html" with label=get_started button_type="button" button_id="map-intro-start" variant="secondary" full_width=True extra_classes="map-intro-start" %}
+            {% if mode == "page" %}
+                {% url "public:map" as get_started_href %}
+                {% include "includes/_button.html" with label=get_started href=get_started_href button_id="home-intro-start" variant="secondary" full_width=True extra_classes="map-intro-start" %}
+            {% else %}
+                {% include "includes/_button.html" with label=get_started button_type="button" button_id="map-intro-start" variant="secondary" full_width=True extra_classes="map-intro-start" %}
+            {% endif %}
         </div>
     </div>
 </div>

@@ -90,7 +90,8 @@ class TestIntroRenders:
         assert opening is not None
         assert re.search(r"\shidden[\s>]", opening.group(0))
         intro = _intro(content)
-        assert "Know your line, stay avi-savvy." in intro
+        assert "Know your line before you leave." in intro
+        assert "avi-savvy" not in intro
         start = re.search(
             r'<button[^>]*id="map-intro-start"[^>]*>\s*Get started\s*</button>', intro
         )

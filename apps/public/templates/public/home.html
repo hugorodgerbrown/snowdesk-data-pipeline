@@ -30,6 +30,14 @@ bulletin map opens Martigny–Verbier, the forecast a weather point on the map
 For the same reader the 3D picture also sits, faded, behind the top of the
 page (body_class home-3d-backdrop, src/css/main.css; Hugo, 30 Nov 2026).
 
+On a phone (below the md breakpoint, 768px) the page is the map's intro and
+nothing else (SNOW-1730; Hugo, 23 Dec 2026): public/partials/_map_intro.html
+in page mode, its cards from views._home_intro_cards, with
+static/js/intro_carousel.js for the dots and static/js/home_intro.js for its
+analytics. The nav, everything above and the footer carry hidden md:block,
+so from 768px up the page is unchanged. page_meta is the same at every
+width: search results and share cards keep the homepage's title.
+
 The map itself is public/map.html. A request to / that carries map query
 parameters never reaches this template — views.home 301s it to /map/.
 {% endcomment %}
@@ -42,6 +50,11 @@ parameters never reaches this template — views.home 301s it to /map/.
 {% endblock page_meta %}
 
 {% block body_class %}{{ block.super }}{% if show_3d %} home-3d-backdrop{% endif %}{% endblock body_class %}
+
+{# SNOW-1730: a phone sees the intro alone, with no nav or footer. #}
+{% block nav %}
+    <div class="hidden md:block">{{ block.super }}</div>
+{% endblock nav %}
 
 {% block extra_head %}
     {% comment %}
@@ -74,7 +87,9 @@ parameters never reaches this template — views.home 301s it to /map/.
 
 {% block content %}
     {% url 'public:map' as map_url %}
-    <main class="font-sans w-full max-w-grid-max mx-auto px-4 py-8 flex-1">
+    {# SNOW-1730: below md the homepage is the intro, and only the intro. #}
+    <div class="md:hidden">{% include "public/partials/_map_intro.html" with mode="page" %}</div>
+    <main class="hidden md:block font-sans w-full max-w-grid-max mx-auto px-4 py-8 flex-1">
         {# ---------------------------------------------------------------- #}
         {# Hero                                                             #}
         {# ---------------------------------------------------------------- #}
@@ -370,3 +385,13 @@ parameters never reaches this template — views.home 301s it to /map/.
         </div>
     </main>
 {% endblock content %}
+
+{% block site_footer %}
+    <div class="hidden md:block">{{ block.super }}</div>
+{% endblock site_footer %}
+
+{% block extra_js %}
+    {# SNOW-1730: the phone homepage's intro: its dots, then its analytics. #}
+    <script src="{% static 'js/intro_carousel.js' %}" defer></script>
+    <script src="{% static 'js/home_intro.js' %}" defer></script>
+{% endblock extra_js %}
