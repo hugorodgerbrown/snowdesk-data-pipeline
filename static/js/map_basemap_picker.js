@@ -825,6 +825,45 @@
     });
   }
 
+  // SNOW-1728: the bulletins page's two controls over the slope the Swiss
+  // risk colours are rated by. Both are window.pwaRiskSlope's (map.js), which
+  // stores and applies them, and announces every change. Colouring ground
+  // under 30° means nothing at the point, so that row goes with the choice
+  // and keeps its value.
+  const riskSlopeRows = Array.from(menu.querySelectorAll('[data-risk-slope]'));
+  const riskGentleRow = menu.querySelector('[data-risk-gentle]');
+
+  /**
+   * Show the two choices as they are held.
+   *
+   * @returns {void}
+   */
+  const paintRiskSlope = () => {
+    const choice = window.pwaRiskSlope;
+    if (!choice) return;
+    const held = choice.within40m() ? 'radius' : 'point';
+    for (const row of riskSlopeRows) {
+      row.setAttribute('aria-checked', row.dataset.riskSlope === held ? 'true' : 'false');
+    }
+    if (!riskGentleRow) return;
+    riskGentleRow.setAttribute('aria-checked', choice.gentle() ? 'true' : 'false');
+    const item = riskGentleRow.closest('[data-risk-gentle-row]');
+    if (item) item.hidden = held === 'point';
+  };
+
+  for (const row of riskSlopeRows) {
+    row.addEventListener('click', () => {
+      window.pwaRiskSlope?.setWithin40m(row.dataset.riskSlope !== 'point');
+    });
+  }
+  if (riskGentleRow) {
+    riskGentleRow.addEventListener('click', () => {
+      window.pwaRiskSlope?.setGentle(riskGentleRow.getAttribute('aria-checked') !== 'true');
+    });
+  }
+  document.addEventListener('snowdesk:risk-slope-changed', paintRiskSlope);
+  paintRiskSlope();
+
   // SNOW-1449: in 3-D the map is drawn on the swisstopo winter map
   // (map_view_3d.js), so the basemap rows are disabled and a line above them
   // says the reader's choice comes back in 2D. ``aria-disabled`` is what the

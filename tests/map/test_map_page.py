@@ -19,6 +19,7 @@ import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 
 import pytest
 from django.conf import settings
@@ -45,6 +46,9 @@ from tests.factories import (
 # SNOW-978: a configured class-tile template, for the tests that need the
 # terrain filter — and since SNOW-1073 the slope layer — on the page.
 TERRAIN_CLASS_URL = "https://tiles.example.test/terrain-class/v1/{z}/{x}/{y}.png"
+
+# SNOW-1728: a configured steepest-ground-within-40-m template.
+TERRAIN_MSA_URL = "https://tiles.example.test/terrain-msa/v1/{z}/{x}/{y}.png"
 
 
 def _rated(region: MicroRegion, day: datetime.date) -> RegionDayRating:
@@ -3152,6 +3156,42 @@ def test_no_problem_terrain_row_without_the_terrain_tiles() -> None:
     assert 'data-problem-terrain-enabled="false"' in content
     assert 'data-overlay-key="problem_terrain"' not in content
     assert "data-problem-terrain-legend" not in content
+
+
+@pytest.mark.django_db
+@override_settings(
+    TERRAIN_CLASS_TILE_URL=TERRAIN_CLASS_URL, TERRAIN_MSA_TILE_URL=TERRAIN_MSA_URL
+)
+def test_risk_slope_controls_render_with_the_40_m_tiles() -> None:
+    """SNOW-1728: the template reaches ``#map``, and the menu gets both controls."""
+    content = Client().get(reverse("public:map")).content.decode()
+
+    assert f'data-terrain-msa-tile-url="{TERRAIN_MSA_URL}"' in content
+    assert "Rate Swiss slopes by the steepest ground" in content
+    assert 'data-risk-slope="radius"' in content
+    assert 'data-risk-slope="point"' in content
+    assert "Colour ground under 30°" in content
+    # On the Avalanche bulletins page, under "Sync with map terrain".
+    assert content.index('data-overlay-key="problem_terrain"') < content.index(
+        'data-risk-slope="radius"'
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("class_url", "msa_url"), [(TERRAIN_CLASS_URL, ""), ("", TERRAIN_MSA_URL)]
+)
+def test_no_risk_slope_controls_without_the_40_m_tiles(
+    settings: Any, class_url: str, msa_url: str
+) -> None:
+    """SNOW-1728: either setting empty leaves the page as it was."""
+    settings.TERRAIN_CLASS_TILE_URL = class_url
+    settings.TERRAIN_MSA_TILE_URL = msa_url
+    content = Client().get(reverse("public:map")).content.decode()
+
+    assert not re.search(r'data-terrain-msa-tile-url="[^"]', content)
+    assert "data-risk-slope" not in content
+    assert "data-risk-gentle" not in content
 
 
 @pytest.mark.django_db

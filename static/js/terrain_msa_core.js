@@ -62,6 +62,7 @@
   /**
    * One grey a pixel from a canvas's RGBA bytes, or null for a tile that is
    * not one of ours: the wrong size, or a value the tileset never publishes.
+   * The tiles are opaque, so a clear pixel is canvas the image did not reach.
    *
    * @param {ArrayLike<number>} rgba
    * @returns {Uint8Array|null}
@@ -72,6 +73,7 @@
     for (let i = 0; i < greys.length; i += 1) {
       const grey = rgba[i * 4];
       if (grey > MAX_GREY && grey !== NODATA_GREY) return null;
+      if (rgba[i * 4 + 3] !== 255) return null;
       greys[i] = grey;
     }
     return greys;

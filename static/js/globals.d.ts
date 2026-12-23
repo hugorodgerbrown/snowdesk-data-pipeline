@@ -503,6 +503,7 @@ interface Window {
   pwaBulletinTerrain: any;
   /** static/js/map.js — the day's risk class per segment of a saved route (SNOW-1723): classesFor(uuid) → Array<'elevated' | 'high' | null>. */
   pwaRouteRisk: any;
+  pwaRiskSlope: any;
   /** static/js/terrain_filter_sheet.js — opens the terrain filter sheet. */
   pwaTerrainFilterSheet: any;
   /** static/js/map.js — the zoom-gated layers: list() → [{key, zoom, active}]. */

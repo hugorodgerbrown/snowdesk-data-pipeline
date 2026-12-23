@@ -177,7 +177,7 @@ function stubMapLibre() {
 }
 
 /** The DOM map.js's boot reads, with the routes overlay. */
-function buildFixture() {
+function buildFixture(msaUrl) {
   document.body.innerHTML = `
     <div id="map"
          data-map-modes-enabled="false"
@@ -190,6 +190,7 @@ function buildFixture() {
          data-terrain-filter-eligible="true"
          data-problem-terrain-enabled="true"
          data-terrain-class-tile-url="https://tiles.example.invalid/{z}/{x}/{y}.png"
+         ${msaUrl ? `data-terrain-msa-tile-url="${msaUrl}"` : ''}
          data-season-end="2026-05-31"></div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>
@@ -221,9 +222,10 @@ const settle = (ms = 50) => new Promise((r) => setTimeout(r, ms));
  * Boot the bundle with the routes overlay on and let its fetches land.
  *
  * @param {Object<string, string>} [stored] More localStorage to start from.
+ * @param {string} [msaUrl] The 40 m tiles' template, where it is set.
  * @returns {Promise<object>} The stub map.
  */
-async function boot(stored = {}) {
+async function boot(stored = {}, msaUrl = '') {
   for (const args of bound) document.removeEventListener(...args);
   bound = [];
   vi.spyOn(document, 'addEventListener').mockImplementation((...args) => {
@@ -234,7 +236,8 @@ async function boot(stored = {}) {
   localStorage.setItem('snowdesk.map.overlay.routes', 'true');
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   window.history.replaceState({}, '', `/?d=${DAY}`);
-  buildFixture();
+  buildFixture(msaUrl);
+  delete window.pwaRiskSlope;
   window.pwaDb = {
     get: vi.fn(async () => undefined), put: vi.fn(async () => {}), delete: vi.fn(async () => {}),
   };
@@ -258,7 +261,7 @@ async function boot(stored = {}) {
   vi.resetModules();
   for (const name of [
     'basemap_download_core', 'search_core', 'choropleth_core', 'slope_classes_core',
-    'terrain_coverage', 'terrain_filter_core', 'slabs_core', 'bulletin_terrain_core',
+    'terrain_coverage', 'terrain_filter_core', 'terrain_msa_core', 'slabs_core', 'bulletin_terrain_core',
     'layer_visibility_core', 'map_mode_core', 'route_slope_core', 'route_legs_core',
     'route_risk_core',
   ]) await import(`../../static/js/${name}.js`);
@@ -350,6 +353,29 @@ describe('a saved route\'s risk marks', () => {
     await settle(100);
     expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high']);
     expect(source.data.features[0].geometry.coordinates).toHaveLength(2);
+  });
+
+  it('rates again when the reader changes the slope, from the day already held (SNOW-1728)', async () => {
+    routes = JSON.parse(JSON.stringify(ROUTES));
+    // A gentle last segment beside steep ground.
+    routes.features[0].properties.slope.steepest = [42, 42, 42];
+    const map = await boot({}, 'https://tiles.example.invalid/msa/{z}/{x}/{y}.png');
+    expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high', 'high', 'high']);
+    window.pwaRiskSlope.setGentle(false);
+    expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high', 'high', null]);
+    window.pwaRiskSlope.setGentle(true);
+    window.pwaRiskSlope.setWithin40m(false);
+    expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high', 'high', null]);
+    expect(marks(map)).toEqual(['high']);
+    expect(asked).toEqual([DAY]);
+  });
+
+  it('rates by the slope under the point while the 40 m tiles are not set', async () => {
+    routes = JSON.parse(JSON.stringify(ROUTES));
+    routes.features[0].properties.slope.steepest = [42, 42, 42];
+    await boot();
+    expect(window.pwaRiskSlope).toBeUndefined();
+    expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high', 'high', null]);
   });
 
   it('leaves none when the day cannot be fetched', async () => {

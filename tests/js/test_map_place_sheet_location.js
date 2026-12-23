@@ -87,6 +87,25 @@ describe('the Your location sheet', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/partials/place-sheet/location/?lat=46.0905&lon=7.2737&d=2026-04-28');
   });
 
+  it('asks by the slope the map paints by, and again when the reader changes it', () => {
+    const choice = { within40m: () => true, gentle: () => false };
+    window.pwaRiskSlope = choice;
+    try {
+      window.pwaPlaceSheet.open(FIX);
+      expect(fetchMock.mock.calls[0][0]).toContain('&slope=radius&gentle=0');
+      choice.within40m = () => false;
+      choice.gentle = () => true;
+      document.dispatchEvent(new CustomEvent('snowdesk:risk-slope-changed'));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock.mock.calls[1][0]).toContain('&slope=point&gentle=1');
+      window.pwaPlaceSheet.close();
+      document.dispatchEvent(new CustomEvent('snowdesk:risk-slope-changed'));
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      delete window.pwaRiskSlope;
+    }
+  });
+
   it("offline, shows the device's altitude and says the rest needs a connection", async () => {
     fetchMock.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
     window.pwaPlaceSheet.open(FIX);

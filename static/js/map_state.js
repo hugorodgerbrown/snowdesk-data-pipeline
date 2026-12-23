@@ -382,6 +382,13 @@ const BASEMAP_STORAGE_KEY = 'snowdesk.map.basemap';
 // ('match' or 'slope'); a blob stored before it has none and reads as
 // 'match', the filter it always was.
 const TERRAIN_FILTER_STORAGE_KEY = 'snowdesk.map.terrain_filter';
+// SNOW-1728: the slope the Swiss risk colours are rated by, 'point' for the
+// slope under the point; anything else, or nothing, is the default, the
+// steepest ground within 40 m. And whether ground that is itself under 30°
+// is coloured, 'false' for not. The map, the location sheet and the route
+// marks all follow both, through ``window.pwaRiskSlope`` (map.js).
+const RISK_SLOPE_STORAGE_KEY = 'snowdesk.map.risk_slope';
+const RISK_GENTLE_STORAGE_KEY = 'snowdesk.map.risk_gentle';
 // SNOW-737: where the visitor last left the camera. ONE key holding a JSON
 // blob of all five numbers, deliberately unlike the boolean-per-key shape
 // above: a centre, a zoom, a bearing and a pitch are only meaningful

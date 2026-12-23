@@ -1182,16 +1182,20 @@ def _terrain_filter_context() -> dict[str, Any]:
 
     SNOW-1194's problem-terrain layer shares the filter's gate and tiles;
     its key in the map legend lists the whole scale, because every region
-    is painted at once.
+    is painted at once. ``settings.TERRAIN_MSA_TILE_URL`` (SNOW-1728) adds
+    the steepest ground within 40 m, which its Swiss colours are rated by,
+    and the layers menu's two controls over that; empty, neither renders.
 
     Returns:
         Dict with ``terrain_filter_eligible``, ``terrain_class_tile_url``
-        (empty string while ineligible) and ``bulletin_terrain_key``.
+        and ``terrain_msa_tile_url`` (empty strings while ineligible) and
+        ``bulletin_terrain_key``.
 
     """
     eligible = bool(settings.TERRAIN_CLASS_TILE_URL)
     return {
         "terrain_filter_eligible": eligible,
         "terrain_class_tile_url": settings.TERRAIN_CLASS_TILE_URL if eligible else "",
+        "terrain_msa_tile_url": settings.TERRAIN_MSA_TILE_URL if eligible else "",
         "bulletin_terrain_key": problem_terrain_key(None),
     }

@@ -27,6 +27,7 @@ beforeAll(async () => {
 function rgba(grey, odd = grey) {
   const out = new Uint8ClampedArray(256 * 256 * 4).fill(grey);
   out.fill(odd, 0, 3);
+  for (let i = 3; i < out.length; i += 4) out[i] = 255;
   return out;
 }
 
@@ -58,6 +59,12 @@ describe('greysFrom', () => {
     expect(msa.greysFrom(rgba(60, 181))).toBeNull();
     expect(msa.greysFrom(rgba(60, 254))).toBeNull();
     expect(msa.greysFrom(new Uint8ClampedArray(12))).toBeNull();
+  });
+
+  it('refuses a tile the image does not fill, whose bare canvas would read as 0°', () => {
+    const short = rgba(60);
+    short.fill(0, short.length - 4);
+    expect(msa.greysFrom(short)).toBeNull();
     expect(msa.greysFrom(null)).toBeNull();
   });
 });

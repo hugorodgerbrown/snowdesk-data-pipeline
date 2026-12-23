@@ -808,6 +808,79 @@ describe('problem terrain on level one (SNOW-1421)', () => {
   });
 });
 
+describe('the slope the risk colours are rated by (SNOW-1728)', () => {
+  const choice = (held) => document.querySelector(`[data-risk-slope="${held}"]`);
+  const gentle = () => document.querySelector('[data-risk-gentle]');
+  const gentleItem = () => document.querySelector('[data-risk-gentle-row]');
+  const checked = (el) => el.getAttribute('aria-checked') === 'true';
+
+  /** window.pwaRiskSlope as map.js publishes it, announcing each change. */
+  function bridge(within40m = true, colours = true) {
+    const held = { within40m, colours };
+    const announce = () => document.dispatchEvent(new CustomEvent('snowdesk:risk-slope-changed'));
+    window.pwaRiskSlope = {
+      within40m: () => held.within40m,
+      gentle: () => held.colours,
+      setWithin40m: (on) => { held.within40m = on; announce(); },
+      setGentle: (on) => { held.colours = on; announce(); },
+    };
+    return held;
+  }
+
+  beforeEach(() => {
+    document.getElementById('basemap-menu-group-bulletins').insertAdjacentHTML('afterend', `
+      <li role="none"><ul role="group">
+        <li role="none"><button type="button" role="menuitemradio" class="basemap-menu-item"
+          data-risk-slope="radius" aria-checked="true">Within 40 m</button></li>
+        <li role="none"><button type="button" role="menuitemradio" class="basemap-menu-item"
+          data-risk-slope="point" aria-checked="false">At the point</button></li>
+      </ul></li>
+      <li role="none" data-risk-gentle-row><button type="button" role="menuitemcheckbox"
+        class="basemap-menu-item basemap-menu-layer-row" data-risk-gentle
+        aria-checked="true">Colour ground under 30°</button></li>`);
+  });
+
+  afterEach(() => { delete window.pwaRiskSlope; });
+
+  it('opens on the choices held', async () => {
+    bridge(true, false);
+    await loadPicker();
+    expect([checked(choice('radius')), checked(choice('point')), checked(gentle())]).toEqual([true, false, false]);
+    expect(gentleItem().hidden).toBe(false);
+  });
+
+  it('writes the choice, and takes the under-30° row away at the point with its value kept', async () => {
+    const held = bridge();
+    await loadPicker();
+    choice('point').click();
+    expect(held).toEqual({ within40m: false, colours: true });
+    expect([checked(choice('radius')), checked(choice('point'))]).toEqual([false, true]);
+    expect(gentleItem().hidden).toBe(true);
+    choice('radius').click();
+    expect(held).toEqual({ within40m: true, colours: true });
+    expect(gentleItem().hidden).toBe(false);
+  });
+
+  it('flips the under-30° switch, and leaves the menu open', async () => {
+    const held = bridge();
+    await loadPicker();
+    openMenu();
+    gentle().click();
+    expect(held.colours).toBe(false);
+    expect(checked(gentle())).toBe(false);
+    gentle().click();
+    expect(held.colours).toBe(true);
+    expect(document.getElementById('basemap-menu').hidden).toBe(false);
+  });
+
+  it('counts neither in the bulletins summary', async () => {
+    bridge();
+    await loadPicker();
+    openMenu();
+    expect(summary('bulletins')).not.toContain('40 m');
+  });
+});
+
 describe('the bulletin opacity row', () => {
   /** Every ``snowdesk:bulletins-step`` dispatched while ``fn`` runs. */
   function captureSteps(fn) {
