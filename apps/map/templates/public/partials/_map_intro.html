@@ -1,0 +1,153 @@
+{% load i18n static %}
+{% comment %}
+public/partials/_map_intro.html — the first-launch intro: what Snowdesk does (SNOW-1729).
+
+A full-screen card over the map: the Snowdesk mark, the headline "Know your
+line, stay avi-savvy." on a greyscale mountain, then picture cards that
+swipe sideways, each a picture, a plain heading and one line, with dots
+under them and "Get started" at the foot. It replaced "What's the plan?"
+(#map-tour-offer, SNOW-1573). Why it opens when it does:
+docs/decisions/a-first-launch-shows-what-snowdesk-does.md.
+
+Rendered HIDDEN. static/js/map_intro.js shows it on the installed app's
+first open on a phone or tablet (once per device, never over a link that
+opens something), from the "?" menu's "Where to start", and at
+/map/?intro. Get started, a Show me, Escape or another overlay closes it.
+
+The cards come from the view (apps/map/views.py, ``intro_cards``): each a
+``key``, an ``image`` (a static path) and a ``show_me`` ("region",
+"resort", "example" or ""). The heading and line are chosen here by key, so
+the copy is translated in this template, never in the view. The weather
+map's picture is a muted loop (static/img/intro/weather.mp4) over its still,
+which is the poster: map_intro.js plays it while the intro is up and swaps
+it for the still under prefers-reduced-motion. The service worker warms the
+stills from this page's <img src> and <video poster> (static/js/sw.js,
+PAGE_IMAGE_PATTERN), never the loop, so offline the card shows its still.
+
+The carousel is CSS scroll-snap (static/css/map.css, .map-intro-cards); the
+dots are decoration that map_intro.js keeps on the snapped card.
+
+Context:
+  intro_cards         — list of {key, image, show_me} dicts.
+  example_route_url   — the example route's URL, for the Routes card's
+                        Show me.
+  static              — optional: render it shown and in the page's flow,
+                        for the component library.
+{% endcomment %}
+<div
+    id="map-intro"
+    class="map-intro{% if static %} map-intro--static{% endif %}"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="map-intro-title"
+    data-testid="map-intro"
+    {% if not static %}hidden{% endif %}
+>
+    <img
+        class="map-intro-hero"
+        src="{% static 'img/intro/hero.webp' %}"
+        alt=""
+        width="540"
+        height="1168"
+        decoding="async"
+        loading="lazy"
+    >
+    <div class="map-intro-inner">
+        <p class="map-intro-brand">
+            {% include "includes/_logo_mark.html" with svg_class="block shrink-0 size-8" only %}
+            <span>Snowdesk</span>
+        </p>
+        <h2 id="map-intro-title" class="map-intro-headline">{% trans "Know your line, stay avi-savvy." %}</h2>
+        <ul class="map-intro-cards" data-intro-cards>
+            {% for card in intro_cards %}
+                {% if card.key == "bulletins" %}
+                    {% trans "Avalanche bulletins" as heading %}
+                    {% trans "Live bulletins across Switzerland, France, Austria, Italy." as line %}
+                {% elif card.key == "forecasts" %}
+                    {% trans "7-day forecasts" as heading %}
+                    {% trans "Precipitation, temperature, wind, freezing level, 24 hours, 7 days out." as line %}
+                {% elif card.key == "weather-map" %}
+                    {% trans "Weather map" as heading %}
+                    {% trans "Regional weather patterns, storm warnings, powder alerts." as line %}
+                {% elif card.key == "terrain" %}
+                    {% trans "Terrain" as heading %}
+                    {% trans "3D mapping, slope angle, hazardous terrain." as line %}
+                {% elif card.key == "routes" %}
+                    {% trans "Routes" as heading %}
+                    {% trans "Upload & create routes, plan trips. View terrain under foot." as line %}
+                {% elif card.key == "alerts" %}
+                    {% trans "Alerts" as heading %}
+                    {% trans "Daily bulletin updates, powder alerts." as line %}
+                {% elif card.key == "offline" %}
+                    {% trans "Offline maps" as heading %}
+                    {% trans "Download an area before you lose signal." as line %}
+                {% elif card.key == "ai" %}
+                    {% trans "Snowdesk & AI" as heading %}
+                    {% trans "Add Snowdesk to your AI chat and ask about conditions and routes." as line %}
+                {% endif %}
+                <li
+                    class="map-intro-card bg-card rounded-card"
+                    data-intro-card="{{ card.key }}"
+                    aria-label="{{ heading }}"
+                >
+                    <div class="map-intro-card-art">
+                        {% if card.key == "weather-map" %}
+                            <video
+                                class="map-intro-card-picture"
+                                data-intro-loop
+                                poster="{% static card.image %}"
+                                width="816"
+                                height="400"
+                                muted
+                                loop
+                                playsinline
+                                preload="none"
+                                aria-hidden="true"
+                            >
+                                <source src="{% static 'img/intro/weather.mp4' %}" type="video/mp4">
+                            </video>
+                        {% else %}
+                            <img
+                                class="map-intro-card-picture"
+                                src="{% static card.image %}"
+                                alt=""
+                                width="816"
+                                height="400"
+                                decoding="async"
+                                loading="lazy"
+                            >
+                        {% endif %}
+                    </div>
+                    <div class="map-intro-card-body">
+                        <h3 class="text-base font-semibold text-text-1">{{ heading }}</h3>
+                        <p class="mt-1 text-sm leading-prose text-text-2">{{ line }}</p>
+                        {% if card.show_me == "example" %}
+                            <a
+                                class="map-intro-show-me text-sm font-medium text-text-1"
+                                href="{{ example_route_url }}"
+                                data-intro-show-me="example"
+                            >{% trans "Show me" %}</a>
+                        {% elif card.show_me %}
+                            <button
+                                type="button"
+                                class="map-intro-show-me text-sm font-medium text-text-1"
+                                data-intro-show-me="{{ card.show_me }}"
+                            >
+                                {% trans "Show me" %}
+                            </button>
+                        {% endif %}
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+        <div class="map-intro-dots" aria-hidden="true">
+            {% for card in intro_cards %}
+                <span class="map-intro-dot{% if forloop.first %} map-intro-dot--on{% endif %}" data-intro-dot></span>
+            {% endfor %}
+        </div>
+        <div class="map-intro-foot">
+            {% trans "Get started" as get_started %}
+            {% include "includes/_button.html" with label=get_started button_type="button" button_id="map-intro-start" variant="secondary" full_width=True extra_classes="map-intro-start" %}
+        </div>
+    </div>
+</div>

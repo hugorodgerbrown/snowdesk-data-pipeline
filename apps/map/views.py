@@ -227,6 +227,67 @@ def _weather_deep_link(request: HttpRequest) -> dict[str, Any] | None:
     }
 
 
+# SNOW-1729: the first-launch intro's cards, in the order they swipe. Each
+# is (key, picture, Show me). The heading and line live in
+# public/partials/_map_intro.html, chosen by key, so they are translated
+# there (i18n-lint); a Show me is one of the guides the intro hands off to.
+# The pictures are 2:1 card art under static/img/intro/; the weather map's
+# is the still of its loop (weather.mp4), which the partial plays over it.
+INTRO_CARDS: tuple[tuple[str, str, str], ...] = (
+    ("bulletins", "img/intro/bulletins.webp", "region"),
+    ("forecasts", "img/intro/forecasts.webp", "resort"),
+    ("weather-map", "img/intro/weather-map.webp", ""),
+    ("terrain", "img/intro/terrain.webp", ""),
+    ("routes", "img/intro/routes.webp", "example"),
+    ("alerts", "img/intro/alerts.webp", ""),
+    ("offline", "img/intro/offline.webp", ""),
+    ("ai", "img/intro/ai.webp", ""),
+)
+
+# The waffle flag that opens the weather page (/weather/) to non-staff.
+WEATHER_PAGE_FLAG = "weather_page"
+
+
+def intro_cards(
+    request: HttpRequest, *, has_example: bool, has_popular: bool
+) -> list[dict[str, str]]:
+    """Return the intro's cards for this request (SNOW-1729).
+
+    The weather map's card is shown only to a reader who can open the
+    weather page: staff, or anyone the ``weather_page`` flag is on for
+    (apps/weather_site/views.py's gate). A Show me is dropped when its
+    guide has nothing to show: the region bulletin guide needs a popular
+    resort to open, the example route needs one set.
+
+    Args:
+        request: The incoming request.
+        has_example: Whether an example route is set (``routes:example``).
+        has_popular: Whether the resort guide has a popular resort, whose
+            region the bulletins card's Show me opens.
+
+    Returns:
+        One ``{key, image, show_me}`` dict per card, in swipe order;
+        ``show_me`` is ``""`` for none.
+
+    """
+    weather_open = bool(
+        request.user.is_authenticated and request.user.is_staff
+    ) or waffle.flag_is_active(request, WEATHER_PAGE_FLAG)
+    available = {"region": has_popular, "resort": True, "example": has_example}
+    cards = []
+    for key, image, show_me in INTRO_CARDS:
+        if key == "weather-map" and not weather_open:
+            continue
+        cards.append(
+            {
+                "key": key,
+                "image": image,
+                "show_me": show_me if show_me and available[show_me] else "",
+            }
+        )
+    return cards
+
+
 def map_page(request: HttpRequest) -> HttpResponse:
     """
     Render the interactive map at ``/map/``.
@@ -245,10 +306,9 @@ def map_page(request: HttpRequest) -> HttpResponse:
 
     CH-4115 (Martigny / Verbier) is pre-selected so the readout chip and
     breadcrumb are correct on first paint (SNOW-342); the scrubber paints that
-    region's ratings into the track. The template carries a hidden one-time
-    offer of the map tour (``#map-tour-offer``, SNOW-1117); it replaced the
-    ``#home-intro`` welcome panel now that the homepage says what Snowdesk
-    is.
+    region's ratings into the track. The template carries the hidden
+    first-launch intro (``#map-intro``, SNOW-1729), which says what Snowdesk
+    does; it replaced "What's the plan?" (``#map-tour-offer``, SNOW-1573).
 
     Context:
       ``ribbon``              — default-region (CH-4115) SeasonRibbon or None.
@@ -285,8 +345,11 @@ def map_page(request: HttpRequest) -> HttpResponse:
       ``terrain_class_tile_url`` — XYZ template for the terrain filter's
                                 class tiles, or "" while ineligible.
       ``example_route_url``   — ``routes:example`` while an example route is
-                                set, else "" (SNOW-1230): the welcome card
-                                offers it only when there is one.
+                                set, else "" (SNOW-1230): the intro's
+                                Routes card offers it only when there is one.
+      ``show_intro``          — True: renders the "?" menu, the guides and
+                                the hidden intro (SNOW-1729).
+      ``intro_cards``         — the intro's cards (``intro_cards``).
       ``weather_deep_link``   — ``{short_id, lng, lat}`` for a
                                 ``?weather=<short_id>`` arrival naming a
                                 public location, else None (SNOW-1603;
@@ -376,9 +439,10 @@ def map_page(request: HttpRequest) -> HttpResponse:
     weather_ctx = _weather_overlay_context()
     terrain_filter_ctx = _terrain_filter_context()
     trips_ctx = trip_url_templates()
-    # SNOW-1230/1231: one query answers both the welcome card's example
-    # link (is one set?) and the resort guide's no-bulletin day (its day).
+    # SNOW-1230/1231: one query answers both the intro's example link (is
+    # one set?) and the resort guide's no-bulletin day (its day).
     example = RouteShare.objects.example().only("example_date").first()
+    popular = resort_guide.popular_resorts()
     modes_enabled = map_modes_enabled(request)
     map_3d_view = map_3d_view_enabled(request)
     # SNOW-1533: the contour lines past the border, behind their kill switch.
@@ -408,14 +472,19 @@ def map_page(request: HttpRequest) -> HttpResponse:
             "default_subregion_name": default_subregion_name,
             "default_major_name": default_major_name,
             "is_offseason": is_offseason,
-            # SNOW-1230: the welcome card's "Explore an example route", and
-            # the "?" menu's way back to it, render only while an example
-            # is set (set_example_route). One indexed EXISTS, on this page
-            # alone — not in _routes_context, which the homepage runs too.
+            # SNOW-1230: the intro's example route, and the "?" menu's way
+            # back to it, render only while an example is set
+            # (set_example_route). One indexed EXISTS, on this page alone —
+            # not in _routes_context, which the homepage runs too.
             "example_route_url": reverse("routes:example") if example else "",
+            # SNOW-1729: the first-launch intro, its "?" menu and guides.
+            "show_intro": True,
+            "intro_cards": intro_cards(
+                request, has_example=bool(example), has_popular=bool(popular)
+            ),
             # SNOW-1231: the "Find a resort" walkthrough's popular resorts
             # and, on a day with no bulletin, the day it moves the map to.
-            "resort_guide_popular": resort_guide.popular_resorts(),
+            "resort_guide_popular": popular,
             "resort_guide_date": resort_guide.guide_date(
                 is_offseason, example.example_date if example else None
             ),

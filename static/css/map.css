@@ -74,8 +74,8 @@
        floating over the map's bottom-left corner has to clear it, because those members are what a visitor
        taps and a card overlapping them wins the hit test in silence: the
        date control simply stops responding, with no console error and
-       nothing on screen to say why. #map-tour-offer is the one that does
-       (its own rule, below); the stack's members read their offsets from
+       nothing on screen to say why. #map-slopes-notice is the one that
+       does (.map-tour-offer, below); the stack's members read their offsets from
        --map-bottom-row-offset above, so both sides of that clearance come
        from the same two tokens. */
     --map-bottom-left-stack: calc(4 * var(--map-control-sm) + 24px);
@@ -367,9 +367,9 @@
    every width, when two rails filled the screen. With one panel pinned
    top-left there is room to give them back.
 
-   From 640px: everything returns. Only #map-tour-offer stays withdrawn —
-   it is an offer to introduce the map, not a control, and it sits where
-   the reader is looking at the route.
+   From 640px: everything returns. Only #map-slopes-notice stays withdrawn —
+   it is a note about the map, not a control, and it sits where the reader
+   is looking at the route.
 
    Below 640px: a phone with a route open is someone on the move, so the
    map keeps locate, layers and routes and nothing else. Withdrawn there:
@@ -380,7 +380,7 @@
                             control, date control and season scrubber (the
                             date matters only for a route on the day, which
                             is the Tour feature's to bring back);
-     #map-tour-offer      — the tour offer, if it is showing;
+     #map-slopes-notice   — the slopes notice, if it is showing;
    and, in the Saved rail (SNOW-1520; the "yours" capsule before it), every
    roundel but Routes, and the star that folds them on a short phone.
    The "map" capsule (locate and layers) needs no rule; Routes is shown
@@ -392,7 +392,6 @@
    the fade, so the fade is seen; the return is immediate. Nothing in
    static/js sets these containers' visibility or opacity inline, so no
    script can re-show one under this rule. */
-#map[data-route-rail-open] #map-tour-offer,
 #map[data-route-rail-open] #map-slopes-notice {
     opacity: 0;
     visibility: hidden;
@@ -434,7 +433,6 @@
     #map[data-route-rail-open] #season-ribbon,
     #map[data-route-rail-open] #map-utility-cluster,
     #map[data-route-rail-open] #map-legend,
-    #map[data-route-rail-open] #map-tour-offer,
     #map[data-route-rail-open] #map-slopes-notice {
         transition: none;
     }
@@ -1919,9 +1917,8 @@ body.map-fullscreen > nav {
 }
 
 /* While a route is drawn the map's notes step aside with its overlays: the
-   tour offer and the slopes notice sit where the cross needs the ground to
-   be seen. Set on <html> by route_draw.js. */
-html[data-route-drawing] #map-tour-offer,
+   slopes notice sits where the cross needs the ground to be seen. Set on
+   <html> by route_draw.js. */
 html[data-route-drawing] #map-slopes-notice {
     display: none !important;
 }
@@ -1941,8 +1938,8 @@ html[data-route-drawing] #map-slopes-notice {
    and opens to the right so it never collides with the scrubber.
    Stacking: scrubber=2, legend=3 (also season-ribbon at top-left),
    utility cluster=4. (The off-season notice is not a #map chip — SNOW-445
-   moved it to a bar above the map, and that bar has since been dropped;
-   the note now lives only inside #map-tour-offer.) */
+   moved it to a bar above the map, and that bar has since been dropped,
+   and the note with it.) */
 
 .map-legend {
     position: absolute;
@@ -2037,9 +2034,8 @@ html[data-route-drawing] #map-slopes-notice {
         translate: calc(25rem + 8px + var(--map-control-lg) + 8px) 0;
     }
 
-    /* The tour offer floats over the same corner and is an offer, not a
+    /* The slopes notice floats over the same corner and is a note, not a
        control, so it withdraws for the sheet as it does for a route. */
-    :root:has([data-sheet-side='left']:not([hidden])) #map-tour-offer,
     :root:has([data-sheet-side='left']:not([hidden])) #map-slopes-notice {
         visibility: hidden;
         pointer-events: none;
@@ -4903,14 +4899,14 @@ html[data-route-drawing] #map-slopes-notice {
 
 /* —————————————————————————————————————————————————————————
    Map-scoped z-index band (SNOW-486; extended SNOW-522)
-   #map-tour-offer, #map-help-overlay and #map-frame-overlay are positioned
+   .map-tour-offer cards, #map-help-overlay and #map-frame-overlay are positioned
    against other #map controls (utility cluster, scrubber, legend) and
    live inside #map's own stacking context, so they intentionally do NOT
    use the global --z-banner/--z-toast/--z-popup/--z-modal scale declared
    in src/css/main.css's @theme — lifting them out of #map would detach
    them from the controls they're anchored to. This 0-8 scale is local
    to #map only: 0-4 cover the choropleth/legend/utility-cluster layers
-   above; 5 is #map-tour-offer, 8 is the custom-area download's framing
+   above; 5 is the .map-tour-offer cards, 8 is the custom-area download's framing
    overlay (mask + frame + CTA bar). The coachmark tour was 6 and 7 here
    until SNOW-1118 lifted it above the sheets (see #map-help-overlay
    below). The framing overlay is reached only from the downloads panel,
@@ -4919,13 +4915,12 @@ html[data-route-drawing] #map-slopes-notice {
    ————————————————————————————————————————————————————————— */
 
 /* —————————————————————————————————————————————————————————
-   SNOW-1117 — The tour offer (#map-tour-offer)
-   A small card that asks a first-time visitor whether they would like
-   the tour. It replaced the SNOW-314 "Welcome to Snowdesk" panel
-   (#home-intro) and keeps that panel's anchoring: absolutely positioned
-   over #map, bottom-left, directly above the bottom-left stack. Rendered
-   `hidden`; static/js/map_tour_offer.js reveals it once per device after
-   the map settles.
+   SNOW-1117 — The tour offer's card (.map-tour-offer)
+   The card the tour offer (#map-tour-offer, retired by SNOW-1729 for the
+   intro, #map-intro, below) was drawn with. Kept, unrenamed, for the
+   surfaces that still wear it: the "?" menu (#map-help-menu) and the
+   slopes notice (#map-slopes-notice). Absolutely positioned over #map,
+   bottom-left, directly above the bottom-left stack; rendered `hidden`.
    ————————————————————————————————————————————————————————— */
 
 .map-tour-offer {
@@ -5067,34 +5062,6 @@ html[data-route-drawing] #map-slopes-notice {
     outline: 2px solid var(--color-text-1);
     outline-offset: 2px;
     border-radius: 10px;
-}
-
-/* SNOW-1573: "Just show me the map", the first-visit card's way out: a
-   quiet text button under the rows, a whole-width target. It replaced the
-   corner "×", which said the same thing a second way. */
-.map-tour-offer-skip {
-    display: block;
-    width: 100%;
-    margin-top: 4px;
-    padding: 12px 0 4px;
-    border: none;
-    background: transparent;
-    font-family: var(--sans);
-    font-size: 14px;
-    color: var(--color-text-2);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-    cursor: pointer;
-}
-
-.map-tour-offer-skip:hover {
-    color: var(--color-text-1);
-}
-
-.map-tour-offer-skip:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: 2px;
-    border-radius: 6px;
 }
 
 .map-tour-offer--no-motion .map-tour-offer-option-icon {
@@ -7795,4 +7762,208 @@ html[data-full-map] #map {
     background: var(--color-text-1);
     border: 2px solid var(--color-card);
     box-shadow: 0 1px 3px color-mix(in srgb, var(--color-text-1) 35%, transparent);
+}
+
+/* —————————————————————————————————————————————————————————
+   SNOW-1729 — The first-launch intro (#map-intro)
+   What Snowdesk does: a full-screen card over the map and the site chrome
+   (the tab bar included), drawn dark on a greyscale mountain, with the
+   headline, picture cards that swipe sideways, dots and Get started
+   (public/partials/_map_intro.html; static/js/map_intro.js opens it).
+
+   A component exception as a whole: the carousel is CSS scroll-snap,
+   which no utility expresses, and the layout is one fixed screen. Every
+   colour is a token: the intro sits inside .map-surface-light, so
+   --color-text-1 is the near-black ground and --color-card the white of
+   the headline, the cards and the button.
+
+   Fixed, above the sheets (--z-popup) and below the full-screen modals
+   (--z-modal): #map sets no z-index, so it is no stacking context and the
+   intro reaches past it to the page's. On a wide screen (the "?" menu and
+   ?intro open it at any width) the column keeps a phone's measure.
+   ————————————————————————————————————————————————————————— */
+.map-intro {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-popup) + 1);
+    overflow: hidden;
+    background: var(--color-text-1);
+    color: var(--color-card);
+    font-family: var(--font-sans);
+}
+
+.map-intro[hidden] {
+    display: none;
+}
+
+/* The mountain, faded into the ground below the headline. */
+.map-intro-hero {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 72%;
+    object-fit: cover;
+    object-position: center top;
+    filter: grayscale(1);
+}
+
+.map-intro::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        to bottom,
+        transparent 25%,
+        color-mix(in srgb, var(--color-text-1) 55%, transparent) 50%,
+        var(--color-text-1) 74%
+    );
+    pointer-events: none;
+}
+
+.map-intro-inner {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding:
+        calc(env(safe-area-inset-top, 0px) + 20px)
+        0
+        calc(env(safe-area-inset-bottom, 0px) + 20px);
+}
+
+.map-intro-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 0 24px;
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.map-intro-headline {
+    margin: auto 0 20px;
+    padding: 0 24px;
+    font-size: clamp(2rem, 9vw, 2.75rem);
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    color: var(--color-card);
+}
+
+/* The carousel: one card in view with the next peeking, snapping to each. */
+.map-intro-cards {
+    display: flex;
+    gap: 12px;
+    margin: 0;
+    padding: 0 24px;
+    list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 24px;
+    scrollbar-width: none;
+}
+
+.map-intro-cards::-webkit-scrollbar {
+    display: none;
+}
+
+.map-intro-card {
+    flex: 0 0 min(calc(100% - 40px), 340px);
+    overflow: hidden;
+    scroll-snap-align: start;
+    color: var(--color-text-1);
+}
+
+.map-intro-card-art {
+    aspect-ratio: 2 / 1;
+    overflow: hidden;
+    background: var(--color-tag);
+}
+
+.map-intro-card-picture {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.map-intro-card-body {
+    padding: 14px 16px 16px;
+}
+
+.map-intro-show-me {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+.map-intro-show-me:focus-visible {
+    outline: 2px solid var(--color-text-1);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+}
+
+.map-intro-dots {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin: 16px 0 20px;
+}
+
+.map-intro-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-card) 40%, transparent);
+    transition: width 150ms ease-out, background-color 150ms ease-out;
+}
+
+.map-intro-dot--on {
+    width: 18px;
+    background: var(--color-card);
+}
+
+.map-intro-foot {
+    padding: 0 24px;
+}
+
+/* _button.html's secondary: white on the dark ground, as a full pill. */
+.map-intro .map-intro-start {
+    padding-block: 14px;
+    border-color: var(--color-card);
+    border-radius: 999px;
+    font-size: 1rem;
+}
+
+/* The component library draws it in the page's flow, a phone's size. */
+.map-intro.map-intro--static {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    width: 390px;
+    max-width: 100%;
+    height: 780px;
+    border-radius: var(--radius-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .map-intro-dot {
+        transition: none;
+    }
+
+    .map-intro-cards {
+        scroll-behavior: auto;
+    }
 }

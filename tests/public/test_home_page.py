@@ -3,9 +3,10 @@ tests/public/test_home_page.py — Tests for the interactive map page at /map/.
 
 Covers:
   - GET /map/ returns 200 with the map container (#map).
-  - The tour offer (#map-tour-offer) is rendered, hidden (SNOW-1117).
+  - The first-launch intro (#map-intro) is rendered, hidden (SNOW-1729;
+    its cards are covered in tests/map/test_map_intro.py).
   - The season ribbon (#season-ribbon) is present when data exists.
-  - No off-season line in #map-tour-offer and no full-width off-season bar
+  - No off-season line on the map and no full-width off-season bar
     above the map, in any state; is_offseason is "no rated row today"
     (SNOW-1431).
   - The sample-bulletin URL itself returns 200: checked against the seeded
@@ -22,8 +23,6 @@ Covers:
   - Title and og:title name the Alps, not Switzerland alone (SNOW-535).
   - The meta description names all five territories and stays inside the
     ~155-character budget search results render (SNOW-535).
-  - The tour offer is about the tour only: no welcome copy, no register
-    pitch, its two answers and a "×" (SNOW-1117).
   - The welcome panel it replaced (#home-intro) is gone.
   - #map-help-overlay opts out of the coachmark tour's first-load
     auto-start: the offer asks instead (SNOW-535, SNOW-1117).
@@ -62,8 +61,6 @@ from tests.factories import (
     MajorRegionFactory,
     MicroRegionFactory,
     RegionDayRatingFactory,
-    ResortFactory,
-    RouteShareFactory,
     SubRegionFactory,
     UserFactory,
 )
@@ -86,16 +83,15 @@ class TestHomePageBasic:
         content = response.content.decode()
         assert 'id="map"' in content
 
-    def test_renders_the_tour_offer_hidden(self) -> None:
-        """SNOW-1117: #map-tour-offer is in the page and hidden at first paint.
+    def test_renders_the_intro_hidden(self) -> None:
+        """SNOW-1729: #map-intro is in the page and hidden at first paint.
 
-        Hidden in the HTML, not by a script after the fact: the welcome panel
-        it replaced was rendered visible and hidden by JS, so a returning
-        visitor saw it flash open on every load.
+        Hidden in the HTML, not by a script after the fact: a welcome panel
+        rendered visible and hidden by JS flashed open on every load.
         """
         content = Client().get(reverse("public:map")).content.decode()
-        match = re.search(r'<div\s+id="map-tour-offer"[^>]*>', content)
-        assert match is not None, "#map-tour-offer should render on /map/"
+        match = re.search(r'<div\s+id="map-intro"[^>]*>', content)
+        assert match is not None, "#map-intro should render on /map/"
         assert re.search(r"\shidden[\s>]", match.group(0))
 
     def test_the_welcome_panel_is_gone(self) -> None:
@@ -139,59 +135,6 @@ class TestHomePageBasic:
             assert territory in description
         # Google truncates around 155 characters; keep the tag readable whole.
         assert len(description) <= 160
-
-    @staticmethod
-    def _opener(content: str) -> str:
-        """Return the first-visit card's options list."""
-        offer = re.search(
-            r'<div\s+id="map-tour-offer".*?<ul class="map-tour-offer-options">(.*?)</ul>',
-            content,
-            re.DOTALL,
-        )
-        assert offer is not None
-        return offer.group(1)
-
-    def test_first_visit_card_asks_whats_the_plan(self) -> None:
-        """SNOW-1573: the card a first visit opens on asks what the visitor came to do.
-
-        Its one way out is "Just show me the map", on #map-tour-offer-close;
-        the corner "×" and the panels demo's copy are gone. Find my resort
-        needs nothing seeded: the walkthrough leads with search.
-        """
-        content = Client().get(reverse("public:map")).content.decode()
-        assert "What’s the plan?" in content
-        assert "What the panels show" not in content
-        assert "Explore Snowdesk" not in content
-        close = re.search(
-            r'<button\s+id="map-tour-offer-close"[^>]*>\s*Just show me the map\s*</button>',
-            content,
-        )
-        assert close is not None
-        assert "map-tour-offer-skip" in close.group(0)
-        options = self._opener(content)
-        assert 'id="map-tour-offer-resort"' in options
-        assert "Find my resort" in options
-        assert 'id="map-tour-offer-region"' not in options
-        assert 'id="map-tour-offer-example"' not in options
-
-    def test_check_the_danger_needs_a_sample_resort(self) -> None:
-        """A popular resort with a pin is the region "Check the danger" opens."""
-        region = MicroRegionFactory.create(region_id="CH-4115", name="Martigny-Verbier")
-        ResortFactory.create(name="Verbier", region=region, geocoded=True)
-        options = self._opener(Client().get(reverse("public:map")).content.decode())
-        assert 'id="map-tour-offer-region"' in options
-        assert "Check the danger" in options
-        assert options.index("map-tour-offer-region") < options.index(
-            "map-tour-offer-resort"
-        )
-
-    def test_plan_a_tour_links_to_the_example_route_once_set(self) -> None:
-        """While an example route is set, "See an example route" links to routes:example."""
-        RouteShareFactory.create(example=True)
-        options = self._opener(Client().get(reverse("public:map")).content.decode())
-        expected = f'id="map-tour-offer-example" href="{reverse("routes:example")}"'
-        assert expected in options
-        assert "See an example route" in options
 
     def test_map_help_overlay_opts_out_of_autostart(self) -> None:
         """#map-help-overlay carries the no-autostart opt-out on /map/.
@@ -240,14 +183,15 @@ class TestHomePageBasic:
         assert "Can't find your location" in content
 
     def test_home_loads_map_assets(self) -> None:
-        """The map page loads maplibre, map.css, map.js, and map_tour_offer.js."""
+        """The map page loads maplibre, map.css, map.js, and map_intro.js."""
         client = Client()
         response = client.get(reverse("public:map"))
         content = response.content.decode()
         assert "maplibre-gl" in content
         assert "/static/css/map.css" in content
         assert "/static/js/map.js" in content
-        assert "map_tour_offer.js" in content
+        assert "map_intro.js" in content
+        assert "map_tour_offer.js" not in content
 
 
 @pytest.mark.django_db
@@ -589,7 +533,7 @@ class TestLegacyRootRedirect:
         assert response.status_code == 200
         content = response.content.decode()
         assert 'id="map"' in content
-        assert 'id="map-tour-offer"' in content
+        assert 'id="map-intro"' in content
 
 
 @pytest.mark.django_db
