@@ -65,6 +65,9 @@ fragment and neither a page:
 
 - ``trip_route_geojson`` (GET) — ``/trips/<uuid>/route.geojson``, for
   somebody on the trip.
+- ``trip_lines_geojson`` (GET, SNOW-1731) — ``/trips/lines.geojson``, every
+  line the reader's trips have, drawn at rest on the map by kind: Planned
+  or Recorded.
 - ``trip_share_route_geojson`` (GET) — ``/trips/s/<token>/route.geojson``,
   for somebody holding the link, joined or not. Rate-limited on the same
   (token, IP) key as the share page: same token-guessing surface, different
@@ -2306,6 +2309,121 @@ def trip_route_geojson(request: HttpRequest, uuid: UUID) -> JsonResponse:
         ),
         request,
     )
+
+
+# SNOW-1731: what ``trip_lines_geojson`` reads off each trip. The stored
+# render carries the line and its lift rides, so nothing else is loaded.
+_LINE_FIELDS = ("uuid", "started_at", "track_render")
+
+
+def _multi_line(stretches: list[list[list[float | None]]]) -> dict[str, Any]:
+    """Return a MultiLineString geometry of every stretch of two points or more.
+
+    Args:
+        stretches: Runs of ``[lon, lat, ele]`` points.
+
+    Returns:
+        The geometry.
+
+    """
+    return {
+        "type": "MultiLineString",
+        "coordinates": [stretch for stretch in stretches if len(stretch) >= 2],
+    }
+
+
+def _trip_line_features(trip: Trip) -> list[dict[str, Any]]:
+    """Return a trip's line at rest, as the map's trip lines read it (SNOW-1731).
+
+    **Recorded** when the trip has ``started_at`` (a timed GPX or a
+    Suunto workout); **Planned** otherwise, a past trip with only notes or
+    an observation included, until a recording is added
+    (``docs/decisions/every-line-is-on-the-map.md``).
+
+    A recorded line is cut at its lift rides (the render's
+    ``lift_ranges``, whose ``point_from`` / ``point_to`` index its
+    geometry): one ``line`` Feature for the stretches between them and one
+    ``lift`` Feature for the rides, which the map draws thin and dashed.
+    Every other line is one ``line`` Feature. The geometry is the stored
+    render's, the line the trip's sheet draws once it is selected.
+
+    Args:
+        trip: The trip, with ``_LINE_FIELDS`` loaded.
+
+    Returns:
+        One or two GeoJSON Features carrying ``trip_uuid``, ``kind`` and
+        ``role``.
+
+    """
+    render = current_render(trip)
+    geometry = render["geometry"]
+    kind = "recorded" if trip.started_at is not None else "planned"
+    rides = (render.get("lift_ranges") or []) if kind == "recorded" else []
+    lines: list[list[list[float | None]]] = []
+    lifts: list[list[list[float | None]]] = []
+    start = 0
+    for ride in sorted(rides, key=lambda r: r["point_from"]):
+        point_from, point_to = int(ride["point_from"]), int(ride["point_to"])
+        if point_from < start:
+            continue
+        lines.append(geometry[start : point_from + 1])
+        lifts.append(geometry[point_from : point_to + 1])
+        start = point_to
+    lines.append(geometry[start:])
+
+    def feature(role: str, stretches: list[list[list[float | None]]]) -> dict[str, Any]:
+        """Return one Feature of the trip's line."""
+        return {
+            "type": "Feature",
+            "geometry": _multi_line(stretches),
+            "properties": {"trip_uuid": str(trip.uuid), "kind": kind, "role": role},
+        }
+
+    features = [feature("line", lines)]
+    if lifts:
+        features.append(feature("lift", lifts))
+    return features
+
+
+@require_GET
+def trip_lines_geojson(request: HttpRequest) -> JsonResponse:
+    """Serve every line the reader's trips have, for the map at rest (SNOW-1731).
+
+    One FeatureCollection, drawn by the routes overlay beside the routes
+    feed: each trip the reader is on, organised or joined
+    (``Trip.objects.for_user``), as ``_trip_line_features`` describes it.
+    The map draws them flat, by kind, and opens a trip's own sheet
+    (``trip_route_geojson``) when one is tapped; nothing here is what the
+    sheet reads.
+
+    One query, with ``.only()``: the stored render is the whole of what
+    each line needs.
+
+    ``private, no-store``, as the routes feed is: the payload is one
+    account's own days. It names its viewer (``attest_principal``), as
+    ``trip_route_geojson`` does.
+
+    Not ``@require_htmx``: consumed by a ``fetch()`` in ``map.js``.
+
+    Errors:
+        403 — anonymous request.
+
+    Args:
+        request: The incoming GET request.
+
+    Returns:
+        A JsonResponse carrying the FeatureCollection, or a 403.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+
+    features: list[dict[str, Any]] = []
+    for trip in Trip.objects.for_user(request.user).only(*_LINE_FIELDS):
+        features.extend(_trip_line_features(trip))
+    response = JsonResponse({"type": "FeatureCollection", "features": features})
+    response["Cache-Control"] = "private, no-store"
+    return attest_principal(response, request)
 
 
 @require_GET
