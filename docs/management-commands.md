@@ -2065,7 +2065,9 @@ whole from `/api/data/v2/`, matched on `source_uuid`, then applies their
 tombstones (a row a favourite, trip or field report points at is
 detached, not deleted), then what changed in the ski-touring network and
 tours since the newest line held (SNOW-1276), then a window of bulletins,
-day ratings and weather. Since SNOW-1657 it also pulls the storm grid's
+day ratings, SLF's tendencies (`tendencies`, SNOW-999, into `SourceTendency`
+by `bulletin_id`; tallied `tendencies_created`/`_updated`/`_unchanged`/
+`_failed`) and weather. Since SNOW-1657 it also pulls the storm grid's
 points whole, and its live records and storm candidates for the same
 window by run day, for the staff storm page; a candidate production no
 longer has for a run it served is removed. Since SNOW-1702 it also pulls
@@ -2425,6 +2427,19 @@ query per day; `--force` fetches every file).
 `--local-mirror` reads only the mirror, whatever the window. A read-only
 Météo-France run reports what it would create and what is already stored
 (the `would_create` and `skipped` counts).
+
+**SLF also collects the tendency bulletins** (SNOW-999). After the walk's
+outcome is reported, the SLF source asks SLF's single-bulletin endpoint
+(`SLF_API_BULLETIN_URL`) for the bulletins in force 24 h ahead and stores
+the tendencies in ingest's `SourceTendency`, never as bulletins
+([why](decisions/a-tendency-is-not-a-bulletin.md)). It is tallied as
+`slf_tendency_created`, `slf_tendency_updated`, `slf_tendency_unchanged` and
+`slf_tendency_failed`, zeros included; a read-only run counts and writes
+nothing. It is skipped, with zero tallies, when the window ends before today
+(a past `--date`), under `--local-mirror`, or while `SLF_API_LEGACY_URL` is
+set. A `PARTIAL` walk still collects it; a `FAILED` walk does not. A failed
+request, or a tendency that cannot be stored, exits non-zero and marks the
+command run failed; the SLF `PipelineRun` stays the record of the walk alone.
 
 Each source's run is one `PipelineRun`, finished in one of three states:
 `SUCCESS`; `PARTIAL` when it completed but `records_failed > 0` — a bulletin

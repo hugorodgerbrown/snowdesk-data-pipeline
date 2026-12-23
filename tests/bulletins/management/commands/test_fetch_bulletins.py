@@ -18,6 +18,10 @@ Covers the unified fetch_bulletins command introduced in SNOW-190:
   * ALBINA's EAWS feed end to end through --local-mirror (SNOW-1458): one
     winter day of the committed archive rates every micro-region the
     eleven non-EUREGIO services name.
+  * SLF's tendency step (SNOW-999): its tallies, where it sits in the run,
+    the gates that skip it, and its failures. The single-bulletin fetch is
+    patched for every test here (``tendency_fetch``), so nothing
+    reaches the network.
 """
 
 import json
@@ -42,7 +46,8 @@ from apps.bulletins.management.commands.fetch_bulletins import (
 )
 from apps.bulletins.models import Bulletin, PipelineRun, RegionDayRating
 from apps.core.command_errors import ReportedCommandError
-from apps.ingest.models import SourceBulletin
+from apps.core.models import CommandRun
+from apps.ingest.models import SourceBulletin, SourceDayRating, SourceTendency
 from apps.ingest.public import read_slf_archive, write_slf_archive
 from tests.factories import BulletinFactory, MicroRegionFactory, PipelineRunFactory
 
@@ -57,6 +62,23 @@ PATCH_METEOFRANCE = (
 )
 # The registry is built lazily; patch the underlying functions at their
 # canonical locations so both the command and the registry pick up the mock.
+
+
+# SNOW-999: the single-bulletin fetch the SLF tendency step makes.
+PATCH_TENDENCY_FETCH = "apps.ingest.sources.slf.fetch_active_bulletins"
+
+
+@pytest.fixture(autouse=True)
+def tendency_fetch() -> Iterator[MagicMock]:
+    """Answer SLF's single-bulletin endpoint with nothing, for every test.
+
+    A default SLF run reaches today, so it asks for the tendency bulletins;
+    without this every such test would make a live request. A test that
+    needs an answer, or a failure, sets this mock's ``return_value`` or
+    ``side_effect``.
+    """
+    with patch(PATCH_TENDENCY_FETCH, return_value=[]) as fetch:
+        yield fetch
 
 
 # ---------------------------------------------------------------------------
@@ -1860,3 +1882,240 @@ class TestFetchBulletinsAlbinaEawsMirror:
             RegionDayRating.objects.rated().values_list("region__region_id", flat=True)
         )
         assert expected - rated == set()
+
+
+# ---------------------------------------------------------------------------
+# SNOW-999: SLF's tendency bulletins, after the walk
+# ---------------------------------------------------------------------------
+
+_TENDENCY_SAMPLE = (
+    Path(__file__).resolve().parents[3] / "sentinels" / "slf" / "tendency-sample.ndjson"
+)
+_TENDENCY_KEYS = (
+    "slf_tendency_created",
+    "slf_tendency_updated",
+    "slf_tendency_unchanged",
+    "slf_tendency_failed",
+)
+
+
+def _tendencies() -> list[dict[str, Any]]:
+    """Return the tendency fixture's three bulletins."""
+    return [json.loads(line) for line in _TENDENCY_SAMPLE.read_text().splitlines()]
+
+
+def _tendency_counts(command: FetchBulletinsCommand) -> dict[str, int]:
+    """Return the four tendency tallies, KeyError if any is missing."""
+    return {key: command.counts[key] for key in _TENDENCY_KEYS}
+
+
+@pytest.mark.django_db
+class TestFetchBulletinsTendencies:
+    """The tendency step in the SLF source (SNOW-999)."""
+
+    @patch(PATCH_SLF)
+    def test_a_default_run_counts_tendencies_and_writes_nothing(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """Without --commit the tendencies are counted, zeros included."""
+        mock_run.return_value = _make_successful_run()
+        tendency_fetch.return_value = _tendencies()
+        command = FetchBulletinsCommand()
+        out = StringIO()
+
+        call_command(command, "--source", "slf", stdout=out)
+
+        tendency_fetch.assert_called_once()
+        assert _tendency_counts(command) == {
+            "slf_tendency_created": 3,
+            "slf_tendency_updated": 0,
+            "slf_tendency_unchanged": 0,
+            "slf_tendency_failed": 0,
+        }
+        assert "Tendencies (would be): 3 created" in out.getvalue()
+        assert not SourceTendency.objects.exists()
+
+    @patch(PATCH_SLF)
+    def test_a_commit_run_stores_them_and_nothing_else(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """Three SourceTendency rows; no bulletin, day rating or region rating."""
+        mock_run.return_value = _make_successful_run()
+        tendency_fetch.return_value = _tendencies()
+
+        call_command(
+            "fetch_bulletins", "--source", "slf", "--commit", stdout=StringIO()
+        )
+
+        assert SourceTendency.objects.count() == 3
+        assert not SourceBulletin.objects.exists()
+        assert not SourceDayRating.objects.exists()
+        assert not Bulletin.objects.exists()
+        assert not RegionDayRating.objects.exists()
+        counts = CommandRun.objects.latest("started_at").counts
+        assert counts["slf_tendency_created"] == 3
+
+        command = FetchBulletinsCommand()
+        call_command(command, "--source", "slf", "--commit", stdout=StringIO())
+        assert command.counts["slf_tendency_unchanged"] == 3
+        assert command.counts["slf_tendency_created"] == 0
+
+    @patch(PATCH_SLF)
+    def test_an_empty_answer_tallies_zeros(self, mock_run: MagicMock) -> None:
+        """Every tendency key is in the register, even with nothing fetched."""
+        mock_run.return_value = _make_successful_run()
+        command = FetchBulletinsCommand()
+
+        call_command(command, "--source", "slf", stdout=StringIO())
+
+        assert set(_tendency_counts(command).values()) == {0}
+
+    @patch(PATCH_SLF)
+    def test_it_runs_after_the_outcome_is_reported(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """The walk's summary line comes first, then the tendencies'."""
+        mock_run.return_value = _make_successful_run()
+        out = StringIO()
+
+        call_command("fetch_bulletins", "--source", "slf", "--commit", stdout=out)
+
+        text = out.getvalue()
+        assert text.index("Done. Run #") < text.index("Tendencies: 0 created")
+
+    @patch(PATCH_SLF)
+    def test_a_partial_walk_still_collects_them(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """records_failed > 0 still raises, but only after the tendencies."""
+        mock_run.return_value = _make_failed_records_run(records_failed=1)
+        tendency_fetch.return_value = _tendencies()
+
+        with pytest.raises(CommandError, match="1 failed record"):
+            call_command(
+                "fetch_bulletins", "--source", "slf", "--commit", stdout=StringIO()
+            )
+
+        tendency_fetch.assert_called_once()
+        assert SourceTendency.objects.count() == 3
+
+    @patch(PATCH_SLF)
+    def test_a_failed_walk_skips_them(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """A FAILED pipeline raises before the tendency step."""
+        mock_run.return_value = _make_failed_run()
+
+        with pytest.raises(CommandError, match="API timeout"):
+            call_command("fetch_bulletins", "--source", "slf", stdout=StringIO())
+
+        tendency_fetch.assert_not_called()
+
+    @patch(PATCH_SLF)
+    def test_a_past_date_makes_no_request(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """A window ending before today does not ask; it tallies zeros."""
+        mock_run.return_value = _make_successful_run()
+        command = FetchBulletinsCommand()
+        out = StringIO()
+
+        call_command(command, "--source", "slf", "--date", "2026-03-15", stdout=out)
+
+        tendency_fetch.assert_not_called()
+        assert set(_tendency_counts(command).values()) == {0}
+        assert "Tendencies not fetched: the window ends 2026-03-15" in out.getvalue()
+
+    @override_settings(SLF_API_LOCAL_MIRROR_URL="http://localhost/dev/slf-mirror")
+    @patch(PATCH_SLF)
+    def test_local_mirror_makes_no_request(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """A mirror run replays an archive; it never asks the live endpoint."""
+        mock_run.return_value = _make_successful_run()
+        command = FetchBulletinsCommand()
+
+        call_command(command, "--source", "slf", "--local-mirror", stdout=StringIO())
+
+        tendency_fetch.assert_not_called()
+        assert set(_tendency_counts(command).values()) == {0}
+
+    def test_an_override_base_url_skips_them(self) -> None:
+        """Any base URL passed to the pipeline is a reason not to ask."""
+        reason = FetchBulletinsCommand._tendency_skip_reason(
+            date(2099, 1, 1), "https://example.org/caaml"
+        )
+        assert reason == "a base URL override is in use"
+        assert FetchBulletinsCommand._tendency_skip_reason(date(2099, 1, 1), None) == ""
+
+    @override_settings(SLF_API_LEGACY_URL="https://legacy.example/caaml")
+    @patch(PATCH_SLF)
+    def test_the_legacy_pin_makes_no_request(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """The legacy export has no tendencies; nothing is asked."""
+        mock_run.return_value = _make_successful_run()
+        out = StringIO()
+
+        call_command("fetch_bulletins", "--source", "slf", stdout=out)
+
+        tendency_fetch.assert_not_called()
+        assert "SLF_API_LEGACY_URL is set" in out.getvalue()
+
+    @patch(PATCH_SLF)
+    def test_an_http_failure_fails_the_run_and_leaves_the_walk_alone(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """Non-zero exit, CommandRun FAILED, the PipelineRun as the walk left it."""
+        walk = _make_successful_run()
+        mock_run.return_value = walk
+        tendency_fetch.side_effect = requests.HTTPError("503 Server Error")
+
+        with pytest.raises(CommandError, match="SLF tendency fetch failed: 503"):
+            call_command(
+                "fetch_bulletins", "--source", "slf", "--commit", stdout=StringIO()
+            )
+
+        run = CommandRun.objects.latest("started_at")
+        assert run.status == CommandRun.STATUS.FAILED
+        assert run.exit_code != 0
+        assert run.counts["slf_tendency_failed"] == 0
+        assert run.counts["slf_created"] == 3
+        walk.refresh_from_db()
+        assert walk.status == PipelineRun.Status.SUCCESS
+        assert walk.error_message == ""
+        assert not SourceTendency.objects.exists()
+
+    @patch(PATCH_SLF)
+    def test_a_tendency_that_cannot_be_stored_fails_the_run(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """The others are stored; the failure is tallied and exits non-zero."""
+        mock_run.return_value = _make_successful_run()
+        broken = {**_tendencies()[0], "bulletinID": "broken"}
+        del broken["validTime"]
+        tendency_fetch.return_value = [broken, *_tendencies()[1:]]
+
+        with pytest.raises(CommandError, match="1 tendency bulletin"):
+            call_command(
+                "fetch_bulletins", "--source", "slf", "--commit", stdout=StringIO()
+            )
+
+        run = CommandRun.objects.latest("started_at")
+        assert run.status == CommandRun.STATUS.FAILED
+        assert run.counts["slf_tendency_failed"] == 1
+        assert run.counts["slf_tendency_created"] == 2
+        assert SourceTendency.objects.count() == 2
+
+    @patch(PATCH_ALBINA)
+    def test_albina_has_no_tendency_step(
+        self, mock_run: MagicMock, tendency_fetch: MagicMock
+    ) -> None:
+        """Only SLF publishes tendencies: no request, no tally."""
+        mock_run.return_value = _make_successful_run()
+        command = FetchBulletinsCommand()
+
+        call_command(command, "--source", "albina", stdout=StringIO())
+
+        tendency_fetch.assert_not_called()
+        assert "slf_tendency_created" not in command.counts

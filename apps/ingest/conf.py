@@ -8,6 +8,8 @@ in the package, means a rehosted ingest service sets exactly the names listed
 below (SNOW-1249):
 
   SLF_API_BASE_URL, SLF_API_LEGACY_URL
+  SLF_API_BULLETIN_URL (SLF's single-bulletin endpoint, read for the
+      tendency bulletin, SNOW-999)
   SLF_MEASUREMENT_API_BASE_URL (SLF's station measurements, SNOW-1725)
   ALBINA_API_BASE_URL, ALBINA_REGIONS
   METEOFRANCE_API_BASE_URL, METEOFRANCE_API_KEY, METEOFRANCE_MASSIF_IDS

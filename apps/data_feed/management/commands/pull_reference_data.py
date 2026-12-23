@@ -26,7 +26,9 @@ instance loads with its migrations, so the pull starts after them:
 3. ``bulletins`` — each bulletin's CAAML with the service's render model,
    replayed through ``upsert_bulletin``.
 4. ``day-ratings`` — the service's ``SourceDayRating``, copied over
-   ``RegionDayRating``.
+   ``RegionDayRating``; then ``tendencies`` — SLF's tendency bulletins
+   (SNOW-999), copied into this instance's ``SourceTendency`` by
+   ``bulletin_id``, written only when the hash differs.
 5. ``weather`` — each place's days, through ``upsert_weather``; a past day
    already recorded here is kept.
 6. The storm grid (SNOW-1657), for the staff storm page: ``grid-points``
@@ -153,6 +155,7 @@ from apps.data_feed.services.reference import (
     apply_reference_location,
     apply_reference_pass,
     apply_reference_resort,
+    apply_reference_tendency,
     apply_tombstone,
     reference_weather_lookups,
 )
@@ -208,11 +211,18 @@ GRID_HOURLY_FEED = "grid-hourly"
 SERIES_FEEDS: tuple[str, ...] = (
     "bulletins",
     "day-ratings",
+    "tendencies",
     "weather",
     "grid-forecasts",
     GRID_HOURLY_FEED,
     "storm-candidates",
 )
+# The series applied one item at a time, with no page lookups: the day
+# ratings, and SNOW-999's tendencies.
+ITEM_APPLY: dict[str, Callable[..., str]] = {
+    "day-ratings": apply_reference_day_rating,
+    "tendencies": apply_reference_tendency,
+}
 # The series applied by ``_apply_storm_grid`` rather than page lookups.
 STORM_GRID_SERIES: frozenset[str] = frozenset(
     {"grid-forecasts", GRID_HOURLY_FEED, "storm-candidates"}
@@ -240,6 +250,7 @@ OUTCOMES: dict[str, tuple[str, ...]] = {
     "resorts": (CREATED, UPDATED, UNCHANGED, DELETED, DETACHED, ABSENT, FAILED),
     "bulletins": (CREATED, UPDATED, UNCHANGED, FAILED),
     "day-ratings": (CREATED, UPDATED, UNCHANGED, RECOMPUTED, SKIPPED, FAILED),
+    "tendencies": (CREATED, UPDATED, UNCHANGED, FAILED),
     "weather": (CREATED, UPDATED, UNCHANGED, KEPT, SKIPPED, FAILED),
     "grid-points": (CREATED, UPDATED, UNCHANGED, FAILED),
     SNOW_STATIONS_FEED: (CREATED, UPDATED, UNCHANGED, FAILED),
@@ -389,6 +400,8 @@ def describe_item(
         return lambda item: f"{item['bulletin_id']} {item.get('target_date') or ''}"
     if feed == "day-ratings":
         return lambda item: f"{item['region_code']} {item['date']}"
+    if feed == "tendencies":
+        return lambda item: f"{item['bulletin_id']} {item['target_date']}"
     if feed in _GRID_LABELS:
         return _GRID_LABELS[feed]
     names = places or {}
@@ -660,7 +673,7 @@ class Command(RegisteredCommand):
 
         The service serves some feeds from its ingest tables (``Source*``);
         a pull writes the destination models, so those are counted
-        (HELD_HERE, Codex on PR 2015). The storm grid and the fronts are
+        (HELD_HERE, Codex on PR 2015). The storm grid, the fronts and the tendencies are
         served from the models a pull writes, so their ``FEEDS_V2``
         queryset is counted. The window is the feed's day field.
 
@@ -1266,7 +1279,8 @@ class Command(RegisteredCommand):
 
         Args:
             client: The feed client.
-            feed: ``bulletins``, ``day-ratings`` or ``weather``.
+            feed: ``bulletins``, ``day-ratings``, ``tendencies``,
+                ``weather`` or a storm-grid series.
             day_from: The first day.
             day_to: The last day, or None for no bound.
 
@@ -1319,11 +1333,10 @@ class Command(RegisteredCommand):
 
         """
         commit = self._commit
-        if feed == "day-ratings":
+        apply_one = ITEM_APPLY.get(feed)
+        if apply_one is not None:
             for item in items:
-                self._record(
-                    feed, item, lambda i: apply_reference_day_rating(i, commit=commit)
-                )
+                self._record(feed, item, lambda i: apply_one(i, commit=commit))
             return
         if feed in STORM_GRID_SERIES:
             self._apply_storm_grid(feed, items)

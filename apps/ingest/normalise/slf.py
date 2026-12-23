@@ -16,6 +16,8 @@ keeps the HTTP and the database writes:
                            (SNOW-1527).
   is_slf_tendency          whether a bulletin is SLF's next-day tendency
                            bulletin, by its validity offset (SNOW-1436).
+  read_slf_tendency        a tendency bulletin's level and hazard text
+                           (SNOW-999).
 
 No database, network or settings: each takes what SLF sent and returns a value.
 """
@@ -348,3 +350,55 @@ def is_slf_tendency(raw: dict[str, Any]) -> bool:
     """
     start = parse_dt(raw["validTime"]["startTime"])
     return start - resolve_issued_at(raw) >= _TENDENCY_OFFSET
+
+
+@dataclass(frozen=True)
+class SlfTendencyReading:
+    """What a tendency bulletin says, in ``SourceDayRating``'s vocabulary.
+
+    Attributes:
+        rating: The highest danger rating key, or ``no_rating``.
+        subdivision: ``+``, ``=`` or ``-``; empty when SLF gives none.
+        hazard_text: The avalanche problems' comments, stripped, in feed
+            order, joined by a blank line; empty with no comment.
+
+    """
+
+    rating: str
+    subdivision: str
+    hazard_text: str
+
+
+def read_slf_tendency(raw: dict[str, Any]) -> SlfTendencyReading:
+    """
+    Read a tendency bulletin's level and hazard text (SNOW-999).
+
+    The level is ``_resolve_danger``'s, the rule the render model reads a
+    bulletin's danger with: the highest ``mainValue``, its subdivision from
+    ``customData.CH.subdivision``, and ``no_rating`` when no rating is
+    valid. The hazard text is each problem's ``comment`` as published, in
+    the bulletin's own language, with no other change: a tendency has no
+    render model to read it into.
+
+    Args:
+        raw: A single tendency bulletin dict from SLF's single-bulletin API.
+
+    Returns:
+        The reading.
+
+    """
+    # Imported here: render_model imports apps.ingest.runs, which imports
+    # this module, so a module-level import would be circular.
+    from apps.ingest.normalise.render_model import PROVIDER_SLF, _resolve_danger
+
+    danger = _resolve_danger(raw.get("dangerRatings") or [], PROVIDER_SLF)
+    comments: list[str] = []
+    for problem in raw.get("avalancheProblems") or []:
+        comment = problem.get("comment") if isinstance(problem, dict) else None
+        if isinstance(comment, str) and comment.strip():
+            comments.append(comment.strip())
+    return SlfTendencyReading(
+        rating=danger["key"],
+        subdivision=danger["subdivision"] or "",
+        hazard_text="\n\n".join(comments),
+    )

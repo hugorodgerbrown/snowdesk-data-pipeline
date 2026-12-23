@@ -10,6 +10,7 @@ Moved from tests/bulletins/services/test_slf_fetcher.py with the code
   - slf_pdf_url: URL derivation for SLF archive PDFs
   - detect_caaml_shape: aggregated vs per-region (SNOW-900)
   - is_slf_tendency: the next-day tendency bulletin, by validity offset (SNOW-1436)
+  - read_slf_tendency: a tendency bulletin's level and hazard text (SNOW-999)
 """
 
 import json
@@ -27,6 +28,7 @@ from apps.ingest.normalise.slf import (
     is_slf_tendency,
     normalise_slf_response,
     parse_dt,
+    read_slf_tendency,
     resolve_issued_at,
     slf_pdf_url,
 )
@@ -511,3 +513,89 @@ class TestIsSlfTendency:
         """11 h 59 m is under the threshold."""
         raw = _timed("2026-11-04T04:01:00Z", "2026-11-04T16:00:00Z")
         assert is_slf_tendency(raw) is False
+
+
+# ---------------------------------------------------------------------------
+# read_slf_tendency — SNOW-999
+# ---------------------------------------------------------------------------
+# The fixture is SLF's single-bulletin endpoint as it answered on 23 Dec 2026:
+# a one-problem entry, a two-problem entry, and a real entry with its
+# dangerRatings and avalancheProblems removed (the feed that day had no
+# unrated region).
+
+_TENDENCY_SAMPLE = _SLF_SENTINELS / "tendency-sample.ndjson"
+
+
+def _tendency_sample() -> list[dict[str, Any]]:
+    """Return the tendency fixture's bulletins, one per line."""
+    return [
+        json.loads(line)
+        for line in _TENDENCY_SAMPLE.read_text().splitlines()
+        if line.strip()
+    ]
+
+
+class TestReadSlfTendency:
+    """read_slf_tendency: the level and the hazard text (SNOW-999)."""
+
+    def test_every_fixture_entry_is_a_tendency(self) -> None:
+        """The fixture holds only tendency bulletins."""
+        assert all(is_slf_tendency(raw) for raw in _tendency_sample())
+
+    def test_reads_the_level_and_subdivision(self) -> None:
+        """``plus`` and ``neutral`` read as ``+`` and ``=``."""
+        one, two, _ = _tendency_sample()
+        assert read_slf_tendency(one).rating == "considerable"
+        assert read_slf_tendency(one).subdivision == "+"
+        assert read_slf_tendency(two).subdivision == "="
+
+    def test_minus_reads_as_minus(self) -> None:
+        """``minus`` reads as ``-``, in SourceDayRating's vocabulary."""
+        raw = _tendency_sample()[0]
+        raw["dangerRatings"][0]["customData"]["CH"]["subdivision"] = "minus"
+        assert read_slf_tendency(raw).subdivision == "-"
+
+    def test_no_danger_ratings_is_no_rating(self) -> None:
+        """The unrated entry has no rating, no subdivision and no text."""
+        reading = read_slf_tendency(_tendency_sample()[2])
+        assert reading.rating == "no_rating"
+        assert reading.subdivision == ""
+        assert reading.hazard_text == ""
+
+    def test_hazard_text_is_the_problems_comment(self) -> None:
+        """One problem: its comment, as published."""
+        one = _tendency_sample()[0]
+        assert read_slf_tendency(one).hazard_text == (
+            one["avalancheProblems"][0]["comment"].strip()
+        )
+
+    def test_two_problems_join_with_a_blank_line(self) -> None:
+        """Feed order, separated by one blank line."""
+        two = _tendency_sample()[1]
+        first, second = (p["comment"] for p in two["avalancheProblems"])
+        assert read_slf_tendency(two).hazard_text == f"{first}\n\n{second}"
+
+    def test_comments_are_stripped_and_empty_ones_skipped(self) -> None:
+        """Whitespace round a comment goes; a blank or missing one is skipped."""
+        raw = _tendency_sample()[0]
+        raw["avalancheProblems"] = [
+            {"comment": "  Erste.\n"},
+            {"comment": "   "},
+            {"dangerRatingValue": "moderate"},
+            {"comment": "Zweite."},
+        ]
+        assert read_slf_tendency(raw).hazard_text == "Erste.\n\nZweite."
+
+    def test_no_problems_gives_empty_text(self) -> None:
+        """A rated bulletin with no problems has no hazard text."""
+        raw = _tendency_sample()[0]
+        raw["avalancheProblems"] = []
+        reading = read_slf_tendency(raw)
+        assert reading.hazard_text == ""
+        assert reading.rating == "considerable"
+
+    def test_a_problem_with_no_problem_type_does_not_raise(self) -> None:
+        """SLF's tendency problems carry no problemType; that is fine."""
+        two = _tendency_sample()[1]
+        assert all("problemType" not in p for p in two["avalancheProblems"])
+        assert read_slf_tendency(two).rating == "considerable"

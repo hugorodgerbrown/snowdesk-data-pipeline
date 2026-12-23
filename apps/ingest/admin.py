@@ -1,7 +1,7 @@
 """
 apps/ingest/admin.py — Django admin registration for the ingest app.
 
-Seven registrations, all read-only windows: nothing can be added, edited
+Every registration is a read-only window: nothing can be added, edited
 or deleted here.
 
 * ``SourceBulletinAdmin`` — a ``SourceBulletin`` is what a provider
@@ -25,6 +25,8 @@ or deleted here.
   correct.
 * ``SourceDayRatingAdmin`` — the service's day ratings (SNOW-1270),
   computed from its bulletins; a wrong one is fixed by fixing the rule.
+* ``SourceTendencyAdmin`` — SLF's tendency bulletins (SNOW-999), fetched
+  with every hourly bulletin fetch; SLF corrects one by republishing it.
 """
 
 import json
@@ -34,6 +36,7 @@ from django.contrib import admin
 from django.http import HttpRequest
 from django.utils.html import format_html
 from django.utils.safestring import SafeString
+from django.utils.text import Truncator
 
 from .models import (
     SourceBulletin,
@@ -44,6 +47,7 @@ from .models import (
     SourceRestZone,
     SourceSkiSegment,
     SourceSkiTour,
+    SourceTendency,
     SourceWeather,
 )
 
@@ -245,3 +249,62 @@ class SourceDayRatingAdmin(_ReadOnly, admin.ModelAdmin[SourceDayRating]):
     date_hierarchy = "date"
     ordering = ("-date", "region_code")
     readonly_fields = tuple(field.name for field in SourceDayRating._meta.get_fields())
+
+
+# How much of a tendency's hazard text the changelist shows.
+_HAZARD_PREVIEW_CHARS = 80
+
+
+@admin.register(SourceTendency)
+class SourceTendencyAdmin(_ReadOnly, admin.ModelAdmin[SourceTendency]):
+    """Read-only admin for SLF's tendency bulletins (SNOW-999)."""
+
+    list_display = (
+        "target_date",
+        "regions",
+        "level",
+        "hazard_preview",
+        "issued_at",
+    )
+    list_filter = ("target_date", "rating")
+    search_fields = ("bulletin_id", "region_codes", "hazard_text")
+    date_hierarchy = "target_date"
+    ordering = ("-target_date", "bulletin_id")
+    readonly_fields = (
+        "uuid",
+        "bulletin_id",
+        "target_date",
+        "region_codes",
+        "level",
+        "hazard_text",
+        "issued_at",
+        "valid_from",
+        "fetched_at",
+        "content_hash",
+        "created_at",
+        "updated_at",
+        "caaml_pretty",
+    )
+    exclude = ("caaml", "rating", "subdivision")
+
+    @admin.display(description="Regions")
+    def regions(self, obj: SourceTendency) -> str:
+        """Return the region codes, comma-separated."""
+        return ", ".join(obj.region_codes)
+
+    @admin.display(description="Level", ordering="rating")
+    def level(self, obj: SourceTendency) -> str:
+        """Return the rating with its subdivision, e.g. ``moderate +``."""
+        return obj.level()
+
+    @admin.display(description="Hazard")
+    def hazard_preview(self, obj: SourceTendency) -> str:
+        """Return the hazard text, cut to a changelist-sized preview."""
+        return Truncator(obj.hazard_text).chars(_HAZARD_PREVIEW_CHARS)
+
+    @admin.display(description="CAAML")
+    def caaml_pretty(self, obj: SourceTendency) -> SafeString:
+        """Return the CAAML as indented JSON, escaped by ``format_html``."""
+        return format_html(
+            "<pre>{}</pre>", json.dumps(obj.caaml, indent=2, ensure_ascii=False)
+        )

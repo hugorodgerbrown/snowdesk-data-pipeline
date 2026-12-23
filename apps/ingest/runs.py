@@ -74,8 +74,11 @@ PROVIDER_METEOFRANCE = "METEOFRANCE"
 OUTCOME_SKIPPED_NEWER = "skipped_newer"
 OUTCOME_DUPLICATE = "duplicate"
 OUTCOME_DELEGATED = "delegated"
-# SLF's next-day tendency bulletin, held back until it has its own surface
-# (SNOW-1436; SNOW-999 replaces the skip with real handling).
+# SLF's next-day tendency bulletin met in the list walk (SNOW-1436). The list
+# API has not been seen to serve one; the tendency is read from SLF's
+# single-bulletin endpoint into its own table instead (SNOW-999,
+# ``apps.ingest.tendencies``), so this skip is the safety net that keeps one
+# out of ``SourceBulletin`` should the list ever carry it.
 OUTCOME_SKIPPED_TENDENCY = "skipped_tendency"
 # An SLF bulletin issued before the window but within ``SLF_ORDER_SLACK`` of
 # its start: not stored, and not yet a reason to stop the walk (SNOW-1567).
@@ -260,7 +263,9 @@ def _slf_item(
     A next-day tendency bulletin (``is_slf_tendency``) in the window is a
     ``skipped_tendency`` outcome: it writes no row, so tomorrow's forecast
     never reads as a day rating (SNOW-1436). ``on_item`` has already seen
-    it, so ``--stash`` still archives it.
+    it, so ``--stash`` still archives it. It is the safety net only: the
+    tendency is collected from SLF's single-bulletin endpoint into
+    ``SourceTendency`` (SNOW-999, ``apps.ingest.tendencies``).
 
     A bulletin issued before the window but within ``SLF_ORDER_SLACK`` of
     its start is a ``skipped_older`` outcome rather than the end of the

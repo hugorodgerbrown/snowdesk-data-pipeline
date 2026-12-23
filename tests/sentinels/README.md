@@ -58,6 +58,14 @@ The sample's GeoJSON variant (`slf-v5-bulletins.geojson.json`) is not used
 anywhere — its geometry is a five-point bounding box per region, not an
 outline.
 
+**Not a sentinel: `slf/tendency-sample.ndjson`.** Three of SLF's tendency
+bulletins from the single-bulletin endpoint (published 23 Dec 2026, valid
+24 Dec 16:00 → 25 Dec 16:00), one per line: one with one avalanche problem,
+one with two, and a real entry with its `dangerRatings` and
+`avalancheProblems` removed, since that day's feed had no unrated region.
+The fixture for `read_slf_tendency`, `ingest_slf_tendencies` and the
+`fetch_bulletins` tendency step (SNOW-999). No collector reads it.
+
 **Practical consequence:** when reading or writing parser code, do not assume
 "variant C = time split".  For MF bulletins, the equivalent structural complexity
 is expressed entirely through elevation bands and problem-type slots.
@@ -82,6 +90,7 @@ tests/sentinels/
     D-per-region-single-problem/   (same shape; 2026/27 per-region export)
     E-per-region-two-problems/     (same shape; 2026/27 per-region export)
     per-region-slice.ndjson   ← NOT a sentinel: twelve per-region bulletins, see above
+    tendency-sample.ndjson    ← NOT a sentinel: three tendency bulletins, see above
     new-format-preview/   ← NOT a sentinel: SLF 2026/27 schema fragment, no source.json
   albina/
     A-single-level/   (same shape as slf/)

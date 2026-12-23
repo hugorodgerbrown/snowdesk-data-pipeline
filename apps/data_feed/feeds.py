@@ -35,6 +35,10 @@ reads, in pages of at most ``FEED_GRID_HOURLY_MAX_LIMIT``.
 Since SNOW-1725, ``snow-stations``: SLF's stations and the depth each last
 measured, public data, for staging's resort pages.
 
+Since SNOW-999, ``tendencies``: SLF's tendency bulletins as ingest read
+them (level, subdivision, hazard text), no CAAML; ingest's
+``TENDENCIES_FEED``.
+
 Paging is a keyset on ``(updated_at, id)``; see ``apps/ingest/api/paging.py``.
 """
 
@@ -57,6 +61,7 @@ from apps.ingest.public import (
     REST_ZONES_FEED,
     SKI_NETWORK_FEED,
     SKI_TOURS_FEED,
+    TENDENCIES_FEED,
     WEATHER_FEED_V2,
     Feed,
 )
@@ -429,6 +434,8 @@ FEEDS_V2: dict[str, Feed] = {
     "passes": PASSES_FEED,
     "resorts": RESORTS_FEED,
     "day-ratings": DAY_RATINGS_FEED,
+    # SNOW-999: SLF's tendency bulletins, never a bulletin or a day rating.
+    "tendencies": TENDENCIES_FEED,
     "ski-network": SKI_NETWORK_FEED,
     "ski-tours": SKI_TOURS_FEED,
     "rest-zones": REST_ZONES_FEED,

@@ -598,6 +598,17 @@ SLF_API_BASE_URL = config(
 # ``slf_fetcher.detect_caaml_shape`` is for.
 SLF_API_LEGACY_URL = config("SLF_API_LEGACY_URL", default="")
 
+# SNOW-999: SLF's single-bulletin endpoint, ``{url}/{lang}/json?activeAt=…``.
+# It answers with the bulletins in force at one instant, which is the only
+# place SLF's evening tendency bulletin (valid 16:00 the next day → 16:00
+# the day after) can be read: the list API above never serves it. Read by
+# ``apps.ingest.sources.slf.fetch_active_bulletins``; the legacy pin above
+# turns the tendency fetch off, as that export has no tendencies.
+SLF_API_BULLETIN_URL = config(
+    "SLF_API_BULLETIN_URL",
+    default="https://aws.slf.ch/api/bulletin/caaml",
+)
+
 # SNOW-1725: SLF's public station measurements (snow depth at its IMIS
 # stations and observer study plots). No credentials; CC BY 4.0.
 SLF_MEASUREMENT_API_BASE_URL = config(

@@ -6,9 +6,11 @@ Moved from tests/bulletins/services/test_slf_fetcher.py with the HTTP code
   - fetch_bulletin_page: HTTP call with mocked responses
   - log_caaml_shape and the page fetch's shape logging (SNOW-900)
   - resolve_base_url: the SLF_API_LEGACY_URL pin (SNOW-900)
+  - fetch_active_bulletins: the single-bulletin endpoint (SNOW-999)
 """
 
 import logging
+from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -18,6 +20,7 @@ from django.test import override_settings
 
 from apps.ingest.sources import slf
 from apps.ingest.sources.slf import (
+    fetch_active_bulletins,
     fetch_bulletin_page,
     log_caaml_shape,
     resolve_base_url,
@@ -355,3 +358,44 @@ class TestCutOffPages:
             fetch_bulletin_page("en", 50, 0)
         assert mock_get.call_count == 1
         mock_sleep.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# fetch_active_bulletins — SNOW-999
+# ---------------------------------------------------------------------------
+
+
+class TestFetchActiveBulletins:
+    """The single-bulletin endpoint, asked for one instant."""
+
+    @patch("apps.ingest.sources.slf.requests.get")
+    def test_asks_the_endpoint_for_the_instant(self, mock_get: MagicMock) -> None:
+        """The URL is the setting's, the instant is UTC ``activeAt``."""
+        mock_get.return_value.json.return_value = {"bulletins": [_make_raw_bulletin()]}
+
+        result = fetch_active_bulletins(datetime(2026, 12, 24, 20, 5, tzinfo=UTC))
+
+        assert [raw["bulletinID"] for raw in result] == ["test-001"]
+        mock_get.assert_called_once_with(
+            "https://aws.slf.ch/api/bulletin/caaml/en/json",
+            params={"activeAt": "2026-12-24T20:05:00Z"},
+            timeout=30,
+        )
+
+    @override_settings(SLF_API_BULLETIN_URL="https://mirror.example/caaml")
+    @patch("apps.ingest.sources.slf.requests.get")
+    def test_the_setting_is_honoured(self, mock_get: MagicMock) -> None:
+        """Another endpoint is read when the setting names one."""
+        mock_get.return_value.json.return_value = []
+
+        fetch_active_bulletins(datetime(2026, 12, 24, 20, 5, tzinfo=UTC))
+
+        assert mock_get.call_args[0][0] == "https://mirror.example/caaml/en/json"
+
+    @patch("apps.ingest.sources.slf.requests.get")
+    def test_raises_on_a_non_2xx_status(self, mock_get: MagicMock) -> None:
+        """An error status is raised, not read as an empty answer."""
+        mock_get.return_value.raise_for_status.side_effect = requests.HTTPError("503")
+
+        with pytest.raises(requests.HTTPError):
+            fetch_active_bulletins(datetime(2026, 12, 24, 20, 5, tzinfo=UTC))

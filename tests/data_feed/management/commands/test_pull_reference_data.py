@@ -56,6 +56,7 @@ from apps.data_feed.management.commands.pull_reference_data import (
 from apps.ingest.public import (
     NormalisedBulletin,
     SourceLocation,
+    SourceTendency,
     SourceWeather,
     serialise_source_document,
 )
@@ -100,6 +101,7 @@ from tests.factories import (
     SourceRestZoneFactory,
     SourceSkiSegmentFactory,
     SourceSkiTourFactory,
+    SourceTendencyFactory,
     SourceWeatherFactory,
     StormCandidateFactory,
 )
@@ -122,6 +124,7 @@ FEEDS = (
     "rest-zones",
     "bulletins",
     "day-ratings",
+    "tendencies",
     "weather",
     "grid-points",
     "snow-stations",
@@ -209,6 +212,10 @@ def estate(db: None) -> dict[str, Any]:
     # SNOW-1676: a run's marker and its front.
     FrontRunFactory.create(forecast_on=today, fronts_found=1)
     FrontFactory.create(forecast_on=today)
+    # SNOW-999: SLF's tendency for the day after tomorrow.
+    SourceTendencyFactory.create(
+        bulletin_id="t-1", target_date=today + dt.timedelta(days=2)
+    )
     return {"resort": resort, "link": link, "centroid": centroid}
 
 
@@ -275,6 +282,7 @@ def test_live_pull_against_itself_changes_nothing(
     assert counts["resorts_unchanged"] == 1
     assert counts["bulletins_unchanged"] == 1
     assert counts["day-ratings_unchanged"] == 1
+    assert counts["tendencies_unchanged"] == 1
     assert counts["weather_unchanged"] == 1
     assert counts["ski-network_unchanged"] == counts["ski-tours_unchanged"] == 1
     assert counts["rest-zones_unchanged"] == 1
@@ -1455,3 +1463,57 @@ def test_a_commit_run_prints_its_rows_and_the_summary(
     output = _run("--feeds", "grid-hourly", "--commit")
     assert "1 grid-hourly item(s) remaining" in output
     assert "Summary\n" in output
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
+def test_tendencies_are_counted_then_copied_once(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-999: preview writes nothing; commit creates; a re-pull is unchanged."""
+    capture = _capture()
+    served = SourceTendency.objects.get(bulletin_id="t-1")
+    SourceTendency.objects.all().delete()
+    _replay(monkeypatch, _ReplaySession(capture))
+
+    _run("--feeds", "tendencies")
+    counts = _counts()
+    assert (counts["tendencies_served"], counts["tendencies_held"]) == (1, 0)
+    assert not SourceTendency.objects.exists()
+
+    _run("--feeds", "tendencies", "--commit")
+    counts = _counts()
+    assert counts["tendencies_created"] == 1
+    # Every outcome is tallied, zeros included.
+    assert counts["tendencies_updated"] == counts["tendencies_unchanged"] == 0
+    assert counts["tendencies_failed"] == 0
+    row = SourceTendency.objects.get(bulletin_id="t-1")
+    assert row.caaml == {}
+    assert (row.content_hash, row.target_date) == (
+        served.content_hash,
+        served.target_date,
+    )
+    assert (row.rating, row.subdivision, row.hazard_text) == (
+        served.rating,
+        served.subdivision,
+        served.hazard_text,
+    )
+    assert row.region_codes == served.region_codes
+    assert row.issued_at == served.issued_at
+
+    _run("--feeds", "tendencies", "--commit")
+    assert _counts()["tendencies_unchanged"] == 1
+    assert _written(_counts()) == 0
+
+    SourceTendency.objects.filter(pk=row.pk).update(content_hash="0" * 64)
+    _run("--feeds", "tendencies", "--commit")
+    assert _counts()["tendencies_updated"] == 1
+    row.refresh_from_db()
+    assert row.content_hash == served.content_hash
+
+
+def test_a_tendency_is_described_and_keyed() -> None:
+    """SNOW-999: its bulletin id and the day it forecasts."""
+    item = {"bulletin_id": "t-1", "target_date": "2026-12-25"}
+    assert describe_item("tendencies")(item) == "t-1 2026-12-25"
+    assert item_key(item) == "t-1"

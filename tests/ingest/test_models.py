@@ -2,7 +2,7 @@
 tests/ingest/test_models.py — Tests for ingest's models and content_hash.
 
 SourceBulletin (SNOW-1250); SourceLocation and SourceWeather (SNOW-1253);
-SourcePass and SourceResort (SNOW-1271).
+SourcePass and SourceResort (SNOW-1271); SourceTendency (SNOW-999).
 
 The model kit AGENTS.md asks of every model — declared rather than inherited
 here, because ingest may not import ``apps.core`` — plus the canonical hash.
@@ -24,6 +24,7 @@ from apps.ingest.models import (
     SourcePass,
     SourceResort,
     SourceRestZone,
+    SourceTendency,
     SourceWeather,
     content_hash,
 )
@@ -33,6 +34,7 @@ from tests.factories import (
     SourcePassFactory,
     SourceResortFactory,
     SourceRestZoneFactory,
+    SourceTendencyFactory,
     SourceWeatherFactory,
 )
 
@@ -266,3 +268,55 @@ class TestSourceDocument:
         gone = factory_class.create(deleted_at=timezone.now())
         assert list(model.objects.live()) == [live]
         assert list(model.objects.tombstoned()) == [gone]
+
+
+@pytest.mark.django_db
+class TestSourceTendency:
+    """The model kit (SNOW-999)."""
+
+    def test_to_string_names_the_region_day_and_level(self) -> None:
+        """``__str__`` delegates to ``to_string``."""
+        row = SourceTendencyFactory.create(
+            region_codes=["CH-5122"],
+            target_date=dt.date(2026, 12, 25),
+            rating="considerable",
+            subdivision="+",
+        )
+        assert row.to_string() == "CH-5122 2026-12-25 considerable +"
+        assert str(row) == row.to_string()
+
+    def test_level_drops_a_missing_subdivision(self) -> None:
+        """No subdivision, no trailing space; no region reads as such."""
+        row = SourceTendencyFactory.create(
+            region_codes=[], rating="no_rating", subdivision=""
+        )
+        assert row.level() == "no_rating"
+        assert row.to_string() == f"no region {row.target_date} no_rating"
+
+    def test_declares_what_base_model_would_give(self) -> None:
+        """An id, a uuid and both timestamps, set on create; CAAML defaults empty."""
+        row = SourceTendencyFactory.create()
+        assert row.pk is not None
+        assert row.uuid is not None
+        assert row.created_at is not None
+        assert row.updated_at is not None
+        assert row.caaml == {}
+
+    def test_latest_day_first_then_bulletin_id(self) -> None:
+        """Ordered by -target_date, then bulletin_id."""
+        b = SourceTendencyFactory.create(
+            bulletin_id="b", target_date=dt.date(2026, 12, 25)
+        )
+        a = SourceTendencyFactory.create(
+            bulletin_id="a", target_date=dt.date(2026, 12, 25)
+        )
+        older = SourceTendencyFactory.create(
+            bulletin_id="0", target_date=dt.date(2026, 12, 24)
+        )
+        assert list(SourceTendency.objects.all()) == [a, b, older]
+
+    def test_queryset_filters_by_day(self) -> None:
+        """``for_day`` keeps one target day's rows."""
+        day = SourceTendencyFactory.create(target_date=dt.date(2026, 12, 25))
+        SourceTendencyFactory.create(target_date=dt.date(2026, 12, 26))
+        assert list(SourceTendency.objects.for_day(dt.date(2026, 12, 25))) == [day]

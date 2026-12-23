@@ -33,6 +33,13 @@ Defaults:
     It switches every requested source to its corresponding dev-mirror URL.
   * ``--stash`` captures fetched bulletins into each source's on-disk archive
     (independent of ``--commit``).
+  * SLF only (SNOW-999): after the bulletin walk, the evening's tendency
+    bulletins are fetched from SLF's single-bulletin endpoint and stored in
+    ingest's ``SourceTendency`` — never as a bulletin. Tallied as
+    ``slf_tendency_created``/``_updated``/``_unchanged``/``_failed``, zeros
+    included. Skipped (tallied as zeros) when the window ends before today,
+    under ``--local-mirror``, or while ``SLF_API_LEGACY_URL`` is set. A
+    failed fetch, or a tendency that cannot be stored, fails the source.
 
 Usage::
 
@@ -91,6 +98,7 @@ from apps.bulletins.services.slf_fetcher import (
 from apps.core.command_errors import ReportedCommandError
 from apps.core.command_iteration import non_negative_float
 from apps.core.command_register import RegisteredCommand
+from apps.ingest.public import TENDENCY_OUTCOMES
 
 logger = logging.getLogger(__name__)
 
@@ -287,8 +295,9 @@ class Command(RegisteredCommand):
         Raises:
             ReportedCommandError: If the pipeline returns a failed status;
                 ``PipelineRun.mark_failed`` has logged the cause at ERROR.
-            CommandError: If the pipeline raises, the stash flush fails, or
-                the run completes with ``records_failed > 0``.
+            CommandError: If the pipeline raises, the stash flush fails, the
+                tendency fetch fails or stores a tendency it cannot, or the
+                run completes with ``records_failed > 0``.
 
         """
         start, end, start_source = self._resolve_dates(options, source)
@@ -339,6 +348,13 @@ class Command(RegisteredCommand):
 
         self._report_outcome(source, run, days, commit=commit)
 
+        # SNOW-999: after the walk's outcome is reported, so a tendency
+        # failure never hides the bulletins' counts, and before the
+        # records_failed raise, so a PARTIAL walk still collects it. A
+        # FAILED walk raised above and skips it. The PipelineRun is the
+        # walk's record alone: nothing here touches it.
+        self._collect_tendencies(source, end=end, base_url=base_url, commit=commit)
+
         if run.records_failed > 0:
             raise CommandError(
                 f"{source.name} run #{run.pk} completed with "
@@ -349,6 +365,86 @@ class Command(RegisteredCommand):
                 f"'no rating'), and affected grouping outlines were removed "
                 f"from the map. Check the run logs, then re-run "
                 f"'rebuild_render_models' and/or re-ingest after fixing the cause."
+            )
+
+    @staticmethod
+    def _tendency_skip_reason(end: date, base_url: str | None) -> str:
+        """Return why the tendency fetch should not run, or ``""`` when it should.
+
+        The tendency forecasts the day after tomorrow, so only a window that
+        reaches today asks for it. A base-URL override (``--local-mirror``)
+        replays an archive, and the legacy export has no tendencies, so
+        neither asks the live single-bulletin endpoint.
+
+        Args:
+            end: The resolved window's last day.
+            base_url: The override passed to the pipeline, or ``None``.
+
+        Returns:
+            The reason, for the run's output; empty to fetch.
+
+        """
+        if end < timezone.localdate():
+            return f"the window ends {end}, before today"
+        if base_url is not None:
+            return "a base URL override is in use"
+        if getattr(settings, "SLF_API_LEGACY_URL", ""):
+            return "SLF_API_LEGACY_URL is set"
+        return ""
+
+    def _collect_tendencies(
+        self,
+        source: BulletinSource,
+        *,
+        end: date,
+        base_url: str | None,
+        commit: bool,
+    ) -> None:
+        """Fetch and store the source's tendency bulletins (SNOW-999).
+
+        Tallies ``{source}_tendency_{outcome}`` for every outcome, zeros
+        included, whether the fetch ran, was skipped or failed.
+
+        Args:
+            source: The provider; nothing happens without a ``tendency_fn``.
+            end: The resolved window's last day.
+            base_url: The override passed to the pipeline, or ``None``.
+            commit: Whether to write; otherwise the tendencies are counted.
+
+        Raises:
+            CommandError: The fetch failed, or a tendency could not be
+                stored.
+
+        """
+        if source.tendency_fn is None:
+            return
+        prefix = f"{source.name.lower()}_tendency"
+        counts = dict.fromkeys(TENDENCY_OUTCOMES, 0)
+        reason = self._tendency_skip_reason(end, base_url)
+        if reason:
+            self.stdout.write(f"[{source.name}] Tendencies not fetched: {reason}.")
+        else:
+            try:
+                counts.update(source.tendency_fn(timezone.now(), commit=commit))
+            except Exception as exc:
+                for outcome in TENDENCY_OUTCOMES:
+                    self.tally(f"{prefix}_{outcome}", 0)
+                raise CommandError(
+                    f"{source.name} tendency fetch failed: {exc}"
+                ) from exc
+            self.stdout.write(
+                f"[{source.name}] Tendencies"
+                f"{'' if commit else ' (would be)'}: "
+                + ", ".join(f"{counts[o]} {o}" for o in TENDENCY_OUTCOMES)
+                + "."
+            )
+        for outcome in TENDENCY_OUTCOMES:
+            self.tally(f"{prefix}_{outcome}", counts[outcome])
+        failed = counts.get("failed", 0)
+        if failed:
+            raise CommandError(
+                f"{source.name} tendency fetch: {failed} tendency bulletin(s) "
+                f"could not be stored; see the log."
             )
 
     def _resolve_dates(
