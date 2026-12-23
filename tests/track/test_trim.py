@@ -39,9 +39,9 @@ import pytest
 from track.lifts import ride_ranges_m
 from track.slope_samples import cumulative_distances
 from track.trim import (
-    cut_metre_ranges,
     TrimError,
     cut_line,
+    cut_metre_ranges,
     cut_profile,
     line_length_m,
     rebase_timing,

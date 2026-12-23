@@ -43,6 +43,7 @@ from apps.trips.models import Trip
 from apps.trips.services.trips import create_trip
 from apps.trips.views import _trip_map_payload
 from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.routes.terrain import terrain_of
 from track.geo import EARTH_RADIUS_M
 from track.leg_wire import wire_legs
 from track.lifts import metres_at
@@ -54,9 +55,7 @@ from track.render import (
     render_fingerprint,
 )
 from track.slope_samples import (
-    SAMPLE_STRIDE_M,
     cumulative_distances,
-    stride_coordinates,
 )
 from track.slope_summary import summarise_record
 from track.slope_wire import compact_slope
@@ -476,36 +475,6 @@ def _thinned_lift_day() -> tuple[list[list[Any]], list[Any]]:
     return points, ride
 
 
-def _terrain_of(points: list[list[Any]]) -> dict[str, Any]:
-    """Return a slope record whose model heights follow the stored line.
-
-    One height per 25 m boundary, interpolated along the stored points,
-    so the render's climb is summed on the terrain path
-    (``climb_figures``), where a ride's climb is left out by its metres.
-
-    Args:
-        points: The stored line.
-
-    Returns:
-        A minimal record: stride, boundary coordinates and heights.
-
-    """
-    cumulative = cumulative_distances(points)
-    boundaries = stride_coordinates(points, SAMPLE_STRIDE_M)
-    heights: list[float | None] = []
-    for index in range(len(boundaries)):
-        along = min(index * SAMPLE_STRIDE_M, cumulative[-1])
-        leg = max(k for k in range(len(points) - 1) if cumulative[k] <= along)
-        share = (along - cumulative[leg]) / (cumulative[leg + 1] - cumulative[leg])
-        low, high = points[leg][2], points[leg + 1][2]
-        heights.append(low + share * (high - low))
-    return {
-        "stride_m": SAMPLE_STRIDE_M,
-        "points": [[round(lon, 6), round(lat, 6)] for lon, lat in boundaries],
-        "heights": heights,
-    }
-
-
 def _lift_timing(rides: list[list[Any]]) -> dict[str, Any]:
     """Return a checked timing record holding ``rides``."""
     return {
@@ -527,7 +496,7 @@ class TestAnchoredLiftRides:
         route = RouteFactory.create(
             points=points,
             timing=_lift_timing([ride]),
-            slope_samples=_terrain_of(points),
+            slope_samples=terrain_of(points),
         )
 
         render = render_of(route)
@@ -557,7 +526,7 @@ class TestAnchoredLiftRides:
         route = RouteFactory.create(
             points=points,
             timing=_lift_timing([ride[:3]]),
-            slope_samples=_terrain_of(points),
+            slope_samples=terrain_of(points),
         )
 
         render = render_of(route)
@@ -761,7 +730,7 @@ class TestCopiedTiming:
             slope_samples=None,
         )
 
-        store_terrain(copy, _terrain_of(untimed))
+        store_terrain(copy, terrain_of(untimed))
 
         copy.refresh_from_db()
         assert copy.climb.ascent_m == pytest.approx(150.0, abs=0.5)

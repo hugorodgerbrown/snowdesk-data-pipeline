@@ -86,6 +86,11 @@ from django.utils import timezone
 from apps.locations.models import Location
 from apps.routes.models import Route
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
+from apps.routes.services.track_render import (
+    copied_timing,
+    lift_ranges_of,
+    store_terrain,
+)
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services import trips as trips_service
 from apps.trips.services.trip_naming import trip_name
@@ -114,7 +119,10 @@ from tests.factories import (
     TripFactory,
     UserFactory,
 )
+from tests.routes.terrain import terrain_of
 from tests.suunto.factories import SuuntoImportedWorkoutFactory
+from tests.trips.recordings import verbier_trip
+from track.terrain_heights import climb_totals, terrain_points
 
 _DATE = datetime.date(2026, 3, 14)
 _TIME = datetime.time(7, 30)
@@ -1020,6 +1028,69 @@ class TestPlanFromATour:
         )
         assert plan.planned_duration == datetime.timedelta(hours=2)
         assert plan.planned_moving == datetime.timedelta(hours=1, minutes=40)
+
+
+def _terrain_climb(trip: Trip) -> tuple[float | None, float | None]:
+    """Store terrain heights for ``trip``, and return its climb, rides out."""
+    store_terrain(trip, terrain_of(trip.points))
+    trip.refresh_from_db()
+    return trip.climb.ascent_m, climb_totals(
+        terrain_points(trip.points, trip.slope_samples)
+    )[0]
+
+
+@pytest.mark.django_db
+class TestAPlanKeepsTheLiftRides:
+    """SNOW-1736: a plan copied from a recorded day leaves its rides out."""
+
+    def test_plan_a_trip_from_a_recorded_route(self) -> None:
+        """Placed in metres on the copy, and out of its terrain climb."""
+        tour = verbier_trip()
+        route = RouteFactory.create(
+            user=tour.created_by,
+            points=tour.points,
+            timing=tour.timing,
+            slope_samples=None,
+        )
+        with patch("apps.trips.services.trips.enqueue_trip_slope_sampling"):
+            plan = create_trip(
+                route.user, route_uuid=route.uuid, date=_DATE, start_time=_TIME
+            )
+
+        assert plan.timing == copied_timing(route.points, route.timing)
+        assert plan.timing is not None
+        assert "lifts" not in plan.timing
+        assert plan.track_render is not None
+        assert plan.track_render["lift_ranges"]
+        ascent, with_rides = _terrain_climb(plan)
+        assert (
+            ascent
+            == climb_totals(
+                terrain_points(plan.points, plan.slope_samples),
+                lift_ranges_of(plan.points, plan.timing),
+            )[0]
+        )
+        assert ascent is not None and with_rides is not None
+        assert ascent < with_rides
+
+    def test_plan_again_and_again_from_that_plan(self) -> None:
+        """The rides travel from a tour to its plan, and on to the next."""
+        tour = verbier_trip()
+        with patch("apps.trips.services.trips.enqueue_trip_slope_sampling"):
+            plan = create_trip(
+                tour.created_by, tour_uuid=tour.uuid, date=_DATE, start_time=_TIME
+            )
+            again = create_trip(
+                tour.created_by, tour_uuid=plan.uuid, date=_DATE, start_time=_TIME
+            )
+
+        expected = copied_timing(tour.points, tour.timing)
+        assert expected is not None
+        assert plan.timing == expected
+        assert again.timing == expected
+        ascent, with_rides = _terrain_climb(again)
+        assert ascent is not None and with_rides is not None
+        assert ascent < with_rides
 
 
 @pytest.mark.django_db

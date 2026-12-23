@@ -43,6 +43,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.routes.services.gpx import ParsedRoute
+from apps.routes.services.track_render import copied_timing
 from apps.trips.models import TrackShare, Trip
 from apps.trips.services.shares import TripShareTokenCollision
 from track.timing import strip_time
@@ -228,7 +229,9 @@ def untimed_track(trip: Trip) -> ParsedRoute:
     ``started_at``, ``finished_at`` and ``timing`` left empty, so the Save
     there writes an ordinary route ("Route · Uploaded"), not a trip, with
     no times and no link back to the trip or its sharer. It is named after
-    the trip.
+    the trip. SNOW-1736: ``timing`` holds the day's lift rides alone, in
+    metres along the line (``copied_timing``), so the saved route leaves
+    them out of its climb, even once its terrain heights are stored.
 
     Args:
         trip: The shared trip.
@@ -249,5 +252,5 @@ def untimed_track(trip: Trip) -> ParsedRoute:
         bounds=list(trip.bounds),
         track_count=1,
         source_point_count=trip.source_point_count or trip.point_count,
-        timing=None,
+        timing=copied_timing(trip.points, trip.timing),
     )
