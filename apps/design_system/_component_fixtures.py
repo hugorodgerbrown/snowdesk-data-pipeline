@@ -2781,7 +2781,6 @@ def _panel_trip(
     day: int,
     *,
     tour: bool = False,
-    saved: bool = False,
 ) -> Any:
     """Build one trip stand-in for the library's Trips list."""
     import uuid as uuid_module
@@ -2794,20 +2793,16 @@ def _panel_trip(
         viewer_organises=organises,
         # SNOW-1569: a trip that has happened.
         has_happened=tour,
-        # SNOW-1568: a recorded line, and whether it is saved as a route.
+        # SNOW-1568: a recorded line.
         started_at=(
             datetime.datetime(2026, 11, day, 8, tzinfo=datetime.UTC) if tour else None
         ),
-        has_saved_route=saved,
     )
 
 
 TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
     {
-        "caption": (
-            "Coming up, soonest first, then Earlier, most recent first; a "
-            "recorded trip's menu offers Save to my routes, or Route saved"
-        ),
+        "caption": "Coming up, soonest first, then Earlier, most recent first",
         "solo": True,
         "context": {
             "upcoming": [
@@ -2816,7 +2811,7 @@ TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
             ],
             "earlier": [
                 _panel_trip("Arolla · Sun 8 Nov", 43, True, 8, tour=True),
-                _panel_trip("Verbier · Fri 6 Nov", 45, True, 6, tour=True, saved=True),
+                _panel_trip("Verbier · Fri 6 Nov", 45, True, 6, tour=True),
                 _panel_trip("Col de Balme with Ben", 44, False, 2, tour=True),
             ],
         },
@@ -2851,29 +2846,9 @@ TRIP_SECTION_HEADING_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
-# Save to my routes and Add to ------------------------------------------------
-# SNOW-1568: the actions on a recorded trip, on the upload's result card and
-# in the Trips row's ··· menu.
+# Add to ----------------------------------------------------------------------
+# SNOW-1568: an action on a recorded trip, on the upload's result card.
 _RECORDED_TRIP = _panel_trip("Verbier · Fri 13 Mar", 61, True, 13, tour=True)
-
-TRIP_SAVE_TO_ROUTES_VARIANTS: tuple[dict[str, Any], ...] = (
-    {
-        "caption": "Result card — Save to my routes",
-        "context": {"trip": _RECORDED_TRIP, "route_saved": False},
-    },
-    {
-        "caption": "Result card — once saved, Route saved",
-        "context": {"trip": _RECORDED_TRIP, "route_saved": True},
-    },
-    {
-        "caption": "Trips row menu item — Save to my routes",
-        "context": {"trip": _RECORDED_TRIP, "route_saved": False, "menu": True},
-    },
-    {
-        "caption": "Trips row menu item — Route saved, not offered again",
-        "context": {"trip": _RECORDED_TRIP, "route_saved": True, "menu": True},
-    },
-)
 
 TRIP_ADD_TO_VARIANTS: tuple[dict[str, Any], ...] = (
     {
@@ -3074,8 +3049,6 @@ def _page_title_row(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
         else "Planned trip \u00b7 Fri 4 Dec",
         "can_edit": organiser,
         "plan_again_url": "#",
-        "offer_save_route": organiser and tour,
-        "route_saved": False,
         # SNOW-1572: a recorded trip's menu offers Share track too.
         "offer_track_share": organiser and tour,
         "menu_open": True,
@@ -3091,9 +3064,7 @@ TRIP_ACTIONS_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": _page_title_row(organiser=True),
     },
     {
-        "caption": (
-            "The organiser's recorded trip: Share track and Save to my routes join it"
-        ),
+        "caption": ("The organiser's recorded trip: Share track joins it"),
         "solo": True,
         "context": _page_title_row(organiser=True, tour=True),
     },

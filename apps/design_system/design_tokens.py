@@ -170,7 +170,6 @@ from apps.design_system._component_fixtures import (
     TRIP_PANEL_ROWS_VARIANTS,
     TRIP_RECAP_CARD_VARIANTS,
     TRIP_ROUTE_PICKER_VARIANTS,
-    TRIP_SAVE_TO_ROUTES_VARIANTS,
     TRIP_SECTION_HEADING_VARIANTS,
     TRIP_SHARE_BAND_VARIANTS,
     UGC_PANEL_GROUP_VARIANTS,
@@ -3080,10 +3079,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "the trip's page (SNOW-1570). Every row's \u2026 menu leads "
             "with View on the map and Add observation, for anyone on the "
             "trip: the organiser's follows them with Add (or Edit) trip "
-            "notes and Upload GPX on any day, a recorded trip's Save to my "
-            "routes (or Route saved), then a tour's Plan a trip, Share, a "
-            "tour's Edit route, Rename and Delete; a participant's tour adds "
-            "Plan a trip (interaction principle 5)."
+            "notes and Upload GPX on any day, then a tour's Plan a trip, "
+            "Share, a tour's Edit route, Rename and Delete; a participant's "
+            "tour adds Plan a trip (interaction principle 5)."
         ),
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
@@ -3116,21 +3114,6 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_section_heading.html",
         variants=TRIP_SECTION_HEADING_VARIANTS,
-        panel_layout="stack",
-    ),
-    FoundationCategory(
-        slug="trip-save-to-routes",
-        label="Save to my routes",
-        description=(
-            "Keeps a recorded trip's line as a route, without its times "
-            "(SNOW-1568). Two places, one control: a secondary button on "
-            "the upload's result card, and an item in the Trips row's "
-            "\u2026 menu (menu=True). Once saved it reads Route saved and "
-            "is not offered again."
-        ),
-        kind="components",
-        partial="trips/partials/_trip_save_to_routes.html",
-        variants=TRIP_SAVE_TO_ROUTES_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -3260,8 +3243,7 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "A trip's kind line and title, with the \u2026 menu beside it "
             "(SNOW-1584, which took the action row away), on any day. The "
             "organiser's menu: Plan again, Share trip, Share track (a "
-            "recorded trip), Upload GPX, Save to my routes (a recorded "
-            "trip), Rename, then Delete, last. A participant's holds Plan "
+            "recorded trip), Upload GPX, Rename, then Delete, last. A participant's holds Plan "
             "again, and the line under the title says whose trip it is. The "
             "share page renders no menu."
         ),
@@ -3651,7 +3633,8 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "static/js/route_rail.js, so this page shows the shell. "
             "SNOW-1568: the kind line over the name says where the route "
             "came from — 'Route · Skied Fri 13 Mar' (saved from a recorded "
-            "trip), 'Route · Uploaded', 'Route · SAC' or 'Route · Drawn' — "
+            "trip before SNOW-1738 retired Save to my routes), 'Route · "
+            "Uploaded', 'Route · SAC' or 'Route · Drawn' — "
             "shown in the states below. A route shows no time; the Time "
             "line is for a trip opened in the rail."
         ),

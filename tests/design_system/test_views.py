@@ -188,25 +188,16 @@ class TestComponentLibraryPanel:
         template_names = [t.name for t in response.templates]
         assert "_components/partials/_panel.html" in template_names
 
-    def test_the_save_to_routes_panel_shows_both_places_and_states(
+    def test_save_to_my_routes_is_gone_from_the_library(
         self, htmx_staff_client: Client
     ) -> None:
-        """SNOW-1568: card and menu, each offered and saved."""
-        response = htmx_staff_client.get(_panel_url("trip-save-to-routes"))
-
-        assert response.status_code == 200
-        body = response.content.decode()
-        assert 'data-testid="trip-save-to-routes"' in body
-        assert 'data-testid="trip-route-saved"' in body
-        assert 'data-tour-action="save"' in body
-        assert 'role="menuitem"' in body
-        for caption in (
-            "Result card — Save to my routes",
-            "Result card — once saved, Route saved",
-            "Trips row menu item — Save to my routes",
-            "Trips row menu item — Route saved, not offered again",
-        ):
-            assert caption in body
+        """SNOW-1738: no panel of its own, and not in the trip menus'."""
+        gone = htmx_staff_client.get(_panel_url("trip-save-to-routes"))
+        assert gone.status_code == 404
+        for slug in ("trip-actions", "trip-panel-rows"):
+            body = htmx_staff_client.get(_panel_url(slug)).content.decode()
+            assert "Save to my routes" not in body, slug
+            assert "Route saved" not in body, slug
 
     def test_the_suunto_panels_show_every_state(
         self, htmx_staff_client: Client

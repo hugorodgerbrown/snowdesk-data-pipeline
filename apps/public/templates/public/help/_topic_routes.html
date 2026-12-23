@@ -28,8 +28,8 @@ fragments. The URL is a context variable and NOT part of the msgid:
 changing where we point must not invalidate every translation.
 SNOW-1568: TWO KINDS OF THING. A route is a line, about where; a trip is a
 day, about when. An uploaded file with times records a day, so it becomes
-a trip, named by place and date, and Save to my routes keeps its line as a
-route. "Plan" and "tour" no longer name things, and time is shown only on
+a trip, named by place and date, and its line is in Routes under Recorded
+with no copy to make (SNOW-1738 retired Save to my routes). "Plan" and "tour" no longer name things, and time is shown only on
 a trip. Observations filed on a trip are named here too, since a trip is
 where they gather. The two kinds are told apart in the first paragraphs,
 because the upload decides between them for the reader. The anchor stays
@@ -110,15 +110,6 @@ that slot now sits beside the paragraph that describes the panel.
             you can add notes, observations or a GPX on any day, before or after it. The panel&apos;s &hellip; menu has
             Zoom to route, Zoom to point while a point is placed, Open the trip, Plan a trip, Share and Edit route. Plan
             a trip works from any route or trip and copies the line without its times, so you can go again.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-routes-save">
-        {% blocktrans trimmed %}
-            Save to my routes keeps a recorded trip&apos;s line as one of your routes, without its times, reading
-            &ldquo;Route &middot; Skied Fri 13 Mar&rdquo;. It is on the upload&apos;s result and in the trip&apos;s
-            &hellip; menu at any time afterwards. The trip and the route link to each other, &ldquo;Skied on&rdquo; on
-            the route and &ldquo;The route&rdquo; on the trip, and each keeps its own copy of the line, so removing one
-            leaves the other.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-observations">

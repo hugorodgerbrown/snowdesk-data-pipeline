@@ -32,7 +32,7 @@ trip_share_page (GET/HEAD /trips/s/<token>/):
 The example trip (SNOW-1604):
   its share page is 200 for an anonymous visitor, dated today rather than
   its stored day, with the meeting point's stored three words, and no save
-  card or trips:join URL; trips:join and trips:save_route_shared for its token are 404;
+  card or trips:join URL; trips:join for its token is 404;
   /trips/example/ 302s to its share page, and 404s with no example set.
 
 The rate-limit tests patch ``is_ratelimited`` rather than spending a real
@@ -61,7 +61,6 @@ from waffle.testutils import override_flag
 
 from apps.locations.models import Location
 from apps.public.sitemaps import SITEMAP_FILES
-from apps.routes.models import Route
 from apps.trips.models import Trip
 from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share
@@ -748,20 +747,6 @@ class TestTheExampleTrip:
 
         assert response.status_code == 404
         assert not trip.participants.filter(user=user).exists()
-
-    def test_its_route_cannot_be_saved_from_its_token(self, client: Client) -> None:
-        """The route-save endpoint answers the example's token with a 404."""
-        trip = self._example()
-        user = UserFactory.create()
-        client.force_login(user)
-
-        response = client.post(
-            reverse("trips:save_route_shared", args=[trip.share_token]),
-            HTTP_HX_REQUEST="true",
-        )
-
-        assert response.status_code == 404
-        assert not Route.objects.for_user(user).exists()
 
     def test_the_fixed_address_redirects_to_its_share_page(
         self, client: Client

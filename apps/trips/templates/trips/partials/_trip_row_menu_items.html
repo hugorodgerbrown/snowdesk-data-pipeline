@@ -21,10 +21,8 @@ that panel's Add observation: Place pin framed on the trip's line, then the
 report form, then back to the panel.
 
 THEN TRIP NOTES AND UPLOAD GPX (SNOW-1563), the organiser's, on any trip
-of theirs and on any day: there is no date gate. Then, on a recorded trip
-(``started_at`` set), SAVE TO MY ROUTES (SNOW-1568,
-trips/partials/_trip_save_to_routes.html), or "Route saved" once its line
-is a route (``has_saved_route``, annotated by the view).
+of theirs and on any day: there is no date gate. There is no Save to my
+routes (SNOW-1738): every line is already in Routes.
 
   * Add / Edit trip notes (``data-trip-panel-notes``) opens the Trip notes
     sheet (static/js/trips_panel.js).
@@ -45,8 +43,8 @@ organiser's alone, since minting or rotating the trip's link is theirs.
   Organiser's plan: View on the map → Add observation → Add trip notes →
                     Upload GPX → Share → Rename → Delete.
   Organiser's tour: View on the map → Add observation → Edit trip notes →
-                    Upload GPX → (Add to <plan>) → Save to my routes →
-                    Plan a trip → Share → Edit route → Rename → Delete.
+                    Upload GPX → (Add to <plan>) → Plan a trip → Share →
+                    Edit route → Rename → Delete.
   Participant's tour: View on the map → Add observation → Plan a trip.
   Participant's plan: View on the map → Add observation.
 
@@ -127,9 +125,6 @@ organiser's alone, since minting or rotating the trip's link is theirs.
     {% for target in trip.add_to %}
         {% include "trips/partials/_trip_add_to_menu_item.html" with trip=trip target=target %}
     {% endfor %}
-    {% if trip.started_at %}
-        {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=trip.has_saved_route menu=True %}
-    {% endif %}
 {% endif %}
 {% if trip.has_happened %}
     <li role="none">

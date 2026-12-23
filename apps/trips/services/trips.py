@@ -681,8 +681,8 @@ def replace_trip_line(trip: Trip, parsed: "ParsedRoute") -> Trip:
     stamped = stamped_fields(fields)
     with transaction.atomic():
         Trip.objects.filter(pk=trip.pk).update(**stamped, updated_at=timezone.now())
-        # A route saved from the old line is no longer this trip's line,
-        # so it stops answering "Route saved" for it.
+        # A route once saved from the old line is no longer this trip's
+        # line, so it stops naming the trip as the one it was skied on.
         Route.objects.filter(skied_on_trip=trip).update(skied_on_trip=None)
         recompute_has_happened(trip.pk)
     trip.refresh_from_db()
@@ -755,20 +755,18 @@ def add_to_candidates(
 def recorded_trip_offers(trip: Trip) -> dict[str, Any]:
     """Return what the result card offers for a recorded trip (SNOW-1568).
 
-    The context ``trips/partials/_tour_uploaded.html`` renders: the trip,
-    whether its line is already saved as a route, and the same-day trips
-    its recording may be added to.
+    The context ``trips/partials/_tour_uploaded.html`` renders: the trip
+    and the same-day trips its recording may be added to.
 
     Args:
         trip: A recorded trip, as its organiser sees it.
 
     Returns:
-        ``{"trip", "route_saved", "add_to"}``.
+        ``{"trip", "add_to"}``.
 
     """
     return {
         "trip": trip,
-        "route_saved": Route.objects.filter(skied_on_trip=trip).exists(),
         "add_to": list(
             add_to_candidates(trip.created_by, trip.date, exclude_pk=trip.pk)
         ),

@@ -1267,7 +1267,9 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
 
     The ``skied`` trait (SNOW-1568) makes it a route saved from a recorded
     trip: ``skied_on_trip`` is a tour of the same owner, and the row carries
-    no times and no GPX provenance, as Save to my routes writes it.
+    no times and no GPX provenance, as Save to my routes wrote it. SNOW-1738
+    retired the action, so the trait is how a test builds one of the copies
+    made before.
 
     ``gpx_element`` and ``gpx_creator`` (SNOW-1537) default to a recorded
     ``<trk>`` from "Suunto" on a GPX row and to blank on a drawn or SAC
@@ -1309,7 +1311,8 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
         edited = factory.Trait(original=factory.LazyAttribute(_edited_original))
 
         # SNOW-1568: a route saved from a recorded trip by Save to my routes
-        # — linked to the owner's own tour, with no times and no provenance.
+        # (retired by SNOW-1738) — linked to the owner's own tour, with no
+        # times and no provenance.
         skied = factory.Trait(
             skied_on_trip=factory.SubFactory(
                 "tests.factories.TripFactory",

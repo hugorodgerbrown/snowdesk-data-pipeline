@@ -6,8 +6,9 @@ page>`` so a visitor who signs in from a button lands back where they were
 rather than on the map (SNOW-825 established the contract; SNOW-826 gave it
 one definition).
 
-Why a tag and not a partial.  Three templates need this string — the nav's
-"Sign in" button and the two trips save buttons — and each of them built it
+Why a tag and not a partial.  Three templates needed this string — the nav's
+"Sign in" button and the two trips save buttons (SNOW-1738 retired Save route,
+leaving Save trip) — and each of them built it
 inline as a ``{% url %}`` captured into a variable, a ``{% with %}`` holding
 ``request.get_full_path|urlencode``, and an ``|add:`` chain joining the two.
 That is four template constructs to express one concatenation, copied per
@@ -26,10 +27,11 @@ lands them on a ``require_htmx``-guarded endpoint, which answers 400 to the
 plain GET a redirect makes — so the return trip becomes an error page.
 
 Verified on the current call sites: the nav and the region-pin roundel render
-only in full pages, and the two trips partials ARE also rendered as fragments
-(``_saved_fragment`` / ``_save_route_fragment`` in ``apps.trips.views``) but
-only for a visitor who has just saved — the anonymous branch holding this tag
-is unreachable down that path.  The resort page's favourite button
+only in full pages, and the trip save partial
+(``trips/partials/_trip_save.html``) IS also rendered as a fragment
+(``_saved_fragment`` in ``apps.trips.views``) but only for a visitor who has
+just saved — the anonymous branch holding this tag is unreachable down that
+path.  The resort page's favourite button
 (``favourites/partials/_resort_favourite_button.html``, SNOW-903) is the same
 case: ``favourite_resort_toggle`` re-renders it only for a signed-in user.
 The map's place sheet is the opposite case and must NOT use this tag — its

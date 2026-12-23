@@ -424,7 +424,6 @@ class TestTheTripsActions:
             "Add observation",
             "Edit trip notes",
             "Upload GPX",
-            "Save to my routes",
             "Plan a trip",
             "Share",
             "Edit route",
