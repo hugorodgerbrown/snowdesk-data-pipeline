@@ -323,6 +323,27 @@
   }
 
   /**
+   * The boundary's metres along the kept line, as the panel shows it.
+   *
+   * A line with no gap keeps the share-of-samples reading it always had
+   * (`boundaryDistance`). A kept line with gaps (SNOW-1732) reads the
+   * metres `cutMetres` sends, so the dashed preview and the Removing and
+   * Keeping figures show exactly what Apply removes.
+   *
+   * @param {number} boundary
+   * @param {number} sampleCount N.
+   * @param {number} lineM The stored line's length (the profile's own).
+   * @param {Layout} [layout] The line's gaps, if it has any.
+   * @returns {number}
+   */
+  function previewMetres(boundary, sampleCount, lineM, layout) {
+    var gaps = (layout && layout.gaps) || [];
+    return gaps.length
+      ? cutMetres(boundary, lineM, layout)
+      : boundaryDistance(boundary, sampleCount, lineM);
+  }
+
+  /**
    * Linear interpolation of a profile point at `d`.
    *
    * @param {ProfilePoint} a
@@ -444,11 +465,16 @@
    * @param {'start'|'end'} side
    * @param {Array<LiftMetres>} [lifts] The route's rides on the profile's
    *   axis (route_profile.js `read`), whose climb neither part counts.
+   * @param {Layout} [layout] The line's gaps, if it has any: the cut is
+   *   then read in kept metres (`previewMetres`).
    * @returns {{removing: Figures, keeping: Figures}}
    */
-  function split(profile, boundary, sampleCount, spanM, side, lifts) {
+  function split(profile, boundary, sampleCount, spanM, side, lifts, layout) {
     var lineM = (profile && profile.distanceM) || 0;
     var cutShare = sampleCount > 0 ? boundary / sampleCount : 0;
+    if (layout && layout.gaps && layout.gaps.length && lineM > 0) {
+      cutShare = previewMetres(boundary, sampleCount, lineM, layout) / lineM;
+    }
     /**
      * @param {number} fromShare
      * @param {number} toShare
@@ -566,6 +592,7 @@
     snap: snap,
     boundaryAt: boundaryAt,
     cutMetres: cutMetres,
+    previewMetres: previewMetres,
     climbBetween: climbBetween,
     split: split,
     sliceLine: sliceLine,

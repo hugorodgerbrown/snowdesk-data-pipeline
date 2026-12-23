@@ -119,7 +119,7 @@ from apps.routes.services.track_render import (
     lift_ranges_of,
 )
 from track.render import build_track_render, is_current
-from track.stretches import clean_breaks, offsets, split
+from track.stretches import clean_breaks, offsets
 from track.terrain_heights import (
     climb_totals,
     has_terrain_heights,
@@ -581,14 +581,7 @@ def _regions(line: list[list[Any]], breaks: list[int]) -> list[str]:
         ``MicroRegion.region_id`` values.
 
     """
-    if not breaks:
-        return resolve_track_regions(line)
-    ordered: list[str] = []
-    for stretch in split(line, breaks):
-        ordered.extend(
-            region for region in resolve_track_regions(stretch) if region not in ordered
-        )
-    return ordered
+    return resolve_track_regions(line, breaks)
 
 
 def _cut_fields(

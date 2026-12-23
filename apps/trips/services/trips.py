@@ -539,7 +539,7 @@ def create_tour(
     if parsed.started_at is None or not parsed.points:
         raise ValueError("A tour needs a recording with times.")
     # Outside the transaction, as an upload's is: no geometry walk holds a lock.
-    crossed = resolve_track_regions(strip_time(parsed.points))
+    crossed = resolve_track_regions(strip_time(parsed.points), parsed.breaks)
     # SNOW-1568: "Verbier · Fri 13 Mar", on the day write_tour gives it.
     name = trip_name(recording_day(parsed.started_at), parsed.bounds, crossed)
     trip = write_tour(

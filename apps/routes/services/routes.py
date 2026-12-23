@@ -242,7 +242,8 @@ def save_parsed_route(
     """
     # SNOW-945: the regions the track crosses, resolved outside the
     # transaction for the same reason the parse is.
-    crossed = resolve_track_regions(strip_time(parsed.points))
+    # SNOW-1732: a copy of a kept line is resolved stretch by stretch.
+    crossed = resolve_track_regions(strip_time(parsed.points), parsed.breaks)
 
     with transaction.atomic():
         _locked_cap_recheck(user)

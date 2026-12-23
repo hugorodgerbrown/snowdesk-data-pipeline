@@ -293,7 +293,9 @@ def with_crossed_regions(fields: dict[str, object]) -> dict[str, object]:
     return {
         **fields,
         "crossed_regions": resolve_track_regions(
-            cast("list[list[float]] | None", fields.get("points"))
+            cast("list[list[float]] | None", fields.get("points")),
+            # SNOW-1732: never across a kept line's gaps.
+            cast("list[int] | None", fields.get("breaks")),
         ),
     }
 

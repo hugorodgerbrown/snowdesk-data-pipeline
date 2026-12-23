@@ -259,6 +259,7 @@
 
     var parts = core.split(
       edit.profile, edit.boundary, edit.sampleCount, edit.spanM, edit.side, edit.lifts,
+      edit.layout,
     );
     ['removing', 'keeping'].forEach(function (name) {
       var row = panel.querySelector('[data-route-edit-row="' + name + '"]');
@@ -278,7 +279,8 @@
       applyEl.disabled = edit.busy || !online();
     }
 
-    var cutM = core.boundaryDistance(edit.boundary, edit.sampleCount, edit.lineM);
+    // SNOW-1732: the metres Apply sends, so the dashed part is what goes.
+    var cutM = core.previewMetres(edit.boundary, edit.sampleCount, edit.lineM, edit.layout);
     paintMap(
       edit.side === 'start'
         ? core.sliceLines(edit.coordinates, 0, cutM, edit.breaks)

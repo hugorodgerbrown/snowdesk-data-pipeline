@@ -327,6 +327,25 @@ describe('a kept line with gaps (SNOW-1732)', () => {
     expect(core.cutMetres(10, 1000)).toBe(250);
   });
 
+  it('previews the metres Apply sends, not the share of segments', () => {
+    // Boundary 7 is 7/9 of the segments (~132 m), but Apply sends 140 m.
+    expect(core.previewMetres(7, 9, 170, layout)).toBe(140);
+    expect(core.previewMetres(7, 9, 170, layout)).toBe(core.cutMetres(7, 170, layout));
+    // A line with no gap keeps its share-of-segments reading.
+    expect(core.previewMetres(2, 4, 2000)).toBe(1000);
+    expect(core.previewMetres(2, 4, 2000, { gaps: [], endsM: [2000] })).toBe(1000);
+  });
+
+  it('sizes Removing and Keeping from the metres Apply sends', () => {
+    const flat = readProfile([[7, 46, 0], [7, 46.001, 0], [7, 46.002, 0]]);
+    const lineM = flat.distanceM;
+    const gapped = { gaps: [4], endsM: [lineM * 0.6, lineM] };
+    const cutM = core.cutMetres(2, lineM, gapped);
+    const { removing, keeping } = core.split(flat, 2, 9, lineM, 'start', [], gapped);
+    expect(removing.distanceM).toBeCloseTo(cutM);
+    expect(keeping.distanceM).toBeCloseTo(lineM - cutM);
+  });
+
   it('clamps to the kept metres the server will see', () => {
     // Removing the end keeps the cut itself: by strides alone boundary 5
     // would read 125 m, but it keeps the first stretch's 90 m; 6 keeps 115.
