@@ -17,7 +17,9 @@ Also defines the ``BulletinSource`` registry used by the unified
 (``"SLF"``, ``"ALBINA"``, ``"METEOFRANCE"``) to their pipeline function,
 latest-date function, settings keys, and archive-writer adapter so the
 command can iterate over requested sources without owning any
-provider-specific logic.
+provider-specific logic. SLF's entry also names ``ingest_slf_tendencies``,
+the tendency-bulletin fetch the command runs after the bulletin walk
+(SNOW-999); no other provider has one.
 """
 
 import json
@@ -48,6 +50,7 @@ from apps.ingest.public import (
     FetchStats,
     NormalisedBulletin,
     fetch_bulletins,
+    ingest_slf_tendencies,
     merge_slf_archive,
     read_slf_archive,
     write_slf_archive,
@@ -298,6 +301,11 @@ class BulletinSource:
             ``(records: list[dict], path: Path) -> int`` that merges
             ``records`` into the on-disk archive and returns the new
             total record count.
+        tendency_fn: Callable with signature ``(now, *, commit) ->
+            dict[str, int]`` that fetches and stores the provider's
+            tendency bulletins and returns a count per outcome (SNOW-999),
+            or ``None`` for a provider that publishes none. Only SLF has
+            one.
 
     """
 
@@ -308,6 +316,7 @@ class BulletinSource:
     mirror_url_setting: str
     archive_path_setting: str
     stash_writer: Callable[[list[dict[str, Any]], Path], int]
+    tendency_fn: Callable[..., dict[str, int]] | None = None
 
 
 def get_sources() -> dict[str, BulletinSource]:
@@ -347,6 +356,7 @@ def get_sources() -> dict[str, BulletinSource]:
             mirror_url_setting="SLF_API_LOCAL_MIRROR_URL",
             archive_path_setting="SLF_ARCHIVE_PATH",
             stash_writer=slf_stash_writer,
+            tendency_fn=ingest_slf_tendencies,
         ),
         SOURCE_ALBINA: BulletinSource(
             name=SOURCE_ALBINA,
