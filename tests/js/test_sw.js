@@ -6005,6 +6005,37 @@ describe("a sheet's weather icons travel with the sheet", () => {
     expect(sw._shellSubresources(SHEET_HTML)).toEqual([]);
   });
 
+  it("names the intro's stills: its <img src> and the loop's poster, never the loop", () => {
+    // SNOW-1729: the map page's first-launch intro (_map_intro.html).
+    const sw = loadSw();
+    const intro = [
+      '<img class="map-intro-hero" src="/static/img/intro/hero.0a1b2c3d.webp" alt="">',
+      '<img src="/static/img/intro/bulletins.0a1b2c3d.webp" alt="">',
+      '<video data-intro-loop poster="/static/img/intro/weather-map.0a1b2c3d.webp" muted loop>',
+      '<source src="/static/img/intro/weather.0a1b2c3d.mp4" type="video/mp4">',
+      '</video>',
+    ].join('\n');
+
+    expect(sw._pageImages(intro)).toEqual([
+      `${ORIGIN}/static/img/intro/hero.0a1b2c3d.webp`,
+      `${ORIGIN}/static/img/intro/bulletins.0a1b2c3d.webp`,
+      `${ORIGIN}/static/img/intro/weather-map.0a1b2c3d.webp`,
+    ]);
+  });
+
+  it("leaves the intro's loop out of the static shell, so it is never cached", () => {
+    for (const withCore of [true, false]) {
+      const sw = loadSw(withCore ? { core } : {});
+      const get = (url) => sw._classifySync(
+        { url, method: 'GET', mode: 'no-cors', destination: 'video' },
+        new URL(url),
+      );
+
+      expect(get(`${ORIGIN}/static/img/intro/weather.0a1b2c3d.mp4`)).toBe('network');
+      expect(get(`${ORIGIN}/static/img/intro/weather-map.0a1b2c3d.webp`)).toBe('static');
+    }
+  });
+
   it('caps what one sheet can send the worker after', () => {
     const sw = loadSw();
     const many = Array.from(

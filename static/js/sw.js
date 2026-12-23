@@ -1207,7 +1207,15 @@ const SHELL_SUBRESOURCE_LIMIT = 400;
 // not something a sheet draws. A separate list rather than a wider
 // ``SHELL_SUBRESOURCE_PATTERN``, so the boot contract the report verifies is
 // unchanged and a missing icon is never mistaken for an app that won't open.
-const PAGE_IMAGE_PATTERN = /src=["']([^"'\s]+\.(?:svg|png|webp|jpe?g|gif))(?:\?[^"']*)?["']/gi;
+//
+// SNOW-1729: and a ``<video poster>``. The map page's first-launch intro
+// (public/partials/_map_intro.html) draws its card pictures and hero as
+// ``<img src>`` and the weather card's still as its loop's poster, so the
+// shell warm keeps every still and a first launch with no signal draws
+// every card. The loop itself (``.mp4``) is no image here and no
+// STATIC_SHELL_EXTENSIONS member, so it is never cached: offline the card
+// shows its poster.
+const PAGE_IMAGE_PATTERN = /(?:src|poster)=["']([^"'\s]+\.(?:svg|png|webp|jpe?g|gif))(?:\?[^"']*)?["']/gi;
 
 // A sheet draws at most a week of days at three elevations from fourteen
 // icons, so this is a bound on a malformed page, not a working limit.
