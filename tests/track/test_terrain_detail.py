@@ -24,8 +24,7 @@ from typing import Any
 
 import pytest
 
-from tests.track.gapped import FIRST, SECOND
-from tests.track.gapped import record as gapped_record
+from tests.track.gapped import FIRST, SECOND, record as gapped_record
 from track.geo import destination
 from track.passages import (
     CLIMBING,

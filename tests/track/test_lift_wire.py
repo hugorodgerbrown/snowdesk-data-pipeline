@@ -12,8 +12,8 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from track.geo import EARTH_RADIUS_M
 from tests.track.gapped import FIRST, SECOND
+from track.geo import EARTH_RADIUS_M
 from track.lift_wire import join_lifts, wire_lifts, with_ride_stations
 from track.slope_samples import cumulative_distances, stride_coordinates
 

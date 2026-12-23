@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from track.slope_samples import cumulative_distances
+from track.stretches import clean_breaks, split
 from track.terrain_heights import climb_totals
 
 logger = logging.getLogger(__name__)
@@ -287,7 +288,9 @@ class WindowsCut:
 
 
 def cut_windows(
-    points: list[list[Any]], windows: Sequence[Sequence[float]]
+    points: list[list[Any]],
+    windows: Sequence[Sequence[float]],
+    breaks: Sequence[int] | None = None,
 ) -> WindowsCut:
     """Return a track cut to an ordered list of windows (SNOW-1732).
 
@@ -295,10 +298,15 @@ def cut_windows(
     concatenated and ``breaks`` records where each later one starts. A
     single window is ``cut_line`` with no break.
 
+    A track that has gaps already (``breaks``) is measured in kept metres,
+    a gap adding none, and cut stretch by stretch: a window reaching over
+    one of its gaps keeps that gap.
+
     Args:
         points: The track.
         windows: ``[[from_m, to_m], …]`` in metres along it, ascending and
             not overlapping.
+        breaks: The track's own gaps, or None.
 
     Returns:
         The ``WindowsCut``.
@@ -308,19 +316,20 @@ def cut_windows(
             or run backwards.
 
     """
-    if not windows:
-        raise TrimError("no window to keep")
-    for previous, following in zip(windows, windows[1:], strict=False):
-        if float(following[0]) < float(previous[1]):
-            raise TrimError("the kept windows overlap or run backwards")
-    cuts = [cut_line(points, float(start), float(end)) for start, end in windows]
+    _check_windows(windows)
+    cuts = [
+        cut_line(stretch, start, end)
+        for stretch, start, end in _stretch_windows(points, windows, breaks)
+    ]
+    if not cuts:
+        raise TrimError("the kept stretch is empty")
     timed = all(cut.t_from is not None and cut.t_to is not None for cut in cuts)
     base = cuts[0].t_from if timed else None
     kept: list[list[Any]] = []
-    breaks: list[int] = []
+    cut_breaks: list[int] = []
     for cut in cuts:
         if kept:
-            breaks.append(len(kept))
+            cut_breaks.append(len(kept))
         shift = (cut.t_from or 0) - (base or 0)
         for point in cut.points:
             if shift and len(point) > _T_INDEX and _is_number(point[_T_INDEX]):
@@ -331,7 +340,58 @@ def cut_windows(
         if timed
         else None
     )
-    return WindowsCut(points=kept, breaks=breaks, spans=spans)
+    return WindowsCut(points=kept, breaks=cut_breaks, spans=spans)
+
+
+def _check_windows(windows: Sequence[Sequence[float]]) -> None:
+    """Raise ``TrimError`` unless the windows are some, in order, apart.
+
+    Args:
+        windows: ``[[from_m, to_m], …]``.
+
+    Raises:
+        TrimError: For no window, or two that overlap or run backwards.
+
+    """
+    if not windows:
+        raise TrimError("no window to keep")
+    for previous, following in zip(windows, windows[1:], strict=False):
+        if float(following[0]) < float(previous[1]):
+            raise TrimError("the kept windows overlap or run backwards")
+
+
+def _stretch_windows(
+    points: list[list[Any]],
+    windows: Sequence[Sequence[float]],
+    breaks: Sequence[int] | None,
+) -> list[tuple[list[list[Any]], float, float]]:
+    """Return each window as cuts of the track's own stretches.
+
+    Args:
+        points: The track.
+        windows: Kept metres along it, a gap adding none.
+        breaks: Its gaps, or None.
+
+    Returns:
+        ``(stretch, from_m, to_m)`` per piece, in order, in metres along
+        that stretch; a piece shorter than a cut can hold is dropped. A
+        track with no gap answers each window on the whole track.
+
+    """
+    cleaned = clean_breaks(list(breaks or ()), len(points))
+    if not cleaned:
+        return [(points, float(start), float(end)) for start, end in windows]
+    pieces: list[tuple[list[list[Any]], float, float]] = []
+    offset_m = 0.0
+    for stretch in split(points, cleaned):
+        length_m = line_length_m(stretch)
+        for start, end in windows:
+            low = max(float(start), offset_m) - offset_m
+            high = min(float(end), offset_m + length_m) - offset_m
+            if high - low > _ON_VERTEX_M:
+                pieces.append((stretch, low, high))
+        offset_m += length_m
+    return pieces
 
 
 def rebase_windows(

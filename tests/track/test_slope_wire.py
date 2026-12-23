@@ -42,9 +42,8 @@ import pytest
 
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.gpx import parse_gpx
+from tests.track.gapped import FIRST, SECOND, record as gapped_record
 from track.slope_samples import SAMPLE_STRIDE_M, stride_coordinates
-from tests.track.gapped import FIRST, SECOND
-from tests.track.gapped import record as gapped_record
 from track.slope_wire import compact_slope, join_slopes
 from track.terrain_heights import terrain_points
 
