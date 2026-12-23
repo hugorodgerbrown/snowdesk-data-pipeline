@@ -825,11 +825,11 @@
     });
   }
 
-  // SNOW-1728: the bulletins page's two controls over the slope the Swiss
-  // risk colours are rated by. Both are window.pwaRiskSlope's (map.js), which
-  // stores and applies them, and announces every change. Colouring ground
-  // under 30° means nothing at the point, so that row goes with the choice
-  // and keeps its value.
+  // SNOW-1728: problem terrain's two controls over the slope the Swiss risk
+  // colours are rated by. Both are window.pwaRiskSlope's (map.js), which
+  // stores and applies them, and announces every change. Ground under 30° is
+  // never coloured at the point, so there that row is disabled and reads off;
+  // the stored value is kept and comes back with "Within 40 m".
   const riskSlopeRows = Array.from(menu.querySelectorAll('[data-risk-slope]'));
   const riskGentleRow = menu.querySelector('[data-risk-gentle]');
 
@@ -845,10 +845,12 @@
     for (const row of riskSlopeRows) {
       row.setAttribute('aria-checked', row.dataset.riskSlope === held ? 'true' : 'false');
     }
+    // Problem terrain's row on level one names the choice.
+    refreshReadout();
     if (!riskGentleRow) return;
-    riskGentleRow.setAttribute('aria-checked', choice.gentle() ? 'true' : 'false');
-    const item = riskGentleRow.closest('[data-risk-gentle-row]');
-    if (item) item.hidden = held === 'point';
+    const applies = held === 'radius';
+    riskGentleRow.setAttribute('aria-checked', applies && choice.gentle() ? 'true' : 'false');
+    riskGentleRow.setAttribute('aria-disabled', applies ? 'false' : 'true');
   };
 
   for (const row of riskSlopeRows) {
@@ -858,6 +860,7 @@
   }
   if (riskGentleRow) {
     riskGentleRow.addEventListener('click', () => {
+      if (riskGentleRow.getAttribute('aria-disabled') === 'true') return;
       window.pwaRiskSlope?.setGentle(riskGentleRow.getAttribute('aria-checked') !== 'true');
     });
   }

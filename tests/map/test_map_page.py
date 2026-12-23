@@ -3170,11 +3170,40 @@ def test_risk_slope_controls_render_with_the_40_m_tiles() -> None:
     assert "Rate Swiss slopes by the steepest ground" in content
     assert 'data-risk-slope="radius"' in content
     assert 'data-risk-slope="point"' in content
-    assert "Colour ground under 30°" in content
-    # On the Avalanche bulletins page, under "Sync with map terrain".
-    assert content.index('data-overlay-key="problem_terrain"') < content.index(
+    assert "Include ground under 30°" in content
+    # Off the map_modes flag problem terrain has no page of its own, so they
+    # follow its switch on the bulletins' page.
+    bulletins = _layers_page(content, "bulletins")
+    assert bulletins.index('data-overlay-key="problem_terrain"') < bulletins.index(
         'data-risk-slope="radius"'
     )
+
+
+@pytest.mark.django_db
+@override_settings(TERRAIN_MSA_TILE_URL=TERRAIN_MSA_URL)
+def test_risk_slope_controls_are_problem_terrains_own_page_behind_the_flag() -> None:
+    """Its level-one row gains an opener, and the bulletins' page loses them."""
+    content = _menu_as(flag=True)
+    main = _layers_page(content, "main")
+    row = main[main.index('data-zoom-gate="problem_terrain"') :]
+    row = row[: row.index("</li>")]
+    tick = _one(r'(<button[^>]*data-overlay-key="problem_terrain"[^>]*>)', row, "tick")
+    assert 'role="menuitemcheckbox"' in tick
+    assert "basemap-menu-item--overlay" in tick
+    assert "data-layer-switch" in tick
+    assert 'aria-label="Problem terrain"' in tick
+    assert "data-layer-master" not in row
+    assert 'data-layers-open="problem_terrain"' in row
+    assert 'data-page-summary="problem_terrain"' in row
+
+    page = _layers_page(content, "problem_terrain")
+    assert 'class="basemap-menu-page-title">Problem terrain<' in page
+    assert 'id="basemap-menu-group-problem_terrain"' in page
+    assert 'data-risk-slope="radius"' in page
+    assert 'data-risk-slope="point"' in page
+    assert ">Include ground under 30°<" in page
+    assert "data-risk-gentle" in page
+    assert content.count("data-risk-gentle") == 1
 
 
 @pytest.mark.django_db

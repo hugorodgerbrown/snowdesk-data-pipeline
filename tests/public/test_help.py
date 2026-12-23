@@ -1352,14 +1352,14 @@ class TestBulletinTerrainHelpTopic:
         assert "stops colouring whole regions" in what
 
     def test_topic_names_the_control(self, client: Client) -> None:
-        """SNOW-1377: "Sync with map terrain", on to start with, under the
-        bulletins and in the region sheet — no longer the Steep terrain panel.
+        """ "Problem terrain" under Conditions, on to start with, and the region
+        sheet's "Sync with map terrain" — no longer the Steep terrain panel.
         """
         content = client.get(reverse("public:help")).content.decode()
         switch = content[content.index('data-testid="help-bulletin-terrain-switch"') :]
         switch = _text(switch[: switch.index("</p>")])
         assert "Sync with map terrain" in switch
-        assert "under Avalanche bulletins" in switch
+        assert "&ldquo;Problem terrain&rdquo;, under Conditions" in switch
         assert "on to start with" in switch
         assert "Steep terrain panel" not in switch
         assert "Highlight problem terrain" not in content
@@ -1373,7 +1373,7 @@ class TestBulletinTerrainHelpTopic:
         content = client.get(reverse("public:help")).content.decode()
         fill = content[content.index('data-testid="help-layers-fill"') :]
         fill = _text(fill[: fill.index("</p>")])
-        assert "Sync with map terrain" in fill
+        assert '"Problem terrain" is a row of its own' in fill
         assert "in Switzerland" in fill
         steep = content[content.index('data-testid="help-layers-terrain-filter"') :]
         steep = _text(steep[: steep.index("</p>")])

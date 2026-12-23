@@ -811,7 +811,7 @@ describe('problem terrain on level one (SNOW-1421)', () => {
 describe('the slope the risk colours are rated by (SNOW-1728)', () => {
   const choice = (held) => document.querySelector(`[data-risk-slope="${held}"]`);
   const gentle = () => document.querySelector('[data-risk-gentle]');
-  const gentleItem = () => document.querySelector('[data-risk-gentle-row]');
+  const disabled = (el) => el.getAttribute('aria-disabled') === 'true';
   const checked = (el) => el.getAttribute('aria-checked') === 'true';
 
   /** window.pwaRiskSlope as map.js publishes it, announcing each change. */
@@ -828,16 +828,24 @@ describe('the slope the risk colours are rated by (SNOW-1728)', () => {
   }
 
   beforeEach(() => {
-    document.getElementById('basemap-menu-group-bulletins').insertAdjacentHTML('afterend', `
-      <li role="none"><ul role="group">
+    // Problem terrain's own page, as the map_modes flag renders it.
+    buildFixture({ modes: true });
+    const row = rowFor('problem_terrain').closest('li');
+    row.insertAdjacentHTML('beforeend', `
+      <button type="button" role="menuitem" data-layers-open="problem_terrain">
+        <span data-page-summary="problem_terrain"></span></button>`);
+    document.getElementById('basemap-menu-page-bulletins').insertAdjacentHTML('afterend', `
+      <ul id="basemap-menu-page-problem_terrain" role="menu" data-layers-page="problem_terrain" hidden>
+      <li role="none"><button type="button" role="menuitem" data-layers-back></button></li>
+      <li role="none"><ul id="basemap-menu-group-problem_terrain" role="group">
         <li role="none"><button type="button" role="menuitemradio" class="basemap-menu-item"
           data-risk-slope="radius" aria-checked="true">Within 40 m</button></li>
         <li role="none"><button type="button" role="menuitemradio" class="basemap-menu-item"
           data-risk-slope="point" aria-checked="false">At the point</button></li>
       </ul></li>
-      <li role="none" data-risk-gentle-row><button type="button" role="menuitemcheckbox"
+      <li role="none"><button type="button" role="menuitemcheckbox"
         class="basemap-menu-item basemap-menu-layer-row" data-risk-gentle
-        aria-checked="true">Colour ground under 30°</button></li>`);
+        aria-checked="true">Include ground under 30°</button></li></ul>`);
   });
 
   afterEach(() => { delete window.pwaRiskSlope; });
@@ -846,19 +854,22 @@ describe('the slope the risk colours are rated by (SNOW-1728)', () => {
     bridge(true, false);
     await loadPicker();
     expect([checked(choice('radius')), checked(choice('point')), checked(gentle())]).toEqual([true, false, false]);
-    expect(gentleItem().hidden).toBe(false);
+    expect(disabled(gentle())).toBe(false);
   });
 
-  it('writes the choice, and takes the under-30° row away at the point with its value kept', async () => {
+  it('writes the choice, and disables the under-30° row at the point with its value kept', async () => {
     const held = bridge();
     await loadPicker();
     choice('point').click();
     expect(held).toEqual({ within40m: false, colours: true });
     expect([checked(choice('radius')), checked(choice('point'))]).toEqual([false, true]);
-    expect(gentleItem().hidden).toBe(true);
+    expect([disabled(gentle()), checked(gentle())]).toEqual([true, false]);
+    expect(gentle().closest('[hidden]')?.dataset.layersPage).toBe('problem_terrain');
+    gentle().click();
+    expect(held).toEqual({ within40m: false, colours: true });
     choice('radius').click();
     expect(held).toEqual({ within40m: true, colours: true });
-    expect(gentleItem().hidden).toBe(false);
+    expect([disabled(gentle()), checked(gentle())]).toEqual([false, true]);
   });
 
   it('flips the under-30° switch, and leaves the menu open', async () => {
@@ -873,11 +884,14 @@ describe('the slope the risk colours are rated by (SNOW-1728)', () => {
     expect(document.getElementById('basemap-menu').hidden).toBe(false);
   });
 
-  it('counts neither in the bulletins summary', async () => {
+  it('names the choice on the problem terrain row, and not on the bulletins row', async () => {
     bridge();
     await loadPicker();
     openMenu();
+    expect(summary('problem_terrain')).toBe('Within 40 m');
     expect(summary('bulletins')).not.toContain('40 m');
+    choice('point').click();
+    expect(summary('problem_terrain')).toBe('At the point');
   });
 });
 

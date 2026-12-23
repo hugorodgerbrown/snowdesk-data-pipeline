@@ -28,14 +28,31 @@ Parameters (passed via {% include … with … only %}):
             (SNOW-1280): the row dims and says "· zoom in" outside it.
   tick      (bool, optional) — SNOW-1586: draw the master as a tick box on
             the left, before the opener, which then drops its icon; for a
-            row inside the Conditions group. Needs `master`.
+            row inside the Conditions group. Needs `master` or
+            `overlay_key`.
+  overlay_key (string, optional) — for a `tick` row whose layer is one
+            overlay of its own rather than the sum of its page's rows
+            (problem terrain, SNOW-1728): the tick is that overlay's
+            `.basemap-menu-item--overlay` row, as a switch row's is.
 {% endcomment %}
 <li
     role="none"
     class="basemap-menu-layer{% if tick %} basemap-menu-layer--tick{% endif %}"
     {% if zoom_gate %}data-zoom-gate="{{ zoom_gate }}"{% endif %}
 >
-    {% if tick and master %}
+    {% if tick and overlay_key %}
+        <button
+            type="button"
+            role="menuitemcheckbox"
+            class="basemap-menu-item basemap-menu-item--overlay basemap-menu-switch basemap-menu-switch--tick group hover-affordance"
+            data-overlay-key="{{ overlay_key }}"
+            data-layer-switch
+            aria-checked="false"
+            aria-label="{{ label }}"
+        >
+            {% include "includes/_switch_track.html" with tick=True only %}
+        </button>
+    {% elif tick and master %}
         <button
             type="button"
             role="menuitemcheckbox"
@@ -84,7 +101,7 @@ Parameters (passed via {% include … with … only %}):
         >
             {% include "includes/_switch_track.html" only %}
         </button>
-    {% elif not master %}
+    {% elif not master and not overlay_key %}
         <span class="basemap-menu-switch" aria-hidden="true"></span>
     {% endif %}
 </li>
