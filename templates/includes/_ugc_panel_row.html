@@ -142,6 +142,17 @@ Parameters (passed via {% include … with … %}):
                 opaque string of measured quantities four panels share, set
                 mono; a sentence is not a quantity. Inside the row's own
                 `<li>`, so one item stays one list item.
+  line_sample   (string, optional) — render a leading sample of a line's
+                look on the map (includes/_line_sample.html), by kind:
+                "planned", "recorded" or "other" (SNOW-1731: Saved →
+                Routes, where every row is a line).
+  route_open    (string, optional) — the route's uuid, or a pending share's
+                token, on the focus button as `data-route-open`: a press
+                opens the route's sheet as well as framing it
+                (static/js/routes.js, SNOW-1731).
+  trip_open     (string, optional) — a trip's uuid, as `data-trip-open`,
+                for a trip's line listed in Saved → Routes: a press opens
+                the trip's sheet on the map (SNOW-1731).
   status_dot    (bool, optional) — render a leading `[data-row-status]`
                 dot and, on a `js_filled` row, an empty `[data-row-notice]`
                 for the owning module to fill (SNOW-1420: the Downloads
@@ -244,6 +255,9 @@ buildRow still finds its hooks by attribute, not by depth.
         {# SNOW-1420: the Downloads row's answer to "will this work offline?" #}
         {# — a traffic-light dot that buildRow colours from the area's        #}
         {# verdict, or removes for a row with nothing to answer for.           #}
+        {% if line_sample %}
+            {% include "includes/_line_sample.html" with kind=line_sample only %}
+        {% endif %}
         {% if status_dot %}
             <span data-row-status aria-hidden="true" class="size-2.5 shrink-0 rounded-full bg-sync-off"></span>
         {% endif %}
@@ -306,6 +320,8 @@ buildRow still finds its hooks by attribute, not by depth.
                         data-row-focus="{{ focus_target }}"
                     {% endif %}
                     aria-label="{{ focus_label }}"
+                    {% if route_open %}data-route-open="{{ route_open }}"{% endif %}
+                    {% if trip_open %}data-trip-open="{{ trip_open }}"{% endif %}
                     {% if label_testid %}data-testid="{{ label_testid }}"{% endif %}
                     {% if rename_value %}data-rename-value="{{ rename_value }}"{% endif %}
                     class="hover-affordance -mx-1.5 truncate rounded-pill border border-transparent px-1.5 py-0.5 text-left {% if label_size %}{{ label_size }}{% else %}text-label{% endif %} font-medium text-text-1"

@@ -1,0 +1,20 @@
+{% comment %}
+templates/includes/_line_sample.html — a short sample of a line's look on the
+map (SNOW-1731).
+
+Every line the map draws at rest is one of three kinds, each with its own
+look (route_drawing_core.js `kindLineLayers`): Planned, dashed blue;
+Recorded, solid green; Other, a route with no plan, in the route colour.
+This draws a few pixels of that look, so a row in Saved → Routes and the
+key on the map name a line by how it is drawn. Decorative: the row's name
+and the key's label say the same in words, so it is hidden from a screen
+reader.
+
+The colours are the `--color-line-planned`, `--color-line-recorded` and
+`--color-route-line` tokens (src/css/main.css, `.line-sample`), which the
+map's JavaScript mirrors as literals.
+
+Context:
+    kind : str — "planned", "recorded" or "other".
+{% endcomment %}
+<span class="line-sample line-sample--{{ kind }}" data-line-sample="{{ kind }}" aria-hidden="true"></span>

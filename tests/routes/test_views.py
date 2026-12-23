@@ -1717,6 +1717,8 @@ class TestRoutesGeojsonShape:
 
         assert properties == {
             "uuid": str(route.uuid),
+            # SNOW-1731: no Planned trip was planned from it.
+            "planned": False,
             "name": "Haute Route",
             "distance_m": route.distance_m,
             "ascent_m": route.ascent_m,
@@ -3202,3 +3204,249 @@ class TestRoutesGeojsonLifts:
 
         assert "lift_ranges" not in properties
         assert "lifts_pending" not in properties
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1731: every line, on the map and under Planned, Recorded and Other
+# ---------------------------------------------------------------------------
+
+
+def _owned_feature(client: Client, route: Route) -> dict[str, Any]:
+    """Return one owned route's Feature from the routes feed."""
+    features = client.get(GEOJSON_URL).json()["features"]
+    return next(f for f in features if f["properties"].get("uuid") == str(route.uuid))
+
+
+@pytest.mark.django_db
+class TestRoutesGeojsonPlanned:
+    """``planned``: a Planned trip of the reader's was planned from the route."""
+
+    def test_a_route_a_plan_was_made_from_is_planned(self, client: Client) -> None:
+        """The plan draws its own line, so the route is kept off at rest."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user)
+        TripFactory.create(created_by=user, route=route)
+
+        assert _owned_feature(client, route)["properties"]["planned"] is True
+
+    def test_a_recorded_trip_does_not_hide_its_route(self, client: Client) -> None:
+        """A trip with a recording draws the recording, not the plan."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user)
+        TripFactory.create(
+            created_by=user,
+            route=route,
+            started_at=datetime(2026, 3, 14, 8, 0, tzinfo=UTC),
+        )
+
+        assert _owned_feature(client, route)["properties"]["planned"] is False
+
+    def test_a_deleted_plan_gives_the_route_back(self, client: Client) -> None:
+        """It returns when no planned trip uses it."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user)
+        TripFactory.create(created_by=user, route=route).delete()
+
+        assert _owned_feature(client, route)["properties"]["planned"] is False
+
+    def test_a_trip_the_reader_is_not_on_does_not_count(self, client: Client) -> None:
+        """Only the reader's own Planned trips hide a route."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user)
+        TripFactory.create(created_by=UserFactory.create(), route=route)
+
+        assert _owned_feature(client, route)["properties"]["planned"] is False
+
+    def test_the_query_count_does_not_grow_with_plans(self, client: Client) -> None:
+        """One query for the planned-from routes, however many plans."""
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user, route=RouteFactory.create(user=user))
+        with CaptureQueriesContext(connection) as one:
+            client.get(GEOJSON_URL)
+
+        for _ in range(3):
+            TripFactory.create(created_by=user, route=RouteFactory.create(user=user))
+        with CaptureQueriesContext(connection) as four:
+            client.get(GEOJSON_URL)
+
+        assert len(four) == len(one)
+
+
+@pytest.mark.django_db
+class TestRouteListLines:
+    """Saved → Routes: every line under Planned, Recorded and Other."""
+
+    def _body(self, client: Client) -> str:
+        """Return the list's HTML for the signed-in client."""
+        response = client.get(MAP_LIST_URL, **HTMX_HEADERS)
+        assert response.status_code == 200
+        return response.content.decode()
+
+    def test_the_headings_are_in_order(self, client: Client) -> None:
+        """Planned, then Recorded, then Other."""
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user, name="Dawn patrol")
+        TripFactory.create(created_by=user, tour=True, name="Verbier day")
+        RouteFactory.create(user=user, name="Mont Fort")
+
+        body = self._body(client)
+
+        order = [
+            body.index('data-testid="route-list-section-planned"'),
+            body.index('data-testid="route-list-section-recorded"'),
+            body.index('data-testid="route-list-section-other"'),
+        ]
+        assert order == sorted(order)
+        assert body.index("Dawn patrol") < body.index("Verbier day")
+        assert body.index("Verbier day") < body.index("Mont Fort")
+
+    def test_an_empty_heading_is_omitted(self, client: Client) -> None:
+        """A reader with routes alone sees Other and nothing else."""
+        user = UserFactory.create()
+        client.force_login(user)
+        RouteFactory.create(user=user)
+
+        body = self._body(client)
+
+        assert "route-list-section-other" in body
+        assert "route-list-section-planned" not in body
+        assert "route-list-section-recorded" not in body
+
+    def test_each_row_leads_with_its_lines_sample(self, client: Client) -> None:
+        """The sample names the line by how the map draws it."""
+        user = UserFactory.create()
+        client.force_login(user)
+        plan = TripFactory.create(created_by=user)
+        tour = TripFactory.create(created_by=user, tour=True)
+        route = RouteFactory.create(user=user)
+
+        body = self._body(client)
+
+        for row_id, kind in (
+            (f"route-trip-{plan.uuid}", "planned"),
+            (f"route-trip-{tour.uuid}", "recorded"),
+            (f"route-{route.uuid}", "other"),
+        ):
+            row = body[body.index(f'id="{row_id}"') :]
+            assert row.index(f'data-line-sample="{kind}"') < row.index("</li>")
+
+    def test_a_trip_row_opens_the_trip(self, client: Client) -> None:
+        """Its name frames the line and names the trip to open; no menu."""
+        user = UserFactory.create()
+        client.force_login(user)
+        trip = TripFactory.create(created_by=user, name="Dawn patrol")
+
+        body = self._body(client)
+
+        row = body[body.index(f'id="route-trip-{trip.uuid}"') :]
+        row = row[: row.index("</li>")]
+        assert f'data-trip-open="{trip.uuid}"' in row
+        assert "data-row-focus=" in row
+        assert "data-overflow-menu" not in row
+
+    def test_a_route_row_opens_the_route(self, client: Client) -> None:
+        """A press opens its sheet as well as framing it."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user)
+
+        body = self._body(client)
+
+        assert f'data-route-open="{route.uuid}"' in body
+
+    def test_planned_is_soonest_first_and_recorded_newest_first(
+        self, client: Client
+    ) -> None:
+        """An agenda reads forwards, a history backwards."""
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user, name="Later plan", date=date(2026, 4, 2))
+        TripFactory.create(created_by=user, name="Sooner plan", date=date(2026, 4, 1))
+        TripFactory.create(
+            created_by=user, tour=True, name="Older day", date=date(2026, 1, 1)
+        )
+        TripFactory.create(
+            created_by=user, tour=True, name="Newer day", date=date(2026, 2, 1)
+        )
+
+        body = self._body(client)
+
+        assert body.index("Sooner plan") < body.index("Later plan")
+        assert body.index("Newer day") < body.index("Older day")
+
+    def test_a_planned_from_route_is_not_listed_under_other(
+        self, client: Client
+    ) -> None:
+        """The plan is the line; listing the route as well would list it twice."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user, name="Planned from")
+        kept = RouteFactory.create(user=user, name="No plan")
+        TripFactory.create(created_by=user, route=route, name="The plan")
+
+        body = self._body(client)
+
+        assert f'id="route-{route.uuid}"' not in body
+        assert f'id="route-{kept.uuid}"' in body
+        assert "The plan" in body
+
+    def test_a_joined_trip_is_listed(self, client: Client) -> None:
+        """Trips you joined count."""
+        user = UserFactory.create()
+        client.force_login(user)
+        trip = TripFactory.create(name="Their plan")
+        trip.participants.create(user=user)
+
+        assert "Their plan" in self._body(client)
+
+    def test_a_planned_row_says_its_day_time_and_figures(self, client: Client) -> None:
+        """Its day, meeting time and figures, from the trip's snapshot."""
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user)
+
+        body = self._body(client)
+
+        assert re.search(r"Sat 14 Mar · 07:30 · 2\.5km · \d+m ↑", body)
+
+    def test_a_recorded_row_says_its_day_figures_and_length(
+        self, client: Client
+    ) -> None:
+        """The day, the figures and the day's length, "2h00m"."""
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user, tour=True)
+
+        body = self._body(client)
+
+        assert re.search(r"Fri 13 Mar · 2\.5km · \d+m ↑ · 2h00m", body)
+
+    def test_pending_rows_stay_above_the_headings(self, client: Client) -> None:
+        """A share sent to the reader leads the list, as it did."""
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user)
+        share = RouteShareFactory.create(route=RouteFactory.create(name="Sent"))
+        _follow(client, share.token)
+
+        body = self._body(client)
+
+        assert body.index(f'id="route-share-{share.token}"') < body.index(
+            "route-list-section-planned"
+        )
+
+    def test_a_reader_with_trips_alone_gets_no_empty_clause(
+        self, client: Client
+    ) -> None:
+        """A trip is a line, so the list is not empty."""
+        user = UserFactory.create()
+        client.force_login(user)
+        TripFactory.create(created_by=user)
+
+        assert 'data-testid="route-list-empty"' not in self._body(client)

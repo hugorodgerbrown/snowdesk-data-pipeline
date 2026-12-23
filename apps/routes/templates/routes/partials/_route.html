@@ -128,6 +128,13 @@ splitting one of them into a right-aligned mono column would make the
 column mean "size" on one panel and "distance" on another. Same reasoning
 as the favourite row's own note.
 
+EVERY ROW LEADS WITH THE "OTHER" LINE SAMPLE (SNOW-1731): a route with no
+plan, drawn in the route colour on the map (includes/_line_sample.html),
+and its name carries ``data-route-open`` (its uuid, or a pending row's
+token), so a press opens its sheet as well as framing it. Saved → Routes
+lists a route here under Other; a route a Planned trip was planned from is
+that trip's line and is not listed (apps.routes.views.route_list).
+
 A PENDING UPLOAD RENDERS THROUGH IT TOO (SNOW-1542). Passing
 ``pending_upload`` — with ``route`` the UNSAVED Route of a track carried
 over from the GPX Explorer — makes the row ``route-upload-pending``, not
@@ -216,7 +223,7 @@ Context:
         grammar wants it — including after the figures.
         {% endcomment %}
         {% if pending_upload %}
-            {% include "includes/_ugc_panel_row.html" with row_id="route-upload-pending" row_target="#route-upload-pending" label=row_label label_testid="route-list-row-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
+            {% include "includes/_ugc_panel_row.html" with row_id="route-upload-pending" row_target="#route-upload-pending" line_sample="other" route_open="upload" label=row_label label_testid="route-list-row-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
         {% elif pending_share %}
             {% if pending_share.is_example %}
                 {# SNOW-1230: the example route is nobody's share to the visitor. #}
@@ -227,9 +234,9 @@ Context:
                 {% blocktrans trimmed with meta=row_meta asvar shared_meta %}Shared ·
                     {{ meta }}{% endblocktrans %}
             {% endif %}
-            {% include "includes/_ugc_panel_row.html" with row_id="route-share-"|add:pending_share.token row_target="#route-share-"|add:pending_share.token label=row_label label_testid="route-list-row-label" meta=shared_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
+            {% include "includes/_ugc_panel_row.html" with row_id="route-share-"|add:pending_share.token row_target="#route-share-"|add:pending_share.token line_sample="other" route_open=pending_share.token label=row_label label_testid="route-list-row-label" meta=shared_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
         {% else %}
-            {% include "includes/_ugc_panel_row.html" with row_id="route-"|add:uuid row_target="#route-"|add:uuid label=row_label label_testid="route-list-row-label" meta=row_meta notice=row_notice renameable=True rename_label=rename_label focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
+            {% include "includes/_ugc_panel_row.html" with row_id="route-"|add:uuid row_target="#route-"|add:uuid line_sample="other" route_open=uuid label=row_label label_testid="route-list-row-label" meta=row_meta notice=row_notice renameable=True rename_label=rename_label focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_row_actions.html" %}
         {% endif %}
     {% endwith %}
 {% endwith %}

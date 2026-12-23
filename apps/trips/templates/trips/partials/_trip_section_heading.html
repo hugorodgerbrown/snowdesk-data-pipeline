@@ -8,13 +8,18 @@ section. SNOW-1568 dropped SNOW-1562's plan and tour colours: a trip is a
 day, so the two sections differ by when, not by kind, and read in the
 eyebrow's own ``text-text-3``.
 
+SNOW-1731: Saved → Routes heads its Planned, Recorded and Other lines with
+it too, passing a ``testid`` of its own.
+
 Context:
-    kind : str — "upcoming" or "earlier", for the test id.
-    text : str — the heading's copy, translated by the caller.
+    kind   : str — "upcoming" or "earlier", for the test id.
+    text   : str — the heading's copy, translated by the caller.
+    testid : str, optional — the test id, in place of
+             ``trip-panel-section-<kind>``.
 {% endcomment %}
 <h3
     class="pb-1 pt-2 font-mono text-xs font-medium uppercase tracking-widest text-text-3"
-    data-testid="trip-panel-section-{{ kind }}"
+    data-testid="{% if testid %}{{ testid }}{% else %}trip-panel-section-{{ kind }}{% endif %}"
 >
     {{ text }}
 </h3>

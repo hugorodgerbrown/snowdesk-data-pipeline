@@ -289,6 +289,16 @@
      route is drawn in the owned route's colours. */
   --color-route-line:        #c026d3;   /* fuchsia-600                        */
   --color-route-line-casing: #1a1916;   /* same ink as --color-text-1         */
+  /* SNOW-1731: every line on the map at rest is one of three kinds, each
+     with its own look. Other (a route with no plan) keeps
+     --color-route-line above. Planned is dashed blue, Recorded solid
+     green, and a recorded day's lift rides a thin dashed grey. Mirrored
+     as PLANNED_LINE_COLOUR, RECORDED_LINE_COLOUR and LIFT_RIDE_COLOUR in
+     static/js/route_drawing_core.js, for MapLibre; drawn in a row or the
+     map's key by includes/_line_sample.html (.line-sample below). */
+  --color-line-planned:      #2563eb;   /* blue-600                           */
+  --color-line-recorded:     #0f8a5f;
+  --color-line-lift:         #78716c;   /* stone-500                          */
 
   /* Misc interactive */
   --color-card-hover:     #eeeae2;   /* subtle card footer hover            */
@@ -1907,6 +1917,27 @@ a.season-day:focus-visible {
   flex-shrink: 0;
 }
 
+
+/* —— A line's look, in a row or a key (SNOW-1731) ——
+   includes/_line_sample.html: a few pixels of how the map draws a line at
+   rest. A dash is a gradient, which a utility class cannot express. */
+.line-sample {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--line-sample, var(--color-route-line));
+}
+.line-sample--other    { --line-sample: var(--color-route-line); }
+.line-sample--recorded { --line-sample: var(--color-line-recorded); }
+.line-sample--planned {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-line-planned) 0 4px,
+    transparent 4px 6px
+  );
+}
 
 /* —— The rail's leg fills (SNOW-1018) ————————————
    static/js/route_rail.js draws one <path class="route-rail-leg"> per

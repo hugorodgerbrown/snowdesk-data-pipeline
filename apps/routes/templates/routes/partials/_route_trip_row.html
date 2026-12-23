@@ -1,0 +1,59 @@
+{% load i18n map_focus %}
+{% comment %}
+routes/partials/_route_trip_row.html — a trip's line in Saved → Routes
+(SNOW-1731).
+
+Saved → Routes lists every line under Planned, Recorded and Other
+(routes/partials/_route_list_map.html). A Planned or Recorded line is a
+trip's, so its row is this one rather than _route.html: the shared UGC row
+(includes/_ugc_panel_row.html), led by the line's sample, then the trip's
+name and one meta line of its day and figures.
+
+  * Planned: "Wed 30 Dec · 07:30 · 3.4km · 840m ↑" — the day, the meeting
+    time and the figures.
+  * Recorded: "Fri 18 Dec · 35.0km · 975m ↑ · 7h42m" — the day, the
+    figures and the day's length.
+
+The figures are spelt as every row spells them (SNOW-830): units closed up,
+the climb from ``trip.climb`` (SNOW-1043), each left out when unknown.
+
+THE NAME FRAMES THE LINE AND OPENS THE TRIP'S SHEET. It is a focus button
+(the trip's bounds), carrying ``data-trip-open``; static/js/routes.js opens
+the trip on the map through window.pwaTripOpener without moving the date.
+
+NO "…" MENU. The trip's sheet and the Trips tab hold its actions, and
+static/js/trips_panel.js binds them to the Trips sheet only.
+
+The id is ``route-trip-<uuid>``, apart from the Trips tab's ``trip-<uuid>``,
+since both lists can be in the page at once.
+
+Context:
+    trip : Trip — with ``uuid``, ``name``, ``route_name``, ``date``,
+           ``start_time``, ``started_at``, ``distance_m``, ``duration``,
+           ``bounds`` and what ``climb`` reads loaded
+           (apps.routes.views._ROUTE_TRIP_ROW_FIELDS).
+    kind : str — "planned" or "recorded", the sample and the meta line.
+{% endcomment %}
+{% with uuid=trip.uuid|stringformat:"s" climb=trip.climb hm=trip.duration_hm %}
+    {% firstof trip.display_name trip.date|date:"D j M" as row_label %}
+    {% with day=trip.date|date:"D j M" km=trip.distance_km|floatformat:1 ascent=climb.ascent_m|floatformat:0 %}
+        {% if kind == "planned" %}
+            {% blocktrans trimmed with time=trip.start_time|time:"H:i" asvar row_when %}{{ day }} ·
+                {{ time }}{% endblocktrans %}
+        {% else %}
+            {% firstof day as row_when %}
+        {% endif %}
+        {% blocktrans trimmed with when=row_when asvar row_meta %}{{ when }} · {{ km }}km{% endblocktrans %}
+        {% if climb.ascent_m is not None %}
+            {% blocktrans trimmed with meta=row_meta asvar row_meta %}{{ meta }} · {{ ascent }}m ↑{% endblocktrans %}
+        {% endif %}
+        {% if kind == "recorded" and hm %}
+            {% blocktrans trimmed with meta=row_meta hours=hm.hours minutes=hm.minutes asvar row_meta %}{{ meta }} ·
+                {{ hours }}h{{ minutes }}m{% endblocktrans %}
+        {% endif %}
+        {# Inside the inner `with`: an `asvar` lives in the context it was set in. #}
+        {% focus_target trip.bounds.0 trip.bounds.1 trip.bounds.2 trip.bounds.3 as row_focus_target %}
+        {% blocktrans trimmed with name=row_label asvar row_focus_label %}Open {{ name }}{% endblocktrans %}
+        {% include "includes/_ugc_panel_row.html" with row_id="route-trip-"|add:uuid line_sample=kind trip_open=uuid label=row_label label_testid="route-list-trip-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label only %}
+    {% endwith %}
+{% endwith %}
