@@ -52,8 +52,8 @@
  *                               `{uuid | token, i, climbing}`
  *   transitionCollection(fc)  — one Point per transition,
  *                               `{uuid | token, n, climbing}`
- *   slopeSegmentCollection(fc) — every slope-class segment, tagged with
- *                               its leg's `i` and `climbing`
+ *   slopeSegmentCollection(fc) — every slope-class segment off a lift,
+ *                               tagged with its leg's `i` and `climbing`
  *   hasDrawableLegs(f)        — whether every leg of a route can be sliced
  *   withDrawableLegs(fc)      — the payload with undrawable `legs` removed,
  *                               for the flat line's source
@@ -336,6 +336,12 @@
    * Empty when `route_slope_core.js` is not loaded: the classes are an
    * addition to the leg lines, and a missing core should cost them only.
    *
+   * A segment on a lift ride (`lift_ranges`, SNOW-994) is left out: the
+   * steepness of the ground under a gondola says nothing about the ride,
+   * so a lift keeps the look it has below z14, its leg line with the teal
+   * lift line over it, at every zoom. Every segment is kept when
+   * `route_lifts_core.js` is not loaded.
+   *
    * @param {?{features?: Array<any>}} geojson The routes FeatureCollection.
    * @returns {FeatureCollection} The segments, possibly none.
    */
@@ -343,6 +349,7 @@
     const out = empty();
     const slopeCore = self.pwaRouteSlopeCore;
     if (!slopeCore || !slopeCore.segmentFeatures) return out;
+    const liftsCore = self.pwaRouteLiftsCore;
     const features = (geojson && geojson.features) || [];
     for (let r = 0; r < features.length; r += 1) {
       const properties = (features[r] && features[r].properties) || {};
@@ -350,8 +357,10 @@
       const legs = Array.isArray(properties.legs) && hasDrawableLegs(features[r])
         ? properties.legs
         : [];
+      const lifts = liftsCore && liftsCore.ranges ? liftsCore.ranges(properties) : [];
       const segments = slopeCore.segmentFeatures(features[r]);
       for (let index = 0; index < segments.length; index += 1) {
+        if (lifts.length && liftsCore.rangeAt(lifts, index)) continue;
         const segment = segments[index];
         const leg = legs.find(
           (candidate) => candidate

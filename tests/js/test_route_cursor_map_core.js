@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import '../../static/js/slope_classes_core.js';
 import '../../static/js/route_slope_core.js';
+import '../../static/js/route_lifts_core.js';
 import '../../static/js/route_cursor_map_core.js';
 
 const core = self.pwaRouteCursorMapCore;
@@ -49,6 +50,27 @@ describe('cursorPoint', () => {
     expect(core.cursorPoint(SLOPE, -1)).toBeNull();
     expect(core.cursorPoint(SLOPE, 1.5)).toBeNull();
     expect(core.cursorPoint(null, 0)).toBeNull();
+  });
+});
+
+describe('the cursor on a lift ride', () => {
+  /** A ride over segment 1 alone, as `pwaRouteLiftsCore.ranges` keeps it. */
+  const LIFTS = self.pwaRouteLiftsCore.ranges({
+    lift_ranges: [{ i: 1, from: 1, to: 1, point_from: 1, point_to: 2, kind: 'gondola' }],
+  });
+
+  it('is the lift teal, not the slope class under the cabin', () => {
+    const teal = self.pwaRouteLiftsCore.LIFT_COLOUR;
+
+    expect(core.cursorPoint(SLOPE, 1, undefined, LIFTS).properties.colour).toBe(teal);
+    expect(core.cursorSegment(SLOPE, 1, undefined, LIFTS).properties.colour).toBe(teal);
+  });
+
+  it('keeps its slope class off the ride', () => {
+    expect(core.cursorPoint(SLOPE, 0, undefined, LIFTS).properties.colour)
+      .toBe(slopeCore.CLASSES[0].hex);
+    expect(core.cursorSegment(SLOPE, 2, undefined, LIFTS).properties.colour)
+      .toBe(slopeCore.UNKNOWN_COLOUR);
   });
 });
 

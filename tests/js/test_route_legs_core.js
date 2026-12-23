@@ -29,6 +29,7 @@ let core;
 beforeAll(async () => {
   await import('../../static/js/slope_classes_core.js');
   await import('../../static/js/route_slope_core.js');
+  await import('../../static/js/route_lifts_core.js');
   await import('../../static/js/route_legs_core.js');
   core = globalThis.pwaRouteLegsCore;
 });
@@ -212,6 +213,32 @@ describe('slopeSegmentCollection', () => {
 
   it('holds nothing for an unsampled route', () => {
     expect(core.slopeSegmentCollection(routes()).features).toEqual([]);
+  });
+
+  it('leaves out every segment on a lift ride', () => {
+    // A ride over segments 1-2: the steepness under a gondola is not the
+    // ride's, so the lift keeps its leg line and teal lift line instead.
+    const lift = { i: 1, from: 1, to: 2, point_from: 1, point_to: 5, kind: 'gondola' };
+    const features = core.slopeSegmentCollection(
+      routes({ slope: SLOPE, lift_ranges: [lift] }),
+    ).features;
+
+    expect(features).toHaveLength(2);
+    expect(features.map((f) => f.properties.slope_class)).toEqual([5, undefined]);
+    expect(features[1].properties.unknown).toBe(true);
+  });
+
+  it('keeps every segment when the lifts core is not loaded', () => {
+    const saved = self.pwaRouteLiftsCore;
+    delete self.pwaRouteLiftsCore;
+    try {
+      const lift = { i: 1, from: 1, to: 2, point_from: 1, point_to: 5 };
+      const fc = routes({ slope: SLOPE, lift_ranges: [lift] });
+
+      expect(core.slopeSegmentCollection(fc).features).toHaveLength(4);
+    } finally {
+      self.pwaRouteLiftsCore = saved;
+    }
   });
 
   it('holds a pending share\'s segments, named by its token', () => {

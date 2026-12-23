@@ -18,6 +18,7 @@ import '../../static/js/route_markers_core.js';
 import '../../static/js/slope_classes_core.js';
 import '../../static/js/route_slope_core.js';
 import '../../static/js/route_legs_core.js';
+import '../../static/js/route_lifts_core.js';
 import '../../static/js/route_drawing_core.js';
 
 const core = self.pwaRouteDrawingCore;
@@ -331,6 +332,39 @@ describe('install', () => {
 
     expect(map.images.map((image) => image.id)).toEqual([core.START_ICON, core.END_ICON]);
     expect(map.images[0].ratio).toEqual({ pixelRatio: self.pwaRouteMarkersCore.PIXEL_RATIO });
+  });
+
+  it('adds the lift rides and draws them, when asked', () => {
+    // A recorded trip on the map: its slope classes leave a ride out, so
+    // the ride is drawn in teal over the legs at every zoom.
+    const map = recordingMap();
+    const lifted = {
+      type: 'FeatureCollection',
+      features: [{
+        ...ROUTE,
+        properties: {
+          ...ROUTE.properties,
+          lift_ranges: [{ i: 1, from: 0, to: 0, point_from: 0, point_to: 1, kind: 'gondola' }],
+        },
+      }],
+    };
+
+    const ids = core.install(map, lifted, { prefix: 'trip-route', lifts: true });
+
+    expect(ids.lifts).toBe('trip-route-lifts');
+    expect(map.sources['trip-route-lifts'].data.features.map((f) => f.properties.role))
+      .toEqual(['line', 'station', 'station']);
+    expect(map.layers.map((layer) => layer.id)).toEqual(
+      expect.arrayContaining(['trip-route-lift', 'trip-route-lift-stations']),
+    );
+  });
+
+  it('adds no lift source unless asked', () => {
+    const map = recordingMap();
+
+    core.install(map, COLLECTION, { prefix: 'trip-route' });
+
+    expect(map.sources).not.toHaveProperty('trip-route-lifts');
   });
 
   it('is free to call again on a style reload', () => {

@@ -42,6 +42,11 @@
  * line does. With no slope core loaded it carries no `colour`, and map.js
  * falls back to the route's own colour.
  *
+ * On a lift ride the line is not drawn in slope classes at all
+ * (route_legs_core.js `slopeSegmentCollection`), so neither is the cursor:
+ * given the route's lift ranges, a segment on a ride takes
+ * `pwaRouteLiftsCore.LIFT_COLOUR`, the teal of the lift line it sits on.
+ *
  * ## From z14 the cursor IS its segment (SNOW-1145)
  *
  * The point card describes one segment, 25 m of track, and from
@@ -58,9 +63,12 @@
  * Exports (frozen `self.pwaRouteCursorMapCore`):
  *
  *   sampleCount(slope)                   → N, or 0 with no usable record
- *   cursorPoint(slope, index, coords)    → Point Feature, or null; its
- *                                          `colour` is the segment's class
- *   cursorSegment(slope, index, coords)  → LineString Feature along the
+ *   cursorPoint(slope, index, coords, lifts)
+ *                                        → Point Feature, or null; its
+ *                                          `colour` is the segment's class,
+ *                                          or the lift teal on a ride
+ *   cursorSegment(slope, index, coords, lifts)
+ *                                        → LineString Feature along the
  *                                          segment's path, or null
  *   segmentMidpoints(slope, coords)      → [[lon, lat]] per segment
  *   shareMidpoints(coords, count)        → [[lon, lat]] per equal share
@@ -264,13 +272,20 @@
   }
 
   /**
-   * The hex a segment is drawn in: its slope class's, or the unknown grey.
+   * The hex a segment is drawn in: the lift teal on a ride, else its slope
+   * class's, or the unknown grey.
    *
    * @param {?Slope} slope
    * @param {number} index
+   * @param {Array<any>} [lifts] The route's lift ranges
+   *   (`pwaRouteLiftsCore.ranges`); none when omitted.
    * @returns {?string} Null when no slope core is loaded.
    */
-  function segmentColour(slope, index) {
+  function segmentColour(slope, index, lifts) {
+    const liftsCore = self.pwaRouteLiftsCore;
+    if (Array.isArray(lifts) && lifts.length && liftsCore && liftsCore.rangeAt(lifts, index)) {
+      return liftsCore.LIFT_COLOUR;
+    }
     const slopeCore = self.pwaRouteSlopeCore;
     if (!slopeCore || !Array.isArray(slopeCore.CLASSES)) return null;
     const angle = slope && Array.isArray(slope.angles) ? slope.angles[index] : null;
@@ -287,10 +302,12 @@
    * @param {?number} index
    * @param {*} [coordinates] The feature's `geometry.coordinates`, so the
    *   dot sits on the path the segment is drawn along (SNOW-1053).
+   * @param {Array<any>} [lifts] The route's lift ranges, so a dot on a
+   *   ride is in the lift's teal rather than a slope class.
    * @returns {?Feature} Null for a null index, no record, or an index
    *   outside the route.
    */
-  function cursorPoint(slope, index, coordinates) {
+  function cursorPoint(slope, index, coordinates, lifts) {
     const count = sampleCount(slope);
     if (index === null || !Number.isInteger(index) || !count) return null;
     if (index < 0 || index >= count || !slope || !slope.points) return null;
@@ -298,7 +315,7 @@
     if (!middle) return null;
     /** @type {Object<string, *>} */
     const properties = { index: index };
-    const colour = segmentColour(slope, index);
+    const colour = segmentColour(slope, index, lifts);
     if (colour) properties.colour = colour;
     return {
       type: 'Feature',
@@ -319,10 +336,11 @@
    * @param {?Slope} slope
    * @param {?number} index
    * @param {*} [coordinates] The feature's `geometry.coordinates`.
+   * @param {Array<any>} [lifts] The route's lift ranges, as `cursorPoint`.
    * @returns {?Feature} Null for a null index, no record, an index outside
    *   the route, or an end that is not a usable point.
    */
-  function cursorSegment(slope, index, coordinates) {
+  function cursorSegment(slope, index, coordinates, lifts) {
     const count = sampleCount(slope);
     if (index === null || !Number.isInteger(index) || !count) return null;
     if (index < 0 || index >= count || !slope || !slope.points) return null;
@@ -336,7 +354,7 @@
       : [[a[0], a[1]], [b[0], b[1]]];
     /** @type {Object<string, *>} */
     const properties = { index: index };
-    const colour = segmentColour(slope, index);
+    const colour = segmentColour(slope, index, lifts);
     if (colour) properties.colour = colour;
     return {
       type: 'Feature',
