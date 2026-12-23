@@ -1352,7 +1352,7 @@ class TestBulletinTerrainHelpTopic:
         assert "stops colouring whole regions" in what
 
     def test_topic_names_the_control(self, client: Client) -> None:
-        """ "Problem terrain" under Conditions, on to start with, and the region
+        """Names "Problem terrain" under Conditions, on to start with, and the region
         sheet's "Sync with map terrain" — no longer the Steep terrain panel.
         """
         content = client.get(reverse("public:help")).content.decode()
