@@ -5570,6 +5570,24 @@ MAP_INTRO_VARIANTS: tuple[dict[str, Any], ...] = (
             "example_route_url": "",
         },
     },
+    {
+        "caption": "The phone homepage (SNOW-1730) — page mode: links and Sign in",
+        "context": {
+            "static": True,
+            "mode": "page",
+            "intro_cards": [
+                {
+                    **card,
+                    "href": {
+                        "region": "/map/#CH-4115",
+                        "resort": "/map/?weather=vtPEc23P-_0",
+                        "example": "/routes/example/",
+                    }.get(card["show_me"], ""),
+                }
+                for card in _INTRO_CARDS_ALL
+            ],
+        },
+    },
 )
 
 

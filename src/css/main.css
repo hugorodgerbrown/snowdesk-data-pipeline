@@ -3824,6 +3824,7 @@ a.season-day:focus-visible {
   width: 390px;
   max-width: 100%;
   height: 780px;
+  min-height: 0;
   border-radius: var(--radius-card);
 }
 

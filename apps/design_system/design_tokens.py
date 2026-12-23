@@ -2032,8 +2032,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="First-launch intro",
         description=(
             "What Snowdesk does (SNOW-1729): a full-screen card over the map "
-            "on a greyscale mountain, with the Snowdesk mark, the headline "
-            "'Know your line, stay avi-savvy.', picture cards that swipe "
+            "on a greyscale mountain darkened at the top, with the Snowdesk "
+            "mark, the headline 'Know your line before you leave.' "
+            "(SNOW-1730), picture cards that swipe "
             "sideways (CSS scroll-snap), each a picture, a plain heading and "
             "one line, dots that follow the card in view and a full-width "
             "'Get started'. Cards with a guide carry a small 'Show me'. The "
@@ -2042,7 +2043,11 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "static/js/map_intro.js on the installed app's first open on a "
             "phone or tablet, from the '?' menu's 'Where to start' and at "
             "/map/?intro; the headings and lines are chosen by card key in "
-            "the partial. Drawn here at a phone's size."
+            "the partial. In page mode (SNOW-1730) it is the homepage below "
+            "768px: in flow, every Show me a link, Get started a link to the "
+            "map and a Sign in (or Account) pill beside the mark; "
+            "static/js/intro_carousel.js keeps the dots for both. Drawn here "
+            "at a phone's size."
         ),
         kind="components",
         partial="public/partials/_map_intro.html",

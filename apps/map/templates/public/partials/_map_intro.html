@@ -53,7 +53,7 @@ Context:
 {# light, as over the map (.map-surface-light).                        #}
 <div
     id="{% if mode == "page" %}home-intro{% else %}map-intro{% endif %}"
-    class="map-intro{% if mode == "page" %} map-intro--page map-surface-light{% elif static %} map-intro--static{% endif %}"
+    class="map-intro{% if mode == "page" %} map-intro--page map-surface-light{% endif %}{% if static %} map-intro--static{% endif %}"
     {% if mode != "page" %}role="dialog" aria-modal="true"{% endif %}
     aria-labelledby="{% if mode == "page" %}home-intro-title{% else %}map-intro-title{% endif %}"
     data-testid="{% if mode == "page" %}home-intro{% else %}map-intro{% endif %}"
