@@ -7915,14 +7915,26 @@ html[data-full-map] #map {
     border-radius: var(--radius-sm);
 }
 
+/* The dots are buttons (a mouse has no sideways scroll to move along the
+   cards): each a small pill drawn by ::before, inside a hit area a little
+   larger than it. */
 .map-intro-dots {
     display: flex;
     justify-content: center;
-    gap: 6px;
-    margin: 16px 0 20px;
+    margin: 10px 0 14px;
 }
 
 .map-intro-dot {
+    display: flex;
+    align-items: center;
+    padding: 6px 3px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.map-intro-dot::before {
+    content: '';
     width: 6px;
     height: 6px;
     border-radius: 999px;
@@ -7930,9 +7942,15 @@ html[data-full-map] #map {
     transition: width 150ms ease-out, background-color 150ms ease-out;
 }
 
-.map-intro-dot--on {
+.map-intro-dot--on::before {
     width: 18px;
     background: var(--color-card);
+}
+
+.map-intro-dot:focus-visible {
+    outline: 2px solid var(--color-card);
+    outline-offset: 0;
+    border-radius: var(--radius-pill);
 }
 
 .map-intro-foot {
@@ -7996,7 +8014,7 @@ html[data-full-map] #map {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .map-intro-dot {
+    .map-intro-dot::before {
         transition: none;
     }
 

@@ -24,8 +24,11 @@ it for the still under prefers-reduced-motion. The service worker warms the
 stills from this page's <img src> and <video poster> (static/js/sw.js,
 PAGE_IMAGE_PATTERN), never the loop, so offline the card shows its still.
 
-The carousel is CSS scroll-snap (static/css/map.css, .map-intro-cards); the
-dots are decoration that map_intro.js keeps on the snapped card.
+The carousel is CSS scroll-snap (static/css/map.css, .map-intro-cards). The
+dots are buttons, one a card, so a mouse with no sideways scroll can move
+along it: map_intro.js scrolls to a dot's card and keeps the dots (and
+aria-current) on the card snapped to. Their labels ("Card 2 of 8") are
+translated here.
 
 Context:
   intro_cards         — list of {key, image, show_me} dicts.
@@ -140,9 +143,16 @@ Context:
                 </li>
             {% endfor %}
         </ul>
-        <div class="map-intro-dots" aria-hidden="true">
+        <div class="map-intro-dots">
             {% for card in intro_cards %}
-                <span class="map-intro-dot{% if forloop.first %} map-intro-dot--on{% endif %}" data-intro-dot></span>
+                <button
+                    type="button"
+                    class="map-intro-dot{% if forloop.first %} map-intro-dot--on{% endif %}"
+                    data-intro-dot
+                    aria-label="{% blocktrans with number=forloop.counter total=intro_cards|length %}Card {{ number }} of {{ total }}{% endblocktrans %}"
+                    {% if forloop.first %}aria-current="true"{% endif %}
+                >
+                </button>
             {% endfor %}
         </div>
         <div class="map-intro-foot">

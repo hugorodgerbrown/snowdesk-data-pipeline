@@ -10952,6 +10952,13 @@
       });
     });
 
+    // SNOW-1729: the map now answers 'snowdesk:region-open'. The first-launch
+    // intro (map_intro.js) opens before this boot has got here, so its
+    // Show me waits for this mark rather than asking a map not yet
+    // listening.
+    document.documentElement.dataset.mapReady = '';
+    document.dispatchEvent(new CustomEvent('snowdesk:map-ready'));
+
     // SNOW-1625: a region asked for by id — a region row, a Today card, a
     // /map/#<region> link — is selected and framed once the map has it.
     // Only Switzerland's regions are drawn by the time the page's own boot

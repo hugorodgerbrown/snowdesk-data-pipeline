@@ -9,7 +9,11 @@
  *   - Get started, Escape and each Show me closing it, writing the seen
  *     key and sending map.intro.chosen, each Show me handing off to its
  *     guide as the old card's rows did;
- *   - the dots following the snapped card, map.intro.card sent once a card;
+ *   - the dots following the card as the list moves, and pressing one
+ *     scrolling to its card; map.intro.card sent once a card, for the card
+ *     the list comes to rest on ('scrollend', or a pause without it);
+ *   - focus moving into it on open and back on close;
+ *   - a Show me pressed before the page is ready waiting for it;
  *   - the weather loop playing, and swapped for its still under reduced
  *     motion;
  *   - the overlay registry both ways.
@@ -51,13 +55,14 @@ function buildFixture({ popular = true } = {}) {
             <a href="#example" data-intro-show-me="example">Show me</a>
           </li>
         </ul>
-        <span data-intro-dot class="map-intro-dot map-intro-dot--on"></span>
-        <span data-intro-dot class="map-intro-dot"></span>
-        <span data-intro-dot class="map-intro-dot"></span>
-        <span data-intro-dot class="map-intro-dot"></span>
+        <button type="button" data-intro-dot class="map-intro-dot map-intro-dot--on" aria-current="true"></button>
+        <button type="button" data-intro-dot class="map-intro-dot"></button>
+        <button type="button" data-intro-dot class="map-intro-dot"></button>
+        <button type="button" data-intro-dot class="map-intro-dot"></button>
         <button id="map-intro-start" type="button">Get started</button>
       </div>
     </div>
+    <button id="outside" type="button">Where to start</button>
     <script type="application/json" id="map-resort-guide-popular">${rows}</script>
   `;
 }
@@ -121,11 +126,16 @@ const emitted = (name) => window.pwaTelemetry.emit.mock.calls
   .map(([, props]) => props);
 const onDots = () => Array.from(document.querySelectorAll('[data-intro-dot]'))
   .map((dot) => dot.classList.contains('map-intro-dot--on'));
+const currentDots = () => Array.from(document.querySelectorAll('[data-intro-dot]'))
+  .map((dot) => dot.getAttribute('aria-current') === 'true');
 
 beforeEach(() => {
   localStorage.clear();
   history.replaceState(null, '', '/map/');
   document.documentElement.removeAttribute('data-map-help-mode');
+  // map.js has booted and answers 'snowdesk:region-open', unless a case
+  // says otherwise.
+  document.documentElement.dataset.mapReady = '';
   device = { standalone: false, coarse: false, reduced: false, width: 1440, height: 900 };
   sent = [];
   WATCHED.forEach((name) => document.addEventListener(name, record));
@@ -143,6 +153,9 @@ afterEach(() => {
   document.removeEventListener('snowdesk:map-help-mode-requested', enterHelpMode);
   history.replaceState(null, '', '/');
   delete window.pwaTelemetry;
+  delete document.documentElement.dataset.mapReady;
+  delete document.readyState;
+  vi.useRealTimers();
 });
 
 describe('when it opens by itself', () => {
@@ -277,6 +290,36 @@ describe('Show me', () => {
     expect(emitted('map.intro.chosen')).toEqual([{ choice: 'resort', index: 1 }]);
   });
 
+  it('bulletins pressed before map.js listens opens the region once it does', async () => {
+    delete document.documentElement.dataset.mapReady;
+    await loadModules();
+    document.querySelector('[data-intro-show-me="region"]').click();
+    expect(isShown()).toBe(false);
+    expect(sent.map((e) => e.type)).toEqual(['snowdesk:map-help-mode-requested']);
+    document.documentElement.dataset.mapReady = '';
+    document.dispatchEvent(new CustomEvent('snowdesk:map-ready'));
+    expect(sent.map((e) => e.type)).toEqual([
+      'snowdesk:map-help-mode-requested',
+      'snowdesk:region-open',
+    ]);
+    expect(sent[1].detail).toEqual({ region_id: 'CH-4115' });
+  });
+
+  it('a Show me pressed while the page still loads waits for DOMContentLoaded', async () => {
+    Object.defineProperty(document, 'readyState', { value: 'loading', configurable: true });
+    await loadModules();
+    document.querySelector('[data-intro-show-me="resort"]').click();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    document.querySelector('[data-intro-show-me="region"]').click();
+    expect(sent).toEqual([]);
+    document.dispatchEvent(new Event('DOMContentLoaded'));
+    expect(sent.map((e) => e.type)).toEqual([
+      'snowdesk:resort-guide-requested',
+      'snowdesk:map-help-mode-requested',
+      'snowdesk:region-open',
+    ]);
+  });
+
   it('routes is a link: the choice is recorded and it navigates', async () => {
     await loadModules();
     const link = document.querySelector('[data-intro-show-me="example"]');
@@ -301,16 +344,81 @@ describe('the carousel', () => {
     list.dispatchEvent(new Event('scroll'));
   }
 
-  it('moves the dots to the snapped card and reports it once', async () => {
+  it('moves the dots with the list, and reports the card it rests on once', async () => {
     device = PHONE;
     await loadModules();
     scrollTo(310);
     expect(onDots()).toEqual([false, true, false, false]);
+    expect(currentDots()).toEqual([false, true, false, false]);
+    const list = document.querySelector('[data-intro-cards]');
+    list.dispatchEvent(new Event('scrollend'));
     scrollTo(290);
+    list.dispatchEvent(new Event('scrollend'));
     expect(emitted('map.intro.card')).toEqual([
       { index: 1, key: 'bulletins' },
       { index: 2, key: 'forecasts' },
     ]);
+  });
+
+  it('reports only the card a fling ends on, not those it passes', async () => {
+    device = PHONE;
+    await loadModules();
+    scrollTo(300);
+    scrollTo(600);
+    scrollTo(920);
+    expect(onDots()).toEqual([false, false, false, true]);
+    expect(emitted('map.intro.card')).toEqual([{ index: 1, key: 'bulletins' }]);
+    document.querySelector('[data-intro-cards]').dispatchEvent(new Event('scrollend'));
+    expect(emitted('map.intro.card')).toEqual([
+      { index: 1, key: 'bulletins' },
+      { index: 4, key: 'routes' },
+    ]);
+  });
+
+  it('with no scrollend, reports the card once the list has been still a moment', async () => {
+    // A browser without scrollend (older Safari): the module reads
+    // its absence at parse time.
+    const scrollEnd = Object.getOwnPropertyDescriptor(window, 'onscrollend');
+    delete window.onscrollend;
+    vi.useFakeTimers();
+    device = PHONE;
+    try {
+      await loadModules();
+    } finally {
+      if (scrollEnd) Object.defineProperty(window, 'onscrollend', scrollEnd);
+    }
+    scrollTo(300);
+    vi.advanceTimersByTime(50);
+    scrollTo(600);
+    vi.advanceTimersByTime(100);
+    expect(emitted('map.intro.card')).toEqual([{ index: 1, key: 'bulletins' }]);
+    vi.advanceTimersByTime(100);
+    expect(emitted('map.intro.card')).toEqual([
+      { index: 1, key: 'bulletins' },
+      { index: 3, key: 'weather-map' },
+    ]);
+  });
+
+  it('a dot scrolls the list to its card', async () => {
+    device = PHONE;
+    await loadModules();
+    const list = document.querySelector('[data-intro-cards]');
+    document.querySelectorAll('[data-intro-card]').forEach((card, i) => {
+      Object.defineProperty(card, 'offsetLeft', { value: 24 + i * 300, configurable: true });
+    });
+    list.scrollTo = vi.fn();
+    document.querySelectorAll('[data-intro-dot]')[2].click();
+    expect(list.scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'smooth' });
+    expect(isShown()).toBe(true);
+  });
+
+  it('a dot jumps straight to its card under reduced motion', async () => {
+    device = { ...PHONE, reduced: true };
+    await loadModules();
+    const list = document.querySelector('[data-intro-cards]');
+    list.scrollTo = vi.fn();
+    document.querySelectorAll('[data-intro-dot]')[0].click();
+    expect(list.scrollTo).toHaveBeenCalledWith({ left: 0, behavior: 'auto' });
   });
 
   it('is on the last card once scrolled to the end', async () => {
@@ -366,6 +474,39 @@ describe('"Where to start"', () => {
       { index: 1, key: 'bulletins' },
       { index: 1, key: 'bulletins' },
     ]);
+  });
+});
+
+describe('focus', () => {
+  it('moves into the intro on open and back where it was on close', async () => {
+    await loadModules();
+    const outside = document.getElementById('outside');
+    outside.focus();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    expect(document.activeElement).toBe(document.getElementById('map-intro-start'));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(document.activeElement).toBe(outside);
+  });
+
+  it('focuses the dialog itself when it has no Get started', async () => {
+    document.getElementById('map-intro-start').remove();
+    await loadModules();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    expect(document.activeElement).toBe(intro());
+    expect(intro().getAttribute('tabindex')).toBe('-1');
+  });
+
+  it('leaves focus alone when another overlay has taken it', async () => {
+    await loadModules();
+    document.getElementById('outside').focus();
+    document.dispatchEvent(new CustomEvent('snowdesk:map-welcome-requested'));
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus();
+    window.pwaMapOverlays.register('other', { isOpen: () => false, close: () => {} });
+    window.pwaMapOverlays.opening('other');
+    expect(isShown()).toBe(false);
+    expect(document.activeElement).toBe(other);
   });
 });
 

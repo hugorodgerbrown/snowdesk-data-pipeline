@@ -8,6 +8,7 @@ picture cards, each a heading and one line, then Get started. It replaced
   - eight cards in order while the weather page is open to the reader
     (``weather_page`` flag, or staff), seven without the weather map;
   - the weather map's picture is the loop over its still;
+  - the dots are buttons, labelled "Card n of 8", the first current;
   - each Show me renders only while its guide has something to show;
   - "What's the plan?" is gone;
   - every still the map page draws fits under the service worker's
@@ -106,6 +107,18 @@ class TestIntroRenders:
         assert (
             "Add Snowdesk to your AI chat and ask about conditions and routes." in intro
         )
+
+    @override_flag("weather_page", active=True)
+    def test_the_dots_are_labelled_buttons(self) -> None:
+        """One button a card, labelled by its place, the first current."""
+        intro = _intro(_map_html())
+        dots = re.findall(r"<button[^>]*data-intro-dot[^>]*>", intro, re.DOTALL)
+        assert len(dots) == 8
+        assert all('type="button"' in dot for dot in dots)
+        labels = [re.findall(r'aria-label="([^"]*)"', dot) for dot in dots]
+        assert labels == [[f"Card {n} of 8"] for n in range(1, 9)]
+        assert ['aria-current="true"' in dot for dot in dots] == [True] + [False] * 7
+        assert 'class="map-intro-dots" aria-hidden' not in intro
 
     @override_flag("weather_page", active=False)
     def test_no_weather_card_without_the_weather_page(self) -> None:
