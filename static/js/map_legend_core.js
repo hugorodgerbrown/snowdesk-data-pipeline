@@ -64,15 +64,23 @@
     ski_tours: Object.freeze(['ski-tours-line', 'ski-tours-line-down']),
     ski_marks: Object.freeze(['ski-tours-summit']),
     rest_zones: Object.freeze(['rest-zones-fill']),
-    routes: Object.freeze(['routes-leg-climb', 'routes-leg-descent']),
-    route_line: Object.freeze(['routes-line']),
-    route_slope: Object.freeze(['routes-slope-line', 'routes-slope-unknown']),
-    route_transitions: Object.freeze(['routes-transitions']),
+    // SNOW-1731: the route keys describe the SELECTED line, a saved
+    // route's or a trip's (trip-route-*): every line at rest is drawn flat
+    // by kind, which the map's own line key names.
+    routes: Object.freeze([
+      'routes-leg-climb', 'routes-leg-descent',
+      'trip-route-leg-climb', 'trip-route-leg-descent',
+    ]),
+    route_slope: Object.freeze([
+      'routes-slope-line', 'routes-slope-unknown',
+      'trip-route-slope-line', 'trip-route-slope-unknown',
+    ]),
+    route_transitions: Object.freeze(['routes-transitions', 'trip-route-transitions']),
     // SNOW-994: a recorded route's lift rides.
     route_lifts: Object.freeze(['routes-lift']),
     // SNOW-1723: the day's elevated and high-risk stretches.
     route_risk: Object.freeze(['routes-risk']),
-    route_ends: Object.freeze(['routes-endpoints']),
+    route_ends: Object.freeze(['routes-endpoints', 'trip-route-endpoints']),
     resorts: Object.freeze(['resorts-pin']),
     favourites: Object.freeze(['favourites-pin']),
     boundary_major: Object.freeze(['major-regions-line']),
@@ -188,12 +196,11 @@
     items['tour-summit'] = marks.some((f) => props(f).kind !== 'hut');
     items['tour-hut'] = marks.some((f) => props(f).kind === 'hut');
 
-    // A route is its legs, or one flat line until it has them; from z14
-    // the line is coloured by slope, and its marks join it from z10–11.
+    // The selected line is its legs; from z14 it is coloured by slope, and
+    // its marks join it from z10–11. A line at rest is not keyed here.
     const legs = rendered(v, 'routes');
     items['route-climb'] = legs.some((f) => props(f).climbing === true);
     items['route-descent'] = legs.some((f) => props(f).climbing !== true);
-    items['route-flat'] = rendered(v, 'route_line').length > 0;
     items['route-slope'] = rendered(v, 'route_slope').length > 0;
     items['route-transition'] = rendered(v, 'route_transitions').length > 0;
     items['route-ends'] = rendered(v, 'route_ends').length > 0;
@@ -202,7 +209,7 @@
     const risk = rendered(v, 'route_risk');
     items['route-risk-elevated'] = risk.some((f) => props(f).risk === 'elevated');
     items['route-risk-high'] = risk.some((f) => props(f).risk === 'high');
-    const routeParts = ['route-climb', 'route-descent', 'route-flat', 'route-slope'];
+    const routeParts = ['route-climb', 'route-descent', 'route-slope'];
 
     // SNOW-1529: the sub-level row shows while a dotted region is in view
     // and the bulletins are drawn — ALBINA and Météo-France send none.

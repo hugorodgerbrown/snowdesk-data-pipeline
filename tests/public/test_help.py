@@ -338,6 +338,23 @@ class TestHelpPage:
         assert "nothing closes a trip" in notes
         assert "Submit" not in notes
 
+    def test_help_names_every_line_kind(self, client: Client) -> None:
+        """SNOW-1731: every line on one map, and the three headings."""
+        body = client.get(reverse("public:help")).content.decode()
+        lines = body.split('data-testid="help-map-key-lines"', 1)[1].split("</p>", 1)[0]
+        lines = " ".join(lines.split())
+        assert "recorded trip is solid green" in lines
+        assert "planned trip is dashed blue" in lines
+        assert "thin, dashed" in lines
+        panel = body.split('data-testid="help-routes-panel"', 1)[1].split("</p>", 1)[0]
+        panel = " ".join(panel.split())
+        assert "Planned, Recorded and Other" in panel
+        assert "on until you turn it off" in panel
+        routes = body.split('data-testid="help-map-key-routes"', 1)[1].split("</p>", 1)[
+            0
+        ]
+        assert "not worked out yet" not in routes
+
     def test_the_map_sends_trips_to_the_routes_topic(self, client: Client) -> None:
         """The map's help mode points its Trips row at the one topic."""
         body = client.get(reverse("public:map")).content.decode()

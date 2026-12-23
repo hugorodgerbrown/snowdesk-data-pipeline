@@ -439,3 +439,47 @@ describe('selectionPaint — one route lit, the rest dimmed (2026-11-26)', () =>
     expect(paintOf(core.selectionPaint(layers, null), 'zones-fill', 'fill-opacity')).toBe(own);
   });
 });
+
+describe('kindLineLayers — every trip line at rest (SNOW-1731)', () => {
+  const layers = core.kindLineLayers({ prefix: 't', source: 't-src', visible: true });
+  const byId = (id) => layers.find((layer) => layer.id === id);
+  const css = readFileSync('src/css/main.css', 'utf-8');
+  const token = (name) => css.match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`))[1];
+
+  it('draws a casing, then Planned, Recorded and the lift rides, from one source', () => {
+    expect(layers.map((layer) => layer.id)).toEqual(['t-casing', 't-planned', 't-recorded', 't-lift']);
+    expect(layers.every((layer) => layer.source === 't-src')).toBe(true);
+    expect(layers.every((layer) => layer.layout.visibility === 'visible')).toBe(true);
+  });
+
+  it('dashes a Planned line in blue and draws a Recorded one solid green, from the tokens', () => {
+    expect(byId('t-planned').paint['line-color']).toBe(token('line-planned'));
+    expect(byId('t-planned').paint['line-dasharray']).toBeDefined();
+    expect(byId('t-planned').filter).toEqual(
+      ['all', ['==', ['get', 'role'], 'line'], ['==', ['get', 'kind'], 'planned']],
+    );
+    expect(byId('t-recorded').paint['line-color']).toBe(token('line-recorded'));
+    expect(byId('t-recorded').paint).not.toHaveProperty('line-dasharray');
+  });
+
+  it('draws a lift ride thin and dashed, thinner than the line at every zoom', () => {
+    const lift = byId('t-lift');
+    expect(lift.paint['line-color']).toBe(token('line-lift'));
+    expect(lift.paint['line-dasharray']).toBeDefined();
+    expect(lift.filter).toEqual(['==', ['get', 'role'], 'lift']);
+    const thin = lift.paint['line-width'];
+    const line = byId('t-recorded').paint['line-width'];
+    for (let i = 4; i < thin.length; i += 2) expect(thin[i]).toBeLessThan(line[i]);
+  });
+
+  it('hides every layer when the overlay is off', () => {
+    const hidden = core.kindLineLayers({ prefix: 't', source: 't-src', visible: false });
+    expect(hidden.every((layer) => layer.layout.visibility === 'none')).toBe(true);
+  });
+
+  it('fades as a route does while another line is selected', () => {
+    const paint = core.selectionPaint(layers, {});
+    expect(paint.length).toBeGreaterThan(0);
+    expect(paint.every(([, property]) => property.endsWith('-opacity'))).toBe(true);
+  });
+});

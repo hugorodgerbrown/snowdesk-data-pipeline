@@ -1620,6 +1620,9 @@ async function cacheOverlayFeedsForDownload() {
       mapEl.dataset.favouritesEligible === 'true' ? mapEl.dataset.favouritesUrl : null,
     ],
     ['routes', mapEl.dataset.routesEligible === 'true' ? mapEl.dataset.routesUrl : null],
+    // SNOW-1731: every trip's line at rest, read back by map.js's
+    // loadTripLines. The attribute is on `#map` only for a signed-in reader.
+    ['trip_lines', mapEl.dataset.tripLinesUrl],
     // SNOW-1320: search's SAC summit rows, read back by map.js's
     // loadSummits. The attribute is on `#map` only where they are listed.
     ['ski_summits', mapEl.dataset.skiSummitsUrl],
@@ -1681,6 +1684,7 @@ const OVERLAY_FEED_PARTS = Object.freeze({
   community_reports: 'reports',
   favourites: 'places',
   routes: 'routes',
+  trip_lines: 'trips',
   ski_summits: 'tours',
 });
 

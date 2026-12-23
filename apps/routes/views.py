@@ -191,6 +191,7 @@ from apps.routes.services.ski_tours import (
 from apps.routes.services.slope_segments import build_slope_samples
 from apps.routes.services.track_render import current_render
 from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
+from apps.trips.models import Trip
 from apps.trips.services.pace import own_pace
 from apps.trips.services.trips import (
     TripLimitReached,
@@ -916,6 +917,75 @@ def route_delete(request: HttpRequest, uuid: UUID) -> HttpResponse:
     return HttpResponse("")
 
 
+def _planned_route_ids(user: Any) -> set[int]:
+    """Return the ids of the routes the reader's Planned trips were planned from.
+
+    SNOW-1731. A Planned trip draws its own line, so the route named by its
+    ``Trip.route`` is neither drawn at rest nor listed under Other: the map
+    and the list would show one line twice. A trip is Planned until it has
+    a recording (``started_at``), as ``apps.trips.views._trip_line_features``
+    says. Trips the reader joined count; the route is still the organiser's,
+    so it is in no other reader's feed. One query.
+
+    Args:
+        user: The signed-in reader.
+
+    Returns:
+        Route primary keys.
+
+    """
+    return set(
+        Trip.objects.for_user(user)
+        .filter(started_at__isnull=True, route__isnull=False)
+        .values_list("route_id", flat=True)
+    )
+
+
+# SNOW-1731: what a Planned or Recorded row in Saved → Routes reads: its
+# name, day and time, its figures (distance, ``climb`` over its render, the
+# day's length) and its bounds, which the row's press frames.
+_ROUTE_TRIP_ROW_FIELDS = (
+    "uuid",
+    "name",
+    "route_name",
+    "date",
+    "start_time",
+    "started_at",
+    "distance_m",
+    "ascent_m",
+    "descent_m",
+    "duration",
+    "bounds",
+    "points",
+    "slope_samples",
+    "track_render",
+)
+
+
+def _line_lists(user: Any) -> tuple[list[Trip], list[Trip], set[int]]:
+    """Return the reader's Planned and Recorded trips, and the planned-from routes.
+
+    SNOW-1731: Saved → Routes lists every line under Planned, Recorded and
+    Other. Planned is every trip with no recording, soonest first; Recorded
+    every trip with one (``started_at``), newest first. The third value is
+    ``_planned_route_ids``, worked out from the Planned trips already read,
+    so the whole costs one query.
+
+    Args:
+        user: The signed-in reader.
+
+    Returns:
+        ``(planned, recorded, planned_route_ids)``.
+
+    """
+    trips = list(Trip.objects.for_user(user).only(*_ROUTE_TRIP_ROW_FIELDS, "route_id"))
+    planned = [trip for trip in trips if trip.started_at is None]
+    recorded = [trip for trip in trips if trip.started_at is not None]
+    planned.sort(key=lambda trip: (trip.date, trip.start_time))
+    recorded.sort(key=lambda trip: (trip.date, trip.start_time), reverse=True)
+    return planned, recorded, {t.route_id for t in planned if t.route_id is not None}
+
+
 @require_htmx
 @require_GET
 def route_list(request: HttpRequest) -> HttpResponse:
@@ -957,6 +1027,13 @@ def route_list(request: HttpRequest) -> HttpResponse:
     Explorer — on the same terms: it widens the anonymous branch, and its
     row leads the pending block.
 
+    SNOW-1731 lists EVERY LINE: below the pending rows, the reader's trips
+    under Planned (no recording, soonest first) and Recorded (newest
+    first), then their routes under Other (``_line_lists``). A route a
+    Planned trip was planned from is that trip's line and leaves Other. An
+    empty heading is omitted, and the empty clause shows only when there
+    is no line at all.
+
     Errors:
         400 — non-HTMX request.
         403 — anonymous request holding no pending share or upload.
@@ -980,6 +1057,13 @@ def route_list(request: HttpRequest) -> HttpResponse:
         if request.user.is_authenticated
         else []
     )
+    # SNOW-1731: every line, under Planned, Recorded and Other. A route a
+    # Planned trip was planned from is that trip's line, so it leaves Other.
+    planned, recorded, planned_route_ids = (
+        _line_lists(request.user) if request.user.is_authenticated else ([], [], set())
+    )
+    routes = [route for route in routes if route.pk not in planned_route_ids]
+    any_line = bool(routes or planned or recorded)
 
     menu = _route_row_menu_context(request)
     drawing = menu["gpx_download_enabled"]
@@ -988,6 +1072,8 @@ def route_list(request: HttpRequest) -> HttpResponse:
         "routes/partials/_route_list_map.html",
         {
             "routes": routes,
+            "planned_trips": planned,
+            "recorded_trips": recorded,
             "pending_shares": pending,
             # SNOW-1542: a route carried over from the GPX Explorer, first
             # of the pending rows, and where its signed-out Save sends the
@@ -998,7 +1084,7 @@ def route_list(request: HttpRequest) -> HttpResponse:
             # asked when the clause will render, so a list with rows pays
             # no query for it.
             "example_available": (
-                not routes
+                not any_line
                 and not pending
                 and upload is None
                 and example_share() is not None
@@ -1046,7 +1132,10 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
     not change, and the legs' ``point_from``/``point_to`` index this list.
 
     Properties per feature: ``uuid``, ``name``, ``distance_m``,
-    ``ascent_m``, ``descent_m``, ``duration_s`` and ``bounds``; a copy of
+    ``ascent_m``, ``descent_m``, ``duration_s`` and ``bounds``; an owned
+    route adds ``planned`` (SNOW-1731), true while one of the reader's
+    Planned trips was planned from it, which keeps it off the map at rest
+    (the trip draws its own line); a copy of
     an SAC tour adds ``sac``, the tour's ``tour_properties`` (SNOW-1303),
     from one query for every copy.
     ``ascent_m`` and ``descent_m`` are summed over those same coordinates
@@ -1132,6 +1221,11 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
         else []
     )
 
+    # SNOW-1731: a route a Planned trip was planned from is drawn as that
+    # trip's line, so the map keeps it off the at-rest drawing.
+    planned_ids = (
+        _planned_route_ids(request.user) if request.user.is_authenticated else set()
+    )
     tours = _sac_tours_for(
         routes + [share.route for share in pending if share.route is not None]
     )
@@ -1142,11 +1236,11 @@ def routes_geojson(request: HttpRequest) -> JsonResponse:
     for route in routes:
         if newest is None or route.updated_at > newest:
             newest = route.updated_at
-        features.append(
-            _with_sac(
-                _route_feature(route, {"uuid": str(route.uuid)}), route, tours, pace
-            )
-        )
+        owned: dict[str, Any] = {
+            "uuid": str(route.uuid),
+            "planned": route.pk in planned_ids,
+        }
+        features.append(_with_sac(_route_feature(route, owned), route, tours, pace))
 
     for share in pending:
         # ``pending_shares`` only ever returns active shares, so the route

@@ -212,6 +212,9 @@ paints a literal the class restates it.
         ></span>{% trans "Advised, out of season" %}
     </div>
 {% elif key == "routes" %}
+    {# SNOW-1731: these rows describe the SELECTED line, the one route or  #}
+    {# trip whose sheet is open: every line at rest is drawn flat by kind, #}
+    {# which public/partials/_map_line_key.html names on the map.          #}
     {# The dash is named because it carries the direction for a reader who #}
     {# cannot tell the colours apart (SNOW-1017).                           #}
     <div class="map-legend-row" {% if now %}data-legend-item="route-climb"{% endif %}>
@@ -228,12 +231,6 @@ paints a literal the class restates it.
             class="map-legend-line map-legend-line--route-slope"
             aria-hidden="true"
         ></span>{% trans "By slope, close in" %}
-    </div>
-    <div class="map-legend-row" {% if now %}data-legend-item="route-flat"{% endif %}>
-        <span
-            class="map-legend-line map-legend-line--route-flat"
-            aria-hidden="true"
-        ></span>{% trans "Not yet in legs" %}
     </div>
     {# SNOW-994: a lift ride on a recorded route, shown only when one is. #}
     <div class="map-legend-row" {% if now %}data-legend-item="route-lift"{% endif %}>

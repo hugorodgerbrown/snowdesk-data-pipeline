@@ -218,6 +218,9 @@ let putOverlay;
 
 beforeAll(async () => {
   localStorage.clear();
+  // SNOW-1731: routes default ON; the user here has switched them off, so
+  // the first test can check an announcement leaves a hidden overlay alone.
+  localStorage.setItem('snowdesk.map.overlay.routes', 'false');
   buildFixture();
   Object.defineProperty(navigator, 'storage', {
     value: { estimate: async () => ({ quota: 1e10, usage: 0 }) },
@@ -268,7 +271,7 @@ afterAll(() => {
 describe('a panel announces a write, so the map re-reads its layer', () => {
   it('leaves an overlay the user has never enabled alone', async () => {
     // Asserted FIRST, before either describe below arms its overlay: routes
-    // default OFF, so at this point nothing has fetched or installed them.
+    // are stored OFF, so at this point nothing has fetched or installed them.
     // The announcement must be inert — there is no source to write to, and
     // installing one here would draw an overlay nobody asked for. The next
     // enable fetches this same URL anyway.

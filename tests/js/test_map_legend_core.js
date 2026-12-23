@@ -215,21 +215,31 @@ describe('legendState', () => {
     expect(core.legendState({ switchedOn: { boundary_micro: true } }).on.boundaries).toBe(true);
   });
 
-  it('keys a route by its legs, its flat line, its slope colours and its marks', () => {
+  it('keys the selected line by its legs, its slope colours and its marks', () => {
+    // SNOW-1731: a line at rest is drawn flat by kind and keyed on the map,
+    // so its ends alone do not bring the key up, and there is no flat row.
     const { keys, items } = core.legendState({
       routeLegsOn: true,
-      rendered: { route_line: [feature({})], route_ends: [feature({})] },
+      rendered: { route_ends: [feature({})] },
     });
-    expect(keys.routes).toBe(true);
+    expect(keys.routes).toBe(false);
     expect(items).toMatchObject({
-      'route-flat': true, 'route-climb': false, 'route-descent': false,
+      'route-climb': false, 'route-descent': false,
       'route-slope': false, 'route-transition': false, 'route-ends': true,
     });
+    expect(items).not.toHaveProperty('route-flat');
     const legs = core.legendState({
       routeLegsOn: true,
       rendered: { routes: [feature({ climbing: true })], route_slope: [feature({})] },
     }).items;
     expect(legs).toMatchObject({ 'route-climb': true, 'route-descent': false, 'route-slope': true });
+  });
+
+  it('reads the selected trip\'s line as it reads a route\'s (SNOW-1731)', () => {
+    expect(core.LAYERS.routes).toContain('trip-route-leg-climb');
+    expect(core.LAYERS.route_slope).toContain('trip-route-slope-line');
+    expect(core.LAYERS.route_ends).toContain('trip-route-endpoints');
+    expect(core.LAYERS).not.toHaveProperty('route_line');
   });
 
   it('shows the lift row only while a ride is in view (SNOW-994)', () => {

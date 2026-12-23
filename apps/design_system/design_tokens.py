@@ -80,12 +80,14 @@ from apps.design_system._component_fixtures import (
     HOME_3D_CARD_VARIANTS,
     HOURLY_CHART_VARIANTS,
     LIFT_POINT_CARD_VARIANTS,
+    LINE_SAMPLE_VARIANTS,
     MAP_3D_TEST_PANEL_VARIANTS,
     MAP_COMPASS_VARIANTS,
     MAP_HEADER_CONTROLS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
     MAP_INTRO_VARIANTS,
     MAP_LAYER_TUNING_PANEL_VARIANTS,
+    MAP_LINE_KEY_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
     MAP_SAVED_RAIL_VARIANTS,
@@ -1192,6 +1194,11 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
         tokens=(
             Token("--color-route-line", "Saved route", "#c026d3", None),
             Token("--color-route-line-casing", "Saved route (casing)", "#1a1916", None),
+            # SNOW-1731: every line at rest is one of three kinds; Other
+            # keeps the route line above.
+            Token("--color-line-planned", "Line — Planned", "#2563eb", None),
+            Token("--color-line-recorded", "Line — Recorded", "#0f8a5f", None),
+            Token("--color-line-lift", "Line — Recorded lift ride", "#78716c", None),
             Token("--color-marker-favourite", "Favourite star", "#1a73e8", None),
             # SNOW-1289: the three observation families.
             Token(
@@ -1896,6 +1903,24 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_map_compass_demo.html",
         variants=MAP_COMPASS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="map-line-key",
+        label="Map line key",
+        description=(
+            "Names the map's three kinds of line (SNOW-1731): Recorded, "
+            "solid green; Planned, dashed blue; Other, a route with no plan, "
+            "in the route colour. Each beside a sample of its look "
+            "(includes/_line_sample.html), in the words Saved → Routes heads "
+            "its lists with. Beside the (i) roundel in the map's bottom-left "
+            "stack; static/js/map.js shows it while the routes overlay draws "
+            "a line, and each item while a line of its kind is drawn. "
+            "Shown here with every kind."
+        ),
+        kind="components",
+        partial="public/partials/_map_line_key.html",
+        variants=MAP_LINE_KEY_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(
@@ -3047,6 +3072,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="trips/partials/_trip_panel_rows.html",
         variants=TRIP_PANEL_ROWS_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="line-sample",
+        label="Line sample",
+        description=(
+            "A few pixels of how the map draws a line at rest (SNOW-1731), "
+            "by kind: Planned dashed blue, Recorded solid green, Other in the "
+            "route colour. Leads each row of Saved → Routes (the shared row's "
+            "line_sample) and each item of the map's line key. Decorative: "
+            "the words beside it say the same."
+        ),
+        kind="components",
+        partial="includes/_line_sample.html",
+        variants=LINE_SAMPLE_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

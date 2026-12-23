@@ -136,10 +136,9 @@ const OVERLAY_STORAGE_KEY = {
   // SNOW-687: eligible-only, like favourites — the switch lives in the
   // routes panel and this key is only ever read/written when
   // data-routes-eligible="true" (an authenticated user; SNOW-724 retired
-  // the ``routes`` flag that used to AND with it). Defaults OFF, unlike
-  // favourites: a GPX track is
-  // visually far heavier than a pin, so the overlay is opt-in the way
-  // community_reports is.
+  // the ``routes`` flag that used to AND with it). Defaults ON since
+  // SNOW-1731 (every line on one map); it was opt-in until then, because a
+  // GPX track is visually far heavier than a pin. A stored "off" stays off.
   routes: 'snowdesk.map.overlay.routes',
   // SNOW-1185: the Boundaries section's "Show unsupported regions" row —
   // the micro regions no provider has ever rated (``covered === false`` on
@@ -275,6 +274,10 @@ const OVERLAY_LAYERS = Object.freeze({
     'routes-cursor-ring',
     'routes-cursor-point-halo',
     'routes-cursor-point',
+    // SNOW-1731: every trip's line at rest is part of the overlay too: its
+    // switch shows and hides every line.
+    'trip-lines-casing', 'trip-lines-planned', 'trip-lines-recorded',
+    'trip-lines-lift',
   ],
   // SNOW-978: one raster layer, painted on the device from class tiles —
   // in either mode, so SNOW-1073's slope layer is this entry too.

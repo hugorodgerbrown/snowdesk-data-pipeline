@@ -81,6 +81,12 @@ map_mode_core.js
 # time (ROUTE_SLOPE_MINZOOM), so it must load before the bundle.
 route_drawing_core.js
 
+# SNOW-1731: every line on one map (window.pwaMapLinesCore) — which line
+# layers draw what at rest and when one is selected, and the trip lines'
+# data. After route_drawing_core.js, whose kind layers it filters, and
+# before map.js, which reads it whenever the selection or the data changes.
+map_lines_core.js
+
 # Design rule 8 (Hugo, 4 Dec 2026): which pins and weather symbols dim
 # while one's sheet is open (window.pwaMapPointSelectionCore). Read by
 # map.js when a sheet opens or closes.

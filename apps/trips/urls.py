@@ -27,6 +27,8 @@ URL structure:
   trips/what3words/                  GET  — the address under the Plan
                                            page's pin (SNOW-1214)
   trips/<uuid>/                      GET  — the trip's own page
+  trips/lines.geojson                GET  — every trip's line at rest, for
+                                           the map (SNOW-1731)
   trips/<uuid>/route.geojson         GET  — the route, for the map (SNOW-828)
   trips/<uuid>/share/                POST — mint/rotate the link (SNOW-821)
   trips/<uuid>/share/revoke/         POST — null the token (SNOW-1596)
@@ -97,6 +99,12 @@ urlpatterns = [
         "example/",
         views.trip_example,
         name="example",
+    ),
+    # SNOW-1731: every line the reader's trips have, for the map at rest.
+    path(
+        "lines.geojson",
+        views.trip_lines_geojson,
+        name="lines_geojson",
     ),
     path(
         "partials/create/",

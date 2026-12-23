@@ -11,7 +11,10 @@
  *     ones, and says so for the open profile — and the slopes' old day goes
  *     with them;
  *   - a failed fetch leaves no marks;
- *   - Conditions off holds the day, so it takes the marks off too.
+ *   - Conditions off holds the day, so it takes the marks off too;
+ *   - a route hidden at rest (planned from, SNOW-1731) has none on the map
+ *     until its sheet is opened, but is rated all the same, so the sheet's
+ *     profile has its bands.
  *
  * The MapLibre stub is test_map_problem_terrain_bridge.js's, keeping the data
  * of every source.
@@ -376,6 +379,29 @@ describe('a saved route\'s risk marks', () => {
     await boot();
     expect(window.pwaRiskSlope).toBeUndefined();
     expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high', 'high', null]);
+  });
+
+  it('marks no route a Planned trip was planned from, which is hidden at rest (SNOW-1731)', async () => {
+    routes = JSON.parse(JSON.stringify(ROUTES));
+    routes.features[0].properties.planned = true;
+    const map = await boot();
+    expect(marks(map)).toEqual([]);
+  });
+
+  it('rates a hidden route, and marks it while its sheet is open (SNOW-1731)', async () => {
+    routes = JSON.parse(JSON.stringify(ROUTES));
+    routes.features[0].properties.planned = true;
+    const map = await boot();
+    // The profile reads the classes whether or not the map draws them.
+    expect(window.pwaRouteRisk.classesFor('r-1')).toEqual(['high', 'high', null]);
+
+    // A ?route= arrival or the trip sheet's route link opens it.
+    expect(window.pwaRouteOpener.open('r-1', { frame: false })).toBe(true);
+    expect(marks(map)).toEqual(['high']);
+
+    // Its sheet closing hides it again, marks and all.
+    document.dispatchEvent(new CustomEvent('snowdesk:route-rail-changed'));
+    expect(marks(map)).toEqual([]);
   });
 
   it('leaves none when the day cannot be fetched', async () => {

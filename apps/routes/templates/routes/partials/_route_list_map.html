@@ -1,3 +1,4 @@
+{% load i18n %}
 {% comment %}
 routes/partials/_route_list_map.html — Owner routes list, map sheet
 (SNOW-686).
@@ -23,9 +24,20 @@ when a later load fails, so every name and measurement the server wrote
 survives the trip without anything here being rebuilt in JavaScript. The
 map layer caches separately (SNOW-687), as geometry for the line.
 
+EVERY LINE, UNDER THREE HEADINGS (SNOW-1731): Planned, Recorded, Other,
+in that order, below the pending rows. Planned and Recorded are the
+reader's trips (routes/partials/_route_trip_row.html), Other their routes
+with no plan (_route.html). Each row leads with its line's sample, as the
+map draws it. A heading with no rows is omitted; the headings are the
+Trips list's own (trips/partials/_trip_section_heading.html).
+
 Context:
     routes         : list[Route] — the requesting user's own routes
-                     (Route.objects.for_user()).
+                     (Route.objects.for_user()), less those a Planned trip
+                     was planned from: listed under Other.
+    planned_trips  : list[Trip] — SNOW-1731: the reader's trips with no
+                     recording, soonest first.
+    recorded_trips : list[Trip] — their trips with one, newest first.
     pending_shares : list[RouteShare], optional — SNOW-764: shares this
                      session has followed but not claimed. Rendered above
                      the owned rows; see the note beside the loop.
@@ -59,19 +71,43 @@ Context:
         {% for share in pending_shares %}
             {% include "routes/partials/_route.html" with route=share.route pending_share=share map_focus=True %}
         {% endfor %}
-        {% for route in routes %}
-            {# map_focus: this list is read over a map, so a row's name is a #}
-            {# control that frames its track. The account variant passes    #}
-            {# nothing — see _route.html's own note.                        #}
-            {% include "routes/partials/_route.html" with route=route map_focus=True %}
-        {% endfor %}
     </ul>
+    {% if planned_trips %}
+        {% trans "Planned" as planned_heading %}
+        {% include "trips/partials/_trip_section_heading.html" with kind="planned" text=planned_heading testid="route-list-section-planned" only %}
+        <ul class="flex flex-col" data-testid="route-list-planned">
+            {% for trip in planned_trips %}
+                {% include "routes/partials/_route_trip_row.html" with trip=trip kind="planned" only %}
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if recorded_trips %}
+        {% trans "Recorded" as recorded_heading %}
+        {% include "trips/partials/_trip_section_heading.html" with kind="recorded" text=recorded_heading testid="route-list-section-recorded" only %}
+        <ul class="flex flex-col" data-testid="route-list-recorded">
+            {% for trip in recorded_trips %}
+                {% include "routes/partials/_route_trip_row.html" with trip=trip kind="recorded" only %}
+            {% endfor %}
+        </ul>
+    {% endif %}
+    {% if routes %}
+        {% trans "Other" as other_heading %}
+        {% include "trips/partials/_trip_section_heading.html" with kind="other" text=other_heading testid="route-list-section-other" only %}
+        <ul class="flex flex-col" data-testid="route-list-other">
+            {% for route in routes %}
+                {# map_focus: this list is read over a map, so a row's name is a #}
+                {# control that frames its track. The account variant passes    #}
+                {# nothing — see _route.html's own note.                        #}
+                {% include "routes/partials/_route.html" with route=route map_focus=True %}
+            {% endfor %}
+        </ul>
+    {% endif %}
     {% comment %}
         The empty clause asks about BOTH lists (SNOW-764) — see
         _route_list.html's own note for why a pending row has to silence
         it.
     {% endcomment %}
-    {% if not routes and not pending_shares and not pending_upload_route %}
+    {% if not routes and not planned_trips and not recorded_trips and not pending_shares and not pending_upload_route %}
         {# SNOW-721: the clause is shared with the other variant — it was #}
         {# duplicated verbatim in both until it was extracted.            #}
         {% include "routes/partials/_route_list_empty.html" %}

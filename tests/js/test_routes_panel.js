@@ -295,8 +295,8 @@ beforeEach(() => {
   window.pwaTelemetry = { emit: vi.fn() };
   // The map.js bridge, stubbed: routes.js reaches the overlay only through
   // this frozen shape, so the panel's whole contract with the layer is the
-  // four methods below. isEnabled defaults false to match the overlay's own
-  // default (opt-in, unlike favourites).
+  // four methods below. isEnabled answers false here, a user who switched
+  // the overlay off (it defaults ON since SNOW-1731).
   window.pwaRoutesOverlay = {
     show: vi.fn(),
     hide: vi.fn(),
@@ -690,13 +690,19 @@ describe('uploading a chosen file', () => {
       }),
     );
     const changed = vi.fn();
+    const tripsChanged = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
     btn.click();
 
     choose(gpxFile());
     await settleUpload();
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
 
     expect(sheet.textContent).toContain('Trip saved!');
+    // SNOW-1731: the trip's line is a Recorded line on the map, so map.js
+    // is told to read the trips' lines again.
+    expect(tripsChanged).toHaveBeenCalledOnce();
     expect(sheet.querySelector('[data-route-tour-notice]').textContent).toBe(
       'It is a trip on the day you skied.',
     );
@@ -704,7 +710,7 @@ describe('uploading a chosen file', () => {
     expect(slot.querySelector('a[href="/map/?trip=t-1"]')).not.toBeNull();
     expect(slot.querySelector('[data-tour-action="save"] form')).not.toBeNull();
     expect(slot.querySelector('[data-tour-action="add-to"] form')).not.toBeNull();
-    // The routes layer has nothing new: no announcement, no reveal.
+    // The routes feed has nothing new: no routes announcement, no reveal.
     expect(changed).not.toHaveBeenCalled();
     expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
     document.removeEventListener('snowdesk:routes-changed', changed);
@@ -1029,8 +1035,8 @@ describe('framing a route from its row', () => {
   });
 
   it('switches the routes overlay on first', () => {
-    // The overlay defaults OFF (opt-in, unlike favourites), so without this
-    // the common case is a flight to an empty map.
+    // A user who switched the overlay off would otherwise fly to an empty
+    // map (it defaults ON since SNOW-1731).
     renderRow('7.1,46.0,7.3,46.2').click();
 
     expect(window.pwaRoutesOverlay.show).toHaveBeenCalledOnce();
@@ -1044,6 +1050,98 @@ describe('framing a route from its row', () => {
 
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
+});
+
+describe('opening a line from its row (SNOW-1731)', () => {
+  // Every row is a line on the map now, and a press opens its sheet as a
+  // tap on the line does: a trip's through window.pwaTripOpener without
+  // moving the day, a route's through window.pwaRouteOpener, framed.
+
+  /** Put one row with `attrs` on its name into the open panel. */
+  function renderRow(attrs) {
+    btn.click();
+    sheet.querySelector('[data-routes-rows]').innerHTML = `
+      <ul><li data-row-renameable>
+        <button data-row-label data-row-focus="7.1,46.0,7.3,46.2" ${attrs}>Haute Route</button>
+      </li></ul>`;
+    return sheet.querySelector('[data-row-label]');
+  }
+
+  beforeEach(() => {
+    window.pwaMapFocus = { point: vi.fn(), bounds: vi.fn() };
+    window.pwaTripOpener = { open: vi.fn(() => Promise.resolve(true)) };
+    window.pwaRouteOpener = { open: vi.fn(() => true) };
+  });
+
+  afterEach(() => {
+    delete window.pwaMapFocus;
+    delete window.pwaTripOpener;
+    delete window.pwaRouteOpener;
+  });
+
+  it("opens a trip's sheet on its line, leaving the day, and closes the panel", () => {
+    renderRow('data-trip-open="t-1"').click();
+
+    expect(window.pwaTripOpener.open).toHaveBeenCalledWith('t-1', { moveDate: false });
+    expect(window.pwaMapFocus.bounds).not.toHaveBeenCalled();
+    expect(window.pwaRoutesOverlay.show).toHaveBeenCalledOnce();
+    expect(sheet.hidden).toBe(true);
+  });
+
+  it("opens a route's sheet, framed, and closes the panel", () => {
+    renderRow('data-route-open="r-1"').click();
+
+    expect(window.pwaRouteOpener.open).toHaveBeenCalledWith('r-1', { frame: true });
+    expect(window.pwaMapFocus.bounds).not.toHaveBeenCalled();
+    expect(sheet.hidden).toBe(true);
+  });
+
+  it("frames a trip's line when its sheet cannot be read (offline)", async () => {
+    window.pwaTripOpener.open = vi.fn(() => Promise.resolve(false));
+
+    renderRow('data-trip-open="t-1"').click();
+    await settle();
+
+    expect(window.pwaTripOpener.open).toHaveBeenCalledWith('t-1', { moveDate: false });
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
+  it("frames a trip's line when opening it throws", async () => {
+    window.pwaTripOpener.open = vi.fn(() => Promise.reject(new Error('offline')));
+
+    renderRow('data-trip-open="t-1"').click();
+    await settle();
+
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
+  it("does not frame a trip's line once its sheet opened", async () => {
+    renderRow('data-trip-open="t-1"').click();
+    await settle();
+
+    expect(window.pwaMapFocus.bounds).not.toHaveBeenCalled();
+  });
+
+  it('frames a route the map does not hold yet, as a press did before', () => {
+    window.pwaRouteOpener.open = vi.fn(() => false);
+
+    renderRow('data-route-open="r-1"').click();
+
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
+  it.each(['snowdesk:trips-changed', 'trip-line-changed'])(
+    'reads the rows again on %s, while open',
+    (name) => {
+      btn.click();
+      globalThis.htmx.ajax.mockClear();
+
+      document.dispatchEvent(new CustomEvent(name));
+
+      expect(globalThis.htmx.ajax).toHaveBeenCalledOnce();
+      expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(LIST_URL);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1250,20 +1348,30 @@ describe('a carried-over track saved as a tour (SNOW-1562)', () => {
 
   it('shows the tour card, which offers Trips, and still tells the map', () => {
     const changed = vi.fn();
+    const tripsChanged = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
 
     claimAnswering('<ul data-upload-tour="abc"><li></li></ul>' + TOUR_ACTIONS);
 
     expect(sheet.textContent).toContain('Trip saved!');
     expect(sheet.querySelector('[data-tour-actions-slot] [data-tour-action="save"]')).not.toBeNull();
     expect(changed).toHaveBeenCalled();
+    // SNOW-1731: and the new Recorded line is drawn.
+    expect(tripsChanged).toHaveBeenCalledOnce();
     document.removeEventListener('snowdesk:routes-changed', changed);
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
   });
 
   it('leaves a route\'s Save to the list', () => {
+    const tripsChanged = vi.fn();
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
+
     claimAnswering('<li id="route-abc"></li>');
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
 
     expect(sheet.textContent).not.toContain('Trip saved!');
+    expect(tripsChanged).not.toHaveBeenCalled();
   });
 });
 
@@ -1632,14 +1740,19 @@ describe("a recorded trip's card actions (SNOW-1568)", () => {
         '<div data-tour-actions><a href="/map/?trip=p-1">Open trip</a></div>',
     });
     const changed = vi.fn();
+    const tripsChanged = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
 
     submitAction('add-to');
     await settleUpload();
     document.removeEventListener('snowdesk:routes-changed', changed);
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
 
     // The upload's trip is gone, so the routes feed is read again (SNOW-1568).
     expect(changed).toHaveBeenCalled();
+    // SNOW-1731: and the trips' lines, the plan now Recorded.
+    expect(tripsChanged).toHaveBeenCalledOnce();
 
     const [, init] = globalThis.fetch.mock.calls[0];
     expect(init.body.get('source')).toBe('t-1');

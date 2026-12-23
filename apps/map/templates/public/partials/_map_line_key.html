@@ -1,0 +1,43 @@
+{% load i18n %}
+{% comment %}
+public/partials/_map_line_key.html — the key that names the map's three kinds
+of line (SNOW-1731).
+
+Every line the reader has is on the map at rest, coloured by kind
+(route_drawing_core.js `kindLineLayers`): Recorded, solid green; Planned,
+dashed blue; Other, a route with no plan, purple as routes have always been.
+This small key names the three, each beside a sample of its look
+(includes/_line_sample.html), in the words Saved → Routes heads its lists
+with.
+
+HIDDEN until map.js shows it (`syncLineKey`): with the routes overlay drawn
+and at least one line on it. Each item is shown only while a line of its
+kind is drawn, so a reader with routes alone sees "Other" and nothing else.
+
+It sits in the map's bottom-left stack, beside the legend's (i) roundel
+(public/partials/_map_embed.html), and is informational only: it takes no
+taps (map.css `.map-line-key`).
+
+Context:
+    shown : bool, optional — render it visible. The component library
+            passes it; on /map/ map.js decides.
+{% endcomment %}
+<div
+    id="map-line-key"
+    class="map-line-key flex items-center gap-2.5 rounded-pill bg-glass px-2.5 py-1 text-caption text-text-1"
+    data-testid="map-line-key"
+    {% if not shown %}hidden{% endif %}
+>
+    <span class="flex items-center gap-1" data-line-key-item="recorded">
+        {% include "includes/_line_sample.html" with kind="recorded" only %}
+        {% trans "Recorded" %}
+    </span>
+    <span class="flex items-center gap-1" data-line-key-item="planned">
+        {% include "includes/_line_sample.html" with kind="planned" only %}
+        {% trans "Planned" %}
+    </span>
+    <span class="flex items-center gap-1" data-line-key-item="other">
+        {% include "includes/_line_sample.html" with kind="other" only %}
+        {% trans "Other" %}
+    </span>
+</div>

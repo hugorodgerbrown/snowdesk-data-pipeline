@@ -2814,6 +2814,20 @@ TRIP_PANEL_ROWS_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Line sample and the map's line key (SNOW-1731) ------------------------------
+# Every line on the map at rest is Planned, Recorded or Other; the sample
+# draws a few pixels of each look, and the key names the three.
+LINE_SAMPLE_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Planned — dashed blue", "context": {"kind": "planned"}},
+    {"caption": "Recorded — solid green", "context": {"kind": "recorded"}},
+    {"caption": "Other — a route with no plan", "context": {"kind": "other"}},
+)
+
+MAP_LINE_KEY_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Every kind on the map", "context": {"shown": True}},
+)
+
+
 # Trip section heading ---------------------------------------------------------
 # SNOW-1568: the Trips list's two headings, by when, in the eyebrow's colour.
 TRIP_SECTION_HEADING_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -3935,6 +3949,17 @@ UGC_PANEL_GROUP_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 UGC_PANEL_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        # SNOW-1731: Saved → Routes leads every row with its line's look.
+        "caption": "Row led by its line's sample (Saved → Routes)",
+        "context": {
+            "label": "Dawn patrol",
+            "meta": "Wed 30 Dec · 07:30 · 3.4km · 840m ↑",
+            "line_sample": "planned",
+            "focus_target": "7.231800,46.089100,7.290300,46.120400",
+            "focus_label": "Open Dawn patrol",
+        },
+    },
     {
         # Every variant here takes the downloads panel's actions template,
         # which is the only one that renders without a model instance in

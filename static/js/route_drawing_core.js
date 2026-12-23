@@ -62,6 +62,9 @@
  *   ensureMarkerImages(map)    — registers the start dot and finish flag
  *   styleTextFont(style)       — a font stack the style declares
  *   install(map, collection, options) — sources and every layer
+ *   PLANNED_LINE_COLOUR, RECORDED_LINE_COLOUR, LIFT_RIDE_COLOUR
+ *                              — a trip's line at rest, by kind (SNOW-1731)
+ *   kindLineLayers(options)    — the trip lines' layers, at rest
  *   SELECTION_FADE             — how strongly an unselected route shows
  *   SELECTION_PAINT            — the opacity properties a dimmed layer
  *                                scales, by layer type
@@ -109,6 +112,15 @@
 
   /** Mirrors `--color-route-line-casing`. */
   const ROUTE_CASING_COLOUR = '#1a1916';
+
+  /** A Planned trip's line at rest (SNOW-1731), mirroring `--color-line-planned`. */
+  const PLANNED_LINE_COLOUR = '#2563eb';
+
+  /** A Recorded trip's line at rest, mirroring `--color-line-recorded`. */
+  const RECORDED_LINE_COLOUR = '#0f8a5f';
+
+  /** A Recorded trip's lift rides at rest, mirroring `--color-line-lift`. */
+  const LIFT_RIDE_COLOUR = '#78716c';
 
   /** The open SAC tour's halo (SNOW-1354), mirroring `--color-card`. */
   const HALO_COLOUR = '#ffffff';
@@ -530,6 +542,78 @@
   }
 
   /**
+   * A trip's line at rest, by kind (SNOW-1731), in paint order, bottom
+   * first: a casing under both kinds, the Planned line dashed blue, the
+   * Recorded line solid green, then a Recorded day's lift rides, thin and
+   * dashed. Only the map page draws these, from `/trips/lines.geojson`
+   * (map_lines_core.js); the trip page and the meeting picker draw one
+   * trip's own line with `lineLayers`.
+   *
+   * The widths are the flat route line's, so the three kinds read as one
+   * family; the dash on Planned, like the climb's, is in line-widths.
+   *
+   * @param {{prefix: string, source: string, visible?: boolean}} options
+   * @returns {Array<Object<string, any>>}
+   */
+  function kindLineLayers(options) {
+    const p = options.prefix;
+    const source = options.source;
+    /** @type {LayerOptions} */
+    const visibility = { prefix: p, sources: sourceIds(p), visible: options.visible };
+    const width = ['interpolate', ['linear'], ['zoom'], 6, 1.5, 12, 4, 16, 7];
+    const line = ['==', ['get', 'role'], 'line'];
+    return [
+      {
+        id: p + '-casing',
+        type: 'line',
+        source: source,
+        filter: line,
+        layout: layoutFor(visibility, { 'line-cap': 'round', 'line-join': 'round' }),
+        paint: {
+          'line-color': ROUTE_CASING_COLOUR,
+          'line-opacity': 0.55,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3, 12, 7, 16, 11],
+        },
+      },
+      {
+        id: p + '-planned',
+        type: 'line',
+        source: source,
+        filter: ['all', line, ['==', ['get', 'kind'], 'planned']],
+        layout: layoutFor(visibility, { 'line-cap': 'butt', 'line-join': 'round' }),
+        paint: {
+          'line-color': PLANNED_LINE_COLOUR,
+          'line-width': width,
+          'line-dasharray': [2, 1.5],
+        },
+      },
+      {
+        id: p + '-recorded',
+        type: 'line',
+        source: source,
+        filter: ['all', line, ['==', ['get', 'kind'], 'recorded']],
+        layout: layoutFor(visibility, { 'line-cap': 'round', 'line-join': 'round' }),
+        paint: {
+          'line-color': RECORDED_LINE_COLOUR,
+          'line-width': width,
+        },
+      },
+      {
+        id: p + '-lift',
+        type: 'line',
+        source: source,
+        filter: ['==', ['get', 'role'], 'lift'],
+        layout: layoutFor(visibility, { 'line-cap': 'butt', 'line-join': 'round' }),
+        paint: {
+          'line-color': LIFT_RIDE_COLOUR,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 12, 1.5, 16, 2.5],
+          'line-dasharray': [2, 2],
+        },
+      },
+    ];
+  }
+
+  /**
    * The route's marker layers, in paint order, bottom first.
    *
    * A circle at each transition in the colour of the leg it OPENS, its
@@ -819,6 +903,10 @@
     ensureMarkerImages: ensureMarkerImages,
     styleTextFont: styleTextFont,
     install: install,
+    PLANNED_LINE_COLOUR: PLANNED_LINE_COLOUR,
+    RECORDED_LINE_COLOUR: RECORDED_LINE_COLOUR,
+    LIFT_RIDE_COLOUR: LIFT_RIDE_COLOUR,
+    kindLineLayers: kindLineLayers,
     SELECTION_FADE: SELECTION_FADE,
     SELECTION_PAINT: SELECTION_PAINT,
     selectionPaint: selectionPaint,

@@ -16,7 +16,7 @@
  * -------------
  * One row per resource: ``{ key, geojson, cached_at, principal }``, keyed by
  * ``resource`` (``'favourites'``, ``'community_reports'``, ``'weather'``,
- * ``'routes'`` or, since SNOW-1320, ``'ski_summits'`` — search's SAC summit
+ * ``'routes'``, ``'trip_lines'`` (SNOW-1731) or, since SNOW-1320, ``'ski_summits'`` — search's SAC summit
  * list, which is not GeoJSON but rides in the same ``geojson`` field). Expiry is a caller concern, not enforced here — favourites
  * and routes never expire (both are the user's own stored data, changed only
  * by the user); community reports apply the existing 48h age-opacity horizon
@@ -52,7 +52,9 @@
   // a different account's session on a shared browser.
   // ``community_reports`` is public and is intentionally absent, so it
   // round-trips across sign-in/sign-out.
-  const PRINCIPAL_SCOPED = new Set(['favourites', 'routes']);
+  // SNOW-1731: and ``trip_lines``, every line of the reader's trips — where
+  // they went, or are going, which is theirs as much as a route is.
+  const PRINCIPAL_SCOPED = new Set(['favourites', 'routes', 'trip_lines']);
 
   /**
    * True when ``window.pwaDb`` is present and the app is not in the

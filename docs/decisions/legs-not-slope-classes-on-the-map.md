@@ -2,7 +2,7 @@
 name: legs-not-slope-classes-on-the-map
 description: route_drawing_core.js, route_legs_core.js, ROUTE_SLOPE_MINZOOM — a route is its legs, slope classes from z14, on the map and both trip maps
 status: current
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-23
 ---
 
 # A saved route on the map is drawn as its legs, not in slope classes
@@ -222,18 +222,32 @@ none. **A class per segment is allowed; a route total is not**: no metres,
 share or score of elevated or high ground is shown or computed (Hugo,
 21 Dec 2026).
 
+**2026-12-23 (SNOW-1731): legs, slope classes, lifts and ends on the
+selected line only.** Every line the reader has is on the map now, and a
+line at rest is one flat stroke in its kind's colour: Recorded green,
+Planned dashed blue, Other the route colour. Everything this record
+describes (the legs, the slope classes from z14, the numbered
+transitions, the lift rides and stations, the start and finish) draws on
+the selected line alone, the one whose sheet is open. A route with legs
+is drawn flat at rest like one without. The risk band is unchanged, on
+every route drawn. Why, and the rest of the change:
+[every-line-is-on-the-map.md](every-line-is-on-the-map.md).
+
 ## Consequences
 
-- `routes-line` and `routes-line-casing` exclude any route that
-  carries `legs` while `route_legs_core.js` is loaded. The legs carry
-  their own casing, so a dimmed leg is not framed at full strength.
+- `routes-line` and `routes-line-casing` exclude the selected route when
+  it carries `legs` while `route_legs_core.js` is loaded, and draw every
+  other route at rest (SNOW-1731; `routeFilters` in `map_lines_core.js`).
+  The legs carry their own casing, so a dimmed leg is not framed at full
+  strength.
 - An overlay payload cached before SNOW-1017 carries `legs` without
   point indices. The `routes` source is handed a copy with `legs`
   removed from any route whose legs cannot all be sliced
   (`withDrawableLegs`), so such a route falls back to the flat line. The
   cached payload itself is untouched, because the rail reads its legs
   from it.
-- The legend's route key has the two leg rows. The steepness bands and
+- The legend's route key has the two leg rows, and keys the selected
+  line (SNOW-1731 took out its "Not yet in legs" row). The steepness bands and
   "Not surveyed" rows are gone, and SNOW-1019 took out the passage,
   fall-line and crux rows with the marks.
 - HISTORICAL: the dimming followed `window.pwaRouteRail.cursor()`,

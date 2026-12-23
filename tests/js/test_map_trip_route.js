@@ -23,10 +23,14 @@
  * (`snowdesk:scrub-to` with `trip_date`, silently), a day before the data
  * included; the first trip records the day before it, which losing the
  * trip restores — its panel closing, or another route taking it — but not
- * the Add observation round trip, nor a day picked while it is open. The
- * viewer's own saved route is selected in the routes overlay in place of
- * the trip's line, waiting for the overlay's load when it is not cached,
- * and stays drawn on close. A route tapped on the map moves no day.
+ * the Add observation round trip, nor a day picked while it is open. A
+ * route tapped on the map moves no day.
+ *
+ * SNOW-1731: every trip's line is on the map at rest (`trip-lines-*`).
+ * A tap on one opens the trip's sheet without moving the day or the
+ * camera, and its line at rest gives way to the drawn layers until the
+ * sheet closes. The trip's own line is always the one selected: the
+ * viewer's saved route no longer takes its place.
  *
  * Booting map.js in jsdom follows tests/js/test_map_route_leg_layers.js's
  * pattern — see its header.
@@ -71,6 +75,19 @@ const TRIP_FC = {
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [7.0, 46.0] },
       properties: { kind: 'meeting' },
+    },
+  ],
+};
+
+/** The trip lines endpoint's answer: one planned line (SNOW-1731). */
+const LINE_TRIP = '44444444-4444-4444-8444-444444444444';
+const TRIP_LINES_FC = {
+  type: 'FeatureCollection',
+  features: [
+    {
+      type: 'Feature',
+      geometry: { type: 'MultiLineString', coordinates: [[[7.0, 46.0], [7.0, 46.01]]] },
+      properties: { trip_uuid: LINE_TRIP, kind: 'planned', role: 'line' },
     },
   ],
 };
@@ -124,8 +141,14 @@ function stubMapLibre() {
       const layer = layers.get(id);
       if (layer) (layer.layout ||= {})[prop] = value;
     },
-    setPaintProperty: () => {},
-    setFilter: () => {},
+    setPaintProperty: (id, prop, value) => {
+      const layer = layers.get(id);
+      if (layer) (layer.paint ||= {})[prop] = value;
+    },
+    setFilter: (id, filter) => {
+      const layer = layers.get(id);
+      if (layer) layer.filter = filter;
+    },
     setFeatureState: () => {},
     removeFeatureState: () => {},
     setStyle: () => {},
@@ -210,10 +233,16 @@ beforeAll(async () => {
          data-resorts-geojson-url="/api/resorts.geojson"
          data-community-reports-url="/api/community-reports.geojson"
          data-trip-route-url-template="/trips/__UUID__/route.geojson"
+         data-trip-lines-url="/trips/lines.geojson"
          data-routes-url="/api/routes.geojson"
          data-routes-eligible="true"
          data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
+    <div id="map-line-key" hidden>
+      <span data-line-key-item="recorded" hidden>Recorded</span>
+      <span data-line-key-item="planned" hidden>Planned</span>
+      <span data-line-key-item="other" hidden>Other</span>
+    </div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>
       <input id="search-input">
@@ -230,7 +259,9 @@ beforeAll(async () => {
     vi.fn((url) => Promise.resolve({
       ok: true,
       json: () => Promise.resolve(
-        String(url).includes('/trips/')
+        String(url).includes('/trips/lines.geojson')
+          ? TRIP_LINES_FC
+          : String(url).includes('/trips/')
           ? TRIP_FC
           : String(url).includes('/api/routes.geojson') ? routesAnswer : EMPTY_FC,
       ),
@@ -295,8 +326,14 @@ describe('the trip an arrival draws', () => {
     expect(document.getElementById('trip-arrival-banner')).toBeNull();
   });
 
-  it('stays out of the routes overlay', () => {
-    expect([...layers.keys()].some((id) => id.startsWith('routes-'))).toBe(false);
+  it('stays out of the routes overlay, under its own ids', () => {
+    // Routes are ON by default since SNOW-1731, so `routes-*` layers exist;
+    // none of them draws from the trip's sources.
+    const tripDrawn = [...layers.values()].filter(
+      (def) => typeof def.source === 'string' && def.source.startsWith('trip-route'),
+    );
+    expect(tripDrawn.length).toBeGreaterThan(0);
+    expect(tripDrawn.every((def) => def.id.startsWith('trip-route-'))).toBe(true);
   });
 
   it('keeps the meeting point in a source of its own', () => {
@@ -371,6 +408,7 @@ describe('an edited tour (SNOW-1562)', () => {
       },
     };
 
+    fetch.mockClear();
     document.dispatchEvent(new CustomEvent('snowdesk:route-edited', { detail: { feature: edited } }));
 
     const drawn = sources.get('trip-route').data.features;
@@ -378,6 +416,9 @@ describe('an edited tour (SNOW-1562)', () => {
     expect(sources.get('trip-meeting').data.features).toHaveLength(1);
     expect(layers.has('trip-route-meeting')).toBe(true);
     expect(rail.last().feature.properties.name).toBe('Saturday tour, cut');
+    // SNOW-1731: the line at rest, shown again on close, is read afresh,
+    // so the untrimmed line does not come back.
+    expect(fetch).toHaveBeenCalledWith('/trips/lines.geojson', { credentials: 'same-origin' });
   });
 });
 
@@ -612,8 +653,8 @@ describe("the trip's day (SNOW-1579)", () => {
   });
 });
 
-describe('a trip with a saved route (SNOW-1579)', () => {
-  it('waits for the routes overlay it switches on, then selects the route', async () => {
+describe('a trip planned from a saved route (SNOW-1731)', () => {
+  it("draws the trip's own line, not the route saved from it", async () => {
     routesAnswer = ROUTES_FC;
     history.replaceState(null, '', '/map/');
     rail.reset();
@@ -621,38 +662,116 @@ describe('a trip with a saved route (SNOW-1579)', () => {
 
     await openTrip(TRIP_A, tripWith({ saved_route_uuid: SAVED }));
 
-    // The overlay was off and is loading: nothing is selected yet, and no
-    // trip line is drawn in its place.
-    expect(fetch).toHaveBeenCalledWith('/api/routes.geojson');
-    expect(sources.has('routes')).toBe(true);
-    expect(rail.last()).toBeNull();
-    expect(sources.has('trip-route')).toBe(false);
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(rail.last().feature.properties).not.toHaveProperty('uuid');
+    expect(sources.has('trip-route')).toBe(true);
     expect(scrubs).toEqual([{ date: '2026-03-13', silent: true }]);
-
-    for (const handler of mapStub.handlers.sourcedata || []) handler({ sourceId: 'routes' });
-    await settle();
-
-    expect(rail.last().feature.properties.uuid).toBe(SAVED);
-    expect(sources.has('trip-route')).toBe(false);
   });
 
-  it('selects a cached route at once, and leaves it drawn on close', async () => {
+  it('takes only its own line off on close, leaving the routes overlay drawn', async () => {
     window.pwaRouteRail.close();
     await settle();
-    rail.reset();
-    scrubs.length = 0;
 
-    await openTrip(TRIP_B, tripWith({ name: 'B', saved_route_uuid: SAVED }));
-
-    expect(rail.last().feature.properties.uuid).toBe(SAVED);
     expect(sources.has('trip-route')).toBe(false);
-
-    window.pwaRouteRail.close();
-    await settle();
-
     expect(sources.has('routes')).toBe(true);
     expect(layers.has('routes-line')).toBe(true);
     expect(scrubs.at(-1)).toEqual({ date: '2026-11-28', clear: true });
+  });
+});
+
+describe('a tap on a trip line at rest (SNOW-1731)', () => {
+  it('is drawn from the trip lines feed, in the routes overlay', () => {
+    expect(sources.get('trip-lines').data.features.map((f) => f.properties.trip_uuid))
+      .toEqual([LINE_TRIP]);
+    for (const id of ['trip-lines-planned', 'trip-lines-recorded', 'trip-lines-lift']) {
+      expect(layers.has(id)).toBe(true);
+    }
+  });
+
+  it('shows the key, keying only the kinds drawn', () => {
+    const key = document.getElementById('map-line-key');
+    const item = (kind) => key.querySelector(`[data-line-key-item="${kind}"]`);
+    expect(key.hidden).toBe(false);
+    expect(item('planned').hidden).toBe(false);
+    expect(item('recorded').hidden).toBe(true);
+  });
+
+  it("opens the trip's sheet without moving the day or the camera", async () => {
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    rail.reset();
+    scrubs.length = 0;
+    mapStub.fitBounds.mockClear();
+    fetch.mockClear();
+
+    tapLayer('trip-lines-planned', { trip_uuid: LINE_TRIP, kind: 'planned', role: 'line' });
+    await settle();
+
+    expect(fetch).toHaveBeenCalledWith(
+      `/trips/${LINE_TRIP}/route.geojson`, { credentials: 'same-origin' },
+    );
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(scrubs).toEqual([]);
+    expect(mapStub.fitBounds).not.toHaveBeenCalled();
+  });
+
+  it("frames the line when the trip's sheet cannot be read (offline)", async () => {
+    rail.reset();
+    mapStub.fitBounds.mockClear();
+    fetch.mockImplementationOnce(() => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) }));
+
+    tapLayer('trip-lines-planned', { trip_uuid: LINE_TRIP, kind: 'planned', role: 'line' });
+    await settle();
+
+    expect(rail.last()).toBeNull();
+    expect(mapStub.fitBounds).toHaveBeenCalledTimes(1);
+    expect(mapStub.fitBounds.mock.calls[0][0]).toEqual([[7.0, 46.0], [7.0, 46.01]]);
+  });
+
+  it('a press on its Routes row frames the line and fades every other line', async () => {
+    // The tap above left its sheet open; start from nothing selected.
+    window.pwaRouteRail.close();
+    await settle();
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    rail.reset();
+    scrubs.length = 0;
+    mapStub.fitBounds.mockClear();
+    const opacity = (id) => (layers.get(id).paint || {})['line-opacity'];
+    const casing = opacity('trip-lines-casing');
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: true, json: () => Promise.resolve(tripWith({ trip_uuid: LINE_TRIP })),
+    }));
+
+    // routes.js handleLineOpen: no date move, framed.
+    await window.pwaTripOpener.open(LINE_TRIP, { moveDate: false });
+    await settle();
+
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(scrubs).toEqual([]);
+    expect(mapStub.fitBounds).toHaveBeenCalledTimes(1);
+    expect(mapStub.fitBounds.mock.calls[0][0]).toEqual([[7.0, 46.0], [7.0, 46.01]]);
+    // Design rule 8: its kind dims, its own line at rest gives way to its
+    // drawn layers.
+    expect(opacity('trip-lines-planned')).toBe(0.3);
+    expect(opacity('trip-lines-casing')).toBeCloseTo(casing * 0.3);
+    expect(JSON.stringify(layers.get('trip-lines-planned').filter)).toContain(LINE_TRIP);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(opacity('trip-lines-planned')).toBeUndefined();
+    expect(opacity('trip-lines-casing')).toBe(casing);
+  });
+
+  it('hides its line at rest while the sheet is open, and restores it on close', async () => {
+    // The stub's route answer carries no trip_uuid; open one that does.
+    await openTrip(LINE_TRIP, tripWith({ trip_uuid: LINE_TRIP }));
+    expect(JSON.stringify(layers.get('trip-lines-planned').filter)).toContain(LINE_TRIP);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(JSON.stringify(layers.get('trip-lines-planned').filter || null))
+      .not.toContain(LINE_TRIP);
   });
 });
 

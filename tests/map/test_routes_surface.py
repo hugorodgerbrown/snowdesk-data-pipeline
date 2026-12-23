@@ -149,6 +149,54 @@ class TestRoutesSurfaceRenders:
 
 
 @pytest.mark.django_db
+class TestEveryLineOnTheMap:
+    """SNOW-1731: the trips feed and the key that names the three kinds."""
+
+    def _map_tag(self, body: str) -> str:
+        """Return the ``#map`` element's opening tag."""
+        tag = re.search(r'<div[^>]*\bid="map"[^>]*>', body, re.S)
+        assert tag is not None
+        return tag.group(0)
+
+    def test_a_signed_in_reader_gets_the_trip_lines_url(self, client: Client) -> None:
+        """map.js reads every trip's line from it, beside the routes feed."""
+        client.force_login(UserFactory.create())
+
+        tag = self._map_tag(_home(client))
+
+        assert 'data-trip-lines-url="/trips/lines.geojson"' in tag
+
+    def test_a_signed_out_visitor_gets_none(self, client: Client) -> None:
+        """A visitor has no trips, and the feed would answer 403."""
+        assert "data-trip-lines-url=" not in self._map_tag(_home(client))
+
+    def test_the_key_names_the_three_kinds_hidden_until_drawn(
+        self, client: Client
+    ) -> None:
+        """Recorded, Planned and Other, each beside its line's sample."""
+        client.force_login(UserFactory.create())
+
+        body = _home(client)
+
+        key = re.search(r'<div[^>]*id="map-line-key".*?</div>', body, re.S)
+        assert key is not None
+        markup = key.group(0)
+        assert re.search(r'id="map-line-key"[^>]*\bhidden\b', markup, re.S)
+        for kind, word in (
+            ("recorded", "Recorded"),
+            ("planned", "Planned"),
+            ("other", "Other"),
+        ):
+            assert f'data-line-key-item="{kind}"' in markup
+            assert f'data-line-sample="{kind}"' in markup
+            assert word in markup
+
+    def test_a_visitor_with_no_lines_gets_no_key(self, client: Client) -> None:
+        """Nothing to draw, nothing to key."""
+        assert 'id="map-line-key"' not in _home(client)
+
+
+@pytest.mark.django_db
 class TestPendingUploadEligibility:
     """SNOW-1542: a route carried over from the explorer makes the map eligible."""
 
