@@ -26,9 +26,8 @@ The claim:
 
 claim_pending_upload with the tour writer (SNOW-1562):
   a track with times writes one tour and no Route, and drops the entry; an
-    untimed one is still a Route; a Save refused at the trips cap's locked
-    re-check leaves the entry in the stored row; two overlapping Saves
-    write one tour.
+    untimed one is still a Route; a Save whose tour write fails leaves the
+    entry in the stored row; two overlapping Saves write one tour.
 
 A trip's shared track (SNOW-1572):
   Save to Snowdesk's untimed track, claimed with the tour writer, writes an
@@ -57,7 +56,6 @@ from apps.routes.services.pending_uploads import (
     PENDING_UPLOAD_SESSION_KEY,
     NoPendingUpload,
     claim_pending_upload,
-    claim_pending_upload_with,
     draft_pending_route,
     drop_pending_upload,
     pending_upload,
@@ -66,7 +64,7 @@ from apps.routes.services.pending_uploads import (
 from apps.routes.services.routes import RouteLimitReached
 from apps.trips.models import Trip
 from apps.trips.services.track_shares import untimed_track
-from apps.trips.services.trips import TripLimitReached, create_tour
+from apps.trips.services.trips import create_tour
 from tests.factories import RouteFactory, TripFactory, UserFactory
 from tests.trips.recordings import verbier_trip
 
@@ -342,52 +340,6 @@ class TestClaim:
         assert pending_upload(SessionStore(session_key=stored.session_key)) is not None
 
 
-@pytest.mark.django_db
-class TestClaimWith:
-    """SNOW-1568: claim_pending_upload_with runs its caller's write, once."""
-
-    def test_runs_the_write_and_drops_the_entry(self) -> None:
-        """The write's answer comes back; the entry is gone."""
-        session = _reloaded_with_entry()
-        upload = pending_upload(session)
-        assert upload is not None
-
-        assert claim_pending_upload_with(session, upload, lambda: "written") == (
-            "written"
-        )
-        assert pending_upload(session) is None
-
-    def test_an_overlapping_claim_is_refused(self) -> None:
-        """A second tab holding the same entry writes nothing."""
-        session = _reloaded_with_entry()
-        other = SessionStore(session_key=session.session_key)
-        upload = pending_upload(session)
-        stale = pending_upload(other)
-        assert upload is not None and stale is not None
-        claim_pending_upload_with(session, upload, lambda: None)
-        session.save()
-        writes: list[int] = []
-
-        with pytest.raises(NoPendingUpload):
-            claim_pending_upload_with(other, stale, lambda: writes.append(1))
-
-        assert writes == []
-
-    def test_a_failed_write_keeps_the_entry(self) -> None:
-        """The take rolls back with the write."""
-        session = _reloaded_with_entry()
-        upload = pending_upload(session)
-        assert upload is not None
-
-        def fail() -> None:
-            raise RuntimeError("boom")
-
-        with pytest.raises(RuntimeError):
-            claim_pending_upload_with(session, upload, fail)
-
-        assert pending_upload(SessionStore(session_key=session.session_key))
-
-
 def _reloaded_with_entry() -> SessionStore:
     """Return a stored session holding one pending upload with times."""
     session = SessionStore()
@@ -431,9 +383,8 @@ class TestClaimAsATour:
         assert isinstance(saved, Route)
         assert not Trip.objects.exists()
 
-    def test_a_refused_save_keeps_the_stored_entry(self, settings: Any) -> None:
-        """At the trips cap the take is rolled back with the tour."""
-        settings.TRIPS_MAX_PER_USER = 1
+    def test_a_failed_save_keeps_the_stored_entry(self) -> None:
+        """A tour write that fails rolls the take back with it."""
         user = UserFactory.create()
         TripFactory.create(created_by=user, route=None)
         stored = SessionStore()
@@ -441,14 +392,14 @@ class TestClaimAsATour:
         stored.save()
         session = SessionStore(session_key=stored.session_key)
 
-        # Past the unlocked check, so the locked re-check inside the
-        # transaction (the same count, called second) is what refuses it.
+        # After the take, inside the same transaction, so its rollback is
+        # what puts the entry back.
         with (
             patch(
-                "apps.trips.services.trips._assert_under_cap",
-                side_effect=[None, TripLimitReached("at the cap")],
+                "apps.trips.services.trips.TripParticipant.objects.create",
+                side_effect=RuntimeError("boom"),
             ),
-            pytest.raises(TripLimitReached),
+            pytest.raises(RuntimeError),
         ):
             claim_pending_upload(user, session, save_tour=create_tour)
 

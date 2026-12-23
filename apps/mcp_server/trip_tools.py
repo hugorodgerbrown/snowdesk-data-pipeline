@@ -1097,7 +1097,7 @@ def create_trip(
         once written, and ``summary``.
 
     Raises:
-        ToolError: An unknown option, the trip or route cap reached.
+        ToolError: An unknown option, or the route cap reached.
 
     """
     option = _resolve_option(actor, option_id)
@@ -1144,30 +1144,19 @@ def create_trip(
             "summary": f"Ready to create: {sentence}.{extra} Say yes to create it.",
         }
 
-    if Trip.objects.filter(created_by=actor).count() >= settings.TRIPS_MAX_PER_USER:
-        raise ToolError(
-            f"You already organise {settings.TRIPS_MAX_PER_USER} trips, the most "
-            "an account can. Delete one on Snowdesk first."
-        )
     if route is None:
         # Only a tour the skier has not saved leaves no route to plan from.
         route = _save_tour(actor, cast("SkiTour", option))
-    try:
-        trip = trip_service.create_trip(
-            actor,
-            route_uuid=route.uuid,
-            date=day,
-            start_time=start_time,
-            name=name,
-            description=description,
-            latitude=meeting_at[0],
-            longitude=meeting_at[1],
-        )
-    except trip_service.TripLimitReached as exc:
-        raise ToolError(
-            f"You already organise {settings.TRIPS_MAX_PER_USER} trips, the most "
-            "an account can. Delete one on Snowdesk first."
-        ) from exc
+    trip = trip_service.create_trip(
+        actor,
+        route_uuid=route.uuid,
+        date=day,
+        start_time=start_time,
+        name=name,
+        description=description,
+        latitude=meeting_at[0],
+        longitude=meeting_at[1],
+    )
     url = _trip_url(trip)
     logger.info(
         "mcp create_trip: user=%s trip=%s route=%s", actor.pk, trip.uuid, route.uuid

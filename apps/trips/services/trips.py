@@ -24,12 +24,12 @@ trip could not sweep the location the other still uses (it could, via
 PROTECT — but the two trips would also be editing each other's meeting
 point, which is the real defect).
 
-The per-user cap is ``settings.TRIPS_MAX_PER_USER``, enforced by the pair
-below.
+A user may organise any number of trips (SNOW-1737): there is no trips
+cap. See ``docs/decisions/a-trip-is-a-day-a-route-is-a-line.md``.
 
 **A recorded trip** (SNOW-1562). ``create_tour`` makes one from an
-uploaded GPX with times: no Route is written, the trips cap is the one
-that counts, and the recording — every point's ``t``, the timing record,
+uploaded GPX with times: no Route is written, so the routes cap does not
+apply, and the recording — every point's ``t``, the timing record,
 the two ends and the file's provenance — lands on the trip itself. The day
 and the meeting time are the recording's start in Europe/Zurich
 wall-clock, and it has happened (``has_happened``). ``write_tour`` is the
@@ -75,8 +75,6 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q
 from django.utils import timezone
@@ -86,11 +84,6 @@ from apps.locations.services.orphans import delete_location_if_orphaned
 from apps.observations.models import FieldObservation
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
-from apps.routes.services.pending_uploads import (
-    NoPendingUpload,
-    claim_pending_upload_with,
-    pending_upload,
-)
 from apps.routes.services.track_render import stamped_fields
 from apps.suunto.models import SuuntoImportedWorkout
 from apps.trips.models import TrackShare, Trip, TripParticipant
@@ -107,7 +100,6 @@ if TYPE_CHECKING:
     import datetime
 
     from django.contrib.auth.models import User
-    from django.contrib.sessions.backends.base import SessionBase
 
     from apps.routes.services.gpx import ParsedRoute
     from apps.routes.services.track_render import Tracked
@@ -217,81 +209,6 @@ def _planned_estimate(route: "Tracked") -> dict[str, timedelta | None]:
     }
 
 
-class TripLimitReached(Exception):
-    """Raised when a user has reached ``settings.TRIPS_MAX_PER_USER``."""
-
-
-# ---------------------------------------------------------------------------
-# The cap
-# ---------------------------------------------------------------------------
-#
-# A deliberate SIBLING of ``apps.routes.services.routes._assert_under_cap`` /
-# ``_locked_cap_recheck`` rather than a call into them. Those two are
-# hard-coded to ``Route.objects.for_user`` and
-# ``settings.ROUTES_MAX_PER_USER``, so they cannot enforce a trips cap; what
-# is shared is the IDIOM (SNOW-465's ``create_favourite`` is the original),
-# and the idiom is four lines. Generalising it would mean a helper taking a
-# queryset, a setting name and an exception class — three parameters to
-# avoid eight lines, in ``apps/core/`` where neither caller lives. If a
-# fourth caller appears, that is the moment; three is not yet it.
-#
-# The routes pair IS reused verbatim by ``apps/trips/services/routes.py``,
-# where the cap genuinely is the routes cap.
-
-
-def _assert_under_cap(user: "User") -> None:
-    """Raise ``TripLimitReached`` when the user is already at the cap.
-
-    The cheap, unlocked check: racy on its own, and not the enforcement —
-    it is the early exit that keeps the snapshot copy and the Location
-    mint from happening for a row that cannot be stored.
-
-    Counted over trips the user ORGANISED, not trips they are on: joining
-    a friend's trip is not a thing this account should be rationed for,
-    and a cap that counted joins would let one prolific organiser exhaust
-    everybody else's.
-
-    Args:
-        user: The user about to gain a trip.
-
-    Raises:
-        TripLimitReached: When the user already organises
-            ``settings.TRIPS_MAX_PER_USER`` trips.
-
-    """
-    if Trip.objects.filter(created_by=user).count() >= settings.TRIPS_MAX_PER_USER:
-        raise TripLimitReached(
-            f"User {user.pk} has reached the {settings.TRIPS_MAX_PER_USER}-trip limit."
-        )
-
-
-def _locked_cap_recheck(user: "User") -> None:
-    """Lock the user row, then re-check the cap. Call inside ``atomic()``.
-
-    Locking first is what makes the cap hold under concurrency. A bare
-    ``count()`` takes no lock, so under PostgreSQL READ COMMITTED two
-    requests could both read below the cap and both insert.
-    ``select_for_update()`` makes the second transaction block until the
-    first commits, so its count reflects the first insert. On SQLite
-    (tests) ``FOR UPDATE`` is a silent no-op, which is why this is argued
-    rather than demonstrated.
-
-    The lock is on the USER row: the thing being serialised is "how many
-    trips does this user organise", and there is no row to lock for a trip
-    that does not exist yet.
-
-    Args:
-        user: The user about to gain a trip.
-
-    Raises:
-        TripLimitReached: When the user already organises
-            ``settings.TRIPS_MAX_PER_USER`` trips.
-
-    """
-    get_user_model().objects.select_for_update().get(pk=user.pk)
-    _assert_under_cap(user)
-
-
 # ---------------------------------------------------------------------------
 # Create
 # ---------------------------------------------------------------------------
@@ -361,11 +278,9 @@ def create_trip(
     into a 404 rather than a 403, so a probing request cannot tell "not
     yours" from "doesn't exist".
 
-    The cap is checked twice — an unlocked early exit, then a locked
-    re-check inside the transaction. The snapshot copy, the meeting
-    point's ``Location`` and the organiser's own participant row are all
-    written inside that one transaction, so a failed re-check cannot leave
-    an orphaned Location behind.
+    The meeting point's ``Location``, the trip and the organiser's own
+    participant row are all written inside one transaction, so a failure
+    cannot leave an orphaned Location behind.
 
     Args:
         user: The authenticated organiser.
@@ -388,14 +303,10 @@ def create_trip(
             ``user``.
         Trip.DoesNotExist: When no trip with that uuid is one ``user`` is
             on.
-        TripLimitReached: When the user already organises
-            ``settings.TRIPS_MAX_PER_USER`` trips.
         ValueError: When the meeting point can be neither given nor
             derived — see ``_meeting_coordinates``.
 
     """
-    _assert_under_cap(user)
-
     source: Route | Trip
     if tour_uuid is not None:
         source = Trip.objects.for_user(user).get(uuid=tour_uuid)
@@ -425,7 +336,6 @@ def create_trip(
     )
 
     with transaction.atomic():
-        _locked_cap_recheck(user)
         # No name and no kind: naming a place is a curation act, and this
         # point is one trip's meeting spot rather than a place on the map.
         # ``elevation_m`` is left null — it is resolved out of band, and a
@@ -477,8 +387,8 @@ _TOUR_ZONE = ZoneInfo("Europe/Zurich")
 def recording_day(started_at: "datetime.datetime") -> "datetime.date":
     """Return the day a recording was made, in Europe/Zurich (SNOW-1568).
 
-    The date ``write_tour`` gives the trip, for a caller that has no trip:
-    the at-cap upload looking for same-day trips to add itself to.
+    The date ``write_tour`` gives the trip, for a caller that has a
+    recording and needs its day: ``attach_recording`` checking its target.
 
     Args:
         started_at: The recording's start, aware.
@@ -496,15 +406,14 @@ def write_tour(
     *,
     name: str,
     crossed_regions: list[str] | None,
-    lock_cap: bool = True,
     inside_transaction: Callable[[], None] | None = None,
     after_create: Callable[[Trip], None] | None = None,
 ) -> Trip:
     """Write one tour, its meeting point and its organiser's row (SNOW-1562).
 
     The one write ``create_tour`` and ``make_tours`` share. One transaction
-    holds the cap's re-check, the meeting point's ``Location``, the trip
-    and the participant row, so a failure in any leaves none of them.
+    holds the meeting point's ``Location``, the trip and the participant
+    row, so a failure in any leaves none of them.
 
     Args:
         user: The organiser.
@@ -517,11 +426,8 @@ def write_tour(
         name: The tour's label.
         crossed_regions: The regions the track crosses, resolved by the
             caller outside the transaction.
-        lock_cap: Re-check the trips cap under the user row's lock. A
-            conversion of an existing route passes False: it is not new
-            data, and is tallied instead.
-        inside_transaction: Called inside the transaction, after the cap's
-            re-check and before any row is written, so what it does commits
+        inside_transaction: Called inside the transaction, before any row
+            is written, so what it does commits
             or rolls back with the tour. A pending upload's Save takes its
             session entry here; raising stops the write.
         after_create: Called inside the transaction with the saved tour,
@@ -532,9 +438,6 @@ def write_tour(
     Returns:
         The tour.
 
-    Raises:
-        TripLimitReached: When ``lock_cap`` and the user is at the cap.
-
     """
     started_at = fields["started_at"]
     finished_at = fields["finished_at"]
@@ -544,8 +447,6 @@ def write_tour(
         float(fields["points"][0][0]),
     )
     with transaction.atomic():
-        if lock_cap:
-            _locked_cap_recheck(user)
         if inside_transaction is not None:
             inside_transaction()
         meeting_point = Location.objects.create(
@@ -583,8 +484,8 @@ def create_tour(
 ) -> Trip:
     """Make a tour from an uploaded GPX with times (SNOW-1562).
 
-    No Route is written: the trips cap is checked, never the routes cap,
-    and the recording lands on the trip. The terrain walk and the lift
+    No Route is written, so the routes cap does not apply, and the
+    recording lands on the trip. The terrain walk and the lift
     naming are queued after the commit, as an upload's are.
 
     Args:
@@ -595,8 +496,8 @@ def create_tour(
             never after the file or the name inside it.
         inside_transaction: Passed to ``write_tour``: run inside its
             transaction, before the tour is written. The GPX Explorer's
-            pending upload takes its session entry here, so a Save refused
-            at the cap leaves the entry in place.
+            pending upload takes its session entry here, so a Save that
+            fails leaves the entry in place.
         after_create: Passed to ``write_tour``: run inside its transaction
             with the saved tour (SNOW-1652). A Suunto import links its
             ledger row to the tour here.
@@ -605,14 +506,11 @@ def create_tour(
         The tour.
 
     Raises:
-        TripLimitReached: When the user already organises
-            ``settings.TRIPS_MAX_PER_USER`` trips.
         ValueError: When the file carries no times.
 
     """
     if parsed.started_at is None or not parsed.points:
         raise ValueError("A tour needs a recording with times.")
-    _assert_under_cap(user)
     # Outside the transaction, as an upload's is: no geometry walk holds a lock.
     crossed = resolve_track_regions(strip_time(parsed.points))
     # SNOW-1568: "Verbier · Fri 13 Mar", on the day write_tour gives it.
@@ -1163,68 +1061,6 @@ def attach_recording(user: "User", source: Trip, target: Trip) -> Trip:
         source.uuid,
         target.uuid,
     )
-    _queue_recording_work(target)
-    return target
-
-
-def attach_pending_recording(
-    user: "User", session: "SessionBase", target: Trip
-) -> Trip:
-    """Write the session's stashed upload onto a same-day trip (SNOW-1568).
-
-    Add to on the trips-limit card: at the cap the upload made no trip, so
-    the parsed file waits in the session (``stash_pending_upload``). It is
-    written onto ``target`` with the same copy ``attach_recording`` makes,
-    and the stash is cleared in the same transaction. The trips count never
-    grows.
-
-    Args:
-        user: The organiser of ``target``.
-        session: The request's session.
-        target: The trip the recording joins.
-
-    Returns:
-        ``target``, re-read.
-
-    Raises:
-        Trip.DoesNotExist: When ``user`` does not organise ``target``.
-        RecordingTargetRefused: When ``target`` is on another day or
-            already has a recording.
-        apps.routes.services.pending_uploads.NoPendingUpload: When the
-            session holds no live upload with times.
-
-    """
-    upload = pending_upload(session)
-    started = upload.parsed.started_at if upload is not None else None
-    if upload is None or started is None:
-        raise NoPendingUpload("No pending upload with times in this session.")
-    parsed = upload.parsed
-    finished = parsed.finished_at
-    _assert_target(user, target, recording_day(started))
-    # Outside the transaction, as an upload's is: no geometry walk holds a lock.
-    crossed = resolve_track_regions(strip_time(parsed.points))
-    fields: dict[str, Any] = {
-        "points": parsed.points,
-        "bounds": parsed.bounds,
-        "distance_m": parsed.distance_m,
-        "ascent_m": parsed.ascent_m,
-        "descent_m": parsed.descent_m,
-        "point_count": parsed.point_count,
-        "source_point_count": parsed.source_point_count,
-        "timing": parsed.timing,
-        "started_at": started,
-        "finished_at": finished,
-        "duration": (
-            finished - started if started is not None and finished is not None else None
-        ),
-        "gpx_element": parsed.element.upper(),
-        "gpx_creator": parsed.creator,
-        "crossed_regions": crossed,
-        "slope_samples": None,
-    }
-    claim_pending_upload_with(session, upload, lambda: _write_recording(target, fields))
-    target.refresh_from_db()
-    logger.info("Pending recording added: user=%s target=%s", user.pk, target.uuid)
     _queue_recording_work(target)
     return target
 

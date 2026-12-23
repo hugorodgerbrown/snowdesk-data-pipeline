@@ -22,7 +22,8 @@ The three fragments (trips:create / trips:edit / trips:delete):
   create writes a trip and answers HX-Redirect to the LIST, carrying the
     new trip's uuid (SNOW-834);
   create re-renders the form at 400 for an invalid submission;
-  create answers 409 at the cap;
+  create has no cap: a user already organising 25 trips plans another,
+    and plans again from one of them (SNOW-1737);
   edit and delete are organiser-scoped and 404 otherwise.
 
 The meeting point (SNOW-840):
@@ -767,16 +768,29 @@ class TestTripCreate:
         )
         assert response.status_code == 404
 
-    @override_settings(TRIPS_MAX_PER_USER=0)
-    def test_the_cap_answers_409_not_429(self, client: Client) -> None:
-        """A cap is a permanent failure until a trip is deleted."""
+    def test_a_user_with_25_trips_plans_another(self, client: Client) -> None:
+        """SNOW-1737: there is no cap; the 26th trip is made."""
         route = RouteFactory.create()
+        TripFactory.create_batch(25, created_by=route.user)
         client.force_login(route.user)
         response = client.post(
             reverse("trips:create"), _valid_post(str(route.uuid)), **_HTMX
         )
-        assert response.status_code == 409
-        assert 'data-testid="trip-limit"' in response.content.decode()
+        assert response.status_code == 200
+        assert "HX-Redirect" in response
+        assert Trip.objects.filter(created_by=route.user).count() == 26
+
+    def test_a_user_with_25_trips_plans_one_again(self, client: Client) -> None:
+        """SNOW-1737: Plan again from one of 25 trips makes a 26th."""
+        user = UserFactory.create()
+        TripFactory.create_batch(24, created_by=user)
+        source = TripFactory.create(created_by=user, tour=True)
+        client.force_login(user)
+        payload = {**_valid_post(), "tour": str(source.uuid)}
+        response = client.post(reverse("trips:create"), payload, **_HTMX)
+        assert response.status_code == 200
+        assert "HX-Redirect" in response
+        assert Trip.objects.filter(created_by=user).count() == 26
 
 
 @pytest.mark.django_db

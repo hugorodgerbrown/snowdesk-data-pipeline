@@ -1535,20 +1535,9 @@ ROUTE_UPLOAD_PENDING_MAX_AGE_S = config(
 # ---------------------------------------------------------------------------
 # Trips (SNOW-819)
 # ---------------------------------------------------------------------------
-# Maximum number of Trip rows a single user may ORGANISE at once, enforced by
-# apps.trips.services.trips.create_trip (via _assert_under_cap and the locked
-# re-check beside it). Trips the user has merely JOINED are not counted: a cap
-# that counted joins would let one prolific organiser exhaust everybody else's.
+# SNOW-1737 removed TRIPS_MAX_PER_USER: a user may organise any number of
+# trips. See docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
 #
-# 25 matches ROUTES_MAX_PER_USER above, and for the same reason — a trip is
-# planned from a route, so a user cannot have materially more standing trips
-# than they have routes to plan them from. It bounds a scripted client rather
-# than rationing a legitimate one; a person who plans one trip a week through
-# a season never meets it, because a past trip is still a row and 25 is more
-# than most people organise in a lifetime of touring.
-
-TRIPS_MAX_PER_USER = config("TRIPS_MAX_PER_USER", default=25, cast=int)
-
 # SNOW-821 — trip sharing. SNOW-1584 removed TRIP_SHARE_MAX_AGE_DAYS: a trip's
 # link now lasts until the end of the day after the trip (or 24 hours from a
 # share made on the day or later), a fixed rule in

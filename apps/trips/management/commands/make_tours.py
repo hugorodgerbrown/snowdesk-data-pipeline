@@ -23,11 +23,6 @@ queued, as an upload's are.
 row and the route's deletion commit together or not at all, so a failure
 leaves the route where it was and a later run takes it again.
 
-**The cap is tallied, not enforced.** A converted route is not new data,
-and refusing it would leave the owner's recording stranded on a Route. An
-owner whose organised trips then exceed ``TRIPS_MAX_PER_USER`` counts once
-in ``over_cap_owners``; they cannot add another trip until they delete one.
-
 **Skipped**, and left as it is:
 
 - a route behind a share that can still be claimed (the welcome card's
@@ -56,7 +51,6 @@ import logging
 from argparse import ArgumentParser
 from typing import Any
 
-from django.conf import settings
 from django.core.management.base import CommandError
 from django.db import transaction
 
@@ -107,7 +101,6 @@ def convert_route(route: Route) -> Trip:
             fields,
             name=recording_label(route),
             crossed_regions=route.crossed_regions,
-            lock_cap=False,
         )
         route.delete()
     # After the commit, as create_tour's are; each is a no-op when the
@@ -167,7 +160,6 @@ class Command(RegisteredCommand):
         self,
         route: Route,
         shared: set[int],
-        organised: dict[int, int],
         *,
         commit: bool,
         verbosity: int,
@@ -177,7 +169,6 @@ class Command(RegisteredCommand):
         Args:
             route: The candidate.
             shared: The pks of routes behind a live share.
-            organised: Owner pk to trips organised, updated in place.
             commit: Write, or only count.
             verbosity: Django's ``--verbosity``; the skip reason prints at 1+.
 
@@ -190,17 +181,12 @@ class Command(RegisteredCommand):
             if verbosity >= 1:
                 self.stdout.write(f"  skipped: {reason}")
             return "skipped"
-        if route.user_id not in organised:
-            organised[route.user_id] = Trip.objects.filter(
-                created_by_id=route.user_id
-            ).count()
         if commit:
             try:
                 convert_route(route)
             except Exception:  # noqa: BLE001 — one route's failure must not stop the run; it is counted and the run exits non-zero
                 logger.exception("make_tours: route pk=%s failed", route.pk)
                 return "failed"
-        organised[route.user_id] += 1
         return "converted"
 
     def handle(self, *args: Any, **options: Any) -> None:
@@ -245,8 +231,6 @@ class Command(RegisteredCommand):
             )
         )
 
-        # Owner pk -> trips organised once the run is done. Keys only.
-        organised: dict[int, int] = {}
         outcomes = {"converted": 0, "skipped": 0, "failed": 0}
         # Rule 7 exempt (AGENTS.md, management command design): inline, not
         # through enqueue_each. It makes no outside call, the estate is a
@@ -258,9 +242,7 @@ class Command(RegisteredCommand):
             verbosity=verbosity,
             describe=lambda row: f"{row.user_id} {row.name or row.source_filename}",
         ):
-            outcome = self._take(
-                route, shared, organised, commit=commit, verbosity=verbosity
-            )
+            outcome = self._take(route, shared, commit=commit, verbosity=verbosity)
             outcomes[outcome] += 1
         converted, skipped, failed = (
             outcomes["converted"],
@@ -268,19 +250,13 @@ class Command(RegisteredCommand):
             outcomes["failed"],
         )
 
-        over_cap = sum(
-            1 for count in organised.values() if count > settings.TRIPS_MAX_PER_USER
-        )
         self.tally("converted", converted)
         self.tally("skipped", skipped)
-        self.tally("over_cap_owners", over_cap)
         self.tally("failed", failed)
         logger.info(
-            "make_tours finished: converted=%d skipped=%d over_cap_owners=%d "
-            "failed=%d commit=%s",
+            "make_tours finished: converted=%d skipped=%d failed=%d commit=%s",
             converted,
             skipped,
-            over_cap,
             failed,
             commit,
         )
@@ -288,8 +264,7 @@ class Command(RegisteredCommand):
             verb = "converted" if commit else "would be converted"
             self.stdout.write(
                 self.style.SUCCESS(
-                    f"Done. {converted} route(s) {verb}, {skipped} skipped, "
-                    f"{over_cap} owner(s) over the trips cap."
+                    f"Done. {converted} route(s) {verb}, {skipped} skipped."
                 )
             )
         if failed:

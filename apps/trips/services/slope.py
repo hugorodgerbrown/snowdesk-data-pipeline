@@ -254,7 +254,7 @@ def enqueue_trip_slope_sampling(trip: Trip) -> None:
     ``enqueue_route_slope_sampling`` states at length: under
     ``ImmediateBackend`` — dev, test AND staging — ``.enqueue()`` runs the
     worker INLINE, so an enqueue inside ``create_trip``'s ``atomic()``
-    block would hold the cap's row lock for a tile-origin round trip per
+    block would hold its transaction open for a tile-origin round trip per
     terrain tile the track crosses.
 
     A NO-OP WHEN THE SNAPSHOT ALREADY CARRIES A RECORD, which is the

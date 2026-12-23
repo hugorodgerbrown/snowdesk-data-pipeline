@@ -254,17 +254,17 @@ class TestComponentLibraryPanel:
         assert "img/home/conditions-desktop.jpg" in body
         assert "Interactive map · SLF bulletins · Valais (CH-4) · 1 Dec" in body
 
-    def test_the_add_to_panel_shows_a_source_and_a_pending_button(
+    def test_the_add_to_panel_shows_a_source_button(
         self, htmx_staff_client: Client
     ) -> None:
-        """SNOW-1568: the result card's and the trips-limit card's Add to."""
+        """SNOW-1568: the result card's Add to; SNOW-1737 took the pending one."""
         response = htmx_staff_client.get(_panel_url("trip-add-to"))
 
         assert response.status_code == 200
         body = response.content.decode()
         assert 'data-tour-action="add-to"' in body
         assert 'name="source"' in body
-        assert 'name="pending" value="1"' in body
+        assert 'name="pending"' not in body
         assert "Mont Fort · Fri 13 Nov" in " ".join(body.split())
 
     def test_the_slope_panel_carries_the_marks_as_well_as_the_bands(

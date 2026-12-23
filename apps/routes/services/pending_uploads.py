@@ -21,11 +21,9 @@ Four concerns, in the order an entry travels through them:
 - ``draft_pending_route`` — the entry as an UNSAVED Route, so the map layer
   and the panel row are built by the code that builds a saved one.
 - ``claim_pending_upload`` — the Save: one Route on the account, then the
-  entry is dropped. ``claim_pending_upload_with`` (SNOW-1568) takes it for
-  a write its caller names: Add to at the trips cap. A track with times is
-  a tour since SNOW-1562, so its Save writes a tour through the writer
-  the caller passes (``apps.trips.services.trips.create_tour``) under the
-  trips cap alone, and no Route.
+  entry is dropped. A track with times is a tour since SNOW-1562, so its
+  Save writes a tour through the writer the caller passes
+  (``apps.trips.services.trips.create_tour``), and no Route.
 
 **Why the session, and why only the parsed track.** It is the pending-share
 precedent (``shares.py``;
@@ -389,10 +387,9 @@ def claim_pending_upload(
     upload with ``started_at`` set is written by it instead, and the routes
     cap is never asked. ``save_tour`` is called as ``create_tour`` is —
     ``(user, parsed, source_filename=…, inside_transaction=…)`` — and takes
-    the entry inside its own transaction, after the trips cap's locked
-    re-check, so a Save refused at that cap leaves the entry as the route
-    path does. Passed in, because this package does not reach into
-    ``apps.trips``.
+    the entry inside its own transaction, so a Save that fails leaves the
+    entry as the route path does. Passed in, because this package does not
+    reach into ``apps.trips``.
 
     Args:
         user: The authenticated user saving it.
@@ -408,8 +405,6 @@ def claim_pending_upload(
             an overlapping Save has already taken it.
         apps.routes.services.routes.RouteLimitReached: When ``user`` is
             already at ``settings.ROUTES_MAX_PER_USER``.
-        apps.trips.services.trips.TripLimitReached: Raised by ``save_tour``
-            for a timed upload when ``user`` is at the trips cap.
 
     """
     upload = pending_upload(session)
@@ -430,39 +425,6 @@ def claim_pending_upload(
     drop_pending_upload(session)
     logger.info("Pending upload saved: user=%s uuid=%s", user.pk, route.uuid)
     return route
-
-
-def claim_pending_upload_with[T](
-    session: "SessionBase", upload: PendingUpload, write: Callable[[], T]
-) -> T:
-    """Take the pending upload and run ``write`` in one transaction (SNOW-1568).
-
-    Add to at the trips cap: the stashed recording is written onto a trip
-    the caller names, and taken from the session in the same transaction,
-    so two overlapping taps write it once and a failed write leaves it in
-    place. ``write`` is passed in, because this package does not reach
-    into ``apps.trips``.
-
-    Args:
-        session: The request's session.
-        upload: The live entry, as ``pending_upload`` read it.
-        write: The write, called inside the transaction after the take.
-
-    Returns:
-        What ``write`` returned.
-
-    Raises:
-        NoPendingUpload: When an overlapping claim took the entry first.
-
-    """
-    with transaction.atomic():
-        if not _take_stored_entry(session, upload.entry_id):
-            drop_pending_upload(session)
-            raise NoPendingUpload("The pending upload was already saved.")
-        result = write()
-    drop_pending_upload(session)
-    logger.info("Pending upload written by its caller")
-    return result
 
 
 def _claim_as_tour(

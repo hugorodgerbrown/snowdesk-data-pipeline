@@ -16,8 +16,9 @@ import_suunto_workout:
     together, and a retry then imports it;
   an expired token is refreshed first; a refused one removes the
     connection; an outage opens the breaker and raises;
-  the trips cap, the switch off, the flag off and an open breaker import
-    nothing; a FIT with no track is claimed with no trip.
+  the switch off, the flag off and an open breaker import nothing; a FIT
+    with no track is claimed with no trip; a reader already organising 25
+    trips still gets the workout (SNOW-1737).
 
 SNOW-1670, "Import old trips":
   older_workouts keeps snow sports only, pages past 50, reads a 365-day
@@ -25,8 +26,9 @@ SNOW-1670, "Import old trips":
     first whatever Suunto's order, and marks a ledger row with a trip as
     in Snowdesk and one whose trip was deleted as not;
   a chosen import comes in with the switch off and before import_since,
-    still respects the flag, a live ledger row and the trips cap, and a
-    deleted-trip key comes in again with the unique key holding;
+    still respects the flag and a live ledger row, comes in for a reader
+    already organising 25 trips (SNOW-1737), and a deleted-trip key comes
+    in again with the unique key holding;
   _connection_to_import passes a null-trip row only when chosen;
   queue_chosen runs one thread inline and enqueues each key otherwise.
 
@@ -57,7 +59,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.db import IntegrityError
-from django.test import override_settings
 from django.utils import timezone
 from waffle.testutils import override_flag
 
@@ -251,14 +252,18 @@ class TestImport:
         assert not Trip.objects.filter(created_by=connection.user).exists()
         assert not SuuntoImportedWorkout.objects.exists()
 
-    def test_the_trips_cap_imports_nothing(
+    def test_25_trips_already_still_imports(
         self, client: MagicMock, connection: SuuntoConnection
     ) -> None:
-        TripFactory.create(created_by=connection.user)
-        with override_settings(TRIPS_MAX_PER_USER=1):
-            assert import_suunto_workout.call(connection.pk, "wk-1") is None
-        assert Trip.objects.filter(created_by=connection.user).count() == 1
-        assert not SuuntoImportedWorkout.objects.exists()
+        """SNOW-1737: there is no trips cap; the 26th trip comes in."""
+        TripFactory.create_batch(25, created_by=connection.user)
+
+        uuid = import_suunto_workout.call(connection.pk, "wk-1")
+
+        assert uuid is not None
+        assert Trip.objects.filter(created_by=connection.user).count() == 26
+        row = SuuntoImportedWorkout.objects.get(workout_key="wk-1")
+        assert str(row.trip.uuid) == uuid  # type: ignore[union-attr]
 
     def test_a_workout_before_import_since_is_not_imported(
         self, client: MagicMock, connection: SuuntoConnection
@@ -645,15 +650,18 @@ class TestChosenImport:
         assert import_suunto_workout.call(connection.pk, "wk-1", chosen=True) is None
         client.export_fit.assert_not_called()
 
-    def test_the_trips_cap_imports_nothing(
+    def test_25_trips_already_still_imports(
         self, client: MagicMock, connection: SuuntoConnection
     ) -> None:
-        TripFactory.create(created_by=connection.user)
-        with override_settings(TRIPS_MAX_PER_USER=1):
-            assert (
-                import_suunto_workout.call(connection.pk, "wk-1", chosen=True) is None
-            )
-        assert not SuuntoImportedWorkout.objects.exists()
+        """SNOW-1737: a chosen older workout comes in past the old cap too."""
+        TripFactory.create_batch(25, created_by=connection.user)
+
+        uuid = import_suunto_workout.call(connection.pk, "wk-old", chosen=True)
+
+        assert uuid is not None
+        assert Trip.objects.filter(created_by=connection.user).count() == 26
+        row = SuuntoImportedWorkout.objects.get(workout_key="wk-old")
+        assert str(row.trip.uuid) == uuid  # type: ignore[union-attr]
 
     def test_a_deleted_trip_comes_in_again_and_the_key_holds(
         self, client: MagicMock, connection: SuuntoConnection

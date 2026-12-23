@@ -12,8 +12,8 @@ times into a tour and deletes the route:
   - a rerun converts nothing;
   - a route behind a live share, and one with no finish time, are
     skipped and kept;
-  - an owner pushed over the trips cap is converted anyway and tallied
-    once in ``over_cap_owners``;
+  - an owner already organising 25 trips is converted like any other,
+    and there is no over-cap tally (SNOW-1737);
   - a route whose write fails stays, the others convert, and the run
     exits non-zero;
   - every tally lands on the run's register row, zeros included.
@@ -29,7 +29,6 @@ from unittest.mock import patch
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import override_settings
 
 from apps.core.models import CommandRun
 from apps.routes.models import Route
@@ -85,7 +84,6 @@ class TestPreview:
         assert _counts() == {
             "converted": 1,
             "skipped": 0,
-            "over_cap_owners": 0,
             "failed": 0,
         }
 
@@ -181,33 +179,19 @@ class TestSkipped:
         assert _counts()["skipped"] == 1
 
 
-class TestTheCap:
-    """The trips cap is tallied, not enforced."""
+class TestNoCap:
+    """SNOW-1737: trips have no cap, so nothing is tallied against one."""
 
-    @override_settings(TRIPS_MAX_PER_USER=2)
-    def test_an_owner_over_the_cap_is_converted_and_counted_once(self) -> None:
+    def test_an_owner_with_25_trips_is_converted(self) -> None:
         owner = UserFactory.create()
-        TripFactory.create(created_by=owner, route=None)
+        TripFactory.create_batch(25, created_by=owner, route=None)
         RouteFactory.create(user=owner)
         RouteFactory.create(user=owner)
-        RouteFactory.create()
 
         _run("--commit")
 
-        assert Trip.objects.filter(created_by=owner).count() == 3
-        assert _counts()["over_cap_owners"] == 1
-        assert _counts()["converted"] == 3
-
-    @override_settings(TRIPS_MAX_PER_USER=2)
-    def test_the_preview_counts_it_too(self) -> None:
-        owner = UserFactory.create()
-        TripFactory.create(created_by=owner, route=None)
-        RouteFactory.create(user=owner)
-        RouteFactory.create(user=owner)
-
-        _run()
-
-        assert _counts()["over_cap_owners"] == 1
+        assert Trip.objects.filter(created_by=owner).count() == 27
+        assert _counts() == {"converted": 2, "skipped": 0, "failed": 0}
 
 
 class TestFailure:

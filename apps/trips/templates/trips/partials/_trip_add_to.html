@@ -5,29 +5,20 @@ trips/partials/_trip_add_to.html — "Add to <trip> · <day>" (SNOW-1568).
 One button per same-day trip an upload's recording may join
 (apps.trips.services.trips.add_to_candidates). Nothing is attached until it
 is tapped. It posts to trips:attach_recording for the target, naming the
-recording one of two ways:
-
-  * ``source``: the recorded trip the upload has just made, on the result
-    card (trips/partials/_tour_uploaded.html). That trip is deleted once
-    its recording is on the target.
-  * ``pending=1``: the upload waiting in the session, on the trips-limit
-    card (trips/partials/_trip_limit.html), where no trip was made.
+recording by ``source``: the recorded trip the upload has just made, on the
+result card (trips/partials/_tour_uploaded.html). That trip is deleted once
+its recording is on the target.
 
 static/js/routes.js posts it with fetch and shows the target's result card.
 
 Context:
     target  : Trip — the same-day trip with no recorded line.
-    source  : Trip — the upload's own trip; absent when ``pending``.
-    pending : bool — the recording is the session's pending upload.
+    source  : Trip — the upload's own trip.
 {% endcomment %}
 <div data-tour-action="add-to">
     <form data-tour-action-form method="post" action="{% url 'trips:attach_recording' target.uuid %}">
         {% csrf_token %}
-        {% if pending %}
-            <input type="hidden" name="pending" value="1">
-        {% else %}
-            <input type="hidden" name="source" value="{{ source.uuid }}">
-        {% endif %}
+        <input type="hidden" name="source" value="{{ source.uuid }}">
         {% blocktrans trimmed with name=target.display_name day=target.date|date:"D j M" asvar add_label %}Add to
             {{ name }} · {{ day }}{% endblocktrans %}
         {% include "includes/_button.html" with label=add_label variant="secondary" size="compact" full_width=True only %}

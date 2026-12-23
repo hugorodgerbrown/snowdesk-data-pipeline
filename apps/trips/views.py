@@ -131,7 +131,6 @@ from apps.routes.services.estimate import estimate_for
 from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
-from apps.routes.services.pending_uploads import NoPendingUpload
 from apps.routes.services.routes import RouteLimitReached
 from apps.routes.services.track_render import current_render, is_current
 from apps.trips.forms import TripForm
@@ -174,9 +173,7 @@ from apps.trips.services.trip_weather import (
 from apps.trips.services.trips import (
     NOTES_MAX_LENGTH,
     RecordingTargetRefused,
-    TripLimitReached,
     add_to_offers,
-    attach_pending_recording,
     attach_recording,
     create_trip,
     delete_trip,
@@ -277,8 +274,8 @@ _PAGE_PARAMETER = "page"
 
 # The authoring endpoints' rate-limit budget, keyed on ``user`` because both
 # are auth-only. Each create writes three rows (a Location, a Trip and the
-# organiser's participant row), so the cap is what stops a scripted client
-# filling the tables between two cap checks. 20/m is far above anything a
+# organiser's participant row), and there is no cap on trips (SNOW-1737), so
+# this budget is what bounds a scripted client. 20/m is far above anything a
 # person planning trips reaches and far below what a script needs to matter.
 _TRIP_WRITE_RATE = "20/m"
 
@@ -1586,7 +1583,6 @@ def trip_create(request: HttpRequest) -> HttpResponse:
               its errors, at 400 so HTMX's own error handling is not
               silently bypassed by a 200 that changed nothing).
         403 — anonymous request.
-        409 — the user has reached ``settings.TRIPS_MAX_PER_USER``.
         429 — rate limit exceeded.
 
     Args:
@@ -1665,9 +1661,6 @@ def trip_create(request: HttpRequest) -> HttpResponse:
         )
     except Route.DoesNotExist, Trip.DoesNotExist:
         return HttpResponse("Route not found.", status=404)
-    except TripLimitReached:
-        logger.info("Trip create blocked: user=%s hit the cap", request.user.pk)
-        return render(request, "trips/partials/_trip_limit.html", {}, status=409)
 
     # Before the redirect, so the list this response sends the organiser
     # to already has the address to print on the card it is about to mark.
@@ -3030,7 +3023,7 @@ def trip_list(request: HttpRequest) -> HttpResponse:
     past most-recent-first (a history reads backwards).
 
     Unpaginated and unindexed, both deliberately. A person organises a
-    handful of trips a season and the cap is 25 organised each; a page that
+    handful of trips a season, so the count per user is small; a page that
     long needs neither.
 
     Anonymous visitors are redirected to sign-in rather than answered 403,
@@ -3768,8 +3761,7 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
     """Add an upload's recording to one of the organiser's same-day trips.
 
     Add to, on the upload's result card (``source`` posted: the trip the
-    upload made, which goes) or on the trips-limit card (``pending=1``: the
-    upload waiting in the session). The target, addressed by ``uuid``, must
+    upload made, which goes). The target, addressed by ``uuid``, must
     have no recorded line (``recording_target_filter``). Answers
     ``_tour_uploaded.html`` for the target, so the card offers its Open
     trip and Save to my routes next.
@@ -3781,10 +3773,9 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
     now stands.
 
     Errors:
-        400 — non-HTMX request, or neither ``source`` nor ``pending``.
+        400 — non-HTMX request, or no ``source``.
         403 — anonymous, or a participant.
-        404 — the target or the source is not a trip this user organises,
-              or the session holds no upload with times.
+        404 — the target or the source is not a trip this user organises.
         409 — the target is on another day or already has a recorded line.
         429 — rate limit exceeded.
 
@@ -3806,16 +3797,12 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
             "Rate limit exceeded — please wait before trying again.", status=429
         )
     source_uuid = request.POST.get("source", "")
-    pending = request.POST.get("pending") == "1"
-    if not source_uuid and not pending:
+    if not source_uuid:
         return HttpResponse("Name the recording to add.", status=400)
     try:
-        if pending:
-            trip = attach_pending_recording(request.user, request.session, target)
-        else:
-            source = organised_trip(request.user, UUID(source_uuid))
-            trip = attach_recording(request.user, source, target)
-    except ValueError, Trip.DoesNotExist, NoPendingUpload:
+        source = organised_trip(request.user, UUID(source_uuid))
+        trip = attach_recording(request.user, source, target)
+    except ValueError, Trip.DoesNotExist:
         return HttpResponse("Trip not found.", status=404)
     except RecordingTargetRefused:
         return HttpResponse(

@@ -2883,10 +2883,6 @@ TRIP_ADD_TO_VARIANTS: tuple[dict[str, Any], ...] = (
             "source": _RECORDED_TRIP,
         },
     },
-    {
-        "caption": "Trips-limit card — add the waiting upload instead",
-        "context": {"target": _panel_trip("Mont Fort", 62, True, 13), "pending": True},
-    },
 )
 
 

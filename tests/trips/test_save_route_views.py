@@ -22,7 +22,7 @@ trips:save_recorded_route and trips:attach_recording (SNOW-1568):
     plain request, GET refused; Save has no date gate, answers "Route
     saved" (as a menu item with menu=1) and 409 at the routes cap; Add to
     answers the target's result card, 409 for a recorded target, 400 with
-    no recording named.
+    no recording named (``pending=1`` included, SNOW-1737).
 
 The trip page's "…" menu (SNOW-1570): Save to my routes is offered to the
   organiser of a recorded trip and to nobody else, reads "Route saved"
@@ -463,13 +463,14 @@ class TestAttachRecordingView:
 
         assert client.post(self._url(plan), **_HTMX).status_code == 400
 
-    def test_no_pending_upload_is_404(self, client: Client) -> None:
+    def test_a_pending_post_names_no_recording(self, client: Client) -> None:
+        """SNOW-1737: Add to from the session's upload is gone; 400."""
         plan, _source = self._pair()
         client.force_login(plan.created_by)
 
         response = client.post(self._url(plan), {"pending": "1"}, **_HTMX)
 
-        assert response.status_code == 404
+        assert response.status_code == 400
 
     def test_a_plain_request_is_400(self, client: Client) -> None:
         plan, source = self._pair()

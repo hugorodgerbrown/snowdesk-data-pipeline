@@ -22,10 +22,9 @@ route_upload_claim:
   200 with the new owned row, one Route written, the entry dropped (an
     untimed track);
   SNOW-1562, a track with times: one tour and no Route, answered with
-    _tour_uploaded.html, the entry dropped; at the trips cap 409 with
-    _trip_limit.html, nothing written and the entry kept, though the
-    routes cap is full; the pending row's Save and the map feature say it
-    will be a tour;
+    _tour_uploaded.html, the entry dropped; a full routes cap is not asked;
+    with 25 trips already it still makes one (SNOW-1737); the pending row's
+    Save and the map feature say it will be a tour;
   403 signed out, 400 without HTMX, 405 on GET, 404 with nothing pending,
     409 with _route_limit.html at the cap (the entry kept), 429 when
     rate-limited.
@@ -335,23 +334,20 @@ class TestRouteUploadClaimTour:
         assert client.post(CLAIM_URL, **HTMX_HEADERS).status_code == 200
         assert Trip.objects.happened().filter(created_by=user).count() == 1
 
-    def test_at_the_trips_cap_nothing_is_written_and_the_entry_stays(
-        self, client: Client, settings: Any
-    ) -> None:
-        """409 with the trip-limit message; no tour, no Route."""
-        settings.TRIPS_MAX_PER_USER = 1
+    def test_with_25_trips_it_still_makes_a_trip(self, client: Client) -> None:
+        """SNOW-1737: no trips cap; the 26th trip is made, the entry dropped."""
         user = UserFactory.create()
-        TripFactory.create(created_by=user, route=None)
+        TripFactory.create_batch(25, created_by=user, route=None)
         client.force_login(user)
         _stash(client, "timed_track.gpx")
 
         response = client.post(CLAIM_URL, **HTMX_HEADERS)
 
-        assert response.status_code == 409
-        assert 'data-testid="trip-limit"' in response.content.decode()
-        assert Trip.objects.filter(created_by=user).count() == 1
+        assert response.status_code == 200
+        assert "data-upload-tour" in response.content.decode()
+        assert Trip.objects.filter(created_by=user).count() == 26
         assert not Route.objects.for_user(user).exists()
-        assert pending_upload(client.session) is not None
+        assert pending_upload(client.session) is None
 
     def test_the_row_and_the_feature_say_it_will_be_a_tour(
         self, client: Client
