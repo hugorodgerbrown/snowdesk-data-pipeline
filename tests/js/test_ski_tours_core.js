@@ -8,6 +8,9 @@
 
 import { describe, expect, it } from 'vitest';
 
+// nearestTour measures with map_lines_core.js's segmentDistance2
+// (SNOW-1735), loaded first as the page loads it.
+import '../../static/js/map_lines_core.js';
 import '../../static/js/ski_tours_core.js';
 
 const core = self.pwaSkiToursCore;

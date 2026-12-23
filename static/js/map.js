@@ -11584,6 +11584,41 @@
       ...TOUR_ROUTE_TAP_LAYERS,
     ];
 
+    /**
+     * Whether a line feature is the line whose panel is open: the line
+     * markerUnderPoint's pick keeps (SNOW-1735).
+     *
+     * Read from the panel's bound identity, not its cursor, so a line with
+     * no height profile — whose panel has no cursor — is still the open
+     * one.
+     *
+     * A pending share is matched by its token: it has no uuid. A trip's
+     * line carries neither, and is matched by the layer it is drawn in
+     * (SNOW-1213); the open tour the same way (SNOW-1278).
+     *
+     * @param {object} feature A tapped line feature.
+     * @returns {boolean}
+     */
+    const isSelectedLine = (feature) => {
+      const identity = boundRouteIdentity;
+      if (!feature || !identity || !window.pwaRouteRail?.isOpen?.()) return false;
+      const props = feature.properties || {};
+      const layerId = feature.layer && feature.layer.id;
+      if (identity.trip === true) return TRIP_ROUTE_TAP_LAYERS.includes(layerId);
+      if (identity.tour === true) return TOUR_ROUTE_TAP_LAYERS.includes(layerId);
+      if (identity.uuid) return props.uuid === identity.uuid;
+      return !!identity.token && props.token === identity.token;
+    };
+
+    /**
+     * Whether a line feature is the open line and its panel is following
+     * it: the test tapOpenRoute places the point by.
+     *
+     * @param {object} feature A tapped line feature.
+     * @returns {boolean}
+     */
+    const isOpenLine = (feature) => routeCursorLive() && isSelectedLine(feature);
+
     // Return the highest-priority marker whose rendered glyph is under the tap
     // point, or null. Filters to layers actually present because these
     // overlays are lazy-installed and queryRenderedFeatures throws on an
@@ -11625,15 +11660,28 @@
         [point.x - slop, point.y - slop],
         [point.x + slop, point.y + slop],
       ];
-      // Topmost first, which for overlapping routes is the one drawn last —
-      // the same one the user sees on top at the point they touched. The
-      // line layers are queried in one call (SNOW-764) rather than in the
-      // exclusion array's priority order, precisely so that "drawn last"
-      // decides.
+      // Topmost first, which for overlapping routes is the one drawn last.
+      // The line layers are queried in one call (SNOW-764) so that order
+      // is MapLibre's paint order across all of them.
+      //
+      // SNOW-1735: the first hit is no longer the answer. Where lines run
+      // together the box holds several, and the topmost one is not always
+      // the one aimed at. pickLine (map_lines_core.js) takes the nearest
+      // line, keeps the open one unless another is clearly nearer, and
+      // leaves a tie to paint order. One line hit is answered without
+      // projecting anything.
       // SNOW-1262: a route still waiting to sync is drawn, not opened — it
-      // has no uuid for the route panel to read — so a tap passes through it.
-      return map.queryRenderedFeatures(box, { layers: lineLayers })
-        .find((f) => !(f.properties && f.properties.queued)) || null;
+      // has no uuid for the route panel to read — so pickLine passes
+      // through it.
+      const hits = map.queryRenderedFeatures(box, { layers: lineLayers });
+      const lines = self.pwaMapLinesCore;
+      if (!lines) return hits.find((f) => !(f.properties && f.properties.queued)) || null;
+      return lines.pickLine(
+        hits,
+        point,
+        (c) => map.project([c[0], c[1]]),
+        isSelectedLine,
+      );
     };
 
     // SNOW-419: tapping a cluster zooms in just far enough to break it apart
@@ -12647,20 +12695,7 @@
      *   panel is open and following this route.
      */
     const tapOpenRoute = (feature, point) => {
-      const props = feature.properties || {};
-      if (!point || !routeCursorLive()) return false;
-      // A pending share is matched by its token: it has no uuid. A trip's
-      // line carries neither, and is matched by the layer it is drawn in
-      // (SNOW-1213).
-      const layerId = feature.layer && feature.layer.id;
-      const same = routeCursorTarget.trip
-        ? TRIP_ROUTE_TAP_LAYERS.includes(layerId)
-        : routeCursorTarget.tour
-          ? TOUR_ROUTE_TAP_LAYERS.includes(layerId)
-          : routeCursorTarget.uuid
-          ? props.uuid === routeCursorTarget.uuid
-          : !!props.token && props.token === routeCursorTarget.token;
-      if (!same) return false;
+      if (!point || !isOpenLine(feature)) return false;
       // The line was hit within the tap slop, so the nearest sample is on
       // it however long the segments are at this zoom: no distance cap.
       const index = routeSampleAt(point);

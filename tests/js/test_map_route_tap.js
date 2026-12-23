@@ -22,6 +22,10 @@
  * incidental to it. What the rail then shows (the name, the figures, the
  * profile) is tests/js/test_route_rail.js's.
  *
+ * SNOW-1735: where lines overlap, the tap opens the nearest one, and keeps
+ * the open one unless another is clearly nearer (map_lines_core.js
+ * `pickLine`); the last suite drives that through a real click.
+ *
  * Booting map.js in jsdom follows tests/js/test_map_marker_tap_exclusivity.js's
  * pattern — see its header for the rationale.
  */
@@ -52,6 +56,24 @@ const ROUTES_FC = {
         coordinates: [[7.0, 46.0, 1500], [7.0, 46.015, 2100], [7.0, 46.03, 1800]],
       },
       properties: { uuid: '11111111-2222-3333-4444-555555555555' },
+    },
+    // SNOW-1735: a sampled route, so a tap on it once open places the
+    // point. It runs up the screen column x = 0 under OVERLAP_PROJECT,
+    // its three segments' middles at y = 125, 75 and 25.
+    {
+      type: 'Feature',
+      geometry: {
+        type: 'LineString',
+        coordinates: [[7.0, 46.0, 1500], [7.0, 46.005, 2100], [7.0, 46.01, 1900], [7.0, 46.015, 1700]],
+      },
+      properties: {
+        uuid: 'open-route',
+        name: 'Open',
+        slope: {
+          points: [[7.0, 46.0], [7.0, 46.005], [7.0, 46.01], [7.0, 46.015]],
+          angles: [12.0, 20.0, 25.0],
+        },
+      },
     },
   ],
 };
@@ -95,6 +117,31 @@ let regionUnderPoint = false;
 
 /** The camera zoom the stub reports. */
 let cameraZoom = 8;
+
+/**
+ * SNOW-1735: the line features a box query answers, topmost first, in
+ * place of the one ROUTE_FEATURE across LINE_Y. Null keeps the default.
+ */
+let boxLines = null;
+
+/** How the stub projects a [lon, lat] to screen px; a test may replace it. */
+let projectLngLat = () => ({ x: 0, y: 0 });
+
+/** 0.0001° of longitude or latitude is 1px; latitude grows downwards. */
+const OVERLAP_PROJECT = ([lng, lat]) => ({
+  x: Math.round((lng - 7.0) * 10000 * 1e6) / 1e6,
+  y: Math.round((46.015 - lat) * 10000 * 1e6) / 1e6,
+});
+
+/** A line up the screen column `x`, from y = 0 to y = 150, OVERLAP_PROJECT. */
+const columnLine = (uuid, x) => ({
+  layer: { id: 'routes-line' },
+  geometry: {
+    type: 'LineString',
+    coordinates: [[7.0 + x / 10000, 46.0], [7.0 + x / 10000, 46.015]],
+  },
+  properties: { uuid, name: uuid },
+});
 
 /** The one region the regions feed carries; map.js numbers it 0. */
 const REGIONS_FC = {
@@ -174,13 +221,16 @@ function stubMapLibre() {
     getBounds: () => ({
       getWest: () => 5, getSouth: () => 45, getEast: () => 10, getNorth: () => 48,
     }),
-    project: () => ({ x: 0, y: 0 }),
+    project: (lngLat) => projectLngLat(lngLat),
     unproject: () => ({ lng: 7, lat: 46 }),
     queryRenderedFeatures: (geometry, options) => {
       const layers = (options && options.layers) || [];
       const wants = (id) => layers.includes(id);
 
       // A bounding box: [[x1, y1], [x2, y2]].
+      if (Array.isArray(geometry) && boxLines) {
+        return wants('routes-line') ? boxLines : [];
+      }
       if (Array.isArray(geometry)) {
         const [[, y1], [, y2]] = geometry;
         const covers = Math.min(y1, y2) <= LINE_Y && LINE_Y <= Math.max(y1, y2);
@@ -294,6 +344,9 @@ beforeAll(async () => {
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   await import('../../static/js/elevation_profile_core.js');
+  // The open route's point (SNOW-1735's tap on the open line).
+  await import('../../static/js/route_cursor_core.js');
+  await import('../../static/js/route_cursor_map_core.js');
   // The sheet controller, before the bundle, as the page loads it.
   await import('../../static/js/map_sheet.js');
   rail = installRouteRailStub();
@@ -311,6 +364,8 @@ beforeEach(() => {
   weatherUnderPoint = false;
   regionUnderPoint = false;
   cameraZoom = 8;
+  boxLines = null;
+  projectLngLat = () => ({ x: 0, y: 0 });
   ROUTE_FEATURE.properties.uuid = '11111111-2222-3333-4444-555555555555';
 });
 
@@ -453,5 +508,82 @@ describe('tapping a region, by zoom', () => {
       document.removeEventListener('snowdesk:region-selected', record);
       delete window.pwaPlaceSheet;
     }
+  });
+});
+
+describe('tapping where lines overlap (SNOW-1735)', () => {
+  /** Click at a screen point, leaving the rail as it is. */
+  const click = (x, y) => {
+    for (const handler of mapStub.handlers.click || []) {
+      handler({
+        point: { x, y },
+        lngLat: { lng: 7.0, lat: 46.01 },
+        originalEvent: { target: document.body },
+      });
+    }
+  };
+
+  it('opens the line nearest the tap, not the one drawn on top', () => {
+    projectLngLat = OVERLAP_PROJECT;
+    // `top` is drawn over `under`, 6px to the right of it; the tap is on
+    // `under`. The first hit used to win, which opened `top`.
+    boxLines = [columnLine('top', 6), columnLine('under', 0)];
+
+    rail.reset();
+    click(0, 70);
+
+    expect(rail.last().feature.properties.uuid).toBe('under');
+  });
+
+  it('keeps the open line and places its point when another runs beside it', () => {
+    projectLngLat = OVERLAP_PROJECT;
+    rail.reset();
+    const cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
+    rail.state.cursor = cursor;
+    // Open the sampled route, alone under the tap.
+    boxLines = [columnLine('open-route', 0)];
+    click(0, 70);
+    expect(rail.last().feature.properties.uuid).toBe('open-route');
+    cursor.setIndex(null);
+    const opened = rail.state.calls.length;
+
+    // Another line drawn on top, 1px nearer the tap than the open one:
+    // inside the margin, so the open line keeps the tap.
+    boxLines = [columnLine('beside', 3), columnLine('open-route', 0)];
+    click(2, 70);
+
+    expect(rail.state.calls).toHaveLength(opened);
+    // y = 70 is nearest the second segment's middle (y = 75).
+    expect(cursor.state().index).toBe(1);
+  });
+
+  it('keeps an open line with no height profile, which has no cursor', () => {
+    projectLngLat = OVERLAP_PROJECT;
+    rail.reset();
+    boxLines = [columnLine('open-route', 0)];
+    click(0, 70);
+    expect(rail.last().feature.properties.uuid).toBe('open-route');
+    expect(rail.state.cursor).toBeNull();
+
+    // As above: the line on top is 1px nearer, inside the margin.
+    boxLines = [columnLine('beside', 3), columnLine('open-route', 0)];
+    click(2, 70);
+
+    expect(rail.last().feature.properties.uuid).toBe('open-route');
+  });
+
+  it('gives the tap to a line clearly nearer than the open one', () => {
+    projectLngLat = OVERLAP_PROJECT;
+    rail.reset();
+    rail.state.cursor = globalThis.pwaRouteCursorCore.createRouteCursor(3);
+    boxLines = [columnLine('open-route', 0)];
+    click(0, 70);
+    expect(rail.last().feature.properties.uuid).toBe('open-route');
+
+    // The other line is under the tap, the open one 7px off.
+    boxLines = [columnLine('open-route', 0), columnLine('other', 7)];
+    click(7, 70);
+
+    expect(rail.last().feature.properties.uuid).toBe('other');
   });
 });
