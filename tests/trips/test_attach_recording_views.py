@@ -223,6 +223,7 @@ class TestNoSaveToMyRoutes:
         """A copy saved before the retirement turns no item to Route saved."""
         route = RouteFactory.create(skied=True)
         trip = route.skied_on_trip
+        assert trip is not None
         client.force_login(route.user)
 
         html = client.get(reverse("trips:detail", args=[trip.uuid])).content.decode()

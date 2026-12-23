@@ -1285,6 +1285,7 @@ class TestReplaceTripLine:
         """A route once saved from it no longer names the trip as skied on."""
         route = RouteFactory.create(skied=True)
         tour = route.skied_on_trip
+        assert tour is not None
 
         with patch(_SLOPE_WORKER):
             replace_trip_line(tour, parse_gpx(_untimed_gpx()))

@@ -3243,8 +3243,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
             "A trip's kind line and title, with the \u2026 menu beside it "
             "(SNOW-1584, which took the action row away), on any day. The "
             "organiser's menu: Plan again, Share trip, Share track (a "
-            "recorded trip), Upload GPX, Rename, then Delete, last. A participant's holds Plan "
-            "again, and the line under the title says whose trip it is. The "
+            "recorded trip), Upload GPX, Rename, then Delete, last. A "
+            "participant's holds Plan again, and the line under the title "
+            "says whose trip it is. The "
             "share page renders no menu."
         ),
         kind="components",
