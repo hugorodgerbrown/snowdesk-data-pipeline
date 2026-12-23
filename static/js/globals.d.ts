@@ -760,6 +760,13 @@ interface Window {
       onCommitted?: (response: Response, row: HTMLElement) => void;
       onFailed?: () => void;
     }): boolean;
+    /** SNOW-1734: the POST alone, for a name field that is no list row. */
+    commit(uuid: string, name: string, options: {
+      urlTemplate: string;
+      csrfToken?: () => string;
+      onCommitted?: (response: Response) => void | Promise<void>;
+      onFailed?: () => void;
+    }): Promise<void>;
   };
   /** static/js/row_removed.js — re-read a list once one of its rows was removed over HTMX. */
   pwaRowRemoved: {

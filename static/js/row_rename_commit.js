@@ -28,6 +28,9 @@
  * see routes.js's own note on why teaching those endpoints a `?variant=`
  * parameter is the wrong trade.
  *
+ * SNOW-1734 exported step 2 alone as `commit`, for the upload card's name
+ * field in routes.js: a name with a uuid but no list row or pencil.
+ *
  * ONLINE-ONLY, on every caller. Creates are queued for offline replay
  * (window.pwaMutationQueue); edits to an existing row are not, and this
  * module deliberately does not change that.
@@ -40,6 +43,49 @@
 
 (function rowRenameCommitInit() {
   'use strict';
+
+  /**
+   * POST a new name for one row to its rename endpoint (SNOW-1734 split
+   * this out of handleClick so the upload card's name field, which is no
+   * list row and has no pencil, commits through the same request).
+   *
+   * `keepalive: true` lets the write outlive the page: the upload card's
+   * field commits on blur, and the blur may be the tap on "Open trip",
+   * which navigates away before the response lands.
+   *
+   * @param {string} uuid The row's uuid, substituted for `__UUID__`.
+   * @param {string} name The name to write.
+   * @param {{
+   *   urlTemplate: string,
+   *   csrfToken?: function(): string,
+   *   onCommitted?: function(Response): (void|Promise<void>),
+   *   onFailed?: function(): void,
+   * }} options
+   *   As handleClick's, except that `onCommitted` receives the response
+   *   alone: there may be no row. `onFailed` covers a non-2xx, a dropped
+   *   request and a throw out of `onCommitted` alike.
+   * @returns {Promise<void>} Settles once either callback has run.
+   */
+  function commit(uuid, name, options) {
+    return fetch(options.urlTemplate.replace('__UUID__', uuid), {
+      method: 'POST',
+      headers: {
+        'HX-Request': 'true',
+        'X-CSRFToken': options.csrfToken ? options.csrfToken() : '',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ name: name }).toString(),
+      keepalive: true,
+    })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('rename failed');
+        if (options.onCommitted) return options.onCommitted(resp);
+        return undefined;
+      })
+      .catch(function () {
+        if (options.onFailed) options.onFailed();
+      });
+  }
 
   /**
    * Handle a click that may start and commit a row's inline rename.
@@ -82,28 +128,22 @@
     if (!uuid) return true;
 
     window.pwaInlineRename.begin(row, function (name) {
-      fetch(options.urlTemplate.replace('__UUID__', uuid), {
-        method: 'POST',
-        headers: {
-          'HX-Request': 'true',
-          'X-CSRFToken': options.csrfToken ? options.csrfToken() : '',
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({ name: name }).toString(),
-      })
-        .then(function (resp) {
-          if (!resp.ok) throw new Error('rename failed');
-          if (options.onCommitted) return options.onCommitted(resp, row);
-          return undefined;
-        })
-        .catch(function () {
-          if (options.onFailed) options.onFailed();
-        });
+      commit(uuid, name, {
+        urlTemplate: options.urlTemplate,
+        csrfToken: options.csrfToken,
+        onCommitted: options.onCommitted
+          ? function (resp) {
+              return options.onCommitted(resp, row);
+            }
+          : undefined,
+        onFailed: options.onFailed,
+      });
     });
     return true;
   }
 
   window.pwaRowRenameCommit = Object.freeze({
     handleClick: handleClick,
+    commit: commit,
   });
 })();

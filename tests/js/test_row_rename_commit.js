@@ -197,6 +197,14 @@ describe('window.pwaRowRenameCommit', () => {
     expect(opts.onFailed).toHaveBeenCalledTimes(1);
   });
 
+  it('sends the rename with keepalive, so a navigation cannot drop it (SNOW-1734)', async () => {
+    const row = renderRow('data-route-rename', UUID);
+    rename(row, 'Vallée Blanche', options());
+    await Promise.resolve();
+
+    expect(globalThis.fetch.mock.calls[0][1].keepalive).toBe(true);
+  });
+
   it('claims the click but writes nothing when the row carries no uuid', async () => {
     // True, not false: the click WAS a rename. Returning false would send it
     // on to the caller's next test — on the map that is the add CTA, so a
@@ -226,5 +234,45 @@ describe('window.pwaRowRenameCommit', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
     // The editor never opened either — there is nothing to commit to.
     expect(row.querySelector('[data-row-rename-input]').hidden).toBe(true);
+  });
+});
+
+describe('window.pwaRowRenameCommit.commit (SNOW-1734)', () => {
+  it('posts as handleClick does, with keepalive, and hands back the response', async () => {
+    const response = { ok: true, status: 200 };
+    globalThis.fetch = vi.fn(() => Promise.resolve(response));
+    const onCommitted = vi.fn();
+    const onFailed = vi.fn();
+
+    await window.pwaRowRenameCommit.commit(UUID, 'Vallée Blanche', {
+      urlTemplate: '/trips/partials/__UUID__/rename/',
+      csrfToken: () => 'tok',
+      onCommitted,
+      onFailed,
+    });
+
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(url).toBe(`/trips/partials/${UUID}/rename/`);
+    expect(init.method).toBe('POST');
+    expect(init.headers['HX-Request']).toBe('true');
+    expect(init.headers['X-CSRFToken']).toBe('tok');
+    expect(init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+    expect(init.body).toBe('name=Vall%C3%A9e+Blanche');
+    expect(init.keepalive).toBe(true);
+    expect(onCommitted).toHaveBeenCalledWith(response);
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+
+  it('calls onFailed on a refusal and on a dropped request', async () => {
+    const onFailed = vi.fn();
+    const opts = { urlTemplate: '/r/__UUID__/', onCommitted: vi.fn(), onFailed };
+
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 400 }));
+    await window.pwaRowRenameCommit.commit(UUID, 'x', opts);
+    globalThis.fetch = vi.fn(() => Promise.reject(new Error('offline')));
+    await window.pwaRowRenameCommit.commit(UUID, 'x', opts);
+
+    expect(onFailed).toHaveBeenCalledTimes(2);
+    expect(opts.onCommitted).not.toHaveBeenCalled();
   });
 });
