@@ -991,8 +991,8 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         ``route_claim_url_template``, ``route_upload_claim_url``,
         ``route_upload_signin_url``, ``route_delete_url_template``,
         ``route_name_max_length``, ``routes_geojson_url``,
-        ``routes_signin_url``, ``example_upload_signin_url`` and
-        ``route_share_dismiss_url_template``.
+        ``trip_lines_url`` (SNOW-1731), ``routes_signin_url``,
+        ``example_upload_signin_url`` and ``route_share_dismiss_url_template``.
 
     """
     # __UUID__ placeholder, mirroring _favourites_context — reverse with a
@@ -1058,6 +1058,10 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         # (see the template) — the endpoint 403s for anyone else, and there
         # is nothing to draw.
         "routes_geojson_url": reverse("routes:geojson"),
+        # SNOW-1731: every trip's line at rest, drawn by the same overlay.
+        # Emitted only for a signed-in reader: a session holding a share
+        # has no trips, and the endpoint 403s.
+        "trip_lines_url": reverse("trips:lines_geojson"),
         "routes_signin_url": reverse("accounts:sign_in"),
         # SNOW-1244: the example walkthrough's finish card. One page for new
         # and returning visitors, and the link comes back to the routes

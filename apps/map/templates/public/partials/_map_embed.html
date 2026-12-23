@@ -199,6 +199,8 @@ Optional context:
     {# them if not. A signed-out viewer gets the sign-in link rather than   #}
     {# no control at all.                                                   #}
     {% if routes_eligible %}data-routes-url="{{ routes_geojson_url }}"{% endif %}
+    {# SNOW-1731: every trip's line, drawn at rest by the routes overlay. #}
+    {% if routes_upload_eligible %}data-trip-lines-url="{{ trip_lines_url }}"{% endif %}
     data-routes-eligible="{{ routes_eligible|yesno:'true,false' }}"
     {# SNOW-1394: the Conditions switch (SNOW-1586), behind map_modes.      #}
     {# map.js reads the boot mode before it installs a layer.              #}
@@ -1638,6 +1640,10 @@ Optional context:
         >
             {% include "includes/_icon_info.html" with size=16 only %}
         </button>
+        {# SNOW-1731: the three kinds of line, beside the (i) roundel. #}
+        {% if routes_eligible %}
+            {% include "public/partials/_map_line_key.html" %}
+        {% endif %}
         {% comment %}
         The stack's bottom line: the date, and the season scrubber beside it.
 

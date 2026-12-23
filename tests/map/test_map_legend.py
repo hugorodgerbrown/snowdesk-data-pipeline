@@ -335,7 +335,6 @@ class TestFirstTier:
             "route-climb",
             "route-descent",
             "route-slope",
-            "route-flat",
             "route-transition",
             "route-ends",
             "route-risk-elevated",

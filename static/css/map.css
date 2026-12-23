@@ -2182,6 +2182,32 @@ html[data-route-drawing] #map-slopes-notice {
     pointer-events: none;
 }
 
+/* SNOW-1731: the key naming the three kinds of line
+   (public/partials/_map_line_key.html). It lives in the bottom-left stack
+   but out of its flow, BESIDE the stack's lowest roundel rather than
+   above it, so showing it moves no roundel: level with the (i) roundel
+   over the date row, or, on a phone, where the date control has moved to
+   the top and the row is empty, with the lowest roundel over the bare
+   edge. Informational, so it takes no taps, like the stack round it. */
+.map-line-key {
+    position: absolute;
+    left: calc(var(--map-control-lg) + 8px);
+    bottom: calc(var(--map-control-sm) + 8px);
+    min-height: var(--map-control-sm);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+    white-space: nowrap;
+}
+.map-line-key[hidden] {
+    display: none;
+}
+@media (max-width: 639.98px) {
+    .map-line-key {
+        bottom: 8px;
+    }
+}
+
 /* SNOW-794: the stack's bottom line — the date control, and the season
    scrubber filling everything to its right. `align-self: stretch` is what
    makes it span the column's full width while the legend and help roundels
@@ -3047,9 +3073,9 @@ html[data-route-drawing] #map-slopes-notice {
 .map-legend-line--tour-up   { --legend-line: #1d4ed8; --legend-line-width: 3px; }
 .map-legend-line--tour-down { --legend-line: #38bdf8; --legend-line-width: 3px; }
 
-/* route_drawing_core.js: the flat line a route is drawn as before it has
-   legs, and the slope classes it is coloured in from ROUTE_SLOPE_MINZOOM. */
-.map-legend-line--route-flat { --legend-line: var(--color-route-line); --legend-line-width: 3px; }
+/* route_drawing_core.js: the slope classes the selected line is coloured
+   in from ROUTE_SLOPE_MINZOOM. (SNOW-1731 dropped the flat line's row:
+   a line at rest is keyed by kind, public/partials/_map_line_key.html.) */
 .map-legend-line--route-slope {
     background: linear-gradient(
         90deg,
