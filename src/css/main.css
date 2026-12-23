@@ -3784,9 +3784,11 @@ a.season-day:focus-visible {
   padding: 0 24px;
 }
 
-/* _button.html's secondary: white on the dark ground, as a full pill. */
+/* _button.html's secondary: white on the dark ground, as a full pill.
+   Centred for the homepage's, which is a link, not a button. */
 .map-intro .map-intro-start {
   padding-block: 14px;
+  text-align: center;
   border-color: var(--color-card);
   border-radius: 999px;
   font-size: 1rem;
