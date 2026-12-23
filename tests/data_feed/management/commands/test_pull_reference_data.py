@@ -773,6 +773,23 @@ def test_the_estate_not_served_still_fails_the_run(
 
 @pytest.mark.django_db
 @override_settings(**FEED_SETTINGS)
+def test_a_preview_fails_when_the_estate_is_not_served(
+    service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SNOW-1727: the estate's 404 fails a preview too (Codex, PR 2057)."""
+    capture = _capture()
+    monkeypatch.setattr(
+        "apps.data_feed.client.requests.Session",
+        lambda: _Refusing(capture, "/api/data/v2/locations/"),
+    )
+    with pytest.raises(CommandError, match=r"could not read locations \(.*404"):
+        _run("--feeds", "locations")
+    counts = _counts()
+    assert (counts["feeds_unread"], counts["feeds_not_served"]) == (1, 0)
+
+
+@pytest.mark.django_db
+@override_settings(**FEED_SETTINGS)
 def test_a_preview_skips_a_feed_not_served_yet(
     service_client: Application, estate: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:

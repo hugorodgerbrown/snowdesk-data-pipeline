@@ -731,7 +731,9 @@ class Command(RegisteredCommand):
 
         A 404 (``FeedNotServed``) is a feed the service's release does not
         serve yet: a warning, kept apart from the failures. Anything else
-        is unread, and fails the run.
+        is unread, and fails the run. The estate has always been served, so
+        its 404 is a wrong feed address: unread, on a preview too (Codex,
+        PR 2057).
 
         Args:
             feed: The feed's name.
@@ -739,7 +741,7 @@ class Command(RegisteredCommand):
             echo: Also write the line to stderr (a ``--commit`` run).
 
         """
-        if isinstance(exc, FeedNotServed):
+        if isinstance(exc, FeedNotServed) and feed not in REFERENCE_FEEDS:
             logger.warning(
                 "%s: %s is not served by the service yet, skipped: %s",
                 COMMAND_NAME,
