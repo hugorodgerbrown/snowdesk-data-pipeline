@@ -3313,7 +3313,7 @@
   // handed it — a route's uuid or token, or the trip or tour slot — or null.
   let boundRouteIdentity = null;
   // SNOW-1019: the open route the map follows the cursor of — its uuid,
-  // the cursor, its parsed slope record and legs, its geometry's
+  // the cursor, its parsed slope record, legs and lift rides, its geometry's
   // coordinates (SNOW-1053: the segments' paths follow them), and each
   // segment's middle in [lon, lat] — or null. Read by the tap, which
   // converts a pointer on the line into a sample index.
@@ -3381,6 +3381,7 @@
       routeCursorTarget.slope,
       index,
       routeCursorTarget.coordinates,
+      routeCursorTarget.lifts,
     );
     if (point || core.sampleCount(routeCursorTarget.slope)) return point;
     const middle = routeCursorTarget.midpoints[index];
@@ -3405,7 +3406,12 @@
     const core = self.pwaRouteCursorMapCore;
     if (!core || typeof core.cursorSegment !== 'function' || !routeCursorTarget) return null;
     if (index === null || index === undefined) return null;
-    return core.cursorSegment(routeCursorTarget.slope, index, routeCursorTarget.coordinates);
+    return core.cursorSegment(
+      routeCursorTarget.slope,
+      index,
+      routeCursorTarget.coordinates,
+      routeCursorTarget.lifts,
+    );
   };
 
   /**
@@ -3550,6 +3556,10 @@
         cursor: cursor,
         slope: slope,
         legs: legList,
+        // The lift rides: the cursor on one is teal, not a slope class.
+        lifts: self.pwaRouteLiftsCore
+          ? self.pwaRouteLiftsCore.ranges({ lift_ranges: parseRouteProperty(props.lift_ranges) })
+          : [],
         coordinates: coordinates,
         midpoints: midpoints,
       };
@@ -4318,6 +4328,9 @@
     self.pwaRouteDrawingCore.install(map, ofKind('route'), {
       prefix: TRIP_ROUTE_SOURCE,
       textFont: overlayTextFont,
+      // A recorded day's lift rides, teal at every zoom: its slope classes
+      // leave a ride out.
+      lifts: true,
     });
     // The cursor over the line, as on a saved route, and always visible.
     installRouteCursorLayers(TRIP_ROUTE_CURSOR_SOURCE, 'trip-route', true);

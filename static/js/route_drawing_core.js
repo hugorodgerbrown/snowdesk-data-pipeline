@@ -500,7 +500,8 @@
    * A recorded route's lift rides (SNOW-994): a teal line, thinner than
    * the route's, over the legs and the slope classes, and a ring at each
    * station. Added only for a caller that names a `lifts` source — the
-   * map page, whose routes may carry `lift_ranges`; a trip has no ride.
+   * map page's saved routes, and a recorded trip's line on the map
+   * (`install`'s `lifts`), which may carry `lift_ranges`.
    * The source is route_lifts_core.js's `liftCollection`, which tags its
    * lines and stations by `role`. No symbol layer: the kind is the point
    * card's to say.
@@ -759,9 +760,12 @@
    *
    * @param {any} map A MapLibre map.
    * @param {?FeatureCollection} collection The routes to draw.
-   * @param {{prefix: string, textFont?: Array<string>, colours?: {climb: string, descent: string, line?: string}, solidClimb?: boolean, halo?: boolean}} options
+   * @param {{prefix: string, textFont?: Array<string>, colours?: {climb: string, descent: string, line?: string}, solidClimb?: boolean, halo?: boolean, lifts?: boolean}} options
    *   `textFont` is the transition labels' font; the style's own when
-   *   omitted. `colours` and `solidClimb` as LayerOptions.
+   *   omitted. `colours` and `solidClimb` as LayerOptions. `lifts` adds a
+   *   `<prefix>-lifts` source of the routes' lift rides and draws them, as
+   *   the map's saved routes are: the slope classes leave a ride out, so
+   *   a recorded day without it would lose its lifts from z14.
    * @returns {SourceIds}
    */
   function install(map, collection, options) {
@@ -769,10 +773,18 @@
     if (map.getSource(sources.route)) return sources;
     ensureMarkerImages(map);
     const data = sourceData(collection);
-    // The five sources `sourceIds` names; `lifts` and `risk` are optional
-    // and added by map.js's own install, never here (SNOW-994, SNOW-1723).
+    // The five sources `sourceIds` names; `risk` is optional and added by
+    // map.js's own install, never here (SNOW-1723).
     for (const key of /** @type {Array<Exclude<keyof SourceIds, 'lifts'|'risk'>>} */ (Object.keys(sources))) {
       map.addSource(sources[key], { type: 'geojson', data: data[key] });
+    }
+    const liftsCore = self.pwaRouteLiftsCore;
+    if (options.lifts && liftsCore && liftsCore.liftCollection) {
+      sources.lifts = options.prefix + '-lifts';
+      map.addSource(sources.lifts, {
+        type: 'geojson',
+        data: liftsCore.liftCollection(collection || empty()),
+      });
     }
     const layerOptions = {
       prefix: options.prefix,
