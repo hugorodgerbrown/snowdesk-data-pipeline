@@ -98,13 +98,18 @@ class TestTheStylesheet:
         The header already took the inset; only --map-sheet-top reads it.
 
         --map-sheet-top is measured from the viewport, so it must still count
-        the taller header.
+        the taller header. The first-launch intro (.map-intro-inner,
+        SNOW-1729) is the one other reader: it is fixed over the whole
+        screen, header and status bar included, so it pads the inset itself.
         """
         css = _uncommented(MAP_CSS)
         uses = re.findall(r"[^\n;{]*env\(safe-area-inset-top[^\n;]*", css)
         assert [use.strip() for use in uses] == [
-            "--map-sheet-top: calc(env(safe-area-inset-top, 0px) + 116px)"
+            "--map-sheet-top: calc(env(safe-area-inset-top, 0px) + 116px)",
+            "calc(env(safe-area-inset-top, 0px) + 20px)",
         ]
+        intro = css.split(".map-intro-inner {", 1)[1].split("}", 1)[0]
+        assert "calc(env(safe-area-inset-top, 0px) + 20px)" in intro
 
     def test_the_danger_calendar_clears_the_status_bar(self) -> None:
         """The season sheet hangs from the top of the screen, as the header does."""
