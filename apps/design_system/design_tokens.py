@@ -3213,10 +3213,9 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         label="Add to a same-day trip",
         description=(
             "One secondary button per trip the organiser already has on "
-            "the recording's day with no recorded line (SNOW-1568): on the "
-            "upload's result card it names the upload's trip (source), on "
-            "the trips-limit card the upload waiting in the session "
-            "(pending). Nothing is attached until it is tapped."
+            "the recording's day with no recorded line (SNOW-1568), on the "
+            "upload's result card. It names the upload's trip (source). "
+            "Nothing is attached until it is tapped."
         ),
         kind="components",
         partial="trips/partials/_trip_add_to.html",

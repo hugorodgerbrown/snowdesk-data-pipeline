@@ -160,7 +160,6 @@ from apps.routes.services.pending_uploads import (
     draft_pending_route,
     pending_upload,
     signin_url as pending_upload_signin_url,
-    stash_pending_upload,
 )
 from apps.routes.services.routes import (
     RouteLimitReached,
@@ -193,13 +192,7 @@ from apps.routes.services.track_render import current_render
 from apps.suunto.services import has_connection as has_suunto_connection, suunto_enabled
 from apps.trips.models import Trip
 from apps.trips.services.pace import own_pace
-from apps.trips.services.trips import (
-    TripLimitReached,
-    add_to_candidates,
-    create_tour,
-    recorded_trip_offers,
-    recording_day,
-)
+from apps.trips.services.trips import create_tour, recorded_trip_offers
 
 logger = logging.getLogger(__name__)
 
@@ -694,42 +687,20 @@ def _tour_created(
     (SNOW-1568) the card's actions: Open trip, Save to my routes, and Add
     to for each same-day trip with no recorded line.
 
-    At the trips cap (SNOW-1568) no trip is made. When the organiser has
-    same-day trips with no recorded line, the parsed file waits in the
-    session (``stash_pending_upload``) and ``_trip_limit.html`` at 409
-    offers Add to for each, so the count never grows. With none, it is the
-    cap's message alone.
+    There is no cap on trips (SNOW-1737), so a timed upload always makes a
+    trip.
 
     Args:
         request: The upload request.
         user: Its signed-in user, the trip's organiser.
         parsed: The parsed file, with times.
-        source_filename: The file's name, logged and kept with the stash.
+        source_filename: The file's name, logged.
 
     Returns:
-        The trip's row, or the limit at 409.
+        The trip's row.
 
     """
-    try:
-        trip = create_tour(user, parsed, source_filename=source_filename)
-    except TripLimitReached:
-        logger.info("Tour create blocked: user=%s hit the trips cap", user.pk)
-        add_to = (
-            list(add_to_candidates(user, recording_day(parsed.started_at)))
-            if parsed.started_at is not None
-            else []
-        )
-        # Stashed only when there is somewhere to add it: with no candidate
-        # the card is the message alone, and a stash would only put an
-        # unsaveable pending route on the map.
-        if add_to:
-            stash_pending_upload(request.session, parsed, source_filename)
-        return render(
-            request,
-            "trips/partials/_trip_limit.html",
-            {"add_to": add_to},
-            status=409,
-        )
+    trip = create_tour(user, parsed, source_filename=source_filename)
     return render(
         request, "trips/partials/_tour_uploaded.html", recorded_trip_offers(trip)
     )
@@ -760,9 +731,9 @@ def route_create(request: HttpRequest) -> HttpResponse:
     request body as a whole and is a separate, larger backstop.
 
     SNOW-1562: the file is parsed FIRST, because what it holds decides
-    which cap applies. A file with times becomes a tour under Trips
-    (``_tour_created``) and counts against ``settings.TRIPS_MAX_PER_USER``
-    alone; a file without is a route, as it always was.
+    what it becomes. A file with times becomes a tour under Trips
+    (``_tour_created``), which no cap limits (SNOW-1737); a file without is
+    a route, as it always was, and counts against the routes cap.
 
     When the user has reached ``settings.ROUTES_MAX_PER_USER``, renders
     ``_route_limit.html`` at HTTP 409 rather than creating a row — a cap is
@@ -773,7 +744,7 @@ def route_create(request: HttpRequest) -> HttpResponse:
         400 — non-HTMX request; no file supplied; unparseable GPX.
         403 — anonymous request.
         409 — the user has reached ``settings.ROUTES_MAX_PER_USER`` (an
-              untimed file) or ``settings.TRIPS_MAX_PER_USER`` (a timed one).
+              untimed file).
         413 — the upload exceeds ``settings.ROUTE_UPLOAD_MAX_BYTES``.
         429 — rate limit exceeded (> 10 uploads/min per user).
 
@@ -823,8 +794,8 @@ def route_create(request: HttpRequest) -> HttpResponse:
         return HttpResponse(_GPX_REJECTED_MESSAGE, status=400)
 
     # SNOW-1562: a GPX with times is what was skied, so it becomes a TOUR
-    # under Trips and no Route at all. The trips cap is the one it counts
-    # against; the routes cap is never consulted for it.
+    # under Trips and no Route at all, so the routes cap is never consulted
+    # for it (and trips have no cap, SNOW-1737).
     if parsed.started_at is not None:
         return _tour_created(request, request.user, parsed, upload.name or "")
 
@@ -1857,9 +1828,9 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
         400 — non-HTMX request.
         403 — anonymous request.
         404 — the session holds no live pending upload.
-        409 — the user is at ``settings.ROUTES_MAX_PER_USER``, or, for a
-            track with times, at ``settings.TRIPS_MAX_PER_USER``
-            (``_trip_limit.html``).
+        409 — the user is at ``settings.ROUTES_MAX_PER_USER``, for a track
+            with no times. A track with times makes a trip, which no cap
+            limits (SNOW-1737).
         429 — rate limit exceeded (> 20 saves/min per user).
 
     Args:
@@ -1888,9 +1859,6 @@ def route_upload_claim(request: HttpRequest) -> HttpResponse:
     except RouteLimitReached:
         logger.info("Upload claim blocked: user=%s hit the cap", request.user.pk)
         return render(request, "routes/partials/_route_limit.html", {}, status=409)
-    except TripLimitReached:
-        logger.info("Upload claim blocked: user=%s hit the trips cap", request.user.pk)
-        return render(request, "trips/partials/_trip_limit.html", {}, status=409)
 
     # SNOW-1562: a track with times was saved as a tour, under Trips, and
     # answers as route_create's timed upload does.

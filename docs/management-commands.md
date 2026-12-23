@@ -2003,10 +2003,10 @@ named has the walk and the naming queued, as an upload does. It runs inline
 for that reason — a few inserts per row — and is not `mcp_runnable`.
 
 Skips, and keeps, a route behind a share that can still be claimed (the
-welcome card's example among them) and one with no finish time. The trips
-cap is not enforced: an owner it pushes over `TRIPS_MAX_PER_USER` is
-converted and counted once. Tallies `converted`, `skipped`,
-`over_cap_owners` and `failed`, zeros included; any failure exits
+welcome card's example among them) and one with no finish time. Trips
+have no cap (SNOW-1737), so no owner is refused or counted for how many
+they have. Tallies `converted`, `skipped` and `failed`, zeros included;
+any failure exits
 non-zero and leaves that route in place for the next run. A rerun
 converts nothing new. Run once on each environment after SNOW-1562
 deploys.

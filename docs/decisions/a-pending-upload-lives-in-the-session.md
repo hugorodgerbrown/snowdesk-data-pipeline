@@ -2,7 +2,7 @@
 name: a-pending-upload-lives-in-the-session
 description: Pending upload — a GPX Explorer route held as its parsed track in request.session for an hour until Save; no cache, no model
 status: current
-last-reviewed: 2026-11-25
+last-reviewed: 2026-12-23
 ---
 
 # A pending upload lives in the session (SNOW-1542)
@@ -26,8 +26,9 @@ frames it and opens it on the rail. A Save (`routes:upload_claim`, HTMX,
 authenticated, rate-limited) writes it to the account through
 `save_parsed_route`, the one write an upload makes, then drops the entry.
 Since SNOW-1562 a track with times is saved as a tour instead, through
-`create_tour` under the trips cap
-([a-tour-is-a-closed-trip](a-tour-is-a-closed-trip.md)).
+`create_tour` ([a-tour-is-a-closed-trip](a-tour-is-a-closed-trip.md)),
+which no cap limits since SNOW-1737
+([a-trip-is-a-day-a-route-is-a-line](a-trip-is-a-day-a-route-is-a-line.md)).
 
 **Why the session.** The visitor is usually signed out on the explorer, and
 the route has to survive the sign-in that a Save needs. A session carries

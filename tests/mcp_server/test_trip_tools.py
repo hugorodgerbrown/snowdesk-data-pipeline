@@ -566,28 +566,17 @@ class TestCreateTrip:
         assert (point.latitude, point.longitude) == (46.2, 7.3)
         assert "the point given" in result["summary"]
 
-    @override_settings(TRIPS_MAX_PER_USER=1)
-    def test_the_trip_cap_is_respected(
+    def test_a_skier_with_25_trips_books_another(
         self, skier: User, tours: dict[str, SkiTour]
     ) -> None:
-        """At the cap: refused, and no route saved for it."""
-        TripFactory.create(created_by=skier)
-        with pytest.raises(ToolError, match="already organise 1 trips"):
-            _create(skier, tours["north"].source_uuid)
-        assert not Route.objects.filter(user=skier).exists()
+        """SNOW-1737: there is no trips cap; the 26th trip is booked."""
+        TripFactory.create_batch(25, created_by=skier)
 
-    @override_settings(TRIPS_MAX_PER_USER=1)
-    def test_a_cap_reached_in_a_race_is_a_tool_error(self, skier: User) -> None:
-        """The service's own locked re-check is answered the same way."""
-        route = RouteFactory.create(user=skier)
-        with (
-            patch(
-                "apps.trips.services.trips._locked_cap_recheck",
-                side_effect=trip_tools.trip_service.TripLimitReached("full"),
-            ),
-            pytest.raises(ToolError, match="already organise"),
-        ):
-            _create(skier, route.uuid)
+        result = _create(skier, tours["north"].source_uuid)
+
+        assert result["committed"] is True
+        assert Trip.objects.filter(created_by=skier).count() == 26
+        assert Route.objects.filter(user=skier).count() == 1
 
     @override_settings(ROUTES_MAX_PER_USER=0)
     def test_the_route_cap_is_respected(

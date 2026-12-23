@@ -8,8 +8,10 @@ Covers:
                  a non-GPX body → 400; a waypoint-only .gpx → 400;
                  at ROUTES_MAX_PER_USER → 409 with the limit partial;
                  rate-limited → 429; SNOW-1562: a file with times is a
-                 tour and no Route, never counted against the routes cap,
-                 and 409 with the trips limit at TRIPS_MAX_PER_USER.
+                 tour and no Route, never counted against the routes cap;
+                 SNOW-1737: with 25 trips already, it still makes a trip
+                 whose card offers Add to, and nothing waits in the
+                 session.
   route_rename — owner renames; another user's uuid → 404 (no existence
                  oracle); an unknown uuid → 404; name over max_length →
                  400; anonymous → 403; non-HTMX → 400.
@@ -61,7 +63,6 @@ from django.utils import timezone
 from waffle.testutils import override_flag
 
 from apps.core.freshness import DEFAULT_MAX_AGE_SECONDS
-from apps.locations.models import Location
 from apps.routes.models import Route
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.gpx import parse_gpx
@@ -493,55 +494,29 @@ class TestRouteCreateTour:
         assert plan.started_at is None
         assert Trip.objects.filter(created_by=user).count() == 4
 
-    def test_at_the_cap_a_candidate_gives_the_limit_card_with_add_to(
-        self, client: Client, settings: Any
+    def test_with_25_trips_it_still_makes_a_trip_and_offers_add_to(
+        self, client: Client
     ) -> None:
-        """SNOW-1568: the file waits in the session; Add to keeps the count."""
-        settings.TRIPS_MAX_PER_USER = 1
+        """SNOW-1737: no trips cap; the card offers Add to the same-day plan."""
         user = UserFactory.create()
         client.force_login(user)
-        plan = TripFactory.create(created_by=user, date=date(2026, 3, 13))
+        plan = TripFactory.create(
+            created_by=user, date=date(2026, 3, 13), name="Mont Fort"
+        )
+        TripFactory.create_batch(24, created_by=user, date=date(2026, 3, 20))
 
         response = client.post(
             CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
         )
 
-        assert response.status_code == 409
+        assert response.status_code == 200
+        assert Trip.objects.filter(created_by=user).count() == 26
+        tour = Trip.objects.filter(created_by=user).exclude(pk=plan.pk).latest("pk")
         body = response.content.decode()
-        assert 'data-testid="trip-limit"' in body
-        assert "data-tour-actions" in body
-        assert 'name="pending" value="1"' in body
-        assert PENDING_UPLOAD_SESSION_KEY in client.session
-
-        attached = client.post(
-            reverse("trips:attach_recording", args=[plan.uuid]),
-            {"pending": "1"},
-            **HTMX_HEADERS,
-        )
-
-        assert attached.status_code == 200
-        assert Trip.objects.filter(created_by=user).count() == 1
-        plan.refresh_from_db()
-        assert plan.started_at is not None
-        assert PENDING_UPLOAD_SESSION_KEY not in client.session
-
-    def test_at_the_cap_with_no_candidate_it_is_the_message_only(
-        self, client: Client, settings: Any
-    ) -> None:
-        """SNOW-1568: nothing to add to, so nothing is offered or stashed."""
-        settings.TRIPS_MAX_PER_USER = 1
-        user = UserFactory.create()
-        client.force_login(user)
-        TripFactory.create(created_by=user, date=date(2026, 3, 20))
-
-        response = client.post(
-            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
-        )
-
-        assert response.status_code == 409
-        body = response.content.decode()
-        assert 'data-testid="trip-limit"' in body
-        assert "data-tour-actions" not in body
+        assert f'data-upload-tour="{tour.uuid}"' in body
+        assert reverse("trips:attach_recording", args=[plan.uuid]) in body
+        assert f'name="source" value="{tour.uuid}"' in body
+        assert 'name="pending"' not in body
         assert PENDING_UPLOAD_SESSION_KEY not in client.session
 
     def test_the_routes_cap_is_never_consulted(
@@ -559,28 +534,6 @@ class TestRouteCreateTour:
 
         assert response.status_code == 200
         assert Trip.objects.filter(created_by=user).count() == 1
-
-    def test_at_the_trips_cap_it_is_409_and_nothing_is_written(
-        self, client: Client, settings: Any
-    ) -> None:
-        """The trips limit partial, and no trip, route or Location."""
-        settings.TRIPS_MAX_PER_USER = 1
-        user = UserFactory.create()
-        client.force_login(user)
-        TripFactory.create(created_by=user)
-        before = (Trip.objects.count(), Route.objects.count(), Location.objects.count())
-
-        response = client.post(
-            CREATE_URL, {"file": _upload("timed_track.gpx")}, **HTMX_HEADERS
-        )
-
-        assert response.status_code == 409
-        assert 'data-testid="trip-limit"' in response.content.decode()
-        assert (
-            Trip.objects.count(),
-            Route.objects.count(),
-            Location.objects.count(),
-        ) == before
 
 
 @pytest.mark.django_db

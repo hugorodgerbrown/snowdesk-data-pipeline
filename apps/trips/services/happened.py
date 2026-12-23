@@ -9,9 +9,9 @@ observation filed for it. Take them all away and it is a plan again.
 ``recompute_has_happened`` is the one place that rule lives. Every service
 that changes one of the three inputs calls it inline, after its write and
 inside its transaction where it has one: ``save_trip_notes``,
-``replace_trip_line``, ``attach_recording``, ``attach_pending_recording``,
-``create_observations`` and ``delete_observation_instance``. No signal and
-no ``Trip.save()`` hook (``docs/decisions/no-signals-for-side-effects.md``).
+``replace_trip_line``, ``attach_recording``, ``create_observations`` and
+``delete_observation_instance``. No signal and no ``Trip.save()`` hook
+(``docs/decisions/no-signals-for-side-effects.md``).
 
 The recompute locks the trip row first, so two changes to one trip's inputs
 recompute one after the other. Without the lock, two requests deleting a

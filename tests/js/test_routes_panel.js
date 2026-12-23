@@ -105,12 +105,6 @@ document.body.innerHTML = `
       <button type="button" data-action="dismiss">Close</button>
     </div>
   </template>
-  <template id="route-tour-limit-template">
-    <div>
-      <p data-testid="route-tour-limit">You've reached your trip limit.</p>
-      <div data-tour-actions-slot></div>
-    </div>
-  </template>
   <template id="route-confirmation-template">
     <div>
       <p>Route saved!</p>
@@ -852,24 +846,11 @@ describe('an upload the server refuses', () => {
     await settleUpload();
   }
 
-  it('names the trips cap on a 409 for a file with times (SNOW-1562)', async () => {
-    await uploadFailing(409, '<div id="trip-form" data-testid="trip-limit">limit</div>');
-    expect(toastText()).toContain('trip limit');
-    expect(sheet.querySelector('[data-testid="route-tour-limit"]')).toBeNull();
-  });
-
-  it('offers Add to on a card at the trips cap with a same-day trip (SNOW-1568)', async () => {
-    await uploadFailing(
-      409,
-      '<div id="trip-form" data-testid="trip-limit">limit</div>' +
-        '<div data-tour-actions><div data-tour-action="add-to">' +
-        '<form data-tour-action-form method="post" action="/trips/partials/p-1/attach-recording/">' +
-        '<input type="hidden" name="pending" value="1">' +
-        '<button type="submit">Add to Mont Fort · Sat 28 Nov</button></form></div></div>',
-    );
-    expect(sheet.querySelector('[data-testid="route-tour-limit"]')).not.toBeNull();
-    const form = sheet.querySelector('[data-tour-actions-slot] form');
-    expect(form.querySelector('input[name="pending"]').value).toBe('1');
+  it('never names a trip limit on a 409, whatever the body (SNOW-1737)', async () => {
+    await uploadFailing(409, '<div data-tour-actions><div data-tour-action="add-to"></div></div>');
+    expect(toastText()).toContain('saved-route limit');
+    expect(toastText()).not.toContain('trip limit');
+    expect(sheet.querySelector('[data-tour-actions-slot]')).toBeNull();
   });
 
   it('tells the user to pick another file on 400', async () => {

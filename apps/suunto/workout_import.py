@@ -85,7 +85,7 @@ from apps.routes.services.fit import FITNoTrackError, FITParseError, parse_fit
 from apps.suunto.client import SuuntoAuthExpired, SuuntoClient, SuuntoError
 from apps.suunto.models import SuuntoConnection, SuuntoImportedWorkout
 from apps.suunto.services import with_fresh_token
-from apps.trips.services.trips import TripLimitReached, create_tour
+from apps.trips.services.trips import create_tour
 from track.render import build_track_render
 from track.timing import strip_time
 
@@ -621,8 +621,8 @@ def _write_tour(
             trip is replaced inside the same transaction.
 
     Returns:
-        The tour, or None at the trips cap or when another task claimed
-        the workout first (its tour rolled back).
+        The tour, or None when another task claimed the workout first
+        (its tour rolled back).
 
     Raises:
         IntegrityError: A constraint other than the ledger's failed.
@@ -636,13 +636,6 @@ def _write_tour(
             f"suunto-{workout_key}.fit",
             after_create=_claim(user, workout_key, replace_stale=chosen),
         )
-    except TripLimitReached:
-        logger.info(
-            "suunto: user %s at the trips cap; workout %s not imported",
-            user.pk,
-            workout_key,
-        )
-        return None
     except IntegrityError:
         # Only the ledger's unique key means "another task claimed it";
         # any other constraint failing is a defect and must surface. The
@@ -680,7 +673,7 @@ def import_suunto_workout(
     Returns:
         The new trip's uuid, kept on the task result, or None when nothing
         was imported: the connection gone or switched off, the flag off,
-        the workout already in, too old, not a track, or the trips cap.
+        the workout already in, too old, or not a track.
 
     Raises:
         SuuntoError: Suunto failed; the workout stays a candidate.

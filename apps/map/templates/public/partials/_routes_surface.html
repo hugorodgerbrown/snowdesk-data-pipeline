@@ -196,18 +196,6 @@ Context expected:
         </button>
     </div>
 </template>
-{# SNOW-1568: a file with times at the trips cap, when the organiser has a #}
-{# same-day trip it may join. No trip was made; the file waits in the      #}
-{# session, and the answer's Add to buttons (trips/partials/_trip_limit.html) #}
-{# are copied into the slot. With no such trip the cap is a toast instead. #}
-<template id="route-tour-limit-template">
-    <div data-sheet-fit class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto py-4 text-center">
-        <p class="text-sm text-text-2" data-testid="route-tour-limit">
-            {% trans "That file has times, so it makes a trip, and you've reached your trip limit. Add it to a trip on the same day instead, or delete a trip to upload it." %}
-        </p>
-        <div data-tour-actions-slot data-testid="route-tour-actions" class="grid w-full max-w-xs gap-2"></div>
-    </div>
-</template>
 <template id="route-confirmation-template">
     {# `min-h-0 flex-1 overflow-y-auto` — the sheet is scroll_body=True, so #}
     {# every body rendered into it owns its own scroll region rather than   #}
@@ -294,10 +282,6 @@ Context expected:
         data-string="upload-limit"
     >{% trans "You've reached your saved-route limit. Delete one to upload another." %}</span>
     <span data-string="upload-failed">{% trans "That route couldn't be uploaded. Try again." %}</span>
-    {# SNOW-1562: a file with times becomes a trip, which the trips cap counts. #}
-    <span
-        data-string="upload-trip-limit"
-    >{% trans "That file has times, so it makes a trip, and you've reached your trip limit. Delete a trip to upload it." %}</span>
     {# SNOW-1568: Save to my routes or Add to, on the trip's card, refused. #}
     <span data-string="tour-action-failed">{% trans "That couldn't be done. Try again." %}</span>
     {# SNOW-764: the two outcomes of Share that need words. The other two   #}

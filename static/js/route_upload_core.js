@@ -104,8 +104,8 @@
    * Whether a Save's answer is a trip (SNOW-1562): routes:upload_claim
    * answers trips/partials/_tour_uploaded.html, marked `data-upload-tour`,
    * for a track with times. Since SNOW-1568 that answer also carries the
-   * trip's `[data-tour-actions]`; the trips-limit card, which may carry Add
-   * to buttons, is not a trip and is never marked.
+   * trip's `[data-tour-actions]`; an answer without the mark, whatever it
+   * carries, is not a trip.
    *
    * @param {unknown} html The answer's body.
    * @returns {boolean}
@@ -126,8 +126,9 @@
 
   /**
    * The MAP_STRINGS keys a pending feature's Save reads (SNOW-1562): a
-   * carried-over track with times (`saves_as_tour`) is saved as a trip,
-   * under the trips cap, and its button and its at-cap line say so.
+   * carried-over track with times (`saves_as_tour`) is saved as a trip, and
+   * its button says so. Trips have no cap (SNOW-1737), so a trip's Save has
+   * no at-cap line: its `limit` is the generic failure.
    *
    * @param {PendingSaveProps|null|undefined} props The pending feature's
    *   properties.
@@ -137,7 +138,7 @@
     const p = props || {};
     const tour = p.saves_as_tour === true || p.saves_as_tour === 'true';
     return tour
-      ? { save: 'tour-save', limit: 'tour-save-limit' }
+      ? { save: 'tour-save', limit: 'route-save-failed' }
       : { save: 'route-save', limit: 'route-save-limit' };
   }
 

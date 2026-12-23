@@ -106,20 +106,19 @@ describe('a carried-over track with times (SNOW-1562)', () => {
     expect(core.answeredTour(undefined)).toBe(false);
   });
 
-  it('reads a trip card with its actions as a trip, a limit card never (SNOW-1568)', () => {
+  it('reads a trip card with its actions as a trip, unmarked actions never (SNOW-1568)', () => {
     expect(core.answeredTour(
       '<ul data-upload-tour="abc"><li></li></ul>' +
         '<div data-tour-actions><a href="/map/?trip=abc">Open trip</a></div>',
     )).toBe(true);
     expect(core.answeredTour(
-      '<div id="trip-form" data-testid="trip-limit">limit</div>' +
-        '<div data-tour-actions><div data-tour-action="add-to"></div></div>',
+      '<div data-tour-actions><div data-tour-action="add-to"></div></div>',
     )).toBe(false);
   });
 
-  it('names the tour Save and its limit for a feature that saves as a tour', () => {
+  it('names the tour Save for a feature that saves as a tour, with no trip limit (SNOW-1737)', () => {
     expect(core.saveStringKeys({ upload: true, saves_as_tour: true }))
-      .toEqual({ save: 'tour-save', limit: 'tour-save-limit' });
+      .toEqual({ save: 'tour-save', limit: 'route-save-failed' });
     expect(core.saveStringKeys({ upload: true, saves_as_tour: 'true' }).save).toBe('tour-save');
   });
 
