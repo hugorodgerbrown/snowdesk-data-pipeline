@@ -4,87 +4,144 @@ apps/public/templates/public/help/_topic_bulletin_terrain.html — "Problem terr
 Content partial for the help page (SNOW-979, SNOW-1194); included via the
 body_template parameter of includes/_collapsible_panel.html, and the target
 of the #help-topic-bulletin-terrain links in the region sheet and the map
-legend. Like the terrain
-filter's topic, this is where the layer's limits live: the sheet carries the
-switch, the key and one line, and links here for the rest. The most
-important paragraph is the one on undescribed ground — the layer leaves it
-clear (14 Nov 2026; it was hatched), so the warning that clear is not safe
-lives here.
+legend.
+
+SHORT, AND PICTURES FIRST (Hugo, 2026-12-23): the topic had grown to ten
+dense paragraphs. It now opens on the same mountains zoomed out and zoomed
+in, then the colours, then the days that look different, then the limits.
+The line that matters most is the one on uncoloured ground: the layer
+leaves it clear (14 Nov 2026), so the warning that clear is not safe lives
+here. Keep it beside the colours.
+
+The pictures are the live map with its controls hidden, for 12 December
+2026: Mont Fort at level 3, where the risk model paints, and Davos at level
+4, where the danger colours do. Retake them when the paint changes. They
+are content, so they carry real alt text. The swatches are the paint's own
+tokens at the paint's own strength; /help/ does not load map.css, so they
+cannot be the legend's.
 {% endcomment %}
-{% load i18n %}
+{% load i18n static %}
 <div class="text-sm leading-prose text-text-2">
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-what">
+    <p class="mb-3" data-testid="help-bulletin-terrain-what">
         {% blocktrans trimmed %}
-            &ldquo;Sync with map terrain&rdquo;, under Avalanche bulletins in the layers menu, is on to start with. It
-            paints ground of 30 degrees and steeper from that region&rsquo;s own bulletin for the day, and a day with a
-            morning and an afternoon bulletin shows the worse of the two. It paints from zoom 11, and where it paints, a
-            region&rsquo;s own danger colour steps aside. The switch of the same name under a region&rsquo;s bulletin is
-            the same setting: switching it on in either place turns it on for the whole map, and it stays on as you move
-            from region to region.
+            Zoom in on the Swiss mountains and the map stops colouring whole regions. It colours the steep slopes where
+            the avalanche risk is raised that day.
         {% endblocktrans %}
     </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-model">
+    <div class="grid gap-4 sm:grid-cols-2 mb-5" data-testid="help-bulletin-terrain-pictures">
+        <figure class="m-0">
+            <img
+                src="{% static 'img/help/problem-terrain/zoomed-out.webp' %}"
+                width="1200"
+                height="900"
+                loading="lazy"
+                class="block w-full h-auto rounded-card border border-border"
+                alt="{% trans 'The map around Verbier, zoomed out: every region is filled with one orange danger colour.' %}"
+            >
+            <figcaption class="mt-2">
+                <span class="block font-semibold text-text-1">{% trans "Zoomed out" %}</span>
+                <span class="block text-caption text-text-3">{% trans "One danger colour for each region." %}</span>
+            </figcaption>
+        </figure>
+        <figure class="m-0">
+            <img
+                src="{% static 'img/help/problem-terrain/zoomed-in.webp' %}"
+                width="1200"
+                height="900"
+                loading="lazy"
+                class="block w-full h-auto rounded-card border border-border"
+                alt="{% trans 'The map around Mont Fort, above Verbier, zoomed in on the same day: the steep faces are crimson with burnt orange edges, and the flatter ground between them has no colour.' %}"
+            >
+            <figcaption class="mt-2">
+                <span class="block font-semibold text-text-1">{% trans "Zoomed in" %}</span>
+                <span
+                    class="block text-caption text-text-3"
+                >{% trans "The slopes themselves, on the same day." %}</span>
+            </figcaption>
+        </figure>
+    </div>
+    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "What the colours mean" %}</h3>
+    <ul class="mb-3 space-y-1" data-testid="help-bulletin-terrain-colours">
+        <li>
+            <span class="inline-block size-3 rounded-sm bg-slabs-high/50 align-middle" aria-hidden="true"></span>
+            {% blocktrans trimmed %}<strong>Crimson</strong> is high risk.{% endblocktrans %}
+        </li>
+        <li>
+            <span class="inline-block size-3 rounded-sm bg-slabs-elevated/50 align-middle" aria-hidden="true"></span>
+            {% blocktrans trimmed %}<strong>Burnt orange</strong> is elevated risk.{% endblocktrans %}
+        </li>
+        <li data-testid="help-bulletin-terrain-undescribed">
+            <span
+                class="inline-block size-3 rounded-sm border border-border align-middle"
+                aria-hidden="true"
+            ></span>
+            {% blocktrans trimmed %}
+                <strong>No colour does not mean safe.</strong> Accidents happen there too.
+            {% endblocktrans %}
+        </li>
+    </ul>
+    <p class="mb-3" data-testid="help-bulletin-terrain-model">
         {% blocktrans trimmed %}
-            A risk model called SLABS rates each slope from four things: how steep it is, the day&rsquo;s danger level,
-            how far it lies above or below the critical height, and whether it faces a critical direction. Burnt orange
-            is elevated risk and crimson is high risk, compared with the average point on a ski tour. The model is
-            published research. We rebuilt it from the published figures, so treat it as a planning starting point, not
-            a verdict.
+            The colours come from SLABS, a published risk model. It looks at how steep the slope is, how high it is,
+            which way it faces and the day&rsquo;s danger level, then compares it with the average point on a ski tour.
+            We rebuilt the model from its published figures, so use it to start planning, not to decide.
         {% endblocktrans %}
     </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-rules">
-        {% blocktrans trimmed %}
-            The model does not cover every day. Where wet or gliding snow is the main problem, where the bulletin gives
-            no height we can use, and at danger levels 4 and 5, the slopes a problem&rsquo;s aspects and heights take in
-            are painted in the colour of that problem&rsquo;s danger level instead. Where two problems overlap, the
-            higher level wins.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-undescribed">
-        {% blocktrans trimmed %}
-            <strong>Unpainted is not &ldquo;safe&rdquo;.</strong> Steep ground the model rates slight, or that no
-            problem describes, is left clear. Accidents happen there too: a bulletin&rsquo;s aspects and heights mark
-            where a problem is most pronounced, not a line beyond which it stops.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-undecided">
-        {% blocktrans trimmed %}
-            On the days the model does not cover, some problems cannot be placed slope by slope. One bounded by the
-            treeline has no height we can test, and one whose aspects come only from the bulletin&rsquo;s text cannot be
-            read as precisely as the structured ones. Ground such a problem may describe is painted a flat grey,
-            &ldquo;described, can&rsquo;t be placed&rdquo;, rather than as a match or a miss.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-zoom">
-        {% blocktrans trimmed %}
-            The terrain shows from zoom level 12, roughly a valley across the screen; further out the map shows each
-            region&rsquo;s danger colour as usual, and switching it on from a region&rsquo;s panel takes the map there.
-            Ground the terrain data has nothing for is hatched in slate.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-automatic">
-        {% blocktrans trimmed %}
-            The change happens by itself as you zoom in past level 12, and the first time it does on a device, a card on
-            the map says what has changed and names the colours.
-        {% endblocktrans %}
-    </p>
+    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Some days look different" %}</h3>
+    <div class="grid gap-4 sm:grid-cols-2 mb-3">
+        <figure class="m-0">
+            <img
+                src="{% static 'img/help/problem-terrain/danger-colours.webp' %}"
+                width="1200"
+                height="900"
+                loading="lazy"
+                class="block w-full h-auto rounded-card border border-border"
+                alt="{% trans 'The map near Davos on a day at danger level 4: the steep slopes the bulletin describes are red, and the rest has no colour.' %}"
+            >
+            <figcaption class="mt-2 text-caption text-text-3">
+                {% trans "Near Davos at danger level 4, High. The slopes the bulletin describes are red." %}
+            </figcaption>
+        </figure>
+        <div>
+            <p class="mb-3" data-testid="help-bulletin-terrain-rules">
+                {% blocktrans trimmed %}
+                    The model does not cover danger levels 4 and 5, days when wet or gliding snow is the main problem,
+                    or days when the bulletin gives no clear height. On those days the slopes the bulletin describes
+                    take its danger colour instead.
+                {% endblocktrans %}
+            </p>
+            <p class="mb-3" data-testid="help-bulletin-terrain-undecided">
+                {% blocktrans trimmed %}
+                    Grey slopes may have a problem, but the bulletin does not say exactly where. Hatched ground has no
+                    terrain data.
+                {% endblocktrans %}
+            </p>
+        </div>
+    </div>
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "What it cannot tell you" %}</h3>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-runout">
+    <ul class="mb-3 list-disc space-y-1 pl-5">
+        <li data-testid="help-bulletin-terrain-runout">
+            {% blocktrans trimmed %}
+                Where an avalanche will stop. Ground under 30 degrees is never coloured, but a slide from above can
+                reach it.
+            {% endblocktrans %}
+        </li>
+        <li data-testid="help-bulletin-terrain-not-a-verdict">
+            {% blocktrans trimmed %}
+                Whether to ski a slope. It cannot see the snow in front of you or your group. Read the bulletin first.
+            {% endblocktrans %}
+        </li>
+        <li data-testid="help-bulletin-terrain-coverage">
+            {% blocktrans trimmed %}
+                Anything outside Switzerland. Regions elsewhere keep their danger colour.
+            {% endblocktrans %}
+        </li>
+    </ul>
+    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Turn it on or off" %}</h3>
+    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-switch">
         {% blocktrans trimmed %}
-            It does not show runout zones. An avalanche released on painted ground can run far onto gentle ground below,
-            which is never painted.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-not-a-verdict">
-        {% blocktrans trimmed %}
-            It is not a hazard map and never a verdict on whether to ski a slope. It knows nothing of the snow in front
-            of you, your group or what lies above. Read the bulletin under the switch first.
-        {% endblocktrans %}
-    </p>
-    <p class="mb-3 last:mb-0" data-testid="help-bulletin-terrain-coverage">
-        {% blocktrans trimmed %}
-            It covers Switzerland only, because the terrain data is swisstopo&rsquo;s swissALTI3D elevation model. A
-            region elsewhere has no switch and keeps its danger colour.
+            It is on to start with. The switch is &ldquo;Sync with map terrain&rdquo;, under Avalanche bulletins in the
+            layers menu. The same switch is in each Swiss region&rsquo;s panel, and either one changes the whole map.
         {% endblocktrans %}
     </p>
 </div>
