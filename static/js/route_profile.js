@@ -67,13 +67,18 @@
  *                  — remove the mark
  *     view.lane    — the lane's <svg>, for the caller's pointer handlers
  *
- *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts, stops}
+ *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts, stops,
+ *                    breaks, gaps, stretchEndsM}
  *                  — what `draw` takes, read off a route Feature whose
  *                    nested properties may arrive JSON-encoded. Each lift
  *                    ride also carries `from_m`/`to_m` (SNOW-1736): its
  *                    two stations in metres along the profile's own axis,
  *                    read off the coordinates at `point_from`/`point_to`,
- *                    so the edit panel can leave a ride's climb out
+ *                    so the edit panel can leave a ride's climb out. A
+ *                    kept line with gaps (SNOW-1732) is read stretch by
+ *                    stretch: no outline crosses a gap, the axis is the
+ *                    kept length, and `breaks`, `gaps` and `stretchEndsM`
+ *                    let the edit panel cut it in kept metres
  *   readJson(value) → a feature property, parsed when it arrived
  *                    JSON-encoded (null when it will not parse); the rail
  *                    reads its own properties through it (SNOW-1537)
@@ -149,10 +154,16 @@
    * elevation_profile_core.js `readProfile` walks it: a coordinate with no
    * usable lon/lat adds nothing and reads the distance before it.
    *
+   * A kept line with gaps (SNOW-1732) passes its `breaks`: the step into
+   * a stretch's first coordinate adds nothing, so the metres are of the
+   * kept line alone, the axis the profile draws.
+   *
    * @param {Array} coordinates The feature's coordinates.
+   * @param {Array<number>} [breaks] The feature's `breaks`, if any.
    * @returns {Array<number>} One distance per coordinate.
    */
-  function coordinateMetres(coordinates) {
+  function coordinateMetres(coordinates, breaks) {
+    var gaps = Array.isArray(breaks) ? breaks : [];
     var haversineM = self.pwaElevationProfileCore.haversineM;
     var out = [];
     var distance = 0;
@@ -162,7 +173,9 @@
       var usable = Array.isArray(point) && typeof point[0] === 'number'
         && typeof point[1] === 'number';
       if (usable) {
-        if (previous) distance += haversineM(previous[0], previous[1], point[0], point[1]);
+        if (previous && gaps.indexOf(i) === -1) {
+          distance += haversineM(previous[0], previous[1], point[0], point[1]);
+        }
         previous = point;
       }
       out.push(distance);
@@ -177,10 +190,11 @@
    *
    * @param {Array} lifts `pwaRouteLiftsCore.ranges`' rides.
    * @param {Array} coordinates The feature's coordinates.
+   * @param {Array<number>} [breaks] The feature's `breaks`, if any.
    * @returns {Array} The rides, copied.
    */
-  function withMetres(lifts, coordinates) {
-    var metres = coordinateMetres(coordinates);
+  function withMetres(lifts, coordinates, breaks) {
+    var metres = coordinateMetres(coordinates, breaks);
     return lifts.map(function (lift) {
       var first = lift.point_from;
       var last = lift.point_to;
@@ -193,14 +207,89 @@
   }
 
   /**
+   * A kept line's gaps (SNOW-1732): the index of each stretch's first
+   * coordinate after a gap, ascending; empty for a line with none.
+   *
+   * @param {object} props A route feature's properties.
+   * @returns {Array<number>}
+   */
+  function breaksOf(props) {
+    var breaks = readJson(props.breaks);
+    if (!Array.isArray(breaks)) return [];
+    return breaks
+      .filter(function (b) { return Number.isInteger(b) && b > 0; })
+      .sort(function (a, b) { return a - b; });
+  }
+
+  /**
+   * The profile of a line, stretch by stretch (SNOW-1732).
+   *
+   * Each stretch is read on its own and its runs moved along by the kept
+   * metres before it, so the outline never joins two stretches across a
+   * gap and the axis is the kept line's length, a gap adding none. A line
+   * with no breaks is read whole, as before.
+   *
+   * @param {Array} coordinates The feature's coordinates.
+   * @param {Array<number>} breaks Its gaps, from `breaksOf`.
+   * @returns {{profile: object, stretchEndsM: Array<number>}} The profile,
+   *   and the kept metres at the end of each stretch.
+   */
+  function stretchProfile(coordinates, breaks) {
+    var readProfile = self.pwaElevationProfileCore.readProfile;
+    if (!breaks.length) {
+      var whole = readProfile(coordinates);
+      return { profile: whole, stretchEndsM: [whole.distanceM] };
+    }
+    var edges = [0].concat(
+      breaks.filter(function (b) { return b < coordinates.length; }),
+      [coordinates.length],
+    );
+    var runs = [];
+    var ends = [];
+    var offset = 0;
+    var minEle = Infinity;
+    var maxEle = -Infinity;
+    for (var i = 0; i + 1 < edges.length; i += 1) {
+      var part = readProfile(coordinates.slice(edges[i], edges[i + 1]));
+      var moved = offset;
+      part.runs.forEach(function (run) {
+        runs.push(run.map(function (p) { return { d: p.d + moved, e: p.e }; }));
+      });
+      if (part.hasElevation) {
+        minEle = Math.min(minEle, part.minEle);
+        maxEle = Math.max(maxEle, part.maxEle);
+      }
+      offset += part.distanceM;
+      ends.push(offset);
+    }
+    var hasElevation = runs.length > 0;
+    return {
+      profile: {
+        runs: runs,
+        distanceM: offset,
+        minEle: hasElevation ? minEle : null,
+        maxEle: hasElevation ? maxEle : null,
+        hasElevation: hasElevation,
+      },
+      stretchEndsM: ends,
+    };
+  }
+
+  /**
    * Read what `draw` takes off one route Feature.
    *
    * A route with no legs at all — no elevation, or too short — reads as
    * N = 0 and no legs: the outline alone, with no point to place.
    *
    * @param {{geometry?: {coordinates?: Array}, properties?: object}} feature
+   * A kept line with gaps (SNOW-1732) also reads as its `breaks`, the
+   * slope record's `gaps` (the segments that join two stretches) and the
+   * kept metres at each stretch's end, which the edit panel turns a cut
+   * into kept metres with; a line with none reads `[]`, `[]` and one end.
+   *
    * @returns {{profile: object, legs: Array, slope: *, sampleCount: number,
-   *   spanM: number, lifts: Array, stops: Array}}
+   *   spanM: number, lifts: Array, stops: Array, breaks: Array<number>,
+   *   gaps: Array<number>, stretchEndsM: Array<number>}}
    */
   function read(feature) {
     var props = (feature && feature.properties) || {};
@@ -215,11 +304,15 @@
       ? liftsCore.ranges({ lift_ranges: readJson(props.lift_ranges) })
       : [];
     var coordinates = feature && feature.geometry && feature.geometry.coordinates;
-    var profile = self.pwaElevationProfileCore.readProfile(
-      Array.isArray(coordinates) ? coordinates : [],
-    );
+    var line = Array.isArray(coordinates) ? coordinates : [];
+    var breaks = breaksOf(props);
+    var read = stretchProfile(line, breaks);
+    var profile = read.profile;
+    var gaps = slope && Array.isArray(slope.gaps)
+      ? slope.gaps.filter(function (g) { return Number.isInteger(g) && g >= 0; })
+      : [];
     // SNOW-1736: each ride in the profile's metres too, for the edit panel.
-    if (lifts.length) lifts = withMetres(lifts, Array.isArray(coordinates) ? coordinates : []);
+    if (lifts.length) lifts = withMetres(lifts, line, breaks);
     var spanM = typeof props.distance_m === 'number' ? props.distance_m : profile.distanceM;
     // SNOW-1537: a recorded route's stops, at metres along the line.
     var summary = readJson(props.timing_summary);
@@ -232,6 +325,9 @@
       spanM: spanM,
       lifts: lifts,
       stops: stops,
+      breaks: breaks,
+      gaps: gaps,
+      stretchEndsM: read.stretchEndsM,
     };
   }
 

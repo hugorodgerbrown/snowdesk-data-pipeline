@@ -307,3 +307,49 @@ describe('sliceLine', () => {
     expect(core.sliceLine([[7, 46]], 0, 10)).toEqual([]);
   });
 });
+
+describe('a kept line with gaps (SNOW-1732)', () => {
+  // Two stretches: segments 0–3 (90 m), the gap segment 4, then 5–8 (80 m).
+  const layout = { gaps: [4], endsM: [90, 170] };
+
+  it('counts a cut in kept metres from the stretch it sits in', () => {
+    expect(core.cutMetres(2, 170, layout)).toBe(50);
+    // The stretch's last segment is short: kept inside its 90 m.
+    expect(core.cutMetres(4, 170, layout)).toBe(90);
+    // Either side of the gap segment is the same place.
+    expect(core.cutMetres(5, 170, layout)).toBe(90);
+    expect(core.cutMetres(7, 170, layout)).toBe(140);
+    expect(core.cutMetres(9, 170, layout)).toBe(170);
+  });
+
+  it('cuts a line with no gaps as before', () => {
+    expect(core.cutMetres(10, 1000, { gaps: [], endsM: [1000] })).toBe(250);
+    expect(core.cutMetres(10, 1000)).toBe(250);
+  });
+
+  it('clamps to the kept metres the server will see', () => {
+    // Removing the end keeps the cut itself: by strides alone boundary 5
+    // would read 125 m, but it keeps the first stretch's 90 m; 6 keeps 115.
+    expect(core.clampBoundary(0, 9, 'end', 170, layout)).toBe(6);
+    expect(core.clampBoundary(0, 9, 'end', 170)).toBe(5);
+  });
+
+  it('never slices the removed part across a gap', () => {
+    // Two stretches of two points each, ~111 m long, far apart.
+    const line = [[7, 46, 0], [7, 46.001, 0], [7, 46.01, 0], [7, 46.011, 0]];
+    const leg = readProfile(line.slice(0, 2)).distanceM;
+    const lines = core.sliceLines(line, leg / 2, leg * 1.5, [2]);
+
+    expect(lines).toHaveLength(2);
+    expect(lines[0][0][1]).toBeCloseTo(46.0005, 6);
+    expect(lines[0][1][1]).toBeCloseTo(46.001, 6);
+    expect(lines[1][0][1]).toBeCloseTo(46.01, 6);
+    expect(lines[1][1][1]).toBeCloseTo(46.0105, 6);
+  });
+
+  it('slices a line with no breaks as sliceLine does', () => {
+    const line = meridian([0, 0, 0, 0]);
+
+    expect(core.sliceLines(line, 50, 200)).toEqual([core.sliceLine(line, 50, 200)]);
+  });
+});

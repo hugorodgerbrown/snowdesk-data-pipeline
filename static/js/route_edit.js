@@ -110,6 +110,7 @@
    *
    * @type {?{uuid: string, editUrl: string, name: string, coordinates: Array, profile: object,
    *   sampleCount: number, spanM: number, lineM: number, lifts: Array,
+   *   breaks: Array<number>, layout: {gaps: Array<number>, endsM: Array<number>},
    *   changeovers: Array, side: 'start'|'end', boundary: number,
    *   snapped: ?{boundary: number, kind: string}, busy: boolean}}
    */
@@ -190,23 +191,27 @@
   /**
    * Draw the part to remove on the map, or clear it.
    *
-   * @param {?Array<Array<number>>} line [lon, lat] pairs, or null.
+   * One line per stretch it touches (SNOW-1732), so the dashes never run
+   * across a kept line's gap.
+   *
+   * @param {?Array<Array<Array<number>>>} lines [lon, lat] lines, or null.
    */
-  function paintMap(line) {
+  function paintMap(lines) {
     var map = getMap();
     if (!map || typeof map.getSource !== 'function') return;
+    var drawn = (lines || []).filter(function (line) { return line.length >= 2; });
     var data = {
       type: 'FeatureCollection',
-      features: line && line.length >= 2
-        ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }]
-        : [],
+      features: drawn.map(function (line) {
+        return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } };
+      }),
     };
     var source = map.getSource(SOURCE_ID);
     if (source) {
       source.setData(data);
       return;
     }
-    if (!line || typeof map.addSource !== 'function') return;
+    if (!lines || typeof map.addSource !== 'function') return;
     try {
       map.addSource(SOURCE_ID, { type: 'geojson', data: data });
       map.addLayer({
@@ -276,8 +281,8 @@
     var cutM = core.boundaryDistance(edit.boundary, edit.sampleCount, edit.lineM);
     paintMap(
       edit.side === 'start'
-        ? core.sliceLine(edit.coordinates, 0, cutM)
-        : core.sliceLine(edit.coordinates, cutM, edit.lineM),
+        ? core.sliceLines(edit.coordinates, 0, cutM, edit.breaks)
+        : core.sliceLines(edit.coordinates, cutM, edit.lineM, edit.breaks),
     );
   }
 
@@ -289,10 +294,12 @@
   function moveCut(boundary) {
     if (!edit) return;
     var core = self.pwaRouteEditCore;
-    var clamped = core.clampBoundary(boundary, edit.sampleCount, edit.side, edit.lineM);
+    var clamped = core.clampBoundary(
+      boundary, edit.sampleCount, edit.side, edit.lineM, edit.layout,
+    );
     if (clamped === null) return;
     var next = core.snap(
-      clamped, edit.changeovers, edit.sampleCount, edit.spanM, edit.side, edit.lineM,
+      clamped, edit.changeovers, edit.sampleCount, edit.spanM, edit.side, edit.lineM, edit.layout,
     );
     var was = edit.snapped;
     if (next.snapped && (!was || was.boundary !== next.snapped.boundary)) {
@@ -335,8 +342,11 @@
     var editUrl = endpointsFor(props.uuid ? String(props.uuid) : '', tourUrls).edit;
     if (!core || !view || !editUrl || !self.pwaRouteProfile) return false;
     var read = self.pwaRouteProfile.read(feature);
+    // SNOW-1732: a kept line with gaps is cut in kept metres.
+    var layout = { gaps: read.gaps || [], endsM: read.stretchEndsM || [] };
     // Too short to keep MIN_KEPT_M from either end: nothing to offer.
-    if (!core.canEdit(read.sampleCount, read.profile.distanceM) || !read.profile.hasElevation) {
+    if (!core.canEdit(read.sampleCount, read.profile.distanceM, layout)
+      || !read.profile.hasElevation) {
       return false;
     }
     var coordinates = feature.geometry && Array.isArray(feature.geometry.coordinates)
@@ -356,6 +366,8 @@
       sampleCount: read.sampleCount,
       spanM: read.spanM,
       lineM: read.profile.distanceM,
+      breaks: read.breaks || [],
+      layout: layout,
       // SNOW-1736: the rides, in the profile's metres, whose climb neither
       // Removing nor Keeping counts.
       lifts: read.lifts,
@@ -467,7 +479,7 @@
     paint();
     var body = {
       side: current.side,
-      cut_m: self.pwaRouteEditCore.cutMetres(current.boundary, current.lineM),
+      cut_m: self.pwaRouteEditCore.cutMetres(current.boundary, current.lineM, current.layout),
     };
     post(current.editUrl, body)
       .then(function (answer) {

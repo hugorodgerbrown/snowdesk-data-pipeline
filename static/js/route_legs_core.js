@@ -56,7 +56,22 @@
  *                               tagged with its leg's `i` and `climbing`
  *   hasDrawableLegs(f)        — whether every leg of a route can be sliced
  *   withDrawableLegs(fc)      — the payload with undrawable `legs` removed,
- *                               for the flat line's source
+ *                               for the flat line's source; a kept line
+ *                               with gaps as a MultiLineString
+ *   breaksOf(properties)      — a kept line's gaps, vertex indices (SNOW-1732)
+ *   gapsOf(slope)             — the slope segments standing for them
+ *   splitAtBreaks(coords, breaks) — the coordinates, one line per stretch
+ *
+ * ## A kept line with gaps (SNOW-1732)
+ *
+ * A route an owner kept several windows of is one line with gaps: its
+ * Feature carries `breaks`, the index of each stretch's first vertex
+ * after a gap, and its `slope` carries `gaps`, the one segment standing
+ * for each. Nothing is drawn across a gap: the flat line's source holds
+ * the stretches as a MultiLineString (`withDrawableLegs`), each leg lies on
+ * one stretch already (the server cuts them per stretch), and a gap's
+ * slope segment is left out (`slopeSegmentCollection`). A line with no
+ * `breaks` is drawn exactly as before.
  */
 
 // @ts-check
@@ -130,6 +145,89 @@
   }
 
   /**
+   * Read a property that may arrive JSON-encoded: MapLibre hands a
+   * feature's nested properties back as strings.
+   *
+   * @param {*} value
+   * @returns {*} The parsed value, or null when it will not parse.
+   */
+  function parsed(value) {
+    if (typeof value !== 'string') return value;
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * A kept line's gaps (SNOW-1732): the index of each stretch's first
+   * vertex after a gap, ascending; empty for a line with none.
+   *
+   * @param {*} properties A route feature's properties.
+   * @returns {Array<number>}
+   */
+  function breaksOf(properties) {
+    const breaks = parsed(properties && properties.breaks);
+    if (!Array.isArray(breaks)) return [];
+    return breaks.filter((b) => Number.isInteger(b) && b > 0).sort((a, b) => a - b);
+  }
+
+  /**
+   * The slope segments standing for a kept line's gaps (SNOW-1732), which
+   * hold no ground and are never drawn.
+   *
+   * @param {*} slope A route's wire `slope`, possibly JSON-encoded.
+   * @returns {Array<number>}
+   */
+  function gapsOf(slope) {
+    const record = parsed(slope);
+    const gaps = record && record.gaps;
+    return Array.isArray(gaps) ? gaps.filter((g) => Number.isInteger(g) && g >= 0) : [];
+  }
+
+  /**
+   * A line's coordinates cut at its gaps: one line per stretch of two
+   * points or more (SNOW-1732).
+   *
+   * @param {Array<*>} coordinates The line.
+   * @param {Array<number>} breaks Its gaps, from `breaksOf`.
+   * @returns {Array<Array<*>>} The stretches; the whole line when it has
+   *   no gap.
+   */
+  function splitAtBreaks(coordinates, breaks) {
+    if (!Array.isArray(coordinates)) return [];
+    if (!breaks || !breaks.length) return [coordinates];
+    const edges = [0, ...breaks.filter((b) => b < coordinates.length), coordinates.length];
+    const parts = [];
+    for (let i = 0; i + 1 < edges.length; i += 1) {
+      const part = coordinates.slice(edges[i], edges[i + 1]);
+      if (part.length >= 2) parts.push(part);
+    }
+    return parts;
+  }
+
+  /**
+   * A route feature with its LineString cut at its gaps (SNOW-1732), or
+   * the feature itself when it has none.
+   *
+   * @param {*} feature One route feature.
+   * @returns {*}
+   */
+  function withStretches(feature) {
+    const geometry = feature && feature.geometry;
+    if (!geometry || geometry.type !== 'LineString') return feature;
+    const breaks = breaksOf(feature.properties);
+    if (!breaks.length) return feature;
+    return Object.assign({}, feature, {
+      geometry: {
+        type: 'MultiLineString',
+        coordinates: splitAtBreaks(geometry.coordinates, breaks),
+      },
+    });
+  }
+
+  /**
    * Whether every leg of one route feature can be sliced from its
    * coordinates.
    *
@@ -169,11 +267,12 @@
       features: geojson.features.map((feature) => {
         const properties = feature && feature.properties;
         if (!properties || !('legs' in properties) || hasDrawableLegs(feature)) {
-          return feature;
+          // SNOW-1732: the flat line and its casing join no two stretches.
+          return withStretches(feature);
         }
         const stripped = Object.assign({}, properties);
         delete stripped.legs;
-        return Object.assign({}, feature, { properties: stripped });
+        return withStretches(Object.assign({}, feature, { properties: stripped }));
       }),
     });
   }
@@ -384,6 +483,9 @@
    * Empty when `route_slope_core.js` is not loaded: the classes are an
    * addition to the leg lines, and a missing core should cost them only.
    *
+   * A gap's segment (`slope.gaps`, SNOW-1732) is left out: it joins two
+   * stretches of a kept line across ground nobody kept.
+   *
    * A segment on a lift ride (`lift_ranges`, SNOW-994) is left out: the
    * steepness of the ground under a gondola says nothing about the ride,
    * so a lift keeps the look it has below z14, its leg line with the teal
@@ -406,9 +508,12 @@
         ? properties.legs
         : [];
       const lifts = liftsCore && liftsCore.ranges ? liftsCore.ranges(properties) : [];
+      // SNOW-1732: a gap's segment holds no ground, and is not drawn.
+      const gaps = gapsOf(properties.slope);
       const segments = slopeCore.segmentFeatures(features[r]);
       for (let index = 0; index < segments.length; index += 1) {
         if (lifts.length && liftsCore.rangeAt(lifts, index)) continue;
+        if (gaps.includes(index)) continue;
         const segment = segments[index];
         const leg = legs.find(
           (candidate) => candidate
@@ -441,5 +546,8 @@
     slopeSegmentCollection: slopeSegmentCollection,
     hasDrawableLegs: hasDrawableLegs,
     withDrawableLegs: withDrawableLegs,
+    breaksOf: breaksOf,
+    gapsOf: gapsOf,
+    splitAtBreaks: splitAtBreaks,
   });
 })();

@@ -3546,7 +3546,9 @@
         midpoints = core.segmentMidpoints(slope, coordinates);
       } else if (core && lastLeg && Number.isInteger(lastLeg.to)) {
         // The count route_rail.js sizes the cursor from, for the same route.
-        midpoints = core.shareMidpoints(coordinates, lastLeg.to + 1);
+        // SNOW-1732: shares of the kept length, none landing in a gap.
+        const breaks = parseRouteProperty(props.breaks);
+        midpoints = core.shareMidpoints(coordinates, lastLeg.to + 1, Array.isArray(breaks) ? breaks : []);
       }
       routeCursorTarget = {
         uuid: uuid,

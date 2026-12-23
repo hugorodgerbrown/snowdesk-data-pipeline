@@ -20,6 +20,15 @@
  * `stride_distances`), exact for every boundary but the last, which a cut
  * never is — and that is the `cut_m` the server is sent (`cutMetres`).
  *
+ * ## A kept line with gaps (SNOW-1732)
+ *
+ * A trimmed line can keep several windows of one track. Its slope record
+ * joins the stretches with one gap segment each, and every metre here is
+ * along the kept line, a gap adding none: `cutMetres` counts strides from
+ * the stretch a boundary sits in, given the line's `Layout`, and
+ * `sliceLines` never draws the removed part across a gap. The figures
+ * stay by share, as for any line.
+ *
  * ## Changeovers and the snap
  *
  * A changeover is where one leg ends and the next begins (each leg's
@@ -64,11 +73,15 @@
  *   snap(boundary, changeovers, sampleCount, spanM, side, lineM)
  *                                       → {boundary, snapped}
  *   boundaryAt(fraction, sampleCount)   → the boundary nearest a share
- *   cutMetres(boundary, lineM)          → `cut_m` for routes:edit
+ *   cutMetres(boundary, lineM, layout?) → `cut_m` for routes:edit, in kept
+ *                                          metres on a line with gaps
  *   climbBetween(profile, fromM, toM, lifts?) → {ascentM, descentM}
  *   split(profile, boundary, sampleCount, spanM, side, lifts?)
  *                                       → {removing, keeping}
  *   sliceLine(coordinates, fromM, toM)  → the line between two distances
+ *   sliceLines(coordinates, fromM, toM, breaks?)
+ *                                       → the same, one line per stretch,
+ *                                          never across a gap (SNOW-1732)
  */
 
 // @ts-check
@@ -84,6 +97,11 @@
    * @typedef {{boundary: number, kind: 'top'|'bottom'}} Changeover
    * @typedef {{distanceM: number, ascentM: ?number, descentM: ?number}} Figures
    * @typedef {{from_m?: number, to_m?: number}} LiftMetres
+   * @typedef {{gaps?: Array<number>, endsM?: Array<number>}} Layout
+   *   A kept line's gaps (SNOW-1732): `gaps`, the slope segments joining
+   *   two stretches, and `endsM`, the kept metres at each stretch's end
+   *   (route_profile.js `read`'s `gaps` and `stretchEndsM`). Omitted, or
+   *   with no gaps, the line is one stretch.
    */
 
   /** How near a changeover, in metres along the route, the cut locks on. */
@@ -164,18 +182,19 @@
    * @param {number} sampleCount N.
    * @param {'start'|'end'} side
    * @param {number} lineM The stored line's length (the profile's own).
+   * @param {Layout} [layout] The line's gaps, if it has any.
    * @returns {?{low: number, high: number}} Null when no cut keeps enough.
    */
-  function allowedRange(sampleCount, side, lineM) {
+  function allowedRange(sampleCount, side, lineM, layout) {
     var least = MIN_KEPT_M + KEPT_SLACK_M;
     var low = 1;
     var high = sampleCount - 1;
     if (side === 'start') {
       // Removing the start keeps lineM − cut: the last boundary leaving enough.
-      while (high >= low && lineM - cutMetres(high, lineM) < least) high -= 1;
+      while (high >= low && lineM - cutMetres(high, lineM, layout) < least) high -= 1;
     } else {
       // Removing the end keeps the cut itself: the first boundary that is enough.
-      while (low <= high && cutMetres(low, lineM) < least) low += 1;
+      while (low <= high && cutMetres(low, lineM, layout) < least) low += 1;
     }
     return high >= low ? { low: low, high: high } : null;
   }
@@ -185,10 +204,12 @@
    *
    * @param {number} sampleCount N.
    * @param {number} lineM
+   * @param {Layout} [layout] The line's gaps, if it has any.
    * @returns {boolean}
    */
-  function canEdit(sampleCount, lineM) {
-    return !!allowedRange(sampleCount, 'start', lineM) && !!allowedRange(sampleCount, 'end', lineM);
+  function canEdit(sampleCount, lineM, layout) {
+    return !!allowedRange(sampleCount, 'start', lineM, layout)
+      && !!allowedRange(sampleCount, 'end', lineM, layout);
   }
 
   /**
@@ -198,10 +219,11 @@
    * @param {number} sampleCount N.
    * @param {'start'|'end'} side
    * @param {number} lineM The stored line's length (the profile's own).
+   * @param {Layout} [layout] The line's gaps, if it has any.
    * @returns {?number} Null when no cut keeps MIN_KEPT_M.
    */
-  function clampBoundary(boundary, sampleCount, side, lineM) {
-    var range = allowedRange(sampleCount, side, lineM);
+  function clampBoundary(boundary, sampleCount, side, lineM, layout) {
+    var range = allowedRange(sampleCount, side, lineM, layout);
     if (!range) return null;
     return Math.min(range.high, Math.max(range.low, Math.round(boundary)));
   }
@@ -230,9 +252,10 @@
    * @param {number} spanM The route's length.
    * @param {'start'|'end'} side
    * @param {number} lineM The stored line's length (the profile's own).
+   * @param {Layout} [layout] The line's gaps, if it has any.
    * @returns {{boundary: number, snapped: ?Changeover}}
    */
-  function snap(boundary, points, sampleCount, spanM, side, lineM) {
+  function snap(boundary, points, sampleCount, spanM, side, lineM, layout) {
     var at = boundaryDistance(boundary, sampleCount, spanM);
     /** @type {?Changeover} */
     var best = null;
@@ -242,7 +265,7 @@
     var list = points || [];
     for (var i = 0; i < list.length; i += 1) {
       var point = list[i];
-      if (clampBoundary(point.boundary, sampleCount, side, lineM) !== point.boundary) continue;
+      if (clampBoundary(point.boundary, sampleCount, side, lineM, layout) !== point.boundary) continue;
       var away = Math.abs(boundaryDistance(point.boundary, sampleCount, spanM) - at);
       if (away <= bestM) {
         bestM = away;
@@ -268,12 +291,35 @@
    * The `cut_m` routes:edit takes: the boundary's metres along the stored
    * line, the walk's own stride, kept inside the line.
    *
+   * A kept line with gaps (SNOW-1732) was walked stretch by stretch, the
+   * stride starting afresh on each, with one gap segment between two
+   * stretches. Its boundary is then counted in strides from the start of
+   * the stretch it sits in, added to the kept metres before that stretch
+   * and kept inside it; a boundary either side of a gap segment is the
+   * same place, the end of one stretch and the start of the next. The
+   * server reads `cut_m` the same way, along the kept line, a gap adding
+   * none (apps/routes/services/edits.py `requested_window`).
+   *
    * @param {number} boundary
    * @param {number} lineM The stored line's length (the profile's own).
+   * @param {Layout} [layout] The line's gaps, if it has any.
    * @returns {number}
    */
-  function cutMetres(boundary, lineM) {
-    return Math.min(lineM, Math.max(0, boundary * STRIDE_M));
+  function cutMetres(boundary, lineM, layout) {
+    var gaps = (layout && layout.gaps) || [];
+    var ends = (layout && layout.endsM) || [];
+    if (!gaps.length || ends.length !== gaps.length + 1) {
+      return Math.min(lineM, Math.max(0, boundary * STRIDE_M));
+    }
+    var first = 0;
+    var before = 0;
+    for (var k = 0; k < gaps.length; k += 1) {
+      if (boundary <= gaps[k]) break;
+      first = gaps[k] + 1;
+      before = ends[k];
+    }
+    var stretchEnd = ends[Math.min(k, ends.length - 1)];
+    return Math.min(stretchEnd, before + Math.max(0, boundary - first) * STRIDE_M);
   }
 
   /**
@@ -440,6 +486,40 @@
   }
 
   /**
+   * The parts of a kept line between two distances along it, one per
+   * stretch it touches (SNOW-1732): the removed part the map draws dashed,
+   * never across a gap.
+   *
+   * Each stretch is measured on its own and sliced at the two distances
+   * less the kept metres before it, so the distances are along the kept
+   * line, a gap adding none. With no breaks it is `sliceLine`, in a list.
+   *
+   * @param {Array<Array<number>>} coordinates [lon, lat, …] points.
+   * @param {number} fromM
+   * @param {number} toM
+   * @param {Array<number>} [breaks] The first point of each stretch after
+   *   the first, ascending.
+   * @returns {Array<Array<Array<number>>>} One line per stretch touched.
+   */
+  function sliceLines(coordinates, fromM, toM, breaks) {
+    if (!Array.isArray(coordinates)) return [];
+    var edges = [0].concat(
+      (breaks || []).filter(function (b) { return b > 0 && b < coordinates.length; }),
+      [coordinates.length],
+    );
+    /** @type {Array<Array<Array<number>>>} */
+    var out = [];
+    var before = 0;
+    for (var i = 0; i + 1 < edges.length; i += 1) {
+      var stretch = coordinates.slice(edges[i], edges[i + 1]);
+      var line = sliceLine(stretch, fromM - before, toM - before);
+      if (line.length) out.push(line);
+      for (var j = 1; j < stretch.length; j += 1) before += haversineM(stretch[j - 1], stretch[j]);
+    }
+    return out;
+  }
+
+  /**
    * The part of a line between two distances along it, ends interpolated:
    * the removed part the map draws dashed.
    *
@@ -489,5 +569,6 @@
     climbBetween: climbBetween,
     split: split,
     sliceLine: sliceLine,
+    sliceLines: sliceLines,
   });
 })();

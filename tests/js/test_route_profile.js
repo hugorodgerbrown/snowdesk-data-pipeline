@@ -335,3 +335,51 @@ describe('the GPX Explorer highlights a stretch (SNOW-1545)', () => {
     expect(el.querySelector('[data-route-profile-highlight]')).toBeNull();
   });
 });
+
+describe('a kept line with gaps (SNOW-1732)', () => {
+  /** Two stretches of 41 points, the second 0.05° east of the first. */
+  function gapped() {
+    const f = feature({ breaks: [41], slope: { points: [], angles: new Array(25).fill(20), gaps: [12] } });
+    f.geometry.coordinates = f.geometry.coordinates.slice(0, 82).map((p, i) => (
+      i < 41 ? p : [p[0] + 0.05, p[1], p[2]]
+    ));
+    return f;
+  }
+
+  it('reads each stretch on its own, the axis the kept length', () => {
+    const plain = window.pwaRouteProfile.read(feature());
+    const read = window.pwaRouteProfile.read(gapped());
+
+    // No run of the outline crosses the gap.
+    expect(read.profile.runs).toHaveLength(2);
+    expect(read.profile.runs[0]).toHaveLength(41);
+    // The gap (~3.9 km east) adds nothing: the kept line is no longer
+    // than the plain one, whose 80 steps are the same as the two stretches' 79.
+    expect(read.profile.distanceM).toBeLessThan(plain.profile.distanceM);
+    expect(read.profile.runs[1][0].d).toBeCloseTo(read.stretchEndsM[0]);
+    expect(read.stretchEndsM).toHaveLength(2);
+    expect(read.stretchEndsM[1]).toBeCloseTo(read.profile.distanceM);
+    expect(read.breaks).toEqual([41]);
+    expect(read.gaps).toEqual([12]);
+  });
+
+  it('reads a line with no breaks whole, as before', () => {
+    const read = window.pwaRouteProfile.read(feature());
+
+    expect(read.breaks).toEqual([]);
+    expect(read.gaps).toEqual([]);
+    expect(read.stretchEndsM).toEqual([read.profile.distanceM]);
+  });
+
+  it('places a lift ride\'s stations in kept metres', () => {
+    const f = gapped();
+    f.properties.legs = [{ i: 1, from: 0, to: 24, climbing: true }];
+    f.properties.lift_ranges = [
+      { i: 1, from: 14, to: 20, point_from: 50, point_to: 60, kind: 'chair', duration_s: 300 },
+    ];
+    const read = window.pwaRouteProfile.read(f);
+
+    expect(read.lifts[0].from_m).toBeCloseTo(read.profile.runs[1][9].d);
+    expect(read.lifts[0].to_m).toBeCloseTo(read.profile.runs[1][19].d);
+  });
+});
