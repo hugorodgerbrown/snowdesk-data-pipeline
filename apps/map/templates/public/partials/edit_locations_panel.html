@@ -136,7 +136,7 @@
                     {# Options past the blank are appended by the JS from  #}
                     {# the queue endpoint's ``kinds``, so Location.KIND    #}
                     {# stays the single source of the vocabulary.          #}
-                    <select id="edit-locations-kind" class="{% input_classes size='compact' extra='mt-0.5' %}">
+                    <select id="edit-locations-kind" class="{% select_classes size='compact' extra='mt-0.5' %}">
                         <option value="">{% trans "Unclassified" %}</option>
                     </select>
                 </label>
@@ -155,14 +155,14 @@
                 <label class="col-span-2 block text-xs text-text-3">
                     {% trans "Resort" %}
                     <abbr title='{% trans "Required" %}' class="text-form-error no-underline">*</abbr>
-                    <select id="edit-locations-resort" class="{% input_classes size='compact' extra='mt-0.5' %}">
+                    <select id="edit-locations-resort" class="{% select_classes size='compact' extra='mt-0.5' %}">
                         <option value="">{% trans "Choose a resort…" %}</option>
                     </select>
                 </label>
                 <label class="block text-xs text-text-3">
                     {% trans "Role here" %}
                     <abbr title='{% trans "Required" %}' class="text-form-error no-underline">*</abbr>
-                    <select id="edit-locations-role" class="{% input_classes size='compact' extra='mt-0.5' %}">
+                    <select id="edit-locations-role" class="{% select_classes size='compact' extra='mt-0.5' %}">
                         <option value="">{% trans "Choose…" %}</option>
                     </select>
                 </label>

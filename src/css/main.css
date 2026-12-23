@@ -877,6 +877,13 @@
      (the file's own header comment above explains why this has to be a
      token, not an inline calc(env(...)) arbitrary value). */
   --map-edge-inset-top:     calc(env(safe-area-inset-top, 0px) + var(--map-edge-gap));
+
+  /* A <select>'s chevron, painted by {% select_classes %} in place of the
+     browser's own, which ignores the field's padding. The glyph is
+     includes/_icon_chevron.html's. A background image cannot read
+     currentColor, so its stroke is --color-text-2 written out, once per
+     theme. */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6860' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5 12 15.5l6-6'/%3E%3C/svg%3E");
 }
 
 
@@ -906,6 +913,7 @@
   --color-obs-warning:  #edece8;
   --color-text-2:       #a8a49c;
   --color-text-3:       #9a968e;   /* was #8a867e — brightened for WCAG AA (SNOW-253) */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a8a49c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5 12 15.5l6-6'/%3E%3C/svg%3E");
 
   /* Borders */
   --color-border:       rgba(255, 255, 255, 0.09);
@@ -1066,6 +1074,7 @@
   --color-obs-warning: #1a1916;
   --color-text-2: #6b6860;
   --color-text-3: #6e6b65;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b6860' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5 12 15.5l6-6'/%3E%3C/svg%3E");
   --color-border: rgba(0, 0, 0, 0.09);
   --color-border-strong: rgba(0, 0, 0, 0.16);
   --color-admin-bg: #f9fafb;

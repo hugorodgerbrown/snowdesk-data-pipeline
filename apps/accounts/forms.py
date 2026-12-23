@@ -22,7 +22,7 @@ from django.contrib.auth.forms import SetPasswordForm
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.services.time_zone import valid_zone, zone_groups
-from apps.public.templatetags.components import input_classes
+from apps.public.templatetags.components import input_classes, select_classes
 
 # Tailwind classes for the text inputs used across the account forms.
 # SNOW-672: the string used to be defined here, which meant the staff panels
@@ -191,7 +191,7 @@ class TimeZoneForm(forms.Form):
 
     time_zone = forms.ChoiceField(
         choices=zone_groups,
-        widget=forms.Select(attrs={"class": _INPUT_CLASSES}),
+        widget=forms.Select(attrs={"class": select_classes()}),
     )
 
     def clean_time_zone(self) -> str:
