@@ -2,7 +2,7 @@
 name: suunto-workouts-arrive-by-webhook-with-a-daily-catch-up
 description: Suunto workout import — WORKOUT_CREATED webhook, daily catch-up, Import old trips, workout_line, SuuntoImportedWorkout ledger
 status: current
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-23
 ---
 
 # Suunto workouts arrive by webhook, with a daily catch-up
@@ -154,11 +154,9 @@ new tokens.
 - A FIT that is readable but holds no track (`FITNoTrackError`) is claimed
   with no trip; an unreadable one (truncated, bad CRC) is left unclaimed,
   so the catch-up fetches it again within its window.
-- A reader at the trips cap gets no trip and no ledger row. Because
-  nothing is claimed, each daily catch-up lists the workout again and
-  re-runs the task (downloading the FIT each time) for as long as it sits
-  inside the 7-day window; once it is older than that it is never
-  imported. Freeing a slot within the week brings it in on the next run.
+- Trips have no cap (SNOW-1737), so a workout is never refused for how
+  many trips its reader already has, whether it arrives by webhook, the
+  daily catch-up or "Import old trips".
 - The scheduled job is held off by the `schedule_import_suunto_workouts`
   switch, as every scheduled job is.
 - "Import old trips" sits behind the same two flags as the switch; no

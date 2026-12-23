@@ -2,7 +2,7 @@
 name: mcp-server
 description: MCP /api/mcp/ and staff /api/ops/mcp/ — mcp-auth, tools, trip planning (trips scope), MCP Apps, read_doc, /claude/ connect page
 status: current
-last-reviewed: 2026-12-18
+last-reviewed: 2026-12-23
 ---
 
 # MCP server
@@ -594,8 +594,8 @@ already saved, or one saved now with `save_ski_tour`, which holds the
 route cap. From one of the skier's routes, that route as it is. Another
 skier's route is answered as an id that names nothing. The trip is made by
 `apps.trips.services.trips.create_trip`, exactly as the Plan page makes
-one; with no meeting point it is the route's first point. The trip cap
-(`TRIPS_MAX_PER_USER`) is checked before any route is saved. **No share
+one; with no meeting point it is the route's first point. Trips have no
+cap (SNOW-1737), so the routes cap is the only one it can meet. **No share
 link is minted** (`share_token` stays null): the reply carries the
 absolute `trips:detail` URL for the organiser, who invites the group from
 the trip page.

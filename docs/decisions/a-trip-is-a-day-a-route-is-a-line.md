@@ -1,6 +1,6 @@
 ---
 name: a-trip-is-a-day-a-route-is-a-line
-description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened, no Submit; trip page, planned_duration; trip_date date row
+description: Trip vs Route — skied_on_trip, no time on a route; derived has_happened; trip page, planned_duration; trip_date date row; no trips cap
 status: current
 last-reviewed: 2026-12-23
 ---
@@ -40,9 +40,9 @@ a day, about when. "Plan", "tour", "Planned", "Recorded", "Tracks" and
   that pass `recording_target_filter`; `attach_recording` copies the
   recording onto the target, keeping its name and date, moves the saved
   route's link across if the target has none, and deletes the source, in
-  one transaction. At the trips cap the upload is stashed only when there
-  is a candidate, and `attach_pending_recording` writes the stash onto the
-  target instead, so the count never grows.
+  one transaction. It is offered on the upload's "Trip saved!" card. Until
+  SNOW-1737 a trips-cap card offered it too, for an upload stashed in the
+  session; with no cap there is no such card (see the last section).
 - **A route shows no time.** The routes feed carries no duration,
   estimate or timing summary, and the route panel shows no Time line or
   stops. A trip's page keeps them; since SNOW-1579 its panel on the map
@@ -111,8 +111,7 @@ and `Trip.is_tour` are gone.
   (`apps/trips/services/happened.py`) derives the flag and writes it only
   when it changes. Every service that changes an input calls it in its own
   transaction: `save_trip_notes`, `replace_trip_line`, `attach_recording`
-  and `attach_pending_recording` (through `_write_recording`),
-  `create_observations` and `delete_observation_instance`, which every
+  (through `_write_recording`), `create_observations` and `delete_observation_instance`, which every
   observation delete goes through (the user's, account erasure and both
   admin deletes). No signal and no `Trip.save()` hook
   ([no-signals-for-side-effects](no-signals-for-side-effects.md)).
@@ -226,3 +225,28 @@ layers under its line are that day's, as if the reader had picked it.
 **Why.** Opening "Fri 13 Mar" over today's danger put a March line on a
 November map, with the wrong day in the date row. The trip's day is the
 one thing the reader opened it for.
+
+## Trips have no cap (SNOW-1737)
+
+**A user may organise any number of trips.** `TRIPS_MAX_PER_USER` (25),
+`TripLimitReached` and both of its checks are gone, so planning a trip,
+Plan again, a timed upload, Save on a track carried over from the GPX
+Explorer, a Suunto import and the MCP assistant's `create_trip` always
+make one. The at-cap path went with it: `attach_pending_recording`,
+`claim_pending_upload_with`, `trips:attach_recording`'s `pending=1`,
+`_trip_limit.html` and the map's trip-limit card and strings, and
+`make_tours`' `over_cap_owners` tally. The routes cap
+(`ROUTES_MAX_PER_USER`) is unchanged.
+
+**Why.** Hugo, 23 Dec 2026: "remove any cap on trips — that just adds
+complexity". A trip is a day someone skied or plans to ski, so a cap
+rationed the record of their own days, and the cap's card, its stashed
+upload and its Add to variant were a second path through every place a
+trip is made. The per-user write rate limits (trip writes 20 a minute,
+uploads 10 a minute, Suunto 50 per post) still bound a scripted client,
+as do the upload and file size limits.
+
+**Consequences.** Saved › Trips, Your trips and `/trips/lines.geojson`
+stay unpaginated: the count per user is small, a handful of trips a
+season. If that stops being true, pagination is the change to make, not
+a cap.

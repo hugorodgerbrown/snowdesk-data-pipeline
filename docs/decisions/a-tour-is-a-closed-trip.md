@@ -2,7 +2,7 @@
 name: a-tour-is-a-closed-trip
 description: Tour vs plan — a Trip with closed_at set, by a timed GPX or trip notes, on any day; never a Route; create_tour, replace_trip_line
 status: historical
-last-reviewed: 2026-11-28
+last-reviewed: 2026-12-23
 ---
 
 # A tour is a closed trip
@@ -32,7 +32,8 @@ Four rules follow, each held in code:
   parses the file first; a recording with a start time goes to
   `apps.trips.services.trips.create_tour`, an untimed file to
   `save_parsed_route` as before. So a timed upload counts against the
-  trips cap and never the routes cap.
+  trips cap and never the routes cap. (SNOW-1737 removed the trips cap,
+  so a timed upload now counts against no cap.)
 - **The recording is copied onto the trip, in Route's own field names**
   (`timing`, `started_at`, `finished_at`, `gpx_element`, `gpx_creator`,
   `source_point_count`, `original`), with its timed `points`. There is no
@@ -93,7 +94,8 @@ tour" and "when did it end" in one column.
   `route_upload_claim` (`apps.routes.services` does not import `apps.trips`); the
   session entry is taken inside the tour's transaction, after the trips
   cap's locked re-check, so a Save refused at the cap keeps it, as a route's
-  does. Its Save reads "Save tour", and a saved one lands the reader on
+  does. (SNOW-1737 removed the trips cap; a Save whose write fails still
+  keeps it.) Its Save reads "Save tour", and a saved one lands the reader on
   Trips.
 
 ## Closed by trip notes (SNOW-1563)
