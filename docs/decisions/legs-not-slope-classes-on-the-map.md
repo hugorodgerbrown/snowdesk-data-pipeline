@@ -91,11 +91,19 @@ over: a dash restarts on every segment.
 A lift ride is never painted in slope classes (2026-12-23). The ground
 under a gondola says nothing about the ride, and on a recorded day it lit
 the lift in reds and oranges once zoomed in. `slopeSegmentCollection`
-leaves out every segment inside the route's `lift_ranges`, so a ride keeps
-its leg line with the teal lift line over it at every zoom, as below z14,
-and the cursor on a ride takes the lift teal rather than a class colour
+leaves out every segment inside the route's `lift_ranges`, and the cursor
+on a ride takes the lift teal rather than a class colour
 (`route_cursor_map_core.js`). A recorded trip drawn on the map installs
 its own lift layers for the same reason (`install`'s `lifts` option).
+
+A ride is drawn as a lift, not as part of the route (Hugo, 2026-12-23,
+from a mockup of the options). `legCollection` stops a leg's line at the
+bottom station and starts it again at the top, so a leg that rides a lift
+is a `MultiLineString`; in the gap `liftLayers` draws the base map's own
+lift symbol in the lift teal: a thin solid line, a white ring every
+150 m (`PYLON_SPACING_M`, from z13) and a ring at each station. The rings
+are a regular beat, not where the real pylons stand, which nothing here
+knows. The lift line is a tap target like the legs it replaces.
 
 Each segment follows the route's own coordinates, not the straight 25 m
 chord between its two boundaries (SNOW-1053). The casing under it is

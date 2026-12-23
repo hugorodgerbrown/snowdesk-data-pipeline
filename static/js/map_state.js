@@ -258,13 +258,13 @@ const OVERLAY_LAYERS = Object.freeze({
   // SNOW-1019 also took the fall-line arrows' 'routes-fall-lines' and
   // SNOW-964's two passage layers off the map, and out of this list: the
   // line carries no terrain marks.
-  // SNOW-994's lift line and station rings append on the same terms: a
+  // SNOW-994's lift line, pylon and station rings append on the same terms: a
   // hidden route must not leave its lift rides on the map.
   routes: [
     'routes-line', 'routes-line-casing', 'routes-endpoints',
     'routes-leg-casing', 'routes-leg-climb', 'routes-leg-descent',
     'routes-slope-line', 'routes-slope-unknown',
-    'routes-lift', 'routes-lift-stations',
+    'routes-lift', 'routes-lift-pylons', 'routes-lift-stations',
     'routes-risk',
     'routes-transitions', 'routes-transition-labels',
     'routes-cursor-segment-casing',

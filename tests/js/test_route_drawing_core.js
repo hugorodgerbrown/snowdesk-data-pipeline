@@ -82,7 +82,7 @@ describe('lineLayers', () => {
     ]);
   });
 
-  it('draws the lift rides last, a line and its stations, when asked (SNOW-994)', () => {
+  it('draws the lift rides last, a line, its pylons and its stations, when asked (SNOW-994)', () => {
     const sources = { ...core.sourceIds('p'), lifts: 'p-lifts' };
     const layers = core.lineLayers(options({ sources }));
     const ids = layers.map((layer) => layer.id);
@@ -90,7 +90,13 @@ describe('lineLayers', () => {
     const stations = layers.find((layer) => layer.id === 'p-lift-stations');
     const leg = layers.find((layer) => layer.id === 'p-leg-climb');
 
-    expect(ids.slice(-4)).toEqual(['p-slope-line', 'p-slope-unknown', 'p-lift', 'p-lift-stations']);
+    expect(ids.slice(-5)).toEqual([
+      'p-slope-line', 'p-slope-unknown', 'p-lift', 'p-lift-pylons', 'p-lift-stations',
+    ]);
+    const pylons = layers.find((layer) => layer.id === 'p-lift-pylons');
+    expect(pylons.filter).toEqual(['==', ['get', 'role'], 'pylon']);
+    expect(pylons.minzoom).toBe(13);
+    expect(pylons.paint['circle-stroke-color']).toBe('#0d9488');
     expect(lift.source).toBe('p-lifts');
     expect(lift.filter).toEqual(['==', ['get', 'role'], 'line']);
     expect(lift.paint['line-color']).toBe('#0d9488');
@@ -352,10 +358,10 @@ describe('install', () => {
     const ids = core.install(map, lifted, { prefix: 'trip-route', lifts: true });
 
     expect(ids.lifts).toBe('trip-route-lifts');
-    expect(map.sources['trip-route-lifts'].data.features.map((f) => f.properties.role))
+    expect(map.sources['trip-route-lifts'].data.features.map((f) => f.properties.role).slice(0, 3))
       .toEqual(['line', 'station', 'station']);
     expect(map.layers.map((layer) => layer.id)).toEqual(
-      expect.arrayContaining(['trip-route-lift', 'trip-route-lift-stations']),
+      expect.arrayContaining(['trip-route-lift', 'trip-route-lift-pylons', 'trip-route-lift-stations']),
     );
   });
 

@@ -21,8 +21,9 @@
  *
  *   LIFT_COLOUR               — the lift line and station ring
  *   KINDS                     — the four kinds a ride can be named
- *   liftCollection(fc)        — one LineString per ride and a Point at
- *                               each of its two stations,
+ *   PYLON_SPACING_M           — how far apart the pylon rings are drawn
+ *   liftCollection(fc)        — one LineString per ride, a Point at each
+ *                               of its two stations and one per pylon,
  *                               `{uuid | token, i, kind, role}`
  *   ranges(properties)        — a feature's usable lift ranges
  *   rangeAt(ranges, index)    — the ride a segment index is on, or null
@@ -36,6 +37,16 @@
 
   /** Mirrors `--color-route-lift`. */
   const LIFT_COLOUR = '#0d9488';
+
+  /**
+   * How far apart a ride's pylon rings are drawn, in metres. Not where the
+   * real pylons stand, which nothing here knows: a regular beat along the
+   * line, so a ride reads as a lift the way the base map draws one.
+   */
+  const PYLON_SPACING_M = 150;
+
+  /** Metres per degree of latitude, for the short distances along a ride. */
+  const METRES_PER_DEGREE = 111320;
 
   /** The kinds the server names a ride (apps/routes/services/lift_kinds.py). */
   const KINDS = Object.freeze(['cable_car', 'gondola', 'chair_lift', 'drag_lift']);
@@ -130,8 +141,9 @@
    *
    * The line is `coordinates[point_from..point_to]`, both inclusive; a
    * ride whose indexes do not slice the geometry is left out. The two
-   * stations carry `role: 'station'`, the line `role: 'line'`, so one
-   * source feeds the line layer and the ring layer.
+   * stations carry `role: 'station'`, the line `role: 'line'` and each
+   * pylon `role: 'pylon'`, so one source feeds the line layer and the two
+   * ring layers.
    *
    * @param {?{features?: Array<any>}} geojson The routes FeatureCollection.
    * @returns {FeatureCollection}
@@ -163,7 +175,61 @@
             properties: Object.assign({ role: 'station' }, base),
           });
         }
+        for (const point of pylonPoints(line)) {
+          out.features.push({
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: point },
+            properties: Object.assign({ role: 'pylon' }, base),
+          });
+        }
       }
+    }
+    return out;
+  }
+
+  /**
+   * The ground distance between two [lon, lat] points, in metres, on a
+   * local flat projection: good to well under a metre over a lift's span.
+   *
+   * @param {Array<number>} a
+   * @param {Array<number>} b
+   * @returns {number}
+   */
+  function metresBetween(a, b) {
+    const dx = (b[0] - a[0]) * METRES_PER_DEGREE * Math.cos((a[1] * Math.PI) / 180);
+    const dy = (b[1] - a[1]) * METRES_PER_DEGREE;
+    return Math.hypot(dx, dy);
+  }
+
+  /**
+   * The pylon points along a ride: every PYLON_SPACING_M from the bottom
+   * station, stopping half a spacing short of the top one so no ring
+   * crowds a station.
+   *
+   * @param {Array<Array<number>>} line The ride's coordinates.
+   * @returns {Array<Array<number>>} [lon, lat] points, possibly none.
+   */
+  function pylonPoints(line) {
+    const steps = [];
+    let total = 0;
+    for (let i = 1; i < line.length; i += 1) {
+      const d = metresBetween(line[i - 1], line[i]);
+      steps.push(d);
+      total += d;
+    }
+    const out = [];
+    let walked = 0;
+    let next = PYLON_SPACING_M;
+    for (let i = 1; i < line.length && next <= total - PYLON_SPACING_M / 2; i += 1) {
+      const d = steps[i - 1];
+      while (d > 0 && walked + d >= next && next <= total - PYLON_SPACING_M / 2) {
+        const f = (next - walked) / d;
+        const a = line[i - 1];
+        const b = line[i];
+        out.push([a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])]);
+        next += PYLON_SPACING_M;
+      }
+      walked += d;
     }
     return out;
   }
@@ -181,6 +247,7 @@
 
   self.pwaRouteLiftsCore = Object.freeze({
     LIFT_COLOUR: LIFT_COLOUR,
+    PYLON_SPACING_M: PYLON_SPACING_M,
     KINDS: KINDS,
     liftCollection: liftCollection,
     ranges: ranges,

@@ -125,6 +125,9 @@
   /** The open SAC tour's halo (SNOW-1354), mirroring `--color-card`. */
   const HALO_COLOUR = '#ffffff';
 
+  /** The zoom from which a ride's pylon rings are drawn. */
+  const LIFT_PYLON_MINZOOM = 13;
+
   /** A lift ride's line and station ring (SNOW-994), mirroring `--color-route-lift`. */
   const LIFT_COLOUR = '#0d9488';
 
@@ -497,9 +500,10 @@
   }
 
   /**
-   * A recorded route's lift rides (SNOW-994): a teal line, thinner than
-   * the route's, over the legs and the slope classes, and a ring at each
-   * station. Added only for a caller that names a `lifts` source — the
+   * A recorded route's lift rides (SNOW-994): a thin teal line where the
+   * route's own line stops (route_legs_core.js leaves a ride out of the
+   * legs and the slope classes), a small ring per pylon from z13 and a
+   * ring at each station: the base map's lift symbol, in the lift teal. Added only for a caller that names a `lifts` source — the
    * map page's saved routes, and a recorded trip's line on the map
    * (`install`'s `lifts`), which may carry `lift_ranges`.
    * The source is route_lifts_core.js's `liftCollection`, which tags its
@@ -523,7 +527,24 @@
         layout: layoutFor(options, { 'line-cap': 'round', 'line-join': 'round' }),
         paint: {
           'line-color': colour,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 12, 2, 16, 3.5],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 12, 2, 16, 3],
+        },
+      },
+      {
+        // A ring per pylon, the base map's own lift symbol in the lift
+        // teal. From z13: further out 150 m is a few pixels and the rings
+        // would run together into a bead chain.
+        id: p + '-lift-pylons',
+        type: 'circle',
+        source: source,
+        minzoom: LIFT_PYLON_MINZOOM,
+        filter: ['==', ['get', 'role'], 'pylon'],
+        layout: layoutFor(options, {}),
+        paint: {
+          'circle-color': TRANSITION_RING_COLOUR,
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 13, 2.5, 16, 4],
+          'circle-stroke-color': colour,
+          'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 13, 1.5, 16, 2],
         },
       },
       {
