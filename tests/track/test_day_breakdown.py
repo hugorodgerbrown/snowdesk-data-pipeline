@@ -10,8 +10,8 @@ and a leg row its seconds, no lift gain in a climb, the line rows tiling
 every segment once, the rows'
 durations and moving times adding up to the timing summary's exactly, the
 rows indexed as the wire's legs and rides are, and an untimed day's rows
-being its legs with no time. ``time_at`` is checked as ``metres_at``'s
-inverse.
+being its legs with no time, a copy's lift rides taken out of them
+(SNOW-1736). ``time_at`` is checked as ``metres_at``'s inverse.
 """
 
 from __future__ import annotations
@@ -425,6 +425,43 @@ class TestUntimed:
         assert [(r["from"], r["to"]) for r in rows] == [
             (leg["from"], leg["to"]) for leg in render["legs"]
         ]
+
+    def test_a_copys_rides_are_taken_out_of_the_legs(self) -> None:
+        """SNOW-1736: the walk to the cabin is a climb; the ride is none."""
+        points = strip_time(_lift_day(400.0))
+        ride = {"from_m": 1400.0, "to_m": 2900.0, "kind": None, "duration_s": None}
+        render = build_track_render(
+            points, None, ascent_m=None, descent_m=None, lifts=[ride]
+        )
+        rows = day_breakdown(points, render, samples=None, timing=None, summary=None)
+
+        assert _kinds(rows) == ["descent", "climb", "descent"]
+        climb = rows[1]
+        assert climb["from_m"] == pytest.approx(1000.0, abs=0.5)
+        assert climb["to_m"] == pytest.approx(1400.0, abs=0.5)
+        assert climb["ascent_m"] == pytest.approx(20.0, abs=0.5)
+        assert sum(row["ascent_m"] for row in rows) == pytest.approx(20.0, abs=0.5)
+
+    def test_a_ride_inside_a_leg_splits_it(self) -> None:
+        """The leg either side of the ride is a row of its own, not dropped."""
+        points = strip_time(_lift_day(400.0))
+        ride = {"from_m": 1500.0, "to_m": 2500.0, "kind": None, "duration_s": None}
+        render = build_track_render(
+            points, None, ascent_m=None, descent_m=None, lifts=[ride]
+        )
+        rows = day_breakdown(points, render, samples=None, timing=None, summary=None)
+
+        assert _kinds(rows) == ["descent", "climb", "climb", "descent"]
+        before, after = rows[1], rows[2]
+        assert before["to_m"] == pytest.approx(1500.0, abs=0.5)
+        assert after["from_m"] == pytest.approx(2500.0, abs=0.5)
+        assert after["to_m"] == pytest.approx(2900.0, abs=0.5)
+        assert all(row["duration_s"] is None for row in rows)
+        # The leg no ride touches keeps the leg's own indices.
+        assert (rows[0]["from"], rows[0]["to"]) == (
+            render["legs"][0]["from"],
+            render["legs"][0]["to"],
+        )
 
     def test_a_line_with_one_point_has_no_rows(self) -> None:
         """Nothing to cut."""

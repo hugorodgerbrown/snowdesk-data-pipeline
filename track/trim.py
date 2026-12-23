@@ -27,6 +27,9 @@ Three functions, one per thing a cut changes:
 * ``cut_profile`` — a stored track render's geometry cut to the window,
   with the climb and the drop summed over what is left: the INTERIM
   drawing a route shows between an edit and its new terrain walk.
+* ``cut_metre_ranges`` — an untimed copy's lift rides (SNOW-1736), kept
+  in metres along its points rather than by time, cut to the same window
+  as ``rebase_timing`` cuts a recording's.
 
 Distances are measured with ``track.slope_samples.cumulative_distances``,
 the sampler's own walk, so a cut in metres means the same ground here as
@@ -383,3 +386,41 @@ def cut_profile(
     cut = cut_line(geometry, from_m, to_m)
     ascent_m, descent_m = climb_totals(cut.points, lifts)
     return CutProfile(geometry=cut.points, ascent_m=ascent_m, descent_m=descent_m)
+
+
+def cut_metre_ranges(
+    ranges: list[dict[str, Any]] | None, from_m: float, to_m: float
+) -> list[dict[str, Any]]:
+    """Return lift rides in metres cut to the window ``[from_m, to_m]``.
+
+    SNOW-1736. A copy of a recorded day keeps its rides as metres along
+    its untimed points (``apps.routes.services.track_render.copied_timing``),
+    so a cut moves them as ``rebase_timing`` moves a recording's: a ride
+    wholly outside the window is dropped, one crossing an edge is clipped
+    to it, and every distance left is moved back by ``from_m`` so the
+    window starts at 0, as the kept points do. Every other key of a ride
+    is kept.
+
+    Args:
+        ranges: ``[{"from_m", "to_m", …}, …]``, or None.
+        from_m: The window's start, metres along the line the ranges are on.
+        to_m: Its end.
+
+    Returns:
+        The rides left, in order; empty when none is.
+
+    """
+    kept: list[dict[str, Any]] = []
+    for ride in ranges or []:
+        start = max(float(ride["from_m"]), from_m)
+        end = min(float(ride["to_m"]), to_m)
+        if end <= start:
+            continue
+        kept.append(
+            {
+                **ride,
+                "from_m": round(start - from_m, 1),
+                "to_m": round(end - from_m, 1),
+            }
+        )
+    return kept

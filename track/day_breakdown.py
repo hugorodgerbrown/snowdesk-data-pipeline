@@ -72,9 +72,13 @@ own moving time is 0: their spans are among the ones taken off.
 
 ## An untimed day
 
-A planned route or a file with no times has no rides, no stops and no
-clock: its rows are its legs, climbs and descents, with every time field
-None.
+A planned route or a file with no times has no stops and no clock: its
+rows are its legs, climbs and descents, with every time field None. A
+copy of a recorded day (SNOW-1736) still draws its lift rides, from the
+render's ``lift_ranges``; each ride's stretch is taken out of the legs it
+crosses, and a leg a ride cuts through is split in two, so "at your pace"
+(``apps.routes.services.estimate``) never times a lift as a walked climb.
+The rides themselves are left out: nothing on an untimed day is timed.
 
 Pure: no Django, no ``apps.*`` (``tests/track/test_boundary.py``).
 """
@@ -443,30 +447,95 @@ def _add_seconds(row: dict[str, Any], elapsed: int, moving: int) -> None:
     row["_extra"] = (row["_extra"][0] + elapsed, row["_extra"][1] + moving)
 
 
-def _untimed_rows(day: _Day, render: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return an untimed day's rows: its legs, with no time.
+def _ride_spans(day: _Day, render: dict[str, Any]) -> list[tuple[float, float]]:
+    """Return the render's lift rides as ``(from_m, to_m)`` along its geometry.
+
+    Read off the wire rides' ``point_from`` / ``point_to``, the geometry's
+    vertices at the two stations (``track.lift_wire``), so the metres are
+    the geometry's own. A ride whose indices do not hold together is
+    skipped.
 
     Args:
         day: The day's measures.
         render: The render record.
 
     Returns:
-        One climb or descent row per wire leg, in the leg's own indices.
+        The rides, in track order.
 
     """
+    spans: list[tuple[float, float]] = []
+    last = len(day.cumulative) - 1
+    for ride in render.get("lift_ranges") or []:
+        first, final = ride.get("point_from"), ride.get("point_to")
+        if not isinstance(first, int) or not isinstance(final, int):
+            continue
+        if not 0 <= first < final <= last:
+            continue
+        spans.append((day.cumulative[first], day.cumulative[final]))
+    return sorted(spans)
+
+
+def _off_rides(
+    span: tuple[float, float], rides: list[tuple[float, float]]
+) -> list[tuple[float, float]]:
+    """Return the stretches of ``span`` that lie on no ride.
+
+    Args:
+        span: ``(from_m, to_m)``.
+        rides: ``(from_m, to_m)`` rides, in track order.
+
+    Returns:
+        The pieces left, in order; ``[span]`` when no ride touches it.
+
+    """
+    pieces: list[tuple[float, float]] = []
+    cursor, end = span
+    for ride_from, ride_to in rides:
+        if ride_to <= cursor or ride_from >= end:
+            continue
+        if ride_from > cursor:
+            pieces.append((cursor, ride_from))
+        cursor = max(cursor, ride_to)
+    if cursor < end:
+        pieces.append((cursor, end))
+    return pieces
+
+
+def _untimed_rows(day: _Day, render: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return an untimed day's rows: its legs, with no time, rides taken out.
+
+    SNOW-1736: a copy of a recorded day carries its rides. Each ride's
+    stretch is subtracted from every leg it crosses, and a leg a ride cuts
+    through becomes two rows; a leg no ride touches is one row in its own
+    indices, as before.
+
+    Args:
+        day: The day's measures.
+        render: The render record.
+
+    Returns:
+        Climb and descent rows, in track order.
+
+    """
+    rides = _ride_spans(day, render)
     rows = []
     for leg in render.get("legs") or []:
         span = (day.cumulative[leg["point_from"]], day.cumulative[leg["point_to"]])
-        row = _row(day, "climb" if leg["climbing"] else "descent", span, None)
-        row.update(
-            {
-                "from": leg["from"],
-                "to": leg["to"],
-                "point_from": leg["point_from"],
-                "point_to": leg["point_to"],
-            }
-        )
-        rows.append(row)
+        kind = "climb" if leg["climbing"] else "descent"
+        pieces = _off_rides(span, rides)
+        if pieces == [span]:
+            row = _row(day, kind, span, None)
+            row.update(
+                {
+                    "from": leg["from"],
+                    "to": leg["to"],
+                    "point_from": leg["point_from"],
+                    "point_to": leg["point_to"],
+                }
+            )
+            rows.append(row)
+            continue
+        rows.extend(_row(day, kind, piece, None) for piece in pieces)
     return rows
 
 

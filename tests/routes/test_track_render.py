@@ -31,6 +31,7 @@ from apps.routes.services.routes import create_drawn_route, create_route
 from apps.routes.services.shares import write_route_copy
 from apps.routes.services.track_render import (
     cleared_terrain,
+    copied_timing,
     current_render,
     interim_render,
     lift_ranges_of,
@@ -651,8 +652,8 @@ class TestLiftRides:
         copy = write_route_copy(UserFactory.create(), fields)
         assert "lift_ranges" in _stored(copy)
 
-    def test_a_trip_has_no_rides(self) -> None:
-        """A trip's snapshot carries no timing (SNOW-751)."""
+    def test_a_trip_keeps_its_sources_rides(self) -> None:
+        """SNOW-1736: a plan from a recorded route draws its rides as lifts."""
         parsed, record = _canonical(_STEMS[0])
         timed, timing = _ridden(parsed.points)
         user = UserFactory.create()
@@ -667,7 +668,8 @@ class TestLiftRides:
                 start_time=route.started_at.time(),  # type: ignore[union-attr]
             )
         trip = Trip.objects.get(pk=trip.pk)
-        assert "lift_ranges" not in _stored(trip)
+        assert len(_stored(trip)["lift_ranges"]) == 1
+        assert _stored(trip)["ascent_m"] == render_of(route)["ascent_m"]
 
     def test_route_climb_leaves_the_ride_out_on_a_stale_render(self) -> None:
         """``Route.climb``'s in-memory path reads the rides too."""
@@ -688,3 +690,79 @@ class TestLiftRides:
 
         assert render["lift_ranges"]
         assert render["ascent_m"] == climb_totals(render["geometry"], ride)[0]
+
+
+class TestCopiedTiming:
+    """SNOW-1736: a time-free copy carries its source's rides in metres."""
+
+    def test_a_recordings_rides_are_copied_in_metres_without_their_time(
+        self,
+    ) -> None:
+        """Placed on the timed points, each kept with its kind and no time."""
+        points, ride = _thinned_lift_day()
+        timing = _lift_timing([ride])
+
+        copied = copied_timing(points, timing)
+
+        (placed,) = lift_ranges_of(points, timing)
+        assert copied == {
+            "lift_ranges": [
+                {
+                    "from_m": placed["from_m"],
+                    "to_m": placed["to_m"],
+                    "kind": "chair_lift",
+                    "duration_s": None,
+                }
+            ]
+        }
+
+    def test_a_copy_answers_its_stored_ranges_for_its_untimed_points(self) -> None:
+        """No clock to place a ride by: the stored metres are the rides."""
+        points, ride = _thinned_lift_day()
+        copied = copied_timing(points, _lift_timing([ride]))
+        untimed = [point[:3] for point in points]
+
+        assert lift_ranges_of(untimed, copied) == copied["lift_ranges"]  # type: ignore[index]
+        # A copy of the copy carries the same ranges on.
+        assert copied_timing(untimed, copied) == copied
+
+    def test_a_ride_free_source_copies_no_timing(self) -> None:
+        """No rides, or no timing at all: None, as an untimed route has."""
+        points, _ride = _thinned_lift_day()
+
+        assert copied_timing(points, None) is None
+        assert copied_timing(points, _lift_timing([])) is None
+        assert copied_timing([point[:3] for point in points], None) is None
+
+    def test_a_malformed_stored_range_is_dropped(self) -> None:
+        """Only a ride with two ascending metres is read back."""
+        untimed = [point[:3] for point in _thinned_lift_day()[0]]
+        timing = {
+            "lift_ranges": [
+                {"from_m": 10.0, "to_m": 5.0},
+                {"from_m": "a", "to_m": 20.0},
+                "ride",
+                {"from_m": 500, "to_m": 1500, "kind": "gondola"},
+            ]
+        }
+
+        assert lift_ranges_of(untimed, timing) == [
+            {"from_m": 500.0, "to_m": 1500.0, "kind": "gondola", "duration_s": None}
+        ]
+        assert lift_ranges_of(untimed, {"lift_ranges": "none"}) == []
+
+    def test_a_copys_terrain_climb_leaves_the_ride_out(self) -> None:
+        """Once terrain heights are stored, the ride's 500 m is not climb."""
+        points, ride = _thinned_lift_day()
+        untimed = [point[:3] for point in points]
+        copy = RouteFactory.create(
+            points=untimed,
+            timing=copied_timing(points, _lift_timing([ride])),
+            slope_samples=None,
+        )
+
+        store_terrain(copy, _terrain_of(untimed))
+
+        copy.refresh_from_db()
+        assert copy.climb.ascent_m == pytest.approx(150.0, abs=0.5)
+        assert len(_stored(copy)["lift_ranges"]) == 1

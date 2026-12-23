@@ -27,13 +27,26 @@ re-render) goes through one of the two.
 
 ## Lift rides (SNOW-994)
 
-A recorded Route's lift rides are stored by time in ``Route.timing``. The
-builder takes them in along-track metres, so ``lift_ranges_of`` places
-them on the TIMED points (``track.lifts.ride_ranges_m``) before
-``strip_time`` takes ``t`` away; nothing else has a clock to read them
-by. A Trip carries no timing and a SkiTour's line is SAC's, so neither
-has a ride, and both render as they did. A route uploaded before
-SNOW-994 has no ``lifts`` key, and renders with none.
+A recorded Route's (or tour's) lift rides are stored by time in its
+``timing``. The builder takes them in along-track metres, so
+``lift_ranges_of`` places them on the TIMED points
+(``track.lifts.ride_ranges_m``) before ``strip_time`` takes ``t`` away. A
+SkiTour's line is SAC's and has no ride. A route uploaded before SNOW-994
+has no ``lifts`` key, and renders with none.
+
+## A copy keeps its rides in metres (SNOW-1736)
+
+A copy of a recorded day — a trip planned from it, or a shared track
+saved to someone's map — has no clock: its points are time-free, so a
+ride stored by time could not be placed on them, and once terrain heights
+landed its climb was summed again with the lifts in. ``copied_timing``
+gives the copy a ``timing`` of its own holding the rides already placed,
+``{"lift_ranges": [{"from_m", "to_m", "kind", "duration_s": None}]}`` in
+metres along the same points (no ride time travels), and
+``lift_ranges_of`` answers those for an untimed track. So the render,
+``Route.climb`` / ``Trip.climb`` and ``store_terrain`` leave the rides out
+of a copy as they do of the recording, and its sheet draws them as lifts.
+A copy made before SNOW-1736 holds no ranges, and is not repaired.
 
 ## The one writer
 
@@ -140,30 +153,109 @@ def recording_label(obj: Recording) -> str:
     )
 
 
+#: The key a copy's ``timing`` holds its rides under, in metres (SNOW-1736).
+COPIED_LIFTS_KEY = "lift_ranges"
+
+
+def _stored_ranges(timing: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return a copy's rides as stored, each checked to hold two metres.
+
+    Args:
+        timing: A copy's timing record (``copied_timing``).
+
+    Returns:
+        ``[{"from_m", "to_m", "kind", "duration_s"}, …]``; a malformed or
+        empty ride is dropped.
+
+    """
+    stored = timing.get(COPIED_LIFTS_KEY)
+    if not isinstance(stored, list):
+        return []
+    ranges: list[dict[str, Any]] = []
+    for ride in stored:
+        if not isinstance(ride, dict):
+            continue
+        from_m, to_m = ride.get("from_m"), ride.get("to_m")
+        if not isinstance(from_m, int | float) or not isinstance(to_m, int | float):
+            continue
+        if to_m <= from_m:
+            continue
+        ranges.append(
+            {
+                "from_m": float(from_m),
+                "to_m": float(to_m),
+                "kind": ride.get("kind"),
+                "duration_s": ride.get("duration_s"),
+            }
+        )
+    return ranges
+
+
 def lift_ranges_of(
     points: list[list[Any]] | None, timing: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
     """Return a route's lift rides in metres along its stored points.
 
     Args:
-        points: The stored track, timed (``[lon, lat, ele, t]``).
-        timing: Its timing record, or None for an untimed route.
+        points: The stored track: timed (``[lon, lat, ele, t]``) for a
+            recording, time-free for a copy of one.
+        timing: Its timing record, a copy's (``copied_timing``), or None.
 
     Returns:
-        ``track.lifts.ride_ranges_m``'s answer; empty for an untimed
-        route, or a record from before SNOW-994.
+        ``track.lifts.ride_ranges_m``'s answer for a recording; a copy's
+        stored ranges (SNOW-1736) when its rides cannot be placed by time;
+        empty for an untimed route with neither, or a record from before
+        SNOW-994.
 
     """
     if not points or not isinstance(timing, dict):
         return []
-    return ride_ranges_m(points, timing.get("lifts"))
+    rides = ride_ranges_m(points, timing.get("lifts"))
+    if rides:
+        return rides
+    return _stored_ranges(timing)
+
+
+def copied_timing(
+    points: list[list[Any]] | None, timing: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """Return the ``timing`` a time-free copy of a track carries (SNOW-1736).
+
+    Only the lift rides travel, already placed in metres along the same
+    points (``lift_ranges_of``), because the copy's points have no clock to
+    place them by. No ride time is copied: ``duration_s`` is None. A copy
+    of a copy carries its source's ranges on.
+
+    Args:
+        points: The source's stored track, timed or not.
+        timing: The source's timing record, or None.
+
+    Returns:
+        ``{"lift_ranges": [{"from_m", "to_m", "kind", "duration_s"}]}``, or
+        None when the source rode no lift.
+
+    """
+    ranges = lift_ranges_of(points, timing)
+    if not ranges:
+        return None
+    return {
+        COPIED_LIFTS_KEY: [
+            {
+                "from_m": ride["from_m"],
+                "to_m": ride["to_m"],
+                "kind": ride.get("kind"),
+                "duration_s": None,
+            }
+            for ride in ranges
+        ]
+    }
 
 
 def _route_lifts(obj: Tracked) -> list[dict[str, Any]]:
-    """Return ``obj``'s lift rides in metres, or none when it is no Route.
+    """Return ``obj``'s lift rides in metres, or none when it rode none.
 
-    Only a Route has a timing record; a Trip's snapshot and a draft route
-    do not, and answer none.
+    A recording's are placed by time; a copy's are stored in metres
+    (SNOW-1736); a row with no ``timing`` answers none.
 
     Args:
         obj: A Route, a Trip or a draft Route.
@@ -256,7 +348,8 @@ def stamped_fields(fields: dict[str, Any]) -> dict[str, Any]:
     taken from the source, so a copy can never carry a stale one.
 
     A claimed share copies the route's ``timing``, and so draws its lift
-    rides (SNOW-994); a trip's snapshot carries none.
+    rides (SNOW-994); a trip's snapshot carries ``copied_timing``'s, and
+    draws its rides from that (SNOW-1736).
 
     Args:
         fields: Holds ``points``, ``slope_samples``, ``ascent_m`` and
