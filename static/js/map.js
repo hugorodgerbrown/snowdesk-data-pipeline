@@ -12665,7 +12665,7 @@
       const tgt = originalEvent && originalEvent.target;
       return !!(
         tgt && tgt.closest &&
-        tgt.closest('.season-scrubber, #map-utility-cluster, #map-controls-br, #map-legend, #map-tour-offer, #map-help-overlay')
+        tgt.closest('.season-scrubber, #map-utility-cluster, #map-controls-br, #map-legend, #map-intro, #map-help-overlay')
       );
     };
 
@@ -14051,5 +14051,15 @@
     // source are ready and setFeatureState calls will now stick. The
     // scrubber awaits this before painting the boot-time ?d= state.
     if (resolveMapReady) resolveMapReady();
+
+    // SNOW-1729: the map now answers 'snowdesk:region-open', and everything
+    // its listener reaches (openRegion, selectFeature) is initialised. The
+    // first-launch intro (map_intro.js) opens before this boot has got here,
+    // so its Show me waits for this mark rather than asking a map not yet
+    // listening. It is announced at the end of the boot, not beside the
+    // listener: those consts sit further down, and an earlier dispatch
+    // would reach them in their temporal dead zone.
+    document.documentElement.dataset.mapReady = '';
+    document.dispatchEvent(new CustomEvent('snowdesk:map-ready'));
   });
 })();

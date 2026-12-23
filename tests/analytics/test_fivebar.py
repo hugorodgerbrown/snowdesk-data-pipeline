@@ -91,6 +91,12 @@ class TestSend:
         """The one failure-shaped ``map.*`` event stays off the goal list."""
         assert "map.basemap.record_write_failed" not in fivebar.GOAL_EVENTS
 
+    def test_the_intro_funnel_is_the_onboarding_goal(self) -> None:
+        """SNOW-1729: the intro shown and answered are goals; a card reached is not."""
+        assert {"map.intro.shown", "map.intro.chosen"} <= fivebar.GOAL_EVENTS
+        assert "map.intro.card" not in fivebar.GOAL_EVENTS
+        assert "map.welcome.chosen" not in fivebar.GOAL_EVENTS
+
 
 class TestExplorerSite:
     """SNOW-1540: the GPX Explorer's goals go to a fivebar site of its own."""

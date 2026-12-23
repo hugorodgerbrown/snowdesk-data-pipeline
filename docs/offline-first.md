@@ -614,7 +614,7 @@ Desktop and tablet widths are never asked.
 - **Mid-task** is read from the page: route drawing
   (`<html data-route-drawing>`), placing a pin (`PlacePicker.isActive()`),
   a shown overlay sheet with no detents (a form panel) or holding a
-  `form[data-sheet-fit]`, and the "What's the plan?" card (`#map-tour-offer`). It blocks
+  `form[data-sheet-fit]`, and the first-launch intro (`#map-intro`, SNOW-1729). It blocks
   every moment but `menu`.
 - **Chromium**: `beforeinstallprompt` is always captured with
   `preventDefault()`, so the browser's own mini-infobar stays off at every
@@ -629,9 +629,15 @@ Desktop and tablet widths are never asked.
   after the dialog). "Turn on" is `window.pwaAlertsOptin.enable()`
   (`static/js/alerts_optin.js`). The key is written on Skip, on success and
   on `denied`; an unanswered dialog or a failed registration shows the card
-  again next launch. It waits while "What's the plan?" (`#map-tour-offer`)
-  is open, so the two never open together; since 30 Nov 2026 that card
-  opens only from "?" → "Where to start".
+  again next launch. It waits while the first-launch intro (`#map-intro`)
+  is open, so the two never open together. The intro opens by itself on
+  the same first launch (on a phone or tablet), and its script runs before
+  this one, so the alerts card always waits for Get started.
+- **First launch offline**: the intro's card pictures, its hero and the
+  weather card's poster are `<img src>` / `<video poster>` stills on the map
+  page, which the shell warm keeps (`sw.js` `PAGE_IMAGE_PATTERN`); the
+  weather loop (`.mp4`) is never cached, so offline that card shows its
+  still (SNOW-1729).
 - **Post-install**: detects standalone launch and calls
   `navigator.storage.persist()` so IndexedDB / Cache Storage survive
   storage-pressure eviction.

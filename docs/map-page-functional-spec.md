@@ -846,9 +846,10 @@ seconds and end in a button, not fifteen seconds and end in silence.
 The field-report flow no longer asks for a fix: a report is placed by
 hand (section 3.3).
 
-**A first visit lands on:** a clean map, with nothing over it ("What's the
-plan?", `#map-tour-offer`, SNOW-1573, opens only from "?" → "Where to start"
-since 30 Nov 2026), SLF (CH) bulletins, Micro (EAWS L4)
+**A first visit lands on:** a clean map, with nothing over it (the
+first-launch intro, `#map-intro`, SNOW-1729, opens by itself only on the
+installed app's first open on a phone or tablet, and from "?" → "Where to
+start"), SLF (CH) bulletins, Micro (EAWS L4)
 boundaries, the Winter map, and bulletin fill at 50%.
 
 Four of those five are **configured, not hardcoded** (SNOW-872 for the
@@ -983,7 +984,7 @@ their floor is the date row, like every panel. While one is open the
 bottom-left stack (zoom, compass, help, legend, date row) stays put and the
 panel covers it; a reader who wants those controls closes the panel. What
 the roundels open (the legend card, the zoom flyout, the calendar) still
-opens beside the column. The tour offer withdraws for it, and search's
+opens beside the column. The slopes notice withdraws for it, and search's
 results drop over it. A region framed from search lands beside the column,
 not under it. The lists and forms — Downloads, the terrain filter and the
 layers sign-in — stay inset on the **right**, beside the roundel column that

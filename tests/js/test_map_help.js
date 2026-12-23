@@ -22,8 +22,9 @@
  * SNOW-535 replaced the "does auto-start read #home-intro's visibility"
  * mechanism with a data-driven opt-out (`data-map-help-no-autostart` on
  * `#map-help-overlay`, set by _map_embed.html) and added a
- * `snowdesk:map-help-requested` CustomEvent — dispatched today by
- * `#map-tour-offer`'s "Start the tour" (map_tour_offer.js, SNOW-1117) — as
+ * `snowdesk:map-help-requested` CustomEvent — dispatched by
+ * `#map-tour-offer`'s "Start the tour" (SNOW-1117; the card was retired by
+ * SNOW-1729) — as
  * a second way to open the tour alongside the "?" roundel. `buildFixture`'s
  * `homeIntroShowing` option and the home-intro fixture markup were dropped
  * accordingly; `noAutostart` replaces them wherever a case needs auto-start
@@ -277,7 +278,7 @@ describe('auto-start', () => {
 
   it('does not auto-start when the embedding page opts out via data-map-help-no-autostart', async () => {
     // map.html sets this — the tour there only opens via the "?" roundel
-    // or #map-tour-offer's "Start the tour" (SNOW-1117).
+    // or, until SNOW-1729, #map-tour-offer's "Start the tour" (SNOW-1117).
     buildFixture({ noAutostart: true });
     await loadModules();
 
@@ -303,8 +304,8 @@ describe('the "?" roundel', () => {
 
 describe('snowdesk:map-help-requested', () => {
   it('opens the tour from step 1, same as the "?" roundel', async () => {
-    // SNOW-1117: this is the event map_tour_offer.js dispatches from
-    // "Start the tour" — noAutostart isolates this from the auto-start path
+    // SNOW-1117: this is the event the retired map_tour_offer.js dispatched
+    // from "Start the tour" — noAutostart isolates this from the auto-start path
     // so the assertion is only about the event-driven open.
     buildFixture({ noAutostart: true });
     await loadModules();

@@ -72,7 +72,7 @@
    * Persist a `data-overlay-persist="key=value"` declaration to
    * localStorage, tolerating storage errors (private mode / full quota) —
    * matching every other localStorage write in this codebase
-   * (map_tour_offer.js, map_help.js, pwa_install.js).
+   * (map_intro.js, map_help.js, pwa_install.js).
    * @param {string} declaration
    */
   function persist(declaration) {

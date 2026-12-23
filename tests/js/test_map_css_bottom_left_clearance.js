@@ -1,8 +1,10 @@
 /*
  * tests/js/test_map_css_bottom_left_clearance.js — source-text guard for the
- * tour offer's clearance over the map's bottom-left control stack.
+ * .map-tour-offer card's clearance over the map's bottom-left control stack.
  *
- * #map-tour-offer (SNOW-1117) sits directly above the stack. The welcome
+ * The card (SNOW-1117) sits directly above the stack. #map-tour-offer wore it
+ * until SNOW-1729 replaced it with the full-screen intro; the "?" menu and
+ * the slopes notice still do. The welcome
  * panel it replaced (#home-intro) was anchored to the map's top-left and
  * bounded at the bottom, and is where this defect was found.
  *

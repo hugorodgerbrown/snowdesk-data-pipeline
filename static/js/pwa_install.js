@@ -47,8 +47,8 @@
  *               pin (``window.PlacePicker.isActive()``), an open form panel
  *               (a shown ``[data-overlay]`` sheet with no detents — the map
  *               hold bar, the route draw sheet — or a shown sheet holding a
- *               ``form[data-sheet-fit]``), or the "Explore Snowdesk"
- *               welcome card (#map-tour-offer) being open
+ *               ``form[data-sheet-fit]``), or the first-launch intro
+ *               (#map-intro, SNOW-1729) being open
  *
  * State
  * -----
@@ -65,8 +65,8 @@
  * The installed app's first launch for a signed-in reader with alerts on
  * shows "Turn on alerts?" while Notification.permission is ``default``,
  * or ``granted`` with no ``push.subscribed_before`` (a registration that
- * failed after the dialog). It waits while the "What's the plan?" card
- * (#map-tour-offer) is open.
+ * failed after the dialog). It waits while the first-launch intro
+ * (#map-intro, map_intro.js, SNOW-1729) is open.
  * "Turn on" is window.pwaAlertsOptin.enable() (alerts_optin.js).
  * ``first_launch_done`` is written on Skip, on success and on ``denied``;
  * an unanswered dialog or a failed registration leaves it unwritten.
@@ -232,7 +232,7 @@
     } catch (_err) {
       // Not a task we can see.
     }
-    if (isShown(document.getElementById('map-tour-offer'))) return true;
+    if (isShown(document.getElementById('map-intro'))) return true;
     // A form panel: an overlay sheet with no detents (a task, not an object
     // sheet), or any sheet holding a form that fits its content. Floating
     // banners and toasts hide by class (data-overlay-hide) and are not
@@ -501,9 +501,9 @@
       turnOnAlerts(card);
     });
     const show = () => card.classList.remove('hidden');
-    const welcome = document.getElementById('map-tour-offer');
-    // Never over the "What's the plan?" card: it opens only from the "?"
-    // menu, so it is up only if the reader opened it; wait for it to close.
+    const welcome = document.getElementById('map-intro');
+    // Never over the first-launch intro (map_intro.js, which has opened it
+    // by now if it opens by itself): wait for it to close.
     const ready = () => !welcome || !isShown(welcome);
     if (ready()) {
       show();

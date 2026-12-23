@@ -11,11 +11,11 @@
  * matrix over them: open A, open B, A must be shut.
  *
  * The welcome panel (#home-intro) was a ninth surface until SNOW-1117
- * removed it. The tour offer that replaced it (#map-tour-offer) registers
- * too, but only the "?" menu's "Where to start" opens it, and that menu is
- * not in this fixture, so it sits outside the matrix;
- * tests/js/test_map_tour_offer.js covers its directions through the
- * registry. SNOW-1378's slopes notice
+ * removed it. The first-launch intro (#map-intro, SNOW-1729; the tour
+ * offer, #map-tour-offer, before it) registers too, but it opens by itself
+ * or from the "?" menu's "Where to start", and that menu is not in this
+ * fixture, so it sits outside the matrix; tests/js/test_map_intro.js covers
+ * its directions through the registry. SNOW-1378's slopes notice
  * (#map-slopes-notice) is the same kind of card, shown by the map rather
  * than by a control, so it is registered and outside the matrix too, with
  * its one direction — another overlay opening closes it — asserted below.
@@ -233,10 +233,9 @@ function buildFixture() {
       <li data-help-target="#map-legend-toggle" data-help-title="Map information">Attribution and the danger key.</li>
     </ul>
     <button id="map-help-toggle" type="button">?</button>
-    <div id="map-tour-offer" hidden>
-      <button id="map-tour-offer-close" type="button"></button>
-      <button id="map-tour-offer-later" type="button"></button>
-      <button id="map-tour-offer-start" type="button"></button>
+    <div id="map-intro" hidden>
+      <ul data-intro-cards><li data-intro-card="bulletins"></li></ul>
+      <button id="map-intro-start" type="button"></button>
     </div>
     <div id="map-slopes-notice" hidden data-key-url="/partials/slopes-notice-key/XX-0000/">
       <div data-slopes-notice-key></div>
@@ -294,7 +293,8 @@ async function loadSurfaces() {
   await import('../../static/js/map_zoom_control.js');
   globalThis.MAP = null;
   await import('../../static/js/overlays.js');
-  await import('../../static/js/map_tour_offer.js');
+  await import('../../static/js/map_intro_core.js');
+  await import('../../static/js/map_intro.js');
   await import('../../static/js/map_slopes_notice_core.js');
   await import('../../static/js/map_slopes_notice.js');
   await import('../../static/js/map_help.js');
@@ -350,11 +350,11 @@ describe('the registered set', () => {
     // A new overlay that forgets to register fails HERE, naming itself,
     // rather than opening over whatever happens to be up. The place sheet
     // is not loaded by this fixture.
-    // The tour offer and the slopes notice register but open themselves
+    // The intro and the slopes notice register but open themselves
     // (see the header), so they are the registered names outside the
     // matrix.
     expect(window.pwaMapOverlays.names()).toEqual(
-      [...SURFACE_NAMES, 'map-slopes-notice', 'map-tour-offer'].sort(),
+      [...SURFACE_NAMES, 'map-intro', 'map-slopes-notice'].sort(),
     );
   });
 

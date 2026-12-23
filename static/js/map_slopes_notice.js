@@ -49,6 +49,8 @@
   const KEY_WAIT_MS = 2500;
   // The tours and walkthroughs, any of which on screen means one is running.
   const TOUR_IDS = [
+    // SNOW-1729: the first-launch intro, over the whole screen.
+    'map-intro',
     'map-help-overlay',
     'map-example-guide',
     'map-example-pill',

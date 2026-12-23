@@ -44,6 +44,8 @@
  *     (the day in `d`, a camera in `at`), so a reload, Back or Forward
  *     never reopens it, and opening a panel adds no history entry, as no
  *     sheet does.
+ *   - UNDER THE INTRO. While the first-launch intro (#map-intro,
+ *     map_intro.js) covers the screen, the bar is inert.
  *   - THE DOT. The Today tab shows the alert dot the hidden sun roundel
  *     carries (static/js/today_panel.js owns it), mirrored as it changes.
  *     Opening the Today card, or the Today page, clears it
@@ -266,6 +268,23 @@
     [helpMenu, todaySheet].forEach(function (el) {
       if (el) new MutationObserver(light).observe(el, { attributes: true, attributeFilter: ['hidden'] });
     });
+  }
+
+  // ---------------------------------------------------------------------
+  // The first-launch intro (#map-intro, SNOW-1729) covers the whole screen,
+  // the bar included: while it is up the bar is inert, so its tabs leave
+  // the tab order and the accessibility tree under it.
+  // ---------------------------------------------------------------------
+
+  var intro = document.getElementById('map-intro');
+  if (intro) {
+    var covered = function () {
+      bar.toggleAttribute('inert', !/** @type {HTMLElement} */ (intro).hidden);
+    };
+    covered();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(covered).observe(intro, { attributes: true, attributeFilter: ['hidden'] });
+    }
   }
 
   // ---------------------------------------------------------------------

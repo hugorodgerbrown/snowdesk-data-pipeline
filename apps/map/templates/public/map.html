@@ -4,16 +4,16 @@
 apps/map/templates/public/map.html — the interactive map at /map/ (the app).
 
 SNOW-314: the full-frame map. The map surface uses the _map_embed.html partial
-(show_tour_offer=True adds the "?" menu and its "What's the plan?" card inside
-#map, SNOW-1117 and SNOW-1573 — it replaced the #home-intro welcome panel). The offmap-banner, edit panels and
+(the view's show_intro adds the "?" menu and the first-launch intro,
+#map-intro, inside #map, SNOW-1729 — it replaced "What's the plan?"). The offmap-banner, edit panels and
 edit JS are included here too.
 
 The map lived at / (as public/home.html) from SNOW-344 until the marketing
 homepage took the root; / now 301s here when it carries map query
 parameters (views.home).
 
-This template owns the page metadata (page_meta) and loads map_tour_offer.js
-in addition to the shared map assets.
+This template owns the page metadata (page_meta) and loads the map's script
+bundles (static/js/bundles/map_surfaces.txt and map.txt).
 
 SNOW-1597: it also hands the header its full map roundels (block nav) and
 restores full map from localStorage in the head, before the first paint.
@@ -131,11 +131,11 @@ restores full map from localStorage in the head, before the first paint.
     {# keep taking part in the body's flex column exactly as before, and     #}
     {# custom properties still inherit through it.                           #}
     <div class="map-surface-light contents">
-        {# SNOW-1117: show_tour_offer renders the hidden #map-tour-offer card  #}
-        {# ("?" → "Where to start" opens it), and map_help_autostart=False     #}
-        {# stops the tour starting by itself: on this page it opens from the   #}
-        {# "?" menu, never over a map the visitor has not seen yet.           #}
-        {% include "public/partials/_map_embed.html" with show_tour_offer=True map_help_autostart=False %}
+        {# The view's show_intro renders the hidden intro (SNOW-1729), and     #}
+        {# map_help_autostart=False stops the tour starting by itself: on this #}
+        {# page it opens from the "?" menu, never over a map the visitor has   #}
+        {# not seen yet.                                                       #}
+        {% include "public/partials/_map_embed.html" with map_help_autostart=False %}
         {# SNOW-344: edit-resorts panel (moved from map.html).               #}
         {% if edit_target == "resorts" %}{% include "public/partials/edit_resorts_panel.html" %}{% endif %}
         {# SNOW-755: edit-locations panel — the same surface for the curated Location estate. #}

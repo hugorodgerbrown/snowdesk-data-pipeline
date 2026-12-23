@@ -43,7 +43,7 @@
  *   closeAll()                  close every registered overlay.
  *   openNames()                 the names of the overlays open now —
  *                               how a surface that appears by itself
- *                               (the tour offer) tells it would be
+ *                               (the slopes notice) tells it would be
  *                               interrupting one the visitor opened.
  *   names()                     the registered names, sorted — what the
  *                               exclusivity matrix in

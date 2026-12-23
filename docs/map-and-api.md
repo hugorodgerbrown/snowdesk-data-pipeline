@@ -202,7 +202,8 @@ sheet a resort pin, a favourite pin, a place pin or the locate-me dot opens
 (`place-sheet`; the anchored `map-detail-popup` went with SNOW-1519),
 the legend card (`#map-legend-card`), the help
 tour's coachmark (`#map-help-overlay`), the date picker (`map-calendar`, SNOW-792), the
-tour offer (`#map-tour-offer`, SNOW-1117), the weather sheet a
+first-launch intro (`#map-intro`, SNOW-1729; the tour offer,
+`#map-tour-offer`, before it), the weather sheet a
 weather symbol opens (`#weather-sheet`, `map_weather_detail.js`, SNOW-761)
 and the sign-in sheet a signed-out tap on a Favourites or Routes row opens
 (`#map-layer-signin-sheet`, SNOW-904). Each registers with `window.pwaMapOverlays`
@@ -259,10 +260,11 @@ re-opens from step 1 as the "?" itself did from SNOW-457 to SNOW-1118.
 control's card and each sheet's key links to its `/help/` topic;
 `static/js/help_topic_anchor.js` opens the collapsed topic the link names.
 
-The tour offer registers because it appears by itself, over a map the
-visitor may already be using: opening any other overlay closes it, and it
-closes without recording an answer — being displaced is not the visitor
-saying "not now", which is what its buttons, its "×" and Escape mean.
+The intro registers because it appears by itself, over a map the visitor
+may already be using: opening any other overlay closes it, and it closes
+without recording an answer — being displaced is not the visitor saying
+"not now", which is what Get started, Show me and Escape mean. It still
+counts as seen.
 
 The legend, the coachmark and the (since removed) fill flyout joined last, and none was
 covered by the outside-click dismiss it already had: their toggles call
@@ -308,14 +310,18 @@ shares its name with its parent region (e.g. "Davos"). Selecting a result
 routes through the same `selectFeature` helper used by the map click handler.
 Nothing covers the map on load. The "Welcome to Snowdesk" panel
 (`#home-intro`) that did is gone (SNOW-1117): the homepage says what
-Snowdesk is. In its place `map.html` passes `show_tour_offer=True`, which
-renders `#map-tour-offer` hidden: "What's the plan?" (SNOW-1573).
-`static/js/map_tour_offer.js` shows it only when the "?" menu's "Where to
-start" asks; since 30 Nov 2026 a first visit no longer lands on it.
-"Check the danger" turns help mode on and opens the
-first popular resort's region, numbered; "Find my resort" starts the "Find
-a resort" walkthrough; "See an example route" is the `routes:example` link to the
-example walkthrough; "Just show me the map" and Escape only close it.
+Snowdesk is. In its place `map_page` passes `show_intro`, which renders
+the first-launch intro hidden (`#map-intro`, SNOW-1729; "What's the plan?"
+before it): the headline, the cards `intro_cards` hands over (the weather
+map's only for a reader who can open the weather page) and Get started.
+`static/js/map_intro.js` shows it on the installed app's first open on a
+phone or tablet, once per device and never over a deep link
+(`map_intro_core.js`), when the "?" menu's "Where to start" asks, and at
+`/map/?intro`. Avalanche bulletins' Show me turns help mode on and opens
+the first popular resort's region, numbered; 7-day forecasts' starts the
+"Find a resort" walkthrough; Routes' is the `routes:example` link to the
+example walkthrough; Get started and Escape only close it
+([why](decisions/a-first-launch-shows-what-snowdesk-does.md)).
 
 **Basemap layer picker (SNOW-58)**: a Google-Maps-style stacked-layers
 pill (`#basemap-pill`, in the bottom-right control column since SNOW-664)

@@ -1,11 +1,17 @@
 ---
 name: a-first-visit-asks-whats-the-plan
 description: Map onboarding card "What's the plan?" — opens only from "?" → "Where to start" since 30 Nov 2026, no first-visit landing
-status: current
-last-reviewed: 2026-11-30
+status: historical
+last-reviewed: 2026-12-23
 ---
 
 # A first visit asks "What's the plan?"
+
+> **Superseded by SNOW-1729 (23 Dec 2026):** "What's the plan?" is gone. "?"
+> → "Where to start" opens the first-launch intro, which also opens by
+> itself on the installed app's first launch on a phone or tablet. See
+> [`a-first-launch-shows-what-snowdesk-does.md`](a-first-launch-shows-what-snowdesk-does.md),
+> which carries forward the hand-offs of decision 2 as the cards' Show me.
 
 > **Amended 30 Nov 2026: the card no longer opens by itself.** Hugo: the Help
 > menu is more useful than a card that opens on arrival, so "What's the plan?"

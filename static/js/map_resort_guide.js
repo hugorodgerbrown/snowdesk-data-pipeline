@@ -2,8 +2,8 @@
  * static/js/map_resort_guide.js — the "Find a resort" walkthrough
  * (SNOW-1231).
  *
- * Started by 'snowdesk:resort-guide-requested': the first-visit card's "Find
- * my resort" (map_tour_offer.js) and the example walkthrough's finish card
+ * Started by 'snowdesk:resort-guide-requested': the intro's 7-day forecasts
+ * Show me (map_intro.js) and the example walkthrough's finish card
  * (map_example_guide.js). public/partials/_map_resort_guide.html renders
  * every word; resort_guide_core.js holds the steps and their rules:
  *

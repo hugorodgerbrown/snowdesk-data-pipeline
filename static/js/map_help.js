@@ -47,7 +47,7 @@
  *     SNOW-1117 it opened the #home-intro welcome panel instead, which led
  *     into the tour by its own CTA; that panel is gone.
  *   - A 'snowdesk:map-help-requested' CustomEvent opens the tour from step 1
- *     too. map_tour_offer.js dispatches it from "Start the tour".
+ *     too. map_help_mode.js dispatches it from help mode's tour button.
  *   - Back / Next control the sequence; Next becomes "Done" on the final
  *     step. The "×" close button, Escape and Done all persist the dismissed
  *     state.
@@ -56,15 +56,14 @@
  *     focus returns to #map-help-toggle (or whatever had focus before
  *     opening) on close.
  *   - prefers-reduced-motion disables the ring's pulse animation and the
- *     position transitions via a 'map-help--no-motion' class, mirroring
- *     map_tour_offer.js's '--no-motion' pattern.
+ *     position transitions via a 'map-help--no-motion' class.
  *   - SNOW-658: the tour is a map overlay, so it registers with
  *     window.pwaMapOverlays (static/js/map_overlay_exclusivity.js) — opening
  *     it closes every other map overlay, and opening any of them closes it.
  *     Nothing in the walkthrough depends on another overlay staying open:
  *     every step points at map chrome, never at a panel's contents.
  *
- * An IIFE with a localStorage guard, the shape map_tour_offer.js shares.
+ * An IIFE with a localStorage guard.
  */
 
 (function mapHelpInit() {
@@ -93,7 +92,7 @@
     !stepCountEl || !backBtn || !nextBtn || !closeBtn
   ) {
     // Malformed/partial markup — nothing sensible to drive. Fail silently
-    // rather than throwing, matching map_tour_offer.js's early-return guard.
+    // rather than throwing.
     // (closeBtn is guarded for markup completeness only — its click is
     // handled by the shared overlays.js dismiss handler, not bound here;
     // see the Control bindings note below.)
@@ -126,7 +125,7 @@
   });
 
   // Respect prefers-reduced-motion: skip the ring pulse and the position
-  // transitions, matching map_tour_offer.js's equivalent guard.
+  // transitions.
   const prefersReducedMotion = window.matchMedia(
     '(prefers-reduced-motion: reduce)',
   ).matches;
@@ -726,9 +725,9 @@
     },
   });
 
-  // SNOW-1117: #map-tour-offer's "Start the tour" asks for the tour via this
-  // event (map_tour_offer.js) rather than reaching into this module's
-  // internals — the tour-opening logic stays in one place.
+  // SNOW-1117: help mode's tour button (map_help_mode.js) asks for the tour
+  // via this event rather than reaching into this module's internals — the
+  // tour-opening logic stays in one place.
   document.addEventListener('snowdesk:map-help-requested', () => open(true));
 
   window.addEventListener('resize', reposition);

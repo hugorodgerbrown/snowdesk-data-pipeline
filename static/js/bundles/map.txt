@@ -491,9 +491,6 @@ map_offline_basemap.js
 # contiguous run because no bundle module reads it.
 map_layers_zoom_gates.js
 
-# SNOW-1117: reveals #map-tour-offer once per device after the map settles.
-map_tour_offer.js
-
 # SNOW-1230: the example route walkthrough, its pure half first. Both
 # after map.js and route_rail.js, whose window.pwaRouteOpener and
 # window.pwaRouteRail the guide calls; map.js reads the core only
