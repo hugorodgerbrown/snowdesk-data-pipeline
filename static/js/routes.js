@@ -96,6 +96,11 @@
  * same-day trip to join, the 409's Add to buttons go on
  * #route-tour-limit-template instead of a toast.
  *
+ * SNOW-1734: BOTH UPLOAD CARDS NAME WHAT WAS MADE. "Route saved!" and "Trip
+ * saved!" carry an editable name (includes/_card_name_field.html), filled
+ * from the answer and committed to routes:rename or trips:rename
+ * (`data-trip-rename-url-template`) — see bindCardName.
+ *
  * NO MAP STATE, still. Unlike favourites.js this module never reads
  * window.snowdeskMapState: a route's geometry comes out of the uploaded
  * file, so there is no place-picker to arm and no map centre to seed a
@@ -232,6 +237,12 @@
   const CREATE_URL = btn.dataset.routeCreateUrl;
   const LIST_URL = btn.dataset.routeListUrl;
   const RENAME_URL_TEMPLATE = btn.dataset.routeRenameUrlTemplate;
+  // SNOW-1734: trips:rename, for the name on a timed upload's card. The
+  // template reverses it with the zero uuid; the commit fills `__UUID__`.
+  const TRIP_RENAME_URL_TEMPLATE = (btn.dataset.tripRenameUrlTemplate || '').replace(
+    '00000000-0000-0000-0000-000000000000',
+    '__UUID__',
+  );
   const SHARE_URL_TEMPLATE = btn.dataset.routeShareUrlTemplate;
   const SIGNIN_URL = btn.dataset.signinUrl;
   // Two questions since SNOW-764, and keeping them apart is what stops a
@@ -917,7 +928,102 @@
     const actions = parsed.querySelector('[data-tour-actions]');
     const slot = sheet.querySelector('[data-tour-actions-slot]');
     if (actions && slot) slot.replaceChildren(...importChildren(actions));
+    // SNOW-1734: the trip's name, editable. After Add to the answer is the
+    // joined trip's, so the field names that trip.
+    const tour = parsed.querySelector('[data-upload-tour]');
+    bindCardName(
+      tour ? tour.getAttribute('data-upload-tour') || '' : '',
+      answerLabel(parsed),
+      TRIP_RENAME_URL_TEMPLATE,
+      announceTripsChanged,
+    );
     return true;
+  }
+
+  /** The name an answer's row shows, as the row's own editor would start.
+   *
+   * `data-rename-value` wins when the row carries it, as in
+   * static/js/inline_rename.js; otherwise the label's text.
+   *
+   * @param {?Document} parsed The parsed answer.
+   * @returns {string}
+   */
+  function answerLabel(parsed) {
+    const label = parsed ? parsed.querySelector('[data-row-label]') : null;
+    if (!(label instanceof HTMLElement)) return '';
+    return (label.dataset.renameValue ?? label.textContent ?? '').trim();
+  }
+
+  /** Fill and wire the card's name field (SNOW-1734).
+   *
+   * The field (includes/_card_name_field.html) sits under the card's
+   * "…saved!" title. It starts from the name the server gave the new route
+   * or trip, and commits on Enter or blur through
+   * window.pwaRowRenameCommit.commit, with keepalive, so a blur that is the
+   * tap on "Open trip" still lands. Escape puts the last saved name back
+   * and keeps the sheet open; an empty or unchanged value writes nothing.
+   * A save announces the change so the list and the map read it again; a
+   * refusal puts the old name back and shows the panel's rename toast.
+   *
+   * Each card is a fresh clone, so its listeners go with it. With no uuid
+   * or no URL to post to there is nothing to rename, and the field hides.
+   *
+   * @param {string} uuid The new route's or trip's uuid.
+   * @param {string} name Its name as the server rendered it.
+   * @param {string|undefined} urlTemplate The `__UUID__`-templated rename URL.
+   * @param {function(): void} announce What to say once the name is saved.
+   * @returns {void}
+   */
+  function bindCardName(uuid, name, urlTemplate, announce) {
+    const input = sheet.querySelector('[data-card-name-input]');
+    if (!(input instanceof HTMLInputElement)) return;
+    if (!uuid || !urlTemplate || !window.pwaRowRenameCommit) {
+      input.hidden = true;
+      return;
+    }
+    let saved = name;
+    input.value = name;
+
+    /** Write the field's value, when it is a new name worth writing. */
+    function commitName() {
+      const value = input.value.trim();
+      if (!value || value === saved) {
+        input.value = saved;
+        return;
+      }
+      const previous = saved;
+      saved = value;
+      window.pwaRowRenameCommit.commit(uuid, value, {
+        urlTemplate: urlTemplate,
+        csrfToken: getCsrfToken,
+        onCommitted: function () {
+          announce();
+        },
+        onFailed: function () {
+          if (saved === value) {
+            saved = previous;
+            input.value = previous;
+          }
+          showToast(STRINGS['rename-failed']);
+        },
+      });
+    }
+
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commitName();
+        return;
+      }
+      if (event.key === 'Escape') {
+        // The sheet closes on Escape (static/js/map_sheet.js, on the
+        // document); here Escape means "never mind the name" only.
+        event.preventDefault();
+        event.stopPropagation();
+        input.value = saved;
+      }
+    });
+    input.addEventListener('blur', commitName);
   }
 
   /** Whether a 409 answer offers Add to at the trips cap (SNOW-1568).
@@ -1123,6 +1229,18 @@
             slot.textContent = notice;
             slot.hidden = false;
           }
+          // SNOW-1734: the route's name, editable, from its row's rename
+          // hook (the uuid) and label.
+          const parsed = parseAnswer(html);
+          const pencil = parsed ? parsed.querySelector('[data-route-rename]') : null;
+          bindCardName(
+            pencil ? pencil.getAttribute('data-route-rename') || '' : '',
+            answerLabel(parsed),
+            RENAME_URL_TEMPLATE,
+            function () {
+              announceRoutesChanged({});
+            },
+          );
         }
 
         // The map draws the same routes this panel lists, and an upload
