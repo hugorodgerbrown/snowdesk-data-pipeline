@@ -12671,6 +12671,10 @@
       if (feature && feature.properties && feature.properties.trip_kind === 'tour') {
         replaceTripRouteFeature(feature);
         activateTripRoute();
+        // SNOW-1731: the trip's line at rest (and its offline copy) is the
+        // trip lines feed's, which still holds the line before the edit,
+        // and would draw it again once the sheet closes. Read it again.
+        if (overlayLoaded.routes) loadTripLines();
         return;
       }
       const uuid = feature && feature.properties && feature.properties.uuid;

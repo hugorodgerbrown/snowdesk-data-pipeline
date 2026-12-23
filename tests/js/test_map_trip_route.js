@@ -405,6 +405,7 @@ describe('an edited tour (SNOW-1562)', () => {
       },
     };
 
+    fetch.mockClear();
     document.dispatchEvent(new CustomEvent('snowdesk:route-edited', { detail: { feature: edited } }));
 
     const drawn = sources.get('trip-route').data.features;
@@ -412,6 +413,9 @@ describe('an edited tour (SNOW-1562)', () => {
     expect(sources.get('trip-meeting').data.features).toHaveLength(1);
     expect(layers.has('trip-route-meeting')).toBe(true);
     expect(rail.last().feature.properties.name).toBe('Saturday tour, cut');
+    // SNOW-1731: the line at rest, shown again on close, is read afresh,
+    // so the untrimmed line does not come back.
+    expect(fetch).toHaveBeenCalledWith('/trips/lines.geojson', { credentials: 'same-origin' });
   });
 });
 
