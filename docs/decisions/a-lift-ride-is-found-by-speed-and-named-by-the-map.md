@@ -116,7 +116,14 @@ ends of one aerialway line. A ride no line matches stays unnamed and reads
   thinned or re-sampled again, only cut. Copies made before SNOW-1736
   carry none and are not repaired.
 - Edit route's Removing and Keeping figures leave every ride out too, so
-  their sum is the climb the route's sheet shows (SNOW-1736).
+  their sum is the climb the route's sheet shows (SNOW-1736). Both take a
+  ride out by its metres: `climb_totals` counts a pair that straddles a
+  station by its share off the ride, read linearly along the pair, as Edit
+  route sums the render geometry with the stations as vertices
+  (`with_ride_stations`). Before, a straddling pair counted whole, and on
+  25 m terrain samples a steep ride leaked up to a segment's climb at each
+  end into the sheet's figure. `TRACK_RENDER_VERSION` is 3 for it, and
+  `rebuild_track_renders --commit` restores every stored figure.
 - Routes uploaded before SNOW-1546 keep three-item rides and their
   time-placed ends; nothing re-examines them. Their renders are unchanged.
 - Rides are found at upload only, so routes saved before SNOW-1559 keep

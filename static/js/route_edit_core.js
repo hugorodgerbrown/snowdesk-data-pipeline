@@ -44,7 +44,11 @@
  * `climb_totals`, SNOW-994): each ride's stretch, `from_m`/`to_m` on the
  * profile's axis (route_profile.js `read`), is taken out of a part before
  * it is summed, so a cut inside a ride gives none of it to either side and
- * Removing plus Keeping is the climb the route's sheet shows.
+ * Removing plus Keeping is the climb the route's sheet shows. The server
+ * takes a ride out by the same metres: a terrain pair straddling a station
+ * counts only its share off the ride, which is this sum over the render
+ * geometry, whose stations are vertices (track/lift_wire.py
+ * `with_ride_stations`).
  *
  * Exports (frozen `self.pwaRouteEditCore`):
  *

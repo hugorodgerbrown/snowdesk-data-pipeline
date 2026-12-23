@@ -649,6 +649,38 @@ class TestLiftRides:
 
         assert route.climb.ascent_m == render_of(route)["ascent_m"]
 
+    def test_stations_between_terrain_samples_leave_the_whole_ride_out(
+        self,
+    ) -> None:
+        """SNOW-1736: the sheet's climb is the edit panel's, to the metre.
+
+        Neither station falls on a terrain point, so the pair straddling
+        each counts only its share off the ride. The figure is the sum over
+        the render geometry with the stations as vertices, which is what
+        Edit route adds Removing and Keeping up to; the same geometry and
+        figure are pinned in tests/js/test_route_edit_core.js.
+        """
+        points: list[list[float | None]] = [
+            [7.0, 46.0, 2000.0],
+            [7.0, 46.001, 2050.0],
+            [7.0, 46.002, 2150.0],
+            [7.0, 46.003, 2200.0],
+        ]
+        ride = [{"from_m": 60.0, "to_m": 270.0, "kind": None, "duration_s": None}]
+
+        render = build_track_render(
+            points, terrain_of(points), ascent_m=None, descent_m=None, lifts=ride
+        )
+
+        geometry = render["geometry"]
+        (wired,) = render["lift_ranges"]
+        assert (len(geometry), wired["point_from"], wired["point_to"]) == (18, 3, 14)
+        assert geometry[3][2] == 2027.0
+        assert geometry[14][2] == 2171.4
+        assert render["ascent_m"] == 51.6
+        on_stations = climb_totals(geometry, ride)[0]
+        assert render["ascent_m"] == pytest.approx(on_stations, abs=0.2)
+
     def test_the_interim_render_leaves_the_ride_out(self) -> None:
         """An edited route's drawing keeps its rides' climb out."""
         parsed, record = _canonical(_STEMS[0])

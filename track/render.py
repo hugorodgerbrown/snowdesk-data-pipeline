@@ -59,7 +59,7 @@ from track.terrain_heights import climb_figures, terrain_points
 # Raise whenever the record's shape or any of its builders changes what it
 # answers; ``rebuild_track_renders --commit`` then rebuilds every row below
 # it, and readers build in memory until it has.
-TRACK_RENDER_VERSION = 2
+TRACK_RENDER_VERSION = 3
 
 
 def build_track_render(

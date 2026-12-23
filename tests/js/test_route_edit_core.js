@@ -252,6 +252,45 @@ describe('lift rides (SNOW-1736)', () => {
   });
 });
 
+describe('a ride whose stations fall between terrain samples (SNOW-1736)', () => {
+  // track/render.py `build_track_render` for four ascending points
+  // ~111 m apart (2000, 2050, 2150, 2200 m) on 25 m terrain samples and a
+  // ride from 60 m to 270 m: the render geometry, with the two stations
+  // inserted as vertices 3 and 14 (track/lift_wire.py `with_ride_stations`).
+  // tests/routes/test_track_render.py pins the same render and its sheet
+  // climb, 51.6 m.
+  const GEOMETRY = [
+    [7.0, 46.0, 2000.0], [7.0, 46.000225, 2011.2], [7.0, 46.00045, 2022.5],
+    [7.0, 46.00054, 2027.0], [7.0, 46.000674, 2033.7], [7.0, 46.000899, 2045.0],
+    [7.0, 46.001, 2052.8], [7.0, 46.001124, 2062.4], [7.0, 46.001349, 2084.9],
+    [7.0, 46.001574, 2107.4], [7.0, 46.001799, 2129.9], [7.0, 46.002, 2148.9],
+    [7.0, 46.002023, 2151.2], [7.0, 46.002248, 2162.4], [7.0, 46.002428, 2171.4],
+    [7.0, 46.002473, 2173.7], [7.0, 46.002698, 2184.9], [7.0, 46.003, 2196.1],
+  ];
+  const SHEET_ASCENT_M = 51.6;
+  const profile = readProfile(GEOMETRY);
+  // route_profile.js `read`: a ride's metres are its station vertices'.
+  const ride = [{ from_m: profile.runs[0][3].d, to_m: profile.runs[0][14].d }];
+  const N = 100;
+
+  it('adds up to the sheet climb within 1 m wherever the cut falls', () => {
+    for (let boundary = 1; boundary < N; boundary += 1) {
+      ['start', 'end'].forEach((side) => {
+        const { removing, keeping } = core.split(profile, boundary, N, 333.6, side, ride);
+        expect(Math.abs(removing.ascentM + keeping.ascentM - SHEET_ASCENT_M)).toBeLessThan(1);
+        expect(removing.descentM + keeping.descentM).toBeCloseTo(0);
+      });
+    }
+  });
+
+  it('gives neither side any of the ride a cut falls inside', () => {
+    // Boundary 45 of 100 is ~150 m along, mid-ride.
+    const { removing, keeping } = core.split(profile, 45, N, 333.6, 'start', ride);
+    expect(removing.ascentM).toBeCloseTo(2027.0 - 2000.0);
+    expect(keeping.ascentM).toBeCloseTo(2196.1 - 2171.4);
+  });
+});
+
 describe('sliceLine', () => {
   const line = meridian([0, 0, 0, 0]);
   const leg = readProfile(line).runs[0][1].d;

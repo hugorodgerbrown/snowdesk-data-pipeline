@@ -613,7 +613,13 @@ def climb_totals(
 
     SNOW-994: a pair lying wholly inside one of ``excluded_m`` — a lift
     ride, in metres along these points — adds nothing to either total; the
-    skier sat on it, going up or, since SNOW-1559, down.
+    skier sat on it, going up or, since SNOW-1559, down. SNOW-1736: a pair
+    reaching past a ride's station adds only its share off the ride, the
+    height read linearly along the pair, so a ride's climb never leaks in
+    through the pair that straddles a station. That is the sum over the
+    render geometry, whose stations are vertices
+    (``lift_wire.with_ride_stations``), and so what Edit route's Removing
+    and Keeping add up to (route_edit_core.js ``climbBetween``).
 
     Args:
         points: A track as ``[lon, lat, ele]``.
@@ -639,15 +645,52 @@ def climb_totals(
         if not _is_number(previous) or not _is_number(current):
             continue
         delta = float(current) - float(previous)  # type: ignore[arg-type]
-        if cumulative and _excluded(
-            excluded_m or [], cumulative[index], cumulative[index + 1]
-        ):
-            continue
+        if cumulative:
+            delta *= _share_off_rides(
+                excluded_m or [], cumulative[index], cumulative[index + 1]
+            )
         if delta > 0:
             ascent += delta
         else:
             descent -= delta
     return round(ascent, _TOTAL_PRECISION), round(descent, _TOTAL_PRECISION)
+
+
+def _share_off_rides(
+    stretches: list[dict[str, Any]], from_m: float, to_m: float
+) -> float:
+    """Return the share of the pair ``from_m → to_m`` that lies on no stretch.
+
+    0 for a pair wholly inside one (``_excluded``, with its tolerance), 1
+    for a pair that touches none, and between for a pair straddling a
+    station: its length off every stretch over its whole length (SNOW-1736).
+
+    Args:
+        stretches: ``{"from_m", "to_m", …}`` entries.
+        from_m: The pair's first point, metres along the track.
+        to_m: Its second.
+
+    Returns:
+        A share from 0 to 1.
+
+    """
+    if _excluded(stretches, from_m, to_m):
+        return 0.0
+    length = to_m - from_m
+    if length <= 0:
+        return 1.0
+    covered: list[tuple[float, float]] = sorted(
+        (max(float(s["from_m"]), from_m), min(float(s["to_m"]), to_m))
+        for s in stretches
+    )
+    ridden = 0.0
+    reached = from_m
+    for start, end in covered:
+        begins = max(start, reached)
+        if end > begins:
+            ridden += end - begins
+            reached = end
+    return max(0.0, 1.0 - ridden / length)
 
 
 def _excluded(stretches: list[dict[str, Any]], from_m: float, to_m: float) -> bool:
