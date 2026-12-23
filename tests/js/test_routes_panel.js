@@ -690,13 +690,19 @@ describe('uploading a chosen file', () => {
       }),
     );
     const changed = vi.fn();
+    const tripsChanged = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
     btn.click();
 
     choose(gpxFile());
     await settleUpload();
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
 
     expect(sheet.textContent).toContain('Trip saved!');
+    // SNOW-1731: the trip's line is a Recorded line on the map, so map.js
+    // is told to read the trips' lines again.
+    expect(tripsChanged).toHaveBeenCalledOnce();
     expect(sheet.querySelector('[data-route-tour-notice]').textContent).toBe(
       'It is a trip on the day you skied.',
     );
@@ -704,7 +710,7 @@ describe('uploading a chosen file', () => {
     expect(slot.querySelector('a[href="/map/?trip=t-1"]')).not.toBeNull();
     expect(slot.querySelector('[data-tour-action="save"] form')).not.toBeNull();
     expect(slot.querySelector('[data-tour-action="add-to"] form')).not.toBeNull();
-    // The routes layer has nothing new: no announcement, no reveal.
+    // The routes feed has nothing new: no routes announcement, no reveal.
     expect(changed).not.toHaveBeenCalled();
     expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
     document.removeEventListener('snowdesk:routes-changed', changed);
@@ -1098,15 +1104,18 @@ describe('opening a line from its row (SNOW-1731)', () => {
     expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
   });
 
-  it('re-reads the rows when a trip changes, while open', () => {
-    btn.click();
-    globalThis.htmx.ajax.mockClear();
+  it.each(['snowdesk:trips-changed', 'trip-line-changed'])(
+    'reads the rows again on %s, while open',
+    (name) => {
+      btn.click();
+      globalThis.htmx.ajax.mockClear();
 
-    document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+      document.dispatchEvent(new CustomEvent(name));
 
-    expect(globalThis.htmx.ajax).toHaveBeenCalledOnce();
-    expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(LIST_URL);
-  });
+      expect(globalThis.htmx.ajax).toHaveBeenCalledOnce();
+      expect(globalThis.htmx.ajax.mock.calls[0][1]).toBe(LIST_URL);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -1313,20 +1322,30 @@ describe('a carried-over track saved as a tour (SNOW-1562)', () => {
 
   it('shows the tour card, which offers Trips, and still tells the map', () => {
     const changed = vi.fn();
+    const tripsChanged = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
 
     claimAnswering('<ul data-upload-tour="abc"><li></li></ul>' + TOUR_ACTIONS);
 
     expect(sheet.textContent).toContain('Trip saved!');
     expect(sheet.querySelector('[data-tour-actions-slot] [data-tour-action="save"]')).not.toBeNull();
     expect(changed).toHaveBeenCalled();
+    // SNOW-1731: and the new Recorded line is drawn.
+    expect(tripsChanged).toHaveBeenCalledOnce();
     document.removeEventListener('snowdesk:routes-changed', changed);
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
   });
 
   it('leaves a route\'s Save to the list', () => {
+    const tripsChanged = vi.fn();
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
+
     claimAnswering('<li id="route-abc"></li>');
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
 
     expect(sheet.textContent).not.toContain('Trip saved!');
+    expect(tripsChanged).not.toHaveBeenCalled();
   });
 });
 
@@ -1695,14 +1714,19 @@ describe("a recorded trip's card actions (SNOW-1568)", () => {
         '<div data-tour-actions><a href="/map/?trip=p-1">Open trip</a></div>',
     });
     const changed = vi.fn();
+    const tripsChanged = vi.fn();
     document.addEventListener('snowdesk:routes-changed', changed);
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
 
     submitAction('add-to');
     await settleUpload();
     document.removeEventListener('snowdesk:routes-changed', changed);
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
 
     // The upload's trip is gone, so the routes feed is read again (SNOW-1568).
     expect(changed).toHaveBeenCalled();
+    // SNOW-1731: and the trips' lines, the plan now Recorded.
+    expect(tripsChanged).toHaveBeenCalledOnce();
 
     const [, init] = globalThis.fetch.mock.calls[0];
     expect(init.body.get('source')).toBe('t-1');

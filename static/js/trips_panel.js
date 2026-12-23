@@ -594,8 +594,11 @@
     const inMenu = form.getAttribute('hx-swap') === 'none';
     if (!detail.successful) toast(STRINGS['upload-failed']);
     else if (inMenu) toast(STRINGS['upload-done']);
-    // SNOW-1731: a recording makes a Planned line a Recorded one.
-    if (detail.successful) announceTripsChanged();
+    // SNOW-1731: a recording makes a Planned line a Recorded one, but
+    // nothing is announced here: trips:upload answers
+    // `HX-Trigger: trip-line-changed`, which map.js and Saved → Routes
+    // (static/js/routes.js) read the lines and the list again on. A
+    // snowdesk:trips-changed as well would have both read twice.
   });
 
   // SNOW-1731: Add to adds an upload's recording to a same-day plan, which

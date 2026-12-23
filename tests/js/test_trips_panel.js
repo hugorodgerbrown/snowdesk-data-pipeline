@@ -509,7 +509,9 @@ describe('a change to the reader\'s trips is announced (SNOW-1731)', () => {
     expect(heard).toBe(1);
   });
 
-  it('after a recording is uploaded, and not after a failed one', () => {
+  it('not after an upload, which trips:upload announces itself', () => {
+    // trips:upload answers HX-Trigger: trip-line-changed, which map.js and
+    // Saved → Routes read on; a second event would have each read twice.
     document.body.insertAdjacentHTML(
       'beforeend',
       '<form data-trip-upload-form id="upload-1731" hx-swap="none"></form>',
@@ -517,9 +519,8 @@ describe('a change to the reader\'s trips is announced (SNOW-1731)', () => {
     const form = document.getElementById('upload-1731');
 
     answered(form, false);
-    expect(heard).toBe(0);
     answered(form, true);
-    expect(heard).toBe(1);
+    expect(heard).toBe(0);
     form.remove();
   });
 

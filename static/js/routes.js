@@ -461,6 +461,21 @@
     );
   }
 
+  /** Announce that the reader's trips have changed (SNOW-1731).
+   *
+   * A timed upload or a claimed timed track is saved as a TRIP, and Add to
+   * gives a plan the upload's recording and takes the upload's own trip
+   * away: either way a line under Planned or Recorded came, went or
+   * changed kind. map.js reads every trip's line again off
+   * `snowdesk:trips-changed`, and the list below re-reads its rows, as
+   * static/js/trips_panel.js's own announcement has them do.
+   *
+   * @returns {void}
+   */
+  function announceTripsChanged() {
+    document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+  }
+
   // The panel LISTENS to that signal as well as raising it, because it is
   // not the only thing that can change a route. Rail one's own Save
   // (static/js/map.js's buildRouteClaimCta) claims through a plain fetch —
@@ -481,10 +496,14 @@
 
   // SNOW-1731: the list holds every trip's line too, under Planned and
   // Recorded, so a trip renamed, deleted or given a recording
-  // (static/js/trips_panel.js) re-reads it on the same terms.
-  document.addEventListener('snowdesk:trips-changed', function () {
-    if (!controller.isOpen()) return;
-    loadRows();
+  // (static/js/trips_panel.js) re-reads it on the same terms. A GPX
+  // uploaded into a trip is announced by trips:upload's own
+  // `HX-Trigger: trip-line-changed`, and nothing else.
+  ['snowdesk:trips-changed', 'trip-line-changed'].forEach(function (name) {
+    document.addEventListener(name, function () {
+      if (!controller.isOpen()) return;
+      loadRows();
+    });
   });
 
   // SNOW-1520: the roundel binds no click of its own. It is the Saved
@@ -937,6 +956,9 @@
           // it onto the joined trip, so a cached "Skied on" would open a
           // trip that is gone; the routes feed is read again, as after Save.
           announceRoutesChanged({});
+          // SNOW-1731: and the plan it joined is Recorded now, the upload's
+          // own line gone, so the trips' lines are read again too.
+          announceTripsChanged();
           return;
         }
         const parsed = parseAnswer(answer.body);
@@ -1061,10 +1083,13 @@
         if (html === null || html === undefined) return;
 
         // SNOW-1562/1568: a file with times became a trip, under Trips. Its
-        // card says so and carries its actions; the routes layer has
-        // nothing new to draw, so there is no announcement and no reveal.
+        // card says so and carries its actions. SNOW-1731: the trip's line
+        // is a Recorded line on the map, so the trips are announced and
+        // map.js reads their lines again; the routes feed has nothing new,
+        // so there is no routes announcement and no reveal.
         if (uploadedTour(html)) {
           showTourCard(html, 'route-tour-confirmation-template');
+          announceTripsChanged();
           return;
         }
 
@@ -1488,7 +1513,8 @@
   // (trips/partials/_tour_uploaded.html). Nothing joined the routes list,
   // so the panel body becomes the trip's card, with its actions, as a
   // timed upload's does. The claim watcher below still announces the
-  // change, which takes the pending line off the map.
+  // change, which takes the pending line off the map; SNOW-1731: the
+  // trips are announced here, so the new Recorded line is drawn.
   //
   // Marked before the request, as row_removed.js marks it: the swap has
   // taken the form out of the page by the time the request ends.
@@ -1503,6 +1529,7 @@
     if (!detail.successful || !detail.xhr || !detail.xhr.snowdeskPanelClaim) return;
     if (!uploadedTour(detail.xhr.responseText)) return;
     showTourCard(detail.xhr.responseText, 'route-tour-confirmation-template');
+    announceTripsChanged();
   });
 
   // ---------------------------------------------------------------------------
