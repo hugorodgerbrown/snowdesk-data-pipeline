@@ -217,7 +217,9 @@ change the frozenset + document the property shape here.
   installed app's first launch on a phone or tablet — / `replay` — "?" →
   "Where to start" — / `link` — `/map/?intro`), `map.intro.card` with
   `properties.index` (the 1-based card snapped to) and `properties.key`
-  (the card's key, `bulletins` … `ai`), sent once per card per showing,
+  (the card's key, `bulletins` … `ai`), sent once per card per showing
+  for the card the carousel comes to rest on (`scrollend`, or 150 ms
+  still where a browser has none), never one a fling passes,
   and `map.intro.chosen` with `properties.choice` (`start` — Get started
   — / `region` / `resort` / `example` — a Show me — / `close` — Escape)
   and `properties.index` (the card it was made on). They replaced
