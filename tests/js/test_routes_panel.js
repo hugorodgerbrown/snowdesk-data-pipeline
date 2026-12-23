@@ -1956,6 +1956,32 @@ describe('the upload card stays open and names what was made (SNOW-1734)', () =>
     expect(nameField().value).toBe('Haute Route');
   });
 
+  it('holds a second save until the first settles, then sends the latest name', async () => {
+    answerUploadWith(ownedRow());
+    await uploadThroughThePicker();
+    let release;
+    globalThis.fetch = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ ok: true, status: 200, text: () => Promise.resolve('') });
+        }),
+    );
+
+    typeAndPress('First name', 'Enter');
+    typeAndPress('Second name', 'Enter');
+    typeAndPress('Final name', 'Enter');
+    expect(renameCalls()).toHaveLength(1);
+
+    release();
+    await settleUpload();
+    release();
+    await settleUpload();
+
+    const bodies = renameCalls().map(([, init]) => init.body);
+    expect(bodies).toEqual(['name=First+name', 'name=Final+name']);
+    expect(nameField().value).toBe('Final name');
+  });
+
   it("names the joined trip after Add to, and renames that trip", async () => {
     answerUploadWith(tripAnswer(TRIP_UUID, 'Verbier · Sat 28 Nov'));
     await uploadThroughThePicker();

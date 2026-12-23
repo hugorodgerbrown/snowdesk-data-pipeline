@@ -982,10 +982,20 @@
       return;
     }
     let saved = name;
+    let inFlight = false;
+    let queued = false;
     input.value = name;
 
-    /** Write the field's value, when it is a new name worth writing. */
+    /** Write the field's value, when it is a new name worth writing.
+     *
+     * One save at a time: a name typed while a save is in flight waits for
+     * it to settle, so an older request can never land after a newer one.
+     */
     function commitName() {
+      if (inFlight) {
+        queued = true;
+        return;
+      }
       const value = input.value.trim();
       if (!value || value === saved) {
         input.value = saved;
@@ -993,18 +1003,27 @@
       }
       const previous = saved;
       saved = value;
+      inFlight = true;
+      /** Release the lock and send any name typed meanwhile. */
+      function settle() {
+        inFlight = false;
+        if (queued) {
+          queued = false;
+          commitName();
+        }
+      }
       window.pwaRowRenameCommit.commit(uuid, value, {
         urlTemplate: urlTemplate,
         csrfToken: getCsrfToken,
         onCommitted: function () {
           announce();
+          settle();
         },
         onFailed: function () {
-          if (saved === value) {
-            saved = previous;
-            input.value = previous;
-          }
+          saved = previous;
+          if (!queued) input.value = previous;
           showToast(STRINGS['rename-failed']);
+          settle();
         },
       });
     }
