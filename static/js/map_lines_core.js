@@ -58,10 +58,14 @@
   'use strict';
 
   /**
-   * A filter no feature passes. An expression, not the bare `false` a
-   * style may reject: `==` of two numbers is read as an expression.
+   * A filter no feature passes, written so MapLibre reads it as an
+   * expression. `['==', 1, 0]` is not one: a three-item comparison with no
+   * array operand is the legacy filter syntax, whose key must be a string,
+   * so `setFilter` raised a style error ("filter[1]: string expected,
+   * number found") and the map swapped in its offline fallback style, over
+   * and over, freezing the lines as drawn.
    */
-  const NEVER = Object.freeze(['==', 1, 0]);
+  const NEVER = Object.freeze(['boolean', false]);
 
   /**
    * @typedef {{type?: string, geometry?: any, properties?: ?Object<string, any>}} Feature

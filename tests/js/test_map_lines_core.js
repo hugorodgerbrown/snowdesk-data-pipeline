@@ -7,7 +7,9 @@
  * line draws every other route at rest, the detail layers (legs, slope
  * classes, lifts, ends) draw the selected route alone, the risk marks keep
  * their own filter, a selected trip's line at rest gives way to its drawn
- * layers, and the key's kinds follow what is drawn.
+ * layers, and the key's kinds follow what is drawn. Every filter is one
+ * MapLibre reads as an expression: a legacy-shaped one fails validation at
+ * `setFilter`, which swapped the map to its offline fallback style.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -188,5 +190,68 @@ describe("a trip's line bounds", () => {
     expect(core.tripLineBounds(LINES, 't-3')).toBeNull();
     expect(core.tripLineBounds(null, 't-1')).toBeNull();
     expect(core.tripLineBounds(LINES, null)).toBeNull();
+  });
+});
+
+/**
+ * Whether MapLibre reads a filter as an expression rather than the legacy
+ * filter syntax: a copy of the style spec's `isExpressionFilter`
+ * (@maplibre/maplibre-gl-style-spec, src/feature_filter). A legacy
+ * comparison wants a string key second, so `['==', 1, 0]` fails style
+ * validation at `setFilter`, and map.js's style-error handler then swaps in
+ * the offline fallback style.
+ *
+ * @param {any} filter
+ * @returns {boolean}
+ */
+function isExpressionFilter(filter) {
+  if (filter === true || filter === false) return true;
+  if (!Array.isArray(filter) || filter.length === 0) return false;
+  switch (filter[0]) {
+    case 'has':
+      return filter.length >= 2 && filter[1] !== '$id' && filter[1] !== '$type';
+    case 'in':
+      return filter.length >= 3 && (typeof filter[1] !== 'string' || Array.isArray(filter[2]));
+    case '!in':
+    case '!has':
+    case 'none':
+      return false;
+    case '==':
+    case '!=':
+    case '>':
+    case '>=':
+    case '<':
+    case '<=':
+      return filter.length !== 3 || Array.isArray(filter[1]) || Array.isArray(filter[2]);
+    case 'any':
+    case 'all':
+      return filter.slice(1).every((f) => isExpressionFilter(f) || typeof f === 'boolean');
+    default:
+      return true;
+  }
+}
+
+describe('every filter answered', () => {
+  const TRIP_LAYERS = [
+    { id: 'trip-lines-planned', filter: ['all', ['==', ['get', 'role'], 'line'], ['==', ['get', 'kind'], 'planned']] },
+    { id: 'trip-lines-lift', filter: ['==', ['get', 'role'], 'lift'] },
+  ];
+
+  it('is an expression MapLibre accepts, at rest and with a line selected', () => {
+    const pairs = [
+      ...core.routeFilters(LAYERS, 'routes', null),
+      ...core.routeFilters(LAYERS, 'routes', { uuid: 'r-1' }),
+      ...core.routeFilters(LAYERS, 'routes', { token: 'tok' }),
+      ...core.routeFilters(LAYERS, 'routes', {}),
+      ...core.tripLineFilters(TRIP_LAYERS, 't-1'),
+    ];
+    for (const [id, filter] of pairs) {
+      if (filter === null) continue;
+      expect(isExpressionFilter(filter), `${id}: ${JSON.stringify(filter)}`).toBe(true);
+    }
+  });
+
+  it('includes NEVER, which no feature passes', () => {
+    expect(isExpressionFilter(core.NEVER)).toBe(true);
   });
 });

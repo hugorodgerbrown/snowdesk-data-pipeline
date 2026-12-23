@@ -141,7 +141,10 @@ function stubMapLibre() {
       const layer = layers.get(id);
       if (layer) (layer.layout ||= {})[prop] = value;
     },
-    setPaintProperty: () => {},
+    setPaintProperty: (id, prop, value) => {
+      const layer = layers.get(id);
+      if (layer) (layer.paint ||= {})[prop] = value;
+    },
     setFilter: (id, filter) => {
       const layer = layers.get(id);
       if (layer) layer.filter = filter;
@@ -722,6 +725,41 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
     expect(rail.last()).toBeNull();
     expect(mapStub.fitBounds).toHaveBeenCalledTimes(1);
     expect(mapStub.fitBounds.mock.calls[0][0]).toEqual([[7.0, 46.0], [7.0, 46.01]]);
+  });
+
+  it('a press on its Routes row frames the line and fades every other line', async () => {
+    // The tap above left its sheet open; start from nothing selected.
+    window.pwaRouteRail.close();
+    await settle();
+    history.replaceState(null, '', '/map/?d=2026-02-01');
+    rail.reset();
+    scrubs.length = 0;
+    mapStub.fitBounds.mockClear();
+    const opacity = (id) => (layers.get(id).paint || {})['line-opacity'];
+    const casing = opacity('trip-lines-casing');
+    fetch.mockImplementationOnce(() => Promise.resolve({
+      ok: true, json: () => Promise.resolve(tripWith({ trip_uuid: LINE_TRIP })),
+    }));
+
+    // routes.js handleLineOpen: no date move, framed.
+    await window.pwaTripOpener.open(LINE_TRIP, { moveDate: false });
+    await settle();
+
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+    expect(scrubs).toEqual([]);
+    expect(mapStub.fitBounds).toHaveBeenCalledTimes(1);
+    expect(mapStub.fitBounds.mock.calls[0][0]).toEqual([[7.0, 46.0], [7.0, 46.01]]);
+    // Design rule 8: its kind dims, its own line at rest gives way to its
+    // drawn layers.
+    expect(opacity('trip-lines-planned')).toBe(0.3);
+    expect(opacity('trip-lines-casing')).toBeCloseTo(casing * 0.3);
+    expect(JSON.stringify(layers.get('trip-lines-planned').filter)).toContain(LINE_TRIP);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(opacity('trip-lines-planned')).toBeUndefined();
+    expect(opacity('trip-lines-casing')).toBe(casing);
   });
 
   it('hides its line at rest while the sheet is open, and restores it on close', async () => {
