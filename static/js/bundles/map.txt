@@ -129,6 +129,11 @@ terrain_coverage.js
 # the other cores (tests/js/test_terrain_filter_core.js).
 terrain_filter_core.js
 
+# SNOW-1728: the "steepest ground within 40 m" tiles
+# (window.pwaTerrainMsaCore) — the pixel contract, zooms and bounds. Reads
+# nothing at parse time.
+terrain_msa_core.js
+
 # SNOW-1720: the SLABS avalanche-risk model (window.pwaSlabsCore), the twin
 # of track/slabs.py. bulletin_terrain_core.js reads it at parse time.
 slabs_core.js

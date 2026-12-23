@@ -216,6 +216,8 @@ interface Window {
   pwaTerrainCoverage: any;
   /** static/js/terrain_filter_core.js — class-tile decode and filter paint. */
   pwaTerrainFilterCore: any;
+  /** static/js/terrain_msa_core.js — the steepest ground within 40 m, decoded (SNOW-1728). */
+  pwaTerrainMsaCore: any;
   /** static/js/slabs_core.js — the SLABS avalanche-risk model (SNOW-1720). */
   pwaSlabsCore: any;
   /** static/js/bulletin_terrain_core.js — the problem-terrain layer's rules, states and clipping (SNOW-979, SNOW-1194). */

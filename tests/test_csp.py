@@ -328,6 +328,29 @@ def test_csp_defaults_omit_the_terrain_class_origin_when_unset() -> None:
     assert None not in policy["connect-src"]
 
 
+def test_csp_lists_the_40_m_tile_origin_once() -> None:
+    """SNOW-1728: in both directives, and not twice on the class tiles' host."""
+    tiles = "https://tiles.example.test"
+    other = csp_defaults(
+        "https://style.example.test",
+        terrain_class_origin=tiles,
+        terrain_msa_origin="https://msa.example.test",
+    )
+    same = csp_defaults(
+        "https://style.example.test",
+        terrain_class_origin=tiles,
+        terrain_msa_origin=tiles,
+    )
+    alone = csp_defaults("https://style.example.test", terrain_msa_origin=tiles)
+    for directive in ("img-src", "connect-src"):
+        assert "https://msa.example.test" in other[directive]
+        assert same[directive].count(tiles) == 1
+        assert alone[directive].count(tiles) == 1
+    assert settings.TERRAIN_MSA_TILE_ORIGIN == optional_basemap_origin(
+        settings.TERRAIN_MSA_TILE_URL
+    )
+
+
 def test_an_empty_terrain_class_url_derives_no_origin_and_does_not_raise() -> None:
     """SNOW-978: ``TERRAIN_CLASS_TILE_URL`` defaults to "" — the feature off.
 

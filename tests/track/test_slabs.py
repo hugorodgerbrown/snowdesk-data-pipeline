@@ -51,7 +51,13 @@ def test_classify_matches_the_reference() -> None:
 def test_ground_class_matches_the_reference() -> None:
     """Every ground case, those the model gives no answer for included."""
     for case in FIXTURE["ground"]:
-        rated = ground_class(case["zone"], case["height"], case["octant"], case["band"])
+        rated = ground_class(
+            case["zone"],
+            case["height"],
+            case["octant"],
+            case["band"],
+            case.get("steepest"),
+        )
         if case["cls"] is None:
             assert rated is None, case
             continue
@@ -113,6 +119,30 @@ def test_a_missing_input_gives_no_class(args: tuple[Any, ...]) -> None:
 def test_the_band_midpoint_is_the_slope() -> None:
     """Band 7 is 35-40°, rated as 37.5°."""
     assert ground_class(ZONE, 3160, 0, 7) == classify(37.5, 3, 960, True)
+
+
+def test_the_steepest_ground_wins_over_the_band() -> None:
+    """SNOW-1728: a bench in a steep face is rated by the face."""
+    assert ground_class(ZONE, 3160, 0, 2, 37.5) == classify(37.5, 3, 960, True)
+    assert ground_class(ZONE, 3160, 0, 8, 20.0) == classify(20.0, 3, 960, True)
+
+
+def test_the_first_step_above_slight_is_30_degrees() -> None:
+    """At the highest rated level, so the 40 m figure needs no floor."""
+    top = {**ZONE, "level": 3.333}
+    below, at = (ground_class(top, 4000, 0, 5, deg) for deg in (29.5, 30.0))
+    assert below is not None
+    assert at is not None
+    assert (below.cls, at.cls) == ("slight", "elevated")
+
+
+@pytest.mark.parametrize("steepest", [None, math.nan, -0.5, 90.5, True])
+def test_no_40_m_figure_falls_back_to_the_band(steepest: Any) -> None:
+    """The floor at 30° comes back with it."""
+    assert ground_class(ZONE, 3160, 0, 7, steepest) == ground_class(ZONE, 3160, 0, 7)
+    gentle = ground_class({**ZONE, "level": 3.333}, 4000, 0, 5, steepest)
+    assert gentle is not None
+    assert gentle.cls == "slight"
 
 
 def test_a_zone_below_its_height() -> None:

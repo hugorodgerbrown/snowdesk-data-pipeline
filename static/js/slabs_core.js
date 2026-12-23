@@ -23,7 +23,9 @@
  *
  * track/slabs.py is the server's twin; both are held to
  * tests/fixtures/slabs_cases.json. Every surface calls `groundClass`, so the
- * map, the location sheet and a route cannot disagree about one slope. A
+ * map, the location sheet and a route cannot disagree about one slope. The
+ * slope it rates is the steepest ground within 40 m where that figure is
+ * known (terrain_msa_core.js, SNOW-1728), else the slope under the point. A
  * class is a planning starting point, not a verdict
  * (docs/decisions/swiss-problem-terrain-is-the-slabs-model.md).
  *
@@ -35,9 +37,9 @@
  *   riskClass(risk)                          → 'slight' | 'elevated' | 'high'
  *   classify(slope, level, dce, inAspect)    → {risk, cls} | null
  *   normaliseZone(raw)                       → Zone | null
- *   raterFor(zone)                           → (height, octant, band) => … | null
+ *   raterFor(zone)                           → (height, octant, band, steepest?) => … | null
  *   modelApplies(zone)                       → boolean
- *   groundClass(zone, height, octant, band)  → {risk, cls} | null
+ *   groundClass(zone, height, octant, band, steepest?) → {risk, cls} | null
  */
 
 // @ts-check
@@ -63,10 +65,14 @@
   /** Above this level the model is not used: SLF 4− (3.667) and up. */
   const MAX_LEVEL = 3.5;
 
-  /** Only ground of 30° and over can be rated above slight. */
+  /**
+   * Rated by the slope under the point, only ground of 30° and over can be
+   * above slight. A 40 m figure needs no such floor.
+   */
   const STEEP_BAND = 6;
   const BAND_DEG = 5;
   const BANDS = 18;
+  const MAX_DEG = 90;
 
   const LN_LEVEL = Math.log(4.3);
   const LN_ASPECT = Math.log(3.4);
@@ -160,10 +166,12 @@
    * Build one zone's rater — the rule every surface shares. The zone is read
    * once, so a tile's 65,536 pixels do not each check it again.
    *
-   * The slope is the band's midpoint, the only steepness the tiles hold.
+   * The slope is `steepest`, the steepest ground within 40 m in degrees,
+   * where it is known. Without it, the slope is the band's midpoint, the only
+   * steepness the class tiles hold, and ground under 30° is always slight.
    *
    * @param {*} raw A core zone, or null.
-   * @returns {((height: *, octant: *, band: *) => GroundRisk|null)|null} null
+   * @returns {((height: *, octant: *, band: *, steepest?: *) => GroundRisk|null)|null} null
    *   where the model is not used; see `modelApplies`.
    */
   function raterFor(raw) {
@@ -171,13 +179,15 @@
     if (!zone || zone.level > MAX_LEVEL) return null;
     const { level, elevation, above, aspects } = zone;
     const critical = [0, 1, 2, 3, 4, 5, 6, 7].map((o) => aspects.length === 0 || aspects.includes(o));
-    return function rate(height, octant, band) {
+    return function rate(height, octant, band, steepest) {
       if (!Number.isFinite(height)) return null;
       if (!Number.isInteger(octant) || octant < 0 || octant > 7) return null;
       if (!Number.isInteger(band) || band < 0 || band >= BANDS) return null;
       const dce = above ? height - elevation : elevation - height;
-      const rated = classify(band * BAND_DEG + BAND_DEG / 2, level, dce, critical[octant]);
-      if (rated && band < STEEP_BAND) rated.cls = 'slight';
+      const known = Number.isFinite(steepest) && steepest >= 0 && steepest <= MAX_DEG;
+      const slope = known ? steepest : band * BAND_DEG + BAND_DEG / 2;
+      const rated = classify(slope, level, dce, critical[octant]);
+      if (rated && !known && band < STEEP_BAND) rated.cls = 'slight';
       return rated;
     };
   }
@@ -200,11 +210,12 @@
    * @param {*} height Metres.
    * @param {*} octant N=0 … NW=7; null on level ground.
    * @param {*} band The 5° slope band, 0–17.
+   * @param {*} [steepest] The steepest ground within 40 m, degrees, if known.
    * @returns {GroundRisk|null} null where the model gives no answer.
    */
-  function groundClass(zone, height, octant, band) {
+  function groundClass(zone, height, octant, band, steepest) {
     const rate = raterFor(zone);
-    return rate ? rate(height, octant, band) : null;
+    return rate ? rate(height, octant, band, steepest) : null;
   }
 
   self.pwaSlabsCore = Object.freeze({

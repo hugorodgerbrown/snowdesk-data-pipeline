@@ -24,7 +24,9 @@ linear between them and flat past both ends. ``S`` below 20° and ``H`` below
 held to ``tests/fixtures/slabs_cases.json``, which
 ``scripts/slabs_reference.py`` writes from its own arithmetic. Every surface
 calls ``ground_class``, so the map, the location sheet and a route cannot
-disagree about one slope. A class is a planning starting point, not a
+disagree about one slope. The slope it rates is the steepest ground within
+40 m where that figure is known (``track/terrain_msa.py``, SNOW-1728), and
+the slope under the point where it is not. A class is a planning starting point, not a
 verdict (``docs/decisions/swiss-problem-terrain-is-the-slabs-model.md``).
 
 Pure: no Django, no ``apps.*``.
@@ -46,10 +48,12 @@ HIGH_FROM = 6.73
 # Above this level the model is not used: SLF 4- (3.667) and up.
 MAX_LEVEL = 3.5
 
-# Only ground of 30° and over can be rated above slight: band 6 is 30-35°.
+# Rated by the slope under the point, only ground of 30° and over can be above
+# slight: band 6 is 30-35°. A 40 m figure needs no such floor.
 STEEP_BAND = 6
 _BAND_DEG = 5
 _BANDS = 18
+_MAX_DEG = 90.0
 
 _SLOPE_STEPS = (
     (0.0, 1.0),
@@ -197,17 +201,21 @@ def ground_class(
     height: float | None,
     octant: int | None,
     band: int | None,
+    steepest: float | None = None,
 ) -> GroundRisk | None:
     """Rate one piece of ground on one day — the rule every surface shares.
 
-    The slope is the band's midpoint, the only steepness the map's tiles
-    hold, so a sheet or a route with a finer angle still agrees with the map.
+    The slope is ``steepest`` where it is known, as the published model has
+    it. Without it, the slope is the band's midpoint, the only steepness the
+    class tiles hold, and ground under 30° is always slight.
 
     Args:
         zone: The bulletin's core zone (SNOW-1719), or None.
         height: The ground's height in metres.
         octant: The direction it faces, N=0 … NW=7; None on level ground.
         band: Its 5° slope band, 0-17.
+        steepest: The steepest ground within 40 m, in degrees (MSA40), or
+            None where there is no such figure.
 
     Returns:
         The risk and its class, or None where the model gives no answer:
@@ -227,12 +235,15 @@ def ground_class(
     ):
         return None
     inside = metres - zone["elevation"] if zone["above"] else zone["elevation"] - metres
+    within = _number(steepest)
+    if within is not None and not 0 <= within <= _MAX_DEG:
+        within = None
     rated = classify(
-        band * _BAND_DEG + _BAND_DEG / 2,
+        band * _BAND_DEG + _BAND_DEG / 2 if within is None else within,
         zone["level"],
         inside,
         not zone["aspects"] or octant in zone["aspects"],
     )
-    if rated is None or band >= STEEP_BAND:
+    if rated is None or within is not None or band >= STEEP_BAND:
         return rated
     return GroundRisk(rated.risk, "slight")
