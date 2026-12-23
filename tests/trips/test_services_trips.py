@@ -88,7 +88,6 @@ from apps.routes.models import Route
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.trips.models import Trip, TripParticipant
 from apps.trips.services import trips as trips_service
-from apps.trips.services.routes import save_recorded_route
 from apps.trips.services.trip_naming import trip_name
 from apps.trips.services.trips import (
     RecordingTargetRefused,
@@ -1283,9 +1282,10 @@ class TestReplaceTripLine:
         assert trip.has_happened
 
     def test_a_route_saved_from_the_old_line_is_unlinked(self) -> None:
-        """The saved route no longer answers "Route saved" for the new line."""
-        tour = TripFactory.create(tour=True)
-        route = save_recorded_route(tour.created_by, tour)
+        """A route once saved from it no longer names the trip as skied on."""
+        route = RouteFactory.create(skied=True)
+        tour = route.skied_on_trip
+        assert tour is not None
 
         with patch(_SLOPE_WORKER):
             replace_trip_line(tour, parse_gpx(_untimed_gpx()))
@@ -1432,22 +1432,13 @@ class TestAttachRecording:
         assert plan.started_at is None
         assert Trip.objects.filter(pk=source.pk).exists()
 
-    def test_save_then_add_links_the_route_to_the_target(self) -> None:
-        """The saved route follows the recording, never left unlinked."""
+    def test_a_saved_route_follows_the_recording_to_the_target(self) -> None:
+        """A route saved before SNOW-1738 is never left unlinked."""
         plan, source = self._pair()
-        route = save_recorded_route(source.created_by, source)
+        route = RouteFactory.create(user=source.created_by, skied_on_trip=source)
 
         attach_recording(plan.created_by, source, plan)
         route.refresh_from_db()
-
-        assert route.skied_on_trip_id == plan.pk
-
-    def test_add_then_save_links_the_route_to_the_target(self) -> None:
-        """Save on the trip the recording joined."""
-        plan, source = self._pair()
-
-        trip = attach_recording(plan.created_by, source, plan)
-        route = save_recorded_route(trip.created_by, trip)
 
         assert route.skied_on_trip_id == plan.pk
 

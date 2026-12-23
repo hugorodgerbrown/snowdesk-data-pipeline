@@ -192,7 +192,9 @@ class Route(BaseModel):
     back to that trip, so each surface can point at the other ("Skied on
     Fri 13 Mar", "The route"). The route holds its own time-free copy of
     the line; the link is provenance only and is nulled when the trip goes.
-    See docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
+    SNOW-1738 retired Save to my routes, so nothing writes a new one: the
+    field stays for the copies made before, which keep their label and
+    links. See docs/decisions/a-trip-is-a-day-a-route-is-a-line.md.
 
     ``original`` (SNOW-1536) is the route before its owner first removed
     its start or its end in the app. An edit rewrites ``points`` and the
@@ -430,7 +432,9 @@ class Route(BaseModel):
         ),
     )
     # SNOW-1568: the trip this route's line was skied on, set by Save to my
-    # routes on a recorded trip. Not Trip.route, which means "planned from".
+    # routes on a recorded trip (retired by SNOW-1738; Add to still moves it
+    # and trip deletion nulls it). Not Trip.route, which means "planned
+    # from". help_text left as it was, so this needs no migration.
     skied_on_trip = models.OneToOneField(
         "trips.Trip",
         on_delete=models.SET_NULL,

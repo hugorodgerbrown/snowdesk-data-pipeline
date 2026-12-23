@@ -2,7 +2,7 @@
 name: an-sac-tour-is-a-template-for-a-route
 description: An SAC ski tour (SkiTour) is found by its summit, opened unsaved in the route panel, saved as a copy (Route.source SKI_TOUR)
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-23
 ---
 
 # An SAC tour is a template for a route
@@ -12,7 +12,8 @@ last-reviewed: 2026-11-29
 **A `SkiTour` is reference data that nobody owns. It becomes a `Route` only
 when a reader saves it, and then as a copy.** "Save to my routes"
 (`routes:ski_tour_save`) calls `save_ski_tour`, which goes through
-`write_route_copy`, the same path a claimed share and a saved trip take, so
+`write_route_copy`, the same path a claimed share takes (and a saved trip
+did, until SNOW-1738), so
 the per-account cap applies the same way. The copy is an ordinary `Route`
 with `source = Route.Source.SKI_TOUR` and `ski_tour_uuid` set to the tour's
 `source_uuid`. Its points are the tour's line, `[lon, lat, None]`, its

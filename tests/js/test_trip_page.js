@@ -7,13 +7,12 @@
  *   - Rename, in the title row's "…" menu (SNOW-1584 moved it there, below
  *     Upload GPX), opens the details card's Edit in place and focuses the
  *     trip's name: without it the menu item does nothing at all;
- *   - a refused Upload GPX or Save to my routes says so in the status line,
- *     the routes cap (409) in its own words, because htmx swaps nothing on
- *     a 4xx and the press would otherwise look ignored;
+ *   - a refused Upload GPX says so in the status line, because htmx swaps
+ *     nothing on a 4xx and the press would otherwise look ignored;
  *   - a refusal of anything else on the page is not this module's to
  *     report;
- *   - the status line is hidden while empty and shown once anything,
- *     including Save to my routes' out-of-band fill, writes into it;
+ *   - the status line is hidden while empty and shown once a refusal is
+ *     said (SNOW-1738 retired Save to my routes, the line's other writer);
  *   - the strings come from the page's template, not the module.
  *
  * What the page renders, and in what order, is asserted server-side in
@@ -36,9 +35,6 @@ const PAGE = `
             <label role="menuitem">Upload GPX<input type="file" name="file" data-upload></label>
           </form>
         </li>
-        <li role="none" data-trip-save-to-routes="abc">
-          <form><button type="submit" role="menuitem" data-save>Save to my routes</button></form>
-        </li>
         <li role="none">
           <button type="button" role="menuitem" data-trip-page-rename>
             <svg aria-hidden="true"></svg><span data-rename-label>Rename</span>
@@ -55,8 +51,6 @@ const PAGE = `
   <form data-other><button type="submit" data-other-button>Other</button></form>
   <template id="trip-page-strings-template">
     <span data-string="upload-failed">Le fichier ne convient pas.</span>
-    <span data-string="save-route-failed">Itinéraire non enregistré.</span>
-    <span data-string="save-route-limit">Limite atteinte.</span>
   </template>`;
 
 /**
@@ -113,16 +107,10 @@ describe('the status line', () => {
     expect(status()).toBe('Le fichier ne convient pas.');
   });
 
-  it('names the routes cap on a 409 from Save to my routes', () => {
-    refuse(document.querySelector('[data-save]'), 'htmx:responseError', 409);
+  it('says an upload that never arrived failed', () => {
+    refuse(document.querySelector('[data-upload]'), 'htmx:sendError');
 
-    expect(status()).toBe('Limite atteinte.');
-  });
-
-  it('says a Save to my routes that never arrived failed', () => {
-    refuse(document.querySelector('[data-save]'), 'htmx:sendError');
-
-    expect(status()).toBe('Itinéraire non enregistré.');
+    expect(status()).toBe('Le fichier ne convient pas.');
   });
 
   it("leaves anything else's refusal alone", () => {
@@ -143,22 +131,8 @@ describe('the status line is hidden while empty', () => {
     expect(line().hidden).toBe(false);
   });
 
-  it("shows Save to my routes' out-of-band fill", () => {
-    line().textContent = 'Saved to your routes.';
-    // As htmx 2 fires it: on the request's swap target (another element),
-    // naming the out-of-band element in its detail.
-    document.querySelector('[data-other]').dispatchEvent(
-      new CustomEvent('htmx:oobAfterSwap', { bubbles: true, detail: { target: line() } }),
-    );
-
-    expect(line().hidden).toBe(false);
-  });
-
-  it('stays hidden for an out-of-band swap elsewhere', () => {
-    const other = document.querySelector('[data-other]');
-    other.dispatchEvent(
-      new CustomEvent('htmx:oobAfterSwap', { bubbles: true, detail: { target: other } }),
-    );
+  it("stays hidden for anything else's refusal", () => {
+    refuse(document.querySelector('[data-other-button]'), 'htmx:responseError', 400);
 
     expect(line().hidden).toBe(true);
   });
@@ -167,7 +141,9 @@ describe('the status line is hidden while empty', () => {
 describe('messageFor', () => {
   it('maps a refusal to its string', () => {
     expect(self.pwaTripPage.messageFor('upload', 413)).toBe('upload-failed');
-    expect(self.pwaTripPage.messageFor('save-route', 409)).toBe('save-route-limit');
-    expect(self.pwaTripPage.messageFor('save-route', 500)).toBe('save-route-failed');
+  });
+
+  it('names no string for the retired Save to my routes (SNOW-1738)', () => {
+    expect(self.pwaTripPage.messageFor('save-route', 409)).toBe('');
   });
 });

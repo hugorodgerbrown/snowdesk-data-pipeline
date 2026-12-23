@@ -2,7 +2,7 @@
 name: a-trip-share-is-a-page-not-a-pending-claim
 description: A trip link opens a public page; it needs none of SNOW-764's session pending-claim machinery, because a trip has somewhere to be seen
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-23
 ---
 
 # A trip share is a page, not a pending claim
@@ -88,7 +88,12 @@ the trip's uuid nowhere in its HTML for a reader who has not saved it.
   so the sign-in link carries the trip URL and the recipient lands back on
   the trip after signing in. The save itself is still a second click —
   nothing is replayed.
-- **Saving the route copies the trip's SNAPSHOT**, not the organiser's
+- **Save route is retired (SNOW-1738).** The SNOW-824 Save route below
+  (`trips:save_route`, `trips:save_route_shared`, `save_trip_route`) had
+  no rendered control since SNOW-848, and SNOW-1738 deleted it with Save
+  to my routes, so its URLs answer 404. The three points below record what
+  it did. Saving the trip itself (Join) is unchanged.
+- **Saving the route copied the trip's SNAPSHOT**, not the organiser's
   `Route`. It works after they delete theirs, and what the viewer gets is
   the geometry they were shown. Nulls stay null; the copy carries no timing
   and no source filename, because a trip is a plan and was never a
@@ -102,6 +107,7 @@ the trip's uuid nowhere in its HTML for a reader who has not saved it.
   but it is a new model for a UI nicety, and a false negative costs a
   duplicate the user can delete.
 - **The route-copy write is shared.** `claim_route_share` and
-  `save_trip_route` both go through
+  `save_trip_route` both went through
   `apps.routes.services.shares.write_route_copy`, so the cap dance
-  (unlocked pre-check, locked re-check, create) exists once for both.
+  (unlocked pre-check, locked re-check, create) exists once; SAC's
+  `save_ski_tour` uses it now.

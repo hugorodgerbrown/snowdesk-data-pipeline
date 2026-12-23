@@ -17,13 +17,8 @@ URL structure:
                                            (SNOW-1479)
   trips/partials/s/<token>/join/     POST — join the trip (SNOW-822)
   trips/partials/<uuid>/leave/       POST — leave it
-  trips/partials/<uuid>/save-route/  POST — copy the route (SNOW-824)
-  trips/partials/<uuid>/save-recorded-route/
-                                     POST — Save to my routes (SNOW-1568)
   trips/partials/<uuid>/attach-recording/
                                      POST — Add to a same-day trip
-  trips/partials/s/<token>/save-route/
-                                     POST — the same, for a link-holder
   trips/what3words/                  GET  — the address under the Plan
                                            page's pin (SNOW-1214)
   trips/<uuid>/                      GET  — the trip's own page
@@ -53,9 +48,10 @@ those are.
 The two SNOW-1563 fragments are the Trip notes sheet's: ``notes/`` renders
 and submits it, and ``upload/`` is its Upload GPX.
 
-The two SNOW-1568 fragments act on a recorded trip:
-``save-recorded-route/`` is Save to my routes, and ``attach-recording/`` is
-Add to, which adds an upload's recording to a same-day trip.
+The SNOW-1568 fragment ``attach-recording/`` is Add to, which adds an
+upload's recording to a same-day trip. Save to my routes
+(``save-recorded-route/``) and Save route (``save-route/``, SNOW-824) are
+gone since SNOW-1738: every line is already in Routes.
 
 The ``partials/`` prefix marks the HTMX fragment endpoints
 (``@require_htmx``); the pages sit outside it because they are navigations
@@ -153,26 +149,11 @@ urlpatterns = [
         views.trip_upload,
         name="upload",
     ),
-    path(
-        "partials/<uuid:uuid>/save-route/",
-        views.trip_route_save,
-        name="save_route",
-    ),
-    # SNOW-1568: Save to my routes on a recorded trip, and Add to.
-    path(
-        "partials/<uuid:uuid>/save-recorded-route/",
-        views.trip_save_recorded_route,
-        name="save_recorded_route",
-    ),
+    # SNOW-1568: Add to.
     path(
         "partials/<uuid:uuid>/attach-recording/",
         views.trip_attach_recording,
         name="attach_recording",
-    ),
-    path(
-        "partials/s/<str:token>/save-route/",
-        views.trip_route_save_shared,
-        name="save_route_shared",
     ),
     path(
         "<uuid:uuid>/share/",

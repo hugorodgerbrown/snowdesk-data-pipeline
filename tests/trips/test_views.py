@@ -1621,7 +1621,7 @@ class TestTripPageActions:
     def test_a_recorded_trips_menu_holds_every_item_in_order(
         self, client: Client, settings: Settings
     ) -> None:
-        """Share track and Save to my routes join it. Delete stays last."""
+        """Share track joins it; no Save to my routes (SNOW-1738). Delete last."""
         _menu_on(settings)
         html = _page_html(client, TripFactory.create(tour=True))
 
@@ -1630,7 +1630,6 @@ class TestTripPageActions:
             "Share trip",
             "Share track",
             "Upload GPX",
-            "Save to my routes",
             "Rename",
             "Delete",
         ]
@@ -1650,7 +1649,6 @@ class TestTripPageActions:
             "Share track",
             "Upload GPX",
             "Add to Mont Fort",
-            "Save to my routes",
             "Rename",
             "Delete",
         ]

@@ -24,8 +24,8 @@ Entry points:
 * ``untimed_track`` — the line as Save to Snowdesk hands it over: a parsed
   track with its times stripped, named after the trip.
 
-**A recorded track** is a trip with ``started_at`` set: the test SNOW-1568
-uses for Save to my routes. ``closed_at`` is not read; SNOW-1569 replaced it.
+**A recorded track** is a trip with ``started_at`` set: SNOW-1568's test
+for a recorded line. ``closed_at`` is not read; SNOW-1569 replaced it.
 
 Token minting follows ``apps.trips.services.shares.mint_trip_share``:
 ``secrets.token_urlsafe(8)`` behind the same collision-retry loop and the

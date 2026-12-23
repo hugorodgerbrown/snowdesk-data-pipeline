@@ -4,7 +4,7 @@ apps/routes/services/ski_tours.py — finding SAC's ski tours on the map (SNOW-1
 A ``SkiTour`` is reference data: one of SAC's named tours as swisstopo
 publishes it (SNOW-1276). Nobody owns it. It becomes a ``Route`` only when
 someone saves it, as a copy (``save_ski_tour``) through the same
-``write_route_copy`` a claimed share and a saved trip go through.
+``write_route_copy`` a claimed share goes through.
 
 EACH SUMMIT IS A LABEL. A tour is chosen by its line (SNOW-1306), and each
 tour's target — the summit or hut it climbs to, or comes down from — is a

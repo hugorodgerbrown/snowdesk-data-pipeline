@@ -295,8 +295,9 @@ class TestHelpPage:
         assert "file with no times becomes a route" in trips
         assert "Add to" in trips
         assert "tour" not in trips.lower()
-        save = body.split('data-testid="help-routes-save"', 1)[1].split("</p>", 1)[0]
-        assert "Save to my routes" in save
+        # SNOW-1738: Save to my routes is retired, and help no longer says it.
+        assert 'data-testid="help-routes-save"' not in body
+        assert "Save to my routes" not in body
         assert 'data-testid="help-routes-observations"' in body
 
     def test_placing_a_report_or_pin_is_two_steps(self, client: Client) -> None:

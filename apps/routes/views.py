@@ -544,7 +544,8 @@ def _provenance(route: Route, *, owner: bool = True) -> dict[str, str]:
     SNOW-1537, reworded by SNOW-1568: everything on the map is a route, so
     the kind says only how it arrived. ``kind`` is one of four: ``skied``
     (saved from a recorded trip by Save to my routes, with ``day``, that
-    trip's date, "Fri 13 Mar"), ``sac`` (a copy of an SAC tour, or the tour
+    trip's date, "Fri 13 Mar"; SNOW-1738 retired the action, and the copies
+    made before it keep the label), ``sac`` (a copy of an SAC tour, or the tour
     itself), ``drawn``, and ``uploaded`` (any GPX, ``<trk>`` or ``<rte>``
     alike). "Recorded" and the file's creator are gone: a route carries no
     times, and a recording is a trip. static/js/route_rail_core.js turns
@@ -684,8 +685,8 @@ def _tour_created(
     as ``data-row-focus`` and its line as ``data-row-notice``, the two
     things static/js/routes.js reads off an upload's response, plus
     ``data-upload-tour``, which tells it the line made a trip, and
-    (SNOW-1568) the card's actions: Open trip, Save to my routes, and Add
-    to for each same-day trip with no recorded line.
+    (SNOW-1568) the card's actions: Open trip, and Add to for each same-day
+    trip with no recorded line.
 
     There is no cap on trips (SNOW-1737), so a timed upload always makes a
     trip.

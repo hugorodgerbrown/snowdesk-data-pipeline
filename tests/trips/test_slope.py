@@ -3,7 +3,7 @@ tests/trips/test_slope.py — the ground under a trip's snapshot (SNOW-962).
 
 Covers the trip half of the terrain record:
 
-  - ``_snapshot_fields`` / ``create_trip``: the source route's record is
+  - ``_snapshot_of`` / ``create_trip``: the source route's record is
     copied at creation, a null is copied as a null, and the copy is never
     re-read from the route afterwards;
   - ``enqueue_trip_slope_sampling``: a no-op when the snapshot already

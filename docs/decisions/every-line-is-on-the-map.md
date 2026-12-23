@@ -50,7 +50,8 @@ that line, so drawing both would show it twice. `routes.geojson` marks it
 carries no risk marks. It stays in the feed, so `?route=`, the trip route
 picker and offline areas still find it, and it draws when selected. It
 returns when no Planned trip uses it. A Save to my routes copy names no
-plan, so it is Other.
+plan, so it is Other. SNOW-1738 retired Save to my routes, since the
+trip's own line is already here; the copies made before stay under Other.
 
 **A trip's own line is the one selected.** A tap on a trip line, or its row
 in Saved → Routes, opens the trip's sheet without moving the date row or

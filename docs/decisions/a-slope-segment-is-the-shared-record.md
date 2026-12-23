@@ -2,7 +2,7 @@
 name: a-slope-segment-is-the-shared-record
 description: Route.slope_samples, Trip.slope_samples, slope_segments.py, compact_slope — a 25 m stride sampled from the terrain, not the track
 status: current
-last-reviewed: 2026-12-21
+last-reviewed: 2026-12-23
 ---
 
 # A slope segment is the shared record, and it samples the ground
@@ -238,7 +238,9 @@ over the origin this record exists to avoid.
   sharer's task carries the source's pk, and the backfill runs once.
 - **A trip carries its own copy of the record, and a trip-saved route
   inherits it** (`Trip.slope_samples`, `_snapshot_fields` and
-  `save_trip_route` in `apps/trips/services/`, SNOW-962).
+  `save_trip_route` in `apps/trips/services/`, SNOW-962). SNOW-1738
+  retired the trip-route save, so only `Trip.slope_samples` remains of
+  this; the reasoning is kept as the record of why the column exists.
 
   SNOW-910 decided the opposite — no column on `Trip`, and every
   trip-saved route re-sampled — on four grounds. Three of them still

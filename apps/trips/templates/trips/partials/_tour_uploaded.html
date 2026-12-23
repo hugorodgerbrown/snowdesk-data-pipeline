@@ -13,15 +13,13 @@ routes.js to show the trip's confirmation card. The row is read, never
 swapped into the page.
 
 ``[data-tour-actions]`` (SNOW-1568) is what the card offers, and routes.js
-copies it into the card: Open trip; Save to my routes
-(trips/partials/_trip_save_to_routes.html), or "Route saved"; and one
-"Add to <trip> · <day>" per same-day trip with no recorded line
-(trips/partials/_trip_add_to.html). trips:attach_recording answers this
+copies it into the card: Open trip, and one "Add to <trip> · <day>" per
+same-day trip with no recorded line (trips/partials/_trip_add_to.html).
+No Save to my routes (SNOW-1738): every line is already in Routes. trips:attach_recording answers this
 partial too, for the trip the recording joined, with ``attached``.
 
 Context:
     trip        : Trip — the recorded trip.
-    route_saved : bool — its line is already saved as a route.
     add_to      : list[Trip] — same-day trips it may be added to.
     attached    : bool — the recording has just joined ``trip``.
 {% endcomment %}
@@ -41,7 +39,6 @@ Context:
         {% trans "Open trip" as open_label %}
         {% url 'public:map' as map_url %}
         {% include "includes/_button.html" with label=open_label href=map_url|add:"?trip="|add:uuid size="compact" full_width=True only %}
-        {% include "trips/partials/_trip_save_to_routes.html" with trip=trip route_saved=route_saved csrf_token=csrf_token only %}
         {% for target in add_to %}
             {% include "trips/partials/_trip_add_to.html" with target=target source=trip csrf_token=csrf_token only %}
         {% endfor %}

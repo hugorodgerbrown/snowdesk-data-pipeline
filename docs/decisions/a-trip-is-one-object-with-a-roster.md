@@ -2,7 +2,7 @@
 name: a-trip-is-one-object-with-a-roster
 description: Trip is one row with a TripParticipant roster, never copied per person; the geometry is a snapshot and the meeting point a per-trip Location
 status: current
-last-reviewed: 2026-11-29
+last-reviewed: 2026-12-23
 ---
 
 # A trip is one object with a roster
@@ -184,7 +184,8 @@ would show a group member abroad a different time for the same meeting.
   `Route.slope_samples` — the steepness of the terrain under the track
   ([a-slope-segment-is-the-shared-record](a-slope-segment-is-the-shared-record.md))
   — is deliberately NOT a `Trip` column, and `save_trip_route` enqueues
-  sampling for the copy instead of inheriting a record. Nothing a trip
+  sampling for the copy instead of inheriting a record. (SNOW-962 later
+  added the column, and SNOW-1738 retired `save_trip_route`.) Nothing a trip
   surface draws reads it: the trip page (behind its own URL and its share
   link alike, SNOW-1584) draws the line plain, and it is the routes feed
   that is coloured.

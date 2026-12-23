@@ -38,8 +38,6 @@ plus three HTMX fragments under the ``partials/`` prefix, every one
   card in its saved state; Leave answers ``HX-Redirect`` to the agenda,
   because the page it is pressed on is participation-scoped and stops
   being readable the moment the row is gone.
-- ``trip_route_save`` (POST, SNOW-824) — copies the trip's SNAPSHOT into the
-  viewer's own routes, and answers the saved-state control.
 
 plus the sharing pair (SNOW-821), neither of which is a fragment:
 
@@ -95,12 +93,11 @@ from __future__ import annotations
 import datetime
 import json
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import Any
 from uuid import UUID
 
 import waffle
 from django.conf import settings
-from django.db.models import Exists, OuterRef
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -131,10 +128,9 @@ from apps.routes.services.estimate import estimate_for
 from apps.routes.services.gpx import GPXParseError, parse_gpx
 from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
-from apps.routes.services.routes import RouteLimitReached
 from apps.routes.services.track_render import current_render, is_current
 from apps.trips.forms import TripForm
-from apps.trips.models import Trip, TripQuerySet
+from apps.trips.models import Trip
 from apps.trips.services import meeting_place
 from apps.trips.services.example import example_trip
 from apps.trips.services.pace import own_pace
@@ -147,11 +143,6 @@ from apps.trips.services.participants import (
 )
 from apps.trips.services.plan_days import plan_week, trip_dangers, with_weather
 from apps.trips.services.review import trip_review
-from apps.trips.services.routes import (
-    already_saved,
-    save_recorded_route,
-    save_trip_route,
-)
 from apps.trips.services.shares import (
     TripShareTokenCollision,
     mint_trip_share,
@@ -186,9 +177,6 @@ from apps.trips.services.trips import (
     with_from_suunto,
 )
 from apps.weather.services.weather_display import ForecastPanelDay
-
-if TYPE_CHECKING:
-    from django.contrib.auth.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -1106,7 +1094,7 @@ def _trip_context(trip: Trip, request: HttpRequest) -> dict[str, Any]:
         # canvas into the real one, with the layers, the danger overlay and
         # the scrubber a document page cannot carry. Uuid-addressed here
         # and token-addressed on the share page, the same split
-        # ``save_route_url`` above makes and for the same reason.
+        # ``save_url`` above makes and for the same reason.
         #
         # A deep link the map CONSUMES rather than a standing instruction:
         # ``static/js/map.js`` fetches the geometry, frames it and strips
@@ -1440,10 +1428,6 @@ def _trip_page_context(
         "plan_again_url": (
             "" if public_view else f"{reverse('trips:new')}?{urlencode({'trip': uuid})}"
         ),
-        # SNOW-1568's gate for Save to my routes: a recorded line, and
-        # "Route saved" once it is one of the organiser's routes.
-        "offer_save_route": can_edit and trip.started_at is not None,
-        "route_saved": bool(context["saved_route_url"]),
         # SNOW-1652: "Add to <plan>" after Upload GPX, once per same-day
         # plan with no recording, when Add to would take this trip.
         "add_to_targets": (
@@ -2663,168 +2647,6 @@ def trip_leave(request: HttpRequest, uuid: UUID) -> HttpResponse:
 
 
 # ---------------------------------------------------------------------------
-# Saving the route (SNOW-824)
-# ---------------------------------------------------------------------------
-
-
-def _save_route_fragment(
-    request: HttpRequest, *, saved: bool, save_url: str
-) -> HttpResponse:
-    """Render the Save-route control in one of its two states.
-
-    Args:
-        request: The current request.
-        saved: Whether the viewer already holds a matching route.
-        save_url: The endpoint the control posts to.
-
-    Returns:
-        The rendered control fragment.
-
-    """
-    return render(
-        request,
-        "trips/partials/_trip_save_route.html",
-        {"route_already_saved": saved, "save_route_url": save_url},
-    )
-
-
-def _save_route(
-    request: HttpRequest, user: "User", trip: Trip, save_url: str
-) -> HttpResponse:
-    """Copy ``trip``'s route onto the requester's account and answer.
-
-    The shared body of the two entry points below, which differ only in
-    how they resolve the trip — by share token for a link-holder, by uuid
-    for a participant — and therefore in which URL the returned control
-    posts to next.
-
-    Answers the saved-state control rather than a route row: the route row
-    belongs to the routes panel, and swapping one into a trip page would
-    put a rename pencil and a trash can for a route on a page about a
-    trip.
-
-    Args:
-        request: The incoming HTMX POST request.
-        user: The authenticated saver. Passed separately from ``request``
-            because each caller has already narrowed it past its own
-            anonymous check, and that narrowing does not survive the call.
-        trip: The trip whose snapshot is being copied.
-        save_url: The endpoint the returned control posts to.
-
-    Returns:
-        The rendered control, or an error response.
-
-    """
-    if already_saved(user, trip):
-        # Idempotent, on the same reasoning ``join_trip`` is: a
-        # double-tapped Save must not spend a slot of the user's cap on a
-        # second copy of one track. The check is a geometry match — see
-        # ``already_saved`` for why that is the honest question here.
-        return _save_route_fragment(request, saved=True, save_url=save_url)
-
-    try:
-        save_trip_route(user, trip)
-    except RouteLimitReached:
-        logger.info("Trip route save blocked: user=%s hit the cap", user.pk)
-        return render(request, "routes/partials/_route_limit.html", {}, status=409)
-
-    return _save_route_fragment(request, saved=True, save_url=save_url)
-
-
-@require_htmx
-@require_POST
-@ratelimit(key="user", rate=_TRIP_WRITE_RATE, block=False)
-def trip_route_save_shared(request: HttpRequest, token: str) -> HttpResponse:
-    """Save the route of a trip reached by its share link.
-
-    Addressed by TOKEN, on the rule Join follows: holding a live link is
-    what lets somebody act on a trip they are not on, and the uuid keys
-    the participant-scoped endpoints.
-
-    Errors:
-        400 — non-HTMX request.
-        403 — anonymous request. A saved route needs an account to sit on;
-              the page draws a sign-in link for that visitor.
-        404 — the token matches no live link, or names the example trip,
-              which nobody saves from (SNOW-1604), as with Join.
-        409 — the viewer is at ``settings.ROUTES_MAX_PER_USER``.
-        429 — rate limit exceeded.
-
-    Args:
-        request: The incoming HTMX POST request.
-        token: The share token, from the URL.
-
-    Returns:
-        The rendered saved-state control, or an error response.
-
-    """
-    if not request.user.is_authenticated:
-        return HttpResponse("Authentication required.", status=403)
-
-    if getattr(request, "limited", False):
-        return HttpResponse(
-            "Rate limit exceeded — please wait before trying again.",
-            status=429,
-        )
-
-    try:
-        trip = Trip.objects.shared().filter(is_example=False).get(share_token=token)
-    except Trip.DoesNotExist:
-        return HttpResponse("Trip not found.", status=404)
-
-    return _save_route(
-        request,
-        request.user,
-        trip,
-        reverse("trips:save_route_shared", args=[token]),
-    )
-
-
-@require_htmx
-@require_POST
-@ratelimit(key="user", rate=_TRIP_WRITE_RATE, block=False)
-def trip_route_save(request: HttpRequest, uuid: UUID) -> HttpResponse:
-    """Save the route of a trip the requester is on.
-
-    Participation-scoped by the lookup, so an unrelated uuid is a 404 and
-    never a 403 — this endpoint cannot be used to learn which trip uuids
-    exist.
-
-    Errors:
-        400 — non-HTMX request.
-        403 — anonymous request.
-        404 — the caller is not on a trip with that uuid.
-        409 — the viewer is at ``settings.ROUTES_MAX_PER_USER``.
-        429 — rate limit exceeded.
-
-    Args:
-        request: The incoming HTMX POST request.
-        uuid: The Trip's uuid, from the URL.
-
-    Returns:
-        The rendered saved-state control, or an error response.
-
-    """
-    if not request.user.is_authenticated:
-        return HttpResponse("Authentication required.", status=403)
-
-    if getattr(request, "limited", False):
-        return HttpResponse(
-            "Rate limit exceeded — please wait before trying again.",
-            status=429,
-        )
-
-    try:
-        trip = Trip.objects.for_user(request.user).get(uuid=uuid)
-    except Trip.DoesNotExist:
-        return HttpResponse("Trip not found.", status=404)
-
-    return _save_route(
-        request, request.user, trip, reverse("trips:save_route", args=[uuid])
-    )
-
-
-# ---------------------------------------------------------------------------
 # The list (SNOW-823)
 # ---------------------------------------------------------------------------
 
@@ -3095,9 +2917,7 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
     any day (Hugo, 2026-11-26), then a tour's Plan a trip, Share, a tour's
     Edit route, Rename and Delete. A participant's plan has Add
     observation alone, a bare icon; a participant's tour has Add
-    observation and Plan a trip, a "…" menu (interaction principle 5). A
-    recorded trip's organiser also has Save to my routes, or "Route saved"
-    once it is (SNOW-1568).
+    observation and Plan a trip, a "…" menu (interaction principle 5).
 
     Errors:
         400 — non-HTMX request.
@@ -3123,13 +2943,11 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "created_by_id",
         # SNOW-1569: whether it happened, which decides the row's menu.
         "has_happened",
-        # SNOW-1568: a recorded line, which offers Save to my routes.
+        # SNOW-1568: a recorded line, which decides Share track and Add to.
         "started_at",
         *_PANEL_ROW_FIELDS,
     )
-    trips = with_from_suunto(
-        _with_saved_route(Trip.objects.for_user(request.user).only(*fields))
-    )
+    trips = with_from_suunto(Trip.objects.for_user(request.user).only(*fields))
     upcoming = list(trips.upcoming(today))
     earlier = list(trips.past(today))
     for trip in upcoming + earlier:
@@ -3160,25 +2978,6 @@ _PANEL_ROW_FIELDS = (
     "notes",
     "share_token",
 )
-
-
-def _with_saved_route(trips: TripQuerySet) -> TripQuerySet:
-    """Annotate each trip with ``has_saved_route`` (SNOW-1568).
-
-    Whether its recorded line is already one of its organiser's routes,
-    which turns the menu's Save to my routes into "Route saved". An
-    ``Exists``, so the list stays one query.
-
-    Args:
-        trips: A Trip queryset.
-
-    Returns:
-        The queryset, annotated.
-
-    """
-    return trips.annotate(
-        has_saved_route=Exists(Route.objects.filter(skied_on_trip=OuterRef("pk")))
-    )
 
 
 @require_htmx
@@ -3220,8 +3019,6 @@ def trip_rename(request: HttpRequest, uuid: UUID) -> HttpResponse:
         return HttpResponse("Trip not found.", status=404)
 
     trip.viewer_organises = True  # type: ignore[attr-defined]
-    # SNOW-1568: the menu's Save to my routes reads it.
-    trip.has_saved_route = Route.objects.filter(skied_on_trip=trip).exists()  # type: ignore[attr-defined]
     # SNOW-1652: the same facts the list hangs on the row, so the answer
     # is the row the list drew: the watch mark, title, figures, place and
     # Add to items.
@@ -3691,67 +3488,8 @@ def trip_upload(request: HttpRequest, uuid: UUID) -> HttpResponse:
 
 
 # ---------------------------------------------------------------------------
-# Save to my routes and Add to (SNOW-1568)
+# Add to (SNOW-1568)
 # ---------------------------------------------------------------------------
-
-
-@require_htmx
-@require_POST
-@ratelimit(key="user", rate=_TRIP_WRITE_RATE, block=False)
-def trip_save_recorded_route(request: HttpRequest, uuid: UUID) -> HttpResponse:
-    """Save a recorded trip's line as one of the organiser's routes.
-
-    Save to my routes, on the upload's result card and in the trip's "…"
-    menu (``save_recorded_route``). No date or state gate: any trip with a
-    recording, on any day. Answers ``_trip_save_to_routes.html`` in its
-    saved state, as a menu item when ``menu`` is posted; with ``page``
-    posted too (the trip page's "…" menu, SNOW-1570), it also fills the
-    page's status line.
-
-    Errors:
-        400 — non-HTMX request, or a trip with no recording.
-        403 — anonymous, or a participant.
-        404 — not a trip this user is on.
-        409 — the organiser is at ``settings.ROUTES_MAX_PER_USER``.
-        429 — rate limit exceeded.
-
-    Args:
-        request: The incoming HTMX POST request.
-        uuid: The trip's uuid.
-
-    Returns:
-        The saved-state control, or an error response.
-
-    """
-    if not request.user.is_authenticated:
-        return HttpResponse("Authentication required.", status=403)
-    trip = _organised_trip_or_refusal(request, uuid)
-    if isinstance(trip, HttpResponse):
-        return trip
-    if getattr(request, "limited", False):
-        return HttpResponse(
-            "Rate limit exceeded — please wait before trying again.", status=429
-        )
-    try:
-        save_recorded_route(request.user, trip)
-    except ValueError:
-        return HttpResponse("This trip has no recorded line.", status=400)
-    except RouteLimitReached:
-        logger.info("Recorded route save blocked: user=%s hit the cap", request.user.pk)
-        return render(request, "routes/partials/_route_limit.html", {}, status=409)
-    return render(
-        request,
-        "trips/partials/_trip_save_to_routes.html",
-        {
-            "trip": trip,
-            "route_saved": True,
-            "menu": bool(request.POST.get("menu")),
-            # SNOW-1570: from the trip page's "…" menu, which closes on
-            # the press, so the result is also said in the page's status
-            # line under the action row.
-            "announce": bool(request.POST.get("page")),
-        },
-    )
 
 
 @require_htmx
@@ -3764,7 +3502,7 @@ def trip_attach_recording(request: HttpRequest, uuid: UUID) -> HttpResponse:
     upload made, which goes). The target, addressed by ``uuid``, must
     have no recorded line (``recording_target_filter``). Answers
     ``_tour_uploaded.html`` for the target, so the card offers its Open
-    trip and Save to my routes next.
+    trip next.
 
     SNOW-1652: the "…" menu's "Add to <plan>"
     (trips/partials/_trip_add_to_menu_item.html) posts ``source`` and

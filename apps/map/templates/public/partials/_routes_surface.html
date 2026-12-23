@@ -171,8 +171,8 @@ Context expected:
 {# SNOW-1562/1568: a file with times became a TRIP, listed under Trips and  #}
 {# not here. routes.js fills the card from the answer                       #}
 {# (trips/partials/_tour_uploaded.html): its one line into                  #}
-{# [data-route-tour-notice], and its [data-tour-actions] — Open trip, Save  #}
-{# to my routes and an Add to per same-day trip — into the slot below.      #}
+{# [data-route-tour-notice], and its [data-tour-actions] — Open trip and an #}
+{# Add to per same-day trip — into the slot below.                          #}
 {# SNOW-1734: the trip's name under the title, editable, and a Close, as   #}
 {# the route's card has (overlays.js closes the sheet on the dismiss).     #}
 {% trans "Trip name" as trip_name_label %}
@@ -282,7 +282,7 @@ Context expected:
         data-string="upload-limit"
     >{% trans "You've reached your saved-route limit. Delete one to upload another." %}</span>
     <span data-string="upload-failed">{% trans "That route couldn't be uploaded. Try again." %}</span>
-    {# SNOW-1568: Save to my routes or Add to, on the trip's card, refused. #}
+    {# SNOW-1568: Add to, on the trip's card, refused.                      #}
     <span data-string="tour-action-failed">{% trans "That couldn't be done. Try again." %}</span>
     {# SNOW-764: the two outcomes of Share that need words. The other two   #}
     {# deliberately say nothing — a share sheet that opened is on screen    #}

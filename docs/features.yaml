@@ -101,7 +101,7 @@ groups:
       - {name: Meeting point, status: live, flag: what3words, what: "Move the map under a pin; a what3words address comes with it"}
       - {name: Share and join, status: live, what: "One link to the trip's page; friends join without seeing who else has"}
       - {name: Notes and observations, status: live, what: "Trip notes and what you saw, on the trip's page"}
-      - {name: Recorded trips, status: live, what: "A timed GPX becomes the day's trip, with lifts found automatically"}
+      - {name: Recorded trips, status: live, what: "A timed GPX becomes the day's trip, with lifts found automatically; its line is already in your routes, so there is nothing to save"}
       - {name: Share a track, status: live, what: "A separate link to the recorded line, which you can stop sharing"}
       - {name: Every line on one map, status: live, who: signed in, what: "Your trips and routes at once: Recorded, Planned and Other, listed the same way in Saved"}
       - {name: Plan with Claude, status: live, what: "Ask Claude to find options and create the trip, from /claude/"}

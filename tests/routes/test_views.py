@@ -449,10 +449,11 @@ class TestRouteCreateTour:
         assert "data-row-focus" in body
         assert "it is a trip on the day you skied" in body
 
-    def test_the_result_offers_open_trip_and_save_to_my_routes(
-        self, client: Client
-    ) -> None:
-        """SNOW-1568: the card's actions, and the trip named by place."""
+    def test_the_result_offers_open_trip_and_no_save(self, client: Client) -> None:
+        """SNOW-1568: the card's actions, and the trip named by place.
+
+        SNOW-1738: no Save to my routes, since the line is already in Routes.
+        """
         user = UserFactory.create()
         client.force_login(user)
 
@@ -465,8 +466,9 @@ class TestRouteCreateTour:
         assert "data-tour-actions" in body
         assert f"?trip={tour.uuid}" in body
         assert "Open trip" in body
-        assert reverse("trips:save_recorded_route", args=[tour.uuid]) in body
-        assert "Save to my routes" in body
+        assert "save-recorded-route" not in body
+        assert "Save to my routes" not in body
+        assert "Route saved" not in body
         assert "suuntoapp" not in tour.name
         assert "Add to" not in body
 

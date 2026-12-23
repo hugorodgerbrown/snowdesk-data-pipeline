@@ -33,10 +33,10 @@ rather than re-derived here — a second writer with its own copy of the
 arithmetic is a cap that eventually differs between the two paths.
 
 ``write_route_copy`` is that pair plus the create, in one named function.
-SNOW-824 extracted it because a THIRD path now writes a route copy —
-``apps.trips.services.routes.save_trip_route``, which copies a trip's
-snapshot onto a viewer's account — and it takes a field dict rather than a
-source route precisely because that caller has no route to read from.
+SNOW-824 extracted it for a second path that copied a trip's snapshot onto
+a viewer's account (retired by SNOW-1738); it takes a field dict rather
+than a source route, which is what lets ``save_ski_tour`` copy a SAC tour
+that is not a route at all.
 """
 
 from __future__ import annotations
@@ -237,16 +237,13 @@ def write_route_copy(user: "User", fields: dict[str, object]) -> Route:
     cannot be stored), then the locked re-check inside the transaction (so
     concurrent creators serialise and the cap actually holds), then the
     create. Extracted from ``claim_route_share`` by SNOW-824 with **no
-    behaviour change** — there is now a second caller,
-    ``apps.trips.services.routes.save_trip_route``, and two copies of this
-    sequence would be two places for a later change to reach one and not
-    the other.
+    behaviour change**, so that every copy path — today a claimed share and
+    ``apps.routes.services.ski_tours.save_ski_tour`` — runs one sequence,
+    and a later change cannot reach one and not the other.
 
-    It takes a plain field dict rather than a source ``Route`` because the
-    second caller has no route to copy from: a trip's geometry is a
-    SNAPSHOT, deliberately not read through the trip's route FK (see
-    ``apps.trips.models.Trip``), so the fields arrive as values rather than
-    as an object.
+    It takes a plain field dict rather than a source ``Route`` because not
+    every caller has a route to copy from: a SAC tour is reference data,
+    so its fields arrive as values rather than as an object.
 
     Args:
         user: The account the new route belongs to.

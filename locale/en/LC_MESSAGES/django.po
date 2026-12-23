@@ -10025,9 +10025,6 @@ msgstr ""
 msgid "Open it in your trips"
 msgstr ""
 
-msgid "This route is saved to your routes."
-msgstr ""
-
 msgid "Share this trip"
 msgstr ""
 

@@ -17,9 +17,9 @@ mode:
   - delete with ``?panel=1``: an empty 200 with no ``HX-Redirect``;
   - SNOW-1568: Coming up (today included) then Earlier, each under its
     heading, plans and tours together; a tour's organiser menu is Add
-    observation, Edit trip notes, Upload GPX, Save to my routes (or "Route
-    saved"), Plan a trip, Share, Edit route, Rename, Delete, after View on
-    the map; a participant's is a "…" of View on the map, Add observation
+    observation, Edit trip notes, Upload GPX, Plan a trip, Share, Edit
+    route, Rename, Delete, after View on the map (SNOW-1738 took Save to
+    my routes out, in either state); a participant's is a "…" of View on the map, Add observation
     and Plan a trip, with no Share even with a live link.
   - SNOW-1652: an Earlier row leads with the day while its name is the
     generated one, else with its name, and carries the figures, "Suunto"
@@ -310,8 +310,7 @@ class TestTripPanelPlansAndTours:
             "Add observation",
             "Edit trip notes",
             "Upload GPX",
-            # SNOW-1568: after Upload GPX, on a recorded trip.
-            "Save to my routes",
+            # SNOW-1738: no Save to my routes; every line is in Routes.
             "Plan a trip",
             "Share",
             "Edit route",
@@ -320,10 +319,10 @@ class TestTripPanelPlansAndTours:
         ]
         assert f"/trips/new/?trip={tour.uuid}" in content
         assert f'href="{reverse("public:map")}?trip={tour.uuid}"' in content
-        assert reverse("trips:save_recorded_route", args=[tour.uuid]) in content
+        assert "save-recorded-route" not in content
 
-    def test_once_saved_the_menu_says_route_saved(self, client: Client) -> None:
-        """SNOW-1568: never offered twice."""
+    def test_a_trip_with_an_older_copy_says_nothing_of_it(self, client: Client) -> None:
+        """SNOW-1738: a route saved before reads no "Route saved" here."""
         route = RouteFactory.create(skied=True)
         tour = route.skied_on_trip
         assert tour is not None
@@ -331,22 +330,11 @@ class TestTripPanelPlansAndTours:
 
         content = client.get(LIST_URL, **_HTMX).content.decode()
 
-        assert "Route saved" in content
-        assert "Save to my routes" not in content
-        assert reverse("trips:save_recorded_route", args=[tour.uuid]) not in content
-
-    def test_an_unrecorded_trip_offers_no_save(self, client: Client) -> None:
-        """SNOW-1568: only a recorded line can be saved."""
-        plan = TripFactory.create()
-        client.force_login(plan.created_by)
-
-        content = client.get(LIST_URL, **_HTMX).content.decode()
-
-        assert "Save to my routes" not in content
         assert "Route saved" not in content
+        assert "Save to my routes" not in content
 
     def test_the_list_is_one_query_per_trip_kind(self, client: Client) -> None:
-        """The saved-route flag is an Exists, not a query per row."""
+        """A row with an older saved route costs no query of its own."""
         reader = UserFactory.create()
         for _ in range(3):
             RouteFactory.create(skied=True, user=reader)
