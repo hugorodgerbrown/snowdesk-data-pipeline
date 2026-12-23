@@ -97,7 +97,7 @@ groups:
   - name: Go with friends
     question: Who's coming, where do we meet?
     features:
-      - {name: Plan a trip, status: live, what: "Pick a day from tiles showing that day's danger, from a route"}
+      - {name: Plan a trip, status: live, what: "Pick a day from tiles showing that day's danger, from a route; as many trips as you like"}
       - {name: Meeting point, status: live, flag: what3words, what: "Move the map under a pin; a what3words address comes with it"}
       - {name: Share and join, status: live, what: "One link to the trip's page; friends join without seeing who else has"}
       - {name: Notes and observations, status: live, what: "Trip notes and what you saw, on the trip's page"}
