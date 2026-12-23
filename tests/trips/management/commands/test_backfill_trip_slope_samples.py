@@ -248,6 +248,17 @@ class TestReadOnlyByDefault:
 
         assert "1 trip(s)" in output
 
+    def test_a_record_without_the_40_m_figure_is_current(self, settings: Any) -> None:
+        """SNOW-1728: routes alone carry it, even where its tileset is set."""
+        settings.TERRAIN_MSA_TILE_URL = "https://tiles.example.test/{z}/{x}/{y}.png"
+        TripFactory.create(
+            points=MERIDIAN_TRACK, point_count=2, slope_samples=RECORD, route=None
+        )
+
+        output = _run()
+
+        assert "0 trip(s)" in output
+
     def test_a_route_record_without_heights_is_not_inherited(self) -> None:
         """Inheriting one would never converge.
 

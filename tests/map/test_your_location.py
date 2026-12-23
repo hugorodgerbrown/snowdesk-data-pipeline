@@ -11,6 +11,7 @@ terrain module is patched at the seam: its own tests cover the tiles.
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 from unittest import mock
 
 import pytest
@@ -21,6 +22,8 @@ from apps.map.your_location import (
     Ground,
     read_ground,
 )
+
+MSA_URL = "https://tiles.example.test/msa/{z}/{x}/{y}.png"
 
 
 def _known(height: float) -> SimpleNamespace:
@@ -38,6 +41,7 @@ def _read(
     angle: float | None = 31.2,
     aspect: float | None = 44.0,
     device: float | None = None,
+    within_40_m: bool = True,
 ) -> Ground:
     """Read the ground with the terrain module patched to answer as given."""
     with (
@@ -48,7 +52,7 @@ def _read(
             return_value=SimpleNamespace(angle_deg=angle, aspect_deg=aspect),
         ),
     ):
-        return read_ground(46.09, 7.27, device)
+        return read_ground(46.09, 7.27, device, within_40_m=within_40_m)
 
 
 class TestReadGround:
@@ -91,6 +95,38 @@ class TestReadGround:
 
     def test_a_non_finite_device_height_is_ignored(self) -> None:
         assert _read(_unknown(), device=float("nan")).height_m is None
+
+
+class TestSteepestWithin40M:
+    """SNOW-1728: the figure the risk colours are rated by."""
+
+    @staticmethod
+    def _steepest(degrees: float | None) -> mock.MagicMock:
+        """A sampler answering with ``degrees``."""
+        return mock.MagicMock(return_value=SimpleNamespace(degrees=degrees))
+
+    def test_it_is_read_where_the_tileset_is_set(self, settings: Any) -> None:
+        settings.TERRAIN_MSA_TILE_URL = MSA_URL
+        sampler = self._steepest(38.5)
+        with mock.patch("apps.map.your_location.sample_steepest", sampler):
+            assert _read(_known(2410.0)).steepest_deg == 38.5
+        sampler.assert_called_once_with(MSA_URL, 46.09, 7.27)
+
+    def test_no_figure_is_none(self, settings: Any) -> None:
+        settings.TERRAIN_MSA_TILE_URL = MSA_URL
+        with mock.patch("apps.map.your_location.sample_steepest", self._steepest(None)):
+            assert _read(_known(2410.0)).steepest_deg is None
+
+    @pytest.mark.parametrize(("url", "asked"), [("", True), (MSA_URL, False)])
+    def test_it_is_not_read_unless_set_and_asked_for(
+        self, settings: Any, url: str, asked: bool
+    ) -> None:
+        settings.TERRAIN_MSA_TILE_URL = url
+        sampler = self._steepest(38.5)
+        with mock.patch("apps.map.your_location.sample_steepest", sampler):
+            ground = _read(_known(2410.0), within_40_m=asked)
+        assert ground.steepest_deg is None
+        sampler.assert_not_called()
 
 
 class TestGround:

@@ -117,6 +117,12 @@ def compact_slope(
     canonical tour against 2.0 kB for its ``banks``. Present whenever the
     record could be read at all.
 
+    ``steepest`` (SNOW-1728) is the record's own list, one figure in
+    degrees per segment: the steepest ground within 40 m, which
+    ``route_risk_core.js`` rates the segment by. Present only when the
+    record holds one that pairs with its segments, which a trip's never
+    does; without it the client rates by ``angles``.
+
     ``passages`` (SNOW-964) are the stretches where the TRACK is on
     no-fall ground, and they are DERIVED HERE rather than read out of the
     record: both their inputs are already stored, so caching them would
@@ -149,7 +155,8 @@ def compact_slope(
         ``{"points": [[lon, lat], …], "angles": [34.2, None, …]}``, plus
         ``passages``,
         ``fall_lines``, ``banks`` and ``aspects`` whenever the record
-        could be read at all, and ``seams`` where ``coordinates`` allow
+        could be read at all, ``steepest`` where it holds one, and
+        ``seams`` where ``coordinates`` allow
         them. None when there is nothing to draw — never sampled, or a record whose
         halves do not pair up (N + 1 coordinates to N angles), which
         would draw segments against the wrong ground.
@@ -172,6 +179,7 @@ def compact_slope(
     fall_lines = fall_line_marks(samples)
     banks = bank_angles(samples)
     aspects = aspect_sectors(samples)
+    steepest = samples.get("steepest")
     seams = (
         _seams(coordinates, samples, len(points)) if coordinates is not None else None
     )
@@ -195,6 +203,11 @@ def compact_slope(
         # A fifth, and ``aspect_sectors`` refuses the same records
         # ``bank_angles`` does.
         **({"aspects": aspects} if isinstance(aspects, list) else {}),
+        **(
+            {"steepest": steepest}
+            if isinstance(steepest, list) and len(steepest) == len(segments)
+            else {}
+        ),
         # Absent rather than null when they cannot be placed: the client
         # tests the key and falls back to chords, as it does for a
         # payload cached before SNOW-1053.

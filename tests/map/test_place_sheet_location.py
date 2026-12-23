@@ -275,6 +275,17 @@ def _ground(height: int, octant: str | None, band: int | None) -> Ground:
     )
 
 
+def _beside(band: int, steepest: float | None) -> Ground:
+    """Ground at 3,160 m on NE, its steepest neighbour within 40 m given."""
+    return Ground(
+        height_m=3160,
+        octant="NE",
+        slope_band=band,
+        source=GROUND_TERRAIN,
+        steepest_deg=steepest,
+    )
+
+
 def _facts(content: str) -> list[str]:
     """The facts the risk block lists, in order."""
     return [
@@ -482,3 +493,77 @@ class TestOneSheetEitherMode:
         assert "data-dated" not in content
         assert "data-terrain-only" not in content
         assert 'data-testid="location-region"' in content
+
+
+@pytest.mark.django_db
+class TestSteepestWithin40M:
+    """SNOW-1728: the class follows the steepest ground within 40 m."""
+
+    def test_a_gentle_spot_beside_steep_ground_is_high(self, client: Client) -> None:
+        content = _get(
+            client, ground=_beside(4, 38.5), region=_rated_region(ZONE)
+        ).content.decode()
+        assert 'data-risk-class="high"' in content
+        assert _facts(content)[0] == "38.5° within 40 m"
+
+    def test_the_header_still_names_the_ground_underfoot(self, client: Client) -> None:
+        content = _get(
+            client, ground=_beside(4, 38.5), region=_rated_region(ZONE)
+        ).content.decode()
+        assert "20–25°" in content
+
+    def test_a_whole_figure_has_no_decimal(self, client: Client) -> None:
+        content = _get(
+            client, ground=_beside(7, 41.0), region=_rated_region(ZONE)
+        ).content.decode()
+        assert _facts(content)[0] == "41° within 40 m"
+
+    def test_with_no_figure_the_band_rates_it(self, client: Client) -> None:
+        content = _get(
+            client, ground=_beside(7, None), region=_rated_region(ZONE)
+        ).content.decode()
+        assert 'data-risk-class="high"' in content
+        assert _facts(content)[0] == "35–40° slope"
+
+    @pytest.mark.parametrize(
+        ("params", "asked"),
+        [({}, True), ({"slope": "radius"}, True), ({"slope": "?"}, True)]
+        + [({"slope": "point"}, False)],
+    )
+    def test_the_readers_choice_reaches_the_reading(
+        self, client: Client, params: dict[str, str], asked: bool
+    ) -> None:
+        """Anything but "at the point" is the default."""
+        with (
+            mock.patch(
+                "apps.map.place_sheet.read_ground", return_value=_beside(4, None)
+            ) as read,
+            mock.patch("apps.map.place_sheet.region_for_point", return_value=None),
+        ):
+            client.get(_url(lat=LAT, lon=LON, **params), HTTP_HX_REQUEST="true")
+        assert read.call_args.kwargs == {"within_40_m": asked}
+
+    @pytest.mark.parametrize(
+        ("band", "steepest", "params", "said"),
+        [
+            (4, 38.5, {"gentle": "0"}, True),
+            (4, 38.5, {}, False),
+            (4, 38.5, {"gentle": "1"}, False),
+            # The spot itself is steep, so the map colours it either way.
+            (7, 38.5, {"gentle": "0"}, False),
+            # Slight ground is clear on every map.
+            (4, 20.0, {"gentle": "0"}, False),
+        ],
+    )
+    def test_ground_the_reader_leaves_clear_says_so(
+        self,
+        client: Client,
+        band: int,
+        steepest: float,
+        params: dict[str, str],
+        said: bool,
+    ) -> None:
+        content = _get(
+            client, ground=_beside(band, steepest), region=_rated_region(ZONE), **params
+        ).content.decode()
+        assert ('data-testid="location-risk-left-clear"' in content) is said

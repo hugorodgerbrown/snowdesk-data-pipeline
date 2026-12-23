@@ -21,6 +21,9 @@ It also covers ``aspects`` (SNOW-976): one sector per segment, aligned
 with ``angles`` on a canonical track, present whenever the record can be
 read.
 
+And ``steepest`` (SNOW-1728): the record's own list, sent only where it
+pairs with the segments.
+
 And that ``cruxes`` is never sent (SNOW-1066): not for a new record, and
 not for a stored one that still carries the key and per-segment ``crux``
 flags from before cruxes were removed.
@@ -278,6 +281,32 @@ class TestAspects:
         record["points"] = record["points"][:-1]
         assert compact_slope(record) is None
         assert compact_slope(None) is None
+
+
+class TestSteepest:
+    """The steepest ground within 40 m on the wire (SNOW-1728)."""
+
+    def test_it_is_sent_as_stored(self) -> None:
+        """One figure or null per segment, beside the angles."""
+        record = _record(_TRACK)
+        record["steepest"] = [31.5, None, 40.0, 22.0]
+        slope = compact_slope(record)
+        assert slope is not None
+        assert slope["steepest"] == [31.5, None, 40.0, 22.0]
+        assert len(slope["steepest"]) == len(slope["angles"])
+
+    @pytest.mark.parametrize("stored", [None, [31.5], "31.5"])
+    def test_a_list_that_does_not_pair_up_is_left_out(self, stored: Any) -> None:
+        """It would rate segments by other ground."""
+        slope = compact_slope({**_record(_TRACK), "steepest": stored})
+        assert slope is not None
+        assert "steepest" not in slope
+
+    def test_a_record_without_it_sends_none(self) -> None:
+        """A trip's record, and a route's from before SNOW-1728."""
+        slope = compact_slope(_record(_TRACK))
+        assert slope is not None
+        assert "steepest" not in slope
 
 
 class TestCruxesAreNotSent:

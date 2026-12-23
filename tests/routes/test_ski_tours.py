@@ -437,6 +437,14 @@ class TestTheTerrain:
             assert tour_slope_samples(tour, sample=False) is None
         build.assert_not_called()
 
+    def test_the_walk_never_asks_for_the_40_m_figure(self) -> None:
+        """SNOW-1728: only a saved route is marked by risk."""
+        with patch(
+            "apps.routes.services.ski_tours.build_slope_samples", return_value=RECORD
+        ) as build:
+            tour_slope_samples(_tour(), sample=True)
+        assert "steepest" not in build.call_args.kwargs
+
     def test_a_sample_is_kept_on_the_tour_and_read_back(self) -> None:
         """Asked once, held after."""
         tour = _tour()

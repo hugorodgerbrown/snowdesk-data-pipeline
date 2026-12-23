@@ -70,6 +70,24 @@ TILE_ORIGIN = "terrain-tiles"
 # ground there" is an answer). Routes and trips share the rule.
 STALE_TERRAIN = Q(slope_samples__isnull=True) | ~Q(slope_samples__has_key="heights")
 
+
+def stale_route_terrain() -> Q:
+    """Return the rows of ``Route`` whose terrain needs a walk.
+
+    ``STALE_TERRAIN``, plus, while ``TERRAIN_MSA_TILE_URL`` is set, a record
+    without the steepest ground within 40 m (SNOW-1728). Routes alone carry
+    that figure, so trips keep ``STALE_TERRAIN``. A function, because it
+    reads the setting.
+
+    Returns:
+        The filter.
+
+    """
+    if not settings.TERRAIN_MSA_TILE_URL:
+        return STALE_TERRAIN
+    return STALE_TERRAIN | ~Q(slope_samples__has_key="steepest")
+
+
 # SNOW-1459: a row whose walk left part of its line unsurveyed — the
 # summary's surveyed length short of its sampled length. Such a record is
 # current, so STALE_TERRAIN never picks it up again; but a line drawn
@@ -112,7 +130,7 @@ def partly_unsurveyed(record: dict[str, Any] | None) -> bool:
 
 
 def build_slope_samples(
-    points: list[list[float | None]], label: str
+    points: list[list[float | None]], label: str, *, steepest: bool = False
 ) -> dict[str, Any] | None:
     """Sample the terrain along a track, against this instance's tile origin.
 
@@ -123,13 +141,19 @@ def build_slope_samples(
         points: The stored track, as ``[lon, lat, ele]`` triples or
             ``[lon, lat, ele, t]`` for a timed route.
         label: How the caller names this track in a log line.
+        steepest: Read the steepest ground within 40 m too (SNOW-1728),
+            while ``TERRAIN_MSA_TILE_URL`` is set. Only a saved route's
+            callers ask: nothing else is marked by risk.
 
     Returns:
         ``track.slope_samples.build_slope_samples``'s record, or None.
 
     """
     return walk_slope_samples(
-        strip_time(points), label, grid=load_grid(settings.TERRAIN_TILE_BASE_URL)
+        strip_time(points),
+        label,
+        grid=load_grid(settings.TERRAIN_TILE_BASE_URL),
+        msa_template=settings.TERRAIN_MSA_TILE_URL if steepest else None,
     )
 
 
@@ -192,7 +216,7 @@ def _walk_and_store(route: Route) -> str:
         ``"stale"`` when the route's line changed while it was walked.
 
     """
-    samples = build_slope_samples(route.points, f"route pk={route.pk}")
+    samples = build_slope_samples(route.points, f"route pk={route.pk}", steepest=True)
     if samples is None:
         # Left null on purpose: null is "never sampled", which is what a
         # run that learned nothing leaves true. See the module docstring.
@@ -235,13 +259,13 @@ def backfill_route_slopes_task(
 ) -> str | None:
     """Background worker: walk one stale route for the backfill (SNOW-1398).
 
-    Re-reads the row through ``STALE_TERRAIN``, so a duplicate enqueue, a
+    Re-reads the row through ``stale_route_terrain``, so a duplicate enqueue, a
     route the upload worker reached first, or one deleted since, is a
     no-op. ``store_terrain`` writes the record and its render in one
     UPDATE.
 
     With ``unsurveyed`` (SNOW-1459) the row is re-read through
-    ``STALE_TERRAIN | UNSURVEYED_TERRAIN``, so a current record that is
+    ``UNSURVEYED_TERRAIN`` as well, so a current record that is
     partly unsurveyed is walked rather than skipped. One the walk has since
     made fully surveyed no longer matches, so a duplicate stays a no-op.
 
@@ -263,7 +287,9 @@ def backfill_route_slopes_task(
             route_pk,
         )
         return None
-    needs_walk = STALE_TERRAIN | UNSURVEYED_TERRAIN if unsurveyed else STALE_TERRAIN
+    needs_walk = stale_route_terrain()
+    if unsurveyed:
+        needs_walk |= UNSURVEYED_TERRAIN
     route = Route.objects.filter(needs_walk, pk=route_pk).first()
     if route is None:
         logger.info("route pk=%s needs no walk; skipping backfill task", route_pk)

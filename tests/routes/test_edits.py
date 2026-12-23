@@ -625,6 +625,25 @@ class TestRestore:
         assert "slope" in route.track_render
         enqueue.assert_not_called()
 
+    @pytest.mark.parametrize(
+        ("extra", "walked"), [({}, True), ({"steepest": [None]}, False)]
+    )
+    def test_an_original_without_the_40_m_figure_is_walked_for_it(
+        self, settings: Any, extra: dict[str, Any], walked: bool
+    ) -> None:
+        """SNOW-1728: while its tileset is set, and only for a route."""
+        settings.TERRAIN_MSA_TILE_URL = "https://tiles.example.test/{z}/{x}/{y}.png"
+        route = _canonical_route()
+        route.slope_samples = {**(route.slope_samples or {}), **extra}
+        route.save(update_fields=["slope_samples"])
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=1000.0)
+
+        with patch(_ENQUEUE) as enqueue:
+            restore_route(route.user, route.uuid)
+
+        assert enqueue.called is walked
+
     def test_factory_edited_route_restores(self) -> None:
         """The factory's trait is an original restore can read."""
         route = RouteFactory.create(edited=True)
@@ -861,6 +880,23 @@ class TestTourParity:
         tour.refresh_from_db()
         assert tour.points == before
         assert tour.duration == timedelta(minutes=10)
+
+    def test_a_restored_tour_is_not_walked_for_the_40_m_figure(
+        self, settings: Any
+    ) -> None:
+        """SNOW-1728: a tour never carries it, so its lack means nothing."""
+        settings.TERRAIN_MSA_TILE_URL = "https://tiles.example.test/{z}/{x}/{y}.png"
+        route = _canonical_route()
+        tour = _tour_like(route)
+        Trip.objects.filter(pk=tour.pk).update(slope_samples=route.slope_samples)
+        edit_recording(
+            Trip, tour.pk, enqueue_walk=lambda _: None, side="start", cut_m=1000.0
+        )
+        walks: list[Any] = []
+
+        restore_recording(Trip, tour.pk, enqueue_walk=walks.append)
+
+        assert walks == []
 
     def test_editing_one_tour_leaves_its_twin(self) -> None:
         """Two tours made from one file are two rows: a cut reaches one."""

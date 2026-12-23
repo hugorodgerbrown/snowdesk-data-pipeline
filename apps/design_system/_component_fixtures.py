@@ -5549,6 +5549,26 @@ PLACE_SHEET_RISK_EXPLAINER_VARIANTS: tuple[dict[str, Any], ...] = (
             }
         },
     },
+    {
+        "caption": (
+            "High, by the steepest ground within 40 m — and clear on this map, "
+            "whose reader leaves ground under 30° uncoloured (SNOW-1728)"
+        ),
+        "context": {
+            "risk": {
+                "cls": "high",
+                "title": "High risk",
+                "multiple": "About 7× average risk",
+                "facts": [
+                    "38.5° within 40 m",
+                    "Danger level 3",
+                    "210 m above critical height",
+                    "NE, critical direction",
+                ],
+                "left_clear": True,
+            }
+        },
+    },
 )
 
 

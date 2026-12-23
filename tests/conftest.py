@@ -261,6 +261,8 @@ def _no_live_terrain_origin(settings: Settings) -> None:
     on, so the refusal is immediate — no DNS, no timeout, no wait.
     """
     settings.TERRAIN_TILE_BASE_URL = LIVE_HOST_STUBS["TERRAIN_TILE_BASE_URL"]
+    # SNOW-1728: off, as it is by default, whatever a local .env says.
+    settings.TERRAIN_MSA_TILE_URL = ""
     # SNOW-1316: track.terrain_grid memoises a loaded grid in-process; one
     # test's mocked grid must not answer the next.
     clear_grid_cache()

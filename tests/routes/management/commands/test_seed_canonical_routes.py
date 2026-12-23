@@ -161,6 +161,18 @@ class TestCommit:
         route.refresh_from_db()
         assert route.slope_samples == RECORD
 
+    def test_the_sampling_asks_for_the_40_m_figure(
+        self, dev_user: User, builder: MagicMock
+    ) -> None:
+        """SNOW-1728: as the upload worker's own walk does."""
+        filename, raw = canonical_documents()[0]
+        with patch(_WORKER_BUILDER, return_value=None):
+            create_route(dev_user, raw, source_filename=filename)
+
+        _run("--commit")
+
+        assert builder.call_args.kwargs == {"steepest": True}
+
     def test_an_unanswered_route_stays_null_and_is_not_a_failure(
         self, dev_user: User
     ) -> None:

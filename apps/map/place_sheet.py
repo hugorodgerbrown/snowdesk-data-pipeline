@@ -92,7 +92,7 @@ from apps.locations.services.place_suggestions import (
 from apps.locations.services.what3words import what3words_map_url
 from apps.map.problem_terrain import bulletin_core_zone
 from apps.map.region_sheet import CURRENT_DAY_MAX_AGE_S, PAST_DAY_MAX_AGE_S
-from apps.map.your_location import Ground, read_ground
+from apps.map.your_location import STEEP_BAND, Ground, read_ground
 from apps.public.bulletin_panels import (
     COUNTRY_NAMES,
     DANGER_PANEL_META,
@@ -781,7 +781,25 @@ def _risk_multiple(risk: float) -> str:
     return _("Less than 0.1× average risk")
 
 
-def _risk_explanation(bulletin: Any, ground: Ground) -> dict[str, Any] | None:
+def _slope_fact(ground: Ground) -> str:
+    """Say the slope the class was rated by.
+
+    Args:
+        ground: The ground under the fix.
+
+    Returns:
+        The steepest slope within 40 m where it is known, else the band of
+        the slope under the point.
+
+    """
+    if ground.steepest_deg is not None:
+        return _("%(degrees)s° within 40 m") % {"degrees": f"{ground.steepest_deg:g}"}
+    return _("%(band)s slope") % {"band": ground.slope_label}
+
+
+def _risk_explanation(
+    bulletin: Any, ground: Ground, *, colours_gentle: bool = True
+) -> dict[str, Any] | None:
     """Explain the colour the map paints under the fix (SNOW-1721).
 
     The class is ``track.slabs.ground_class`` on the stored core zone, the
@@ -790,6 +808,8 @@ def _risk_explanation(bulletin: Any, ground: Ground) -> dict[str, Any] | None:
     Args:
         bulletin: The day's Bulletin, or None.
         ground: The ground under the fix.
+        colours_gentle: Whether the reader's map colours ground that is
+            itself under 30° (SNOW-1728).
 
     Returns:
         ``_place_sheet_risk_explainer.html``'s ``risk``, or None where the
@@ -801,9 +821,16 @@ def _risk_explanation(bulletin: Any, ground: Ground) -> dict[str, Any] | None:
     if bulletin is None or ground.height_m is None:
         return None
     zone = bulletin_core_zone(bulletin)
-    rated = ground_class(zone, ground.height_m, ground.octant_index, ground.slope_band)
+    rated = ground_class(
+        zone,
+        ground.height_m,
+        ground.octant_index,
+        ground.slope_band,
+        ground.steepest_deg,
+    )
     if zone is None or rated is None:
         return None
+    gentle = ground.slope_band is not None and ground.slope_band < STEEP_BAND
     if not zone["aspects"]:
         direction = _("%(aspect)s, every direction critical")
     elif ground.octant_index in zone["aspects"]:
@@ -820,11 +847,12 @@ def _risk_explanation(bulletin: Any, ground: Ground) -> dict[str, Any] | None:
         "title": titles[rated.cls],
         "multiple": _risk_multiple(rated.risk),
         "facts": [
-            _("%(band)s slope") % {"band": ground.slope_label},
+            _slope_fact(ground),
             _("Danger level %(level)s") % {"level": _level_label(zone["level"])},
             _height_fact(ground.height_m, zone),
             direction % {"aspect": ground.octant},
         ],
+        "left_clear": gentle and not colours_gentle and rated.cls != "slight",
     }
 
 
@@ -901,7 +929,11 @@ def location_sheet_partial(request: HttpRequest) -> HttpResponse:
 
     Args:
         request: The incoming HTMX GET request, with ``lat`` and ``lon``,
-            and optionally ``alt`` (the device's altitude) and ``d``.
+            and optionally ``alt`` (the device's altitude), ``d``, and the
+            map's two risk settings (SNOW-1728): ``slope=point`` rates by
+            the slope under the point rather than the steepest within 40 m,
+            and ``gentle=0`` says the map leaves ground under 30° clear.
+            Any other value is the default.
 
     Returns:
         The rendered ``public/partials/_place_sheet_body.html`` fragment;
@@ -916,7 +948,12 @@ def location_sheet_partial(request: HttpRequest) -> HttpResponse:
         return JsonResponse({"error": "bad_coordinates"}, status=400)
     latitude, longitude = coords
 
-    ground = read_ground(latitude, longitude, _device_altitude(request.GET.get("alt")))
+    ground = read_ground(
+        latitude,
+        longitude,
+        _device_altitude(request.GET.get("alt")),
+        within_40_m=request.GET.get("slope") != "point",
+    )
     region = region_for_point(latitude, longitude)
     context = _place_context(
         region=region,
@@ -925,7 +962,9 @@ def location_sheet_partial(request: HttpRequest) -> HttpResponse:
         elevation=ground.height_m,
         point=coords,
     )
-    risk = _risk_explanation(context["bulletin"], ground)
+    risk = _risk_explanation(
+        context["bulletin"], ground, colours_gentle=request.GET.get("gentle") != "0"
+    )
     context.update(
         {
             "kind": "location",

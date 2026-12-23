@@ -43,6 +43,7 @@ from tests.factories import RouteFactory
 
 COMMAND = "backfill_route_slope_samples"
 _BUILDER = "apps.routes.services.slope_segments.build_slope_samples"
+_MSA_URL = "https://tiles.example.test/msa/{z}/{x}/{y}.png"
 
 # A record of the shape build_slope_samples returns: one segment, bounded
 # by the two coordinates the module's N + 1 rule requires.
@@ -202,6 +203,45 @@ class TestCommit:
 
 
 @pytest.mark.django_db
+class TestSteepestWithin40M:
+    """SNOW-1728: setting the tileset's URL makes older records stale."""
+
+    @pytest.mark.parametrize(
+        ("url", "extra", "stale"),
+        [
+            (_MSA_URL, {}, True),
+            ("", {}, False),
+            # Nulls are answers: no figure there, not "never looked".
+            (_MSA_URL, {"steepest": [None]}, False),
+        ],
+    )
+    def test_which_records_are_stale(
+        self, settings: Any, url: str, extra: dict[str, Any], stale: bool
+    ) -> None:
+        """The key's absence, and only while the setting is set."""
+        settings.TERRAIN_MSA_TILE_URL = url
+        route = RouteFactory.create(slope_samples={**RECORD, **extra})
+        walked = {**RECORD, "steepest": [38.5]}
+
+        with patch(_BUILDER, return_value=walked) as builder:
+            output = _run("--commit")
+
+        assert f"{int(stale)} route(s)" in output
+        assert builder.called is stale
+        route.refresh_from_db()
+        assert route.slope_samples == (walked if stale else {**RECORD, **extra})
+
+    def test_the_walk_asks_for_the_figure(self) -> None:
+        """Passed by every walk of a saved route, whatever the setting."""
+        RouteFactory.create()
+
+        with patch(_BUILDER, return_value=RECORD) as builder:
+            _run("--commit")
+
+        assert builder.call_args.kwargs == {"steepest": True}
+
+
+@pytest.mark.django_db
 class TestFailures:
     """One bad route must not take the batch with it."""
 
@@ -210,7 +250,9 @@ class TestFailures:
         first = RouteFactory.create()
         second = RouteFactory.create()
 
-        def _explode_once(points: Any, label: str) -> dict[str, Any]:
+        def _explode_once(
+            points: Any, label: str, *, steepest: bool = False
+        ) -> dict[str, Any]:
             """Fail for the first route processed, succeed for the rest.
 
             Keyed on the LABEL, which carries the pk — ``points`` alone
