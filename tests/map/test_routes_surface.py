@@ -148,6 +148,50 @@ class TestRoutesSurfaceRenders:
         assert 'id="map-routes-overlay-toggle"' in body
 
 
+def _template_body(body: str, template_id: str) -> str:
+    """Return one ``<template>``'s inner HTML out of a rendered page."""
+    match = re.search(
+        rf'<template id="{template_id}">(.*?)</template>', body, re.DOTALL
+    )
+    assert match, template_id
+    return match.group(1)
+
+
+@pytest.mark.django_db
+class TestUploadCards:
+    """SNOW-1734: both upload cards name what was made; the trip's closes."""
+
+    def test_both_cards_render_the_name_field(self, client: Client) -> None:
+        """The route card and the trip card each carry the editable name."""
+        client.force_login(UserFactory.create())
+
+        body = _home(client)
+
+        for template_id in (
+            "route-confirmation-template",
+            "route-tour-confirmation-template",
+        ):
+            card = _template_body(body, template_id)
+            assert "data-card-name-input" in card, template_id
+
+    def test_the_trip_card_renders_a_dismiss_control(self, client: Client) -> None:
+        """The trip's card has a Close, as the route's has."""
+        client.force_login(UserFactory.create())
+
+        card = _template_body(_home(client), "route-tour-confirmation-template")
+
+        assert 'data-action="dismiss"' in card
+
+    def test_the_trip_rename_url_is_on_the_page(self, client: Client) -> None:
+        """routes.js reads trips:rename off the roundel, by the zero uuid."""
+        client.force_login(UserFactory.create())
+
+        body = _home(client)
+
+        url = reverse("trips:rename", args=["00000000-0000-0000-0000-000000000000"])
+        assert f'data-trip-rename-url-template="{url}"' in body
+
+
 @pytest.mark.django_db
 class TestEveryLineOnTheMap:
     """SNOW-1731: the trips feed and the key that names the three kinds."""

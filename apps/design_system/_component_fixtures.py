@@ -2663,6 +2663,21 @@ TRIP_ROUTE_PICKER_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# Card name field -------------------------------------------------------------
+# The editable name under an upload card's title (includes/_card_name_field.html,
+# SNOW-1734). On the map routes.js fills it; here the value is given.
+CARD_NAME_FIELD_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Route saved! — the new route's name",
+        "context": {"label": "Route name", "value": "Haute Route"},
+    },
+    {
+        "caption": "Trip saved! — the new trip's name",
+        "context": {"label": "Trip name", "value": "Verbier · Sat 28 Nov"},
+    },
+)
+
+
 # Route add menu --------------------------------------------------------------
 # The routes panel's + (public/partials/_route_add_menu.html): Find / Create /
 # Upload behind a glass roundel. It needs no context; the menu opens on a tap,

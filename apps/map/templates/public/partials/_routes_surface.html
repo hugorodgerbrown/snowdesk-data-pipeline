@@ -173,14 +173,27 @@ Context expected:
 {# (trips/partials/_tour_uploaded.html): its one line into                  #}
 {# [data-route-tour-notice], and its [data-tour-actions] — Open trip, Save  #}
 {# to my routes and an Add to per same-day trip — into the slot below.      #}
+{# SNOW-1734: the trip's name under the title, editable, and a Close, as   #}
+{# the route's card has (overlays.js closes the sheet on the dismiss).     #}
+{% trans "Trip name" as trip_name_label %}
+{% trans "Route name" as route_name_label %}
 <template id="route-tour-confirmation-template">
     <div data-sheet-fit class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto py-4 text-center">
         <div class="text-4xl text-status-success-text" aria-hidden="true">✓</div>
         <p class="text-base font-medium text-text-1">{% trans "Trip saved!" %}</p>
+        {% include "includes/_card_name_field.html" with label=trip_name_label only %}
         <p class="text-sm text-text-2" data-route-tour-notice data-testid="route-tour-notice">
             {% trans "Your file has times, so it is a trip on the day you skied." %}
         </p>
         <div data-tour-actions-slot data-testid="route-tour-actions" class="grid w-full max-w-xs gap-2"></div>
+        <button
+            type="button"
+            data-action="dismiss"
+            data-testid="route-tour-close"
+            class="rounded-tag border border-text-3/30 px-4 py-2 text-sm font-medium text-text-2 transition-colors hover:border-text-2 hover:text-text-1"
+        >
+            {% trans "Close" %}
+        </button>
     </div>
 </template>
 {# SNOW-1568: a file with times at the trips cap, when the organiser has a #}
@@ -203,6 +216,8 @@ Context expected:
     <div data-sheet-fit class="flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto py-4 text-center">
         <div class="text-4xl text-status-success-text" aria-hidden="true">✓</div>
         <p class="text-base font-medium text-text-1">{% trans "Route saved!" %}</p>
+        {# SNOW-1734: the route's name, editable; routes.js fills it. #}
+        {% include "includes/_card_name_field.html" with label=route_name_label only %}
         <p class="text-sm text-text-2">
             {% trans "Your route has been added to the map." %}
         </p>
