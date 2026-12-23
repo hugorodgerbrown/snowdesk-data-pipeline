@@ -1,7 +1,7 @@
 """
 apps/ingest/models.py — What ingest keeps of what the providers published.
 
-Eight models:
+Ten models:
 
 * ``SourceBulletin`` (SNOW-1250): one row per bulletin a provider
   published, holding its CAAML as normalised, the link to its PDF and a
@@ -28,10 +28,18 @@ Eight models:
   ski-touring network, one segment per row, and SAC's named tours over
   it, imported weekly from swisstopo's GeoPackage. Documents too, each
   with its line as WGS84 GeoJSON, so they share ``SourceDocument``.
+* ``SourceRestZone`` (SNOW-1263): FOEN's wildlife rest zones, imported
+  weekly, a document like the ski tables.
 * ``SourceDayRating`` (SNOW-1270): the danger range one region's governing
   bulletin gives one day, read from the service's own bulletins and
   served at ``/api/data/v2/day-ratings/``. Keyed by region code and date:
   the regions themselves are code-held fixtures every side loads.
+* ``SourceTendency`` (SNOW-999): SLF's evening tendency bulletin for one
+  region — the level it expects the day after next, with its subdivision,
+  and the hazard text. Kept apart from ``SourceBulletin`` so it never
+  counts as a day's bulletin or a day's rating
+  (``docs/decisions/a-tendency-is-not-a-bulletin.md``), and served at
+  ``/api/data/v2/tendencies/``.
 
 **Not a ``BaseModel``.** ``apps/ingest`` imports no other ``apps.*`` package
 (``docs/decisions/ingestion-is-a-rehostable-unit.md``), so the id, uuid and
@@ -826,3 +834,122 @@ class SourceDayRating(models.Model):
 
         """
         return f"{self.region_code} {self.date} {self.min_rating}–{self.max_rating}"
+
+
+class SourceTendencyQuerySet(models.QuerySet["SourceTendency"]):
+    """Queryset for ``SourceTendency``."""
+
+    def for_day(self, day: date) -> SourceTendencyQuerySet:
+        """Return the tendencies that forecast one day.
+
+        Args:
+            day: The target day.
+
+        Returns:
+            The filtered queryset.
+
+        """
+        return self.filter(target_date=day)
+
+
+class SourceTendency(models.Model):
+    """SLF's tendency bulletin for one region: the level it expects next.
+
+    SLF publishes it at 16:00 with the evening bulletin, valid from 16:00
+    the next day, so it looks one day further ahead than any bulletin
+    (SNOW-999). It is not a ``SourceBulletin``: nothing that rates a day or
+    picks a day's bulletin reads it
+    (``docs/decisions/a-tendency-is-not-a-bulletin.md``).
+
+    ``rating`` and ``subdivision`` use ``SourceDayRating``'s vocabulary
+    (a rating key, ``no_rating`` included; ``+``, ``=`` or ``-``).
+    ``hazard_text`` is the avalanche problems' comments as published, in
+    the feed's language. Written only when ``content_hash`` changes, so
+    ``updated_at`` reads as "changed since" for the feed. A row pulled from
+    another instance's feed carries no CAAML (``caaml`` is ``{}``) and the
+    hash it was served with.
+    """
+
+    id = models.BigAutoField(primary_key=True)
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    bulletin_id = models.CharField(max_length=255, unique=True)
+    caaml = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="The tendency bulletin's CAAML as fetched; {} on a row "
+        "pulled from another instance's feed, which serves none.",
+    )
+    content_hash = models.CharField(
+        max_length=64,
+        help_text="sha256 of the CAAML in canonical JSON; a re-fetch that "
+        "matches it writes nothing.",
+    )
+    fetched_at = models.DateTimeField(
+        help_text="When this content was fetched — the last time it changed."
+    )
+    issued_at = models.DateTimeField(help_text="The CAAML's publicationTime.")
+    valid_from = models.DateTimeField(help_text="The CAAML's validTime.startTime.")
+    target_date = models.DateField(
+        db_index=True,
+        help_text="The day the tendency forecasts (target_day_for_valid_from).",
+    )
+    region_codes = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="The EAWS region codes the CAAML covers, sorted.",
+    )
+    rating = models.CharField(
+        max_length=16,
+        help_text="The highest danger rating key, or no_rating.",
+    )
+    subdivision = models.CharField(
+        max_length=8,
+        blank=True,
+        default="",
+        help_text="+, = or -; empty when SLF gives none.",
+    )
+    hazard_text = models.TextField(
+        blank=True,
+        default="",
+        help_text="The avalanche problems' comments, in feed order, joined "
+        "by a blank line.",
+    )
+
+    objects = SourceTendencyQuerySet.as_manager()
+
+    class Meta:
+        """Model metadata."""
+
+        ordering = ["-target_date", "bulletin_id"]
+        indexes = [
+            models.Index(fields=["updated_at", "id"], name="ingest_srct_keyset"),
+        ]
+        verbose_name_plural = "source tendencies"
+
+    def __str__(self) -> str:
+        """Return ``to_string()``."""
+        return self.to_string()
+
+    def level(self) -> str:
+        """Return the rating with its subdivision, e.g. ``moderate +``.
+
+        Returns:
+            The rating key, followed by the subdivision when there is one.
+
+        """
+        return f"{self.rating} {self.subdivision}".strip()
+
+    def to_string(self) -> str:
+        """Return the regions, the day and the level.
+
+        Format: ``CH-5122 2026-12-25 considerable +``.
+
+        Returns:
+            The description.
+
+        """
+        regions = ",".join(self.region_codes) or "no region"
+        return f"{regions} {self.target_date} {self.level()}"

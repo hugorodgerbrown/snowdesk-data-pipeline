@@ -62,6 +62,7 @@ from apps.ingest.models import (
     SourceRestZone,
     SourceSkiSegment,
     SourceSkiTour,
+    SourceTendency,
     SourceWeather,
     content_hash,
 )
@@ -455,6 +456,32 @@ class SourceDayRatingFactory(factory.django.DjangoModelFactory[SourceDayRating])
     max_rating = "considerable"
     source = "SLF"
     version = DAY_RATING_VERSION
+
+
+class SourceTendencyFactory(factory.django.DjangoModelFactory[SourceTendency]):
+    """Factory for ingest's SourceTendency — SLF's tendency bulletin (SNOW-999)."""
+
+    class Meta:
+        """Factory metadata."""
+
+        model = SourceTendency
+
+    bulletin_id = factory.Sequence(lambda n: f"slf-tendency-{n:04d}")
+    content_hash = factory.Sequence(lambda n: f"{n:064x}")
+    fetched_at = factory.LazyFunction(
+        lambda: datetime.datetime(2026, 12, 23, 16, 5, tzinfo=UTC)
+    )
+    issued_at = factory.LazyFunction(
+        lambda: datetime.datetime(2026, 12, 23, 16, 0, tzinfo=UTC)
+    )
+    valid_from = factory.LazyFunction(
+        lambda: datetime.datetime(2026, 12, 24, 16, 0, tzinfo=UTC)
+    )
+    target_date = factory.LazyFunction(lambda: datetime.date(2026, 12, 25))
+    region_codes = factory.LazyFunction(lambda: ["CH-5122"])
+    rating = "considerable"
+    subdivision = "+"
+    hazard_text = "Die Gefahr von trockenen Lawinen steigt an."
 
 
 class SourcePassFactory(factory.django.DjangoModelFactory[SourcePass]):
