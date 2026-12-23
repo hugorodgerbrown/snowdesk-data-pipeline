@@ -93,6 +93,7 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
 
@@ -2772,7 +2773,10 @@ def _figures_line(trip: Trip) -> str:
         parts.append(gettext("%(km)skm") % {"km": number_format(trip.distance_km, 1)})
     ascent_m = trip.climb.ascent_m
     if ascent_m is not None:
-        parts.append(gettext("%(metres)sm ↑") % {"metres": number_format(ascent_m, 0)})
+        # SNOW-1736: rounded half up, as the sheet's ``floatformat:0`` is;
+        # ``number_format`` alone truncates, and 975.7 m read "975".
+        metres = int(Decimal(str(ascent_m)).quantize(Decimal(1), ROUND_HALF_UP))
+        parts.append(gettext("%(metres)sm ↑") % {"metres": number_format(metres, 0)})
     split = split_hours_minutes(trip.duration)
     if split is not None:
         parts.append(gettext("%(hours)sh%(minutes)sm") % split)
