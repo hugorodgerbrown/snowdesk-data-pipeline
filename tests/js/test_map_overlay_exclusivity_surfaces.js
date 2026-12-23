@@ -294,6 +294,7 @@ async function loadSurfaces() {
   globalThis.MAP = null;
   await import('../../static/js/overlays.js');
   await import('../../static/js/map_intro_core.js');
+  await import('../../static/js/intro_carousel.js');
   await import('../../static/js/map_intro.js');
   await import('../../static/js/map_slopes_notice_core.js');
   await import('../../static/js/map_slopes_notice.js');

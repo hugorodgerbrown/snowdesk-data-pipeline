@@ -2,7 +2,7 @@
 # Do not edit by hand; regenerate with:
 #   uv run python manage.py monitor_query_counts --commit
 # Format: <name> <count>
-home 7
+home 10
 map 17
 api_ratings 1
 api_resorts_by_region 2

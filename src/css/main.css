@@ -3437,6 +3437,16 @@ a.season-day:focus-visible {
     display: none;
   }
 
+  /* SNOW-1730: on a phone the homepage is the intro alone, with its own
+     Get started into the map, so the bar and the room kept for it go. */
+  body.home-intro-page .app-tabbar {
+    display: none;
+  }
+
+  body.home-intro-page {
+    padding-bottom: 0;
+  }
+
   /* The reverse of `.app-only` (SNOW-1479): what the app does without. A
      Saved tab's title, context line, section label, × and foot add button,
      which its tabs and + roundel replace, and the avatar menu's Trips,
@@ -3577,3 +3587,309 @@ a.season-day:focus-visible {
 .briefing-cta__title { font-size: 32px; white-space: nowrap; font-weight: 600; letter-spacing: -0.02em; }
 .briefing-cta__sub { margin-top: 4px; font-size: 22px; white-space: nowrap; color: var(--color-text-2); }
 .briefing-cta .briefing-link { flex: none; font-size: 24px; text-align: right; }
+
+/* —————————————————————————————————————————————————————————
+   SNOW-1729 — The first-launch intro (#map-intro, and #home-intro)
+   What Snowdesk does: a full-screen card over the map and the site chrome
+   (the tab bar included), drawn dark on a greyscale mountain, with the
+   headline, picture cards that swipe sideways, dots and Get started
+   (public/partials/_map_intro.html; static/js/map_intro.js opens it).
+   Here, not in static/css/map.css, since SNOW-1730 made it the phone
+   homepage too (.map-intro--page), and the homepage loads no map.css.
+
+   A component exception as a whole: the carousel is CSS scroll-snap,
+   which no utility expresses, and the layout is one fixed screen. Every
+   colour is a token: the intro sits inside .map-surface-light (the page
+   mode carries it itself), so --color-text-1 is the near-black ground and
+   --color-card the white of the headline, the cards and the button.
+
+   Fixed, above the sheets (--z-popup) and below the full-screen modals
+   (--z-modal): #map sets no z-index, so it is no stacking context and the
+   intro reaches past it to the page's. On a wide screen (the "?" menu and
+   ?intro open it at any width) the column keeps a phone's measure.
+   ————————————————————————————————————————————————————————— */
+.map-intro {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-popup) + 1);
+  overflow: hidden;
+  background: var(--color-text-1);
+  color: var(--color-card);
+  font-family: var(--font-sans);
+}
+
+.map-intro[hidden] {
+  display: none;
+}
+
+/* The mountain, faded into the ground below the headline. */
+.map-intro-hero {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 72%;
+  object-fit: cover;
+  object-position: center top;
+  filter: grayscale(1);
+}
+
+/* The ground rising over the mountain. SNOW-1730: darker at the top too,
+   so the white mark and headline read over snow. */
+.map-intro::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--color-text-1) 60%, transparent) 0%,
+    color-mix(in srgb, var(--color-text-1) 35%, transparent) 30%,
+    color-mix(in srgb, var(--color-text-1) 55%, transparent) 50%,
+    var(--color-text-1) 74%
+  );
+  pointer-events: none;
+}
+
+.map-intro-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + 20px)
+    0
+    calc(env(safe-area-inset-bottom, 0px) + 20px);
+}
+
+/* The mark and, on the homepage, the Sign in / Account pill at its right. */
+.map-intro-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px;
+}
+
+.map-intro-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.map-intro-headline {
+  margin: auto 0 20px;
+  padding: 0 24px;
+  font-size: clamp(2rem, 9vw, 2.75rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--color-card);
+}
+
+/* The carousel: one card in view with the next peeking, snapping to each. */
+.map-intro-cards {
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0 24px;
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 24px;
+  scrollbar-width: none;
+}
+
+.map-intro-cards::-webkit-scrollbar {
+  display: none;
+}
+
+.map-intro-card {
+  flex: 0 0 min(calc(100% - 40px), 340px);
+  overflow: hidden;
+  scroll-snap-align: start;
+  color: var(--color-text-1);
+}
+
+.map-intro-card-art {
+  aspect-ratio: 2 / 1;
+  overflow: hidden;
+  background: var(--color-tag);
+}
+
+.map-intro-card-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.map-intro-card-body {
+  padding: 14px 16px 16px;
+}
+
+.map-intro-show-me {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.map-intro-show-me:focus-visible {
+  outline: 2px solid var(--color-text-1);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* The dots are buttons (a mouse has no sideways scroll to move along the
+   cards): each a small pill drawn by ::before, centred in a 24×24 hit
+   area, the WCAG 2.5.8 minimum Lighthouse's target-size audit checks. */
+.map-intro-dots {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 14px;
+}
+
+.map-intro-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.map-intro-dot::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-card) 40%, transparent);
+  transition: width 150ms ease-out, background-color 150ms ease-out;
+}
+
+.map-intro-dot--on::before {
+  width: 18px;
+  background: var(--color-card);
+}
+
+.map-intro-dot:focus-visible {
+  outline: 2px solid var(--color-card);
+  outline-offset: 0;
+  border-radius: var(--radius-pill);
+}
+
+.map-intro-foot {
+  padding: 0 24px;
+}
+
+/* _button.html's secondary: white on the dark ground, as a full pill.
+   Centred for the homepage's, which is a link, not a button. */
+.map-intro .map-intro-start {
+  padding-block: 14px;
+  text-align: center;
+  border-color: var(--color-card);
+  border-radius: 999px;
+  font-size: 1rem;
+}
+
+/* _button.html's secondary, compact: a white pill on the dark ground. */
+.map-intro .map-intro-account {
+  flex: none;
+  border-color: var(--color-card);
+  border-radius: 999px;
+}
+
+/* SNOW-1730: the phone homepage, in the page's flow and a screen tall at
+   least; home.html hides it from md up. It carries .map-surface-light
+   itself, and `.dark .map-surface-light` (same specificity, earlier in
+   this file) restates `color` as the near-black ink: the white ink is
+   restated here, after it, or the mark's "Snowdesk" goes dark on dark. */
+.map-intro.map-intro--page {
+  color: var(--color-card);
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.map-intro--page .map-intro-inner {
+  flex: 1 0 auto;
+  width: 100%;
+  height: auto;
+}
+
+/* The component library draws it in the page's flow, a phone's size. */
+.map-intro.map-intro--static {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 390px;
+  max-width: 100%;
+  height: 780px;
+  min-height: 0;
+  border-radius: var(--radius-card);
+}
+
+/* A short screen (a phone on its side, 844×390): the column scrolls up and
+   down, and the headline, the pictures and the gaps shrink, so a card's
+   heading, line and Show me stay in view above Get started. */
+@media (max-height: 500px) {
+  .map-intro-inner {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+  }
+
+  .map-intro-brand {
+    font-size: 1rem;
+  }
+
+  .map-intro-headline {
+    margin: 12px 0 10px;
+    font-size: 1.5rem;
+  }
+
+  .map-intro-card-art {
+    aspect-ratio: 4 / 1;
+  }
+
+  .map-intro-card-body {
+    padding: 10px 14px 12px;
+  }
+
+  .map-intro-dots {
+    margin: 4px 0 6px;
+  }
+
+  .map-intro .map-intro-start {
+    padding-block: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-intro-dot::before {
+    transition: none;
+  }
+
+  .map-intro-cards {
+    scroll-behavior: auto;
+  }
+}

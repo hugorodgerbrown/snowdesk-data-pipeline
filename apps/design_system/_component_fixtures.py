@@ -5546,7 +5546,7 @@ MAP_LAYER_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
 
 # ── The first-launch intro (SNOW-1729) ──────────────────────────────────────
 #
-# The intro's cards as apps/map/views.py's intro_cards hands them over:
+# The intro's cards as apps/public/map_shared.py's intro_cards hands them over:
 # every card, each Show me available (a popular resort and an example
 # route), then the set a reader sees without the weather page.
 _INTRO_CARDS_ALL: list[dict[str, str]] = [
@@ -5579,6 +5579,24 @@ MAP_INTRO_VARIANTS: tuple[dict[str, Any], ...] = (
                 if card["key"] != "weather-map"
             ],
             "example_route_url": "",
+        },
+    },
+    {
+        "caption": "The phone homepage (SNOW-1730) — page mode: links and Sign in",
+        "context": {
+            "static": True,
+            "mode": "page",
+            "intro_cards": [
+                {
+                    **card,
+                    "href": {
+                        "region": "/map/#CH-4115",
+                        "resort": "/map/?weather=vtPEc23P-_0",
+                        "example": "/routes/example/",
+                    }.get(card["show_me"], ""),
+                }
+                for card in _INTRO_CARDS_ALL
+            ],
         },
     },
 )

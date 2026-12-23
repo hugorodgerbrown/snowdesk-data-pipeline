@@ -516,8 +516,10 @@ interface Window {
   pwaRegionSheet: any;
   /** static/js/map_slopes_notice_core.js — when the "Now showing the bulletin's slopes" card shows: eligible, hasBeenSeen, claim (SNOW-1378). */
   pwaSlopesNoticeCore: any;
-  /** static/js/map_intro_core.js — when the first-launch intro opens by itself: ARRIVAL, DEEP_LINK_PARAMS, isForced, isDeepLink, shouldAutoOpen, snappedIndex (SNOW-1729). */
+  /** static/js/map_intro_core.js — when the first-launch intro opens by itself: ARRIVAL, DEEP_LINK_PARAMS, isForced, isDeepLink, shouldAutoOpen (SNOW-1729). */
   pwaMapIntroCore: any;
+  /** static/js/intro_carousel.js — the intro's cards and dots, shared by the map's intro and the phone homepage: SETTLE_MS, snappedIndex, attach(root, options) (SNOW-1730). */
+  pwaIntroCarousel: any;
   /** static/js/map_mode_core.js — the Conditions (Dated) / Terrain mode's pure rules: ONLY_IN, readMode, withMode, withDate, modeOf, isSuppressed, suppressedIn, effective, problemTerrainShown (SNOW-1394, SNOW-1421). */
   pwaMapModeCore: any;
   /** static/js/map.js — the keys the map mode holds off the map, for the modules that draw their own layers: isSuppressed(key) / hold(key, active) (SNOW-1421). */

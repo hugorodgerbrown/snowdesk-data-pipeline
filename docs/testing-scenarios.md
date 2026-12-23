@@ -44,9 +44,10 @@ SNOW-314 until the marketing page took the root — see
 
 | Step | Action | Expected Result |
 |------|--------|-----------------|
-| 1 | Navigate to http://localhost:8000/ signed out | A static page loads: the "Stay avi-savvy" eyebrow and the "Know your line before you leave." heading, the daily read on a rated day ("Across the Alps today"), four cards (current conditions, route planning, weather, trips), each with a still of the app, then the offline line, the authority caveat and an "Open the map" primary button. No 3D card, no MapLibre canvas, no map JavaScript |
+| 1 | Navigate to http://localhost:8000/ signed out, in a window 768 px wide or wider | A static page loads: the "Stay avi-savvy" eyebrow and the "Know your line before you leave." heading, the daily read on a rated day ("Across the Alps today"), four cards (current conditions, route planning, weather, trips), each with a still of the app, then the offline line, the authority caveat and an "Open the map" primary button. No 3D card, no MapLibre canvas, no map JavaScript |
 | 1a | SNOW-1454: sign in as `admin@snowdesk.dev` (in `map_3d`) and reload | A full-width card sits between the daily read and the feature cards: a picture of the 3D map, "New · 3D", "3D visualisations (Switzerland only)", one line, "3D covers Switzerland for now" and an "Open the map in 3D" button. Pressing it opens /map/ tilted up the Mattertal, looking past Zermatt to the Matterhorn, with `view=3d` in the address bar |
-| 2 | Look at the page chrome | A thin top nav bar with a "Snowdesk" wordmark (no back link) sits above the page |
+| 1b | SNOW-1730: narrow the window below 768 px (or open / on a phone) | The page is the intro and nothing else: the Snowdesk mark with a "Sign in" pill at the top right, "Know your line before you leave.", the swiping cards with their dots and "Get started". No nav, no footer, no other section. "Get started" opens /map/; Avalanche bulletins' "Show me" opens Martigny-Verbier on the map |
+| 2 | Look at the page chrome (768 px or wider) | A thin top nav bar with a "Snowdesk" wordmark (no back link) sits above the page |
 | 3 | Clear `localStorage` for the site, then click "Open the map" | http://localhost:8000/map/ loads: the full-frame map, with no card or panel over it |
 | 4 | Wait for the danger colours to paint, then a moment more | Nothing opens over the map in a browser; the intro is under "?" → "Where to start" (Scenario MS7) |
 | 5 | Note the pre-selected region | CH-4115 (Martigny/Verbier) is already selected, so the readout chip and breadcrumb are populated on first paint (SNOW-342) |
@@ -312,7 +313,7 @@ off to its guide ([why](decisions/a-first-launch-shows-what-snowdesk-does.md)).
 | Step | Action | Expected Result |
 |------|--------|-----------------|
 | 1 | Clear `localStorage`, navigate to http://localhost:8000/map/ in a desktop browser and wait well past the colours painting | The map loads with nothing over it, and nothing opens by itself |
-| 2 | Navigate to http://localhost:8000/map/?intro | The intro covers the screen: the Snowdesk mark, "Know your line, stay avi-savvy." on a greyscale mountain, the first card, dots and "Get started". The address bar loses `?intro` |
+| 2 | Navigate to http://localhost:8000/map/?intro | The intro covers the screen: the Snowdesk mark, "Know your line before you leave." on a greyscale mountain, darker at the top, the first card, dots and "Get started". The address bar loses `?intro` |
 | 3 | Swipe (or scroll) the cards to the end | Eight cards in order — Avalanche bulletins, 7-day forecasts, Weather map (only with the `weather_page` flag on, or as staff; its picture moves, a still under reduced motion), Terrain, Routes, Alerts, Offline maps, Snowdesk & AI — and the dot follows the card in view |
 | 4 | Click "Get started", then reload the page | The intro closes on the map; after the reload it does not come back |
 | 5 | Click the "?" roundel in the bottom-left stack | A small "Help" menu opens: "Where to start", "Map tour", "Help pages". On a phone it is the inset card, a handle, "Help" and × (Scenario P14) |

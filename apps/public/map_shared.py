@@ -26,6 +26,8 @@ The answers the map and an apps/public page must give identically:
 - ``offline_audit_context`` — what the offline report's host element
   renders: ``/offline/``'s panel and, since SNOW-1488, the map's Downloads
   sheet, whose Copy report must run the same checks.
+- ``intro_cards`` — the first-launch intro's cards (SNOW-1729): the map's
+  intro and, since SNOW-1730, the phone homepage, which is the same intro.
 
 One of the modules ``apps.map`` may import from apps/public
 (SNOW-1428, docs/decisions/public-splits-by-surface.md).
@@ -355,3 +357,66 @@ def offline_audit_context(request: HttpRequest, *, map_3d_view: bool) -> dict[st
         # for its 3D view (`map_3d_view` in apps/map/views.py).
         "dem_tile_url": settings.MAP_3D_DEM_TILE_URL if map_3d_view else "",
     }
+
+
+# SNOW-1729: the first-launch intro's cards, in the order they swipe. Each
+# is (key, picture, Show me). The heading and line live in
+# public/partials/_map_intro.html, chosen by key, so they are translated
+# there (i18n-lint); a Show me is one of the guides the intro hands off to.
+# Moved here from apps/map/views.py by SNOW-1730, when the phone homepage
+# became the intro's second caller.
+# The pictures are 2:1 card art under static/img/intro/; the weather map's
+# is the still of its loop (weather.mp4), which the partial plays over it.
+INTRO_CARDS: tuple[tuple[str, str, str], ...] = (
+    ("bulletins", "img/intro/bulletins.webp", "region"),
+    ("forecasts", "img/intro/forecasts.webp", "resort"),
+    ("weather-map", "img/intro/weather-map.webp", ""),
+    ("terrain", "img/intro/terrain.webp", ""),
+    ("routes", "img/intro/routes.webp", "example"),
+    ("alerts", "img/intro/alerts.webp", ""),
+    ("offline", "img/intro/offline.webp", ""),
+    ("ai", "img/intro/ai.webp", ""),
+)
+
+# The waffle flag that opens the weather page (/weather/) to non-staff.
+WEATHER_PAGE_FLAG = "weather_page"
+
+
+def intro_cards(
+    request: HttpRequest, *, has_example: bool, has_popular: bool
+) -> list[dict[str, str]]:
+    """Return the intro's cards for this request (SNOW-1729, SNOW-1730).
+
+    The weather map's card is shown only to a reader who can open the
+    weather page: staff, or anyone the ``weather_page`` flag is on for
+    (apps/weather_site/views.py's gate). A Show me is dropped when its
+    guide has nothing to show: the region bulletin guide needs a popular
+    resort to open, the example route needs one set.
+
+    Args:
+        request: The incoming request.
+        has_example: Whether an example route is set (``routes:example``).
+        has_popular: Whether the resort guide has a popular resort, whose
+            region the bulletins card's Show me opens.
+
+    Returns:
+        One ``{key, image, show_me}`` dict per card, in swipe order;
+        ``show_me`` is ``""`` for none.
+
+    """
+    weather_open = bool(
+        request.user.is_authenticated and request.user.is_staff
+    ) or waffle.flag_is_active(request, WEATHER_PAGE_FLAG)
+    available = {"region": has_popular, "resort": True, "example": has_example}
+    cards = []
+    for key, image, show_me in INTRO_CARDS:
+        if key == "weather-map" and not weather_open:
+            continue
+        cards.append(
+            {
+                "key": key,
+                "image": image,
+                "show_me": show_me if show_me and available[show_me] else "",
+            }
+        )
+    return cards

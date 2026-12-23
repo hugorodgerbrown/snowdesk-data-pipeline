@@ -1,6 +1,8 @@
 /*
- * tests/js/test_map_css_intro_short_screen.js — source-text guard for the
- * first-launch intro on a short screen (SNOW-1729).
+ * tests/js/test_main_css_intro_short_screen.js — source-text guard for the
+ * first-launch intro on a short screen (SNOW-1729). The intro's rules moved
+ * from static/css/map.css to src/css/main.css with SNOW-1730, when the
+ * phone homepage became the intro too.
  *
  * #map-intro is one fixed screen whose cards clip what overflows them. On
  * a phone on its side (844×390) the headline and the pictures took the
@@ -18,13 +20,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-const MAP_CSS = readFileSync(join(process.cwd(), 'static', 'css', 'map.css'), 'utf8');
+const MAIN_CSS = readFileSync(join(process.cwd(), 'src', 'css', 'main.css'), 'utf8');
 
 /** The `@media (max-height: 500px)` block that holds the intro's rules. */
 function shortBlock() {
-  const at = MAP_CSS.indexOf('@media (max-height: 500px) {\n    .map-intro-inner {');
+  const at = MAIN_CSS.indexOf('@media (max-height: 500px) {\n  .map-intro-inner {');
   expect(at, 'no short-screen block for the intro').toBeGreaterThan(-1);
-  return MAP_CSS.slice(at, MAP_CSS.indexOf('\n}', at));
+  return MAIN_CSS.slice(at, MAIN_CSS.indexOf('\n}', at));
 }
 
 /**
@@ -41,6 +43,11 @@ function ruleIn(selector) {
 }
 
 describe('the intro on a short screen', () => {
+  it('is no longer in map.css, which the homepage does not load', () => {
+    const mapCss = readFileSync(join(process.cwd(), 'static', 'css', 'map.css'), 'utf8');
+    expect(mapCss).not.toMatch(/\.map-intro[\s.{:-]/);
+  });
+
   it('scrolls its column up and down', () => {
     expect(ruleIn('.map-intro-inner')).toMatch(/overflow-y:\s*auto;/);
   });

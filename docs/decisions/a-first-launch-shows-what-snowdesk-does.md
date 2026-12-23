@@ -1,6 +1,6 @@
 ---
 name: a-first-launch-shows-what-snowdesk-does
-description: First-launch intro (#map-intro, map_intro.js) — what Snowdesk does, once on an installed phone or tablet; ?intro; Where to start
+description: First-launch intro (#map-intro, map_intro.js), once on an installed phone; ?intro; Where to start; the phone homepage (#home-intro)
 status: current
 last-reviewed: 2026-12-23
 ---
@@ -18,8 +18,9 @@ hint that it holds bulletins across four countries, a week of forecasts,
 terrain, routes, alerts, offline maps and an AI connector.
 
 Hugo chose a picture intro (SNOW-1729, mockup `get-started-intro/7-eight-cards.png`):
-a full-screen card on a greyscale mountain, the headline "Know your line,
-stay avi-savvy.", eight picture cards that swipe sideways, and Get started.
+a full-screen card on a greyscale mountain, a headline (first "Know your
+line, stay avi-savvy.", now "Know your line before you leave.", SNOW-1730),
+eight picture cards that swipe sideways, and Get started.
 
 ## Decision
 
@@ -45,7 +46,8 @@ stay avi-savvy.", eight picture cards that swipe sideways, and Get started.
    (`bundles/map_surfaces.txt`), because the tab bar and `map.js` take
    their parameters off the address bar as they boot.
 4. **The cards are data in the view, words in the template.**
-   `apps/map/views.py` `intro_cards` hands each card's `key`, `image` and
+   `apps/public/map_shared.py` `intro_cards` (in `apps/map/views.py` until
+   SNOW-1730) hands each card's `key`, `image` and
    `show_me`; the heading and line are chosen by key in the partial, under
    `{% trans %}`. The pictures (2:1) and the hero live in
    `static/img/intro/`. The weather map's card is a muted loop
@@ -67,6 +69,40 @@ stay avi-savvy.", eight picture cards that swipe sideways, and Get started.
    `PAGE_IMAGE_PATTERN`); the `.mp4` is never cached, so offline the
    weather card shows its poster.
 
+## The phone homepage is the intro
+
+SNOW-1730 (Hugo, 23 Dec 2026, mockup `get-started-intro/1730/1-mobile-homepage.png`):
+on a screen under 768 px, `/` shows the intro and nothing else on the
+page. No nav, no footer, no daily read, 3D card or feature panels.
+
+1. **One partial, two modes.** `home.html` renders `_map_intro.html` with
+   `mode="page"` (`#home-intro`) in a `md:hidden` wrapper, and gives the
+   nav, the long page and the footer `hidden md:block`. From 768 px up,
+   tablets included, the homepage is unchanged; `page_meta` is the same at
+   every width, so search results and share cards keep the homepage's
+   title and description.
+2. **No dialog, no guides.** The homepage has no map, so each Show me is a
+   plain link to a page showing the same thing: bulletins
+   `/map/#CH-4115` (Martigny–Verbier), 7-day forecasts Mont Fort on the
+   map (`/map/?weather=…`, the forecast card's link), Routes the example
+   route while one is set. Get started links to `/map/`, and a Sign in
+   pill (Account, to `/account/`, once signed in) sits beside the mark.
+   Nothing opens or closes and no seen key is written.
+3. **Shared pieces.** `INTRO_CARDS` and `intro_cards` moved to
+   `apps/public/map_shared.py`, which both apps may read; the `.map-intro*`
+   rules moved to `src/css/main.css`, since the homepage loads no
+   `map.css`; the dots moved to `static/js/intro_carousel.js`, loaded by
+   the map's bundle before `map_intro.js` and by the homepage before
+   `home_intro.js`. The cards' example flag on the homepage is the cached
+   one the homepage already reads, so the only new query is the
+   `weather_page` flag's.
+4. **The same headline everywhere.** "Know your line before you leave."
+   replaced "Know your line, stay avi-savvy." in both modes, and the top of
+   the picture is darker in both, so the mark and headline read over snow.
+5. **Analytics.** The homepage sends `map.intro.shown` with `trigger:
+   home`, once on load below 768 px, and `map.intro.chosen` for Get started
+   and each Show me.
+
 ## Consequences
 
 - `map.welcome.chosen` is gone. `map.intro.shown` (`trigger`: auto, replay,
@@ -79,3 +115,5 @@ stay avi-savvy.", eight picture cards that swipe sideways, and Get started.
 - The desktop installed app gets no automatic intro; "?" and the link still
   show it there.
 - Help mode, the Map tour and the guides are unchanged and stay under "?".
+- A phone visitor to `/` meets the intro before the map; the long homepage
+  (daily read, 3D card, feature panels) is desktop and tablet only.

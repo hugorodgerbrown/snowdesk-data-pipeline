@@ -155,6 +155,7 @@ from .map_shared import (
     BASEMAP_CREDITS,
     basemap_context,
     beyond_switzerland_context,
+    intro_cards,
     map_3d_view_enabled,
     map_modes_enabled,
     offline_audit_context,
@@ -477,7 +478,7 @@ def _home_card_targets() -> tuple[bool, bool]:
     return targets
 
 
-def _home_card_urls(request: HttpRequest) -> dict[str, str]:
+def _home_card_urls(request: HttpRequest, targets: tuple[bool, bool]) -> dict[str, str]:
     """Build the links behind the homepage's Routes, forecast and Trips cards.
 
     Each card opens a page a signed-out visitor can use straight away, and
@@ -499,12 +500,13 @@ def _home_card_urls(request: HttpRequest) -> dict[str, str]:
 
     Args:
         request: The incoming homepage request.
+        targets: ``_home_card_targets()``, read once by ``home``.
 
     Returns:
         ``route_card_url``, ``forecast_card_url`` and ``trip_card_url``.
 
     """
-    has_example_route, has_example_trip = _home_card_targets()
+    has_example_route, has_example_trip = targets
     if has_example_trip:
         trip_card_url = reverse("trips:example")
     elif request.user.is_authenticated:
@@ -518,6 +520,43 @@ def _home_card_urls(request: HttpRequest) -> dict[str, str]:
         "forecast_card_url": f"{reverse('public:map')}?weather={HOME_WEATHER_SHORT_ID}",
         "trip_card_url": trip_card_url,
     }
+
+
+# SNOW-1730: the region the phone homepage's bulletins Show me opens on the
+# map, Martigny–Verbier, as the desktop homepage's bulletin-map card does.
+HOME_BULLETIN_REGION_ID = "CH-4115"
+
+
+def _home_intro_cards(
+    request: HttpRequest, *, has_example_route: bool, forecast_url: str
+) -> list[dict[str, str]]:
+    """Build the phone homepage's intro cards, each Show me a plain link (SNOW-1730).
+
+    The map's intro hands a Show me to a guide on the map; the homepage has
+    no map, so each is a link to a page showing the same thing: bulletins
+    opens Martigny–Verbier on the map, 7-day forecasts Mont Fort's forecast
+    (the homepage's forecast card's link), Routes the example route. The
+    bulletins link needs no popular resort, so ``has_popular`` is True; the
+    Routes Show me still needs an example set, read from the cached flags.
+
+    Args:
+        request: The incoming homepage request.
+        has_example_route: Whether an example route is set.
+        forecast_url: The forecast card's link, ``/map/?weather=…``.
+
+    Returns:
+        ``intro_cards``'s cards, each with an ``href`` (``""`` for none).
+
+    """
+    hrefs = {
+        "region": f"{reverse('public:map')}#{HOME_BULLETIN_REGION_ID}",
+        "resort": forecast_url,
+        "example": reverse("routes:example"),
+    }
+    cards = intro_cards(request, has_example=has_example_route, has_popular=True)
+    for card in cards:
+        card["href"] = hrefs.get(card["show_me"], "")
+    return cards
 
 
 # The same shape as the /observations/ redirect in urls.py: Django appends
@@ -605,6 +644,11 @@ def home(request: HttpRequest) -> HttpResponseBase:
     absent on a day no region is rated. Above it, for a reader who can open
     the map in 3D, the 3D card (SNOW-1454) links to ``map_3d_url``.
 
+    Below 768 px the page is the map's intro and nothing else (SNOW-1730,
+    ``public/partials/_map_intro.html`` in page mode): ``intro_cards`` from
+    the cached example flags, so the only new query is the ``weather_page``
+    flag's read.
+
     The map was served here until the homepage took ``/``, so bookmarks and
     shared links carry map state on ``/`` (``/?d=…``, ``/?panel=reports``).
     Any request whose query string holds more than attribution parameters is
@@ -627,6 +671,8 @@ def home(request: HttpRequest) -> HttpResponseBase:
     # else (SNOW-1450). Signed-out readers are inside the gate too since the
     # launch opened every feature to everyone (15 Nov 2026).
     show_3d = map_3d_view_enabled(request)
+    targets = _home_card_targets()
+    card_urls = _home_card_urls(request, targets)
     return render(
         request,
         "public/home.html",
@@ -634,7 +680,13 @@ def home(request: HttpRequest) -> HttpResponseBase:
             "daily_read": daily_read,
             "show_3d": show_3d,
             "map_3d_url": _home_3d_url() if show_3d else "",
-            **_home_card_urls(request),
+            **card_urls,
+            # SNOW-1730: the phone homepage, which is the map's intro.
+            "intro_cards": _home_intro_cards(
+                request,
+                has_example_route=targets[0],
+                forecast_url=card_urls["forecast_card_url"],
+            ),
         },
     )
 

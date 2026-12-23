@@ -9,9 +9,10 @@
  *   - Get started, Escape and each Show me closing it, writing the seen
  *     key and sending map.intro.chosen, each Show me handing off to its
  *     guide as the old card's rows did;
- *   - the dots following the card as the list moves, and pressing one
- *     scrolling to its card; map.intro.card sent once a card, for the card
- *     the list comes to rest on ('scrollend', or a pause without it);
+ *   - map.intro.card sent once a card, for the card the list comes to rest
+ *     on ('scrollend', or a pause without it), and the choice naming the
+ *     card it was made on (the dots themselves are intro_carousel.js's,
+ *     tests/js/test_intro_carousel.js);
  *   - focus moving into it on open and back on close;
  *   - a Show me pressed before the page is ready waiting for it;
  *   - the weather loop playing, and swapped for its still under reduced
@@ -114,8 +115,10 @@ async function loadModules() {
   vi.resetModules();
   delete window.pwaMapOverlays;
   delete window.pwaMapIntroCore;
+  delete window.pwaIntroCarousel;
   await import('../../static/js/map_overlay_exclusivity.js');
   await import('../../static/js/map_intro_core.js');
+  await import('../../static/js/intro_carousel.js');
   await import('../../static/js/map_intro.js');
 }
 
@@ -397,35 +400,6 @@ describe('the carousel', () => {
       { index: 1, key: 'bulletins' },
       { index: 3, key: 'weather-map' },
     ]);
-  });
-
-  it('a dot scrolls the list to its card', async () => {
-    device = PHONE;
-    await loadModules();
-    const list = document.querySelector('[data-intro-cards]');
-    document.querySelectorAll('[data-intro-card]').forEach((card, i) => {
-      Object.defineProperty(card, 'offsetLeft', { value: 24 + i * 300, configurable: true });
-    });
-    list.scrollTo = vi.fn();
-    document.querySelectorAll('[data-intro-dot]')[2].click();
-    expect(list.scrollTo).toHaveBeenCalledWith({ left: 600, behavior: 'smooth' });
-    expect(isShown()).toBe(true);
-  });
-
-  it('a dot jumps straight to its card under reduced motion', async () => {
-    device = { ...PHONE, reduced: true };
-    await loadModules();
-    const list = document.querySelector('[data-intro-cards]');
-    list.scrollTo = vi.fn();
-    document.querySelectorAll('[data-intro-dot]')[0].click();
-    expect(list.scrollTo).toHaveBeenCalledWith({ left: 0, behavior: 'auto' });
-  });
-
-  it('is on the last card once scrolled to the end', async () => {
-    device = PHONE;
-    await loadModules();
-    scrollTo(920);
-    expect(onDots()).toEqual([false, false, false, true]);
   });
 
   it('the choice names the card it was made on', async () => {

@@ -17,6 +17,11 @@ Covers:
   - The 3D branding, only for a reader who can open the map in 3D (map_3d,
     SNOW-1451): the nav wordmark wearing specs, and the 3D card under the
     hero (SNOW-1454) linking to the map in 3D up the Mattertal.
+  - The phone homepage (SNOW-1730): the map's intro in page mode, shown
+    below md, with the long page, nav and footer hidden there; eight cards
+    (seven off the weather_page flag), plain Show me links, Get started to
+    the map, Sign in or Account; no new card-target or resort query; the
+    page metadata unchanged.
 """
 
 from __future__ import annotations
@@ -46,11 +51,13 @@ from apps.public.daily_read import (
     DayColumn,
     present_daily_read,
 )
+from apps.public.views import HOME_CARD_TARGETS_CACHE_KEY, HOME_WEATHER_SHORT_ID
 from apps.regions.models import MicroRegion
 from tests.factories import (
     BulletinFactory,
     MicroRegionFactory,
     RegionDayRatingFactory,
+    RouteShareFactory,
     UserFactory,
 )
 
@@ -685,3 +692,193 @@ class TestHomepageCoverage:
         assert "ALBINA (Austria and northern Italy)" in paragraph
         assert "Tyrol, South Tyrol" not in paragraph
         assert "Trentino" not in paragraph
+
+
+def _home_intro(content: str) -> str:
+    """Return #home-intro's markup, from its opening tag to Get started's foot."""
+    match = re.search(
+        r'<div\s+id="home-intro".*?class="map-intro-foot">.*?</div>',
+        content,
+        re.DOTALL,
+    )
+    assert match is not None, "#home-intro should render on /"
+    return match.group(0)
+
+
+def _intro_card(intro: str, key: str) -> str:
+    """Return one intro card's markup by key."""
+    match = re.search(rf'<li[^>]*data-intro-card="{key}".*?</li>', intro, re.DOTALL)
+    assert match is not None, f"no {key} card"
+    return match.group(0)
+
+
+class TestPhoneHomepageIsTheIntro:
+    """SNOW-1730: below md the homepage is the map's intro, and nothing else."""
+
+    @pytest.fixture(autouse=True)
+    def _fresh_card_targets(self) -> None:
+        """Drop the cached example flags, so each test reads its own rows."""
+        cache.delete(HOME_CARD_TARGETS_CACHE_KEY)
+
+    def test_renders_the_intro_shown_in_page_mode(self, client: Client) -> None:
+        """In flow, not a dialog, not hidden, light in dark mode, below md only."""
+        content = client.get("/").content.decode()
+        opening = re.search(r'<div\s+id="home-intro"[^>]*>', content)
+        assert opening is not None
+        tag = opening.group(0)
+        assert "map-intro--page" in tag
+        assert "map-surface-light" in tag
+        assert 'role="dialog"' not in tag
+        assert not re.search(r"\shidden[\s>]", tag)
+        assert "aria-labelledby" not in tag
+        assert 'id="map-intro"' not in content
+
+    def test_the_body_marks_the_intro_page_for_the_app_tab_bar(
+        self, client: Client
+    ) -> None:
+        """The body carries the hook main.css hides the installed app's bar by."""
+        content = client.get("/").content.decode()
+        body = re.search(r'<body class="([^"]*)"', content)
+        assert body is not None
+        assert "home-intro-page" in body.group(1).split()
+        assert "home-intro-page" not in client.get("/help/").content.decode()
+
+    def test_one_main_holds_the_intro_and_the_long_page(self, client: Client) -> None:
+        """A phone has a main landmark: the intro sits in the page's one <main>."""
+        content = client.get("/").content.decode()
+        assert content.count("<main") == 1
+        main = re.search(r'<main class="([^"]*)">(.*)</main>', content, re.DOTALL)
+        assert main is not None
+        assert "hidden" not in main.group(1).split()
+        assert re.match(
+            r'\s*<section class="md:hidden" aria-labelledby="home-intro-title">'
+            r'\s*(?:\{#.*?#\}\s*)*<div\s+id="home-intro"',
+            main.group(2),
+            re.DOTALL,
+        )
+        assert re.search(
+            r'</section>\s*<div class="hidden md:block[^"]*">', main.group(2)
+        )
+
+    def test_card_headings_follow_the_h1(self, client: Client) -> None:
+        """Under the intro's h1 each card heading is an h2, not an h3."""
+        intro = _home_intro(client.get("/").content.decode())
+        assert len(re.findall(r"<h2 class=[^>]*>[^<]+</h2>", intro)) == len(
+            re.findall(r"data-intro-card=", intro)
+        )
+        assert "<h3" not in intro
+
+    def test_the_headline(self, client: Client) -> None:
+        """The headline is "Know your line before you leave."."""
+        intro = _home_intro(client.get("/").content.decode())
+        assert re.search(
+            r'<h1 id="home-intro-title"[^>]*>Know your line before you leave\.</h1>',
+            intro,
+        )
+
+    @override_flag("weather_page", active=True)
+    def test_eight_cards_with_the_weather_page_open(self, client: Client) -> None:
+        """All eight cards and their dots while the weather page is open."""
+        intro = _home_intro(client.get("/").content.decode())
+        assert intro.count("data-intro-card=") == 8
+        assert intro.count("data-intro-dot") == 8
+        assert 'data-intro-card="weather-map"' in intro
+
+    @override_flag("weather_page", active=False)
+    def test_seven_cards_without_the_weather_page(self, client: Client) -> None:
+        """Off the weather_page flag, no weather map card, as in the app."""
+        intro = _home_intro(client.get("/").content.decode())
+        assert intro.count("data-intro-card=") == 7
+        assert 'data-intro-card="weather-map"' not in intro
+
+    def test_show_me_links_to_real_pages(self, client: Client) -> None:
+        """Bulletins opens Martigny–Verbier, forecasts Mont Fort, routes the example."""
+        RouteShareFactory.create(example=True)
+        intro = _home_intro(client.get("/").content.decode())
+        expected = {
+            "bulletins": ("region", "/map/#CH-4115"),
+            "forecasts": ("resort", f"/map/?weather={HOME_WEATHER_SHORT_ID}"),
+            "routes": ("example", reverse("routes:example")),
+        }
+        for key, (choice, href) in expected.items():
+            card = _intro_card(intro, key)
+            assert re.search(
+                rf'<a[^>]*href="{re.escape(href)}"[^>]*data-intro-show-me="{choice}"',
+                card,
+                re.DOTALL,
+            ), key
+        assert "<button" not in _intro_card(intro, "bulletins")
+
+    def test_no_routes_show_me_without_an_example(self, client: Client) -> None:
+        """With no example route set, Routes has no Show me."""
+        intro = _home_intro(client.get("/").content.decode())
+        assert "data-intro-show-me" not in _intro_card(intro, "routes")
+        assert 'data-intro-show-me="region"' in _intro_card(intro, "bulletins")
+
+    def test_get_started_links_to_the_map(self, client: Client) -> None:
+        """Get started is a link to /map/, not a button."""
+        intro = _home_intro(client.get("/").content.decode())
+        assert re.search(
+            r'<a\s+href="/map/"[^>]*id="home-intro-start"[^>]*>Get started</a>', intro
+        )
+
+    def test_sign_in_for_a_visitor(self, client: Client) -> None:
+        """A visitor gets a Sign in pill to the sign-in page."""
+        intro = _home_intro(client.get("/").content.decode())
+        pill = re.search(
+            r'<a\s+href="([^"]*)"[^>]*id="home-intro-account"[^>]*>([^<]*)</a>', intro
+        )
+        assert pill is not None
+        assert pill.group(1).startswith(reverse("accounts:sign_in"))
+        assert pill.group(2) == "Sign in"
+
+    def test_account_once_signed_in(self, client: Client) -> None:
+        """A signed-in reader gets Account, to the account hub."""
+        client.force_login(UserFactory.create())
+        intro = _home_intro(client.get("/").content.decode())
+        pill = re.search(
+            r'<a\s+href="([^"]*)"[^>]*id="home-intro-account"[^>]*>([^<]*)</a>', intro
+        )
+        assert pill is not None
+        assert pill.group(1) == reverse("accounts:hub") == "/account/"
+        assert pill.group(2) == "Account"
+
+    def test_the_rest_of_the_page_is_hidden_below_md(self, client: Client) -> None:
+        """The long page, the nav and the footer still render, from md up only."""
+        content = client.get("/").content.decode()
+        assert re.search(r'</section>\s*<div class="hidden md:block[^"]*">', content)
+        assert re.search(
+            r'<div class="hidden md:block">\s*(?:\{#.*?#\}\s*)*<nav', content
+        )
+        assert re.search(
+            r'<div class="hidden md:block">\s*(?:<!--.*?-->\s*)*<footer',
+            content,
+            re.DOTALL,
+        )
+
+    def test_loads_the_carousel_and_its_analytics(self, client: Client) -> None:
+        """The dots and the analytics, but not the map's intro script."""
+        content = client.get("/").content.decode()
+        assert "js/intro_carousel.js" in content
+        assert "js/home_intro.js" in content
+        assert "js/map_intro.js" not in content
+
+    def test_page_meta_is_unchanged(self, client: Client) -> None:
+        """Search results and share cards keep the homepage's title and description."""
+        content = client.get("/").content.decode()
+        assert "<title>Snowdesk · Know your line, stay avi-savvy.</title>" in content
+        assert (
+            "Avalanche bulletins, weather forecasts, and route analysis for the Alps."
+            in content
+        )
+
+    def test_no_new_query_but_the_weather_flag(self, client: Client) -> None:
+        """The intro reads the cached example flags, and no popular resort."""
+        client.get("/")
+
+        with CaptureQueriesContext(connection) as queries:
+            client.get("/")
+
+        sql = " ".join(q["sql"] for q in queries.captured_queries)
+        assert "routes_routeshare" not in sql
+        assert "regions_resort" not in sql

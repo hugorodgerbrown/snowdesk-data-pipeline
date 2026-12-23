@@ -37,6 +37,8 @@
  *
  * The dots follow the card the carousel is on as it moves, and are buttons:
  * one scrolls the list to its card, for a mouse with no sideways scroll.
+ * That carousel is static/js/intro_carousel.js (SNOW-1730), shared with
+ * the phone homepage's intro.
  * The weather map's loop plays while the intro is up; under
  * prefers-reduced-motion it is swapped for its still (the video's poster),
  * once, at parse time.
@@ -58,8 +60,9 @@
  * any other closes it. pwa_install.js's "Turn on alerts?" and
  * map_slopes_notice.js wait while it is up.
  *
- * Loaded from static/js/bundles/map_surfaces.txt, right after its core and
- * the overlay registry, so it has opened before pwa_install.js looks.
+ * Loaded from static/js/bundles/map_surfaces.txt, right after its core,
+ * the carousel and the overlay registry, so it has opened before
+ * pwa_install.js looks.
  */
 
 (function mapIntroInit() {
@@ -67,14 +70,13 @@
 
   const intro = document.getElementById('map-intro');
   const core = self.pwaMapIntroCore;
-  if (!intro || !core) return;
+  const carouselModule = self.pwaIntroCarousel;
+  if (!intro || !core || !carouselModule) return;
 
   // This surface's name in the shared map-overlay registry: its own id.
   const OVERLAY_NAME = 'map-intro';
 
-  const list = /** @type {HTMLElement|null} */ (intro.querySelector('[data-intro-cards]'));
   const cards = /** @type {HTMLElement[]} */ (Array.from(intro.querySelectorAll('[data-intro-card]')));
-  const dots = Array.from(intro.querySelectorAll('[data-intro-dot]'));
   const startBtn = document.getElementById('map-intro-start');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -151,90 +153,24 @@
 
   const isOpen = () => !intro.hidden;
 
-  // The 0-based card snapped to, and the cards already reported this showing.
-  let current = 0;
+  // The cards already reported this showing.
   /** @type {Set<number>} */
   let reported = new Set();
 
-  /**
-   * How long the list must be still, where the browser has no 'scrollend',
-   * before the card it is on counts as the one it came to rest on.
-   */
-  const SETTLE_MS = 150;
-  const hasScrollEnd = 'onscrollend' in window;
-
-  /**
-   * Put the dots on card `index`, as the list moves.
-   *
-   * @param {number} index
-   */
-  const moveDots = (index) => {
-    current = index;
-    dots.forEach((dot, i) => {
-      dot.classList.toggle('map-intro-dot--on', i === index);
-      if (i === index) dot.setAttribute('aria-current', 'true');
-      else dot.removeAttribute('aria-current');
-    });
-  };
-
   /** Report the card the list is on, once per card per showing. */
   const reportCard = () => {
+    const current = carousel.current();
     if (!isOpen() || reported.has(current)) return;
     reported.add(current);
     const card = cards[current];
     emit('map.intro.card', { index: current + 1, key: card ? card.getAttribute('data-intro-card') : '' });
   };
 
-  /** The card the list is on, from its scroll offset. */
-  const readSnap = () => {
-    if (!list || !cards.length) return;
-    const stride = cards.length > 1
-      ? cards[1].offsetLeft - cards[0].offsetLeft
-      : list.clientWidth;
-    moveDots(core.snappedIndex(
-      list.scrollLeft,
-      stride,
-      cards.length,
-      list.scrollWidth - list.clientWidth,
-    ));
-  };
-
-  /** @type {ReturnType<typeof setTimeout>|undefined} */
-  let settleTimer;
-  /** The list has come to rest: report the card it is on. */
-  const settle = () => {
-    clearTimeout(settleTimer);
-    settleTimer = undefined;
-    readSnap();
-    reportCard();
-  };
-  if (list) {
-    list.addEventListener('scroll', () => {
-      readSnap();
-      if (hasScrollEnd) return;
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(settle, SETTLE_MS);
-    }, { passive: true });
-    list.addEventListener('scrollend', settle);
-  }
-
-  /**
-   * Scroll the list to card `index` (a dot's press); the dots follow the
-   * scroll, and the card is reported once the list comes to rest.
-   *
-   * @param {number} index
-   */
-  const scrollToCard = (index) => {
-    const card = cards[index];
-    if (!list || !card || !cards[0]) return;
-    const left = card.offsetLeft - cards[0].offsetLeft;
-    if (typeof list.scrollTo === 'function') {
-      list.scrollTo({ left: left, behavior: reducedMotion ? 'auto' : 'smooth' });
-    } else {
-      list.scrollLeft = left;
-    }
-  };
-  dots.forEach((dot, i) => dot.addEventListener('click', () => scrollToCard(i)));
+  // The dots, and the card the list comes to rest on (intro_carousel.js).
+  const carousel = carouselModule.attach(intro, {
+    reducedMotion: reducedMotion,
+    onSettle: reportCard,
+  });
 
   // Where focus was when it opened, given back when it closes.
   /** @type {Element|null} */
@@ -271,9 +207,8 @@
     returnFocus = document.activeElement;
     intro.hidden = false;
     reported = new Set();
-    if (list) list.scrollLeft = 0;
+    carousel.reset();
     emit('map.intro.shown', { trigger: trigger });
-    moveDots(0);
     reportCard();
     playLoop();
     const target = startBtn || intro;
@@ -292,8 +227,7 @@
     const focusInside = !active || active === document.body || intro.contains(active);
     markSeen();
     intro.hidden = true;
-    clearTimeout(settleTimer);
-    settleTimer = undefined;
+    carousel.cancel();
     pauseLoop();
     const back = returnFocus;
     returnFocus = null;
@@ -336,7 +270,7 @@
    * @param {string} choice start | region | resort | example | close
    */
   const answer = (choice) => {
-    emit('map.intro.chosen', { choice: choice, index: current + 1 });
+    emit('map.intro.chosen', { choice: choice, index: carousel.current() + 1 });
     hide();
   };
 

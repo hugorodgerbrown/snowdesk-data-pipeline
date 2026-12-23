@@ -215,14 +215,17 @@ change the frozenset + document the property shape here.
 - **First-run onboarding** (SNOW-1230, SNOW-1729): the first-launch
   intro's `map.intro.shown` with `properties.trigger` (`auto` — the
   installed app's first launch on a phone or tablet — / `replay` — "?" →
-  "Where to start" — / `link` — `/map/?intro`), `map.intro.card` with
+  "Where to start" — / `link` — `/map/?intro` — / `home` — the phone
+  homepage, which is the intro below 768 px, sent once on load there,
+  SNOW-1730, `static/js/home_intro.js`), `map.intro.card` with
   `properties.index` (the 1-based card snapped to) and `properties.key`
   (the card's key, `bulletins` … `ai`), sent once per card per showing
   for the card the carousel comes to rest on (`scrollend`, or 150 ms
   still where a browser has none), never one a fling passes,
   and `map.intro.chosen` with `properties.choice` (`start` — Get started
   — / `region` / `resort` / `example` — a Show me — / `close` — Escape)
-  and `properties.index` (the card it was made on). They replaced
+  and `properties.index` (the card it was made on); on the homepage a
+  Show me and Get started are links, so `close` never comes from there. They replaced
   `map.welcome.chosen` (`region` / `resort` / `example` / `close`, "What's
   the plan?", SNOW-1573, and the cards before it), retired by SNOW-1729.
   `map.help_menu.chosen` with `properties.choice` (`welcome` — "Where to
@@ -557,6 +560,7 @@ below the table.
 | `static/js/map.js` (main IIFE, SNOW-419) | `map.community_reports.marker_tapped` with `properties.observation_type` — the `community-reports-point` layer's click handler, fired before the popup opens |
 | `static/js/routes.js` (SNOW-686, SNOW-764) | `map.route.created` (a successful upload to `routes:create`) / `map.route.deleted` (a panel row's Remove form returning 2xx) / `map.route.shared` (a share link minted, not sent) / `map.route.claimed` (a recipient's Save returning 2xx; `static/js/map.js` emits the same event for the map's own claim path). No file name, size, geometry, uuid or token on any of them |
 | `static/js/map_intro.js` (SNOW-1729) | `map.intro.shown` with `properties.trigger` (on each showing) / `map.intro.card` with `properties.index` and `properties.key` (each card snapped to, once a showing) / `map.intro.chosen` with `properties.choice` and `properties.index` (Get started, a Show me or Escape). It replaced `map_tour_offer.js`'s `map.welcome.chosen` |
+| `static/js/home_intro.js` (SNOW-1730) | `map.intro.shown` with `properties.trigger` `home` (once on load, below 768 px) / `map.intro.chosen` with `properties.choice` (`start`, `region`, `resort`, `example`) and `properties.index` (Get started or a Show me link on the phone homepage) |
 | `static/js/map_help_menu.js` (SNOW-1230) | `map.help_menu.chosen` with `properties.choice` — an item in the "?" menu |
 | `static/js/map_example_guide.js` (SNOW-1230) | `map.example.opened` (the example's route opened with `?example=1`) / `.step_completed` with `properties.step` / `.exited` with `properties.step` / `.finished` |
 | `static/js/map_resort_guide.js` (SNOW-1231) | `map.resort_guide.opened` with `properties.offseason` / `.step_completed` with `properties.step` / `.exited` with `properties.step` / `.finished` / `.pinned` |

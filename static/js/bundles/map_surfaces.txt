@@ -59,6 +59,10 @@ map_overlay_exclusivity.js
 # "Turn on alerts?" waits while it is up.
 map_intro_core.js
 
+# SNOW-1730: the intro's cards and dots, shared with the phone homepage
+# (public/home.html loads it on its own). Before the intro, which binds it.
+intro_carousel.js
+
 map_intro.js
 
 # SNOW-658: where a map overlay may reach — the floor above the season

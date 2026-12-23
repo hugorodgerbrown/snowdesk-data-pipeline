@@ -30,7 +30,7 @@ from django.test import Client, RequestFactory
 from django.urls import reverse
 from waffle.testutils import override_flag
 
-from apps.map.views import INTRO_CARDS, intro_cards
+from apps.public.map_shared import INTRO_CARDS, intro_cards
 from tests.factories import (
     MicroRegionFactory,
     ResortFactory,
@@ -90,7 +90,8 @@ class TestIntroRenders:
         assert opening is not None
         assert re.search(r"\shidden[\s>]", opening.group(0))
         intro = _intro(content)
-        assert "Know your line, stay avi-savvy." in intro
+        assert "Know your line before you leave." in intro
+        assert "avi-savvy" not in intro
         start = re.search(
             r'<button[^>]*id="map-intro-start"[^>]*>\s*Get started\s*</button>', intro
         )
