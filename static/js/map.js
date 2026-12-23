@@ -11580,9 +11580,12 @@
     ];
 
     /**
-     * Whether a line feature belongs to the line whose panel is open and
-     * following it: the test tapOpenRoute places the point by, shared
-     * with markerUnderPoint's pick (SNOW-1735).
+     * Whether a line feature is the line whose panel is open: the line
+     * markerUnderPoint's pick keeps (SNOW-1735).
+     *
+     * Read from the panel's bound identity, not its cursor, so a line with
+     * no height profile — whose panel has no cursor — is still the open
+     * one.
      *
      * A pending share is matched by its token: it has no uuid. A trip's
      * line carries neither, and is matched by the layer it is drawn in
@@ -11591,18 +11594,25 @@
      * @param {object} feature A tapped line feature.
      * @returns {boolean}
      */
-    const isOpenLine = (feature) => {
-      if (!feature || !routeCursorLive()) return false;
+    const isSelectedLine = (feature) => {
+      const identity = boundRouteIdentity;
+      if (!feature || !identity || !window.pwaRouteRail?.isOpen?.()) return false;
       const props = feature.properties || {};
       const layerId = feature.layer && feature.layer.id;
-      return routeCursorTarget.trip
-        ? TRIP_ROUTE_TAP_LAYERS.includes(layerId)
-        : routeCursorTarget.tour
-          ? TOUR_ROUTE_TAP_LAYERS.includes(layerId)
-          : routeCursorTarget.uuid
-          ? props.uuid === routeCursorTarget.uuid
-          : !!props.token && props.token === routeCursorTarget.token;
+      if (identity.trip === true) return TRIP_ROUTE_TAP_LAYERS.includes(layerId);
+      if (identity.tour === true) return TOUR_ROUTE_TAP_LAYERS.includes(layerId);
+      if (identity.uuid) return props.uuid === identity.uuid;
+      return !!identity.token && props.token === identity.token;
     };
+
+    /**
+     * Whether a line feature is the open line and its panel is following
+     * it: the test tapOpenRoute places the point by.
+     *
+     * @param {object} feature A tapped line feature.
+     * @returns {boolean}
+     */
+    const isOpenLine = (feature) => routeCursorLive() && isSelectedLine(feature);
 
     // Return the highest-priority marker whose rendered glyph is under the tap
     // point, or null. Filters to layers actually present because these
@@ -11665,7 +11675,7 @@
         hits,
         point,
         (c) => map.project([c[0], c[1]]),
-        isOpenLine,
+        isSelectedLine,
       );
     };
 

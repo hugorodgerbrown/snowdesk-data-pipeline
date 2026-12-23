@@ -103,7 +103,7 @@ groups:
       - {name: Notes and observations, status: live, what: "Trip notes and what you saw, on the trip's page"}
       - {name: Recorded trips, status: live, what: "A timed GPX becomes the day's trip, with lifts found automatically; its line is already in your routes, so there is nothing to save"}
       - {name: Share a track, status: live, what: "A separate link to the recorded line, which you can stop sharing"}
-      - {name: Every line on one map, status: live, who: signed in, what: "Your trips and routes at once: Recorded, Planned and Other, listed the same way in Saved"}
+      - {name: Every line on one map, status: live, who: signed in, what: "Your trips and routes at once: Recorded, Planned and Other, listed the same way in Saved; where lines overlap, a tap opens the nearest and keeps the open one"}
       - {name: Plan with Claude, status: live, what: "Ask Claude to find options and create the trip, from /claude/"}
       - {name: Bring in Suunto workouts, status: live, flag: suunto_workout_import, what: "Recorded tours arrive as trips, old and new"}
       - {name: Share a shortlist, status: planned, tickets: [SNOW-1673], what: "Send friends a list of saved places, no account needed"}

@@ -557,6 +557,21 @@ describe('tapping where lines overlap (SNOW-1735)', () => {
     expect(cursor.state().index).toBe(1);
   });
 
+  it('keeps an open line with no height profile, which has no cursor', () => {
+    projectLngLat = OVERLAP_PROJECT;
+    rail.reset();
+    boxLines = [columnLine('open-route', 0)];
+    click(0, 70);
+    expect(rail.last().feature.properties.uuid).toBe('open-route');
+    expect(rail.state.cursor).toBeNull();
+
+    // As above: the line on top is 1px nearer, inside the margin.
+    boxLines = [columnLine('beside', 3), columnLine('open-route', 0)];
+    click(2, 70);
+
+    expect(rail.last().feature.properties.uuid).toBe('open-route');
+  });
+
   it('gives the tap to a line clearly nearer than the open one', () => {
     projectLngLat = OVERLAP_PROJECT;
     rail.reset();
