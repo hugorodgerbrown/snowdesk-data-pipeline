@@ -9900,11 +9900,6 @@ msgstr ""
 msgid "Shared trip · anyone with the link can save it"
 msgstr ""
 
-msgid ""
-"You've reached your trip limit. Delete a trip you've organised to plan "
-"another."
-msgstr ""
-
 msgid "Map of the trip route and meeting point"
 msgstr ""
 

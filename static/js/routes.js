@@ -82,8 +82,8 @@
  * SNOW-1562: A GPX WITH TIMES BECOMES A TRIP. route_create then answers the
  * trip's row (trips/partials/_tour_uploaded.html, `data-upload-tour`), and
  * the panel shows #route-tour-confirmation-template in place of the route's
- * card. A 409 whose body is the trips limit says so, rather than naming the
- * routes limit.
+ * card. Trips have no cap (SNOW-1737), so a 409 is only ever the routes
+ * limit.
  *
  * SNOW-1568: THE TRIP'S CARD CARRIES ITS ACTIONS. The answer's
  * `[data-tour-actions]` — Open trip, Save to my routes, and one "Add to
@@ -92,9 +92,7 @@
  * processes it: each action is a `form[data-tour-action-form]` this module
  * posts with fetch and `HX-Request: true`, as the upload itself is posted.
  * Save's answer replaces its own `[data-tour-action]`; an Add to's is the
- * joined trip's card, which replaces the whole card. At the trips cap with a
- * same-day trip to join, the 409's Add to buttons go on
- * #route-tour-limit-template instead of a toast.
+ * joined trip's card, which replaces the whole card.
  *
  * SNOW-1734: BOTH UPLOAD CARDS NAME WHAT WAS MADE. "Route saved!" and "Trip
  * saved!" carry an editable name (includes/_card_name_field.html), filled
@@ -209,8 +207,6 @@
     'upload-too-large': 'That file is too large to upload.',
     'upload-limit': "You've reached your saved-route limit. Remove one to upload another.",
     'upload-failed': "That route couldn't be uploaded. Try again.",
-    'upload-trip-limit':
-      "That file has times, so it makes a trip, and you've reached your trip limit. Delete a trip to upload it.",
     'tour-action-failed': "That couldn't be done. Try again.",
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
@@ -911,7 +907,7 @@
    * into `[data-route-tour-notice]` (when the card has it) and its
    * `[data-tour-actions]` into `[data-tour-actions-slot]`.
    *
-   * @param {string} html The answer: _tour_uploaded.html or _trip_limit.html.
+   * @param {string} html The answer: _tour_uploaded.html.
    * @param {string} templateId The card's <template> id.
    * @returns {boolean} Whether a card was shown.
    */
@@ -1045,16 +1041,6 @@
     input.addEventListener('blur', commitName);
   }
 
-  /** Whether a 409 answer offers Add to at the trips cap (SNOW-1568).
-   *
-   * @param {string} html The 409's body.
-   * @returns {boolean}
-   */
-  function limitOffersAddTo(html) {
-    const parsed = parseAnswer(html);
-    return !!(parsed && parsed.querySelector('[data-tour-actions] [data-tour-action-form]'));
-  }
-
   /** Post one of the trip card's actions and show its answer (SNOW-1568).
    *
    * Save to my routes answers its own control in the saved state ("Route
@@ -1172,21 +1158,6 @@
     })
       .then(function (resp) {
         if (!resp.ok) {
-          // SNOW-1562: a 409 for a file with times is the TRIPS cap, which
-          // the body names (trips/partials/_trip_limit.html).
-          if (resp.status === 409) {
-            return resp.text().then(function (body) {
-              const tripLimit = body.indexOf('data-testid="trip-limit"') !== -1;
-              // SNOW-1568: at the trips cap with a same-day trip to join,
-              // the card offers Add to rather than a toast.
-              if (tripLimit && limitOffersAddTo(body)) {
-                showTourCard(body, 'route-tour-limit-template');
-                return null;
-              }
-              showToast(tripLimit ? STRINGS['upload-trip-limit'] : uploadFailureMessage(resp.status));
-              return null;
-            });
-          }
           showToast(uploadFailureMessage(resp.status));
           return null;
         }

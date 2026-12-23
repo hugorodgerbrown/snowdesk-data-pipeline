@@ -571,10 +571,8 @@ const MAP_STRINGS = self.pwaStrings.read('map-strings-template', {
   'route-example-note': 'Example route · conditions from %(date)s, not today',
   'route-save-failed': "That couldn't be saved. Try again.",
   'route-save-limit': "You've reached your saved-route limit. Delete one to save this.",
-  // SNOW-1562/1568: a carried-over track with times is saved as a trip,
-  // under the trips cap.
+  // SNOW-1562/1568: a carried-over track with times is saved as a trip.
   'tour-save': 'Save trip',
-  'tour-save-limit': "You've reached your trip limit. Delete a trip to save this.",
 });
 
 // basemap.at ships an ESRI ArcGIS VectorTileServer style whose vector source
