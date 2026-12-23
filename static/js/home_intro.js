@@ -1,15 +1,15 @@
 /*
  * static/js/home_intro.js — the phone homepage's intro (SNOW-1730).
  *
- * Below 768px (Tailwind's md) the homepage is the map's intro and nothing
- * else: #home-intro, public/partials/_map_intro.html in page mode. Its
+ * Below 48rem (768px, Tailwind's md) the homepage is the map's intro and
+ * nothing else: #home-intro, public/partials/_map_intro.html in page mode. Its
  * links are plain links (Get started to the map, each Show me to a page),
  * so this module only binds the carousel (static/js/intro_carousel.js,
  * loaded before it) and reports what the reader does, on the same events
  * the map's intro sends (apps/analytics/schema.py):
  *
  *   'map.intro.shown'  {trigger: 'home'}, once as the page loads, and only
- *                      on a screen under 768px, where the intro is shown;
+ *                      on a screen under 48rem, where the intro is shown;
  *   'map.intro.chosen' {choice: start | region | resort | example, index},
  *                      on Get started or a Show me, with the 1-based card
  *                      it was pressed on. The navigation goes ahead.
@@ -30,7 +30,7 @@
   if (!intro || !carouselModule) return;
 
   // Tailwind's md: home.html shows the intro below it, the long page from it.
-  const MD_QUERY = '(min-width: 768px)';
+  const MD_QUERY = '(min-width: 48rem)';
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const carousel = carouselModule.attach(intro, { reducedMotion: reducedMotion });

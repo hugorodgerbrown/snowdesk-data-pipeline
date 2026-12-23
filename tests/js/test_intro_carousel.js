@@ -14,7 +14,7 @@
  *     after SETTLE_MS still where the browser has none; cancel() dropping
  *     a rest not yet heard; reset() going back to the first card;
  *   - the homepage's analytics: 'map.intro.shown' {trigger: 'home'} once
- *     below 768px and never from 768px up; 'map.intro.chosen' with the
+ *     below 48rem and never from 48rem up; 'map.intro.chosen' with the
  *     right choice for Get started and each Show me, and the card it was
  *     pressed on.
  *
@@ -53,7 +53,7 @@ let view = { wide: false, reduced: false };
 
 function installScreen() {
   window.matchMedia = (query) => ({
-    matches: (query === '(min-width: 768px)' && view.wide)
+    matches: (query === '(min-width: 48rem)' && view.wide)
       || (query === '(prefers-reduced-motion: reduce)' && view.reduced),
     media: query,
     addEventListener: () => {},
@@ -227,12 +227,12 @@ describe('coming to rest', () => {
 });
 
 describe('the phone homepage', () => {
-  it('says the intro was shown, once, below 768px', async () => {
+  it('says the intro was shown, once, below 48rem', async () => {
     await loadHomepage();
     expect(emitted('map.intro.shown')).toEqual([{ trigger: 'home' }]);
   });
 
-  it('says nothing from 768px up, where the long page shows', async () => {
+  it('says nothing from 48rem up, where the long page shows', async () => {
     view.wide = true;
     await loadHomepage();
     expect(emitted('map.intro.shown')).toEqual([]);
