@@ -21,6 +21,15 @@ via the `fetch_bulletins` command.
   is a counted duplicate when identical (paging overlap) and
   `SlfConflictingBulletinIdError` — a failed run — when it differs.
   Per-season storage figures: `bin/measure-slf-sentinels`.
+  SLF's **tendency bulletin** (published 16:00, valid 16:00 the next day →
+  16:00 the day after) is served only by the single-bulletin endpoint,
+  `https://aws.slf.ch/api/bulletin/caaml/{lang}/json?activeAt={instant}`
+  (`settings.SLF_API_BULLETIN_URL`, read by `fetch_active_bulletins`).
+  Every SLF run asks it for now + 24 h after the walk and stores the
+  tendencies in `SourceTendency`, never as bulletins (SNOW-999,
+  [why](docs/decisions/a-tendency-is-not-a-bulletin.md)); skipped for a
+  past window, `--local-mirror` and the legacy pin. Fixture:
+  `tests/sentinels/slf/tendency-sample.ndjson`.
 - **ALBINA** (`apps/bulletins/services/albina_fetcher.py`) — the EAWS feed
   on the avalanche.report CDN, no auth:
   `https://static.avalanche.report/eaws_bulletins/{date}/{date}-{region}.json`,

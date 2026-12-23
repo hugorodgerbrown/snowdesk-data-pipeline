@@ -2,7 +2,7 @@
 name: the-slf-caaml-shape-is-detected-not-assumed-from-the-url
 description: detect_caaml_shape, SlfConflictingBulletinIdError, is_slf_tendency — SLF shape per response; per-region storage; tendency held back
 status: current
-last-reviewed: 2026-11-12
+last-reviewed: 2026-12-23
 ---
 
 # The SLF CAAML shape is detected, not assumed from the URL
@@ -213,12 +213,18 @@ count as `skipped_tendency` in its finish line.
 SLF currently serves the tendency bulletin only from the single-bulletin
 endpoint (`?activeAt=<future>`), not the list, so this is a safety net for
 the day they change that. Hugo decided (5 Nov 2026) that tomorrow's ratings
-get their own forecast surface; SNOW-999 replaces the skip with real
-handling.
+get their own forecast surface.
+
+**SNOW-999** collects the tendency from that endpoint instead: every
+`fetch_bulletins` SLF run asks `SLF_API_BULLETIN_URL` for the bulletins in
+force 24 h ahead and stores the tendencies in their own table,
+`SourceTendency`, never as a bulletin. The skip above stays as the safety
+net. See [`a-tendency-is-not-a-bulletin.md`](a-tendency-is-not-a-bulletin.md).
 
 ## Not decided here
 
-What else to do about the new shape: SNOW-999 (the tendency bulletin, and whether the map shows a rating for a
-day that has not happened), SNOW-1000 (per-region weather and
+What else to do about the new shape: SNOW-999 (the tendency bulletin, now
+collected into `SourceTendency`) and SNOW-1506 (whether and how a page shows
+a rating for a day that has not happened), SNOW-1000 (per-region weather and
 `dangerRatingEvolution`) and SNOW-1001 (whether `BulletinGrouping`
 survives). This ticket makes the changeover audible; it does not absorb it.

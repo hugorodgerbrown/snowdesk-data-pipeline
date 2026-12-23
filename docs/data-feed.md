@@ -27,7 +27,7 @@ Why a feed and not a database copy:
 
 ## Endpoints
 
-All eighteen are `GET`, take the same parameters and answer the same shape.
+All twenty-one are `GET`, take the same parameters and answer the same shape.
 
 | URL | Item key | What is served |
 |-----|----------|----------------|
@@ -44,6 +44,7 @@ All eighteen are `GET`, take the same parameters and answer the same shape.
 | `/api/data/v2/ski-tours/` | `uuid` (`SourceSkiTour`, swisstopo's `route_uuid`) | Every named SAC ski tour, in the same shape: SAC ids, `name` and `names` by language, `grade` and `difficulty`, `ascent_m` and time, `descent_m`, the summit, the SAC `urls` and the line (SNOW-1276); beside `document`, the service's walk and drawing of it, `slope_samples` and `track_render`, null until `render_ski_tours` reaches it (SNOW-1316) |
 | `/api/data/v2/rest-zones/` | `uuid` (`SourceRestZone`, a uuid5 of the geo.admin feature id) | Every FOEN wildlife rest zone, with `slug`, `deleted_at` and the `document`: `feature_id`, `name`, `binding`, `status` and `restriction` by language, `restriction_code`, `period`, `basis`, `decided`, `note`, `canton`, the canton's `url` (or null) and the polygon as WGS84 GeoJSON (SNOW-1263) |
 | `/api/data/v2/day-ratings/` | `region_code` + `date` | Every `SourceDayRating`: the danger range the governing bulletin gives a region's day, naming that bulletin by `bulletin_id`, with the `version` of the rule it was computed under (SNOW-1270) |
+| `/api/data/v2/tendencies/` | `bulletin_id` | Every `SourceTendency`, SLF's tendency bulletin for a region: `content_hash`, `issued_at`, `valid_from`, `target_date` (the day it forecasts, which `from`/`to` window by), `region_codes`, `rating` and `subdivision` (in the day ratings' vocabulary) and `hazard_text`; never its CAAML (SNOW-999) |
 | `/api/data/v2/grid-points/` | `latitude` + `longitude` | Every storm grid point: `elevation_m` and `country` (SNOW-1657) |
 | `/api/data/v2/snow-stations/` | `network` + `code` | Every SLF station and the depth it last measured: `label`, `latitude`, `longitude`, `elevation_m`, `country`, `station_type`, `snow_depth_cm`, `measured_at` (SNOW-1725). A top-level `location` names its weather point by `source_uuid`, or null, with `owns_location` and `location_active` beside it (SNOW-1726) |
 | `/api/data/v2/grid-forecasts/` | `grid_point` `[lat, lon]` + `forecast_on` + `observed_on` | Every live `ForecastRecord` a grid point owns, windowed by run day (`forecast_on`); a place's records are never served (SNOW-1657) |
@@ -100,6 +101,14 @@ recomputes the pair from its own bulletins otherwise. Apply bulletins
 before day ratings. Production copies its own service's ratings as it
 fetches (`copy_service_day_ratings`), so what a staging pull copies is
 what production shows.
+
+**v2 tendencies (SNOW-999).** SLF's tendency bulletins, which
+`fetch_bulletins` collects from SLF's single-bulletin endpoint into
+`SourceTendency` and never stores as bulletins
+([why](decisions/a-tendency-is-not-a-bulletin.md)). A client copies an item
+into its own `SourceTendency` with `apply_reference_tendency`, matched on
+`bulletin_id` and written only when `content_hash` differs; the row's
+`caaml` stays `{}`.
 
 Parameters, all optional: `since` (ISO 8601 datetime **with an offset**,
 filters on `updated_at`), `cursor` (the previous page's `next_cursor`) and
@@ -346,11 +355,12 @@ uv run python manage.py pull_reference_data --feeds grid-hourly --commit   # onl
 - **The wildlife rest zones are pulled the same way:** `rest-zones`,
   `since` the newest `source_updated_at` held, into `RestZone`.
 - **The time series are a window of days:** bulletins, then day ratings,
-  then weather, with `from`/`to` sent to the feed. `--recent N` (default 14)
+  then tendencies (SNOW-999), then weather, with `from`/`to` sent to the feed. `--recent N` (default 14)
   is from N days ago with no upper bound, so forecasts come too;
   `--golden-week` is the seven days `seed_test_week` covers, for
   deterministic user testing. Bulletins go through `apply_bulletin`, day
-  ratings through `apply_day_rating_item`, weather through `apply_weather`
+  ratings through `apply_day_rating_item`, tendencies through
+  `apply_reference_tendency` (by `target_date`), weather through `apply_weather`
   (a past day already here is `kept`; a day of a place this run
   tombstoned is `skipped`).
 - **The storm grid is pulled for the staff storm page (SNOW-1657):**
