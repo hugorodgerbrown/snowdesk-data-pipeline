@@ -279,6 +279,11 @@ SETTINGS_SPEC: tuple[SettingSpec, ...] = (
     # --- Provider APIs ----------------------------------------------------
     SettingSpec("SLF_API_BASE_URL", validator=absolute_url, note="SLF CAAML list API"),
     SettingSpec(
+        "SLF_API_BULLETIN_URL",
+        validator=absolute_url,
+        note="SLF single-bulletin API, read for the tendency bulletin (SNOW-999)",
+    ),
+    SettingSpec(
         "SLF_API_LOCAL_MIRROR_URL",
         validator=local_mirror_url,
         note="Dev mirror; empty disables",

@@ -10,6 +10,10 @@ The HTTP half of the SLF pipeline, moved out of
   fetch_bulletin_page  one page of the paginated list API, unwrapped to a
                        flat list of CAAML v6 bulletins.
   log_caaml_shape      what shape each page turned out to be.
+  fetch_active_bulletins  the bulletins in force at one instant, from SLF's
+                       single-bulletin endpoint (``SLF_API_BULLETIN_URL``) —
+                       the only place the tendency bulletin is served
+                       (SNOW-999).
 
 The walk across pages lives in ``apps/ingest/runs.py``; deciding what to do
 with each bulletin stays in the host app.
@@ -19,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import requests
@@ -152,12 +157,13 @@ def fetch_bulletin_page(
     return bulletins
 
 
-def _get_page(url: str, params: dict[str, int]) -> requests.Response:
+def _get_page(url: str, params: dict[str, int | str]) -> requests.Response:
     """GET one page, asking again when its transfer is cut off.
 
     Args:
         url: The page's URL.
-        params: Its ``limit`` and ``offset``.
+        params: Its query: ``limit`` and ``offset`` for a list page,
+            ``activeAt`` for the single-bulletin endpoint.
 
     Returns:
         The response, whatever its status.
@@ -214,3 +220,33 @@ def log_caaml_shape(bulletins: list[dict[str, Any]], base_url: str) -> None:
         ",".join(detected.markers) or "none",
         base_url,
     )
+
+
+def fetch_active_bulletins(active_at: datetime) -> list[dict[str, Any]]:
+    """Fetch the SLF bulletins in force at one instant (SNOW-999).
+
+    Reads ``{SLF_API_BULLETIN_URL}/{lang}/json?activeAt=…``. Asked for an
+    instant a day ahead, it answers with the evening's tendency bulletins,
+    which the list API never serves. Every bulletin in the response is
+    returned; telling a tendency from a day bulletin is the caller's
+    (``is_slf_tendency``). A cut-off transfer is asked for again, as a list
+    page is.
+
+    Args:
+        active_at: The instant; timezone-aware.
+
+    Returns:
+        The response's bulletins, unwrapped to a flat list.
+
+    Raises:
+        requests.HTTPError: If the API returns a non-2xx status.
+        requests.RequestException: If the request fails.
+        ValueError: If the response body cannot be parsed as JSON.
+
+    """
+    url = f"{conf.text('SLF_API_BULLETIN_URL')}/{LANG}/json"
+    instant = active_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    logger.debug("Fetching SLF bulletins active at %s from %s", instant, url)
+    response = _get_page(url, {"activeAt": instant})
+    response.raise_for_status()
+    return normalise_slf_response(response.json())

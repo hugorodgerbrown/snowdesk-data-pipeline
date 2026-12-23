@@ -54,6 +54,12 @@ The names are grouped by what they are for:
       held — what a dry run counts (SNOW-1538).
       ``lock_source_day_ratings`` locks the day ratings a task recomputes
       (SNOW-1346).
+  SLF's tendency bulletin
+      ``SourceTendency``, its own table, never a ``SourceBulletin``
+      (SNOW-999). ``ingest_slf_tendencies`` fetches and stores the
+      evening's tendencies and counts each of ``TENDENCY_OUTCOMES``;
+      ``store_tendency`` writes one, only when its hash changes;
+      ``read_slf_tendency`` reads its level and hazard text.
   The weather service
       ``SourceLocation``, the reference places the service fetches, and
       ``SourceWeather``, its account of each day (SNOW-1253).
@@ -119,8 +125,8 @@ The names are grouped by what they are for:
       service's place uuid, SNOW-1253), the v2 ``LOCATIONS_FEED``,
       ``PASSES_FEED`` and ``RESORTS_FEED`` (SNOW-1271), the
       ``SKI_NETWORK_FEED`` and ``SKI_TOURS_FEED`` (SNOW-1276), the
-      ``REST_ZONES_FEED`` (SNOW-1263) and
-      ``BULLETINS_FEED``, with their serialisers, and the keyset paging every
+      ``REST_ZONES_FEED`` (SNOW-1263), the ``TENDENCIES_FEED`` (SNOW-999)
+      and ``BULLETINS_FEED``, with their serialisers, and the keyset paging every
       feed shares (``feed_page``, ``parse_feed_since``, ``parse_feed_limit``
       and the ``FEED_*`` constants). The host mounts them behind its own
       authentication.
@@ -134,6 +140,7 @@ from apps.ingest.api.bulletins import (
     serialise_source_bulletin,
 )
 from apps.ingest.api.day_ratings import DAY_RATINGS_FEED, serialise_source_day_rating
+from apps.ingest.api.tendencies import TENDENCIES_FEED, serialise_source_tendency
 from apps.ingest.day_ratings import (
     DAY_RATING_FIELDS,
     day_pairs,
@@ -199,6 +206,7 @@ from apps.ingest.models import (
     SourceRestZone,
     SourceSkiSegment,
     SourceSkiTour,
+    SourceTendency,
     SourceWeather,
     content_hash,
 )
@@ -288,6 +296,7 @@ from apps.ingest.normalise.slf import (
     is_slf_tendency,
     normalise_slf_response,
     parse_dt,
+    read_slf_tendency,
     resolve_issued_at,
     slf_pdf_url,
 )
@@ -379,6 +388,11 @@ from apps.ingest.store import (
     source_caaml,
     store_bulletin,
 )
+from apps.ingest.tendencies import (
+    TENDENCY_OUTCOMES,
+    ingest_slf_tendencies,
+    store_tendency,
+)
 from apps.ingest.weather import (
     FORECAST_DAYS,
     HOURLY_DAYS,
@@ -464,6 +478,8 @@ __all__ = [
     "SLF_DEFAULT_LANG",
     "SLF_PAGE_SIZE",
     "SLUG_TO_CODE",
+    "TENDENCIES_FEED",
+    "TENDENCY_OUTCOMES",
     "WEATHER_COLUMNS",
     "WEATHER_FEED_V2",
     "WEATHER_ICON_BUCKETS_WITH_DAY_NIGHT",
@@ -498,6 +514,7 @@ __all__ = [
     "RestZoneImportError",
     "SourceSkiSegment",
     "SourceSkiTour",
+    "SourceTendency",
     "SourceWeather",
     "SkiArchiveError",
     "SlfConflictingBulletinIdError",
@@ -582,6 +599,10 @@ __all__ = [
     "request_weight",
     "resolve_issued_at",
     "is_slf_tendency",
+    "ingest_slf_tendencies",
+    "read_slf_tendency",
+    "serialise_source_tendency",
+    "store_tendency",
     "serialise_source_bulletin",
     "bulletin_identity",
     "serialise_source_day_rating",

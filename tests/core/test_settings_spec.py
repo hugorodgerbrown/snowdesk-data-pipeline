@@ -388,3 +388,17 @@ class TestStormSettings:
         validator = spec_by_name()["STORM_AREA_POINTS"].validator
         assert validator is not None
         assert (validator(value) is None) is ok
+
+
+class TestSlfBulletinUrlSetting:
+    """SNOW-999: the single-bulletin endpoint the tendency fetch reads."""
+
+    def test_it_is_validated_as_an_absolute_url(self) -> None:
+        """The shipped default passes; a relative path is a problem."""
+        from django.conf import settings as dj_settings
+
+        spec = spec_by_name()["SLF_API_BULLETIN_URL"]
+        assert spec.validator is absolute_url
+        assert spec.validator(dj_settings.SLF_API_BULLETIN_URL) is None
+        assert spec.validator("https://aws.slf.ch/api/bulletin/caaml") is None
+        assert spec.validator("/api/bulletin/caaml") is not None
