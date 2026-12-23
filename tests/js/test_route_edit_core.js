@@ -193,6 +193,65 @@ describe('split', () => {
   });
 });
 
+describe('lift rides (SNOW-1736)', () => {
+  // Four legs of one segment each: up 100, a ride up 300, down 200, up 50.
+  const profile = readProfile(meridian([1000, 1100, 1400, 1200, 1250]));
+  const leg = profile.runs[0][1].d;
+  const up = [{ from_m: leg, to_m: 2 * leg }];
+  const down = [{ from_m: 2 * leg, to_m: 3 * leg }];
+  const total = (parts) => ({
+    ascentM: parts.removing.ascentM + parts.keeping.ascentM,
+    descentM: parts.removing.descentM + parts.keeping.descentM,
+  });
+
+  it('leaves a ride up out of the climb', () => {
+    const climb = core.climbBetween(profile, 0, profile.distanceM, up);
+    expect(climb.ascentM).toBeCloseTo(150);
+    expect(climb.descentM).toBeCloseTo(200);
+  });
+
+  it('leaves a ride down out of the descent', () => {
+    const climb = core.climbBetween(profile, 0, profile.distanceM, down);
+    expect(climb.ascentM).toBeCloseTo(450);
+    expect(climb.descentM).toBeCloseTo(0);
+  });
+
+  it('reads a stretch wholly on a ride as flat, not unknown', () => {
+    expect(core.climbBetween(profile, leg * 1.2, leg * 1.8, up)).toEqual({
+      ascentM: 0,
+      descentM: 0,
+    });
+  });
+
+  it.each([
+    ['before the ride', 1],
+    ['inside the ride', 1.5],
+    ['after the ride', 3],
+  ])('adds up to the climb without the ride, cut %s', (_label, at) => {
+    ['start', 'end'].forEach((side) => {
+      // Four segments, a boundary each leg: `at` legs along is at / 4 of N = 4.
+      const parts = core.split(profile, at, 4, 2000, side, up);
+      const sum = total(parts);
+      expect(sum.ascentM).toBeCloseTo(150);
+      expect(sum.descentM).toBeCloseTo(200);
+    });
+  });
+
+  it('gives neither side any of a ride a cut falls inside', () => {
+    const { removing, keeping } = core.split(profile, 1.5, 4, 2000, 'start', up);
+    expect(removing.ascentM).toBeCloseTo(100);
+    expect(keeping.ascentM).toBeCloseTo(50);
+    expect(keeping.descentM).toBeCloseTo(200);
+  });
+
+  it('ignores a ride with no metres, and splits as before with none', () => {
+    const plain = core.split(profile, 2, 4, 2000, 'start');
+    const ignored = core.split(profile, 2, 4, 2000, 'start', [{ from: 1, to: 2 }]);
+    expect(ignored).toEqual(plain);
+    expect(total(plain).ascentM).toBeCloseTo(450);
+  });
+});
+
 describe('sliceLine', () => {
   const line = meridian([0, 0, 0, 0]);
   const leg = readProfile(line).runs[0][1].d;

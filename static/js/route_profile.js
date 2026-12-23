@@ -69,7 +69,11 @@
  *
  *   read(feature) → {profile, legs, slope, sampleCount, spanM, lifts, stops}
  *                  — what `draw` takes, read off a route Feature whose
- *                    nested properties may arrive JSON-encoded
+ *                    nested properties may arrive JSON-encoded. Each lift
+ *                    ride also carries `from_m`/`to_m` (SNOW-1736): its
+ *                    two stations in metres along the profile's own axis,
+ *                    read off the coordinates at `point_from`/`point_to`,
+ *                    so the edit panel can leave a ride's climb out
  *   readJson(value) → a feature property, parsed when it arrived
  *                    JSON-encoded (null when it will not parse); the rail
  *                    reads its own properties through it (SNOW-1537)
@@ -141,6 +145,54 @@
   }
 
   /**
+   * The metres along a line at each of its coordinates, walked as
+   * elevation_profile_core.js `readProfile` walks it: a coordinate with no
+   * usable lon/lat adds nothing and reads the distance before it.
+   *
+   * @param {Array} coordinates The feature's coordinates.
+   * @returns {Array<number>} One distance per coordinate.
+   */
+  function coordinateMetres(coordinates) {
+    var haversineM = self.pwaElevationProfileCore.haversineM;
+    var out = [];
+    var distance = 0;
+    var previous = null;
+    for (var i = 0; i < coordinates.length; i += 1) {
+      var point = coordinates[i];
+      var usable = Array.isArray(point) && typeof point[0] === 'number'
+        && typeof point[1] === 'number';
+      if (usable) {
+        if (previous) distance += haversineM(previous[0], previous[1], point[0], point[1]);
+        previous = point;
+      }
+      out.push(distance);
+    }
+    return out;
+  }
+
+  /**
+   * Each lift ride with `from_m`/`to_m`, its stations in metres along the
+   * profile (SNOW-1736). A ride whose coordinate indexes do not hold
+   * together is left without them, and so is never left out of a climb.
+   *
+   * @param {Array} lifts `pwaRouteLiftsCore.ranges`' rides.
+   * @param {Array} coordinates The feature's coordinates.
+   * @returns {Array} The rides, copied.
+   */
+  function withMetres(lifts, coordinates) {
+    var metres = coordinateMetres(coordinates);
+    return lifts.map(function (lift) {
+      var first = lift.point_from;
+      var last = lift.point_to;
+      if (!Number.isInteger(first) || !Number.isInteger(last) || first < 0
+        || last >= metres.length || last <= first) {
+        return Object.assign({}, lift);
+      }
+      return Object.assign({}, lift, { from_m: metres[first], to_m: metres[last] });
+    });
+  }
+
+  /**
    * Read what `draw` takes off one route Feature.
    *
    * A route with no legs at all — no elevation, or too short — reads as
@@ -166,6 +218,8 @@
     var profile = self.pwaElevationProfileCore.readProfile(
       Array.isArray(coordinates) ? coordinates : [],
     );
+    // SNOW-1736: each ride in the profile's metres too, for the edit panel.
+    if (lifts.length) lifts = withMetres(lifts, Array.isArray(coordinates) ? coordinates : []);
     var spanM = typeof props.distance_m === 'number' ? props.distance_m : profile.distanceM;
     // SNOW-1537: a recorded route's stops, at metres along the line.
     var summary = readJson(props.timing_summary);

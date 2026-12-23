@@ -31,6 +31,7 @@ import '../../static/js/i18n_strings.js';
 import '../../static/js/route_cursor_core.js';
 import '../../static/js/elevation_profile_core.js';
 import '../../static/js/route_rail_core.js';
+import '../../static/js/route_lifts_core.js';
 import '../../static/js/route_profile.js';
 import '../../static/js/route_edit_core.js';
 
@@ -260,6 +261,25 @@ describe('opening the edit', () => {
     expect(removing.querySelector('[data-route-edit-figure="descent"]').textContent).toBe('0m');
     expect(keeping.querySelector('[data-route-edit-figure="descent"]').textContent).toBe('200m');
     expect(applyButton.textContent).toBe('Remove 0.3 km');
+  });
+});
+
+describe('a lift ride (SNOW-1736)', () => {
+  // The last climb, points 30 to 40, ridden on a chair: 100 m the skier sat.
+  const RIDE = { i: 1, from: 30, to: 39, point_from: 30, point_to: 40, kind: 'chair_lift' };
+
+  it.each([
+    ['an array', [RIDE]],
+    ['a JSON string', JSON.stringify([RIDE])],
+  ])('leaves the ride out of the figures, read as %s', (_label, liftRanges) => {
+    openEdit(null, { lift_ranges: liftRanges });
+
+    const removing = panel.querySelector('[data-route-edit-row="removing"]');
+    const keeping = panel.querySelector('[data-route-edit-row="keeping"]');
+    expect(removing.querySelector('[data-route-edit-figure="ascent"]').textContent).toBe('100m');
+    // Without the ride Keeping would read 100m: the chair's climb is gone.
+    expect(keeping.querySelector('[data-route-edit-figure="ascent"]').textContent).toBe('0m');
+    expect(keeping.querySelector('[data-route-edit-figure="descent"]').textContent).toBe('200m');
   });
 });
 
