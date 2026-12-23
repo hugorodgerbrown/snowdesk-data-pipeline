@@ -61,6 +61,17 @@ closes. `?trip=` and Trips → View on the map still move to the trip's day
 and frame it. SNOW-1579's substitution of the viewer's saved route
 (`saved_route_uuid`) is gone.
 
+**A tap where lines overlap opens the nearest one** (SNOW-1735). A tap
+reaches every line within 8px of it, and where lines run together that is
+several. `pickLine` in `static/js/map_lines_core.js` measures each line's
+screen distance from the tap, the pieces of one line counted once: the
+nearest opens. The open line keeps the tap unless another is more than 4px
+nearer, so a tap on it where others run alongside places its point. Lines
+within 2px of the nearest tie, and the one drawn on top opens: where two
+lie exactly on top of each other, the reader gets the one they see. Pins
+and weather symbols still take a tap first, and a route waiting to sync is
+still passed through.
+
 **Saved → Routes lists every line** under Planned (soonest first), Recorded
 (newest first) and Other, each row led by a sample of its line. A heading
 with nothing under it is left out. A press on a row opens the line's sheet

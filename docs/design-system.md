@@ -2,7 +2,7 @@
 name: design-system
 description: Design handover — editorial and interaction principles, icon vs ellipsis rule, design tokens, the component layer, field guidance
 status: current
-last-reviewed: 2026-12-04
+last-reviewed: 2026-12-23
 ---
 
 
@@ -463,6 +463,14 @@ While an object's sheet is open:
    another object sheet opening puts every object back; a tap on another
    object of the kind moves the selection to it. The camera stays where the
    reader put it; a "…" menu's Zoom to is the way in.
+
+Where lines overlap, "a tap on another object of the kind" means a tap
+clearly nearer it. The selected line keeps a tap unless another line is
+more than 4px nearer, so a tap on it where others run alongside places its
+point rather than moving the selection; with nothing selected the nearest
+line takes the tap, and the one drawn on top breaks a tie
+(`map_lines_core.js` `pickLine`, SNOW-1735;
+[every-line-is-on-the-map](decisions/every-line-is-on-the-map.md)).
 
 Where it holds: saved routes and SAC tours, wildlife rest zones, map pins
 and weather symbols. Pins are one kind (resort dots, saved pins and saved
