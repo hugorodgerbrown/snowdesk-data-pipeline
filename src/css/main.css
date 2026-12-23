@@ -3437,6 +3437,16 @@ a.season-day:focus-visible {
     display: none;
   }
 
+  /* SNOW-1730: on a phone the homepage is the intro alone, with its own
+     Get started into the map, so the bar and the room kept for it go. */
+  body.home-intro-page .app-tabbar {
+    display: none;
+  }
+
+  body.home-intro-page {
+    padding-bottom: 0;
+  }
+
   /* The reverse of `.app-only` (SNOW-1479): what the app does without. A
      Saved tab's title, context line, section label, × and foot add button,
      which its tabs and + roundel replace, and the avatar menu's Trips,

@@ -61,3 +61,16 @@ describe('the intro dots', () => {
     expect(body).toMatch(/height:\s*6px;/);
   });
 });
+
+describe('the installed phone app on the intro homepage', () => {
+  const GATE = '@media (display-mode: standalone) and (max-width: 639.98px) {';
+
+  it('hides the tab bar and its room only inside the app gate', () => {
+    const gate = MAIN_CSS.indexOf(GATE);
+    expect(gate).toBeGreaterThan(-1);
+    const block = MAIN_CSS.slice(gate, MAIN_CSS.indexOf('\n}', gate));
+    expect(block).toMatch(/body\.home-intro-page \.app-tabbar \{\s*display:\s*none;/);
+    expect(block).toMatch(/body\.home-intro-page \{\s*padding-bottom:\s*0;/);
+    expect(MAIN_CSS.split('body.home-intro-page').length - 1).toBe(2);
+  });
+});

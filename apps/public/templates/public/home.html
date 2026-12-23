@@ -49,7 +49,10 @@ parameters never reaches this template — views.home 301s it to /map/.
     {% include "includes/_page_meta.html" with title=page_title description=page_description %}
 {% endblock page_meta %}
 
-{% block body_class %}{{ block.super }}{% if show_3d %} home-3d-backdrop{% endif %}{% endblock body_class %}
+{# home-intro-page: the installed phone app hides its tab bar here, so the #}
+{# phone homepage is the intro alone (SNOW-1730; the gate in main.css).   #}
+{% block body_class %}{{ block.super }} home-intro-page{% if show_3d %}
+        home-3d-backdrop{% endif %}{% endblock body_class %}
 
 {# SNOW-1730: a phone sees the intro alone, with no nav or footer. #}
 {% block nav %}

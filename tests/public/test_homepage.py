@@ -733,6 +733,16 @@ class TestPhoneHomepageIsTheIntro:
         assert "aria-labelledby" not in tag
         assert 'id="map-intro"' not in content
 
+    def test_the_body_marks_the_intro_page_for_the_app_tab_bar(
+        self, client: Client
+    ) -> None:
+        """The body carries the hook main.css hides the installed app's bar by."""
+        content = client.get("/").content.decode()
+        body = re.search(r'<body class="([^"]*)"', content)
+        assert body is not None
+        assert "home-intro-page" in body.group(1).split()
+        assert "home-intro-page" not in client.get("/help/").content.decode()
+
     def test_one_main_holds_the_intro_and_the_long_page(self, client: Client) -> None:
         """A phone has a main landmark: the intro sits in the page's one <main>."""
         content = client.get("/").content.decode()
