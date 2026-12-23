@@ -1793,6 +1793,12 @@
       // static/js/saved_panel.js); a tap there is not a tap outside to
       // close on.
       if (target.closest('[data-app-tab], [data-saved-tabs]')) return;
+      // SNOW-1734: a panel's add button opens the native file picker by a
+      // programmatic click on a hidden file input that sits outside the
+      // sheet (routes.js, #route-upload-input). That click bubbles here;
+      // it is the panel's own doing, not a tap outside, and closing on it
+      // left the upload's card written into a hidden sheet.
+      if (target.matches && target.matches('input[type="file"]')) return;
       close();
     });
 

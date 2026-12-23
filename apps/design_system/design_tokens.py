@@ -55,6 +55,7 @@ from apps.design_system._component_fixtures import (
     BULLETIN_HEADLINE_VARIANTS,
     BUTTON_VARIANTS,
     CALLOUT_VARIANTS,
+    CARD_NAME_FIELD_VARIANTS,
     CARD_VARIANTS,
     CHIP_VARIANTS,
     COLLAPSIBLE_PANEL_VARIANTS,
@@ -3036,6 +3037,21 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="public/partials/_route_add_menu.html",
         variants=ROUTE_ADD_MENU_VARIANTS,
+        panel_layout="two-col",
+    ),
+    FoundationCategory(
+        slug="card-name-field",
+        label="Card name field",
+        description=(
+            'The editable name under an upload\'s "Route saved!" or '
+            '"Trip saved!" title (SNOW-1734): routes.js fills it from the '
+            "answer and saves it on Enter or blur to routes:rename or "
+            "trips:rename. Escape restores the name; an empty or unchanged "
+            "value writes nothing. Never autofocused."
+        ),
+        kind="components",
+        partial="includes/_card_name_field.html",
+        variants=CARD_NAME_FIELD_VARIANTS,
         panel_layout="two-col",
     ),
     FoundationCategory(

@@ -93,13 +93,16 @@ document.body.innerHTML = `
           data-signin-url="/sign-in/"
           data-route-create-url="${CREATE_URL}"
           data-route-list-url="${LIST_URL}"
-          data-route-rename-url-template="/routes/partials/__UUID__/rename/"></button>
+          data-route-rename-url-template="/routes/partials/__UUID__/rename/"
+          data-trip-rename-url-template="/trips/partials/00000000-0000-0000-0000-000000000000/rename/"></button>
   <div id="route-sheet" hidden></div>
   <template id="route-tour-confirmation-template">
     <div>
       <p>Trip saved!</p>
+      <input type="text" data-card-name-input aria-label="Trip name">
       <p data-route-tour-notice>Your file has times.</p>
       <div data-tour-actions-slot></div>
+      <button type="button" data-action="dismiss">Close</button>
     </div>
   </template>
   <template id="route-tour-limit-template">
@@ -111,6 +114,7 @@ document.body.innerHTML = `
   <template id="route-confirmation-template">
     <div>
       <p>Route saved!</p>
+      <input type="text" data-card-name-input aria-label="Route name">
       <p data-route-confirmation-notice hidden></p>
       <button type="button" data-action="dismiss">Close</button>
     </div>
@@ -1782,5 +1786,220 @@ describe("a recorded trip's card actions (SNOW-1568)", () => {
 
     expect(toastText()).toContain('Try again');
     expect(sheet.querySelector('[data-tour-action="add-to"] button').disabled).toBe(false);
+  });
+});
+
+describe('the upload card stays open and names what was made (SNOW-1734)', () => {
+  const ROUTE_UUID = '11111111-2222-3333-4444-555555555555';
+  const TRIP_UUID = '66666666-7777-8888-9999-000000000000';
+  const JOINED_UUID = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+  /** route_create's owned row, with its rename hook and label. */
+  function ownedRow() {
+    return (
+      `<li id="route-${ROUTE_UUID}"><button type="button" data-row-label ` +
+      `data-row-focus="6.1,45.9,6.3,46.1">Haute Route</button>` +
+      `<button type="button" data-row-rename data-route-rename="${ROUTE_UUID}">Rename</button></li>`
+    );
+  }
+
+  /** A trip answer, as trips/partials/_tour_uploaded.html renders it. */
+  function tripAnswer(uuid, name) {
+    return (
+      `<ul data-upload-tour="${uuid}"><li><button type="button" data-row-label>${name}</button>` +
+      '<span data-row-notice>It is a trip on the day you skied.</span></li></ul>' +
+      TOUR_ACTIONS
+    );
+  }
+
+  /**
+   * Point fetch at one answer for the upload, then everything after it at a
+   * 200 the rename reads as accepted.
+   *
+   * @param {string} body The upload's answer.
+   */
+  function answerUploadWith(body) {
+    let first = true;
+    globalThis.fetch = vi.fn(() => {
+      const answer = first ? body : '';
+      first = false;
+      return Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve(answer) });
+    });
+  }
+
+  /** Open Saved › Routes, tap +, which really clicks the input, and pick. */
+  async function uploadThroughThePicker() {
+    btn.click();
+    addCta().click();
+    choose(gpxFile());
+    await settleUpload();
+  }
+
+  /** The card's name field. */
+  function nameField() {
+    return sheet.querySelector('[data-card-name-input]');
+  }
+
+  /** Type into the field and press a key on it. */
+  function typeAndPress(value, key) {
+    const input = nameField();
+    input.value = value;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  }
+
+  /** The rename POSTs, skipping the upload's own. */
+  function renameCalls() {
+    return globalThis.fetch.mock.calls.filter(([url]) => String(url).includes('/rename/'));
+  }
+
+  it('keeps the sheet open on a route card with the name filled in', async () => {
+    answerUploadWith(ownedRow());
+
+    await uploadThroughThePicker();
+
+    expect(sheet.hidden).toBe(false);
+    expect(sheet.textContent).toContain('Route saved!');
+    expect(nameField().value).toBe('Haute Route');
+    expect(nameField().hidden).toBe(false);
+  });
+
+  it('keeps the sheet open on a trip card with the name filled in and a Close', async () => {
+    answerUploadWith(tripAnswer(TRIP_UUID, 'Verbier · Sat 28 Nov'));
+
+    await uploadThroughThePicker();
+
+    expect(sheet.hidden).toBe(false);
+    expect(sheet.textContent).toContain('Trip saved!');
+    expect(nameField().value).toBe('Verbier · Sat 28 Nov');
+    expect(sheet.querySelector('[data-action="dismiss"]')).not.toBeNull();
+  });
+
+  it('leaves Saved open on the routes list when the picker is cancelled', () => {
+    btn.click();
+    addCta().click();
+    uploadInput.dispatchEvent(new Event('cancel', { bubbles: true }));
+
+    expect(sheet.hidden).toBe(false);
+    expect(sheet.querySelector('[data-routes-rows]')).not.toBeNull();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("posts a changed route name to the route's rename URL and announces it", async () => {
+    answerUploadWith(ownedRow());
+    await uploadThroughThePicker();
+    const changed = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', changed);
+
+    typeAndPress('Vallée Blanche', 'Enter');
+    await settleUpload();
+    document.removeEventListener('snowdesk:routes-changed', changed);
+
+    const [[url, init]] = renameCalls();
+    expect(url).toBe(`/routes/partials/${ROUTE_UUID}/rename/`);
+    expect(init.body).toBe('name=Vall%C3%A9e+Blanche');
+    expect(init.keepalive).toBe(true);
+    expect(changed).toHaveBeenCalledOnce();
+    expect(sheet.hidden).toBe(false);
+  });
+
+  it("posts a changed trip name on blur to the trip's rename URL and announces it", async () => {
+    answerUploadWith(tripAnswer(TRIP_UUID, 'Verbier · Sat 28 Nov'));
+    await uploadThroughThePicker();
+    const tripsChanged = vi.fn();
+    document.addEventListener('snowdesk:trips-changed', tripsChanged);
+
+    nameField().value = 'Mont Fort loop';
+    nameField().dispatchEvent(new FocusEvent('blur'));
+    await settleUpload();
+    document.removeEventListener('snowdesk:trips-changed', tripsChanged);
+
+    const [[url, init]] = renameCalls();
+    expect(url).toBe(`/trips/partials/${TRIP_UUID}/rename/`);
+    expect(init.body).toBe('name=Mont+Fort+loop');
+    expect(tripsChanged).toHaveBeenCalledOnce();
+  });
+
+  it('writes nothing for an unchanged or empty name, and restores the empty one', async () => {
+    answerUploadWith(ownedRow());
+    await uploadThroughThePicker();
+
+    typeAndPress('Haute Route', 'Enter');
+    typeAndPress('   ', 'Enter');
+    await settleUpload();
+
+    expect(renameCalls()).toHaveLength(0);
+    expect(nameField().value).toBe('Haute Route');
+  });
+
+  it('restores the name on Escape and keeps the sheet open', async () => {
+    answerUploadWith(ownedRow());
+    await uploadThroughThePicker();
+
+    typeAndPress('Something else', 'Escape');
+    nameField().dispatchEvent(new FocusEvent('blur'));
+    await settleUpload();
+
+    expect(nameField().value).toBe('Haute Route');
+    expect(sheet.hidden).toBe(false);
+    expect(renameCalls()).toHaveLength(0);
+  });
+
+  it('toasts a refused save and puts the old name back', async () => {
+    answerUploadWith(ownedRow());
+    await uploadThroughThePicker();
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 400 }));
+
+    typeAndPress('Vallée Blanche', 'Enter');
+    await settleUpload();
+
+    expect(toastText()).toContain("couldn't be saved");
+    expect(nameField().value).toBe('Haute Route');
+  });
+
+  it('holds a second save until the first settles, then sends the latest name', async () => {
+    answerUploadWith(ownedRow());
+    await uploadThroughThePicker();
+    let release;
+    globalThis.fetch = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({ ok: true, status: 200, text: () => Promise.resolve('') });
+        }),
+    );
+
+    typeAndPress('First name', 'Enter');
+    typeAndPress('Second name', 'Enter');
+    typeAndPress('Final name', 'Enter');
+    expect(renameCalls()).toHaveLength(1);
+
+    release();
+    await settleUpload();
+    release();
+    await settleUpload();
+
+    const bodies = renameCalls().map(([, init]) => init.body);
+    expect(bodies).toEqual(['name=First+name', 'name=Final+name']);
+    expect(nameField().value).toBe('Final name');
+  });
+
+  it("names the joined trip after Add to, and renames that trip", async () => {
+    answerUploadWith(tripAnswer(TRIP_UUID, 'Verbier · Sat 28 Nov'));
+    await uploadThroughThePicker();
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(tripAnswer(JOINED_UUID, 'Mont Fort')),
+      }),
+    );
+
+    submitAction('add-to');
+    await settleUpload();
+    expect(nameField().value).toBe('Mont Fort');
+
+    typeAndPress('Mont Fort traverse', 'Enter');
+    await settleUpload();
+    const [[url]] = renameCalls();
+    expect(url).toBe(`/trips/partials/${JOINED_UUID}/rename/`);
   });
 });

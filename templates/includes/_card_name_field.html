@@ -1,0 +1,33 @@
+{% load i18n %}
+{% comment %}
+templates/includes/_card_name_field.html — the editable name under a
+confirmation card's "…saved!" title (SNOW-1734).
+
+The upload's two cards in public/partials/_routes_surface.html, "Route
+saved!" and "Trip saved!", carry one each, so the user can name what they
+just made without finding it in the list. The field is empty here:
+static/js/routes.js fills it from routes:create's answer (the row's label)
+and keeps the new route's or trip's uuid beside it, then commits the name
+on Enter or blur through window.pwaRowRenameCommit.commit to routes:rename
+or trips:rename. Escape puts the old name back; an empty or unchanged
+value writes nothing.
+
+Not autofocused, on purpose: on a phone a focused field raises the
+keyboard over the card the user has only just been shown.
+
+Context:
+  label — str, optional: the field's accessible name. Defaults to "Name".
+  value — str, optional: a starting value, for the component library;
+          on the map routes.js sets it.
+{% endcomment %}
+{% trans "Name" as default_label %}
+<input
+    type="text"
+    data-card-name-input
+    data-testid="card-name-input"
+    value="{{ value|default:'' }}"
+    maxlength="100"
+    autocomplete="off"
+    aria-label="{% firstof label default_label %}"
+    class="w-full max-w-xs rounded-sm border border-border bg-card px-3 py-2 text-center text-base font-medium text-text-1 focus:border-accent focus:outline-none"
+>

@@ -282,6 +282,24 @@ describe('attach — click-outside', () => {
     expect(sheet.hasAttribute('hidden')).toBe(false);
   });
 
+  it('stays open for a click on a file input outside it (SNOW-1734)', () => {
+    // routes.js opens the native picker with a programmatic click on a
+    // hidden file input outside the sheet; that click bubbles here and
+    // must not close the sheet the upload's card will be written into.
+    const { sheet, controller } = attachSheet();
+    document.getElementById('outside').innerHTML = `
+      <form hidden><input id="file-input" type="file"></form>
+      <input id="text-input" type="text">`;
+    controller.open();
+
+    document.getElementById('file-input').click();
+    expect(sheet.hasAttribute('hidden')).toBe(false);
+
+    // Any other control outside still closes it.
+    clickOn('text-input');
+    expect(sheet.hasAttribute('hidden')).toBe(true);
+  });
+
   /** Put the four Saved roundels on the page. */
   function savedRoundels() {
     document.getElementById('outside').innerHTML = `
