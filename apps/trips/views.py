@@ -133,7 +133,7 @@ from apps.routes.services.gpx_export import build_gpx, gpx_filename
 from apps.routes.services.lift_kinds import needs_lift_kinds
 from apps.routes.services.pending_uploads import NoPendingUpload
 from apps.routes.services.routes import RouteLimitReached
-from apps.routes.services.track_render import current_render
+from apps.routes.services.track_render import current_render, is_current
 from apps.trips.forms import TripForm
 from apps.trips.models import Trip, TripQuerySet
 from apps.trips.services import meeting_place
@@ -2314,6 +2314,10 @@ def trip_route_geojson(request: HttpRequest, uuid: UUID) -> JsonResponse:
 # SNOW-1731: what ``trip_lines_geojson`` reads off each trip. The stored
 # render carries the line and its lift rides, so nothing else is loaded.
 _LINE_FIELDS = ("uuid", "started_at", "track_render")
+# What ``render_of`` builds a missing or stale render from. Read in one
+# further query, for those trips alone, so a stale row costs no query of
+# its own (a deferred field read is one query per row).
+_RENDER_SOURCE_FIELDS = ("points", "slope_samples", "ascent_m", "descent_m", "timing")
 
 
 def _multi_line(stretches: list[list[list[float | None]]]) -> dict[str, Any]:
@@ -2385,6 +2389,34 @@ def _trip_line_features(trip: Trip) -> list[dict[str, Any]]:
     return features
 
 
+def _with_render_sources(trips: list[Trip]) -> list[Trip]:
+    """Return ``trips`` with each stale one re-read with its track loaded.
+
+    ``current_render`` rebuilds a missing or stale render from the trip's
+    track, which ``_LINE_FIELDS`` defers; read lazily, that is a query per
+    field per trip. Those trips are read again together instead, with
+    ``_RENDER_SOURCE_FIELDS``, in one query, and none when every render is
+    current.
+
+    Args:
+        trips: The reader's trips, with ``_LINE_FIELDS`` loaded.
+
+    Returns:
+        The same trips in the same order, the stale ones replaced.
+
+    """
+    stale = [trip.pk for trip in trips if not is_current(trip.track_render)]
+    if not stale:
+        return trips
+    reread = {
+        trip.pk: trip
+        for trip in Trip.objects.filter(pk__in=stale).only(
+            *_LINE_FIELDS, *_RENDER_SOURCE_FIELDS
+        )
+    }
+    return [reread.get(trip.pk, trip) for trip in trips]
+
+
 @require_GET
 def trip_lines_geojson(request: HttpRequest) -> JsonResponse:
     """Serve every line the reader's trips have, for the map at rest (SNOW-1731).
@@ -2397,7 +2429,9 @@ def trip_lines_geojson(request: HttpRequest) -> JsonResponse:
     sheet reads.
 
     One query, with ``.only()``: the stored render is the whole of what
-    each line needs.
+    each line needs. A trip whose render is missing or stale is read once
+    more, with what ``current_render`` builds one from, in one further
+    query for all of them (``_with_render_sources``).
 
     ``private, no-store``, as the routes feed is: the payload is one
     account's own days. It names its viewer (``attest_principal``), as
@@ -2418,8 +2452,11 @@ def trip_lines_geojson(request: HttpRequest) -> JsonResponse:
     if not request.user.is_authenticated:
         return JsonResponse({"error": "authentication_required"}, status=403)
 
+    trips = _with_render_sources(
+        list(Trip.objects.for_user(request.user).only(*_LINE_FIELDS))
+    )
     features: list[dict[str, Any]] = []
-    for trip in Trip.objects.for_user(request.user).only(*_LINE_FIELDS):
+    for trip in trips:
         features.extend(_trip_line_features(trip))
     response = JsonResponse({"type": "FeatureCollection", "features": features})
     response["Cache-Control"] = "private, no-store"

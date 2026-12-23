@@ -6,7 +6,7 @@ organised or joined, as its line at rest. Recorded when the trip has
 ``started_at``; Planned otherwise, a past trip with only notes included. A
 recorded line is cut at its lift rides into a ``line`` and a ``lift``
 Feature. 403 signed out, ``private, no-store``, and one query for the
-trips however many there are.
+trips however many there are, plus one for every trip whose render is stale.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.accounts.identity import PRINCIPAL_RESPONSE_HEADER
+from apps.trips.models import Trip
 from tests.factories import (
     AccountFactory,
     TripFactory,
@@ -163,6 +164,30 @@ class TestTripLinesGeojson:
 
         TripFactory.create(created_by=user)
         TripFactory.create(created_by=user, tour=True)
+        with CaptureQueriesContext(connection) as three:
+            features = _features(client)
+
+        assert len(features) == 3
+        assert len(three) == len(one)
+
+    def test_stale_renders_are_rebuilt_without_a_query_each(
+        self, client: Client
+    ) -> None:
+        """A stale render is rebuilt from the track, read in one more query."""
+        user = UserFactory.create()
+        first = TripFactory.create(created_by=user)
+        expected = _render(first)["geometry"]
+        Trip.objects.filter(pk=first.pk).update(track_render=None)
+        client.force_login(user)
+        client.get(reverse(URL))
+        with CaptureQueriesContext(connection) as one:
+            features = _features(client)
+
+        assert _of(features, first)[0]["geometry"]["coordinates"] == [expected]
+
+        for _ in range(2):
+            trip = TripFactory.create(created_by=user)
+            Trip.objects.filter(pk=trip.pk).update(track_render=None)
         with CaptureQueriesContext(connection) as three:
             features = _features(client)
 
