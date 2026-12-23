@@ -1,7 +1,7 @@
 """
 apps/ingest/admin.py — Django admin registration for the ingest app.
 
-Every registration is a read-only windows: nothing can be added, edited
+Every registration is a read-only window: nothing can be added, edited
 or deleted here.
 
 * ``SourceBulletinAdmin`` — a ``SourceBulletin`` is what a provider

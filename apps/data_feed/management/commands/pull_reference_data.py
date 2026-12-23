@@ -673,7 +673,7 @@ class Command(RegisteredCommand):
 
         The service serves some feeds from its ingest tables (``Source*``);
         a pull writes the destination models, so those are counted
-        (HELD_HERE, Codex on PR 2015). The storm grid and the fronts are
+        (HELD_HERE, Codex on PR 2015). The storm grid, the fronts and the tendencies are
         served from the models a pull writes, so their ``FEEDS_V2``
         queryset is counted. The window is the feed's day field.
 
