@@ -1190,6 +1190,8 @@ def _stored_render(o: Any) -> dict[str, Any]:
         lifts=ride_ranges_m(o.points, timing.get("lifts"))
         if isinstance(timing, dict)
         else None,
+        # SNOW-1732: a kept line's gaps, drawn stretch by stretch.
+        breaks=getattr(o, "breaks", None),
     )
 
 
@@ -1199,7 +1201,23 @@ def _edited_original(o: Any) -> dict[str, Any]:
     SNOW-1536. The row's own points with one more ahead of them, about
     1.3 km down the valley: the stretch the owner cut off. ``kept`` is the
     row's own points along that original, as ``edits.snapshot`` and a cut
-    would have written them.
+    would have written them: version 2's list of windows (SNOW-1732),
+    holding one.
+    """
+    original = _edited_original_v1(o)
+    return {
+        **original,
+        "v": 2,
+        "breaks": [],
+        "kept": [original["kept"]],
+    }
+
+
+def _edited_original_v1(o: Any) -> dict[str, Any]:
+    """``_edited_original`` as version 1 wrote it, before SNOW-1732.
+
+    ``kept`` is one ``[from_m, to_m]`` pair and there is no ``breaks``: a
+    row edited before kept lines could have gaps, which is still read.
     """
     points = [[7.39, 46.09, 1450.0], *o.points]
     length_m = line_length_m(points)
@@ -1309,6 +1327,8 @@ class RouteFactory(factory.django.DjangoModelFactory[Route]):
         )
 
         edited = factory.Trait(original=factory.LazyAttribute(_edited_original))
+        # SNOW-1732: a route edited before kept windows were a list.
+        edited_v1 = factory.Trait(original=factory.LazyAttribute(_edited_original_v1))
 
         # SNOW-1568: a route saved from a recorded trip by Save to my routes
         # (retired by SNOW-1738) — linked to the owner's own tour, with no

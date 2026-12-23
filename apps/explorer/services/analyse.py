@@ -445,6 +445,7 @@ def analyse_recording(
     bounds: list[float],
     distance_m: float,
     min_leg_height_m: float | None = None,
+    breaks: list[int] | None = None,
 ) -> Analysis:
     """Analyse a track already parsed and drawn, writing nothing (SNOW-1571).
 
@@ -463,19 +464,22 @@ def analyse_recording(
         bounds: Its ``[min_lon, min_lat, max_lon, max_lat]``.
         distance_m: The full-resolution track's length.
         min_leg_height_m: As ``analyse_gpx``'s.
+        breaks: A kept line's gaps (SNOW-1732), or None: its time and its
+            rows are worked stretch by stretch.
 
     Returns:
         The analysis.
 
     """
     outside = outside_supported_area(bounds)
-    summary = timing_summary(points, timing)
+    summary = timing_summary(points, timing, breaks)
     cut = day_breakdown(
         points,
         render,
         samples=slope_samples,
         timing=timing,
         summary=summary,
+        breaks=breaks,
     )
     rows = _numbered(
         [

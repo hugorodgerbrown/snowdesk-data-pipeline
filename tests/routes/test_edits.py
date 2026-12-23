@@ -67,9 +67,11 @@ import pytest
 from django.test import Client
 
 from apps.routes.models import Route
+from apps.routes.services import slope_segments
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.edits import (
     MIN_KEPT_M,
+    ORIGINAL_VERSION,
     RouteEditError,
     edit_recording,
     edit_route,
@@ -140,10 +142,7 @@ def _canonical_route() -> Route:
 def _assert_restored(route: Route) -> None:
     """Assert ``route`` is its whole original again, the original kept."""
     assert route.original is not None
-    assert route.original["kept"] == [
-        0.0,
-        pytest.approx(route.original["length_m"]),
-    ]
+    assert route.original["kept"] == [[0.0, pytest.approx(route.original["length_m"])]]
     assert not is_trimmed(route)
 
 
@@ -163,7 +162,7 @@ class TestFirstEdit:
         assert result.previous_kept == [0.0, pytest.approx(length)]
         assert route.original is not None
         assert route.original["points"] == before
-        assert route.original["kept"] == [pytest.approx(300.0), pytest.approx(length)]
+        assert route.original["kept"] == [[pytest.approx(300.0), pytest.approx(length)]]
         assert route.original["distance_m"] == 1200.0
         assert route.original["started_at"] == "2026-03-13T09:00:00+00:00"
         assert route.original["crossed_regions"] == ["CH-1111"]
@@ -191,7 +190,7 @@ class TestFirstEdit:
 
         route.refresh_from_db()
         assert route.original is not None
-        assert route.original["kept"] == [0.0, pytest.approx(500.0)]
+        assert route.original["kept"] == [[0.0, pytest.approx(500.0)]]
         assert route.points[0] == before[0]
         assert line_length_m(route.points) == pytest.approx(500.0, abs=0.1)
 
@@ -656,7 +655,7 @@ class TestRestore:
         route.refresh_from_db()
         assert route.original is not None
         assert route.original["points"] == original_points
-        assert route.original["kept"] == [0.0, pytest.approx(500.0)]
+        assert route.original["kept"] == [[0.0, pytest.approx(500.0)]]
         assert is_trimmed(route)
         assert route.points[0] == original_points[0]
 
@@ -1006,3 +1005,264 @@ class TestTourParity:
         assert tour.date == date(2026, 3, 14)
         assert tour.date == local_start.date()
         assert tour.start_time == local_start.time().replace(microsecond=0)
+
+
+class TestKeptWindows:
+    """SNOW-1732: an edit that keeps several windows, a gap between each."""
+
+    def _leg(self) -> float:
+        """Return one meridian leg's length, metres."""
+        return line_length_m(_meridian(2))
+
+    def test_a_window_list_keeps_a_line_with_a_gap(self) -> None:
+        """One points array, ``breaks`` at the second window; no gap metres."""
+        route = _route()
+        leg = self._leg()
+        length = line_length_m(route.points)
+        windows = [[0.0, 2 * leg], [5 * leg, length]]
+
+        with patch(_ENQUEUE) as enqueue:
+            result = edit_route(route.user, route.uuid, kept=windows)
+
+        route.refresh_from_db()
+        assert route.breaks == [3]
+        assert route.original is not None
+        assert route.original["v"] == ORIGINAL_VERSION == 2
+        assert route.original["kept"] == [
+            [0.0, pytest.approx(2 * leg)],
+            [pytest.approx(5 * leg), pytest.approx(length)],
+        ]
+        assert route.points == _meridian()[:3] + _meridian()[5:]
+        # A gap adds no length, no climb and no share of the distance.
+        kept_m = 2 * leg + (length - 5 * leg)
+        assert line_length_m(route.points, route.breaks) == pytest.approx(kept_m)
+        assert route.distance_m == pytest.approx(1200.0 * kept_m / length)
+        assert route.ascent_m == pytest.approx(20.0 + 50.0)
+        assert is_trimmed(route)
+        assert route.track_render["breaks"] == [3]
+        assert result.previous_kept == [0.0, pytest.approx(length)]
+        enqueue.assert_called_once()
+
+    def test_undo_sends_the_windows_back(self) -> None:
+        """An edit from several windows answers them all for Undo."""
+        route = _route()
+        leg = self._leg()
+        windows = [[0.0, 2 * leg], [5 * leg, 8 * leg]]
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, kept=windows)
+            undo = edit_route(route.user, route.uuid, side="end", cut_m=leg)
+
+        assert undo.previous_kept == [
+            [0.0, pytest.approx(2 * leg)],
+            [pytest.approx(5 * leg), pytest.approx(8 * leg)],
+        ]
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, kept=undo.previous_kept)
+        route.refresh_from_db()
+        assert route.breaks == [3]
+
+    def test_edit_route_after_a_choice_trims_the_kept_line(self) -> None:
+        """A cut in kept metres: the first window goes, the second is cut."""
+        route = _route()
+        leg = self._leg()
+        with patch(_ENQUEUE):
+            edit_route(
+                route.user, route.uuid, kept=[[0.0, 2 * leg], [5 * leg, 9 * leg]]
+            )
+            edit_route(route.user, route.uuid, side="start", cut_m=3 * leg)
+
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["kept"] == [
+            [pytest.approx(6 * leg), pytest.approx(9 * leg)]
+        ]
+        assert route.breaks == []
+        assert kept_window(route) == [pytest.approx(6 * leg), pytest.approx(9 * leg)]
+
+    def test_restore_brings_back_the_whole_line(self) -> None:
+        """No breaks, the original's points, kept as one whole window."""
+        route = _route()
+        before = [list(point) for point in route.points]
+        leg = self._leg()
+        with patch(_ENQUEUE):
+            edit_route(
+                route.user, route.uuid, kept=[[0.0, 2 * leg], [5 * leg, 8 * leg]]
+            )
+            result = restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert route.breaks == []
+        assert route.points == before
+        assert "breaks" not in route.track_render
+        _assert_restored(route)
+        assert len(result.previous_kept) == 2
+
+    def test_a_timed_line_leaves_the_gaps_time_out(self) -> None:
+        """Times keep their clock; the timing record and duration skip the gap."""
+        route = _timed_route()
+        leg = self._leg()
+        with patch(_ENQUEUE):
+            edit_route(
+                route.user, route.uuid, kept=[[0.0, 2 * leg], [5 * leg, 8 * leg]]
+            )
+
+        route.refresh_from_db()
+        assert [point[3] for point in route.points] == [0, 60, 120, 300, 360, 420, 480]
+        assert route.started_at == datetime(2026, 3, 13, 9, 0, tzinfo=UTC)
+        assert route.finished_at == datetime(2026, 3, 13, 9, 8, tzinfo=UTC)
+        # 120 s and 180 s kept; the three minutes between them are not.
+        assert route.duration == timedelta(seconds=300)
+        assert route.timing is not None
+        assert route.timing["pauses"] == []
+        assert route.timing["gaps"] == [[300, 420]]
+
+    def test_a_tours_duration_is_the_windows_sum(self) -> None:
+        """A Trip stores its duration: the kept windows, not the span."""
+        tour = _tour_like(_timed_route())
+        leg = self._leg()
+        edit_recording(
+            Trip,
+            tour.pk,
+            enqueue_walk=lambda _: None,
+            kept=[[0.0, 2 * leg], [5 * leg, 8 * leg]],
+        )
+        tour.refresh_from_db()
+        assert tour.breaks == [3]
+        assert tour.duration == timedelta(seconds=300)
+
+    @pytest.mark.parametrize(
+        "kept",
+        [
+            [[0.0, 300.0], [200.0, 500.0]],
+            [[0.0, 300.0], [400.0, 400.0]],
+            [[0.0, 300.0], "x"],
+            [[0.0, 300.0], [400.0, 99999.0]],
+        ],
+    )
+    def test_a_bad_window_list_is_refused(self, kept: Any) -> None:
+        """Overlapping, empty, malformed or off-the-line windows."""
+        route = _route()
+        with pytest.raises(RouteEditError), patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, kept=kept)
+
+    def test_the_interim_drawing_cuts_the_originals_terrain(self) -> None:
+        """With heights, each window is cut from the original's terrain."""
+        route = _canonical_route()
+        length = line_length_m(route.points)
+        with patch(_ENQUEUE):
+            edit_route(
+                route.user,
+                route.uuid,
+                kept=[[0.0, length / 3], [length / 2, length]],
+            )
+        route.refresh_from_db()
+        render = route.track_render
+        assert render["breaks"]
+        assert "slope" not in render
+        assert render["ascent_m"] is not None
+
+
+class TestVersionOneOriginal:
+    """SNOW-1732: an original written before kept windows were a list."""
+
+    def test_it_is_read_and_edited_again(self) -> None:
+        """Its single pair is one window; the next edit writes version 2."""
+        route = RouteFactory.create(edited_v1=True)
+        assert route.original is not None
+        (start, end) = route.original["kept"]
+        assert kept_window(route) == [start, end]
+        assert is_trimmed(route)
+
+        with patch(_ENQUEUE):
+            result = edit_route(route.user, route.uuid, side="end", cut_m=500.0)
+
+        route.refresh_from_db()
+        assert result.previous_kept == [start, end]
+        assert route.original["v"] == 2
+        assert route.original["kept"] == [[start, pytest.approx(start + 500.0)]]
+
+    def test_restore_reads_it(self) -> None:
+        """A Restore of a version-1 original is the whole line."""
+        route = RouteFactory.create(edited_v1=True)
+        with patch(_ENQUEUE):
+            restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+        _assert_restored(route)
+
+
+class TestLateTerrainWalk:
+    """SNOW-1732: an edit made before the first walk still gets its terrain."""
+
+    def test_a_walk_of_the_originals_points_fills_it(self) -> None:
+        """Restored before the walk lands: the walk fills both."""
+        route = _route()
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+            restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["slope_samples"] is None
+        record = {
+            "points": [[7.0, 46.0], [7.0, 46.01]],
+            "segments": [{}],
+            "heights": [1.0, 2.0],
+        }
+
+        with patch.object(slope_segments, "build_slope_samples", return_value=record):
+            assert slope_segments._walk_and_store(route) == "sampled"
+
+        route.refresh_from_db()
+        assert route.original["slope_samples"] == record
+
+    def test_a_walk_of_a_cut_leaves_the_original(self) -> None:
+        """The cut's points are not the original's: nothing is copied."""
+        route = _route()
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, side="start", cut_m=300.0)
+        route.refresh_from_db()
+        record = {
+            "points": [[7.0, 46.0], [7.0, 46.01]],
+            "segments": [{}],
+            "heights": [1.0, 2.0],
+        }
+        with patch.object(slope_segments, "build_slope_samples", return_value=record):
+            slope_segments._walk_and_store(route)
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["slope_samples"] is None
+
+
+class TestCopiesOfAKeptLine:
+    """SNOW-1732: Plan again and a claimed share keep the gaps."""
+
+    def _gapped(self) -> Route:
+        """Return a route edited to two windows."""
+        route = _route()
+        leg = line_length_m(_meridian(2))
+        with patch(_ENQUEUE):
+            edit_route(
+                route.user, route.uuid, kept=[[0.0, 2 * leg], [5 * leg, 8 * leg]]
+            )
+        route.refresh_from_db()
+        return route
+
+    def test_a_trip_planned_from_it_keeps_its_breaks(self) -> None:
+        """The snapshot carries ``breaks``; its render is drawn in stretches."""
+        route = self._gapped()
+        trip = create_trip(
+            route.user,
+            route_uuid=route.uuid,
+            date=date(2026, 3, 20),
+            start_time=datetime(2026, 3, 20, 8, 0).time(),
+        )
+        assert trip.breaks == route.breaks
+        assert trip.track_render["breaks"] == route.track_render["breaks"]
+
+    def test_a_claimed_share_keeps_its_breaks(self) -> None:
+        """The claimer's copy is the same line, gaps and all."""
+        route = self._gapped()
+        share = create_route_share(route.user, route.uuid)
+        claimer = UserFactory.create()
+        copy = claim_route_share(claimer, share.token)
+        assert copy.breaks == route.breaks
+        assert copy.track_render["breaks"] == [3]

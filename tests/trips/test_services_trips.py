@@ -85,6 +85,7 @@ from django.utils import timezone
 
 from apps.locations.models import Location
 from apps.routes.models import Route
+from apps.routes.services.edits import edit_recording
 from apps.routes.services.gpx import ParsedRoute, parse_gpx
 from apps.routes.services.track_render import (
     copied_timing,
@@ -1336,7 +1337,9 @@ class TestReplaceTripLine:
         assert trip.started_at is None
         assert trip.finished_at is None
         assert trip.duration is None
-        assert trip.gpx_element == ""
+        # SNOW-1732: the line still came from a file.
+        assert trip.gpx_element == "TRK"
+        assert trip.breaks == []
         assert trip.original is None
         assert trip.distance_m == parsed.distance_m
         # SNOW-1569: the times were all that held it, so it is a plan again.
@@ -1420,6 +1423,24 @@ class TestAttachRecording:
         assert trip.has_happened
         assert trip.original is None
         assert not Trip.objects.filter(pk=source.pk).exists()
+
+    def test_an_edited_recording_keeps_its_original_and_breaks(self) -> None:
+        """SNOW-1732: Add to keeps what the organiser edited, gaps and all."""
+        plan, source = self._pair()
+        edit_recording(
+            Trip,
+            source.pk,
+            enqueue_walk=lambda _: None,
+            kept=[[0.0, 800.0], [1500.0, 2500.0]],
+        )
+        source.refresh_from_db()
+        assert source.breaks == [2]
+
+        trip = attach_recording(plan.created_by, source, plan)
+
+        assert trip.breaks == source.breaks
+        assert trip.original == source.original
+        assert trip.track_render["breaks"] == source.track_render["breaks"]
 
     def test_a_non_organiser_is_refused(self) -> None:
         """Both trips must be the caller's."""

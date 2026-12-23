@@ -251,6 +251,8 @@ def save_parsed_route(
             name=parsed.name[:_NAME_MAX_LENGTH],
             source_filename=source_filename[:_FILENAME_MAX_LENGTH],
             points=parsed.points,
+            # SNOW-1732: a copy of a kept line keeps its gaps.
+            breaks=list(parsed.breaks),
             crossed_regions=crossed,
             distance_m=parsed.distance_m,
             ascent_m=parsed.ascent_m,
@@ -273,7 +275,8 @@ def save_parsed_route(
                 ascent_m=parsed.ascent_m,
                 descent_m=parsed.descent_m,
                 # SNOW-994: the rides, placed on the timed points.
-                lifts=lift_ranges_of(parsed.points, parsed.timing),
+                lifts=lift_ranges_of(parsed.points, parsed.timing, parsed.breaks),
+                breaks=parsed.breaks,
             ),
         )
 

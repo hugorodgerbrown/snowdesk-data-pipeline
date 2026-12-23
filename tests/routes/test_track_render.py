@@ -17,6 +17,7 @@ import json
 import logging
 import math
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -33,7 +34,10 @@ from apps.routes.services.track_render import (
     cleared_terrain,
     copied_timing,
     current_render,
+    fill_original_terrain,
     interim_render,
+    interim_windows_render,
+    kept_duration,
     lift_ranges_of,
     render_of,
     stamped_fields,
@@ -767,3 +771,88 @@ class TestCopiedTiming:
         copy.refresh_from_db()
         assert copy.climb.ascent_m == pytest.approx(150.0, abs=0.5)
         assert len(_stored(copy)["lift_ranges"]) == 1
+
+
+class TestAKeptLineWithGaps:
+    """SNOW-1732: the Django half of a line with gaps."""
+
+    # Two timed stretches an hour apart, four minutes each.
+    POINTS: list[list[Any]] = [
+        *([7.0, 46.0 + 0.001 * index, 2000.0, 60 * index] for index in range(5)),
+        *([7.1, 46.0 + 0.001 * index, 3000.0, 3600 + 60 * index] for index in range(5)),
+    ]
+
+    def test_rides_are_placed_stretch_by_stretch(self) -> None:
+        """A ride on the second stretch is in kept metres, the gap adding none."""
+        timing = {"lifts": [[3660, 3780, "gondola"]]}
+        (ride,) = lift_ranges_of(self.POINTS, timing, [5])
+        first_m = metres_at(
+            [0, 60, 120, 180, 240], cumulative_distances(self.POINTS[:5]), 240
+        )
+        assert ride["from_m"] == pytest.approx(first_m + 111.2, abs=1.0)
+        assert ride["to_m"] == pytest.approx(first_m + 333.6, abs=1.0)
+        assert lift_ranges_of(self.POINTS, {"lifts": []}, [5]) == []
+
+    def test_kept_duration_is_the_windows_sum(self) -> None:
+        """Eight minutes, not the hour between."""
+        assert kept_duration(self.POINTS, [5]).total_seconds() == 480
+        assert kept_duration([point[:3] for point in self.POINTS], [5]) is None
+
+    def test_a_route_reads_its_gaps(self) -> None:
+        """``duration`` and ``climb`` leave the gap out."""
+        route = RouteFactory.create(
+            points=self.POINTS,
+            breaks=[5],
+            started_at=datetime(2026, 3, 13, 9, 0, tzinfo=UTC),
+            finished_at=datetime(2026, 3, 13, 10, 4, tzinfo=UTC),
+            track_render=None,
+        )
+        assert route.duration is not None
+        assert route.duration.total_seconds() == 480
+        assert route.climb == (route.ascent_m, route.descent_m)
+
+    def test_stamped_fields_draw_the_gaps(self) -> None:
+        """A copy's render is built with its breaks."""
+        fields = stamped_fields(
+            {"points": self.POINTS, "breaks": [5], "ascent_m": 0.0, "descent_m": 0.0}
+        )
+        assert fields["track_render"]["breaks"] == [5]
+
+    def test_copied_timing_places_the_rides_in_kept_metres(self) -> None:
+        """A plan's rides are on the same kept line as the source's."""
+        timing = {"lifts": [[3660, 3780, "gondola"]]}
+        copied = copied_timing(self.POINTS, timing, [5])
+        assert copied is not None
+        assert copied["lift_ranges"][0]["from_m"] > 400
+
+    def test_interim_windows_render_has_breaks(self) -> None:
+        """Several windows of a terrain geometry, one line with gaps."""
+        geometry = [[7.0, 46.0 + 0.001 * index, 2000.0 + index] for index in range(10)]
+        render = interim_windows_render(geometry, [[0.0, 300.0], [600.0, 900.0]])
+        assert render["breaks"]
+        assert render["ascent_m"] == pytest.approx(5.4, abs=0.2)
+        whole = interim_windows_render(geometry, [[0.0, 300.0]])
+        assert "breaks" not in whole
+
+
+@pytest.mark.django_db
+class TestFillOriginalTerrain:
+    """SNOW-1732: a late walk fills an original that matches its points."""
+
+    def test_it_fills_only_an_empty_matching_original(self) -> None:
+        """Matching points and gaps: filled once; never overwritten."""
+        route = RouteFactory.create()
+        route.original = {"points": route.points, "breaks": [], "slope_samples": None}
+        route.save(update_fields=["original"])
+
+        assert fill_original_terrain(route, {"heights": [1.0]})
+        route.refresh_from_db()
+        assert route.original["slope_samples"] == {"heights": [1.0]}
+        assert not fill_original_terrain(route, {"heights": [2.0]})
+
+    def test_other_points_or_no_original_leave_it(self) -> None:
+        """A cut's walk is not the original's."""
+        route = RouteFactory.create()
+        assert not fill_original_terrain(route, {"heights": [1.0]})
+        route.original = {"points": [[0.0, 0.0, None]], "slope_samples": None}
+        assert not fill_original_terrain(route, {"heights": [1.0]})

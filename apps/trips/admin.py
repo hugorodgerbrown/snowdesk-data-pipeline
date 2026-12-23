@@ -81,6 +81,8 @@ class TripAdmin(admin.ModelAdmin):
         # SNOW-1563: the trip notes.
         "notes",
         "points",
+        # SNOW-1732: in the snapshot; written by an edit.
+        "breaks",
         "crossed_regions",
         "bounds",
         "distance_m",

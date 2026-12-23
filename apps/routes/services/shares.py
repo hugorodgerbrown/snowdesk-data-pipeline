@@ -200,6 +200,9 @@ _COPIED_FIELDS = (
     "gpx_element",
     "gpx_creator",
     "points",
+    # SNOW-1732: a kept line's gaps, so the copy is the same line and is
+    # drawn and measured stretch by stretch as the sharer's is.
+    "breaks",
     # SNOW-945. The copy has the same track, so it crosses the same
     # regions; carried rather than re-resolved.
     "crossed_regions",

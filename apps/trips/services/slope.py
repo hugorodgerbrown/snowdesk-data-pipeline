@@ -57,7 +57,7 @@ from apps.routes.services.slope_segments import (
     build_slope_samples,
     partly_unsurveyed,
 )
-from apps.routes.services.track_render import store_terrain
+from apps.routes.services.track_render import fill_original_terrain, store_terrain
 from apps.trips.models import Trip
 from apps.trips.services.pace import refresh_trip_pace
 from track.timing import same_geometry
@@ -120,7 +120,9 @@ def _walk_and_store(trip: Trip) -> str:
         ``"stale"`` when the trip's line changed while it was walked.
 
     """
-    samples = build_slope_samples(trip.points, f"trip pk={trip.pk}")
+    # SNOW-1732: a kept line with gaps is walked stretch by stretch.
+    gaps = {"breaks": trip.breaks} if trip.breaks else {}
+    samples = build_slope_samples(trip.points, f"trip pk={trip.pk}", **gaps)
     if samples is None:
         # Left null on purpose: null is "never sampled", which is what a
         # run that learned nothing leaves true.
@@ -130,12 +132,17 @@ def _walk_and_store(trip: Trip) -> str:
         stored = (
             Trip.objects.select_for_update()
             .filter(pk=trip.pk)
-            .values_list("points", flat=True)
+            .values_list("points", "breaks")
             .first()
         )
         # The walk read the geometry alone, so a line whose times were
-        # re-based but which did not move keeps its walk.
-        if stored is None or not same_geometry(stored, trip.points):
+        # re-based but which did not move keeps its walk. SNOW-1732: one
+        # whose gaps moved does not.
+        if (
+            stored is None
+            or not same_geometry(stored[0], trip.points)
+            or list(stored[1] or []) != list(trip.breaks or [])
+        ):
             logger.info(
                 "trip pk=%s changed or went while its terrain was walked; "
                 "the walk is dropped",
@@ -144,6 +151,8 @@ def _walk_and_store(trip: Trip) -> str:
             return "stale"
         # SNOW-1309: the record and its render, written together.
         store_terrain(trip, samples)
+        # SNOW-1732: an edit made before this walk landed gets it too.
+        fill_original_terrain(trip, samples)
         # SNOW-1650: the pace record reads the terrain's heights.
         refresh_trip_pace(trip)
     logger.info(
