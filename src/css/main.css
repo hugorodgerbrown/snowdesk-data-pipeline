@@ -3743,8 +3743,8 @@ a.season-day:focus-visible {
 }
 
 /* The dots are buttons (a mouse has no sideways scroll to move along the
-   cards): each a small pill drawn by ::before, inside a hit area a little
-   larger than it. */
+   cards): each a small pill drawn by ::before, centred in a 24×24 hit
+   area, the WCAG 2.5.8 minimum Lighthouse's target-size audit checks. */
 .map-intro-dots {
   display: flex;
   justify-content: center;
@@ -3754,7 +3754,10 @@ a.season-day:focus-visible {
 .map-intro-dot {
   display: flex;
   align-items: center;
-  padding: 6px 3px;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
   border: 0;
   background: none;
   cursor: pointer;
@@ -3802,8 +3805,12 @@ a.season-day:focus-visible {
 }
 
 /* SNOW-1730: the phone homepage, in the page's flow and a screen tall at
-   least; home.html hides it from md up. */
+   least; home.html hides it from md up. It carries .map-surface-light
+   itself, and `.dark .map-surface-light` (same specificity, earlier in
+   this file) restates `color` as the near-black ink: the white ink is
+   restated here, after it, or the mark's "Snowdesk" goes dark on dark. */
 .map-intro.map-intro--page {
+  color: var(--color-card);
   position: relative;
   inset: auto;
   z-index: auto;
