@@ -35,16 +35,23 @@ this instance's primary keys, and the apply never changes one.
   apply_reference_day_rating(item)
       ``apply_day_rating_item``: copy the service's rating, or rate the pair
       here when the rule versions differ.
+
+  apply_reference_tendency(item)
+      Copy one of SLF's tendency bulletins into ``SourceTendency`` (SNOW-999),
+      matched on ``bulletin_id`` and written only when ``content_hash``
+      differs. The feed serves no CAAML, so a pulled row's is ``{}``.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.bulletins.services.day_rating import apply_day_rating_item
 from apps.data_feed import contract
@@ -53,6 +60,7 @@ from apps.data_feed.services.apply import (
     PageLookups,
     _weather_days,
 )
+from apps.ingest.public import SourceTendency, parse_dt
 from apps.locations.models import Location, ResortLocation
 from apps.regions.models import MicroRegion, Pass, Resort
 
@@ -626,6 +634,53 @@ def apply_reference_day_rating(item: dict[str, Any], *, commit: bool) -> str:
     return apply_day_rating_item(item, commit=commit)
 
 
+def apply_reference_tendency(item: dict[str, Any], *, commit: bool) -> str:
+    """Apply one of the service's tendency bulletins (SNOW-999).
+
+    Matched on ``bulletin_id``; the outcome is decided by ``content_hash``,
+    so a re-pull of the same tendency writes nothing. A written row's
+    ``caaml`` is ``{}``: the feed serves none.
+
+    Args:
+        item: A v2 ``tendencies`` item.
+        commit: Write; otherwise only decide.
+
+    Returns:
+        ``created``, ``updated`` or ``unchanged``.
+
+    Raises:
+        KeyError: The item lacks a field.
+        ValueError: A timestamp or date does not parse.
+
+    """
+    bulletin_id = str(item["bulletin_id"])
+    digest = str(item["content_hash"])
+    row = SourceTendency.objects.filter(bulletin_id=bulletin_id).first()
+    if row is not None and row.content_hash == digest:
+        return UNCHANGED
+    outcome = CREATED if row is None else UPDATED
+    fields = {
+        "caaml": {},
+        "content_hash": digest,
+        "issued_at": parse_dt(str(item["issued_at"])),
+        "valid_from": parse_dt(str(item["valid_from"])),
+        "target_date": dt.date.fromisoformat(str(item["target_date"])),
+        "region_codes": sorted(str(code) for code in item["region_codes"]),
+        "rating": str(item["rating"]),
+        "subdivision": str(item.get("subdivision") or ""),
+        "hazard_text": str(item.get("hazard_text") or ""),
+    }
+    if not commit:
+        return outcome
+    if row is None:
+        row = SourceTendency(bulletin_id=bulletin_id)
+    for name, value in fields.items():
+        setattr(row, name, value)
+    row.fetched_at = timezone.now()
+    row.save()
+    return outcome
+
+
 __all__ = [
     "ABSENT",
     "CREATED",
@@ -638,6 +693,7 @@ __all__ = [
     "apply_reference_location",
     "apply_reference_pass",
     "apply_reference_resort",
+    "apply_reference_tendency",
     "apply_tombstone",
     "reference_weather_lookups",
 ]

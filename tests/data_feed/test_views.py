@@ -236,6 +236,7 @@ class TestAnswer:
             "passes",
             "resorts",
             "day-ratings",
+            "tendencies",
             "bulletins",
             "ski-network",
             "ski-tours",
