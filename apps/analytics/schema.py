@@ -156,13 +156,18 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # into a third-party system.
         "map.route.shared",
         "map.route.claimed",
-        # SNOW-1230: first-run onboarding. `welcome.chosen` is a choice on
-        # the panels demo card (static/js/map_tour_offer.js; the "Explore
-        # Snowdesk" card until 18 Nov 2026), `choice` one of region /
-        # resort / example / close (and, before then, map);
-        # `help_menu.chosen` is the "?" menu's item (map_help_menu.js),
-        # `choice` one of welcome / help-mode / test-3d / pages (and demo
-        # until 18 Nov 2026). The
+        # SNOW-1729: the first-launch intro (static/js/map_intro.js), which
+        # replaced "What's the plan?" and its `map.welcome.chosen`.
+        # `shown` carries `trigger` (auto / replay / link); `card` the
+        # 1-based `index` of the card snapped to and its `key`, once per
+        # card per showing; `chosen` the `choice` (start / region / resort /
+        # example / close) and the `index` of the card it was made on.
+        "map.intro.shown",
+        "map.intro.card",
+        "map.intro.chosen",
+        # SNOW-1230: first-run onboarding. `help_menu.chosen` is the "?"
+        # menu's item (map_help_menu.js), `choice` one of welcome /
+        # help-mode / test-3d / pages (and demo until 18 Nov 2026). The
         # `example.*` four are the example route walkthrough
         # (map_example_guide.js): opened,
         # each step done (`step`: intro / drag / zoom / colours), left by
@@ -170,7 +175,6 @@ ALLOWED_EVENTS: frozenset[str] = frozenset(
         # example's share token is in the session, never in an event.
         # `map.route.created` above gains `after_example: true` on an
         # upload made after a walkthrough on the same device.
-        "map.welcome.chosen",
         "map.help_menu.chosen",
         "map.example.opened",
         "map.example.step_completed",

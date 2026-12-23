@@ -79,9 +79,11 @@ GOAL_EVENTS: frozenset[str] = frozenset(
         "map.route.overlay_toggled",
         "map.route.shared",
         "map.route.claimed",
-        # SNOW-1230: the onboarding funnel — what the welcome card is
-        # answered with, and how far the example walkthrough gets.
-        "map.welcome.chosen",
+        # SNOW-1729: the onboarding funnel — the intro shown, and what it
+        # is answered with (map.intro.card, each card reached, is not a
+        # goal); SNOW-1230: how far the example walkthrough gets.
+        "map.intro.shown",
+        "map.intro.chosen",
         "map.example.opened",
         "map.example.exited",
         "map.example.finished",

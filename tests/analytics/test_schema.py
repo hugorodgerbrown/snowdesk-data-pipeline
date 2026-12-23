@@ -8,7 +8,7 @@ carrying one of them passes ``parse_payload`` end-to-end. Also covers the
 SNOW-419 ``map.community_reports.*`` allowlist addition, and the SNOW-462
 ``pwa.mutation.discarded`` addition (mutation-queue account-change /
 principal-mismatch discards), and the SNOW-1582 ``pwa.download.failed``
-event with its property checks.
+event with its property checks, and the SNOW-1729 ``map.intro.*`` events.
 """
 
 from __future__ import annotations
@@ -332,3 +332,42 @@ class TestDownloadFailedEvent:
         """Anything outside the vocabularies, or malformed, is refused."""
         with pytest.raises(TelemetrySchemaError):
             parse_payload(_download_failed(**overrides))
+
+
+class TestIntroEvents:
+    """SNOW-1729: the first-launch intro's three events replace map.welcome.chosen."""
+
+    @pytest.mark.parametrize(
+        ("event_name", "properties"),
+        [
+            ("map.intro.shown", {"trigger": "auto"}),
+            ("map.intro.shown", {"trigger": "replay"}),
+            ("map.intro.shown", {"trigger": "link"}),
+            ("map.intro.card", {"index": 3, "key": "weather-map"}),
+            ("map.intro.chosen", {"choice": "start", "index": 8}),
+            ("map.intro.chosen", {"choice": "region", "index": 1}),
+        ],
+    )
+    def test_parse_payload_accepts_each_with_its_properties(
+        self, event_name: str, properties: dict[str, object]
+    ) -> None:
+        """Each event, carrying the properties map_intro.js sends, parses cleanly."""
+        envelope = {
+            "event": event_name,
+            "timestamp": "2026-12-23T10:00:00+00:00",
+            "client_version": "2026.12.23.abc",
+            "properties": properties,
+        }
+        assert parse_payload(envelope) == [envelope]
+
+    def test_the_welcome_event_is_retired(self) -> None:
+        """The retired card's map.welcome.chosen is no longer accepted."""
+        assert "map.welcome.chosen" not in ALLOWED_EVENTS
+        with pytest.raises(TelemetrySchemaError):
+            parse_payload(
+                {
+                    "event": "map.welcome.chosen",
+                    "timestamp": "2026-12-23T10:00:00+00:00",
+                    "client_version": "2026.12.23.abc",
+                }
+            )
