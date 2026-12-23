@@ -24,6 +24,8 @@ from typing import Any
 
 import pytest
 
+from tests.track.gapped import FIRST, SECOND
+from tests.track.gapped import record as gapped_record
 from track.geo import destination
 from track.passages import (
     CLIMBING,
@@ -32,10 +34,11 @@ from track.passages import (
     angular_difference,
 )
 from track.slope_samples import (
+    GAP_REASON,
     cumulative_distances,
     stride_coordinates,
 )
-from track.terrain_detail import COLUMNS, terrain_detail
+from track.terrain_detail import COLUMNS, join_rows, terrain_detail
 
 _START = (46.0, 7.0)
 _STRIDE_M = 25.0
@@ -483,3 +486,31 @@ class TestModelHeights:
         assert rows is not None
         for row in rows:
             assert row["track_gradient_deg"] == pytest.approx(20.0, abs=0.2)
+
+
+class TestJoinRows:
+    """SNOW-1732: a gapped line's rows, a row of no length for each gap."""
+
+    def test_each_stretch_is_smoothed_alone_and_moved_on(self) -> None:
+        """The second stretch's rows run on from the first's metres."""
+        first = terrain_detail(gapped_record(FIRST), FIRST)
+        second = terrain_detail(gapped_record(SECOND), SECOND)
+        assert first and second
+        joined = join_rows([first, second])
+        gap = joined[len(first)]
+        assert gap["unknown"] == GAP_REASON
+        assert gap["length_m"] == 0.0
+        assert gap["angle_deg"] is None
+        after = joined[len(first) + 1]
+        assert after["i"] == len(first) + 1
+        assert after["from_m"] == pytest.approx(
+            sum(row["length_m"] for row in first), abs=0.1
+        )
+        assert after["track_gradient_from"] >= len(first) + 1
+        assert sum(row["length_m"] for row in joined) == pytest.approx(
+            sum(row["length_m"] for row in first + second), abs=0.1
+        )
+
+    def test_a_stretch_with_no_rows_leaves_none(self) -> None:
+        """A line not walked on every stretch has no rows."""
+        assert join_rows([terrain_detail(gapped_record(FIRST), FIRST), None]) == []

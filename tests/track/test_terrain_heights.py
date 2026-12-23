@@ -41,6 +41,7 @@ import pytest
 from apps.routes.services.canonical import CANONICAL_DIR
 from apps.routes.services.gpx import parse_gpx
 from tests.factories import DRIFTING_TRACK, drifting_track_record
+from tests.track.gapped import BREAKS, FIRST, LINE, SECOND, joined_record
 from track.leg_wire import wire_legs
 from track.legs import detect_legs
 from track.slope_samples import (
@@ -775,3 +776,24 @@ class TestDespikeOnTheCanonicalTours:
         window = [height for height in cleaned[463:475] if height is not None]
 
         assert max(window) - min(window) < 4.0
+
+
+class TestAGapAddsNoClimb:
+    """SNOW-1732: no pair across a gap adds climb or drop."""
+
+    def test_climb_totals_skip_the_pair_across_a_gap(self) -> None:
+        """The 960 m step between the stretches counts in neither total."""
+        ascent, descent = climb_totals(LINE, None, BREAKS)
+        assert (ascent, descent) == (40.0 + 40.0, 0.0)
+        assert climb_totals(LINE)[0] == 40.0 + 960.0 + 40.0
+        assert climb_totals(FIRST)[0] + climb_totals(SECOND)[0] == ascent
+
+    def test_climb_figures_read_each_stretch_on_its_own_record(self) -> None:
+        """Model heights per stretch; the gap adds nothing."""
+        figures = climb_figures(LINE, joined_record(), None, None, None, BREAKS)
+        assert figures.ascent_m == pytest.approx(80.0, abs=0.5)
+        assert figures.descent_m == 0.0
+
+    def test_stored_figures_stand_without_model_heights(self) -> None:
+        """No record: the stored totals, as on a line with no gap."""
+        assert climb_figures(LINE, None, 12.0, 3.0, None, BREAKS) == (12.0, 3.0)

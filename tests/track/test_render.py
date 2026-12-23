@@ -11,11 +11,15 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import pytest
+
+from tests.track.gapped import BREAKS, FIRST, LINE, SECOND, joined_record, record
 from track.render import (
     TRACK_RENDER_VERSION,
     build_track_render,
     render_fingerprint,
     same_render,
+    stretch_renders,
 )
 from track.slope_samples import cumulative_distances
 
@@ -97,3 +101,95 @@ def test_no_lifts_render_as_before() -> None:
     assert plain["fp"] == render_fingerprint(
         POINTS, None, ascent_m=100.0, descent_m=0.0, lifts=None
     )
+
+
+class TestAKeptLineWithGaps:
+    """SNOW-1732: a gapped line is rendered stretch by stretch."""
+
+    def test_the_render_is_the_two_stretches_joined(self) -> None:
+        """Geometry, legs and rows per stretch; ``breaks`` at the join."""
+        render = build_track_render(
+            LINE, joined_record(), ascent_m=None, descent_m=None, breaks=BREAKS
+        )
+        first = build_track_render(FIRST, record(FIRST), ascent_m=None, descent_m=None)
+        second = build_track_render(
+            SECOND, record(SECOND), ascent_m=None, descent_m=None
+        )
+        assert render["geometry"] == first["geometry"] + second["geometry"]
+        assert render["breaks"] == [len(first["geometry"])]
+        # No climb, no drop and no slope segment across the gap.
+        assert render["ascent_m"] == first["ascent_m"] + second["ascent_m"]
+        assert render["descent_m"] == first["descent_m"] + second["descent_m"]
+        gap = len(first["slope"]["angles"])
+        assert render["slope"]["gaps"] == [gap]
+        assert render["slope"]["angles"][gap] is None
+        assert len(render["slope"]["angles"]) == len(
+            first["slope"]["angles"]
+        ) + 1 + len(second["slope"]["angles"])
+        # No leg runs across the gap.
+        for leg in render["legs"]:
+            assert not leg["point_from"] < render["breaks"][0] <= leg["point_to"]
+            assert not leg["from"] <= gap <= leg["to"]
+        # A row per segment, one of no length for the gap.
+        assert len(render["rows"]) == len(render["slope"]["angles"])
+        assert render["rows"][gap]["length_m"] == 0.0
+        assert render["rows"][-1]["from_m"] + render["rows"][-1]["length_m"] == (
+            pytest.approx(cumulative_distances(LINE, BREAKS)[-1], abs=1.0)
+        )
+
+    def test_an_unsampled_gapped_line_is_cut_as_its_record_will_be(self) -> None:
+        """No slope: legs on each stretch's stride walk, a segment for the gap."""
+        render = build_track_render(
+            LINE, None, ascent_m=80.0, descent_m=0.0, breaks=BREAKS
+        )
+        assert "slope" not in render
+        assert render["breaks"] == [len(FIRST)]
+        assert render["ascent_m"] == 80.0
+        first, second = render["legs"]
+        assert second["from"] == first["to"] + 2
+        assert (first["point_to"], second["point_from"]) == (4, 5)
+        assert render["rows"] == []
+
+    def test_breaks_move_the_fingerprint_and_none_leave_it(self) -> None:
+        """A line with no gap hashes as it did before SNOW-1732."""
+        plain = render_fingerprint(LINE, None, ascent_m=None, descent_m=None)
+        assert plain == render_fingerprint(
+            LINE, None, ascent_m=None, descent_m=None, breaks=[]
+        )
+        assert plain != render_fingerprint(
+            LINE, None, ascent_m=None, descent_m=None, breaks=BREAKS
+        )
+        assert "breaks" not in build_track_render(
+            LINE, None, ascent_m=None, descent_m=None, breaks=[]
+        )
+
+    def test_a_ride_stays_on_its_stretch(self) -> None:
+        """A ride in the second stretch is drawn on it, re-indexed."""
+        length = cumulative_distances(FIRST)[-1]
+        rides = [{"from_m": length + 50.0, "to_m": length + 300.0, "kind": None}]
+        render = build_track_render(
+            LINE, None, ascent_m=None, descent_m=None, lifts=rides, breaks=BREAKS
+        )
+        (ride,) = render["lift_ranges"]
+        assert ride["point_from"] >= render["breaks"][0]
+
+    def test_stretch_renders_undo_the_join(self) -> None:
+        """Each part is its stretch, legs moved back to its own start."""
+        render = build_track_render(
+            LINE, joined_record(), ascent_m=None, descent_m=None, breaks=BREAKS
+        )
+        first, second = stretch_renders(render)
+        assert first["offset"] == {"segment": 0, "point": 0}
+        assert second["offset"]["point"] == render["breaks"][0]
+        assert second["offset"]["segment"] == render["slope"]["gaps"][0] + 1
+        assert second["legs"][0]["from"] == 0
+        assert second["legs"][0]["point_from"] == 0
+        assert stretch_renders(first) == [first]
+
+    def test_stretch_renders_of_an_unsampled_line(self) -> None:
+        """No slope: the second stretch starts where its first leg does."""
+        render = build_track_render(
+            LINE, None, ascent_m=None, descent_m=None, breaks=BREAKS
+        )
+        _, second = stretch_renders(render)
+        assert second["offset"]["segment"] == render["legs"][1]["from"]

@@ -95,6 +95,13 @@ All three of ``TerrainUnknown``'s reasons are preserved per segment even
 though the map collapses them to one dashed treatment, per that module's
 contract that a reason is never reduced to a null.
 
+**A KEPT LINE WITH GAPS IS WALKED STRETCH BY STRETCH** (SNOW-1732). Given
+``breaks``, each stretch is walked on its own and the records joined
+(``join_records``): one ``{"unknown": "gap"}`` segment stands between two
+stretches, so the record keeps its N + 1 to N pairing, and its
+``breaks`` names the boundary each later stretch starts on.
+``split_record`` gives each reader its stretch's part back.
+
 **AN ALL-UNAVAILABLE RESULT IS NOT STORED.** ``UNAVAILABLE`` is ours and is
 transient — an unreachable tile origin answers it for every point on a
 track. Writing that out would be a record that says nothing about the
@@ -114,11 +121,12 @@ a shared worker spent to reach the same "learned nothing" answer. See
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from track.geo import haversine_m
 from track.slope_summary import summarise
+from track.stretches import clean_breaks, split
 from track.terrain import (
     TerrainSlope,
     TerrainUnknown,
@@ -178,6 +186,50 @@ _UNAVAILABLE_RUN_LIMIT = 3
 
 
 def build_slope_samples(
+    points: list[list[float | None]],
+    label: str,
+    *,
+    grid: TerrainGrid | None,
+    msa_template: str | None = None,
+    breaks: Sequence[int] | None = None,
+) -> dict[str, Any] | None:
+    """Sample the terrain along a track, stretch by stretch, and return the record.
+
+    A line with no gap is walked whole (``_walk``). A kept line with gaps
+    (SNOW-1732) is walked one stretch at a time and the records joined
+    (``join_records``): no stride runs across a gap, so no segment is
+    sampled on ground nobody kept.
+
+    Args:
+        points: The stored track, as ``[lon, lat, ele]`` triples.
+        label: How the caller names this track in a log line.
+        grid: The loaded grid definition, or None.
+        msa_template: The MSA40 tileset's XYZ template, or None.
+        breaks: The line's breaks (``track.stretches``), or None.
+
+    Returns:
+        ``_walk``'s record, or the joined record; None when any stretch
+        learned nothing, so the row stays a candidate for the next walk.
+
+    """
+    cleaned = clean_breaks(list(breaks or ()), len(points))
+    if not cleaned:
+        return _walk(points, label, grid=grid, msa_template=msa_template)
+    records: list[dict[str, Any]] = []
+    for number, stretch in enumerate(split(points, cleaned), start=1):
+        record = _walk(
+            stretch,
+            f"{label} stretch {number}",
+            grid=grid,
+            msa_template=msa_template,
+        )
+        if record is None:
+            return None
+        records.append(record)
+    return join_records(records)
+
+
+def _walk(
     points: list[list[float | None]],
     label: str,
     *,
@@ -445,6 +497,155 @@ def _walk_summary(
     return summary
 
 
+#: The reason the segment standing for a gap carries (SNOW-1732). Not one of
+#: ``TerrainUnknown``'s: the ground there was never asked about, because
+#: nobody kept it.
+GAP_REASON = "gap"
+
+
+def join_records(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return one stored record for a kept line walked stretch by stretch.
+
+    SNOW-1732. The stretches' boundaries are concatenated, and ONE segment
+    stands between each pair of stretches, ``{"unknown": "gap"}``, so the
+    record keeps its ``N + 1`` boundaries to ``N`` segments and every
+    reader that checks that pairing still reads it. ``breaks`` says which
+    boundary starts each stretch after the first; the gap segment is the
+    one just before it. ``heights`` are concatenated (a boundary each);
+    ``steepest`` pairs with the segments and holds null at a gap; each is
+    kept only when every stretch has it. The ``summary`` is worked out
+    again over the real segments, with their exact lengths: a gap adds
+    nothing to it.
+
+    Args:
+        records: One ``_walk`` record per stretch, in order.
+
+    Returns:
+        The joined record; the one record itself when there is one.
+
+    """
+    if len(records) == 1:
+        return records[0]
+    first = records[0]
+    breaks: list[int] = []
+    segments: list[dict[str, Any]] = []
+    total = 0
+    for record in records:
+        if total:
+            breaks.append(total)
+            segments.append({"unknown": GAP_REASON})
+        segments.extend(record["segments"])
+        total += len(record["points"])
+    joined: dict[str, Any] = {
+        "window_m": first.get("window_m"),
+        "stride_m": first.get("stride_m"),
+        "grid": first.get("grid"),
+        "points": [point for record in records for point in record["points"]],
+        "segments": segments,
+        "breaks": breaks,
+    }
+    if all(isinstance(record.get("heights"), list) for record in records):
+        joined["heights"] = [h for record in records for h in record["heights"]]
+    if all(isinstance(record.get("steepest"), list) for record in records):
+        joined["steepest"] = _with_gaps([record["steepest"] for record in records])
+    summary = summarise(
+        [segment for record in records for segment in record["segments"]],
+        [length for record in records for length in segment_lengths_of(record)],
+    )
+    if summary is not None:
+        joined["summary"] = summary
+    return joined
+
+
+def _with_gaps(parts: list[list[Any]]) -> list[Any]:
+    """Return per-segment lists joined, a null standing for each gap."""
+    joined: list[Any] = []
+    for index, part in enumerate(parts):
+        if index:
+            joined.append(None)
+        joined.extend(part)
+    return joined
+
+
+def segment_lengths_of(record: dict[str, Any]) -> list[float]:
+    """Return one walked stretch's exact segment lengths, in metres.
+
+    The stride walk over the stretch's own length, as ``_walk_summary``
+    measures it; a record that does not repeat the walk (no stride) is
+    measured along its boundary chords instead.
+
+    Args:
+        record: One stretch's record.
+
+    Returns:
+        One length per segment.
+
+    """
+    boundaries = record.get("points") or []
+    cumulative = cumulative_distances(boundaries)  # type: ignore[arg-type]
+    stride_m = record.get("stride_m")
+    count = len(record.get("segments") or [])
+    if cumulative and isinstance(stride_m, int | float) and stride_m > 0:
+        walk = stride_distances(cumulative[-1], float(stride_m))
+        if len(walk) == count + 1:
+            return [walk[index + 1] - walk[index] for index in range(count)]
+    if len(cumulative) == count + 1:
+        return [cumulative[index + 1] - cumulative[index] for index in range(count)]
+    return [0.0] * count
+
+
+def split_record(
+    record: dict[str, Any] | None, stretch_count: int
+) -> list[dict[str, Any] | None]:
+    """Return a stored record as one record per stretch (SNOW-1732).
+
+    ``join_records`` undone: each stretch's boundaries, segments,
+    ``heights`` and ``steepest``, with the walk's own ``stride_m``,
+    ``window_m`` and ``grid``. The summary is the whole line's, so it is
+    left out of the parts.
+
+    Args:
+        record: A stored record, or None.
+        stretch_count: How many stretches the line holds now.
+
+    Returns:
+        ``stretch_count`` records. A record whose own ``breaks`` do not
+        describe that many stretches was walked along another line, and
+        answers None for every stretch, as an unwalked line does.
+
+    """
+    if not record:
+        return [None] * stretch_count
+    own = record.get("breaks") or []
+    if len(own) + 1 != stretch_count:
+        return [None] * stretch_count
+    if not own:
+        return [record]
+    points = record.get("points") or []
+    segments = record.get("segments") or []
+    heights = record.get("heights")
+    steepest = record.get("steepest")
+    edges = [0, *own, len(points)]
+    parts: list[dict[str, Any] | None] = []
+    for index in range(len(edges) - 1):
+        start, end = edges[index], edges[index + 1]
+        # Segment k lies between boundaries k and k + 1, so this stretch's
+        # are ``start .. end - 2``; segment ``end - 1`` is the gap.
+        part: dict[str, Any] = {
+            "window_m": record.get("window_m"),
+            "stride_m": record.get("stride_m"),
+            "grid": record.get("grid"),
+            "points": points[start:end],
+            "segments": segments[start : end - 1],
+        }
+        if isinstance(heights, list):
+            part["heights"] = heights[start:end]
+        if isinstance(steepest, list):
+            part["steepest"] = steepest[start : end - 1]
+        parts.append(part)
+    return parts
+
+
 def stride_distances(total_m: float, stride_m: float) -> list[float]:
     """Return the along-track distance of every segment boundary.
 
@@ -543,7 +744,9 @@ def _segment_record(slope: TerrainSlope) -> dict[str, Any]:
     }
 
 
-def cumulative_distances(points: list[list[float | None]]) -> list[float]:
+def cumulative_distances(
+    points: list[list[float | None]], breaks: Sequence[int] | None = None
+) -> list[float]:
     """Return the along-track distance of each stored point.
 
     Public because ``track.terrain_detail`` (SNOW-1020) is
@@ -551,8 +754,13 @@ def cumulative_distances(points: list[list[float | None]]) -> list[float]:
     boundary's elevation, and the boundaries only line up with the stored
     ones if both walks measure the track with this one function.
 
+    SNOW-1732: a gap (``breaks``) is not ground, so the pair across one
+    adds nothing: the first point after a gap is as far along the kept
+    line as the last point before it.
+
     Args:
         points: The stored track as ``[[lon, lat, ele], …]``.
+        breaks: The line's breaks (``track.stretches``), or None.
 
     Returns:
         One distance per point, starting at 0.0 — empty for a track of
@@ -562,8 +770,14 @@ def cumulative_distances(points: list[list[float | None]]) -> list[float]:
     if not points or len(points) < 2:
         return []
 
+    gaps = set(breaks or ())
     distances = [0.0]
-    for previous, current in zip(points, points[1:], strict=False):
+    for index, (previous, current) in enumerate(
+        zip(points, points[1:], strict=False), start=1
+    ):
+        if index in gaps:
+            distances.append(distances[-1])
+            continue
         start_lon, start_lat = _coordinate(previous)
         end_lon, end_lat = _coordinate(current)
         # (lat, lon), the house argument order — the stored points are
