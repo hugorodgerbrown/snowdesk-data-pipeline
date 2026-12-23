@@ -226,6 +226,8 @@ it gains is somewhere to send a reader who does have a connection.
     <script src="{% static 'js/slope_classes_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     <script src="{% static 'js/terrain_coverage.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     <script src="{% static 'js/terrain_filter_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
+    {# SNOW-1728: and the steepest-ground-within-40-m tileset's, the same way. #}
+    <script src="{% static 'js/terrain_msa_core.js' %}" defer nonce="{{ request.csp_nonce }}"></script>
     {# SNOW-1312: the calendar core's ``latestKnownDate``, so an Update from #}
     {# here takes content for the same forward days the map's download does #}
     {# — today to the last published day. Pure, and reads no storage.       #}

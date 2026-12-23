@@ -2,8 +2,8 @@
 includes/_offline_audit_host_attrs.html — the attributes the offline report
 reads off the element it is collected against (static/js/offline_audit.js's
 ``collect``): the default basemap, the content feeds an area's Update
-resolves, the bulletin day, and the terrain-class and elevation tile
-templates an area is judged on.
+resolves, the bulletin day, and the terrain-class, steepest-ground
+(SNOW-1728) and elevation tile templates an area is judged on.
 
 Rendered inside an opening tag by its two hosts, so both run the same
 checks on the same inputs:
@@ -34,4 +34,5 @@ data-favourite-sheet-url="{{ content_feeds.favourite_sheet|default:'' }}"
 data-favourites-url="{{ content_feeds.favourites|default:'' }}" data-routes-url="{{ content_feeds.routes|default:'' }}"
 data-community-reports-url="{{ content_feeds.community_reports|default:'' }}"
 data-content-countries="{{ content_countries|default:'' }}" data-today="{{ today|default:'' }}"
-data-terrain-class-tile-url="{{ terrain_class_tile_url|default:'' }}" data-dem-tile-url="{{ dem_tile_url|default:'' }}"
+data-terrain-class-tile-url="{{ terrain_class_tile_url|default:'' }}"
+data-terrain-msa-tile-url="{{ terrain_msa_tile_url|default:'' }}" data-dem-tile-url="{{ dem_tile_url|default:'' }}"

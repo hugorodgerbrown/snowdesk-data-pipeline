@@ -104,7 +104,7 @@ the row's own label, so map.html loads that module once for both.
 <div
     hidden
     data-offline-audit-host
-    {% include "includes/_offline_audit_host_attrs.html" with default_basemap_key=offline_audit.default_basemap_key content_feeds=offline_audit.content_feeds content_countries=offline_audit.content_countries today=offline_audit.today terrain_class_tile_url=offline_audit.terrain_class_tile_url dem_tile_url=offline_audit.dem_tile_url %}
+    {% include "includes/_offline_audit_host_attrs.html" with default_basemap_key=offline_audit.default_basemap_key content_feeds=offline_audit.content_feeds content_countries=offline_audit.content_countries today=offline_audit.today terrain_class_tile_url=offline_audit.terrain_class_tile_url terrain_msa_tile_url=offline_audit.terrain_msa_tile_url dem_tile_url=offline_audit.dem_tile_url %}
 >
 </div>
 {% trans "Downloads" as downloads_sheet_aria_label %}

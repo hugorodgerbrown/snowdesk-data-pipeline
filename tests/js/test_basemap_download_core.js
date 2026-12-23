@@ -2539,6 +2539,38 @@ describe('terrainClassTileCount / terrainClassMb', () => {
   });
 });
 
+// SNOW-1728: the 40 m slope tiles, priced apart and clipped to Swiss ground.
+describe('terrainMsaMb / swissTileTest (SNOW-1728)', () => {
+  it('prices a tile at TERRAIN_MSA_BYTES_PER_TILE, rounded up to the MB', () => {
+    expect(core.TERRAIN_MSA_BYTES_PER_TILE).toBe(32 * 1024);
+    expect(core.terrainMsaMb(130)).toBe(5);
+    expect(core.terrainMsaMb(0)).toBe(0);
+    expect(core.terrainMsaMb(NaN)).toBe(0);
+  });
+
+  it('holds a tile that touches the outline and no other', () => {
+    // One z12 tile's worth of ground, by a corner inside tile 12/2130/1455.
+    const [west, , , north] = core.tileBounds(12, 2130, 1455);
+    const d = 0.002;
+    const extent = [[[
+      [west - 1, north - d], [west + d, north - d], [west + d, north + 1], [west - 1, north + 1],
+      [west - 1, north - d],
+    ]]];
+    const holds = core.swissTileTest(extent);
+    expect(holds(12, 2130, 1455)).toBe(true);
+    expect(holds(12, 2129, 1454)).toBe(true);
+    expect(holds(12, 2131, 1455)).toBe(false);
+    expect(holds(12, 2130, 1456)).toBe(false);
+    // Asked again, the same answer from memory.
+    expect(holds(12, 2131, 1455)).toBe(false);
+  });
+
+  it('is null without an outline, so the rectangle alone decides', () => {
+    expect(core.swissTileTest(null)).toBeNull();
+    expect(core.swissTileTest([])).toBeNull();
+  });
+});
+
 // SNOW-1459: the class tiles reach the Alps as an outline, so every list
 // and price takes terrain_filter_core's tileInCoverage after the rectangle;
 // the elevation tiles stay on swissALTI3D's box.
@@ -2641,6 +2673,15 @@ describe('terrainScaledBytesPerTile', () => {
     );
     // Without terrain data there is no elevation to charge.
     expect(core.terrainScaledBytesPerTile(96 * 1024, 2, false, true)).toBe(96 * 1024);
+  });
+
+  // SNOW-1728: one 40 m slope tile per class tile, so charged as one is.
+  it('adds the 40 m slope tile when it is pinned too', () => {
+    const per = core.terrainScaledBytesPerTile(96 * 1024, 2, true, false, true);
+    expect(per * 2).toBe(
+      96 * 1024 * 2 + core.TERRAIN_CLASS_BYTES_PER_TILE + core.TERRAIN_MSA_BYTES_PER_TILE,
+    );
+    expect(core.terrainScaledBytesPerTile(96 * 1024, 2, false, false, true)).toBe(96 * 1024);
   });
 
   it('keeps a frame drawn up to the ceiling under it with elevation on', () => {

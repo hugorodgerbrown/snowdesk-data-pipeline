@@ -445,6 +445,33 @@ function activeBasemapGlyphURLs(map) {
 }
 
 /**
+ * SNOW-1728: the steepest-ground-within-40-m tiles this page saves, which
+ * the Swiss risk colours are rated by. They ride with the terrain-class
+ * tiles, on the same `terrain` flag and in the same lists, whatever the
+ * reader's choice of slope, so the choice can change offline. The template
+ * is the attribute map.js fetches from, and is there only while
+ * `settings.TERRAIN_MSA_TILE_URL` is set.
+ *
+ * @returns {{template: string, bounds: number[], minZ: number, maxZ: number,
+ *   covers: (function(number, number, number): boolean)|null}|null} Null
+ *   where the page saves none.
+ */
+function terrainMsaTiles() {
+  const core = self.pwaBasemapDownloadCore;
+  const msa = self.pwaTerrainMsaCore;
+  const mapEl = document.getElementById('map');
+  const template = (mapEl && mapEl.dataset.terrainMsaTileUrl) || '';
+  if (!core || !msa || !template || !terrainClassTileTemplate()) return null;
+  return {
+    template,
+    bounds: msa.BOUNDS,
+    minZ: msa.MIN_ZOOM,
+    maxZ: msa.MAX_ZOOM,
+    covers: core.swissTileTest(self.pwaSwisstopoExtent && self.pwaSwisstopoExtent.EXTENT),
+  };
+}
+
+/**
  * SNOW-1072: the terrain-class tile URLs covering one download blob — the
  * tiles the terrain filter (SNOW-978) paints from.
  *
@@ -456,6 +483,9 @@ function activeBasemapGlyphURLs(map) {
  * it (`tileInCoverage`, SNOW-1459) and the z12-14 band come from
  * `terrain_filter_core.js`, the one definition the filter itself uses.
  *
+ * SNOW-1728: and after them the steepest-ground-within-40-m tiles over the
+ * same ground (`terrainMsaTiles`), where the page has them.
+ *
  * @param {Object|null} blob The download blob, for its `z` row spans.
  * @returns {string[]} Empty when the filter is not configured, its core
  *   module has not loaded, or the blob carries no ranges.
@@ -465,7 +495,7 @@ function activeTerrainClassTileURLs(blob) {
   const terrain = self.pwaTerrainFilterCore;
   const template = terrainClassTileTemplate();
   if (!core || !terrain || !template) return [];
-  return core.terrainClassTileURLs(
+  const urls = core.terrainClassTileURLs(
     template,
     blob,
     terrain.COVERAGE_BOUNDS,
@@ -473,6 +503,10 @@ function activeTerrainClassTileURLs(blob) {
     terrain.MAX_ZOOM,
     terrain.tileInCoverage,
   );
+  const msa = terrainMsaTiles();
+  return msa
+    ? urls.concat(core.terrainClassTileURLs(msa.template, blob, msa.bounds, msa.minZ, msa.maxZ, msa.covers))
+    : urls;
 }
 
 /**
@@ -505,7 +539,12 @@ function terrainClassMbForBlob(blob, keys) {
   const elevationMb = downloadPinsElevation(keys)
     ? core.elevationMb(core.elevationTileCount(blob, terrain.SWISS_BOUNDS))
     : 0;
-  return classMb + elevationMb;
+  // SNOW-1728: and the steepest-ground-within-40-m tiles.
+  const msa = terrainMsaTiles();
+  const msaMb = msa
+    ? core.terrainMsaMb(core.terrainClassTileCount(blob, msa.bounds, msa.minZ, msa.maxZ, msa.covers))
+    : 0;
+  return classMb + elevationMb + msaMb;
 }
 
 /**
@@ -543,7 +582,17 @@ function terrainClassMbForGround(bbox, maxTiles, keys) {
   if (Number.isFinite(maxTiles) && maxTiles >= 0) count = Math.min(count, maxTiles);
   const swiss = core.intersectBBox(bbox, terrain.SWISS_BOUNDS);
   const elevationMb = swiss ? elevationMbForGround(swiss, maxTiles, keys) : 0;
-  return core.terrainClassMb(count) + elevationMb;
+  // SNOW-1728: and the steepest-ground-within-40-m tiles, bounded alike.
+  const msa = terrainMsaTiles();
+  const msaBox = msa ? core.intersectBBox(bbox, msa.bounds) : null;
+  let msaCount = 0;
+  if (msa && msaBox) {
+    msaCount = core.terrainClassTileCount(
+      { z: core.tileRangesForBBox(msaBox, msa.minZ, msa.maxZ) }, null, msa.minZ, msa.maxZ, msa.covers,
+    );
+    if (Number.isFinite(maxTiles) && maxTiles >= 0) msaCount = Math.min(msaCount, maxTiles);
+  }
+  return core.terrainClassMb(count) + elevationMb + core.terrainMsaMb(msaCount);
 }
 
 /**
@@ -725,7 +774,7 @@ function areaTerrainClassTileUrls(record) {
   const terrain = self.pwaTerrainFilterCore;
   const template = terrainClassTileTemplate();
   if (!core || !terrain || !template) return [];
-  return core.areaTerrainClassTileURLs(
+  const urls = core.areaTerrainClassTileURLs(
     record,
     template,
     terrain.COVERAGE_BOUNDS,
@@ -733,6 +782,14 @@ function areaTerrainClassTileUrls(record) {
     terrain.MAX_ZOOM,
     terrain.tileInCoverage,
   );
+  // SNOW-1728: and the steepest-ground-within-40-m tiles, so an area
+  // downloaded before them reads incomplete until a sync fetches them.
+  const msa = terrainMsaTiles();
+  return msa
+    ? urls.concat(
+        core.areaTerrainClassTileURLs(record, msa.template, msa.bounds, msa.minZ, msa.maxZ, msa.covers),
+      )
+    : urls;
 }
 
 /**
@@ -2567,7 +2624,12 @@ async function measureAreaInventory(areaId, record) {
   const generation = AREA_MEASUREMENT_GENERATION.get(areaId) || 0;
   /** @param {string} template */
   const prefixOf = (template) => (template ? template.split('{z}')[0] : '');
-  const prefixes = [prefixOf(terrainClassTileTemplate()), prefixOf(elevationTileTemplate())].filter(Boolean);
+  const msa = terrainMsaTiles();
+  const prefixes = [
+    prefixOf(terrainClassTileTemplate()),
+    prefixOf(elevationTileTemplate()),
+    prefixOf(msa ? msa.template : ''),
+  ].filter(Boolean);
   let measured;
   try {
     const cache = await caches.open(BASEMAP_PINNED_CACHE_PREFIX + areaId);

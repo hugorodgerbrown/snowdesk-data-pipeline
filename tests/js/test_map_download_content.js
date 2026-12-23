@@ -565,6 +565,8 @@ beforeAll(async () => {
   await import('../../static/js/slope_classes_core.js');
   await import('../../static/js/terrain_coverage.js');
   await import('../../static/js/terrain_filter_core.js');
+  await import('../../static/js/terrain_msa_core.js');
+  await import('../../static/js/swisstopo_extent.js');
   await import('../../static/js/search_core.js');
   await import('../../static/js/choropleth_core.js');
   await import('../../static/js/calendar_core.js');
@@ -1531,6 +1533,25 @@ describe('terrain data on a region download (SNOW-1072)', () => {
       mapEl.dataset.terrainClassTileUrl = template;
     }
   }
+
+  // SNOW-1728: the steepest ground within 40 m, on the same opt-in.
+  it('pins the 40 m slope tiles after the class tiles, whatever slope is chosen', async () => {
+    const mapEl = document.getElementById('map');
+    mapEl.dataset.terrainMsaTileUrl = 'https://terrain.example.invalid/terrain-msa/v1/{z}/{x}/{y}.png';
+    window.localStorage.setItem('snowdesk.map.risk_slope', 'point');
+    try {
+      const urls = await downloadOver(REGION_BLOB);
+      const msa = urls.filter((url) => url.includes('/terrain-msa/'));
+      const tail = (/** @type {string} */ url) => url.split('/').slice(-3).join('/');
+      expect(msa.map(tail)).toEqual(expectedClassTiles().map(tail));
+      expect(urls.indexOf(msa[0])).toBeGreaterThan(urls.indexOf(expectedClassTiles().at(-1)));
+    } finally {
+      delete mapEl.dataset.terrainMsaTileUrl;
+      window.localStorage.removeItem('snowdesk.map.risk_slope');
+    }
+    const without = await downloadOver(REGION_BLOB);
+    expect(without.some((url) => url.includes('/terrain-msa/'))).toBe(false);
+  });
 
   it('pins no class tiles on a page without terrain data, and records none', async () => {
     await forgetRegion();
