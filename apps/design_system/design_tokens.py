@@ -84,6 +84,7 @@ from apps.design_system._component_fixtures import (
     MAP_COMPASS_VARIANTS,
     MAP_HEADER_CONTROLS_VARIANTS,
     MAP_HOLD_BAR_VARIANTS,
+    MAP_INTRO_VARIANTS,
     MAP_LAYER_TUNING_PANEL_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
@@ -2000,6 +2001,28 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         partial="public/partials/_map_layer_tuning_panel.html",
         variants=MAP_LAYER_TUNING_PANEL_VARIANTS,
         panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="map-intro",
+        label="First-launch intro",
+        description=(
+            "What Snowdesk does (SNOW-1729): a full-screen card over the map "
+            "on a greyscale mountain, with the Snowdesk mark, the headline "
+            "'Know your line, stay avi-savvy.', picture cards that swipe "
+            "sideways (CSS scroll-snap), each a picture, a plain heading and "
+            "one line, dots that follow the card in view and a full-width "
+            "'Get started'. Cards with a guide carry a small 'Show me'. The "
+            "weather map's picture is a muted loop over its still, its card "
+            "only for a reader who can open the weather page. Opened by "
+            "static/js/map_intro.js on the installed app's first open on a "
+            "phone or tablet, from the '?' menu's 'Where to start' and at "
+            "/map/?intro; the headings and lines are chosen by card key in "
+            "the partial. Drawn here at a phone's size."
+        ),
+        kind="components",
+        partial="public/partials/_map_intro.html",
+        variants=MAP_INTRO_VARIANTS,
+        panel_layout="two-col",
     ),
     FoundationCategory(
         slug="edit-place-sheet",

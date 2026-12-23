@@ -5498,6 +5498,46 @@ MAP_LAYER_TUNING_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 
+# ── The first-launch intro (SNOW-1729) ──────────────────────────────────────
+#
+# The intro's cards as apps/map/views.py's intro_cards hands them over:
+# every card, each Show me available (a popular resort and an example
+# route), then the set a reader sees without the weather page.
+_INTRO_CARDS_ALL: list[dict[str, str]] = [
+    {"key": "bulletins", "image": "img/intro/bulletins.webp", "show_me": "region"},
+    {"key": "forecasts", "image": "img/intro/forecasts.webp", "show_me": "resort"},
+    {"key": "weather-map", "image": "img/intro/weather-map.webp", "show_me": ""},
+    {"key": "terrain", "image": "img/intro/terrain.webp", "show_me": ""},
+    {"key": "routes", "image": "img/intro/routes.webp", "show_me": "example"},
+    {"key": "alerts", "image": "img/intro/alerts.webp", "show_me": ""},
+    {"key": "offline", "image": "img/intro/offline.webp", "show_me": ""},
+    {"key": "ai", "image": "img/intro/ai.webp", "show_me": ""},
+]
+
+MAP_INTRO_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Eight cards, every Show me — the weather page open to the reader",
+        "context": {
+            "static": True,
+            "intro_cards": _INTRO_CARDS_ALL,
+            "example_route_url": "/routes/example/",
+        },
+    },
+    {
+        "caption": "Seven cards — no weather page, no example route, no popular resort",
+        "context": {
+            "static": True,
+            "intro_cards": [
+                {**card, "show_me": "resort" if card["key"] == "forecasts" else ""}
+                for card in _INTRO_CARDS_ALL
+                if card["key"] != "weather-map"
+            ],
+            "example_route_url": "",
+        },
+    },
+)
+
+
 # ── Place sheet risk explainer (SNOW-1721) ──────────────────────────────────
 
 PLACE_SHEET_RISK_EXPLAINER_VARIANTS: tuple[dict[str, Any], ...] = (
