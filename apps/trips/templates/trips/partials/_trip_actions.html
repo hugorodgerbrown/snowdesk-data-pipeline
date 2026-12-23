@@ -17,12 +17,10 @@ those controls reach for, and nothing a reader sees until they act:
     (``data-trip-share-revoke-url``, ``data-trip-track-share-revoke-url``).
     The organiser's alone.
   * THE STATUS LINE (#trip-page-status), saying how an action went: a
-    failed upload or Save to my routes (static/js/trip_page.js), a copied
-    or failed share link (trip_share.js, by its ``trip-share-state``
-    testid), and Save to my routes' success (an out-of-band swap from
-    trips:save_recorded_route). Hidden until then, by its ``hidden``
-    attribute: whoever writes into it unhides it, so an empty line leaves
-    no gap.
+    failed upload (static/js/trip_page.js), and a copied or failed share
+    link (trip_share.js, by its ``trip-share-state`` testid). Hidden until
+    then, by its ``hidden`` attribute: whoever writes into it unhides it,
+    so an empty line leaves no gap.
   * #trip-page-notes-form, which Trip notes' Edit and + Add notes GET
     trips:notes with ``?page=1`` into
     (trips/partials/_trip_notes_page_form.html). Saving answers
@@ -70,9 +68,5 @@ Context:
     {# status line, read with window.pwaStrings.read() (tox -e i18n-lint). #}
     <template id="trip-page-strings-template">
         <span data-string="upload-failed">{% trans "That file couldn't be used. It must be a .gpx file." %}</span>
-        <span data-string="save-route-failed">{% trans "That route couldn't be saved. Try again." %}</span>
-        <span
-            data-string="save-route-limit"
-        >{% trans "You've reached your saved-route limit. Delete one to save another." %}</span>
     </template>
 </div>

@@ -17,12 +17,10 @@
  *   - THE STATUS LINE (#trip-page-status, trips/partials/_trip_actions.html)
  *     says when an action was refused. htmx swaps nothing for a 4xx, so a
  *     refused Upload GPX (`[data-trip-page-upload]`, a menu item since
- *     SNOW-1584) or Save to my routes
- *     (`li[data-trip-save-to-routes]`) would otherwise look as if nothing
- *     had happened. 409 on Save to my routes is the routes cap. Upload
- *     GPX's success is an HX-Redirect; Save to my routes fills the line
- *     itself, out of band, and this module unhides it
- *     (`htmx:oobAfterSwap`). The line is `hidden` while it is empty.
+ *     SNOW-1584) would otherwise look as if nothing had happened. Upload
+ *     GPX's success is an HX-Redirect. The line is `hidden` while it is
+ *     empty. (Save to my routes, which also wrote here, went in
+ *     SNOW-1738.)
  *
  * Every string comes from the page's #trip-page-strings-template, read
  * with window.pwaStrings.read() (tox -e i18n-lint); the English
@@ -43,8 +41,6 @@
   var STRINGS = self.pwaStrings
     ? self.pwaStrings.read('trip-page-strings-template', {
       'upload-failed': "That file couldn't be used. It must be a .gpx file.",
-      'save-route-failed': "That route couldn't be saved. Try again.",
-      'save-route-limit': "You've reached your saved-route limit. Delete one to save another.",
     })
     : {};
 
@@ -90,29 +86,26 @@
   /**
    * Name the string a refused action is reported with.
    *
-   * @param {string} kind `'upload'` or `'save-route'`.
+   * Only Upload GPX is reported here; any other kind names no string.
+   *
+   * @param {string} kind `'upload'`.
    * @param {number} status The HTTP status, or 0 when the request never
-   *   arrived.
-   * @returns {string} A key of the strings template.
+   *   arrived. Every refusal of an upload reads the same.
+   * @returns {string} A key of the strings template, or ''.
    */
   function messageFor(kind, status) {
-    if (kind === 'upload') return 'upload-failed';
-    return status === 409 ? 'save-route-limit' : 'save-route-failed';
+    return kind === 'upload' ? 'upload-failed' : '';
   }
 
   /**
    * Which of this page's actions an htmx element belongs to, if any.
    *
    * @param {?Element} elt The element htmx reports the request for.
-   * @returns {string} `'upload'`, `'save-route'` or ''.
+   * @returns {string} `'upload'` or ''.
    */
   function kindOf(elt) {
     if (!elt) return '';
-    if (elt.closest('[data-trip-page-upload]')) return 'upload';
-    if (elt.closest('#trip-page-actions-menu li[data-trip-save-to-routes]')) {
-      return 'save-route';
-    }
-    return '';
+    return elt.closest('[data-trip-page-upload]') ? 'upload' : '';
   }
 
   /**
@@ -146,15 +139,5 @@
     openEdit();
   });
   document.addEventListener('htmx:responseError', onRefusal);
-  // Save to my routes fills the line out of band; show it. htmx 2 fires
-  // this event on the request's own swap target, so the swapped element
-  // is read from the detail, not from the event's target.
-  document.addEventListener('htmx:oobAfterSwap', function (event) {
-    var detail = /** @type {CustomEvent} */ (event).detail;
-    var target = detail && detail.target;
-    if (target instanceof HTMLElement && target.id === 'trip-page-status') {
-      target.hidden = !target.textContent;
-    }
-  });
   document.addEventListener('htmx:sendError', onRefusal);
 })();

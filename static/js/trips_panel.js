@@ -147,8 +147,6 @@
     'notes-saved': 'Trip notes saved.',
     'upload-done': 'The line now comes from your file.',
     'upload-failed': "That file couldn't be used. It must be a .gpx file.",
-    'save-route-limit': "You've reached your saved-route limit. Delete one to save another.",
-    'save-route-failed': "That route couldn't be saved. Try again.",
   };
   const STRINGS = window.pwaStrings
     ? window.pwaStrings.read('trips-strings-template', FALLBACKS)
@@ -607,22 +605,6 @@
     const detail = /** @type {CustomEvent} */ (event).detail || {};
     const elt = detail.elt instanceof Element ? detail.elt : null;
     if (elt && elt.closest('[data-trip-add-to]') && detail.successful) announceTripsChanged();
-  });
-
-  // SNOW-1568: the menu's Save to my routes. A refusal is a 4xx, which
-  // htmx does not swap, so the item would sit there as if nothing had
-  // happened; a toast says why instead. 409 is the routes cap.
-  document.addEventListener('htmx:responseError', function (event) {
-    const detail = /** @type {CustomEvent} */ (event).detail || {};
-    const elt = detail.elt instanceof Element ? detail.elt : null;
-    if (!elt || !elt.closest('li[data-trip-save-to-routes]')) return;
-    const status = detail.xhr ? detail.xhr.status : 0;
-    toast(STRINGS[status === 409 ? 'save-route-limit' : 'save-route-failed']);
-  });
-  document.addEventListener('htmx:sendError', function (event) {
-    const detail = /** @type {CustomEvent} */ (event).detail || {};
-    const elt = detail.elt instanceof Element ? detail.elt : null;
-    if (elt && elt.closest('li[data-trip-save-to-routes]')) toast(STRINGS['save-route-failed']);
   });
 
   const notesFound = document.getElementById('trip-notes-sheet');

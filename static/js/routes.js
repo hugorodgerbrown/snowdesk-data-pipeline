@@ -86,13 +86,13 @@
  * limit.
  *
  * SNOW-1568: THE TRIP'S CARD CARRIES ITS ACTIONS. The answer's
- * `[data-tour-actions]` — Open trip, Save to my routes, and one "Add to
- * <trip> · <day>" per same-day trip with no recorded line — is copied into
- * the card's `[data-tour-actions-slot]`. The card is a clone, so htmx never
- * processes it: each action is a `form[data-tour-action-form]` this module
- * posts with fetch and `HX-Request: true`, as the upload itself is posted.
- * Save's answer replaces its own `[data-tour-action]`; an Add to's is the
- * joined trip's card, which replaces the whole card.
+ * `[data-tour-actions]` — Open trip, and one "Add to <trip> · <day>" per
+ * same-day trip with no recorded line — is copied into the card's
+ * `[data-tour-actions-slot]`. The card is a clone, so htmx never processes
+ * it: each Add to is a `form[data-tour-action-form]` this module posts with
+ * fetch and `HX-Request: true`, as the upload itself is posted. Its answer
+ * is the joined trip's card, which replaces the whole card. (SNOW-1738
+ * took Save to my routes off the card: every line is already in Routes.)
  *
  * SNOW-1734: BOTH UPLOAD CARDS NAME WHAT WAS MADE. "Route saved!" and "Trip
  * saved!" carry an editable name (includes/_card_name_field.html), filled
@@ -1043,11 +1043,8 @@
 
   /** Post one of the trip card's actions and show its answer (SNOW-1568).
    *
-   * Save to my routes answers its own control in the saved state ("Route
-   * saved"), swapped over the action, and puts a new line on the routes
-   * layer. Add to answers the joined trip's card, shown whole. A 409 that
-   * carries a message (the routes limit) replaces the action with it; any
-   * other refusal is a toast.
+   * Add to answers the joined trip's card, shown whole. Any refusal is a
+   * toast.
    *
    * @param {HTMLFormElement} form The action's form.
    * @returns {void}
@@ -1057,13 +1054,12 @@
       showToast(STRINGS['tour-action-failed']);
       return;
     }
-    const action = form.closest('[data-tour-action]');
     const button = form.querySelector('button');
     if (button) button.disabled = true;
     fetch(form.action, {
       method: 'POST',
       headers: {
-        // Both endpoints are @require_htmx; this is a plain fetch.
+        // The endpoint is @require_htmx; this is a plain fetch.
         'HX-Request': 'true',
         'X-CSRFToken': getCsrfToken(),
       },
@@ -1077,20 +1073,13 @@
       .then(function (answer) {
         if (answer.ok && uploadedTour(answer.body)) {
           showTourCard(answer.body, 'route-tour-confirmation-template');
-          // Add to deleted the upload's trip and moved any route saved from
-          // it onto the joined trip, so a cached "Skied on" would open a
-          // trip that is gone; the routes feed is read again, as after Save.
+          // Add to deleted the upload's trip and moved any route once saved
+          // from it onto the joined trip, so a cached "Skied on" would open
+          // a trip that is gone; the routes feed is read again.
           announceRoutesChanged({});
           // SNOW-1731: and the plan it joined is Recorded now, the upload's
           // own line gone, so the trips' lines are read again too.
           announceTripsChanged();
-          return;
-        }
-        const parsed = parseAnswer(answer.body);
-        const replacement = parsed && parsed.body.firstElementChild;
-        if ((answer.ok || answer.status === 409) && replacement && action) {
-          action.replaceWith(document.importNode(replacement, true));
-          if (answer.ok) announceRoutesChanged({});
           return;
         }
         if (button) button.disabled = false;

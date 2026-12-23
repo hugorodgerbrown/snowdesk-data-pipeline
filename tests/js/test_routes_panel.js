@@ -205,13 +205,11 @@ function toastText() {
 }
 
 /** A recorded trip's actions, as trips/partials/_tour_uploaded.html renders
- * them (SNOW-1568): Open trip, Save to my routes, and one Add to. */
+ * them (SNOW-1568): Open trip and one Add to. SNOW-1738 took Save to my
+ * routes off the card. */
 const TOUR_ACTIONS =
   '<div data-tour-actions>' +
   '<a href="/map/?trip=t-1">Open trip</a>' +
-  '<div data-tour-action="save"><form data-tour-action-form method="post" ' +
-  'action="/trips/partials/t-1/save-recorded-route/">' +
-  '<button type="submit">Save to my routes</button></form></div>' +
   '<div data-tour-action="add-to"><form data-tour-action-form method="post" ' +
   'action="/trips/partials/p-1/attach-recording/">' +
   '<input type="hidden" name="source" value="t-1">' +
@@ -706,7 +704,6 @@ describe('uploading a chosen file', () => {
     );
     const slot = sheet.querySelector('[data-tour-actions-slot]');
     expect(slot.querySelector('a[href="/map/?trip=t-1"]')).not.toBeNull();
-    expect(slot.querySelector('[data-tour-action="save"] form')).not.toBeNull();
     expect(slot.querySelector('[data-tour-action="add-to"] form')).not.toBeNull();
     // The routes feed has nothing new: no routes announcement, no reveal.
     expect(changed).not.toHaveBeenCalled();
@@ -1340,7 +1337,7 @@ describe('a carried-over track saved as a tour (SNOW-1562)', () => {
     claimAnswering('<ul data-upload-tour="abc"><li></li></ul>' + TOUR_ACTIONS);
 
     expect(sheet.textContent).toContain('Trip saved!');
-    expect(sheet.querySelector('[data-tour-actions-slot] [data-tour-action="save"]')).not.toBeNull();
+    expect(sheet.querySelector('[data-tour-actions-slot] [data-tour-action="add-to"]')).not.toBeNull();
     expect(changed).toHaveBeenCalled();
     // SNOW-1731: and the new Recorded line is drawn.
     expect(tripsChanged).toHaveBeenCalledOnce();
@@ -1693,29 +1690,6 @@ describe("the roundel's open state (SNOW-1516)", () => {
 
 
 describe("a recorded trip's card actions (SNOW-1568)", () => {
-  it('posts Save to my routes as an HTMX request and shows Route saved', async () => {
-    await uploadTripThenAnswer({
-      ok: true,
-      status: 200,
-      body: '<div data-tour-action="save"><p>Route saved</p></div>',
-    });
-    const changed = vi.fn();
-    document.addEventListener('snowdesk:routes-changed', changed);
-
-    submitAction('save');
-    await settleUpload();
-
-    const [url, init] = globalThis.fetch.mock.calls[0];
-    expect(url).toContain('/trips/partials/t-1/save-recorded-route/');
-    expect(init.method).toBe('POST');
-    expect(init.headers['HX-Request']).toBe('true');
-    expect(init.headers['X-CSRFToken']).toBe('tok');
-    expect(sheet.querySelector('[data-tour-action="save"]').textContent).toBe('Route saved');
-    expect(sheet.querySelector('[data-tour-action="save"] form')).toBeNull();
-    expect(changed).toHaveBeenCalled();
-    document.removeEventListener('snowdesk:routes-changed', changed);
-  });
-
   it('shows the joined trip\'s card after Add to', async () => {
     await uploadTripThenAnswer({
       ok: true,
@@ -1739,24 +1713,30 @@ describe("a recorded trip's card actions (SNOW-1568)", () => {
     // SNOW-1731: and the trips' lines, the plan now Recorded.
     expect(tripsChanged).toHaveBeenCalledOnce();
 
-    const [, init] = globalThis.fetch.mock.calls[0];
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(url).toContain('/trips/partials/p-1/attach-recording/');
+    expect(init.method).toBe('POST');
+    expect(init.headers['HX-Request']).toBe('true');
+    expect(init.headers['X-CSRFToken']).toBe('tok');
     expect(init.body.get('source')).toBe('t-1');
     expect(sheet.querySelector('[data-route-tour-notice]').textContent).toBe('Added to Mont Fort.');
     expect(sheet.querySelector('a[href="/map/?trip=p-1"]')).not.toBeNull();
     expect(sheet.querySelector('[data-tour-action="add-to"]')).toBeNull();
   });
 
-  it('puts the routes limit in place of Save at the cap', async () => {
+  it('toasts a refusal that carries markup, and swaps nothing in (SNOW-1738)', async () => {
     await uploadTripThenAnswer({
       ok: false,
       status: 409,
-      body: '<div role="alert">You\'ve reached your saved-route limit.</div>',
+      body: '<div role="alert">Refused.</div>',
     });
 
-    submitAction('save');
+    submitAction('add-to');
     await settleUpload();
 
-    expect(sheet.querySelector('[role="alert"]').textContent).toContain('saved-route limit');
+    expect(toastText()).toContain('Try again');
+    expect(sheet.querySelector('[role="alert"]')).toBeNull();
+    expect(sheet.querySelector('[data-tour-action="add-to"] form')).not.toBeNull();
   });
 
   it('toasts a refusal with nothing to show', async () => {

@@ -53,7 +53,8 @@
  * from the feature's `provenance` (apps/routes/views.py `_provenance`):
  *
  *   skied, with its day       → "Route · Skied Fri 13 Mar" (saved from a
- *                               recorded trip, Save to my routes)
+ *                               recorded trip by Save to my routes, retired
+ *                               in SNOW-1738; existing copies keep it)
  *   uploaded                  → "Route · Uploaded" (any GPX, <trk> or <rte>)
  *   sac                       → "Route · SAC"
  *   drawn                     → "Route · Drawn"
