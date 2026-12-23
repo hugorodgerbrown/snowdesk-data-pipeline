@@ -7958,6 +7958,43 @@ html[data-full-map] #map {
     border-radius: var(--radius-card);
 }
 
+/* A short screen (a phone on its side, 844×390): the column scrolls up and
+   down, and the headline, the pictures and the gaps shrink, so a card's
+   heading, line and Show me stay in view above Get started. */
+@media (max-height: 500px) {
+    .map-intro-inner {
+        overflow-y: auto;
+        overscroll-behavior-y: contain;
+        padding-top: calc(env(safe-area-inset-top, 0px) + 12px);
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    }
+
+    .map-intro-brand {
+        font-size: 1rem;
+    }
+
+    .map-intro-headline {
+        margin: 12px 0 10px;
+        font-size: 1.5rem;
+    }
+
+    .map-intro-card-art {
+        aspect-ratio: 4 / 1;
+    }
+
+    .map-intro-card-body {
+        padding: 10px 14px 12px;
+    }
+
+    .map-intro-dots {
+        margin: 4px 0 6px;
+    }
+
+    .map-intro .map-intro-start {
+        padding-block: 10px;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .map-intro-dot {
         transition: none;
