@@ -2398,7 +2398,9 @@ class TestTrackShareSave:
         assert upload is not None
         assert upload.parsed.name == "Friday on Mont Fort"
         assert upload.parsed.started_at is None
-        assert upload.parsed.timing is None
+        # SNOW-1736: only the day's lift rides travel, in metres.
+        timing = upload.parsed.timing
+        assert timing is None or set(timing) == {"lift_ranges"}
         assert all(len(point) == 3 for point in upload.parsed.points)
         assert str(share.trip.uuid) not in upload.source_filename
 

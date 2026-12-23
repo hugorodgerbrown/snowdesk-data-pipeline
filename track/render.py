@@ -26,9 +26,11 @@ spreads them straight onto the wire.
 ``lift_ranges`` (SNOW-994) are a recorded route's lift rides, passed in
 by the caller as along-track metres (``track.lifts.ride_ranges_m``) and
 indexed here against the geometry and the segments (``track.lift_wire``).
-The climb they made is left out of ``ascent_m`` on the terrain path. Only
-a Route has rides; every other caller passes none, and its record is what
-it was.
+The climb they made is left out of ``ascent_m`` on the terrain path. A
+recording (a Route or a tour) has rides placed by time, and a copy of one
+(a plan made from it, or a shared track saved to a map) carries them in
+metres (SNOW-1736); a SkiTour and a drawn route pass none, and their
+record is what it was.
 
 ## The fingerprint
 
@@ -57,7 +59,7 @@ from track.terrain_heights import climb_figures, terrain_points
 # Raise whenever the record's shape or any of its builders changes what it
 # answers; ``rebuild_track_renders --commit`` then rebuilds every row below
 # it, and readers build in memory until it has.
-TRACK_RENDER_VERSION = 2
+TRACK_RENDER_VERSION = 3
 
 
 def build_track_render(

@@ -84,7 +84,7 @@ from apps.locations.services.orphans import delete_location_if_orphaned
 from apps.observations.models import FieldObservation
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
-from apps.routes.services.track_render import stamped_fields
+from apps.routes.services.track_render import copied_timing, stamped_fields
 from apps.suunto.models import SuuntoImportedWorkout
 from apps.trips.models import TrackShare, Trip, TripParticipant
 from apps.trips.services.happened import recompute_has_happened
@@ -120,7 +120,7 @@ _NAME_MAX_LENGTH = 100
 # because a trip is a PLAN and never a recording — see SNOW-824's copy for
 # the other end of the same refusal. On the same refusal ``points`` is
 # copied without a timed route's ``t`` (SNOW-751, ``_snapshot_of``), and
-# ``timing`` is not carried at all.
+# ``timing`` is not carried: only its lift rides, in metres (SNOW-1736).
 _SNAPSHOT_FIELDS = (
     "points",
     "bounds",
@@ -156,6 +156,8 @@ def _snapshot_of(route: "Tracked") -> dict[str, Any]:
     line the same way, and none of the recorded fields beside it
     (``timing``, ``started_at``, ``finished_at``, the file's provenance,
     ``original``) are in ``_SNAPSHOT_FIELDS``, so a plan carries none.
+    SNOW-1736: but its ``timing`` is ``copied_timing``'s, the lift rides
+    in metres along the copied points and nothing else, or None.
     SNOW-1570: the estimate is read off the recording first
     (``_planned_estimate``).
 
@@ -169,6 +171,10 @@ def _snapshot_of(route: "Tracked") -> dict[str, Any]:
     """
     fields = {field: getattr(route, field) for field in _SNAPSHOT_FIELDS}
     fields.update(_planned_estimate(route))
+    # SNOW-1736: the source's lift rides, placed in metres on its timed
+    # points BEFORE ``strip_time`` takes the clock away, so the plan's
+    # climb leaves them out, even once its terrain heights are stored.
+    fields["timing"] = copied_timing(route.points, getattr(route, "timing", None))
     fields["points"] = strip_time(route.points)
     return fields
 

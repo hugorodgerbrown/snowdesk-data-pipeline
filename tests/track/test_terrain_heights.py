@@ -43,7 +43,11 @@ from apps.routes.services.gpx import parse_gpx
 from tests.factories import DRIFTING_TRACK, drifting_track_record
 from track.leg_wire import wire_legs
 from track.legs import detect_legs
-from track.slope_samples import SAMPLE_STRIDE_M, stride_coordinates
+from track.slope_samples import (
+    SAMPLE_STRIDE_M,
+    cumulative_distances,
+    stride_coordinates,
+)
 from track.terrain_detail import terrain_detail
 from track.terrain_heights import (
     ClimbFigures,
@@ -349,14 +353,46 @@ class TestClimbTotals:
 
         assert climb_totals(track, ride) == (60.0, 0.0)
 
-    def test_a_pair_reaching_past_the_ride_still_climbs(self) -> None:
-        """Only a pair wholly inside the ride is left out."""
+    def test_a_pair_reaching_past_the_ride_climbs_only_off_it(self) -> None:
+        """SNOW-1736: a pair straddling a station counts its share off the ride."""
         track: list[list[float | None]] = [
             [7.0, 46.0, 2000.0],
             [7.0, 46.001, 2100.0],
         ]
+        # The pair is about 111.2 m; the ride covers its first 50 m.
+        length = cumulative_distances(track)[-1]
+        off = round(100.0 * (length - 50.0) / length, 1)
 
-        assert climb_totals(track, [{"from_m": 0.0, "to_m": 50.0}]) == (100.0, 0.0)
+        assert climb_totals(track, [{"from_m": 0.0, "to_m": 50.0}]) == (off, 0.0)
+        assert 54.0 < off < 56.0
+
+    def test_a_pair_spanning_a_whole_ride_drops_only_the_ride(self) -> None:
+        """SNOW-1736: a ride between two vertices takes out its own share."""
+        track: list[list[float | None]] = [
+            [7.0, 46.0, 2000.0],
+            [7.0, 46.001, 2100.0],
+        ]
+        length = cumulative_distances(track)[-1]
+        ride = [{"from_m": 20.0, "to_m": 70.0}]
+
+        assert climb_totals(track, ride) == (
+            round(100.0 * (length - 50.0) / length, 1),
+            0.0,
+        )
+
+    def test_a_straddled_ride_down_drops_its_share_of_the_descent(self) -> None:
+        """SNOW-1559, SNOW-1736: the descent is cut by the same share."""
+        track: list[list[float | None]] = [
+            [7.0, 46.0, 2100.0],
+            [7.0, 46.001, 2000.0],
+        ]
+        length = cumulative_distances(track)[-1]
+        ride = [{"from_m": length - 50.0, "to_m": length + 10.0}]
+
+        assert climb_totals(track, ride) == (
+            0.0,
+            round(100.0 * (length - 50.0) / length, 1),
+        )
 
 
 class TestClimbFigures:

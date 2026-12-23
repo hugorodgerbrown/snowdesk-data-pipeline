@@ -32,7 +32,8 @@ claim_pending_upload with the tour writer (SNOW-1562):
 A trip's shared track (SNOW-1572):
   Save to Snowdesk's untimed track, claimed with the tour writer, writes an
     ordinary route with the trip's name, no times, no skied_on_trip, and
-    no trip.
+    no trip; it keeps the day's lift rides in metres, draws them, and
+    leaves them out of its climb once terrain lands (SNOW-1736).
 
 A real database ``SessionStore`` is saved and reloaded, so every read here
 goes through the serializer production uses rather than a dict that would
@@ -62,11 +63,18 @@ from apps.routes.services.pending_uploads import (
     stash_pending_upload,
 )
 from apps.routes.services.routes import RouteLimitReached
+from apps.routes.services.track_render import (
+    copied_timing,
+    lift_ranges_of,
+    store_terrain,
+)
 from apps.trips.models import Trip
 from apps.trips.services.track_shares import untimed_track
 from apps.trips.services.trips import create_tour
 from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.routes.terrain import terrain_of
 from tests.trips.recordings import verbier_trip
+from track.terrain_heights import climb_totals, terrain_points
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -445,7 +453,27 @@ class TestClaimASharedTrack:
         assert saved.source == Route.Source.GPX
         assert saved.started_at is None
         assert saved.finished_at is None
-        assert saved.timing is None
+        # SNOW-1736: only the day's lift rides travel, in metres.
+        assert saved.timing == copied_timing(trip.points, trip.timing)
         assert saved.skied_on_trip is None
         assert all(len(point) == 3 for point in saved.points)
         assert Trip.objects.filter(created_by=viewer).count() == 0
+
+    def test_the_saved_route_leaves_the_lift_rides_out(self) -> None:
+        """SNOW-1736: drawn as lifts, and out of the climb once terrain lands."""
+        trip = verbier_trip()
+        session = SessionStore()
+        stash_pending_upload(session, untimed_track(trip), "friday.gpx")
+        with patch("apps.routes.services.routes.enqueue_route_slope_sampling"):
+            saved = claim_pending_upload(UserFactory.create(), _reloaded(session))
+        assert saved.track_render is not None
+        assert saved.track_render["lift_ranges"]
+
+        store_terrain(saved, terrain_of(saved.points))
+
+        saved.refresh_from_db()
+        geometry = terrain_points(saved.points, saved.slope_samples)
+        rides = lift_ranges_of(saved.points, saved.timing)
+        assert rides
+        assert saved.climb.ascent_m == climb_totals(geometry, rides)[0]
+        assert saved.climb.ascent_m < climb_totals(geometry)[0]

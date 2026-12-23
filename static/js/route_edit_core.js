@@ -39,6 +39,17 @@
  * rise and every drop, never netted, a gap skipped. A part with no height
  * at all has an unknown climb, not a flat one.
  *
+ * A lift ride adds nothing to either figure (SNOW-1736), as the server
+ * leaves it out of the route's own climb (track/terrain_heights.py
+ * `climb_totals`, SNOW-994): each ride's stretch, `from_m`/`to_m` on the
+ * profile's axis (route_profile.js `read`), is taken out of a part before
+ * it is summed, so a cut inside a ride gives none of it to either side and
+ * Removing plus Keeping is the climb the route's sheet shows. The server
+ * takes a ride out by the same metres: a terrain pair straddling a station
+ * counts only its share off the ride, which is this sum over the render
+ * geometry, whose stations are vertices (track/lift_wire.py
+ * `with_ride_stations`).
+ *
  * Exports (frozen `self.pwaRouteEditCore`):
  *
  *   SNAP_M, STRIDE_M, MIN_KEPT_M
@@ -54,8 +65,9 @@
  *                                       → {boundary, snapped}
  *   boundaryAt(fraction, sampleCount)   → the boundary nearest a share
  *   cutMetres(boundary, lineM)          → `cut_m` for routes:edit
- *   climbBetween(profile, fromM, toM)   → {ascentM, descentM}
- *   split(profile, boundary, sampleCount, spanM, side) → {removing, keeping}
+ *   climbBetween(profile, fromM, toM, lifts?) → {ascentM, descentM}
+ *   split(profile, boundary, sampleCount, spanM, side, lifts?)
+ *                                       → {removing, keeping}
  *   sliceLine(coordinates, fromM, toM)  → the line between two distances
  */
 
@@ -71,6 +83,7 @@
    *   hasElevation: boolean}} Profile
    * @typedef {{boundary: number, kind: 'top'|'bottom'}} Changeover
    * @typedef {{distanceM: number, ascentM: ?number, descentM: ?number}} Figures
+   * @typedef {{from_m?: number, to_m?: number}} LiftMetres
    */
 
   /** How near a changeover, in metres along the route, the cut locks on. */
@@ -277,7 +290,8 @@
   }
 
   /**
-   * The climb and the descent between two distances on the profile.
+   * The climb and the descent between two distances on the profile,
+   * every ride included.
    *
    * @param {Profile} profile A `readProfile` result.
    * @param {number} fromM On the profile's own axis.
@@ -285,7 +299,7 @@
    * @returns {{ascentM: ?number, descentM: ?number}} Both null where the
    *   stretch has no height at all.
    */
-  function climbBetween(profile, fromM, toM) {
+  function climbOver(profile, fromM, toM) {
     var ascent = 0;
     var descent = 0;
     var seen = false;
@@ -316,6 +330,65 @@
   }
 
   /**
+   * The stretches of `[fromM, toM]` that lie on no lift ride.
+   *
+   * @param {number} fromM
+   * @param {number} toM
+   * @param {Array<LiftMetres>} lifts Rides on the profile's axis; one
+   *   without both ends in metres is ignored.
+   * @returns {Array<Array<number>>} `[from, to]` pairs, in order.
+   */
+  function offLifts(fromM, toM, lifts) {
+    var rides = (lifts || [])
+      .filter(function (ride) {
+        return ride && typeof ride.from_m === 'number' && typeof ride.to_m === 'number'
+          && ride.to_m > ride.from_m;
+      })
+      .map(function (ride) { return [/** @type {number} */ (ride.from_m), /** @type {number} */ (ride.to_m)]; })
+      .sort(function (a, b) { return a[0] - b[0]; });
+    /** @type {Array<Array<number>>} */
+    var pieces = [];
+    var cursor = fromM;
+    rides.forEach(function (ride) {
+      if (ride[1] <= cursor || ride[0] >= toM) return;
+      if (ride[0] > cursor) pieces.push([cursor, ride[0]]);
+      cursor = Math.max(cursor, ride[1]);
+    });
+    if (cursor < toM) pieces.push([cursor, toM]);
+    return pieces;
+  }
+
+  /**
+   * The climb and the descent between two distances on the profile, with
+   * every lift ride's stretch left out (SNOW-1736).
+   *
+   * @param {Profile} profile A `readProfile` result.
+   * @param {number} fromM On the profile's own axis.
+   * @param {number} toM
+   * @param {Array<LiftMetres>} [lifts] The route's rides on the same axis.
+   * @returns {{ascentM: ?number, descentM: ?number}} Both null where the
+   *   stretch has no height at all; both 0 for a stretch wholly on a ride.
+   */
+  function climbBetween(profile, fromM, toM, lifts) {
+    var pieces = offLifts(fromM, toM, lifts || []);
+    if (!pieces.length) {
+      var ridden = climbOver(profile, fromM, toM);
+      return ridden.ascentM === null ? ridden : { ascentM: 0, descentM: 0 };
+    }
+    /** @type {?number} */
+    var ascent = null;
+    /** @type {?number} */
+    var descent = null;
+    pieces.forEach(function (piece) {
+      var climb = climbOver(profile, piece[0], piece[1]);
+      if (climb.ascentM === null || climb.descentM === null) return;
+      ascent = (ascent || 0) + climb.ascentM;
+      descent = (descent || 0) + climb.descentM;
+    });
+    return { ascentM: ascent, descentM: descent };
+  }
+
+  /**
    * What a cut removes and what it keeps.
    *
    * @param {Profile} profile A `readProfile` result.
@@ -323,9 +396,11 @@
    * @param {number} sampleCount N.
    * @param {number} spanM The route's length, for the distances.
    * @param {'start'|'end'} side
+   * @param {Array<LiftMetres>} [lifts] The route's rides on the profile's
+   *   axis (route_profile.js `read`), whose climb neither part counts.
    * @returns {{removing: Figures, keeping: Figures}}
    */
-  function split(profile, boundary, sampleCount, spanM, side) {
+  function split(profile, boundary, sampleCount, spanM, side, lifts) {
     var lineM = (profile && profile.distanceM) || 0;
     var cutShare = sampleCount > 0 ? boundary / sampleCount : 0;
     /**
@@ -334,7 +409,7 @@
      * @returns {Figures}
      */
     function part(fromShare, toShare) {
-      var climb = climbBetween(profile, fromShare * lineM, toShare * lineM);
+      var climb = climbBetween(profile, fromShare * lineM, toShare * lineM, lifts);
       return {
         distanceM: (toShare - fromShare) * spanM,
         ascentM: climb.ascentM,

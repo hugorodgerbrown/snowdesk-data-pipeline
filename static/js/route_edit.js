@@ -109,7 +109,7 @@
    * The open edit, or null.
    *
    * @type {?{uuid: string, editUrl: string, name: string, coordinates: Array, profile: object,
-   *   sampleCount: number, spanM: number, lineM: number,
+   *   sampleCount: number, spanM: number, lineM: number, lifts: Array,
    *   changeovers: Array, side: 'start'|'end', boundary: number,
    *   snapped: ?{boundary: number, kind: string}, busy: boolean}}
    */
@@ -252,7 +252,9 @@
     }
     if (hintEl) hintEl.hidden = !!snapped;
 
-    var parts = core.split(edit.profile, edit.boundary, edit.sampleCount, edit.spanM, edit.side);
+    var parts = core.split(
+      edit.profile, edit.boundary, edit.sampleCount, edit.spanM, edit.side, edit.lifts,
+    );
     ['removing', 'keeping'].forEach(function (name) {
       var row = panel.querySelector('[data-route-edit-row="' + name + '"]');
       var figures = parts[name];
@@ -354,6 +356,9 @@
       sampleCount: read.sampleCount,
       spanM: read.spanM,
       lineM: read.profile.distanceM,
+      // SNOW-1736: the rides, in the profile's metres, whose climb neither
+      // Removing nor Keeping counts.
+      lifts: read.lifts,
       changeovers: core.changeovers(read.legs),
       side: core.initialSide(boundary, read.sampleCount),
       boundary: boundary,

@@ -16,6 +16,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import '../../static/js/i18n_strings.js';
 import '../../static/js/elevation_profile_core.js';
 import '../../static/js/route_rail_core.js';
+import '../../static/js/route_lifts_core.js';
 import '../../static/js/route_profile.js';
 
 const STRINGS = {
@@ -88,6 +89,40 @@ describe('read', () => {
     const read = window.pwaRouteProfile.read(feature({ slope: undefined, legs: undefined }));
     expect(read.sampleCount).toBe(0);
     expect(read.legs).toEqual([]);
+  });
+});
+
+describe('read: lift rides in metres (SNOW-1736)', () => {
+  const RIDE = { i: 1, from: 4, to: 7, point_from: 20, point_to: 30, kind: 'gondola' };
+
+  it("places each ride's stations on the profile's own axis", () => {
+    const read = window.pwaRouteProfile.read(feature({ lift_ranges: [RIDE] }));
+    const coordinates = feature().geometry.coordinates;
+    const step = window.pwaElevationProfileCore.haversineM(
+      coordinates[0][0], coordinates[0][1], coordinates[1][0], coordinates[1][1],
+    );
+    expect(read.lifts).toHaveLength(1);
+    expect(read.lifts[0].from).toBe(4);
+    expect(read.lifts[0].point_from).toBe(20);
+    expect(read.lifts[0].from_m).toBeCloseTo(20 * step, 3);
+    expect(read.lifts[0].to_m).toBeCloseTo(30 * step, 3);
+  });
+
+  it('reads a JSON-encoded ride the same', () => {
+    const read = window.pwaRouteProfile.read(feature({ lift_ranges: JSON.stringify([RIDE]) }));
+    expect(read.lifts[0].to_m).toBeGreaterThan(read.lifts[0].from_m);
+  });
+
+  it('leaves metres off a ride whose coordinate indexes do not hold together', () => {
+    const read = window.pwaRouteProfile.read(
+      feature({ lift_ranges: [{ ...RIDE, point_to: 500 }] }),
+    );
+    expect(read.lifts).toHaveLength(1);
+    expect(read.lifts[0].from_m).toBeUndefined();
+  });
+
+  it('has no rides for a route that rode none', () => {
+    expect(window.pwaRouteProfile.read(feature()).lifts).toEqual([]);
   });
 });
 

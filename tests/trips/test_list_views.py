@@ -985,6 +985,25 @@ class TestPastRowDayFirst:
         assert row.startswith("Mont Fort ")
         assert "Sun 1 Mar" in row
 
+    def test_the_climb_is_rounded_as_the_sheet_rounds_it(self, client: Client) -> None:
+        """SNOW-1736: 975.7 m reads "976m ↑", as the sheet's figure does."""
+        trip = TripFactory.create(
+            date=datetime.date(2026, 3, 1),
+            ascent_m=975.7,
+            descent_m=975.2,
+            slope_samples=None,
+            duration=None,
+            distance_m=5000.0,
+        )
+        client.force_login(trip.created_by)
+
+        html = client.get(reverse("trips:list")).content.decode()
+        figures = re.search(
+            r'data-testid="trip-past-figures"[^>]*>(.*?)</span>', html, re.S
+        )
+
+        assert figures and figures.group(1).strip() == "5.0km · 976m ↑"
+
     def test_a_part_that_is_not_known_is_left_out(self, client: Client) -> None:
         trip = TripFactory.create(
             date=datetime.date(2026, 3, 1),

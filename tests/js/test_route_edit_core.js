@@ -193,6 +193,104 @@ describe('split', () => {
   });
 });
 
+describe('lift rides (SNOW-1736)', () => {
+  // Four legs of one segment each: up 100, a ride up 300, down 200, up 50.
+  const profile = readProfile(meridian([1000, 1100, 1400, 1200, 1250]));
+  const leg = profile.runs[0][1].d;
+  const up = [{ from_m: leg, to_m: 2 * leg }];
+  const down = [{ from_m: 2 * leg, to_m: 3 * leg }];
+  const total = (parts) => ({
+    ascentM: parts.removing.ascentM + parts.keeping.ascentM,
+    descentM: parts.removing.descentM + parts.keeping.descentM,
+  });
+
+  it('leaves a ride up out of the climb', () => {
+    const climb = core.climbBetween(profile, 0, profile.distanceM, up);
+    expect(climb.ascentM).toBeCloseTo(150);
+    expect(climb.descentM).toBeCloseTo(200);
+  });
+
+  it('leaves a ride down out of the descent', () => {
+    const climb = core.climbBetween(profile, 0, profile.distanceM, down);
+    expect(climb.ascentM).toBeCloseTo(450);
+    expect(climb.descentM).toBeCloseTo(0);
+  });
+
+  it('reads a stretch wholly on a ride as flat, not unknown', () => {
+    expect(core.climbBetween(profile, leg * 1.2, leg * 1.8, up)).toEqual({
+      ascentM: 0,
+      descentM: 0,
+    });
+  });
+
+  it.each([
+    ['before the ride', 1],
+    ['inside the ride', 1.5],
+    ['after the ride', 3],
+  ])('adds up to the climb without the ride, cut %s', (_label, at) => {
+    ['start', 'end'].forEach((side) => {
+      // Four segments, a boundary each leg: `at` legs along is at / 4 of N = 4.
+      const parts = core.split(profile, at, 4, 2000, side, up);
+      const sum = total(parts);
+      expect(sum.ascentM).toBeCloseTo(150);
+      expect(sum.descentM).toBeCloseTo(200);
+    });
+  });
+
+  it('gives neither side any of a ride a cut falls inside', () => {
+    const { removing, keeping } = core.split(profile, 1.5, 4, 2000, 'start', up);
+    expect(removing.ascentM).toBeCloseTo(100);
+    expect(keeping.ascentM).toBeCloseTo(50);
+    expect(keeping.descentM).toBeCloseTo(200);
+  });
+
+  it('ignores a ride with no metres, and splits as before with none', () => {
+    const plain = core.split(profile, 2, 4, 2000, 'start');
+    const ignored = core.split(profile, 2, 4, 2000, 'start', [{ from: 1, to: 2 }]);
+    expect(ignored).toEqual(plain);
+    expect(total(plain).ascentM).toBeCloseTo(450);
+  });
+});
+
+describe('a ride whose stations fall between terrain samples (SNOW-1736)', () => {
+  // track/render.py `build_track_render` for four ascending points
+  // ~111 m apart (2000, 2050, 2150, 2200 m) on 25 m terrain samples and a
+  // ride from 60 m to 270 m: the render geometry, with the two stations
+  // inserted as vertices 3 and 14 (track/lift_wire.py `with_ride_stations`).
+  // tests/routes/test_track_render.py pins the same render and its sheet
+  // climb, 51.6 m.
+  const GEOMETRY = [
+    [7.0, 46.0, 2000.0], [7.0, 46.000225, 2011.2], [7.0, 46.00045, 2022.5],
+    [7.0, 46.00054, 2027.0], [7.0, 46.000674, 2033.7], [7.0, 46.000899, 2045.0],
+    [7.0, 46.001, 2052.8], [7.0, 46.001124, 2062.4], [7.0, 46.001349, 2084.9],
+    [7.0, 46.001574, 2107.4], [7.0, 46.001799, 2129.9], [7.0, 46.002, 2148.9],
+    [7.0, 46.002023, 2151.2], [7.0, 46.002248, 2162.4], [7.0, 46.002428, 2171.4],
+    [7.0, 46.002473, 2173.7], [7.0, 46.002698, 2184.9], [7.0, 46.003, 2196.1],
+  ];
+  const SHEET_ASCENT_M = 51.6;
+  const profile = readProfile(GEOMETRY);
+  // route_profile.js `read`: a ride's metres are its station vertices'.
+  const ride = [{ from_m: profile.runs[0][3].d, to_m: profile.runs[0][14].d }];
+  const N = 100;
+
+  it('adds up to the sheet climb within 1 m wherever the cut falls', () => {
+    for (let boundary = 1; boundary < N; boundary += 1) {
+      ['start', 'end'].forEach((side) => {
+        const { removing, keeping } = core.split(profile, boundary, N, 333.6, side, ride);
+        expect(Math.abs(removing.ascentM + keeping.ascentM - SHEET_ASCENT_M)).toBeLessThan(1);
+        expect(removing.descentM + keeping.descentM).toBeCloseTo(0);
+      });
+    }
+  });
+
+  it('gives neither side any of the ride a cut falls inside', () => {
+    // Boundary 45 of 100 is ~150 m along, mid-ride.
+    const { removing, keeping } = core.split(profile, 45, N, 333.6, 'start', ride);
+    expect(removing.ascentM).toBeCloseTo(2027.0 - 2000.0);
+    expect(keeping.ascentM).toBeCloseTo(2196.1 - 2171.4);
+  });
+});
+
 describe('sliceLine', () => {
   const line = meridian([0, 0, 0, 0]);
   const leg = readProfile(line).runs[0][1].d;

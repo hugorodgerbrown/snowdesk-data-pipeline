@@ -15,7 +15,7 @@ Covers ``apps/trips/services/track_shares.py``:
 * ``shared_by_name`` is the display name, or "" for an empty one or a
   user with no Account, never the email's local part;
 * ``untimed_track`` is the line with its times stripped, named after the
-  trip.
+  trip, carrying only its lift rides in metres (SNOW-1736).
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from unittest.mock import patch
 import pytest
 from freezegun import freeze_time
 
+from apps.routes.services.track_render import copied_timing, lift_ranges_of
 from apps.trips.models import TrackShare, Trip
 from apps.trips.services.shares import (
     TripShareTokenCollision,
@@ -41,6 +42,7 @@ from apps.trips.services.track_shares import (
     untimed_track,
 )
 from tests.factories import AccountFactory, TripFactory, UserFactory
+from tests.trips.recordings import verbier_trip
 
 pytestmark = pytest.mark.django_db
 
@@ -269,3 +271,17 @@ class TestUntimedTrack:
         assert parsed.distance_m == trip.distance_m
         assert parsed.bounds == trip.bounds
         assert parsed.creator == ""
+
+    def test_carries_the_days_lift_rides_in_metres(self) -> None:
+        """SNOW-1736: the rides alone, placed on the line, no ride time."""
+        trip = verbier_trip()
+
+        parsed = untimed_track(trip)
+
+        assert parsed.timing == copied_timing(trip.points, trip.timing)
+        assert parsed.timing is not None
+        assert set(parsed.timing) == {"lift_ranges"}
+        assert all(ride["duration_s"] is None for ride in parsed.timing["lift_ranges"])
+        assert (
+            lift_ranges_of(parsed.points, parsed.timing) == parsed.timing["lift_ranges"]
+        )

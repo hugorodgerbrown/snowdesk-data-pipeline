@@ -463,7 +463,10 @@ class Trip(BaseModel):
         help_text=(
             "A tour's recording: pauses, signal gaps and lift rides as "
             "offsets on the points' t, in Route.timing's shape "
-            "(track/timing.py). Null for a plan and for an untimed tour."
+            "(track/timing.py). A plan copied from a recorded day holds "
+            'only its lift rides, as {"lift_ranges": [{from_m, to_m, '
+            "kind, duration_s}]} in metres along the points (SNOW-1736). "
+            "Null for any other plan and for an untimed tour."
         ),
     )
     started_at = models.DateTimeField(
@@ -696,8 +699,18 @@ class Trip(BaseModel):
             return ClimbFigures(
                 self.track_render["ascent_m"], self.track_render["descent_m"]
             )
+        from apps.routes.services.track_render import (  # noqa: PLC0415
+            lift_ranges_of,
+        )
+
+        # SNOW-1736: the climb ridden on a lift is left out, as the render's
+        # is: a tour's rides by time, a copy's in metres.
         return climb_figures(
-            self.points, self.slope_samples, self.ascent_m, self.descent_m
+            self.points,
+            self.slope_samples,
+            self.ascent_m,
+            self.descent_m,
+            lift_ranges_of(self.points, self.timing),
         )
 
     def to_string(self) -> str:

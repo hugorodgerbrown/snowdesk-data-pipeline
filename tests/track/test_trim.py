@@ -24,11 +24,17 @@ cut_profile:
   the geometry is cut as cut_line cuts it, and the climb and drop are
     summed over what is left.
 
+cut_metre_ranges (SNOW-1736):
+  a copy's rides in metres are clipped to the window and re-based to it;
+    one outside it is dropped.
+
 All on synthetic tracks along a meridian, where a distance is a share of
 the track's own measured length.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 import pytest
 
@@ -37,6 +43,7 @@ from track.slope_samples import cumulative_distances
 from track.trim import (
     TrimError,
     cut_line,
+    cut_metre_ranges,
     cut_profile,
     line_length_m,
     rebase_timing,
@@ -320,3 +327,32 @@ class TestCutProfile:
 
         assert profile.ascent_m is None
         assert profile.descent_m is None
+
+
+class TestCutMetreRanges:
+    """SNOW-1736: a copy's rides in metres, cut to the kept window."""
+
+    _RIDES: list[dict[str, Any]] = [
+        {"from_m": 100.0, "to_m": 300.0, "kind": "gondola", "duration_s": None},
+        {"from_m": 600.0, "to_m": 900.0, "kind": None, "duration_s": None},
+    ]
+
+    def test_a_ride_inside_the_window_moves_back_by_its_start(self) -> None:
+        """The window starts at 0, as the kept points do."""
+        assert cut_metre_ranges(self._RIDES, 50.0, 1000.0) == [
+            {"from_m": 50.0, "to_m": 250.0, "kind": "gondola", "duration_s": None},
+            {"from_m": 550.0, "to_m": 850.0, "kind": None, "duration_s": None},
+        ]
+
+    def test_a_ride_the_window_cuts_is_clipped_and_one_outside_dropped(
+        self,
+    ) -> None:
+        """A cut inside the first ride keeps the rest of it; the second goes."""
+        assert cut_metre_ranges(self._RIDES, 200.0, 500.0) == [
+            {"from_m": 0.0, "to_m": 100.0, "kind": "gondola", "duration_s": None},
+        ]
+
+    def test_no_rides_is_none_kept(self) -> None:
+        """None and an empty list both answer nothing."""
+        assert cut_metre_ranges(None, 0.0, 100.0) == []
+        assert cut_metre_ranges(self._RIDES, 300.0, 600.0) == []
