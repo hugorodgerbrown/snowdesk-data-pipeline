@@ -53,6 +53,33 @@ describe('route_lifts_core.js', () => {
     expect(stations.map((f) => f.geometry.coordinates)).toEqual([[7.0, 46.001], [7.0, 46.003]]);
   });
 
+  it('rings a ride every PYLON_SPACING_M, clear of both stations', () => {
+    // A 1 km ride straight up a meridian, in two pieces: a ring at 150,
+    // 300 … 900 m, and none within half a spacing of the top station.
+    const long = {
+      type: 'FeatureCollection',
+      features: [{
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: [[7.0, 46.0, 1500], [7.0, 46.0045, 1800], [7.0, 46.00898, 2100]],
+        },
+        properties: { uuid: 'abc', lift_ranges: [{ ...GONDOLA, point_from: 0, point_to: 2 }] },
+      }],
+    };
+    const pylons = core.liftCollection(long).features.filter((f) => f.properties.role === 'pylon');
+    const metres = pylons.map((f) => Math.round((f.geometry.coordinates[1] - 46.0) * 111320));
+
+    expect(core.PYLON_SPACING_M).toBe(150);
+    expect(metres).toEqual([150, 300, 450, 600, 750, 900]);
+    expect(pylons[0].properties).toMatchObject({ uuid: 'abc', i: 1, kind: 'gondola' });
+  });
+
+  it('rings no pylon on a ride shorter than a spacing and a half', () => {
+    const fc = core.liftCollection(payload([GONDOLA]));
+    expect(fc.features.some((f) => f.properties.role === 'pylon')).toBe(false);
+  });
+
   it('leaves out a range that does not slice the geometry', () => {
     const past = { ...GONDOLA, point_to: 9 };
     const inverted = { ...GONDOLA, point_from: 3, point_to: 1 };

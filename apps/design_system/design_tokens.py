@@ -1223,8 +1223,9 @@ FOUNDATION_CATEGORIES: tuple[FoundationCategory, ...] = (
             # profile, in SAC's own blue so a reader's routes stand apart.
             Token("--color-sac-climb", "SAC tour — way up", "#1d4ed8", None),
             Token("--color-sac-descent", "SAC tour — way down", "#38bdf8", None),
-            # SNOW-994: a recorded route's lift ride — its line and
-            # station rings on the map, its band on the profile.
+            # SNOW-994: a recorded route's lift ride — its line, pylon
+            # rings (every 150 m, from z13) and station rings on the map,
+            # where the route's own line stops; its band on the profile.
             Token("--color-route-lift", "Route — lift ride", "#0d9488", None),
             # SNOW-1545: a recorded day's stop — its swatch and ring on the
             # route surfaces that mark stops.

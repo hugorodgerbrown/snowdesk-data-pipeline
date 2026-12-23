@@ -4272,6 +4272,8 @@
     'trip-route-leg-descent',
     'trip-route-slope-line',
     'trip-route-slope-unknown',
+    // A ride: the route's own line stops at its stations.
+    'trip-route-lift',
   ]);
 
   // The last-fetched trip collection, for the basemap-swap re-install. Null
@@ -11541,6 +11543,8 @@
       'routes-leg-descent',
       'routes-slope-line',
       'routes-slope-unknown',
+      // A ride is the route's only line between its stations.
+      'routes-lift',
       // SNOW-1731: every trip's line at rest, drawn over the routes' flat
       // line, so ahead of it here.
       ...TRIP_LINES_TAP_LAYERS,
@@ -11575,6 +11579,7 @@
       'routes-leg-descent',
       'routes-slope-line',
       'routes-slope-unknown',
+      'routes-lift',
       ...TRIP_ROUTE_TAP_LAYERS,
       ...TOUR_ROUTE_TAP_LAYERS,
     ];
@@ -12785,7 +12790,10 @@
         // From z14 a sampled route is drawn by its slope segments, which
         // carry the same identity and resolve the same way.
         case 'routes-slope-line':
-        case 'routes-slope-unknown': {
+        case 'routes-slope-unknown':
+        // A lift ride is the route's only line between its stations, and
+        // carries the same identity.
+        case 'routes-lift': {
           if (tapOpenRoute(feature, point)) break;
           const route = routeFeatureForLeg(feature.properties);
           if (!route) break;

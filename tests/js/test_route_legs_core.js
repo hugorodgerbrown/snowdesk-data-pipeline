@@ -133,6 +133,43 @@ describe('legCollection', () => {
   });
 });
 
+describe('legCollection on a lift-served day', () => {
+  /** A ride from coordinate 1 to 2, inside the climbing leg (0-3). */
+  const RIDE = { i: 1, from: 0, to: 0, point_from: 1, point_to: 2, kind: 'gondola' };
+
+  it('stops a leg at the bottom station and starts it again at the top', () => {
+    const features = core.legCollection(routes({ lift_ranges: [RIDE] })).features;
+
+    expect(features).toHaveLength(2);
+    expect(features[0].geometry).toEqual({
+      type: 'MultiLineString',
+      coordinates: [COORDINATES.slice(0, 2), COORDINATES.slice(2, 4)],
+    });
+    expect(features[0].properties).toMatchObject({ i: 1, climbing: true });
+    // The descending leg rides nothing and is drawn whole.
+    expect(features[1].geometry).toEqual({ type: 'LineString', coordinates: COORDINATES.slice(3) });
+  });
+
+  it('draws no line for a leg that is one ride from end to end', () => {
+    const whole = { ...RIDE, point_from: 0, point_to: 3 };
+    const features = core.legCollection(routes({ lift_ranges: [whole] })).features;
+
+    expect(features.map((f) => f.properties.i)).toEqual([2]);
+  });
+
+  it('keeps a leg whole when the lifts core is not loaded', () => {
+    const saved = self.pwaRouteLiftsCore;
+    delete self.pwaRouteLiftsCore;
+    try {
+      const features = core.legCollection(routes({ lift_ranges: [RIDE] })).features;
+
+      expect(features[0].geometry.type).toBe('LineString');
+    } finally {
+      self.pwaRouteLiftsCore = saved;
+    }
+  });
+});
+
 describe('transitionCollection', () => {
   it('marks legs − 1 transitions, numbered in track order', () => {
     const three = [

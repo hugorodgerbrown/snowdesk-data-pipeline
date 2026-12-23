@@ -137,7 +137,7 @@
   const ROUTE_LINE = new RegExp(`^${ROUTE}-(?:line|leg-climb|leg-descent|slope-line|slope-unknown)$`);
   const ROUTE_CASING = new RegExp(`^${ROUTE}-(?:line-casing|leg-casing)$`);
   const ROUTE_HALO = new RegExp(`^${ROUTE}-(?:line-halo|leg-halo)$`);
-  const ROUTE_LIFT = new RegExp(`^${ROUTE}-(?:lift|lift-stations)$`);
+  const ROUTE_LIFT = new RegExp(`^${ROUTE}-(?:lift|lift-pylons|lift-stations)$`);
 
   /** @typedef {Readonly<Record<string, number|boolean|null>>} Tuning */
 

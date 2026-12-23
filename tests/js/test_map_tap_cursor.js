@@ -65,6 +65,7 @@ const CLUSTER = on('community-reports-clusters', { cluster_id: 1 });
 const ROUTE = on('routes-line', { uuid: 'route-1' });
 const ROUTE_CLIMB = on('routes-leg-climb', { uuid: 'route-1' });
 const ROUTE_SLOPE = on('routes-slope-line', { uuid: 'route-1' });
+const ROUTE_LIFT = on('routes-lift', { uuid: 'route-1', role: 'line' });
 const QUEUED_ROUTE = on('routes-line', { queued: true });
 const TRIP = on('trip-route-line', { uuid: 'trip-1' });
 const TOUR = on('ski-tour-route-line', { uuid: 'tour-1' });
@@ -74,7 +75,7 @@ const PRESENT = new Set([
   'resorts-pin', 'regions-fill', 'weather-point', 'favourites-pin',
   'community-reports-point', 'community-reports-clusters',
   'routes-line', 'routes-leg-climb', 'routes-leg-descent',
-  'routes-slope-line', 'routes-slope-unknown',
+  'routes-slope-line', 'routes-slope-unknown', 'routes-lift',
   'trip-route-line', 'ski-tour-route-line',
 ]);
 
@@ -326,6 +327,7 @@ describe('gets the pointer', () => {
     ['a saved route line', () => [ROUTE, regionHit]],
     ['a saved route\'s climb leg', () => [ROUTE_CLIMB]],
     ['a saved route\'s slope colouring', () => [ROUTE_SLOPE]],
+    ['a saved route\'s lift ride', () => [ROUTE_LIFT]],
     ['a trip route line', () => [TRIP]],
     ['the open ski tour', () => [TOUR]],
   ])('over %s', (_label, hits) => {

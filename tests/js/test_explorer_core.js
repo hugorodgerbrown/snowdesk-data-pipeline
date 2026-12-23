@@ -379,10 +379,11 @@ describe('the day on the map (SNOW-1545)', () => {
     };
   }
 
-  it('draws each ride as the map page does, a line and two stations', () => {
+  it('draws each ride as the map page does, a line, two stations and its pylons', () => {
     const data = core.liftSourceData(recordedFeature());
     const roles = data.features.map((f) => f.properties.role);
-    expect(roles).toEqual(['line', 'station', 'station']);
+    expect(roles.slice(0, 3)).toEqual(['line', 'station', 'station']);
+    expect(roles.slice(3).every((role) => role === 'pylon')).toBe(true);
     expect(data.features[0].geometry.coordinates).toEqual([[7.0, 46.01, 1600], [7.0, 46.02, 2200]]);
   });
 
@@ -391,7 +392,9 @@ describe('the day on the map (SNOW-1545)', () => {
 
     const sources = core.installRoute(map, recordedFeature());
 
-    expect(map.added[sources.lifts].data.features).toHaveLength(3);
+    expect(map.added[sources.lifts].data.features).toEqual(
+      core.liftSourceData(recordedFeature()).features,
+    );
     expect(map.added[core.HIGHLIGHT_SOURCE].data.features).toEqual([]);
     const ids = map.layers.map((layer) => layer.id);
     expect(ids).toContain(core.ROUTE_PREFIX + '-lift');

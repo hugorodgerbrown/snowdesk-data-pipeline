@@ -198,8 +198,9 @@
    * @param {?{features?: Array<any>}} geojson The routes FeatureCollection.
    * @returns {Array<{identity: {uuid?: string, token?: string},
    *   coordinates: Array<Array<number>>, legs: Array<WireLeg>,
-   *   sampled: boolean}>} `identity` is the route's `uuid`, or a pending
-   *   share's `token`; `sampled` is whether the route has slope segments
+   *   lifts: Array<Array<number>>, sampled: boolean}>} `identity` is the
+   *   route's `uuid`, or a pending share's `token`; `lifts` its rides'
+   *   coordinate spans; `sampled` is whether the route has slope segments
    *   to draw.
    */
   function leggedRoutes(geojson) {
@@ -215,11 +216,55 @@
         identity: routeIdentity(properties),
         coordinates: coordinates,
         legs: properties.legs,
+        lifts: liftSpans(properties, coordinates.length),
         sampled: !!(slopeCore && slopeCore.segmentFeatures
           && slopeCore.segmentFeatures(feature).length),
       });
     }
     return routes;
+  }
+
+  /**
+   * A route's lift rides as coordinate spans, `[point_from, point_to]`,
+   * in order; none when `route_lifts_core.js` is not loaded.
+   *
+   * @param {any} properties A route feature's properties.
+   * @param {number} count How many coordinates the route has.
+   * @returns {Array<Array<number>>}
+   */
+  function liftSpans(properties, count) {
+    const liftsCore = self.pwaRouteLiftsCore;
+    if (!liftsCore || !liftsCore.ranges) return [];
+    return liftsCore.ranges(properties)
+      .filter((/** @type {any} */ lift) => isIndex(lift.point_from) && isIndex(lift.point_to)
+        && lift.point_from < lift.point_to && lift.point_to < count)
+      .map((/** @type {any} */ lift) => [lift.point_from, lift.point_to])
+      .sort((/** @type {Array<number>} */ a, /** @type {Array<number>} */ b) => a[0] - b[0]);
+  }
+
+  /**
+   * The parts of `coordinates[first..last]` off every lift ride.
+   *
+   * A ride is drawn as its own teal line (route_drawing_core.js
+   * `liftLayers`), so the leg line stops at the bottom station and starts
+   * again at the top one. Each part keeps at least one segment.
+   *
+   * @param {Array<*>} coordinates The route's coordinates.
+   * @param {number} first The leg's first coordinate.
+   * @param {number} last The leg's last coordinate, inclusive.
+   * @param {Array<Array<number>>} lifts The route's `liftSpans`.
+   * @returns {Array<Array<*>>} The parts, possibly none.
+   */
+  function offLift(coordinates, first, last, lifts) {
+    const parts = [];
+    let start = first;
+    for (const [from, to] of lifts) {
+      if (to <= start || from >= last) continue;
+      if (from > start) parts.push(coordinates.slice(start, from + 1));
+      start = Math.max(start, to);
+    }
+    if (start < last) parts.push(coordinates.slice(start, last + 1));
+    return parts;
   }
 
   /**
@@ -260,15 +305,18 @@
       for (let j = 0; j < route.legs.length; j += 1) {
         const leg = route.legs[j] || {};
         if (!slices(leg, route.coordinates)) continue;
+        const parts = offLift(
+          route.coordinates,
+          /** @type {number} */ (leg.point_from),
+          /** @type {number} */ (leg.point_to),
+          route.lifts,
+        );
+        if (!parts.length) continue;
         out.features.push({
           type: 'Feature',
-          geometry: {
-            type: 'LineString',
-            coordinates: route.coordinates.slice(
-              /** @type {number} */ (leg.point_from),
-              /** @type {number} */ (leg.point_to) + 1,
-            ),
-          },
+          geometry: parts.length === 1
+            ? { type: 'LineString', coordinates: parts[0] }
+            : { type: 'MultiLineString', coordinates: parts },
           properties: Object.assign(
             { i: leg.i, climbing: leg.climbing === true },
             route.identity,
