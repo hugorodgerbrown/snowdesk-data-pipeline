@@ -35,8 +35,8 @@ from typing import Any, ClassVar
 from django.contrib import admin
 from django.http import HttpRequest
 from django.utils.html import format_html
-from django.utils.text import Truncator
 from django.utils.safestring import SafeString
+from django.utils.text import Truncator
 
 from .models import (
     SourceBulletin,
