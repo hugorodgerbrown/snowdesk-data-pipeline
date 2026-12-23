@@ -2,12 +2,13 @@
  * static/js/map_help_menu.js — the "?" roundel's menu (SNOW-1230).
  *
  * The "?" (#map-help-toggle) turned help mode on (SNOW-1119). It opens
- * #map-help-menu now (public/partials/_map_help_menu.html), so the welcome
- * "What's the plan?" is always one press away (its only way in):
+ * #map-help-menu now (public/partials/_map_help_menu.html), so the
+ * first-launch intro is always one press away:
  *
  *   Where to start                 → 'snowdesk:map-welcome-requested',
- *                                    which map_tour_offer.js answers with
- *                                    "What's the plan?" (SNOW-1573).
+ *                                    which map_intro.js answers with the
+ *                                    intro, what Snowdesk does (SNOW-1729;
+ *                                    "What's the plan?" before it).
  *   Map tour                       → 'snowdesk:map-help-mode-requested',
  *                                    which map_help_mode.js answers.
  *   Test 3D on this device         → 'snowdesk:map-3d-test-requested',
@@ -37,7 +38,7 @@
  * 'snowdesk:map-help-menu-requested' instead of starting, and this module
  * toggles the menu. While help mode is on, the "?" ends it, as before.
  *
- * A map overlay like the welcome card it shares a corner with, so it
+ * A map overlay like the slopes notice it shares a corner with, so it
  * registers with window.pwaMapOverlays: opening anything else closes it.
  * Escape and its "×" close it too: the one header's, at every width
  * (`data-action="help-menu-close"`, includes/_sheet_header.html; SNOW-1523

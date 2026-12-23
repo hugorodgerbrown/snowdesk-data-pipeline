@@ -594,7 +594,7 @@
     if (lastFocused instanceof HTMLElement && document.contains(lastFocused)) {
       lastFocused.focus();
     }
-    // "Check the danger" (map_tour_offer.js) puts the map's day back on it.
+    // The intro's bulletins Show me (map_intro.js) puts the map's day back on it.
     document.dispatchEvent(new CustomEvent('snowdesk:map-help-mode-ended'));
   };
 

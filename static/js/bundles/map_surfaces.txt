@@ -51,6 +51,16 @@ panel_rows_cache.js
 # their own parse time, so this has to have run first.
 map_overlay_exclusivity.js
 
+# SNOW-1729: the first-launch intro (#map-intro), its pure half first.
+# The core keeps the URL the page arrived on, so it runs before anything
+# that takes a parameter off the address bar (the tab bar's ?panel=,
+# the map's arrivals). The intro opens at parse time, after the registry
+# it registers with and before base.html's install prompts, whose
+# "Turn on alerts?" waits while it is up.
+map_intro_core.js
+
+map_intro.js
+
 # SNOW-658: where a map overlay may reach — the floor above the season
 # scrubber, the height cap below #map's top edge, and the inset past the
 # bottom-right roundel column (window.pwaOverlayBounds). Shared by the

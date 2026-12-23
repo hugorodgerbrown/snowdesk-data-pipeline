@@ -12665,7 +12665,7 @@
       const tgt = originalEvent && originalEvent.target;
       return !!(
         tgt && tgt.closest &&
-        tgt.closest('.season-scrubber, #map-utility-cluster, #map-controls-br, #map-legend, #map-tour-offer, #map-help-overlay')
+        tgt.closest('.season-scrubber, #map-utility-cluster, #map-controls-br, #map-legend, #map-intro, #map-help-overlay')
       );
     };
 

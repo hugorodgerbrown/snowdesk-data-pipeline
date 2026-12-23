@@ -216,9 +216,9 @@ describe('mid-task and offline', () => {
       sheet.innerHTML = '<form data-sheet-fit></form>';
       document.body.appendChild(sheet);
     },
-    'the welcome card': () => {
+    'the first-launch intro': () => {
       const card = document.createElement('div');
-      card.id = 'map-tour-offer';
+      card.id = 'map-intro';
       document.body.appendChild(card);
     },
   };
@@ -519,19 +519,19 @@ describe('the first-launch card', () => {
     expect(db.put).not.toHaveBeenCalled();
   });
 
-  it('waits for the welcome card to close', async () => {
-    const welcome = '<div id="map-tour-offer"></div>';
+  it('waits for the first-launch intro to close (SNOW-1729)', async () => {
+    const welcome = '<div id="map-intro"></div>';
     window.pwaDb = fakeDb();
     globalThis.Notification = { permission: 'default' };
     await boot({ standalone: true, extraHtml: CARD + welcome });
     await new Promise((r) => setTimeout(r, 0));
     expect(card().classList.contains('hidden')).toBe(true);
-    document.getElementById('map-tour-offer').setAttribute('hidden', '');
+    document.getElementById('map-intro').setAttribute('hidden', '');
     await vi.waitFor(() => expect(card().classList.contains('hidden')).toBe(false));
   });
 
-  it('does not wait for a welcome card nobody opened: it never opens by itself', async () => {
-    const welcome = '<div id="map-tour-offer" hidden></div>';
+  it('does not wait for an intro that did not open', async () => {
+    const welcome = '<div id="map-intro" hidden></div>';
     window.pwaDb = fakeDb();
     globalThis.Notification = { permission: 'default' };
     await boot({ standalone: true, extraHtml: CARD + welcome });

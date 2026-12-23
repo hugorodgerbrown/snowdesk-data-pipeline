@@ -21,7 +21,9 @@
  *     rising rather than swapping, since it is a card of its own;
  *   - ?panel= opens its panel at boot and leaves the URL, other
  *     parameters kept; ?panel=today opens the Today card;
- *   - the Today tab mirrors the sun roundel's alert dot.
+ *   - the Today tab mirrors the sun roundel's alert dot;
+ *   - the bar is inert while the first-launch intro covers the screen
+ *     (SNOW-1729).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -411,5 +413,26 @@ describe('the alert dot', () => {
     source.hidden = false;
     await tick();
     expect(dot.hidden).toBe(false);
+  });
+});
+
+describe('under the first-launch intro (SNOW-1729)', () => {
+  it('is inert while the intro is up, and live again once it closes', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-intro"></div>');
+    await load();
+    const bar = document.querySelector('[data-app-tabbar]');
+    expect(bar.hasAttribute('inert')).toBe(true);
+    $('map-intro').setAttribute('hidden', '');
+    await tick();
+    expect(bar.hasAttribute('inert')).toBe(false);
+    $('map-intro').removeAttribute('hidden');
+    await tick();
+    expect(bar.hasAttribute('inert')).toBe(true);
+  });
+
+  it('is live when the intro is not up', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-intro" hidden></div>');
+    await load();
+    expect(document.querySelector('[data-app-tabbar]').hasAttribute('inert')).toBe(false);
   });
 });

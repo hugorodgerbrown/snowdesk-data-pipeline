@@ -6,7 +6,7 @@
  * modules do, so it is booted here against a stub map, once per test. What
  * is pinned: a qualifying move shows the card once, with the region's key
  * fetched as HTMX and the whole-scale key kept when that fetch fails; a
- * move with a sheet open shows nothing; "Got it", Escape and a map tap
+ * move with a sheet or the first-launch intro open shows nothing; "Got it", Escape and a map tap
  * close it; and it is registered with window.pwaMapOverlays.
  */
 
@@ -142,6 +142,18 @@ describe('the slopes notice', () => {
     await flush();
     expect(notice().hidden).toBe(true);
     document.documentElement.removeAttribute('data-map-sheet');
+    fire('moveend');
+    await flush();
+    expect(notice().hidden).toBe(false);
+  });
+
+  it('waits while the first-launch intro is up (SNOW-1729)', async () => {
+    document.body.insertAdjacentHTML('beforeend', '<div id="map-intro"></div>');
+    boot(() => Promise.resolve({ ok: true, text: () => Promise.resolve('') }));
+    fire('moveend');
+    await flush();
+    expect(notice().hidden).toBe(true);
+    document.getElementById('map-intro').hidden = true;
     fire('moveend');
     await flush();
     expect(notice().hidden).toBe(false);
