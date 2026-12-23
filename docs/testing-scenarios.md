@@ -1511,8 +1511,7 @@ rather than repeated.
 >   ([`decisions/bounded-offline-read-paths.md`](decisions/bounded-offline-read-paths.md)).
 >   Part B runs the first two. The third has no comfortable manual
 >   recipe — a throttling profile with an enormous latency approximates it
->   — and is the offline suite's `blackhole` mode
->   ([`offline-assurance.md`](offline-assurance.md)).
+>   — and no automated suite covers it.
 > - **"No network requests" proves nothing under DevTools Offline.** The
 >   browser blocks everything, so zero is guaranteed whatever the app
 >   does. The claim worth testing — that the app *declines* to spend a
@@ -1600,8 +1599,7 @@ pass while the safety data the map exists to carry is missing.
 — only the ranges ordinary browsing already cached are promoted, so a
 label can be missing on ground you downloaded without anything being
 broken (SNOW-847). And a green run says nothing about a **hanging**
-network: that is the third state above, and only `tox -e offline` covers
-it.
+network: that is the third state above, and only a manual run covers it.
 
 ### Scenario D11: Get ready for offline (the car park)
 

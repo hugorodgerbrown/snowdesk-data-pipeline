@@ -5,7 +5,7 @@
  * Drives the error handler map_sprite_notice.js registers against a fake
  * map that records its `on` handlers, so the decision map.js delegates —
  * benign, sprite, or fallback — is checked without booting MapLibre. The
- * real MapLibre load over a service-worker cache is tests/offline's.
+ * real MapLibre load over a service-worker cache has no automated test.
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';

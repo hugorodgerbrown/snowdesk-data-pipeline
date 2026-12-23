@@ -61,7 +61,7 @@ Tests never reach Mailpit: assert against `mail.outbox`.
 - Every tox env installs from `uv.lock`, so `tox.ini` needs no edit for a
   runtime dependency ([why](docs/decisions/tox-envs-install-from-uv-lock.md)).
 - A new tool for a tox env goes in the matching `[dependency-groups]` group
-  (`test`, `type`, `lint`, `sast`, `offline`, `e2e`), then run `uv lock`.
+  (`test`, `type`, `lint`, `sast`, `e2e`), then run `uv lock`.
 
 ## Conventions
 

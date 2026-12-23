@@ -386,8 +386,8 @@ test -f .env.example && cat .env.example
 
 Check:
 
-- **GitHub Actions workflows** (all eleven: `ci.yml`, `lint-guards.yml`,
-  `js.yml`, `e2e.yml`, `lighthouse.yml`, `offline-assurance.yml`,
+- **GitHub Actions workflows** (all ten: `ci.yml`, `lint-guards.yml`,
+  `js.yml`, `e2e.yml`, `lighthouse.yml`,
   `security-audit.yml`, `dependency-audit.yml`, `dependabot-auto-merge.yml`, `release.yml`,
   `release-sync.yml`): secrets via `${{ secrets.* }}` only, never
   literals; no `pull_request_target` with checkout of untrusted refs;

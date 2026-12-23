@@ -4075,8 +4075,9 @@ you add or rename a shot, update `PWA_SCREENSHOTS` to match.
   fallback (a tile-scoped `error` must not engage it; a genuine style-load
   failure must) and whole-area eviction observed against real Cache Storage.
   Both are manual — Scenarios D3, D6 and D10 in
-  [`testing-scenarios.md`](testing-scenarios.md) — and the weekly
-  `tox -e offline` suite exercises the render half against real tiles.
+  [`testing-scenarios.md`](testing-scenarios.md). The weekly
+  `tox -e offline` suite exercised the render half against real tiles
+  until it was removed on 23 December 2026.
 - `tests/core/test_sw_shell.py` (SNOW-517, SNOW-590) — `compute_shell_hash()`
   against a throwaway shell tree, parametrised over every tracked source so
   a source the hash ignores fails the suite; the derived `cache_version()`

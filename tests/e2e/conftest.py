@@ -135,8 +135,7 @@ def _no_map_past_the_border(settings: Any) -> None:
     waits under parallel load, on three third-party hosts no journey here
     is about. An empty style URL is the off state the page already reads
     (``map_beyond_switzerland.js`` and ``map.js`` both gate on it), so every
-    journey boots as it did before. The part past the border has its own
-    real-browser coverage in ``tests/offline/``.
+    journey boots as it did before.
 
     Args:
         settings: pytest-django's settings fixture.

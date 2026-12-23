@@ -7,8 +7,8 @@
  * kept what genuinely needed a real activated service worker + real
  * CacheStorage — serving, meta:app hydration, the message race, and the
  * map.js registration wiring — and SNOW-649 retired it, so those four have
- * no automated coverage now; the weekly tests/offline suite exercises
- * serving against real tiles.
+ * no automated coverage now. Serving against real tiles has none either
+ * since the offline suite was removed (23 Dec 2026).
  *
  * ``basemap_cache_core.js`` is a plain IIFE that assigns a frozen
  * ``self.pwaBasemapCacheCore`` — jsdom's global is ``window``, which is also
