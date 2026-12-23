@@ -149,7 +149,12 @@ from apps.trips.services.shares import (
     mint_trip_share,
     revoke_trip_share,
 )
-from apps.trips.services.tours import edit_tour, restore_tour
+from apps.trips.services.tours import (
+    edit_tour,
+    editable_line_q,
+    restore_tour,
+    tour_runs,
+)
 from apps.trips.services.track_shares import (
     TrackShareRefused,
     live_share_for,
@@ -685,7 +690,27 @@ def _tour_urls(trip: Trip, viewer: Any) -> dict[str, str]:
         urls["share"] = reverse("trips:share_create", args=[uuid])
         urls["edit"] = reverse("trips:edit_route", args=[uuid])
         urls["restore"] = reverse("trips:restore_route", args=[uuid])
+        if trip.gpx_element:
+            # SNOW-1732: a recording's line offers Choose runs.
+            urls["runs"] = reverse("trips:runs", args=[uuid])
     return urls
+
+
+def _line_editable(trip: Trip) -> bool:
+    """Return whether a trip's line takes Edit route (SNOW-1562, SNOW-1732).
+
+    A tour, and a plan holding an untimed upload: its line came from a
+    file, so it is a recording though nothing made it a trip
+    (``apps.trips.services.tours.editable_line_q``, the write's own gate).
+
+    Args:
+        trip: The trip.
+
+    Returns:
+        True when the organiser may edit its line.
+
+    """
+    return bool(trip.has_happened or trip.gpx_element)
 
 
 def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
@@ -748,7 +773,7 @@ def _trip_notes_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
         properties["observations"] = trip_observation_rows(trip)
     urls = _notes_urls(trip, viewer)
     if urls:
-        tour_urls = _tour_urls(trip, viewer) if trip.has_happened else {}
+        tour_urls = _tour_urls(trip, viewer) if _line_editable(trip) else {}
         properties["urls"] = {**tour_urls, **urls}
     return properties
 
@@ -833,11 +858,15 @@ def _trip_route_collection(
                     **(
                         _tour_properties(trip, render)
                         if trip.has_happened
-                        else {"trip_label": _trip_eyebrow(trip)}
+                        else {
+                            "trip_label": _trip_eyebrow(trip),
+                            # SNOW-1732: an untimed upload's plan edits too.
+                            "edited": trip.original is not None,
+                        }
                     ),
                     **(
                         {"urls": _tour_urls(trip, viewer)}
-                        if trip.has_happened and viewer is not None
+                        if _line_editable(trip) and viewer is not None
                         else {}
                     ),
                     # SNOW-1563: the trip's uuid, notes and observations
@@ -3094,10 +3123,10 @@ def _participant_tour(request: HttpRequest, uuid: UUID) -> Trip | None:
         The tour, or None.
 
     """
+    # SNOW-1732: a plan holding an untimed upload is read as a tour is.
     return (
         Trip.objects.for_user(request.user)  # type: ignore[arg-type]
-        .happened()
-        .filter(uuid=uuid)
+        .filter(editable_line_q(), uuid=uuid)
         .first()
     )
 
@@ -3283,6 +3312,38 @@ def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
         logger.info("Tour restore rejected: user=%s %s", request.user.pk, exc)
         return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
     return _tour_edited_response(request, result)
+
+
+@require_GET
+def trip_runs(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Return the runs Choose runs lists for one of the organiser's trips.
+
+    ``routes:runs``'s twin (SNOW-1732), for a trip whose line is a
+    recording: an uploaded file or a Suunto workout. Choosing posts the
+    windows to ``trips:edit_route``. Not ``@require_htmx``: the chooser's
+    ``fetch`` reads it.
+
+    Errors:
+        403 — anonymous, or a participant who is not the organiser.
+        404 — not a recorded trip this user is on.
+
+    Args:
+        request: The incoming GET request.
+        uuid: The trip's uuid.
+
+    Returns:
+        ``{"ready", "timed", "runs"}``.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    try:
+        answer = tour_runs(request.user, uuid)
+    except Trip.DoesNotExist:
+        return _tour_write_refusal(request, uuid)
+    response = JsonResponse(answer)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 # ---------------------------------------------------------------------------

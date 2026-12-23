@@ -145,6 +145,7 @@ from apps.routes.services.edits import (
     EditResult,
     RouteEditError,
     edit_route,
+    owned_route_runs,
     restore_route,
 )
 from apps.routes.services.estimate import estimate_for
@@ -2026,6 +2027,39 @@ def route_restore(request: HttpRequest, uuid: UUID) -> JsonResponse:
         return JsonResponse({"error": _EDIT_REJECTED_MESSAGE}, status=400)
 
     return _edited_response(result, request.user)
+
+
+@require_GET
+# Per-user data, as routes.geojson: never held by a shared cache.
+@cache_control(private=True, no_store=True)
+def route_runs(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Return the runs Choose runs lists for one of the user's routes.
+
+    SNOW-1732. Every climb and descent of the uploaded recording's
+    original, each ticked when what is kept now overlaps it
+    (``apps.routes.services.edits.recording_runs``). Choosing posts their
+    windows to ``routes:edit`` as ``kept``. Not ``@require_htmx``: the
+    chooser's ``fetch`` (static/js/route_runs.js) reads it.
+
+    Errors:
+        403 — anonymous request.
+        404 — not this user's route, or not an uploaded recording.
+
+    Args:
+        request: The incoming GET request.
+        uuid: The Route's uuid, from the URL.
+
+    Returns:
+        ``{"ready", "timed", "runs"}``.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    try:
+        answer = owned_route_runs(request.user, uuid)
+    except Route.DoesNotExist:
+        return JsonResponse({"error": "not_found"}, status=404)
+    return JsonResponse(answer)
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,10 @@ trip_edit_route / trip_restore_route: the organiser's cut answers the
   Feature with ``previous_kept``; a participant is refused 403, a
   stranger 404; a bad body is 400.
 
+trip_runs (SNOW-1732): the organiser's recording answers its runs; a
+  participant 403, a stranger 404, a drawn plan none. An untimed upload
+  into a plan offers Edit route and Choose runs and takes an edit.
+
 trip_new / trip_create with ``trip``: a tour plans a time-free plan; a
   plan or a stranger's tour is 404.
 
@@ -140,6 +144,8 @@ class TestTourFeature:
             "share",
             "edit",
             "restore",
+            # SNOW-1732: a recording offers Choose runs.
+            "runs",
             # SNOW-1563: Edit trip notes and Upload GPX.
             "notes",
             "upload",
@@ -290,6 +296,62 @@ class TestTourWrites:
         tour = _meridian_tour()
         assert self._post(client, "trips:edit_route", tour, {}).status_code == 403
         assert self._post(client, "trips:restore_route", tour, None).status_code == 403
+
+
+class TestTourRuns:
+    """trips:runs and an untimed upload's plan (SNOW-1732)."""
+
+    def test_the_organiser_gets_the_runs(self, client: Client) -> None:
+        tour = _meridian_tour()
+        client.force_login(tour.created_by)
+
+        response = client.get(reverse("trips:runs", args=[tour.uuid]))
+
+        assert response.status_code == 200
+        assert response.json()["timed"] is True
+        assert response["Cache-Control"] == "private, no-store"
+
+    def test_a_participant_is_refused_403(self, client: Client) -> None:
+        tour = _meridian_tour()
+        joiner = UserFactory.create()
+        join_trip(joiner, tour)
+        client.force_login(joiner)
+
+        assert client.get(reverse("trips:runs", args=[tour.uuid])).status_code == 403
+
+    def test_a_stranger_and_anonymous_are_refused(self, client: Client) -> None:
+        tour = _meridian_tour()
+        url = reverse("trips:runs", args=[tour.uuid])
+        assert client.get(url).status_code == 403
+        client.force_login(UserFactory.create())
+        assert client.get(url).status_code == 404
+
+    def test_a_drawn_plan_has_no_runs(self, client: Client) -> None:
+        plan = TripFactory.create()
+        client.force_login(plan.created_by)
+
+        assert client.get(reverse("trips:runs", args=[plan.uuid])).status_code == 404
+        assert "runs" not in _feature(client, plan)["properties"].get("urls", {})
+
+    def test_an_untimed_upload_into_a_plan_edits(self, client: Client) -> None:
+        """A plan whose line came from a file offers both edits."""
+        plan = TripFactory.create(gpx_element="TRK")
+        client.force_login(plan.created_by)
+
+        props = _feature(client, plan)["properties"]
+
+        assert {"edit", "restore", "runs"} <= set(props["urls"])
+        assert props["edited"] is False
+        assert "trip_kind" not in props
+        assert client.get(reverse("trips:runs", args=[plan.uuid])).status_code == 200
+        with patch(_WALK):
+            edited = client.post(
+                reverse("trips:edit_route", args=[plan.uuid]),
+                data=json.dumps({"kept": [[0.0, 300.0]]}),
+                content_type="application/json",
+            )
+        assert edited.status_code == 200
+        assert edited.json()["properties"]["edited"] is True
 
 
 class TestPlanFromATour:

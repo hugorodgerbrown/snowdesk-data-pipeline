@@ -10,9 +10,12 @@ a tour unchanged; this module is their trip-shaped entry points, here
 because ``apps.routes`` may not import ``apps.trips``.
 
 - ``edit_tour`` / ``restore_tour`` — the organiser removes the tour's start
-  or its end, or puts it back. Organiser-scoped by the lookup: a uuid that
-  is not a tour this user organised raises ``Trip.DoesNotExist``, which the
-  view answers 404 for a stranger and 403 for a participant.
+  or its end, chooses its runs (SNOW-1732), or puts it back.
+  Organiser-scoped by the lookup: a uuid that is not a tour this user
+  organised raises ``Trip.DoesNotExist``, which the view answers 404 for a
+  stranger and 403 for a participant.
+- ``tour_runs`` — the runs Choose runs lists for a recorded trip
+  (SNOW-1732), organiser-scoped the same way.
 - ``resolve_trip_lift_kinds`` — the tour twin of
   ``apps.routes.services.lift_kinds.resolve_lift_kinds``: one task per tour
   with rides still to name, queued on commit by ``enqueue_tour_lift_kinds``.
@@ -27,12 +30,14 @@ import logging
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from django.db.models import Q
 from django_tasks import task
 
 from apps.core.command_tasks import calls_outside
 from apps.routes.services.edits import (
     EditResult,
     edit_recording,
+    recording_runs,
     restore_recording,
 )
 from apps.routes.services.lift_kinds import enqueue_lift_kinds, run_lift_kinds
@@ -46,8 +51,20 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def editable_line_q() -> Q:
+    """Return the trips whose line the organiser may edit (SNOW-1732).
+
+    A tour (``has_happened``), and any trip whose line came from a file
+    or a Suunto workout (``gpx_element`` set): an untimed GPX uploaded
+    into a plan leaves it a plan, and it is still a recording.
+    """
+    return Q(has_happened=True) | ~Q(gpx_element="")
+
+
 def _organised_tour_pk(user: "User", uuid: UUID) -> int:
     """Return the pk of a tour ``user`` organised, or raise ``DoesNotExist``.
+
+    SNOW-1732: a trip holding an untimed upload counts (``editable_line_q``).
 
     Args:
         user: The organiser.
@@ -62,12 +79,30 @@ def _organised_tour_pk(user: "User", uuid: UUID) -> int:
 
     """
     pk: int = (
-        Trip.objects.happened()
-        .filter(created_by=user)
+        Trip.objects.filter(editable_line_q(), created_by=user)
         .values_list("pk", flat=True)
         .get(uuid=uuid)
     )
     return pk
+
+
+def tour_runs(user: "User", uuid: UUID) -> dict[str, Any]:
+    """Return the runs Choose runs lists for one of the organiser's trips.
+
+    Args:
+        user: The organiser.
+        uuid: The trip's uuid.
+
+    Returns:
+        ``apps.routes.services.edits.recording_runs``'s answer.
+
+    Raises:
+        Trip.DoesNotExist: When the uuid is not a trip this user organised
+            whose line is a recording.
+
+    """
+    trip = Trip.objects.exclude(gpx_element="").get(uuid=uuid, created_by=user)
+    return recording_runs(trip)
 
 
 def edit_tour(
