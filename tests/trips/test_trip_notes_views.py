@@ -442,7 +442,7 @@ class TestTheTripsActions:
             "Edit trip notes",
             "Upload GPX",
             "Plan a trip",
-            "Share line",
+            # SNOW-1743: a recorded day has no Share line.
             "Share trip",
             # SNOW-1741: a recording's line offers one edit.
             "Edit recording",
@@ -458,11 +458,11 @@ class TestTheTripsActions:
 
         html = self._rows(client)
 
+        # SNOW-1743: a recorded day has no Share line.
         assert _menu_labels(html) == [
             "View on the map",
             "Add observation",
             "Plan a trip",
-            "Share line",
         ]
         assert "data-overflow-trigger" in html
         assert "data-row-rename" not in html

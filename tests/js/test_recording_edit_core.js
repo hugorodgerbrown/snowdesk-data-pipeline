@@ -8,7 +8,9 @@
  * write `lifts_added` / `lifts_removed`; Combine writes joins; Hide and
  * Show swap and never delete a mark; the trim handles snap to row edges.
  * The foot sums only shown rows, and Save posts the kept windows and the
- * marks, with nothing to save until something changed.
+ * marks, with nothing to save until something changed. Save as line
+ * (SNOW-1743, `lineFromSelection`) turns a selection into metre stretches
+ * along the original and a label, a lift or hidden row leaving a gap.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -356,5 +358,119 @@ describe('payload and saving', () => {
   it('builds the fallback arrival for a route or a trip', () => {
     expect(core.arrivalUrl('/map/', { tool: 'edit', route: 'r1' })).toBe('/map/?route=r1&tool=edit');
     expect(core.arrivalUrl('/map/', { tool: 'edit', trip: 't1' })).toBe('/map/?trip=t1&tool=edit');
+  });
+});
+
+describe('lineFromSelection (SNOW-1743)', () => {
+  const LINE = { ...STRINGS, 'line-range': '%(first)s – %(last)s' };
+
+  it('makes one row a line of one stretch, in metres', () => {
+    const rows = core.rows(core.initial(day()));
+    expect(core.lineFromSelection(rows, [0], LINE)).toEqual({
+      stretches: [[0, 1000]],
+      label: 'Descent 1',
+    });
+  });
+
+  it('runs several rows into one stretch, named first to last', () => {
+    const rows = core.rows(core.initial(day()));
+    expect(core.lineFromSelection(rows, [2, 3, 4], LINE)).toEqual({
+      stretches: [[2000, 4500]],
+      label: 'Descent 2 – Descent 3',
+    });
+  });
+
+  it('rounds to a tenth of a metre', () => {
+    const answer = { pieces: [piece('descent', 10.04, 999.96, 400)], marks: EMPTY };
+    const rows = core.rows(core.initial(answer));
+    expect(core.lineFromSelection(rows, [0], LINE).stretches).toEqual([[10, 1000]]);
+  });
+
+  it('splits the stretches at a lift inside the selection', () => {
+    const rows = core.rows(core.initial(day()));
+    expect(core.lineFromSelection(rows, [0, 1, 2], LINE)).toEqual({
+      stretches: [[0, 1000], [2000, 3000]],
+      label: 'Descent 1 – Descent 2',
+    });
+  });
+
+  it('splits the stretches at a hidden row inside the selection', () => {
+    const state = core.initial(day());
+    const hidden = core.hide(state, core.rows(state), [3]);
+    const rows = core.rows(hidden);
+    expect(core.lineFromSelection(rows, [2, 3, 4], LINE).stretches).toEqual([
+      [2000, 3000],
+      [3500, 4500],
+    ]);
+  });
+
+  it('never names the line after a lift or a hidden row at its edge', () => {
+    const state = core.initial(day());
+    const rows = core.rows(state);
+    // A lift at the start: the line is Descent 2 alone.
+    expect(core.lineFromSelection(rows, [1, 2], LINE)).toEqual({
+      stretches: [[2000, 3000]],
+      label: 'Descent 2',
+    });
+    // A hidden row at the end: still one leg left, named alone.
+    const hidden = core.rows(core.hide(state, rows, [3]));
+    expect(core.lineFromSelection(hidden, [2, 3], LINE)).toEqual({
+      stretches: [[2000, 3000]],
+      label: 'Descent 2',
+    });
+    // At both ends.
+    expect(core.lineFromSelection(hidden, [1, 2, 3], LINE).label).toBe('Descent 2');
+  });
+
+  it('honours an unsaved Combine, and leaves the state alone', () => {
+    const answer = {
+      pieces: [
+        piece('descent', 0, 1000, 400),
+        piece('descent', 1000, 2000, 300),
+        piece('climb', 2000, 2500, 300),
+      ],
+      marks: EMPTY,
+    };
+    const state = core.initial(answer);
+    const joined = core.combine(state, core.rows(state), [0, 1]);
+    const before = JSON.stringify(joined);
+    const rows = core.rows(joined);
+    expect(core.lineFromSelection(rows, [0], LINE)).toEqual({
+      stretches: [[0, 2000]],
+      label: 'Descent 1',
+    });
+    expect(JSON.stringify(joined)).toBe(before);
+    expect(core.changed(joined)).toBe(true);
+  });
+
+  it('honours an unsaved Lift: its rows leave the line as a gap', () => {
+    const answer = {
+      pieces: [
+        piece('descent', 0, 1000, 400),
+        piece('climb', 1000, 2000, 300),
+        piece('descent', 2000, 3000, 300),
+      ],
+      marks: EMPTY,
+    };
+    const state = core.initial(answer);
+    const lifted = core.lift(state, core.rows(state), [1]);
+    const rows = core.rows(lifted);
+    expect(core.lineFromSelection(rows, [0, 1, 2], LINE)).toEqual({
+      stretches: [[0, 1000], [2000, 3000]],
+      label: 'Descent 1 – Descent 2',
+    });
+  });
+
+  it('is null for rows that are not neighbours, or lifts alone', () => {
+    const rows = core.rows(core.initial(day()));
+    expect(core.lineFromSelection(rows, [0, 2], LINE)).toBeNull();
+    expect(core.lineFromSelection(rows, [1], LINE)).toBeNull();
+    expect(core.lineFromSelection(rows, [], LINE)).toBeNull();
+    expect(core.lineFromSelection(rows, [9], LINE)).toBeNull();
+  });
+
+  it('falls back to English names', () => {
+    const rows = core.rows(core.initial(day()));
+    expect(core.lineFromSelection(rows, [3, 4]).label).toBe('Climb 1 – Descent 3');
   });
 });

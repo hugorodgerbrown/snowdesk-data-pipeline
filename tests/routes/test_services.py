@@ -32,7 +32,14 @@ apps.routes.services.routes:
   delete_route is owner-scoped;
   upload_route stores a timed file's timing record, and its regions and
     slope samples read the same time-free track as its untimed twin's
-    (SNOW-751).
+    (SNOW-751);
+  save_recording_part (SNOW-1743) cuts one stretch or several from the
+    original, ends interpolated, into an untimed line with gaps that add
+    no distance, climb or region; an edited recording is cut from its
+    original; the recording is unchanged; the name is the legs, the place
+    and the day (a trip's date, a timed Route's Swiss day, none for an
+    untimed upload), held to 100 characters; bad stretches and the cap
+    are refused; the terrain walk is queued.
 
 The distance figures are checked against a hand-worked fixture: every leg
 in ``single_track.gpx`` is 0.01° of latitude along one meridian, which is
@@ -52,6 +59,7 @@ from shapely.geometry import LineString
 
 from apps.routes.models import Route
 from apps.routes.services.canonical import canonical_documents
+from apps.routes.services.edits import RouteEditError, edit_route
 from apps.routes.services.gpx import (
     MAX_POINTS,
     GPXParseError,
@@ -65,9 +73,18 @@ from apps.routes.services.routes import (
     create_route,
     delete_route,
     save_parsed_route,
+    save_recording_part,
     upload_route,
 )
-from tests.factories import MicroRegionFactory, RouteFactory, UserFactory
+from apps.trips.services.trip_naming import place_name
+from tests.factories import (
+    MicroRegionFactory,
+    ResortFactory,
+    RouteFactory,
+    TripFactory,
+    UserFactory,
+)
+from track.trim import line_length_m
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -1034,3 +1051,234 @@ class TestUploadRouteTiming:
             parsed = parse_gpx(raw)
             assert parsed.timing is None, filename
             assert all(len(point) == 3 for point in parsed.points), filename
+
+
+# ---------------------------------------------------------------------------
+# save_recording_part (SNOW-1743)
+# ---------------------------------------------------------------------------
+
+
+def _day_points(*, timed: bool) -> list[list[Any]]:
+    """Return a day on one meridian: lift up, ski down, skin up, ski down.
+
+    Points 0.0002° of latitude apart (about 22 m), ten seconds each when
+    timed: 300 m up, 300 m down, 200 m up, 200 m down.
+    """
+    height = 2000.0
+    points: list[list[Any]] = [[7.0, 46.0, height]]
+    for count, climb in ((30, 300.0), (30, -300.0), (30, 200.0), (30, -200.0)):
+        for _ in range(count):
+            height += climb / count
+            points.append([7.0, 46.0 + 0.0002 * len(points), round(height, 1)])
+    if timed:
+        for index, point in enumerate(points):
+            point.append(index * 10)
+    return points
+
+
+def _day(*, timed: bool = True, **fields: Any) -> Route:
+    """Return an uploaded day, starting 08:00 UTC on Fri 13 Mar 2026."""
+    points = _day_points(timed=timed)
+    start = fields.pop("start", datetime(2026, 3, 13, 8, 0, tzinfo=UTC))
+    return RouteFactory.create(
+        points=points,
+        point_count=len(points),
+        distance_m=line_length_m(points),
+        ascent_m=500.0,
+        descent_m=500.0,
+        started_at=start if timed else None,
+        finished_at=start + timedelta(seconds=10 * (len(points) - 1))
+        if timed
+        else None,
+        timing={"lifts": [[0, 300, "chairlift"]]} if timed else None,
+        **fields,
+    )
+
+
+def _verbier(_bounds: Any, _crossed: Any) -> str:
+    """Name every place Verbier, as trip_naming.place_name would near it."""
+    return "Verbier"
+
+
+def _part(recording: Any, stretches: Any, label: str = "Descent 1", **kw: Any) -> Route:
+    """Save a part, the terrain walk and the lift naming stubbed."""
+    with (
+        patch("apps.routes.services.routes.enqueue_route_slope_sampling"),
+        patch("apps.routes.services.routes.enqueue_lift_kinds"),
+    ):
+        part = save_recording_part(
+            kw.pop("user", None) or recording.user,
+            recording,
+            stretches,
+            label,
+            place_of=kw.pop("place_of", _verbier),
+        )
+    part.refresh_from_db()
+    return part
+
+
+@pytest.mark.django_db
+class TestSaveRecordingPart:
+    """SNOW-1743: Edit recording's Save as line."""
+
+    def test_one_stretch_is_an_untimed_line(self) -> None:
+        """Cut to the stretch, times stripped, heights kept, figures its own."""
+        route = _day()
+
+        part = _part(route, [[700.0, 1300.0]])
+
+        assert part.source == Route.Source.RECORDING_PART
+        assert part.user == route.user
+        assert part.breaks == []
+        assert all(len(point) == 3 for point in part.points)
+        assert all(point[2] is not None for point in part.points)
+        assert part.started_at is None
+        assert part.finished_at is None
+        assert part.timing is None
+        assert part.distance_m == pytest.approx(600.0, abs=0.5)
+        assert part.ascent_m == pytest.approx(0.0, abs=0.1)
+        assert part.descent_m == pytest.approx(270.0, abs=2.0)
+        assert part.point_count == len(part.points)
+        assert part.name == "Descent 1 · Verbier · Fri 13 Mar"
+
+    def test_a_stretch_may_end_between_two_stored_points(self) -> None:
+        """Its ends are interpolated, so the line starts off the grid."""
+        part = _part(_day(), [[705.5, 1300.0]])
+
+        first_lat = part.points[0][1]
+        steps = (first_lat - 46.0) / 0.0002
+        assert abs(steps - round(steps)) > 0.01
+        assert part.distance_m == pytest.approx(594.5, abs=0.5)
+
+    def test_a_gap_adds_no_distance_climb_or_region(self) -> None:
+        """Two descents with a climb between: the climb is a gap."""
+        # A region over the climb alone, between the two stretches.
+        MicroRegionFactory.create(
+            region_id="CH-GAP", boundary=_crossed_box(6.9, 46.0128, 7.1, 46.0172)
+        )
+        route = _day()
+
+        part = _part(
+            route, [[700.0, 1300.0], [2050.0, 2600.0]], "Descent 1 – Descent 2"
+        )
+
+        assert len(part.breaks) == 1
+        assert part.distance_m == pytest.approx(1150.0, abs=1.0)
+        assert part.ascent_m == pytest.approx(0.0, abs=0.1)
+        assert "CH-GAP" not in (part.crossed_regions or [])
+        assert (part.track_render or {})["breaks"] == part.breaks
+
+    def test_an_edited_recording_is_cut_from_its_original(self) -> None:
+        """A leg the recording no longer keeps can still be saved."""
+        route = _day()
+        with (
+            patch("apps.routes.services.edits.enqueue_route_slope_sampling"),
+            patch("apps.routes.services.edits.enqueue_lift_kinds"),
+        ):
+            edit_route(route.user, route.uuid, kept=[0.0, 1300.0])
+        route.refresh_from_db()
+
+        part = _part(route, [[2050.0, 2600.0]])
+
+        assert part.distance_m == pytest.approx(550.0, abs=0.5)
+        assert part.points[0][1] > route.points[-1][1]
+
+    def test_the_recording_is_unchanged(self) -> None:
+        """Nothing is written to the recording."""
+        route = _day()
+        before = Route.objects.filter(pk=route.pk).values().get()
+
+        _part(route, [[700.0, 1300.0]])
+
+        assert Route.objects.filter(pk=route.pk).values().get() == before
+
+    def test_a_timed_route_near_midnight_takes_its_swiss_day(self) -> None:
+        """23:30 UTC on the 13th is the 14th in Zurich."""
+        route = _day(start=datetime(2026, 3, 13, 23, 30, tzinfo=UTC))
+
+        part = _part(route, [[700.0, 1300.0]])
+
+        assert part.name == "Descent 1 · Verbier · Sat 14 Mar"
+
+    def test_an_untimed_upload_has_no_day(self) -> None:
+        """The day is left out of the name (Hugo's answer)."""
+        part = _part(_day(timed=False), [[700.0, 1300.0]])
+
+        assert part.name == "Descent 1 · Verbier"
+
+    def test_a_trip_names_its_own_day(self) -> None:
+        """A trip's line is named for the trip's date."""
+        points = _day_points(timed=True)
+        trip = TripFactory.create(
+            tour=True,
+            points=points,
+            point_count=len(points),
+            date=datetime(2026, 2, 18, tzinfo=UTC).date(),
+        )
+
+        part = _part(
+            trip, [[700.0, 1300.0]], "Climb 1 – Descent 1", user=trip.created_by
+        )
+
+        assert part.user == trip.created_by
+        assert part.name == "Climb 1 – Descent 1 · Verbier · Wed 18 Feb"
+
+    def test_an_untimed_upload_into_a_planned_trip_has_no_day(self) -> None:
+        """The trip's date is a plan, not a recorded day, so it is left out."""
+        points = _day_points(timed=False)
+        trip = TripFactory.create(
+            points=points,
+            point_count=len(points),
+            date=datetime(2026, 2, 18, tzinfo=UTC).date(),
+            started_at=None,
+        )
+
+        part = _part(trip, [[700.0, 1300.0]], user=trip.created_by)
+
+        assert part.name == "Descent 1 · Verbier"
+
+    def test_the_place_is_shortened_to_fit(self) -> None:
+        """A long place gives way; the legs and the day stay whole."""
+        part = _part(_day(), [[700.0, 1300.0]], place_of=lambda _b, _c: "P" * 200)
+
+        assert len(part.name) == 100
+        assert part.name.startswith("Descent 1 · P")
+        assert part.name.endswith("… · Fri 13 Mar")
+
+    def test_the_place_comes_from_the_trip_namer(self) -> None:
+        """With trip_naming.place_name, the nearest resort names it."""
+        ResortFactory.create(name="Verbier", latitude=46.012, longitude=7.0)
+
+        part = _part(_day(timed=False), [[700.0, 1300.0]], place_of=place_name)
+
+        assert part.name == "Descent 1 · Verbier"
+
+    def test_bad_stretches_are_refused(self) -> None:
+        """A stretch off the line is a RouteEditError, and nothing is saved."""
+        route = _day()
+        with pytest.raises(RouteEditError):
+            _part(route, [[700.0, 99999.0]])
+        with pytest.raises(RouteEditError):
+            _part(route, [[700.0, 1300.0]], label=None)  # type: ignore[arg-type]
+        assert Route.objects.for_user(route.user).count() == 1
+
+    def test_the_cap_holds(self, settings: Any) -> None:
+        """At the cap nothing is saved."""
+        settings.ROUTES_MAX_PER_USER = 1
+        route = _day()
+
+        with pytest.raises(RouteLimitReached):
+            _part(route, [[700.0, 1300.0]])
+        assert Route.objects.for_user(route.user).count() == 1
+
+    def test_the_terrain_walk_is_queued(self) -> None:
+        """The new line is walked, as an upload is."""
+        route = _day()
+        with patch(
+            "apps.routes.services.routes.enqueue_route_slope_sampling"
+        ) as enqueue:
+            part = save_recording_part(
+                route.user, route, [[700.0, 1300.0]], "Descent 1", place_of=_verbier
+            )
+
+        enqueue.assert_called_once_with(part)

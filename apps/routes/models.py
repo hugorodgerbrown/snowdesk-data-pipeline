@@ -228,6 +228,12 @@ class Route(BaseModel):
         # the tour's, so it leaves the recorded fields null as a drawn row
         # does, and ``ski_tour_uuid`` names the tour it came from.
         SKI_TOUR = "SKI_TOUR", "SAC route"
+        # SNOW-1743: part of a recording, saved as its own line from Edit
+        # recording (``routes.save_recording_part``). Untimed, its gaps
+        # where a lift or a hidden leg was; no file behind it, so it is
+        # not a recording (``edits.is_recording``) and keeps Share line.
+        # Eight characters, the column's width.
+        RECORDING_PART = "REC_PART", "Part of a recording"
 
     class GpxElement(models.TextChoices):
         """Which element of an uploaded GPX the points came from (SNOW-1537).

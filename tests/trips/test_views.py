@@ -58,7 +58,7 @@ from waffle.testutils import override_flag
 from apps.bulletins.models import RegionDayRating
 from apps.locations.models import Location
 from apps.trips.models import Trip
-from apps.trips.services.line_links import share_trip_line, stop_trip_line
+from apps.trips.services.line_links import stop_trip_line
 from apps.trips.services.participants import join_trip
 from apps.trips.services.shares import mint_trip_share
 from tests.factories import (
@@ -1622,13 +1622,12 @@ class TestTripPageActions:
     def test_a_recorded_trips_menu_holds_every_item_in_order(
         self, client: Client, settings: Settings
     ) -> None:
-        """Share line above Share trip; no Save to my routes (SNOW-1738). Delete last."""
+        """No Share line (SNOW-1743); no Save to my routes (SNOW-1738). Delete last."""
         _menu_on(settings)
         html = _page_html(client, TripFactory.create(tour=True))
 
         assert _page_menu_items(html) == [
             "Plan again",
-            "Share line",
             "Share trip",
             "Upload GPX",
             # SNOW-1741: a recording's one edit, opening its panel on the map.
@@ -1682,7 +1681,6 @@ class TestTripPageActions:
 
         assert _page_menu_items(html) == [
             "Plan again",
-            "Share line",
             "Share trip",
             "Upload GPX",
             "Add to Mont Fort",
@@ -1838,6 +1836,17 @@ def _is_hidden(tag: str) -> bool:
     return re.search(r"\shidden(\s|>|=)", tag) is not None
 
 
+def _line_sent_before(trip: Trip) -> None:
+    """Give a recorded trip's line a live link, as one sent before SNOW-1743.
+
+    A recording is no longer shared (``RecordingNotShared``), so a live
+    link on one is a token minted before: seeded directly.
+    """
+    Trip.objects.filter(pk=trip.pk).update(
+        line_token=f"sent-before-{trip.pk:010d}", line_off_at=None
+    )
+
+
 @pytest.mark.django_db
 class TestTripShareBand:
     """SNOW-1596: the organiser's Shared trip band, a row per live link."""
@@ -1873,7 +1882,7 @@ class TestTripShareBand:
         """Shared line, with its own Stop sharing; the trip row hidden."""
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
-        share_trip_line(trip.created_by, trip.uuid)
+        _line_sent_before(trip)
 
         html = _page_html(client, trip)
 
@@ -1889,7 +1898,7 @@ class TestTripShareBand:
         """Stop sharing keeps the token but the row goes."""
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
-        share_trip_line(trip.created_by, trip.uuid)
+        _line_sent_before(trip)
         stop_trip_line(trip.created_by, trip.uuid)
 
         html = _page_html(client, trip)
@@ -1904,7 +1913,7 @@ class TestTripShareBand:
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
         mint_trip_share(trip.created_by, trip.uuid)
-        share_trip_line(trip.created_by, trip.uuid)
+        _line_sent_before(trip)
 
         html = _page_html(client, trip)
 
@@ -1935,7 +1944,7 @@ class TestTripShareBand:
         _menu_on(settings)
         trip = TripFactory.create(tour=True)
         mint_trip_share(trip.created_by, trip.uuid)
-        share_trip_line(trip.created_by, trip.uuid)
+        _line_sent_before(trip)
         reader = UserFactory.create()
         join_trip(reader, trip)
 
@@ -1959,7 +1968,7 @@ class TestTripPageShareChoices:
         self, client: Client
     ) -> None:
         """Both, Share line first."""
-        trip = TripFactory.create(tour=True)
+        trip = TripFactory.create()
 
         menu = self._menu(_page_html(client, trip))
 
@@ -1981,7 +1990,7 @@ class TestTripPageShareChoices:
 
     def test_a_participant_has_share_line_alone(self, client: Client) -> None:
         """Anyone on the trip can share its line, not the trip."""
-        trip = TripFactory.create(tour=True)
+        trip = TripFactory.create()
         reader = UserFactory.create()
         join_trip(reader, trip)
 
@@ -1990,6 +1999,20 @@ class TestTripPageShareChoices:
         assert f'data-trip-line-share="{trip.uuid}"' in html
         assert "data-trip-share=" not in html
         assert "Share trip" not in html
+
+    def test_a_recorded_day_offers_no_share_line(self, client: Client) -> None:
+        """SNOW-1743: the organiser keeps Share trip; a participant has none."""
+        trip = TripFactory.create(tour=True)
+        reader = UserFactory.create()
+        join_trip(reader, trip)
+
+        organiser = self._menu(_page_html(client, trip))
+        participant = _page_html(client, trip, viewer=reader)
+
+        assert "data-trip-line-share=" not in organiser
+        assert f'data-trip-share="{trip.uuid}"' in organiser
+        assert f'data-trip-line-share="{trip.uuid}"' not in participant
+        assert "data-trip-share=" not in participant
 
     def test_the_share_page_offers_neither(self, client: Client) -> None:
         """Someone holding the trip's link is not on it: no Share at all."""

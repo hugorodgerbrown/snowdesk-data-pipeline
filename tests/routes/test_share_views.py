@@ -141,7 +141,11 @@ class TestRouteShareRedirect:
 
     def test_a_stopped_line_turns_the_old_link_off(self, client: Client) -> None:
         """Stop sharing on the route reaches the links Share minted before."""
-        share = RouteShareFactory.create(expires_at=None)
+        # An untimed route: a recording is no longer shared (SNOW-1743).
+        share = RouteShareFactory.create(
+            expires_at=None,
+            route=RouteFactory.create(started_at=None, finished_at=None),
+        )
         route = share.route
         assert route is not None
         # The data migration gave every route with a live link its token.
@@ -645,14 +649,27 @@ class TestShareControlRendering:
     """Which route rows draw a Share button."""
 
     def test_the_map_panel_row_has_share(self, client: Client) -> None:
-        """The one surface with a wired handler draws it."""
+        """The one surface with a wired handler draws it, on an untimed route."""
         user = UserFactory.create()
-        route = RouteFactory.create(user=user)
+        route = RouteFactory.create(user=user, started_at=None, finished_at=None)
         client.force_login(user)
 
         response = client.get("/routes/partials/list/?variant=map", **HTMX_HEADERS)
 
         assert f'data-route-share="{route.uuid}"' in response.content.decode()
+
+    def test_a_recorded_route_has_no_share_line(self, client: Client) -> None:
+        """SNOW-1743: a route with recorded times is not shared."""
+        user = UserFactory.create()
+        route = RouteFactory.create(user=user)
+        assert route.started_at is not None
+        client.force_login(user)
+
+        response = client.get("/routes/partials/list/?variant=map", **HTMX_HEADERS)
+
+        body = response.content.decode()
+        assert f'data-route-share="{route.uuid}"' not in body
+        assert f'data-route-rename="{route.uuid}"' in body
 
     def test_a_pending_row_never_draws_a_share_control(self, client: Client) -> None:
         """You cannot pass on a route you have not yet saved."""

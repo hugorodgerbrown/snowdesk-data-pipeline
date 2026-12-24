@@ -14,6 +14,15 @@
  * discard everything, and Save is disabled offline. An entry point (a
  * Saved row, an upload card) opens the line's sheet and then the panel.
  *
+ * Save as line (SNOW-1743) posts the selection's stretches and label to
+ * the owner's save-line URL; on 201 the selection clears, the panel and
+ * its pending edits stay, `snowdesk:routes-changed` fires with
+ * `uploaded`, and another selection can be saved. View opens the new line
+ * through pwaRouteOpener.whenReady and open even before the routes read
+ * lands, opens nothing once the edit has closed, asks again about edits
+ * made while it waited, and says so when it cannot; a 409 shows the routes limit and changes
+ * nothing else.
+ *
  * The markup is the hooks of templates/includes/_route_rail.html,
  * _route_rail_menu_items.html, _recording_edit_panel.html and
  * _recording_edit_row.html; tests/public/test_route_rail.py holds the
@@ -58,7 +67,8 @@ document.body.innerHTML = `
       </div>
       <div data-recording-edit hidden
            data-recording-legs-url-template="/routes/${NIL}/legs.json"
-           data-recording-edit-url-template="/routes/${NIL}/edit/">
+           data-recording-edit-url-template="/routes/${NIL}/edit/"
+           data-recording-save-line-url-template="/routes/${NIL}/save-line/">
         <button type="button" data-recording-edit-cancel>×</button>
         <h2 data-recording-edit-name></h2>
         <p data-recording-edit-status hidden></p>
@@ -81,6 +91,13 @@ document.body.innerHTML = `
             <span data-recording-edit-label="hide">Hide</span>
             <span data-recording-edit-label="show" hidden>Show</span>
           </button>
+          <button type="button" data-action="recording-edit-save-line">Save as line</button>
+        </div>
+        <div data-recording-edit-notice role="status" hidden>
+          <span data-recording-edit-notice-text></span>
+          <span data-recording-edit-view hidden>
+            <button type="button" data-action="recording-edit-view-line">View</button>
+          </span>
         </div>
         <template id="recording-edit-row-template">
           <li data-recording-edit-row>
@@ -555,6 +572,270 @@ describe('saving', () => {
     document.dispatchEvent(new CustomEvent('snowdesk:connectivity-changed'));
 
     expect(saveButton.disabled).toBe(true);
+  });
+});
+
+describe('save as line (SNOW-1743)', () => {
+  const notice = () => panel.querySelector('[data-recording-edit-notice]');
+  const noticeText = () => panel.querySelector('[data-recording-edit-notice-text]').textContent;
+  const viewSlot = () => panel.querySelector('[data-recording-edit-view]');
+  const saveLine = () => panel.querySelector('[data-action="recording-edit-save-line"]');
+
+  /**
+   * Answer the legs, then each Save as line with a status and a body.
+   *
+   * @param {...Array<any>} writes [status, body] pairs.
+   * @returns {import('vitest').Mock}
+   */
+  function lineAnswers(...writes) {
+    const queue = writes.slice();
+    const fetchMock = vi.fn((url) => {
+      if (String(url).endsWith('legs.json')) {
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(LEGS) });
+      }
+      const [status, body] = queue.length > 1 ? queue.shift() : queue[0];
+      return Promise.resolve({
+        ok: status < 400,
+        status,
+        json: () => Promise.resolve(body),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  /** @returns {Array<object>} The routes-changed details heard while `fn` ran. */
+  async function hearing(fn) {
+    const heard = [];
+    const listener = (event) => heard.push(event.detail);
+    document.addEventListener('snowdesk:routes-changed', listener);
+    try {
+      await fn();
+    } finally {
+      document.removeEventListener('snowdesk:routes-changed', listener);
+    }
+    return heard;
+  }
+
+  it('posts the selection as stretches and a label, nothing else', async () => {
+    const fetchMock = lineAnswers([201, { uuid: 'new-line', name: 'x', bounds: [] }]);
+    await openPanel();
+
+    rowButton(0).click();
+    rowButton(1).click();
+    expect(saveLine().disabled).toBe(false);
+    press('save-line');
+    await settle();
+
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe(`/routes/${UUID}/save-line/`);
+    expect(init.method).toBe('POST');
+    expect(init.headers['X-CSRFToken']).toBe('tok');
+    expect(JSON.parse(init.body)).toEqual({
+      stretches: [[0, 2000]],
+      label: 'Descent 1 – Climb 1',
+    });
+  });
+
+  it("posts to a trip's own URL", async () => {
+    const fetchMock = lineAnswers([201, { uuid: 'new-line' }]);
+    await openPanel({ ...TRIP, urls: { ...TRIP.urls, save_line: '/trips/t/save-line/' } });
+
+    rowButton(2).click();
+    press('save-line');
+    await settle();
+
+    expect(fetchMock.mock.calls[1][0]).toBe('/trips/t/save-line/');
+  });
+
+  it('clears the selection, keeps the panel and its edits, and announces the line', async () => {
+    const fetchMock = lineAnswers([201, { uuid: 'new-line' }], [201, { uuid: 'second-line' }]);
+    await openPanel();
+    // A pending edit: Descent 2 hidden, not saved.
+    rowButton(2).click();
+    press('hide');
+    expect(saveButton.disabled).toBe(false);
+
+    const heard = await hearing(async () => {
+      rowButton(0).click();
+      press('save-line');
+      await settle();
+    });
+
+    expect(heard).toEqual([{ uploaded: true }]);
+    expect(bar.hidden).toBe(true);
+    expect(foot.hidden).toBe(false);
+    expect(panel.hidden).toBe(false);
+    expect(window.pwaRecordingEdit.active()).toBe(true);
+    expect(saveButton.disabled).toBe(false);
+    expect(panel.querySelector('[data-recording-edit-row="2"]').hasAttribute('data-hidden-leg')).toBe(true);
+    expect(notice().hidden).toBe(false);
+    expect(noticeText()).toBe('Line saved');
+    expect(viewSlot().hidden).toBe(false);
+
+    // A second selection saves another line.
+    rowButton(1).click();
+    press('save-line');
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).label).toBe('Climb 1');
+  });
+
+  it('is disabled for a selection of no shown leg, and offline', async () => {
+    lineAnswers([201, { uuid: 'x' }]);
+    await openPanel();
+    rowButton(0).click();
+    press('hide');
+    rowButton(0).click();
+    expect(saveLine().disabled).toBe(true);
+
+    rowButton(0).click();
+    rowButton(1).click();
+    expect(saveLine().disabled).toBe(false);
+    window.pwaConnectivity = { isOnline: () => false };
+    document.dispatchEvent(new CustomEvent('snowdesk:connectivity-changed'));
+    expect(saveLine().disabled).toBe(true);
+  });
+
+  it('opens the line with View even before the routes read lands', async () => {
+    lineAnswers([201, { uuid: 'new-line' }]);
+    let land;
+    const whenReady = vi.fn(() => new Promise((resolve) => { land = resolve; }));
+    const open = vi.fn(() => true);
+    window.pwaRouteOpener = { whenReady, open };
+    await openPanel();
+    rowButton(0).click();
+    press('save-line');
+    await settle();
+
+    press('view-line');
+    expect(whenReady).toHaveBeenCalledWith('new-line');
+    expect(open).not.toHaveBeenCalled();
+    expect(window.pwaRecordingEdit.active()).toBe(true);
+    land(true);
+    await settle();
+
+    expect(open).toHaveBeenCalledWith('new-line', { frame: true });
+    expect(window.pwaRecordingEdit.active()).toBe(false);
+  });
+
+  it('asks before View leaves edits not saved, and stays if refused', async () => {
+    lineAnswers([201, { uuid: 'new-line' }]);
+    const whenReady = vi.fn(() => Promise.resolve(true));
+    const open = vi.fn(() => true);
+    window.pwaRouteOpener = { whenReady, open };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await openPanel();
+    rowButton(2).click();
+    press('hide');
+    rowButton(0).click();
+    press('save-line');
+    await settle();
+
+    press('view-line');
+    await settle();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(whenReady).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(window.pwaRecordingEdit.active()).toBe(true);
+  });
+
+  it('opens nothing when the edit is cancelled while View waits', async () => {
+    lineAnswers([201, { uuid: 'new-line' }]);
+    let land;
+    const open = vi.fn(() => true);
+    window.pwaRouteOpener = {
+      whenReady: vi.fn(() => new Promise((resolve) => { land = resolve; })),
+      open,
+    };
+    await openPanel();
+    rowButton(0).click();
+    press('save-line');
+    await settle();
+
+    press('view-line');
+    window.pwaRecordingEdit.cancel();
+    land(true);
+    await settle();
+
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('asks again about edits made while View waits, and stays if refused', async () => {
+    lineAnswers([201, { uuid: 'new-line' }]);
+    let land;
+    const open = vi.fn(() => true);
+    window.pwaRouteOpener = {
+      whenReady: vi.fn(() => new Promise((resolve) => { land = resolve; })),
+      open,
+    };
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await openPanel();
+    rowButton(0).click();
+    press('save-line');
+    await settle();
+
+    // No pending edit at the press, so View does not ask yet.
+    press('view-line');
+    expect(confirm).not.toHaveBeenCalled();
+    // An edit made while the routes read is under way.
+    rowButton(2).click();
+    press('hide');
+    land(true);
+    await settle();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    expect(window.pwaRecordingEdit.active()).toBe(true);
+    expect(panel.querySelector('[data-recording-edit-row="2"]').hasAttribute('data-hidden-leg')).toBe(true);
+  });
+
+  it('says so when the line cannot be opened', async () => {
+    lineAnswers([201, { uuid: 'new-line' }]);
+    const open = vi.fn(() => true);
+    window.pwaRouteOpener = { whenReady: vi.fn(() => Promise.resolve(false)), open };
+    await openPanel();
+    rowButton(0).click();
+    press('save-line');
+    await settle();
+
+    press('view-line');
+    await settle();
+
+    expect(open).not.toHaveBeenCalled();
+    expect(window.pwaRecordingEdit.active()).toBe(true);
+    expect(noticeText()).toBe("The line couldn't be opened yet. Try again.");
+    expect(viewSlot().hidden).toBe(false);
+  });
+
+  it('shows the routes limit on 409 and changes nothing else', async () => {
+    lineAnswers([409, { error: 'route_limit_reached' }]);
+    await openPanel();
+    rowButton(0).click();
+
+    const heard = await hearing(async () => {
+      press('save-line');
+      await settle();
+    });
+
+    expect(heard).toEqual([]);
+    expect(noticeText()).toBe("You've reached your saved-route limit. Delete one to save another.");
+    expect(viewSlot().hidden).toBe(true);
+    expect(bar.hidden).toBe(false);
+    expect(rowButton(0).getAttribute('aria-pressed')).toBe('true');
+    expect(window.pwaRecordingEdit.active()).toBe(true);
+  });
+
+  it('says so when the save fails', async () => {
+    lineAnswers([500, {}]);
+    await openPanel();
+    rowButton(0).click();
+    press('save-line');
+    await settle();
+
+    expect(noticeText()).toBe("The line couldn't be saved. Try again.");
+    expect(saveLine().disabled).toBe(false);
   });
 });
 

@@ -7417,6 +7417,9 @@
   // re-install reads this rather than re-fetching an endpoint whose answer
   // has not changed (and which is unreachable offline).
   let routesGeojsonCache = null;
+  // SNOW-1743: the routes read the last `snowdesk:routes-changed` started,
+  // so Save as line's View can wait for the line it just saved.
+  let latestRoutesRead = null;
 
   // SNOW-172: Snapshot of each layer's filter expression as set during
   // installRegionsLayers / installOverlayLayers.  applyCountryFilters
@@ -9891,6 +9894,7 @@
     // so it may gain a slope record too.
     const mayGainSlope = !!(detail.uploaded || detail.claimed || detail.edited);
     const refreshed = refreshPanelOverlay('routes');
+    latestRoutesRead = refreshed;
     if (mayGainSlope) {
       routeWriteSeq += 1;
       // Captured now, so this read is credited with THIS write and never
@@ -13241,27 +13245,56 @@
     // walkthrough's Resume. Framed as a share arrival is unless `frame` is
     // false (a Resume past the zoom step keeps the reader's close-up).
     // Returns false when the routes layer does not hold it (yet).
+    /**
+     * Open a route's sheet by its uuid, or a pending row's token
+     * (SNOW-1731: a press on its row in Saved → Routes). Lit as a tap
+     * lights it, and framed unless `frame` is false.
+     *
+     * @param {string} id The route's uuid, or a pending share's token.
+     * @param {{frame?: boolean}} [options]
+     * @returns {boolean} False when the routes layer does not hold it.
+     */
+    const openRoute = (id, { frame = true } = {}) => {
+      const key = String(id || '');
+      if (!key) return false;
+      const feature = ((routesGeojsonCache && routesGeojsonCache.features) || []).find(
+        (f) => f && f.properties
+          && (f.properties.uuid === key || (!f.properties.uuid && f.properties.token === key)),
+      );
+      if (!feature) return false;
+      if (!overlayState.routes) showPanelOverlay('routes');
+      activateRoute(feature, { frame });
+      return true;
+    };
     window.pwaRouteOpener = Object.freeze({
+      open: openRoute,
       /**
-       * Open a route's sheet by its uuid, or a pending row's token
-       * (SNOW-1731: a press on its row in Saved → Routes). Lit as a tap
-       * lights it, and framed unless `frame` is false.
+       * SNOW-1743: wait until the routes layer holds a route the server
+       * has only just written (Save as line's View), without opening it:
+       * at once if it holds it, else once the routes read the write
+       * started has landed, else after one more read (or the first load,
+       * with the overlay never loaded). The caller opens it with `open`,
+       * after checking nothing changed while it waited.
        *
-       * @param {string} id The route's uuid, or a pending share's token.
-       * @param {{frame?: boolean}} [options]
-       * @returns {boolean} False when the routes layer does not hold it.
+       * @param {string} id The route's uuid.
+       * @returns {Promise<boolean>} False when it still cannot be found,
+       *   or the read failed.
        */
-      open: (id, { frame = true } = {}) => {
+      whenReady: (id) => {
         const key = String(id || '');
-        if (!key) return false;
-        const feature = ((routesGeojsonCache && routesGeojsonCache.features) || []).find(
-          (f) => f && f.properties
-            && (f.properties.uuid === key || (!f.properties.uuid && f.properties.token === key)),
+        const holds = () => !!key && ((routesGeojsonCache && routesGeojsonCache.features) || []).some(
+          (f) => f && f.properties && f.properties.uuid === key,
         );
-        if (!feature) return false;
-        if (!overlayState.routes) showPanelOverlay('routes');
-        activateRoute(feature, { frame });
-        return true;
+        if (holds()) return Promise.resolve(true);
+        return Promise.resolve(latestRoutesRead)
+          .then(() => {
+            if (holds()) return true;
+            const read = overlayLoaded.routes
+              ? refreshPanelOverlay('routes')
+              : ensureOverlayLoaded('routes');
+            return Promise.resolve(read).then(holds);
+          })
+          .catch(() => false);
       },
       openShare: (token, { frame = true } = {}) => {
         const feature = ((routesGeojsonCache && routesGeojsonCache.features) || []).find(

@@ -57,6 +57,16 @@ each `inert` and `aria-hidden` and guarded on its context, which the MCP
 docs corpus renders this body without. Where the row is, and the
 Conditions switch, follow ``map_modes_visible``, as the Conditions topic
 does.
+
+A RECORDING AND A LINE (SNOW-1743). A recording is the raw day; a line is
+what you keep. Save as line in Edit recording adds any run of neighbouring
+legs to Routes for good, untimed, to name and share, and a recording
+itself has no Share line (docs/decisions/only-a-saved-line-is-shared.md).
+Its picture is the real Edit recording panel with one leg selected
+(apps/public/component_previews.py ``recording_save_line``), inert like
+the Routes panel mock. The sharing paragraphs say a link sent before keeps
+working until Stop sharing, and never that a recording is private while
+such a link is live.
 {% endcomment %}
 {% load i18n site_urls static %}
 <div class="text-sm leading-prose text-text-2">
@@ -119,9 +129,9 @@ does.
             one. Trip notes, for how the day went, and Upload GPX, to swap the planned line for the track you recorded,
             are the organiser&apos;s. Trip notes are saved with Save, like any other change; nothing closes a trip, so
             you can add notes, observations or a GPX on any day, before or after it. The panel&apos;s &hellip; menu has
-            Zoom to route, Zoom to point while a point is placed, Open the trip, Plan a trip, Share line, Share trip,
-            Edit route, or Edit recording on a recorded line. Plan a trip works from any route or trip and copies the
-            line without its times, so you can go again.
+            Zoom to route, Zoom to point while a point is placed, Open the trip, Plan a trip, Share line (not on a
+            recorded day), Share trip, Edit route, or Edit recording on a recorded line. Plan a trip works from any
+            route or trip and copies the line without its times, so you can go again.
         {% endblocktrans %}
     </p>
     {# SNOW-1741: Edit recording, on every recording. #}
@@ -136,6 +146,32 @@ does.
             the whole day. A file without heights offers it once its heights have been looked up.
         {% endblocktrans %}
     </p>
+    {# SNOW-1743: a recording and a line, with Edit recording's Save as line. #}
+    <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2" data-testid="help-routes-recording-and-line-heading">
+        {% trans "A recording and a line" %}
+    </h3>
+    <p class="mb-3 last:mb-0" data-testid="help-routes-recording-and-line">
+        {% blocktrans trimmed %}
+            A recording is your raw day: every climb, lift and run, with its times. A line is what you keep. In Edit
+            recording, select one leg or several neighbouring ones and tap Save as line: they are added to Saved
+            &rsaquo; Routes for good, under Other, as a line with no times that you can rename, zoom to and share. It is
+            named from the legs and the day, such as "Descent 6 &middot; Verbier &middot; Wed 18 Feb". Lifts and hidden
+            legs inside the selection are left out, and the recording itself is not changed. A recording has no Share
+            line: to share a whole day, select all its legs and save them as one line. A saved line counts towards your
+            routes limit.
+        {% endblocktrans %}
+    </p>
+    {# Edit recording with one leg selected: the real panel, inert. #}
+    <div
+        class="mb-4 overflow-x-auto rounded-sm bg-bg p-3"
+        inert
+        aria-hidden="true"
+        data-testid="help-routes-save-line-illustration"
+    >
+        <div class="max-w-sm rounded-card border border-border bg-card p-4">
+            {% include "includes/_recording_edit_panel.html" with static=recording_save_line.static sample=recording_save_line.sample only %}
+        </div>
+    </div>
     <p class="mb-3 last:mb-0" data-testid="help-routes-observations">
         {% blocktrans trimmed %}
             Observations are what people saw on the snow, one pin each, shared with the community. One added from a
@@ -173,10 +209,11 @@ does.
             The Routes panel lists every line you have under Planned, Recorded and Other: your trips, then your routes.
             Each row starts with a sample of its line and gives its distance and climb. Pressing a row opens its line on
             the map; a recorded day opens on its own day. The button at the end of a route&apos;s row opens the things
-            you can do with it &mdash; plan a trip, share its line, rename it or remove it. The "Show on the map" switch
-            at the foot of the panel, or the Routes row in the layers menu &mdash; one setting, two places &mdash; draws
-            your planned trips and your routes as lines. It is on until you turn it off. Your recordings are not drawn
-            with them: each shows on its own day, as Recordings and Your season below explains.
+            you can do with it &mdash; plan a trip, share its line (a recording has none: save a part of it as a line
+            and share that), rename it or remove it. The "Show on the map" switch at the foot of the panel, or the
+            Routes row in the layers menu &mdash; one setting, two places &mdash; draws your planned trips and your
+            routes as lines. It is on until you turn it off. Your recordings are not drawn with them: each shows on its
+            own day, as Recordings and Your season below explains.
         {% endblocktrans %}
     </p>
     {# SNOW-1742: a recording shows on its own day, through Your season. #}
@@ -263,15 +300,17 @@ does.
         {% blocktrans trimmed %}
             Nothing is published, but you can send a line to someone else. Share line, on a line&apos;s panel, its row
             or its trip, sends its link: each line has one, and it never changes. Whoever opens it sees the line on the
-            map with Save a copy, signed in or not. A trip&apos;s line also shows its date and, once recorded, its times
-            and who recorded it, never its notes or people. Anyone on a trip can share its line.
+            map with Save a copy, signed in or not. A trip&apos;s line also shows its date and, if a recording is added
+            after you share it, its times and who recorded it, never its notes or people. Anyone on a trip can share its
+            line. A recording has no Share line: save all or part of it with Save as line, and share that.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-sharing-copy">
         {% blocktrans trimmed %}
             Saving takes a copy. Their copy is theirs to rename or remove and yours is untouched, so the two never
             affect each other afterwards. The link works until you choose Stop sharing, or delete the line; sharing
-            again turns the same link back on.
+            again turns the same link back on. A link to a recording sent before keeps working until you choose Stop
+            sharing, and then cannot be turned back on.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-routes-limits">

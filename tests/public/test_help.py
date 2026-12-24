@@ -275,10 +275,41 @@ class TestHelpPage:
         assert "Share line" in sharing
         assert "it never changes" in sharing
         assert "Anyone on a trip can share its line" in sharing
+        # SNOW-1743: a recording is not shared; a saved line is.
+        assert "A recording has no Share line" in sharing
+        assert "Save as line" in sharing
         copy = body[body.index('data-testid="help-routes-sharing-copy"') :]
         copy = html_module.unescape(_text(copy[: copy.index("</p>")]))
         assert "Stop sharing" in copy
         assert "few weeks" not in copy
+        assert "link to a recording sent before keeps working" in copy
+        assert "cannot be turned back on" in copy
+        notes = body.split('data-testid="help-routes-trip-notes"', 1)[1]
+        notes = " ".join(notes.split("</p>", 1)[0].split())
+        assert "Share line (not on a recorded day)" in notes
+
+    def test_routes_topic_explains_a_recording_and_a_line(self, client: Client) -> None:
+        """SNOW-1743: the section, and Edit recording's live picture."""
+        body = client.get(reverse("public:help")).content.decode()
+        assert "A recording and a line" in body
+        section = body.split('data-testid="help-routes-recording-and-line"', 1)[1]
+        section = html_module.unescape(_text(section.split("</p>", 1)[0]))
+        assert "Save as line" in section
+        assert "A recording has no Share line" in section
+        assert "Descent 6 · Verbier · Wed 18 Feb" in section
+        start = body.index('data-testid="help-routes-save-line-illustration"')
+        wrapper = body[body.rfind("<div", 0, start) : start]
+        assert "inert" in wrapper
+        assert 'aria-hidden="true"' in wrapper
+        picture = body[start:]
+        picture = picture.split('data-testid="help-routes-observations"', 1)[0]
+        assert 'data-action="recording-edit-save-line"' in picture
+        assert "Save as line" in picture
+        assert "Descent 6" in picture
+        assert "1 selected" in picture
+        # Inert and script-free: none of the ids the map's panel is read by.
+        assert 'id="recording-edit-row-template"' not in body
+        assert 'id="recording-edit-strings-template"' not in body
 
     def test_routes_topic_is_routes_and_trips(self, client: Client) -> None:
         """One topic tells a route and a trip apart (SNOW-1568).
@@ -370,6 +401,11 @@ class TestHelpPage:
         panel = " ".join(panel.split())
         assert "Planned, Recorded and Other" in panel
         assert "on until you turn it off" in panel
+        # SNOW-1743: a recording's menu has no Share line, so Help says so.
+        assert (
+            "share its line (a recording has none: save a part of it as a line "
+            "and share that)" in panel
+        )
         routes = body.split('data-testid="help-map-key-routes"', 1)[1].split("</p>", 1)[
             0
         ]

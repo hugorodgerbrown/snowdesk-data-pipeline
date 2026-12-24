@@ -73,7 +73,7 @@ document.body.innerHTML = `
               <li data-route-rail-trip-page-item hidden><a role="menuitem" data-route-rail-trip-page>Open the trip</a></li>
               <li data-route-rail-owner aria-hidden="true"></li>
               <li data-route-rail-owner><a role="menuitem" data-route-rail-plan-trip>Plan a trip</a></li>
-              <li data-route-rail-owner><button role="menuitem" data-route-rail-share>Share line</button></li>
+              <li data-route-rail-owner data-route-rail-share-item><button role="menuitem" data-route-rail-share>Share line</button></li>
               <li data-route-rail-owner data-route-rail-share-trip-item><button role="menuitem" data-route-rail-share-trip>Share trip</button></li>
               <li data-route-rail-owner data-route-rail-stop-item><button role="menuitem" data-route-rail-stop>Stop sharing</button></li>
               <li data-route-rail-owner aria-hidden="true"></li>
@@ -920,6 +920,11 @@ describe('the point header (SNOW-1068)', () => {
   const meta = () => rail.querySelector('[data-route-rail-meta]');
   const closeButton = () => rail.querySelector('[data-route-rail-close]');
 
+  it('names a part of a recording in the eyebrow (SNOW-1743)', () => {
+    window.pwaRouteRail.open(feature({ source: 'REC_PART', provenance: { kind: 'part' } }));
+    expect(eyebrow().textContent).toBe('Route · Part of a recording');
+  });
+
   it('shows the route header with no point placed', () => {
     window.pwaRouteRail.open(feature());
     expect(eyebrow().textContent).toBe('Route');
@@ -1205,6 +1210,19 @@ describe('Share line (SNOW-1733)', () => {
     );
   });
 
+  it('hides Share line on a recording, and keeps Stop sharing while live (SNOW-1743)', () => {
+    window.pwaRouteRail.open(feature({ line_recorded: true, line_shared: true }));
+    expect(visibleMenuItems()).not.toContain('Share line');
+    expect(visibleMenuItems()).toContain('Stop sharing');
+
+    window.pwaRouteRail.open(feature({ line_recorded: true }));
+    expect(visibleMenuItems()).not.toContain('Share line');
+    expect(visibleMenuItems()).not.toContain('Stop sharing');
+
+    window.pwaRouteRail.open(feature());
+    expect(visibleMenuItems()).toContain('Share line');
+  });
+
   it('keeps Stop sharing when the stop fails', async () => {
     globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, status: 503 }));
     window.pwaRouteRail.open(feature({ line_shared: true }));
@@ -1324,6 +1342,22 @@ describe('a tour (SNOW-1562)', () => {
     expect(visibleMenuItems()).toEqual([
       'Zoom to route', 'Plan a trip', 'Share line', 'Stop sharing',
     ]);
+  });
+
+  it('offers a recorded day no Share line, and Stop sharing while live (SNOW-1743)', () => {
+    const { terrain, gpx, plan } = ORGANISER_URLS;
+    window.pwaRouteRail.open(feature({
+      uuid: undefined,
+      trip_kind: 'tour',
+      trip_uuid: TOUR,
+      urls: { terrain, gpx, plan },
+      line_share_url: `/l/trip/${TOUR}/share/`,
+      line_stop_url: `/l/trip/${TOUR}/stop/`,
+      line_shared: true,
+      line_recorded: true,
+    }));
+
+    expect(visibleMenuItems()).toEqual(['Zoom to route', 'Plan a trip', 'Stop sharing']);
   });
 
   it("offers Share line on a participant's plan, which has no URLs", () => {

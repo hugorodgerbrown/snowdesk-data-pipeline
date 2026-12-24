@@ -22,6 +22,10 @@ it. Stop sharing turns the line's link off (lines:route_stop, or the
 feature's ``line_stop_url``) and shows only while it is live
 (``line_shared``). static/js/route_rail.js shows each. A line opened from
 its own link (``line_token``) shows none of them: it is not the reader's.
+SNOW-1743: a line with a recorded time (the feature's ``line_recorded``)
+has no Share line, since only a saved line is shared; Stop sharing still
+shows while a link sent before is live, and Share trip stays the
+organiser's.
 
 DOWNLOAD GPX AND THE SUUNTO ITEM (Hugo, 2026-12-09) follow Share line, before
 the rule, with the row's labels and icons, and on the row's terms: each is
@@ -147,7 +151,7 @@ holds one, named in the heading beside the trigger.
         {% trans "Plan a trip" %}
     </a>
 </li>
-<li data-route-rail-owner role="none">
+<li data-route-rail-owner data-route-rail-share-item role="none">
     <button
         type="button"
         role="menuitem"

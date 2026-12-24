@@ -37,6 +37,21 @@
  * the answer's `previous_kept` and `previous_marks` back. Cancel and
  * Escape discard everything. Restore original stays in the menu.
  *
+ * SAVE AS LINE (SNOW-1743). Under Lift · Combine · Hide, full width: the
+ * selected legs, as the panel shows them now (core `lineFromSelection`),
+ * posted as `{stretches, label}` to the owner's save-line endpoint
+ * (routes:save_line by the route's uuid, or the trip feature's
+ * `urls.save_line`). The panel's own edits are neither posted nor
+ * changed. On 201 the selection clears, the panel stays open,
+ * `snowdesk:routes-changed` announces `uploaded` (so Saved › Routes and
+ * the map read the routes again and wait for the line's terrain) and the
+ * notice says "Line saved" with View. View waits through
+ * window.pwaRouteOpener.whenReady until the map holds the line, then
+ * opens it with `open`; with edits not yet saved it asks first, since
+ * opening another line closes this panel, and asks again if they changed
+ * while it waited. Nothing opens once this edit has closed. A 409 says the routes limit has been reached, and
+ * nothing else changes.
+ *
  * ENTRY POINTS. The rail's menu calls `start` through route_rail.js. The
  * Saved rows and the upload cards hold links carrying `data-open-tool`
  * ("edit") with `data-open-route` or `data-open-trip`; routes.js and
@@ -104,11 +119,18 @@
     'figure-up': '%(value)sm ↑',
     'figure-down': '%(value)sm ↓',
     untitled: 'Untitled route',
+    'line-range': '%(first)s – %(last)s',
+    'line-saved': 'Line saved',
+    'line-limit': "You've reached your saved-route limit. Delete one to save another.",
+    'line-failed': "The line couldn't be saved. Try again.",
+    'line-open-failed': "The line couldn't be opened yet. Try again.",
+    'leave-confirm': 'Open the line and leave Edit recording? Changes not saved here will be lost.',
   });
   var interpolate = self.pwaStrings.interpolate;
 
   var LEGS_URL_TEMPLATE = panel.dataset.recordingLegsUrlTemplate || '';
   var EDIT_URL_TEMPLATE = panel.dataset.recordingEditUrlTemplate || '';
+  var SAVE_LINE_URL_TEMPLATE = panel.dataset.recordingSaveLineUrlTemplate || '';
 
   var nameEl = panel.querySelector('[data-recording-edit-name]');
   var statusEl = /** @type {HTMLElement|null} */ (panel.querySelector('[data-recording-edit-status]'));
@@ -126,12 +148,17 @@
   var liftEl = button('recording-edit-lift');
   var combineEl = button('recording-edit-combine');
   var hideEl = button('recording-edit-hide');
+  var saveLineEl = button('recording-edit-save-line');
+  var noticeEl = /** @type {HTMLElement|null} */ (panel.querySelector('[data-recording-edit-notice]'));
+  var noticeTextEl = panel.querySelector('[data-recording-edit-notice-text]');
+  var viewEl = /** @type {HTMLElement|null} */ (panel.querySelector('[data-recording-edit-view]'));
 
   /**
    * The open panel, or null.
    *
-   * @type {?{legsUrl: string, editUrl: string, state: any, rows: Array<any>,
-   *   selection: Array<number>, busy: boolean, loaded: boolean}}
+   * @type {?{legsUrl: string, editUrl: string, saveLineUrl: string, state: any,
+   *   rows: Array<any>, selection: Array<number>, busy: boolean, loaded: boolean,
+   *   savingLine: boolean, savedLine: ?string}}
    */
   var edit = null;
   /** The two end handles on the map while the panel is open. */
@@ -169,17 +196,25 @@
    * or an uploaded route's by its uuid.
    *
    * @param {object} props The Feature's properties.
-   * @returns {{legs: string, edit: string}} '' where there is none.
+   * @returns {{legs: string, edit: string, saveLine: string}} '' where
+   *   there is none.
    */
   function endpointsFor(props) {
     var p = /** @type {any} */ (props || {});
     var urls = self.pwaRouteProfile ? self.pwaRouteProfile.readJson(p.urls) || {} : {};
-    if (!p.uuid) return { legs: urls.legs || '', edit: urls.legs ? urls.edit || '' : '' };
-    if (p.source !== RECORDING_SOURCE) return { legs: '', edit: '' };
+    if (!p.uuid) {
+      return {
+        legs: urls.legs || '',
+        edit: urls.legs ? urls.edit || '' : '',
+        saveLine: urls.legs ? urls.save_line || '' : '',
+      };
+    }
+    if (p.source !== RECORDING_SOURCE) return { legs: '', edit: '', saveLine: '' };
     var id = encodeURIComponent(String(p.uuid));
     return {
       legs: LEGS_URL_TEMPLATE ? LEGS_URL_TEMPLATE.replace(NIL_UUID, id) : '',
       edit: EDIT_URL_TEMPLATE ? EDIT_URL_TEMPLATE.replace(NIL_UUID, id) : '',
+      saveLine: SAVE_LINE_URL_TEMPLATE ? SAVE_LINE_URL_TEMPLATE.replace(NIL_UUID, id) : '',
     };
   }
 
@@ -463,8 +498,25 @@
       if (combineEl) combineEl.disabled = !offered.combine.enabled;
       if (hideEl) hideEl.disabled = !offered.hide.enabled;
       swapLabel(hideEl, offered.hide.label);
+      if (saveLineEl) {
+        saveLineEl.disabled = current.savingLine || !online() || !current.saveLineUrl
+          || !core().lineFromSelection(current.rows, current.selection, STRINGS);
+      }
     }
     paintMap(true);
+  }
+
+  /**
+   * Say what Save as line did, with View when there is a line to open,
+   * or say nothing.
+   *
+   * @param {string} text
+   * @param {boolean} [viewable]
+   */
+  function notice(text, viewable) {
+    if (noticeTextEl) noticeTextEl.textContent = text;
+    if (viewEl) viewEl.hidden = !viewable;
+    if (noticeEl) noticeEl.hidden = !text;
   }
 
   /**
@@ -515,13 +567,17 @@
     var current = {
       legsUrl: endpoints.legs,
       editUrl: endpoints.edit,
+      saveLineUrl: endpoints.saveLine,
       state: core().initial({}),
       rows: /** @type {Array<any>} */ ([]),
       selection: /** @type {Array<number>} */ ([]),
       busy: false,
       loaded: false,
+      savingLine: false,
+      savedLine: /** @type {?string} */ (null),
     };
     edit = current;
+    notice('');
     if (nameEl) nameEl.textContent = props.name || STRINGS.untitled;
     status(STRINGS.loading);
     paint();
@@ -552,6 +608,7 @@
     if (!edit) return;
     edit = null;
     paintMap(false);
+    notice('');
     if (listEl) listEl.replaceChildren();
     panel.hidden = true;
     if (rail) rail.removeAttribute('data-route-rail-editing');
@@ -627,6 +684,84 @@
       });
   }
 
+  /** Save the selected legs as a line of their own (SNOW-1743). */
+  function saveLine() {
+    if (!edit || edit.savingLine || !edit.loaded || !online() || !edit.saveLineUrl) return;
+    var current = edit;
+    var line = core().lineFromSelection(current.rows, current.selection, STRINGS);
+    if (!line) return;
+    current.savingLine = true;
+    paint();
+    fetch(current.saveLineUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+      body: JSON.stringify({ stretches: line.stretches, label: line.label }),
+    }).then(function (resp) {
+      if (resp.status === 409) return { limit: true };
+      if (resp.status !== 201) throw new Error('save line ' + resp.status);
+      return resp.json();
+    }).then(function (answer) {
+      current.savingLine = false;
+      if (answer.limit) {
+        if (edit === current) {
+          notice(STRINGS['line-limit']);
+          paint();
+        }
+        return;
+      }
+      document.dispatchEvent(new CustomEvent('snowdesk:routes-changed', { detail: { uploaded: true } }));
+      if (edit !== current) return;
+      current.savedLine = answer && answer.uuid ? String(answer.uuid) : null;
+      current.selection = [];
+      notice(STRINGS['line-saved'], !!current.savedLine);
+      paint();
+    }).catch(function () {
+      current.savingLine = false;
+      if (edit !== current) return;
+      notice(STRINGS['line-failed']);
+      paint();
+    });
+  }
+
+  /**
+   * Open the line Save as line made, however soon after: the map's
+   * routes may not hold it yet (`whenReady` waits for them, opening
+   * nothing). Opening another line closes this panel, so edits not yet
+   * saved are asked about first, never dropped unseen; once the line is
+   * ready, nothing opens if this edit has closed meanwhile (Cancel), and
+   * edits made while waiting are asked about again.
+   */
+  function viewLine() {
+    if (!edit || !edit.savedLine) return;
+    var current = edit;
+    var line = current.savedLine;
+    if (core().changed(current.state) && !window.confirm(STRINGS['leave-confirm'])) return;
+    var seen = JSON.stringify(core().payload(current.state));
+    var opener = window.pwaRouteOpener;
+    var ready = opener && typeof opener.whenReady === 'function'
+      && typeof opener.open === 'function'
+      ? opener.whenReady(line)
+      : Promise.resolve(false);
+    Promise.resolve(ready).then(function (held) {
+      if (edit !== current) return;
+      if (!held) {
+        notice(STRINGS['line-open-failed'], true);
+        return;
+      }
+      var since = JSON.stringify(core().payload(current.state));
+      if (since !== seen && core().changed(current.state)
+        && !window.confirm(STRINGS['leave-confirm'])) return;
+      if (!opener.open(line, { frame: true })) {
+        notice(STRINGS['line-open-failed'], true);
+        return;
+      }
+      if (edit === current) cancel();
+    }).catch(function () {
+      if (edit === current) notice(STRINGS['line-open-failed'], true);
+    });
+  }
+
   // ---- entry points -----------------------------------------------------------
 
   /**
@@ -695,6 +830,14 @@
     }
     if (target.closest('[data-action="recording-edit-save"]')) {
       save();
+      return;
+    }
+    if (target.closest('[data-action="recording-edit-save-line"]')) {
+      saveLine();
+      return;
+    }
+    if (target.closest('[data-action="recording-edit-view-line"]')) {
+      viewLine();
       return;
     }
     if (target.closest('[data-action="recording-edit-clear"]')) {

@@ -4,7 +4,8 @@ tests/routes/test_admin.py — Admin registration smoke test for routes.
 Verifies that Route and RouteShare are registered with Django admin and
 that both admin classes are read-mostly, mirroring FavouriteAdmin, plus
 SNOW-988's download action — the one action on either model, and a read —
-and SNOW-1276's two read-only ski-touring admins.
+and SNOW-1276's two read-only ski-touring admins. A route saved as part of
+a recording (SNOW-1743) renders on its change page.
 """
 
 from __future__ import annotations
@@ -90,6 +91,18 @@ class TestRouteAdminRegistration:
         assert 'name="gpx_element"' not in body
         assert 'name="gpx_creator"' not in body
         assert "Garmin Connect" in body
+
+    @pytest.mark.django_db
+    def test_a_saved_part_of_a_recording_renders(self, admin_client: Any) -> None:
+        """SNOW-1743: a row with the new source opens, its source named."""
+        route = RouteFactory.create(source=Route.Source.RECORDING_PART)
+        response = admin_client.get(
+            reverse("admin:routes_route_change", args=[route.pk])
+        )
+        assert response.status_code == 200
+        assert "Part of a recording" in response.content.decode()
+        listing = admin_client.get(reverse("admin:routes_route_changelist"))
+        assert listing.status_code == 200
 
     @pytest.mark.django_db
     def test_a_timed_route_renders_its_timing_read_only(

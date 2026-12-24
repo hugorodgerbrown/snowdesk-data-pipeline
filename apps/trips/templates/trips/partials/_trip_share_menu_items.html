@@ -13,9 +13,12 @@ already a menu, so it carries the same items inline
 
   * Share line (``data-trip-line-share``) sends the line's one permanent
     link (lines:trip_share): the line alone, without the trip's notes,
-    people or meeting point. Anyone on the trip, plan or recording. Its
-    own glyph (_icon_share_line.html); the share sheet's title is the
-    trip's name (``data-share-title``).
+    people or meeting point. Anyone on the trip. Its own glyph
+    (_icon_share_line.html); the share sheet's title is the trip's name
+    (``data-share-title``). SNOW-1743: not on a recorded day
+    (``started_at``, ``apps.routes.services.edits.line_is_recorded``):
+    only a saved line is shared, so Save as line in Edit recording makes
+    one. A link sent before keeps working; the Shared trip band stops it.
   * Share trip (``data-trip-share``), listed below it, is the existing
     Share: it mints, or rotates, the trip page's link (trips:share_create).
     The organiser's alone (``share_trip``).
@@ -28,19 +31,21 @@ Context:
 {% endcomment %}
 {% trans "Untitled trip" as untitled_trip %}
 {% firstof trip.display_name untitled_trip as share_line_title %}
-<li role="none">
-    <button
-        type="button"
-        role="menuitem"
-        data-trip-line-share="{{ trip.uuid }}"
-        data-share-title="{{ share_line_title }}"
-        data-testid="trip-share-line"
-        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
-    >
-        {% include "includes/_icon_share_line.html" only %}
-        {% trans "Share line" %}
-    </button>
-</li>
+{% if not trip.started_at %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-trip-line-share="{{ trip.uuid }}"
+            data-share-title="{{ share_line_title }}"
+            data-testid="trip-share-line"
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_share_line.html" only %}
+            {% trans "Share line" %}
+        </button>
+    </li>
+{% endif %}
 {% if share_trip %}
     <li role="none">
         <button

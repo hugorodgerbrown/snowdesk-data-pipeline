@@ -40,15 +40,17 @@ Rename → rule → Delete, with what does not apply dropped. A plan has no
 Plan a trip (it is the plan) and no Edit route. Share line is everyone's
 on the trip (SNOW-1733); Share trip, Edit route, Rename and Delete are the
 organiser's alone, since minting or rotating the trip's link is theirs.
+SNOW-1743: a recorded day (``started_at``) has no Share line: only a
+saved line is shared (Save as line, in Edit recording).
 
   Organiser's plan: View on the map → Add observation → Add trip notes →
                     Upload GPX → Share line → Share trip → Rename → Delete.
   Organiser's tour: View on the map → Add observation → Edit trip notes →
-                    Upload GPX → (Add to <plan>) → Plan a trip → Share line
-                    → Share trip → Edit route | Edit recording → Rename →
-                    Delete.
+                    Upload GPX → (Add to <plan>) → Plan a trip → (Share
+                    line, untimed alone) → Share trip → Edit route | Edit
+                    recording → Rename → Delete.
   Participant's tour: View on the map → Add observation → Plan a trip →
-                    Share line.
+                    (Share line, untimed alone).
   Participant's plan: View on the map → Add observation → Share line.
 
   * Plan a trip links to trips:new?trip=<uuid>: the day planned again, as a
@@ -150,19 +152,21 @@ organiser's alone, since minting or rotating the trip's link is theirs.
         </a>
     </li>
 {% endif %}
-<li role="none">
-    <button
-        type="button"
-        role="menuitem"
-        data-trip-panel-line-share="{{ trip.uuid }}"
-        data-share-title="{{ label }}"
-        aria-label="{{ share_line_aria_label }}"
-        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
-    >
-        {% include "includes/_icon_share_line.html" only %}
-        {% trans "Share line" %}
-    </button>
-</li>
+{% if not trip.started_at %}
+    <li role="none">
+        <button
+            type="button"
+            role="menuitem"
+            data-trip-panel-line-share="{{ trip.uuid }}"
+            data-share-title="{{ label }}"
+            aria-label="{{ share_line_aria_label }}"
+            class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+        >
+            {% include "includes/_icon_share_line.html" only %}
+            {% trans "Share line" %}
+        </button>
+    </li>
+{% endif %}
 {% if trip.viewer_organises %}
     <li role="none">
         <button

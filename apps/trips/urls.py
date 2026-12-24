@@ -37,6 +37,8 @@ URL structure:
   trips/<uuid>/restore-route/        POST — put the tour back
   trips/<uuid>/legs.json             GET  — the legs Edit recording lists
                                            (SNOW-1741)
+  trips/<uuid>/save-line/            POST — save part of the recording as a
+                                           line (SNOW-1743)
 
 The four SNOW-1562 endpoints are a tour's route panel's, the twins of
 ``routes:terrain``, ``routes:gpx``, ``routes:edit`` and ``routes:restore``:
@@ -205,6 +207,12 @@ urlpatterns = [
         "<uuid:uuid>/legs.json",
         views.trip_legs,
         name="legs",
+    ),
+    # SNOW-1743: Edit recording's Save as line, plain JSON for its fetch.
+    path(
+        "<uuid:uuid>/save-line/",
+        views.trip_save_line,
+        name="save_line",
     ),
     path(
         "what3words/",

@@ -54,6 +54,14 @@
  * dragging one hides the rows it passes and shows again those it is drawn
  * back over.
  *
+ * Save as line (SNOW-1743, `lineFromSelection`): the selection as a line
+ * of its own, from the rows as the panel shows them now, unsaved Lift and
+ * Combine changes included, without touching them. Its `stretches` are
+ * metres along the original, one per run of shown non-lift rows: a lift
+ * or a hidden row inside the selection ends one and starts the next, so
+ * the line has a gap there. Its `label` names the first and last rows the
+ * line holds, "Descent 6" or "Climb 4 – Descent 6".
+ *
  * ## Exports (frozen `self.pwaRecordingEditCore`)
  *
  *   MIN_ROW_VERTICAL_M            — 50
@@ -72,6 +80,9 @@
  *   payload(state)                → {kept, marks} for Save
  *   changed(state)                → whether Save would change anything
  *   savable(state)                → changed, and something shown
+ *   lineFromSelection(rows, selection, strings?)
+ *                                 → {stretches, label} for Save as line,
+ *                                   or null
  *   arrivalUrl(path, spec)        → "/map/?route=<uuid>&tool=edit"
  */
 
@@ -790,6 +801,63 @@
   }
 
   /**
+   * @param {number} metres
+   * @returns {number} Rounded to 0.1 m, the scale of `kept` and the marks.
+   */
+  function tenth(metres) {
+    return Math.round(metres * 10) / 10;
+  }
+
+  /** The English names Save as line falls back to (SNOW-1743). */
+  var LINE_STRINGS = Object.freeze({
+    climb: 'Climb %(n)s',
+    descent: 'Descent %(n)s',
+    'line-range': '%(first)s – %(last)s',
+  });
+
+  /**
+   * The selection as a line of its own, for Save as line (SNOW-1743).
+   *
+   * @param {Array<Row>} all The rows as the panel shows them now.
+   * @param {Array<number>} selection Sorted indexes.
+   * @param {Object<string, string>} [strings] `climb`, `descent` and
+   *   `line-range`; English when not given.
+   * @returns {?{stretches: Array<Array<number>>, label: string}} Null when
+   *   the selection is not neighbouring rows, or holds no shown non-lift
+   *   row.
+   */
+  function lineFromSelection(all, selection, strings) {
+    var t = Object.assign({}, LINE_STRINGS, strings || {});
+    if (!Array.isArray(selection) || !selection.length) return null;
+    for (var i = 0; i < selection.length; i += 1) {
+      if (selection[i] !== selection[0] + i || !all[selection[i]]) return null;
+    }
+    /** @type {Array<Array<number>>} */
+    var stretches = [];
+    /** @type {Array<Row>} */
+    var held = [];
+    var open = false;
+    picked(all, selection).forEach(function (row) {
+      if (!row.kept || row.kind === 'lift') {
+        // A gap: the next row the line holds starts a new stretch.
+        open = false;
+        return;
+      }
+      held.push(row);
+      var last = stretches[stretches.length - 1];
+      if (open && last) last[1] = tenth(row.to_m);
+      else stretches.push([tenth(row.from_m), tenth(row.to_m)]);
+      open = true;
+    });
+    if (!held.length) return null;
+    var first = rowLabel(held[0], t);
+    var label = held.length === 1
+      ? first
+      : fill(t['line-range'], { first: first, last: rowLabel(held[held.length - 1], t) });
+    return { stretches: stretches, label: label };
+  }
+
+  /**
    * The map arrival that opens a tool on a line: where an entry point
    * falls back to when the line is not on this map yet.
    *
@@ -828,6 +896,7 @@
     payload: payload,
     changed: changed,
     savable: savable,
+    lineFromSelection: lineFromSelection,
     arrivalUrl: arrivalUrl,
   });
 })();

@@ -346,6 +346,8 @@ describe('eyebrow (SNOW-1568)', () => {
     [{ kind: 'uploaded' }, 'Route · Uploaded'],
     [{ kind: 'sac' }, 'Route · SAC'],
     [{ kind: 'drawn' }, 'Route · Drawn'],
+    // SNOW-1743: saved from Edit recording by Save as line.
+    [{ kind: 'part' }, 'Route · Part of a recording'],
     // A feature cached before SNOW-1568: "Recorded" is gone.
     [{ kind: 'recorded', creator: 'Suunto' }, 'Route · Uploaded'],
   ])('labels %o as %s', (provenance, label) => {
