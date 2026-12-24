@@ -94,10 +94,26 @@ Every position is metres along the original's points, rounded to 0.1 m,
 each list sorted and free of overlaps (``clean_marks``). ``apply_marks``
 applies the lift marks to a COPY of the original's timing before the cut
 and the rebase, so every figure, the render, the profile and a copy read
-``timing`` as before, and the rides stored in ``original["timing"]`` are
-never changed. A save that changes the marks alone writes the whole line
-again from the original with them (``_marked_fields``), its terrain kept.
-A Restore clears them.
+``timing`` as before, and no edit changes the rides stored in
+``original["timing"]``. A save that changes the marks alone writes the
+whole line again from the original with them (``_marked_fields``), its
+terrain kept. A Restore clears them.
+
+## Rides missed in a signal gap (SNOW-1740)
+
+The one exception to the rides stored in ``original["timing"]`` never
+changing: ``add_missed_rides`` (the ``find_missed_lifts`` command's task)
+APPENDS a ride the upload missed in a signal gap
+(``track.lifts.missed_rides``), with no kind and ``lifts_checked``
+False, so it is named from the map. It never removes, moves or renames
+a ride, and never touches the marks: a ride over a stored one (removed or
+not) or a marked lift is not added. A route never edited has no
+``original`` written; its live timing, climb, drop and render are written
+again as ``_marked_fields`` writes them. An edited one has the ride added
+to its original, and the live fields rebuilt with its windows and marks
+(``_cut_fields``, or ``_marked_fields`` for the whole line) only when the
+ride lies in the kept line. A Restore reads ``original["timing"]``, so
+it keeps the ride.
 
 ``recording_legs`` lists the original's pieces (``track.day_legs``) with
 the marks and the kept windows, for the panel. Only a recording offers it
@@ -151,6 +167,7 @@ from apps.routes.services.track_render import (
     lift_ranges_of,
 )
 from track.day_legs import ADDED, DETECTED, LiftSpan, Piece, day_legs, place_m
+from track.lifts import missed_rides
 from track.render import build_track_render, is_current
 from track.stretches import clean_breaks, offsets
 from track.terrain_heights import (
@@ -236,6 +253,21 @@ class EditResult:
     route: Any
     previous_kept: list[Any]
     previous_marks: dict[str, list[Any]]
+
+
+@dataclass(frozen=True)
+class MissedLifts:
+    """What ``add_missed_rides`` did (SNOW-1740).
+
+    Attributes:
+        route: The route or tour, as written (or as read, when nothing
+            was added).
+        added: How many rides it added.
+
+    """
+
+    route: Any
+    added: int
 
 
 def empty_marks() -> dict[str, list[Any]]:
@@ -1583,3 +1615,199 @@ def owned_route_legs(user: "User", uuid: UUID) -> dict[str, Any]:
     """
     route = Route.objects.for_user(user).get(uuid=uuid, source=Route.Source.GPX)
     return recording_legs(route)
+
+
+# ---------------------------------------------------------------------------
+# Rides missed in a signal gap (SNOW-1740)
+# ---------------------------------------------------------------------------
+
+
+def _line_source(route: Recording) -> dict[str, Any]:
+    """Return the line a missed ride is looked for on: the original's, or the live one.
+
+    Reads only ``original``, or ``points``, ``breaks``, ``timing`` and
+    ``started_at`` for a route never edited, so a command's ``.only()``
+    row answers it without a query per row.
+
+    Args:
+        route: A Route or a Trip.
+
+    Returns:
+        ``{"points", "breaks", "timing", "started_at"}``, ``started_at``
+        as ISO 8601 or None.
+
+    """
+    original = route.original
+    if original is not None:
+        return {
+            "points": original["points"],
+            "breaks": original.get("breaks"),
+            "timing": original.get("timing"),
+            "started_at": original.get("started_at"),
+        }
+    return {
+        "points": route.points,
+        "breaks": getattr(route, "breaks", None),
+        "timing": route.timing,
+        "started_at": _iso(route.started_at),
+    }
+
+
+def missed_lifts(route: Recording) -> list[dict[str, Any]]:
+    """Return the rides a saved recording missed in a signal gap: read-only.
+
+    ``track.lifts.missed_rides`` over the original's points (the live
+    ones for a route never edited), with every ride already stored,
+    removed ones included, and every lift the owner marked as taken.
+
+    Args:
+        route: A Route or a Trip.
+
+    Returns:
+        ``missed_rides``' answer; empty for an untimed line or one with no
+        timing record.
+
+    """
+    source = _line_source(route)
+    timing = source["timing"]
+    points = source["points"]
+    if source["started_at"] is None or not isinstance(timing, dict) or not points:
+        return []
+    breaks = clean_breaks(source["breaks"], len(points))
+    marks = original_marks(route.original)
+    taken = [
+        [float(ride["from_m"]), float(ride["to_m"])] for ride in detected_rides(source)
+    ] + [[float(mark[0]), float(mark[1])] for mark in marks["lifts_added"]]
+    return missed_rides(
+        points, breaks, timing.get("gaps"), taken, overlap_m=_LIFT_OVERLAP_M
+    )
+
+
+def _with_rides(source: dict[str, Any], rides: list[list[Any]]) -> dict[str, Any]:
+    """Return an original (or a snapshot) with rides added to its timing.
+
+    The rides already there are kept as they are; the new ones join them
+    in time order, unnamed, and the record waits for a kind. The climb and
+    the drop are summed again over the stored line with every ride left
+    out, as an edit sums them.
+
+    Args:
+        source: A ``Route.original``, or a snapshot of a route never edited.
+        rides: ``[t_from, t_to, None, lon_from, lat_from, lon_to, lat_to]``.
+
+    Returns:
+        A new dict.
+
+    """
+    timing = dict(source["timing"])
+    timing["lifts"] = sorted(
+        [*(timing.get("lifts") or []), *rides], key=lambda ride: float(ride[0])
+    )
+    timing["lifts_checked"] = False
+    updated = {**source, "timing": timing}
+    if source["ascent_m"] is not None or source["descent_m"] is not None:
+        points = source["points"]
+        breaks = clean_breaks(source.get("breaks"), len(points))
+        lifts = lift_ranges_of(points, timing, breaks)
+        updated["ascent_m"], updated["descent_m"] = climb_totals(
+            strip_time(points), lifts, breaks
+        )
+    return updated
+
+
+def _in_kept_line(found: list[dict[str, Any]], windows: list[list[float]]) -> bool:
+    """Return whether any found ride lies in a kept window, past the overlap."""
+    return any(
+        min(entry["to_m"], end) - max(entry["from_m"], start) > _LIFT_OVERLAP_M
+        for entry in found
+        for start, end in windows
+    )
+
+
+def _missed_fields(route: Recording, found: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return the field values adding ``found`` to a recording writes.
+
+    Args:
+        route: The row, locked.
+        found: ``missed_lifts``' answer, not empty.
+
+    Returns:
+        Field name to value: the live timing, climb, drop and render for a
+        route never edited; for an edited one, ``original`` alone, or every
+        field an edit writes when a ride lies in the kept line.
+
+    Raises:
+        RouteEditError: When the kept windows no longer cut.
+
+    """
+    rides = [[*entry["ride"][:2], None, *entry["ride"][2:]] for entry in found]
+    if route.original is None:
+        fields = _marked_fields(_with_rides(snapshot(route), rides), empty_marks())
+        return {
+            name: fields[name]
+            for name in ("timing", "ascent_m", "descent_m", "track_render")
+        }
+    original = _with_rides(route.original, rides)
+    windows = original_windows(original)
+    if not _in_kept_line(found, windows):
+        return {"original": original}
+    marks = original_marks(original)
+    if _is_whole(windows, float(original["length_m"])):
+        return _marked_fields(original, marks)
+    try:
+        return _cut_fields(route, original, windows, marks)
+    except TrimError as exc:
+        raise RouteEditError(str(exc)) from exc
+
+
+def add_missed_rides(
+    model: type[models.Model],
+    pk: Any,
+    *,
+    enqueue_walk: Callable[[Any], None],
+    enqueue_kinds: Callable[[Any], None],
+) -> MissedLifts:
+    """Add the rides a saved recording missed in a signal gap (SNOW-1740).
+
+    The row is locked and checked again (``missed_lifts``), so a second
+    run, or an edit landing first, adds nothing twice. The terrain walk
+    (when a cut dropped the terrain record) and the naming of the new rides are
+    queued after the commit.
+
+    Args:
+        model: ``Route`` or ``Trip``.
+        pk: The row's primary key.
+        enqueue_walk: Queues the line's terrain walk: the model's sampler.
+        enqueue_kinds: Queues the naming of the new rides: the model's
+            lift task.
+
+    Returns:
+        The ``MissedLifts``; ``added`` is 0 when nothing was missed, or
+        the row is not a recording.
+
+    Raises:
+        model.DoesNotExist: When there is no such row.
+        RouteEditError: When the kept windows no longer cut.
+
+    """
+    with transaction.atomic():
+        route: Any = model._default_manager.select_for_update().get(pk=pk)
+        found = missed_lifts(route) if is_recording(route) else []
+        if not found:
+            return MissedLifts(route=route, added=0)
+        fields = _missed_fields(route, found)
+        _write(route, fields)
+
+    logger.info(
+        "Missed lifts added: %s pk=%s rides=%s",
+        model.__name__,
+        pk,
+        [entry["ride"][:2] for entry in found],
+    )
+    # After the commit, never inside it — see enqueue_route_slope_sampling.
+    # Only a write that set the terrain record (a cut drops it) may need
+    # the walk; one that kept it drew the render on it.
+    if "slope_samples" in fields and _needs_walk(route):
+        enqueue_walk(route)
+    enqueue_kinds(route)
+    return MissedLifts(route=route, added=len(found))

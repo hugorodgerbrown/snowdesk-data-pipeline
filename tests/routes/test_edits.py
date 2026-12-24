@@ -52,6 +52,14 @@ edit_recording / restore_recording (SNOW-1562): a tour (a Trip carrying a
   the caller passes, and editing one tour leaves a second tour made from
   the same file unchanged; cutting its start moves its day and start time
   to the new start in Zurich wall-clock.
+
+add_missed_rides / missed_lifts (SNOW-1740): a ride up a recorded signal
+  gap is added to a route never edited (live fields only, no original), to
+  a marks-only one and to a windowed one (original and live), and to the
+  original alone when the kept line hides it; a stretch marked a lift, or
+  a stored ride turned back into runs, is left alone; Restore keeps the
+  ride; a second run adds nothing; the rides already stored are unchanged;
+  an untimed line, a drawn route and a deleted one add nothing.
 """
 
 from __future__ import annotations
@@ -60,7 +68,7 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -73,6 +81,7 @@ from apps.routes.services.edits import (
     MIN_KEPT_M,
     ORIGINAL_VERSION,
     RouteEditError,
+    add_missed_rides,
     clean_marks,
     detected_rides,
     edit_recording,
@@ -81,6 +90,7 @@ from apps.routes.services.edits import (
     is_recording,
     is_trimmed,
     kept_window,
+    missed_lifts,
     original_marks,
     recording_legs,
     restore_recording,
@@ -94,9 +104,16 @@ from apps.routes.services.shares import claim_route_share
 from apps.trips.models import Trip
 from apps.trips.services.trips import create_trip
 from tests.factories import RouteFactory, RouteShareFactory, TripFactory, UserFactory
+from tests.routes.gap_day import (
+    GAP,
+    MISSED,
+    STORED_RIDE,
+    gap_day_points,
+    gap_day_timing,
+)
 from track.render import is_current
 from track.terrain_heights import terrain_points
-from track.trim import cut_line, cut_profile, line_length_m
+from track.trim import TrimError, cut_line, cut_profile, line_length_m
 
 pytestmark = pytest.mark.django_db
 
@@ -1775,3 +1792,220 @@ class TestMarks:
         assert result.previous_marks == empty_marks()
         route.refresh_from_db()
         assert _orig(route)["v"] == ORIGINAL_VERSION
+
+
+def _gap_day(**fields: Any) -> Route:
+    """Return the gap day stored as an upload saved before PR #2080."""
+    points = gap_day_points()
+    start = datetime(2026, 12, 15, 9, 33, tzinfo=UTC)
+    fields.setdefault("started_at", start)
+    fields.setdefault("finished_at", start + timedelta(seconds=points[-1][3]))
+    return RouteFactory.create(
+        points=points,
+        point_count=len(points),
+        distance_m=line_length_m(points),
+        ascent_m=563.0,
+        descent_m=540.0,
+        timing=gap_day_timing(),
+        **fields,
+    )
+
+
+def _add(route: Route) -> tuple[int, MagicMock, MagicMock]:
+    """Run add_missed_rides on a route; return the count and the two queues."""
+    walk, kinds = MagicMock(), MagicMock()
+    result = add_missed_rides(Route, route.pk, enqueue_walk=walk, enqueue_kinds=kinds)
+    route.refresh_from_db()
+    return result.added, walk, kinds
+
+
+def _times_of(timing: dict[str, Any]) -> list[list[Any]]:
+    """Return each ride's ``[t_from, t_to, kind]``."""
+    return [ride[:3] for ride in timing["lifts"]]
+
+
+class TestMissedRides:
+    """SNOW-1740: a saved day gets back the lift it missed in a signal gap."""
+
+    def test_the_check_finds_the_gap_ride_and_writes_nothing(self) -> None:
+        """Read-only: one ride, 660 s to 903 s, and the row unchanged."""
+        route = _gap_day()
+        (found,) = missed_lifts(route)
+        assert found["ride"][:2] == MISSED
+        assert found["from_m"] == pytest.approx(1110.0, abs=2.0)
+        assert found["to_m"] == pytest.approx(1930.0, abs=2.0)
+        route.refresh_from_db()
+        assert _times_of(_timing(route)) == [STORED_RIDE]
+
+    def test_a_route_never_edited_gets_the_ride_live(self) -> None:
+        """No original written; timing, climb, drop and render rewritten."""
+        route = _gap_day()
+        stored = list(_timing(route)["lifts"][0])
+
+        added, walk, kinds = _add(route)
+
+        assert added == 1
+        assert route.original is None
+        assert _times_of(_timing(route)) == [STORED_RIDE, [*MISSED, None]]
+        assert _timing(route)["lifts"][0] == stored
+        assert _timing(route)["lifts_checked"] is False
+        assert _timing(route)["gaps"] == [GAP]
+        assert route.ascent_m is not None and route.ascent_m < 50.0
+        assert len(_render(route)["lift_ranges"]) == 2
+        kinds.assert_called_once()
+        walk.assert_not_called()
+        assert needs_lift_kinds(route.timing)
+
+    def test_a_second_run_changes_nothing(self) -> None:
+        """The ride now overlaps a stored one: nothing to add, nothing written."""
+        route = _gap_day()
+        _add(route)
+        before = (route.timing, route.ascent_m, route.track_render, route.updated_at)
+
+        added, walk, kinds = _add(route)
+
+        assert added == 0
+        assert (
+            route.timing,
+            route.ascent_m,
+            route.track_render,
+            route.updated_at,
+        ) == before
+        walk.assert_not_called()
+        kinds.assert_not_called()
+
+    def test_a_marks_only_route_keeps_its_marks(self) -> None:
+        """The ride joins the original; the live line keeps the chair removed."""
+        route = _gap_day()
+        ride = detected_rides(snapshot(route))[0]
+        removed = [[ride["from_m"], ride["to_m"]]]
+        _save(route, kept=[_whole(route)], marks={"lifts_removed": removed})
+        route.refresh_from_db()
+
+        added, _walk, _kinds = _add(route)
+
+        assert added == 1
+        assert _times_of(_orig(route)["timing"]) == [STORED_RIDE, [*MISSED, None]]
+        assert _orig(route)["marks"]["lifts_removed"] == removed
+        assert _times_of(_timing(route)) == [[*MISSED, None]]
+        assert len(_render(route)["lift_ranges"]) == 1
+
+    def test_a_windowed_route_keeps_its_windows(self) -> None:
+        """A hidden leg stays hidden; the ride in a kept window is drawn."""
+        route = _gap_day()
+        windows = [[0.0, 600.0], [1000.0, _whole(route)[1]]]
+        _save(route, kept=windows)
+        route.refresh_from_db()
+        points_before = route.points
+
+        added, walk, kinds = _add(route)
+
+        assert added == 1
+        assert _orig(route)["kept"] == windows
+        assert route.points == points_before
+        assert [ride[2] for ride in _timing(route)["lifts"]] == ["chairlift", None]
+        assert _times_of(_orig(route)["timing"])[1] == [*MISSED, None]
+        assert route.ascent_m is not None and route.ascent_m < 50.0
+        kinds.assert_called_once()
+        walk.assert_called_once()
+
+    def test_a_ride_in_a_hidden_stretch_changes_the_original_alone(self) -> None:
+        """The kept line is untouched; Restore brings the day back with the ride."""
+        route = _gap_day()
+        windows = [[0.0, 1000.0], [2000.0, _whole(route)[1]]]
+        _save(route, kept=windows)
+        route.refresh_from_db()
+        live = (route.points, route.timing, route.ascent_m, route.track_render)
+
+        added, walk, kinds = _add(route)
+
+        assert added == 1
+        assert (route.points, route.timing, route.ascent_m, route.track_render) == (
+            live
+        )
+        assert _times_of(_orig(route)["timing"])[1] == [*MISSED, None]
+        assert _orig(route)["ascent_m"] < 50.0
+        walk.assert_not_called()
+        kinds.assert_called_once()
+
+        with patch(_ENQUEUE), patch(_KINDS):
+            restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+        assert _times_of(_timing(route)) == [STORED_RIDE, [*MISSED, None]]
+        assert route.ascent_m == _orig(route)["ascent_m"]
+
+    def test_restore_keeps_the_added_ride(self) -> None:
+        """A windowed day restored after the run still rides the cable car."""
+        route = _gap_day()
+        _save(route, kept=[[0.0, 600.0], [1000.0, _whole(route)[1]]])
+        _add(route)
+
+        with patch(_ENQUEUE), patch(_KINDS):
+            restore_route(route.user, route.uuid)
+        route.refresh_from_db()
+
+        assert _times_of(_timing(route)) == [STORED_RIDE, [*MISSED, None]]
+
+    def test_a_stretch_marked_a_lift_is_left_alone(self) -> None:
+        """The owner marked the cable car by hand: nothing is added."""
+        route = _gap_day()
+        (found,) = missed_lifts(route)
+        mark = [found["from_m"], found["to_m"], "cable_car"]
+        _save(route, kept=[_whole(route)], marks={"lifts_added": [mark]})
+        route.refresh_from_db()
+        original = route.original
+
+        assert missed_lifts(route) == []
+        added, _walk, _kinds = _add(route)
+        assert added == 0
+        assert route.original == original
+
+    def test_a_ride_turned_back_into_runs_is_left_alone(self) -> None:
+        """A stored ride the owner removed is not found again."""
+        route = _gap_day()
+        (found,) = missed_lifts(route)
+        timing = {**_timing(route), "lifts": [STORED_RIDE, found["ride"][:2]]}
+        Route.objects.filter(pk=route.pk).update(timing=timing)
+        route.refresh_from_db()
+        gondola = detected_rides(snapshot(route))[1]
+        removed = [[gondola["from_m"], gondola["to_m"]]]
+        _save(route, kept=[_whole(route)], marks={"lifts_removed": removed})
+        route.refresh_from_db()
+
+        added, _walk, _kinds = _add(route)
+
+        assert added == 0
+        assert _orig(route)["marks"]["lifts_removed"] == removed
+
+    def test_an_untimed_line_and_a_drawn_route_add_nothing(self) -> None:
+        """No times to judge a gap by; a drawn line is not a recording."""
+        untimed = _gap_day(started_at=None, finished_at=None)
+        drawn = _gap_day(source=Route.Source.DRAWN)
+        assert missed_lifts(untimed) == []
+        assert _add(untimed)[0] == 0
+        assert _add(drawn)[0] == 0
+        assert drawn.original is None
+
+    def test_windows_that_no_longer_cut_are_an_edit_error(self) -> None:
+        """A cut that fails writes nothing and says why."""
+        route = _gap_day()
+        _save(route, kept=[[0.0, 600.0], [1000.0, _whole(route)[1]]])
+        route.refresh_from_db()
+        original = route.original
+        with (
+            patch("apps.routes.services.edits.cut_windows", side_effect=TrimError("x")),
+            pytest.raises(RouteEditError),
+        ):
+            _add(route)
+        route.refresh_from_db()
+        assert route.original == original
+
+    def test_a_deleted_route_is_not_found(self) -> None:
+        """The row went between the command and the task."""
+        route = _gap_day()
+        pk = route.pk
+        route.delete()
+        with pytest.raises(Route.DoesNotExist):
+            add_missed_rides(
+                Route, pk, enqueue_walk=MagicMock(), enqueue_kinds=MagicMock()
+            )
