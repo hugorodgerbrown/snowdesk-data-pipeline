@@ -36,6 +36,13 @@
  * lines:geojson through the same arrival, moves the day only for a trip's
  * line, and opens the panel with Save a copy in its claim slot.
  *
+ * SNOW-1742: a recorded day draws on its own day alone, with Conditions on
+ * and Your season ticked, driven by real date and mode events; the key
+ * names the day's figures; an open recording stays drawn until its sheet
+ * closes, and closing keeps a day the reader moved to; Routes and Your
+ * season never write each other's stored choice, through a fresh boot,
+ * their toggles, a trip change and a basemap swap.
+ *
  * Booting map.js in jsdom follows tests/js/test_map_route_leg_layers.js's
  * pattern — see its header.
  */
@@ -106,6 +113,8 @@ let rail;
 const scrubs = [];
 // What the routes overlay's endpoint answers.
 let routesAnswer = EMPTY_FC;
+// What the trip lines endpoint answers (SNOW-1742 swaps in a season).
+let tripLinesAnswer = TRIP_LINES_FC;
 
 /**
  * MapLibre stub that records what map.js builds.
@@ -244,9 +253,14 @@ beforeAll(async () => {
          data-default-basemap-key="swisstopo_winter"
          data-season-end="2026-05-31"></div>
     <div id="map-line-key" hidden>
-      <span data-line-key-item="recorded" hidden>Recorded</span>
+      <span data-line-key-item="season" hidden><span data-line-key-season></span></span>
       <span data-line-key-item="planned" hidden>Planned</span>
       <span data-line-key-item="other" hidden>Other</span>
+      <template id="map-line-key-strings-template">
+        <span data-string="season">Your season</span>
+        <span data-string="km">%(km)s km</span>
+        <span data-string="descent">%(m)s m ↓</span>
+      </template>
     </div>
     <div id="search-pill" data-state="collapsed">
       <button id="search-toggle" aria-expanded="false"></button>
@@ -265,7 +279,7 @@ beforeAll(async () => {
       ok: true,
       json: () => Promise.resolve(
         String(url).includes('/trips/lines.geojson')
-          ? TRIP_LINES_FC
+          ? tripLinesAnswer
           : String(url).includes('/trips/')
           ? TRIP_FC
           : String(url).includes('/api/routes.geojson') ? routesAnswer : EMPTY_FC,
@@ -630,7 +644,7 @@ describe("the trip's day (SNOW-1579)", () => {
     expect(sources.has('trip-route')).toBe(false);
   });
 
-  it('picking a day while it is open keeps it open; closing still restores the first day', async () => {
+  it('picking a day while it is open keeps it open; closing keeps the day picked (SNOW-1742)', async () => {
     history.replaceState(null, '', '/map/?d=2026-02-01');
     await openTrip(TRIP_A, tripWith({ name: 'A' }));
     scrubs.length = 0;
@@ -651,7 +665,9 @@ describe("the trip's day (SNOW-1579)", () => {
     window.pwaRouteRail.close();
     await settle();
 
-    expect(scrubs.at(-1)).toEqual({ date: '2026-02-01' });
+    // The reader moved the day while the trip was open: it stays.
+    expect(scrubs).toEqual([{ date: '2026-03-20' }]);
+    expect(sources.has('trip-route')).toBe(false);
   });
 
   it('the Add observation round trip neither restores nor clears', async () => {
@@ -719,7 +735,7 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
     const item = (kind) => key.querySelector(`[data-line-key-item="${kind}"]`);
     expect(key.hidden).toBe(false);
     expect(item('planned').hidden).toBe(false);
-    expect(item('recorded').hidden).toBe(true);
+    expect(item('season').hidden).toBe(true);
   });
 
   it("opens the trip's sheet without moving the day or the camera", async () => {
@@ -762,7 +778,7 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
     scrubs.length = 0;
     mapStub.fitBounds.mockClear();
     const opacity = (id) => (layers.get(id).paint || {})['line-opacity'];
-    const casing = opacity('trip-lines-casing');
+    const casing = opacity('trip-lines-planned-casing');
     fetch.mockImplementationOnce(() => Promise.resolve({
       ok: true, json: () => Promise.resolve(tripWith({ trip_uuid: LINE_TRIP })),
     }));
@@ -778,14 +794,14 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
     // Design rule 8: its kind dims, its own line at rest gives way to its
     // drawn layers.
     expect(opacity('trip-lines-planned')).toBe(0.3);
-    expect(opacity('trip-lines-casing')).toBeCloseTo(casing * 0.3);
+    expect(opacity('trip-lines-planned-casing')).toBeCloseTo(casing * 0.3);
     expect(JSON.stringify(layers.get('trip-lines-planned').filter)).toContain(LINE_TRIP);
 
     window.pwaRouteRail.close();
     await settle();
 
     expect(opacity('trip-lines-planned')).toBeUndefined();
-    expect(opacity('trip-lines-casing')).toBe(casing);
+    expect(opacity('trip-lines-planned-casing')).toBe(casing);
   });
 
   it('hides its line at rest while the sheet is open, and restores it on close', async () => {
@@ -798,6 +814,270 @@ describe('a tap on a trip line at rest (SNOW-1731)', () => {
 
     expect(JSON.stringify(layers.get('trip-lines-planned').filter || null))
       .not.toContain(LINE_TRIP);
+  });
+});
+
+
+// ---- SNOW-1742: Your season ----
+
+const SEASON_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const SEASON_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const SEASON_C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const DAY = '2026-12-21';
+
+/**
+ * One Feature of the trip lines feed.
+ *
+ * @param {object} properties
+ * @returns {object}
+ */
+function lineFeature(properties) {
+  return {
+    type: 'Feature',
+    geometry: { type: 'MultiLineString', coordinates: [[[7.0, 46.0], [7.0, 46.01]]] },
+    properties,
+  };
+}
+
+/** Two recordings on DAY (one with a lift ride), one the day before, one plan. */
+const SEASON_FC = {
+  type: 'FeatureCollection',
+  features: [
+    lineFeature({
+      trip_uuid: SEASON_A, kind: 'recorded', role: 'line', date: DAY,
+      distance_m: 12000, descent_m: 1200,
+    }),
+    lineFeature({ trip_uuid: SEASON_A, kind: 'recorded', role: 'lift', date: DAY }),
+    lineFeature({
+      trip_uuid: SEASON_B, kind: 'recorded', role: 'line', date: DAY,
+      distance_m: 10800, descent_m: 1122,
+    }),
+    lineFeature({
+      trip_uuid: SEASON_C, kind: 'recorded', role: 'line', date: '2026-12-20',
+      distance_m: 5000, descent_m: 500,
+    }),
+    lineFeature({ trip_uuid: SEASON_C, kind: 'recorded', role: 'lift', date: '2026-12-20' }),
+    lineFeature({ trip_uuid: LINE_TRIP, kind: 'planned', role: 'line', date: '2026-12-28' }),
+  ],
+};
+
+/**
+ * Whether a feature's properties pass a layer filter, for the expressions
+ * map_lines_core.js answers (`all`, `any`, `!`, `==`, `!=`, `has`,
+ * `boolean`).
+ *
+ * @param {any} filter
+ * @param {object} props
+ * @returns {boolean}
+ */
+function passes(filter, props) {
+  if (filter === null || filter === undefined) return true;
+  if (typeof filter === 'boolean') return filter;
+  const [op, ...args] = filter;
+  const value = (x) => (Array.isArray(x) && x[0] === 'get' ? props[x[1]] : x);
+  switch (op) {
+    case 'all': return args.every((f) => passes(f, props));
+    case 'any': return args.some((f) => passes(f, props));
+    case '!': return !passes(args[0], props);
+    case '==': return value(args[0]) === value(args[1]);
+    case '!=': return value(args[0]) !== value(args[1]);
+    case 'has': return args[0] in props;
+    case 'boolean': return !!args[0];
+    default: throw new Error(`unknown filter op ${op}`);
+  }
+}
+
+/**
+ * What a trip-lines layer draws: `trip_uuid:role` of every feature in the
+ * source its filter passes, none while it is hidden.
+ *
+ * @param {string} id
+ * @returns {string[]}
+ */
+function drawnBy(id) {
+  const layer = layers.get(id);
+  if (!layer || (layer.layout || {}).visibility === 'none') return [];
+  return sources.get('trip-lines').data.features
+    .filter((f) => passes(layer.filter, f.properties))
+    .map((f) => `${f.properties.trip_uuid}:${f.properties.role}`);
+}
+
+/** Every recorded layer's drawing, for "nothing of that day survives". */
+const recordedDrawn = () => ['trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift']
+  .flatMap((id) => drawnBy(id));
+
+/** Commit a day, as the scrubber announces every pick, step and ▶ frame. */
+function commitDay(date) {
+  document.dispatchEvent(new CustomEvent('snowdesk:date-changed', {
+    detail: { date, source: 'scrubber' },
+  }));
+}
+
+/** Conditions on or off, as map_mode.js's suppression hooks drive it. */
+function conditions(on) {
+  window.pwaYourSeasonLayer.setSuppressed('map-mode', !on);
+  document.dispatchEvent(new CustomEvent('snowdesk:map-mode-changed', {
+    detail: { mode: on ? 'dated' : 'terrain' },
+  }));
+}
+
+/** The date row's words for a day, as map_shared.js formats them. */
+function weekday(dateKey) {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+const YOUR_SEASON_KEY = 'snowdesk.map.overlay.your_season';
+const ROUTES_KEY = 'snowdesk.map.overlay.routes';
+
+describe('Your season (SNOW-1742)', () => {
+  const keyItem = (kind) => document.querySelector(`[data-line-key-item="${kind}"]`);
+
+  beforeAll(async () => {
+    window.pwaRouteRail.close();
+    await settle();
+    tripLinesAnswer = SEASON_FC;
+    document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+    await settle();
+  });
+
+  it('is ticked to start with, and nothing is stored until the reader chooses', () => {
+    expect(window.pwaYourSeasonLayer.isEnabled()).toBe(true);
+    expect(localStorage.getItem(YOUR_SEASON_KEY)).toBeNull();
+  });
+
+  it("draws the date row's day alone: its recordings, their casing and lift rides", () => {
+    commitDay(DAY);
+
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
+    expect(drawnBy('trip-lines-recorded-casing')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
+    expect(drawnBy('trip-lines-lift')).toEqual([`${SEASON_A}:lift`]);
+    // Plans draw whatever the day.
+    expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
+    expect(drawnBy('trip-lines-planned-casing')).toEqual([`${LINE_TRIP}:line`]);
+  });
+
+  it('moves with the day, leaving no part of an earlier day drawn', () => {
+    commitDay('2026-12-20');
+    expect(recordedDrawn()).toEqual([`${SEASON_C}:line`, `${SEASON_C}:line`, `${SEASON_C}:lift`]);
+
+    commitDay('2026-12-22');
+    expect(recordedDrawn()).toEqual([]);
+    expect(keyItem('season').hidden).toBe(true);
+    expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
+  });
+
+  it("names the day's figures in the key, summed, beside Planned and Other", () => {
+    commitDay(DAY);
+
+    const key = document.getElementById('map-line-key');
+    expect(key.hidden).toBe(false);
+    expect(keyItem('season').hidden).toBe(false);
+    expect(keyItem('season').textContent.trim())
+      .toBe(`Your season · ${weekday(DAY)} · 22.8 km · 2,322 m ↓`);
+    expect(keyItem('planned').hidden).toBe(false);
+    expect(keyItem('other').hidden).toBe(false);
+  });
+
+  it('draws none with Conditions off, keeps the tick, and comes back with it', () => {
+    conditions(false);
+
+    expect(recordedDrawn()).toEqual([]);
+    expect(keyItem('season').hidden).toBe(true);
+    expect(window.pwaYourSeasonLayer.isEnabled()).toBe(true);
+    expect(localStorage.getItem(YOUR_SEASON_KEY)).toBeNull();
+    expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
+
+    conditions(true);
+
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
+    expect(keyItem('season').hidden).toBe(false);
+  });
+
+  it('unticked, draws none and writes its own choice alone', async () => {
+    const routesBefore = localStorage.getItem(ROUTES_KEY);
+
+    window.pwaYourSeasonLayer.hide();
+    await settle();
+
+    expect(recordedDrawn()).toEqual([]);
+    expect(keyItem('season').hidden).toBe(true);
+    expect(localStorage.getItem(YOUR_SEASON_KEY)).toBe('false');
+    expect(localStorage.getItem(ROUTES_KEY)).toBe(routesBefore);
+    expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
+
+    window.pwaYourSeasonLayer.show();
+    await settle();
+
+    expect(localStorage.getItem(YOUR_SEASON_KEY)).toBe('true');
+    expect(localStorage.getItem(ROUTES_KEY)).toBe(routesBefore);
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
+  });
+
+  it("opens a recording's sheet on a tap, as a recorded line did", async () => {
+    rail.reset();
+    fetch.mockClear();
+
+    tapLayer('trip-lines-recorded', { trip_uuid: SEASON_A, kind: 'recorded', role: 'line', date: DAY });
+    await settle();
+
+    expect(fetch).toHaveBeenCalledWith(
+      `/trips/${SEASON_A}/route.geojson`, { credentials: 'same-origin' },
+    );
+    expect(rail.last().feature.properties.name).toBe('Saturday tour');
+
+    window.pwaRouteRail.close();
+    await settle();
+  });
+
+  it('keeps an open recording drawn until its sheet closes, and closing keeps the new day', async () => {
+    history.replaceState(null, '', '/map/?d=2026-12-01');
+    scrubs.length = 0;
+    await openTrip(SEASON_A, tripWith({ trip_uuid: SEASON_A, trip_date: DAY }));
+    // The scrubber commits the silent move.
+    commitDay(DAY);
+    expect(scrubs).toEqual([{ date: DAY, silent: true }]);
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_B}:line`]);
+
+    // The reader moves the day, switches Conditions off and unticks the row.
+    commitDay('2026-12-22');
+    conditions(false);
+    window.pwaYourSeasonLayer.hide();
+    await settle();
+
+    expect(rail.state.open).toBe(true);
+    expect(sources.has('trip-route')).toBe(true);
+    expect(recordedDrawn()).toEqual([]);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(sources.has('trip-route')).toBe(false);
+    // No move back to 1 December: the day the reader moved to stays.
+    expect(scrubs).toEqual([{ date: DAY, silent: true }]);
+
+    conditions(true);
+    window.pwaYourSeasonLayer.show();
+    await settle();
+  });
+
+  it("closing a recording opened on its day, with the day left, returns to the day before", async () => {
+    history.replaceState(null, '', '/map/?d=2026-12-01');
+    scrubs.length = 0;
+    await openTrip(SEASON_A, tripWith({ trip_uuid: SEASON_A, trip_date: DAY }));
+    commitDay(DAY);
+
+    window.pwaRouteRail.close();
+    await settle();
+
+    expect(scrubs.at(-1)).toEqual({ date: '2026-12-01' });
+  });
+
+  afterAll(() => {
+    tripLinesAnswer = TRIP_LINES_FC;
+    history.replaceState(null, '', '/map/');
   });
 });
 
@@ -986,5 +1266,118 @@ describe("a line's own link, ?line=<token> (SNOW-1733)", () => {
     await arrive({ ...ROUTE_PROPS, name: 'Pigne', trip_date: '2026-12-20' });
 
     expect(scrubs[0]).toEqual({ date: '2026-12-20', silent: true });
+  });
+});
+
+describe('Routes stored off, Your season on, at a fresh boot (SNOW-1742)', () => {
+  /** What a layer's layout says, as map.js last wrote it. */
+  const shownOf = (id) => ((layers.get(id) || {}).layout || {}).visibility;
+  const stored = () => ({
+    routes: localStorage.getItem(ROUTES_KEY),
+    season: localStorage.getItem(YOUR_SEASON_KEY),
+  });
+
+  beforeAll(async () => {
+    localStorage.clear();
+    localStorage.setItem(ROUTES_KEY, 'false');
+    layers.clear();
+    sources.clear();
+    rail.reset();
+    tripLinesAnswer = SEASON_FC;
+    history.replaceState(null, '', '/map/');
+    mapStub = stubMapLibre();
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+    await settle();
+    await settle();
+    commitDay(DAY);
+  });
+
+  afterAll(() => {
+    tripLinesAnswer = TRIP_LINES_FC;
+  });
+
+  it('draws the day\'s recordings with no routes drawn, and wrote neither choice', () => {
+    expect(stored()).toEqual({ routes: 'false', season: null });
+    expect(layers.has('routes-line')).toBe(false);
+    expect(shownOf('trip-lines-recorded')).toBe('visible');
+    expect(shownOf('trip-lines-planned')).toBe('none');
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
+    expect(drawnBy('trip-lines-planned')).toEqual([]);
+  });
+
+  it('keys the day alone: Planned and Other are not drawn', () => {
+    const key = document.getElementById('map-line-key');
+    expect(key.hidden).toBe(false);
+    expect(key.querySelector('[data-line-key-item="season"]').hidden).toBe(false);
+    expect(key.querySelector('[data-line-key-item="planned"]').hidden).toBe(true);
+    expect(key.querySelector('[data-line-key-item="other"]').hidden).toBe(true);
+  });
+
+  it('unticking Your season writes its choice alone', async () => {
+    window.pwaYourSeasonLayer.hide();
+    await settle();
+
+    expect(stored()).toEqual({ routes: 'false', season: 'false' });
+    expect(shownOf('trip-lines-recorded')).toBe('none');
+    expect(document.getElementById('map-line-key').hidden).toBe(true);
+  });
+
+  it('switching Routes on writes its choice alone, and draws the plans', async () => {
+    window.pwaRoutesOverlay.show();
+    await settle();
+    await settle();
+
+    expect(stored()).toEqual({ routes: 'true', season: 'false' });
+    expect(layers.has('routes-line')).toBe(true);
+    expect(shownOf('trip-lines-planned')).toBe('visible');
+    expect(shownOf('trip-lines-recorded')).toBe('none');
+    expect(drawnBy('trip-lines-planned')).toEqual([`${LINE_TRIP}:line`]);
+  });
+
+  it('a trip change reads the lines again and writes neither choice', async () => {
+    fetch.mockClear();
+
+    document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+    await settle();
+
+    expect(fetch).toHaveBeenCalledWith('/trips/lines.geojson', { credentials: 'same-origin' });
+    expect(stored()).toEqual({ routes: 'true', season: 'false' });
+  });
+
+  it('a basemap swap draws each again as its own switch says, and writes neither', async () => {
+    layers.clear();
+    sources.clear();
+    for (const handler of mapStub.handlers.styledata || []) handler();
+    await settle();
+
+    expect(sources.has('trip-lines')).toBe(true);
+    expect(shownOf('trip-lines-planned')).toBe('visible');
+    expect(shownOf('trip-lines-recorded')).toBe('none');
+    expect(stored()).toEqual({ routes: 'true', season: 'false' });
+
+    window.pwaYourSeasonLayer.show();
+    await settle();
+
+    expect(stored()).toEqual({ routes: 'true', season: 'true' });
+    expect(shownOf('trip-lines-recorded')).toBe('visible');
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
+  });
+
+  it('a basemap swap with Routes off still draws the day\'s recordings', async () => {
+    window.pwaRoutesOverlay.hide();
+    layers.clear();
+    sources.clear();
+    for (const handler of mapStub.handlers.styledata || []) handler();
+    await settle();
+
+    expect(stored()).toEqual({ routes: 'false', season: 'true' });
+    expect(shownOf('trip-lines-recorded')).toBe('visible');
+    expect(shownOf('trip-lines-planned')).toBe('none');
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
   });
 });

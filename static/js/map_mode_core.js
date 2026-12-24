@@ -73,7 +73,8 @@
    *
    * Conditions' own are the day: the bulletins, their grouping, the
    * problem-terrain sync, the weather and (SNOW-1586) the field
-   * observations, so switching Conditions off hides them too. The region
+   * observations, and (SNOW-1742) the reader's recordings, Your season,
+   * so switching Conditions off hides them too. The region
    * tiers (`l1`, `l2`, `l4`) are not the day's: a region is fixed, and
    * exists beyond the day's bulletin (Hugo, 4 Nov 2026).
    *
@@ -85,6 +86,8 @@
   const ONLY_IN = Object.freeze({
     [MODES.DATED]: /** @type {ReadonlyArray<string>} */ (Object.freeze([
       'bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports',
+      // SNOW-1742: the reader's recordings, which draw on the date row's day.
+      'your_season',
     ])),
     [MODES.TERRAIN]: /** @type {ReadonlyArray<string>} */ (Object.freeze([])),
   });

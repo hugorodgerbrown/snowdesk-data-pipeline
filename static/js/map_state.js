@@ -140,6 +140,12 @@ const OVERLAY_STORAGE_KEY = {
   // SNOW-1731 (every line on one map); it was opt-in until then, because a
   // GPX track is visually far heavier than a pin. A stored "off" stays off.
   routes: 'snowdesk.map.overlay.routes',
+  // SNOW-1742: the layers menu's "Your season" row, in Conditions: the
+  // reader's recordings, drawn on the date row's day alone. Not ``season``,
+  // which names the season scrubber and ribbon. Read and written only when
+  // #map carries data-trip-lines-url (signed in). Defaults ON; a stored
+  // "off" stays off, and neither this switch nor Routes writes the other.
+  your_season: 'snowdesk.map.overlay.your_season',
   // SNOW-1185: the Boundaries section's "Show unsupported regions" row —
   // the micro regions no provider has ever rated (``covered === false`` on
   // regions.geojson). Defaults OFF: an outline over ground nobody forecasts
@@ -276,9 +282,14 @@ const OVERLAY_LAYERS = Object.freeze({
     'routes-cursor-point',
     // SNOW-1731: every trip's line at rest is part of the overlay too: its
     // switch shows and hides every line.
-    'trip-lines-casing', 'trip-lines-planned', 'trip-lines-recorded',
-    'trip-lines-lift',
+    // SNOW-1742: the planned line and its casing only. A recording draws
+    // on its own day, under Your season below.
+    'trip-lines-planned-casing', 'trip-lines-planned',
   ],
+  // SNOW-1742: the reader's recordings, the date row's day alone (map.js
+  // filters them by day; map_lines_core.js `tripLineFilters`). The
+  // recorded line first: ``panelOverlayPainted`` answers from it.
+  your_season: ['trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift'],
   // SNOW-978: one raster layer, painted on the device from class tiles —
   // in either mode, so SNOW-1073's slope layer is this entry too.
   terrain_filter: ['terrain-filter-raster'],

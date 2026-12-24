@@ -13,6 +13,10 @@
  *
  * SNOW-1735: which line a tap opens where several run together
  * (`pickLine`), and the segment distance it measures with.
+ *
+ * SNOW-1742: a recorded day draws on its own day only (`recordedDay`,
+ * `tripLineFilters` with a day), the key counts it on that day alone, and
+ * sums the day's figures (`recordedDayFigures`).
  */
 
 import { describe, expect, it, vi } from 'vitest';
@@ -114,22 +118,53 @@ describe('a route planned from', () => {
 });
 
 describe('the trip lines at rest', () => {
+  const LINE = ['==', ['get', 'role'], 'line'];
+  const LIFT = ['==', ['get', 'role'], 'lift'];
   const tripLayers = [
-    { id: 'trip-lines-casing', filter: ['==', ['get', 'role'], 'line'] },
-    { id: 'trip-lines-lift', filter: ['==', ['get', 'role'], 'lift'] },
+    { id: 'trip-lines-planned-casing', filter: LINE },
+    { id: 'trip-lines-recorded-casing', filter: LINE },
+    { id: 'trip-lines-planned', filter: LINE },
+    { id: 'trip-lines-recorded', filter: LINE },
+    { id: 'trip-lines-lift', filter: LIFT },
   ];
+  const ON_DAY = ['==', ['get', 'date'], '2026-12-21'];
 
-  it('keep their own filters with no trip selected', () => {
-    expect(core.tripLineFilters(tripLayers, null)).toEqual([
-      ['trip-lines-casing', ['==', ['get', 'role'], 'line']],
-      ['trip-lines-lift', ['==', ['get', 'role'], 'lift']],
+  it('keep the planned filters, and draw no recording, with no day', () => {
+    expect(core.tripLineFilters(tripLayers, null, null)).toEqual([
+      ['trip-lines-planned-casing', LINE],
+      ['trip-lines-recorded-casing', core.NEVER],
+      ['trip-lines-planned', LINE],
+      ['trip-lines-recorded', core.NEVER],
+      ['trip-lines-lift', core.NEVER],
     ]);
+    // No day passed at all reads as none.
+    expect(filterOf(core.tripLineFilters(tripLayers, null), 'trip-lines-recorded'))
+      .toEqual(core.NEVER);
+  });
+
+  it('draw the recording, its casing and its lift rides of the day alone (SNOW-1742)', () => {
+    const pairs = core.tripLineFilters(tripLayers, null, '2026-12-21');
+    expect(filterOf(pairs, 'trip-lines-recorded')).toEqual(['all', LINE, ON_DAY]);
+    expect(filterOf(pairs, 'trip-lines-recorded-casing')).toEqual(['all', LINE, ON_DAY]);
+    expect(filterOf(pairs, 'trip-lines-lift')).toEqual(['all', LIFT, ON_DAY]);
+    // Planned lines draw whatever the day.
+    expect(filterOf(pairs, 'trip-lines-planned')).toEqual(LINE);
+    expect(filterOf(pairs, 'trip-lines-planned-casing')).toEqual(LINE);
+  });
+
+  it('replace the day each call, so no earlier day is left in a filter', () => {
+    core.tripLineFilters(tripLayers, null, '2026-12-20');
+    const pairs = core.tripLineFilters(tripLayers, null, '2026-12-21');
+    expect(JSON.stringify(pairs)).not.toContain('2026-12-20');
   });
 
   it('leave out the selected trip, whose own layers draw it', () => {
-    expect(filterOf(core.tripLineFilters(tripLayers, 't-1'), 'trip-lines-lift')).toEqual([
-      'all', ['==', ['get', 'role'], 'lift'], ['!=', ['get', 'trip_uuid'], 't-1'],
-    ]);
+    const notTrip = ['!=', ['get', 'trip_uuid'], 't-1'];
+    const pairs = core.tripLineFilters(tripLayers, 't-1', '2026-12-21');
+    expect(filterOf(pairs, 'trip-lines-lift')).toEqual(['all', ['all', LIFT, ON_DAY], notTrip]);
+    expect(filterOf(pairs, 'trip-lines-planned')).toEqual(['all', LINE, notTrip]);
+    expect(filterOf(core.tripLineFilters(tripLayers, 't-1', null), 'trip-lines-recorded'))
+      .toEqual(core.NEVER);
   });
 
   it('are an empty collection for an answer that is not one', () => {
@@ -141,17 +176,26 @@ describe('the trip lines at rest', () => {
 });
 
 describe('the key\'s kinds', () => {
+  const DAY = '2026-12-21';
   const lines = (...kinds) => ({
     type: 'FeatureCollection',
-    features: kinds.map((kind) => route({ kind, role: 'line' })),
+    features: kinds.map((kind) => route({ kind, role: 'line', date: DAY })),
   });
   const routes = (...features) => ({ type: 'FeatureCollection', features });
 
   it('follow what is drawn at rest', () => {
-    expect(core.kindsDrawn(routes(route({ uuid: 'r' })), lines('recorded')))
+    expect(core.kindsDrawn(routes(route({ uuid: 'r' })), lines('recorded'), DAY))
       .toEqual({ planned: false, recorded: true, other: true });
     expect(core.kindsDrawn(null, lines('planned')))
       .toEqual({ planned: true, recorded: false, other: false });
+  });
+
+  it('count a recording only on the day drawn (SNOW-1742)', () => {
+    expect(core.kindsDrawn(null, lines('recorded', 'planned')).recorded).toBe(false);
+    expect(core.kindsDrawn(null, lines('recorded'), null).recorded).toBe(false);
+    expect(core.kindsDrawn(null, lines('recorded'), '2026-12-20').recorded).toBe(false);
+    expect(core.kindsDrawn(null, lines('recorded', 'planned'), DAY))
+      .toEqual({ planned: true, recorded: true, other: false });
   });
 
   it('count no Other for a route only planned from', () => {
@@ -160,6 +204,55 @@ describe('the key\'s kinds', () => {
 
   it('is frozen, like every core', () => {
     expect(Object.isFrozen(core)).toBe(true);
+  });
+});
+
+describe('the day whose recordings draw (SNOW-1742)', () => {
+  const DAY = '2026-12-21';
+
+  it('is the date row\'s day with Conditions on and the row ticked', () => {
+    expect(core.recordedDay({ dated: true, enabled: true, date: DAY })).toBe(DAY);
+  });
+
+  it('is none with Conditions off, the row unticked, or no day known', () => {
+    expect(core.recordedDay({ dated: false, enabled: true, date: DAY })).toBeNull();
+    expect(core.recordedDay({ dated: true, enabled: false, date: DAY })).toBeNull();
+    expect(core.recordedDay({ dated: true, enabled: true, date: null })).toBeNull();
+    expect(core.recordedDay({ dated: true, enabled: true, date: '' })).toBeNull();
+    expect(core.recordedDay(null)).toBeNull();
+  });
+});
+
+describe("a recorded day's figures (SNOW-1742)", () => {
+  const DAY = '2026-12-21';
+  const feature = (properties) => route({ kind: 'recorded', role: 'line', date: DAY, ...properties });
+  const fc = (...features) => ({ type: 'FeatureCollection', features });
+
+  it('sum two recordings of the day, leaving out lifts, other days and plans', () => {
+    const figures = core.recordedDayFigures(fc(
+      feature({ trip_uuid: 'a', distance_m: 12000, descent_m: 1200 }),
+      feature({ trip_uuid: 'b', distance_m: 10800, descent_m: 1122 }),
+      feature({ trip_uuid: 'a', role: 'lift' }),
+      feature({ trip_uuid: 'c', date: '2026-12-20', distance_m: 5000, descent_m: 500 }),
+      feature({ trip_uuid: 'd', kind: 'planned', distance_m: 9000 }),
+    ), DAY);
+    expect(figures).toEqual({ date: DAY, distance_m: 22800, descent_m: 2322 });
+  });
+
+  it('leave the descent unknown when any recording has none', () => {
+    const figures = core.recordedDayFigures(fc(
+      feature({ trip_uuid: 'a', distance_m: 12000, descent_m: 1200 }),
+      feature({ trip_uuid: 'b', distance_m: 10800, descent_m: null }),
+    ), DAY);
+    expect(figures).toEqual({ date: DAY, distance_m: 22800, descent_m: null });
+  });
+
+  it('are null on a day with no recording, or no day', () => {
+    const held = fc(feature({ distance_m: 1000, descent_m: 10 }));
+    expect(core.recordedDayFigures(held, '2026-12-22')).toBeNull();
+    expect(core.recordedDayFigures(held, null)).toBeNull();
+    expect(core.recordedDayFigures(fc(), DAY)).toBeNull();
+    expect(core.recordedDayFigures(null, DAY)).toBeNull();
   });
 });
 
@@ -237,6 +330,7 @@ function isExpressionFilter(filter) {
 describe('every filter answered', () => {
   const TRIP_LAYERS = [
     { id: 'trip-lines-planned', filter: ['all', ['==', ['get', 'role'], 'line'], ['==', ['get', 'kind'], 'planned']] },
+    { id: 'trip-lines-recorded', filter: ['all', ['==', ['get', 'role'], 'line'], ['==', ['get', 'kind'], 'recorded']] },
     { id: 'trip-lines-lift', filter: ['==', ['get', 'role'], 'lift'] },
   ];
 
@@ -247,6 +341,8 @@ describe('every filter answered', () => {
       ...core.routeFilters(LAYERS, 'routes', { token: 'tok' }),
       ...core.routeFilters(LAYERS, 'routes', {}),
       ...core.tripLineFilters(TRIP_LAYERS, 't-1'),
+      ...core.tripLineFilters(TRIP_LAYERS, 't-1', '2026-12-21'),
+      ...core.tripLineFilters(TRIP_LAYERS, null, '2026-12-21'),
     ];
     for (const [id, filter] of pairs) {
       if (filter === null) continue;

@@ -26,7 +26,11 @@ import '../../static/js/map_mode_core.js';
 const core = window.pwaMapModeCore;
 const { DATED, TERRAIN } = core.MODES;
 
-const DATED_ONLY = ['bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports'];
+const DATED_ONLY = [
+  'bulletins', 'l3', 'problem_terrain', 'weather', 'community_reports',
+  // SNOW-1742: the reader's recordings, on the date row's day.
+  'your_season',
+];
 // The map is always the terrain (SNOW-1586): these draw as their switches
 // say, Conditions on or off. The region tiers are fixed (a region exists
 // beyond the day's bulletin).

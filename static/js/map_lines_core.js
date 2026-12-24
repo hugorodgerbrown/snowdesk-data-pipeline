@@ -32,6 +32,10 @@
  *     is the selected one (restCollection with the selection).
  *   - A trip's line at rest is filtered out while that trip is selected:
  *     its own `trip-route-*` layers draw it then.
+ *   - SNOW-1742: a Recorded line, its casing and its lift rides draw only
+ *     on their own day, and only with Conditions on and Your season
+ *     ticked (`recordedDay`); Planned lines draw at rest whatever the day
+ *     (docs/decisions/recorded-days-show-on-their-own-day.md).
  *
  * ## Exports (frozen `self.pwaMapLinesCore`)
  *
@@ -45,9 +49,16 @@
  *   identityMatch(selection)      — the selected route's feature test
  *   routeFilters(layers, prefix, selection)
  *                                 — `[layer id, filter]` per routes layer
- *   tripLineFilters(layers, tripUuid)
+ *   recordedDay({dated, enabled, date})
+ *                                 — the day whose recording draws, or null
+ *                                   (SNOW-1742)
+ *   tripLineFilters(layers, tripUuid, day)
  *                                 — `[layer id, filter]` per trip-lines layer
- *   kindsDrawn(routes, tripLines) — which kinds have a line, for the key
+ *   kindsDrawn(routes, tripLines, day)
+ *                                 — which kinds have a line, for the key
+ *   recordedDayFigures(tripLines, day)
+ *                                 — the day's recorded length and descent,
+ *                                   for the key (SNOW-1742)
  *   tripLineBounds(tripLines, tripUuid)
  *                                 — one trip's line's bounds, to frame it
  *   segmentDistance2(p, a, b)     — squared screen distance, point to segment
@@ -205,22 +216,61 @@
   }
 
   /**
+   * The day whose recordings the map draws (SNOW-1742): the date row's day,
+   * while Conditions is on and the Your season row is ticked; null
+   * otherwise, and while no day is known.
+   *
+   * @param {{dated: boolean, enabled: boolean, date: ?string}} state
+   *   `dated` is Conditions on (or the map has no modes); `enabled` the
+   *   row's tick; `date` the date row's ISO day.
+   * @returns {?string}
+   */
+  function recordedDay(state) {
+    if (!state || !state.dated || !state.enabled) return null;
+    return typeof state.date === 'string' && state.date ? state.date : null;
+  }
+
+  /**
+   * Whether a trip-lines layer draws a recorded day's line: the recorded
+   * line, its casing, or its lift rides. Told by the layer's id suffix,
+   * as `kindLineLayers` names them.
+   *
+   * @param {string} id
+   * @returns {boolean}
+   */
+  function isRecordedLayer(id) {
+    return /-(recorded|recorded-casing|lift)$/.test(String(id));
+  }
+
+  /**
    * The filter for each trip-lines layer: its own, less the selected trip,
    * whose own layers draw it while its sheet is open.
    *
+   * SNOW-1742: the recorded line, its casing and its lift rides draw only
+   * the features of `day`, and nothing when `day` is null; the planned
+   * line and its casing keep their own filter. Each call replaces the
+   * filter, so a day change leaves nothing of the last day behind.
+   *
    * @param {Array<LayerDef>} layers The trip-lines layers as installed.
    * @param {?string} tripUuid The selected trip's uuid, or null.
+   * @param {?string} [day] The day whose recordings draw (`recordedDay`).
    * @returns {Array<[string, any]>}
    */
-  function tripLineFilters(layers, tripUuid) {
+  function tripLineFilters(layers, tripUuid, day) {
     /** @type {Array<[string, any]>} */
     const out = [];
     for (const layer of layers || []) {
+      let filter = layer.filter || null;
+      if (isRecordedLayer(layer.id)) {
+        if (!day) {
+          out.push([layer.id, NEVER]);
+          continue;
+        }
+        filter = both(filter, ['==', ['get', 'date'], String(day)]);
+      }
       out.push([
         layer.id,
-        tripUuid
-          ? both(layer.filter, ['!=', ['get', 'trip_uuid'], String(tripUuid)])
-          : layer.filter || null,
+        tripUuid ? both(filter, ['!=', ['get', 'trip_uuid'], String(tripUuid)]) : filter,
       ]);
     }
     return out;
@@ -231,19 +281,53 @@
    * Recorded from the trip lines, Other from every route not hidden (a
    * pending share included).
    *
+   * SNOW-1742: Recorded counts only the lines of `day`, the one day whose
+   * recordings draw; none when it is null.
+   *
    * @param {?FeatureCollection} routes The routes payload.
    * @param {?FeatureCollection} tripLines The trip lines payload.
+   * @param {?string} [day] The day whose recordings draw (`recordedDay`).
    * @returns {{planned: boolean, recorded: boolean, other: boolean}}
    */
-  function kindsDrawn(routes, tripLines) {
+  function kindsDrawn(routes, tripLines, day) {
     const trips = (tripLines && tripLines.features) || [];
     /** @param {string} kind */
-    const has = (kind) => trips.some((f) => !!(f && f.properties && f.properties.kind === kind));
+    const has = (kind) => trips.some((f) => !!(f && f.properties && f.properties.kind === kind
+      && (kind !== 'recorded' || (!!day && f.properties.date === day))));
     return {
       planned: has('planned'),
       recorded: has('recorded'),
       other: restCollection(routes).features.length > 0,
     };
+  }
+
+  /**
+   * The figures the key gives a recorded day (SNOW-1742): its length and
+   * descent, summed over the day's recorded lines (not their lift rides).
+   * An unknown descent on any of them leaves the day's descent unknown.
+   *
+   * @param {?FeatureCollection} tripLines The trip lines payload.
+   * @param {?string} day The day whose recordings draw (`recordedDay`).
+   * @returns {?{date: string, distance_m: number, descent_m: ?number}}
+   *   Null when the day has no recording, or no day draws.
+   */
+  function recordedDayFigures(tripLines, day) {
+    if (!day || !tripLines || !Array.isArray(tripLines.features)) return null;
+    let found = false;
+    let distance = 0;
+    /** @type {?number} */
+    let descent = 0;
+    for (const feature of tripLines.features) {
+      const props = (feature && feature.properties) || {};
+      if (props.kind !== 'recorded' || props.role !== 'line' || props.date !== day) continue;
+      found = true;
+      distance += Number(props.distance_m) || 0;
+      const drop = props.descent_m;
+      descent = descent === null || typeof drop !== 'number' || !Number.isFinite(drop)
+        ? null
+        : descent + drop;
+    }
+    return found ? { date: day, distance_m: distance, descent_m: descent } : null;
   }
 
   /**
@@ -422,8 +506,10 @@
     restCollection: restCollection,
     identityMatch: identityMatch,
     routeFilters: routeFilters,
+    recordedDay: recordedDay,
     tripLineFilters: tripLineFilters,
     kindsDrawn: kindsDrawn,
+    recordedDayFigures: recordedDayFigures,
     tripLineBounds: tripLineBounds,
     segmentDistance2: segmentDistance2,
     OPEN_MARGIN_PX: OPEN_MARGIN_PX,

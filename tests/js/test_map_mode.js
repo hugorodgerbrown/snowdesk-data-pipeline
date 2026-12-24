@@ -67,7 +67,7 @@ const FIXTURE = `
   <div id="season-scrubber" data-today="2026-02-12"></div>`;
 
 const ALL_HOOKS = [
-  'bulletins', 'weather', 'problem_terrain', 'community_reports',
+  'bulletins', 'weather', 'problem_terrain', 'community_reports', 'your_season',
   'terrain_filter', 'ski_tours', 'rest_zones',
 ];
 
@@ -109,6 +109,7 @@ beforeEach(() => {
   window.pwaWeatherLayer = hook('weather');
   window.pwaBulletinTerrain = hook('problem_terrain');
   window.pwaCommunityReportsOverlay = hook('community_reports');
+  window.pwaYourSeasonLayer = hook('your_season');
   window.pwaTerrainFilter = hook('terrain_filter');
   window.pwaSkiTours = hook('ski_tours');
   window.pwaRestZones = hook('rest_zones');
@@ -226,7 +227,7 @@ describe('the date row\'s switch', () => {
 });
 
 describe('suppression, never preference', () => {
-  it('holds Conditions\' own, observations included, and releases the rest, holds first', async () => {
+  it('holds Conditions\' own, observations and Your season included, and releases the rest, holds first', async () => {
     await load();
     dateRowSwitch().click();
 
@@ -235,6 +236,7 @@ describe('suppression, never preference', () => {
       ['weather', 'map-mode', true],
       ['problem_terrain', 'map-mode', true],
       ['community_reports', 'map-mode', true],
+      ['your_season', 'map-mode', true],
       ['terrain_filter', 'map-mode', false],
       ['ski_tours', 'map-mode', false],
       ['rest_zones', 'map-mode', false],

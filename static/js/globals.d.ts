@@ -345,6 +345,9 @@ interface Window {
   pwaRowFocus: any;
   /** map.js: the routes overlay's bridge, for pwaRowFocus.reveal. */
   pwaRoutesOverlay: any;
+  /** static/js/map.js — Your season, the reader's recordings on the date
+   *  row's day: show, hide, isVisible, isEnabled, setSuppressed (SNOW-1742). */
+  pwaYourSeasonLayer: any;
   /** static/js/route_rail_core.js — rail one's ticks, figures and leg fills. */
   pwaRouteRailCore: any;
   /** static/js/route_edit_core.js — the route edit's cut, snap and figures (SNOW-1536). */

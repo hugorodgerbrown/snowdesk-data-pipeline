@@ -127,6 +127,9 @@
     favourites: () => window.pwaFavouritesOverlay,
     community_reports: () => window.pwaCommunityReportsOverlay,
     routes: () => window.pwaRoutesOverlay,
+    // SNOW-1742: Your season, the reader's recordings on the day, a tick
+    // in the Conditions group.
+    your_season: () => window.pwaYourSeasonLayer,
     downloads: () => window.pwaDownloadedOverlay,
     // SNOW-1109: the terrain filter's row is a checkbox now, not an action
     // row, so it toggles through its bridge like the four above.

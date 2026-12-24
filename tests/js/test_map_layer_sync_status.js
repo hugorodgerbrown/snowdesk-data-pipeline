@@ -1138,6 +1138,34 @@ describe('IndexedDB overlay rows (favourites / routes / field observations)', ()
 // always local. It has no OVERLAY_RESOURCES entry, so a refresh must simply
 // pass it by. (SNOW-1073 removed the other dotless row, swisstopo's slope
 // raster, which this app could not probe.)
+// SNOW-1742: Your season draws the reader's recordings from the trip lines
+// map.js writes through, so its dot reads that row, not one of its own.
+describe('the Your season row', () => {
+  beforeEach(() => {
+    buildFixture({ idbRows: ['your_season'] });
+    vi.stubGlobal('caches', fakeCaches());
+  });
+
+  it('greens when the trip lines are held, and asks for nothing else', async () => {
+    const cache = fakeOverlayCache({ trip_lines: GEOJSON });
+
+    await window.pwaLayerSyncStatus.refresh();
+
+    expect(dotState('your_season')).toBe('cached');
+    expect(cache.getOverlay).toHaveBeenCalledWith('trip_lines');
+    expect(cache.getOverlay).not.toHaveBeenCalledWith('your_season');
+  });
+
+  it('reds out while offline with no trip lines held', async () => {
+    setOnline(false);
+    fakeOverlayCache({});
+
+    await window.pwaLayerSyncStatus.refresh();
+
+    expect(dotState('your_season')).toBe('unavailable-offline');
+  });
+});
+
 describe('rows with no dot (downloads)', () => {
   it('paints nothing and touches nothing for the row', async () => {
     buildFixture({ dotlessRows: ['downloads'] });

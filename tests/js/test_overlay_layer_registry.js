@@ -90,4 +90,17 @@ describe('the overlay layer registry', () => {
       expect(overlayLayers, `${key} has a switch but no layers`).toHaveProperty(key);
     }
   });
+
+  it('gives Your season the recordings, and Routes the planned lines (SNOW-1742)', () => {
+    // Two switches, one source: each must own its own layers outright, so
+    // neither can show or hide the other's lines.
+    expect(overlayLayers.your_season).toEqual([
+      'trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift',
+    ]);
+    expect(overlayLayers.routes).toEqual(expect.arrayContaining([
+      'trip-lines-planned-casing', 'trip-lines-planned',
+    ]));
+    for (const id of overlayLayers.your_season) expect(overlayLayers.routes).not.toContain(id);
+    expect(overlayStorageKey.your_season).toBe('snowdesk.map.overlay.your_season');
+  });
 });
