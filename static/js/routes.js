@@ -703,6 +703,12 @@
       .createShare(endpoint, getCsrfToken())
       .then(function (url) {
         window.pwaTelemetry?.emit('map.route.shared', {});
+        // The link is live now. The map caches each line's feature, and
+        // its sheet reads `line_shared` off it to show Stop sharing, so
+        // the feed that holds this line is read again: a trip's line
+        // lives in the trips feed, a route in the routes feed.
+        if (control.getAttribute('data-line-kind') === 'trip') announceTripsChanged();
+        else announceRoutesChanged();
         return window.pwaShare.shareOrCopy(url, title);
       })
       .then(function (outcome) {

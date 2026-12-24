@@ -9,7 +9,8 @@ routes/partials/_route_trip_row.html, which passes ``trip`` and ``label``.
 ONE ACTION, SO A BARE ICON (design-system rule 5): the trip's sheet and
 the Trips tab hold its other actions. Anyone on the trip may share its
 line. The button carries the endpoint (lines:trip_share) and the share
-sheet's title, the row's name, and static/js/routes.js hands the link it
+sheet's title, the row's name, and ``data-line-kind`` says which feed
+holds the line. static/js/routes.js hands the link it
 answers to static/js/share.js, as the route row's Share line does.
 
 Context:
@@ -21,6 +22,7 @@ Context:
     type="button"
     data-line-share-url="{% url 'lines:trip_share' trip.uuid %}"
     data-share-title="{{ label }}"
+    data-line-kind="trip"
     data-testid="route-trip-line-share"
     aria-label="{{ share_line_aria_label }}"
     class="{% icon_button_classes %}"

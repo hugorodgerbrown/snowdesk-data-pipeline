@@ -1468,6 +1468,53 @@ describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
     expect(share.mock.calls[0][0].title).toBe('Pigne');
   });
 
+  it('reads the routes feed again once a route row\'s link is live', async () => {
+    mintSucceeds();
+    stubNavigator({ share: vi.fn(() => Promise.resolve()) });
+    const routes = vi.fn();
+    const trips = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', routes);
+    document.addEventListener('snowdesk:trips-changed', trips);
+    btn.click();
+
+    renderShareRow('abc-123').click();
+    await vi.waitFor(() => expect(routes).toHaveBeenCalled());
+
+    expect(trips).not.toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', routes);
+    document.removeEventListener('snowdesk:trips-changed', trips);
+  });
+
+  it('reads the trips feed again once a trip row\'s link is live', async () => {
+    mintSucceeds();
+    stubNavigator({ share: vi.fn(() => Promise.resolve()) });
+    const trips = vi.fn();
+    document.addEventListener('snowdesk:trips-changed', trips);
+    btn.click();
+    const rows = sheet.querySelector('[data-routes-rows]');
+    rows.innerHTML = `<ul><li id="route-trip-t1"><button type="button"
+      data-line-share-url="/l/trip/t1/share/" data-line-kind="trip"
+      data-share-title="Pigne" aria-label="Share the line of Pigne"></button></li></ul>`;
+
+    rows.querySelector('[data-line-share-url]').click();
+    await vi.waitFor(() => expect(trips).toHaveBeenCalled());
+    document.removeEventListener('snowdesk:trips-changed', trips);
+  });
+
+  it('reads no feed again when the link could not be made', async () => {
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) }));
+    stubNavigator({ share: vi.fn(() => Promise.resolve()) });
+    const routes = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', routes);
+    btn.click();
+
+    renderShareRow('abc-123').click();
+    await vi.waitFor(() => expect(toastText()).not.toBe(''));
+
+    expect(routes).not.toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', routes);
+  });
+
   it('says nothing when the native sheet took it', async () => {
     mintSucceeds();
     const share = vi.fn(() => Promise.resolve());
