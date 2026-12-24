@@ -1493,7 +1493,8 @@ WEATHER_HOST = config("WEATHER_HOST", default="")
 # (config/settings/production.py turns it on, and staging inherits it).
 WEATHER_SITE_AT_PATH = config("WEATHER_SITE_AT_PATH", default=False, cast=bool)
 
-# Largest .gpx the explorer will analyse, in bytes; larger gets a 413. The
+# Largest file the explorer will analyse, in bytes, on its own or unpacked
+# from a zip; larger gets a 413. The
 # same 5 MB as ROUTE_UPLOAD_MAX_BYTES, for the same reason, but its own
 # setting so the public, signed-out page can be tuned on its own.
 EXPLORER_UPLOAD_MAX_BYTES = config(

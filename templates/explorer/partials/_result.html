@@ -1,6 +1,6 @@
 {% load i18n components %}
 {% comment %}
-templates/explorer/partials/_result.html — one GPX file, drawn (SNOW-1540).
+templates/explorer/partials/_result.html — one track file, drawn (SNOW-1540).
 
 The upload's answer, swapped into landing.html's #explorer-result. One
 column at every width, as Hugo's mockup (23 Nov 2026) lays it out:
@@ -41,6 +41,8 @@ Download GPX saves the file the browser still holds, in script: nothing
 is sent. Once a leg has been removed (SNOW-1560) that file is no longer the
 day drawn, so the button reads "Download trimmed GPX" and submits the
 drop-zone form to /download/ instead, which sends the file back trimmed.
+It submits there too, as "Download GPX", when the visitor dropped a FIT file
+or a zip (``converted``): the browser holds that, not the GPX drawn.
 
 A recorded day's leg cards carry the edits in a ⋯ menu (SNOW-1560; Hugo,
 24 Nov 2026): the first or last leg's "Delete this leg" and "Delete all
@@ -61,14 +63,20 @@ Context:
     file_name    : str — the uploaded file's name, for the day header.
     dem_tile_url : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
     trim         : dict — what was trimmed (apps/explorer/views.py, _trim).
+    converted    : bool — the dropped file was FIT or a zip
+                   (apps/explorer/services/source.py).
     trimmable    : bool — a recorded day of two legs or more, whose legs
                    carry the ⋯ edits (SNOW-1560).
 {% endcomment %}
 <div class="mx-auto mb-6 flex w-full max-w-4xl flex-col gap-4" data-explorer-layout data-testid="explorer-result">
     {% include "explorer/partials/_review.html" %}
     <div class="grid grid-cols-2 gap-3" data-explorer-actions data-testid="explorer-cta">
-        {% if trim.trimmed %}
-            {% trans "Download trimmed GPX" as download_label %}
+        {% if trim.trimmed or converted %}
+            {% if trim.trimmed %}
+                {% trans "Download trimmed GPX" as download_label %}
+            {% else %}
+                {% trans "Download GPX" as download_label %}
+            {% endif %}
             {% url "download_trimmed" as download_action %}
             {% include "includes/_button.html" with label=download_label form_id="explorer-form" form_action=download_action variant="secondary" full_width=True %}
         {% else %}

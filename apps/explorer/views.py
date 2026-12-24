@@ -58,12 +58,18 @@ Only the button carries the parsed track over, and only into the session,
 for at most ``ROUTE_UPLOAD_PENDING_MAX_AGE_S``. Both posts are public, so
 both are bounded like ``route_draw_preview``: an IP-keyed rate limit and a
 size cap checked before the parser sees a byte.
+
+A dropped FIT file, or a zip with one track file in it, is turned into GPX
+as it is read (``apps.explorer.services.source``), so every step after that
+is about GPX. "Download GPX" then fetches the converted file from
+``download_trimmed``, since the browser holds only the original.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from datetime import datetime
 from pathlib import PurePath
@@ -89,6 +95,11 @@ from apps.analytics import fivebar
 from apps.core.decorators import require_htmx
 from apps.core.http import client_ip, is_speculative
 from apps.explorer.services.analyse import analyse_gpx
+from apps.explorer.services.source import (
+    SeveralFilesError,
+    SourceTooLargeError,
+    read_source,
+)
 from apps.explorer.services.trim import trim_gpx
 from apps.public.map_shared import beyond_switzerland_context
 from apps.routes.services.canonical import RECORDING_DIR
@@ -125,6 +136,9 @@ TRIM_MAX_LEGS = 999
 # The trimmed download's type, as the example day's.
 GPX_CONTENT_TYPE = "application/gpx+xml"
 
+# Garmin Connect's export, zipped and unzipped.
+_GARMIN_EXPORT_NAME = re.compile(r"\d{6,}(_ACTIVITY)?")
+
 _ERROR_TEMPLATE = "explorer/partials/_error.html"
 
 # The landing page's search title and snippet. They name what people type —
@@ -133,7 +147,7 @@ _ERROR_TEMPLATE = "explorer/partials/_error.html"
 # description is the JSON-LD's too, so the two cannot disagree.
 PAGE_TITLE = gettext_lazy("GPX Explorer: free GPX viewer for Alps ski tours | Snowdesk")
 PAGE_DESCRIPTION = gettext_lazy(
-    "See your ski tour or ski day on a winter map of the Alps. Drop a GPX file "
+    "See your ski tour or ski day on a winter map of the Alps. Drop a GPX or FIT file "
     "for its lifts, climbs and descents, speeds and elevation profile."
 )
 
@@ -244,7 +258,7 @@ def _structured_data(canonical_url: str) -> str:
         "isAccessibleForFree": True,
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CHF"},
         "featureList": [
-            str(_("View a GPX track on a winter topographic map of the Alps")),
+            str(_("View a GPX or FIT track on a winter topographic map of the Alps")),
             str(_("Split a ski day into lifts, climbs, descents and stops")),
             str(_("Climbing speed in m/h, descent speed in km/h, and Munter rates")),
             str(_("Elevation profile and timeline of the day")),
@@ -305,6 +319,61 @@ def _error(request: HttpRequest, message: str, status: int) -> HttpResponse:
     return render(request, _ERROR_TEMPLATE, {"message": message}, status=status)
 
 
+def _too_large(limit: int) -> str:
+    """Return the message for a file over the size cap.
+
+    Args:
+        limit: The cap, in bytes.
+
+    Returns:
+        The one sentence the visitor reads.
+
+    """
+    return _("That file is larger than %(mb)s MB. Try a shorter recording.") % {
+        "mb": limit // (1024 * 1024)
+    }
+
+
+def _refusal(exc: GPXParseError, limit: int) -> tuple[str, int]:
+    """Return what to tell a visitor whose file could not be read.
+
+    Args:
+        exc: What ``read_source``, ``_trim`` or ``parse_gpx`` raised.
+        limit: The size cap, in bytes.
+
+    Returns:
+        The message and the HTTP status.
+
+    """
+    if isinstance(exc, SourceTooLargeError):
+        return _too_large(limit), 413
+    if isinstance(exc, SeveralFilesError):
+        return _(
+            "That zip holds more than one track. Unzip it and choose one file."
+        ), 400
+    return _(
+        "That file isn't a GPX or FIT track we can read. Choose another file."
+    ), 400
+
+
+def _file_title(name: str) -> str:
+    """Return a file's name as the day's title, or "" when it says nothing.
+
+    A FIT file carries no title, and Garmin Connect names its export by the
+    activity's number ("21345678901.zip"), which is no title either: the
+    day header then reads "Your route", over the date.
+
+    Args:
+        name: The uploaded file's name.
+
+    Returns:
+        The name without its extension, or "".
+
+    """
+    stem = name.rsplit(".", 1)[0]
+    return "" if _GARMIN_EXPORT_NAME.fullmatch(stem) else stem
+
+
 def _landing(
     request: HttpRequest, error_message: str = "", status: int = 200
 ) -> HttpResponse:
@@ -356,15 +425,16 @@ def landing(request: HttpRequest) -> HttpResponse:
 @require_POST
 @ratelimit(key=_upload_rate_limit_key, rate=_upload_rate, block=False)
 def upload(request: HttpRequest) -> HttpResponse:
-    """Analyse an uploaded GPX file and return the result fragment.
+    """Analyse an uploaded track file and return the result fragment.
 
     Validated cheapest-first — rate, presence, size, then parse — so an
     oversized or absent file never reaches the XML parser. Every failure
     renders the error fragment, with no map, no profile and no payload.
 
     Errors:
-        400 — non-HTMX request; no file; not a GPX file we can read.
-        413 — the file exceeds ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
+        400 — non-HTMX request; no file; not a track file we can read.
+        413 — the file, or the one in the zip, exceeds
+              ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
         429 — rate limit exceeded (> 10 uploads a minute per IP; staff are
               not limited, as they re-post to tune the smallest leg).
 
@@ -384,31 +454,27 @@ def upload(request: HttpRequest) -> HttpResponse:
 
     upload_file = request.FILES.get(UPLOAD_FIELD)
     if upload_file is None:
-        return _error(request, _("Choose a GPX file to see it on the map."), 400)
+        return _error(request, _("Choose a GPX or FIT file to see it on the map."), 400)
 
     limit = settings.EXPLORER_UPLOAD_MAX_BYTES
     if upload_file.size is not None and upload_file.size > limit:
         logger.info("Explorer upload rejected: size=%s > %s", upload_file.size, limit)
         return _error(
             request,
-            _("That file is larger than %(mb)s MB. Try a shorter recording.")
-            % {"mb": limit // (1024 * 1024)},
+            _too_large(limit),
             413,
         )
 
     min_leg_m = _min_leg_m(request)
     try:
-        raw, trim = _trim(request, upload_file.read())
+        source = read_source(upload_file.read(), limit)
+        raw, trim = _trim(request, source.gpx)
         analysis = analyse_gpx(raw, min_leg_m)
     except GPXParseError as exc:
         # The parser's message is logged, never shown: it carries expat's
         # internals and, for a rejected entity, the payload's own text.
         logger.info("Explorer upload rejected: %s", exc)
-        return _error(
-            request,
-            _("That file isn't a GPX track we can read. Choose another file."),
-            400,
-        )
+        return _error(request, *_refusal(exc, limit))
 
     _send_goal(request, "explorer.uploaded")
     return render(
@@ -419,7 +485,10 @@ def upload(request: HttpRequest) -> HttpResponse:
             "payload": analysis.payload,
             # The day header's title, when the file names no track: the
             # file's own name, without its extension.
-            "file_name": (upload_file.name or "").rsplit(".", 1)[0],
+            "file_name": _file_title(upload_file.name or ""),
+            # The browser holds a FIT file or a zip, not the GPX drawn, so
+            # Download GPX fetches it.
+            "converted": source.converted,
             # SNOW-1543: the 3D switch's elevation tiles, for everyone.
             "dem_tile_url": settings.MAP_3D_DEM_TILE_URL,
             # Hugo, 23 Nov 2026: staff tune the smallest leg live.
@@ -584,8 +653,9 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
     fragment swap.
 
     Errors:
-        400 — no file; not a GPX file we can read.
-        413 — the file exceeds ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
+        400 — no file; not a track file we can read.
+        413 — the file, or the one in the zip, exceeds
+              ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
         429 — rate limit exceeded (> 10 a minute per IP).
 
     Args:
@@ -602,30 +672,28 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
 
     upload_file = request.FILES.get(UPLOAD_FIELD)
     if upload_file is None:
-        return _landing(request, _("Choose a GPX file to see it on the map."), 400)
+        return _landing(
+            request, _("Choose a GPX or FIT file to see it on the map."), 400
+        )
 
     limit = settings.EXPLORER_UPLOAD_MAX_BYTES
     if upload_file.size is not None and upload_file.size > limit:
         logger.info("Explorer hand-off rejected: size=%s > %s", upload_file.size, limit)
         return _landing(
             request,
-            _("That file is larger than %(mb)s MB. Try a shorter recording.")
-            % {"mb": limit // (1024 * 1024)},
+            _too_large(limit),
             413,
         )
 
     try:
         # SNOW-1560: the route as drawn, with any trimmed legs left off.
-        raw, _trimmed = _trim(request, upload_file.read())
+        source = read_source(upload_file.read(), limit)
+        raw, _trimmed = _trim(request, source.gpx)
         parsed = parse_gpx(raw)
     except GPXParseError as exc:
         # Logged, never shown — the same rule ``upload`` keeps.
         logger.info("Explorer hand-off rejected: %s", exc)
-        return _landing(
-            request,
-            _("That file isn't a GPX track we can read. Choose another file."),
-            400,
-        )
+        return _landing(request, *_refusal(exc, limit))
 
     stash_pending_upload(request.session, parsed, upload_file.name or "")
     _send_goal(request, "explorer.cta_clicked")
@@ -635,9 +703,10 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
 @require_POST
 @ratelimit(key=_upload_rate_limit_key, rate=UPLOAD_RATE, block=False)
 def download_trimmed(request: HttpRequest) -> HttpResponse:
-    """Send the drawn file back trimmed, as an attachment (SNOW-1560).
+    """Send the drawn track back as a GPX attachment (SNOW-1560).
 
-    The result's "Download trimmed GPX" is a submit button on the drop
+    The result's "Download trimmed GPX", and its "Download GPX" when the
+    visitor dropped a FIT file or a zip, is a submit button on the drop
     zone's form, as "Open in Snowdesk" is, so the file and the hidden trim
     fields are posted here. Validated as ``open_in_snowdesk`` is, cheapest
     first — rate, presence, size, then parse — and cut by ``_trim``; the
@@ -647,16 +716,17 @@ def download_trimmed(request: HttpRequest) -> HttpResponse:
     area, at the failure's status, as the hand-off does.
 
     Errors:
-        400 — no file; not a GPX file we can read.
-        413 — the file exceeds ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
+        400 — no file; not a track file we can read.
+        413 — the file, or the one in the zip, exceeds
+              ``settings.EXPLORER_UPLOAD_MAX_BYTES``.
         429 — rate limit exceeded (> 10 a minute per IP).
 
     Args:
         request: The incoming multipart POST.
 
     Returns:
-        The trimmed file, named ``<stem>-trimmed.gpx``, or the landing page
-        with an error.
+        The GPX, named ``<stem>-trimmed.gpx`` or, with no leg removed,
+        ``<stem>.gpx``; or the landing page with an error.
 
     """
     if getattr(request, "limited", False):
@@ -666,34 +736,33 @@ def download_trimmed(request: HttpRequest) -> HttpResponse:
 
     upload_file = request.FILES.get(UPLOAD_FIELD)
     if upload_file is None:
-        return _landing(request, _("Choose a GPX file to see it on the map."), 400)
+        return _landing(
+            request, _("Choose a GPX or FIT file to see it on the map."), 400
+        )
 
     limit = settings.EXPLORER_UPLOAD_MAX_BYTES
     if upload_file.size is not None and upload_file.size > limit:
         logger.info("Explorer download rejected: size=%s > %s", upload_file.size, limit)
         return _landing(
             request,
-            _("That file is larger than %(mb)s MB. Try a shorter recording.")
-            % {"mb": limit // (1024 * 1024)},
+            _too_large(limit),
             413,
         )
 
     try:
-        raw, _trimmed = _trim(request, upload_file.read())
+        source = read_source(upload_file.read(), limit)
+        raw, trim = _trim(request, source.gpx)
         parse_gpx(raw)
     except GPXParseError as exc:
         # Logged, never shown — the same rule ``upload`` keeps.
         logger.info("Explorer download rejected: %s", exc)
-        return _landing(
-            request,
-            _("That file isn't a GPX track we can read. Choose another file."),
-            400,
-        )
+        return _landing(request, *_refusal(exc, limit))
 
     stem = PurePath(upload_file.name or "").stem or "route"
+    suffix = "-trimmed" if trim["trimmed"] else ""
     response = HttpResponse(raw, content_type=GPX_CONTENT_TYPE)
     response["Content-Disposition"] = content_disposition_header(
-        as_attachment=True, filename=f"{stem}-trimmed.gpx"
+        as_attachment=True, filename=f"{stem}{suffix}.gpx"
     )
     return response
 

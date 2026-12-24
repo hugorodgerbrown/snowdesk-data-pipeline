@@ -1469,14 +1469,14 @@ msgid "GPX Explorer: free GPX viewer for Alps ski tours | Snowdesk"
 msgstr ""
 
 msgid ""
-"See your ski tour or ski day on a winter map of the Alps. Drop a GPX file "
-"for its lifts, climbs and descents, speeds and elevation profile."
+"See your ski tour or ski day on a winter map of the Alps. Drop a GPX or FIT "
+"file for its lifts, climbs and descents, speeds and elevation profile."
 msgstr ""
 
 msgid "GPX Explorer by Snowdesk"
 msgstr ""
 
-msgid "View a GPX track on a winter topographic map of the Alps"
+msgid "View a GPX or FIT track on a winter topographic map of the Alps"
 msgstr ""
 
 msgid "Split a ski day into lifts, climbs, descents and stops"
@@ -1494,14 +1494,17 @@ msgstr ""
 msgid "Too many files at once. Wait a minute, then try again."
 msgstr ""
 
-msgid "Choose a GPX file to see it on the map."
+msgid "Choose a GPX or FIT file to see it on the map."
 msgstr ""
 
 #, python-format
 msgid "That file is larger than %(mb)s MB. Try a shorter recording."
 msgstr ""
 
-msgid "That file isn't a GPX track we can read. Choose another file."
+msgid "That zip holds more than one track. Unzip it and choose one file."
+msgstr ""
+
+msgid "That file isn't a GPX or FIT track we can read. Choose another file."
 msgstr ""
 
 #, python-format
@@ -8959,12 +8962,14 @@ msgid "2h. GPX Explorer"
 msgstr ""
 
 msgid ""
-"GPX Explorer, at gpx.snowdesk.info, draws a GPX file you choose on our map "
-"with its elevation profile. The file is analysed when you upload it and then "
-"thrown away. Nothing from it is stored: not the file, not the route, and no "
-"record of it in our database. It needs no account. Its visits, and whether a "
-"file was uploaded or the link to Snowdesk followed, are counted by fivebar "
-"on a site of their own, in the same cookieless way as the rest of Snowdesk."
+"GPX Explorer, at gpx.snowdesk.info, draws a GPX or FIT file you choose on "
+"our map with its elevation profile. The file is analysed when you upload it "
+"and then discarded. If you choose Open this route in Snowdesk, the route, "
+"not the file, is held with your session so you can save it within the hour. "
+"If you don't, it stays in that session record until the session expires. It "
+"needs no account. Its visits, and whether a file was uploaded or the link to "
+"Snowdesk followed, are counted by fivebar on a site of their own, in the "
+"same cookieless way as the rest of Snowdesk."
 msgstr ""
 
 msgid "3. Why we use your data"
@@ -10184,7 +10189,7 @@ msgstr ""
 msgid "Go to the homepage"
 msgstr ""
 
-msgid "Drop a GPX file here"
+msgid "Drop a GPX or FIT file here"
 msgstr ""
 
 msgid "Drop it to see it on the map"
@@ -10206,8 +10211,8 @@ msgid "Pause"
 msgstr ""
 
 msgid ""
-"Start again? This removes your GPX file from the page, along with any legs "
-"you have trimmed. The file on your device is not affected."
+"Start again? This removes your file from the page, along with any legs you "
+"have trimmed. The file on your device is not affected."
 msgstr ""
 
 msgid ""
@@ -10274,22 +10279,31 @@ msgstr ""
 msgid "Questions"
 msgstr ""
 
-msgid "How do I get a GPX file from my watch or app?"
+msgid "How do I get a file from my watch or app?"
 msgstr ""
 
 msgid ""
 "On Strava's website, open the activity, choose the ⋯ menu, then Export GPX. "
-"In Garmin Connect, open the activity, choose the gear menu, then Export to "
-"GPX. Most other watch and tracking apps have an export or share option on "
-"the activity that saves a .gpx file."
+"On Garmin Connect's website, open the activity, choose the gear menu, then "
+"Export File or Export to GPX. In the COROS app, open the activity, choose "
+"the ⋯ menu, then Export Data and .fit. Most other watch and tracking apps "
+"have an export or share option on the activity."
+msgstr ""
+
+msgid "Which files can it read?"
+msgstr ""
+
+msgid ""
+"GPX and FIT, the format most sports watches record in, or a zip with one of "
+"them inside. Download GPX saves a FIT file as a GPX."
 msgstr ""
 
 msgid "Does it work outside the Alps?"
 msgstr ""
 
 msgid ""
-"It draws any GPX track, and tells you when the track is outside the Alps, "
-"the area the map covers."
+"It draws any track, and tells you when the track is outside the Alps, the "
+"area the map covers."
 msgstr ""
 
 msgid "Can I edit the route?"

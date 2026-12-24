@@ -62,16 +62,22 @@ Context: none.
             <dl class="flex flex-col divide-y divide-border">
                 <div class="flex flex-col gap-1 py-3">
                     <dt class="text-sm font-semibold text-text-1">
-                        {% trans "How do I get a GPX file from my watch or app?" %}
+                        {% trans "How do I get a file from my watch or app?" %}
                     </dt>
                     <dd class="text-sm leading-prose text-text-2">
-                        {% trans "On Strava's website, open the activity, choose the ⋯ menu, then Export GPX. In Garmin Connect, open the activity, choose the gear menu, then Export to GPX. Most other watch and tracking apps have an export or share option on the activity that saves a .gpx file." %}
+                        {% trans "On Strava's website, open the activity, choose the ⋯ menu, then Export GPX. On Garmin Connect's website, open the activity, choose the gear menu, then Export File or Export to GPX. In the COROS app, open the activity, choose the ⋯ menu, then Export Data and .fit. Most other watch and tracking apps have an export or share option on the activity." %}
+                    </dd>
+                </div>
+                <div class="flex flex-col gap-1 py-3">
+                    <dt class="text-sm font-semibold text-text-1">{% trans "Which files can it read?" %}</dt>
+                    <dd class="text-sm leading-prose text-text-2">
+                        {% trans "GPX and FIT, the format most sports watches record in, or a zip with one of them inside. Download GPX saves a FIT file as a GPX." %}
                     </dd>
                 </div>
                 <div class="flex flex-col gap-1 py-3">
                     <dt class="text-sm font-semibold text-text-1">{% trans "Does it work outside the Alps?" %}</dt>
                     <dd class="text-sm leading-prose text-text-2">
-                        {% trans "It draws any GPX track, and tells you when the track is outside the Alps, the area the map covers." %}
+                        {% trans "It draws any track, and tells you when the track is outside the Alps, the area the map covers." %}
                     </dd>
                 </div>
                 <div class="flex flex-col gap-1 py-3">

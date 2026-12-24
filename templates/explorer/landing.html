@@ -154,7 +154,7 @@ Context:
                     {# Draws itself while the file is read (main.css, explorer-busy-bar). #}
                     {% include "includes/_icon_route.html" with size=28 svg_class="explorer-drop-icon" %}
                     <span class="text-base font-semibold text-text-1" data-explorer-drop-label>
-                        {% trans "Drop a GPX file here" %}
+                        {% trans "Drop a GPX or FIT file here" %}
                     </span>
                     <span
                         class="explorer-drop-choose {% button_classes variant="accent" size="compact" %}"
@@ -169,10 +169,12 @@ Context:
                             Up to {{ max_upload_mb }} MB. No account needed.
                         {% endblocktrans %}
                     </span>
+                    {# application/octet-stream: a phone that knows no type for   #}
+                    {# .fit greys the file out in its picker without it.        #}
                     <input
                         type="file"
                         name="gpx"
-                        accept=".gpx, application/gpx+xml"
+                        accept=".gpx, .fit, .zip, application/gpx+xml, application/zip, application/octet-stream"
                         class="sr-only"
                         data-explorer-input
                     >
