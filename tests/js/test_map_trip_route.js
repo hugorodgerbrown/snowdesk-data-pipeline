@@ -390,6 +390,31 @@ describe('a tap on the trip\'s line', () => {
   });
 });
 
+describe('Edit recording open over the trip (SNOW-1741)', () => {
+  it("fades the trip's own layers while open, and puts their paint back on close", () => {
+    const realStyle = mapStub.getStyle;
+    mapStub.getStyle = () => ({ layers: [...layers.values()], sources: {} });
+    const id = 'trip-route-leg-descent';
+    const own = (layers.get(id).paint || {})['line-opacity'];
+    const fade = globalThis.pwaRouteDrawingCore.SELECTION_FADE;
+
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:recording-edit-changed', { detail: { active: true } }),
+    );
+    const faded = layers.get(id).paint['line-opacity'];
+
+    document.dispatchEvent(
+      new CustomEvent('snowdesk:recording-edit-changed', { detail: { active: false } }),
+    );
+    const restored = layers.get(id).paint['line-opacity'];
+    mapStub.getStyle = realStyle;
+
+    expect(JSON.stringify(faded)).toContain(String(fade));
+    expect(faded).not.toEqual(own);
+    expect(restored).toEqual(own);
+  });
+});
+
 describe('an edited tour (SNOW-1562)', () => {
   it('redraws the line from the answered Feature and reopens the panel on it', () => {
     // The real map lists what it holds; the stub's empty style would leave

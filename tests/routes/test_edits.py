@@ -89,6 +89,7 @@ from apps.routes.services.edits import (
 )
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx
+from apps.routes.services.lift_kinds import needs_lift_kinds
 from apps.routes.services.shares import claim_route_share
 from apps.trips.models import Trip
 from apps.trips.services.trips import create_trip
@@ -590,6 +591,9 @@ class TestRefused:
             {"kept": [-50.0, 500.0]},
             {"kept": [0.0, 99_999.0]},
             {"kept": [0.0, 1111.0]},
+            {"kept": [0.0, 10**400]},
+            {"kept": [[0.0, 10**400]]},
+            {"side": "start", "cut_m": 10**400},
         ],
     )
     def test_bad_request(self, request_: dict[str, Any]) -> None:
@@ -1461,6 +1465,9 @@ class TestCleanMarks:
             {"lifts_added": [[700.0]]},
             {"lifts_added": [[700.0, 1e9]]},
             {"lifts_removed": [[float("nan"), 10.0]]},
+            {"lifts_added": [[700.0, 10**400]]},
+            {"lifts_removed": [[10**400, 10.0]]},
+            {"joins": [10**400]},
             {"joins": list(range(1, 202))},
         ],
     )
@@ -1484,6 +1491,31 @@ class TestCleanMarks:
         }
 
         assert clean_marks(marks, original)["lifts_added"] == [[100.0, 300.0, None]]
+
+    def test_an_unknown_lift_kind_from_the_client_is_dropped(self) -> None:
+        """A kind no lift is named, and none stored for the range, is null."""
+        marks = {"lifts_added": [[700.0, 900.0, "teleporter"]]}
+
+        cleaned = clean_marks(marks, self._original())
+
+        assert cleaned["lifts_added"] == [[700.0, 900.0, None]]
+
+    def test_the_stored_kind_for_the_same_range_is_kept(self) -> None:
+        """A kind the original already holds for the range comes back."""
+        original = {
+            **self._original(),
+            "marks": {
+                "lifts_added": [[700.0, 900.0, "funicular"]],
+                "lifts_removed": [],
+                "joins": [],
+            },
+        }
+
+        same = clean_marks({"lifts_added": [[700.2, 900.0, "funicular"]]}, original)
+        moved = clean_marks({"lifts_added": [[750.0, 900.0, "funicular"]]}, original)
+
+        assert same["lifts_added"] == [[700.2, 900.0, "funicular"]]
+        assert moved["lifts_added"] == [[750.0, 900.0, None]]
 
 
 class TestMarks:
@@ -1648,6 +1680,32 @@ class TestMarks:
             "lifts_removed": [],
             "joins": [join],
         }
+
+    def test_an_untimed_added_lift_is_named_after_a_trim(self) -> None:
+        """A hidden end leaves the added lift waiting for its kind."""
+        route = _day_route(timed=False)
+        start, end = self._descent_m(route)
+
+        _save(
+            route,
+            kept=[[0.0, _whole(route)[1] - 50]],
+            marks={"lifts_added": [[start, end, None]]},
+        )
+
+        route.refresh_from_db()
+        assert _timing(route)["lifts_checked"] is False
+        assert needs_lift_kinds(route.timing) is True
+
+    def test_a_drawn_route_holds_no_marks(self) -> None:
+        """Marks are for a recording; a drawn line refuses them, untouched."""
+        route = _route(source=Route.Source.DRAWN)
+        whole = [0.0, line_length_m(route.points)]
+
+        with pytest.raises(RouteEditError, match="recording"):
+            _save(route, kept=[whole], marks={"joins": [500.0]})
+
+        route.refresh_from_db()
+        assert route.original is None
 
     def test_marks_survive_a_later_cut(self) -> None:
         """Edit route's side-and-cut keeps the marks the original holds."""

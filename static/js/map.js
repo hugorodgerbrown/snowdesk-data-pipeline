@@ -3306,6 +3306,46 @@
   // fades to SELECTION_FADE (design rule 8); closing it paints the
   // selection the panel had again.
   let selectionBeforeRecordingEdit;
+  // An open trip or tour draws under its own layers (`trip-route-*`,
+  // `ski-tour-route-*`), which no selection paints: their own paint is
+  // read when the panel opens, faded while it is open and put back on
+  // close.
+  const OPEN_LINE_PREFIXES = ['trip-route-', 'ski-tour-route-'];
+  let openLineDefsBeforeRecordingEdit = null;
+
+  /**
+   * The open trip's and tour's layers as drawn now, with their own paint.
+   *
+   * @returns {Array<{id: string, type: string, paint: object}>}
+   */
+  const openLineLayerDefs = () => {
+    if (!map || typeof map.getStyle !== 'function') return [];
+    const style = map.getStyle();
+    return ((style && style.layers) || [])
+      .filter((layer) => OPEN_LINE_PREFIXES.some((prefix) => layer.id.startsWith(prefix)))
+      .map((layer) => ({ id: layer.id, type: layer.type, paint: { ...(layer.paint || {}) } }));
+  };
+
+  /**
+   * Fade the open trip's and tour's own layers, or put their paint back.
+   *
+   * @param {boolean} active Whether Edit recording is open.
+   * @returns {void}
+   */
+  const paintOpenLinesForRecordingEdit = (active) => {
+    const drawing = self.pwaRouteDrawingCore;
+    if (!map || !drawing || typeof map.setPaintProperty !== 'function') return;
+    if (active && openLineDefsBeforeRecordingEdit === null) {
+      openLineDefsBeforeRecordingEdit = openLineLayerDefs();
+    }
+    const defs = openLineDefsBeforeRecordingEdit || [];
+    const selection = active ? { key: 'uuid', value: '' } : null;
+    for (const [id, property, value] of drawing.selectionPaint(defs, selection)) {
+      if (map.getLayer(id)) map.setPaintProperty(id, property, value);
+    }
+    if (!active) openLineDefsBeforeRecordingEdit = null;
+  };
+
   document.addEventListener('snowdesk:recording-edit-changed', (event) => {
     const active = !!(event.detail && event.detail.active);
     if (active) {
@@ -3316,6 +3356,7 @@
       selectionBeforeRecordingEdit = undefined;
     }
     paintRouteSelection();
+    paintOpenLinesForRecordingEdit(active);
   });
 
   // The panel closing — its ×, Escape, a tap on the map — puts every

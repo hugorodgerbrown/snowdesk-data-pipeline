@@ -140,7 +140,7 @@ from django.db import models, transaction
 
 from apps.regions.services.track_regions import resolve_track_regions
 from apps.routes.models import Route
-from apps.routes.services.lift_kinds import enqueue_lift_kinds
+from apps.routes.services.lift_kinds import KINDS, enqueue_lift_kinds
 from apps.routes.services.slope_segments import enqueue_route_slope_sampling
 from apps.routes.services.track_render import (
     COPIED_LIFTS_KEY,
@@ -425,7 +425,12 @@ def _finite(value: Any) -> float:
     """
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise RouteEditError("not a number")
-    if not math.isfinite(value):
+    try:
+        finite = math.isfinite(value)
+    except OverflowError:
+        # An int too large for a float (10**400) cannot be one.
+        finite = False
+    if not finite:
         raise RouteEditError("not a finite number")
     return float(value)
 
@@ -669,13 +674,25 @@ def _position(value: Any, length_m: float) -> float:
     return round(min(max(at, 0.0), length_m), _MARK_PRECISION)
 
 
-def _ranges(entries: Any, length_m: float, *, with_kind: bool) -> list[list[Any]]:
+def _ranges(
+    entries: Any,
+    length_m: float,
+    *,
+    with_kind: bool,
+    stored: list[list[Any]] | None = None,
+) -> list[list[Any]]:
     """Return one list of ranged marks, checked.
+
+    A kind is taken from the client only when it is one a lift is named
+    (``lift_kinds.KINDS``) or the kind already stored for the same range;
+    any other name is stored as null, so the lift is named from the map.
 
     Args:
         entries: ``[[from_m, to_m], …]``, or with a kind third.
         length_m: The original's length.
         with_kind: Whether each entry carries a lift kind (or null).
+        stored: The added lifts the original holds now, whose kinds a
+            client may send back.
 
     Returns:
         The entries, positions rounded and clamped.
@@ -698,14 +715,51 @@ def _ranges(entries: Any, length_m: float, *, with_kind: bool) -> list[list[Any]
             raise RouteEditError("the marks overlap or run backwards")
         if with_kind:
             kind = entry[2] if len(entry) == 3 else None
-            if kind is not None and (
-                not isinstance(kind, str) or not 0 < len(kind) <= _MAX_KIND_LENGTH
-            ):
-                raise RouteEditError("a lift kind is not a name")
-            checked.append([from_m, to_m, kind])
+            checked.append([from_m, to_m, _checked_kind(kind, from_m, to_m, stored)])
         else:
             checked.append([from_m, to_m])
     return checked
+
+
+# The kinds a lift is named, as the map's tiles name them.
+_KNOWN_KINDS = frozenset(KINDS.values())
+
+
+def _checked_kind(
+    kind: Any, from_m: float, to_m: float, stored: list[list[Any]] | None
+) -> str | None:
+    """Return the lift kind a client sent for a range, if it may be stored.
+
+    Args:
+        kind: The kind the client sent, or None.
+        from_m: The range's start, checked.
+        to_m: Its end, checked.
+        stored: The added lifts the original holds now, or None.
+
+    Returns:
+        The kind when it is a known one or the kind stored for the same
+        range; None otherwise.
+
+    Raises:
+        RouteEditError: For a kind that is not a short name.
+
+    """
+    if kind is None:
+        return None
+    if not isinstance(kind, str) or not 0 < len(kind) <= _MAX_KIND_LENGTH:
+        raise RouteEditError("a lift kind is not a name")
+    if kind in _KNOWN_KINDS:
+        return kind
+    for entry in stored or []:
+        if (
+            isinstance(entry, list | tuple)
+            and len(entry) == 3
+            and entry[2] == kind
+            and abs(float(entry[0]) - from_m) <= _SAME_RIDE_M
+            and abs(float(entry[1]) - to_m) <= _SAME_RIDE_M
+        ):
+            return kind
+    return None
 
 
 def _same_ride(entry: list[Any], ride: dict[str, Any]) -> bool:
@@ -827,7 +881,12 @@ def clean_marks(marks: Any, original: dict[str, Any]) -> dict[str, list[Any]]:
         raise RouteEditError("a mark list is not a list")
     if sum(len(value) for value in raw.values()) > MAX_MARKS:
         raise RouteEditError("too many marks")
-    added = _ranges(raw["lifts_added"], length_m, with_kind=True)
+    added = _ranges(
+        raw["lifts_added"],
+        length_m,
+        with_kind=True,
+        stored=original_marks(original)["lifts_added"],
+    )
     removed = _ranges(raw["lifts_removed"], length_m, with_kind=False)
     joins = _joins(raw["joins"], length_m)
     _check_added(added, removed, original)
@@ -993,6 +1052,13 @@ def _cut_fields(
         timing = _cut_copied_timing(
             original["points"], marked_timing, windows, original_breaks
         )
+        # An added lift still waiting for its kind stays queued for naming.
+        if (
+            timing
+            and isinstance(marked_timing, dict)
+            and marked_timing.get("lifts_checked") is False
+        ):
+            timing = {**timing, "lifts_checked": False}
     # SNOW-994: the kept rides, in metres along the kept points, so the
     # climb summed again leaves them out as the upload's did.
     lifts = lift_ranges_of(points, timing, breaks)
@@ -1219,6 +1285,8 @@ def edit_recording(
             kept=kept,
         )
         held = clean_marks(marks, original) if marks is not None else previous_marks
+        if held != empty_marks() and not is_recording(route):  # type: ignore[arg-type]
+            raise RouteEditError("only a recording holds marks")
         if _is_whole(windows, float(original["length_m"])):
             if held != empty_marks():
                 fields = _marked_fields(original, held)
