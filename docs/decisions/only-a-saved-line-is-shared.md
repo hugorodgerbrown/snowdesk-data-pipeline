@@ -51,7 +51,8 @@ requires.
 
 ## Consequences
 
-- `apps.routes` cannot import `apps.trips`, so `save_recording_part`
+- `apps.routes.services` cannot import `apps.trips`
+  ([a-tour-is-a-closed-trip](a-tour-is-a-closed-trip.md)), so `save_recording_part`
   takes the place namer as `place_of` and formats the name itself
   (`part_name`).
 - `save_parsed_route` takes an optional `source` and `crossed_regions`.

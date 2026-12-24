@@ -445,7 +445,8 @@ def save_recording_part(
         label: The legs the line covers, "Descent 6" or "Climb 4 –
             Descent 6", as the panel names them.
         place_of: ``apps.trips.services.trip_naming.place_name``, passed in
-            because this app may not import that one.
+            because ``apps.routes.services`` may not import ``apps.trips``
+            (docs/decisions/a-tour-is-a-closed-trip.md).
 
     Returns:
         The new Route, ``source`` ``RECORDING_PART``.
