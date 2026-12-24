@@ -13293,6 +13293,32 @@
         // Its panel, as a tap on its line opens it.
         return showTripRoute(url, options || {});
       },
+      /**
+       * SNOW-1742: move the date row to a recording's day, read from the
+       * trip lines held (read, or the copy kept offline), so Your season
+       * draws it. For a Recorded row whose sheet cannot be read (offline):
+       * no sheet opens, so the day is committed as a pick is, and neither
+       * Routes nor Your season is switched or written.
+       *
+       * @param {string} uuid The trip's uuid.
+       * @returns {Promise<boolean>} Whether the day was moved.
+       */
+      revealRecordedDay: async (uuid) => {
+        const data = tripLinesCache
+          || (await window.pwaMapOverlayCache?.getOverlay('trip_lines'))
+          || null;
+        const feature = ((data && data.features) || []).find((f) => {
+          const props = f && f.properties;
+          return !!props && props.kind === 'recorded'
+            && String(props.trip_uuid) === String(uuid)
+            && typeof props.date === 'string' && DATE_KEY_RE.test(props.date);
+        });
+        if (!feature) return false;
+        scrubTo(feature.properties.date);
+        // Drawn from the held lines once Your season's load has them.
+        if (overlayState.your_season) ensureOverlayLoaded('your_season');
+        return true;
+      },
     });
 
     // SNOW-828: and a ``/?trip=`` / ``/?trip_share=`` one. Declared at IIFE

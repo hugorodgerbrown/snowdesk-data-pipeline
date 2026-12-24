@@ -1130,6 +1130,44 @@ describe('opening a line from its row (SNOW-1731)', () => {
     expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
   });
 
+  it("moves a recorded day offline to its day before framing it (SNOW-1742)", async () => {
+    const order = [];
+    window.pwaTripOpener.open = vi.fn(() => Promise.resolve(false));
+    window.pwaTripOpener.revealRecordedDay = vi.fn(() => {
+      order.push('day');
+      return Promise.resolve(true);
+    });
+    window.pwaMapFocus.bounds = vi.fn(() => { order.push('frame'); });
+
+    renderRow('data-trip-open="t-1" data-trip-kind="recorded"').click();
+    await settle();
+
+    expect(window.pwaTripOpener.revealRecordedDay).toHaveBeenCalledWith('t-1');
+    expect(order).toEqual(['day', 'frame']);
+    expect(window.pwaRoutesOverlay.show).not.toHaveBeenCalled();
+  });
+
+  it("still frames a recorded day offline when its day is not held (SNOW-1742)", async () => {
+    window.pwaTripOpener.open = vi.fn(() => Promise.resolve(false));
+    window.pwaTripOpener.revealRecordedDay = vi.fn(() => Promise.reject(new Error('no cache')));
+
+    renderRow('data-trip-open="t-1" data-trip-kind="recorded"').click();
+    await settle();
+
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
+  it("moves no day for a planned trip's row offline (SNOW-1742)", async () => {
+    window.pwaTripOpener.open = vi.fn(() => Promise.resolve(false));
+    window.pwaTripOpener.revealRecordedDay = vi.fn(() => Promise.resolve(true));
+
+    renderRow('data-trip-open="t-1" data-trip-kind="planned"').click();
+    await settle();
+
+    expect(window.pwaTripOpener.revealRecordedDay).not.toHaveBeenCalled();
+    expect(window.pwaMapFocus.bounds).toHaveBeenCalledWith([7.1, 46.0, 7.3, 46.2]);
+  });
+
   it('frames a route the map does not hold yet, as a press did before', () => {
     window.pwaRouteOpener.open = vi.fn(() => false);
 

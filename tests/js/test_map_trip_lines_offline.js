@@ -14,7 +14,9 @@
  *
  * SNOW-1742: the trip lines feed fails too, and the copy held offline
  * (window.pwaMapOverlayCache) is drawn, its recordings filtered to the
- * date row's day as a read one is.
+ * date row's day as a read one is. A Recorded row whose sheet cannot be
+ * read moves the date row to its day from that copy
+ * (`pwaTripOpener.revealRecordedDay`), writing neither switch's choice.
  */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -224,5 +226,41 @@ describe('the trips\' lines, with the routes feed unread', () => {
       expect(filter, id).toContain(JSON.stringify(onDay('2026-12-20')));
       expect(filter, id).not.toContain('2026-12-21');
     }
+  });
+});
+
+describe("a recording's day, from the held copy (SNOW-1742)", () => {
+  /** Every `snowdesk:scrub-to` dispatched while `run` runs. */
+  async function scrubsDuring(run) {
+    const seen = [];
+    const listener = (e) => { seen.push(e.detail); };
+    document.addEventListener('snowdesk:scrub-to', listener);
+    try {
+      const result = await run();
+      return { result, seen };
+    } finally {
+      document.removeEventListener('snowdesk:scrub-to', listener);
+    }
+  }
+
+  it("moves the date row to the recording's day, and writes neither choice", async () => {
+    const before = { ...localStorage };
+
+    const { result, seen } = await scrubsDuring(
+      () => window.pwaTripOpener.revealRecordedDay('t-1'),
+    );
+
+    expect(result).toBe(true);
+    expect(seen).toEqual([{ date: '2026-12-21' }]);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it('moves nothing for a trip with no recording held', async () => {
+    const { result, seen } = await scrubsDuring(
+      () => window.pwaTripOpener.revealRecordedDay('t-unknown'),
+    );
+
+    expect(result).toBe(false);
+    expect(seen).toEqual([]);
   });
 });

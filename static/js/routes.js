@@ -623,7 +623,8 @@
    * switches Routes on, which draws it; a Recorded day's row
    * (`data-trip-kind="recorded"`) moves the date row to its day, where
    * Your season draws it, and leaves the Routes switch as it is, its
-   * offline fallback included.
+   * offline fallback included: that moves the day from the trip lines the
+   * map holds (`pwaTripOpener.revealRecordedDay`) before it frames.
    *
    * A route the map does not hold yet (the overlay still loading) falls
    * through to pwaRowFocus, which frames it, as a press did before; so
@@ -651,8 +652,20 @@
       const coordinates = focus && focus.parse
         ? focus.parse(label.getAttribute('data-row-focus'))
         : null;
-      const frameRow = function () {
+      const frameLine = function () {
         if (focus && coordinates) focus.reveal({ overlay: rowOverlay, coordinates: coordinates });
+      };
+      // SNOW-1742: a recording draws on its own day alone, so its row
+      // moves the date row there first, from the lines the map holds.
+      const opener = window.pwaTripOpener;
+      const frameRow = function () {
+        if (!recorded || !opener.revealRecordedDay) {
+          frameLine();
+          return;
+        }
+        Promise.resolve(opener.revealRecordedDay(tripUuid))
+          .catch(function () { return false; })
+          .then(frameLine);
       };
       Promise.resolve(window.pwaTripOpener.open(tripUuid, { moveDate: recorded }))
         .then(function (drawn) {

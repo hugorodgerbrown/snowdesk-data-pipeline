@@ -451,8 +451,12 @@ interface Window {
   pwaTripNotes: { open(url: string, uuid: string): void; close(): void; isOpen(): boolean };
   /** map.js: draw a trip on the map, framed, and open its panel, as a
    *  Trips row in Saved asks. Absent until the map's style has loaded.
-   *  Resolves whether it was drawn. */
-  pwaTripOpener?: { open(uuid: string): Promise<boolean> };
+   *  Resolves whether it was drawn. SNOW-1742: revealRecordedDay moves the
+   *  date row to a recording's day from the trip lines held. */
+  pwaTripOpener?: {
+    open(uuid: string, options?: { moveDate?: boolean, frame?: boolean }): Promise<boolean>;
+    revealRecordedDay?(uuid: string): Promise<boolean>;
+  };
   /** map.js: the field observations overlay's bridge, for pwaRowFocus.reveal. */
   pwaCommunityReportsOverlay: any;
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,
