@@ -2825,7 +2825,60 @@ LINE_SAMPLE_VARIANTS: tuple[dict[str, Any], ...] = (
 )
 
 MAP_LINE_KEY_VARIANTS: tuple[dict[str, Any], ...] = (
-    {"caption": "Every kind on the map", "context": {"shown": True}},
+    {
+        "caption": "Planned and Other on the map, no recording on the day",
+        "context": {"shown": True, "key_id": "component-library-map-line-key"},
+    },
+    {
+        # SNOW-1742: the day's recordings, summed, beside Planned and Other.
+        "caption": "Season day — Your season with the day's figures",
+        "context": {
+            "shown": True,
+            "key_id": "component-library-map-line-key-season",
+            "season_day": "Sun 21 Dec",
+            "season_km": "22.8",
+            "season_descent": "2,322",
+        },
+    },
+)
+
+
+# Layers menu switch row (SNOW-1266; SNOW-1742) -------------------------------
+# One on/off row of the map's layers menu: an icon and switch at level one,
+# or a tick inside the Conditions group, with an optional second line.
+MAP_LAYERS_SWITCH_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "Switch row — Routes, on",
+        "context": {
+            "key": "routes",
+            "label": "Routes",
+            "icon": "route",
+            "sync": True,
+            "checked": True,
+        },
+    },
+    {
+        "caption": "Tick row with a hint — Your season, in Conditions",
+        "context": {
+            "key": "your_season",
+            "label": "Your season",
+            "hint": "Your recording on the day",
+            "icon": "route",
+            "sync": True,
+            "tick": True,
+            "checked": True,
+        },
+    },
+    {
+        "caption": "Tick row, off — Observations",
+        "context": {
+            "key": "community_reports",
+            "label": "Observations",
+            "icon": "observation",
+            "sync": True,
+            "tick": True,
+        },
+    },
 )
 
 

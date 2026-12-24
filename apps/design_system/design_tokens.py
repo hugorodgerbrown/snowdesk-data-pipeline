@@ -88,6 +88,7 @@ from apps.design_system._component_fixtures import (
     MAP_HOLD_BAR_VARIANTS,
     MAP_INTRO_VARIANTS,
     MAP_LAYER_TUNING_PANEL_VARIANTS,
+    MAP_LAYERS_SWITCH_ROW_VARIANTS,
     MAP_LINE_KEY_VARIANTS,
     MAP_OVERLAY_TOGGLE_VARIANTS,
     MAP_RELIEF_TUNING_PANEL_VARIANTS,
@@ -1926,18 +1927,38 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         slug="map-line-key",
         label="Map line key",
         description=(
-            "Names the map's three kinds of line (SNOW-1731): Recorded, "
-            "solid green; Planned, dashed blue; Other, a route with no plan, "
+            "Names the map's lines (SNOW-1731; SNOW-1742): Your season, "
+            "solid green, the reader's recordings on the date row's day with "
+            "the day's figures summed ('Your season · Sun 21 Dec · 22.8 km · "
+            "2,322 m ↓'); Planned, dashed blue; Other, a route with no plan, "
             "in the route colour. Each beside a sample of its look "
-            "(includes/_line_sample.html), in the words Saved → Routes heads "
-            "its lists with. Beside the (i) roundel in the map's bottom-left "
-            "stack; static/js/map.js shows it while the routes overlay draws "
-            "a line, and each item while a line of its kind is drawn. "
-            "Shown here with every kind."
+            "(includes/_line_sample.html). Beside the (i) roundel in the "
+            "map's bottom-left stack; static/js/map.js shows Planned and "
+            "Other while Routes draws a line of their kind, and Your season "
+            "while the day has a recording drawn. It wraps between items on "
+            "a phone. Static here."
         ),
         kind="components",
         partial="public/partials/_map_line_key.html",
         variants=MAP_LINE_KEY_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="map-layers-switch-row",
+        label="Map layers switch row",
+        description=(
+            "One on/off row of the map's layers menu (SNOW-1266): the whole "
+            "row is one menuitemcheckbox, with the layer's icon, its name and "
+            "a switch at the right edge, or, inside the Conditions group "
+            "(SNOW-1586), a tick box on the left. An optional second line "
+            "says what the layer draws (SNOW-1742: 'Your recording on the "
+            "day' under Your season), and an optional sync dot says whether "
+            "it is held offline. On /map/ map.js writes its state and "
+            "map_basemap_picker.js toggles it; rendered on here."
+        ),
+        kind="components",
+        partial="public/partials/_map_layers_switch_row.html",
+        variants=MAP_LAYERS_SWITCH_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

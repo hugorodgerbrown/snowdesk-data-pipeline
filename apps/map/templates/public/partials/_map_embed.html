@@ -640,6 +640,12 @@ Optional context:
                             {# Field observations are the day's (SNOW-1586), so   #}
                             {# they left "User data" for this group.              #}
                             {% include "public/partials/_map_layers_switch_row.html" with key="community_reports" label=_("Observations") icon="observation" sync=True tick=True only %}
+                            {# SNOW-1742: the reader's recordings, of the date    #}
+                            {# row's day alone. Signed in only, as the trip lines #}
+                            {# feed is (#map's data-trip-lines-url). ON by default. #}
+                            {% if routes_upload_eligible %}
+                                {% include "public/partials/_map_layers_switch_row.html" with key="your_season" label=_("Your season") hint=_("Your recording on the day") icon="route" sync=True tick=True only %}
+                            {% endif %}
                         </ul>
                     </li>
                     {# The terrain: drawn as their switches say, Conditions on #}
@@ -683,6 +689,11 @@ Optional context:
                     {# sits with the dated layers; not part of the bulletins (Hugo,   #}
                     {# 3 Nov 2026), so no longer on their page. ON by default.        #}
                     {% include "public/partials/_map_layers_switch_row.html" with key="community_reports" label=_("Observations") icon="observation" sync=True only %}
+                    {# SNOW-1742: the reader's recordings, of the date row's day  #}
+                    {# alone; dated, so beside Observations. Signed in only.      #}
+                    {% if routes_upload_eligible %}
+                        {% include "public/partials/_map_layers_switch_row.html" with key="your_season" label=_("Your season") hint=_("Your recording on the day") icon="route" sync=True only %}
+                    {% endif %}
                     {% if terrain_filter_eligible %}
                         {% include "public/partials/_map_layers_steep_terrain_row.html" only %}
                     {% endif %}
