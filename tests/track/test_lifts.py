@@ -9,7 +9,8 @@ and one that is not, two candidates joined across a short slow-down, and
 the station-to-station ends, and the station anchors each ride carries
 (SNOW-1546). Then the metres mapping — on a thinned line, each end placed
 at its station by its anchor, and by time when it has none — and the pair
-test. The calibration on the real Verbier day is in
+test, and the rides a saved day missed in a signal gap (SNOW-1740). The
+calibration on the real Verbier day is in
 ``tests/routes/test_gpx.py``, where the file is parsed; here, only that
 its rides' anchors are their first and last fixes on the lift.
 """
@@ -32,6 +33,7 @@ from track.lifts import (
     anchored_metres,
     detect_lifts,
     metres_at,
+    missed_rides,
     position_at,
     ride_ranges_m,
     within_ride,
@@ -569,3 +571,112 @@ class TestEndsAtTheTop:
         track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
         track.move(2, speed=4.0, climb_rate=-0.5).stand(60)
         assert _times(detect_lifts(track.points)) == [[60, 262]]
+
+
+class TestMissedRides:
+    """SNOW-1740: a ride up a signal gap that a stored day does not hold."""
+
+    def _stale_fix_day(self) -> _Track:
+        """Return the Mont Gelé shape: a 235 s gap ending on a stale fix."""
+        track = _Track().stand(60).gap(235, north_m=220.0, climb_m=263.0)
+        return track.gap(8, north_m=600.0, climb_m=0.0).stand(60)
+
+    def _thinned(self, track: _Track, times: tuple[int, ...]) -> list[list[Any]]:
+        """Return the stored line: only the fixes at ``times``."""
+        return [point for point in track.points if point[3] in times]
+
+    def test_a_stale_fix_ride_on_a_thinned_line_is_found(self) -> None:
+        """The stored line keeps the wait, the stale fix and the top."""
+        line = self._thinned(self._stale_fix_day(), (0, 30, 60, 295, 303, 333, 363))
+        (found,) = missed_rides(line, None, [[60, 295]], [], overlap_m=0.5)
+        assert found["ride"][:2] == [60, 303]
+        assert found["from_m"] == pytest.approx(0.0, abs=1.0)
+        assert found["to_m"] == pytest.approx(820.0, abs=1.0)
+
+    def test_a_queued_gap_ride_is_found(self) -> None:
+        """Five minutes queuing and four riding, all out of signal."""
+        track = _Track().stand(60).gap(540, north_m=822.0, climb_m=268.0)
+        line = self._thinned(track.stand(60), (0, 60, 600, 660))
+        (found,) = missed_rides(line, [], [[60, 600]], [], overlap_m=0.5)
+        assert found["ride"][:2] == [60, 600]
+
+    def test_a_ride_down_is_not(self) -> None:
+        """A steady cabin down is a ride, but only a climb is missed in a gap."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=-1.0).stand(60)
+        assert detect_lifts(track.points) != []
+        assert missed_rides(track.points, None, [[100, 161]], [], overlap_m=0.5) == []
+
+    def test_a_wide_spacing_with_no_recorded_gap_is_not(self) -> None:
+        """The thinning left 403 s between two points; the file had no gap."""
+        track = _Track().stand(60).move(403, speed=5.0, climb_rate=1.5).stand(60)
+        line = self._thinned(track, (0, 60, 463, 523))
+        assert detect_lifts(line) != []
+        assert missed_rides(line, None, [[500, 520]], [], overlap_m=0.5) == []
+
+    def test_a_gap_under_half_the_climb_is_not(self) -> None:
+        """A chair seen climbing 200 m, then 70 m up a short gap at the top."""
+        track = _Track().stand(60).move(200, speed=4.0, climb_rate=1.0)
+        track.gap(70, north_m=280.0, climb_m=70.0).stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 330]]
+        assert missed_rides(track.points, None, [[260, 330]], [], overlap_m=0.5) == []
+
+    def test_a_gap_holding_most_of_the_climb_is(self) -> None:
+        """The same chair seen for 50 m and out of signal for 210 m."""
+        track = _Track().stand(60).move(50, speed=4.0, climb_rate=1.0)
+        track.gap(210, north_m=840.0, climb_m=210.0).stand(60)
+        found = missed_rides(track.points, None, [[110, 320]], [], overlap_m=0.5)
+        assert [entry["ride"][:2] for entry in found] == [[60, 320]]
+
+    def test_a_ride_over_a_taken_range_is_not(self) -> None:
+        """A stored ride, or a lift the owner marked, already covers it."""
+        line = self._thinned(self._stale_fix_day(), (0, 30, 60, 295, 303, 333, 363))
+        (found,) = missed_rides(line, None, [[60, 295]], [], overlap_m=0.5)
+        taken = [[found["from_m"] + 10.0, found["to_m"] + 50.0]]
+        assert missed_rides(line, None, [[60, 295]], taken, overlap_m=0.5) == []
+
+    def test_a_range_touching_it_by_less_than_the_tolerance_is_not_taken(
+        self,
+    ) -> None:
+        """A neighbouring ride that meets it at a station leaves it found."""
+        line = self._thinned(self._stale_fix_day(), (0, 30, 60, 295, 303, 333, 363))
+        (found,) = missed_rides(line, None, [[60, 295]], [], overlap_m=0.5)
+        taken = [[found["to_m"] - 0.2, found["to_m"] + 100.0]]
+        assert missed_rides(line, None, [[60, 295]], taken, overlap_m=0.5) == [found]
+
+    def test_a_ride_in_a_later_stretch_is_placed_along_the_kept_line(self) -> None:
+        """A break adds no metres: the second stretch starts where the first ends."""
+        walk = _Track().move(100, speed=1.0)
+        first = self._thinned(walk, (0, 100))
+        second = [
+            [point[0], point[1], point[2], point[3] + 1000]
+            for point in self._thinned(
+                self._stale_fix_day(), (0, 30, 60, 295, 303, 333, 363)
+            )
+        ]
+        found = missed_rides(
+            first + second, [len(first)], [[1060, 1295]], [], overlap_m=0.5
+        )
+        assert [entry["ride"][:2] for entry in found] == [[1060, 1303]]
+        assert found[0]["from_m"] == pytest.approx(100.0, abs=1.0)
+
+    def test_an_untimed_line_or_no_gaps_finds_nothing(self) -> None:
+        """No clock, or no recorded gap, to judge a ride by."""
+        line = self._thinned(self._stale_fix_day(), (0, 30, 60, 295, 303, 333, 363))
+        assert missed_rides(line, None, [], [], overlap_m=0.5) == []
+        untimed = [point[:3] for point in line]
+        assert missed_rides(untimed, None, [[60, 295]], [], overlap_m=0.5) == []
+
+    def test_a_stretch_of_one_point_adds_no_metres(self) -> None:
+        """A lone point before a break is no line, and moves nothing on."""
+        line = self._thinned(self._stale_fix_day(), (0, 30, 60, 295, 303, 333, 363))
+        lone = [[6.9, 45.9, 1000.0, -100]]
+        (found,) = missed_rides(lone + line, [1], [[60, 295]], [], overlap_m=0.5)
+        assert found["from_m"] == pytest.approx(0.0, abs=1.0)
+
+    def test_a_missing_height_finds_nothing(self) -> None:
+        """A gap whose end has no height cannot say how much it climbed."""
+        line = self._thinned(self._stale_fix_day(), (0, 30, 60, 295, 303, 333, 363))
+        gaps: list[list[Any]] = [[60, 295], ["x", None], [60]]
+        assert len(missed_rides(line, None, gaps, [], overlap_m=0.5)) == 1
+        line[3] = [*line[3][:2], None, line[3][3]]
+        assert missed_rides(line, None, [[60, 295]], [], overlap_m=0.5) == []
