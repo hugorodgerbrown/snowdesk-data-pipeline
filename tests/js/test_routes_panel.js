@@ -77,8 +77,6 @@ import '../../static/js/row_focus.js';
 import '../../static/js/row_removed.js';
 import '../../static/js/map_sheet.js';
 import '../../static/js/share.js';
-// SNOW-1450: routeShare3dUrl, for a Share in the 3D view.
-import '../../static/js/map_3d_core.js';
 
 // As apps.map.views._routes_context builds it — the map sheet asks for the
 // lean row variant.
@@ -89,7 +87,6 @@ document.body.innerHTML = `
   <button id="route-add-btn" data-saved-choice="routes"
           data-routes-eligible="true"
           data-routes-upload-eligible="true"
-          data-route-share-url-template="/routes/__UUID__/share/"
           data-signin-url="/sign-in/"
           data-route-create-url="${CREATE_URL}"
           data-route-list-url="${LIST_URL}"
@@ -110,6 +107,10 @@ document.body.innerHTML = `
       <p>Route saved!</p>
       <input type="text" data-card-name-input aria-label="Route name">
       <p data-route-confirmation-notice hidden></p>
+      <div data-route-confirmation-tools hidden>
+        <div data-open-tool="edit" data-open-route=""><button type="button">Edit route</button></div>
+        <div data-open-tool="runs" data-open-route=""><button type="button">Choose runs</button></div>
+      </div>
       <button type="button" data-action="dismiss">Close</button>
     </div>
   </template>
@@ -1383,7 +1384,7 @@ describe('a route claimed from the map popup', () => {
   });
 });
 
-describe('sharing a row (SNOW-764)', () => {
+describe('sharing a row (SNOW-764; Share line since SNOW-1733)', () => {
   // window.pwaShare is frozen, so its functions cannot be spied on (the
   // same property every window.pwa* bridge has). The platform APIs
   // underneath it are stubbed instead, which has the better property of
@@ -1405,20 +1406,22 @@ describe('sharing a row (SNOW-764)', () => {
     vi.unstubAllGlobals();
   });
 
-  /** Put one owned row, carrying a Share control, into the open panel.
+  /** Put one owned row, carrying a Share line control, into the panel.
    *
    * The row is the shape routes:list renders for the map variant — only
-   * the hook the delegated handler reads matters here, since the button is
-   * server-rendered and this module never builds one.
+   * the hooks the delegated handler reads matter here, since the button is
+   * server-rendered and this module never builds one: the endpoint and
+   * the share sheet's title.
    *
    * @param {string} uuid The route's uuid, as the server writes it.
-   * @returns {HTMLElement} The Share button.
+   * @returns {HTMLElement} The Share line button.
    */
   function renderShareRow(uuid) {
     const rows = sheet.querySelector('[data-routes-rows]');
     rows.innerHTML = `<ul><li><button type="button"
-      data-route-share="${uuid}" aria-label="Share it"></button></li></ul>`;
-    return rows.querySelector('[data-route-share]');
+      data-line-share-url="/l/route/${uuid}/share/" data-share-title="Haute Route"
+      aria-label="Share it"></button></li></ul>`;
+    return rows.querySelector('[data-line-share-url]');
   }
 
   /** Answer the mint endpoint with a share URL.
@@ -1429,12 +1432,12 @@ describe('sharing a row (SNOW-764)', () => {
     globalThis.fetch = vi.fn(() =>
       Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ url: 'https://snowdesk.info/routes/s/tok/' }),
+        json: () => Promise.resolve({ url: 'https://snowdesk.info/l/tok/' }),
       }),
     );
   }
 
-  it('mints a link from the uuid on the button, then shares it', async () => {
+  it('asks the endpoint on the button for the link, then shares it titled', async () => {
     mintSucceeds();
     const share = vi.fn(() => Promise.resolve());
     stubNavigator({ share: share });
@@ -1443,8 +1446,73 @@ describe('sharing a row (SNOW-764)', () => {
     renderShareRow('abc-123').click();
     await vi.waitFor(() => expect(share).toHaveBeenCalled());
 
-    expect(globalThis.fetch.mock.calls[0][0]).toBe('/routes/abc-123/share/');
-    expect(share.mock.calls[0][0].url).toBe('https://snowdesk.info/routes/s/tok/');
+    expect(globalThis.fetch.mock.calls[0][0]).toBe('/l/route/abc-123/share/');
+    expect(share.mock.calls[0][0].url).toBe('https://snowdesk.info/l/tok/');
+    expect(share.mock.calls[0][0].title).toBe('Haute Route');
+  });
+
+  it("shares a trip's line from its row's bare icon the same way", async () => {
+    mintSucceeds();
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator({ share: share });
+    btn.click();
+    const rows = sheet.querySelector('[data-routes-rows]');
+    rows.innerHTML = `<ul><li id="route-trip-t1"><button type="button"
+      data-line-share-url="/l/trip/t1/share/" data-share-title="Pigne"
+      aria-label="Share the line of Pigne"></button></li></ul>`;
+
+    rows.querySelector('[data-line-share-url]').click();
+    await vi.waitFor(() => expect(share).toHaveBeenCalled());
+
+    expect(globalThis.fetch.mock.calls[0][0]).toBe('/l/trip/t1/share/');
+    expect(share.mock.calls[0][0].title).toBe('Pigne');
+  });
+
+  it('reads the routes feed again once a route row\'s link is live', async () => {
+    mintSucceeds();
+    stubNavigator({ share: vi.fn(() => Promise.resolve()) });
+    const routes = vi.fn();
+    const trips = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', routes);
+    document.addEventListener('snowdesk:trips-changed', trips);
+    btn.click();
+
+    renderShareRow('abc-123').click();
+    await vi.waitFor(() => expect(routes).toHaveBeenCalled());
+
+    expect(trips).not.toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', routes);
+    document.removeEventListener('snowdesk:trips-changed', trips);
+  });
+
+  it('reads the trips feed again once a trip row\'s link is live', async () => {
+    mintSucceeds();
+    stubNavigator({ share: vi.fn(() => Promise.resolve()) });
+    const trips = vi.fn();
+    document.addEventListener('snowdesk:trips-changed', trips);
+    btn.click();
+    const rows = sheet.querySelector('[data-routes-rows]');
+    rows.innerHTML = `<ul><li id="route-trip-t1"><button type="button"
+      data-line-share-url="/l/trip/t1/share/" data-line-kind="trip"
+      data-share-title="Pigne" aria-label="Share the line of Pigne"></button></li></ul>`;
+
+    rows.querySelector('[data-line-share-url]').click();
+    await vi.waitFor(() => expect(trips).toHaveBeenCalled());
+    document.removeEventListener('snowdesk:trips-changed', trips);
+  });
+
+  it('reads no feed again when the link could not be made', async () => {
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: false, json: () => Promise.resolve({}) }));
+    stubNavigator({ share: vi.fn(() => Promise.resolve()) });
+    const routes = vi.fn();
+    document.addEventListener('snowdesk:routes-changed', routes);
+    btn.click();
+
+    renderShareRow('abc-123').click();
+    await vi.waitFor(() => expect(toastText()).not.toBe(''));
+
+    expect(routes).not.toHaveBeenCalled();
+    document.removeEventListener('snowdesk:routes-changed', routes);
   });
 
   it('says nothing when the native sheet took it', async () => {
@@ -1524,42 +1592,6 @@ describe('sharing a row (SNOW-764)', () => {
     expect(window.pwaTelemetry.emit).toHaveBeenCalledWith('map.route.shared', {});
   });
 
-  describe('in the 3D view (SNOW-1450)', () => {
-    afterEach(() => {
-      delete window.pwaMapView;
-    });
-
-    /** Publish the map's view as map_view_3d.js does. */
-    function viewIs(view) {
-      window.pwaMapView = { get: () => view };
-    }
-
-    it('hands on the 3d/ link while the map is in 3D', async () => {
-      mintSucceeds();
-      viewIs('3d');
-      const share = vi.fn(() => Promise.resolve());
-      stubNavigator({ share: share });
-      btn.click();
-
-      renderShareRow('abc-123').click();
-      await vi.waitFor(() => expect(share).toHaveBeenCalled());
-
-      expect(share.mock.calls[0][0].url).toBe('https://snowdesk.info/routes/s/tok/3d/');
-    });
-
-    it('hands on the plain link while the map is flat', async () => {
-      mintSucceeds();
-      viewIs('flat');
-      const share = vi.fn(() => Promise.resolve());
-      stubNavigator({ share: share });
-      btn.click();
-
-      renderShareRow('abc-123').click();
-      await vi.waitFor(() => expect(share).toHaveBeenCalled());
-
-      expect(share.mock.calls[0][0].url).toBe('https://snowdesk.info/routes/s/tok/');
-    });
-  });
 });
 
 
@@ -1613,7 +1645,8 @@ describe("removing a row from inside the row's menu (SNOW-830)", () => {
         <button type="button" data-overflow-trigger aria-expanded="false"></button>
         <ul role="menu" hidden>
           <li role="none"><button type="button" role="menuitem"
-            data-route-share="${uuid}" aria-label="Share Haute Route"></button></li>
+            data-route-share="${uuid}" data-line-share-url="/l/route/${uuid}/share/"
+            aria-label="Share the line of Haute Route"></button></li>
           <li role="none"><button type="button" role="menuitem" data-row-rename
             data-route-rename="${uuid}" aria-label="Rename Haute Route"></button></li>
           <li role="none"><form data-row-remove hx-post="/routes/partials/${uuid}/delete/"
@@ -1641,7 +1674,7 @@ describe("removing a row from inside the row's menu (SNOW-830)", () => {
 
     row.querySelector('[data-route-share]').click();
 
-    expect(globalThis.fetch.mock.calls[0][0]).toBe('/routes/abc-123/share/');
+    expect(globalThis.fetch.mock.calls[0][0]).toBe('/l/route/abc-123/share/');
   });
 
   it('still opens the inline editor from a Rename inside the menu', () => {
@@ -1822,6 +1855,22 @@ describe('the upload card stays open and names what was made (SNOW-1734)', () =>
     expect(sheet.textContent).toContain('Route saved!');
     expect(nameField().value).toBe('Haute Route');
     expect(nameField().hidden).toBe(false);
+  });
+
+  it('offers Edit route and Choose runs on the new route (SNOW-1732)', async () => {
+    answerUploadWith(ownedRow());
+    await uploadThroughThePicker();
+
+    const tools = sheet.querySelector('[data-route-confirmation-tools]');
+    expect(tools.hidden).toBe(false);
+    const runs = sheet.querySelector('[data-open-tool="runs"]');
+    expect(runs.getAttribute('data-open-route')).toBe(ROUTE_UUID);
+
+    const handleToolClick = vi.fn(() => true);
+    window.pwaRouteRuns = { handleToolClick };
+    runs.querySelector('button').click();
+    expect(handleToolClick).toHaveBeenCalled();
+    delete window.pwaRouteRuns;
   });
 
   it('keeps the sheet open on a trip card with the name filled in and a Close', async () => {

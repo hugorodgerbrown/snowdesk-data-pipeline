@@ -109,6 +109,10 @@ class TripAdmin(admin.ModelAdmin):
         "pace",
         # SNOW-1604: set only by set_example_trip, never by hand.
         "is_example",
+        # SNOW-1733: the line's link, minted by Share line and never
+        # replaced; turned off and on by its owner's Stop sharing.
+        "line_token",
+        "line_off_at",
         "uuid",
         "created_at",
         "updated_at",

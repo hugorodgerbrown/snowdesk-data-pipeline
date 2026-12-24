@@ -100,9 +100,10 @@ would show a group member abroad a different time for the same meeting.
   Shared before the day, it works until the end of the day after it; on the
   day or later, for 24 hours from the share (`share_expiry_for`). Until
   SNOW-1584 it ran `TRIP_SHARE_MAX_AGE_DAYS` (30) past the trip's date.
-  `ROUTE_SHARE_MAX_AGE_DAYS` measures from the mint because a route has no
-  date of its own; a trip does, and a mint-time window would kill the link
-  of a trip planned three months out before the day it exists for.
+  `ROUTE_SHARE_MAX_AGE_DAYS` measured from the mint because a route has no
+  date of its own (SNOW-1733 retired it: a line's link never expires); a
+  trip does, and a mint-time window would kill the link of a trip planned
+  three months out before the day it exists for.
 - **The share page is `noindex`, and robots.txt is left alone.**
   `Disallow: /trips/` would prefix-match `/trips/s/<token>/` and block the
   unfurlers a share link exists to serve. `noindex` is the correct

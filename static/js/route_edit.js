@@ -337,8 +337,9 @@
     var core = self.pwaRouteEditCore;
     var feature = context && context.feature;
     var props = (feature && feature.properties) || {};
-    // SNOW-1562: a tour has no uuid; its feature carries its edit URL.
-    var tourUrls = props.trip_kind === 'tour' && self.pwaRouteProfile
+    // SNOW-1562: a tour has no uuid; its feature carries its edit URL, as
+    // a plan holding an uploaded file's does (SNOW-1732).
+    var tourUrls = !props.uuid && self.pwaRouteProfile
       ? self.pwaRouteProfile.readJson(props.urls) || null
       : null;
     var editUrl = endpointsFor(props.uuid ? String(props.uuid) : '', tourUrls).edit;

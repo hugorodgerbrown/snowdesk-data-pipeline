@@ -7,27 +7,36 @@ includes/_overflow_menu.html's ``items_template`` slot, reached from the
 title row (trips/partials/_trip_header.html), so the page's context is in
 scope. Not rendered on the share page (``public_view``).
 
-THE ORDER (SNOW-1584): Plan again, Share trip, Share track, Upload GPX,
-Add to <plan> (SNOW-1652), Rename, rule, Delete. Delete is last as the
-destructive item (interaction principle 4). Share track shows only on a
-recorded trip (``offer_track_share``). There is no Save to my routes
+THE ORDER (SNOW-1584): Plan again, Share line (SNOW-1733), Share trip,
+Upload GPX, Add to <plan> (SNOW-1652), Edit route, Choose runs (SNOW-1732),
+Rename, rule, Delete. Delete is last as the destructive item (interaction
+principle 4). Share line is everyone's on the trip, plan or recording;
+Share trip, under it, the organiser's. There is no Save to my routes
 (SNOW-1738): every line is already in Routes.
 
-  Organiser:   Plan again → Share trip → (Share track) → Upload GPX →
-               (Add to <plan>) → Rename → rule → Delete.
-  Participant: Plan again.
+  Organiser:   Plan again → Share line → Share trip → Upload GPX →
+               (Add to <plan>) → (Edit route) → (Choose runs) → Rename →
+               rule → Delete.
+  Participant: Plan again → Share line.
 
   * Plan again links to trips:new?trip=<uuid>: the day planned again, as a
     time-free plan, from a plan or a trip.
-  * Share trip and Share track are trips/partials/_trip_share_menu_items.html's
-    items (``data-trip-share``, ``data-trip-track-share``,
-    static/js/trip_share.js). Sharing again rotates the trip's link.
+  * Share line and Share trip are trips/partials/_trip_share_menu_items.html's
+    items (``data-trip-line-share``, ``data-trip-share``,
+    static/js/trip_share.js). The line's link never changes; sharing the
+    trip again rotates the trip's. Stop sharing either is the Shared trip
+    band's (_trip_share_band.html).
   * Upload GPX is trips/partials/_trip_upload_form.html's page menu copy:
     a <label> round a hidden file input, posted on change to trips:upload
     with ``?page=1``, which answers HX-Redirect. No JS.
   * Add to <plan> (SNOW-1652, trips/partials/_trip_add_to_menu_item.html):
     once per same-day plan with no recording, on a recorded trip Add to
     would take. It lands on the plan's page, now holding the track.
+  * Edit route and Choose runs (SNOW-1732) open the trip on the map with
+    the tool open (``/map/?trip=<uuid>&tool=edit|runs``, static/js/map.js's
+    arrival): the profile and the runs are drawn there, not on this page.
+    Edit route on a trip or a plan holding a file; Choose runs on a line
+    that came from a file or a Suunto workout (``gpx_element``).
   * Rename (``data-trip-page-rename``) opens the details card's Edit in
     place and focuses the name (static/js/trip_page.js).
   * Delete posts to trips:delete with no ``?panel=1``, so it answers
@@ -38,7 +47,6 @@ Context:
     trip              : Trip.
     can_edit          : bool — the reader organised it.
     plan_again_url    : str — trips:new?trip=<uuid>.
-    offer_track_share : bool — a recorded trip: Share track too.
     add_to_targets    : list[Trip] — the plans Add to offers (SNOW-1652).
 {% endcomment %}
 <li role="none">
@@ -52,16 +60,38 @@ Context:
         {% trans "Plan again" %}
     </a>
 </li>
+{% include "trips/partials/_trip_share_menu_items.html" with share_trip=can_edit %}
 {% if can_edit %}
-    {% if offer_track_share %}
-        {% include "trips/partials/_trip_share_menu_items.html" %}
-    {% else %}
-        {% include "trips/partials/_trip_share_menu_items.html" with share_trip_only=True %}
-    {% endif %}
     {% include "trips/partials/_trip_upload_form.html" with trip=trip page=True menu=True %}
     {% for target in add_to_targets %}
         {% include "trips/partials/_trip_add_to_menu_item.html" with trip=trip target=target %}
     {% endfor %}
+    {% if trip.has_happened or trip.gpx_element %}
+        <li role="none">
+            <a
+                role="menuitem"
+                href="{% url 'public:map' %}?trip={{ trip.uuid }}&amp;tool=edit"
+                data-testid="trip-edit-route"
+                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+            >
+                {% include "includes/_icon_crop.html" only %}
+                {% trans "Edit route" %}
+            </a>
+        </li>
+    {% endif %}
+    {% if trip.gpx_element %}
+        <li role="none">
+            <a
+                role="menuitem"
+                href="{% url 'public:map' %}?trip={{ trip.uuid }}&amp;tool=runs"
+                data-testid="trip-choose-runs"
+                class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+            >
+                {% include "includes/_icon_checklist.html" only %}
+                {% trans "Choose runs" %}
+            </a>
+        </li>
+    {% endif %}
     <li role="none">
         <button
             type="button"

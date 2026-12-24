@@ -237,6 +237,8 @@ class TestTheRailShipsWithTheMap:
         for attribute in (
             "data-route-rename-url-template",
             "data-route-share-url-template",
+            # SNOW-1733: Share line's Stop sharing.
+            "data-route-stop-url-template",
             "data-route-delete-url-template",
         ):
             value = re.search(rf'{attribute}="([^"]*)"', tag)
@@ -408,7 +410,9 @@ class TestTheActionsAreAMenu:
         assert "data-route-rail-trip-page" in menu.group(0)
 
     def test_the_order_is_the_routes_rows(self, client: Client) -> None:
-        """Plan a trip → Share → Rename → Delete (SNOW-1095)."""
+        """Plan a trip → Share line → Share trip → Stop sharing → Rename →
+        Delete (SNOW-1095; SNOW-1733).
+        """
         menu = _MENU_RE.search(_rail(_home(client)))
         assert menu is not None
 
@@ -416,12 +420,17 @@ class TestTheActionsAreAMenu:
             menu.group(0).index(label)
             for label in (
                 "Plan a trip",
-                "Share",
+                "Share line",
+                "Share trip",
+                "Stop sharing",
                 "Rename",
                 "Delete",
             )
         ]
         assert positions == sorted(positions)
+        assert "_icon_share_line" not in menu.group(0)
+        assert "data-route-rail-share-trip" in menu.group(0)
+        assert "data-route-rail-stop" in menu.group(0)
 
     def test_the_terrain_item_is_gone(self, client: Client) -> None:
         """SNOW-1095 removed Terrain and the route detail sheet it opened."""
@@ -782,6 +791,39 @@ _EDIT_RE = re.compile(
     r"<div\s+data-route-edit\b.*?id=\"route-edit-strings-template\".*?</template>",
     re.S,
 )
+
+
+@pytest.mark.django_db
+class TestChooseRuns:
+    """SNOW-1732: Choose runs under Edit route, and the chooser it opens."""
+
+    def test_choose_runs_sits_directly_under_edit_route(self, client: Client) -> None:
+        """Edit route → Choose runs → Restore original, owner items all."""
+        menu = _MENU_RE.search(_rail(_home(client)))
+        assert menu is not None
+        html = menu.group(0)
+
+        positions = [
+            html.index(label)
+            for label in ("Edit route", "Choose runs", "Restore original")
+        ]
+        assert positions == sorted(positions)
+        item = re.search(r"<li\b[^>]*data-route-rail-runs-item[^>]*>", html)
+        assert item is not None
+        assert "data-route-rail-owner" in item.group(0)
+
+    def test_the_chooser_ships_hidden_inside_the_rail(self, client: Client) -> None:
+        """Rendered once and empty, with its endpoints on the nil uuid."""
+        nil = "00000000-0000-0000-0000-000000000000"
+        rail = _rail(_home(client))
+        start = rail.index("<div\n    data-route-runs\n")
+        tag = rail[start : rail.index(">", start) + 1]
+
+        assert re.search(r"\shidden\s", tag)
+        assert 'data-sheet-half="fit"' in tag
+        assert f'data-route-runs-url-template="/routes/{nil}/runs.json"' in tag
+        assert 'id="route-runs-row-template"' in rail
+        assert 'id="route-runs-strings-template"' in rail
 
 
 @pytest.mark.django_db

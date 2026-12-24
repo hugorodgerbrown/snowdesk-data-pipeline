@@ -4,8 +4,7 @@ apps/core/explorer_urls.py — absolute URLs on the GPX Explorer, from any host.
 Promoted from ``apps/public/templatetags/site_urls.py`` by SNOW-1572, when
 a second caller needed it: the main site's ``{% explorer_url %}`` tag (the
 footer's and the home page's link to the Explorer) and the trips app's
-Share track, which answers the absolute address of a shared trip's track
-on the Explorer (``apps.trips.views.trip_track_share_create``).
+Share track (SNOW-1572, retired by SNOW-1733 for Share line).
 
 Where the Explorer is served decides the base:
 

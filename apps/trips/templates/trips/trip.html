@@ -32,15 +32,16 @@ the rows being there as licence to print a count again.
 
 THE TITLE ROW (_trip_header.html): the name and the "…" menu
 (_trip_page_menu_items.html), which since SNOW-1584 holds every action
-the button row used to: the organiser's Plan again, Share trip, Share
-track, Upload GPX, Rename and Delete; a participant's
-Plan again. Under it, _trip_actions.html's status line and the in-page
+the button row used to: the organiser's Plan again, Share line, Share
+trip, Upload GPX, Rename and Delete; a participant's
+Plan again and Share line (SNOW-1733). Under it, _trip_actions.html's status line and the in-page
 notes form, with nothing visible until an action fills them.
 
 THE SHARED TRIP BAND (SNOW-1596, _trip_share_band.html): above the page
-shell, full width, the organiser's alone. A "Shared trip" row while the
-trip's link is live and a "Shared track" row while the track's is, each
-with its own Stop sharing; the band is hidden while neither is.
+shell, full width, for anyone on the trip (SNOW-1733). A "Shared line" row
+while the line's link is live, and for the organiser a "Shared trip" row
+while the trip's is, each with its own Stop sharing; the band is hidden
+while neither is.
 
 ONE ORDER FOR A PLAN AND A TRIP (SNOW-1584): the meeting card
 (_trip_details_card.html; a trip's recap once the day has happened),
@@ -95,14 +96,14 @@ the token.
 
 {% block content %}
     {# SNOW-1596: the Shared trip band, full width under the site bar, for #}
-    {# the organiser alone; a participant and the share page get none.     #}
-    {% if can_edit %}
-        {% include "trips/partials/_trip_share_band.html" with trip=trip trip_share_live=trip_share_live track_share_live=track_share_live only %}
+    {# anyone on the trip (SNOW-1733); the share page gets none.           #}
+    {% if not public_view %}
+        {% include "trips/partials/_trip_share_band.html" with trip=trip trip_share_live=trip_share_live line_share_live=line_share_live only %}
     {% endif %}
     {# SNOW-1584: less room above the title than an account page's shell. #}
     {# A recorded trip's review runs wider on a desktop (Hugo, 29 Nov     #}
-    {# 2026): the map, profile and timeline at the GPX Explorer's share   #}
-    {# page width (templates/explorer/track_share.html), the cards above  #}
+    {# 2026): the map, profile and timeline at the width the Explorer's   #}
+    {# retired share page had (max-w-5xl), the cards above                #}
     {# and below it still in the 640px column. ``md:`` is emitted after   #}
     {# the shell's own max-width, so it wins from md up.                  #}
     {% if review %}
@@ -195,13 +196,16 @@ the token.
         <script defer src="{% static 'js/overflow_menu.js' %}"></script>
         <script defer src="{% static 'js/trip_page.js' %}"></script>
     {% endif %}
-    {% if can_edit %}
+    {% if not public_view %}
         {# The native-share/clipboard helper, loaded BEFORE trip_share.js —  #}
         {# deferred scripts run in document order, so window.pwaShare exists #}
         {# by the time that module's own top level runs. i18n_strings.js is #}
-        {# public/base.html's, in <head>.                                    #}
+        {# public/base.html's, in <head>. SNOW-1733: anyone on the trip      #}
+        {# shares its line, so both load for every member.                   #}
         <script defer src="{% static 'js/share.js' %}"></script>
         <script defer src="{% static 'js/trip_share.js' %}"></script>
+    {% endif %}
+    {% if can_edit %}
         {# The meeting picker, for the edit form in the details card. Only #}
         {# the module itself: MapLibre and trip_map.js (whose frozen core  #}
         {# the picker reuses) are already loaded above, and a second        #}

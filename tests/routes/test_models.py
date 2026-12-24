@@ -15,7 +15,8 @@ Covers:
 
   RouteShare (SNOW-764) to_string / __str__, including the deleted-route
     form; Meta.ordering; RouteShareQuerySet.active() against the two ways
-    a link dies (expiry, and the owner deleting the route); is_live
+    a link dies (expiry, and the owner deleting the route), a null expiry
+    and a stopped line (SNOW-1733); is_live
     agreeing with active() row for row; the FK rules — SET_NULL on the
     route, CASCADE on the sharer.
 """
@@ -371,6 +372,21 @@ class TestRouteSkiedOnTrip:
 
 
 @pytest.mark.django_db
+class TestRouteLineIsLive:
+    """Route.line_is_live — the line's own link (SNOW-1733)."""
+
+    def test_a_token_is_live_until_stopped(self) -> None:
+        """No token is not live; a token is; line_off_at turns it off."""
+        unshared = RouteFactory.create()
+        shared = RouteFactory.create(line_token="tok")
+        stopped = RouteFactory.create(line_token="tok2", line_off_at=timezone.now())
+
+        assert unshared.line_is_live is False
+        assert shared.line_is_live is True
+        assert stopped.line_is_live is False
+
+
+@pytest.mark.django_db
 class TestRouteShareToString:
     """to_string and __str__ coverage, including the routeless form."""
 
@@ -455,9 +471,29 @@ class TestRouteShareActive:
         revoked_route.delete()
         revoked.refresh_from_db()
 
+        unexpiring = RouteShareFactory.create(expires_at=None)
+        stopped = RouteShareFactory.create(
+            route=RouteFactory.create(line_token="stopped", line_off_at=timezone.now())
+        )
+
         active_ids = set(RouteShare.objects.active().values_list("pk", flat=True))
-        for share in (live, expired, revoked):
+        for share in (live, expired, revoked, unexpiring, stopped):
             assert share.is_live == (share.pk in active_ids)
+
+    def test_a_share_with_no_expiry_is_active(self) -> None:
+        """SNOW-1733: a link live when the line link arrived never expires."""
+        share = RouteShareFactory.create(expires_at=None)
+        assert list(RouteShare.objects.active()) == [share]
+
+    def test_a_share_of_a_stopped_line_is_not_active(self) -> None:
+        """SNOW-1733: the route's Stop sharing turns its old links off too."""
+        route = RouteFactory.create(line_token="tok", line_off_at=timezone.now())
+        RouteShareFactory.create(route=route, expires_at=None)
+        assert not RouteShare.objects.active().exists()
+
+        route.line_off_at = None
+        route.save()
+        assert RouteShare.objects.active().exists()
 
 
 @pytest.mark.django_db

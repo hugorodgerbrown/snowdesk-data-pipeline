@@ -8,8 +8,8 @@ in Snowdesk" hand-off and every way it fails (SNOW-1542), the day summary,
 the breakdown's rows and the example day (SNOW-1545), the first or last
 leg trimmed and the trimmed download (SNOW-1560), the result rendered
 through partials/_review.html with no meeting point and the landing's
-scripts loaded once each (SNOW-1571), a trip's shared track, its GPX,
-its Save to Snowdesk, its dead links and its rate limits (SNOW-1572), and
+scripts loaded once each (SNOW-1571), an old shared track's link, which
+redirects to its trip's line link (SNOW-1572, SNOW-1733), and
 the header the explorer shares with the main site. The terrain walk answers None here
 (the autouse ``_no_live_terrain_origin`` fixture), as it does outside the
 terrain model's coverage.
@@ -52,15 +52,11 @@ from apps.routes.services.pending_uploads import (
     pending_upload,
 )
 from apps.trips.models import TrackShare, Trip
-from apps.trips.services.participants import join_trip
 from tests.factories import (
-    AccountFactory,
-    FieldObservationFactory,
-    LocationFactory,
     TrackShareFactory,
+    TripFactory,
     UserFactory,
 )
-from tests.trips.recordings import verbier_trip
 
 _HOST = "gpx.example.test"
 _FIXTURES = Path(__file__).resolve().parents[1] / "routes" / "fixtures"
@@ -318,14 +314,6 @@ class TestLanding:
         html = explorer.get("/").content.decode()
 
         assert 'data-domain="gpx.snowdesk.info"' in html
-
-    def test_carries_the_munter_hints(self, explorer: Client) -> None:
-        """SNOW-1649: the shared day reads Munter as the Explorer does."""
-        html = explorer.get(_track_url(_shared())).content.decode()
-
-        assert 'popovertarget="munter-day-climb"' in html
-        assert 'href="https://snowdesk.info/help/#help-topic-munter"' in html
-        _assert_hints_pair_up(html)
 
     @override_flag("map_beyond_switzerland_contours", active=True)
     def test_the_map_is_drawn_past_the_swiss_border(
@@ -2103,351 +2091,69 @@ class TestHostRootFiles:
 
 
 # ---------------------------------------------------------------------------
-# A trip's track, shared (SNOW-1572)
+# An old shared track's link (SNOW-1572, redirected by SNOW-1733)
 # ---------------------------------------------------------------------------
 
-# What the trip holds that the shared page must never show.
-_PRIVATE = (
-    "Meet by the secret car park",
-    "Bring the spare skins for Marta",
-    "Secret Car Park",
-    "pat.private@example.com",
-    "Participant Pat",
-)
 
-
-def _shared(display_name: str = "Hugo", **trip_fields: Any) -> TrackShare:
-    """Return a live share of the Verbier recording, with private details.
-
-    The trip carries a description, trip notes, a named meeting point, a
-    participant and an observation, so a test can assert none reaches the
-    page.
-    """
-    account = AccountFactory.create(
-        display_name=display_name, user__email="hugo.sharer@example.com"
-    )
-    fields: dict[str, Any] = {
-        "created_by": account.user,
-        "name": "Friday on Mont Fort",
-        "description": "Meet by the secret car park",
-        "notes": "Bring the spare skins for Marta",
-        "meeting_point": LocationFactory.create(name="Secret Car Park"),
-        **trip_fields,
-    }
-    trip = verbier_trip(**fields)
-    pat = AccountFactory.create(
-        display_name="Participant Pat", user__email="pat.private@example.com"
-    )
-    join_trip(pat.user, trip)
-    FieldObservationFactory.create(trip=trip, user=account.user)
-    return TrackShareFactory.create(trip=trip, created_by=account.user)
-
-
-def _track_url(share: TrackShare, suffix: str = "") -> str:
-    """Return the shared track's path on the explorer host."""
-    return f"/t/{share.token}/{suffix}"
+def _track_url(share: TrackShare) -> str:
+    """Return the old shared track's path on the explorer host."""
+    return f"/t/{share.token}/"
 
 
 @pytest.mark.django_db
-class TestTrackSharePage:
-    """GET /t/<token>/: the trip's line, the Explorer's way, for anyone."""
+class TestTrackShareRedirect:
+    """GET /t/<token>/: an old Share track link opens the trip's line link."""
 
-    def test_opens_signed_out_with_the_name_date_and_shared_by(
-        self, explorer: Client
+    def test_a_live_link_redirects_to_the_line_link(
+        self, explorer: Client, settings: Settings
     ) -> None:
-        """The day header names the trip, its date and the sharer."""
-        share = _shared()
+        """To {SITE_BASE_URL}/l/<line_token>/, no-store."""
+        settings.SITE_BASE_URL = "https://snowdesk.example/"
+        share = TrackShareFactory.create(trip=TripFactory.create(line_token="line-tok"))
 
         response = explorer.get(_track_url(share))
 
-        assert response.status_code == 200
-        html = response.content.decode()
-        assert _route_name(html) == "Friday on Mont Fort"
-        assert "13 March 2026" in html
-        assert 'data-testid="explorer-shared-by"' in html
-        assert "Shared by Hugo" in html
+        assert response.status_code == 302
+        assert response["Location"] == "https://snowdesk.example/l/line-tok/"
+        assert response["Cache-Control"] == "no-store"
 
-    def test_carries_the_legs_key_the_map_and_the_payload(
-        self, explorer: Client
-    ) -> None:
-        """The review, read-only: key, map, legs, timeline and Play."""
-        html = explorer.get(_track_url(_shared())).content.decode()
-
-        assert 'data-testid="explorer-day-key"' in html
-        assert 'data-testid="explorer-key-lift"' in html
-        assert 'id="explorer-payload"' in html
-        assert "data-explorer-review" in html
-        assert 'data-testid="explorer-legs"' in html
-        assert 'data-testid="explorer-timeline"' in html
-        assert 'data-action="play"' in html
-        assert 'data-action="start-again"' not in html
-        assert 'data-action="trim-legs"' not in html
-
-    @override_flag("map_beyond_switzerland_contours", active=True)
-    def test_the_map_is_drawn_past_the_swiss_border(
-        self, explorer: Client, settings: Settings
-    ) -> None:
-        """A track outside Switzerland keeps the landing's cross-border map."""
-        settings.OPENFREEMAP_STYLE_URL = "https://tiles.example/styles/liberty"
-        settings.MAP_3D_DEM_TILE_URL = "https://tiles.example/dem/{z}/{x}/{y}.webp"
-        html = explorer.get(_track_url(_shared())).content.decode()
-
-        wrapper = re.search(r"<div[^>]*data-explorer-review[^>]*>", html)
-        assert wrapper is not None
-        tag = wrapper.group(0)
-        assert "data-osm-style-url" in tag
-        assert "js/osm_clip_worker.js" in tag
-        assert "js/contour_worker.js" in tag
-        assert 'data-osm-style-url="https://tiles.example/styles/liberty"' in tag
-        assert 'data-dem-tile-url="https://tiles.example/dem/{z}/{x}/{y}.webp"' in tag
-        assert html.count("js/map_beyond_switzerland.js") == 1
-        assert html.index("js/map_beyond_switzerland.js") < html.index("js/explorer.js")
-
-    def test_shows_nothing_private(self, explorer: Client) -> None:
-        """No notes, description, observations, people or meeting point."""
-        html = explorer.get(_track_url(_shared())).content.decode()
-
-        for text in _PRIVATE:
-            assert text not in html, text
-        assert "data-meeting-point" not in html
-        assert "hugo.sharer" not in html
-        assert "Whumpf" not in html
-
-    def test_never_hands_out_the_trips_uuid(self, explorer: Client) -> None:
-        """The uuid keys the participant-only endpoints."""
-        share = _shared()
-
-        html = explorer.get(_track_url(share)).content.decode()
-        gpx = explorer.get(_track_url(share, "track.gpx")).content.decode()
-
-        assert str(share.trip.uuid) not in html
-        assert str(share.trip.uuid) not in gpx
-
-    def test_shared_by_is_left_out_without_a_display_name(
-        self, explorer: Client
-    ) -> None:
-        """No display name, no line: never the email's local part."""
-        html = explorer.get(_track_url(_shared(display_name=""))).content.decode()
-
-        assert 'data-testid="explorer-shared-by"' not in html
-        assert "Shared by" not in html
-        assert "hugo.sharer" not in html
-
-    def test_shared_by_is_left_out_without_an_account(self, explorer: Client) -> None:
-        """A user with no Account has no display name."""
-        user = UserFactory.create(email="no.account@example.com")
+    def test_a_revoked_link_is_410(self, explorer: Client) -> None:
+        """Revoked stays revoked: "This track is no longer shared."."""
         share = TrackShareFactory.create(
-            trip=verbier_trip(created_by=user), created_by=user
+            trip=TripFactory.create(line_token="line-tok"),
+            revoked_at=django_timezone.now(),
         )
-
-        html = explorer.get(_track_url(share)).content.decode()
-
-        assert "Shared by" not in html
-        assert "no.account" not in html
-
-    def test_a_revoked_link_says_it_is_no_longer_shared(self, explorer: Client) -> None:
-        """410, in the Explorer's shell, with nothing of the track."""
-        share = _shared()
-        share.revoked_at = django_timezone.now()
-        share.save()
 
         response = explorer.get(_track_url(share))
 
         assert response.status_code == 410
-        html = response.content.decode()
-        assert "This track is no longer shared." in html
-        assert 'data-testid="explorer-footer"' in html
-        assert "Friday on Mont Fort" not in html
-        assert 'id="explorer-payload"' not in html
+        assert "no longer shared" in response.content.decode()
 
-    def test_an_unknown_token_is_not_found(self, explorer: Client) -> None:
-        """404, never 410: nothing ever existed there."""
-        assert explorer.get("/t/never-minted/").status_code == 404
-
-    def test_a_deleted_trips_link_is_not_found(self, explorer: Client) -> None:
-        """The row goes with the trip, so its link is a plain 404."""
-        share = _shared()
-        token = share.token
-        share.trip.delete()
-
-        assert explorer.get(f"/t/{token}/").status_code == 404
-
-    def test_a_trip_whose_line_lost_its_times_is_no_longer_shared(
-        self, explorer: Client
-    ) -> None:
-        """An untimed Upload GPX leaves no track to show."""
-        share = _shared()
-        Trip.objects.filter(pk=share.trip.pk).update(started_at=None, timing=None)
+    def test_a_live_link_with_no_line_token_is_410(self, explorer: Client) -> None:
+        """Nothing to redirect to: answered as no longer shared."""
+        share = TrackShareFactory.create()
 
         assert explorer.get(_track_url(share)).status_code == 410
 
-    def test_previews_as_the_trips_name_and_date(self, explorer: Client) -> None:
-        """og:title and og:description, and noindex."""
-        html = explorer.get(_track_url(_shared())).content.decode()
+    def test_unknown_is_404(self, explorer: Client) -> None:
+        """No such share, or its trip was deleted."""
+        assert explorer.get("/t/nobody/").status_code == 404
 
-        assert '<meta property="og:title" content="Friday on Mont Fort">' in html
-        assert (
-            '<meta property="og:description" content="Friday on Mont Fort, '
-            '13 March 2026">'
-        ) in html
-        assert '<meta name="robots" content="noindex, nofollow">' in html
-        assert f'content="http://{_HOST}/t/' in html
+    def test_the_download_and_save_are_gone(self, explorer: Client) -> None:
+        """SNOW-1733 retired the page's Download GPX and Save."""
+        share = TrackShareFactory.create(trip=TripFactory.create(line_token="t"))
 
-    def test_the_preview_escapes_the_name_once(self, explorer: Client) -> None:
-        """&, < and ' are escaped in og:title and og:description, not twice."""
-        share = _shared(name="Tom & Jerry's <Col>")
+        assert explorer.get(f"/t/{share.token}/track.gpx").status_code == 404
+        assert explorer.post(f"/t/{share.token}/save/").status_code == 404
 
-        html = explorer.get(_track_url(share)).content.decode()
+    def test_is_rate_limited(self, explorer: Client) -> None:
+        """429 before the lookup."""
+        share = TrackShareFactory.create(trip=TripFactory.create(line_token="t"))
 
-        title = re.search(r'<meta property="og:title" content="([^"]*)">', html)
-        description = re.search(
-            r'<meta property="og:description" content="([^"]*)">', html
-        )
-        assert title is not None
-        assert description is not None
-        assert title.group(1) == "Tom &amp; Jerry&#x27;s &lt;Col&gt;"
-        assert description.group(1) == (
-            "Tom &amp; Jerry&#x27;s &lt;Col&gt;, 13 March 2026"
-        )
-        assert "&amp;amp;" not in html
-        assert "<Col>" not in html
-
-    def test_the_gone_page_is_noindex(self, explorer: Client) -> None:
-        """A turned-off link is kept out of search, and has no share card."""
-        share = _shared()
-        share.revoked_at = django_timezone.now()
-        share.save()
-
-        html = explorer.get(_track_url(share)).content.decode()
-
-        assert '<meta name="robots" content="noindex, nofollow">' in html
-        assert 'property="og:title"' not in html
-
-    def test_is_never_stored_by_a_cache(self, explorer: Client) -> None:
-        """no-store on the page, its download and a dead link."""
-        share = _shared()
-
-        assert explorer.get(_track_url(share))["Cache-Control"] == "no-store"
-        assert (
-            explorer.get(_track_url(share, "track.gpx"))["Cache-Control"] == "no-store"
-        )
-        share.revoked_at = django_timezone.now()
-        share.save()
-        assert explorer.get(_track_url(share))["Cache-Control"] == "no-store"
-
-    def test_has_download_gpx_and_save_to_snowdesk(self, explorer: Client) -> None:
-        """The two actions, under the review."""
-        share = _shared()
-
-        html = explorer.get(_track_url(share)).content.decode()
-
-        assert f'href="/t/{share.token}/track.gpx"' in html
-        assert f'action="/t/{share.token}/save/"' in html
-        assert "Download GPX" in html
-        assert "Save to Snowdesk" in html
-
-
-@pytest.mark.django_db
-class TestTrackShareGpx:
-    """GET /t/<token>/track.gpx: the trip's GPX, its times kept."""
-
-    def test_the_download_carries_times(self, explorer: Client) -> None:
-        """Every track point has its own <time>."""
-        share = _shared()
-
-        response = explorer.get(_track_url(share, "track.gpx"))
-
-        assert response.status_code == 200
-        assert response["Content-Type"] == "application/gpx+xml"
-        assert response["Content-Disposition"].startswith("attachment")
-        assert "Friday" in response["Content-Disposition"]
-        root = DefusedET.fromstring(response.content)
-        ns = {"g": "http://www.topografix.com/GPX/1/1"}
-        points = root.findall(".//g:trkpt", ns)
-        assert points
-        assert all(point.find("g:time", ns) is not None for point in points)
-
-    def test_a_revoked_link_downloads_nothing(self, explorer: Client) -> None:
-        """410, as the page."""
-        share = _shared()
-        share.revoked_at = django_timezone.now()
-        share.save()
-
-        assert explorer.get(_track_url(share, "track.gpx")).status_code == 410
-
-    def test_an_unknown_token_is_not_found(self, explorer: Client) -> None:
-        """404, as the page."""
-        assert explorer.get("/t/never-minted/track.gpx").status_code == 404
-
-
-@pytest.mark.django_db
-class TestTrackShareSave:
-    """POST /t/<token>/save/: the line, untimed, to Snowdesk's map."""
-
-    def test_stashes_an_untimed_track_and_redirects_to_the_map(
-        self, explorer: Client
-    ) -> None:
-        """The Explorer's hand-off, with the times stripped."""
-        share = _shared()
-
-        response = explorer.post(_track_url(share, "save/"))
-
-        assert response.status_code == 302
-        assert response["Location"] == "https://snowdesk.info/map/?route_upload=1"
-        upload = pending_upload(explorer.session)
-        assert upload is not None
-        assert upload.parsed.name == "Friday on Mont Fort"
-        assert upload.parsed.started_at is None
-        # SNOW-1736: only the day's lift rides travel, in metres.
-        timing = upload.parsed.timing
-        assert timing is None or set(timing) == {"lift_ranges"}
-        assert all(len(point) == 3 for point in upload.parsed.points)
-        assert str(share.trip.uuid) not in upload.source_filename
-
-    def test_nothing_is_written_to_an_account(self, explorer: Client) -> None:
-        """That takes a Save on the map."""
-        explorer.post(_track_url(_shared(), "save/"))
-
-        assert not Route.objects.exists()
-
-    def test_a_get_is_refused(self, explorer: Client) -> None:
-        """Save is a POST."""
-        assert explorer.get(_track_url(_shared(), "save/")).status_code == 405
-
-    def test_a_revoked_link_saves_nothing(self, explorer: Client) -> None:
-        """410, and nothing in the session."""
-        share = _shared()
-        share.revoked_at = django_timezone.now()
-        share.save()
-
-        response = explorer.post(_track_url(share, "save/"))
-
-        assert response.status_code == 410
-        assert PENDING_UPLOAD_SESSION_KEY not in explorer.session
-
-
-@pytest.mark.django_db
-class TestTrackShareRateLimits:
-    """Each token endpoint answers 429 once limited, before the lookup."""
-
-    @pytest.mark.parametrize(
-        ("method", "suffix"),
-        [("get", ""), ("get", "track.gpx"), ("post", "save/")],
-    )
-    def test_each_endpoint_is_rate_limited(
-        self, explorer: Client, method: str, suffix: str
-    ) -> None:
-        """The page, the download and Save each have a (token, IP) budget."""
-        share = _shared()
-
-        with (
-            patch("django_ratelimit.decorators.is_ratelimited", return_value=True),
-            patch("apps.explorer.views._shared_track") as lookup,
-        ):
-            response = getattr(explorer, method)(_track_url(share, suffix))
+        with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
+            response = explorer.get(_track_url(share))
 
         assert response.status_code == 429
-        lookup.assert_not_called()
 
     def test_the_bucket_is_the_token_and_the_ip(self) -> None:
         """One link's budget is not another's."""

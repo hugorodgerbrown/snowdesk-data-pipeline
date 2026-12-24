@@ -132,6 +132,8 @@ from apps.design_system._component_fixtures import (
     ROUTE_META_LINE_VARIANTS,
     ROUTE_PROFILE_VARIANTS,
     ROUTE_RAIL_VARIANTS,
+    ROUTE_RUNS_PANEL_VARIANTS,
+    ROUTE_RUNS_ROW_VARIANTS,
     ROUTE_TIME_LINE_VARIANTS,
     ROW_DISCLOSURE_VARIANTS,
     RUN_STRIP_VARIANTS,
@@ -549,6 +551,12 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         variants=({"caption": "14 · nav trigger", "context": {"size": 14}},),
     ),
     _icon(
+        "checklist",
+        "Choose runs — tick the runs of a day to keep (SNOW-1732)",
+        17,
+        why="the design's row-action glyph size",
+    ),
+    _icon(
         "chevron",
         "Expand in place — points down, rotated when open",
         17,
@@ -733,7 +741,15 @@ ICON_PARTIALS: tuple[IconPartial, ...] = (
         17,
         why="the design's row-action glyph size",
     ),
-    _icon("share", "Share", 17, why="the design's row-action glyph size"),
+    _icon(
+        "share", "Share, and Share trip", 17, why="the design's row-action glyph size"
+    ),
+    _icon(
+        "share_line",
+        "Share line — a track leaving as an arrow, above Share trip (SNOW-1733)",
+        17,
+        why="the design's row-action glyph size",
+    ),
     _icon(
         "skip",
         "Skip stops — the GPX Explorer's toggle beside Play",
@@ -3685,6 +3701,43 @@ COMPONENT_CATEGORIES: tuple[FoundationCategory, ...] = (
         kind="components",
         partial="includes/_route_edit_snap_chip.html",
         variants=ROUTE_EDIT_SNAP_CHIP_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="route-runs-panel",
+        label="Choose runs panel",
+        description=(
+            "Keep some runs of a recorded day (SNOW-1732), opened from the "
+            "route panel's '…' menu (Choose runs, under Edit route) in "
+            "place of the panel's header, profile and point header, as "
+            "the edit panel is. The checklist tile over the line's name, "
+            "then every climb and descent of the original day in time "
+            "order, one row each, ticked when it is kept now; under it "
+            "'2 of 8' and the ticked runs' totals, then Cancel beside the "
+            "primary 'Keep 2 runs', disabled with none ticked. Runs under "
+            "50 m of vertical and a timed day's lift rides are never "
+            "listed. Rendered once, empty and hidden, inside the route "
+            "panel and filled by static/js/route_runs.js; shown here as "
+            "the script would fill it."
+        ),
+        kind="components",
+        partial="includes/_route_runs_panel.html",
+        variants=ROUTE_RUNS_PANEL_VARIANTS,
+        panel_layout="stack",
+    ),
+    FoundationCategory(
+        slug="route-runs-row",
+        label="Choose runs row",
+        description=(
+            "One run in Choose runs (SNOW-1732): a checkbox, ↓ for a "
+            "descent or ↑ for a climb, its name and its figures — "
+            "vertical, distance and, on a timed day, its start. The row "
+            "is the checkbox's label; an unticked row fades. Cloned per "
+            "run by static/js/route_runs.js from the panel's template."
+        ),
+        kind="components",
+        partial="includes/_route_runs_row.html",
+        variants=ROUTE_RUNS_ROW_VARIANTS,
         panel_layout="stack",
     ),
     FoundationCategory(

@@ -91,6 +91,9 @@
  *   formatMetaLine(figures, strings?)        → the routes list's meta line
  *   formatTimeLine(figures, strings?)        → the Time line's value, or ''
  *                                              (SNOW-1537)
+ *   formatRecordedLine(recorded, strings?)   → a linked trip's Time line,
+ *                                              its times and who recorded
+ *                                              it, or '' (SNOW-1733)
  *   sacTimeLine(sac, strings?)               → an SAC tour's Time line,
  *                                              split round its Munter hint,
  *                                              or null (SNOW-1651)
@@ -220,6 +223,8 @@
     'time-sac-you': '%(sac)s · %(you)s at %(munter)s',
     'time-you': '%(you)s at %(munter)s',
     'munter-label': 'M%(rate)s',
+    'line-recorded': '%(times)s · Recorded by %(name)s',
+    'line-span': '%(start)s–%(finish)s',
   });
 
   /** Where the Munter hint goes in a Time line, until it is split out. */
@@ -476,6 +481,34 @@
     var estimate = formatDuration(f.estimate_s);
     if (estimate) return interpolate(t['time-planned'], { estimate: spell(estimate, t) });
     return '';
+  }
+
+  /**
+   * A recorded trip's Time line, opened from its own link (SNOW-1733):
+   * "11:16–15:50 · 4h34m · Recorded by Hugo". The server formats every
+   * part (apps/trips/services/line_links.py `_recorded`); this joins what
+   * it sent, leaving out a part it left empty, and '' when it sent none.
+   *
+   * @param {?{start?: string, finish?: string, duration?: string,
+   *   by?: string}} recorded The feature's `recorded`.
+   * @param {Object<string, string>} [strings] Templates keyed as
+   *   `DEFAULT_TIME_LINE`.
+   * @returns {string}
+   */
+  function formatRecordedLine(recorded, strings) {
+    if (!recorded || typeof recorded !== 'object') return '';
+    var t = { ...DEFAULT_TIME_LINE, ...(strings || {}) };
+    var start = recorded.start ? String(recorded.start) : '';
+    var finish = recorded.finish ? String(recorded.finish) : '';
+    var parts = [];
+    if (start && finish) parts.push(interpolate(t['line-span'], { start: start, finish: finish }));
+    else if (start) parts.push(start);
+    if (recorded.duration) parts.push(String(recorded.duration));
+    var times = parts.join(' · ');
+    var name = recorded.by ? String(recorded.by) : '';
+    if (!name) return times;
+    if (!times) return '';
+    return interpolate(t['line-recorded'], { times: times, name: name });
   }
 
   /**
@@ -929,6 +962,7 @@
     formatDuration: formatDuration,
     formatMetaLine: formatMetaLine,
     formatTimeLine: formatTimeLine,
+    formatRecordedLine: formatRecordedLine,
     sacTimeLine: sacTimeLine,
     munterRate: munterRate,
     eyebrow: eyebrow,

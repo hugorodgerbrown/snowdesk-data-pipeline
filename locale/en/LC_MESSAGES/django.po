@@ -7583,20 +7583,6 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Nothing is published, but you can hand one route to someone else. The Share "
-"control on a route&apos;s row gives you a link to send them; whoever opens "
-"it sees that route drawn on their map with a Save button. They can open the "
-"link before they have signed in, and it will still be waiting once they have."
-msgstr ""
-
-msgid ""
-"Saving takes a copy. Their copy is theirs to rename or remove and yours is "
-"untouched, so the two never affect each other afterwards. The link keeps "
-"working for anyone you send it to for a few weeks, and it stops working "
-"straight away if you remove the route it points at."
-msgstr ""
-
-msgid ""
 "Uploading needs a connection, as do renaming and removing &mdash; those "
 "actions are not queued for later the way a field observation is. There is a "
 "limit on the size of a single file and on how many routes one account can "
@@ -12143,3 +12129,86 @@ msgid_plural ""
 "Importing %(n)s trips. They appear in Your trips in a minute or two."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Save a copy"
+msgstr ""
+
+msgid "Sign in to save a copy"
+msgstr ""
+
+msgid ""
+"Tap a trip in Saved &rsaquo; Trips, or its line on the map, and its panel "
+"opens on the map. Add observation places a pin on the trip&apos;s line and "
+"files what you saw against the trip; anyone on the trip can add one. Trip "
+"notes, for how the day went, and Upload GPX, to swap the planned line for "
+"the track you recorded, are the organiser&apos;s. Trip notes are saved with "
+"Save, like any other change; nothing closes a trip, so you can add notes, "
+"observations or a GPX on any day, before or after it. The panel&apos;s "
+"&hellip; menu has Zoom to route, Zoom to point while a point is placed, Open "
+"the trip, Plan a trip, Share line, Share trip, Edit route and Choose runs. "
+"Plan a trip works from any route or trip and copies the line without its "
+"times, so you can go again."
+msgstr ""
+
+msgid ""
+"Nothing is published, but you can send a line to someone else. Share line, "
+"on a line&apos;s panel, its row or its trip, sends its link: each line has "
+"one, and it never changes. Whoever opens it sees the line on the map with "
+"Save a copy, signed in or not. A trip&apos;s line also shows its date and, "
+"once recorded, its times and who recorded it, never its notes or people. "
+"Anyone on a trip can share its line."
+msgstr ""
+
+msgid ""
+"Saving takes a copy. Their copy is theirs to rename or remove and yours is "
+"untouched, so the two never affect each other afterwards. The link works "
+"until you choose Stop sharing, or delete the line; sharing again turns the "
+"same link back on."
+msgstr ""
+
+msgid ""
+"Snowdesk &middot; snowdesk.info &middot; Effective 24 December 2026 &middot; "
+"Version 1.9"
+msgstr ""
+
+msgid "2i. Shared lines"
+msgstr ""
+
+#, python-format
+msgid "Share the line of %(name)s"
+msgstr ""
+
+msgid "Share line"
+msgstr ""
+
+#, python-format
+msgid "Planned trip · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "Trip · %(date)s"
+msgstr ""
+
+#, python-format
+msgid "%(minutes)sm"
+msgstr ""
+
+msgid "Share trip"
+msgstr ""
+
+msgid "Shared line"
+msgstr ""
+
+msgid "Stop sharing the line"
+msgstr ""
+
+msgid "Line no longer shared."
+msgstr ""
+
+#, python-format
+msgid "%(start)s–%(finish)s"
+msgstr ""
+
+#, python-format
+msgid "%(times)s · Recorded by %(name)s"
+msgstr ""

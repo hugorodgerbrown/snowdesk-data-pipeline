@@ -44,15 +44,11 @@ plus the sharing pair (SNOW-821), neither of which is a fragment:
 - ``trip_share_create`` (POST) — mints (or rotates) the trip's ONE link and
   answers JSON with its absolute URL, for the native share sheet. NOT
   ``@require_htmx``: its body goes to ``navigator.share``, not into the page.
-- ``trip_track_share_create`` (POST, SNOW-1572) — Share track: a recorded
-  trip's line on the GPX Explorer, a ``TrackShare`` row of its own,
-  answered as JSON with the Explorer's absolute URL. The page it opens is
-  the Explorer's (``apps.explorer.views.track_share``).
-- ``trip_share_revoke`` / ``trip_track_share_revoke`` (POST, SNOW-1596) —
-  the Shared trip band's two Stop sharing controls. SNOW-1584 removed
-  both; they are back, answering ``{"revoked": true}`` to a plain
-  ``fetch()``. The trip's link nulls its token, the track's stamps
-  ``revoked_at`` so its old link answers 410.
+- ``trip_share_revoke`` (POST, SNOW-1596) — the Shared trip band's Stop
+  sharing for the trip's link, answering ``{"revoked": true}`` to a plain
+  ``fetch()``. SNOW-1733 retired Share track and its revoke
+  (``trip_track_share_create`` / ``_revoke``): a trip's line has its own
+  link now, shared by anyone on the trip (``apps.trips.line_link_views``).
 - ``trip_share_page`` (GET/HEAD) — ``/trips/s/<token>/``, the public page a
   recipient opens. The one endpoint here an anonymous stranger can reach, so
   it is rate-limited on the (token, IP) key ``apps.routes.views`` established
@@ -103,7 +99,7 @@ from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.formats import date_format, number_format
+from django.utils.formats import number_format
 from django.utils.http import urlencode
 from django.utils.translation import gettext
 from django.views.decorators.http import (
@@ -117,7 +113,6 @@ from apps.accounts.identity import attest_principal
 from apps.core.coordinates import parse_coordinates
 from apps.core.decorators import require_htmx
 from apps.core.durations import split_hours_minutes
-from apps.core.explorer_urls import EXPLORER_URLCONF, explorer_url
 from apps.core.http import client_ip
 from apps.ingest.public import convert_to_3wa
 from apps.locations.services.what3words import fill_what3words, what3words_map_url
@@ -134,6 +129,7 @@ from apps.trips.forms import TripForm
 from apps.trips.models import Trip
 from apps.trips.services import meeting_place
 from apps.trips.services.example import example_trip
+from apps.trips.services.line_links import trip_eyebrow
 from apps.trips.services.pace import own_pace
 from apps.trips.services.participants import (
     OrganiserCannotLeave,
@@ -149,12 +145,11 @@ from apps.trips.services.shares import (
     mint_trip_share,
     revoke_trip_share,
 )
-from apps.trips.services.tours import edit_tour, restore_tour
-from apps.trips.services.track_shares import (
-    TrackShareRefused,
-    live_share_for,
-    mint_track_share,
-    revoke_track_share,
+from apps.trips.services.tours import (
+    edit_tour,
+    editable_line_q,
+    restore_tour,
+    tour_runs,
 )
 from apps.trips.services.trip_naming import PlaceNames, plan_again_name
 from apps.trips.services.trip_weather import (
@@ -204,11 +199,11 @@ def _share_url_templates() -> dict[str, str]:
     by ``apps.trips.urls``, so reversing at import time would ask the
     URLconf to resolve itself while it is still being built.
 
-    SNOW-1572 adds the track's, Share track, beside the trip's own;
-    SNOW-1596 adds the Shared trip band's two Stop sharing endpoints.
+    SNOW-1596 adds the Shared trip band's Stop sharing. SNOW-1733 replaced
+    Share track's two with the line's (``line_share_templates``).
 
     Returns:
-        A dict of the four templated paths, ready for the page's context.
+        A dict of the two templated paths, ready for the page's context.
 
     """
     dummy = str(_DUMMY_UUID)
@@ -219,9 +214,28 @@ def _share_url_templates() -> dict[str, str]:
 
     return {
         "share_url_template": templated("trips:share_create"),
-        "track_share_url_template": templated("trips:track_share_create"),
         "share_revoke_url_template": templated("trips:share_revoke"),
-        "track_share_revoke_url_template": templated("trips:track_share_revoke"),
+    }
+
+
+def _line_share_templates() -> dict[str, str]:
+    """Return Share line's and its Stop sharing's URLs, ``__UUID__``-templated.
+
+    SNOW-1733: for anyone on the trip, not only its organiser, so the trip
+    page carries these for every member (``_line_share_context``).
+
+    Returns:
+        ``line_share_url_template`` and ``line_stop_url_template``.
+
+    """
+    dummy = str(_DUMMY_UUID)
+    return {
+        "line_share_url_template": reverse(
+            "lines:trip_share", args=[_DUMMY_UUID]
+        ).replace(dummy, "__UUID__"),
+        "line_stop_url_template": reverse(
+            "lines:trip_stop", args=[_DUMMY_UUID]
+        ).replace(dummy, "__UUID__"),
     }
 
 
@@ -567,11 +581,9 @@ def _saved_route_url(trip: Trip, viewer: Any) -> str:
 def _trip_eyebrow(trip: Trip) -> str:
     """Return a trip's kind line, "Planned trip · Sat 5 Dec" or "Trip · …".
 
-    A trip is a day (docs/decisions/a-trip-is-a-day-a-route-is-a-line.md),
-    so the line names the day for every trip, recorded or not (SNOW-1568).
-    SNOW-1584 says which side of it the trip is on: "Planned trip" until it
-    has happened (``Trip.has_happened``), then "Trip". The trip page and
-    the Saved panel's rows both read it.
+    ``apps.trips.services.line_links.trip_eyebrow``'s, which a line link's
+    sheet reads too (SNOW-1733): the trip page and the Saved rows read it
+    here.
 
     Args:
         trip: The trip.
@@ -580,10 +592,7 @@ def _trip_eyebrow(trip: Trip) -> str:
         The translated line, the day in the reader's locale.
 
     """
-    day = date_format(trip.date, "D j M")
-    if not trip.has_happened:
-        return gettext("Planned trip · %(date)s") % {"date": day}
-    return gettext("Trip · %(date)s") % {"date": day}
+    return trip_eyebrow(trip)
 
 
 def _spell(seconds: float | None) -> str:
@@ -685,7 +694,27 @@ def _tour_urls(trip: Trip, viewer: Any) -> dict[str, str]:
         urls["share"] = reverse("trips:share_create", args=[uuid])
         urls["edit"] = reverse("trips:edit_route", args=[uuid])
         urls["restore"] = reverse("trips:restore_route", args=[uuid])
+        if trip.gpx_element:
+            # SNOW-1732: a recording's line offers Choose runs.
+            urls["runs"] = reverse("trips:runs", args=[uuid])
     return urls
+
+
+def _line_editable(trip: Trip) -> bool:
+    """Return whether a trip's line takes Edit route (SNOW-1562, SNOW-1732).
+
+    A tour, and a plan holding an untimed upload: its line came from a
+    file, so it is a recording though nothing made it a trip
+    (``apps.trips.services.tours.editable_line_q``, the write's own gate).
+
+    Args:
+        trip: The trip.
+
+    Returns:
+        True when the organiser may edit its line.
+
+    """
+    return bool(trip.has_happened or trip.gpx_element)
 
 
 def _tour_properties(trip: Trip, render: dict[str, Any]) -> dict[str, Any]:
@@ -748,9 +777,34 @@ def _trip_notes_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
         properties["observations"] = trip_observation_rows(trip)
     urls = _notes_urls(trip, viewer)
     if urls:
-        tour_urls = _tour_urls(trip, viewer) if trip.has_happened else {}
+        tour_urls = _tour_urls(trip, viewer) if _line_editable(trip) else {}
         properties["urls"] = {**tour_urls, **urls}
     return properties
+
+
+def _line_share_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
+    """Return what Share line adds to a trip's route Feature (SNOW-1733).
+
+    For anyone on the trip, addressing it by uuid: the line's Share and
+    Stop sharing endpoints, and ``line_shared``, whether its link is live,
+    which shows Stop sharing on the map's sheet. A link-holder's Feature
+    carries none: every endpoint here is uuid-addressed.
+
+    Args:
+        trip: The trip.
+        viewer: The participant asking by uuid, or None for a link-holder.
+
+    Returns:
+        The properties, perhaps none.
+
+    """
+    if viewer is None:
+        return {}
+    return {
+        "line_share_url": reverse("lines:trip_share", args=[trip.uuid]),
+        "line_stop_url": reverse("lines:trip_stop", args=[trip.uuid]),
+        "line_shared": trip.line_is_live,
+    }
 
 
 def _trip_route_collection(
@@ -833,17 +887,24 @@ def _trip_route_collection(
                     **(
                         _tour_properties(trip, render)
                         if trip.has_happened
-                        else {"trip_label": _trip_eyebrow(trip)}
+                        else {
+                            "trip_label": _trip_eyebrow(trip),
+                            # SNOW-1732: an untimed upload's plan edits too.
+                            "edited": trip.original is not None,
+                        }
                     ),
                     **(
                         {"urls": _tour_urls(trip, viewer)}
-                        if trip.has_happened and viewer is not None
+                        if _line_editable(trip) and viewer is not None
                         else {}
                     ),
                     # SNOW-1563: the trip's uuid, notes and observations
                     # for everyone on it; the organiser's Trip notes
                     # endpoints on any trip of theirs.
                     **_trip_notes_properties(trip, viewer),
+                    # SNOW-1733: Share line and Stop sharing, for anyone on
+                    # the trip, and whether its link is live.
+                    **_line_share_properties(trip, viewer),
                     # SNOW-1568: "The route", for its owner alone; and
                     # (SNOW-1579) its uuid, which the map selects.
                     **(
@@ -1203,9 +1264,7 @@ def _trip_context(trip: Trip, request: HttpRequest) -> dict[str, Any]:
             if is_organiser
             else {
                 "share_url_template": "",
-                "track_share_url_template": "",
                 "share_revoke_url_template": "",
-                "track_share_revoke_url_template": "",
             }
         ),
     }
@@ -1439,36 +1498,40 @@ def _trip_page_context(
             add_to_offers(viewer, [trip]).get(trip.pk, []) if can_edit else []
         ),
         **review,
-        **_track_share_context(trip, can_edit),
+        **_line_share_context(trip, context["is_organiser"], public_view),
     }
 
 
-def _track_share_context(trip: Trip, is_organiser: bool) -> dict[str, Any]:
-    """Return the trip page's Share track offer and its Shared trip band.
+def _line_share_context(
+    trip: Trip, is_organiser: bool, public_view: bool
+) -> dict[str, Any]:
+    """Return the trip page's Share line offer and its Shared trip band.
 
-    The organiser's recorded trip (``started_at`` set, SNOW-1568's test),
-    where the GPX Explorer is served, carries Share track in its "…" menu
-    beside Share trip (SNOW-1572).
-
-    SNOW-1596: ``trip_share_live`` and ``track_share_live`` show the
-    Shared trip band's two rows (``_trip_share_band.html``), each while
-    its link is live. Both are False for anyone but the organiser, and the
-    track's lookup is only made where Share track is offered, so a plan
-    or a participant costs no query.
+    SNOW-1733: anyone on the trip shares its line and stops sharing it, so
+    the "…" menu's Share line and the band's "Shared line" row are every
+    member's; "Shared trip" stays the organiser's. The share page
+    (``public_view``) gets none of it: a link holder is not on the trip.
 
     Args:
         trip: The trip.
         is_organiser: Whether the reader organised it.
+        public_view: The share page, not the trip's own.
 
     Returns:
-        ``offer_track_share``, ``trip_share_live`` and ``track_share_live``.
+        ``offer_line_share``, ``line_share_live``, ``trip_share_live`` and
+        the two line URL templates ("" on the share page).
 
     """
-    offer = is_organiser and trip.started_at is not None and bool(explorer_url())
+    member = not public_view
     return {
-        "offer_track_share": offer,
-        "trip_share_live": is_organiser and trip.share_is_live,
-        "track_share_live": offer and live_share_for(trip) is not None,
+        "offer_line_share": member,
+        "line_share_live": member and trip.line_is_live,
+        "trip_share_live": member and is_organiser and trip.share_is_live,
+        **(
+            _line_share_templates()
+            if member
+            else {"line_share_url_template": "", "line_stop_url_template": ""}
+        ),
     }
 
 
@@ -1850,7 +1913,7 @@ def trip_share_create(request: HttpRequest, uuid: UUID) -> JsonResponse:
 
     Returns JSON rather than a partial because the caller does not render
     it: ``static/js/share.js`` hands the URL straight to the native share
-    sheet (or the clipboard). The same shape ``routes:share_create``
+    sheet (or the clipboard). The same shape ``lines:trip_share``
     returns, so one JS helper serves both.
 
     NOT ``@require_htmx``. Its response is a string handed to
@@ -1931,100 +1994,6 @@ def trip_share_revoke(request: HttpRequest, uuid: UUID) -> JsonResponse:
         revoke_trip_share(request.user, uuid)
     except Trip.DoesNotExist:
         return JsonResponse({"error": "not_found"}, status=404)
-
-    return JsonResponse({"revoked": True})
-
-
-@require_POST
-@ratelimit(key="user", rate=_SHARE_WRITE_RATE, block=False)
-def trip_track_share_create(request: HttpRequest, uuid: UUID) -> JsonResponse:
-    """Share a recorded trip's track on the GPX Explorer (SNOW-1572).
-
-    Response (200)::
-
-        {"url": "https://gpx.snowdesk.info/t/<token>/"}
-
-    The shape ``trip_share_create`` answers, so ``window.pwaShare`` hands
-    it to the share sheet the same way. Idempotent while a track share is
-    live (``mint_track_share``): the same link comes back. JSON to a plain
-    ``fetch()``, not a fragment, for the reason its sibling gives.
-
-    Errors:
-        403 — anonymous request.
-        404 — the uuid is not a trip this user organised, or the GPX
-              Explorer is not served here.
-        409 — the trip has no recorded track.
-        429 — rate limit exceeded.
-        500 — a unique token could not be minted (implausible).
-
-    Args:
-        request: The incoming POST request.
-        uuid: The Trip's uuid, from the URL.
-
-    Returns:
-        A JsonResponse carrying the Explorer's absolute URL.
-
-    """
-    if not request.user.is_authenticated:
-        return JsonResponse({"error": "authentication_required"}, status=403)
-
-    if getattr(request, "limited", False):
-        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
-
-    if not explorer_url():
-        return JsonResponse({"error": "not_found"}, status=404)
-
-    try:
-        share = mint_track_share(request.user, uuid)
-    except Trip.DoesNotExist:
-        return JsonResponse({"error": "not_found"}, status=404)
-    except TrackShareRefused:
-        return JsonResponse({"error": "not_recorded"}, status=409)
-    except TripShareTokenCollision:
-        logger.error(
-            "trip_track_share_create: token collision, user=%s", request.user.pk
-        )
-        return JsonResponse({"error": "token_collision"}, status=500)
-
-    path = reverse("track_share", urlconf=EXPLORER_URLCONF, args=[share.token])
-    return JsonResponse({"url": explorer_url(path)})
-
-
-@require_POST
-@ratelimit(key="user", rate=_SHARE_WRITE_RATE, block=False)
-def trip_track_share_revoke(request: HttpRequest, uuid: UUID) -> JsonResponse:
-    """Stop sharing a recorded trip's track (SNOW-1596).
-
-    The Shared track row's Stop sharing. Answers ``{"revoked": true}``.
-    The trip's own link is left alone; the track's old link then answers
-    410, "This track is no longer shared." Idempotent.
-
-    Errors:
-        403 — anonymous request.
-        404 — the uuid is not a trip this user organised.
-        409 — the trip has no recorded track.
-        429 — rate limit exceeded.
-
-    Args:
-        request: The incoming POST request.
-        uuid: The Trip's uuid, from the URL.
-
-    Returns:
-        A JsonResponse confirming the revoke.
-
-    """
-    if not request.user.is_authenticated:
-        return JsonResponse({"error": "authentication_required"}, status=403)
-
-    if getattr(request, "limited", False):
-        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
-
-    try:
-        revoke_track_share(request.user, uuid)
-    except Trip.DoesNotExist:
-        return JsonResponse({"error": "not_found"}, status=404)
-    except TrackShareRefused:
-        return JsonResponse({"error": "not_recorded"}, status=409)
 
     return JsonResponse({"revoked": True})
 
@@ -2919,6 +2888,9 @@ def trip_list(request: HttpRequest) -> HttpResponse:
     )
     upcoming = list(trips.upcoming(today))
     past = list(trips.past(today))
+    for trip in upcoming + past:
+        # SNOW-1733: whether the card's Share menu offers Share trip too.
+        trip.viewer_organises = trip.created_by_id == request.user.pk  # type: ignore[attr-defined]
     _attach_meeting_addresses(request, upcoming)
     # SNOW-1652: the Earlier rows lead with the day, its figures and place.
     _dress_rows(request.user, past, today, with_offers=False)
@@ -2932,6 +2904,7 @@ def trip_list(request: HttpRequest) -> HttpResponse:
             "created_trip": _created_trip(request, upcoming + past),
             "importing": _importing_count(request),
             **_share_url_templates(),
+            **_line_share_templates(),
         },
     )
 
@@ -2987,6 +2960,8 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
         "has_happened",
         # SNOW-1568: a recorded line, which decides Share track and Add to.
         "started_at",
+        # SNOW-1732: a line from a file, which offers Choose runs.
+        "gpx_element",
         *_PANEL_ROW_FIELDS,
     )
     trips = with_from_suunto(Trip.objects.for_user(request.user).only(*fields))
@@ -3006,7 +2981,8 @@ def trip_panel_list(request: HttpRequest) -> HttpResponse:
 
 # SNOW-1652: what ``_dress_rows`` reads, beyond the row's own fields: the
 # figures (distance, ``climb`` and its render, the duration), the place
-# (bounds, regions) and Add to's refusal (notes, share link).
+# (bounds, regions) and Add to's refusal (notes, share link, and since
+# SNOW-1733 a shared line, whose state the row's menu reads too).
 _PANEL_ROW_FIELDS = (
     "points",
     "breaks",
@@ -3020,6 +2996,8 @@ _PANEL_ROW_FIELDS = (
     "crossed_regions",
     "notes",
     "share_token",
+    "line_token",
+    "line_off_at",
 )
 
 
@@ -3094,10 +3072,10 @@ def _participant_tour(request: HttpRequest, uuid: UUID) -> Trip | None:
         The tour, or None.
 
     """
+    # SNOW-1732: a plan holding an untimed upload is read as a tour is.
     return (
         Trip.objects.for_user(request.user)  # type: ignore[arg-type]
-        .happened()
-        .filter(uuid=uuid)
+        .filter(editable_line_q(), uuid=uuid)
         .first()
     )
 
@@ -3182,7 +3160,13 @@ def _tour_edited_response(request: HttpRequest, result: EditResult) -> JsonRespo
         tour, reverse("trips:detail", args=[tour.uuid]), request.user
     )
     feature = collection["features"][0]
-    return JsonResponse({**feature, "previous_kept": result.previous_kept})
+    # SNOW-1732: a plan's line (an untimed upload) carries no trip_kind, so
+    # the answer says it is the trip's line: the map replaces the trip's
+    # feature, never a saved route that shares its uuid.
+    properties = {**feature["properties"], "trip_line": True}
+    return JsonResponse(
+        {**feature, "properties": properties, "previous_kept": result.previous_kept}
+    )
 
 
 def _tour_write_refusal(request: HttpRequest, uuid: UUID) -> JsonResponse:
@@ -3283,6 +3267,38 @@ def trip_restore_route(request: HttpRequest, uuid: UUID) -> JsonResponse:
         logger.info("Tour restore rejected: user=%s %s", request.user.pk, exc)
         return JsonResponse({"error": _TOUR_EDIT_REJECTED_MESSAGE}, status=400)
     return _tour_edited_response(request, result)
+
+
+@require_GET
+def trip_runs(request: HttpRequest, uuid: UUID) -> JsonResponse:
+    """Return the runs Choose runs lists for one of the organiser's trips.
+
+    ``routes:runs``'s twin (SNOW-1732), for a trip whose line is a
+    recording: an uploaded file or a Suunto workout. Choosing posts the
+    windows to ``trips:edit_route``. Not ``@require_htmx``: the chooser's
+    ``fetch`` reads it.
+
+    Errors:
+        403 — anonymous, or a participant who is not the organiser.
+        404 — not a recorded trip this user is on.
+
+    Args:
+        request: The incoming GET request.
+        uuid: The trip's uuid.
+
+    Returns:
+        ``{"ready", "timed", "runs"}``.
+
+    """
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "authentication_required"}, status=403)
+    try:
+        answer = tour_runs(request.user, uuid)
+    except Trip.DoesNotExist:
+        return _tour_write_refusal(request, uuid)
+    response = JsonResponse(answer)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 # ---------------------------------------------------------------------------

@@ -196,6 +196,8 @@ Context expected:
         </button>
     </div>
 </template>
+{% trans "Edit route" as edit_route_label %}
+{% trans "Choose runs" as choose_runs_label %}
 <template id="route-confirmation-template">
     {# `min-h-0 flex-1 overflow-y-auto` — the sheet is scroll_body=True, so #}
     {# every body rendered into it owns its own scroll region rather than   #}
@@ -214,6 +216,22 @@ Context expected:
         {# the file held more than one track. Hidden otherwise.               #}
         <p data-route-confirmation-notice data-testid="route-confirmation-notice" hidden class="text-sm text-text-2">
         </p>
+        {# SNOW-1732: the route's two edits. routes.js writes the new      #}
+        {# route's uuid on each and shows them; a press opens the route's #}
+        {# sheet with the tool, or the map arrival that does.            #}
+        <div
+            data-route-confirmation-tools
+            data-testid="route-confirmation-tools"
+            hidden
+            class="grid w-full max-w-xs gap-2"
+        >
+            <div data-open-tool="edit" data-open-route="" class="grid">
+                {% include "includes/_button.html" with label=edit_route_label button_type="button" variant="secondary" size="compact" full_width=True only %}
+            </div>
+            <div data-open-tool="runs" data-open-route="" class="grid">
+                {% include "includes/_button.html" with label=choose_runs_label button_type="button" variant="secondary" size="compact" full_width=True only %}
+            </div>
+        </div>
         <button
             type="button"
             data-action="dismiss"

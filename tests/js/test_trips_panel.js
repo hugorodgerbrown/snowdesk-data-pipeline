@@ -95,7 +95,7 @@ document.body.innerHTML = `
       <div data-trips-rows
            data-trips-url="${LIST_URL}"
            data-trips-share-url-template="/trips/${ZERO}/share/"
-           data-trips-track-share-url-template="/trips/${ZERO}/track-share/"
+           data-trips-line-share-url-template="/l/trip/${ZERO}/share/"
            data-trips-rename-url-template="/trips/partials/${ZERO}/rename/">
         <p>Loading your trips…</p>
       </div>
@@ -181,7 +181,7 @@ describe("an organiser's Share", () => {
     await settle();
 
     expect(createShare).toHaveBeenCalledWith(`/trips/${UUID}/share/`, 'tok');
-    expect(shareOrCopy).toHaveBeenCalledWith('https://x.test/t/abc');
+    expect(shareOrCopy).toHaveBeenCalledWith('https://x.test/t/abc', undefined);
   });
 
   it('says so when the link was copied instead', async () => {
@@ -216,24 +216,24 @@ describe("an organiser's Share", () => {
   });
 });
 
-describe("a recorded trip's Share track (SNOW-1572)", () => {
-  /** A recorded trip's two share items, as the row menu renders them. */
+describe("a row's Share line (SNOW-1733)", () => {
+  /** A row's two share items, as the organiser's row menu renders them. */
   const ITEMS = `
-    <button data-trip-panel-share="${UUID}">Share trip</button>
-    <button data-trip-panel-track-share="${UUID}">Share track</button>`;
+    <button data-trip-panel-line-share="${UUID}" data-share-title="Pigne">Share line</button>
+    <button data-trip-panel-share="${UUID}">Share trip</button>`;
 
-  it("mints the track's link at the row's uuid and hands it to the sheet", async () => {
-    const createShare = vi.fn(() => Promise.resolve('https://gpx.test/t/abc/'));
+  it("asks for the line's link at the row's uuid and shares it titled", async () => {
+    const createShare = vi.fn(() => Promise.resolve('https://x.test/l/abc/'));
     const shareOrCopy = vi.fn(() => Promise.resolve('shared'));
     window.pwaShare = { createShare, shareOrCopy };
     window.pwaTripsSheet.open();
     rows().innerHTML = ITEMS;
 
-    rows().querySelector('[data-trip-panel-track-share]').click();
+    rows().querySelector('[data-trip-panel-line-share]').click();
     await settle();
 
-    expect(createShare).toHaveBeenCalledWith(`/trips/${UUID}/track-share/`, 'tok');
-    expect(shareOrCopy).toHaveBeenCalledWith('https://gpx.test/t/abc/');
+    expect(createShare).toHaveBeenCalledWith(`/l/trip/${UUID}/share/`, 'tok');
+    expect(shareOrCopy).toHaveBeenCalledWith('https://x.test/l/abc/', 'Pigne');
   });
 
   it("leaves Share trip on the trip's own link", async () => {
@@ -249,15 +249,15 @@ describe("a recorded trip's Share track (SNOW-1572)", () => {
     expect(createShare).toHaveBeenCalledWith(`/trips/${UUID}/share/`, 'tok');
   });
 
-  it('says so when the track link was copied, or could not be made', async () => {
+  it('says so when the line link was copied, or could not be made', async () => {
     const toast = vi.spyOn(window.MapSheet, 'toast');
     window.pwaShare = {
-      createShare: () => Promise.resolve('https://gpx.test/t/abc/'),
+      createShare: () => Promise.resolve('https://x.test/l/abc/'),
       shareOrCopy: () => Promise.resolve('copied'),
     };
     window.pwaTripsSheet.open();
     rows().innerHTML = ITEMS;
-    rows().querySelector('[data-trip-panel-track-share]').click();
+    rows().querySelector('[data-trip-panel-line-share]').click();
     await settle();
     expect(toast).toHaveBeenCalledWith('Link copied.');
 
@@ -265,7 +265,7 @@ describe("a recorded trip's Share track (SNOW-1572)", () => {
       createShare: () => Promise.reject(new Error('offline')),
       shareOrCopy: vi.fn(),
     };
-    rows().querySelector('[data-trip-panel-track-share]').click();
+    rows().querySelector('[data-trip-panel-line-share]').click();
     await settle();
     expect(toast).toHaveBeenCalledWith("That couldn't be shared. Try again.");
   });

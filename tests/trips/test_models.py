@@ -24,6 +24,9 @@ apps.trips.models.Trip:
     share_is_live keep it live past its share_expires_at, and the partial
     unique constraint refuses a second one.
 
+  line_is_live (SNOW-1733): no token is not live, a token is, and Stop
+    sharing (line_off_at) turns it off; tokens are unique.
+
 apps.trips.models.TripParticipant:
   to_string();
   the (trip, user) uniqueness constraint;
@@ -249,6 +252,28 @@ class TestShareIsLive:
 
 
 @freeze_time("2026-01-10T09:00:00+00:00")
+@pytest.mark.django_db
+class TestLineIsLive:
+    """Trip.line_is_live — the line's own link (SNOW-1733)."""
+
+    def test_no_token_is_not_live(self) -> None:
+        """Never shared, no link."""
+        assert TripFactory.create().line_is_live is False
+
+    def test_a_token_is_live_until_stopped(self) -> None:
+        """Minted is live; line_off_at turns it off."""
+        trip = TripFactory.create(line_token="tok")
+        assert trip.line_is_live is True
+        trip.line_off_at = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
+        assert trip.line_is_live is False
+
+    def test_tokens_are_unique(self) -> None:
+        """Two trips never hold one link."""
+        TripFactory.create(line_token="same")
+        with pytest.raises(IntegrityError):
+            TripFactory.create(line_token="same")
+
+
 @pytest.mark.django_db
 class TestExampleTrip:
     """The sample shared trip the homepage opens (SNOW-1604)."""

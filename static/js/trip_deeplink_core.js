@@ -49,17 +49,35 @@
  * an instruction about that arrival and nothing else. map.js opens the
  * trip's panel and starts its Add observation.
  *
+ * ## `&tool=edit|runs` (SNOW-1732)
+ *
+ * Edit route and Choose runs on the trip page, a Saved row or an upload
+ * card link to `/map/?trip=<uuid>&tool=runs` (or `?route=<uuid>&tool=…`).
+ * `read` reports it as `tool` on a `trip` link, `readTool` names it for a
+ * `?route=` arrival, and `strip` / `stripRoute` remove it with the line's
+ * parameter. map.js opens the line's panel and then the tool.
+ *
+ * ## `?line=<token>` (SNOW-1733)
+ *
+ * A line's own link, `/l/<token>/`, sends everyone but its owner (or, for
+ * a trip, its organiser) to `/map/?line=<token>`. It is a third of `PARAMS`
+ * (kind `'line'`), answered from `lines:geojson` through the same path a
+ * `trip_share` arrival takes, and stripped with the others. It never
+ * observes and opens no tool: the reader is not on the line.
+ *
  * ## Exports (frozen `self.pwaTripDeepLinkCore`)
  *
- *   PARAMS                        — the two parameter names, in read order
+ *   PARAMS                        — the three parameter names, in read order
  *   ROUTE_PARAM                   — `'route'` (SNOW-1568)
  *   OBSERVE_PARAM                 — `'observe'` (SNOW-1570)
- *   read(search)                  → {param, kind, value, observe} or null
+ *   TOOL_PARAM                    — `'tool'` (SNOW-1732)
+ *   read(search)                  → {param, kind, value, observe, tool} or null
  *   endpointFor(link, templates)  → the geojson URL, or null
  *   strip(search)                 → the query string with both, and
  *                                   `observe`, removed
  *   readRoute(search)             → the `?route=` uuid, or null
  *   stripRoute(search)            → the query string without it
+ *   readTool(search)              → `'edit'`, `'runs'` or null
  *
  * Every function here is pure, so it is unit-tested directly
  * (tests/js/test_trip_deeplink_core.js) with no browser and no map.
@@ -86,6 +104,9 @@
   var PARAMS = Object.freeze([
     Object.freeze({ param: 'trip', kind: 'uuid' }),
     Object.freeze({ param: 'trip_share', kind: 'token' }),
+    // SNOW-1733: a line's one permanent link, followed by anyone it does
+    // not belong to. Last: its owner is sent `?route=` or `?trip=` instead.
+    Object.freeze({ param: 'line', kind: 'line' }),
   ]);
 
   /**
@@ -94,21 +115,46 @@
    *
    * @type {Object<string, string>}
    */
-  var PLACEHOLDER = Object.freeze({ uuid: '__UUID__', token: '__TOKEN__' });
+  var PLACEHOLDER = Object.freeze({
+    uuid: '__UUID__',
+    token: '__TOKEN__',
+    line: '__TOKEN__',
+  });
 
   /**
    * One trip deep link, as `read()` resolves it from a query string.
    *
    * @typedef {Object} TripDeepLink
    * @property {string} param The query parameter it was read from.
-   * @property {string} kind The identifier space — `'uuid'` or `'token'`.
+   * @property {string} kind The identifier space — `'uuid'`, `'token'` or
+   *   `'line'` (SNOW-1733).
    * @property {string} value The identifier itself, still attacker-controlled.
    * @property {boolean} observe Whether the arrival should start Add
    *   observation (SNOW-1570): `observe=1` on a `trip` link only.
+   * @property {?string} tool The tool to open (SNOW-1732): `'edit'` or
+   *   `'runs'` on a `trip` link only, else null.
    */
 
   /** Add observation on arrival (SNOW-1570). */
   var OBSERVE_PARAM = 'observe';
+
+  /** Edit route or Choose runs on arrival (SNOW-1732). */
+  var TOOL_PARAM = 'tool';
+
+  /** The tools an arrival may open; anything else is no tool. */
+  var TOOLS = Object.freeze(['edit', 'runs']);
+
+  /**
+   * Read `&tool=`.
+   *
+   * @param {string} search A `location.search`, with or without its `?`.
+   * @returns {?string} `'edit'` or `'runs'`, or null.
+   */
+  function readTool(search) {
+    if (typeof search !== 'string' || !search) return null;
+    var value = new URLSearchParams(search).get(TOOL_PARAM);
+    return value && TOOLS.indexOf(value) !== -1 ? value : null;
+  }
 
   /**
    * Read whichever trip parameter a query string carries.
@@ -130,6 +176,7 @@
           kind: PARAMS[i].kind,
           value: value,
           observe: PARAMS[i].param === 'trip' && params.get(OBSERVE_PARAM) === '1',
+          tool: PARAMS[i].param === 'trip' ? readTool(search) : null,
         };
       }
     }
@@ -146,7 +193,7 @@
    * and a path built from it must not be assemblable into something else.
    *
    * @param {?TripDeepLink} link A `read()` result.
-   * @param {?Object<string, ?string>} templates The `{uuid, token}` URL
+   * @param {?Object<string, ?string>} templates The `{uuid, token, line}` URL
    *   templates, keyed by the identifier space each parameter carries.
    * @returns {?string} The URL to fetch, or null when either is missing.
    */
@@ -160,7 +207,7 @@
   }
 
   /**
-   * Remove BOTH trip parameters, and `observe`, from a query string.
+   * Remove EVERY trip parameter, and `observe`, from a query string.
    *
    * Both, not just the one that was read: a URL carrying `?trip` and
    * `?trip_share` together would otherwise keep the unread one, which is
@@ -175,6 +222,7 @@
     var params = new URLSearchParams(search);
     for (var i = 0; i < PARAMS.length; i += 1) params.delete(PARAMS[i].param);
     params.delete(OBSERVE_PARAM);
+    params.delete(TOOL_PARAM);
     var rest = params.toString();
     return rest ? '?' + rest : '';
   }
@@ -205,6 +253,7 @@
     if (typeof search !== 'string' || !search) return '';
     var params = new URLSearchParams(search);
     params.delete(ROUTE_PARAM);
+    params.delete(TOOL_PARAM);
     var rest = params.toString();
     return rest ? '?' + rest : '';
   }
@@ -213,10 +262,12 @@
     PARAMS: PARAMS,
     ROUTE_PARAM: ROUTE_PARAM,
     OBSERVE_PARAM: OBSERVE_PARAM,
+    TOOL_PARAM: TOOL_PARAM,
     read: read,
     endpointFor: endpointFor,
     strip: strip,
     readRoute: readRoute,
     stripRoute: stripRoute,
+    readTool: readTool,
   });
 })();

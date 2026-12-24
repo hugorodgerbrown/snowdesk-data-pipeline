@@ -456,6 +456,38 @@ describe('stopMarks, stopAt and stopIndex (SNOW-1537)', () => {
   });
 });
 
+describe('formatRecordedLine (SNOW-1733)', () => {
+  const RECORDED = { start: '11:16', finish: '15:50', duration: '4h34m', by: 'Hugo' };
+
+  it('joins the times, the length and who recorded it', () => {
+    expect(core.formatRecordedLine(RECORDED)).toBe('11:16–15:50 · 4h34m · Recorded by Hugo');
+  });
+
+  it('leaves out who recorded it with no name', () => {
+    expect(core.formatRecordedLine({ ...RECORDED, by: '' })).toBe('11:16–15:50 · 4h34m');
+  });
+
+  it('keeps the start alone with no finish, and no length', () => {
+    expect(core.formatRecordedLine({ start: '11:16', finish: '', duration: '', by: 'Hugo' })).toBe(
+      '11:16 · Recorded by Hugo',
+    );
+  });
+
+  it('is empty with nothing recorded', () => {
+    expect(core.formatRecordedLine(null)).toBe('');
+    expect(core.formatRecordedLine({ by: 'Hugo' })).toBe('');
+  });
+
+  it("reads the panel's own templates", () => {
+    expect(
+      core.formatRecordedLine(RECORDED, {
+        'line-recorded': '%(times)s — %(name)s',
+        'line-span': '%(start)s to %(finish)s',
+      }),
+    ).toBe('11:16 to 15:50 · 4h34m — Hugo');
+  });
+});
+
 describe('sacTimeLine (SNOW-1651)', () => {
   it("reads SAC's time and the reader's own, split round the Munter rate", () => {
     expect(

@@ -48,7 +48,6 @@
  *   DEM_TILE_SIZE / DEM_PROTOCOL / DEM_FALLBACK_TILE_URL / DEM_FALLBACK_AFTER
  *   demSource() / parseDemUrl(url) / createDemLoader(options)
  *   terrainSpec()
- *   routeShare3dUrl(shareUrl, query)
  *   FRAME_BUDGET_MS / PROBE_PASSES / frameStats(intervals, budgetMs?)
  *   FRAME_WINDOW_MS / FRAME_WINDOWS_TO_TRIP
  *   frameWindowFails(stats) / createFrameWatch({onWindow}?)
@@ -322,22 +321,6 @@
   }
 
   /**
-   * A route share link into 3D: `/routes/s/<token>/` (what routes'
-   * share-create answers) plus `3d/`, which opens /map/'s 3D view on the
-   * route (routes:share_redirect_3d). /map/'s route Shares copy it while
-   * the map is in 3D (SNOW-1450).
-   *
-   * @param {string} shareUrl The absolute route share link.
-   * @param {string} query A query to carry, such as `at=…`, or `''`.
-   * @returns {string}
-   */
-  function routeShare3dUrl(shareUrl, query) {
-    const url = new URL('3d/', shareUrl.endsWith('/') ? shareUrl : `${shareUrl}/`);
-    url.search = query;
-    return url.toString();
-  }
-
-  /**
    * The frame budget: a median frame under 45 ms. SNOW-1448 proposed 33 ms,
    * but frame intervals come in display-refresh steps (16.7, 33.3 and 50 ms
    * at 60 Hz, 41.7 ms at 120 Hz), and 33 ms sat on 30 fps, so a device
@@ -588,6 +571,5 @@
     parseDemUrl: parseDemUrl,
     createDemLoader: createDemLoader,
     terrainSpec: terrainSpec,
-    routeShare3dUrl: routeShare3dUrl,
   });
 })();

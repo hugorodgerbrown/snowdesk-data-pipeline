@@ -74,6 +74,9 @@ class TestRouteAdminRegistration:
         assert "gpx_creator" in registered.readonly_fields
         # SNOW-1568: provenance set by Save to my routes.
         assert "skied_on_trip" in registered.readonly_fields
+        # SNOW-1733: the line's link, minted by Share line.
+        assert "line_token" in registered.readonly_fields
+        assert "line_off_at" in registered.readonly_fields
 
     @pytest.mark.django_db
     def test_the_provenance_renders_read_only(self, admin_client: Any) -> None:

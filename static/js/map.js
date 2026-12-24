@@ -118,6 +118,8 @@
   const TRIP_ROUTE_URL_TEMPLATES = Object.freeze({
     uuid: mapEl.dataset.tripRouteUrlTemplate || null,
     token: mapEl.dataset.tripShareRouteUrlTemplate || null,
+    // SNOW-1733: a line's own link (`?line=<token>`).
+    line: mapEl.dataset.lineRouteUrlTemplate || null,
   });
   const ROUTES_SIGNIN_URL = mapEl.dataset.routesSigninUrl || null;
   // SNOW-978: the terrain filter's class-tile template and its gate —
@@ -4636,7 +4638,9 @@
    * over the map's foot is gone, since the panel already names the trip.
    *
    * With ``&observe=1`` (SNOW-1570, the trip page's Add observation) the
-   * trip opens with its panel and the panel's Add observation starts.
+   * trip opens with its panel and the panel's Add observation starts; with
+   * ``&tool=edit`` or ``&tool=runs`` (SNOW-1732) its Edit route or Choose
+   * runs opens.
    *
    * Silent in every case it cannot satisfy, exactly as the favourite and
    * route-share deep links are. A revoked or expired token answers 404
@@ -4671,7 +4675,9 @@
     // handleObserve does.
     // With no opener, or one that could not draw the trip, it falls
     // through to the plain arrival below.
-    if (link.observe && window.pwaTripOpener) {
+    // SNOW-1732: and Edit route or Choose runs (`&tool=`), from the trip
+    // page, a Saved row or an upload card: the panel opens on its tool.
+    if ((link.observe || link.tool) && window.pwaTripOpener) {
       let drawn = false;
       try {
         drawn = await window.pwaTripOpener.open(link.value);
@@ -4680,7 +4686,11 @@
       }
       if (drawn) {
         const rail = window.pwaRouteRail;
-        if (rail && typeof rail.addObservation === 'function') rail.addObservation();
+        if (link.tool && rail && typeof rail.openTool === 'function') {
+          rail.openTool(link.tool);
+        } else if (rail && typeof rail.addObservation === 'function') {
+          rail.addObservation();
+        }
         return;
       }
     }
@@ -12122,9 +12132,13 @@
       if (!core || !core.readRoute) return null;
       const uuid = core.readRoute(location.search);
       if (!uuid) return null;
+      // SNOW-1732: the tool to open on it, read before the strip takes it.
+      ownedRouteTool = core.readTool ? core.readTool(location.search) : null;
       history.replaceState(null, '', location.pathname + core.stripRoute(location.search) + location.hash);
       return uuid;
     };
+    // The ``&tool=`` a ``?route=`` arrival carried (SNOW-1732), or null.
+    let ownedRouteTool = null;
 
     /**
      * Read ``?route_upload=1`` and strip it from the address bar (SNOW-1542).
@@ -12204,6 +12218,12 @@
         // to the viewport and needs no anchor at all, so the synthesised
         // centre went with the popup.
         activateRoute(feature, { frame: true });
+        // SNOW-1732: Edit route or Choose runs, asked for by the arrival.
+        const rail = window.pwaRouteRail;
+        if (ownedUuid && ownedRouteTool && rail && typeof rail.openTool === 'function') {
+          rail.openTool(ownedRouteTool);
+          ownedRouteTool = null;
+        }
         return true;
       };
 
@@ -12443,14 +12463,22 @@
      *   to offer (no sign-in URL, no claim endpoint, no token).
      */
     const buildRouteClaimCta = (props) => {
-      const saveUrls = self.pwaRouteUploadCore
-        ? self.pwaRouteUploadCore.saveUrlsFor(props, {
+      // SNOW-1733: a line opened from its own link names both its Save
+      // (lines:save) and its sign-in, back to `/map/?line=<token>`.
+      const linked = !!props.line_token;
+      let saveUrls;
+      if (linked) {
+        saveUrls = { claim: props.save_url || null, signin: props.signin_url || null };
+      } else if (self.pwaRouteUploadCore) {
+        saveUrls = self.pwaRouteUploadCore.saveUrlsFor(props, {
           claimTemplate: ROUTE_CLAIM_URL_TEMPLATE,
           uploadClaimUrl: ROUTE_UPLOAD_CLAIM_URL,
           signinUrl: ROUTES_SIGNIN_URL,
           uploadSigninUrl: ROUTE_UPLOAD_SIGNIN_URL,
-        })
-        : { claim: null, signin: ROUTES_SIGNIN_URL };
+        });
+      } else {
+        saveUrls = { claim: null, signin: ROUTES_SIGNIN_URL };
+      }
       // NO "Shared with you" line above the control. It shipped with one
       // and it said nothing the control below it does not already say —
       // "Sign in to save this route" and "Save route" both state that this
@@ -12470,7 +12498,7 @@
         const link = document.createElement('a');
         link.href = saveUrls.signin;
         link.className = ROUTE_CLAIM_CTA_CLASS;
-        link.textContent = MAP_STRINGS['route-save-signin'];
+        link.textContent = MAP_STRINGS[linked ? 'line-save-signin' : 'route-save-signin'];
         // SNOW-903: back to this shared route's map url as it is when the
         // link is tapped — the popup and the rail stay open while `?d=`
         // moves under them. An upload's url already names its `next`,
@@ -12486,9 +12514,11 @@
       button.type = 'button';
       button.className = ROUTE_CLAIM_CTA_CLASS;
       // SNOW-1562: a carried-over track with times is saved as a tour.
-      const keys = self.pwaRouteUploadCore
+      let keys = self.pwaRouteUploadCore
         ? self.pwaRouteUploadCore.saveStringKeys(props)
         : { save: 'route-save', limit: 'route-save-limit' };
+      // SNOW-1733: "Save a copy", whatever the line was.
+      if (linked) keys = { save: 'line-save', limit: 'route-save-limit' };
       button.textContent = MAP_STRINGS[keys.save];
       button.addEventListener('click', function () {
         // Disabled for the duration: the claim writes a row, and a second
@@ -12672,7 +12702,12 @@
     const activateTripRoute = () => {
       const route = tripRouteFeature();
       if (!route) return;
-      window.pwaRouteRail?.open(route, {});
+      // SNOW-1733: a line opened from its own link offers Save a copy in
+      // the claim slot, as a shared route's pending line does.
+      const props = route.properties || {};
+      window.pwaRouteRail?.open(route, {
+        claim: props.line_token ? buildRouteClaimCta(props) : null,
+      });
       bindRouteCursor({ trip: true });
     };
 
@@ -12729,7 +12764,10 @@
       // SNOW-1562: a tour's edit answers the trip's route Feature. It
       // replaces the arrival's cached copy and the line drawn from it, and
       // the panel reopens on it, as a route's does.
-      if (feature && feature.properties && feature.properties.trip_kind === 'tour') {
+      // SNOW-1732: a plan's line edits too (an untimed upload into it); its
+      // answer has no trip_kind but says it is the trip's line.
+      const props = (feature && feature.properties) || {};
+      if (props.trip_kind === 'tour' || props.trip_line === true) {
         replaceTripRouteFeature(feature);
         activateTripRoute();
         // SNOW-1731: the trip's line at rest (and its offline copy) is the

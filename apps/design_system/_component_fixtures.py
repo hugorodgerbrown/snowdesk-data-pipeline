@@ -1687,15 +1687,6 @@ EXPLORER_DAY_HEADER_VARIANTS: tuple[dict[str, Any], ...] = (
             "review_readonly": True,
         },
     },
-    {
-        "caption": "A trip's shared track — Shared by its sharer (SNOW-1572)",
-        "context": {
-            "analysis": _explorer_day(name="Friday on Mont Fort"),
-            "file_name": "",
-            "review_readonly": True,
-            "shared_by": "Hugo",
-        },
-    },
 )
 
 
@@ -3049,8 +3040,6 @@ def _page_title_row(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
         else "Planned trip \u00b7 Fri 4 Dec",
         "can_edit": organiser,
         "plan_again_url": "#",
-        # SNOW-1572: a recorded trip's menu offers Share track too.
-        "offer_track_share": organiser and tour,
         "menu_open": True,
     }
 
@@ -3058,13 +3047,14 @@ def _page_title_row(*, organiser: bool, tour: bool = False) -> dict[str, Any]:
 TRIP_ACTIONS_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": (
-            "The organiser's plan: Plan again, Share trip, Upload GPX, Rename, Delete"
+            "The organiser's plan: Plan again, Share line, Share trip, Upload GPX,"
+            " Rename, Delete"
         ),
         "solo": True,
         "context": _page_title_row(organiser=True),
     },
     {
-        "caption": ("The organiser's recorded trip: Share track joins it"),
+        "caption": "The organiser's recorded trip: Edit route and Choose runs too",
         "solo": True,
         "context": _page_title_row(organiser=True, tour=True),
     },
@@ -3155,7 +3145,8 @@ TRIP_RECAP_CARD_VARIANTS: tuple[dict[str, Any], ...] = (
 
 
 # Shared trip band --------------------------------------------------------------
-# SNOW-1596: the organiser's band above the trip page, a row per live link.
+# SNOW-1596: the band above the trip page, a row per live link; SNOW-1733's
+# line row shows to anyone on the trip.
 # No "neither live" variant: the band renders hidden then, so it would show
 # an empty panel.
 TRIP_SHARE_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
@@ -3164,23 +3155,23 @@ TRIP_SHARE_BAND_VARIANTS: tuple[dict[str, Any], ...] = (
         "context": {
             "trip": _page_trip(),
             "trip_share_live": True,
-            "track_share_live": False,
+            "line_share_live": False,
         },
     },
     {
-        "caption": "The trip's and the track's links are both live",
+        "caption": "The trip's and the line's links are both live",
         "context": {
             "trip": _page_trip(tour=True),
             "trip_share_live": True,
-            "track_share_live": True,
+            "line_share_live": True,
         },
     },
     {
-        "caption": "The track's link alone is live",
+        "caption": "The line's link alone is live",
         "context": {
             "trip": _page_trip(tour=True),
             "trip_share_live": False,
-            "track_share_live": True,
+            "line_share_live": True,
         },
     },
 )
@@ -3453,7 +3444,8 @@ OVERFLOW_MENU_VARIANTS: tuple[dict[str, Any], ...] = (
 
 _ROUTE_RAIL_SHELL: dict[str, Any] = {
     "route_rename_url_template": "/routes/partials/__UUID__/rename/",
-    "route_share_url_template": "/routes/__UUID__/share/",
+    "route_share_url_template": "/l/route/__UUID__/share/",
+    "route_stop_url_template": "/l/route/__UUID__/stop/",
     "route_delete_url_template": "/routes/partials/__UUID__/delete/",
     "route_name_max_length": Route._meta.get_field("name").max_length,
     # Every item: Download GPX and Send to Suunto, as an owned route has
@@ -3515,6 +3507,58 @@ ROUTE_EDIT_SNAP_CHIP_VARIANTS: tuple[dict[str, Any], ...] = (
     {
         "caption": "Snapped to the bottom of a descent",
         "context": {"static": True, "text": "Snapped to the bottom of the descent"},
+    },
+)
+
+# Choose runs (SNOW-1732) -----------------------------------------------------
+# The chooser, rendered once, empty and hidden inside the route rail and
+# filled by static/js/route_runs.js. Shown ``static`` with what the script
+# would write for a timed day: three runs, two ticked, the foot's totals.
+
+_ROUTE_RUNS_ROWS: tuple[dict[str, Any], ...] = (
+    {
+        "kind": "descent",
+        "label": "Descent 3",
+        "figures": "923m · 6.1km · 12:36",
+        "checked": True,
+    },
+    {
+        "kind": "descent",
+        "label": "Descent 4",
+        "figures": "148m · 1.4km · 13:28",
+        "checked": False,
+    },
+    {
+        "kind": "climb",
+        "label": "Climb 2",
+        "figures": "320m · 2.2km · 14:02",
+        "checked": True,
+    },
+)
+
+ROUTE_RUNS_PANEL_VARIANTS: tuple[dict[str, Any], ...] = (
+    {
+        "caption": "A timed day — filled by route_runs.js when Choose runs opens",
+        "context": {
+            "static": True,
+            "sample": {
+                "name": "Verbier · Sun 20 Dec",
+                "count": "2 of 3",
+                "totals": "8.3km · 343m ↑ · 923m ↓ · 1h14",
+                "rows": _ROUTE_RUNS_ROWS,
+            },
+        },
+    },
+)
+
+# One row of the chooser: ticked, and unticked (faded).
+
+ROUTE_RUNS_ROW_VARIANTS: tuple[dict[str, Any], ...] = (
+    {"caption": "Ticked descent", "context": _ROUTE_RUNS_ROWS[0]},
+    {"caption": "Unticked descent — faded", "context": _ROUTE_RUNS_ROWS[1]},
+    {
+        "caption": "Untimed climb — no start time",
+        "context": {**_ROUTE_RUNS_ROWS[2], "figures": "320m · 2.2km"},
     },
 )
 

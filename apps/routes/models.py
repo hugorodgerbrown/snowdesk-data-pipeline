@@ -11,7 +11,8 @@ Defines four models:
   (``started_at``, ``finished_at``), so neither surface ever has to
   re-walk the geometry.
 - ``RouteShare`` (SNOW-764): a tokenised link that lets the owner hand one
-  of their routes to another account, which claims a COPY of it.
+  of their routes to another account, which claims a COPY of it. Nothing
+  mints one since SNOW-1733; a route's link is now ``Route.line_token``.
 
 - ``SkiSegment`` and ``SkiTour`` (SNOW-1276): this instance's read-only
   copy of swisstopo's ski-touring network and of SAC's named tours over
@@ -465,12 +466,47 @@ class Route(BaseModel):
         ),
     )
 
+    # SNOW-1733: the line's own link, as ``Trip.line_token`` is a trip's.
+    # Minted on the first Share line from the namespace both share
+    # (apps/trips/services/line_links.py) and never replaced; Stop sharing
+    # stamps ``line_off_at``, which also stops this route's old RouteShare
+    # links (RouteShareQuerySet.active).
+    line_token = models.CharField(
+        max_length=32,
+        null=True,
+        blank=True,
+        unique=True,
+        help_text=(
+            "URL-safe random token in the line's /l/<token>/ link (SNOW-1733). "
+            "Null until the owner first shares the line; never changes after."
+        ),
+    )
+    line_off_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "When Stop sharing turned the line's link, and this route's old "
+            "share links, off; null while they work. Sharing again clears it."
+        ),
+    )
+
     objects = RouteQuerySet.as_manager()
 
     class Meta(BaseModel.Meta):
         """Model metadata."""
 
         ordering = ["-created_at"]
+
+    @property
+    def line_is_live(self) -> bool:
+        """Whether the line's own link opens right now (SNOW-1733).
+
+        Returns:
+            True when a token was minted and Stop sharing has not turned it
+            off.
+
+        """
+        return self.line_token is not None and self.line_off_at is None
 
     @property
     def distance_km(self) -> float:
@@ -619,8 +655,14 @@ class RouteShareQuerySet(models.QuerySet["RouteShare"]):
         # demonstration every visitor is offered, not a grant one user
         # made over their own data, so the window that bounds an ordinary
         # link has nothing to bound. Deleting its route still stops it.
-        return self.filter(route__isnull=False).filter(
-            models.Q(expires_at__gt=timezone.now()) | models.Q(is_example=True)
+        #
+        # SNOW-1733: a null ``expires_at`` never expires — the links that were
+        # live when the line link arrived lost their expiry — and the route's
+        # Stop sharing (``Route.line_off_at``) turns its old links off too.
+        return self.filter(route__isnull=False, route__line_off_at__isnull=True).filter(
+            models.Q(expires_at__isnull=True)
+            | models.Q(expires_at__gt=timezone.now())
+            | models.Q(is_example=True)
         )
 
     def example(self) -> "RouteShareQuerySet":
@@ -669,9 +711,11 @@ class RouteShare(BaseModel):
     Remove take a route off somebody else's map, which is not what handing
     a friend a track means.
 
-    **The link is reusable and time-bounded.** The owner shares once and
-    the link works for everyone they send it to until ``expires_at``, which
-    is set ``settings.ROUTE_SHARE_MAX_AGE_DAYS`` ahead at creation. A
+    **The link is reusable and was time-bounded.** The owner shared once and
+    the link worked for everyone they sent it to until ``expires_at``.
+    SNOW-1733 retired minting these rows (Share line hands out the route's
+    own ``line_token`` link) and nulled the expiry of every live one, so an
+    old link keeps working until the owner's Stop sharing. A
     single-use token would break the ordinary case (a group chat, three
     people tapping the same message), and an unbounded one would leave a
     grant on the user's own data alive forever with nothing that ever
@@ -723,9 +767,12 @@ class RouteShare(BaseModel):
         help_text="The user who created this share link.",
     )
     expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
         help_text=(
-            "When the link stops being claimable. Set "
-            "settings.ROUTE_SHARE_MAX_AGE_DAYS ahead at creation."
+            "When the link stops being claimable; null never expires. "
+            "SNOW-1733 nulled it on every link live at the time, and nothing "
+            "mints a new one: Share line hands out the route's own link."
         ),
     )
     claim_count = models.PositiveIntegerField(
@@ -790,12 +837,18 @@ class RouteShare(BaseModel):
         ``RouteShareQuerySet.claimable()``'s question.
 
         Returns:
-            True when the route still exists and the window is still open
-            (or the share is the example, which has no window).
+            True when the route still exists, its owner has not stopped
+            sharing its line (SNOW-1733), and the window is still open (or
+            there is none: the example, or a link nulled by SNOW-1733).
 
         """
-        return self.route_id is not None and (
-            self.is_example or self.expires_at > timezone.now()
+        route = self.route if self.route_id is not None else None
+        if route is None or route.line_off_at is not None:
+            return False
+        return (
+            self.is_example
+            or self.expires_at is None
+            or self.expires_at > timezone.now()
         )
 
     def to_string(self) -> str:

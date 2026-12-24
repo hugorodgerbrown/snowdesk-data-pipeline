@@ -75,17 +75,19 @@ from apps.routes.services.edits import (
     RouteEditError,
     edit_recording,
     edit_route,
+    is_recording,
     is_trimmed,
     kept_window,
+    recording_runs,
     restore_recording,
     restore_route,
 )
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.gpx_export import build_gpx
-from apps.routes.services.shares import claim_route_share, create_route_share
+from apps.routes.services.shares import claim_route_share
 from apps.trips.models import Trip
 from apps.trips.services.trips import create_trip
-from tests.factories import RouteFactory, TripFactory, UserFactory
+from tests.factories import RouteFactory, RouteShareFactory, TripFactory, UserFactory
 from track.render import is_current
 from track.terrain_heights import terrain_points
 from track.trim import cut_line, cut_profile, line_length_m
@@ -582,7 +584,6 @@ class TestRefused:
             {"kept": [0.0]},
             {"kept": [-50.0, 500.0]},
             {"kept": [0.0, 99_999.0]},
-            {"kept": [400.0, 410.0]},
             {"kept": [0.0, 1111.0]},
         ],
     )
@@ -806,7 +807,7 @@ class TestReadersOfAnEditedRoute:
     def test_the_3d_follow_frames_the_kept_line(self, client: Client) -> None:
         """A share minted before the edit opens on the route as it is now."""
         route = _route()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         with patch(_ENQUEUE):
             edit_route(route.user, route.uuid, side="start", cut_m=600.0)
         route.refresh_from_db()
@@ -821,7 +822,7 @@ class TestReadersOfAnEditedRoute:
     def test_an_unclaimed_share_draws_the_kept_line(self, client: Client) -> None:
         """The pending feature is the edited route's drawing."""
         route = _route()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         with patch(_ENQUEUE):
             edit_route(route.user, route.uuid, side="start", cut_m=300.0)
         route.refresh_from_db()
@@ -862,7 +863,7 @@ class TestReadersOfAnEditedRoute:
         """The claimer's copy is their own row; the sharer's edit leaves it."""
         route = _route()
         before = [list(point) for point in route.points]
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         copy = claim_route_share(UserFactory.create(), share.token)
         with patch(_ENQUEUE):
             edit_route(route.user, route.uuid, side="start", cut_m=300.0)
@@ -874,7 +875,7 @@ class TestReadersOfAnEditedRoute:
     def test_a_share_claimed_after_the_edit_copies_the_kept_line(self) -> None:
         """The copy is the route as it now is, not its original."""
         route = self._edited()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
 
         copy = claim_route_share(UserFactory.create(), share.token)
 
@@ -1263,8 +1264,183 @@ class TestCopiesOfAKeptLine:
     def test_a_claimed_share_keeps_its_breaks(self) -> None:
         """The claimer's copy is the same line, gaps and all."""
         route = self._gapped()
-        share = create_route_share(route.user, route.uuid)
+        share = RouteShareFactory.create(route=route, created_by=route.user)
         claimer = UserFactory.create()
         copy = claim_route_share(claimer, share.token)
         assert copy.breaks == route.breaks
         assert (copy.track_render or {})["breaks"] == [3]
+
+
+def _day_points(*, timed: bool, heights: bool = True) -> list[list[Any]]:
+    """Return a day on one meridian: lift up, ski down, skin up, ski down.
+
+    Points about 22 m apart, ten seconds each when timed: 300 m up by
+    lift, 300 m down, 200 m up on skins, 200 m down.
+    """
+    height = 2000.0
+    points: list[list[Any]] = [[7.0, 46.0, height]]
+    for count, climb in ((30, 300.0), (30, -300.0), (30, 200.0), (30, -200.0)):
+        for _ in range(count):
+            height += climb / count
+            points.append([7.0, 46.0 + 0.0002 * len(points), round(height, 1)])
+    if not heights:
+        for point in points:
+            point[2] = None
+    if timed:
+        for index, point in enumerate(points):
+            point.append(index * 10)
+    return points
+
+
+def _day_route(*, timed: bool = True, **fields: Any) -> Route:
+    """Return an uploaded day, its lift ride in the timing record when timed."""
+    points = _day_points(timed=timed, heights=fields.pop("heights", True))
+    start = datetime(2026, 3, 13, 8, 0, tzinfo=UTC)
+    return RouteFactory.create(
+        points=points,
+        point_count=len(points),
+        distance_m=line_length_m(points),
+        ascent_m=500.0,
+        descent_m=500.0,
+        started_at=start if timed else None,
+        finished_at=start + timedelta(seconds=10 * (len(points) - 1))
+        if timed
+        else None,
+        timing={"lifts": [[0, 300, "chairlift"]]} if timed else None,
+        **fields,
+    )
+
+
+class TestChooseRuns:
+    """SNOW-1732: the runs a recording offers, and keeping some of them."""
+
+    def test_a_timed_day_never_offers_its_lift(self) -> None:
+        """Descent, climb, descent: the lift up is not a run."""
+        route = _day_route()
+
+        answer = recording_runs(route)
+
+        assert answer["ready"] is True
+        assert answer["timed"] is True
+        assert [run["kind"] for run in answer["runs"]] == [
+            "descent",
+            "climb",
+            "descent",
+        ]
+        assert [run["number"] for run in answer["runs"]] == [1, 1, 2]
+        # Nothing edited yet: every run is kept.
+        assert all(run["kept"] for run in answer["runs"])
+        # So the chooser can tell keeping the whole original (no change).
+        assert answer["edited"] is False
+        assert answer["length_m"] > 0
+        # Swiss wall-clock: 08:00 UTC is 09:00 in March, plus ~5 minutes.
+        assert answer["runs"][0]["start"] == "09:05"
+        assert answer["runs"][0]["duration_s"] > 0
+
+    def test_an_untimed_day_offers_climbs_and_descents(self) -> None:
+        """No times: no lift, so the first climb is a run, with no start."""
+        route = _day_route(timed=False)
+
+        answer = recording_runs(route)
+
+        assert answer["timed"] is False
+        assert [run["kind"] for run in answer["runs"]] == [
+            "climb",
+            "descent",
+            "climb",
+            "descent",
+        ]
+        assert answer["runs"][0]["start"] is None
+        assert answer["runs"][0]["duration_s"] is None
+
+    def test_no_heights_is_not_ready(self) -> None:
+        """A file without heights waits for its terrain walk."""
+        route = _day_route(timed=False, heights=False)
+
+        answer = recording_runs(route)
+        assert answer["ready"] is False
+        assert answer["timed"] is False
+        assert answer["runs"] == []
+
+    def test_keeping_two_runs_leaves_one_line_with_a_gap(self) -> None:
+        """The kept runs stay one route; the lift and the climb are gone."""
+        route = _day_route()
+        runs = recording_runs(route)["runs"]
+        windows = [
+            [runs[0]["from_m"], runs[0]["to_m"]],
+            [runs[2]["from_m"], runs[2]["to_m"]],
+        ]
+
+        with patch(_ENQUEUE):
+            result = edit_route(route.user, route.uuid, kept=windows)
+
+        route.refresh_from_db()
+        assert route.breaks and len(route.breaks) == 1
+        assert route.original is not None
+        assert route.original["kept"] == [pytest.approx(w, abs=0.1) for w in windows]
+        # The day starts at the first kept run, after the lift.
+        assert route.started_at is not None
+        assert route.started_at >= datetime(2026, 3, 13, 8, 4, 50, tzinfo=UTC)
+        # Undo goes back to the whole day.
+        assert result.previous_kept == [
+            0.0,
+            pytest.approx(line_length_m(route.original["points"])),
+        ]
+        # Reopening ticks the runs kept, and only those.
+        assert [run["kept"] for run in recording_runs(route)["runs"]] == [
+            True,
+            False,
+            True,
+        ]
+
+    def test_one_short_run_can_be_kept(self) -> None:
+        """MIN_KEPT_M holds a cut, never a chosen run."""
+        route = _route()
+
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, kept=[[400.0, 410.0]])
+
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["kept"] == [[400.0, 410.0]]
+
+    def test_undo_returns_the_previous_choice(self) -> None:
+        """A second choice's previous_kept is the first choice."""
+        route = _day_route()
+        runs = recording_runs(route)["runs"]
+        first = [
+            [runs[0]["from_m"], runs[0]["to_m"]],
+            [runs[2]["from_m"], runs[2]["to_m"]],
+        ]
+        second = [[runs[1]["from_m"], runs[1]["to_m"]]]
+        with patch(_ENQUEUE):
+            edit_route(route.user, route.uuid, kept=first)
+            result = edit_route(route.user, route.uuid, kept=second)
+            edit_route(route.user, route.uuid, kept=result.previous_kept)
+
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.original["kept"] == [pytest.approx(w, abs=0.1) for w in first]
+
+    def test_restore_returns_the_whole_day(self) -> None:
+        """Restore original after a choice puts every point back."""
+        route = _day_route()
+        runs = recording_runs(route)["runs"]
+        with patch(_ENQUEUE):
+            edit_route(
+                route.user, route.uuid, kept=[[runs[0]["from_m"], runs[0]["to_m"]]]
+            )
+            restore_route(route.user, route.uuid)
+
+        route.refresh_from_db()
+        assert route.original is not None
+        assert route.points == route.original["points"]
+        assert route.breaks == []
+        assert all(run["kept"] for run in recording_runs(route)["runs"])
+
+    def test_only_a_recording_offers_runs(self) -> None:
+        """An upload and a trip's file are recordings; a drawn line is not."""
+        assert is_recording(_route()) is True
+        assert is_recording(_route(source=Route.Source.DRAWN)) is False
+        assert is_recording(TripFactory.create(tour=True)) is True
+        assert is_recording(TripFactory.create()) is False

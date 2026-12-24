@@ -1,14 +1,17 @@
 """
 apps/routes/services/shares.py — Business logic for sharing a Route (SNOW-764).
 
-Three concerns, in the order a share travels through them:
+Two concerns, in the order a share travels through them:
 
-- ``create_route_share`` — the owner mints a link for one of their routes.
 - ``pending_tokens`` / ``add_pending_token`` / ``drop_pending_token`` /
   ``pending_shares`` — the recipient has followed the link but has not
   claimed it yet, so the token rides in ``request.session`` until they do.
 - ``claim_route_share`` — the recipient takes a COPY of the route onto
   their own account.
+
+SNOW-1733 retired ``create_route_share``: Share line hands out the route's
+own link (``apps.trips.services.line_links``). The links already sent keep
+working through here until the owner stops sharing the line.
 
 **A claim copies, it never transfers.** The sharer keeps their row
 untouched and the claimer gets a new one; see ``RouteShare``'s own
@@ -42,13 +45,10 @@ that is not a route at all.
 from __future__ import annotations
 
 import logging
-import secrets
-from datetime import timedelta
 from typing import TYPE_CHECKING, cast
-from uuid import UUID
 
 from django.conf import settings
-from django.db import IntegrityError, transaction
+from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
@@ -85,89 +85,6 @@ PENDING_SESSION_KEY = "route_shares"
 # redirects to the 3D follow.)
 SHARE_FOLLOW_RATE = "30/h"
 SHARE_FOLLOW_GROUP = "routes.share_follow"
-
-# How many times a token collision is retried before giving up. Mirrors
-# ``apps.public.api._SHARE_TOKEN_MAX_RETRIES``: with ~66 bits of entropy a
-# single collision is already implausible, so this is a runaway guard
-# rather than a realistic path.
-_TOKEN_MAX_RETRIES = 5
-
-
-class RouteShareTokenCollision(Exception):
-    """Raised when a unique token could not be minted after every retry."""
-
-
-# ---------------------------------------------------------------------------
-# Creating a share
-# ---------------------------------------------------------------------------
-
-
-def create_route_share(user: "User", uuid: UUID) -> RouteShare:
-    """Mint a share link for one of the given user's own routes.
-
-    Owner-scoped by the lookup, not by a check afterwards: a uuid that is
-    not this user's raises ``Route.DoesNotExist``, which the view turns
-    into a 404 rather than a 403, so a probing request cannot tell "not
-    yours" from "doesn't exist".
-
-    A route may be shared more than once, and each call mints a new row.
-    Reusing an existing live share would be the smaller write, but it
-    would also mean one link that can never be narrowed: an owner who has
-    sent a link to the wrong person has no way to stop it except to stop
-    sharing the route with anyone. Separate rows make a future per-link
-    revoke a delete of one row.
-
-    Args:
-        user: The authenticated owner of the route.
-        uuid: The Route's uuid.
-
-    Returns:
-        The newly created RouteShare.
-
-    Raises:
-        Route.DoesNotExist: When no route with that uuid belongs to
-            ``user``.
-        RouteShareTokenCollision: When ``_TOKEN_MAX_RETRIES`` unique-token
-            attempts all collided.
-
-    """
-    route = Route.objects.for_user(user).get(uuid=uuid)
-    expires_at = timezone.now() + timedelta(days=settings.ROUTE_SHARE_MAX_AGE_DAYS)
-
-    for attempt in range(_TOKEN_MAX_RETRIES):
-        try:
-            share = RouteShare.objects.create(
-                # ``token_urlsafe(8)`` — 11 URL-safe characters, the same
-                # generator and the same width BulletinShare uses.
-                token=secrets.token_urlsafe(8),
-                route=route,
-                created_by=user,
-                expires_at=expires_at,
-            )
-        except IntegrityError:
-            # The only unique constraint on the row is ``token``, so an
-            # IntegrityError here is a collision and nothing else. Retry
-            # with a fresh one rather than failing the request.
-            logger.warning("route_share: token collision, retrying")
-            if attempt == _TOKEN_MAX_RETRIES - 1:
-                logger.error(
-                    "route_share: token collision after %d retries",
-                    _TOKEN_MAX_RETRIES,
-                )
-            continue
-
-        logger.info(
-            "Route share created: user=%s route=%s token=%s",
-            user.pk,
-            route.uuid,
-            share.token,
-        )
-        return share
-
-    raise RouteShareTokenCollision(
-        f"Could not mint a unique route-share token in {_TOKEN_MAX_RETRIES} attempts."
-    )
-
 
 # ---------------------------------------------------------------------------
 # Claiming a share

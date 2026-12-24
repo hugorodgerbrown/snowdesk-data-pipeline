@@ -472,6 +472,11 @@ class TestRouteCreateTour:
         assert "Route saved" not in body
         assert "suuntoapp" not in tour.name
         assert "Add to" not in body
+        # SNOW-1732: Edit route and Choose runs, each opening the trip's tool.
+        assert "Edit route" in body
+        assert "Choose runs" in body
+        assert f"?trip={tour.uuid}&amp;tool=runs" in body
+        assert f'data-open-tool="runs" data-open-trip="{tour.uuid}"' in body
 
     def test_add_to_lists_only_same_day_unrecorded_organised_trips(
         self, client: Client
@@ -900,13 +905,18 @@ class TestRouteRowOverflowMenu:
 
         assert f'data-route-plan-trip="{route.uuid}"' in body
         assert f'data-route-share="{route.uuid}"' in body
+        # SNOW-1733: Share line carries its endpoint and the sheet's title.
+        assert f'data-line-share-url="/l/route/{route.uuid}/share/"' in body
+        assert "Share line" in body
         assert "data-row-rename" in body
         assert f'data-route-rename="{route.uuid}"' in body
         assert "data-row-remove" in body
         assert f"/routes/partials/{route.uuid}/delete/" in body
 
     def test_the_items_are_menuitems_inside_the_role_menu(self, client: Client) -> None:
-        """Four items, each carrying the role — a ``<li>`` cannot.
+        """Six items, each carrying the role — a ``<li>`` cannot.
+
+        SNOW-1732: an uploaded route adds Edit route and Choose runs.
 
         The separator between the two halves is ``aria-hidden`` and takes
         no role of its own: it groups the items visually and would
@@ -919,7 +929,7 @@ class TestRouteRowOverflowMenu:
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
         assert body.count('role="menu"') == 1
-        assert body.count('role="menuitem"') == 4
+        assert body.count('role="menuitem"') == 6
         assert '<li aria-hidden="true"' in body
 
     def test_the_items_still_name_the_row_they_act_on(self, client: Client) -> None:
@@ -935,7 +945,7 @@ class TestRouteRowOverflowMenu:
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
         assert 'aria-label="Plan a trip using Haute Route"' in body
-        assert 'aria-label="Share Haute Route"' in body
+        assert 'aria-label="Share the line of Haute Route"' in body
         assert 'aria-label="Rename Haute Route"' in body
         assert 'aria-label="Delete Haute Route"' in body
 
@@ -965,6 +975,24 @@ class TestRouteRowOverflowMenu:
         assert 'aria-label="Delete Haute Route"' in body
         assert "Remove" not in body
 
+    def test_a_recording_offers_edit_route_then_choose_runs(
+        self, client: Client
+    ) -> None:
+        """SNOW-1732: after the rule, before Rename; a drawn route has neither."""
+        user = UserFactory.create()
+        client.force_login(user)
+        route = RouteFactory.create(user=user)
+        drawn = RouteFactory.create(user=user, source=Route.Source.DRAWN)
+
+        body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
+
+        edit = body.index(f'data-open-route="{route.uuid}"')
+        runs = body.index('data-open-tool="runs"')
+        rename = body.index(f'data-route-rename="{route.uuid}"')
+        assert edit < runs < rename
+        assert f"?route={route.uuid}&amp;tool=runs" in body
+        assert f'data-open-route="{drawn.uuid}"' not in body
+
     def test_sharing_disabled_drops_only_the_share_item(self) -> None:
         """A surface with no handler wired for Share draws no Share item.
 
@@ -985,7 +1013,8 @@ class TestRouteRowOverflowMenu:
 
         assert "data-route-share" not in body
         assert "data-overflow-trigger" in body
-        assert body.count('role="menuitem"') == 3
+        # SNOW-1732: Edit route and Choose runs for the uploaded route.
+        assert body.count('role="menuitem"') == 5
 
     def test_delete_asks_first_through_hx_confirm_naming_the_route(
         self, client: Client
@@ -1214,7 +1243,7 @@ class TestRouteRowMenuSuuntoOrder:
 
         positions = self._order(body, "data-route-suunto-connect")
         assert positions == sorted(positions)
-        assert body.count('role="menuitem"') == 6
+        assert body.count('role="menuitem"') == 8
 
     def test_send_to_suunto_sits_after_download_gpx(self, client: Client) -> None:
         connection = SuuntoConnectionFactory.create()
@@ -1228,7 +1257,7 @@ class TestRouteRowMenuSuuntoOrder:
 
         positions = self._order(body, "data-route-suunto-send")
         assert positions == sorted(positions)
-        assert body.count('role="menuitem"') == 6
+        assert body.count('role="menuitem"') == 8
 
     def test_both_items_wear_the_watch(self, client: Client) -> None:
         """includes/_icon_watch.html, on Connect and on Send alike."""
@@ -1687,6 +1716,8 @@ class TestRoutesGeojsonShape:
             # SNOW-1568: any upload is "Uploaded"; a route carries no
             # ``duration_s``, ``timing_summary`` or ``estimate_s``.
             "provenance": {"kind": "uploaded"},
+            # SNOW-1733: its line's link is not live, so no Stop sharing.
+            "line_shared": False,
             "legs": wire_legs(route.points, None),
         }
 
@@ -3305,6 +3336,21 @@ class TestRouteListLines:
         assert f'data-trip-open="{trip.uuid}"' in row
         assert "data-row-focus=" in row
         assert "data-overflow-menu" not in row
+
+    def test_a_trip_row_shares_its_line_with_a_bare_icon(self, client: Client) -> None:
+        """SNOW-1733: one action, Share line, for anyone on the trip."""
+        user = UserFactory.create()
+        client.force_login(user)
+        trip = TripFactory.create(name="Their plan")
+        trip.participants.create(user=user)
+
+        body = self._body(client)
+
+        row = body[body.index(f'id="route-trip-{trip.uuid}"') :]
+        row = row[: row.index("</li>")]
+        assert f'data-line-share-url="/l/trip/{trip.uuid}/share/"' in row
+        assert 'data-share-title="Their plan"' in row
+        assert 'aria-label="Share the line of Their plan"' in row
 
     def test_a_route_row_opens_the_route(self, client: Client) -> None:
         """A press opens its sheet as well as framing it."""

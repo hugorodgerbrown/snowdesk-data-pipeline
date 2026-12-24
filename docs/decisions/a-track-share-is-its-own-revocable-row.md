@@ -1,11 +1,16 @@
 ---
 name: a-track-share-is-its-own-revocable-row
 description: Share track — TrackShare, /t/<token>/ on the GPX Explorer; revoked apart from Trip.share_token in the Shared trip band; a 410
-status: current
-last-reviewed: 2026-11-30
+status: historical
+last-reviewed: 2026-12-24
 ---
 
 # A track share is its own revocable row (SNOW-1572)
+
+> **Superseded by SNOW-1733**, [`a-line-has-one-permanent-link.md`](a-line-has-one-permanent-link.md).
+> Share track is gone: a trip's line has one permanent link, `/l/<token>/`,
+> that opens the map. An old `/t/<token>/` redirects to it; a revoked one
+> stays 410. `TrackShare` stays, read-only, for those redirects.
 
 **Decision.** A recorded trip can be shared two ways. **Share trip** is the
 trip's own link, `Trip.share_token` (SNOW-821,

@@ -20,6 +20,7 @@ const core = self.pwaTripDeepLinkCore;
 const TEMPLATES = {
   uuid: '/trips/__UUID__/route.geojson',
   token: '/trips/s/__TOKEN__/route.geojson',
+  line: '/l/__TOKEN__/line.geojson',
 };
 
 const UUID = '3f7a1c2e-9d64-4b1a-8f0e-5c2b7a9d1e34';
@@ -32,6 +33,7 @@ describe('read', () => {
       kind: 'uuid',
       value: UUID,
       observe: false,
+      tool: null,
     });
   });
 
@@ -41,6 +43,7 @@ describe('read', () => {
       kind: 'token',
       value: TOKEN,
       observe: false,
+      tool: null,
     });
   });
 
@@ -180,5 +183,66 @@ describe('&observe=1 (SNOW-1570)', () => {
 
   it('names its parameter', () => {
     expect(core.OBSERVE_PARAM).toBe('observe');
+  });
+});
+
+describe('tool (SNOW-1732)', () => {
+  it('reads Edit route or Choose runs on a trip arrival', () => {
+    expect(core.read(`?trip=${UUID}&tool=runs`).tool).toBe('runs');
+    expect(core.read(`?trip=${UUID}&tool=edit`).tool).toBe('edit');
+  });
+
+  it('ignores a tool it does not know, and on a link-holder arrival', () => {
+    expect(core.read(`?trip=${UUID}&tool=delete`).tool).toBeNull();
+    expect(core.read(`?trip_share=${TOKEN}&tool=runs`).tool).toBeNull();
+  });
+
+  it('reads the tool beside a route arrival', () => {
+    expect(core.readTool(`?route=${UUID}&tool=runs`)).toBe('runs');
+    expect(core.readTool(`?route=${UUID}`)).toBeNull();
+    expect(core.readTool('')).toBeNull();
+  });
+
+  it('strips the tool with the line it was for', () => {
+    expect(core.strip(`?trip=${UUID}&tool=runs&d=2026-02-16`)).toBe('?d=2026-02-16');
+    expect(core.stripRoute(`?route=${UUID}&tool=edit`)).toBe('');
+  });
+});
+
+describe('?line= (SNOW-1733)', () => {
+  const LINE = 'aBcD-eFgH_iJkLmNoPqRsT';
+
+  it("reads a line's own link as a line token", () => {
+    expect(core.read(`?line=${LINE}`)).toEqual({
+      param: 'line',
+      kind: 'line',
+      value: LINE,
+      observe: false,
+      tool: null,
+    });
+  });
+
+  it('never observes and opens no tool', () => {
+    const link = core.read(`?line=${LINE}&observe=1&tool=runs`);
+    expect(link.observe).toBe(false);
+    expect(link.tool).toBeNull();
+  });
+
+  it('is read after the trip parameters', () => {
+    expect(core.read(`?line=${LINE}&trip=${UUID}`).kind).toBe('uuid');
+  });
+
+  it("builds lines:geojson's URL from its own template", () => {
+    expect(core.endpointFor(core.read(`?line=${LINE}`), TEMPLATES)).toBe(
+      `/l/${LINE}/line.geojson`,
+    );
+  });
+
+  it('is stripped with the trip parameters', () => {
+    expect(core.strip(`?line=${LINE}&d=2026-02-16`)).toBe('?d=2026-02-16');
+  });
+
+  it('is one of PARAMS', () => {
+    expect(core.PARAMS.map((p) => p.param)).toContain('line');
   });
 });

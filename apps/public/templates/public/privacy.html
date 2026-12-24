@@ -39,7 +39,7 @@ Two rules for editing this file:
         {% trans "Privacy Policy" as page_heading %}
         {% include "includes/_page_title.html" with text=page_heading class_extra="mb-2" data_testid="privacy-heading" %}
         <p class="text-xs text-text-3 mb-6">
-            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 30 November 2026 &middot; Version 1.8" %}
+            {% trans "Snowdesk &middot; snowdesk.info &middot; Effective 24 December 2026 &middot; Version 1.9" %}
         </p>
 
         <div class="mb-6 p-4 bg-surface-2 rounded text-sm text-text-2 leading-relaxed">
@@ -165,15 +165,16 @@ Two rules for editing this file:
                     a site of their own, in the same cookieless way as the rest of Snowdesk.
                 {% endblocktrans %}
             </p>
-            {# SNOW-1596: a recorded trip's Share track, a TrackShare row; the    #}
-            {# page at /t/<token>/ shows the line, its times, the trip's name    #}
-            {# and date and the display name (apps/explorer/views.track_share). #}
-            <h3 id="shared-tracks">{% trans "2i. Shared tracks" %}</h3>
-            <p class="mb-2" data-testid="privacy-shared-tracks">
+            {# SNOW-1733: Share line, a line's one permanent link at /l/<token>/  #}
+            {# (Trip.line_token / Route.line_token); the map draws what           #}
+            {# apps/trips/services/line_links.public_payload allows, no more.    #}
+            <h3 id="shared-lines">{% trans "2i. Shared lines" %}</h3>
+            <p class="mb-2" data-testid="privacy-shared-lines">
                 {% blocktrans trimmed %}
-                    If you share a recorded trip&apos;s track, anyone with the link sees its line and times, the
-                    trip&apos;s name and date, and your display name. Trip notes, your email address and additional trip
-                    participants are never shared. The link works until you stop sharing it or delete the trip.
+                    If you share a line, anyone with the link sees it on the map with its name. A trip&apos;s line also
+                    shows its date and, once recorded, its times and the organiser&apos;s display name. Trip notes,
+                    observations, the meeting point, the people on the trip and your email address are never shared. The
+                    link works until you stop sharing it or delete the line.
                 {% endblocktrans %}
             </p>
         </section>

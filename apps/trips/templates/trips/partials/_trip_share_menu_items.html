@@ -1,58 +1,58 @@
 {% load i18n %}
 {% comment %}
-trips/partials/_trip_share_menu_items.html — what Share offers on a
-recorded trip (SNOW-1572).
+trips/partials/_trip_share_menu_items.html — what Share offers on a trip
+(SNOW-1572; SNOW-1733).
 
 Two surfaces static/js/trip_share.js serves: a card on the trips list
 (trips/partials/_trip_card.html), as includes/_overflow_menu.html's
 ``items_template`` behind a Share trigger with a visible label
-(``trigger_text``); and, since SNOW-1584, the trip's own page, inside its
-"…" menu (trips/partials/_trip_page_menu_items.html), where a plan passes
-``share_trip_only`` for Share trip alone. The Saved tab's row menu is
-already a menu, so it carries the same two items inline
+(``trigger_text``); and the trip's own page, inside its "…" menu
+(trips/partials/_trip_page_menu_items.html). The Saved tab's row menu is
+already a menu, so it carries the same items inline
 (trips/partials/_trip_row_menu_items.html).
 
-  * Share trip (``data-trip-share``) is the existing Share: it mints, or
-    rotates, the trip page's link (trips:share_create) and hands it to the
-    share sheet.
-  * Share track (``data-trip-track-share``) shares the line and its times
-    on the GPX Explorer (trips:track_share_create), the same link while
-    one is live.
-
-On the trips list a plan, or a deployment with no Explorer, keeps the
-single Share button.
+  * Share line (``data-trip-line-share``) sends the line's one permanent
+    link (lines:trip_share): the line alone, without the trip's notes,
+    people or meeting point. Anyone on the trip, plan or recording. Its
+    own glyph (_icon_share_line.html); the share sheet's title is the
+    trip's name (``data-share-title``).
+  * Share trip (``data-trip-share``), listed below it, is the existing
+    Share: it mints, or rotates, the trip page's link (trips:share_create).
+    The organiser's alone (``share_trip``).
 
 Context:
     trip             : Trip — the trip.
+    share_trip       : bool — offer Share trip too: the reader organised it.
     share_trip_title : str, optional — the card's title on Share trip, which
                        says sharing again replaces a live link.
-    share_trip_only  : bool, optional — Share trip alone, no Share track
-                       (SNOW-1584: a plan's "…" menu on its own page).
 {% endcomment %}
+{% trans "Untitled trip" as untitled_trip %}
+{% firstof trip.display_name untitled_trip as share_line_title %}
 <li role="none">
     <button
         type="button"
         role="menuitem"
-        data-trip-share="{{ trip.uuid }}"
-        data-testid="trip-share-trip"
-        {% if share_trip_title %}title="{{ share_trip_title }}"{% endif %}
+        data-trip-line-share="{{ trip.uuid }}"
+        data-share-title="{{ share_line_title }}"
+        data-testid="trip-share-line"
         class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
     >
-        {% include "includes/_icon_share.html" only %}
-        {% trans "Share trip" %}
+        {% include "includes/_icon_share_line.html" only %}
+        {% trans "Share line" %}
     </button>
 </li>
-{% if not share_trip_only %}
+{% if share_trip %}
     <li role="none">
         <button
             type="button"
             role="menuitem"
-            data-trip-track-share="{{ trip.uuid }}"
-            data-testid="trip-share-track"
+            data-trip-share="{{ trip.uuid }}"
+            data-testid="trip-share-trip"
+            {% if share_trip_title %}title="{{ share_trip_title }}"{% endif %}
             class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
         >
-            {% include "includes/_icon_route.html" with size=16 only %}
-            {% trans "Share track" %}
+            {% include "includes/_icon_share.html" only %}
+            {% trans "Share trip" %}
         </button>
     </li>
 {% endif %}

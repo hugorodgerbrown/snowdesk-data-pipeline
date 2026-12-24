@@ -27,10 +27,6 @@ URL structure:
   trips/<uuid>/route.geojson         GET  — the route, for the map (SNOW-828)
   trips/<uuid>/share/                POST — mint/rotate the link (SNOW-821)
   trips/<uuid>/share/revoke/         POST — null the token (SNOW-1596)
-  trips/<uuid>/track-share/          POST — share the track on the GPX
-                                           Explorer (SNOW-1572)
-  trips/<uuid>/track-share/revoke/   POST — stop sharing the track
-                                           (SNOW-1596)
   trips/example/                     GET  — 302 to the example trip's
                                            share page (SNOW-1604)
   trips/s/<token>/                   GET  — the public page behind the link
@@ -39,6 +35,8 @@ URL structure:
   trips/<uuid>/tour.gpx              GET  — a tour as a .gpx
   trips/<uuid>/edit-route/           POST — cut a tour's start or end
   trips/<uuid>/restore-route/        POST — put the tour back
+  trips/<uuid>/runs.json             GET  — the runs Choose runs lists
+                                           (SNOW-1732)
 
 The four SNOW-1562 endpoints are a tour's route panel's, the twins of
 ``routes:terrain``, ``routes:gpx``, ``routes:edit`` and ``routes:restore``:
@@ -64,12 +62,14 @@ endpoints, so a link-holder must never see one. Leaving is a participant's
 act and a participant has the uuid.
 
 The SNOW-821 endpoints are outside it too, each for its own reason.
-The ``share/`` writes (and SNOW-1572's ``track-share/`` pair) answer JSON
-to a plain ``fetch()`` — their bodies
+The ``share/`` writes answer JSON to a plain ``fetch()`` — their bodies
 go to the native share sheet, not into the page. ``s/<token>/`` is the URL
 a person is SENT in a message and opens in a browser, so it is short
 (``/trips/s/…``, the shape ``/s/…`` already set for bulletin and route
 shares) and it is emphatically not a fragment.
+
+SNOW-1733 retired SNOW-1572's ``track-share/`` pair: a trip's line has its
+own link, under ``/l/`` (``apps.trips.line_link_urls``).
 """
 
 from django.urls import path
@@ -166,16 +166,6 @@ urlpatterns = [
         name="share_revoke",
     ),
     path(
-        "<uuid:uuid>/track-share/",
-        views.trip_track_share_create,
-        name="track_share_create",
-    ),
-    path(
-        "<uuid:uuid>/track-share/revoke/",
-        views.trip_track_share_revoke,
-        name="track_share_revoke",
-    ),
-    path(
         "s/<str:token>/",
         views.trip_share_page,
         name="share_page",
@@ -209,6 +199,12 @@ urlpatterns = [
         "<uuid:uuid>/restore-route/",
         views.trip_restore_route,
         name="restore_route",
+    ),
+    # SNOW-1732: the runs Choose runs lists, plain JSON for its fetch.
+    path(
+        "<uuid:uuid>/runs.json",
+        views.trip_runs,
+        name="runs",
     ),
     path(
         "what3words/",

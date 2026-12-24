@@ -576,6 +576,12 @@ const MAP_DATA_URLS = {
     swClass: 'network',
     reason: 'a share-token route attests nobody and is no-store (an-area-download-carries-your-trips)',
   },
+  'data-line-route-url-template': {
+    kind: 'network-by-design',
+    sample: '/l/some-token/line.geojson',
+    swClass: 'network',
+    reason: "a line's own link attests nobody and is no-store (SNOW-1733)",
+  },
   'data-resort-create-url': {
     kind: 'network-by-design',
     sample: '/favourites/partials/resort/create/',

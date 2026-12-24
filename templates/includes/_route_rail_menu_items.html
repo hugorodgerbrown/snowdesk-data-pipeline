@@ -7,13 +7,23 @@ point is placed, on a trip Open the trip, then the owner actions.
 includes/_overflow_menu.html's `items_template` slot, reached from
 includes/_route_rail.html.
 
-THE ROUTES ROW'S ORDER. Plan a trip → Share → Download GPX → Send to
+THE ROUTES ROW'S ORDER. Plan a trip → Share line → Download GPX → Send to
 Suunto (or Connect Suunto) → rule → Rename → Delete, exactly
 routes/partials/_route_row_menu_items.html's: design-system rule 4 puts an
 action where the user already learned it is, and the rail offers the same
 things for the same route. Destructive stays last.
 
-DOWNLOAD GPX AND THE SUUNTO ITEM (Hugo, 2026-12-09) follow Share, before
+SHARE LINE, SHARE TRIP AND STOP SHARING (SNOW-1733). Share line sends the
+open line's one permanent link: a route's owner's (lines:route_share, the
+rail's ``data-route-share-url-template``) or anyone's on a trip (the
+trip feature's ``line_share_url``). Share trip, under it, is a trip's own
+link, the organiser's (the feature's ``urls.share``); a route never shows
+it. Stop sharing turns the line's link off (lines:route_stop, or the
+feature's ``line_stop_url``) and shows only while it is live
+(``line_shared``). static/js/route_rail.js shows each. A line opened from
+its own link (``line_token``) shows none of them: it is not the reader's.
+
+DOWNLOAD GPX AND THE SUUNTO ITEM (Hugo, 2026-12-09) follow Share line, before
 the rule, with the row's labels and icons, and on the row's terms: each is
 drawn only behind its flag, from the reader's context
 (apps/map/views.py's _route_rail_menu_context, the row's
@@ -28,7 +38,7 @@ Delete, putting the toast the server answers into the map page's
 offline, and a failed send leaves it ready to try again. Both are owner
 items: a route the reader does not own has no GPX or send to answer it.
 
-EDIT ROUTE AND RESTORE ORIGINAL (SNOW-1536) sit between Share and Rename,
+EDIT ROUTE AND RESTORE ORIGINAL (SNOW-1536) sit between Share line and Rename,
 the two that change the route itself beside the one that renames it. Edit
 route opens the edit panel (includes/_route_edit_panel.html) to remove the
 route's start or its end; Restore original shows only once the route has
@@ -38,6 +48,12 @@ route, it has no profile to cut it on. Both need the network, so
 static/js/route_rail.js disables them offline.
 The rail's own first item, Terrain, opened the route detail sheet until
 SNOW-1095 removed both.
+
+CHOOSE RUNS (SNOW-1732) sits directly under Edit route, for a recording
+alone: an uploaded route, or a trip whose line came from a file or a
+Suunto workout (its feature's ``urls.runs``). It opens the chooser
+(includes/_route_runs_panel.html) to tick the day's climbs and descents to
+keep. static/js/route_rail.js shows it, and disables it offline.
 
 ZOOM TO ROUTE LEADS, FOR EVERY ROUTE (SNOW-1524). It was a bullseye
 beside the menu, the header's second action; the header every object sheet
@@ -137,8 +153,30 @@ holds one, named in the heading beside the trigger.
         data-route-rail-share
         class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
     >
+        {% include "includes/_icon_share_line.html" only %}
+        {% trans "Share line" %}
+    </button>
+</li>
+<li data-route-rail-owner data-route-rail-share-trip-item role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-route-rail-share-trip
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
         {% include "includes/_icon_share.html" only %}
-        {% trans "Share" %}
+        {% trans "Share trip" %}
+    </button>
+</li>
+<li data-route-rail-owner data-route-rail-stop-item role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-route-rail-stop
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
+    >
+        {% include "includes/_icon_close.html" only %}
+        {% trans "Stop sharing" %}
     </button>
 </li>
 {% if gpx_download_enabled %}
@@ -191,6 +229,17 @@ holds one, named in the heading beside the trigger.
     >
         {% include "includes/_icon_crop.html" only %}
         {% trans "Edit route" %}
+    </button>
+</li>
+<li data-route-rail-owner data-route-rail-runs-item role="none">
+    <button
+        type="button"
+        role="menuitem"
+        data-route-rail-runs
+        class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+        {% include "includes/_icon_checklist.html" only %}
+        {% trans "Choose runs" %}
     </button>
 </li>
 <li data-route-rail-owner data-route-rail-edited role="none">

@@ -59,6 +59,7 @@ from django.utils import timezone
 from apps.observations.models import FieldObservation
 from apps.observations.services.observations import create_observations
 from apps.trips.models import Trip
+from apps.trips.services.line_links import share_trip_line
 from apps.trips.services.participants import join_trip
 from tests.factories import (
     FieldObservationFactory,
@@ -366,6 +367,23 @@ class TestTheTripsActions:
         assert props["trip_uuid"] == str(plan.uuid)
         assert props["bounds"] == plan.bounds
 
+    def test_anyone_on_it_gets_share_line(self, client: Client) -> None:
+        """SNOW-1733: Share line and Stop sharing, and whether it is live."""
+        plan = _plan(days=30)
+        joiner = UserFactory.create()
+        join_trip(joiner, plan)
+        client.force_login(joiner)
+
+        props = _feature(client, plan)
+
+        assert props["line_share_url"] == f"/l/trip/{plan.uuid}/share/"
+        assert props["line_stop_url"] == f"/l/trip/{plan.uuid}/stop/"
+        assert props["line_shared"] is False
+
+        share_trip_line(plan.created_by, plan.uuid)
+
+        assert _feature(client, plan)["line_shared"] is True
+
     def test_a_link_holder_has_neither(self, client: Client) -> None:
         _plan(
             share_token="tok456",
@@ -377,6 +395,7 @@ class TestTheTripsActions:
         props = response.json()["features"][0]["properties"]
         assert "trip_uuid" not in props
         assert "urls" not in props
+        assert "line_share_url" not in props
 
     def test_a_tours_urls_gain_them(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
@@ -406,16 +425,14 @@ class TestTheTripsActions:
             "Add observation",
             "Add trip notes",
             "Upload GPX",
-            "Share",
+            "Share line",
+            "Share trip",
             "Rename",
             "Delete",
         ]
         assert f'data-trip-panel-observe="{plan.uuid}"' in html
 
-    def test_the_tour_menus_order(self, client: Client, settings: Any) -> None:
-        # No GPX Explorer, so Share is the one item (SNOW-1572).
-        settings.EXPLORER_HOST = ""
-        settings.EXPLORER_AT_PATH = False
+    def test_the_tour_menus_order(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
         client.force_login(tour.created_by)
 
@@ -425,8 +442,11 @@ class TestTheTripsActions:
             "Edit trip notes",
             "Upload GPX",
             "Plan a trip",
-            "Share",
+            "Share line",
+            "Share trip",
             "Edit route",
+            # SNOW-1732: a recording's line.
+            "Choose runs",
             "Rename",
             "Delete",
         ]
@@ -443,6 +463,7 @@ class TestTheTripsActions:
             "View on the map",
             "Add observation",
             "Plan a trip",
+            "Share line",
         ]
         assert "data-overflow-trigger" in html
         assert "data-row-rename" not in html
@@ -456,7 +477,11 @@ class TestTheTripsActions:
 
         html = self._rows(client)
 
-        assert _menu_labels(html) == ["View on the map", "Add observation"]
+        assert _menu_labels(html) == [
+            "View on the map",
+            "Add observation",
+            "Share line",
+        ]
         assert "data-overflow-trigger" in html
         assert f'data-trip-panel-observe="{plan.uuid}"' in html
         assert "Add trip notes" not in html

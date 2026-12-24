@@ -280,6 +280,14 @@ route_edit_core.js
 
 route_edit.js
 
+# SNOW-1732: Choose runs — its pure half (window.pwaRouteRunsCore) and its
+# DOM half (window.pwaRouteRuns), beside the edit panel in the route panel.
+# route_rail.js, routes.js, trips_panel.js and map.js read
+# window.pwaRouteRuns only on a press or an arrival, never at parse time.
+route_runs_core.js
+
+route_runs.js
+
 # SNOW-1019: the leader line — a dashed line from the route cursor's
 # dot on the map to a notch on the rail's top edge (SNOW-1065). Its pure
 # half (window.pwaRouteLeaderCore) and its DOM half

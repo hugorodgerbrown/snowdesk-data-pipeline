@@ -16,11 +16,12 @@ URL structure:
                                             from the GPX Explorer
                                             (SNOW-1542)
   routes/routes.geojson              GET  — owner's routes as GeoJSON (SNOW-687)
-  routes/<uuid>/share/               POST — mint a share link (SNOW-764)
   routes/<uuid>/terrain.json         GET  — owner's terrain rows (SNOW-1146)
   routes/<uuid>/edit/                POST — remove the start or the end
                                             (SNOW-1536)
   routes/<uuid>/restore/             POST — restore the original (SNOW-1536)
+  routes/<uuid>/runs.json            GET  — the runs Choose runs lists
+                                            (SNOW-1732)
   routes/s/<token>/                  GET  — follow a share link (SNOW-764)
   routes/s/<token>/3d/               GET  — follow a share link into the
                                             3-D map
@@ -58,13 +59,13 @@ Mirrors ``favourites/favourites.geojson``.
 ``routes.geojson``: plain JSON for a ``fetch()`` from
 static/js/route_rail.js (SNOW-1146).
 
-The two SNOW-764 endpoints outside that prefix are outside it for the same
-rule, each for its own reason. ``<uuid>/share/`` answers JSON to a plain
-``fetch()`` — its body goes to the native share sheet, not into the page.
-``s/<token>/`` is a NAVIGATION: it is the URL a person is sent in a
-message and opens in a browser, so it is short (``/routes/s/…``, the shape
-``/s/…`` already set for bulletin shares) and it is emphatically not a
-fragment. Only the claim is, and it sits under ``partials/`` with the rest.
+The SNOW-764 endpoint outside that prefix is outside it for the same rule.
+(SNOW-1733 retired its twin, ``<uuid>/share/``: Share line is
+``lines:route_share``.) ``s/<token>/`` is a NAVIGATION: it is the URL a
+person is sent in a message and opens in a browser, so it is short
+(``/routes/s/…``, the shape ``/s/…`` already set for bulletin shares) and
+it is emphatically not a fragment. Only the claim is, and it sits under
+``partials/`` with the rest.
 """
 
 from django.urls import path
@@ -150,16 +151,11 @@ urlpatterns = [
         name="geojson",
     ),
     path(
-        "<uuid:uuid>/share/",
-        views.route_share_create,
-        name="share_create",
-    ),
-    path(
         "<uuid:uuid>/terrain.json",
         views.route_terrain,
         name="terrain",
     ),
-    # SNOW-1536: plain JSON for the route panel's fetch, as share_create is.
+    # SNOW-1536: plain JSON for the route panel's fetch.
     path(
         "<uuid:uuid>/edit/",
         views.route_edit,
@@ -169,6 +165,12 @@ urlpatterns = [
         "<uuid:uuid>/restore/",
         views.route_restore,
         name="restore",
+    ),
+    # SNOW-1732: the runs Choose runs lists, plain JSON for its fetch.
+    path(
+        "<uuid:uuid>/runs.json",
+        views.route_runs,
+        name="runs",
     ),
     path(
         "s/<str:token>/",

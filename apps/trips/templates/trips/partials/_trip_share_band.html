@@ -3,22 +3,22 @@
 trips/partials/_trip_share_band.html — the Shared trip band (SNOW-1596).
 
 Full width under the site bar, as the first thing in trips/trip.html's
-content block, for the trip's ORGANISER alone: a participant gets no band
-markup at all, and the share page (``public_view``) none either. It says
-which of the trip's two links are live and turns each off: "Shared trip"
-(the trip's own link, ``Trip.share_token``) and "Shared track" (the
-track's link on the GPX Explorer, a ``TrackShare`` row), each with its own
-Stop sharing.
+content block, for anyone on the trip (SNOW-1733); the share page
+(``public_view``) gets none. It says which of the trip's two links are
+live and turns each off: "Shared line" (the line's one permanent link,
+``Trip.line_token``, everyone's on the trip) and "Shared trip" (the trip's
+own link, ``Trip.share_token``, the organiser's alone, so a participant
+never sees that row live), each with its own Stop sharing.
 
 BOTH ROWS ALWAYS RENDER, each ``hidden`` unless its link is live, and the
 band is ``hidden`` unless at least one row shows. static/js/trip_share.js
-un-hides a row (and the band) when Share trip or Share track mints a link,
+un-hides a row (and the band) when Share trip or Share line mints a link,
 and hides it when Stop sharing succeeds, so neither needs a reload.
 
 Stop sharing is a text button, not includes/_button.html: that partial
 renders the label and nothing else, and this button carries the data
-attribute the delegated handler reads (``data-trip-share-revoke`` /
-``data-trip-track-share-revoke``, holding the uuid). The reason the old
+attribute the delegated handler reads (``data-trip-line-share-revoke`` /
+``data-trip-share-revoke``, holding the uuid). The reason the old
 Stop sharing control (_trip_share_controls.html, removed by SNOW-1584)
 recorded. The revoke endpoints' URL templates ride on
 _trip_actions.html's root.
@@ -27,16 +27,35 @@ Status-info palette by meaning, as includes/_another_day_strip.html: it
 is information about the page, not a warning.
 
 Context:
-    trip             : Trip — the trip whose links these are.
-    trip_share_live  : bool — the trip's link is live.
-    track_share_live : bool — the track's link is live.
+    trip            : Trip — the trip whose links these are.
+    line_share_live : bool — the line's link is live.
+    trip_share_live : bool — the trip's link is live (organiser only).
 {% endcomment %}
 <div
     data-trip-share-band
     data-testid="trip-share-band"
     class="bg-status-info-bg text-sm text-status-info-text"
-    {% if not trip_share_live and not track_share_live %}hidden{% endif %}
+    {% if not trip_share_live and not line_share_live %}hidden{% endif %}
 >
+    <div
+        data-trip-share-band-row="line"
+        data-testid="trip-share-band-line"
+        class="border-b border-border"
+        {% if not line_share_live %}hidden{% endif %}
+    >
+        <div class="max-w-narrow mx-auto flex items-center gap-2 px-4 py-2.5">
+            <span class="min-w-0 flex-1 font-medium">{% trans "Shared line" %}</span>
+            <button
+                type="button"
+                data-trip-line-share-revoke="{{ trip.uuid }}"
+                data-testid="trip-line-share-revoke"
+                aria-label="{% trans "Stop sharing the line" %}"
+                class="shrink-0 font-medium underline underline-offset-2"
+            >
+                {% trans "Stop sharing" %}
+            </button>
+        </div>
+    </div>
     <div
         data-trip-share-band-row="trip"
         data-testid="trip-share-band-trip"
@@ -50,25 +69,6 @@ Context:
                 data-trip-share-revoke="{{ trip.uuid }}"
                 data-testid="trip-share-revoke"
                 aria-label="{% trans "Stop sharing the trip" %}"
-                class="shrink-0 font-medium underline underline-offset-2"
-            >
-                {% trans "Stop sharing" %}
-            </button>
-        </div>
-    </div>
-    <div
-        data-trip-share-band-row="track"
-        data-testid="trip-share-band-track"
-        class="border-b border-border"
-        {% if not track_share_live %}hidden{% endif %}
-    >
-        <div class="max-w-narrow mx-auto flex items-center gap-2 px-4 py-2.5">
-            <span class="min-w-0 flex-1 font-medium">{% trans "Shared track" %}</span>
-            <button
-                type="button"
-                data-trip-track-share-revoke="{{ trip.uuid }}"
-                data-testid="trip-track-share-revoke"
-                aria-label="{% trans "Stop sharing the track" %}"
                 class="shrink-0 font-medium underline underline-offset-2"
             >
                 {% trans "Stop sharing" %}
