@@ -593,6 +593,34 @@ class TestMissedRides:
         assert found["from_m"] == pytest.approx(0.0, abs=1.0)
         assert found["to_m"] == pytest.approx(820.0, abs=1.0)
 
+    def test_the_mont_gele_ride_as_it_was_saved_is_found(self) -> None:
+        """Hugo's 15 Dec 2026 day, its stored points around the cable car.
+
+        The upload recorded a 235 s gap from 969 s; the fix that ends it
+        is stale. The ride runs from the bottom station to the top.
+        """
+        line = [
+            [7.268467, 46.099595, 2715, 789],
+            [7.26855, 46.099548, 2714.6, 832],
+            [7.268572, 46.099495, 2714.6, 834],
+            [7.26845, 46.099325, 2716.4, 880],
+            [7.268473, 46.099217, 2718.2, 894],
+            [7.268487, 46.099202, 2718.8, 897],
+            [7.268575, 46.099192, 2720.4, 911],
+            [7.26863, 46.099165, 2720.2, 919],
+            [7.268682, 46.099077, 2720.6, 969],
+            [7.271405, 46.098377, 2983, 1204],
+            [7.278825, 46.096518, 2982.8, 1212],
+            [7.278935, 46.096473, 2984, 1232],
+            [7.278973, 46.096465, 2984, 1234],
+            [7.279078, 46.096488, 2993, 1447],
+        ]
+        (found,) = missed_rides(line, None, [[969, 1204]], [], overlap_m=0.5)
+        assert found["ride"][:2] == [969, 1212]
+        # Had the file recorded a gap only after the top, the bare stretch
+        # up the cable would be the thinning's, and no ride is taken.
+        assert missed_rides(line, None, [[1234, 1447]], [], overlap_m=0.5) == []
+
     def test_a_queued_gap_ride_is_found(self) -> None:
         """Five minutes queuing and four riding, all out of signal."""
         track = _Track().stand(60).gap(540, north_m=822.0, climb_m=268.0)
