@@ -83,7 +83,7 @@ One thing to know before touching the caching. `settings_view` is not `@never_ca
 | `passkey_auth_response` / `passkey_register_response` | 10/min | decorator |
 | `passkey_delete` | 5/min | decorator |
 
-Production uses `DatabaseCache` (`LOCATION = "django_cache"`) so rate-limit counters are shared across workers. The cache table is created by `apps/accounts/migrations/0002_create_cache_table.py`. Development sets `RATELIMIT_ENABLE = False` so tests are not throttled.
+Production uses `DatabaseCache` (`LOCATION = "django_cache"`) so rate-limit counters are shared across workers. The cache table is created by `apps/accounts/migrations/0002_squashed.py`. Development sets `RATELIMIT_ENABLE = False` so tests are not throttled.
 
 **Account page** — `account_view` mirrors the verify-email flow (SNOW-439): a GET on the account-access ("magic link") URL renders a confirm page (`accounts/access.html`) with a POST button and performs **no** state change and **no** login — so following the emailed link, or a link-prefetch scanner hitting it, never grants account access on a GET verb. The POST from that page verifies the `Account` (`is_verified → True`, stamps `verified_at`) and signs in; re-POSTing within the 24h window is idempotent (no double-stamp). The confirm page carries `Referrer-Policy: same-origin` (not `no-referrer`) so its POST passes Django's CSRF check on HTTPS — see [`docs/decisions/referrer-policy-same-origin-for-csrf.md`](decisions/referrer-policy-same-origin-for-csrf.md) (SNOW-438).
 

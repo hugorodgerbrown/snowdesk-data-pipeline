@@ -68,6 +68,13 @@ _UV_STUB = """#!/usr/bin/env bash
 # would. "$4" is the manage.py subcommand: run python manage.py <cmd> ...
 echo "$*" >> "$STUB_LOG"
 case "$4" in
+    adopt_squashed_migrations)
+        if [ "${STUB_ADOPT_EXIT:-0}" -ne 0 ]; then
+            echo "CommandError: This database stops short of the squash" >&2
+            exit "$STUB_ADOPT_EXIT"
+        fi
+        printf '%s\\n' "${STUB_ADOPT_OUTPUT:-The squash is already adopted.}"
+        ;;
     migrate)
         if [ "${STUB_MIGRATE_EXIT:-0}" -ne 0 ]; then
             echo "django.db.utils.OperationalError: no such table" >&2
@@ -331,6 +338,7 @@ class TestAnExistingDatabase:
 
         assert result.returncode == 0, result.stderr
         assert sandbox.manage_commands() == [
+            "adopt_squashed_migrations",
             "migrate",
             "sync_waffle_flags",
             "seed_canonical_routes",
@@ -373,6 +381,29 @@ class TestAnExistingDatabase:
         assert "brought db.sqlite3 up to date" in result.stdout
         assert "Applying routes.0007_thing" in result.stdout
         assert "applied 1 action(s)" in result.stdout
+
+    def test_it_announces_a_database_moved_onto_the_squash(
+        self, sandbox: Sandbox
+    ) -> None:
+        """SNOW-1739: the one session that adopts the migration squash says so."""
+        result = _run(
+            sandbox,
+            sandbox.worktree,
+            STUB_ADOPT_OUTPUT="Recording 21 squashed migrations as applied.",
+        )
+
+        assert "moved db.sqlite3 onto the migration squash" in result.stdout
+        assert "applied 1 action(s)" in result.stdout
+
+    def test_a_database_short_of_the_squash_stops_before_migrate(
+        self, sandbox: Sandbox
+    ) -> None:
+        """SNOW-1739: a refused adoption fails the script and migrate never runs."""
+        result = _run(sandbox, sandbox.worktree, STUB_ADOPT_EXIT="1")
+
+        assert result.returncode == 1
+        assert "stops short of the squash" in result.stderr
+        assert "migrate" not in sandbox.manage_commands()
 
     def test_it_announces_a_changed_flag_manifest(self, sandbox: Sandbox) -> None:
         """A flag added to the manifest since seeding moves the query counts."""

@@ -56,7 +56,7 @@ description = "Suunto workout_key help text is prose, not a credential (SNOW-165
 targetRules = ["generic-api-key"]
 condition = "AND"
 paths = [
-    '''^apps/suunto/migrations/0002_workout_import\.py$''',
+    '''^apps/suunto/migrations/0001_squashed\.py$''',
     '''^apps/suunto/models\.py$''',
 ]
 regexTarget = "line"

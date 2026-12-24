@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ("regions", "0029_resort_curated"),
+        ("regions", "0001_squashed"),
     ]
 
     operations = [

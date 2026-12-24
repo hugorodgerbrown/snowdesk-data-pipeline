@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("trips", "0016_timing_lift_ranges_help_text"),
+        ("trips", "0001_squashed"),
     ]
 
     operations = [

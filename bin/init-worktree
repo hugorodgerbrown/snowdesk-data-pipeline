@@ -249,6 +249,17 @@ update_db() {
     # of running them unconditionally is three manage.py startups per
     # session and the benefit is that the database is never quietly behind
     # the code about to run against it. See docs/worktrees.md.
+    #
+    # SNOW-1739: a database built before the migration squash names the old
+    # migration files, which are gone; adopt_squashed_migrations records the
+    # squashed migrations as applied so migrate has nothing to redo, and says
+    # nothing once that is done. It refuses a database that stopped short of
+    # the squash, which stops the script: delete db.sqlite3 and run it again.
+    if ! quiet_when_unchanged "The squash is already adopted." \
+        adopt_squashed_migrations --commit; then
+        echo "init-worktree: moved db.sqlite3 onto the migration squash"
+        actions=$((actions + 1))
+    fi
     if ! quiet_when_unchanged "No migrations to apply." migrate --noinput; then
         echo "init-worktree: brought db.sqlite3 up to date"
         actions=$((actions + 1))
