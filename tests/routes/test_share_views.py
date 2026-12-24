@@ -1,17 +1,17 @@
 """
 tests/routes/test_share_views.py — Tests for the SNOW-764 share endpoints.
 
-route_share_create:
-  the owner gets an absolute URL naming routes:share_redirect;
-  another user's uuid → 404, never 403 (no existence oracle);
-  an unknown uuid → 404;
-  anonymous → 403; GET → 405; the rate-limited branch → 429.
+SNOW-1733 retired route_share_create: a route's Share line hands out its
+one permanent link (tests/trips/test_line_link_views.py). The links it
+minted still follow here.
 
 route_share_redirect:
   a live token → 302 (never 301) to /?route_share=<token>, no-store, and
-    the token in the session;
-  an expired share and one whose route was deleted → 410, no-store, and
-    nothing written to the session;
+    the token in the session; one with no expiry (made permanent at
+    deploy) still follows;
+  an expired share, one whose route was deleted and one whose route's
+    line was stopped → 410, no-store, and nothing written to the session;
+    sharing the line again brings the old link back;
   an unknown token → 404;
   a speculative request (HEAD, Sec-Purpose) redirects but writes nothing,
     and neither does a passive subresource load (Sec-Fetch-Dest: image /
@@ -54,14 +54,10 @@ from waffle.testutils import override_flag
 from apps.routes.models import Route
 from apps.routes.services.map_3d_grant import GRANT_SESSION_KEY
 from apps.routes.services.shares import PENDING_SESSION_KEY
+from apps.trips.services.line_links import share_route_line, stop_route_line
 from tests.factories import RouteFactory, RouteShareFactory, UserFactory
 
 HTMX_HEADERS: dict[str, Any] = {"HTTP_HX_REQUEST": "true"}
-
-
-def _share_url(uuid: object) -> str:
-    """Build the mint-a-share URL for a route's uuid."""
-    return f"/routes/{uuid}/share/"
 
 
 def _redirect_url(token: str) -> str:
@@ -72,82 +68,6 @@ def _redirect_url(token: str) -> str:
 def _claim_url(token: str) -> str:
     """Build the claim URL for a token."""
     return f"/routes/partials/share/{token}/claim/"
-
-
-# ---------------------------------------------------------------------------
-# route_share_create
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.django_db
-class TestRouteShareCreate:
-    """Minting a share link from the owner's row."""
-
-    def test_the_owner_gets_a_share_url(self, client: Client) -> None:
-        """The response carries an absolute URL naming the redirect route."""
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-        client.force_login(user)
-
-        response = client.post(_share_url(route.uuid))
-
-        assert response.status_code == 200
-        url = response.json()["url"]
-        assert url.startswith("http")
-        assert "/routes/s/" in url
-
-    def test_the_url_carries_the_new_shares_token(self, client: Client) -> None:
-        """The link that comes back is the row that was written."""
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-        client.force_login(user)
-
-        url = client.post(_share_url(route.uuid)).json()["url"]
-
-        share = route.shares.get()
-        assert url.endswith(f"/routes/s/{share.token}/")
-
-    def test_another_users_route_returns_404_not_403(self, client: Client) -> None:
-        """No existence oracle — "not yours" reads as "doesn't exist"."""
-        owner = UserFactory.create()
-        stranger = UserFactory.create()
-        route = RouteFactory.create(user=owner)
-        client.force_login(stranger)
-
-        response = client.post(_share_url(route.uuid))
-
-        assert response.status_code == 404
-        assert not route.shares.exists()
-
-    def test_an_unknown_uuid_returns_404(self, client: Client) -> None:
-        """The same answer a stranger's route gets."""
-        client.force_login(UserFactory.create())
-        response = client.post(_share_url("00000000-0000-0000-0000-000000000000"))
-        assert response.status_code == 404
-
-    def test_anonymous_gets_403(self, client: Client) -> None:
-        """A share names a route the caller owns; anonymous owns none."""
-        route = RouteFactory.create()
-        response = client.post(_share_url(route.uuid))
-        assert response.status_code == 403
-
-    def test_get_is_not_allowed(self, client: Client) -> None:
-        """Minting a row is a POST."""
-        route = RouteFactory.create()
-        client.force_login(route.user)
-        assert client.get(_share_url(route.uuid)).status_code == 405
-
-    def test_the_rate_limited_branch_returns_429(self, client: Client) -> None:
-        """django-ratelimit sets request.limited; the view answers 429."""
-        route = RouteFactory.create()
-        client.force_login(route.user)
-
-        with patch("apps.routes.views.create_route_share") as create:
-            with patch("django_ratelimit.decorators.is_ratelimited", return_value=True):
-                response = client.post(_share_url(route.uuid))
-
-        assert response.status_code == 429
-        create.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
@@ -210,6 +130,29 @@ class TestRouteShareRedirect:
 
         assert response.status_code == 410
         assert response["Cache-Control"] == "no-store"
+
+    def test_a_share_with_no_expiry_still_follows(self, client: Client) -> None:
+        """SNOW-1733: a link live at deploy lost its expiry and never lapses."""
+        share = RouteShareFactory.create(expires_at=None)
+
+        response = client.get(_redirect_url(share.token))
+
+        assert response.status_code == 302
+
+    def test_a_stopped_line_turns_the_old_link_off(self, client: Client) -> None:
+        """Stop sharing on the route reaches the links Share minted before."""
+        share = RouteShareFactory.create(expires_at=None)
+        route = share.route
+        assert route is not None
+        # The data migration gave every route with a live link its token.
+        share_route_line(route.user, route.uuid)
+        stop_route_line(route.user, route.uuid)
+
+        assert client.get(_redirect_url(share.token)).status_code == 410
+
+        share_route_line(route.user, route.uuid)
+
+        assert client.get(_redirect_url(share.token)).status_code == 302
 
     def test_a_deleted_routes_share_returns_410(self, client: Client) -> None:
         """The other way a link dies, answered the same."""
@@ -820,16 +763,13 @@ class TestAnonymousRecipientJourney:
 
     def test_a_stranger_can_follow_see_and_claim_a_shared_route(self) -> None:
         """The four steps of the journey, each from the correct seat."""
-        # 1. User A owns a route and mints a share through the endpoint,
-        #    rather than through the factory, so the recipient is handed a
-        #    token that the real minting path produced.
+        # 1. User A owns a route and shared it before SNOW-1733 retired
+        #    the mint: the link outlives its endpoint.
         sharer = UserFactory.create()
         route = RouteFactory.create(user=sharer, name="Vallée Blanche")
-        sharer_client = Client()
-        sharer_client.force_login(sharer)
-
-        url = sharer_client.post(_share_url(route.uuid)).json()["url"]
-        token = url.rstrip("/").rsplit("/", 1)[-1]
+        token = RouteShareFactory.create(
+            route=route, created_by=sharer, expires_at=None
+        ).token
 
         # 2. A SEPARATE client — a different browser, nobody signed in,
         #    and no cookie in common with the sharer's — follows the link.

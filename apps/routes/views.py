@@ -33,10 +33,9 @@ plus three navigation/JSON endpoints outside the ``partials/`` prefix:
   link names no camera of its own. It also seats the session's 3D grant
   (SNOW-1469), so the visitor gets 3D whether or not they are signed in.
 
-plus one JSON endpoint the owner's Share button calls:
-
-- ``route_share_create`` (POST) — SNOW-764: mints a share link for one of
-  the requesting user's own routes and returns its absolute URL.
+SNOW-1733 retired ``route_share_create``: a route's Share line hands out
+its own permanent link (``apps.trips.line_link_views``). The follows above
+keep answering the links already sent.
 
 SNOW-1536 adds two JSON endpoints for the route panel's edit, owner-scoped
 like the rest: ``route_edit`` (POST) removes a route's start or its end,
@@ -69,11 +68,11 @@ owner-scoped via ``Route.objects.for_user()`` — another user's uuid returns
 whole shape.
 
 Every mutating endpoint here applies django-ratelimit and returns 429 when
-the budget is spent: ``route_create`` at 10/m, ``route_share_create`` and
-``route_share_claim`` at 20/m — all keyed on ``user``, since those three are
-auth-only — and ``route_share_redirect`` at 30/h keyed on (token, IP),
-because it is the one endpoint an anonymous stranger can reach. The rates
-themselves are named and justified beside their constants below.
+the budget is spent: ``route_create`` at 10/m and ``route_share_claim`` at
+20/m — both keyed on ``user``, since both are auth-only — and
+``route_share_redirect`` at 30/h keyed on (token, IP), because it is the
+one endpoint an anonymous stranger can reach. The rates themselves are
+named and justified beside their constants below.
 
 TWO ENDPOINTS ARE DELIBERATELY WIDER THAN OWNER-SCOPED (SNOW-764).
 ``route_list`` and ``routes_geojson`` answer for an ANONYMOUS request when
@@ -172,10 +171,8 @@ from apps.routes.services.routes import (
 from apps.routes.services.shares import (
     SHARE_FOLLOW_GROUP,
     SHARE_FOLLOW_RATE,
-    RouteShareTokenCollision,
     add_pending_token,
     claim_route_share,
-    create_route_share,
     drop_pending_token,
     pending_shares,
     pending_tokens,
@@ -266,11 +263,6 @@ _SHARE_3D_FIT_MARGIN = 1.2
 # MapLibre's world width at zoom 0, in pixels.
 _MAPLIBRE_TILE_PX = 512.0
 
-# The owner's Share button's budget. Keyed on ``user`` because the endpoint
-# is auth-only, matching ``route_create``'s own limiter. Each call mints a
-# row, so the cap is what stops a scripted client filling the table.
-_SHARE_CREATE_RATE = "20/m"
-
 # SNOW-1536: an edit's budget, keyed on ``user`` as every owner write here
 # is. Each call rewrites one row and enqueues one terrain walk; a person
 # trying cuts, undoing and restoring makes a handful a minute.
@@ -280,8 +272,8 @@ _EDIT_RATE = "30/m"
 # never returned — the same rule ``route_create`` keeps for a parse error.
 _EDIT_REJECTED_MESSAGE = "That edit could not be made to this route."
 
-# The claim's budget. Keyed on ``user`` for the same reason the two above
-# are keyed the way they are — this endpoint is auth-only, so the account
+# The claim's budget. Keyed on ``user`` for the same reason the one above
+# is keyed the way it is — this endpoint is auth-only, so the account
 # is the bucket. Each successful call writes a Route, and the per-user cap
 # bounds how many can ever land; this bounds how fast a scripted client can
 # spend that cap and how hard it can hammer the locked cap re-check. Looser
@@ -1344,65 +1336,6 @@ def route_share_terrain(request: HttpRequest, token: str) -> JsonResponse:
 # ---------------------------------------------------------------------------
 
 
-@require_POST
-@ratelimit(key="user", rate=_SHARE_CREATE_RATE, block=False)
-def route_share_create(request: HttpRequest, uuid: UUID) -> JsonResponse:
-    """Mint a share link for one of the requesting user's own routes.
-
-    Response (200)::
-
-        {"url": "https://snowdesk.info/routes/s/<token>/"}
-
-    Returns JSON rather than a partial because the caller does not render
-    it: ``static/js/share.js`` hands the URL straight to the native share
-    sheet (or the clipboard). The same shape ``apps.public.api.share_create``
-    returns for a bulletin, so one JS helper serves both.
-
-    NOT ``@require_htmx``. Every other POST in this module is a fragment
-    endpoint whose response is swapped into the page; this one's response
-    is a string handed to ``navigator.share``, and requiring the header
-    would be asserting a contract that is not the one in force.
-
-    Owner-scoped through ``create_route_share``, whose lookup raises
-    ``Route.DoesNotExist`` for a uuid that is not this user's — answered
-    404 and never 403, so a probing request cannot tell "not yours" from
-    "doesn't exist".
-
-    Errors:
-        403 — anonymous request.
-        404 — the uuid is not this user's route.
-        429 — rate limit exceeded.
-        500 — a unique token could not be minted (implausible; see
-              ``create_route_share``).
-
-    Args:
-        request: The incoming POST request.
-        uuid: The Route's uuid, from the URL.
-
-    Returns:
-        A JsonResponse carrying the absolute share URL.
-
-    """
-    if not request.user.is_authenticated:
-        return JsonResponse({"error": "authentication_required"}, status=403)
-
-    if getattr(request, "limited", False):
-        return JsonResponse({"error": "rate_limit_exceeded"}, status=429)
-
-    try:
-        share = create_route_share(request.user, uuid)
-    except Route.DoesNotExist:
-        return JsonResponse({"error": "not_found"}, status=404)
-    except RouteShareTokenCollision:
-        logger.error("route_share_create: token collision, user=%s", request.user.pk)
-        return JsonResponse({"error": "token_collision"}, status=500)
-
-    url = request.build_absolute_uri(
-        reverse("routes:share_redirect", args=[share.token])
-    )
-    return JsonResponse({"url": url})
-
-
 @require_http_methods(["GET", "HEAD"])
 @ratelimit(
     group=_SHARE_FOLLOW_GROUP,
@@ -1931,7 +1864,7 @@ def route_edit(request: HttpRequest, uuid: UUID) -> JsonResponse:
     JSON in, JSON out, and not under ``partials/``: the caller is the
     route panel's ``fetch``, which redraws the rail from the Feature it
     gets back. NOT ``@require_htmx`` — nothing is swapped into the page,
-    the same reason ``route_share_create`` gives.
+    the same reason the share follows give.
 
     Body, one of::
 

@@ -15,17 +15,17 @@
  *     failed load says so in its own line, never "no trips yet", which
  *     would be a wrong statement about the reader's own data. Online only,
  *     as Places and Today are.
- *   - AN ORGANISER'S ROW HAS A "…" MENU (trips/partials/_trip_row_menu_items.html):
- *       Share  — mints the trip's link (trips:share_create, which rotates a
- *                live one, as the trip list's own Share does) and hands it to
- *                the share sheet through window.pwaShare; only the
- *                clipboard and failure outcomes speak.
- *       Share track — SNOW-1572, on a recorded trip: Share is two items,
- *                Share trip (the Share above) and Share track
- *                (`data-trip-panel-track-share`), which mints the line's
- *                link on the GPX Explorer (trips:track_share_create, from
- *                the rows container's `data-trips-track-share-url-template`)
- *                and hands it to the same share sheet, with the same lines.
+ *   - EVERY ROW HAS A "…" MENU (trips/partials/_trip_row_menu_items.html):
+ *       Share line — SNOW-1733, anyone on the trip
+ *                (`data-trip-panel-line-share`): the line's one permanent
+ *                link (lines:trip_share, from the rows container's
+ *                `data-trips-line-share-url-template`), handed to the share
+ *                sheet titled with the trip's name (`data-share-title`).
+ *       Share trip — the organiser's: mints the trip's link
+ *                (trips:share_create, which rotates a live one, as the trip
+ *                list's own Share does) and hands it to the same share
+ *                sheet through window.pwaShare; only the clipboard and
+ *                failure outcomes speak.
  *       Rename — the row's inline editor (inline_rename.js), committed to
  *                trips:rename by row_rename_commit.js; the list is re-read.
  *       Delete — an HTMX form with hx-confirm, posting with ?panel=1 so the
@@ -49,7 +49,7 @@
  *     recording, Choose runs (SNOW-1732): links to the map on the trip
  *     with `&tool=`, which a plain click opens here instead, the trip's
  *     panel then its tool (window.pwaRouteRuns.handleToolClick); a
- *     participant has no Share, as on a plan.
+ *     participant has Share line alone, as on a plan.
  *   - EVERY ROW HAS ADD OBSERVATION (Hugo, 2026-11-26), for anyone on the
  *     trip, after View on the map (`data-trip-panel-observe`). It is the trip panel's own Add
  *     observation: the sheet closes, the trip opens on the map with its
@@ -280,8 +280,8 @@
   }
 
   /**
-   * A row's Share, or (SNOW-1572) Share track: mint the link, then hand it
-   * to the platform.
+   * A row's Share trip, or (SNOW-1733) Share line: get the link, then hand
+   * it to the platform, titled with the row's name where it carries one.
    *
    * @param {MouseEvent} event
    * @param {string} attribute The control's attribute, holding the uuid.
@@ -299,7 +299,7 @@
     share
       .createShare(url, csrfToken())
       .then(function (/** @type {string} */ link) {
-        return share.shareOrCopy(link);
+        return share.shareOrCopy(link, control.getAttribute('data-share-title') || undefined);
       })
       .then(function (/** @type {string} */ outcome) {
         if (outcome === 'copied') toast(STRINGS['share-copied']);
@@ -523,12 +523,12 @@
     const target = event.target;
     if (!(target instanceof Element)) return;
     if (handlePicker(event)) return;
-    if (handleShare(event, 'data-trip-panel-share', 'data-trips-share-url-template')) return;
     if (
-      handleShare(event, 'data-trip-panel-track-share', 'data-trips-track-share-url-template')
+      handleShare(event, 'data-trip-panel-line-share', 'data-trips-line-share-url-template')
     ) {
       return;
     }
+    if (handleShare(event, 'data-trip-panel-share', 'data-trips-share-url-template')) return;
     if (handleObserve(event)) return;
     // SNOW-1732: Edit route and Choose runs open the trip, then the tool.
     if (window.pwaRouteRuns && window.pwaRouteRuns.handleToolClick(event, close)) return;

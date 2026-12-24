@@ -117,26 +117,19 @@ class TestHostRootFilesStayAtTheRoot:
 
 @pytest.mark.django_db
 class TestTrackShareAtPath:
-    """SNOW-1572: a shared track's three routes under /gpx/."""
+    """SNOW-1572: an old shared track's route under /gpx/ (SNOW-1733)."""
 
-    def test_the_three_routes_resolve_under_gpx(self) -> None:
-        """Page, download and Save, each to its own view."""
+    def test_the_route_resolves_under_gpx(self) -> None:
+        """The one route left, to its view."""
         urlconf = "apps.explorer.prefixed_urls"
-        for name, path, view in (
-            ("track_share", "/gpx/t/abc/", views.track_share),
-            ("track_share_gpx", "/gpx/t/abc/track.gpx", views.track_share_gpx),
-            ("track_share_save", "/gpx/t/abc/save/", views.track_share_save),
-        ):
-            assert reverse(name, args=["abc"], urlconf=urlconf) == path
-            assert resolve(path, urlconf=urlconf).func is view
+        assert reverse("track_share", args=["abc"], urlconf=urlconf) == "/gpx/t/abc/"
+        assert resolve("/gpx/t/abc/", urlconf=urlconf).func is views.track_share
 
-    def test_the_page_answers_under_gpx(self, client: Client) -> None:
-        """Its actions carry the prefix."""
-        share = TrackShareFactory.create(trip=verbier_trip())
+    def test_the_link_redirects_under_gpx(self, client: Client) -> None:
+        """To the trip's line link on the main site."""
+        share = TrackShareFactory.create(trip=verbier_trip(line_token="line-tok"))
 
         response = client.get(f"/gpx/t/{share.token}/")
 
-        assert response.status_code == 200
-        html = response.content.decode()
-        assert f'href="/gpx/t/{share.token}/track.gpx"' in html
-        assert f'action="/gpx/t/{share.token}/save/"' in html
+        assert response.status_code == 302
+        assert response["Location"].endswith("/l/line-tok/")

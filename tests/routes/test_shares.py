@@ -1,11 +1,8 @@
 """
 tests/routes/test_shares.py — Tests for apps.routes.services.shares (SNOW-764).
 
-create_route_share:
-  mints a token and an expiry from settings.ROUTE_SHARE_MAX_AGE_DAYS;
-  is owner-scoped — another user's uuid raises Route.DoesNotExist;
-  two shares of one route are two rows, not one reused;
-  a token collision is retried, and exhausting the retries raises.
+SNOW-1733 retired create_route_share: a route's Share line hands out its
+one permanent link (tests/trips/test_line_links.py).
 
 claim_route_share:
   copies every geometry and derived field onto a NEW route owned by the
@@ -43,7 +40,7 @@ from uuid import uuid4
 
 import pytest
 from django.contrib.sessions.backends.db import SessionStore
-from django.db import IntegrityError, connection
+from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -52,10 +49,8 @@ from apps.routes.services import shares
 from apps.routes.services.routes import RouteLimitReached
 from apps.routes.services.shares import (
     PENDING_SESSION_KEY,
-    RouteShareTokenCollision,
     add_pending_token,
     claim_route_share,
-    create_route_share,
     drop_pending_token,
     pending_shares,
     pending_tokens,
@@ -71,96 +66,6 @@ from tests.factories import (
 def _session() -> SessionStore:
     """Return an empty session store to hand the pending helpers."""
     return SessionStore()
-
-
-@pytest.mark.django_db
-class TestCreateRouteShare:
-    """Minting a share link for one's own route."""
-
-    def test_a_share_is_created_for_the_owners_route(self) -> None:
-        """The row points at the route and records who shared it."""
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-
-        share = create_route_share(user, route.uuid)
-
-        assert share.route == route
-        assert share.created_by == user
-        assert share.token
-
-    def test_the_window_comes_from_the_setting(self, settings: Any) -> None:
-        """expires_at is ROUTE_SHARE_MAX_AGE_DAYS ahead of now."""
-        settings.ROUTE_SHARE_MAX_AGE_DAYS = 7
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-
-        before = timezone.now()
-        share = create_route_share(user, route.uuid)
-
-        assert share.expires_at >= before + timedelta(days=7)
-        assert share.expires_at <= timezone.now() + timedelta(days=7)
-
-    def test_a_new_share_is_live(self) -> None:
-        """What create_route_share mints is what active() returns."""
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-
-        share = create_route_share(user, route.uuid)
-
-        assert share.is_live
-        assert list(RouteShare.objects.active()) == [share]
-
-    def test_another_users_route_is_not_shareable(self) -> None:
-        """Owner-scoped by the lookup — the view turns this into a 404."""
-        owner = UserFactory.create()
-        stranger = UserFactory.create()
-        route = RouteFactory.create(user=owner)
-
-        with pytest.raises(Route.DoesNotExist):
-            create_route_share(stranger, route.uuid)
-
-    def test_sharing_twice_mints_two_rows(self) -> None:
-        """Separate rows, so a future per-link revoke is a delete of one."""
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-
-        first = create_route_share(user, route.uuid)
-        second = create_route_share(user, route.uuid)
-
-        assert first.token != second.token
-        assert route.shares.count() == 2
-
-    def test_a_token_collision_is_retried(self) -> None:
-        """A collided token is replaced rather than failing the request."""
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-        real_create = RouteShare.objects.create
-        calls: list[int] = []
-
-        def flaky(*args: Any, **kwargs: Any) -> RouteShare:
-            calls.append(1)
-            if len(calls) == 1:
-                raise IntegrityError(
-                    "UNIQUE constraint failed: routes_routeshare.token"
-                )
-            return real_create(*args, **kwargs)
-
-        with patch.object(RouteShare.objects, "create", side_effect=flaky):
-            share = create_route_share(user, route.uuid)
-
-        assert len(calls) == 2
-        assert share.token
-
-    def test_exhausting_the_retries_raises(self) -> None:
-        """A permanently colliding generator is a failure, not a silent None."""
-        user = UserFactory.create()
-        route = RouteFactory.create(user=user)
-
-        with patch.object(
-            RouteShare.objects, "create", side_effect=IntegrityError("collision")
-        ):
-            with pytest.raises(RouteShareTokenCollision):
-                create_route_share(user, route.uuid)
 
 
 @pytest.mark.django_db

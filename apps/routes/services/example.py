@@ -36,7 +36,6 @@ import secrets
 from datetime import date, timedelta
 from typing import TYPE_CHECKING
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
@@ -47,6 +46,11 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import User
 
 logger = logging.getLogger(__name__)
+
+# How long a replaced example's link keeps working, as an ordinary share.
+# ``settings.ROUTE_SHARE_MAX_AGE_DAYS`` until SNOW-1733 retired minting
+# route shares, and the setting with it; the example keeps its 30 days.
+_FORMER_EXAMPLE_DAYS = 30
 
 # The account the example route belongs to. ``.invalid`` is reserved
 # (RFC 2606), so nothing is ever delivered to it, and the account has an
@@ -123,7 +127,7 @@ def set_example(route: Route, example_date: date) -> RouteShare:
         # replaced.
         RouteShare.objects.filter(is_example=True).update(
             is_example=False,
-            expires_at=now + timedelta(days=settings.ROUTE_SHARE_MAX_AGE_DAYS),
+            expires_at=now + timedelta(days=_FORMER_EXAMPLE_DAYS),
             updated_at=now,
         )
         if current is not None and current.route_id == route.pk:
@@ -141,7 +145,7 @@ def set_example(route: Route, example_date: date) -> RouteShare:
                 # Never read for the example (``active()`` ignores it), but
                 # the column is required, and if the row is ever unmarked
                 # it then expires on the ordinary schedule.
-                expires_at=now + timedelta(days=settings.ROUTE_SHARE_MAX_AGE_DAYS),
+                expires_at=now + timedelta(days=_FORMER_EXAMPLE_DAYS),
                 is_example=True,
                 example_date=example_date,
             )

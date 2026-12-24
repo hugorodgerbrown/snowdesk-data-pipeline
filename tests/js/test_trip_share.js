@@ -17,9 +17,10 @@
  * click has to say the same thing in two different surfaces — and must
  * never paint a failure in the success palette.
  *
- * SNOW-1572 adds Share track: it mints from its own template and hands the
- * Explorer's link to the same sheet, and the trip's own Share is untouched
- * by it. SNOW-1584 moved both into the trip page's "…" menu.
+ * SNOW-1572 added Share track, which SNOW-1733 replaced with Share line: it
+ * asks for the line's one permanent link from its own template and hands it
+ * to the same sheet, titled with the trip's name; the trip's own Share is
+ * untouched by it. SNOW-1584 moved both into the trip page's "…" menu.
  *
  * SNOW-1596 brings Stop sharing back, in the Shared trip band: a row per
  * link, hidden on a successful revoke (the band too, once no row is
@@ -189,12 +190,12 @@ describe('announcing an outcome', () => {
 
 
 describe("the trip page's … menu (SNOW-1572, SNOW-1584)", () => {
-  const TRACK_TEMPLATE = '/trips/__UUID__/track-share/';
+  const LINE_TEMPLATE = '/l/trip/__UUID__/share/';
 
   /** The trip page's root, and its "…" menu holding both share items. */
   const PAGE = `
     <div data-trip-share-url="${SHARE_TEMPLATE}"
-         data-trip-track-share-url="${TRACK_TEMPLATE}">
+         data-trip-line-share-url="${LINE_TEMPLATE}">
       <input name="csrfmiddlewaretoken" value="tok">
       <p data-testid="trip-share-state" hidden></p>
     </div>
@@ -202,15 +203,16 @@ describe("the trip page's … menu (SNOW-1572, SNOW-1584)", () => {
       <button data-overflow-trigger aria-expanded="true">…</button>
       <ul id="trip-page-actions-menu" role="menu">
         <li role="none">
-          <button role="menuitem" data-trip-share="${UUID}">
+          <button role="menuitem" data-trip-line-share="${UUID}"
+                  data-share-title="Pigne">
             <svg aria-hidden="true"></svg>
-            <span>Share trip</span>
+            <span>Share line</span>
           </button>
         </li>
         <li role="none">
-          <button role="menuitem" data-trip-track-share="${UUID}">
+          <button role="menuitem" data-trip-share="${UUID}">
             <svg aria-hidden="true"></svg>
-            <span>Share track</span>
+            <span>Share trip</span>
           </button>
         </li>
       </ul>
@@ -225,24 +227,25 @@ describe("the trip page's … menu (SNOW-1572, SNOW-1584)", () => {
     document.body.innerHTML = PAGE;
   });
 
-  it("Share track mints the track's link and hands it to the share sheet", async () => {
+  it("Share line asks for the line's link and shares it titled", async () => {
     window.pwaShare = {
-      createShare: vi.fn(() => Promise.resolve('https://gpx.test/t/abc/')),
+      createShare: vi.fn(() => Promise.resolve('https://x/l/abc/')),
       shareOrCopy: vi.fn(() => Promise.resolve('shared')),
     };
 
     // A press lands on the item's label, inside the menu item.
     document
-      .querySelector('[data-trip-track-share] span')
+      .querySelector('[data-trip-line-share] span')
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await settle();
 
     expect(window.pwaShare.createShare).toHaveBeenCalledWith(
-      `/trips/${UUID}/track-share/`,
+      `/l/trip/${UUID}/share/`,
       'tok'
     );
     expect(window.pwaShare.shareOrCopy).toHaveBeenCalledWith(
-      'https://gpx.test/t/abc/'
+      'https://x/l/abc/',
+      'Pigne'
     );
   });
 
@@ -263,17 +266,18 @@ describe("the trip page's … menu (SNOW-1572, SNOW-1584)", () => {
       'tok'
     );
     expect(window.pwaShare.shareOrCopy).toHaveBeenCalledWith(
-      'https://x/trips/s/abc/'
+      'https://x/trips/s/abc/',
+      undefined
     );
   });
 
   it('says a copied link in the status line under the title', async () => {
     window.pwaShare = {
-      createShare: () => Promise.resolve('https://gpx.test/t/abc/'),
+      createShare: () => Promise.resolve('https://x/l/abc/'),
       shareOrCopy: () => Promise.resolve('copied'),
     };
 
-    document.querySelector('[data-trip-track-share]').click();
+    document.querySelector('[data-trip-line-share]').click();
     await settle();
 
     const line = document.querySelector('[data-testid="trip-share-state"]');
@@ -287,7 +291,7 @@ describe("the trip page's … menu (SNOW-1572, SNOW-1584)", () => {
       shareOrCopy: vi.fn(),
     };
 
-    document.querySelector('[data-trip-track-share]').click();
+    document.querySelector('[data-trip-line-share]').click();
     await settle();
 
     expect(window.pwaShare.shareOrCopy).not.toHaveBeenCalled();
@@ -299,37 +303,37 @@ describe("the trip page's … menu (SNOW-1572, SNOW-1584)", () => {
 });
 
 describe('the Shared trip band (SNOW-1596)', () => {
-  const TRACK_TEMPLATE = '/trips/__UUID__/track-share/';
+  const LINE_TEMPLATE = '/l/trip/__UUID__/share/';
   const REVOKE_TEMPLATE = '/trips/__UUID__/share/revoke/';
-  const TRACK_REVOKE_TEMPLATE = '/trips/__UUID__/track-share/revoke/';
+  const LINE_REVOKE_TEMPLATE = '/l/trip/__UUID__/stop/';
 
   /**
    * The band, then the page root, the status line and the menu.
-   * @param {{trip: boolean, track: boolean}} live Which rows show.
+   * @param {{trip: boolean, line: boolean}} live Which rows show.
    * @returns {string}
    */
   function page(live) {
     const hidden = (shown) => (shown ? '' : 'hidden');
     return `
-      <div data-trip-share-band ${hidden(live.trip || live.track)}>
+      <div data-trip-share-band ${hidden(live.trip || live.line)}>
         <div data-trip-share-band-row="trip" ${hidden(live.trip)}>
           <span>Shared trip</span>
           <button type="button" data-trip-share-revoke="${UUID}">Stop sharing</button>
         </div>
-        <div data-trip-share-band-row="track" ${hidden(live.track)}>
-          <span>Shared track</span>
-          <button type="button" data-trip-track-share-revoke="${UUID}">Stop sharing</button>
+        <div data-trip-share-band-row="line" ${hidden(live.line)}>
+          <span>Shared line</span>
+          <button type="button" data-trip-line-share-revoke="${UUID}">Stop sharing</button>
         </div>
       </div>
       <div data-trip-share-url="${SHARE_TEMPLATE}"
            data-trip-share-revoke-url="${REVOKE_TEMPLATE}"
-           data-trip-track-share-url="${TRACK_TEMPLATE}"
-           data-trip-track-share-revoke-url="${TRACK_REVOKE_TEMPLATE}">
+           data-trip-line-share-url="${LINE_TEMPLATE}"
+           data-trip-line-share-revoke-url="${LINE_REVOKE_TEMPLATE}">
         <input name="csrfmiddlewaretoken" value="tok">
         <p id="trip-page-status" data-testid="trip-share-state" hidden></p>
       </div>
       <button data-trip-share="${UUID}">Share trip</button>
-      <button data-trip-track-share="${UUID}">Share track</button>`;
+      <button data-trip-line-share="${UUID}">Share line</button>`;
   }
 
   const band = () => document.querySelector('[data-trip-share-band]');
@@ -360,7 +364,7 @@ describe('the Shared trip band (SNOW-1596)', () => {
   });
 
   it("Stop sharing POSTs to the trip's revoke URL, hides its row and says so", async () => {
-    document.body.innerHTML = page({ trip: true, track: false });
+    document.body.innerHTML = page({ trip: true, line: false });
     stubFetch(true);
 
     document.querySelector('[data-trip-share-revoke]').click();
@@ -377,35 +381,35 @@ describe('the Shared trip band (SNOW-1596)', () => {
   });
 
   it('revoking one of two rows leaves the other row and the band', async () => {
-    document.body.innerHTML = page({ trip: true, track: true });
+    document.body.innerHTML = page({ trip: true, line: true });
     stubFetch(true);
 
-    document.querySelector('[data-trip-track-share-revoke]').click();
+    document.querySelector('[data-trip-line-share-revoke]').click();
     await settle();
 
     expect(globalThis.fetch).toHaveBeenCalledWith(
-      `/trips/${UUID}/track-share/revoke/`,
+      `/l/trip/${UUID}/stop/`,
       expect.objectContaining({ method: 'POST' })
     );
-    expect(row('track').hidden).toBe(true);
+    expect(row('line').hidden).toBe(true);
     expect(row('trip').hidden).toBe(false);
     expect(band().hidden).toBe(false);
-    expect(status().textContent).toBe('Track no longer shared.');
+    expect(status().textContent).toBe('Line no longer shared.');
   });
 
   it('revoking the last row hides the band', async () => {
-    document.body.innerHTML = page({ trip: false, track: true });
+    document.body.innerHTML = page({ trip: false, line: true });
     stubFetch(true);
 
-    document.querySelector('[data-trip-track-share-revoke]').click();
+    document.querySelector('[data-trip-line-share-revoke]').click();
     await settle();
 
-    expect(row('track').hidden).toBe(true);
+    expect(row('line').hidden).toBe(true);
     expect(band().hidden).toBe(true);
   });
 
   it('a failed revoke keeps the row and says it could not stop sharing', async () => {
-    document.body.innerHTML = page({ trip: true, track: false });
+    document.body.innerHTML = page({ trip: true, line: false });
     stubFetch(false);
 
     document.querySelector('[data-trip-share-revoke]').click();
@@ -419,13 +423,13 @@ describe('the Shared trip band (SNOW-1596)', () => {
   });
 
   it('a network failure keeps the row too', async () => {
-    document.body.innerHTML = page({ trip: false, track: true });
+    document.body.innerHTML = page({ trip: false, line: true });
     globalThis.fetch = vi.fn(() => Promise.reject(new Error('offline')));
 
-    document.querySelector('[data-trip-track-share-revoke]').click();
+    document.querySelector('[data-trip-line-share-revoke]').click();
     await settle();
 
-    expect(row('track').hidden).toBe(false);
+    expect(row('line').hidden).toBe(false);
     expect(status().textContent).toBe(
       "Couldn't stop sharing. Try again."
     );
@@ -433,11 +437,11 @@ describe('the Shared trip band (SNOW-1596)', () => {
 
   it.each([
     ['trip', '[data-trip-share]'],
-    ['track', '[data-trip-track-share]'],
+    ['line', '[data-trip-line-share]'],
   ])(
     'a successful %s mint un-hides its row and the band',
     async (kind, selector) => {
-      document.body.innerHTML = page({ trip: false, track: false });
+      document.body.innerHTML = page({ trip: false, line: false });
       window.pwaShare = {
         createShare: vi.fn(() => Promise.resolve('https://x/abc/')),
         shareOrCopy: vi.fn(() => Promise.resolve('shared')),
@@ -446,7 +450,7 @@ describe('the Shared trip band (SNOW-1596)', () => {
       document.querySelector(selector).click();
       await settle();
 
-      const other = kind === 'trip' ? 'track' : 'trip';
+      const other = kind === 'trip' ? 'line' : 'trip';
       expect(row(kind).hidden).toBe(false);
       expect(row(other).hidden).toBe(true);
       expect(band().hidden).toBe(false);
@@ -454,7 +458,7 @@ describe('the Shared trip band (SNOW-1596)', () => {
   );
 
   it('a failed mint leaves the band hidden', async () => {
-    document.body.innerHTML = page({ trip: false, track: false });
+    document.body.innerHTML = page({ trip: false, line: false });
     window.pwaShare = {
       createShare: () => Promise.reject(new Error('offline')),
       shareOrCopy: vi.fn(),

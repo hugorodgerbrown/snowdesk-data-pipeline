@@ -1,5 +1,5 @@
 /*
- * static/js/trip_share.js — the organiser's Share controls (SNOW-821).
+ * static/js/trip_share.js — a trip's Share controls (SNOW-821, SNOW-1733).
  *
  * Clicks delegated off `document`, so none needs a closure over the
  * rendered page. The uuid rides on each button, exactly as the route
@@ -29,27 +29,29 @@
  * stops being read. A trip's link runs out on its own the day after the
  * trip (SNOW-1584).
  *
- * ## The track's own link (SNOW-1572)
+ * ## The line's own link (SNOW-1733)
  *
- * On a recorded trip Share offers Share trip and Share track. Share track
- * (`data-trip-track-share`) mints the track's link on the GPX Explorer from
- * the page's `data-trip-track-share-url` template and hands it to the same
- * share sheet. The two are one handler, told apart by the attributes in
- * `TRIP` and `TRACK`. Their strings are the trip's own: a link copied, or
- * not made, reads the same for either.
+ * Share offers Share line, then (the organiser's) Share trip. Share line
+ * (`data-trip-line-share`) asks for the line's one permanent link from the
+ * page's `data-trip-line-share-url` template, for anyone on the trip, and
+ * hands it to the same share sheet, titled with the trip's name
+ * (`data-share-title`). The two are one handler, told apart by the
+ * attributes in `TRIP` and `LINE`. Their strings are the trip's own: a
+ * link copied, or not made, reads the same for either. SNOW-1572's Share
+ * track is gone.
  *
  * ## Stop sharing, in the Shared trip band (SNOW-1596)
  *
  * The trip page renders a band above its shell
- * (`trips/partials/_trip_share_band.html`), the organiser's alone, with a
- * row per link (`data-trip-share-band-row="trip"` / `"track"`), each
+ * (`trips/partials/_trip_share_band.html`), for anyone on the trip, with
+ * a row per link (`data-trip-share-band-row="line"` / `"trip"`), each
  * hidden unless that link is live. A row's Stop sharing
- * (`data-trip-share-revoke` / `data-trip-track-share-revoke`, holding the
- * uuid) POSTs to the root's `data-trip-share-revoke-url` /
- * `data-trip-track-share-revoke-url` template. On success the row is
- * hidden, the band too once no row shows, and the status line says "Trip
- * no longer shared." or "Track no longer shared."; on failure the row
- * stays and the status line says the unshare-failed string. No reload.
+ * (`data-trip-line-share-revoke` / `data-trip-share-revoke`, holding the
+ * uuid) POSTs to the root's `data-trip-line-share-revoke-url` /
+ * `data-trip-share-revoke-url` template. On success the row is hidden, the
+ * band too once no row shows, and the status line says "Line no longer
+ * shared." or "Trip no longer shared."; on failure the row stays and the
+ * status line says the unshare-failed string. No reload.
  *
  * A successful mint un-hides its row and the band, so a link made from
  * the "…" menu shows in the band at once. Where there is no band (the
@@ -79,7 +81,7 @@
     'share-copied': 'Link copied.',
     'share-failed': "That link couldn't be created. Try again.",
     'trip-unshared': 'Trip no longer shared.',
-    'track-unshared': 'Track no longer shared.',
+    'line-unshared': 'Line no longer shared.',
     'unshare-failed': "Couldn't stop sharing. Try again.",
   });
 
@@ -166,7 +168,7 @@
 
   /**
    * The attributes one kind of link is wired by: the trip page's own, or
-   * (SNOW-1572) its track's on the GPX Explorer.
+   * (SNOW-1733) its line's.
    *
    * @typedef {object} ShareKind
    * @property {string} share The Share control's attribute, holding a uuid.
@@ -188,13 +190,13 @@
   };
 
   /** @type {ShareKind} */
-  var TRACK = {
-    share: 'data-trip-track-share',
-    shareUrl: 'data-trip-track-share-url',
-    revoke: 'data-trip-track-share-revoke',
-    revokeUrl: 'data-trip-track-share-revoke-url',
-    row: 'track',
-    unshared: 'track-unshared',
+  var LINE = {
+    share: 'data-trip-line-share',
+    shareUrl: 'data-trip-line-share-url',
+    revoke: 'data-trip-line-share-revoke',
+    revokeUrl: 'data-trip-line-share-revoke-url',
+    row: 'line',
+    unshared: 'line-unshared',
   };
 
   var BAND = '[data-trip-share-band]';
@@ -222,7 +224,7 @@
   }
 
   /**
-   * Handle a click on Share (or, SNOW-1572, Share track).
+   * Handle a click on Share trip (or, SNOW-1733, Share line).
    *
    * @param {MouseEvent} event
    * @param {ShareKind} kind
@@ -245,7 +247,11 @@
       .then(function (shareUrl) {
         // The link exists now, whatever the sheet does next (SNOW-1596).
         setBandRow(kind, true);
-        return window.pwaShare.shareOrCopy(shareUrl);
+        // SNOW-1733: the line's name titles the sheet, where it is given.
+        return window.pwaShare.shareOrCopy(
+          shareUrl,
+          control.getAttribute('data-share-title') || undefined
+        );
       })
       .then(function (outcome) {
         if (outcome === 'copied') announce(STRINGS['share-copied'], 'success');
@@ -259,8 +265,8 @@
   }
 
   /**
-   * Handle a click on the band's Stop sharing, for the trip or its track
-   * (SNOW-1596).
+   * Handle a click on the band's Stop sharing, for the trip or its line
+   * (SNOW-1596, SNOW-1733).
    *
    * @param {MouseEvent} event
    * @param {ShareKind} kind
@@ -300,10 +306,10 @@
 
   if (typeof document !== 'undefined') {
     document.addEventListener('click', function (event) {
+      if (handleShareClick(event, LINE)) return;
       if (handleShareClick(event, TRIP)) return;
-      if (handleShareClick(event, TRACK)) return;
-      if (handleRevokeClick(event, TRIP)) return;
-      handleRevokeClick(event, TRACK);
+      if (handleRevokeClick(event, LINE)) return;
+      handleRevokeClick(event, TRIP);
     });
   }
 })();

@@ -406,16 +406,14 @@ class TestTheTripsActions:
             "Add observation",
             "Add trip notes",
             "Upload GPX",
-            "Share",
+            "Share line",
+            "Share trip",
             "Rename",
             "Delete",
         ]
         assert f'data-trip-panel-observe="{plan.uuid}"' in html
 
-    def test_the_tour_menus_order(self, client: Client, settings: Any) -> None:
-        # No GPX Explorer, so Share is the one item (SNOW-1572).
-        settings.EXPLORER_HOST = ""
-        settings.EXPLORER_AT_PATH = False
+    def test_the_tour_menus_order(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)
         client.force_login(tour.created_by)
 
@@ -425,7 +423,8 @@ class TestTheTripsActions:
             "Edit trip notes",
             "Upload GPX",
             "Plan a trip",
-            "Share",
+            "Share line",
+            "Share trip",
             "Edit route",
             # SNOW-1732: a recording's line.
             "Choose runs",
@@ -445,6 +444,7 @@ class TestTheTripsActions:
             "View on the map",
             "Add observation",
             "Plan a trip",
+            "Share line",
         ]
         assert "data-overflow-trigger" in html
         assert "data-row-rename" not in html
@@ -458,7 +458,11 @@ class TestTheTripsActions:
 
         html = self._rows(client)
 
-        assert _menu_labels(html) == ["View on the map", "Add observation"]
+        assert _menu_labels(html) == [
+            "View on the map",
+            "Add observation",
+            "Share line",
+        ]
         assert "data-overflow-trigger" in html
         assert f'data-trip-panel-observe="{plan.uuid}"' in html
         assert "Add trip notes" not in html

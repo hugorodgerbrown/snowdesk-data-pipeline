@@ -7,23 +7,25 @@ includes/_overflow_menu.html's ``items_template`` slot, reached from the
 title row (trips/partials/_trip_header.html), so the page's context is in
 scope. Not rendered on the share page (``public_view``).
 
-THE ORDER (SNOW-1584): Plan again, Share trip, Share track, Upload GPX,
-Add to <plan> (SNOW-1652), Edit route, Choose runs (SNOW-1732), Rename,
-rule, Delete. Delete is last as the
-destructive item (interaction principle 4). Share track shows only on a
-recorded trip (``offer_track_share``). There is no Save to my routes
+THE ORDER (SNOW-1584): Plan again, Share line (SNOW-1733), Share trip,
+Upload GPX, Add to <plan> (SNOW-1652), Edit route, Choose runs (SNOW-1732),
+Rename, rule, Delete. Delete is last as the destructive item (interaction
+principle 4). Share line is everyone's on the trip, plan or recording;
+Share trip, under it, the organiser's. There is no Save to my routes
 (SNOW-1738): every line is already in Routes.
 
-  Organiser:   Plan again → Share trip → (Share track) → Upload GPX →
+  Organiser:   Plan again → Share line → Share trip → Upload GPX →
                (Add to <plan>) → (Edit route) → (Choose runs) → Rename →
                rule → Delete.
-  Participant: Plan again.
+  Participant: Plan again → Share line.
 
   * Plan again links to trips:new?trip=<uuid>: the day planned again, as a
     time-free plan, from a plan or a trip.
-  * Share trip and Share track are trips/partials/_trip_share_menu_items.html's
-    items (``data-trip-share``, ``data-trip-track-share``,
-    static/js/trip_share.js). Sharing again rotates the trip's link.
+  * Share line and Share trip are trips/partials/_trip_share_menu_items.html's
+    items (``data-trip-line-share``, ``data-trip-share``,
+    static/js/trip_share.js). The line's link never changes; sharing the
+    trip again rotates the trip's. Stop sharing either is the Shared trip
+    band's (_trip_share_band.html).
   * Upload GPX is trips/partials/_trip_upload_form.html's page menu copy:
     a <label> round a hidden file input, posted on change to trips:upload
     with ``?page=1``, which answers HX-Redirect. No JS.
@@ -45,7 +47,6 @@ Context:
     trip              : Trip.
     can_edit          : bool — the reader organised it.
     plan_again_url    : str — trips:new?trip=<uuid>.
-    offer_track_share : bool — a recorded trip: Share track too.
     add_to_targets    : list[Trip] — the plans Add to offers (SNOW-1652).
 {% endcomment %}
 <li role="none">
@@ -59,12 +60,8 @@ Context:
         {% trans "Plan again" %}
     </a>
 </li>
+{% include "trips/partials/_trip_share_menu_items.html" with share_trip=can_edit %}
 {% if can_edit %}
-    {% if offer_track_share %}
-        {% include "trips/partials/_trip_share_menu_items.html" %}
-    {% else %}
-        {% include "trips/partials/_trip_share_menu_items.html" with share_trip_only=True %}
-    {% endif %}
     {% include "trips/partials/_trip_upload_form.html" with trip=trip page=True menu=True %}
     {% for target in add_to_targets %}
         {% include "trips/partials/_trip_add_to_menu_item.html" with trip=trip target=target %}

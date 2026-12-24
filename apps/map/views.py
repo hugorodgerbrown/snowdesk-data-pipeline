@@ -928,7 +928,8 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         Dict with ``routes_eligible``, ``routes_upload_eligible``,
         ``route_create_url``, ``route_list_url``,
         ``route_rename_url_template``, ``route_share_url_template``,
-        ``route_claim_url_template``, ``route_upload_claim_url``,
+        ``route_stop_url_template`` (SNOW-1733), ``route_claim_url_template``,
+        ``route_upload_claim_url``,
         ``route_upload_signin_url``, ``route_delete_url_template``,
         ``route_name_max_length``, ``routes_geojson_url``,
         ``trip_lines_url`` (SNOW-1731), ``routes_signin_url``,
@@ -973,8 +974,14 @@ def _routes_context(request: HttpRequest) -> dict[str, Any]:
         # ``__TOKEN__`` survives ``<str:token>``'s converter, which accepts
         # any non-empty run without a slash — the same reason
         # _downloads_context spells its placeholder ``AREAID``.
+        #
+        # SNOW-1733: Share line, the route's one permanent link, and the
+        # rail's Stop sharing, both addressed by the route's uuid.
         "route_share_url_template": reverse(
-            "routes:share_create", args=[dummy_uuid]
+            "lines:route_share", args=[dummy_uuid]
+        ).replace(str(dummy_uuid), "__UUID__"),
+        "route_stop_url_template": reverse(
+            "lines:route_stop", args=[dummy_uuid]
         ).replace(str(dummy_uuid), "__UUID__"),
         "route_claim_url_template": reverse("routes:share_claim", args=["__TOKEN__"]),
         # SNOW-1542: the pending upload's Save, which names nothing (the
