@@ -59,6 +59,19 @@ const DAY = [
   run({ number: 2, from_m: 2500, to_m: 4000, distance_m: 1500, duration_s: 900, start: '10:40' }),
 ];
 
+describe('changesNothing', () => {
+  it('is true only for the whole of an unedited original', () => {
+    const unedited = { edited: false, length_m: 4000 };
+    expect(core.changesNothing([[0, 4000]], unedited)).toBe(true);
+    expect(core.changesNothing([[0.5, 3999.5]], unedited)).toBe(true);
+    expect(core.changesNothing([[100, 4000]], unedited)).toBe(false);
+    expect(core.changesNothing([[0, 1000], [2000, 4000]], unedited)).toBe(false);
+    // Once edited, going back to the whole day is a real edit.
+    expect(core.changesNothing([[0, 4000]], { edited: true, length_m: 4000 })).toBe(false);
+    expect(core.changesNothing([[0, 4000]], null)).toBe(false);
+  });
+});
+
 describe('windowsFor', () => {
   it('keeps one window per ticked run, in order', () => {
     expect(core.windowsFor(DAY, [true, false, true])).toEqual([[100, 1100], [2500, 4000]]);

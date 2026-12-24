@@ -247,7 +247,7 @@ class TestRouteRuns:
         response = self._get(client, route)
 
         assert response.status_code == 200
-        assert set(response.json()) == {"ready", "timed", "runs"}
+        assert set(response.json()) == {"ready", "timed", "edited", "length_m", "runs"}
         assert "no-store" in response["Cache-Control"]
 
     def test_anonymous_is_forbidden(self, client: Client) -> None:

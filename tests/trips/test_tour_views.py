@@ -250,6 +250,8 @@ class TestTourWrites:
         answer = edited.json()
         assert answer["properties"]["edited"] is True
         assert answer["properties"]["trip_kind"] == "tour"
+        # SNOW-1732: the map replaces the trip's line, plan or tour alike.
+        assert answer["properties"]["trip_line"] is True
         assert len(answer["previous_kept"]) == 2
 
         with patch(_WALK):

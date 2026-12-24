@@ -1330,6 +1330,9 @@ class TestChooseRuns:
         assert [run["number"] for run in answer["runs"]] == [1, 1, 2]
         # Nothing edited yet: every run is kept.
         assert all(run["kept"] for run in answer["runs"])
+        # So the chooser can tell keeping the whole original (no change).
+        assert answer["edited"] is False
+        assert answer["length_m"] > 0
         # Swiss wall-clock: 08:00 UTC is 09:00 in March, plus ~5 minutes.
         assert answer["runs"][0]["start"] == "09:05"
         assert answer["runs"][0]["duration_s"] > 0
@@ -1354,7 +1357,10 @@ class TestChooseRuns:
         """A file without heights waits for its terrain walk."""
         route = _day_route(timed=False, heights=False)
 
-        assert recording_runs(route) == {"ready": False, "timed": False, "runs": []}
+        answer = recording_runs(route)
+        assert answer["ready"] is False
+        assert answer["timed"] is False
+        assert answer["runs"] == []
 
     def test_keeping_two_runs_leaves_one_line_with_a_gap(self) -> None:
         """The kept runs stay one route; the lift and the climb are gone."""

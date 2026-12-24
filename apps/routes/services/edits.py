@@ -978,7 +978,10 @@ def recording_runs(route: Recording) -> dict[str, Any]:
         route: A Route or a Trip that ``is_recording``.
 
     Returns:
-        ``{"ready", "timed", "runs"}``; each run ``{"kind", "number",
+        ``{"ready", "timed", "edited", "length_m", "runs"}``: ``edited``
+        and ``length_m`` (the original's walk length) let the chooser
+        tell a choice that keeps the whole of an unedited original, which
+        changes nothing, from an edit. Each run ``{"kind", "number",
         "from_m", "to_m", "distance_m", "ascent_m", "descent_m",
         "vertical_m", "start", "duration_s", "kept", "line"}``, in order
         along the day. ``number`` counts climbs and descents apart, from 1.
@@ -1027,7 +1030,13 @@ def recording_runs(route: Recording) -> dict[str, Any]:
                 "line": run.line,
             }
         )
-    return {"ready": found.ready, "timed": timed, "runs": runs}
+    return {
+        "ready": found.ready,
+        "timed": timed,
+        "edited": route.original is not None,
+        "length_m": float(original["length_m"]),
+        "runs": runs,
+    }
 
 
 def owned_route_runs(user: "User", uuid: UUID) -> dict[str, Any]:

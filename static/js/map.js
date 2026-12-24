@@ -12747,7 +12747,10 @@
       // SNOW-1562: a tour's edit answers the trip's route Feature. It
       // replaces the arrival's cached copy and the line drawn from it, and
       // the panel reopens on it, as a route's does.
-      if (feature && feature.properties && feature.properties.trip_kind === 'tour') {
+      // SNOW-1732: a plan's line edits too (an untimed upload into it); its
+      // answer has no trip_kind but says it is the trip's line.
+      const props = (feature && feature.properties) || {};
+      if (props.trip_kind === 'tour' || props.trip_line === true) {
         replaceTripRouteFeature(feature);
         activateTripRoute();
         // SNOW-1731: the trip's line at rest (and its offline copy) is the

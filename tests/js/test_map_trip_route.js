@@ -422,6 +422,27 @@ describe('an edited tour (SNOW-1562)', () => {
   });
 });
 
+describe('an edited plan line (SNOW-1732)', () => {
+  it('redraws the trip line from an answer with no trip_kind but trip_line', () => {
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    rail.reset();
+    const { trip_kind: _dropped, ...planProps } = TRIP_FC.features[0].properties;
+    const edited = {
+      ...TRIP_FC.features[0],
+      properties: { ...planProps, name: 'Plan, runs kept', trip_line: true, edited: true },
+    };
+
+    document.dispatchEvent(new CustomEvent('snowdesk:route-edited', { detail: { feature: edited } }));
+
+    const drawn = sources.get('trip-route').data.features;
+    expect(drawn.map((f) => f.properties.name)).toEqual(['Plan, runs kept']);
+    expect(rail.last().feature.properties.name).toBe('Plan, runs kept');
+  });
+});
+
 describe('a trip opened from Saved › Trips (window.pwaTripOpener)', () => {
   const OTHER = '7539ca52-2138-4119-87d3-2ba5d1a7f677';
 

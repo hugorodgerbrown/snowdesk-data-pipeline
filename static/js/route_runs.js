@@ -109,7 +109,7 @@
    * The open chooser, or null.
    *
    * @type {?{runsUrl: string, editUrl: string, runs: ?Array<any>, ticks: Array<boolean>,
-   *   timed: boolean, busy: boolean}}
+   *   timed: boolean, busy: boolean, whole: ?{edited: boolean, length_m: number}}}
    */
   var choice = null;
   /** The map's tags, one per run while the chooser is open. */
@@ -291,7 +291,10 @@
     if (totalsEl) totalsEl.textContent = sum.count ? core.totalsLine(sum, choice.timed, STRINGS) : '';
     if (applyEl) {
       applyEl.textContent = core.keepLabel(sum.count, STRINGS);
-      applyEl.disabled = choice.busy || !online() || sum.count === 0;
+      // Keeping the whole of an unedited original changes nothing: the
+      // edit endpoint refuses it, so it is not offered (Codex, PR 2076).
+      var unchanged = core.changesNothing(core.windowsFor(runs, ticks), choice.whole);
+      applyEl.disabled = choice.busy || !online() || sum.count === 0 || unchanged;
     }
     paintMap(true);
   }
@@ -328,6 +331,7 @@
       ticks: /** @type {Array<boolean>} */ ([]),
       timed: false,
       busy: false,
+      whole: /** @type {?{edited: boolean, length_m: number}} */ (null),
     };
     choice = current;
     if (nameEl) nameEl.textContent = props.name || STRINGS.untitled;
@@ -345,6 +349,7 @@
         if (choice !== current) return;
         current.runs = Array.isArray(answer.runs) ? answer.runs : [];
         current.timed = answer.timed === true;
+        current.whole = { edited: answer.edited !== false, length_m: Number(answer.length_m) };
         current.ticks = self.pwaRouteRunsCore.initialTicks(current.runs);
         if (answer.ready === false) status(STRINGS['not-ready']);
         else status(current.runs.length ? '' : STRINGS.none);
@@ -408,7 +413,7 @@
     var current = choice;
     var core = self.pwaRouteRunsCore;
     var windows = core.windowsFor(current.runs || [], current.ticks);
-    if (!windows.length) return;
+    if (!windows.length || core.changesNothing(windows, current.whole)) return;
     var count = core.totals(current.runs || [], current.ticks).count;
     current.busy = true;
     paint();

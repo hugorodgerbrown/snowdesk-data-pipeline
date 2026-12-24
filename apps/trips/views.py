@@ -3213,7 +3213,13 @@ def _tour_edited_response(request: HttpRequest, result: EditResult) -> JsonRespo
         tour, reverse("trips:detail", args=[tour.uuid]), request.user
     )
     feature = collection["features"][0]
-    return JsonResponse({**feature, "previous_kept": result.previous_kept})
+    # SNOW-1732: a plan's line (an untimed upload) carries no trip_kind, so
+    # the answer says it is the trip's line: the map replaces the trip's
+    # feature, never a saved route that shares its uuid.
+    properties = {**feature["properties"], "trip_line": True}
+    return JsonResponse(
+        {**feature, "properties": properties, "previous_kept": result.previous_kept}
+    )
 
 
 def _tour_write_refusal(request: HttpRequest, uuid: UUID) -> JsonResponse:

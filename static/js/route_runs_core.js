@@ -42,6 +42,10 @@
   /** Two runs whose ends are this near, in metres, are one window. */
   var JOIN_M = 1;
 
+  /** A window this near both ends of the original is the whole of it, as
+   * apps/routes/services/edits.py `_WHOLE_TOLERANCE_M` reads it. */
+  var WHOLE_TOLERANCE_M = 1;
+
   /**
    * One run, as the server lists it.
    *
@@ -92,6 +96,22 @@
       }
     });
     return windows;
+  }
+
+  /**
+   * Whether keeping these windows would change nothing: the whole of an
+   * original that has never been edited (the edit endpoint refuses it).
+   * Tolerance as the server's (`_WHOLE_TOLERANCE_M`, a metre).
+   *
+   * @param {Array<Array<number>>} windows `windowsFor`'s answer.
+   * @param {{edited?: boolean, length_m?: number}} payload The runs answer.
+   * @returns {boolean}
+   */
+  function changesNothing(windows, payload) {
+    if (!payload || payload.edited !== false || typeof payload.length_m !== 'number') return false;
+    return windows.length === 1
+      && windows[0][0] <= WHOLE_TOLERANCE_M
+      && windows[0][1] >= payload.length_m - WHOLE_TOLERANCE_M;
   }
 
   /**
@@ -242,6 +262,7 @@
   self.pwaRouteRunsCore = Object.freeze({
     JOIN_M: JOIN_M,
     windowsFor: windowsFor,
+    changesNothing: changesNothing,
     initialTicks: initialTicks,
     totals: totals,
     duration: duration,
