@@ -372,7 +372,7 @@ runs Publish now):
 | `SOCIAL_RENDER_TOKEN` | A long random string, the same as the GitHub secret |
 | `SOCIAL_IMAGE_BASE_URL` | The bucket's public origin, e.g. `https://social.snowdesk.info` (also joins `img-src` for the staff page's thumbnails) |
 | `SOCIAL_RENDER_DISPATCH_TOKEN` | SNOW-1647. A fine-grained GitHub token, resource owner `hugorodgerbrown`, this repository only, with the repository permission **Actions: read and write** and nothing else. Prepare and Re-render use it to start the render at once. Needed on the scheduler (prepare) and the web service (Re-render). Empty in production mails admins each day that the render was not started. A start that fails is not retried by prepare; the crons still render the day |
-| `ADMINS` | Who is mailed about failures and the token, comma-separated |
+| `ADMINS` | Who is mailed about failures and the token, comma-separated. The mail is sent from `DEFAULT_FROM_EMAIL` |
 
 **GitHub secrets** (repository, for `.github/workflows/social-briefing.yml`):
 `SOCIAL_RENDER_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`,

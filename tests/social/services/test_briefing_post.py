@@ -12,9 +12,9 @@ Covers ``apps/social/services/briefing_post.py``:
   claimants where the second sees PUBLISHING and posts nothing;
 - the publish flow against ``FakeGraph``: Instagram's call order, the
   Facebook post's attachments, no Facebook after an Instagram failure,
-  saved ids resuming a cut-off run without re-posting Instagram, a lost
-  ``media_publish`` answer recovered from the account's recent media without
-  publishing again, PARTIAL then Retry Facebook, both permalinks stored;
+  saved ids resuming a cut-off run without re-posting Instagram, a
+  ``media_publish`` that went live though its answer was lost or an error,
+  recovered from the account's recent media without publishing again, PARTIAL then Retry Facebook, both permalinks stored;
 - Publish now: READY (held), PENDING ("Images not ready"), PUBLISHED;
 - admins mailed once per row, and not marked as told when ADMINS is empty
   or the mail could not be sent;
@@ -223,6 +223,14 @@ class TestRenderCallbacks:
         post = SocialPostFactory.create(ready=True)
         with pytest.raises(TransitionRefused):
             briefing_post.mark_render_failed(post.pk, "late")
+
+    def test_the_alert_is_sent_from_a_deliverable_address(
+        self, settings: Settings
+    ) -> None:
+        """Not Django's root@localhost, which the mail relay refuses."""
+        post = SocialPostFactory.create()
+        briefing_post.mark_render_failed(post.pk, "R2 upload failed")
+        assert mail.outbox[0].from_email == settings.DEFAULT_FROM_EMAIL
 
     def test_a_mail_failure_does_not_undo_the_state(self) -> None:
         """SMTP down: the error is still recorded."""
@@ -587,24 +595,18 @@ class TestPublish:
         assert retry.steps() == FACEBOOK_STEPS
         assert _reload(post).status == STATUS.PUBLISHED
 
-    def test_a_lost_publish_answer_is_recovered_without_publishing_again(
-        self,
+    @pytest.mark.parametrize("fault", ["lose", "misreport"])
+    def test_a_publish_that_went_live_despite_its_answer_is_recovered(
+        self, fault: str
     ) -> None:
-        """Meta published, the answer was lost: the retry finds the carousel."""
+        """Meta published but said otherwise: found at once, no alert."""
+        graph = FakeGraph()
+        getattr(graph, fault).add("publish")
         post = SocialPostFactory.create(ready=True)
-        graph = FakeGraph(lose={"publish"})
         _publish(post, graph)
-        stored = _reload(post)
-        assert stored.status == STATUS.FAILED
-        assert stored.error_stage == STAGE.INSTAGRAM
-        assert stored.ig_carousel_id == "carousel-1"
-        assert stored.ig_media_id == ""
-        graph.calls.clear()
-        outcome = _publish(post, graph, manual=True)
-        assert outcome.changed
-        assert "publish" not in graph.steps()
-        assert graph.steps() == [
-            "status",
+        assert graph.steps().count("publish") == 1
+        assert graph.steps()[-10:] == [
+            "publish",
             "recent_media",
             "ig_permalink",
             *FACEBOOK_STEPS,
@@ -614,6 +616,30 @@ class TestPublish:
         assert stored.ig_media_id == "media-1"
         assert stored.ig_permalink == IG_PERMALINK
         assert stored.fb_permalink == FB_PERMALINK
+        assert mail.outbox == []
+
+    def test_a_retry_recovers_an_earlier_publish_without_publishing_again(
+        self,
+    ) -> None:
+        """A FAILED row whose carousel is live: the retry finds it."""
+        post = SocialPostFactory.create(
+            ready=True,
+            status=STATUS.FAILED,
+            error_stage=STAGE.INSTAGRAM,
+            ig_container_ids=["child-1", "child-2", "child-3", "child-4", "child-5"],
+            ig_carousel_id="carousel-1",
+        )
+        graph = FakeGraph(caption=post.caption, published_at=timezone.now())
+        assert _publish(post, graph, manual=True).changed
+        assert graph.steps() == [
+            "status",
+            "recent_media",
+            "ig_permalink",
+            *FACEBOOK_STEPS,
+        ]
+        stored = _reload(post)
+        assert stored.status == STATUS.PUBLISHED
+        assert stored.ig_media_id == "media-1"
 
     def test_a_published_carousel_that_cannot_be_found_fails_without_publishing(
         self,

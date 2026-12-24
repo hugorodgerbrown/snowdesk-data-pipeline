@@ -139,6 +139,22 @@ class TestRecovery:
         """FINISHED: ready to publish."""
         assert FakeGraph().client().wait_until_finished("carousel-1") == "FINISHED"
 
+    def test_a_failed_publish_that_went_live_is_found(self) -> None:
+        """The carousel is among the account's media at the first look."""
+        graph = FakeGraph(caption="Hi", published_at=timezone.now())
+        client = graph.client()
+        found = client.find_after_failed_publish(IG_USER_ID, "Hi", self.SINCE)
+        assert found == "media-1"
+        assert graph.steps() == ["recent_media"]
+
+    @pytest.mark.parametrize("fail", [set(), {"recent_media"}])
+    def test_a_failed_publish_that_is_not_live_is_none(self, fail: set[str]) -> None:
+        """Never there, or never readable: None, within the bound."""
+        graph = FakeGraph(caption="Hi", fail=fail)
+        client = graph.client()
+        assert client.find_after_failed_publish(IG_USER_ID, "Hi", self.SINCE) is None
+        assert graph.steps() == ["recent_media"] * meta.PUBLISH_CHECK_ATTEMPTS
+
     def test_finds_the_carousel_by_caption_and_time(self) -> None:
         """The newest carousel with the caption, posted since the row."""
         graph = FakeGraph(caption="Hi", published_at=timezone.now())
@@ -270,6 +286,15 @@ class TestFailures:
         response = FakeResponse({"error": {"message": "Invalid token"}}, 400)
         with pytest.raises(MetaError, match="Invalid token"):
             _client(response).media_permalink("m")
+
+    def test_graph_error_keeps_its_numbers(self) -> None:
+        """Code, subcode and trace id tell apart errors with one message."""
+        graph = FakeGraph(misreport={"publish"})
+        with pytest.raises(MetaError) as info:
+            graph.client().publish_media(IG_USER_ID, "carousel-1")
+        assert str(info.value).endswith(
+            "Application request limit reached (code 4, subcode 2207051, trace Abc123)"
+        )
 
     def test_non_2xx_without_error(self) -> None:
         """A 500 with a JSON body still fails."""
