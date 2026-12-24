@@ -257,9 +257,8 @@ beforeAll(async () => {
       <span data-line-key-item="planned" hidden>Planned</span>
       <span data-line-key-item="other" hidden>Other</span>
       <template id="map-line-key-strings-template">
-        <span data-string="season">Your season</span>
-        <span data-string="km">%(km)s km</span>
-        <span data-string="descent">%(m)s m ↓</span>
+        <span data-string="season">Your season · %(day)s · %(km)s km · %(m)s m ↓</span>
+        <span data-string="season-no-descent">Your season · %(day)s · %(km)s km</span>
       </template>
     </div>
     <div id="search-pill" data-state="collapsed">
@@ -888,7 +887,7 @@ const SEASON_FC = {
     }),
     lineFeature({
       trip_uuid: SEASON_C, kind: 'recorded', role: 'line', date: '2026-12-20',
-      distance_m: 5000, descent_m: 500,
+      distance_m: 5000, descent_m: null,
     }),
     lineFeature({ trip_uuid: SEASON_C, kind: 'recorded', role: 'lift', date: '2026-12-20' }),
     lineFeature({ trip_uuid: LINE_TRIP, kind: 'planned', role: 'line', date: '2026-12-28' }),
@@ -1009,10 +1008,22 @@ describe('Your season (SNOW-1742)', () => {
     const key = document.getElementById('map-line-key');
     expect(key.hidden).toBe(false);
     expect(keyItem('season').hidden).toBe(false);
-    expect(keyItem('season').textContent.trim())
-      .toBe(`Your season · ${weekday(DAY)} · 22.8 km · 2,322 m ↓`);
+    // Each figure is kept whole: the line breaks only after a "·".
+    const nb = (text) => text.replace(/ /g, '\u00a0');
+    expect(keyItem('season').textContent.trim()).toBe(
+      `${nb('Your season')}\u00a0· ${nb(weekday(DAY))}\u00a0· 22.8\u00a0km\u00a0· 2,322\u00a0m\u00a0↓`,
+    );
     expect(keyItem('planned').hidden).toBe(false);
     expect(keyItem('other').hidden).toBe(false);
+  });
+
+  it('leaves the descent out of the key when it is unknown', () => {
+    commitDay('2026-12-20');
+
+    const day = weekday('2026-12-20').replace(/ /g, '\u00a0');
+    expect(keyItem('season').textContent.trim())
+      .toBe(`Your\u00a0season\u00a0· ${day}\u00a0· 5.0\u00a0km`);
+    commitDay(DAY);
   });
 
   it('draws none with Conditions off, keeps the tick, and comes back with it', () => {

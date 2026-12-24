@@ -59,6 +59,8 @@
  *   recordedDayFigures(tripLines, day)
  *                                 — the day's recorded length and descent,
  *                                   for the key (SNOW-1742)
+ *   keepFiguresWhole(text)        — the key's line, broken only after a
+ *                                   " · " (SNOW-1742)
  *   tripLineBounds(tripLines, tripUuid)
  *                                 — one trip's line's bounds, to frame it
  *   segmentDistance2(p, a, b)     — squared screen distance, point to segment
@@ -330,6 +332,31 @@
     return found ? { date: day, distance_m: distance, descent_m: descent } : null;
   }
 
+  // The key's figure separator, and the space that keeps a figure whole.
+  const FIGURE_SEPARATOR = ' · ';
+  const NO_BREAK_SPACE = '\u00a0';
+
+  /**
+   * Keep each " · "-separated figure of the key's Your season line on one
+   * line (SNOW-1742): the spaces inside a figure become no-break spaces,
+   * and so does the one before each "·", so a narrow screen breaks the
+   * line only after a separator. A line with no separator (a translation
+   * that drops it) is returned as it is. The template filter
+   * `keep_figures_whole` (apps/public/templatetags/components.py) is its
+   * twin, for the key's previews.
+   *
+   * @param {string} text The line, such as "Your season · Sun 21 Dec · 22.8 km".
+   * @returns {string}
+   */
+  function keepFiguresWhole(text) {
+    const line = String(text || '');
+    if (!line.includes(FIGURE_SEPARATOR)) return line;
+    return line
+      .split(FIGURE_SEPARATOR)
+      .map((part) => part.replace(/ /g, NO_BREAK_SPACE))
+      .join(`${NO_BREAK_SPACE}· `);
+  }
+
   /**
    * The bounds of one trip's line at rest, every Feature of it (its line
    * and its lift rides), for framing it when its sheet cannot be read.
@@ -510,6 +537,7 @@
     tripLineFilters: tripLineFilters,
     kindsDrawn: kindsDrawn,
     recordedDayFigures: recordedDayFigures,
+    keepFiguresWhole: keepFiguresWhole,
     tripLineBounds: tripLineBounds,
     segmentDistance2: segmentDistance2,
     OPEN_MARGIN_PX: OPEN_MARGIN_PX,

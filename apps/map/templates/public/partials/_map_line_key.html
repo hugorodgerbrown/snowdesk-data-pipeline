@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n components %}
 {% comment %}
 public/partials/_map_line_key.html — the key that names the map's lines
 (SNOW-1731; SNOW-1742).
@@ -20,8 +20,14 @@ into `data-line-key-season` from the strings template below, read with
 window.pwaStrings.read(). The day is the date row's own words
 (map_shared.js `formatDateWeekday`).
 
-The key wraps between its items on a narrow screen; an item never breaks
-inside itself.
+The key wraps between its items on a narrow screen. Planned and Other never
+break inside themselves; the Your season item may, but only between its
+figures: each of "Your season", the day, the length and the descent is kept
+whole (`keep_figures_whole` here, map_lines_core.js `keepFiguresWhole` on
+the map), so the key fits a 320px phone beside the roundel column.
+
+The preview and the strings template render the same two messages, one
+with the descent and one without, so a translator sees one set.
 
 It sits in the map's bottom-left stack, beside the legend's (i) roundel
 (public/partials/_map_embed.html), and is informational only: it takes no
@@ -46,23 +52,20 @@ Context:
     {% if not key_id %}data-testid="map-line-key"{% endif %}
     {% if not shown %}hidden{% endif %}
 >
-    <span
-        class="flex items-center gap-1 whitespace-nowrap"
-        data-line-key-item="season"
-        {% if not season_day %}hidden{% endif %}
-    >
+    <span class="flex items-center gap-1" data-line-key-item="season" {% if not season_day %}hidden{% endif %}>
         {% include "includes/_line_sample.html" with kind="recorded" only %}
         <span data-line-key-season>
             {% if season_day %}
                 {% if season_descent %}
-                    {% blocktrans trimmed with day=season_day km=season_km m=season_descent %}
+                    {% blocktrans trimmed with day=season_day km=season_km m=season_descent asvar season_line %}
                         Your season · {{ day }} · {{ km }} km · {{ m }} m ↓
                     {% endblocktrans %}
                 {% else %}
-                    {% blocktrans trimmed with day=season_day km=season_km %}
+                    {% blocktrans trimmed with day=season_day km=season_km asvar season_line %}
                         Your season · {{ day }} · {{ km }} km
                     {% endblocktrans %}
                 {% endif %}
+                {{ season_line|keep_figures_whole }}
             {% endif %}
         </span>
     </span>
@@ -77,9 +80,10 @@ Context:
     {% if not key_id %}
         {# What map.js writes into the Your season item (SNOW-1742). #}
         <template id="map-line-key-strings-template">
-            <span data-string="season">{% trans "Your season" %}</span>
-            <span data-string="km">{% blocktrans trimmed %}%(km)s km{% endblocktrans %}</span>
-            <span data-string="descent">{% blocktrans trimmed %}%(m)s m ↓{% endblocktrans %}</span>
+            <span data-string="season">{% blocktrans trimmed with day="%(day)s" km="%(km)s" m="%(m)s" %}Your season ·
+                    {{ day }} · {{ km }} km · {{ m }} m ↓{% endblocktrans %}</span>
+            <span data-string="season-no-descent">{% blocktrans trimmed with day="%(day)s" km="%(km)s" %}Your season ·
+                    {{ day }} · {{ km }} km{% endblocktrans %}</span>
         </template>
     {% endif %}
 </div>

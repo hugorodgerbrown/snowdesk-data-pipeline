@@ -3301,9 +3301,11 @@
 
   /**
    * The Your season item's words for a day's figures, from the key's
-   * strings template: its name, the day as the date row writes it
-   * (map_shared.js `formatDateWeekday`), the length and, when known, the
-   * descent.
+   * strings template: one message with the day (as the date row writes
+   * it, map_shared.js `formatDateWeekday`), the length and the descent,
+   * or its twin without the descent when that is unknown. The same two
+   * messages the key's previews render. Each figure is kept whole
+   * (map_lines_core.js `keepFiguresWhole`), so it wraps only between them.
    *
    * @param {{date: string, distance_m: number, descent_m: ?number}} figures
    * @returns {string}
@@ -3311,21 +3313,20 @@
   const seasonFigures = (figures) => {
     const strings = self.pwaStrings;
     const words = self.pwaStrings.read('map-line-key-strings-template', {
-      season: 'Your season',
-      km: '%(km)s km',
-      descent: '%(m)s m ↓',
+      season: 'Your season · %(day)s · %(km)s km · %(m)s m ↓',
+      'season-no-descent': 'Your season · %(day)s · %(km)s km',
     });
-    const parts = [
-      words.season,
-      formatDateWeekday(figures.date, readTodayDateParam()),
-      strings.interpolate(words.km, { km: formatFigure(figures.distance_m / 1000, 1) }),
-    ];
-    if (typeof figures.descent_m === 'number') {
-      parts.push(strings.interpolate(words.descent, { m: formatFigure(figures.descent_m, 0) }));
-    }
-    // The template's own whitespace is collapsed away, so the separator
-    // is the key's, not a string of the strings template: punctuation.
-    return parts.join(' · ');
+    const hasDescent = typeof figures.descent_m === 'number';
+    const line = strings.interpolate(
+      hasDescent ? words.season : words['season-no-descent'],
+      {
+        day: formatDateWeekday(figures.date, readTodayDateParam()),
+        km: formatFigure(figures.distance_m / 1000, 1),
+        m: hasDescent ? formatFigure(figures.descent_m, 0) : '',
+      },
+    );
+    const core = self.pwaMapLinesCore;
+    return core && core.keepFiguresWhole ? core.keepFiguresWhole(line) : line;
   };
 
   document.addEventListener('snowdesk:overlay-visibility-changed', syncLineKey);

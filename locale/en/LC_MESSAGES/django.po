@@ -12243,14 +12243,6 @@ msgstr ""
 msgid "Your season · %(day)s · %(km)s km"
 msgstr ""
 
-#, python-format
-msgid "%%(km)s km"
-msgstr ""
-
-#, python-format
-msgid "%%(m)s m ↓"
-msgstr ""
-
 msgid ""
 "Your planned trips and routes are on the map while Routes is on: a planned "
 "trip is dashed blue, any other route magenta. A recorded trip is solid "

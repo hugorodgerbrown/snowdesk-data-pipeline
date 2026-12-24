@@ -2010,9 +2010,11 @@ html[data-route-drawing] #map-slopes-notice {
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     pointer-events: none;
-    /* SNOW-1742: no `white-space: nowrap` here any more. Each item keeps
-       to one line (`whitespace-nowrap` on it) and the key wraps between
-       them, so the day's figures beside Planned and Other fit a phone. */
+    /* SNOW-1742: no `white-space: nowrap` here any more. Planned and Other
+       keep to one line (`whitespace-nowrap` on each) and the key wraps
+       between its items; the Your season item may break too, but only
+       between its figures, each kept whole by no-break spaces
+       (`keepFiguresWhole`), so the key fits a 320px phone. */
 }
 .map-line-key[hidden] {
     display: none;

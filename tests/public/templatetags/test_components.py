@@ -5,6 +5,9 @@ tests/public/templatetags/test_components.py — class strings for form controls
 the right border. These tests hold the two halves together: a select drawn
 without the native arrow always has the drawn one and room for it, and every
 ``<select>`` styled as an input takes the select's classes.
+
+SNOW-1742: ``keep_figures_whole`` keeps each figure of the map key's Your
+season line on one line, so it breaks only after a " · ".
 """
 
 from __future__ import annotations
@@ -14,9 +17,15 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
+from django.template import Context, Template
+from django.utils.safestring import SafeString
 
 from apps.accounts.forms import TimeZoneForm
-from apps.public.templatetags.components import input_classes, select_classes
+from apps.public.templatetags.components import (
+    input_classes,
+    keep_figures_whole,
+    select_classes,
+)
 
 _SELECT_TAG = re.compile(r"<select\b(?:\{%.*?%\}|[^>])*>", re.S)
 
@@ -59,3 +68,34 @@ def test_no_template_styles_a_select_as_a_text_input() -> None:
     ]
 
     assert offenders == []
+
+
+_NBSP = "\u00a0"
+
+
+def test_keep_figures_whole_breaks_only_after_a_separator() -> None:
+    """Spaces inside a figure, and before each "·", no longer break."""
+    line = "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓"
+
+    kept = keep_figures_whole(line)
+
+    assert kept == (
+        f"Your{_NBSP}season{_NBSP}· Sun{_NBSP}21{_NBSP}Dec{_NBSP}· "
+        f"22.8{_NBSP}km{_NBSP}· 2,322{_NBSP}m{_NBSP}↓"
+    )
+    assert kept.count(" ") == 3
+
+
+def test_keep_figures_whole_leaves_a_line_without_separators() -> None:
+    """A translation that drops the separator wraps as it always did."""
+    assert keep_figures_whole("Saison 22,8 km") == "Saison 22,8 km"
+    assert keep_figures_whole(None) == ""
+
+
+def test_keep_figures_whole_keeps_a_safe_line_safe() -> None:
+    """``is_safe``: a line ``blocktrans asvar`` escaped is not escaped twice."""
+    rendered = Template("{% load components %}{{ line|keep_figures_whole }}").render(
+        Context({"line": SafeString("A &amp; B · C")})
+    )
+
+    assert rendered == f"A{_NBSP}&amp;{_NBSP}B{_NBSP}· C"

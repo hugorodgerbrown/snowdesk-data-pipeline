@@ -262,12 +262,18 @@ class TestEveryLineOnTheMap:
             re.S,
         )
         assert strings is not None
+        # One message with the descent, one without: the preview's own.
         for name, text in (
-            ("season", "Your season"),
-            ("km", "%(km)s km"),
-            ("descent", "%(m)s m ↓"),
+            ("season", "Your season · %(day)s · %(km)s km · %(m)s m ↓"),
+            ("season-no-descent", "Your season · %(day)s · %(km)s km"),
         ):
             assert f'data-string="{name}">{text}</span>' in strings.group(1)
+        # The Your season item may wrap between its figures; Planned and
+        # Other never break.
+        for kind, nowrap in (("season", False), ("planned", True), ("other", True)):
+            tag = re.search(rf'<span[^>]*data-line-key-item="{kind}"[^>]*>', markup)
+            assert tag is not None
+            assert ("whitespace-nowrap" in tag.group(0)) is nowrap
 
     def test_a_saved_routes_row_carries_its_lines_kind(self, client: Client) -> None:
         """SNOW-1742: a recorded day's row opens on its day, so it says so."""

@@ -1549,6 +1549,13 @@ class TestRecordingsAndYourSeason:
         assert 'aria-hidden="true"' in wrapper
         assert 'id="help-illustration-map-line-key"' in key
         assert "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓" in " ".join(key.split())
+        # SNOW-1742: each figure is kept whole, so the line breaks only
+        # after a "·".
+        nbsp = "\u00a0"
+        assert (
+            f"Sun{nbsp}21{nbsp}Dec{nbsp}· 22.8{nbsp}km{nbsp}· 2,322{nbsp}m{nbsp}↓"
+            in key
+        )
         assert 'data-line-key-item="planned"' in key
         assert 'data-line-key-item="other"' in key
 
