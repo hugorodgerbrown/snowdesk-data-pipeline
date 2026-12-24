@@ -401,6 +401,11 @@ class TestHelpPage:
         panel = " ".join(panel.split())
         assert "Planned, Recorded and Other" in panel
         assert "on until you turn it off" in panel
+        # SNOW-1743: a recording's menu has no Share line, so Help says so.
+        assert (
+            "share its line (a recording has none: save a part of it as a line "
+            "and share that)" in panel
+        )
         routes = body.split('data-testid="help-map-key-routes"', 1)[1].split("</p>", 1)[
             0
         ]
