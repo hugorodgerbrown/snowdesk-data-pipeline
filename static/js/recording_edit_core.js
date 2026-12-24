@@ -189,7 +189,8 @@
    * @returns {State}
    */
   function initial(answer) {
-    var pieces = Array.isArray(answer && answer.pieces) ? answer.pieces : [];
+    /** @type {Array<Piece>} */
+    var pieces = answer && Array.isArray(answer.pieces) ? answer.pieces : [];
     var marks = copyMarks((answer && answer.marks) || { lifts_added: [], lifts_removed: [], joins: [] });
     /** @type {State} */
     var state = { pieces: pieces, marks: marks, start: '', seen: [] };
@@ -435,6 +436,7 @@
   function lift(state, all, selection) {
     var chosen = picked(all, selection);
     if (!buttons(all, selection).lift.enabled || chosen[0].kind === 'lift') return state;
+    /** @type {Array<number>} */
     var indexes = [];
     chosen.forEach(function (row) { indexes.push.apply(indexes, row.pieces); });
     var under = indexes.map(function (i) { return state.pieces[i]; });
