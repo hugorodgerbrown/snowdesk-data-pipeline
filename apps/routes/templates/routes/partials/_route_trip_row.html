@@ -26,8 +26,10 @@ the Routes switch alone (SNOW-1742).
 
 NO "…" MENU. The trip's sheet and the Trips tab hold its actions, and
 static/js/trips_panel.js binds them to the Trips sheet only. SNOW-1733
-adds one, Share line, so it is a bare icon
-(routes/partials/_route_trip_row_actions.html).
+adds one, Share line, so a planned row has it as a bare icon
+(routes/partials/_route_trip_row_actions.html). SNOW-1743: a recorded day
+(``started_at``) is not shared, so its row has no action and no actions
+slot at all: ``actions_template`` is passed empty.
 
 The id is ``route-trip-<uuid>``, apart from the Trips tab's ``trip-<uuid>``,
 since both lists can be in the page at once.
@@ -59,6 +61,7 @@ Context:
         {# Inside the inner `with`: an `asvar` lives in the context it was set in. #}
         {% focus_target trip.bounds.0 trip.bounds.1 trip.bounds.2 trip.bounds.3 as row_focus_target %}
         {% blocktrans trimmed with name=row_label asvar row_focus_label %}Open {{ name }}{% endblocktrans %}
-        {% include "includes/_ugc_panel_row.html" with row_id="route-trip-"|add:uuid line_sample=kind trip_open=uuid trip_kind=kind label=row_label label_testid="route-list-trip-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label actions_template="routes/partials/_route_trip_row_actions.html" trip=trip only %}
+        {# SNOW-1743: no actions slot for a recorded day, which has no Share line. #}
+        {% include "includes/_ugc_panel_row.html" with row_id="route-trip-"|add:uuid line_sample=kind trip_open=uuid trip_kind=kind label=row_label label_testid="route-list-trip-label" meta=row_meta focus_target=row_focus_target focus_label=row_focus_label actions_template=trip.started_at|yesno:",routes/partials/_route_trip_row_actions.html" trip=trip only %}
     {% endwith %}
 {% endwith %}

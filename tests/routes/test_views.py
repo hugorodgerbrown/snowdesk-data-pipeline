@@ -3372,9 +3372,10 @@ class TestRouteListLines:
         assert f'data-line-share-url="/l/trip/{trip.uuid}/share/"' in row
         assert 'data-share-title="Their plan"' in row
         assert 'aria-label="Share the line of Their plan"' in row
+        assert '<span class="flex shrink-0 items-center">' in row
 
     def test_a_recorded_trip_row_has_no_action(self, client: Client) -> None:
-        """SNOW-1743: a recorded day is not shared, so its row has no icon."""
+        """SNOW-1743: a recorded day is not shared: no icon, no empty slot."""
         user = UserFactory.create()
         client.force_login(user)
         tour = TripFactory.create(created_by=user, tour=True)
@@ -3384,6 +3385,7 @@ class TestRouteListLines:
         row = body[body.index(f'id="route-trip-{tour.uuid}"') :]
         row = row[: row.index("</li>")]
         assert "data-line-share-url" not in row
+        assert '<span class="flex shrink-0 items-center">' not in row
 
     def test_a_saved_part_is_listed_under_other_with_its_actions(
         self, client: Client
