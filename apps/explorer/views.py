@@ -59,7 +59,7 @@ for at most ``ROUTE_UPLOAD_PENDING_MAX_AGE_S``. Both posts are public, so
 both are bounded like ``route_draw_preview``: an IP-keyed rate limit and a
 size cap checked before the parser sees a byte.
 
-A dropped FIT file, or a zip with one track file in it, is turned into GPX
+A dropped FIT, KML or KMZ file, or a zip with one track file in it, is turned into GPX
 as it is read (``apps.explorer.services.source``), so every step after that
 is about GPX. "Download GPX" then fetches the converted file from
 ``download_trimmed``, since the browser holds only the original.
@@ -95,6 +95,7 @@ from apps.analytics import fivebar
 from apps.core.decorators import require_htmx
 from apps.core.http import client_ip, is_speculative
 from apps.explorer.services.analyse import analyse_gpx
+from apps.explorer.services.kml import LinkedMapError
 from apps.explorer.services.source import (
     SeveralFilesError,
     SourceTooLargeError,
@@ -147,8 +148,8 @@ _ERROR_TEMPLATE = "explorer/partials/_error.html"
 # description is the JSON-LD's too, so the two cannot disagree.
 PAGE_TITLE = gettext_lazy("GPX Explorer: free GPX viewer for Alps ski tours | Snowdesk")
 PAGE_DESCRIPTION = gettext_lazy(
-    "See your ski tour or ski day on a winter map of the Alps. Drop a GPX or FIT file "
-    "for its lifts, climbs and descents, speeds and elevation profile."
+    "See your ski tour or ski day on a winter map of the Alps. Drop a GPX, FIT "
+    "or KML file for its lifts, climbs and descents, speeds and elevation profile."
 )
 
 # SNOW-1545: the example day — the canonical lift-served recording, which
@@ -258,7 +259,12 @@ def _structured_data(canonical_url: str) -> str:
         "isAccessibleForFree": True,
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CHF"},
         "featureList": [
-            str(_("View a GPX or FIT track on a winter topographic map of the Alps")),
+            str(
+                _(
+                    "View a GPX, FIT or KML track on a winter "
+                    "topographic map of the Alps"
+                )
+            ),
             str(_("Split a ski day into lifts, climbs, descents and stops")),
             str(_("Climbing speed in m/h, descent speed in km/h, and Munter rates")),
             str(_("Elevation profile and timeline of the day")),
@@ -347,12 +353,17 @@ def _refusal(exc: GPXParseError, limit: int) -> tuple[str, int]:
     """
     if isinstance(exc, SourceTooLargeError):
         return _too_large(limit), 413
+    if isinstance(exc, LinkedMapError):
+        return _(
+            "That file only links to a map online. Export the map again without "
+            "the network link."
+        ), 400
     if isinstance(exc, SeveralFilesError):
         return _(
             "That zip holds more than one track. Unzip it and choose one file."
         ), 400
     return _(
-        "That file isn't a GPX or FIT track we can read. Choose another file."
+        "That file isn't a GPX, FIT or KML track we can read. Choose another file."
     ), 400
 
 
@@ -454,7 +465,9 @@ def upload(request: HttpRequest) -> HttpResponse:
 
     upload_file = request.FILES.get(UPLOAD_FIELD)
     if upload_file is None:
-        return _error(request, _("Choose a GPX or FIT file to see it on the map."), 400)
+        return _error(
+            request, _("Choose a GPX, FIT or KML file to see it on the map."), 400
+        )
 
     limit = settings.EXPLORER_UPLOAD_MAX_BYTES
     if upload_file.size is not None and upload_file.size > limit:
@@ -486,7 +499,7 @@ def upload(request: HttpRequest) -> HttpResponse:
             # The day header's title, when the file names no track: the
             # file's own name, without its extension.
             "file_name": _file_title(upload_file.name or ""),
-            # The browser holds a FIT file or a zip, not the GPX drawn, so
+            # The browser holds another format or a zip, not the GPX drawn, so
             # Download GPX fetches it.
             "converted": source.converted,
             # SNOW-1543: the 3D switch's elevation tiles, for everyone.
@@ -673,7 +686,7 @@ def open_in_snowdesk(request: HttpRequest) -> HttpResponse:
     upload_file = request.FILES.get(UPLOAD_FIELD)
     if upload_file is None:
         return _landing(
-            request, _("Choose a GPX or FIT file to see it on the map."), 400
+            request, _("Choose a GPX, FIT or KML file to see it on the map."), 400
         )
 
     limit = settings.EXPLORER_UPLOAD_MAX_BYTES
@@ -706,7 +719,7 @@ def download_trimmed(request: HttpRequest) -> HttpResponse:
     """Send the drawn track back as a GPX attachment (SNOW-1560).
 
     The result's "Download trimmed GPX", and its "Download GPX" when the
-    visitor dropped a FIT file or a zip, is a submit button on the drop
+    visitor dropped anything but a plain GPX, is a submit button on the drop
     zone's form, as "Open in Snowdesk" is, so the file and the hidden trim
     fields are posted here. Validated as ``open_in_snowdesk`` is, cheapest
     first — rate, presence, size, then parse — and cut by ``_trim``; the
@@ -737,7 +750,7 @@ def download_trimmed(request: HttpRequest) -> HttpResponse:
     upload_file = request.FILES.get(UPLOAD_FIELD)
     if upload_file is None:
         return _landing(
-            request, _("Choose a GPX or FIT file to see it on the map."), 400
+            request, _("Choose a GPX, FIT or KML file to see it on the map."), 400
         )
 
     limit = settings.EXPLORER_UPLOAD_MAX_BYTES

@@ -83,7 +83,7 @@
  * ## Download GPX
  *
  * Saves the file the drop zone's input still holds (`saveFile`). Nothing
- * is sent. When that file was FIT or a zip, the server renders the button
+ * is sent. When that file was not a plain GPX, the server renders the button
  * as a submit to /download/ instead, which sends the GPX back.
  *
  * ## The leg strip (Hugo, 24 Nov 2026)
@@ -140,7 +140,7 @@
   // Server-translated copy (templates/explorer/_strings.html); the
   // literals are the English fallback.
   var STRINGS = self.pwaStrings.read('explorer-strings-template', {
-    'drop-idle': 'Drop a GPX or FIT file here',
+    'drop-idle': 'Drop a GPX, FIT or KML file here',
     'drop-over': 'Drop it to see it on the map',
     'drop-busy': 'Reading your file…',
     'map-failed': "The map couldn't be loaded. The profile below is unaffected.",

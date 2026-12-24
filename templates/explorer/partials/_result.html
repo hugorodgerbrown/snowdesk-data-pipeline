@@ -41,8 +41,8 @@ Download GPX saves the file the browser still holds, in script: nothing
 is sent. Once a leg has been removed (SNOW-1560) that file is no longer the
 day drawn, so the button reads "Download trimmed GPX" and submits the
 drop-zone form to /download/ instead, which sends the file back trimmed.
-It submits there too, as "Download GPX", when the visitor dropped a FIT file
-or a zip (``converted``): the browser holds that, not the GPX drawn.
+It submits there too, as "Download GPX", when the visitor dropped a FIT, KML
+or KMZ file or a zip (``converted``): the browser holds that, not the GPX drawn.
 
 A recorded day's leg cards carry the edits in a ⋯ menu (SNOW-1560; Hugo,
 24 Nov 2026): the first or last leg's "Delete this leg" and "Delete all
@@ -63,7 +63,7 @@ Context:
     file_name    : str — the uploaded file's name, for the day header.
     dem_tile_url : settings.MAP_3D_DEM_TILE_URL, for the 3D switch.
     trim         : dict — what was trimmed (apps/explorer/views.py, _trim).
-    converted    : bool — the dropped file was FIT or a zip
+    converted    : bool — the dropped file was not a plain GPX
                    (apps/explorer/services/source.py).
     trimmable    : bool — a recorded day of two legs or more, whose legs
                    carry the ⋯ edits (SNOW-1560).

@@ -91,7 +91,7 @@ groups:
       - {name: Edit recording, status: live, what: "One place to edit a recorded day: mark missed lifts, combine runs, hide legs and trim the ends; undo or restore the whole day"}
       - {name: Share a line, status: live, what: "One link per line that never changes; it opens the map for anyone, with Save a copy, until you stop sharing"}
       - {name: Download GPX, status: live, flag: route_drawing, what: "Take any route to another app or device"}
-      - {name: GPX Explorer, status: live, what: "gpx.snowdesk.info: inspect a GPX or FIT track, zipped or not, without saving anything"}
+      - {name: GPX Explorer, status: live, what: "gpx.snowdesk.info: inspect a GPX, FIT, KML or KMZ track, zipped or not, without saving anything"}
       - {name: Send to Suunto, status: live, flag: suunto_route_sync, what: "Put a route on a Suunto watch"}
       - {name: Rest zone warning, status: planned, tickets: [SNOW-1263, SNOW-1385], what: "Warn when a drawn route enters a wildlife rest zone"}
 

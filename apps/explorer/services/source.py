@@ -2,9 +2,9 @@
 apps/explorer/services/source.py — whatever was dropped, as one GPX document.
 
 The explorer analyses, trims, hands over and downloads GPX. A watch records
-FIT, and Garmin Connect's "Export File" sends that FIT inside a zip, so a
-dropped file is turned into GPX here, once, before any of those steps sees
-it. None of them knows what the visitor started with.
+FIT, Garmin Connect's "Export File" sends that FIT inside a zip, and Google
+Earth saves KML, so a dropped file is turned into GPX here, once, before any
+of those steps sees it. None of them knows what the visitor started with.
 
 One public entry point, ``read_source``: the file's bytes in, a ``Source``
 out. The format is read from the bytes, never from the file's name:
@@ -17,6 +17,9 @@ out. The format is read from the bytes, never from the file's name:
 * **FIT** is read at full resolution by ``apps.routes.services.fit`` and
   written out as a GPX track: position, height and time, which is all the
   analysis reads. Heart rate, laps and the rest are left behind.
+* **KML**, from Google Earth or Google My Maps, holds a map of lines.
+  ``apps.explorer.services.kml`` picks the one to draw. A KMZ is a zip
+  around a ``doc.kml``, so it is opened as one.
 * **Anything else** is passed on untouched, for ``parse_gpx`` to accept or
   refuse.
 
@@ -36,6 +39,7 @@ from pathlib import PurePosixPath
 
 from django.utils.html import escape
 
+from apps.explorer.services.kml import Point, is_kml, read_kml
 from apps.routes.services.fit import FITParseError, FITTrack, read_fit
 from apps.routes.services.gpx import GPXParseError
 
@@ -48,7 +52,10 @@ _FIT_MAGIC = b".FIT"
 _FIT_MAGIC_AT = slice(8, 12)
 
 #: What a zip is searched for.
-_TRACK_SUFFIXES = frozenset({".gpx", ".fit"})
+_TRACK_SUFFIXES = frozenset({".gpx", ".fit", ".kml"})
+
+#: What a KMZ calls the map; any other KML in it is a part the map uses.
+_KMZ_DOCUMENT = "doc.kml"
 
 #: The most FIT messages read. A 12-hour day at one record a second is
 #: 43,200, and a watch adds others beside them. The reader is pure Python
@@ -105,7 +112,9 @@ def read_source(raw: bytes, max_bytes: int) -> Source:
     Raises:
         SeveralFilesError: A zip holds more than one track file.
         SourceTooLargeError: The file in a zip is over ``max_bytes``.
-        GPXParseError: A zip or FIT file cannot be read, or holds no track.
+        LinkedMapError: A KML only links to a map online.
+        GPXParseError: A zip, FIT or KML file cannot be read, or holds no
+            track.
 
     """
     content = _unzip(raw, max_bytes) if raw.startswith(_ZIP_MAGIC) else raw
@@ -115,6 +124,9 @@ def read_source(raw: bytes, max_bytes: int) -> Source:
         except FITParseError as exc:
             raise GPXParseError(f"FIT file refused: {exc}") from exc
         content = _gpx_from_fit(track)
+    elif is_kml(content):
+        line = read_kml(content)
+        content = _write_gpx(line.name, "", line.segments)
     return Source(content, converted=content is not raw)
 
 
@@ -152,6 +164,9 @@ def _unzip(raw: bytes, max_bytes: int) -> bytes:
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             entries = [info for info in archive.infolist() if _is_track(info.filename)]
             if len(entries) > 1:
+                named = [info for info in entries if info.filename == _KMZ_DOCUMENT]
+                entries = named[:1] or entries
+            if len(entries) > 1:
                 raise SeveralFilesError(f"The zip holds {len(entries)} track files.")
             if not entries:
                 raise GPXParseError("The zip holds no track file.")
@@ -165,30 +180,57 @@ def _unzip(raw: bytes, max_bytes: int) -> bytes:
 
 
 def _gpx_from_fit(track: FITTrack) -> bytes:
-    """Write a FIT track as a GPX 1.1 document.
+    """Write a FIT track as GPX: unnamed, since a FIT carries no title.
 
     Args:
         track: The track, as ``read_fit`` gives it.
 
     Returns:
-        UTF-8 bytes: one ``<trk>`` of one segment, unnamed, since a FIT
-        activity carries no title.
+        The document.
+
+    """
+    points = [
+        (
+            lon,
+            lat,
+            ele,
+            None
+            if when is None
+            else when.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+        )
+        for (lon, lat, ele), when in zip(track.points, track.times, strict=True)
+    ]
+    return _write_gpx("", track.creator, [points])
+
+
+def _write_gpx(name: str, creator: str, segments: list[list[Point]]) -> bytes:
+    """Write one track as a GPX 1.1 document.
+
+    Args:
+        name: The track's name, or "".
+        creator: What recorded it, or "" for the explorer itself.
+        segments: Its points, segment by segment.
+
+    Returns:
+        UTF-8 bytes.
 
     """
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<gpx version="1.1" creator="{escape(track.creator or "GPX Explorer")}"'
+        f'<gpx version="1.1" creator="{escape(creator or "GPX Explorer")}"'
         ' xmlns="http://www.topografix.com/GPX/1/1">',
-        "<trk><trkseg>",
+        f"<trk>{f'<name>{escape(name)}</name>' if name else ''}",
     ]
-    for (lon, lat, ele), when in zip(track.points, track.times, strict=True):
-        height = "" if ele is None else f"<ele>{ele:.2f}</ele>"
-        time = ""
-        if when is not None:
-            stamp = when.astimezone(UTC).isoformat().replace("+00:00", "Z")
-            time = f"<time>{stamp}</time>"
-        # Seven decimals is a centimetre, finer than FIT's own step.
-        lines.append(f'<trkpt lat="{lat:.7f}" lon="{lon:.7f}">{height}{time}</trkpt>')
-    lines.append("</trkseg></trk></gpx>")
-    logger.info("Explorer converted a FIT file: points=%s", len(track.points))
+    for segment in segments:
+        lines.append("<trkseg>")
+        for lon, lat, ele, time in segment:
+            height = "" if ele is None else f"<ele>{ele:.2f}</ele>"
+            stamp = "" if time is None else f"<time>{escape(time)}</time>"
+            # Seven decimals is a centimetre, finer than FIT's own step.
+            lines.append(
+                f'<trkpt lat="{lat:.7f}" lon="{lon:.7f}">{height}{stamp}</trkpt>'
+            )
+        lines.append("</trkseg>")
+    lines.append("</trk></gpx>")
+    logger.info("Explorer converted a file: points=%s", sum(map(len, segments)))
     return "\n".join(lines).encode()

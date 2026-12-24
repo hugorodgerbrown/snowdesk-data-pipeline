@@ -2,8 +2,8 @@
 tests/explorer/test_source.py — a dropped file, turned into GPX.
 
 Covers ``apps/explorer/services/source.py``: GPX passed on untouched, FIT
-written out as a GPX that measures the same, a zip opened for the one track
-file in it, and every file refused, each with an error the view can tell
+written out as a GPX that measures the same, KML and KMZ as a named track, a
+zip opened for the one track file in it, and every file refused, each with an error the view can tell
 apart.
 """
 
@@ -26,6 +26,7 @@ from apps.explorer.services.source import (
 )
 from apps.routes.services.fit import parse_fit
 from apps.routes.services.gpx import GPXParseError, parse_gpx
+from tests.explorer.kml_files import LINKED_KML, MY_MAPS_KML
 from tests.routes.fit_files import _crc, fit_activity
 
 _LIMIT = 1024 * 1024
@@ -122,6 +123,32 @@ class TestFIT:
                 read_source(raw, _LIMIT)
             except GPXParseError:
                 continue
+
+
+class TestKML:
+    """A KML's line becomes a GPX track."""
+
+    def test_is_written_as_a_named_track(self) -> None:
+        """Its name escaped on the way through."""
+        read = read_source(MY_MAPS_KML, _LIMIT)
+
+        parsed = parse_gpx(read.gpx)
+        assert read.converted is True
+        assert parsed.name == "Haute Route & back"
+        assert parsed.source_point_count == 3
+        assert parsed.timing is None
+
+    def test_a_kmz_is_opened(self) -> None:
+        """Google Earth's KMZ: doc.kml, beside its images."""
+        raw = _zip({"files/icon.png": b"x", "doc.kml": MY_MAPS_KML})
+
+        assert parse_gpx(read_source(raw, _LIMIT).gpx).source_point_count == 3
+
+    def test_a_kmz_draws_its_document_not_its_parts(self) -> None:
+        """doc.kml is the map; other KML files are pieces it links to."""
+        raw = _zip({"files/part.kml": LINKED_KML, "doc.kml": MY_MAPS_KML})
+
+        assert parse_gpx(read_source(raw, _LIMIT).gpx).source_point_count == 3
 
 
 class TestZip:

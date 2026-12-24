@@ -67,8 +67,8 @@ reads `request.urlconf`).
   route in Snowdesk" is the one exception, and only when it is pressed: the
   parsed track waits in the shared session for a Save on Snowdesk's map
   ([a-pending-upload-lives-in-the-session.md](a-pending-upload-lives-in-the-session.md)).
-- **Everything becomes GPX at the door.** A FIT file, or a zip with one
-  track file in it, is turned into a GPX document as it is read
+- **Everything becomes GPX at the door.** A FIT, KML or KMZ file, or a
+  zip with one track file in it, is turned into a GPX document as it is read
   (`apps.explorer.services.source.read_source`), so the analysis, the trim,
   the hand-off and the download each know one format. A new format is a
   converter there and nothing else.

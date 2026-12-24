@@ -113,7 +113,7 @@ Context:
                 data-explorer-leg-hint
                 data-testid="explorer-leg-hint"
             >
-                {% trans "Tap a leg on the map, the profile or the timeline" %}
+                {% if analysis.timeline %}{% trans "Tap a leg on the map, the profile or the timeline" %}{% else %}{% trans "Tap a leg on the map or the profile" %}{% endif %}
             </p>
             {% for index, row in analysis.legs %}
                 {# A trip's review is read-only: its line is edited with Edit #}

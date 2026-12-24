@@ -55,6 +55,7 @@ from apps.routes.services.pending_uploads import (
     pending_upload,
 )
 from apps.trips.models import TrackShare, Trip
+from tests.explorer.kml_files import LINKED_KML, MY_MAPS_KML, kml
 from tests.factories import (
     TrackShareFactory,
     TripFactory,
@@ -68,8 +69,8 @@ _SEND = "apps.explorer.views.fivebar.send"
 
 UPLOAD_URL = "/partials/upload/"
 
-_BAD_FILE = "That file isn't a GPX or FIT track we can read. Choose another file."
-_NO_FILE = "Choose a GPX or FIT file to see it on the map."
+_BAD_FILE = "That file isn't a GPX, FIT or KML track we can read. Choose another file."
+_NO_FILE = "Choose a GPX, FIT or KML file to see it on the map."
 
 # What only a drawn result carries: the map, the profile, the payload.
 _RESULT_MARKERS = ("data-explorer-map", "data-route-rail-lane", 'id="explorer-payload"')
@@ -2198,7 +2199,14 @@ class TestOtherFormats:
 
         assert accept is not None
         types = accept.group(1).split(", ")
-        assert {".gpx", ".fit", ".zip", "application/octet-stream"} <= set(types)
+        assert {
+            ".gpx",
+            ".fit",
+            ".kml",
+            ".kmz",
+            ".zip",
+            "application/octet-stream",
+        } <= set(types)
 
     def test_a_fit_day_is_drawn_with_its_legs(self, explorer: Client) -> None:
         """Lifts and descents are found, as in the GPX of the day."""
@@ -2254,6 +2262,44 @@ class TestOtherFormats:
         entry = pending_upload(explorer.session)
         assert entry is not None
         assert entry.parsed.timing is not None
+
+    def test_a_line_from_google_is_drawn_untimed(self, explorer: Client) -> None:
+        """Named by its placemark, with a profile and no timeline."""
+        upload = SimpleUploadedFile("map.kml", MY_MAPS_KML)
+
+        response = _post(explorer, {"gpx": upload})
+
+        html = response.content.decode()
+        assert response.status_code == 200
+        assert _route_name(html) == "Haute Route &amp; back"
+        assert "data-route-rail-lane" in html
+        assert "data-explorer-timeline" not in html
+        assert 'formaction="/download/"' in _cta(html)
+
+    def test_an_untimed_day_is_not_told_to_tap_a_timeline(
+        self, explorer: Client
+    ) -> None:
+        """The hint names only what is on the page."""
+        line = "7.0,46.00,1000 7.0,46.01,1400 7.0,46.02,1000"
+        body = (
+            "<Placemark><LineString><coordinates>"
+            f"{line}</coordinates></LineString></Placemark>"
+        )
+        upload = SimpleUploadedFile("map.kml", kml(body))
+
+        html = _post(explorer, {"gpx": upload}).content.decode()
+
+        assert "Tap a leg on the map or the profile" in html
+        assert "or the timeline" not in html
+
+    def test_a_linked_map_says_how_to_export_it(self, explorer: Client) -> None:
+        """Google My Maps' "keep data up to date" file holds no line."""
+        upload = SimpleUploadedFile("map.kml", LINKED_KML)
+
+        response = _post(explorer, {"gpx": upload})
+
+        assert response.status_code == 400
+        assert "only links to a map online" in response.content.decode()
 
     @pytest.mark.parametrize("url", [UPLOAD_URL, OPEN_URL, DOWNLOAD_URL])
     def test_a_zip_of_two_tracks_says_so(self, explorer: Client, url: str) -> None:
