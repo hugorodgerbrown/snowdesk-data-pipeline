@@ -1,16 +1,14 @@
 {% comment %}
-templates/includes/_icon_share_line.html — the Share line glyph: a track
-from a start point, leaving as an arrow (SNOW-1733).
+templates/includes/_icon_share_line.html — the Share line glyph: two
+chain links (SNOW-1733).
 
 Share line sends a line's one permanent link; Share trip, listed under it,
 keeps _icon_share.html's three linked nodes. Hugo chose a glyph of its own
-so the two read apart before their words do: this one is the line itself
-(_icon_route.html's S-bend from a start), handed on by the arrowhead at its
-end.
+so the two read apart before their words do. Share line hands on one
+permanent link, so the glyph is a link. A first draw (the route's S-bend
+with an arrowhead) read as Upload GPX's glyph in the same menu.
 
-STYLE — a 24-grid 2px stroke, matching _icon_share.html and
-_icon_route.html. The start is a filled circle, for _icon_share.html's
-reason: an outlined 2px circle is a smudge at 17px.
+STYLE — a 24-grid 2px stroke, matching _icon_share.html.
 
 Drawn for this ticket, so there is no third-party attribution to carry.
 
@@ -31,7 +29,6 @@ Parameters (passed via {% include … with … %}):
     stroke-linejoin="round"
     aria-hidden="true"
 >
-    <circle cx="5" cy="19" r="2.5" fill="currentColor" stroke="none" />
-    <path d="M7.5 19h5.5a3.5 3.5 0 0 0 0-7h-3a3.5 3.5 0 0 1 0-7h10" />
-    <path d="m17 2 3 3-3 3" />
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
 </svg>
