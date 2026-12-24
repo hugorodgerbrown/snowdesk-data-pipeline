@@ -2,7 +2,7 @@
 name: a-lift-ride-is-found-by-speed-and-named-by-the-map
 description: detect_lifts, rides up and down, station anchors, ride_ranges_m, copied_timing, resolve_lift_kinds — found by speed, map-named
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-24
 ---
 
 # A lift ride is found by speed and shape, kept by time, and named by the map
@@ -31,6 +31,28 @@ the time it moved: a cabin stopped mid-line, often out of signal. Climbs
 and falls are found in separate passes, so a lift up and a straight run
 down off it never merge into one candidate. A bridged gap stays up-only, since a gap has no speeds to
 test for steadiness.
+
+**Rides across a signal gap** (24 Dec 2026, the Mont Gelé cable car). A
+cabin often hides the whole ride in one gap, and two things in a real
+recording hid the ride from the speed band:
+
+- The first fix after the gap can carry the right height but a stale
+  position: 2,983 m up, yet only 220 m from the bottom station, with the
+  next fix 600 m on 8 s later. A fix just after a gap that the next fix
+  leaves faster than 40 m/s is dropped before detection, so the gap ends
+  on the first fix that is where it says.
+- The queue at the bottom station, which can be five minutes or more, can
+  fall inside the gap and pull its ground speed under 2 m/s. A gap up is
+  also a ride when it climbs at least 0.3 m/s over its whole time (1,080 m
+  an hour, more than anyone holds on skins), covers at least half a
+  metre of ground per metre it climbs (a gap that climbs while going
+  nowhere is a frozen position, six of them on the Bruson day), and moves
+  no faster than the band's top. Such a gap is kept through the station
+  trim even when the queue pulls it under 1 m/s.
+
+A ride the detector misses is worse than a figure: Choose runs then reads
+its heights off the ground under the cable, which can fall before it
+climbs, and lists one ride as a descent and a climb.
 
 The rides are stored on `Route.timing` as
 `lifts: [[t_from, t_to, kind, lon_from, lat_from, lon_to, lat_to]]`:

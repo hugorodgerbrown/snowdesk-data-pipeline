@@ -42,7 +42,23 @@ consecutive fixes more than ``GAP_S`` apart: a cabin's metal shell cuts
 the GPS) is lift-like on its own when the speed and climb it implies fit
 the same band; the Verbier Jumbo is one 403 s gap, 644 m up. A gap counts
 going up only: it has no speed series to show it was steady, and a jump
-down across one is also a skier out of signal on a run. Consecutive
+down across one is also a skier out of signal on a run. A gap may also
+hold the queue at the bottom station, which can be five minutes or more
+(Hugo, 24 Dec 2026), and that pulls its ground speed under
+``SPEED_MIN_MS``; so a gap up is also a ride when it climbs at least
+``GAP_CLIMB_RATE_MIN_MS`` across its whole time, which no one skinning or
+walking holds.
+
+**A stale fix after a gap is dropped.** The first fix a watch writes as
+it finds the sky again can carry the height of where it is but a
+position it has not caught up with: on the Mont Gelé cable car (15 Dec
+2026) the fix after a 235 s gap sat 2,983 m up but only 220 m from the
+bottom station, and the next, 8 s later, 600 m on at the top. Judged as
+it stands, the gap moves too slowly to be a ride and the step after it
+impossibly fast, so the ride was lost. A fix just after a gap that the
+next fix leaves faster than ``STALE_SPEED_MS`` (nothing on a lift, on
+skis or on foot) is that stale position, and is left out, so the gap
+runs to the first fix that is where it says. Consecutive
 lift-like steps are one candidate ride; candidates less than ``MERGE_S``
 apart join when the joined run is still straight (a chair slowing at a
 pylon); and a candidate is a ride when it climbs or falls at least
@@ -137,6 +153,17 @@ HALT_S = 180
 HALT_M = 30.0
 # Two candidate rides this close, in seconds, may be one ride.
 MERGE_S = 30
+# A gap climbing at least this fast, metres a second over its whole time,
+# is a ride however long the queue inside it: 1,080 m an hour, which no
+# skinner holds out of signal.
+GAP_CLIMB_RATE_MIN_MS = 0.3
+# Such a gap must also cover at least this much ground per metre it climbs:
+# no cable rises steeper than about 63°, and a gap that climbs while going
+# nowhere is a watch whose position froze (the Bruson day has six).
+GAP_RUN_PER_RISE_MIN = 0.5
+# SNOW-1732 follow-up: faster than this, metres a second, a step out of
+# a fix just after a signal gap means that fix's position was stale.
+STALE_SPEED_MS = 40.0
 # A step at a ride's either end slower than this, metres a second, is the
 # skier still in the station: a window reaching into the ride flags it.
 STATION_SPEED_MS = 1.0
@@ -163,6 +190,39 @@ def _is_number(value: Any) -> bool:
 
     """
     return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _without_stale_fixes(fixes: list[Point]) -> list[Point]:
+    """Return the fixes with each stale position after a signal gap left out.
+
+    A fix that follows a gap of more than ``GAP_S`` and that the next fix
+    leaves faster than ``STALE_SPEED_MS`` is the watch's first guess as
+    the signal came back; it is dropped, and the test runs again on the
+    fix after it, so the gap ends on the first fix that is where it says.
+
+    Args:
+        fixes: ``[lon, lat, ele, t]``, ``t`` strictly increasing.
+
+    Returns:
+        A new list; the same fixes when no gap ends on a stale one.
+
+    """
+    kept: list[Point] = []
+    index = 0
+    while index < len(fixes):
+        fix = fixes[index]
+        if (
+            kept
+            and index + 1 < len(fixes)
+            and fix[3] - kept[-1][3] > GAP_S
+            and _distance_m(fix, fixes[index + 1])
+            > STALE_SPEED_MS * (fixes[index + 1][3] - fix[3])
+        ):
+            index += 1
+            continue
+        kept.append(fix)
+        index += 1
+    return kept
 
 
 def _distance_m(first: Point, second: Point) -> float:
@@ -235,6 +295,32 @@ def _fits(
     )
 
 
+def _queued_ride_up(chord_m: float, climb_m: float, seconds: float) -> bool:
+    """Return whether a signal gap is a ride up with a queue inside it.
+
+    The wait at the bottom station pulls a gap's ground speed under
+    ``SPEED_MIN_MS``; its climb over the whole time still outruns anyone
+    on foot or on skins.
+
+    Args:
+        chord_m: Straight-line distance across the gap.
+        climb_m: Height gained across it.
+        seconds: Its length.
+
+    Returns:
+        True when it climbs at least ``GAP_CLIMB_RATE_MIN_MS``, covers at
+        least ``GAP_RUN_PER_RISE_MIN`` of ground per metre of climb, and
+        moves no faster than ``SPEED_MAX_MS``.
+
+    """
+    return (
+        seconds > 0
+        and climb_m / seconds >= GAP_CLIMB_RATE_MIN_MS
+        and chord_m >= climb_m * GAP_RUN_PER_RISE_MIN
+        and chord_m / seconds <= SPEED_MAX_MS
+    )
+
+
 def _gap_fits(first: Point, following: Point) -> bool:
     """Return whether a signal gap implies a lift ride.
 
@@ -250,12 +336,9 @@ def _gap_fits(first: Point, following: Point) -> bool:
     if not (_is_number(first[2]) and _is_number(following[2])):
         return False
     chord = _distance_m(first, following)
-    return _fits(
-        chord,
-        chord,
-        following[2] - first[2],
-        following[3] - first[3],
-    )
+    climb = following[2] - first[2]
+    seconds = following[3] - first[3]
+    return _fits(chord, chord, climb, seconds) or _queued_ride_up(chord, climb, seconds)
 
 
 def _window_fits(
@@ -420,6 +503,31 @@ def _to_extremes(
     return first, last
 
 
+def _in_station(fixes: list[Point], step: int, direction: int) -> bool:
+    """Return whether one step at a run's end is the skier still in a station.
+
+    A step slower than ``STATION_SPEED_MS`` is, except a gap up that is a
+    ride on its own (``_gap_fits``): a queue inside the gap pulls its speed
+    down, but the ride is in it too.
+
+    Args:
+        fixes: The series.
+        step: The step's first fix.
+        direction: 1 for rides up, -1 for rides down.
+
+    Returns:
+        True when the step should be trimmed off the run.
+
+    """
+    if _step_speed(fixes, step) >= STATION_SPEED_MS:
+        return False
+    return not (
+        direction == 1
+        and fixes[step + 1][3] - fixes[step][3] > GAP_S
+        and _gap_fits(fixes[step], fixes[step + 1])
+    )
+
+
 def _trimmed(
     fixes: list[Point], runs: list[list[int]], direction: int = 1
 ) -> list[list[int]]:
@@ -445,9 +553,9 @@ def _trimmed(
     trimmed: list[list[int]] = []
     for first, last in runs:
         first, last = _to_extremes(fixes, first, last, direction)
-        while first < last and _step_speed(fixes, first) < STATION_SPEED_MS:
+        while first < last and _in_station(fixes, first, direction):
             first += 1
-        while last > first and _step_speed(fixes, last - 1) < STATION_SPEED_MS:
+        while last > first and _in_station(fixes, last - 1, direction):
             last -= 1
         if last > first:
             trimmed.append([first, last])
@@ -600,6 +708,22 @@ def _moving_s(fixes: list[Point], run: list[int]) -> float:
     return moving
 
 
+def _has_gap(fixes: list[Point], run: list[int]) -> bool:
+    """Return whether a run has a step across a signal gap.
+
+    Args:
+        fixes: The series.
+        run: ``[first fix, last fix]``.
+
+    Returns:
+        True when two of its consecutive fixes are more than ``GAP_S`` apart.
+
+    """
+    return any(
+        fixes[step + 1][3] - fixes[step][3] > GAP_S for step in range(run[0], run[1])
+    )
+
+
 def _is_ride(fixes: list[Point], cumulative: list[float], run: list[int]) -> bool:
     """Return whether a candidate run is a whole lift ride.
 
@@ -622,11 +746,13 @@ def _is_ride(fixes: list[Point], cumulative: list[float], run: list[int]) -> boo
     # A ride up is timed end to end, as before; a ride down on the move.
     seconds = last[3] - first[3] if climb > 0 else _moving_s(fixes, run)
     path = cumulative[run[1]] - cumulative[run[0]]
-    return (
-        seconds > 0
-        and SPEED_MIN_MS <= path / seconds <= SPEED_MAX_MS
-        and _straight(fixes, cumulative, run)
-        and (climb > 0 or _steady(fixes, run))
+    if seconds <= 0 or not _straight(fixes, cumulative, run):
+        return False
+    if climb > 0 and _has_gap(fixes, run) and _queued_ride_up(path, climb, seconds):
+        # A queue out of signal at the bottom station (Hugo, 24 Dec 2026).
+        return True
+    return SPEED_MIN_MS <= path / seconds <= SPEED_MAX_MS and (
+        climb > 0 or _steady(fixes, run)
     )
 
 
@@ -644,7 +770,7 @@ def detect_lifts(points: Sequence[Point]) -> list[list[Any]]:
         nothing.
 
     """
-    fixes = _one_per_second(points)
+    fixes = _without_stale_fixes(_one_per_second(points))
     if len(fixes) < 2:
         return []
     cumulative = cumulative_distances([list(fix) for fix in fixes])
