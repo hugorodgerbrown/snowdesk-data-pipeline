@@ -11698,6 +11698,11 @@
       const url = addressFor({ kind: 'region', id: regionID });
       const state = { popup: regionID };
       if (!popupHistoryOpen) {
+        // SNOW-1744: a region replaces an open resort or weather point, so
+        // the entry Back returns to must not name the point either — Back
+        // there reopens nothing, and a reload would resurrect it. The
+        // point is dropped from the current entry before the push.
+        replaceAddress(null);
         history.pushState(state, '', url);
         popupHistoryOpen = true;
         popupHashWasPushed = true;

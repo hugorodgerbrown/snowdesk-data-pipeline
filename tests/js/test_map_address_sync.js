@@ -270,6 +270,23 @@ describe('the map address', () => {
     expect(address()).toBe('/map/?d=2026-12-24#CH-4116');
   });
 
+  // Codex's PR review: the entry a region is pushed over is the one Back
+  // returns to, and nothing reopens a point there, so it must not name one.
+  it('leaves no point in the entry Back returns to when a region opens over it', async () => {
+    await bootAt('/map/?d=2026-12-24');
+    weatherSheet({ shortId: 'vtPEc23P-_0' });
+    const before = [];
+    const push = window.history.pushState.bind(window.history);
+    vi.spyOn(window.history, 'pushState').mockImplementation((...args) => {
+      before.push(address());
+      return push(...args);
+    });
+    document.dispatchEvent(new CustomEvent('snowdesk:region-open', { detail: { region_id: 'CH-4116' } }));
+    await waitFor(() => location.hash === '#CH-4116');
+    expect(before).toEqual(['/map/?d=2026-12-24']);
+    expect(address()).toBe('/map/?d=2026-12-24#CH-4116');
+  });
+
   it('takes a closed sheet out of the address and keeps the day', async () => {
     await bootAt('/map/?d=2026-12-24');
     placeSheet({ kind: 'resort', id: 'verbier' });
