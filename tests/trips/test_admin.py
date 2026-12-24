@@ -122,6 +122,12 @@ class TestEverySnapshotFieldIsReadOnly:
         assert "is_example" in trip_admin.list_filter
         assert "is_example" in trip_admin.readonly_fields
 
+    def test_the_line_link_is_read_only(self) -> None:
+        """SNOW-1733: minted by Share line and turned off by its owner."""
+        trip_admin = admin.site._registry[Trip]
+        assert "line_token" in trip_admin.readonly_fields
+        assert "line_off_at" in trip_admin.readonly_fields
+
 
 def _trip_admin() -> TripAdmin:
     """Return the registered TripAdmin instance."""
