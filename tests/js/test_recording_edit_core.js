@@ -125,6 +125,21 @@ describe('rows', () => {
     expect(rows[2].pieces).toEqual([3, 4]);
   });
 
+  it('keeps a row in one part along one stretch', () => {
+    const rows = core.rows(core.initial(day()));
+    expect(rows[0].parts).toEqual([[[0, 46], [1, 46]]]);
+  });
+
+  it('starts a new part where a signal gap falls inside a row', () => {
+    const answer = day();
+    // A short descent after a gap: its line starts away from the row's end.
+    answer.pieces.splice(1, 0, piece('descent', 1000, 1000, 10, { line: [[1.2, 46.1], [1.3, 46.1]] }));
+    const rows = core.rows(core.initial(answer));
+    expect(rows[0].pieces).toEqual([0, 1]);
+    expect(rows[0].parts).toEqual([[[0, 46], [1, 46]], [[1.2, 46.1], [1.3, 46.1]]]);
+    expect(rows[0].line).toHaveLength(4);
+  });
+
   it('lets a short piece at the start travel with the row after it', () => {
     const answer = day();
     answer.pieces.unshift(piece('climb', -40, 0, 10));

@@ -136,6 +136,8 @@
    * @property {?string} start
    * @property {number} number Its place among its kind, from 1; 0 for a lift.
    * @property {Array<Array<number>>} line
+   * @property {Array<Array<Array<number>>>} parts Its line, split where a
+   *   signal gap falls between its pieces, to draw without bridging the gap.
    */
 
   /**
@@ -244,14 +246,26 @@
       start: members[0].start,
       number: 0,
       line: /** @type {Array<Array<number>>} */ ([]),
+      parts: /** @type {Array<Array<Array<number>>>} */ ([]),
     };
     members.forEach(function (piece) {
       row.ascent_m += piece.ascent_m || 0;
       row.descent_m += piece.descent_m || 0;
       row.distance_m += piece.distance_m || 0;
-      (piece.line || []).forEach(function (point) {
-        var last = row.line[row.line.length - 1];
-        if (!last || last[0] !== point[0] || last[1] !== point[1]) row.line.push(point);
+      var points = piece.line || [];
+      if (!points.length) return;
+      var last = row.line[row.line.length - 1];
+      // Pieces along one stretch meet at a shared point; a piece that starts
+      // elsewhere follows a signal gap, so it begins a new drawn part rather
+      // than drawing ground the recording never crossed.
+      var joined = last && last[0] === points[0][0] && last[1] === points[0][1];
+      if (!joined) row.parts.push([]);
+      var part = row.parts[row.parts.length - 1];
+      points.forEach(function (point) {
+        var end = row.line[row.line.length - 1];
+        if (!end || end[0] !== point[0] || end[1] !== point[1]) row.line.push(point);
+        var tail = part[part.length - 1];
+        if (!tail || tail[0] !== point[0] || tail[1] !== point[1]) part.push(point);
       });
     });
     row.vertical_m = row.kind === 'descent' ? row.descent_m : row.ascent_m;

@@ -222,7 +222,9 @@
             kept: row.kept ? 1 : 0,
             selected: selection.indexOf(index) >= 0 ? 1 : 0,
           },
-          geometry: { type: 'LineString', coordinates: row.line },
+          geometry: row.parts.length > 1
+            ? { type: 'MultiLineString', coordinates: row.parts.filter(function (part) { return part.length >= 2; }) }
+            : { type: 'LineString', coordinates: row.line },
         };
       }),
     };
