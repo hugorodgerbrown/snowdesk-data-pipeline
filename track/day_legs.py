@@ -361,9 +361,7 @@ def _stretch_pieces(
         lift = next(
             (lift for lift in lifts if lift.from_m <= middle <= lift.to_m), None
         )
-        pieces.append(
-            piece if lift is None else replace(piece, lift=lift)
-        )
+        pieces.append(piece if lift is None else replace(piece, lift=lift))
     return pieces
 
 
@@ -396,9 +394,7 @@ def _grouped(stretch: _Stretch, pieces: list[Piece]) -> list[Piece]:
             and pieces[end + 1].kept == first.kept
         ):
             end += 1
-        under = tuple(
-            replace(piece, lift=None) for piece in pieces[index : end + 1]
-        )
+        under = tuple(replace(piece, lift=None) for piece in pieces[index : end + 1])
         last = pieces[end]
         try:
             cut = cut_line(
@@ -459,9 +455,7 @@ def day_legs(
     records = (
         split_record(samples, len(stretches)) if terrain else [None] * len(stretches)
     )
-    total_m = sum(
-        (cumulative_distances(stretch) or [0.0])[-1] for stretch in stretches
-    )
+    total_m = sum((cumulative_distances(stretch) or [0.0])[-1] for stretch in stretches)
     windows = (
         [(float(window[0]), float(window[1])) for window in kept]
         if kept is not None
@@ -540,8 +534,7 @@ def place_m(
                     before, after = stretch[index - 1], stretch[index]
                     return [
                         (
-                            float(first)
-                            + (float(second) - float(first)) * share
+                            float(first) + (float(second) - float(first)) * share
                             if isinstance(first, int | float)
                             and isinstance(second, int | float)
                             else first
