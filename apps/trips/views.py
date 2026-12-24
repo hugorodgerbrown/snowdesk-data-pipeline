@@ -782,6 +782,31 @@ def _trip_notes_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
     return properties
 
 
+def _line_share_properties(trip: Trip, viewer: Any) -> dict[str, Any]:
+    """Return what Share line adds to a trip's route Feature (SNOW-1733).
+
+    For anyone on the trip, addressing it by uuid: the line's Share and
+    Stop sharing endpoints, and ``line_shared``, whether its link is live,
+    which shows Stop sharing on the map's sheet. A link-holder's Feature
+    carries none: every endpoint here is uuid-addressed.
+
+    Args:
+        trip: The trip.
+        viewer: The participant asking by uuid, or None for a link-holder.
+
+    Returns:
+        The properties, perhaps none.
+
+    """
+    if viewer is None:
+        return {}
+    return {
+        "line_share_url": reverse("lines:trip_share", args=[trip.uuid]),
+        "line_stop_url": reverse("lines:trip_stop", args=[trip.uuid]),
+        "line_shared": trip.line_is_live,
+    }
+
+
 def _trip_route_collection(
     trip: Trip, page_url: str, viewer: Any = None
 ) -> dict[str, Any]:
@@ -877,6 +902,9 @@ def _trip_route_collection(
                     # for everyone on it; the organiser's Trip notes
                     # endpoints on any trip of theirs.
                     **_trip_notes_properties(trip, viewer),
+                    # SNOW-1733: Share line and Stop sharing, for anyone on
+                    # the trip, and whether its link is live.
+                    **_line_share_properties(trip, viewer),
                     # SNOW-1568: "The route", for its owner alone; and
                     # (SNOW-1579) its uuid, which the map selects.
                     **(

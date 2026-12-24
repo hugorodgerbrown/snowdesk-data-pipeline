@@ -53,26 +53,6 @@ describe('demSource / terrainSpec', () => {
   });
 });
 
-describe('routeShare3dUrl', () => {
-  it('hangs 3d/ and the query off the route share link', () => {
-    expect(core.routeShare3dUrl('https://s.example/routes/s/tok/', 'at=7,46,12,60,0')).toBe(
-      'https://s.example/routes/s/tok/3d/?at=7,46,12,60,0',
-    );
-  });
-
-  it('adds no query when none is given, as the route Shares call it', () => {
-    expect(core.routeShare3dUrl('https://s.example/routes/s/tok/', '')).toBe(
-      'https://s.example/routes/s/tok/3d/',
-    );
-  });
-
-  it('copes with a link without its trailing slash', () => {
-    expect(core.routeShare3dUrl('https://s.example/routes/s/tok', 'at=1')).toBe(
-      'https://s.example/routes/s/tok/3d/?at=1',
-    );
-  });
-});
-
 describe('MAX_PIXEL_RATIO', () => {
   it('caps the canvas at 2x', () => {
     expect(core.MAX_PIXEL_RATIO).toBe(2);

@@ -61,6 +61,7 @@ _COMMON_KEYS = {
     "descent_m",
     "urls",
     "save_url",
+    "signin_url",
 }
 _DRAWING_KEYS = {"slope", "legs", "breaks", "lift_ranges", "terrain"}
 
@@ -169,6 +170,10 @@ class TestLineGeojson:
         assert props["trip_date"] == trip.date.isoformat()
         assert props["urls"] == {"terrain": f"/l/{_TOKEN}/terrain.json"}
         assert props["save_url"] == f"/l/partials/{_TOKEN}/save/"
+        # Sign in comes back to the line, whose ?line= the map strips.
+        assert props["signin_url"] == (
+            f"/account/sign-in/?next=%2Fmap%2F%3Fline%3D{_TOKEN}"
+        )
         body = response.content.decode()
         assert str(trip.uuid) not in body
         assert "Bring the rope" not in body

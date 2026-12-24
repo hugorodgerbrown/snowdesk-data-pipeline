@@ -133,7 +133,8 @@ percentage.
 
 Context:
     route_rename_url_template : str — routes:rename, ``__UUID__`` for the uuid.
-    route_share_url_template  : str — routes:share_create, likewise.
+    route_share_url_template  : str — lines:route_share, likewise (SNOW-1733).
+    route_stop_url_template   : str — lines:route_stop, likewise.
     route_delete_url_template : str — routes:delete, likewise.
     route_name_max_length     : int — Route.name's max_length, which
                                 routes:rename enforces; the rename input's
@@ -165,6 +166,7 @@ Context:
     aria-labelledby="route-rail-eyebrow"
     data-route-rename-url-template="{{ route_rename_url_template }}"
     data-route-share-url-template="{{ route_share_url_template }}"
+    data-route-stop-url-template="{{ route_stop_url_template }}"
     data-route-delete-url-template="{{ route_delete_url_template }}"
     data-route-plan-trip-url="{% url 'trips:new' %}"
     {% if not static %}
@@ -472,6 +474,15 @@ Context:
         <span data-string="rename-failed">{% trans "That name couldn't be saved. Try again." %}</span>
         <span data-string="share-copied">{% trans "Link copied." %}</span>
         <span data-string="share-failed">{% trans "That link couldn't be created. Try again." %}</span>
+        {# SNOW-1733: Stop sharing's outcomes, and a linked trip's Time line. #}
+        <span data-string="line-unshared">{% trans "Line no longer shared." %}</span>
+        <span data-string="unshare-failed">{% trans "Couldn't stop sharing. Try again." %}</span>
+        <span
+            data-string="line-span"
+        >{% blocktrans trimmed with start="%(start)s" finish="%(finish)s" %}{{ start }}–{{ finish }}{% endblocktrans %}</span>
+        <span data-string="line-recorded">{% blocktrans trimmed with times="%(times)s" name="%(name)s" %}{{ times }} ·
+                Recorded by
+                {{ name }}{% endblocktrans %}</span>
         {# Send to Suunto's answer when the request fails outright; the    #}
         {# msgid of suunto/partials/_send_toast.html's own failure.        #}
         <span data-string="suunto-failed">{% trans "Not sent. Try again." %}</span>

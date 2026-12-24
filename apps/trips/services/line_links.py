@@ -36,6 +36,7 @@ from __future__ import annotations
 import logging
 import secrets
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlencode
 from uuid import UUID
 
 from django.db import IntegrityError, transaction
@@ -362,7 +363,8 @@ def public_payload(line: Line) -> dict[str, Any]:
     One route Feature, in the shape ``map.js``'s ``showTripRoute`` reads,
     built from an ALLOW-LIST so nothing private can ride along: the name,
     the line and its figures, the token and the two token-addressed
-    endpoints the read-only sheet calls. A trip adds its day
+    endpoints the read-only sheet calls, and Save a copy's sign-in link
+    back to ``/map/?line=<token>``. A trip adds its day
     (``trip_date``, ``trip_label``) and, once recorded, ``recorded``: its
     start, finish and duration, formatted here, and the organiser's
     display name. No notes, observations, people, meeting point, uuid,
@@ -388,6 +390,12 @@ def public_payload(line: Line) -> dict[str, Any]:
         **{key: render[key] for key in _DRAWING_KEYS if key in render},
         "urls": {"terrain": reverse("lines:terrain", args=[token])},
         "save_url": reverse("lines:save", args=[token]),
+        # Signed out, Save a copy signs in and comes back to the line: the
+        # map strips ``?line=`` on arrival, so ``next`` is named here.
+        "signin_url": "{}?{}".format(
+            reverse("accounts:sign_in"),
+            urlencode({"next": f"{reverse('public:map')}?line={token}"}),
+        ),
     }
     if isinstance(line, Trip):
         properties["trip_date"] = line.date.isoformat()

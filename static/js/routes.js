@@ -28,9 +28,9 @@
  *   data-route-create-url="<url>"             — Multipart upload endpoint.
  *   data-route-list-url="<url>"               — The list endpoint.
  *   data-route-rename-url-template="<url>"    — __UUID__-templated rename.
- *   data-route-share-url-template="<url>"     — __UUID__-templated share mint.
  *
- * SHARING (SNOW-764). A row's Share button mints a link and hands it to the
+ * SHARING (SNOW-764; SNOW-1733). A row's Share line asks for the line's one
+ * permanent link and hands it to the
  * platform, both through window.pwaShare (static/js/share.js) — the same
  * helper the bulletin page's own share button uses, so the three outcomes
  * that matter (the sheet took it, the user cancelled, the clipboard caught
@@ -239,7 +239,6 @@
     '00000000-0000-0000-0000-000000000000',
     '__UUID__',
   );
-  const SHARE_URL_TEMPLATE = btn.dataset.routeShareUrlTemplate;
   const SIGNIN_URL = btn.dataset.signinUrl;
   // Two questions since SNOW-764, and keeping them apart is what stops a
   // signed-out recipient being offered an upload control they cannot use.
@@ -662,38 +661,25 @@
     return window.pwaRouteOpener.open(routeId, { frame: true });
   }
 
-  /**
-   * The link a Share hands on: the plain share link, or in the 3D view its
-   * `3d/` follow (map_3d_core.routeShare3dUrl), so the friend opens in 3D
-   * too (SNOW-1450). map_3d_core.js is loaded wherever the view is.
+  /** Handle a click on a row's Share line (SNOW-764; SNOW-1733).
    *
-   * @param {string} url The absolute share link routes:share_create answers.
-   * @returns {string}
-   */
-  function sharedUrl(url) {
-    const core = window.pwaMap3dCore;
-    const in3d = !!window.pwaMapView && window.pwaMapView.get() === '3d';
-    return in3d && core ? core.routeShare3dUrl(url, '') : url;
-  }
-
-  /** Handle a click on a row's Share control (SNOW-764).
+   * Two steps, both window.pwaShare's: ask for the line's one permanent
+   * link, then hand it to the platform, titled with the row's name. Neither
+   * is written here, because the bulletin page's share button does exactly
+   * the same two things and one of them (the native sheet's three
+   * outcomes) is fiddly enough that a second copy would drift — see
+   * static/js/share.js.
    *
-   * Two steps, both window.pwaShare's: mint the link, then hand it to the
-   * platform. Neither is written here, because the bulletin page's share
-   * button does exactly the same two things and one of them (the native
-   * sheet's three outcomes) is fiddly enough that a second copy would
-   * drift — see static/js/share.js.
+   * The endpoint rides on the button (`data-line-share-url`): lines:
+   * route_share on an owned route's menu, lines:trip_share on a trip's
+   * line's bare icon. So this delegated handler needs no closure over the
+   * rendered row, and survives the sheet body being re-cloned on every
+   * open, as the rename pencil's `data-route-rename` does.
    *
-   * The uuid rides on the button (`data-route-share`), so this delegated
-   * handler needs no closure over the rendered row — the same contract the
-   * rename pencil's `data-route-rename` carries, and the reason both
-   * survive the sheet body being re-cloned on every open.
-   *
-   * ONLINE-ONLY, like every other action on this panel: minting a link is
-   * a POST, and there is nothing to hand out until it lands. It is refused
-   * with the generic share failure rather than the offline upload line —
-   * "you need to be online to upload a route" would be a wrong description
-   * of what just failed.
+   * ONLINE-ONLY, like every other action on this panel: the link is asked
+   * for by a POST. It is refused with the generic share failure rather than
+   * the offline upload line — "you need to be online to upload a route"
+   * would be a wrong description of what just failed.
    *
    * Only the CLIPBOARD outcome says anything. A share sheet that opened is
    * on screen and needs no announcement; a user who cancelled it declined,
@@ -705,18 +691,19 @@
    */
   function handleShareClick(event) {
     const target = /** @type {HTMLElement} */ (event.target);
-    const control = target.closest('[data-route-share]');
+    const control = target.closest('[data-line-share-url]');
     if (!control) return false;
-    if (!SHARE_URL_TEMPLATE || !window.pwaShare) return true;
+    if (!window.pwaShare) return true;
 
-    const uuid = control.getAttribute('data-route-share');
-    if (!uuid) return true;
+    const endpoint = control.getAttribute('data-line-share-url');
+    if (!endpoint) return true;
+    const title = control.getAttribute('data-share-title') || undefined;
 
     window.pwaShare
-      .createShare(SHARE_URL_TEMPLATE.replace('__UUID__', uuid), getCsrfToken())
+      .createShare(endpoint, getCsrfToken())
       .then(function (url) {
         window.pwaTelemetry?.emit('map.route.shared', {});
-        return window.pwaShare.shareOrCopy(sharedUrl(url));
+        return window.pwaShare.shareOrCopy(url, title);
       })
       .then(function (outcome) {
         if (outcome === 'copied') showToast(STRINGS['share-copied']);

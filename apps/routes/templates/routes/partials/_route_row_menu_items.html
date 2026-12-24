@@ -25,7 +25,7 @@ row-scoped `querySelector`, never by depth or sibling position, and every
 listener is delegated on the sheet or on document. Moving a control inside
 a menu inside the same `<li>` is therefore invisible to all of them.
 
-ORDER. Plan a trip, Share, then — after a rule — Edit route and Choose
+ORDER. Plan a trip, Share line (SNOW-1733), then — after a rule — Edit route and Choose
 runs on an uploaded recording (SNOW-1732), Rename and Delete. The
 first two are the actions that involve somebody else, which is the pairing
 _route_row_actions.html already argued for when Share sat first in the
@@ -74,7 +74,7 @@ Context (all from _route_row_actions.html's own):
     route           : Route — the row's route; addresses every endpoint.
     label           : str — the row's display name, for the aria-labels.
     row_target      : str — CSS selector for the row Delete empties.
-    sharing_enabled : bool — draw the Share item. See _route_row_actions.html.
+    sharing_enabled : bool — draw the Share line item. See _route_row_actions.html.
     gpx_download_enabled : bool, optional — draw the Download GPX item
                       (SNOW-1260; the route_drawing flag).
     suunto_send_enabled : bool, optional — draw the Suunto item (SNOW-1535;
@@ -83,7 +83,7 @@ Context (all from _route_row_actions.html's own):
                       than Connect Suunto.
     All three come from apps/routes/views.py's _route_row_menu_context.
 {% endcomment %}
-{% blocktrans trimmed with name=label asvar share_aria_label %}Share {{ name }}{% endblocktrans %}
+{% blocktrans trimmed with name=label asvar share_aria_label %}Share the line of {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar rename_aria_label %}Rename {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar delete_aria_label %}Delete {{ name }}{% endblocktrans %}
 {% blocktrans trimmed with name=label asvar delete_confirm %}
@@ -103,20 +103,23 @@ Context (all from _route_row_actions.html's own):
     </a>
 </li>
 {% if sharing_enabled %}
-    {# Share is a button and not a form because there is nothing to swap — #}
-    {# routes:share_create answers JSON, and static/js/share.js hands the  #}
-    {# URL it carries to the native share sheet. The uuid rides on the     #}
-    {# button so the delegated handler needs no closure over the row.      #}
+    {# SNOW-1733: Share line, the route's one permanent link. A button and  #}
+    {# not a form because there is nothing to swap: lines:route_share       #}
+    {# answers JSON, and static/js/share.js hands the URL it carries to the #}
+    {# native share sheet, titled with the route's name. The endpoint rides #}
+    {# on the button so the delegated handler needs no closure over the row. #}
     <li role="none">
         <button
             type="button"
             role="menuitem"
             data-route-share="{{ route.uuid }}"
+            data-line-share-url="{% url 'lines:route_share' route.uuid %}"
+            data-share-title="{{ label }}"
             aria-label="{{ share_aria_label }}"
             class="hover-affordance flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-2 hover:text-text-1"
         >
-            {% include "includes/_icon_share.html" only %}
-            {% trans "Share" %}
+            {% include "includes/_icon_share_line.html" only %}
+            {% trans "Share line" %}
         </button>
     </li>
 {% endif %}

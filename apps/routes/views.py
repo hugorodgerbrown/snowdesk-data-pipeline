@@ -632,6 +632,9 @@ def _route_feature(route: Route, identity: dict[str, Any]) -> dict[str, Any]:
                 if "uuid" in identity and route.skied_on_trip is not None
                 else {}
             ),
+            # SNOW-1733: whether the line's link is live, which shows Stop
+            # sharing in the rail's menu, for the owner alone.
+            **({"line_shared": route.line_is_live} if "uuid" in identity else {}),
             # Each OMITTED ENTIRELY when there is none, not passed through
             # as a null like the figures above — the record omits them
             # already (track_render.build_track_render), and these notes

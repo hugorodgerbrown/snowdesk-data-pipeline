@@ -102,9 +102,11 @@
  * Only a route with no legs at all — no elevation, or too short — gets the
  * outline alone, with no point to place.
  *
- * THE ACTIONS. Plan a trip is a link; Share and Rename reuse
+ * THE ACTIONS. Plan a trip is a link; Share line and Rename reuse
  * window.pwaShare and window.pwaRowRenameCommit exactly as the routes
- * panel does; Delete confirms and posts to routes:delete. Each change
+ * panel does (SNOW-1733: Share line sends the line's one permanent link,
+ * titled with its name; Share trip, under it on the organiser's trip, the
+ * trip's own; Stop sharing, while the line's link is live, turns it off); Delete confirms and posts to routes:delete. Each change
  * announces `snowdesk:routes-changed`, which is what makes the map and an
  * open routes panel re-read the list. Zoom to route leads the menu for
  * every route (SNOW-1524; a bullseye beside it until then, Centre on route
@@ -309,11 +311,19 @@
     'time-sac-you': '%(sac)s · %(you)s at %(munter)s',
     'time-you': '%(you)s at %(munter)s',
     'munter-label': 'M%(rate)s',
+    // SNOW-1733: a linked trip's Time line, and Stop sharing's outcomes.
+    'line-recorded': '%(times)s · Recorded by %(name)s',
+    'line-span': '%(start)s–%(finish)s',
+    'line-unshared': 'Line no longer shared.',
+    'unshare-failed': "Couldn't stop sharing. Try again.",
   });
   var interpolate = self.pwaStrings.interpolate;
 
   var RENAME_URL_TEMPLATE = rail.dataset.routeRenameUrlTemplate || '';
+  // SNOW-1733: a route's Share line and Stop sharing (lines:route_share,
+  // lines:route_stop), `__UUID__`-templated.
   var SHARE_URL_TEMPLATE = rail.dataset.routeShareUrlTemplate || '';
+  var STOP_URL_TEMPLATE = rail.dataset.routeStopUrlTemplate || '';
   var DELETE_URL_TEMPLATE = rail.dataset.routeDeleteUrlTemplate || '';
   var PLAN_TRIP_URL = rail.dataset.routePlanTripUrl || '';
 
@@ -335,6 +345,13 @@
     : null;
   var actionsEl = rail.querySelector('[data-route-rail-actions]');
   var planTripEl = rail.querySelector('[data-route-rail-plan-trip]');
+  // SNOW-1733: Share trip and Stop sharing, beside Share line.
+  var shareTripRow = /** @type {HTMLElement|null} */ (
+    rail.querySelector('[data-route-rail-share-trip-item]')
+  );
+  var stopRow = /** @type {HTMLElement|null} */ (
+    rail.querySelector('[data-route-rail-stop-item]')
+  );
   // Hugo, 2026-12-09: Download GPX and Send to Suunto, each present only
   // behind its flag.
   var gpxEl = rail.querySelector('[data-route-rail-gpx]');
@@ -418,7 +435,7 @@
   /** Redraws the open route's lane with the day's risk marks, or null (SNOW-1723). */
   var drawProfile = null;
   /** @type {{uuid: ?string, name: string}} */
-  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, recording: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null };
+  var current = { uuid: null, token: null, upload: false, tour: null, name: '', edited: false, recording: false, tripTour: false, urls: {}, pageUrl: '', tripUuid: null, bounds: null, linked: false, lineShared: false, lineShareUrl: '', lineStopUrl: '' };
   /** The open route's feature, for the edit panel (SNOW-1536). */
   var currentFeature = null;
   /** The open route's line, for the centre button's fallback target. */
@@ -521,7 +538,9 @@
     if (tripPageItem) tripPageItem.hidden = !current.pageUrl;
     if (tripPageEl && current.pageUrl) tripPageEl.setAttribute('href', current.pageUrl);
     // SNOW-1732: a plan holding an uploaded file edits by its URLs too.
-    if (current.tripTour || (!current.uuid && current.urls.edit)) {
+    // SNOW-1733: and anyone on a trip shares its line by the URLs it
+    // carries, so every trip a participant opens is filled the same way.
+    if (current.tripTour || current.tripUuid || (!current.uuid && current.urls.edit)) {
       fillTourMenu();
       return;
     }
@@ -531,6 +550,10 @@
       /** @type {HTMLElement} */ (item).hidden = !owned;
     });
     if (!owned) return;
+    // SNOW-1733: a route has no Share trip, and Stop sharing only while
+    // its line's link is live.
+    if (shareTripRow) shareTripRow.hidden = true;
+    if (stopRow) stopRow.hidden = !current.lineShared;
     if (planTripEl && PLAN_TRIP_URL) {
       planTripEl.setAttribute(
         'href',
@@ -547,19 +570,23 @@
   }
 
   /**
-   * Fit the menu to an open tour (SNOW-1562): each owner item shows only
-   * when the tour's feature carried the URL it calls, so a participant
-   * sees Plan a trip (and, with nothing else, the zoom items) and the
-   * organiser Plan a trip, Share, Edit route and Restore original. Rename
-   * and Delete are the Trips row's.
+   * Fit the menu to an open trip (SNOW-1562): each owner item shows only
+   * when the trip's feature carried the URL it calls, so a participant
+   * sees Plan a trip and Share line (and, with nothing else, the zoom
+   * items) and the organiser Plan a trip, Share line, Share trip, Edit
+   * route and Restore original. Stop sharing shows while the line's link
+   * is live (SNOW-1733). Rename and Delete are the Trips row's.
    */
   function fillTourMenu() {
     var urls = current.urls;
+    var sharing = !!current.lineShareUrl;
     if (actionsEl) actionsEl.hidden = false;
     /** @type {Array<[string, boolean]>} */
     var shown = [
       ['[data-route-rail-plan-trip]', !!urls.plan],
-      ['[data-route-rail-share]', !!urls.share],
+      ['[data-route-rail-share]', sharing],
+      ['[data-route-rail-share-trip]', !!urls.share],
+      ['[data-route-rail-stop]', !!current.lineStopUrl && current.lineShared],
       ['[data-route-rail-edit]', !!urls.edit],
       ['[data-route-rail-runs]', !!urls.runs],
       ['[data-route-rail-restore]', !!urls.restore && current.edited],
@@ -577,7 +604,7 @@
       li.hidden = !visible;
     });
     // The first rule sits under the zoom items, the second over the edit.
-    if (rules[0]) /** @type {HTMLElement} */ (rules[0]).hidden = !urls.plan && !urls.share;
+    if (rules[0]) /** @type {HTMLElement} */ (rules[0]).hidden = !urls.plan && !sharing;
     if (rules[1]) /** @type {HTMLElement} */ (rules[1]).hidden = !urls.edit;
     if (planTripEl && urls.plan) planTripEl.setAttribute('href', urls.plan);
     paintEditItems();
@@ -989,7 +1016,28 @@
       bounds: validBounds(self.pwaRouteProfile.readJson(props.bounds)),
       // A trip's page, for Open the trip (Hugo, 2026-11-25).
       pageUrl: typeof props.page_url === 'string' ? props.page_url : '',
+      // SNOW-1733: a line opened from its own link, read-only, with Save a
+      // copy in the claim slot; and the reader's own line's link: Share
+      // line's and Stop sharing's URLs (a route's are templated on the
+      // rail, a trip's ride on its feature) and whether it is live.
+      linked: !!props.line_token,
+      lineShared: props.line_shared === true || props.line_shared === 'true',
+      lineShareUrl: '',
+      lineStopUrl: '',
     };
+    if (!current.linked) {
+      if (typeof props.line_share_url === 'string') {
+        current.lineShareUrl = props.line_share_url;
+        current.lineStopUrl = typeof props.line_stop_url === 'string' ? props.line_stop_url : '';
+      } else if (current.uuid && !current.tripTour) {
+        current.lineShareUrl = SHARE_URL_TEMPLATE
+          ? SHARE_URL_TEMPLATE.replace('__UUID__', current.uuid)
+          : '';
+        current.lineStopUrl = STOP_URL_TEMPLATE
+          ? STOP_URL_TEMPLATE.replace('__UUID__', current.uuid)
+          : '';
+      }
+    }
     currentFeature = feature;
     // A pending share carries the same slope record as an owned route
     // (the server builds both with one function), and the point card reads
@@ -1039,10 +1087,14 @@
     }
     fillLinkRow(props, provenance);
     fillTimeLine(
-      railCore.formatTimeLine(
-        { timing_summary: readJson(props.timing_summary), estimate_s: props.estimate_s },
-        STRINGS,
-      ),
+      // SNOW-1733: a recorded trip opened from its own link has its times
+      // and who recorded it, formatted by the server.
+      props.recorded
+        ? railCore.formatRecordedLine(readJson(props.recorded), STRINGS)
+        : railCore.formatTimeLine(
+          { timing_summary: readJson(props.timing_summary), estimate_s: props.estimate_s },
+          STRINGS,
+        ),
       // SNOW-1651: a tour's own properties, or a saved copy's `sac`.
       railCore.sacTimeLine(props.tour ? props : readJson(props.sac), STRINGS),
     );
@@ -1085,7 +1137,8 @@
     // SNOW-1278: a SAC tour not yet saved has a Save of its own too.
     // SNOW-1303: a copy of one — saved, or a share not yet claimed — keeps
     // SAC's facts and guide above whatever control the share brings.
-    var claim = props.pending || props.tour ? opts.claim || null : null;
+    // SNOW-1733: and a line opened from its own link has Save a copy.
+    var claim = props.pending || props.tour || current.linked ? opts.claim || null : null;
     var sac = props.tour ? null : sacBlock(props.sac);
     if (sac && claim) {
       var both = document.createDocumentFragment();
@@ -1271,8 +1324,9 @@
    * @returns {string}
    */
   function terrainUrl() {
-    // SNOW-1562: a tour's rows, from the URL its feature carries.
-    if (current.tripTour) return current.urls.terrain || '';
+    // SNOW-1562: a tour's rows, from the URL its feature carries; and
+    // SNOW-1733: a linked line's, by its token (lines:terrain).
+    if (current.tripTour || current.linked) return current.urls.terrain || '';
     if (current.uuid && TERRAIN_URL_TEMPLATE) {
       return TERRAIN_URL_TEMPLATE.replace(NIL_UUID, encodeURIComponent(current.uuid));
     }
@@ -1643,36 +1697,21 @@
   // ---- actions ----------------------------------------------------------
 
   /**
-   * The link Share hands on: the plain share link, or in the 3D view its
-   * `3d/` follow (map_3d_core.routeShare3dUrl), so the friend opens in 3D
-   * too (SNOW-1450). map_3d_core.js is loaded wherever the view is.
+   * Hand a link to the platform, saying a copied one or a failure.
    *
-   * @param {string} url The absolute share link routes:share_create answers.
-   * @returns {string}
+   * @param {string} endpoint Where the link is asked for: it answers
+   *   `{"url": …}` (static/js/share.js `createShare`).
+   * @param {string} [title] The share sheet's title.
+   * @param {Function} [made] Called once the link exists.
    */
-  function sharedUrl(url) {
-    var core = window.pwaMap3dCore;
-    var in3d = !!window.pwaMapView && window.pwaMapView.get() === '3d';
-    return in3d && core ? core.routeShare3dUrl(url, '') : url;
-  }
-
-  /**
-   * Mint a share link for the open route and hand it to the platform: the
-   * 3D link while the map is in 3D (sharedUrl).
-   */
-  function share() {
-    // SNOW-1562: a tour's Share mints the trip's link, the organiser's.
-    var endpoint = current.tripTour
-      ? current.urls.share || ''
-      : current.uuid && SHARE_URL_TEMPLATE
-        ? SHARE_URL_TEMPLATE.replace('__UUID__', current.uuid)
-        : '';
+  function shareLink(endpoint, title, made) {
     if (!endpoint || !window.pwaShare) return;
     window.pwaShare
       .createShare(endpoint, csrfToken())
       .then(function (url) {
+        if (made) made();
         window.pwaTelemetry?.emit('map.route.shared', {});
-        return window.pwaShare.shareOrCopy(sharedUrl(url));
+        return window.pwaShare.shareOrCopy(url, title);
       })
       .then(function (outcome) {
         if (outcome === 'copied') toast(STRINGS['share-copied']);
@@ -1680,6 +1719,53 @@
       })
       .catch(function () {
         toast(STRINGS['share-failed']);
+      });
+  }
+
+  /**
+   * Record on the open line, and its feature, whether its link is live,
+   * so Stop sharing shows (or goes) without a refetch, and a reopen from
+   * the map's cache agrees.
+   *
+   * @param {boolean} live
+   */
+  function markLineShared(live) {
+    current.lineShared = live;
+    var props = currentFeature && currentFeature.properties;
+    if (props) props.line_shared = live;
+    fillMenu();
+  }
+
+  /**
+   * Share line (SNOW-1733): the open line's one permanent link, titled
+   * with its name. The same link every time; a stopped one turns on again.
+   */
+  function share() {
+    shareLink(current.lineShareUrl, current.name, function () {
+      markLineShared(true);
+    });
+  }
+
+  /** Share trip (SNOW-1562): the trip's own link, the organiser's. */
+  function shareTrip() {
+    shareLink(current.urls.share || '');
+  }
+
+  /** Stop sharing (SNOW-1733): turn the open line's link off. */
+  function stopSharing() {
+    if (!current.lineStopUrl) return;
+    fetch(current.lineStopUrl, {
+      method: 'POST',
+      headers: { 'X-CSRFToken': csrfToken() },
+      credentials: 'same-origin',
+    })
+      .then(function (resp) {
+        if (!resp.ok) throw new Error('stop failed');
+        markLineShared(false);
+        toast(STRINGS['line-unshared']);
+      })
+      .catch(function () {
+        toast(STRINGS['unshare-failed']);
       });
   }
 
@@ -1781,6 +1867,14 @@
     }
     if (target.closest('[data-route-rail-share]')) {
       share();
+      return;
+    }
+    if (target.closest('[data-route-rail-share-trip]')) {
+      shareTrip();
+      return;
+    }
+    if (target.closest('[data-route-rail-stop]')) {
+      stopSharing();
       return;
     }
     // Hugo, 2026-11-26: Add observation, for anyone on the trip.

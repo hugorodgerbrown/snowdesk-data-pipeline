@@ -905,6 +905,9 @@ class TestRouteRowOverflowMenu:
 
         assert f'data-route-plan-trip="{route.uuid}"' in body
         assert f'data-route-share="{route.uuid}"' in body
+        # SNOW-1733: Share line carries its endpoint and the sheet's title.
+        assert f'data-line-share-url="/l/route/{route.uuid}/share/"' in body
+        assert "Share line" in body
         assert "data-row-rename" in body
         assert f'data-route-rename="{route.uuid}"' in body
         assert "data-row-remove" in body
@@ -942,7 +945,7 @@ class TestRouteRowOverflowMenu:
         body = client.get(MAP_LIST_URL, **HTMX_HEADERS).content.decode()
 
         assert 'aria-label="Plan a trip using Haute Route"' in body
-        assert 'aria-label="Share Haute Route"' in body
+        assert 'aria-label="Share the line of Haute Route"' in body
         assert 'aria-label="Rename Haute Route"' in body
         assert 'aria-label="Delete Haute Route"' in body
 
@@ -1713,6 +1716,8 @@ class TestRoutesGeojsonShape:
             # SNOW-1568: any upload is "Uploaded"; a route carries no
             # ``duration_s``, ``timing_summary`` or ``estimate_s``.
             "provenance": {"kind": "uploaded"},
+            # SNOW-1733: its line's link is not live, so no Stop sharing.
+            "line_shared": False,
             "legs": wire_legs(route.points, None),
         }
 
@@ -3331,6 +3336,21 @@ class TestRouteListLines:
         assert f'data-trip-open="{trip.uuid}"' in row
         assert "data-row-focus=" in row
         assert "data-overflow-menu" not in row
+
+    def test_a_trip_row_shares_its_line_with_a_bare_icon(self, client: Client) -> None:
+        """SNOW-1733: one action, Share line, for anyone on the trip."""
+        user = UserFactory.create()
+        client.force_login(user)
+        trip = TripFactory.create(name="Their plan")
+        trip.participants.create(user=user)
+
+        body = self._body(client)
+
+        row = body[body.index(f'id="route-trip-{trip.uuid}"') :]
+        row = row[: row.index("</li>")]
+        assert f'data-line-share-url="/l/trip/{trip.uuid}/share/"' in row
+        assert 'data-share-title="Their plan"' in row
+        assert 'aria-label="Share the line of Their plan"' in row
 
     def test_a_route_row_opens_the_route(self, client: Client) -> None:
         """A press opens its sheet as well as framing it."""

@@ -57,9 +57,17 @@
  * `?route=` arrival, and `strip` / `stripRoute` remove it with the line's
  * parameter. map.js opens the line's panel and then the tool.
  *
+ * ## `?line=<token>` (SNOW-1733)
+ *
+ * A line's own link, `/l/<token>/`, sends everyone but its owner (or, for
+ * a trip, its organiser) to `/map/?line=<token>`. It is a third of `PARAMS`
+ * (kind `'line'`), answered from `lines:geojson` through the same path a
+ * `trip_share` arrival takes, and stripped with the others. It never
+ * observes and opens no tool: the reader is not on the line.
+ *
  * ## Exports (frozen `self.pwaTripDeepLinkCore`)
  *
- *   PARAMS                        — the two parameter names, in read order
+ *   PARAMS                        — the three parameter names, in read order
  *   ROUTE_PARAM                   — `'route'` (SNOW-1568)
  *   OBSERVE_PARAM                 — `'observe'` (SNOW-1570)
  *   TOOL_PARAM                    — `'tool'` (SNOW-1732)
@@ -96,6 +104,9 @@
   var PARAMS = Object.freeze([
     Object.freeze({ param: 'trip', kind: 'uuid' }),
     Object.freeze({ param: 'trip_share', kind: 'token' }),
+    // SNOW-1733: a line's one permanent link, followed by anyone it does
+    // not belong to. Last: its owner is sent `?route=` or `?trip=` instead.
+    Object.freeze({ param: 'line', kind: 'line' }),
   ]);
 
   /**
@@ -104,14 +115,19 @@
    *
    * @type {Object<string, string>}
    */
-  var PLACEHOLDER = Object.freeze({ uuid: '__UUID__', token: '__TOKEN__' });
+  var PLACEHOLDER = Object.freeze({
+    uuid: '__UUID__',
+    token: '__TOKEN__',
+    line: '__TOKEN__',
+  });
 
   /**
    * One trip deep link, as `read()` resolves it from a query string.
    *
    * @typedef {Object} TripDeepLink
    * @property {string} param The query parameter it was read from.
-   * @property {string} kind The identifier space — `'uuid'` or `'token'`.
+   * @property {string} kind The identifier space — `'uuid'`, `'token'` or
+   *   `'line'` (SNOW-1733).
    * @property {string} value The identifier itself, still attacker-controlled.
    * @property {boolean} observe Whether the arrival should start Add
    *   observation (SNOW-1570): `observe=1` on a `trip` link only.
@@ -177,7 +193,7 @@
    * and a path built from it must not be assemblable into something else.
    *
    * @param {?TripDeepLink} link A `read()` result.
-   * @param {?Object<string, ?string>} templates The `{uuid, token}` URL
+   * @param {?Object<string, ?string>} templates The `{uuid, token, line}` URL
    *   templates, keyed by the identifier space each parameter carries.
    * @returns {?string} The URL to fetch, or null when either is missing.
    */
@@ -191,7 +207,7 @@
   }
 
   /**
-   * Remove BOTH trip parameters, and `observe`, from a query string.
+   * Remove EVERY trip parameter, and `observe`, from a query string.
    *
    * Both, not just the one that was read: a URL carrying `?trip` and
    * `?trip_share` together would otherwise keep the unread one, which is

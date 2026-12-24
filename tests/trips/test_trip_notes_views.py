@@ -59,6 +59,7 @@ from django.utils import timezone
 from apps.observations.models import FieldObservation
 from apps.observations.services.observations import create_observations
 from apps.trips.models import Trip
+from apps.trips.services.line_links import share_trip_line
 from apps.trips.services.participants import join_trip
 from tests.factories import (
     FieldObservationFactory,
@@ -366,6 +367,23 @@ class TestTheTripsActions:
         assert props["trip_uuid"] == str(plan.uuid)
         assert props["bounds"] == plan.bounds
 
+    def test_anyone_on_it_gets_share_line(self, client: Client) -> None:
+        """SNOW-1733: Share line and Stop sharing, and whether it is live."""
+        plan = _plan(days=30)
+        joiner = UserFactory.create()
+        join_trip(joiner, plan)
+        client.force_login(joiner)
+
+        props = _feature(client, plan)
+
+        assert props["line_share_url"] == f"/l/trip/{plan.uuid}/share/"
+        assert props["line_stop_url"] == f"/l/trip/{plan.uuid}/stop/"
+        assert props["line_shared"] is False
+
+        share_trip_line(plan.created_by, plan.uuid)
+
+        assert _feature(client, plan)["line_shared"] is True
+
     def test_a_link_holder_has_neither(self, client: Client) -> None:
         _plan(
             share_token="tok456",
@@ -377,6 +395,7 @@ class TestTheTripsActions:
         props = response.json()["features"][0]["properties"]
         assert "trip_uuid" not in props
         assert "urls" not in props
+        assert "line_share_url" not in props
 
     def test_a_tours_urls_gain_them(self, client: Client) -> None:
         tour = TripFactory.create(tour=True)

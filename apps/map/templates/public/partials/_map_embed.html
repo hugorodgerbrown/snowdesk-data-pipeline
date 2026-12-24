@@ -250,6 +250,8 @@ Optional context:
     {# no trips overlay whose visibility these would gate.                  #}
     data-trip-route-url-template="{{ trip_route_url_template }}"
     data-trip-share-route-url-template="{{ trip_share_route_url_template }}"
+    {# SNOW-1733: a line's own link arrives on ?line=<token>.               #}
+    data-line-route-url-template="{{ line_route_url_template }}"
     {# SNOW-965: a trip inside a downloaded area carries its page too.     #}
     data-trip-page-url-template="{{ trip_page_url_template }}"
 >
@@ -2930,6 +2932,9 @@ Optional context:
     <span data-string="route-save">{% trans "Save route" %}</span>
     {# SNOW-1562/1568: the Save on a carried-over track with times, which becomes a trip. #}
     <span data-string="tour-save">{% trans "Save trip" %}</span>
+    {# SNOW-1733: the Save on a line opened from its own link.              #}
+    <span data-string="line-save">{% trans "Save a copy" %}</span>
+    <span data-string="line-save-signin">{% trans "Sign in to save a copy" %}</span>
     <span data-string="route-save-signin">{% trans "Sign in to save this route" %}</span>
     <span
         data-string="route-example-note"

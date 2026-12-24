@@ -183,13 +183,18 @@ def trip_url_templates() -> dict[str, Any]:
     endpoints are addressed by different things, and a link-holder must
     never be handed a uuid.
 
+    SNOW-1733 adds ``line_route_url_template``, for ``?line=<token>``: a
+    line's own link (``lines:geojson``), followed by anyone it does not
+    belong to.
+
     SNOW-965 adds ``trip_page_url_template``: an area download carries
     the trips inside it (``/api/area-items/``), and composes each one's
     page and route from these two uuid templates.
 
     Returns:
         Dict with ``trip_route_url_template``,
-        ``trip_share_route_url_template`` and ``trip_page_url_template``.
+        ``trip_share_route_url_template``, ``line_route_url_template`` and
+        ``trip_page_url_template``.
 
     """
     dummy_uuid = uuid.UUID(int=0)
@@ -205,6 +210,8 @@ def trip_url_templates() -> dict[str, Any]:
         "trip_share_route_url_template": reverse(
             "trips:share_route_geojson", args=["__TOKEN__"]
         ),
+        # SNOW-1733: a line's own link, ``?line=<token>``.
+        "line_route_url_template": reverse("lines:geojson", args=["__TOKEN__"]),
     }
 
 

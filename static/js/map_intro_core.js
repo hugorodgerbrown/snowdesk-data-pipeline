@@ -47,6 +47,8 @@
     'route_upload',
     'trip',
     'trip_share',
+    // SNOW-1733: a line's own link.
+    'line',
     'favourite',
     'resort',
     'panel',
