@@ -44,8 +44,11 @@ recording hid the ride from the speed band:
 - The queue at the bottom station, which can be five minutes or more, can
   fall inside the gap and pull its ground speed under 2 m/s. A gap up is
   also a ride when it climbs at least 0.3 m/s over its whole time (1,080 m
-  an hour, more than anyone holds on skins), and moves no faster than
-  the band's top.
+  an hour, more than anyone holds on skins), covers at least half a
+  metre of ground per metre it climbs (a gap that climbs while going
+  nowhere is a frozen position, six of them on the Bruson day), and moves
+  no faster than the band's top. Such a gap is kept through the station
+  trim even when the queue pulls it under 1 m/s.
 
 A ride the detector misses is worse than a figure: Choose runs then reads
 its heights off the ground under the cable, which can fall before it

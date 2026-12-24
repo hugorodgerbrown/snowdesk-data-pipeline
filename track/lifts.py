@@ -157,6 +157,10 @@ MERGE_S = 30
 # is a ride however long the queue inside it: 1,080 m an hour, which no
 # skinner holds out of signal.
 GAP_CLIMB_RATE_MIN_MS = 0.3
+# Such a gap must also cover at least this much ground per metre it climbs:
+# no cable rises steeper than about 63°, and a gap that climbs while going
+# nowhere is a watch whose position froze (the Bruson day has six).
+GAP_RUN_PER_RISE_MIN = 0.5
 # SNOW-1732 follow-up: faster than this, metres a second, a step out of
 # a fix just after a signal gap means that fix's position was stale.
 STALE_SPEED_MS = 40.0
@@ -304,13 +308,15 @@ def _queued_ride_up(chord_m: float, climb_m: float, seconds: float) -> bool:
         seconds: Its length.
 
     Returns:
-        True when it climbs at least ``GAP_CLIMB_RATE_MIN_MS`` and moves
-        no faster than ``SPEED_MAX_MS``.
+        True when it climbs at least ``GAP_CLIMB_RATE_MIN_MS``, covers at
+        least ``GAP_RUN_PER_RISE_MIN`` of ground per metre of climb, and
+        moves no faster than ``SPEED_MAX_MS``.
 
     """
     return (
         seconds > 0
         and climb_m / seconds >= GAP_CLIMB_RATE_MIN_MS
+        and chord_m >= climb_m * GAP_RUN_PER_RISE_MIN
         and chord_m / seconds <= SPEED_MAX_MS
     )
 
@@ -497,6 +503,31 @@ def _to_extremes(
     return first, last
 
 
+def _in_station(fixes: list[Point], step: int, direction: int) -> bool:
+    """Return whether one step at a run's end is the skier still in a station.
+
+    A step slower than ``STATION_SPEED_MS`` is, except a gap up that is a
+    ride on its own (``_gap_fits``): a queue inside the gap pulls its speed
+    down, but the ride is in it too.
+
+    Args:
+        fixes: The series.
+        step: The step's first fix.
+        direction: 1 for rides up, -1 for rides down.
+
+    Returns:
+        True when the step should be trimmed off the run.
+
+    """
+    if _step_speed(fixes, step) >= STATION_SPEED_MS:
+        return False
+    return not (
+        direction == 1
+        and fixes[step + 1][3] - fixes[step][3] > GAP_S
+        and _gap_fits(fixes[step], fixes[step + 1])
+    )
+
+
 def _trimmed(
     fixes: list[Point], runs: list[list[int]], direction: int = 1
 ) -> list[list[int]]:
@@ -522,9 +553,9 @@ def _trimmed(
     trimmed: list[list[int]] = []
     for first, last in runs:
         first, last = _to_extremes(fixes, first, last, direction)
-        while first < last and _step_speed(fixes, first) < STATION_SPEED_MS:
+        while first < last and _in_station(fixes, first, direction):
             first += 1
-        while last > first and _step_speed(fixes, last - 1) < STATION_SPEED_MS:
+        while last > first and _in_station(fixes, last - 1, direction):
             last -= 1
         if last > first:
             trimmed.append([first, last])

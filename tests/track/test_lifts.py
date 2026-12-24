@@ -243,6 +243,20 @@ class TestSignalGap:
         track.stand(60)
         assert _times(detect_lifts(track.points)) == [[60, 600]]
 
+    def test_a_long_queue_under_station_speed_is_still_a_ride(self) -> None:
+        """400 m and 200 m up in 540 s: 0.74 m/s, under the station trim's
+        floor, but a ride on its own, so it is not trimmed away.
+        """
+        track = _Track().stand(60).gap(540, north_m=400.0, climb_m=200.0)
+        track.stand(60)
+        assert _times(detect_lifts(track.points)) == [[60, 600]]
+
+    def test_a_gap_that_climbs_in_place_is_not_a_ride(self) -> None:
+        """40 m up in 100 s at the same spot: a frozen position, not a cable."""
+        track = _Track().stand(60).gap(100, north_m=1.0, climb_m=40.0)
+        track.stand(60)
+        assert detect_lifts(track.points) == []
+
     def test_a_slow_climb_out_of_signal_is_not_a_ride(self) -> None:
         """Twenty minutes skinning out of signal, 150 m up: 0.125 m/s."""
         track = _Track().stand(60).gap(1200, north_m=600.0, climb_m=150.0)
