@@ -56,6 +56,15 @@ are the line's points at its two ends (``track.day_legs.place_m``). The
 mark itself is named the same way and the kind written back into it, so
 the next save, a later cut and the panel keep it.
 
+## A name, once found, is kept (SNOW-1740)
+
+A record waiting for a kind (``lifts_checked`` False) may hold rides
+named already beside one that is not: ``find_missed_lifts`` adds a ride
+to a day whose other rides were named at upload. Only a ride with no kind
+is looked up, so a fetch that fails, a breaker that is open or a map that
+answers differently never overwrites a stored name. A ride added to the
+original alone queues the task too.
+
 ## A tour's rides (SNOW-1562)
 
 A tour is a ``Trip`` with a Route's recorded fields under the same names,
@@ -625,8 +634,9 @@ def named_timing(
     Each station is the ride's stored anchor for that end (SNOW-1546), or
     where the stored track was at that end's time when it has none
     (``track.lifts.position_at``). The ride is kept whole; only its kind
-    is written. An untimed line's rides in metres (``lift_ranges``,
-    SNOW-1741) are named where their kind is unknown.
+    is written, and only where it is unknown: a ride named already keeps
+    its kind (SNOW-1740). An untimed line's rides in metres
+    (``lift_ranges``, SNOW-1741) are named where their kind is unknown.
 
     Args:
         points: The stored track the record's times (or metres) are on.
@@ -643,6 +653,13 @@ def named_timing(
         return timing
     lifts: list[list[Any]] = []
     for ride in timing.get("lifts") or []:
+        kind = ride[2] if len(ride) > 2 else None
+        if kind is not None:
+            # SNOW-1740: a ride already named keeps its kind. Only one with
+            # none is looked up, so a failed fetch, an open breaker or a
+            # different answer never replaces a name stored before.
+            lifts.append(list(ride))
+            continue
         bottom = station_anchor(ride, top=False) or position_at(points or [], ride[0])
         top = station_anchor(ride, top=True) or position_at(points or [], ride[1])
         kind = lookup.kind(bottom, top) if bottom and top else None
@@ -882,7 +899,8 @@ def needs_lift_kinds(timing: dict[str, Any] | None) -> bool:
 def enqueue_lift_kinds(route: Any, worker: Any = None) -> None:
     """Enqueue a lift-naming task for a recording once its row has committed.
 
-    Only for a row with rides still to name. On commit, never inside the
+    Only for a row with rides still to name, in its live timing or its
+    original's (SNOW-1740). On commit, never inside the
     transaction, for ``enqueue_route_slope_sampling``'s reason: the inline
     backend would fetch tiles holding the row's lock. A failure to enqueue
     is logged, not raised: the upload has committed, and its rides draw as
@@ -894,7 +912,11 @@ def enqueue_lift_kinds(route: Any, worker: Any = None) -> None:
             by default, the tour's task for a Trip.
 
     """
-    if not needs_lift_kinds(route.timing):
+    original = getattr(route, "original", None)
+    original_timing = original.get("timing") if isinstance(original, dict) else None
+    # SNOW-1740: a ride added to the original alone (it lies outside the
+    # kept line) still waits for its kind, so a Restore draws it named.
+    if not (needs_lift_kinds(route.timing) or needs_lift_kinds(original_timing)):
         return
     pk = route.pk
     task_to_queue = worker if worker is not None else resolve_lift_kinds
