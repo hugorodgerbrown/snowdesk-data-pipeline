@@ -2,7 +2,7 @@
 name: a-trip-is-a-day-a-route-is-a-line
 description: Trip vs Route — skied_on_trip, no route time; derived has_happened; trip page; trip_date row; no trips cap; Save to my routes retired
 status: current
-last-reviewed: 2026-12-23
+last-reviewed: 2026-12-24
 ---
 
 # A trip is a day, a route is a line (SNOW-1568)
@@ -219,7 +219,9 @@ layers under its line are that day's, as if the reader had picked it.
   which keeps `?mode=` and `?view=`). The panel's Add observation round
   trip is not leaving (`close({returning: true})` in
   `static/js/route_rail.js`). A day picked while the panel is open keeps
-  it open.
+  it open. SNOW-1742: a recording's sheet (the Feature's `recorded`) is the
+  exception: a day picked while it is open stays when it closes
+  ([recorded-days-show-on-their-own-day.md](recorded-days-show-on-their-own-day.md)).
 - **Only this path moves the day.** A route tapped on the map or opened
   from Saved › Routes leaves the date row alone, and since SNOW-1731 so
   does a trip's line tapped on the map or its row in Saved › Routes.

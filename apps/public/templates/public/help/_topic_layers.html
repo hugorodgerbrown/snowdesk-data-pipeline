@@ -16,6 +16,10 @@ SNOW-904 rewrote this topic when every layer moved into the menu.
 SNOW-1266 rewrote it again when the menu became one switch per layer, with
 options one level down; the paragraph that explained the collapsible
 headings (help-layers-sections) now explains the two kinds of row.
+
+SNOW-1742: Routes draws routes and planned trips; the reader's recordings
+are Your season's, on their own day. Where that row is follows
+``map_modes_visible``, as the Conditions topic does.
 {% endcomment %}
 {% load i18n %}
 <div class="text-sm leading-prose text-text-2">
@@ -99,9 +103,10 @@ headings (help-layers-sections) now explains the two kinds of row.
     <h3 class="text-summary font-semibold text-text-1 mt-4 mb-2">{% trans "Your data" %}</h3>
     <p class="mb-3 last:mb-0" data-testid="help-layers-ugc">
         {% blocktrans trimmed %}
-            Places draws your own saved places, and Routes draws every track you have uploaded. Both need an account:
-            tapping one while you are signed out offers you the way in rather than switching on a layer with nothing in
-            it. Each panel has its own "Show on the map" switch, which is the same setting as the switch here.
+            Places draws your own saved places, and Routes draws your routes and your planned trips. Both need an
+            account: tapping one while you are signed out offers you the way in rather than switching on a layer with
+            nothing in it. Each panel has its own "Show on the map" switch, which is the same setting as the switch
+            here. Your recordings are not part of Routes: Your season draws them, each on its own day.
         {% endblocktrans %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-observations">
@@ -109,6 +114,21 @@ headings (help-layers-sections) now explains the two kinds of row.
             Observations draws what people have reported from the ground, fading as each report ages. It is public, so
             it works whether or not you are signed in.
         {% endblocktrans %}
+    </p>
+    {# SNOW-1742 #}
+    <p class="mb-3 last:mb-0" data-testid="help-layers-your-season">
+        {% if map_modes_visible %}
+            {% blocktrans trimmed %}
+                Your season, in Conditions under Observations, draws your recordings from the day the date row shows,
+                and none while Conditions is off. It is ticked to start with, needs an account, and works whether Routes
+                is on or off.
+            {% endblocktrans %}
+        {% else %}
+            {% blocktrans trimmed %}
+                Your season, under Observations, draws your recordings from the day the date row shows. It is ticked to
+                start with, needs an account, and works whether Routes is on or off.
+            {% endblocktrans %}
+        {% endif %}
     </p>
     <p class="mb-3 last:mb-0" data-testid="help-layers-downloads">
         {% blocktrans trimmed %}

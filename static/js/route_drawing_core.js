@@ -565,44 +565,67 @@
 
   /**
    * A trip's line at rest, by kind (SNOW-1731), in paint order, bottom
-   * first: a casing under both kinds, the Planned line dashed blue, the
+   * first: a casing under each kind, the Planned line dashed blue, the
    * Recorded line solid green, then a Recorded day's lift rides, thin and
    * dashed. Only the map page draws these, from `/trips/lines.geojson`
    * (map_lines_core.js); the trip page and the meeting picker draw one
    * trip's own line with `lineLayers`.
    *
+   * SNOW-1742: Planned and Recorded have a casing each (`-planned-casing`,
+   * `-recorded-casing`), both under both lines, because two switches draw
+   * them: Routes the planned pair, Your season the recorded line, its
+   * casing and its lift rides. `plannedVisible` and `recordedVisible` say
+   * whether each starts drawn; either left out takes `visible`.
+   *
    * The widths are the flat route line's, so the three kinds read as one
    * family; the dash on Planned, like the climb's, is in line-widths.
    *
-   * @param {{prefix: string, source: string, visible?: boolean}} options
+   * @param {{prefix: string, source: string, visible?: boolean,
+   *   plannedVisible?: boolean, recordedVisible?: boolean}} options
    * @returns {Array<Object<string, any>>}
    */
   function kindLineLayers(options) {
     const p = options.prefix;
     const source = options.source;
-    /** @type {LayerOptions} */
-    const visibility = { prefix: p, sources: sourceIds(p), visible: options.visible };
+    const sources = sourceIds(p);
+    /**
+     * @param {boolean|undefined} own
+     * @returns {LayerOptions}
+     */
+    const visibility = (own) => ({
+      prefix: p, sources: sources, visible: own === undefined ? options.visible : own,
+    });
+    const planned = visibility(options.plannedVisible);
+    const recorded = visibility(options.recordedVisible);
     const width = ['interpolate', ['linear'], ['zoom'], 6, 1.5, 12, 4, 16, 7];
     const line = ['==', ['get', 'role'], 'line'];
-    return [
-      {
-        id: p + '-casing',
-        type: 'line',
-        source: source,
-        filter: line,
-        layout: layoutFor(visibility, { 'line-cap': 'round', 'line-join': 'round' }),
-        paint: {
-          'line-color': ROUTE_CASING_COLOUR,
-          'line-opacity': 0.55,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3, 12, 7, 16, 11],
-        },
+    const ofKind = (/** @type {string} */ kind) => ['all', line, ['==', ['get', 'kind'], kind]];
+    /**
+     * @param {string} kind
+     * @param {LayerOptions} shown
+     * @returns {Object<string, any>}
+     */
+    const casing = (kind, shown) => ({
+      id: p + '-' + kind + '-casing',
+      type: 'line',
+      source: source,
+      filter: ofKind(kind),
+      layout: layoutFor(shown, { 'line-cap': 'round', 'line-join': 'round' }),
+      paint: {
+        'line-color': ROUTE_CASING_COLOUR,
+        'line-opacity': 0.55,
+        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 3, 12, 7, 16, 11],
       },
+    });
+    return [
+      casing('planned', planned),
+      casing('recorded', recorded),
       {
         id: p + '-planned',
         type: 'line',
         source: source,
-        filter: ['all', line, ['==', ['get', 'kind'], 'planned']],
-        layout: layoutFor(visibility, { 'line-cap': 'butt', 'line-join': 'round' }),
+        filter: ofKind('planned'),
+        layout: layoutFor(planned, { 'line-cap': 'butt', 'line-join': 'round' }),
         paint: {
           'line-color': PLANNED_LINE_COLOUR,
           'line-width': width,
@@ -613,8 +636,8 @@
         id: p + '-recorded',
         type: 'line',
         source: source,
-        filter: ['all', line, ['==', ['get', 'kind'], 'recorded']],
-        layout: layoutFor(visibility, { 'line-cap': 'round', 'line-join': 'round' }),
+        filter: ofKind('recorded'),
+        layout: layoutFor(recorded, { 'line-cap': 'round', 'line-join': 'round' }),
         paint: {
           'line-color': RECORDED_LINE_COLOUR,
           'line-width': width,
@@ -625,7 +648,7 @@
         type: 'line',
         source: source,
         filter: ['==', ['get', 'role'], 'lift'],
-        layout: layoutFor(visibility, { 'line-cap': 'butt', 'line-join': 'round' }),
+        layout: layoutFor(recorded, { 'line-cap': 'butt', 'line-join': 'round' }),
         paint: {
           'line-color': LIFT_RIDE_COLOUR,
           'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 12, 1.5, 16, 2.5],

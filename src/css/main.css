@@ -3893,3 +3893,232 @@ a.season-day:focus-visible {
     scroll-behavior: auto;
   }
 }
+
+/* —— The layers menu's rows (moved from static/css/map.css, SNOW-1742) ——
+   public/partials/_map_layers_switch_row.html and the menu's other rows:
+   the row, its leading glyph, its name and second line, the switch-only
+   and tick rows, and the sync dot. Here so /help/'s live picture of the
+   Your season row draws from output.css alone
+   (docs/decisions/help-illustrations-are-live-mocks.md); map.css, loaded
+   after this on /map/, still wins every rule it won before. Moved as they
+   were, in their order, so they cascade among themselves as before. */
+.basemap-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--color-text-1);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  /* SNOW-328: keep multi-word labels (e.g. "Bulletin groupings") on a
+     single line. The menu is shrink-to-fit (absolutely positioned, no
+     max-width), so it grows to the longest label rather than wrapping —
+     adaptive to any label length, including a future i18n pass, where a
+     fixed min-width would not be. */
+  white-space: nowrap;
+}
+
+.basemap-menu-item::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  border: 1.5px solid var(--color-border);
+  border-radius: 50%;
+  background: transparent;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.basemap-menu-item-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* SNOW-1109: the second line must not size the menu. The menu is
+   shrink-to-fit with no max-width and rows are nowrap (SNOW-328), so a long
+   detail — "No terrain data here — the filter covers Switzerland only." —
+   would widen it past a phone's edge. width: 0 takes the line out of the
+   menu's intrinsic width; min-width: 100% then gives it the row's width,
+   which the labels set, and it wraps inside that. */
+.basemap-menu-item-detail {
+  width: 0;
+  min-width: 100%;
+  color: var(--color-text-3);
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.basemap-menu-item[aria-checked="true"]::before {
+  background: var(--color-text-1);
+  border-color: var(--color-text-1);
+  box-shadow: inset 0 0 0 2.5px var(--color-card);
+}
+
+.basemap-menu-item:focus-visible {
+  outline: 2px solid var(--color-text-1);
+  outline-offset: 2px;
+}
+
+.basemap-menu-layer-options,
+.basemap-menu-item.basemap-menu-layer-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 12px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--color-text-1);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+/* The switch-only row draws its switch itself, not the checkbox glyph
+   every other overlay row leads with. */
+.basemap-menu-item.basemap-menu-layer-row::before {
+  display: none;
+}
+
+.basemap-menu-layer-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--color-text-2);
+}
+
+/* The switch-only row's track sits in the same 60px slot, flush with the
+   row's right edge, so every track in the menu shares one centre line. */
+.basemap-menu-item.basemap-menu-layer-row {
+  padding-right: 0;
+}
+
+.basemap-menu-switch-slot {
+  display: inline-flex;
+  flex: 0 0 60px;
+  justify-content: center;
+}
+
+.basemap-menu-item--overlay::before {
+  border-radius: 3px;
+}
+
+/* SNOW-505: sync-status dot painted onto each overlay row and the basemap
+   caption below by static/js/map_layer_sync_status.js. Resolved states: a
+   green fill (cached / available offline), a grey fill (not cached yet —
+   view online first, pulsing while a fetch is in flight), and a red fill
+   (offline AND not cached — genuinely unavailable, row disabled).
+   Server-rendered "unknown" (hidden) until the popover's first open resolves
+   every probe. Colour comes from the --color-sync-* tokens (src/css/main.css
+   @theme), never a literal here, so light/dark contrast is handled
+   centrally. Data-attribute selector is the design-system's sanctioned
+   exception for state-driven styling (see AGENTS.md "Design system"). */
+.sync-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.sync-dot[data-sync-state="cached"] {
+  background: var(--color-sync-ok);
+}
+
+.sync-dot[data-sync-state="uncached"] {
+  background: var(--color-sync-off);
+}
+
+/* SNOW-524: mid-fetch. Same grey fill as "not cached yet" — which is the
+   truth while the data is still in flight — but pulsing, so a country click
+   visibly shows its layers populating the offline cache (grey, pulsing →
+   green) rather than silently flipping green. Driven by the load lifecycle in
+   map.js, never by a probe, so it can't race the fetch it represents. */
+.sync-dot[data-sync-state="syncing"] {
+  background: var(--color-sync-off);
+  animation: sync-dot-pulse 900ms ease-in-out infinite;
+}
+
+@keyframes sync-dot-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.35;
+    transform: scale(0.72);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-dot[data-sync-state="syncing"] {
+    animation: none;
+  }
+}
+
+/* Offline AND not cached: a solid red fill. Distinct from the grey "not
+   cached yet" (online, advisory) — here the resource genuinely cannot be
+   loaded, and its menu row is disabled to match (aria-disabled below). */
+.sync-dot[data-sync-state="unavailable-offline"] {
+  background: var(--color-sync-blocked);
+}
+
+.sync-dot[data-sync-state="unknown"] {
+  display: none;
+}
+
+.basemap-menu-item--overlay[aria-checked="true"]::before {
+  background: var(--color-text-1);
+  border-color: var(--color-text-1);
+  box-shadow: inset 0 0 0 2px var(--color-card);
+}
+
+/* Disabled overlay (Micro regions — required, can't be toggled). The
+   tick still reads as "on" but the row signals it isn't actionable:
+   not-allowed cursor, dimmed text, no hover highlight. */
+.basemap-menu-item[disabled],
+.basemap-menu-item[aria-disabled="true"] {
+  color: var(--color-text-2, var(--color-text-1));
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.basemap-menu-item[disabled]:hover,
+.basemap-menu-item[aria-disabled="true"]:hover {
+  background: transparent;
+  /* SNOW-658: and no shared hover infill either — `.hover-affordance`
+     covers `[aria-disabled]` itself, but an offline row uses the plain
+     `disabled` attribute, and this rule is the one that knows that. */
+  background-image: none;
+}
+
+.basemap-menu-item-detail[hidden] {
+  display: none;
+}
+
+.basemap-menu-item.basemap-menu-layer-row--tick {
+  min-height: 40px;
+  padding-right: 12px;
+}
+
+.basemap-menu-tick-slot {
+  display: inline-flex;
+  flex: 0 0 auto;
+}

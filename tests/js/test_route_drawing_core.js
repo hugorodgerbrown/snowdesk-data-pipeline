@@ -486,8 +486,10 @@ describe('kindLineLayers — every trip line at rest (SNOW-1731)', () => {
   const css = readFileSync('src/css/main.css', 'utf-8');
   const token = (name) => css.match(new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6})`))[1];
 
-  it('draws a casing, then Planned, Recorded and the lift rides, from one source', () => {
-    expect(layers.map((layer) => layer.id)).toEqual(['t-casing', 't-planned', 't-recorded', 't-lift']);
+  it('draws two casings, then Planned, Recorded and the lift rides, from one source', () => {
+    expect(layers.map((layer) => layer.id)).toEqual([
+      't-planned-casing', 't-recorded-casing', 't-planned', 't-recorded', 't-lift',
+    ]);
     expect(layers.every((layer) => layer.source === 't-src')).toBe(true);
     expect(layers.every((layer) => layer.layout.visibility === 'visible')).toBe(true);
   });
@@ -515,6 +517,42 @@ describe('kindLineLayers — every trip line at rest (SNOW-1731)', () => {
   it('hides every layer when the overlay is off', () => {
     const hidden = core.kindLineLayers({ prefix: 't', source: 't-src', visible: false });
     expect(hidden.every((layer) => layer.layout.visibility === 'none')).toBe(true);
+  });
+
+  it('cases each kind under its own line, both casings under both lines (SNOW-1742)', () => {
+    const line = ['==', ['get', 'role'], 'line'];
+    expect(byId('t-planned-casing').filter).toEqual(byId('t-planned').filter);
+    expect(byId('t-recorded-casing').filter).toEqual(byId('t-recorded').filter);
+    expect(byId('t-recorded-casing').filter)
+      .toEqual(['all', line, ['==', ['get', 'kind'], 'recorded']]);
+    const ids = layers.map((layer) => layer.id);
+    const lowestLine = Math.min(ids.indexOf('t-planned'), ids.indexOf('t-recorded'));
+    expect(ids.indexOf('t-planned-casing')).toBeLessThan(lowestLine);
+    expect(ids.indexOf('t-recorded-casing')).toBeLessThan(lowestLine);
+  });
+
+  it('shows the planned pair and the recorded three each by its own switch (SNOW-1742)', () => {
+    const shown = (defs) => Object.fromEntries(
+      defs.map((layer) => [layer.id, layer.layout.visibility === 'visible']),
+    );
+    expect(shown(core.kindLineLayers({
+      prefix: 't', source: 't-src', plannedVisible: false, recordedVisible: true,
+    }))).toEqual({
+      't-planned-casing': false,
+      't-recorded-casing': true,
+      't-planned': false,
+      't-recorded': true,
+      't-lift': true,
+    });
+    expect(shown(core.kindLineLayers({
+      prefix: 't', source: 't-src', plannedVisible: true, recordedVisible: false,
+    }))).toEqual({
+      't-planned-casing': true,
+      't-recorded-casing': false,
+      't-planned': true,
+      't-recorded': false,
+      't-lift': false,
+    });
   });
 
   it('fades as a route does while another line is selected', () => {

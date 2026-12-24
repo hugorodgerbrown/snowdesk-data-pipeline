@@ -14,7 +14,8 @@ finds its sync dot. A row that HAS options is not this partial: it splits
 into an opener and a separate switch (_map_embed.html).
 
 Every row renders unchecked; map.js writes the real state before the menu
-can open.
+can open. A preview (the component library, a help illustration) passes
+`checked` to render it on.
 
 Parameters (passed via {% include … with … only %}):
   key     (string) — the row's data-overlay-key.
@@ -31,6 +32,11 @@ Parameters (passed via {% include … with … only %}):
   tick    (bool, optional) — SNOW-1586: draw the state as a tick box on
           the left, in place of the icon and the switch, for a row inside
           the Conditions group. Still a menuitemcheckbox with aria-checked.
+  hint    (string, optional) — SNOW-1742: a translated second line under
+          the name, saying what the layer draws ("Your recording on the
+          day" under Your season).
+  checked (bool, optional) — SNOW-1742: render the row on. For previews
+          only; on the map, map.js writes the real state. Default off.
 {% endcomment %}
 <li role="none" {% if zoom_gate %}data-zoom-gate="{{ zoom_gate }}"{% endif %}>
     <button
@@ -39,7 +45,7 @@ Parameters (passed via {% include … with … only %}):
         class="basemap-menu-item basemap-menu-item--overlay basemap-menu-layer-row{% if tick %} basemap-menu-layer-row--tick{% endif %} group hover-affordance"
         data-overlay-key="{{ key }}"
         data-layer-switch
-        aria-checked="false"
+        aria-checked="{{ checked|yesno:'true,false' }}"
     >
         {% if tick %}
             <span class="basemap-menu-tick-slot">{% include "includes/_switch_track.html" with tick=True only %}</span>
@@ -57,6 +63,7 @@ Parameters (passed via {% include … with … only %}):
             {% if weather %}
                 <span class="basemap-menu-item-detail" data-weather-window-summary hidden></span>
             {% endif %}
+            {% if hint %}<span class="basemap-menu-item-detail" data-row-hint>{{ hint }}</span>{% endif %}
         </span>
         {% if sync %}
             <span class="sync-dot" data-sync-state="unknown" aria-hidden="true"></span>

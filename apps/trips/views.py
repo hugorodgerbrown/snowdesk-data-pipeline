@@ -884,6 +884,10 @@ def _trip_route_collection(
                     "descent_m": descent_m,
                     # SNOW-1579: the day the map's date row moves to.
                     "trip_date": trip.date.isoformat(),
+                    # SNOW-1742: a recording keeps a day the reader picks
+                    # while its sheet is open; a planned trip does not.
+                    # The same test as a trip line's ``recorded`` kind.
+                    "recorded": trip.started_at is not None,
                     **drawing,
                     **(
                         _tour_properties(trip, render)
@@ -2265,7 +2269,9 @@ def trip_route_geojson(request: HttpRequest, uuid: UUID) -> JsonResponse:
 
 # SNOW-1731: what ``trip_lines_geojson`` reads off each trip. The stored
 # render carries the line and its lift rides, so nothing else is loaded.
-_LINE_FIELDS = ("uuid", "started_at", "track_render")
+# SNOW-1742: and the day and length, which a recorded line carries so the
+# map draws it on its own day and the key sums the day's figures.
+_LINE_FIELDS = ("uuid", "started_at", "track_render", "date", "distance_m")
 # What ``render_of`` builds a missing or stale render from. Read in one
 # further query, for those trips alone, so a stale row costs no query of
 # its own (a deferred field read is one query per row).
@@ -2363,10 +2369,19 @@ def _trip_line_features(trip: Trip) -> list[dict[str, Any]]:
 
     def feature(role: str, stretches: list[list[list[float | None]]]) -> dict[str, Any]:
         """Return one Feature of the trip's line."""
+        properties: dict[str, Any] = {
+            "trip_uuid": str(trip.uuid),
+            "kind": kind,
+            "role": role,
+            "date": trip.date.isoformat(),
+        }
+        if kind == "recorded" and role == "line":
+            properties["distance_m"] = trip.distance_m
+            properties["descent_m"] = render.get("descent_m")
         return {
             "type": "Feature",
             "geometry": _multi_line(stretches),
-            "properties": {"trip_uuid": str(trip.uuid), "kind": kind, "role": role},
+            "properties": properties,
         }
 
     features = [feature("line", lines)]

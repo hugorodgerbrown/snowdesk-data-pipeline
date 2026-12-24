@@ -487,6 +487,34 @@ class TestTheTripsDay:
 
         assert _token_props(client, token)["trip_date"] == trip.date.isoformat()
 
+    @pytest.mark.parametrize(
+        ("tour", "recorded"), [(False, False), (True, True)], ids=["plan", "tour"]
+    )
+    def test_both_endpoints_say_whether_it_is_a_recording(
+        self, client: Client, tour: bool, recorded: bool
+    ) -> None:
+        """SNOW-1742: ``recorded`` decides whether closing keeps a new day.
+
+        True only for a trip with a recording (``started_at``), on the
+        uuid endpoint and for a link-holder alike.
+        """
+        trip = TripFactory.create(tour=tour)
+        token = _share(trip)
+        client.force_login(trip.created_by)
+
+        assert _uuid_props(client, trip)["recorded"] is recorded
+        client.logout()
+        assert _token_props(client, token)["recorded"] is recorded
+
+    def test_an_untimed_trip_that_happened_is_not_a_recording(
+        self, client: Client
+    ) -> None:
+        """SNOW-1742: no ``started_at``, no recording, whatever happened."""
+        trip = TripFactory.create(has_happened=True, started_at=None)
+        client.force_login(trip.created_by)
+
+        assert _uuid_props(client, trip)["recorded"] is False
+
     def test_the_example_names_today(self, client: Client) -> None:
         """SNOW-1604: the example is always today's, whatever it stores."""
         trip = TripFactory.create(example=True, date=datetime.date(2025, 3, 14))

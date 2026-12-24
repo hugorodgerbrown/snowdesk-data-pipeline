@@ -20,6 +20,9 @@
  *     through their own setSuppressed hook;
  *   - THE BACKSTOP. A control that paints a held overlay (the reports
  *     panel's "Show on the map" while Conditions is off) is held again.
+ *   - YOUR SEASON (SNOW-1742). The reader's recordings are Conditions'
+ *     own: installed hidden on ?mode=terrain, drawn on release, held again,
+ *     and the stored tick never moves.
  *
  * Booted as tests/js/test_map_bulletins_layer.js boots it — see its header.
  */
@@ -37,6 +40,7 @@ const REPORTS_KEY = 'snowdesk.map.overlay.community_reports';
 const TOURS_KEY = 'snowdesk.map.overlay.ski_routes';
 const SUMMITS_KEY = 'snowdesk.map.overlay.ski_summits';
 const REST_KEY = 'snowdesk.map.overlay.rest_zones';
+const SEASON_KEY = 'snowdesk.map.overlay.your_season';
 const MAP_MODE = 'map-mode';
 
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
@@ -125,9 +129,9 @@ function stubMapLibre() {
  * The DOM map.js's boot reads, with the flag on, the reports eligible and,
  * for a Conditions boot, the SAC layers' and rest zones' own surfaces.
  */
-function buildFixture() {
+function buildFixture(extra = '') {
   document.body.innerHTML = `
-    <div id="map"
+    <div id="map" ${extra}
          data-regions-url="/api/regions.geojson"
          data-ratings-url="/api/ratings.json"
          data-resorts-url="/api/resorts.json"
@@ -181,6 +185,7 @@ const storedChoices = () => ({
   tours: localStorage.getItem(TOURS_KEY),
   summits: localStorage.getItem(SUMMITS_KEY),
   rest: localStorage.getItem(REST_KEY),
+  season: localStorage.getItem(SEASON_KEY),
 });
 
 /** Let the overlay-load handler's fetch settle. */
@@ -196,12 +201,12 @@ let before;
  * @param {Object<string, string>} stored localStorage to start from.
  * @returns {Promise<void>}
  */
-async function boot(url, stored) {
+async function boot(url, stored, extra = '') {
   localStorage.clear();
   for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
   before = storedChoices();
   history.replaceState(null, '', url);
-  buildFixture();
+  buildFixture(extra);
   mapStub = stubMapLibre();
   vi.resetModules();
   await import('../../static/js/basemap_download_core.js');
@@ -391,5 +396,42 @@ describe('a map opened with Conditions on (SNOW-1586)', () => {
 
     expect(localStorage.getItem(TOURS_KEY)).toBe('true');
     for (const id of SAC) expect(shown(mapStub, id), id).toBe('visible');
+  });
+});
+
+describe('Your season with Conditions off (SNOW-1742)', () => {
+  const SEASON = ['trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift'];
+
+  beforeAll(async () => {
+    await boot('/map/?d=2026-02-10&mode=terrain', {}, 'data-trip-lines-url="/trips/lines.geojson"');
+  });
+
+  it('installs the recordings hidden, ticked, and stores nothing', () => {
+    for (const id of SEASON) {
+      expect(mapStub.getLayer(id), id).not.toBeNull();
+      expect(shown(mapStub, id), id).toBe('none');
+    }
+    expect(window.pwaMapModeState.isSuppressed('your_season')).toBe(true);
+    expect(window.pwaYourSeasonLayer.isEnabled()).toBe(true);
+    expect(storedChoices()).toEqual(before);
+  });
+
+  it('draws them on release, and holds them again, writing nothing', () => {
+    window.pwaYourSeasonLayer.setSuppressed(MAP_MODE, false);
+    for (const id of SEASON) expect(shown(mapStub, id), id).toBe('visible');
+    expect(window.pwaYourSeasonLayer.isSuppressed()).toBe(false);
+
+    window.pwaYourSeasonLayer.setSuppressed(MAP_MODE, true);
+    for (const id of SEASON) expect(shown(mapStub, id), id).toBe('none');
+    expect(window.pwaYourSeasonLayer.isEnabled()).toBe(true);
+    expect(storedChoices()).toEqual(before);
+  });
+
+  it('keeps an unticked row off on release', () => {
+    window.pwaYourSeasonLayer.hide();
+    window.pwaYourSeasonLayer.setSuppressed(MAP_MODE, false);
+
+    for (const id of SEASON) expect(shown(mapStub, id), id).toBe('none');
+    expect(localStorage.getItem(SEASON_KEY)).toBe('false');
   });
 });

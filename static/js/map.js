@@ -548,6 +548,9 @@
     // map should open in for someone who came to read danger ratings.
     weather: false,
     routes: false,
+    // SNOW-1742: the reader's recordings on the date row's day ("Your
+    // season", in Conditions). On by default; seeded below.
+    your_season: false,
     // SNOW-978: off by default. It paints whole tracts of ground rather
     // than discrete features — in its slope mode (SNOW-1073), a second
     // full-screen colour scheme under the danger ratings — so opening the
@@ -689,6 +692,10 @@
   }
   // SNOW-1731: every line on by default; a stored "off" stays off.
   overlayState.routes = readBoolStorage(OVERLAY_STORAGE_KEY.routes, true);
+  // SNOW-1742: Your season, ticked unless switched off; signed in only
+  // (the trip lines feed is the reader's own).
+  overlayState.your_season =
+    !!TRIP_LINES_URL && readBoolStorage(OVERLAY_STORAGE_KEY.your_season, true);
   // SNOW-1377: on unless switched off. A page without the terrain tiles has
   // no layer to draw, so it is off there.
   overlayState.problem_terrain =
@@ -3093,11 +3100,17 @@
   // The reader's trips draw at rest beside their routes, from
   // /trips/lines.geojson: Recorded solid green, Planned dashed blue, a
   // recorded day's lift rides thin and dashed (route_drawing_core.js
-  // `kindLineLayers`). They are part of the routes overlay, its switch and
-  // its offline cache, and sit over the routes' flat line and under the
+  // `kindLineLayers`). They sit over the routes' flat line and under the
   // selected route's legs, so the order from the bottom is Other, Planned,
   // Recorded. map_lines_core.js decides each layer's filter: a line at rest
   // is flat, and only the selected one draws its detail.
+  //
+  // SNOW-1742: two switches draw them. Routes draws the planned line and
+  // its casing, whatever the day; Your season (a tick in Conditions) draws
+  // the recorded line, its casing and its lift rides, of the date row's
+  // day alone (`syncRecordedDay`). The lines are read and installed when
+  // either is on, and neither switch ever writes the other's preference
+  // (docs/decisions/recorded-days-show-on-their-own-day.md).
   const TRIP_LINES_SOURCE = 'trip-lines';
   // The feed's last payload, for a basemap swap's re-install and the key.
   let tripLinesCache = null;
@@ -3105,12 +3118,28 @@
   let tripLineLayerDefs = [];
   // Bumped by every read, so only the latest one lands.
   let tripLinesGeneration = 0;
+  // SNOW-1742: the latest read's promise, which a superseded first read
+  // waits on (`ensureTripLinesRead`).
+  let tripLinesLatestRead = null;
+  // SNOW-1742: the first read, shared by Routes and Your season, so the
+  // two loading together read the feed once. Cleared when it held nothing.
+  let tripLinesFirstRead = null;
+  // SNOW-1742: whether `currentDisplayedDate` (declared far below) has been
+  // initialised. The key is synced on every visibility announcement, and
+  // the boot announces before that line has run: reading it then is a
+  // temporal-dead-zone throw. No day is known until it is.
+  let displayedDateDeclared = false;
 
   /**
    * Add the trip lines' source and layers, over the routes' flat line.
    *
-   * Called from installRoutesLayer, which owns the overlay's install and
-   * its re-install after a basemap swap; idempotent on the source.
+   * Called by installRoutesLayer and, SNOW-1742, by Your season's load,
+   * whichever comes first, and again after a basemap swap; idempotent on
+   * the source. Installed before the routes, the layers are moved under
+   * the selected route's legs once the routes land, so the paint order is
+   * the same whichever overlay installed them. Each pair starts drawn as
+   * its own switch says, and the recorded layers are filtered to the day
+   * at once (`syncRecordedDay`), so no other day's recording is drawn.
    *
    * @returns {void}
    */
@@ -3118,7 +3147,16 @@
     const drawing = self.pwaRouteDrawingCore;
     const lines = self.pwaMapLinesCore;
     if (!drawing || !lines || typeof drawing.kindLineLayers !== 'function') return;
-    if (map.getSource(TRIP_LINES_SOURCE)) return;
+    // Under the selected route's legs, over every route's flat line.
+    const before = map.getLayer('routes-leg-casing') ? 'routes-leg-casing' : undefined;
+    if (map.getSource(TRIP_LINES_SOURCE)) {
+      if (before) {
+        for (const layer of tripLineLayerDefs) {
+          if (map.getLayer(layer.id)) map.moveLayer(layer.id, before);
+        }
+      }
+      return;
+    }
     map.addSource(TRIP_LINES_SOURCE, {
       type: 'geojson',
       data: lines.tripLinesData(tripLinesCache),
@@ -3126,14 +3164,18 @@
     const defs = drawing.kindLineLayers({
       prefix: TRIP_LINES_SOURCE,
       source: TRIP_LINES_SOURCE,
-      visible: overlayState.routes,
+      plannedVisible: overlayDrawn('routes'),
+      recordedVisible: overlayDrawn('your_season'),
     });
-    // Under the selected route's legs, over every route's flat line.
-    const before = map.getLayer('routes-leg-casing') ? 'routes-leg-casing' : undefined;
     for (const layer of defs) map.addLayer(layer, before);
     tripLineLayerDefs = defs.map((layer) => ({
       id: layer.id, type: layer.type, filter: layer.filter, paint: { ...(layer.paint || {}) },
     }));
+    syncRecordedDay();
+    // SNOW-1742: Your season installs these with Routes off, so no routes'
+    // install paints the selection after them: a sheet already open fades
+    // every other line here (design rule 8).
+    paintRouteSelection();
   };
 
   /**
@@ -3145,7 +3187,18 @@
    *
    * @returns {Promise<boolean>} Whether a payload was applied.
    */
-  const loadTripLines = async () => {
+  const loadTripLines = () => {
+    const read = readTripLines();
+    tripLinesLatestRead = read;
+    return read;
+  };
+
+  /**
+   * One read of the trip lines, for `loadTripLines`, which keeps the latest.
+   *
+   * @returns {Promise<boolean>} Whether a payload was applied.
+   */
+  const readTripLines = async () => {
     if (!TRIP_LINES_URL) return false;
     const generation = ++tripLinesGeneration;
     let data = await fetch(TRIP_LINES_URL, { credentials: 'same-origin' })
@@ -3160,14 +3213,100 @@
     tripLinesCache = data;
     const lines = self.pwaMapLinesCore;
     if (lines) map.getSource(TRIP_LINES_SOURCE)?.setData(lines.tripLinesData(data));
-    syncLineKey();
+    syncRecordedDay();
     syncRouteLegLegend();
     return true;
   };
 
   /**
+   * Whether a payload is held once `read` settles: when a later read
+   * superseded it before anything was held, the answer is the latest
+   * read's, so an overlay waiting on the first read still installs.
+   *
+   * @param {Promise<boolean>} read
+   * @returns {Promise<boolean>}
+   */
+  const tripLinesHeldAfter = async (read) => {
+    const applied = await read;
+    if (applied || tripLinesCache) return true;
+    const latest = tripLinesLatestRead;
+    return latest && latest !== read ? tripLinesHeldAfter(latest) : false;
+  };
+
+  /**
+   * The trip lines' first read, shared by whichever overlay asks first
+   * (SNOW-1742). Resolves to whether a payload is held, waiting on a later
+   * read that superseded it; a read that held nothing is forgotten, so the
+   * next ask tries again.
+   *
+   * @returns {Promise<boolean>}
+   */
+  const ensureTripLinesRead = () => {
+    if (!tripLinesFirstRead) {
+      tripLinesFirstRead = tripLinesHeldAfter(loadTripLines()).then((held) => {
+        if (!held) tripLinesFirstRead = null;
+        return held;
+      });
+    }
+    return tripLinesFirstRead;
+  };
+
+  /**
+   * The day whose recordings draw (SNOW-1742): the date row's, while
+   * Conditions is on and Your season is ticked; null otherwise
+   * (map_lines_core.js `recordedDay`).
+   *
+   * @returns {?string}
+   */
+  const recordedDayNow = () => {
+    const lines = self.pwaMapLinesCore;
+    if (!lines || typeof lines.recordedDay !== 'function') return null;
+    return lines.recordedDay({
+      dated: !modeSuppressed('your_season'),
+      enabled: !!overlayState.your_season,
+      date: displayedDateDeclared ? currentDisplayedDate : null,
+    });
+  };
+
+  /**
+   * Draw the day's recordings and name them in the key (SNOW-1742).
+   *
+   * Re-applies every line filter (`applyLineFilters`, which filters the
+   * recorded layers to `recordedDayNow`) and the key in one go. Runs on a
+   * day change, a mode change, the row's toggle, once the lines are read
+   * and once they are installed. Each call replaces the filters, so no
+   * part of an earlier day's recording, casing or lift ride stays drawn.
+   * An open recording's own `trip-route-*` layers are not filtered, so it
+   * stays drawn until its sheet closes.
+   *
+   * @returns {void}
+   */
+  const syncRecordedDay = () => {
+    applyLineFilters();
+    syncLineKey();
+  };
+
+  /**
+   * Format a number in the page's language.
+   *
+   * @param {number} value
+   * @param {number} digits Fraction digits, exactly.
+   * @returns {string}
+   */
+  const formatFigure = (value, digits) => {
+    const lang = document.documentElement.lang || undefined;
+    return new Intl.NumberFormat(lang, {
+      minimumFractionDigits: digits, maximumFractionDigits: digits,
+    }).format(value);
+  };
+
+  /**
    * Show the map's line key while a line is drawn, and each of its items
    * while a line of that kind is (public/partials/_map_line_key.html).
+   *
+   * SNOW-1742: Planned and Other show while Routes is drawn; the Your
+   * season item shows on the day's recordings alone, with their figures
+   * ("Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓"), Routes on or off.
    *
    * @returns {void}
    */
@@ -3175,14 +3314,52 @@
     const key = document.getElementById('map-line-key');
     const lines = self.pwaMapLinesCore;
     if (!key || !lines) return;
-    const kinds = lines.kindsDrawn(routesGeojsonCache, tripLinesCache);
+    const day = recordedDayNow();
+    const kinds = lines.kindsDrawn(routesGeojsonCache, tripLinesCache, day);
+    const figures = map.getSource(TRIP_LINES_SOURCE)
+      ? lines.recordedDayFigures(tripLinesCache, day)
+      : null;
+    const routesDrawn = layerPainted('routes-line');
     let any = false;
     key.querySelectorAll('[data-line-key-item]').forEach((item) => {
-      const on = !!kinds[item.getAttribute('data-line-key-item')];
+      const kind = item.getAttribute('data-line-key-item');
+      const on = kind === 'season' ? !!figures : routesDrawn && !!kinds[kind];
       item.hidden = !on;
       any = any || on;
     });
-    key.hidden = !any || !layerPainted('routes-line');
+    const season = key.querySelector('[data-line-key-season]');
+    if (season) season.textContent = figures ? seasonFigures(figures) : '';
+    key.hidden = !any;
+  };
+
+  /**
+   * The Your season item's words for a day's figures, from the key's
+   * strings template: one message with the day (as the date row writes
+   * it, map_shared.js `formatDateWeekday`), the length and the descent,
+   * or its twin without the descent when that is unknown. The same two
+   * messages the key's previews render. Each figure is kept whole
+   * (map_lines_core.js `keepFiguresWhole`), so it wraps only between them.
+   *
+   * @param {{date: string, distance_m: number, descent_m: ?number}} figures
+   * @returns {string}
+   */
+  const seasonFigures = (figures) => {
+    const strings = self.pwaStrings;
+    const words = self.pwaStrings.read('map-line-key-strings-template', {
+      season: 'Your season · %(day)s · %(km)s km · %(m)s m ↓',
+      'season-no-descent': 'Your season · %(day)s · %(km)s km',
+    });
+    const hasDescent = typeof figures.descent_m === 'number';
+    const line = strings.interpolate(
+      hasDescent ? words.season : words['season-no-descent'],
+      {
+        day: formatDateWeekday(figures.date, readTodayDateParam()),
+        km: formatFigure(figures.distance_m / 1000, 1),
+        m: hasDescent ? formatFigure(figures.descent_m, 0) : '',
+      },
+    );
+    const core = self.pwaMapLinesCore;
+    return core && core.keepFiguresWhole ? core.keepFiguresWhole(line) : line;
   };
 
   document.addEventListener('snowdesk:overlay-visibility-changed', syncLineKey);
@@ -3272,6 +3449,9 @@
    * marks, a route a Planned trip was planned from stays off at rest, and
    * the selected trip's line at rest gives way to its own layers.
    *
+   * SNOW-1742: and a recording at rest draws on its own day alone
+   * (`recordedDayNow`).
+   *
    * @returns {void}
    */
   const applyLineFilters = () => {
@@ -3281,7 +3461,8 @@
       if (map.getLayer(id)) map.setFilter(id, filter);
     }
     const tripUuid = openTrip && openTrip.uuid ? openTrip.uuid : null;
-    for (const [id, filter] of lines.tripLineFilters(tripLineLayerDefs, tripUuid)) {
+    const day = recordedDayNow();
+    for (const [id, filter] of lines.tripLineFilters(tripLineLayerDefs, tripUuid, day)) {
       if (map.getLayer(id)) map.setFilter(id, filter);
     }
   };
@@ -4778,6 +4959,11 @@
   // `?d=`, or null when the address bar named no day (a bare URL, today).
   // A second trip opened over the first keeps this record, so closing
   // returns to the day before either.
+  // SNOW-1742: `movedTo` is the day the last trip moved the row to,
+  // `recorded` says whether that trip is a recording (its Feature's
+  // `recorded`), and `readerMoved` turns true once the reader picks another
+  // day while a recording is open: closing it then keeps the day they moved
+  // to. A planned trip still puts the earlier day back (SNOW-1579).
   let tripDayRecord = null;
   // True while showTripRoute swaps one trip for the next: the close of the
   // first trip's panel is not the reader leaving the trip.
@@ -4818,12 +5004,16 @@
    * address bar meant today: today is committed silently and `?d=` is
    * removed, so a reload is bare again (`clear`).
    *
+   * SNOW-1742: unless the trip is a recording and the reader changed the
+   * day while it was open: the day they moved to stays. A planned trip
+   * puts the earlier day back whatever the reader did.
+   *
    * @returns {void}
    */
   const restoreTripDay = () => {
     const record = tripDayRecord;
     tripDayRecord = null;
-    if (!record) return;
+    if (!record || (record.recorded && record.readerMoved)) return;
     if (record.date) {
       scrubTo(record.date);
       return;
@@ -4831,6 +5021,15 @@
     const today = readTodayDateParam();
     if (today) scrubTo(today, { clear: true });
   };
+
+  // SNOW-1742: a day committed while a recording is open, other than the
+  // one it moved to, is the reader's: closing keeps it. Recordings only.
+  document.addEventListener('snowdesk:date-changed', (event) => {
+    const record = tripDayRecord;
+    if (!record || !record.movedTo || !record.recorded) return;
+    const date = (event && event.detail && event.detail.date) || null;
+    if (date !== record.movedTo) record.readerMoved = true;
+  });
 
   /**
    * The reader has left the trip (SNOW-1579): its panel closed, or another
@@ -4975,6 +5174,9 @@
       openTrip = { uuid: props.trip_uuid ? String(props.trip_uuid) : null };
       if (moveDate && typeof props.trip_date === 'string' && DATE_KEY_RE.test(props.trip_date)) {
         if (!tripDayRecord) tripDayRecord = { date: readUrlDateParam() };
+        tripDayRecord.movedTo = props.trip_date;
+        tripDayRecord.recorded = props.recorded === true;
+        tripDayRecord.readerMoved = false;
         scrubTo(props.trip_date, { silent: true });
       }
       drawTripLine(collection, route, url, frame);
@@ -7934,6 +8136,8 @@
   const overlayLoaded = {
     l1: false, l2: false, l3: false, favourites: false,
     community_reports: false,
+    // SNOW-1742: the trip lines installed for Your season.
+    your_season: false,
   };
 
   // SNOW-493 P1: the in-flight load promise per key. ``overlayLoaded`` only
@@ -8125,7 +8329,8 @@
       // SNOW-1731: the trips' lines, read beside the routes and drawn into
       // the layers installRoutesLayer adds. Not awaited: it lands on its
       // own, unless the routes cannot be read (below).
-      const tripLinesRead = loadTripLines();
+      // SNOW-1742: one read, shared with Your season's load.
+      const tripLinesRead = ensureTripLinesRead();
       const data = await fetch(ROUTES_URL).then(r => r.json()).catch(() => null);
       if (data) {
         // Write-through, like favourites: a route never expires (it is the
@@ -8158,6 +8363,15 @@
           installRoutesLayer(cached);
         }
       }
+    } else if (key === 'your_season') {
+      // SNOW-1742: the reader's recordings, from the trip lines the routes
+      // read too. Installed whether or not Routes is on; with nothing read
+      // or held there is nothing to draw, and the key stays unloaded so a
+      // later tick tries again.
+      if (!TRIP_LINES_URL) return;
+      if (!(await ensureTripLinesRead())) return;
+      installTripLines();
+      raiseMarkerLayers();
     }
     overlayLoaded[key] = true;
     // Apply country filters to the freshly-added layers so they
@@ -8379,6 +8593,8 @@
       if (key === 'l3' && stillEnabled && wasLoaded) {
         scheduleGroupingsForDate(currentDisplayedDate);
       }
+      // SNOW-1742: the recordings follow the day and the tick.
+      if (key === 'your_season') syncRecordedDay();
       // SNOW-761: the weather symbols have exactly the l3 problem above, for
       // exactly the l3 reason. ``refreshWeatherSourceData`` does nothing
       // while the overlay is off, so a day scrubbed to — or a pan made —
@@ -9696,8 +9912,10 @@
   // another (static/js/trips_panel.js's snowdesk:trips-changed, or a GPX
   // uploaded from its sheet): its line may change kind or go, and the route
   // it was planned from may come back. Both feeds are read again.
+  // SNOW-1742: the trip lines are read again when either Routes or Your
+  // season has them on the map.
   const refreshLines = () => {
-    if (!overlayLoaded.routes) return;
+    if (!overlayLoaded.routes && !overlayLoaded.your_season) return;
     loadTripLines();
     refreshPanelOverlay('routes');
   };
@@ -9870,6 +10088,30 @@
     },
     isVisible: () => panelOverlayPainted('routes'),
     isEnabled: () => !!overlayState.routes,
+  });
+
+  // SNOW-1742: Your season, the reader's recordings on the date row's day,
+  // a tick in the layers menu's Conditions group. The observations' shape:
+  // show/hide write the reader's choice and nothing else (never Routes'),
+  // and Conditions off holds it through setSuppressed, never through the
+  // preference. Each re-applies the day's filter and the key.
+  window.pwaYourSeasonLayer = Object.freeze({
+    show() {
+      if (!TRIP_LINES_URL) return;
+      showPanelOverlay('your_season');
+      syncRecordedDay();
+    },
+    hide() {
+      hidePanelOverlay('your_season');
+      syncRecordedDay();
+    },
+    isVisible: () => panelOverlayPainted('your_season'),
+    isEnabled: () => !!overlayState.your_season,
+    setSuppressed: (reason, active) => {
+      setOverlaySuppressed('your_season', reason, active);
+      syncRecordedDay();
+    },
+    isSuppressed: () => modeSuppressed('your_season'),
   });
 
   // ==== SNOW-1077: the zoom-gated layers, for the zoom control ====
@@ -10566,6 +10808,7 @@
   // it active in environments where the map never loads (e.g. Playwright
   // offline headless tests).
   let currentDisplayedDate = readDisplayDate();
+  displayedDateDeclared = true;
   const explainerLink = document.getElementById('map-explainer-link');
   const syncExplainerLink = () => {
     if (!explainerLink) return;
@@ -10583,6 +10826,17 @@
   document.addEventListener('snowdesk:date-changed', (e) => {
     currentDisplayedDate = (e.detail && e.detail.date) || null;
     syncExplainerLink();
+  });
+
+  // SNOW-1742: the day's recordings, drawn for the day just committed —
+  // a pick, ‹ ›, or each frame of ▶ (map_timelapse.js announces every
+  // frame). Registered after the listener above, so the day is already
+  // the new one. A mode change re-applies them too.
+  document.addEventListener('snowdesk:date-changed', () => {
+    syncRecordedDay();
+  });
+  document.addEventListener('snowdesk:map-mode-changed', () => {
+    syncRecordedDay();
   });
 
   // SNOW-323: When the scrubber commits to a date (drag release, each
@@ -11035,6 +11289,12 @@
     // has not switched it off.
     if (ROUTES_ELIGIBLE && overlayState.routes) {
       restoreOverlay('routes');
+    }
+
+    // SNOW-1742: Your season, ticked by default, loads whether or not
+    // Routes is on. Held off the map (not unloaded) with Conditions off.
+    if (TRIP_LINES_URL && overlayState.your_season) {
+      restoreOverlay('your_season');
     }
 
     // Interaction
@@ -12831,7 +13091,7 @@
         // SNOW-1731: the trip's line at rest (and its offline copy) is the
         // trip lines feed's, which still holds the line before the edit,
         // and would draw it again once the sheet closes. Read it again.
-        if (overlayLoaded.routes) loadTripLines();
+        if (overlayLoaded.routes || overlayLoaded.your_season) loadTripLines();
         return;
       }
       const uuid = feature && feature.properties && feature.properties.uuid;
@@ -13090,6 +13350,32 @@
         if (!url) return Promise.resolve(false);
         // Its panel, as a tap on its line opens it.
         return showTripRoute(url, options || {});
+      },
+      /**
+       * SNOW-1742: move the date row to a recording's day, read from the
+       * trip lines held (read, or the copy kept offline), so Your season
+       * draws it. For a Recorded row whose sheet cannot be read (offline):
+       * no sheet opens, so the day is committed as a pick is, and neither
+       * Routes nor Your season is switched or written.
+       *
+       * @param {string} uuid The trip's uuid.
+       * @returns {Promise<boolean>} Whether the day was moved.
+       */
+      revealRecordedDay: async (uuid) => {
+        const data = tripLinesCache
+          || (await window.pwaMapOverlayCache?.getOverlay('trip_lines'))
+          || null;
+        const feature = ((data && data.features) || []).find((f) => {
+          const props = f && f.properties;
+          return !!props && props.kind === 'recorded'
+            && String(props.trip_uuid) === String(uuid)
+            && typeof props.date === 'string' && DATE_KEY_RE.test(props.date);
+        });
+        if (!feature) return false;
+        scrubTo(feature.properties.date);
+        // Drawn from the held lines once Your season's load has them.
+        if (overlayState.your_season) ensureOverlayLoaded('your_season');
+        return true;
       },
     });
 
@@ -14336,6 +14622,8 @@
         overlayState[key] = readBoolStorage(OVERLAY_STORAGE_KEY[key], false);
       }
       overlayState.routes = readBoolStorage(OVERLAY_STORAGE_KEY.routes, true);
+      overlayState.your_season =
+        !!TRIP_LINES_URL && readBoolStorage(OVERLAY_STORAGE_KEY.your_season, true);
       overlayState.problem_terrain =
         PROBLEM_TERRAIN_ENABLED && readBoolStorage(OVERLAY_STORAGE_KEY.problem_terrain, true);
       overlayState.community_reports = readBoolStorage(OVERLAY_STORAGE_KEY.community_reports, true);
@@ -14435,6 +14723,12 @@
       // cannot reach at all).
       if (overlayLoaded.routes) {
         installRoutesLayer(routesGeojsonCache);
+      }
+      // SNOW-1742: and the trip lines for Your season, from the same cache,
+      // with Routes off as with it on (installTripLines is idempotent).
+      if (overlayLoaded.your_season) {
+        installTripLines();
+        raiseMarkerLayers();
       }
       // SNOW-828: the trip's line went with the style too. Gated on the
       // cache alone and not on an ``overlayLoaded`` key, because a trip is

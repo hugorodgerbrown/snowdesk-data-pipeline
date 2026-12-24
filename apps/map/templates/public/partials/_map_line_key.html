@@ -1,43 +1,89 @@
-{% load i18n %}
+{% load i18n components %}
 {% comment %}
-public/partials/_map_line_key.html — the key that names the map's three kinds
-of line (SNOW-1731).
+public/partials/_map_line_key.html — the key that names the map's lines
+(SNOW-1731; SNOW-1742).
 
-Every line the reader has is on the map at rest, coloured by kind
-(route_drawing_core.js `kindLineLayers`): Recorded, solid green; Planned,
-dashed blue; Other, a route with no plan, purple as routes have always been.
-This small key names the three, each beside a sample of its look
-(includes/_line_sample.html), in the words Saved → Routes heads its lists
-with.
+Planned lines, dashed blue, and Other, a route with no plan, purple as
+routes have always been, are on the map at rest while Routes is on
+(route_drawing_core.js `kindLineLayers`). A recording, solid green, is on
+the map on its own day only, with Conditions on and Your season ticked
+(docs/decisions/recorded-days-show-on-their-own-day.md). This small key
+names them, each beside a sample of its look (includes/_line_sample.html):
+first Your season, with the day's figures ("Your season · Sun 21 Dec ·
+22.8 km · 2,322 m ↓", summed over the day's recordings), then Planned and
+Other.
 
-HIDDEN until map.js shows it (`syncLineKey`): with the routes overlay drawn
-and at least one line on it. Each item is shown only while a line of its
-kind is drawn, so a reader with routes alone sees "Other" and nothing else.
+HIDDEN until map.js shows it (`syncLineKey`). Planned and Other show while
+Routes draws a line of their kind; the Your season item shows while the
+day has a recording drawn, Routes on or off, and map.js writes its words
+into `data-line-key-season` from the strings template below, read with
+window.pwaStrings.read(). The day is the date row's own words
+(map_shared.js `formatDateWeekday`).
+
+The key wraps between its items on a narrow screen. Planned and Other never
+break inside themselves; the Your season item may, but only between its
+figures: each of "Your season", the day, the length and the descent is kept
+whole (`keep_figures_whole` here, map_lines_core.js `keepFiguresWhole` on
+the map), so the key fits a 320px phone beside the roundel column.
+
+The preview and the strings template render the same two messages, one
+with the descent and one without, so a translator sees one set.
 
 It sits in the map's bottom-left stack, beside the legend's (i) roundel
 (public/partials/_map_embed.html), and is informational only: it takes no
 taps (map.css `.map-line-key`).
 
 Context:
-    shown : bool, optional — render it visible. The component library
-            passes it; on /map/ map.js decides.
+    shown          : bool, optional — render it visible. The component
+                     library and /help/ pass it; on /map/ map.js decides.
+    key_id         : str, optional — the key's id, for a preview: a help
+                     illustration passes a `help-illustration-` one. Left
+                     out, it is the live `map-line-key`, with its strings
+                     template and test id.
+    season_day     : str, optional — a preview's day ("Sun 21 Dec"); with
+                     `season_km`, renders the Your season item filled.
+    season_km      : str, optional — the day's length, km ("22.8").
+    season_descent : str, optional — the day's descent, m ("2,322"); left
+                     out when unknown.
 {% endcomment %}
 <div
-    id="map-line-key"
-    class="map-line-key flex items-center gap-2.5 rounded-pill bg-glass px-2.5 py-1 text-caption text-text-1"
-    data-testid="map-line-key"
+    id="{% firstof key_id 'map-line-key' %}"
+    class="map-line-key flex flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-pill bg-glass px-2.5 py-1 text-caption text-text-1"
+    {% if not key_id %}data-testid="map-line-key"{% endif %}
     {% if not shown %}hidden{% endif %}
 >
-    <span class="flex items-center gap-1" data-line-key-item="recorded">
+    <span class="flex items-center gap-1" data-line-key-item="season" {% if not season_day %}hidden{% endif %}>
         {% include "includes/_line_sample.html" with kind="recorded" only %}
-        {% trans "Recorded" %}
+        <span data-line-key-season>
+            {% if season_day %}
+                {% if season_descent %}
+                    {% blocktrans trimmed with day=season_day km=season_km m=season_descent asvar season_line %}
+                        Your season · {{ day }} · {{ km }} km · {{ m }} m ↓
+                    {% endblocktrans %}
+                {% else %}
+                    {% blocktrans trimmed with day=season_day km=season_km asvar season_line %}
+                        Your season · {{ day }} · {{ km }} km
+                    {% endblocktrans %}
+                {% endif %}
+                {{ season_line|keep_figures_whole }}
+            {% endif %}
+        </span>
     </span>
-    <span class="flex items-center gap-1" data-line-key-item="planned">
+    <span class="flex items-center gap-1 whitespace-nowrap" data-line-key-item="planned">
         {% include "includes/_line_sample.html" with kind="planned" only %}
         {% trans "Planned" %}
     </span>
-    <span class="flex items-center gap-1" data-line-key-item="other">
+    <span class="flex items-center gap-1 whitespace-nowrap" data-line-key-item="other">
         {% include "includes/_line_sample.html" with kind="other" only %}
         {% trans "Other" %}
     </span>
+    {% if not key_id %}
+        {# What map.js writes into the Your season item (SNOW-1742). #}
+        <template id="map-line-key-strings-template">
+            <span data-string="season">{% blocktrans trimmed with day="%(day)s" km="%(km)s" m="%(m)s" %}Your season ·
+                    {{ day }} · {{ km }} km · {{ m }} m ↓{% endblocktrans %}</span>
+            <span data-string="season-no-descent">{% blocktrans trimmed with day="%(day)s" km="%(km)s" %}Your season ·
+                    {{ day }} · {{ km }} km{% endblocktrans %}</span>
+        </template>
+    {% endif %}
 </div>

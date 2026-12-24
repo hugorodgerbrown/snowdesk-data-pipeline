@@ -1,6 +1,6 @@
 ---
 name: every-line-is-on-the-map
-description: trip_lines_geojson, map_lines_core.js — every trip and route on the map as Planned / Recorded / Other; detail on the selected line
+description: trip_lines_geojson, map_lines_core.js — planned trips and routes on the map, Planned / Other; detail on the selected line
 status: current
 last-reviewed: 2026-12-24
 ---
@@ -8,6 +8,13 @@ last-reviewed: 2026-12-24
 # Every line is on the map, and detail is on the selected one
 
 SNOW-1731. Accepted 2026-12-23.
+
+> **Superseded in part by SNOW-1742 (24 Dec 2026):** Recorded lines are no
+> longer drawn at rest. They draw on their own day only, under Layers ›
+> Conditions › Your season, and the key gives that day's figures beside
+> Planned and Other. A Saved › Routes row under Recorded now moves the date
+> row to its day. See
+> [`recorded-days-show-on-their-own-day.md`](recorded-days-show-on-their-own-day.md).
 
 ## Decision
 

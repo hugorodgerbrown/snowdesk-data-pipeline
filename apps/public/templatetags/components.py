@@ -49,6 +49,13 @@ Registers three template abstractions that replace copy-pasted markup:
   (``includes/_saved_tabs.html``) and the map's Saved rail
   (``public/partials/_map_saved_rail.html``) both loop over it, so the two
   can never offer a different set or a different order.
+
+* ``keep_figures_whole`` — filter that keeps each " · "-separated figure of
+  a line on one line (SNOW-1742): the spaces inside a figure become
+  no-break spaces, and the separator's own leading space too, so a narrow
+  screen breaks the line only after a "·". The map line key's Your season
+  item ("Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓") wraps with it;
+  ``static/js/map_lines_core.js`` ``keepFiguresWhole`` is its twin.
 """
 
 from __future__ import annotations
@@ -608,3 +615,38 @@ def do_card(parser: template.base.Parser, token: template.base.Token) -> CardNod
         center_expr=parser.compile_filter(kwargs["center"]),
         extra_expr=parser.compile_filter(kwargs["extra"]),
     )
+
+
+# ---------------------------------------------------------------------------
+# Figures kept whole (SNOW-1742)
+# ---------------------------------------------------------------------------
+
+_FIGURE_SEPARATOR = " · "
+_NO_BREAK_SPACE = "\u00a0"
+
+
+@register.filter(is_safe=True)
+def keep_figures_whole(value: str | None) -> str:
+    """Keep each " · "-separated figure of ``value`` on one line.
+
+    Spaces inside a figure become no-break spaces, and so does the space
+    before each "·", so a line breaks only after a separator. A value with
+    no separator (a translation that drops it) is returned as it is.
+    ``is_safe``: only spaces change, so an escaped value stays escaped.
+
+    Args:
+        value: The line, such as "Your season · Sun 21 Dec · 22.8 km".
+
+    Returns:
+        The line with its figures kept whole; "" for None.
+
+    """
+    if not value:
+        return ""
+    text = str(value)
+    if _FIGURE_SEPARATOR not in text:
+        return text
+    parts = [
+        part.replace(" ", _NO_BREAK_SPACE) for part in text.split(_FIGURE_SEPARATOR)
+    ]
+    return f"{_NO_BREAK_SPACE}· ".join(parts)

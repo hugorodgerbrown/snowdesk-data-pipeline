@@ -345,6 +345,9 @@ interface Window {
   pwaRowFocus: any;
   /** map.js: the routes overlay's bridge, for pwaRowFocus.reveal. */
   pwaRoutesOverlay: any;
+  /** static/js/map.js — Your season, the reader's recordings on the date
+   *  row's day: show, hide, isVisible, isEnabled, setSuppressed (SNOW-1742). */
+  pwaYourSeasonLayer: any;
   /** static/js/route_rail_core.js — rail one's ticks, figures and leg fills. */
   pwaRouteRailCore: any;
   /** static/js/route_edit_core.js — the route edit's cut, snap and figures (SNOW-1536). */
@@ -448,8 +451,12 @@ interface Window {
   pwaTripNotes: { open(url: string, uuid: string): void; close(): void; isOpen(): boolean };
   /** map.js: draw a trip on the map, framed, and open its panel, as a
    *  Trips row in Saved asks. Absent until the map's style has loaded.
-   *  Resolves whether it was drawn. */
-  pwaTripOpener?: { open(uuid: string): Promise<boolean> };
+   *  Resolves whether it was drawn. SNOW-1742: revealRecordedDay moves the
+   *  date row to a recording's day from the trip lines held. */
+  pwaTripOpener?: {
+    open(uuid: string, options?: { moveDate?: boolean, frame?: boolean }): Promise<boolean>;
+    revealRecordedDay?(uuid: string): Promise<boolean>;
+  };
   /** map.js: the field observations overlay's bridge, for pwaRowFocus.reveal. */
   pwaCommunityReportsOverlay: any;
   /** static/js/map_downloads_manager.js — the downloads sheet's operations,

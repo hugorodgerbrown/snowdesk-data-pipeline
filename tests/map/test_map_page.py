@@ -5092,3 +5092,71 @@ class TestWeatherDeepLink:
         response = client.get(reverse("public:map"))
 
         assert self._payload(response.content.decode()) is None
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1742: Your season, the reader's recordings on the date row's day
+# ---------------------------------------------------------------------------
+
+
+def _your_season_row(content: str) -> str:
+    """The Your season row's markup, from its ``<li>`` to its end."""
+    start = content.index('data-overlay-key="your_season"')
+    return content[content.rindex("<li", 0, start) : content.index("</li>", start)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("flag", [True, False])
+def test_your_season_follows_observations_with_its_hint(flag: bool) -> None:
+    """A row after Observations, with "Your recording on the day" under its
+    name and a sync dot, rendered unticked for map.js to seed, whichever
+    menu the map_modes flag draws.
+    """
+    content = _map_as(signed_in=True, flag=flag)
+    main = _layers_page(content, "main")
+
+    assert main.count('data-overlay-key="your_season"') == 1
+    assert main.index('data-overlay-key="community_reports"') < main.index(
+        'data-overlay-key="your_season"'
+    )
+    row = _your_season_row(main)
+    assert 'role="menuitemcheckbox"' in row
+    assert "basemap-menu-item--overlay" in row
+    assert 'aria-checked="false"' in row
+    assert "<span data-row-label>Your season</span>" in row
+    assert (
+        '<span class="basemap-menu-item-detail" data-row-hint>'
+        "Your recording on the day</span>"
+    ) in row
+    assert 'class="sync-dot" data-sync-state="unknown"' in row
+
+
+@pytest.mark.django_db
+def test_your_season_is_a_tick_in_the_conditions_group() -> None:
+    """With map_modes, it is one of Conditions' ticks, like Observations."""
+    main = _layers_page(_map_as(signed_in=True, flag=True), "main")
+    row = _your_season_row(main)
+
+    assert "basemap-menu-layer-row--tick" in row
+    assert "basemap-menu-tick-slot" in row
+    group = main[main.index("data-map-conditions-group") :]
+    group = group[: group.index("</ul>")]
+    assert 'data-overlay-key="your_season"' in group
+
+
+@pytest.mark.django_db
+def test_your_season_is_a_switch_without_map_modes() -> None:
+    """The older menu: a switch beside Observations, no tick."""
+    row = _your_season_row(_layers_page(_map_as(signed_in=True, flag=False), "main"))
+
+    assert "basemap-menu-layer-row--tick" not in row
+    assert "basemap-menu-switch-slot" in row
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("flag", [True, False])
+def test_a_visitor_gets_no_your_season_row(flag: bool) -> None:
+    """Signed out there are no recordings, and the feed would answer 403."""
+    content = _map_as(signed_in=False, flag=flag)
+
+    assert 'data-overlay-key="your_season"' not in content

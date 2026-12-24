@@ -247,6 +247,9 @@
     favourites: Object.freeze({ kind: 'idb', key: 'favourites' }),
     community_reports: Object.freeze({ kind: 'idb', key: 'community_reports' }),
     routes: Object.freeze({ kind: 'idb', key: 'routes' }),
+    // SNOW-1742: the Your season row draws the reader's recordings from
+    // the trip lines map.js writes through (principal-scoped, as routes).
+    your_season: Object.freeze({ kind: 'idb', key: 'trip_lines' }),
     // SNOW-761: the Weather overlay's payload. ``idb``, not ``geojson`` —
     // its endpoint is public, but what it carries is a mutable forecast,
     // not static reference data suited to sw.js's STATIC_PATHS shell cache

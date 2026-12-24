@@ -40,7 +40,7 @@ from django.urls import reverse
 
 from apps.routes.services.gpx import parse_gpx
 from apps.routes.services.pending_uploads import stash_pending_upload
-from tests.factories import UserFactory
+from tests.factories import TripFactory, UserFactory
 from tests.map.test_map_script_order import _map_bundle
 
 # `<script defer src="/static/js/map.js">` — captures the bare filename.
@@ -229,7 +229,12 @@ class TestEveryLineOnTheMap:
     def test_the_key_names_the_three_kinds_hidden_until_drawn(
         self, client: Client
     ) -> None:
-        """Recorded, Planned and Other, each beside its line's sample."""
+        """Your season, Planned and Other, each beside its line's sample.
+
+        SNOW-1742: the Recorded item became Your season, sampled in the
+        recorded line's look, whose words map.js writes from the key's
+        strings template; it renders hidden, with no day's figures.
+        """
         client.force_login(UserFactory.create())
 
         body = _home(client)
@@ -238,14 +243,53 @@ class TestEveryLineOnTheMap:
         assert key is not None
         markup = key.group(0)
         assert re.search(r'id="map-line-key"[^>]*\bhidden\b', markup, re.S)
-        for kind, word in (
-            ("recorded", "Recorded"),
-            ("planned", "Planned"),
-            ("other", "Other"),
+        for kind, sample, word in (
+            ("season", "recorded", None),
+            ("planned", "planned", "Planned"),
+            ("other", "other", "Other"),
         ):
             assert f'data-line-key-item="{kind}"' in markup
-            assert f'data-line-sample="{kind}"' in markup
-            assert word in markup
+            assert f'data-line-sample="{sample}"' in markup
+            if word:
+                assert word in markup
+        assert 'data-line-key-item="recorded"' not in markup
+        assert re.search(r'data-line-key-item="season"\s+hidden', markup)
+        assert "data-line-key-season" in markup
+        strings = re.search(
+            r'<template id="map-line-key-strings-template">(.*?)</template>',
+            body,
+            re.S,
+        )
+        assert strings is not None
+        # One message with the descent, one without: the preview's own.
+        for name, text in (
+            ("season", "Your season · %(day)s · %(km)s km · %(m)s m ↓"),
+            ("season-no-descent", "Your season · %(day)s · %(km)s km"),
+        ):
+            assert f'data-string="{name}">{text}</span>' in strings.group(1)
+        # The Your season item may wrap between its figures; Planned and
+        # Other never break.
+        for kind, nowrap in (("season", False), ("planned", True), ("other", True)):
+            tag = re.search(rf'<span[^>]*data-line-key-item="{kind}"[^>]*>', markup)
+            assert tag is not None
+            assert ("whitespace-nowrap" in tag.group(0)) is nowrap
+
+    def test_a_saved_routes_row_carries_its_lines_kind(self, client: Client) -> None:
+        """SNOW-1742: a recorded day's row opens on its day, so it says so."""
+        user = UserFactory.create()
+        client.force_login(user)
+        plan = TripFactory.create(created_by=user)
+        tour = TripFactory.create(created_by=user, tour=True)
+
+        response = client.get("/routes/partials/list/", HTTP_HX_REQUEST="true")
+
+        assert response.status_code == 200
+        body = response.content.decode()
+        for trip, kind in ((plan, "planned"), (tour, "recorded")):
+            row = body[body.index(f'id="route-trip-{trip.uuid}"') :]
+            row = row[: row.index("</li>")]
+            assert f'data-trip-open="{trip.uuid}"' in row
+            assert f'data-trip-kind="{kind}"' in row
 
     def test_a_visitor_with_no_lines_gets_no_key(self, client: Client) -> None:
         """Nothing to draw, nothing to key."""

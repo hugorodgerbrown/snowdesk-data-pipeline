@@ -11,6 +11,12 @@
  *
  * Its own file: map.js reads the routes and trip lines URLs once, at boot,
  * and every other suite boots with a routes feed that answers.
+ *
+ * SNOW-1742: the trip lines feed fails too, and the copy held offline
+ * (window.pwaMapOverlayCache) is drawn, its recordings filtered to the
+ * date row's day as a read one is. A Recorded row whose sheet cannot be
+ * read moves the date row to its day from that copy
+ * (`pwaTripOpener.revealRecordedDay`), writing neither switch's choice.
  */
 
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -18,14 +24,17 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import '../../static/js/i18n_strings.js';
 import { loadMapBundle } from './_load_map_bundle.js';
 
+const line = (properties) => ({
+  type: 'Feature',
+  geometry: { type: 'MultiLineString', coordinates: [[[7.0, 46.0], [7.0, 46.01]]] },
+  properties,
+});
 const LINES_FC = {
   type: 'FeatureCollection',
   features: [
-    {
-      type: 'Feature',
-      geometry: { type: 'MultiLineString', coordinates: [[[7.0, 46.0], [7.0, 46.01]]] },
-      properties: { trip_uuid: 't-1', kind: 'recorded', role: 'line' },
-    },
+    line({ trip_uuid: 't-1', kind: 'recorded', role: 'line', date: '2026-12-21' }),
+    line({ trip_uuid: 't-1', kind: 'recorded', role: 'lift', date: '2026-12-21' }),
+    line({ trip_uuid: 't-2', kind: 'recorded', role: 'line', date: '2026-12-20' }),
   ],
 };
 const EMPTY_FC = { type: 'FeatureCollection', features: [] };
@@ -39,6 +48,7 @@ function stubMapLibre() {
   const handlers = {};
   const sources = {};
   const installedLayers = new Set();
+  const filters = {};
   const map = {
     on: (event, layerOrHandler, maybeHandler) => {
       if (typeof layerOrHandler === 'function') {
@@ -69,7 +79,7 @@ function stubMapLibre() {
     moveLayer: () => {},
     setLayoutProperty: () => {},
     setPaintProperty: () => {},
-    setFilter: () => {},
+    setFilter: (id, filter) => { filters[id] = filter; },
     setFeatureState: () => {},
     removeFeatureState: () => {},
     setStyle: () => {},
@@ -98,6 +108,7 @@ function stubMapLibre() {
     queryRenderedFeatures: () => [],
     resize: () => {},
     handlers,
+    filters,
   };
   globalThis.maplibregl = {
     Map: function () { return map; },
@@ -152,16 +163,22 @@ beforeAll(async () => {
     configurable: true,
     writable: true,
   });
-  // The routes feed alone fails, and window.pwaMapOverlayCache is never
-  // defined: offline with no routes cached. The trip lines answer.
+  // The routes feed and the trip lines feed fail: offline with no routes
+  // cached, and the trip lines held (SNOW-1742: the cached copy is drawn).
+  window.pwaMapOverlayCache = {
+    getOverlay: async (key) => (key === 'trip_lines' ? LINES_FC : null),
+    putOverlay: async () => {},
+  };
   vi.stubGlobal(
     'fetch',
     vi.fn((url) => {
       const href = String(url);
-      if (href.includes('routes.geojson')) return Promise.reject(new Error('offline'));
+      if (href.includes('routes.geojson') || href.includes('/trips/lines.geojson')) {
+        return Promise.reject(new Error('offline'));
+      }
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve(href.includes('/trips/lines.geojson') ? LINES_FC : EMPTY_FC),
+        json: () => Promise.resolve(EMPTY_FC),
         text: () => Promise.resolve(''),
       });
     }),
@@ -188,7 +205,62 @@ describe('the trips\' lines, with the routes feed unread', () => {
   it('draws them all the same, over empty routes layers', () => {
     expect(mapStub.getSource('routes').data.features).toEqual([]);
     expect(mapStub.getSource('trip-lines').data.features.map((f) => f.properties.trip_uuid))
-      .toEqual(['t-1']);
+      .toEqual(['t-1', 't-1', 't-2']);
     expect(mapStub.getLayer('trip-lines-recorded')).not.toBeNull();
+  });
+
+  it("filters the held copy's recordings to the date row's day (SNOW-1742)", () => {
+    const onDay = (date) => ['==', ['get', 'date'], date];
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', {
+      detail: { date: '2026-12-21', source: 'scrubber' },
+    }));
+    for (const id of ['trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift']) {
+      expect(JSON.stringify(mapStub.filters[id]), id).toContain(JSON.stringify(onDay('2026-12-21')));
+    }
+
+    document.dispatchEvent(new CustomEvent('snowdesk:date-changed', {
+      detail: { date: '2026-12-20', source: 'scrubber' },
+    }));
+    for (const id of ['trip-lines-recorded', 'trip-lines-recorded-casing', 'trip-lines-lift']) {
+      const filter = JSON.stringify(mapStub.filters[id]);
+      expect(filter, id).toContain(JSON.stringify(onDay('2026-12-20')));
+      expect(filter, id).not.toContain('2026-12-21');
+    }
+  });
+});
+
+describe("a recording's day, from the held copy (SNOW-1742)", () => {
+  /** Every `snowdesk:scrub-to` dispatched while `run` runs. */
+  async function scrubsDuring(run) {
+    const seen = [];
+    const listener = (e) => { seen.push(e.detail); };
+    document.addEventListener('snowdesk:scrub-to', listener);
+    try {
+      const result = await run();
+      return { result, seen };
+    } finally {
+      document.removeEventListener('snowdesk:scrub-to', listener);
+    }
+  }
+
+  it("moves the date row to the recording's day, and writes neither choice", async () => {
+    const before = { ...localStorage };
+
+    const { result, seen } = await scrubsDuring(
+      () => window.pwaTripOpener.revealRecordedDay('t-1'),
+    );
+
+    expect(result).toBe(true);
+    expect(seen).toEqual([{ date: '2026-12-21' }]);
+    expect({ ...localStorage }).toEqual(before);
+  });
+
+  it('moves nothing for a trip with no recording held', async () => {
+    const { result, seen } = await scrubsDuring(
+      () => window.pwaTripOpener.revealRecordedDay('t-unknown'),
+    );
+
+    expect(result).toBe(false);
+    expect(seen).toEqual([]);
   });
 });

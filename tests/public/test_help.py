@@ -95,6 +95,8 @@ LAYERS_GROUP_TESTIDS = [
     "help-layers-bulletins",
     "help-layers-weather",
     "help-layers-observations",
+    # SNOW-1742: the Your season row.
+    "help-layers-your-season",
     "help-layers-boundaries",
     "help-layers-basemaps",
     "help-layers-slope",
@@ -1474,3 +1476,113 @@ class TestHelpOverviewCoverage:
         assert "ALBINA (Austria and northern Italy)" in overview
         assert "Austria/EUREGIO" not in overview
         assert "Tyrol, South Tyrol and Trentino" not in content
+
+
+# ---------------------------------------------------------------------------
+# SNOW-1742: Recordings and Your season
+# ---------------------------------------------------------------------------
+
+
+def _paragraph(body: str, testid: str) -> str:
+    """One paragraph's words, by its test id, entities decoded."""
+    start = body.index(f'data-testid="{testid}"')
+    return html_module.unescape(_text(body[start : body.index("</p>", start)]))
+
+
+def _illustration(body: str, testid: str) -> tuple[str, str]:
+    """An illustration's wrapper tag and its markup, by its test id."""
+    start = body.index(f'data-testid="{testid}"')
+    opening = body[body.rfind("<div", 0, start) : body.index(">", start) + 1]
+    inner = body[start:]
+    return opening, inner[: inner.index("</details>")]
+
+
+@pytest.mark.django_db
+class TestRecordingsAndYourSeason:
+    """The routes topic's new section, its pictures and the corrected copy."""
+
+    def test_the_section_says_what_a_recording_is_and_where_it_shows(
+        self, client: Client
+    ) -> None:
+        """The whole day as the watch kept it, on its own day, from the row."""
+        body = client.get(reverse("public:help")).content.decode()
+        routes = body[body.index('id="help-topic-routes"') :]
+
+        assert "Recordings and Your season" in routes
+        assert "the whole day as your watch kept it" in _paragraph(
+            routes, "help-routes-recordings"
+        )
+        where = _paragraph(routes, "help-routes-your-season")
+        assert "only on its own day" in where
+        assert "Your season row in the layers menu, under Observations" in where
+        assert "Conditions" not in where
+        key = _paragraph(routes, "help-routes-your-season-key")
+        assert "closing it keeps the day you moved to" in key
+
+    def test_behind_map_modes_it_names_conditions(self, client: Client) -> None:
+        """The row is a tick in Layers › Conditions, with the calendar on."""
+        with override_flag("map_modes", active=True):
+            body = client.get(reverse("public:help")).content.decode()
+
+        where = _paragraph(body, "help-routes-your-season")
+        assert "with the calendar on" in where
+        assert "Layers › Conditions" in where
+        assert "in Conditions under Observations" in _paragraph(
+            body, "help-layers-your-season"
+        )
+        assert "With Conditions on" in _paragraph(body, "help-map-key-your-season")
+        _, row = _illustration(body, "help-routes-your-season-row-illustration")
+        assert "basemap-menu-layer-row--tick" in row
+
+    def test_both_pictures_are_the_real_partials_inert(self, client: Client) -> None:
+        """The row ticked with its hint, and the key with one day's figures."""
+        body = client.get(reverse("public:help")).content.decode()
+
+        wrapper, row = _illustration(body, "help-routes-your-season-row-illustration")
+        assert "inert" in wrapper
+        assert 'aria-hidden="true"' in wrapper
+        season = row[row.index('data-overlay-key="your_season"') :]
+        assert 'aria-checked="true"' in season[: season.index(">")]
+        assert "Your recording on the day" in season
+        assert "basemap-menu-layer-row--tick" not in row
+
+        wrapper, key = _illustration(body, "help-routes-your-season-key-illustration")
+        assert "inert" in wrapper
+        assert 'aria-hidden="true"' in wrapper
+        assert 'id="help-illustration-map-line-key"' in key
+        assert "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓" in " ".join(key.split())
+        # SNOW-1742: each figure is kept whole, so the line breaks only
+        # after a "·".
+        nbsp = "\u00a0"
+        assert (
+            f"Sun{nbsp}21{nbsp}Dec{nbsp}· 22.8{nbsp}km{nbsp}· 2,322{nbsp}m{nbsp}↓"
+            in key
+        )
+        assert 'data-line-key-item="planned"' in key
+        assert 'data-line-key-item="other"' in key
+
+    def test_the_live_ids_are_absent(self, client: Client) -> None:
+        """Nothing on /help/ answers to the map's own key or its strings."""
+        body = client.get(reverse("public:help")).content.decode()
+
+        assert 'id="map-line-key"' not in body
+        assert "map-line-key-strings-template" not in body
+        assert 'data-testid="map-line-key"' not in body
+
+    def test_routes_draws_plans_and_routes_not_recordings(self, client: Client) -> None:
+        """The copy that said Routes draws everything is corrected."""
+        body = client.get(reverse("public:help")).content.decode()
+
+        panel = _paragraph(body, "help-routes-panel")
+        assert "draws your planned trips and your routes as lines" in panel
+        assert "draws them all" not in panel
+        ugc = _paragraph(body, "help-layers-ugc")
+        assert "Routes draws your routes and your planned trips" in ugc
+        assert "every track you have uploaded" not in ugc
+        assert "Your season draws them" in ugc
+        lines = _paragraph(body, "help-map-key-lines")
+        assert "Every trip and route you have is on the map" not in lines
+        assert "drawn only on its own day, through Your season" in lines
+        key = _paragraph(body, "help-map-key-your-season")
+        assert "the key reads Your season" in key
+        assert "Conditions" not in key

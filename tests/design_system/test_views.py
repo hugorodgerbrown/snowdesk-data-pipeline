@@ -221,6 +221,31 @@ class TestComponentLibraryPanel:
             assert copy in toasts
         assert 'href="/account/settings/#devices"' in toasts
 
+    def test_the_line_key_shows_a_season_day(self, htmx_staff_client: Client) -> None:
+        """SNOW-1742: the day's figures beside Planned and Other, no live id."""
+        response = htmx_staff_client.get(_panel_url("map-line-key"))
+
+        assert response.status_code == 200
+        body = " ".join(response.content.decode().split())
+        assert "Your season · Sun 21 Dec · 22.8 km · 2,322 m ↓" in body
+        assert 'id="component-library-map-line-key-season"' in body
+        assert 'id="map-line-key"' not in body
+        assert 'id="map-line-key-strings-template"' not in body
+
+    def test_the_layers_switch_row_shows_the_your_season_tick(
+        self, htmx_staff_client: Client
+    ) -> None:
+        """SNOW-1742: the switch row, on and off, and a tick with its hint."""
+        response = htmx_staff_client.get(_panel_url("map-layers-switch-row"))
+
+        assert response.status_code == 200
+        body = " ".join(response.content.decode().split())
+        assert 'data-overlay-key="your_season"' in body
+        assert "basemap-menu-layer-row--tick" in body
+        assert "Your recording on the day" in body
+        assert 'aria-checked="true"' in body
+        assert 'aria-checked="false"' in body
+
     def test_the_watch_icon_is_in_the_icon_library(self, staff_client: Client) -> None:
         """SNOW-1535: the glyph Send to Suunto and Connect Suunto wear."""
         response = staff_client.get(f"{_index_url()}?slug=ui-icons")

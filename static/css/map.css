@@ -717,7 +717,6 @@
     justify-content: center;
 }
 
-
 /* SNOW-328: Locate-me roundel — same geometry as the basemap pill: a
    40×40 flex-centred circle that anchors the #locate-toggle button. No
    popover needed; the pill is purely an icon button. */
@@ -726,7 +725,6 @@
     flex: 0 0 auto;
     justify-content: center;
 }
-
 
 /* SNOW-682: "looking for you". map_geolocate.js sets data-locating on the
    button for as long as a fix is in flight, and the crosshair glyph pulses
@@ -844,7 +842,6 @@
     }
 }
 
-
 /* Hide the MapLibre GeolocateControl's own rendered control — our
    #locate-toggle pill is the visible affordance. Hiding only the button left
    the empty .maplibregl-ctrl-group wrapper (a white box with a shadow) visible
@@ -955,74 +952,11 @@
     list-style: none;
 }
 
-.basemap-menu-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    padding: 8px 12px;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: var(--color-text-1);
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-    /* SNOW-328: keep multi-word labels (e.g. "Bulletin groupings") on a
-       single line. The menu is shrink-to-fit (absolutely positioned, no
-       max-width), so it grows to the longest label rather than wrapping —
-       adaptive to any label length, including a future i18n pass, where a
-       fixed min-width would not be. */
-    white-space: nowrap;
-}
-
-.basemap-menu-item::before {
-    content: "";
-    display: inline-block;
-    width: 14px;
-    height: 14px;
-    flex: 0 0 auto;
-    border: 1.5px solid var(--color-border);
-    border-radius: 50%;
-    background: transparent;
-    transition: background 120ms ease, border-color 120ms ease;
-}
-
-.basemap-menu-item-text {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    align-items: flex-start;
-    min-width: 0;
-}
-
-/* SNOW-1109: the second line must not size the menu. The menu is
-   shrink-to-fit with no max-width and rows are nowrap (SNOW-328), so a long
-   detail — "No terrain data here — the filter covers Switzerland only." —
-   would widen it past a phone's edge. width: 0 takes the line out of the
-   menu's intrinsic width; min-width: 100% then gives it the row's width,
-   which the labels set, and it wraps inside that. */
-.basemap-menu-item-detail {
-    width: 0;
-    min-width: 100%;
-    color: var(--color-text-3);
-    font-size: 12px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-
-.basemap-menu-item[aria-checked="true"]::before {
-    background: var(--color-text-1);
-    border-color: var(--color-text-1);
-    box-shadow: inset 0 0 0 2.5px var(--color-card);
-}
-
-
-.basemap-menu-item:focus-visible {
-    outline: 2px solid var(--color-text-1);
-    outline-offset: 2px;
-}
+/* SNOW-1742: the layers menu's row itself (.basemap-menu-item, the
+   switch-only and tick rows, their second line and the sync dot) moved to
+   src/css/main.css, so /help/ can draw a row from output.css alone. That
+   stylesheet loads before this one, so every rule here still wins where it
+   won before. */
 
 /* SNOW-59: overlay section appended to the basemap popover. The
    separator + section label divide overlay checkboxes from the
@@ -1067,43 +1001,11 @@
     gap: 4px;
 }
 
-.basemap-menu-layer-options,
-.basemap-menu-item.basemap-menu-layer-row {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-    min-height: 48px;
-    padding: 6px 12px;
-    background: transparent;
-    border: 0;
-    border-radius: 8px;
-    color: var(--color-text-1);
-    font: inherit;
-    font-size: 14px;
-    text-align: left;
-    white-space: normal;
-    cursor: pointer;
-}
-
-/* The switch-only row draws its switch itself, not the checkbox glyph
-   every other overlay row leads with. */
-.basemap-menu-item.basemap-menu-layer-row::before {
-    display: none;
-}
-
 .basemap-menu-layer-options:focus-visible,
 .basemap-menu-switch:focus-visible,
 .basemap-menu-back:focus-visible {
     outline: 2px solid var(--color-text-1);
     outline-offset: -2px;
-}
-
-.basemap-menu-layer-icon {
-    display: inline-flex;
-    flex: 0 0 auto;
-    color: var(--color-text-2);
 }
 
 /* SNOW-1280 (reworked 3 Nov 2026): a zoom-limited row's name and, outside
@@ -1187,18 +1089,6 @@
     display: none;
 }
 
-/* The switch-only row's track sits in the same 60px slot, flush with the
-   row's right edge, so every track in the menu shares one centre line. */
-.basemap-menu-item.basemap-menu-layer-row {
-    padding-right: 0;
-}
-
-.basemap-menu-switch-slot {
-    display: inline-flex;
-    flex: 0 0 60px;
-    justify-content: center;
-}
-
 /* An options page's first row: back, then the layer's name. */
 .basemap-menu-page-header {
     display: flex;
@@ -1255,107 +1145,11 @@
     }
 }
 
-.basemap-menu-item--overlay::before {
-    border-radius: 3px;
-}
-
-/* SNOW-505: sync-status dot painted onto each overlay row and the basemap
-   caption below by static/js/map_layer_sync_status.js. Resolved states: a
-   green fill (cached / available offline), a grey fill (not cached yet —
-   view online first, pulsing while a fetch is in flight), and a red fill
-   (offline AND not cached — genuinely unavailable, row disabled).
-   Server-rendered "unknown" (hidden) until the popover's first open resolves
-   every probe. Colour comes from the --color-sync-* tokens (src/css/main.css
-   @theme), never a literal here, so light/dark contrast is handled
-   centrally. Data-attribute selector is the design-system's sanctioned
-   exception for state-driven styling (see CLAUDE.md "Design system"). */
-.sync-dot {
-    display: inline-block;
-    flex: 0 0 auto;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-}
-
-.sync-dot[data-sync-state="cached"] {
-    background: var(--color-sync-ok);
-}
-
-.sync-dot[data-sync-state="uncached"] {
-    background: var(--color-sync-off);
-}
-
-/* SNOW-524: mid-fetch. Same grey fill as "not cached yet" — which is the
-   truth while the data is still in flight — but pulsing, so a country click
-   visibly shows its layers populating the offline cache (grey, pulsing →
-   green) rather than silently flipping green. Driven by the load lifecycle in
-   map.js, never by a probe, so it can't race the fetch it represents. */
-.sync-dot[data-sync-state="syncing"] {
-    background: var(--color-sync-off);
-    animation: sync-dot-pulse 900ms ease-in-out infinite;
-}
-
-@keyframes sync-dot-pulse {
-    0%,
-    100% {
-        opacity: 1;
-        transform: scale(1);
-    }
-
-    50% {
-        opacity: 0.35;
-        transform: scale(0.72);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .sync-dot[data-sync-state="syncing"] {
-        animation: none;
-    }
-}
-
-/* Offline AND not cached: a solid red fill. Distinct from the grey "not
-   cached yet" (online, advisory) — here the resource genuinely cannot be
-   loaded, and its menu row is disabled to match (aria-disabled below). */
-.sync-dot[data-sync-state="unavailable-offline"] {
-    background: var(--color-sync-blocked);
-}
-
-.sync-dot[data-sync-state="unknown"] {
-    display: none;
-}
-
 /* SNOW-904 removed `.basemap-menu-caption` (SNOW-505's "browsed areas
    only" row, whose markup SNOW-521 deleted) and
    `.basemap-menu-item--action::before` (SNOW-492's one-shot command rows,
    the last of which SNOW-634 moved to a roundel). Neither selector had
    matched anything in the tree for several tickets.  */
-
-.basemap-menu-item--overlay[aria-checked="true"]::before {
-    background: var(--color-text-1);
-    border-color: var(--color-text-1);
-    box-shadow: inset 0 0 0 2px var(--color-card);
-}
-
-
-/* Disabled overlay (Micro regions — required, can't be toggled). The
-   tick still reads as "on" but the row signals it isn't actionable:
-   not-allowed cursor, dimmed text, no hover highlight. */
-.basemap-menu-item[disabled],
-.basemap-menu-item[aria-disabled="true"] {
-    color: var(--color-text-2, var(--color-text-1));
-    opacity: 0.65;
-    cursor: not-allowed;
-}
-
-.basemap-menu-item[disabled]:hover,
-.basemap-menu-item[aria-disabled="true"]:hover {
-    background: transparent;
-    /* SNOW-658: and no shared hover infill either — `.hover-affordance`
-       covers `[aria-disabled]` itself, but an offline row uses the plain
-       `disabled` attribute, and this rule is the one that knows that. */
-    background-image: none;
-}
 
 /* Search pill — collapsed to a round 40×40 by default; on expansion
    grows to reveal the input beside the icon. */
@@ -1424,7 +1218,6 @@
     justify-content: center;
 }
 
-
 /* SNOW-414: "Add favourite" pill — same 40x40 icon-button geometry as
    the basemap / locate pills, stacked inside #map-controls-br (not
    independently positioned like .map-report-control, which predates the
@@ -1439,7 +1232,6 @@
    swap: every roundel glyph is an outline at rest and open alike, and an
    open panel inverts its roundel instead (the open-state block under the
    control groups, above). */
-
 
 /* SNOW-686: saved-routes pill — the fourth UGC roundel, identical geometry
    to the favourites pill above. The three declarations are deliberately
@@ -1457,7 +1249,6 @@
     flex: 0 0 auto;
     justify-content: center;
 }
-
 
 /* Search input inside the expanded pill — hidden until the pill is
    in the expanded state. Width/opacity transition in sync with the
@@ -2133,7 +1924,6 @@ html[data-route-drawing] #map-slopes-notice {
     cursor: pointer;
 }
 
-
 .map-fill-step:focus-visible {
     outline: 2px solid var(--color-text-1);
     outline-offset: -3px;
@@ -2219,7 +2009,11 @@ html[data-route-drawing] #map-slopes-notice {
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     pointer-events: none;
-    white-space: nowrap;
+    /* SNOW-1742: no `white-space: nowrap` here any more. Planned and Other
+       keep to one line (`whitespace-nowrap` on each) and the key wraps
+       between its items; the Your season item may break too, but only
+       between its figures, each kept whole by no-break spaces
+       (`keepFiguresWhole`), so the key fits a 320px phone. */
 }
 .map-line-key[hidden] {
     display: none;
@@ -2468,23 +2262,9 @@ html[data-route-drawing] #map-slopes-notice {
     font-weight: 600;
 }
 
-.basemap-menu-item-detail[hidden] {
-    display: none;
-}
-
 /* The ticks sit under the header's name, so they read as its parts. */
 .basemap-menu-conditions-items {
     padding-left: 28px;
-}
-
-.basemap-menu-item.basemap-menu-layer-row--tick {
-    min-height: 40px;
-    padding-right: 12px;
-}
-
-.basemap-menu-tick-slot {
-    display: inline-flex;
-    flex: 0 0 auto;
 }
 
 /* The bulletins' tick is its master switch, before its opener. */
@@ -4092,7 +3872,6 @@ html[data-route-drawing] #map-slopes-notice {
     background: rgba(0, 0, 0, 0.06);
 }
 
-
 /* —— When the scrubber is on screen (SNOW-794) ————————————————
    Two conditions, both of them absences rather than preferences.
 
@@ -4228,7 +4007,6 @@ html[data-route-drawing] #map-slopes-notice {
     min-width: 0;
     max-width: 100%;
 }
-
 
 /* SNOW-314: persistent focused-region readout — names the region whose season
    fills the scrubber track and shows its danger for the scrubbed day. Survives
@@ -5666,7 +5444,6 @@ html[data-route-drawing] #map-slopes-notice {
     flex: 0 0 auto;
     justify-content: center;
 }
-
 
 #map-help-overlay {
     position: fixed;
