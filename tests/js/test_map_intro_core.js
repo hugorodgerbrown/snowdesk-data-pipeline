@@ -94,7 +94,7 @@ describe('shouldAutoOpen', () => {
 describe('DEEP_LINK_PARAMS', () => {
   it("lists every arrival map.js acts on", () => {
     expect([...core.DEEP_LINK_PARAMS].sort()).toEqual([
-      'downloads', 'example', 'favourite', 'fly', 'layers', 'line', 'panel',
+      'country', 'downloads', 'example', 'favourite', 'fly', 'layers', 'line', 'panel',
       'resort', 'route', 'route_share', 'route_upload', 'trip', 'trip_share',
       'weather',
     ]);

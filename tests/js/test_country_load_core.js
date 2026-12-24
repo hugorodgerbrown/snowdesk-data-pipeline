@@ -241,3 +241,47 @@ describe('createSourceBatch', () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe('countryBounds', () => {
+  const square = (regionID, lng, lat) => ({
+    type: 'Feature',
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[[lng, lat], [lng + 1, lat], [lng + 1, lat + 1], [lng, lat + 1], [lng, lat]]],
+    },
+    properties: { regionID },
+  });
+  const features = [
+    square('FR-10', 6, 45),
+    square('FR-03', 7, 46),
+    square('CH-4115', 7.2, 46.0),
+    {
+      type: 'Feature',
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[11, 46], [12, 46], [12, 47], [11, 46]]], [[[13, 47.5], [13.5, 47.5], [13.5, 48], [13, 47.5]]]],
+      },
+      properties: { regionID: 'AT-07' },
+    },
+  ];
+
+  it("unions only that country's regions", () => {
+    expect(core.countryBounds(features, 'fr')).toEqual([6, 45, 8, 47]);
+    expect(core.countryBounds(features, 'ch')).toEqual([7.2, 46, 8.2, 47]);
+  });
+
+  it('reads every polygon of a MultiPolygon', () => {
+    expect(core.countryBounds(features, 'at')).toEqual([11, 46, 13.5, 48]);
+  });
+
+  it('matches the code in either case', () => {
+    expect(core.countryBounds(features, 'FR')).toEqual([6, 45, 8, 47]);
+  });
+
+  it('returns null for a country with no regions, or no code', () => {
+    expect(core.countryBounds(features, 'it')).toBeNull();
+    expect(core.countryBounds(features, '')).toBeNull();
+    expect(core.countryBounds([], 'fr')).toBeNull();
+    expect(core.countryBounds([{ properties: { regionID: 'FR-1' } }], 'fr')).toBeNull();
+  });
+});

@@ -416,7 +416,8 @@ class TestDailyRead:
         assert "No bulletin" in card
         assert 'data-testid="daily-read-snow"' in card
         assert "Every level is the provider's own." in card
-        assert 'href="/map/"' in card
+        # SNOW-1745: the country's map opens on that country.
+        assert 'href="/map/?country=ch"' in card
         assert "Open today's map" in card
         assert "Biggest change" not in card
         assert 'data-testid="daily-read-details"' in card
@@ -483,6 +484,7 @@ class TestDailyRead:
             assert f"{provider} · updated" in panel
             assert f"{other} · updated" not in panel
             assert "Open today's map" in panel
+            assert f'href="/map/?country={code.lower()}"' in panel
 
     def test_the_new_snow_notice_on_a_snowy_day(self) -> None:
         """With new snow today the notice sits above the slim line."""

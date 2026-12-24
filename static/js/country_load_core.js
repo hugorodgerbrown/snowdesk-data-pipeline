@@ -52,6 +52,10 @@
  *   planCountryFeeds(options)
  *   syncDotAction(options)
  *   createSourceBatch(apply)
+ *   countryBounds(features, code)
+ *
+ * SNOW-1745 added `countryBounds`: the box a country link frames, the
+ * union of that country's regions.
  */
 
 (function () {
@@ -199,9 +203,47 @@
     };
   }
 
+  /**
+   * The box around every region of one country (SNOW-1745).
+   *
+   * A region's country is its EAWS id's prefix ("FR-10" → "fr"), the same
+   * reading map.js's `countryOfRegion` makes.
+   *
+   * @param {Iterable<{geometry?: {type: string, coordinates: any}, properties?: {regionID?: string}}>} features
+   *   The map's region features.
+   * @param {string} code A lowercase ISO-3166 alpha-2 code.
+   * @returns {?Array<number>} `[west, south, east, north]`, or null when
+   *   no region of that country has geometry.
+   */
+  function countryBounds(features, code) {
+    const want = String(code || '').toLowerCase();
+    if (!want) return null;
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    for (const feature of features || []) {
+      const id = feature && feature.properties && feature.properties.regionID;
+      if (!id || String(id).slice(0, 2).toLowerCase() !== want) continue;
+      const geometry = feature.geometry;
+      if (!geometry || !Array.isArray(geometry.coordinates)) continue;
+      const polygons = geometry.type === 'MultiPolygon' ? geometry.coordinates
+        : geometry.type === 'Polygon' ? [geometry.coordinates] : [];
+      for (const polygon of polygons) {
+        for (const ring of polygon) {
+          for (const [lng, lat] of ring) {
+            if (lng < w) w = lng;
+            if (lng > e) e = lng;
+            if (lat < s) s = lat;
+            if (lat > n) n = lat;
+          }
+        }
+      }
+    }
+    return Number.isFinite(w) ? [w, s, e, n] : null;
+  }
+
   self.pwaCountryLoadCore = Object.freeze({
     planCountryFeeds: planCountryFeeds,
     syncDotAction: syncDotAction,
     createSourceBatch: createSourceBatch,
+    countryBounds: countryBounds,
   });
 })();
