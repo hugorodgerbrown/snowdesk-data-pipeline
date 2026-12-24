@@ -1426,3 +1426,88 @@ describe('Routes stored off, Your season on, at a fresh boot (SNOW-1742)', () =>
     expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
   });
 });
+
+describe('a first read superseded before anything is held (SNOW-1742)', () => {
+  const shownOf = (id) => ((layers.get(id) || {}).layout || {}).visibility;
+  // Every read of the trip lines while `holding`, answered by the test.
+  // The earlier boots' maps read too on a trip change, before this one.
+  const held = [];
+  let holding = true;
+  let answer;
+
+  /**
+   * Answer held reads of the trip lines.
+   *
+   * @param {number} count How many, oldest first.
+   */
+  const release = async (count) => {
+    for (const resolve of held.splice(0, count)) {
+      resolve({ ok: true, json: () => Promise.resolve(tripLinesAnswer) });
+    }
+    await settle();
+    await settle();
+  };
+
+  beforeAll(async () => {
+    localStorage.clear();
+    localStorage.setItem(ROUTES_KEY, 'false');
+    layers.clear();
+    sources.clear();
+    rail.reset();
+    tripLinesAnswer = SEASON_FC;
+    history.replaceState(null, '', '/map/');
+    answer = fetch.getMockImplementation();
+    fetch.mockImplementation((url) => (
+      holding && String(url).includes('/trips/lines.geojson')
+        ? new Promise((resolve) => { held.push(resolve); })
+        : answer(url)
+    ));
+    mapStub = stubMapLibre();
+    mapStub.getStyle = () => ({
+      layers: [...layers.keys()].map((id) => ({ id })),
+      sources: Object.fromEntries([...sources.keys()].map((id) => [id, {}])),
+    });
+    loadMapBundle();
+    for (const handler of mapStub.handlers.load || []) await handler();
+    await settle();
+    commitDay(DAY);
+  });
+
+  afterAll(() => {
+    fetch.mockImplementation(answer);
+    tripLinesAnswer = TRIP_LINES_FC;
+  });
+
+  it('still installs Your season with Routes off, once the later read lands', async () => {
+    // Only this boot's first read waits so far.
+    expect(held).toHaveLength(1);
+    // Routes on and off again while it waits: its load is done, so a trip
+    // change reads the lines a second time (this map's read is the last).
+    window.pwaRoutesOverlay.show();
+    await settle();
+    window.pwaRoutesOverlay.hide();
+    await settle();
+    document.dispatchEvent(new CustomEvent('snowdesk:trips-changed'));
+    await settle();
+    expect(held.length).toBeGreaterThan(1);
+    holding = false;
+
+    // The first read answers, superseded, before anything is held…
+    await release(1);
+    // …then the later ones land.
+    await release(held.length);
+
+    expect(shownOf('trip-lines-recorded')).toBe('visible');
+    expect(drawnBy('trip-lines-recorded')).toEqual([`${SEASON_A}:line`, `${SEASON_B}:line`]);
+
+    // Your season's load finished on the later read: ticking it again
+    // reads nothing, where a load left undone would start over.
+    fetch.mockClear();
+    window.pwaYourSeasonLayer.hide();
+    window.pwaYourSeasonLayer.show();
+    await settle();
+
+    expect(fetch).not.toHaveBeenCalledWith('/trips/lines.geojson', { credentials: 'same-origin' });
+    expect(shownOf('trip-lines-recorded')).toBe('visible');
+  });
+});

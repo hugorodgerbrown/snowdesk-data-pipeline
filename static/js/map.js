@@ -3118,6 +3118,9 @@
   let tripLineLayerDefs = [];
   // Bumped by every read, so only the latest one lands.
   let tripLinesGeneration = 0;
+  // SNOW-1742: the latest read's promise, which a superseded first read
+  // waits on (`ensureTripLinesRead`).
+  let tripLinesLatestRead = null;
   // SNOW-1742: the first read, shared by Routes and Your season, so the
   // two loading together read the feed once. Cleared when it held nothing.
   let tripLinesFirstRead = null;
@@ -3180,7 +3183,18 @@
    *
    * @returns {Promise<boolean>} Whether a payload was applied.
    */
-  const loadTripLines = async () => {
+  const loadTripLines = () => {
+    const read = readTripLines();
+    tripLinesLatestRead = read;
+    return read;
+  };
+
+  /**
+   * One read of the trip lines, for `loadTripLines`, which keeps the latest.
+   *
+   * @returns {Promise<boolean>} Whether a payload was applied.
+   */
+  const readTripLines = async () => {
     if (!TRIP_LINES_URL) return false;
     const generation = ++tripLinesGeneration;
     let data = await fetch(TRIP_LINES_URL, { credentials: 'same-origin' })
@@ -3201,16 +3215,31 @@
   };
 
   /**
+   * Whether a payload is held once `read` settles: when a later read
+   * superseded it before anything was held, the answer is the latest
+   * read's, so an overlay waiting on the first read still installs.
+   *
+   * @param {Promise<boolean>} read
+   * @returns {Promise<boolean>}
+   */
+  const tripLinesHeldAfter = async (read) => {
+    const applied = await read;
+    if (applied || tripLinesCache) return true;
+    const latest = tripLinesLatestRead;
+    return latest && latest !== read ? tripLinesHeldAfter(latest) : false;
+  };
+
+  /**
    * The trip lines' first read, shared by whichever overlay asks first
-   * (SNOW-1742). Resolves to whether a payload is held; a read that held
-   * nothing is forgotten, so the next ask tries again.
+   * (SNOW-1742). Resolves to whether a payload is held, waiting on a later
+   * read that superseded it; a read that held nothing is forgotten, so the
+   * next ask tries again.
    *
    * @returns {Promise<boolean>}
    */
   const ensureTripLinesRead = () => {
     if (!tripLinesFirstRead) {
-      tripLinesFirstRead = loadTripLines().then((applied) => {
-        const held = applied || !!tripLinesCache;
+      tripLinesFirstRead = tripLinesHeldAfter(loadTripLines()).then((held) => {
         if (!held) tripLinesFirstRead = null;
         return held;
       });
